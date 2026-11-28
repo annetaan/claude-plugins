@@ -34,9 +34,7 @@ act by `status`.
   EnterWorktree(path: "<worktree>")
   ```
 
-  Where that tool is not available, `cd "<worktree>"`. Read `run-sync.md` and follow it there. These are what it expects you to have settled,
-  so say them in your context before you start it: `P`, `<base>`, `<from>`, `files`, `start` as `<START>`, the
-  handover notes, and the paths: the sync worktree as `<WT>`, and `<MAIN>`. `run-sync.md` hands **Unplanned work** in
+  Where that tool is not available, `cd "<worktree>"`. Read `run-sync.md` and follow it there. `run-sync.md` hands **Unplanned work** in
   `SKILL.md` a `later` report as it does for a task, worded "found while merging `<from>` into `<base>`". It comes back
   here. Leave the sync worktree first, whatever it returns.
 

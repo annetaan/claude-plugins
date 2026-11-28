@@ -13,7 +13,7 @@ The design session writes a **plan** into the run's work directory: an ordered l
 
 You are the main session, and you are the **orchestrator. You do not write code.** Sub-agents design, implement and review. You pass work between them and you are the only window onto the human.
 
-**Each entry has a file of its own next to this one. Read it before anything else, follow it, and read it again after a context summary.**
+**Each entry has a file of its own next to this one. Read it before anything else, follow it, and read it again after a context summary.** **After a context summary** below says how the run comes back.
 
 | Entry | When | Read |
 | --- | --- | --- |
@@ -77,13 +77,9 @@ once, and `warning` on a line of its own when it is set. A warning never stops t
 writes the `level` and `source` that `begin` stored into `log.md` (`finish.md`, **The work report**), and
 `/annetaan:level` reads them back from the merged pull requests.
 
-After a context summary, run `$FLOW/scripts/flow.sh status <WT>`, then `$FLOW/scripts/level.sh show <WT> <level>`
-with the `level` `status` printed, and read only its `seats`, and `agents.workflow-design` while **Design** in `standalone.md` is still
-ahead. Every other call takes its model and effort from `flow.sh prompt` (**The prompts**). The run's `level` and
-`source` stay the ones `status` printed.
-
-**Begin** has not run yet when `status` stops with `no-run`. Then **Begin** is still ahead, and the level comes as
-at the start: standalone and From a pull request run `show` as the bullets above say.
+From **Begin** on, `$FLOW/scripts/flow.sh status <WT>` prints the run's `agents` and `seats` for the `level` of
+`run.json`, the same two `show` prints, so nothing reads the level again during a run. Every call but **Design** in
+`standalone.md` takes its model and effort from `flow.sh prompt` (**The prompts**).
 
 A non-zero exit is a usage error, such as `level=<level>` other than `standard` or `high`, or an unexpected failure: quote its message and
 stop, as for `worktree.sh`.
@@ -103,12 +99,14 @@ worked in, and that travels as the handover notes (**Commit** in `loop.md`).
 
 **Every task, and the integration review when the plan has more than one task, run on the same agents**:
 `annetaan:workflow-worker` for implementation, and one `annetaan:workflow-reviewer-<seat>` for each seat of `seats`,
-the review panel. There is no per-task choice to make. Seat a runs once more at the finish, to judge the decisions
+the review panel. `seats` comes from `flow.sh status <WT> <scope>`, which **Review** in `loop.md` runs before its
+step 1, in every entry. There is no per-task choice to make. Seat a runs once more at the finish, to judge the decisions
 (`finish.md`, **The decisions**).
 They ship with this plugin. The design session runs on `annetaan:workflow-design`, which ships with this plugin too.
 **Every `Agent` call passes the `model` and `effort` that `flow.sh prompt` prints for it** (**The prompts**), the
 pair of its agent at the `level` of `run.json`. The one call whose prompt is written by hand, **Design** in
-`standalone.md`, takes them from `agents.workflow-design` of the level JSON (**The level**).
+`standalone.md`, takes them from `agents.workflow-design` of the level JSON (**The level**), which `flow.sh status
+<WT>` prints too.
 
 **Seat `b` that cannot start**, at the level that runs it (a weekly limit, a rate limit, the model is unavailable), is
 spawned again as `annetaan:workflow-reviewer-b` with the same prompt file, `model: "opus"` and the same `effort`. **A seat that returns no
@@ -159,7 +157,7 @@ and `SendMessage` with the same `Read <path> first and follow it.` to the sessio
 - The `fable` fallbacks, of the design session and of seat `b`, start the same file again with `model: "opus"` and
   the same `effort`.
 - A non-zero exit names a call the procedure never makes, such as `again` before round 1 or seat `b` at `standard`:
-  quote it and stop, as for any `flow.sh` exit. A `stop` with `no-run` is read as **The level** says.
+  quote it and stop, as for any `flow.sh` exit. A `stop` with `no-run` is a failure too: quote it and stop.
 
 **The messages that stay.** A short follow-up that asks a live session for one thing and carries none of the run's
 inputs is no kind. You write it as one line naming the file it asks about: the evidence file the `work` prompt named,
@@ -173,24 +171,28 @@ screenshots, when they are missing, and the `malformed` forward of `flow.sh deci
 
 Screenshots, the review files and the work report go to the run's work directory under **`work-reports/` inside the
 worktree**. `begin` checks that git ignores `work-reports/` in `<WT>`, takes `HEAD` of `<WT>` as the start point,
-makes the work directory with `review/` and `seats/` in it, and writes the start point and the level to `run.json`
-there.
+makes the work directory with `review/` and `seats/` in it, and writes the start point and every value the entry
+hands on to `run.json` there. A worktree holds one run.
 
 ```bash
-$FLOW/scripts/flow.sh begin <WT> --level <level> --source <source> [--issue <n> --parent <P>]
+$FLOW/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--unattended] [--tmp <dir>]
 ```
 
+- `<entry>` is `standalone`, `pr`, `issue` or `sync`, and `--base` the branch the run's pull request or merge goes
+  into. The other flags each entry takes: `standalone` none; `pr` `--pr` and `--head`; `issue` `--issue`, `--parent`,
+  `--tmp` and, in an unattended run, `--unattended`; `sync` `--parent`, `--from`, `--tmp` and, in an unattended run,
+  `--unattended`. Any other combination is a usage error, exit 1, whose last line names the entry's flags.
 - `<level>` and `<source>` are `level` and `source` of the `level.sh show` JSON the entry holds (**The level**), so
-  `run.json` and the agents' model and effort come from one read. Only a run from an issue passes `--issue` and `--parent`.
-- **`ok`**: keep `start` as `<START>` and `workdir` as `<WORKDIR>`, written out in full in every command, the way
-  `$FLOW` is. **`<START>` runs through the whole flow.** The integration review when the plan has more than one task,
-  the report and the final message all start from `<START>`.
+  `run.json` and the agents' model and effort come from one read.
+- **`ok`**: `start`, `workdir` and every field written to `run.json`. Keep `start` as `<START>` and `workdir` as
+  `<WORKDIR>`, written out in full in every command, the way `$FLOW` is. **`<START>` runs through the whole flow.**
+  The integration review when the plan has more than one task, the report and the final message all start from
+  `<START>`.
 - **`stop`** with `not-ignored`: nothing was written under `work-reports/`. Stop as the entry's file says. Never add
   the path to `.gitignore`.
+- **`stop`** with `begun`: a work directory under `<WT>/work-reports/` already holds a `run.json`, and nothing was
+  written. Quote it and stop, as for any other stop.
 - Any other **`stop`**, or a non-zero exit: quote it and stop.
-- **After a context summary**, `$FLOW/scripts/flow.sh status <WT>` prints `start`, `workdir`, `level`, `source`,
-  `issue` and `parent` again. **The level** says how the agents come back, and when the run `status` names is an
-  earlier one, so that **Begin** is still ahead.
 
 ## The run's files
 
@@ -199,6 +201,7 @@ merge's design are files of `<WORKDIR>`, each with one writer.
 
 | File | Writer | Written |
 | --- | --- | --- |
+| `<WORKDIR>/run.json` | `flow.sh begin` | once, at **Begin** |
 | `<WORKDIR>/design.md` | standalone: the design session; from an issue: the main session | standalone: **Design** in `standalone.md`, and again when the answers come back; from an issue: right after `begin`, with `project.sh --design`, and after each redraw that goes on |
 | `<WORKDIR>/plan.md` | the design session | with the plan, and again on every redraw of it |
 | `<WORKDIR>/detail/task-<k>.md` | the design session | task 1 with the plan, task k of 2 or more when **Commit** in `loop.md` asks |
@@ -210,6 +213,28 @@ merge's design are files of `<WORKDIR>`, each with one writer.
 **A prompt names a file and never carries its content**, with `<WORKDIR>` written out as an absolute path. A file that
 does not exist means none: no notes yet, no adaptation, no `check wanted:` line. A file the main session adds to is
 read with Read first and written whole with Write, the earlier lines kept, because Write overwrites.
+
+## After a context summary
+
+A summary keeps none of the run's values. One rule brings them back, in every entry:
+
+1. Run `git rev-parse --show-toplevel`. When it prints anything other than the worktree the last `worktree` line
+   named, enter that worktree again.
+2. Run `$FLOW/scripts/flow.sh status <WT>`.
+3. Read the files it names, the entry's file, and the shared file the run was in (`loop.md`, `integration.md`,
+   `merge-task.md` or `finish.md`). Where a review stands comes from `flow.sh status <WT> <scope>`, as **Review** in
+   `loop.md` says.
+
+Each value comes back from one source:
+
+- `base`, `head`, `pr`, `issue` and `parent` come from `status`.
+- `start` and `workdir` come from `status`, written out in full as `<START>` and `<WORKDIR>`.
+- Each agent's model and effort come from `agents` and `seats` of `status`.
+- The plan and the details come from `files`, and the progress from `progress`.
+
+A `stop` with `no-run` means the summary came before **Begin**. Go on at **Begin**, with `level` and `source` from the
+last `level <level> (<source>)` line. A reply of the last round that is not in is asked for with the one-line
+message of **The prompts**.
 
 ## Rules for the whole flow
 

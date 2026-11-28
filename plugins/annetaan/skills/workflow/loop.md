@@ -58,7 +58,7 @@ $FLOW/scripts/flow.sh status <WT> <scope>
 
 It prints what `status <WT>` prints, with `scope`, `round`, `cap`, `verdict` and `open` added. `round` is the next round, and it is the `<r>` of every file name in this section. `flow.sh prompt` reads it the same way for the prompts of **Review** and **Respond**. `verdict` is the verdict of the last round file, null before round 1. `open` lists the findings the last round left open, each with its `id`, `stood` (how many round files marked it `stands` or `stands again`) and `reply` (`fixed` or `disagree` from the last round's reply, null when that reply or its line is missing). `cap` is read from what `flow.sh round` prints after step 4.
 
-1. **Start every seat of `seats` in one message.** Each seat writes `<scope>-round-<r>-<seat>.md`, the seat file of round `round`. In round 1, run for each seat
+1. **Start every seat of `seats` in one message.** `seats` is the one `flow.sh status <WT> <scope>` above prints, in a task, the integration review and the merge task alike. Each seat writes `<scope>-round-<r>-<seat>.md`, the seat file of round `round`. In round 1, run for each seat
 
    ```bash
    $FLOW/scripts/flow.sh prompt <WT> seat <scope> <seat>
@@ -76,7 +76,7 @@ It prints what `status <WT>` prints, with `scope`, `round`, `cap`, `verdict` and
 
 `approve` goes to **Commit**. Otherwise `cap`, as `flow.sh round` prints it, decides: true stops as **The round cap** says, false goes to **Respond**.
 
-**After a context summary in the middle of a review**, `$FLOW/scripts/flow.sh status <WT> <scope>` gives the scope's state back. Seat files of round `round` already under `<WORKDIR>/review/` mean the seats have reported, so the review goes on at step 2: run `flow.sh verify` again, which overwrites the draft, then write the judgement and run `flow.sh round`. A `verdict` of `approve` means **Commit**. `changes-requested` is read by `cap` as after step 4, and with `cap` false, a finding in `open` whose `reply` is null means the reply of the last round is not in yet, so ask the implementation session for it. `stop` with `no-run` is read as **The level** in `SKILL.md` says.
+**After a context summary in the middle of a review**, `$FLOW/scripts/flow.sh status <WT> <scope>` gives the scope's state back. Seat files of round `round` already under `<WORKDIR>/review/` mean the seats have reported, so the review goes on at step 2: run `flow.sh verify` again, which overwrites the draft, then write the judgement and run `flow.sh round`. A `verdict` of `approve` means **Commit**. `changes-requested` is read by `cap` as after step 4, and with `cap` false, a finding in `open` whose `reply` is null means the reply of the last round is not in yet, so ask the implementation session for it.
 
 ## Respond
 
@@ -104,7 +104,7 @@ prompt names this file, and it is the only thing that outlives a session.
 
 **When the commit report has a `check wanted:` line** (a task's, or the fix commit of **The integration review** in `integration.md`), keep it out of the handover notes. Append each one word for word to `<WORKDIR>/checks.md`: Read it when it exists, then Write it with the earlier lines kept. The work report gathers them from there (`finish.md`).
 
-**Give the user a one-line progress report**: `task k/N done: <short SHA> <commit subject> (commit k since START <short SHA>)`. A long context can be summarised away. After a context summary, the plan comes back from `<WORKDIR>/plan.md`, only the progress from the progress lines, and `START` and `WORKDIR` from `flow.sh status <WT>`.
+**Give the user a one-line progress report**: `task k/N done: <short SHA> <commit subject> (commit k since START <short SHA>)`. A long context can be summarised away.
 
 **This task's implementation session and the seat sessions are finished here.** Do not send them anything after this. The next
 task starts new ones, and the seats' worktrees stay beside `<WT>`, re-pointed by the next `flow.sh run`. After the last task's commit, the entry's file says what comes next, and whether that task's implementation session stays alive. The seat sessions end here either way.

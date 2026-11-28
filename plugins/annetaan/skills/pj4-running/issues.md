@@ -179,10 +179,7 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
        out. It is a worktree outside the issue's own, such as `<MAIN>`, or ending one of the issue's own failed, and
        `ended.errors` says why.
      - **`stop`** with `fetch-failed`: quote `message` and stop the run.
-3. **Run `run-issue.md`.** Read it and follow it. These are what it expects you to have settled, so say them in your context before you
-   start it: `n` (= `<k>`), `P`, the issue title, the projects `<P>` waits on (the `parent.waitsOn` numbers, or
-   none), the base branch, the branch you just made, `<START>`, the handover notes, and the paths: the issue's
-   worktree as `<WT>`, and `<MAIN>`.
+3. **Run `run-issue.md`.** Read it and follow it.
 
 ### A redrawn issue
 
@@ -343,8 +340,9 @@ Where that tool is not available, `cd "<MAIN>"`.
 3. **Fold the handover lines into the notes**, as **Folding the handover lines** in SKILL.md says. With no
    handover lines, as on the `OPEN` path of **The issues** step 2, skip this step.
 4. Print one progress line: `#<k> done (<i>/<N>): PR #<m> merged, decisions: <the URLs of the decision issues, or why
-   none were filed>`. After a context summary, rebuild the run order, the progress and the decision issues of each
-   merged issue from these lines and `project.sh <P>`.
+   none were filed>`. After a context summary, the run comes back as the last bullet of **Rules** in `SKILL.md`
+   says, and the run order, the progress and the decision issues of each merged issue from these lines and
+   `project.sh <P>`.
 
 Then take the next issue. When the run order is done, go to **The end of the run** in `SKILL.md`.
 

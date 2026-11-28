@@ -10,7 +10,7 @@ of the issue is in `$RUNNING/../pj1-plan/format.md`, and the shape of its pull r
 
 Read **Agents** in `workflow/SKILL.md`, **The prompts** in `workflow/SKILL.md`, **Begin** in `workflow/SKILL.md`,
 **The run's files** in `workflow/SKILL.md` and **Rules for the whole flow** in `workflow/SKILL.md` before **Begin**
-runs, and again after a context summary.
+runs.
 
 pj4-running has already run its checks (`gh`) on `<WT>`, and its `run.sh start` has added `work-reports/` to the clone's
 `.git/info/exclude`.
@@ -22,19 +22,6 @@ Read the handover comment with the command in `pj1-plan/between-skills.md` under
 lines as the handover notes. With no comment, the notes are empty. Take it every time, never only when the notes are
 empty. Every fold writes the notes back to the comment, so reading it again loses nothing and picks up a human's edit.
 
-## What pj4-running has settled
-
-These values are already in your context. Nothing arrives as an argument.
-
-- the issue number `n`, the parent `P`, and the issue title
-- the projects `P` waits on, `Q1, Q2, …` (`parent.waitsOn` in `project.sh`), or none
-- the base branch (the parent's `Base:` line), and the branch pj4-running just made from the tip of the base branch
-- the handover notes, from the parent's handover comment (`pj1-plan/between-skills.md`, **The handover comment**)
-- the issue's worktree `<WT>`, `pj-<P>-<n>-<stamp>`, which `run.sh worktree` made for this run, and `<MAIN>`, the
-  main working tree. The session is in `<WT>`, and the branch is checked out there
-- the `level.sh show` JSON, from **The level** in `SKILL.md`. `begin` takes `level` and `source` from it, and each
-  session's `model` and `effort` come from `flow.sh prompt` (**The prompts** in `workflow/SKILL.md`)
-
 ## What it runs of the shared steps
 
 This run asks nothing. Its ending is **The endings** below, which replaces any report to the user.
@@ -42,11 +29,17 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
 - **Design** in `workflow/standalone.md` does not run. **The detail pass** below takes its place.
 - It makes no branch. pj4-running owns the branch.
 - **Begin** in `workflow/SKILL.md` runs right after pj4-running made the branch and before **The detail pass**, with
-  `<level>` and `<source>` from the `level.sh show` JSON pj4-running settled:
+  `<k>` the issue and `<P>` the project pj4-running is on, `<base>` the project's base branch, `$TMP` from
+  **Before you start** in `SKILL.md`, and `<level>` and `<source>` as **The level** in `SKILL.md` keeps them. An
+  unattended run adds `--unattended`:
 
   ```bash
-  $RUNNING/../workflow/scripts/flow.sh begin <WT> --level <level> --source <source> --issue <n> --parent <P>
+  $RUNNING/../workflow/scripts/flow.sh begin <WT> --entry issue --base <base> --level <level> --source <source> --issue <k> --parent <P> --tmp <$TMP>
   ```
+
+  From here on, `<START>`, `<WORKDIR>`, `<base branch>`, `<branch>`, `<n>` and `<P>` in this file are `start`, `workdir`,
+  `base`, `branch`, `issue` and `parent` of `flow.sh status <WT>`. The issue title is the first line of
+  `<WORKDIR>/design.md`, and the handover notes are `<WORKDIR>/notes.md`.
 
   A `stop` with `not-ignored` takes the stop procedure with the reason `work-reports`. Never ask about `.gitignore`
   here.
@@ -60,10 +53,6 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
 
   A non-zero exit is quoted and takes **The stop procedure** with the reason `user`. Then write the handover notes
   from **The handover notes** to `<WORKDIR>/notes.md` with Write, and nothing when they are empty.
-
-  After a context summary, a `no-run` from `flow.sh status <WT>` means **Begin** has not run, so `level` and `source`
-  come from the last `level` line, as between entries in the last bullet of **Rules** in `SKILL.md`. `<WT>` was made
-  for this run, so a work directory in it is this run's.
 - **The detail pass** and the task loop run as **The detail pass** and **The task loop** below say.
 - **The integration review** in `workflow/integration.md` runs after the last task when the plan has two or more
   tasks, with its round cap ending in **The stop procedure** below, then **The finish from an issue**. With one task it
