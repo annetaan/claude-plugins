@@ -7,10 +7,11 @@ The run goes in this order:
 1. Read `worktree.md` and run **The start check**, then **The worktree** there.
 2. **The level** in `SKILL.md`. When `level.sh show` exits non-zero, the worktree already exists: quote the message and
    take **Ending with nothing changed** in `worktree.md`.
-3. **Begin** in `SKILL.md`, with `<level>` and `<source>` from the `level.sh show` JSON:
+3. **Begin** in `SKILL.md`, with `<base>` from **The worktree** in `worktree.md`, and `<level>` and `<source>` from
+   the `level.sh show` JSON:
 
    ```bash
-   $FLOW/scripts/flow.sh begin <WT> --level <level> --source <source>
+   $FLOW/scripts/flow.sh begin <WT> --entry standalone --base <base> --level <level> --source <source>
    ```
 
    On a `stop` with `not-ignored`, stop and report, because **The worktree** step 3 in `worktree.md` should have
@@ -42,7 +43,7 @@ Agent(subagent_type: "annetaan:workflow-design", description: "design",
       prompt: "Read $FLOW/roles/design.md first and follow the role it describes.\n\nThe request:\n<the user's request, verbatim>\n\nWork directory: <absolute path of WORKDIR>\n\nScratch: <absolute path of WORKDIR>/scratch/design\n\n<the text of $FLOW/prompts/worktree-line.md>")
 ```
 
-`annetaan:workflow-design` ships with this plugin and takes its model and effort from the level, `agents.workflow-design` of the level JSON. It is told never to change the repository, and to write only the run's files under its `Work directory:` and experiments under its `Scratch:` directory, by instruction.
+`annetaan:workflow-design` ships with this plugin and takes its model and effort from the level, `agents.workflow-design` of the level JSON, or of `flow.sh status <WT>` once the JSON is gone from your context. It is told never to change the repository, and to write only the run's files under its `Work directory:` and experiments under its `Scratch:` directory, by instruction.
 **When its model is `fable` and it cannot start** (a weekly limit, a rate limit, the model is unavailable),
 spawn it again with the same prompt, `model: "opus"` and the same `effort`.
 

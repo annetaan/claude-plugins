@@ -50,7 +50,7 @@ the worktree as **Ending with nothing changed** in `worktree.md` says. Then run 
 from the JSON **The level** read, before **The merge**, so that `start` is the pull request's head:
 
 ```bash
-$FLOW/scripts/flow.sh begin <WT> --level <level> --source <source>
+$FLOW/scripts/flow.sh begin <WT> --entry pr --base <base> --pr <n> --head <head> --level <level> --source <source>
 ```
 
 ## The merge
@@ -70,7 +70,7 @@ $FLOW/scripts/worktree.sh sync <name> <base>
 
 ## The push
 
-On `finished`:
+On `finished`, with `<head>` as `head` of `flow.sh status <WT>`:
 
 ```bash
 git -C <WT> push origin HEAD:refs/heads/<head>

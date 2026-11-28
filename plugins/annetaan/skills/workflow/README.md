@@ -177,7 +177,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  verified, the checks wanted, what the review changed, the screenshots, and last one `Level:` line
                  with the level, its source and the review counts, the head and that line written by flow.sh record
   changes.diff   the diff from the start commit to HEAD
-  run.json       the start commit, the level and its source, the issue and the parent, written once by flow.sh begin
+  run.json       every value an entry hands on: the start commit, the entry, the base, the head, the level and its
+                 source, the issue, the parent, the pull request, from, unattended and tmp, written once by flow.sh begin
   design.md      the design: the design session's in a standalone run, project.sh --design on a run from an issue
   plan.md        the plan of tasks, the flows to walk and the forks settled, written by the design session
   detail/        task-1.md and up, the detail of each task, written by the design session
@@ -203,9 +204,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
   after.png
 ```
 
-The directory name is the local time the run started, plus the short SHA of the commit it started from. A second run
-of the same minute and commit gets `-2`, `-3` after the name. `flow.sh status` names the current run, the one whose
-`run.json` was written last.
+The directory name is the local time the run started, plus the short SHA of the commit it started from. One worktree
+holds one run: a second `flow.sh begin` there stops with `begun`, and `flow.sh status` reads that run.
 
 **These live inside the repository so that you see them.** A cleanup deletes the ones in your clone's
 `work-reports/` beyond the 100 newest, by the time stamp in their name. When a report moves into your clone's

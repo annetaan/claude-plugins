@@ -196,8 +196,8 @@ reads the file from origin's default branch with `git show`.
 $RUNNING/../workflow/scripts/level.sh show <MAIN> [<level>]
 ```
 
-Print `level <level> (<source>)` once, and `warning` on a line of its own when it is set. Keep the JSON: `run-issue.md`
-and `run-sync.md` take it as settled. A non-zero exit, such as `level=<level>` other than `standard` or `high`, stops the run: quote its
+Print `level <level> (<source>)` once, and `warning` on a line of its own when it is set. Keep `level` and `source`:
+each entry's `begin` takes them. A non-zero exit, such as `level=<level>` other than `standard` or `high`, stops the run: quote its
 message. An unattended run ends as needs-user.
 
 ## Unplanned work
@@ -337,4 +337,7 @@ section does not name never reads as done.
 - **Edit an existing sub-issue's body, the edges between existing sub-issues and the parent's `## Order` only in **A redrawn issue** in `issues.md`, and a
   sub-issue's title only through `run.sh stop` on a `decision` stop.** The one other write is a stub filed by **Unplanned work** or by `run.sh stop` on a `blocking` stop, with its `--blocking` edge.
 - An unattended run never calls `AskUserQuestion` and ends with one `unattended:` line.
-- After a context summary, take whether the run is unattended from the last `project #<P>` line, `$TMP` from the last `tmp` line, and rebuild the run from the progress lines and `project.sh <P>`. While an entry is running, enter again the worktree the last `#<k> worktree <path>` or `sync worktree <path>` line names, when `git rev-parse --show-toplevel` prints anything else. Inside a workflow entry the level comes back as **The level** in `workflow/SKILL.md` says, from `flow.sh status <WT>` and `level.sh show <WT> <level>`, and from the last `level` line only between entries, running `level.sh show <MAIN>` again with that level when the line says `override` and without one otherwise. Read `issues.md` again when the run is in **The order**, **Approval**, **The issues**, **A redrawn issue** or **When a run returns**, and `project-pr.md` when it is in **The project's pull request**. A run inside `run-issue.md` or `run-sync.md` reads that file again, with the workflow file it was in and the sections of `workflow/SKILL.md` it reads.
+- After a context summary, the run comes back by one rule.
+  - While an entry runs, enter again the worktree the last `#<k> worktree <path>` or `sync worktree <path>` line names, when `git rev-parse --show-toplevel` prints anything else. Then run `$RUNNING/../workflow/scripts/flow.sh status <WT>`, and read `run-issue.md` or `run-sync.md`, the workflow file the run was in, and the sections of `workflow/SKILL.md` those files read (**Agents**, **The prompts**, **Begin**, **The run's files**, **Rules for the whole flow**). Inside an entry, `level`, `agents` and `seats` come from `status`, and so do `<P>` (`parent`), `$TMP` (`tmp`) and whether the run is unattended (`unattended`). pj4-running passed its own values to `begin`, so they agree with its lines. A `stop` with `no-run` means the summary came before **Begin**: go on at **Begin** with the values of the next bullet.
+  - Between entries, take `<P>` and whether the run is unattended from the last `project #<P>` line, and `$TMP` from the last `tmp` line. The run comes back from the progress lines and `project.sh <P>`. `level` and `source` come from the last `level` line, and `level.sh show` is not run again.
+  - Read `issues.md` again when the run is in **The order**, **Approval**, **The issues**, **A redrawn issue** or **When a run returns**, and `project-pr.md` when it is in **The project's pull request**.
