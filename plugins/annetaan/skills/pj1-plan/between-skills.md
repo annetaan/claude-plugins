@@ -94,11 +94,11 @@ the base branch into `<from>` (see **Pull requests**). The merge commit is pushe
 fast-forward, the one commit that reaches it outside a pull request. A conflict is resolved by the `workflow` skill,
 under review, before that push. Merging the pull request is a human's job. No skill merges it.
 
-**Closing a parent** as completed means its project is merged. When `pj4-running` reads an open parent that is
-`merged`, it closes it with a marked comment and `--reason completed`, both when it starts on that project and when
-it starts on a project that waits on it. `cleanup` closes it the same way, with `**[cleanup]**`. Both close it through `run.sh close`,
-which refuses a parent `project.sh` does not read as `merged`. A human may also close it after merging. The merge
-itself is the human's job.
+**Closing a parent** as completed means its project is merged. Only `cleanup` closes a merged project's parent, with
+`**[cleanup]**` and `--reason completed`, through `cleanup.sh close`, which refuses a project `project.sh` does not read
+as `merged`. `run.sh close` refuses a parent. A human may also close it after merging. Until then `--next` reads the
+open merged parent as `user` / `cleanup`, and `startable` and the base branch of a project that waits on it read
+`merged`, which the open parent already is. The merge itself is the human's job.
 
 ## Labels
 

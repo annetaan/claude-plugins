@@ -233,7 +233,7 @@ only for `merge-project-pr`.
 | # | When | next / why | issue |
 |---|------|------------|-------|
 | 1 | the parent is `CLOSED` | `done` / `closed` | null |
-| 2 | the parent is `merged` and open | `running` / `merged-parent` | null |
+| 2 | the parent is `merged` and open | `user` / `cleanup` | null |
 | 3 | the project has no sub-issue | `user` / `split` | null |
 | 4 | `baseExists` is false and a project in `waitsOn` is not `merged` | `user` / `waits` | null |
 | 5 | an open issue has a merged pull request | `running` / `close-merged` | the smallest such number |

@@ -43,7 +43,6 @@ Show the user:
 - the waiting list
 - the base branch, with "created now from `<from>` at `<sha>`" when this run created it, the branch pattern and the
   merge method, `rules.mergeMethod`
-- each parent closed at the start, as `#<Q>`
 - that each issue runs in a worktree of its own under `<MAIN>/.claude/worktrees/`, made from the tip of
   `origin/<base>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`, so
   the user can keep working there
@@ -59,8 +58,8 @@ Show the user:
   branch other than the default branch.
 - that once every sub-issue is closed, the run merges `<from>` into the base branch and pushes the merge there, with
   `run-sync.md`, with workflow's merge task, resolving any conflict under review, then opens the project's pull request from the base
-  branch into `<from>`, that merging it is the user's job, and that the parent `#<P>` closes as completed once a run
-  sees that merge
+  branch into `<from>`, that merging it is the user's job, and that once the user merges it, `/annetaan:cleanup <P>`
+  closes `#<P>`
 - that the run stops on a blocker, a decision only the user can make (the run adds it to the issue), a detail pass
   that cannot draw a body that passes the checks, the round cap, a merge or a push that does not go through, or the
   user saying stop

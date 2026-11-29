@@ -1,6 +1,14 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -26,7 +34,11 @@ mkdirSync(bin);
 writeFileSync(
   join(bin, "gh"),
   `#!/usr/bin/env bash
+printf '%s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${fake}/gh.log'
 case "$1 $2" in
+  "issue view")
+    echo '{"state":"'"$(cat '${fake}/state')"'","updatedAt":"2000-01-01T00:00:00Z","labels":[],"parent":null,"body":""}' ;;
+  "issue close") exit 0 ;;
   "repo view")
     for arg in "$@"; do [ "$arg" = --jq ] && { echo o/r; exit 0; }; done
     echo '{"nameWithOwner":"o/r"}' ;;
@@ -98,7 +110,6 @@ type Out = Readonly<Record<string, unknown>> & {
   readonly branches: readonly Readonly<Record<string, unknown>>[];
   readonly update: { readonly action: string };
   readonly parent: { readonly number: number; readonly state: string };
-  readonly startable: readonly unknown[];
   readonly targets: readonly Target[];
 };
 
@@ -123,7 +134,7 @@ const subIssue = {
 
 type Clone = { readonly main: string; readonly origin: string };
 
-const setup = (merged: boolean): Clone => {
+const setup = (merged: boolean, state: "OPEN" | "CLOSED" = "OPEN"): Clone => {
   for (const dir of ["origin.git", "seed", "clone", "fake"]) {
     rmSync(join(tmp, dir), { recursive: true, force: true });
   }
@@ -132,8 +143,8 @@ const setup = (merged: boolean): Clone => {
     number: 1,
     url: "https://github.com/o/r/issues/1",
     title: "Project",
-    state: "OPEN",
-    stateReason: null,
+    state,
+    stateReason: state === "CLOSED" ? "COMPLETED" : null,
     updatedAt: "2000-01-01T00:00:00Z",
     body: "Base: `pj/1` from `main`\n\n## Goal\n\nx\n",
     labels: { nodes: [{ name: "project" }] },
@@ -142,6 +153,7 @@ const setup = (merged: boolean): Clone => {
     subIssues: { totalCount: 1, nodes: [subIssue] },
   };
   writeFileSync(graph, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
+  writeFileSync(join(fake, "state"), state);
   writeFileSync(
     branches,
     `${JSON.stringify({
@@ -265,7 +277,7 @@ test("run #1 removes every pj-1-* worktree, deletes pj/1 locally and on origin, 
   assert.equal(git(c.origin, "for-each-ref", "refs/heads/pj/1"), "");
   assert.equal(out.update.action, "updated");
   assert.equal(git(c.main, "rev-parse", "main"), git(c.origin, "rev-parse", "main"));
-  assert.deepEqual(out.startable, []);
+  assert.ok(!("startable" in out));
 });
 
 test("run #1 refuses with discard when a kept worktree holds commits", () => {
@@ -350,4 +362,61 @@ test("run #1 --discard removes a kept worktree", () => {
   for (const name of [RUN_2, RUN_3, SYNC]) {
     assert.equal(existsSync(wt(c, name)), false, name);
   }
+});
+
+const calls = (): readonly string[] => {
+  const log = join(fake, "gh.log");
+  return existsSync(log) ? readFileSync(log, "utf8").split("\n").slice(0, -1) : [];
+};
+
+const closeComment = (text: string): string => {
+  const file = join(tmp, "closed.md");
+  writeFileSync(file, text);
+  return file;
+};
+
+test("close 1 closes a merged open parent as completed and prints startable", () => {
+  const c = setup(true);
+  const out = printed(c.main, "close", "1", "--comment", closeComment("**[cleanup]** merged\n"));
+  assert.deepEqual(out, { status: "closed", number: 1, already: false, startable: [] });
+  assert.deepEqual(
+    calls().filter((line) => line.startsWith("issue close")),
+    ["issue close 1 --reason completed --comment **[cleanup]** merged "],
+  );
+});
+
+test("close 1 on a closed parent writes nothing and prints already", () => {
+  const c = setup(true, "CLOSED");
+  const out = printed(c.main, "close", "1", "--comment", closeComment("**[cleanup]** merged\n"));
+  assert.deepEqual(out, { status: "closed", number: 1, already: true, startable: [] });
+  assert.deepEqual(
+    calls().filter((line) => line.startsWith("issue close") || line.startsWith("issue view")),
+    [],
+  );
+});
+
+test("close 1 on a project not merged stops with not-merged and its pull request, before any write", () => {
+  const c = setup(false);
+  const out = printed(c.main, "close", "1", "--comment", closeComment("**[cleanup]** merged\n"));
+  assert.equal(out.status, "stop");
+  assert.equal(out.reason, "not-merged");
+  assert.equal(out.projectPr, PULL);
+  assert.deepEqual(
+    calls().filter((line) => line.startsWith("issue close")),
+    [],
+  );
+});
+
+test("close 1 refuses a comment without the cleanup marker before reading GitHub", () => {
+  const c = setup(true);
+  const out = printed(
+    c.main,
+    "close",
+    "1",
+    "--comment",
+    closeComment("**[pj4-running]** merged\n"),
+  );
+  assert.equal(out.status, "stop");
+  assert.equal(out.reason, "no-marker");
+  assert.deepEqual(calls(), []);
 });

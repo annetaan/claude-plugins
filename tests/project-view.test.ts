@@ -84,7 +84,7 @@ test("nextStep gives each why", () => {
     readonly [string, string, number | null, string | null],
   ])[] = [
     [view({ state: "CLOSED" }), ["done", "closed", null, null]],
-    [view({ merged: true }), ["running", "merged-parent", null, null]],
+    [view({ merged: true }), ["user", "cleanup", null, null]],
     [view({}, []), ["user", "split", null, null]],
     [view({ baseExists: false, waitsOn: [waited(false)] }), ["user", "waits", null, null]],
     [view({}, [issue(2), issue(3, { pr: pr("MERGED") })]), ["running", "close-merged", 3, null]],

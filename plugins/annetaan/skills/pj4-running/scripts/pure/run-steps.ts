@@ -1,9 +1,4 @@
-import type {
-  IssueView,
-  ParentView,
-  PullRequest,
-  WaitsOnEntry,
-} from "../../../pj1-plan/scripts/pure/project-view.ts";
+import type { IssueView, PullRequest } from "../../../pj1-plan/scripts/pure/project-view.ts";
 
 export type JsonObject = Readonly<Record<string, unknown>>;
 
@@ -144,23 +139,12 @@ const closedOr = (state: string, merged: boolean): Due =>
   state === "CLOSED" ? "already" : merged ? "due" : "not-due";
 
 export type DueFacts = {
-  readonly parent: Pick<ParentView, "number" | "state" | "merged"> & {
-    readonly waitsOn: readonly Pick<WaitsOnEntry, "number" | "state" | "merged">[];
-  };
   readonly issues: readonly (Pick<IssueView, "number" | "state"> & {
     readonly pr: Pick<PullRequest, "state"> | null;
   })[];
 };
 
 export const due = (proj: DueFacts, n: number): Due => {
-  const parent = proj.parent;
-  if (n === parent.number) {
-    return closedOr(parent.state, parent.merged);
-  }
-  const waited = parent.waitsOn.find((d) => d.number === n);
-  if (waited !== undefined) {
-    return closedOr(waited.state, waited.merged);
-  }
   const issue = proj.issues.find((i) => i.number === n);
   if (issue === undefined) {
     return "unknown";
