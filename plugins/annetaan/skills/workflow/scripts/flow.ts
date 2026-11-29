@@ -62,18 +62,30 @@ import {
   roundText,
   type JudgementFault,
 } from "./pure/round-file.ts";
+import {
+  beginFlags,
+  parseRecord,
+  statusFields,
+  type RunFiles,
+  type RunRecord,
+} from "./pure/run-record.ts";
 
 const USAGE = `usage: flow.sh run <WT> <seat> <probe dir>   snapshot the working tree of <WT>, put seat a or b at it, copy <probe dir>/tree over it,
                                               run <probe dir>/run.sh there and print its exit and its last 40 lines
        flow.sh close <WT>                    remove the seats; safe when there is none, and when <WT> is already gone
-       flow.sh begin <WT> --level <level> --source <source> [--issue <n> --parent <P>]
+       flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source>
+                     [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--unattended] [--tmp <dir>]
                                               make the run's work directory under <WT>/work-reports/ with review/ and seats/,
-                                              take HEAD as the start, and write the start, the level, its source, the issue
-                                              and the parent to run.json
-       flow.sh status <WT> [<scope>]         print the start, the work directory, the level, its source, the issue and the
-                                              parent of the run whose run.json was written last; with a scope (task-<k>,
-                                              integration or merge) also its next round, whether the cap is reached, the
-                                              last verdict and the open findings
+                                              take HEAD as the start, and write the start and every flag to run.json;
+                                              standalone takes no other flag, pr --pr and --head, issue --issue, --parent
+                                              and --tmp, sync --parent, --from and --tmp, issue and sync optionally
+                                              --unattended; a worktree holds one run, and a second begin stops with begun
+       flow.sh status <WT> [<scope>]         print every field of the worktree's run.json (start, entry, base, head, level,
+                                              source, issue, parent, pr, from, unattended, tmp), the work directory, the
+                                              branch, the agents and seats of the level, the progress (the commits since
+                                              the start) and the run's files; with a scope (task-<k>, integration or merge)
+                                              also its next round, whether the cap is reached, the last verdict and the
+                                              open findings
        flow.sh lint <file>                   check a seat file, a reply, an evidence file or a decisions.md against
                                               review-files.md and print ok, kind and reasons; it reads the file and the
                                               files beside it
@@ -86,13 +98,13 @@ const USAGE = `usage: flow.sh run <WT> <seat> <probe dir>   snapshot the working
                                               drafts/<scope>-round-<r>.md and the judgement file, with its verdict, and
                                               print its path, the verdict, the open findings and whether the cap is reached
        flow.sh record <WT>                   write the pull request head, when the run comes from an issue, and the Level:
-                                              line into log.md of the newest work directory, from its run.json
+                                              line into log.md of the run's work directory, from its run.json
        flow.sh prompt <WT> <kind> [<scope>] [<seat>]
                                               write the prompt of one sub-agent call from prompts/<kind>.md to
                                               prompts/ of the run's work directory, and print its path, agent, model
                                               and effort; report, design and decisions take no scope, work, seat, again,
                                               respond, commit and detail take one, and seat also a seat, a or b
-       flow.sh decisions <WT> <pr>           file one issue labelled decision per entry of decisions.md in the newest work
+       flow.sh decisions <WT> <pr>           file one issue labelled decision per entry of decisions.md in the run's work
                                               directory, each pointing at pull request #<pr>, skip the entries decisions.json
                                               lists as filed, and print every issue filed for the file
 Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message".
@@ -102,14 +114,6 @@ Every subcommand prints one JSON object with "status" and exits 0. "stop" carrie
 const SKILLS = dirname(dirname(import.meta.dirname));
 const PROMPTS = join(SKILLS, "workflow", "prompts");
 const TAIL = 40;
-
-type RunRecord = {
-  readonly start: string;
-  readonly level: string;
-  readonly source: string;
-  readonly issue: number | null;
-  readonly parent: number | null;
-};
 
 const exists = (path: string): boolean => {
   try {
@@ -293,7 +297,10 @@ export const closeSeats = (wt: string): readonly string[] => {
   return removed;
 };
 
-const begin = (wt: string, options: Readonly<Record<string, string>>): StatusObject => {
+const runsIn = (root: string): readonly string[] =>
+  stampedIn(root).filter((name) => isFile(join(root, name, "run.json")));
+
+const begin = (wt: string, fields: Omit<RunRecord, "start">): StatusObject => {
   requireLiveWt(wt);
   const ignored = run(["git", "-C", wt, "check-ignore", "-q", "work-reports/"]);
   if (ignored.code === 1) {
@@ -302,49 +309,83 @@ const begin = (wt: string, options: Readonly<Record<string, string>>): StatusObj
   if (ignored.code !== 0) {
     throw new Failure(`git check-ignore failed: ${ignored.stderr.trim()}`);
   }
-  const start = git(wt, ["rev-parse", "HEAD"]).trim();
-  const stamp = `${stampOf(new Date())}-${start.slice(0, 7)}`;
-  let name = stamp;
-  for (let n = 2; exists(join(wt, "work-reports", name)); n += 1) {
-    name = `${stamp}-${n}`;
+  const root = join(wt, "work-reports");
+  const [earlier] = runsIn(root);
+  if (earlier !== undefined) {
+    return stop("begun", `${join(root, earlier)} already holds the run of ${wt}`);
   }
-  const workdir = join(wt, "work-reports", name);
+  const start = git(wt, ["rev-parse", "HEAD"]).trim();
+  const workdir = join(root, `${stampOf(new Date())}-${start.slice(0, 7)}`);
   for (const sub of ["review", "seats"]) {
     mkdirSync(join(workdir, sub), { recursive: true });
   }
-  const issue = options["--issue"];
-  const parent = options["--parent"];
-  const record: RunRecord = {
-    start,
-    level: options["--level"] ?? "",
-    source: options["--source"] ?? "",
-    issue: issue === undefined ? null : Number(issue),
-    parent: parent === undefined ? null : Number(parent),
-  };
+  const record: RunRecord = { start, ...fields };
   writeFileSync(join(workdir, "run.json"), `${JSON.stringify(record)}\n`);
-  return { status: "ok", start, workdir, level: record.level, source: record.source };
+  return { status: "ok", start, workdir, ...fields };
 };
 
 const currentRun = (wt: string): { readonly workdir: string; readonly record: RunRecord } => {
   const root = join(wt, "work-reports");
-  const runs = stampedIn(root).flatMap((name) => {
-    const file = join(root, name, "run.json");
-    return isFile(file) ? [{ time: statSync(file, { bigint: true }).mtimeNs, name }] : [];
-  });
-  const newest = runs.reduce<{ readonly time: bigint; readonly name: string } | null>(
-    (best, one) =>
-      best === null || one.time > best.time || (one.time === best.time && one.name > best.name)
-        ? one
-        : best,
-    null,
-  );
-  if (newest === null) {
-    stop("no-run", `no work directory under ${root} holds a run.json`);
+  const names = runsIn(root);
+  const [name] = names;
+  if (name === undefined) {
+    return stop("no-run", `no work directory under ${root} holds a run.json`);
   }
-  const workdir = join(root, newest?.name ?? "");
+  if (names.length > 1) {
+    throw new Failure(`two runs under ${root}: ${names.join(", ")}`);
+  }
+  const workdir = join(root, name);
+  const path = join(workdir, "run.json");
+  const record = parseRecord(readFileSync(path, "utf8"));
+  if (record === null) {
+    throw new Failure(`${path} holds no run.json of this plugin version`);
+  }
+  return { workdir, record };
+};
+
+const gitFacts = (
+  wt: string,
+  start: string,
+): {
+  readonly main: string;
+  readonly branch: string | null;
+  readonly progress: readonly string[];
+} => {
+  const entries = worktreeList(wt);
+  const here = realPath(wt);
   return {
-    workdir,
-    record: JSON.parse(readFileSync(join(workdir, "run.json"), "utf8")) as RunRecord,
+    main: entries[0]?.path ?? "",
+    branch: entries.find((one) => realPath(one.path) === here)?.branch ?? null,
+    progress: splitLines(git(wt, ["log", "--oneline", `${start}..HEAD`])),
+  };
+};
+
+const DETAIL = /^task-([1-9][0-9]*)\.md$/u;
+
+const runFiles = (workdir: string): RunFiles => {
+  const present = (name: string): string | null => {
+    const file = join(workdir, name);
+    return isFile(file) ? file : null;
+  };
+  const detail = join(workdir, "detail");
+  const details = isDirectory(detail)
+    ? readdirSync(detail)
+        .flatMap((name) => {
+          const k = DETAIL.exec(name)?.[1];
+          return k !== undefined && isFile(join(detail, name))
+            ? [{ k: Number(k), path: join(detail, name) }]
+            : [];
+        })
+        .toSorted((a, b) => a.k - b.k)
+        .map((one) => one.path)
+    : [];
+  return {
+    design: present("design.md"),
+    plan: present("plan.md"),
+    notes: present("notes.md"),
+    adaptations: present("adaptations.md"),
+    merge: present("merge.md"),
+    details,
   };
 };
 
@@ -373,14 +414,10 @@ const status = (wt: string, scope: string | undefined): StatusObject => {
   }
   const { workdir, record } = currentRun(wt);
   const state = scope === undefined ? {} : scopeState(workdirReview(workdir), scope);
+  const { branch, progress } = gitFacts(wt, record.start);
   return {
     status: "ok",
-    start: record.start,
-    workdir,
-    level: record.level,
-    source: record.source,
-    issue: record.issue,
-    parent: record.parent,
+    ...statusFields(record, { workdir, branch, progress, files: runFiles(workdir) }),
     ...state,
   };
 };
@@ -568,8 +605,8 @@ const prompt = (
   if (kind === "detail" && (k === null || k < 2)) {
     throw new Failure(`detail needs task-<k> with k of 2 or more: ${scope ?? "None"}`);
   }
-  if (kind === "design" && record.issue === null) {
-    throw new Failure("design needs a run begun with --issue");
+  if (kind === "design" && record.entry !== "issue") {
+    throw new Failure("design needs a run begun with --entry issue");
   }
   const state = scope === undefined ? null : scopeState(workdirReview(workdir), scope);
   if (
@@ -585,18 +622,16 @@ const prompt = (
     throw new Failure(`level ${record.level} runs no ${agent}`);
   }
   const [model, effort] = agent === null ? [null, null] : (levels?.[record.level] ?? [null, null]);
-  const entries = worktreeList(wt);
-  const branch = entries.find((one) => realPath(one.path) === realPath(wt))?.branch ?? null;
-  const progress = git(wt, ["log", "--oneline", `${record.start}..HEAD`]).trim();
+  const { main, branch, progress } = gitFacts(wt, record.start);
   const values: (readonly [string, string])[] = [
     ["skills", SKILLS],
     ["WT", wt],
-    ["MAIN", entries[0]?.path ?? ""],
+    ["MAIN", main],
     ["branch", branch ?? "none"],
     ["WORKDIR", workdir],
     ["START", record.start],
     ["head", git(wt, ["rev-parse", "HEAD"]).trim()],
-    ["progress", progress === "" ? "none" : progress],
+    ["progress", progress.length === 0 ? "none" : progress.join("\n")],
   ];
   if (scope !== undefined && state !== null) {
     values.push(
@@ -612,7 +647,7 @@ const prompt = (
     values.push(["seat", seat]);
   }
   const holds: string[] = [];
-  if (record.issue !== null) {
+  if (record.entry === "issue") {
     values.push(["n", String(record.issue)], ["P", String(record.parent)]);
     holds.push("issue");
   }
@@ -661,7 +696,7 @@ const record = (wt: string): StatusObject => {
   let lines = readFileSync(log, "utf8")
     .split("\n")
     .filter((one) => parseRecordLine(one.replace(/\r$/u, "")) === null);
-  if (runRecord.issue !== null) {
+  if (runRecord.entry === "issue") {
     let first = 0;
     while (
       first < lines.length &&
@@ -745,11 +780,10 @@ const decisions = (wt: string, pr: number): StatusObject => {
   return { status: "ok", filed };
 };
 
-const NUMBER = /^[0-9]+$/u;
 const PR_NUMBER = /^[1-9][0-9]*$/u;
 
 const checked = (args: readonly string[]): void => {
-  const [sub, , third, , fifth, , seventh, eighth, ninth, tenth] = args;
+  const [sub, , third, , fifth] = args;
   const count = args.length;
   const ok = ((): boolean => {
     switch (sub) {
@@ -760,18 +794,7 @@ const checked = (args: readonly string[]): void => {
       case "record":
         return count === 2;
       case "begin":
-        return (
-          (count === 6 || count === 10) &&
-          third === "--level" &&
-          (args[3] === "standard" || args[3] === "high") &&
-          fifth === "--source" &&
-          (args[5] === "file" || args[5] === "override" || args[5] === "default") &&
-          (count === 6 ||
-            (seventh === "--issue" &&
-              ninth === "--parent" &&
-              NUMBER.test(eighth ?? "") &&
-              NUMBER.test(tenth ?? "")))
-        );
+        return count >= 2;
       case "status":
         return count === 2 || count === 3;
       case "verify":
@@ -814,11 +837,6 @@ const checked = (args: readonly string[]): void => {
   }
 };
 
-const pairs = (options: readonly string[]): Readonly<Record<string, string>> =>
-  Object.fromEntries(
-    options.flatMap((option, i) => (i % 2 === 0 ? [[option, options[i + 1] ?? ""]] : [])),
-  );
-
 const dispatch = (args: readonly string[]): StatusObject => {
   const [sub = "", given = "", third, fourth, fifth] = args;
   const path = normPath(given);
@@ -827,8 +845,13 @@ const dispatch = (args: readonly string[]): StatusObject => {
       return runProbe(path, third ?? "", fourth ?? "");
     case "close":
       return { status: "closed", removed: closeSeats(path) };
-    case "begin":
-      return begin(path, pairs(args.slice(2)));
+    case "begin": {
+      const fields = beginFlags(args.slice(2));
+      if (typeof fields === "string") {
+        throw new UsageError(fields);
+      }
+      return begin(path, fields);
+    }
     case "status":
       return status(path, third);
     case "lint":
