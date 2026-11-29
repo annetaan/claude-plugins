@@ -32,7 +32,7 @@ any part of the finish.
   **The level** in `SKILL.md` keeps them. An unattended run adds `--unattended`:
 
   ```bash
-  $RUNNING/../workflow/scripts/flow.sh begin <WT> --entry sync --base <base> --level <level> --source <source> --parent <P> --from <from> --tmp <$TMP>
+  $FLOW/scripts/flow.sh begin <WT> --entry sync --base <base> --level <level> --source <source> --parent <P> --from <from> --tmp <$TMP>
   ```
 
   `run.sh sync` stopped the merge on the tip of the base branch and printed that tip as `start`, and a merge in
