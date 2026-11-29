@@ -1,0 +1,297 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import {
+  begun,
+  captured,
+  env,
+  FACT_KEYS,
+  flow,
+  flowJson,
+  git,
+  isDir,
+  levelSh,
+  lines,
+  main,
+  mergeInProgress,
+  printed,
+  read,
+  RECORD_KEYS,
+  setup,
+  STANDALONE,
+  tmp,
+  write,
+  wt,
+} from "./flow-fixtures.ts";
+
+test("begin makes the work directory with review/, seats/ and run.json, and status reads back what begin wrote", () => {
+  setup();
+  const out = flowJson("begin", wt, ...STANDALONE, "--level", "high", "--source", "default");
+  assert.equal(out.status, "ok");
+  const start: string = out.start;
+  assert.equal(start, captured(git(wt, "rev-parse", "HEAD")));
+  const workdir: string = out.workdir;
+  const prefix = `${wt}/work-reports/`;
+  assert.ok(workdir.startsWith(prefix), workdir);
+  assert.match(
+    workdir.slice(prefix.length),
+    new RegExp(`^\\d{4}-\\d{2}-\\d{2}-\\d{4}-${start.slice(0, 7)}$`),
+  );
+  assert.ok(
+    isDir(join(workdir, "review")) &&
+      isDir(join(workdir, "seats")) &&
+      existsSync(join(workdir, "run.json")),
+    "begin did not make review/, seats/ and run.json",
+  );
+  const d = flowJson("status", wt);
+  assert.deepEqual(
+    [d.status, d.start, d.workdir, d.level, d.source, d.issue, d.parent],
+    ["ok", start, workdir, "high", "default", null, null],
+  );
+});
+
+test("begin records the level and source it is given, unchanged, in run.json and in status", () => {
+  for (const [level, source] of [
+    ["standard", "override"],
+    ["high", "file"],
+  ] as const) {
+    setup();
+    const out = flowJson("begin", wt, ...STANDALONE, "--level", level, "--source", source);
+    assert.deepEqual([out.level, out.source], [level, source]);
+    const runJson = JSON.parse(read(join(out.workdir, "run.json")));
+    assert.deepEqual([runJson.level, runJson.source], [level, source]);
+    const d = flowJson("status", wt);
+    assert.deepEqual([d.level, d.source], [level, source]);
+  }
+});
+
+test("begin writes every field of each entry to run.json and prints them, and status reads them back", () => {
+  const none = { head: null, issue: null, parent: null, pr: null, from: null, tmp: null };
+  const cases: readonly (readonly [readonly string[], Readonly<Record<string, unknown>>])[] = [
+    [
+      ["--entry", "standalone", "--base", "main"],
+      { entry: "standalone", base: "main", unattended: false },
+    ],
+    [
+      ["--head", "feat/x", "--entry", "pr", "--pr", "7", "--base", "main"],
+      { entry: "pr", base: "main", head: "feat/x", pr: 7, unattended: false },
+    ],
+    [
+      ["--entry", "issue", "--base", "pj/88", "--issue", "12", "--parent", "88", "--tmp", tmp],
+      { entry: "issue", base: "pj/88", issue: 12, parent: 88, tmp, unattended: false },
+    ],
+    [
+      [
+        "--unattended",
+        "--entry",
+        "issue",
+        "--base",
+        "pj/88",
+        "--issue",
+        "12",
+        "--parent",
+        "88",
+        "--tmp",
+        tmp,
+      ],
+      { entry: "issue", base: "pj/88", issue: 12, parent: 88, tmp, unattended: true },
+    ],
+    [
+      ["--entry", "sync", "--base", "pj/88", "--parent", "88", "--from", "main", "--tmp", tmp],
+      { entry: "sync", base: "pj/88", parent: 88, from: "main", tmp, unattended: false },
+    ],
+  ];
+  for (const [flags, fields] of cases) {
+    setup();
+    const out = flowJson("begin", wt, ...flags, "--level", "standard", "--source", "file");
+    const start = captured(git(wt, "rev-parse", "HEAD"));
+    const expected = { start, ...none, level: "standard", source: "file", ...fields };
+    const runJson = JSON.parse(read(join(out.workdir, "run.json")));
+    assert.deepEqual(Object.keys(runJson), [...RECORD_KEYS], flags.join(" "));
+    assert.deepEqual(runJson, expected, flags.join(" "));
+    assert.deepEqual(Object.keys(out), ["status", "start", "workdir", ...RECORD_KEYS.slice(1)]);
+    assert.deepEqual(out, { status: "ok", workdir: out.workdir, ...expected });
+    const d = flowJson("status", wt);
+    assert.deepEqual(Object.keys(d), ["status", ...RECORD_KEYS, ...FACT_KEYS]);
+    const record = Object.fromEntries(RECORD_KEYS.map((key) => [key, d[key]]));
+    assert.deepEqual(record, expected, `status after ${flags.join(" ")}`);
+    assert.equal(d.workdir, out.workdir);
+  }
+});
+
+test("begin refuses a flag its entry does not take, a missing one and a repeated one, and names the entry's flags", () => {
+  setup();
+  const common = ["--level", "high", "--source", "default"] as const;
+  const issue = ["--entry", "issue", "--base", "pj/88", "--issue", "12", "--parent", "88"] as const;
+  const cases: readonly (readonly [readonly string[], string])[] = [
+    [["--base", "main", ...common], "begin needs --entry standalone, pr, issue or sync"],
+    [
+      ["--entry", "other", "--base", "main", ...common],
+      "begin needs --entry standalone, pr, issue or sync",
+    ],
+    [["--entry", "standalone", ...common], "begin needs --base a branch"],
+    [
+      [...STANDALONE, "--level", "2", "--source", "default"],
+      "begin needs --level standard or high",
+    ],
+    [
+      [...STANDALONE, "--level", "high", "--source", "other"],
+      "begin needs --source file, override or default",
+    ],
+    [[...STANDALONE, ...common, "--issue", "0"], "begin needs --issue a positive integer"],
+    [
+      ["--entry", "pr", "--base", "main", "--pr", "7", ...common],
+      "begin --entry pr takes --pr and --head",
+    ],
+    [[...STANDALONE, ...common, "--issue", "3"], "begin --entry standalone takes no other flag"],
+    [
+      [...issue, ...common],
+      "begin --entry issue takes --issue, --parent, --tmp and optionally --unattended",
+    ],
+    [
+      ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "x", "--unattended", ...common],
+      "begin --entry pr takes --pr and --head",
+    ],
+    [[...STANDALONE, "--base", "y", ...common], "begin: --base given twice"],
+    [[...STANDALONE, ...common, "--bogus"], "begin: --bogus is not a flag"],
+    [["--entry", "standalone", ...common, "--base"], "begin: --base needs a value"],
+  ];
+  for (const [flags, reason] of cases) {
+    const result = flow("begin", wt, ...flags);
+    assert.equal(result.status, 1, `begin ${flags.join(" ")}: ${result.stdout}`);
+    assert.equal(lines(result.stderr).at(-1), `flow: ${reason}`, flags.join(" "));
+  }
+  const relative = flow("begin", "relative/wt", ...STANDALONE, ...common);
+  assert.equal(relative.status, 1);
+  assert.match(relative.stderr, /must be absolute paths: relative\/wt/u);
+  assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
+});
+
+test("begin stops with not-ignored and writes nothing when work-reports/ is not ignored", () => {
+  setup();
+  const exclude = join(main, ".git/info/exclude");
+  const kept = lines(read(exclude)).filter((line) => line !== "work-reports/");
+  writeFileSync(exclude, kept.map((line) => `${line}\n`).join(""));
+  assert.equal(
+    flowJson("begin", wt, ...STANDALONE, "--level", "high", "--source", "default").reason,
+    "not-ignored",
+  );
+  assert.ok(
+    !existsSync(join(wt, "work-reports")),
+    "begin wrote under work-reports/ when it is not ignored",
+  );
+});
+
+test("begin during a merge in progress takes the commit the merge started on", () => {
+  setup();
+  const beforeMerge = mergeInProgress();
+  assert.equal(
+    flowJson("begin", wt, ...STANDALONE, "--level", "high", "--source", "default").start,
+    beforeMerge,
+  );
+  assert.ok(
+    existsSync(join(main, ".git/worktrees/run-test/MERGE_HEAD")),
+    "begin removed MERGE_HEAD",
+  );
+});
+
+test("a second begin in the same worktree stops with begun and writes nothing", () => {
+  setup();
+  const first = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const before = read(join(first, "run.json"));
+  write(join(wt, "a"), "moved on\n");
+  git(wt, "commit", "-q", "-am", "moved on");
+  const d = flowJson("begin", wt, ...STANDALONE, "--level", "standard", "--source", "override");
+  assert.equal(d.status, "stop");
+  assert.equal(d.reason, "begun");
+  assert.match(d.message, new RegExp(first));
+  assert.equal(read(join(first, "run.json")), before);
+  assert.deepEqual(readdirSync(join(wt, "work-reports")), [first.split("/").at(-1)]);
+  assert.equal(flowJson("status", wt).workdir, first);
+});
+
+test("status reads the worktree's one run.json past directories with no run.json, and exits 1 on two", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  mkdirSync(join(wt, "work-reports/9999-12-31-2359-fffffff"), { recursive: true });
+  mkdirSync(join(wt, "work-reports/not-a-run"), { recursive: true });
+  write(join(wt, "work-reports/not-a-run/run.json"), read(join(workdir, "run.json")));
+  assert.equal(flowJson("status", wt).workdir, workdir);
+  const second = join(wt, "work-reports/9999-12-31-2359-eeeeeee");
+  write(join(second, "run.json"), read(join(workdir, "run.json")));
+  const result = flow("status", wt);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /two runs under /u);
+  assert.ok(
+    result.stderr.includes(workdir.split("/").at(-1) ?? "") &&
+      result.stderr.includes("9999-12-31-2359-eeeeeee"),
+    result.stderr,
+  );
+});
+
+test("status exits 1 on a run.json without entry", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const path = join(workdir, "run.json");
+  const start = captured(git(wt, "rev-parse", "HEAD"));
+  write(
+    path,
+    `${JSON.stringify({ start, level: "high", source: "default", issue: null, parent: null })}\n`,
+  );
+  const result = flow("status", wt);
+  assert.equal(result.status, 1, result.stdout);
+  assert.ok(result.stderr.includes(path), result.stderr);
+  assert.equal(result.stdout, "");
+});
+
+test("status prints branch, agents, seats, progress and files from git, the level and the work directory", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const show = JSON.parse(
+    printed(spawnSync("bash", [levelSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" })),
+  );
+  let d = flowJson("status", wt);
+  assert.deepEqual(d.agents, show.agents);
+  assert.deepEqual(d.seats, show.seats);
+  assert.deepEqual(d.seats, ["a", "b"]);
+  assert.deepEqual(d.progress, []);
+  assert.equal(d.branch, null);
+  assert.deepEqual(d.files, {
+    design: null,
+    plan: null,
+    notes: null,
+    adaptations: null,
+    merge: null,
+    details: [],
+  });
+  write(join(wt, "a"), "the first task\n");
+  git(wt, "commit", "-q", "-am", "the first task");
+  git(wt, "switch", "-q", "-c", "b");
+  write(join(workdir, "plan.md"), "# Plan\n");
+  write(join(workdir, "detail/task-10.md"), "ten\n");
+  write(join(workdir, "detail/task-2.md"), "two\n");
+  write(join(workdir, "detail/notes.txt"), "not a detail\n");
+  mkdirSync(join(workdir, "detail/task-3.md"));
+  d = flowJson("status", wt);
+  assert.deepEqual(d.progress, [captured(git(wt, "log", "--oneline", "-1"))]);
+  assert.equal(d.branch, "b");
+  assert.deepEqual(d.files, {
+    design: null,
+    plan: join(workdir, "plan.md"),
+    notes: null,
+    adaptations: null,
+    merge: null,
+    details: [join(workdir, "detail/task-2.md"), join(workdir, "detail/task-10.md")],
+  });
+});
+
+test("status stops with no-run when no directory holds a run.json, and begin stops with unknown outside a worktree", () => {
+  setup();
+  assert.equal(flowJson("status", wt).reason, "no-run");
+  assert.equal(
+    flowJson("begin", tmp, ...STANDALONE, "--level", "high", "--source", "default").reason,
+    "unknown",
+  );
+});

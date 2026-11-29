@@ -1,0 +1,341 @@
+import { after } from "node:test";
+import assert from "node:assert/strict";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
+
+export const script = join(
+  import.meta.dirname,
+  "../plugins/annetaan/skills/workflow/scripts/flow.sh",
+);
+export const scripts = dirname(script);
+export const levelSh = join(scripts, "level.sh");
+export const reviewFiles = join(scripts, "../review-files.md");
+
+export const tmp = mkdtempSync(join(tmpdir(), "flow-"));
+after(() => {
+  rmSync(tmp, { recursive: true, force: true });
+});
+
+const home = join(tmp, "home");
+mkdirSync(home);
+export const env = {
+  ...process.env,
+  HOME: home,
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "t",
+  GIT_AUTHOR_EMAIL: "t@example.com",
+  GIT_COMMITTER_NAME: "t",
+  GIT_COMMITTER_EMAIL: "t@example.com",
+};
+export const bin = join(tmp, "bin");
+export const fakePath = `${bin}:${process.env["PATH"] ?? ""}`;
+
+const work = join(tmp, "work");
+export const main = join(realpathSync(tmp), "work");
+export const wt = join(main, ".claude/worktrees/run-test");
+export const report = join(wt, "work-reports/2026-01-01-0000-aaaaaaa");
+
+export const gitResult = (cwd: string, ...args: readonly string[]) =>
+  spawnSync("git", args, { cwd, env, encoding: "utf8" });
+
+export const git = (cwd: string, ...args: readonly string[]): string => {
+  const result = gitResult(cwd, ...args);
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+};
+
+git(tmp, "config", "--global", "init.defaultBranch", "main");
+
+export const read = (path: string): string => readFileSync(path, "utf8");
+
+export const write = (path: string, text: string): void => {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+};
+
+export const captured = (text: string): string => text.replace(/\n+$/, "");
+
+export const lines = (text: string): string[] => {
+  const all = text.split("\n");
+  return all.at(-1) === "" ? all.slice(0, -1) : all;
+};
+
+export const isDir = (path: string): boolean =>
+  statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+
+export const printed = (result: SpawnSyncReturns<string>): string => {
+  assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+  return result.stdout;
+};
+
+export const flow = (...args: readonly string[]) =>
+  spawnSync("bash", [script, ...args], { cwd: main, env, encoding: "utf8" });
+
+export const flowJson = (...args: readonly string[]) => JSON.parse(printed(flow(...args)));
+
+export const refused = (...args: readonly string[]): void => {
+  const result = flow(...args);
+  assert.equal(result.status, 1, `flow.sh ${args.join(" ")}: ${result.stdout}${result.stderr}`);
+};
+
+type Ran = { code: number | null; stdout: string; stderr: string };
+
+export const runAsync = (...args: readonly string[]) =>
+  new Promise<Ran>((resolve, reject) => {
+    const child = spawn("bash", [script, ...args], { cwd: main, env });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      resolve({ code, stdout, stderr });
+    });
+  });
+
+export const setup = (): void => {
+  rmSync(work, { recursive: true, force: true });
+  git(tmp, "init", "-q", work);
+  write(join(main, "a"), "one\n");
+  write(join(main, "c"), "cee\n");
+  git(main, "add", "a", "c");
+  git(main, "commit", "-q", "-m", "init");
+  appendFileSync(
+    join(main, ".git/info/exclude"),
+    "work-reports/\n.claude/worktrees/\nnode_modules/\n",
+  );
+  git(main, "worktree", "add", "-q", "--detach", ".claude/worktrees/run-test", "HEAD");
+};
+
+export const dirty = (): void => {
+  write(join(wt, "a"), "two\n");
+  write(join(wt, "c"), "staged\n");
+  git(wt, "add", "c");
+  write(join(wt, "b"), "new\n");
+  write(join(wt, "node_modules/x"), "dep\n");
+};
+
+export const probe = (seat: string, name: string, text: string): string => {
+  const dir = join(report, "seats", seat, name);
+  write(join(dir, "run.sh"), `${text}\n`);
+  return dir;
+};
+
+export const begun = (...args: readonly string[]): string => flowJson("begin", wt, ...args).workdir;
+
+export const STANDALONE = ["--entry", "standalone", "--base", "main"] as const;
+
+export const issueFlags = (issue: string, parent: string): readonly string[] => [
+  "--entry",
+  "issue",
+  "--base",
+  `pj/${parent}`,
+  "--issue",
+  issue,
+  "--parent",
+  parent,
+  "--tmp",
+  tmp,
+];
+
+export const mergeInProgress = (): string => {
+  write(join(wt, "a"), "side\n");
+  git(wt, "commit", "-q", "-am", "side");
+  const beforeMerge = captured(git(wt, "rev-parse", "HEAD"));
+  git(main, "branch", "other", "HEAD");
+  git(main, "checkout", "-q", "other");
+  write(join(main, "a"), "other\n");
+  git(main, "commit", "-q", "-am", "other");
+  assert.notEqual(gitResult(wt, "merge", "-q", "other").status, 0, "the merge did not conflict");
+  assert.ok(existsSync(join(main, ".git/worktrees/run-test/MERGE_HEAD")), "no merge in progress");
+  return beforeMerge;
+};
+
+export const RECORD_KEYS = [
+  "start",
+  "entry",
+  "base",
+  "head",
+  "level",
+  "source",
+  "issue",
+  "parent",
+  "pr",
+  "from",
+  "unattended",
+  "tmp",
+] as const;
+
+export const FACT_KEYS = ["workdir", "branch", "agents", "seats", "progress", "files"] as const;
+
+export const CMD =
+  "`/abs/skills/workflow/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/probe`";
+
+export const passes = (path: string, kind: string): void => {
+  const d = flowJson("lint", path);
+  assert.deepEqual([d.status, d.ok, d.kind, d.reasons], ["ok", true, kind, []], `lint ${path}`);
+};
+
+export const gives = (path: string, reasons: readonly string[]): void => {
+  const d = flowJson("lint", path);
+  assert.deepEqual([d.ok, d.reasons], [false, reasons], `lint ${path}`);
+};
+
+export type Pair = readonly [string, string];
+
+export const swap = (path: string, ...pairs: readonly Pair[]): void => {
+  const text = pairs.reduce((acc, [old, replacement]) => {
+    const parts = acc.split(old);
+    assert.equal(parts.length, 2, `${JSON.stringify(old)} is not in ${path} once`);
+    return parts.join(replacement);
+  }, read(path));
+  writeFileSync(path, text);
+};
+
+export const breaks = (file: string, reason: string, ...pairs: readonly Pair[]): void => {
+  const good = captured(read(file));
+  swap(file, ...pairs);
+  const d = flowJson("lint", file);
+  assert.deepEqual(
+    [d.ok, d.reasons],
+    [false, [reason]],
+    `lint ${file} did not give only ${reason}`,
+  );
+  writeFileSync(file, `${good}\n`);
+  passes(file, d.kind);
+};
+
+export const evidenceFile = (path: string): void => {
+  write(
+    path,
+    `# Evidence
+
+## Acceptance criteria
+
+- the tests pass
+  - ran: bash tests/run.sh
+  - saw: ok
+- the browser flow works
+  - not run: no browser here
+
+## Flows
+
+- sign out, then sign in again
+  - ran: bash tests/signin.sh
+  - saw: 3 passed
+
+## Reproduced first
+
+- ran: bash tests/retry.sh before the fix
+  - saw: FAIL stops at zero attempts
+`,
+  );
+};
+
+export const seatFile = (path: string, findings?: "none" | "one", extra = ""): void => {
+  const body =
+    findings === "none"
+      ? "None."
+      : `### 1. the cache keeps a stale value\n\nCommand: ${CMD}\nPrinted: exit 1, stale\nRequired: the value is fresh`;
+  write(path, `# Seat\n\n## Findings\n\n${body}\n\n## Not run\n\nNone.\n${extra}\n`);
+};
+
+export const WALK = `
+## Walk
+
+- the tests pass
+  - ran: bash tests/run.sh
+  - saw: ok
+- the browser flow works
+  - not run: no browser here`;
+
+export const finding = (id: string): string =>
+  `### ${id} the cache keeps a stale value\n\nFound by: a, b\nCommand: ${CMD}\nPrinted: exit 1, stale\nRequired: the value is fresh\nBreaks: the second sign-in shows the old value\n`;
+
+export const twoFindings = (first: string, second: string): string =>
+  captured(`${finding(first)}\n${finding(second)}`);
+
+export const roundFile = (path: string, earlier: string, fresh: string, verdict: string): void => {
+  write(
+    path,
+    `# Round\n\nSeats: a on opus, b on fable\n\n## Earlier findings\n\n${earlier}\n\n## New findings\n\n${fresh}\n\n## Dropped\n\n- a: none\n- b: none\n\n## Not run\n\nNone.\n\n## Verdict\n\n${verdict}\n`,
+  );
+};
+
+export const replyFile = (path: string, ...answers: readonly string[]): void => {
+  write(path, `# Reply\n\n${answers.map((line) => `${line}\n`).join("")}`);
+};
+
+export const FIXED = `fixed: the cache is cleared on sign-out. ran: ${CMD}; saw: exit 0`;
+
+export const scoped = (scope: string) => flowJson("status", wt, scope);
+
+export const orNone = (entries: readonly string[]): readonly string[] =>
+  entries.length > 0 ? entries : ["None."];
+
+const judgementOf = (draft: string): string => {
+  const text = lines(read(draft));
+  const kept = text.flatMap((line) => {
+    const id = /^### (R\d+\.\d+) /.exec(line)?.[1];
+    return id === undefined
+      ? []
+      : [`- ${id}`, "  Required: the design holds", "  Breaks: the flow fails"];
+  });
+  const stands = text.flatMap((line) => {
+    const id = /^- (R\d+\.\d+) stands/.exec(line)?.[1];
+    return id === undefined ? [] : [`- ${id} stands: it still fails`];
+  });
+  return [
+    "Seats: a on opus, b on fable",
+    "",
+    "## Keep",
+    "",
+    ...orNone(kept),
+    "",
+    "## Drop",
+    "",
+    "None.",
+    "",
+    "## Earlier",
+    "",
+    ...orNone(stands),
+    "",
+    "## Not run",
+    "",
+    "None.",
+    "",
+  ].join("\n");
+};
+
+export const judgementFile = (scope: string, text: string): string => {
+  const { workdir, round } = scoped(scope);
+  const path = join(workdir, "drafts", `${scope}-round-${round}-judgement.md`);
+  write(path, text);
+  return path;
+};
+
+export const roundFromJudgement = (scope: string) => {
+  const { workdir, round } = scoped(scope);
+  const judgement = judgementOf(join(workdir, "drafts", `${scope}-round-${round}.md`));
+  const d = flowJson("round", wt, scope, judgementFile(scope, judgement));
+  assert.equal(d.status, "ok", JSON.stringify(d));
+  return d;
+};
