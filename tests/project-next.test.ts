@@ -149,6 +149,24 @@ test("a ready issue with its decisions settled is workable", () => {
   assert.deepEqual(verdict(next()), ["running", "workable", 2]);
 });
 
+test("the project shows workable, runOrder, stopAt and waiting", () => {
+  setGraph(project(2, 3, 4, 5), [
+    issue(2, "ready", "none"),
+    issue(3, "ready", "none", 2),
+    issue(4, "none", "none"),
+    issue(5, "ready", "none"),
+  ]);
+  const shown = view();
+  assert.deepEqual(
+    shown.issues.map((i: { workable: boolean }) => i.workable),
+    [true, false, false, true],
+  );
+  assert.deepEqual(shown.parent.runOrder, [2, 3]);
+  assert.deepEqual(shown.parent.stopAt, { number: 4, why: "not-ready" });
+  assert.deepEqual(shown.parent.waiting, [5]);
+  assert.deepEqual(verdict(next()), ["running", "workable", 2]);
+});
+
 test("the parent carries its lint", () => {
   const parentBody =
     "From: `main`\n\n## Order\n\n1. #2\n\n## Goal\n\nx\n\n## Design\n\ny\n\n## Decisions\n\nNone.\n";

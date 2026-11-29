@@ -41,6 +41,7 @@ project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, c
             "order": [numbers],
             "orderCheck": {"ok", "unknown": [numbers], "duplicate": [numbers],
                            "early": [{"number", "blocker"}], "missing": [numbers]},
+            "runOrder": [numbers], "stopAt": {"number", "why"} or null, "waiting": [numbers],
             "roadmap": {"path", "entry", "task": number or null, "tasks": [numbers], "onBase": bool or null} or null,
             "breakage": [{"issue", "check", "closedBy": [numbers], "state"}],
             "lint": {"ok", "reasons": [codes]}},
@@ -49,7 +50,7 @@ project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, c
              "pr": {"number", "state", "isDraft", "url"} or null, "stub",
              "designPaths": [paths], "leftBroken": [checks],
              "decisions": {"total", "settled", "open", "contradictory"},
-             "lint": {"ok", "reasons": [codes]}}]}
+             "lint": {"ok", "reasons": [codes]}, "workable"}]}
 ```
 
 - `url` is the issue's GitHub URL, on the parent, on each issue and on each `waitsOn` entry. A skill reads a link
@@ -68,6 +69,8 @@ project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, c
 - `order` is the numbers under `## Order`, as written. `orderCheck.ok` is false when the list names a number that is
   no sub-issue (`unknown`), names one twice (`duplicate`), or puts an open issue before an open blocker of the same
   project (`early`). `missing` is the open sub-issues the list leaves out, and does not make it false.
+- `runOrder` is the issues to run, in the order to run them, `stopAt` is the issue that order stops at with the reason
+  `why`, or null, and `waiting` is the open issues of `order` after `stopAt` (see **When an issue is workable**).
 - `roadmap` is read from the parent's `Roadmap:` line (`format.md`, **The parent issue body**), and is null when the
   parent has none or the line is unreadable: no backticked path, or a path outside the six of the roadmap file.
   `path` and `entry` are the line's. `tasks` is the numbers of the sub-issues whose `designPaths` hold `path` and that
@@ -91,6 +94,7 @@ project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, c
 - `designPaths` is the paths of the file list that opens `## Design` (`format.md`, **The file list**).
 - `decisions` counts the `### D<n>.` entries by how many boxes each has checked (`format.md`, **Decisions**).
 - `lint` is the `ok` and `reasons` that `--lint` prints for the body (`format.md`, **What the lint checks**).
+- `workable` is whether the issue is workable (see **When an issue is workable**).
 
 **The pull request of an issue** is a pull request into the base branch whose head reads `Implements #<n>`. An open
 one wins over a merged one, and the lower number wins within the same state. One closed without a merge never counts.
@@ -145,7 +149,8 @@ exist and a project in `waitsOn` is not `merged`, while an open blocker is outsi
 issue in the transitive `blockedBy` is a stub. `excusers` names the open blockers the check read (see **Is the body
 still current?**).
 
-`--order` prints `{"order": [issue objects], "list": [numbers]}`. `order` is the open sub-issues, each a blocker
+`--order` prints `{"order": [issue objects], "list": [numbers]}`. `order` is the open sub-issues, as issue objects
+without `workable`, each a blocker
 before what it blocks. Only open sub-issues of the same parent count as blockers here. Among the issues free to go
 next, the one written earlier under `## Order` goes first, then the one more open issues wait on, directly or not,
 then the lower number. `list` is what to write under `## Order`: the sub-issues closed as completed, where the list
@@ -211,9 +216,35 @@ not planned is a project given up on, and is not merged.
 
 ## When an issue is workable
 
-An issue is **workable** when it carries `ready`, is no stub, has no open or contradictory decision, every issue in its
-`blockedBy` is `CLOSED`, and its project has `baseExists`, or every project in `waitsOn` is `merged`. `--check` is no
-part of it.
+An issue is **workable**, `issues[].workable`, when it carries `ready`, is no stub, has no open or contradictory
+decision, every issue in its `blockedBy` is `CLOSED`, and its project has `baseExists`, or every project in `waitsOn`
+is `merged`. It does not look at the issue's `state`: a reader checks `state` first. An issue that carries both
+`ready` and `blocker` is workable. `--check` is no part of it.
+
+`runOrder`, `stopAt` and `waiting` on the parent come from one walk of the run order:
+
+1. The open issues whose `pr` is `MERGED` go first, in their `order` position, then the ones `order` does not name,
+   by number. They count as taken.
+2. When `orderCheck.ok` is false or `order` is empty, the walk ends there: `runOrder` is those issues, `stopAt` is
+   null and `waiting` is empty.
+3. Otherwise it walks `order` from the top. It passes over a closed issue and one already taken, and takes each other
+   issue while it is workable, counting an issue in its `blockedBy` that was taken as closed. At the first issue that
+   is not, `stopAt` is its number and `why`, and the walk stops. Nothing after the stop is taken, because the order
+   is the user's (`format.md`, **The run order**).
+4. `waiting` is the open issues `order` names after `stopAt`, in `order` position, leaving out the ones taken in
+   step 1. It is empty when `stopAt` is null.
+
+`why` is the first of these that applies:
+
+| why | when |
+|-----|------|
+| `blocker` | the issue carries the `blocker` label |
+| `stub` | it is a stub |
+| `contradictory` | it has a contradictory decision |
+| `decisions` | it has an open decision |
+| `not-ready` | it does not carry `ready` |
+| `blocked` | an issue in its `blockedBy` is neither `CLOSED` nor taken |
+| `waits` | `baseExists` is false and a project in `waitsOn` is not `merged` |
 
 ## What comes next
 
@@ -235,24 +266,19 @@ only for `merge-project-pr`.
 | 4 | `baseExists` is false and a project in `waitsOn` is not `merged` | `user` / `waits` | null |
 | 5 | an open issue has a merged pull request | `running` / `close-merged` | the smallest such number |
 | 6 | every sub-issue is closed: the roadmap task is due / `projectPr` is set / it is not | `doctor` / `roadmap-task` / `user` / `merge-project-pr` (with `url`) / `running` / `project-pr` | null |
-| 7 | `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | null |
-| 8 | k is the first open issue in `order`, and k has the `blocker` label | `doctor` / `blocker` | k |
-| | k is a stub | `doctor` / `stub` | k |
-| | k has a contradictory decision | `user` / `contradictory` | k |
-| | k has an open decision | `user` / `decisions` | k |
-| | k does not carry `ready` | `doctor` / `not-ready` | k |
-| | k has an open issue in `blockedBy` | `doctor` / `blocked` | k |
-| | otherwise | `running` / `workable` | k |
+| 7 | `runOrder` is empty and `stopAt` is null: `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | null |
+| 8 | `runOrder` holds an issue | `running` / `workable` | `runOrder[0]` |
+| | otherwise | `doctor` / `stopAt.why` for `blocker`, `stub`, `not-ready` and `blocked`; `user` / `stopAt.why` for `contradictory` and `decisions` | `stopAt.number` |
 
 **The roadmap task is due** when `parent.roadmap` is set, no sub-issue in any state lists `path` in its `designPaths`,
 and `onBase` is true (`format.md`, **The roadmap task**). Row 6 looks at it before `projectPr`. A roadmap task closed
 as not planned, or two sub-issues that list the file, count as filed, so the project goes on to its pull request.
 
-The rows under 8 run in the order shown. `--next` does not run `--check`. A `detail` stop of `pj4-running` leaves the
-`blocker` label, and a `decision` stop leaves an open decision and no `ready`, so the rows above send the project to
-the doctor or to the user. A `blocking` stop leaves `ready` on the stopped issue and blocks it by an open stub labelled
-`blocker`, so the `blocker`, `stub`, decision and `not-ready` rows miss and the issue reads `doctor` / `blocked`. A
-`round cap` stop changes no label, so the issue reads `running` / `workable` and the next run redoes it.
+Row 4 reads a project that waits before row 8, so row 8 never meets `waits`. `--next` does not run `--check`. A
+`detail` stop of `pj4-running` leaves the `blocker` label, and a `decision` stop leaves an open decision and no
+`ready`, so `stopAt.why` sends the project to the doctor or to the user. A `blocking` stop leaves `ready` on the
+stopped issue and blocks it by an open stub labelled `blocker`, so its `stopAt.why` is `blocked` and it reads `doctor`
+/ `blocked`. A `round cap` stop changes no label, so the issue reads `running` / `workable` and the next run redoes it.
 
 `fingerprint` is the sha256 of the parent's `updatedAt`, `state` and `labels`, each issue's `number`, `state`, `updatedAt` and
 `labels`, each issue's pull request `number` and `state`, and `projectPr`. A step that changes the project changes it.
