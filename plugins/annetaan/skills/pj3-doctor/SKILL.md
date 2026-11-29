@@ -86,9 +86,14 @@ the skill: quote its message.
    ```bash
    $DOCTOR/../pj1-plan/scripts/project.sh <P>
    $DOCTOR/../pj1-plan/scripts/project.sh <P> --order
+   $DOCTOR/../pj1-plan/scripts/project.sh <P> --next
    ```
 
    Read `project.sh`'s output whole, as `pj1-plan/between-skills.md` says under **Commands**.
+
+   **When `--next` reads `doctor` / `roadmap-task`** (`pj1-plan/state.md`, **What comes next**: every sub-issue
+   closed, none in any state listing `parent.roadmap.path`, `onBase` true), go to **The roadmap task** below and skip
+   the rest of phases 1 to 4.
 
    When `project.sh` fails, for instance with `has no Base: line` or `is blocked by #<X>, which is no project`, quote
    its message and stop. On `is blocked by #<X>, which is no project`, a human has to remove that relationship on
@@ -124,8 +129,8 @@ the skill: quote its message.
 
    Then one line for each parent with a finding, and the edges the reviewer would change.
 
-**When nothing has a finding and no open decision is left**, go to phase 4 with no writers. Only the titles, the labels,
-the roadmap task's edges and the run order may still change.
+**When nothing has a finding and no open decision is left**, go to phase 4 with no writers. Only the titles, the labels
+and the run order may still change.
 
 ## Phase 2: the questions
 
@@ -212,9 +217,7 @@ $DOCTOR/../pj1-plan/scripts/project.sh <Q>
 
 - each body to rewrite, as `#<n>`, with what changed in one line
 - the new issues: the parts of a split and the stubs
-- the sub-issue edges to add and remove. When `parent.roadmap.task` is set and open, one line
-  `#<task> blocked by #<k>` per `<k>` in `parent.roadmap.missing` of the phase 1 read, and one sentence that every
-  issue filed in this run gets the same edge
+- the sub-issue edges to add and remove
 - the parent edges to add and remove, each as `#<P> blocked by #<Q>`. For an added one whose `#<Q>` is not `merged`,
   one more line: `pj4-running` does not start this project until `#<Q>` is merged
 - the blockers to close
@@ -290,15 +293,6 @@ with the numbers.
    $DOCTOR/../pj1-plan/scripts/issue.sh relate <P> remove <Q>
    ```
 
-   **The roadmap task's edges** (`pj1-plan/format.md`, **The roadmap task**). Read the project again, because step 2 filed
-   new issues, and add one edge per number in `parent.roadmap.missing`. With `parent.roadmap` null or its `task`
-   null, there are none.
-
-   ```bash
-   $DOCTOR/../pj1-plan/scripts/project.sh <P>
-   $DOCTOR/../pj1-plan/scripts/issue.sh relate <task> add <k>
-   ```
-
    **A `cycle` stop**, from `relate`, from `sub` in step 2 or from `order` in step 7, is a split error. The edge is off
    again, and an issue `sub` filed stays, with the `number` the stop carries. The report names the edge and what was
    written, and the run stops.
@@ -360,6 +354,59 @@ with the numbers.
    run `order` again once, with the new `parent.updatedAt`. A second one is reported. Then run `project.sh <P>` and
    confirm that `parent.orderCheck.ok` is true and `missing` is empty.
 
+## The roadmap task
+
+Phase 1 step 1 sends the run here when `--next` reads `doctor` / `roadmap-task`. Every other sub-issue is closed, so
+there is no review and no writer in revise mode: one writer drafts the roadmap task (`pj1-plan/format.md`, **The
+roadmap task**) against the base branch, and this section files it.
+
+1. **Fetch the base branch**, so that `origin/<base>` holds the merge of the last sub-issue the writer reads past.
+   `<base>` is `parent.base`.
+
+   ```bash
+   git fetch --quiet origin "+refs/heads/<base>:refs/remotes/origin/<base>"
+   ```
+
+   A failure stops the run: quote it, with nothing written.
+
+   **Start one issue writer** in draft mode. `<closed>` is every sub-issue of `<P>`, one line each as `#<k> <title>`,
+   from the phase 1 read, and `Waits on:` names the parents in `parent.waitsOn`.
+
+   ```
+   Agent(subagent_type: "annetaan:pj-issue-writer", description: "draft roadmap task",
+         model: "<agents.pj-issue-writer.model>", effort: "<agents.pj-issue-writer.effort>",
+         prompt: "Read $DOCTOR/../pj2-issues/roles/issue.md first and follow the role it describes. The project format is in $DOCTOR/../pj1-plan/format.md. Lint a body with $DOCTOR/../pj1-plan/scripts/project.sh. The judgement rules are in <skills>/workflow/judgement.md.\n\nMode: draft\n\nParent: #<P>\nWaits on: <#Q, #R | none>\n\nThe parent body: read it with gh issue view <P> --json body\n\nThe closed sub-issues:\n<closed>\n\nRead the code: at origin/<base>\n\nYour task: the roadmap task, the entry \"<entry>\" of <path>.\n\nScratch: $TMP/scratch/roadmap")
+   ```
+
+   `<entry>` and `<path>` are `parent.roadmap.entry` and `parent.roadmap.path`.
+
+2. **Lint the body** that comes back, written to `$TMP/roadmap.md`, as phase 3 does, and send a body that fails back
+   to the writer with `SendMessage`.
+
+   ```bash
+   $DOCTOR/../pj1-plan/scripts/project.sh --lint "$TMP/roadmap.md"
+   ```
+
+3. **Show the user what will be written**, then ask once with phase 4's question: the title, the entry the body
+   deletes and the names it fixes, one line each, and the new `## Order`, one line per issue as it will read. An
+   unattended run skips the question, prints the same summary, and writes as on Write them.
+
+4. **Write it**, in this order. A failure halfway is handled as phase 4 says.
+
+   ```bash
+   $DOCTOR/../pj1-plan/scripts/issue.sh sub <P> --title "<title>" --body "$TMP/roadmap.md"
+   $DOCTOR/../pj1-plan/scripts/issue.sh titles <P>
+   $DOCTOR/../pj1-plan/scripts/project.sh <P> --check <task>
+   ```
+
+   `<task>` is the `number` that `sub` printed. When the check is clear as phase 4 step 6 defines clear, label it:
+
+   ```bash
+   $DOCTOR/../pj1-plan/scripts/issue.sh label <task> --add ready
+   ```
+
+   Then write the run order as phase 4 step 7 does.
+
 ## Report to the user
 
 - every open sub-issue, one line each, in the new run order: `ready`, or not
@@ -369,8 +416,9 @@ with the numbers.
 - **the model decisions added or changed in this run**, one line each, as `<issue URL>` and the decision. A comment on
   the issue overturns one, and the next run works the comment in. On an issue labelled `ready` in this run, the user
   also takes `ready` off, because `pj4-running` never reads comments
-- the issues filed, the sub-issue and parent edges changed (the roadmap task's edges added among them), the blockers closed, the parents rewritten and the
+- the issues filed, the sub-issue and parent edges changed, the blockers closed, the parents rewritten and the
   titles changed
+- the roadmap task filed in **The roadmap task**, with its URL, and `ready`, or the failures its check left
 - the parent edges dropped before the approval, each with why
 - the findings left, by issue
 - the next step: `/annetaan:pj3-doctor` again only when a decision or a finding is left, never just to put
@@ -396,7 +444,7 @@ is needs-user too.
   `wantedTitle` or from a writer.
 - **Each writer writes its own issue only. Only you write to GitHub**, and only after the phase 4 approval. Every
   comment you post starts with `**[pj3-doctor]**`.
-- **The roadmap task's edges come from `parent.roadmap.missing` only.** You never judge them, nor does the reviewer.
+- The roadmap task is filed only in **The roadmap task**, and it gets no edge.
 - **Sub-issue edges stay inside the project.** A parent edge runs only between two parents, only while
   `parent.baseExists` is false, and only after the phase 4 approval. Never an edge between a parent and a sub-issue.
 - **Every write goes through `issue.sh`, and every body edit carries `--since`.** `issue.sh` refuses to post a comment

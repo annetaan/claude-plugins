@@ -75,8 +75,9 @@ Then read `workflow/judgement.md` at the path the prompt gives. Its opening tabl
 - **A project that waits is split into tasks only after everything it waits on is merged into `<from>`.** So put
   what others use in early projects, keep the edges few, and keep the projects of one stage out of the same area.
 - **A boundary is written only in the project that defines it.** A later project reads it from that parent.
-- **With a roadmap entry, one project of the last stage gains the roadmap task** (`format.md`, **The roadmap
-  task**), and the main session picks which.
+- **With a roadmap entry, one project of the last stage carries it**, and the main session picks which.
+  `pj3-doctor` files that project's roadmap task once every other sub-issue of it is closed (`format.md`, **The
+  roadmap task**), so the split never draws it.
 - **No cycles between projects.** A cycle means a piece of work is in the wrong project.
 
 ## Answering later messages

@@ -114,6 +114,8 @@ $RUNNING/scripts/run.sh pr <P> --body "$TMP/<P>-pr.md"
 - **`opened`**: keep `url` for the report.
 - **`exists`**: an open pull request from `<base>` into `<from>` is there already, from an earlier run or from the
   user. Nothing was written. Keep `url`.
+- **`stop`** with `roadmap-task`: the roadmap task is due, and nothing was opened. Quote `message`. The next step is
+  `/annetaan:pj3-doctor <P>`.
 - **`stop`** with `base-gone`: the base branch is gone from origin, so nothing can be opened. Say so.
 - **`stop`** with `create-failed`: quote `message`. A base branch with no commits beyond `<from>`, for example when
   every sub-issue was closed as not planned, has nothing to bring in.

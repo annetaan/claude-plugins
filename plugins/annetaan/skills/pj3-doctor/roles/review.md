@@ -66,9 +66,8 @@ the code. Then read the issues against each other.
    - **An edge between a sub-issue of `P` and an issue outside `P` is always wrong.** `issues[].blockedBy[].parent`
      shows it. Remove it. When the work behind it is real, it becomes `add #P blocked by #Q` between the parents
      while `parent.baseExists` is false, and a stub in `P` once the base branch exists.
-   - **The roadmap task** is blocked by every other sub-issue by rule. Never report one of those edges as having
-     nothing behind it, and never report a missing one: the main session adds them from `parent.roadmap.missing`. An
-     issue blocked by the roadmap task is always wrong, so remove it.
+   - **The roadmap task** is filed once every other sub-issue is closed, and has no edge by rule. A missing edge on
+     it is never a finding. An issue blocked by the roadmap task is always wrong, so remove it.
    - **Under the parent's block**: the project uses what another project makes, or touches the same area as one it
      does not wait on, and the parents have no edge. Or the parent waits on a project it uses nothing of. Or a
      `parent.waitsOn` entry is `CLOSED` and not `merged`, closed as not planned: that is always

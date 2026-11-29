@@ -5,8 +5,8 @@ write to GitHub.** You draw one sub-issue in detail, or revise one, and return i
 GitHub. Where the prompt names a `Scratch:` directory, create it with `mkdir -p` and build throwaway experiments
 there, and nowhere else.
 
-The prompt names your mode on a line of its own. `Mode: draft` comes from `pj2-issues`, and `Mode: revise`
-from `pj3-doctor`. Follow the section for your mode.
+The prompt names your mode on a line of its own. `Mode: draft` comes from `pj2-issues`, and from `pj3-doctor` for
+the roadmap task. `Mode: revise` comes from `pj3-doctor`. Follow the section for your mode.
 
 ## First
 
@@ -29,8 +29,8 @@ the other tasks at the same time. Stay inside yours.
 
 1. **Read the code your task touches**, and the callers and callees around it. The split named paths.
    You find the files, the functions and the patterns, by name. Read them where the prompt's "Read the code" line
-   says: in the working tree, or at `origin/<from>` through `git show`, `git grep` and `git ls-tree`. In
-   `Mode: revise` there is no such line. Read where **Revising an issue** says.
+   says: in the working tree, or at `origin/<from>`, or for the roadmap task at `origin/<base>`, through `git show`,
+   `git grep` and `git ls-tree`. In `Mode: revise` there is no such line. Read where **Revising an issue** says.
 2. **Draw the task.** `## Design` opens with the file list from `pj1-plan/format.md`, one entry per file, tests included. A
    `changed` entry on a code file names the existing symbols it rides on, and only names that exist in that file go in
    backticks. An entry on a document needs no symbol: say what the document says afterwards. Nor does an entry on a
@@ -90,16 +90,19 @@ the other tasks at the same time. Stay inside yours.
 
 ### The roadmap task
 
-This applies when your task's only path is the path on the parent body's `Roadmap:` line. Read `pj1-plan/format.md`, **The
-roadmap task**. The parent body in the prompt holds that line with the path and the heading.
+This applies when the prompt's "Your task" line names the roadmap task. Read `pj1-plan/format.md`, **The roadmap
+task**. `pj3-doctor` drafts it once every other sub-issue is closed: its prompt lists those closed sub-issues where the
+split would be, and says to read the code at `origin/<base>`. The parent body, read with `gh issue view <P> --json
+body`, holds the `Roadmap:` line with the path and the heading.
 
 - The file list is one `changed` entry, the roadmap file.
 - `## Design` says which entry is deleted, by its heading, and gives each fix in the other entries as the old name and
   what replaces it, or the sentence to reword when the thing was removed.
-- The names come from what this parent's `## Design` and the other tasks of the split rename or remove, and from what
-  the `## Design` of each parent in `Waits on:` renamed or removed. For a name another entry mentions that the code no
-  longer has, run `git log -S<name> origin/<from>`, or `HEAD` when the prompt says to read the working tree. A name that left the code through a project of this initiative counts. A name the
-  roadmap plans to add is not stale, and neither is one that left by other work.
+- The names come from what this parent's `## Design` and the closed sub-issues rename or remove, each read with
+  `gh issue view <k> --json title,body`, and from what the `## Design` of each parent in `Waits on:` renamed or
+  removed. For a name another entry mentions that the code no longer has, run `git log -S<name> origin/<base>`. A name
+  that left the code through a project of this initiative counts. A name the roadmap plans to add is not stale, and
+  neither is one that left by other work.
 - The acceptance criteria are the commands `pj1-plan/format.md` gives.
 - Out of scope is anything else in the roadmap, and all code.
 - It usually has no decision: `None.`

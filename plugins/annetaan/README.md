@@ -274,8 +274,7 @@ drafts. The planner redraws the parent, and you approve the split again. The sub
 run order and the titles are filed, and the parent gets the `doing` label. A project that waits on one not merged yet is refused. When a project it waits
 on was closed without a merge, it asks whether to drop that wait. When the planner finds that the project needs
 another project that is not merged yet, `pj2-issues` asks whether to add that wait. On yes, it adds the blocked-by
-between the two parents and stops without filing anything else. For the project carrying the `Roadmap:` line, the split
-ends with one more task, blocked by every other, that removes the entry from the roadmap.
+between the two parents and stops without filing anything else.
 
 `/annetaan:pj3-doctor` ([details](skills/pj3-doctor/SKILL.md)) takes the project from a number given, the project this conversation is on or the only
 project that has sub-issues, and otherwise asks which project to work on. A
@@ -286,7 +285,9 @@ issue writer per issue with a finding redraws it, and a question only you can an
 The reviewer reads the rewrites again, and a finding left goes back to the writer; the reviewer reads at most five times in a run, and findings left on the fifth go to the next run. The doctor asks you only about a split, two boxes ticked in one decision, and the
 changes before it writes them. Then it rewrites the run order and labels `ready` every issue that came out
 clear. While the project's branch does not exist yet, it may also change which projects this one waits on, after
-you approve. It keeps the roadmap task blocked by every issue filed later, so it stays last. Run it once after `pj2-issues`, tick the boxes it lists, and run it again.
+you approve. For the project carrying the `Roadmap:` line, once every other sub-issue is closed, it files the task that
+removes the entry from the roadmap and labels it `ready`. Run it once after `pj2-issues`, tick the boxes it lists, and
+run it again.
 
 `/annetaan:pj4-running` ([details](skills/pj4-running/SKILL.md)) takes the project the same way. On the project's first
 run it creates the project's branch. When a project it waits on is not merged yet, it lists those projects and stops
@@ -306,8 +307,8 @@ failing check stops the run and leaves the draft open, for the next run to merge
 closes the issue itself, because GitHub closes nothing on a merge into a branch other than the default. Once every
 sub-issue is closed, it opens the pull request from the project's branch into the branch it came from, for you to merge.
 Work nobody planned becomes a new issue. Work that has to come first stops the run and gets the `blocker` label. The
-next run picks up where this one stopped. It does not take the roadmap task while an open sub-issue is not among its
-blockers, and sends the project back to `pj3-doctor`.
+next run picks up where this one stopped. When every sub-issue is closed and the roadmap entry still stands on the
+project's branch, it opens no pull request and sends the project to `pj3-doctor`.
 
 ```
 /annetaan:pj1-plan add CSV export to every report screen

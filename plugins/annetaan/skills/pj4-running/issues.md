@@ -20,13 +20,11 @@
    skip the closed issues. Take each open issue while it is workable (`pj1-plan/state.md`, **When an issue is workable**), with
    the issues already taken counting as closed. **Stop the walk at the first
    open issue that is not.** Nothing after it is taken, even when it is workable, because the order is the user's
-   (`pj1-plan/format.md`, **The run order**). The roadmap task is not workable while `parent.roadmap.missing` is not empty
-   (`pj1-plan/state.md`, **When an issue is workable**), whatever the walk has already taken.
+   (`pj1-plan/format.md`, **The run order**).
    - **`parent.order` is empty, or `parent.orderCheck.ok` is false**: the run order is the merged-pull-request issues
      alone, and the walk does not start. Show what `orderCheck` names, and give the next step, `/annetaan:pj3-doctor`.
      With no such issue the run order is empty and **The order** ends here (step 4).
-3. List the issue the walk stopped at, with why it is not workable (for the roadmap task: it is not blocked by every
-   open sub-issue, naming the numbers in `parent.roadmap.missing`, and `/annetaan:pj3-doctor` adds the edges), and the open issues after it as **waiting**. List
+3. List the issue the walk stopped at, with why it is not workable, and the open issues after it as **waiting**. List
    the issues in `orderCheck.missing` too, as not in the order.
 4. **An empty run order** ends the skill here. Report the issue the walk stopped at and why, and the next step,
    `/annetaan:pj3-doctor`. An issue with a merged pull request makes the run order non-empty.
@@ -84,8 +82,6 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
      human took `ready` off or a stub was filed during this run: the run stops here, as the walk in **The order** would have.
      Tell the user the reason, put no label on the issue, give `/annetaan:pj3-doctor` as the next step, and go to
      **The end of the run** in `SKILL.md`.
-   - The issue is `parent.roadmap.task` and `parent.roadmap.missing` is not empty: the issue is no longer workable
-     either, so the same stop applies.
 2. **Take the path `pr` gives.**
    - **`pr.state` is `MERGED`** as `#<m>`: close the issue. Write `$TMP/<k>-closed.md`. It starts with
      `**[pj4-running]**`, says PR #<m> merged into `<base>`, and says pj4-running closed the issue because GitHub does

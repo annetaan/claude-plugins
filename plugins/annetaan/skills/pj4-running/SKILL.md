@@ -134,7 +134,8 @@ Act by `status`.
   `/annetaan:pj2-issues <P>`, and end.
 - **`done`**: every sub-issue is closed. When `project.merged` is true, the project is merged: report it, give
   `/annetaan:cleanup <P>` as the next step, which closes the parent and names the projects that can be split now, and
-  end. Otherwise keep the values as for `run`, take **The level**, and go straight to **The end of the run**, which brings `<from>` in and opens the project's pull request.
+  end. Otherwise keep the values as for `run`, take **The level**, and go straight to **The end of the run**, which brings `<from>` in and opens the project's pull request, or, while the roadmap task is due, sends the
+  project to `/annetaan:pj3-doctor <P>`, which files it.
 - `done` and `run` carry `ignored`, the paths `start` added to `.git/info/exclude` because that file had no line for them.
   When it is not empty, print `ignored <paths>` once, adding that `.git/info/exclude` stays in the clone and commits
   nothing.
@@ -221,9 +222,13 @@ A `moved` stop means a human changed the comment since the read: read it again a
 
 Every way the run ends comes here: the run order is done, the run stopped, or the user said stop.
 
-1. `project.sh <P>`. **When every sub-issue is closed** and the project is not `merged`, bring `<from>` in and open
-   the project's pull request: read `project-pr.md` and run **The project's pull request**, then come back to step 2. Ask nothing, because **Approval** in `issues.md`,
-   or for `start`'s `done` the invocation itself, covered it. Skip this step when the run stopped in `start`.
+1. `project.sh <P>` and `project.sh <P> --next`. Skip this step when the run stopped in `start`.
+   - **When `--next` reads `doctor` / `roadmap-task`**, every sub-issue is closed and the roadmap task is due
+     (`pj1-plan/state.md`, **What comes next**): bring nothing in and open no pull request. The next step is
+     `/annetaan:pj3-doctor <P>`, which files the roadmap task.
+   - **Otherwise, when every sub-issue is closed** and the project is not `merged`, bring `<from>` in and open the
+     project's pull request: read `project-pr.md` and run **The project's pull request**, then come back to step 2.
+     Ask nothing, because **Approval** in `issues.md`, or for `start`'s `done` the invocation itself, covered it.
 2. Leave the worktree this session stands in, when it stands in one. `run.sh merge` and `run.sh end` already dealt
    with its branch, so nothing else runs here.
 
@@ -260,7 +265,8 @@ Every way the run ends comes here: the run order is done, the run stopped, or th
 - the screenshots that could not be attached, with their paths and the URL of the pull request
 - what is workable now and what is waiting
 - the next step: `/annetaan:pj3-doctor` when a `blocker` or a stub exists, otherwise `/annetaan:pj4-running`.
-  When every sub-issue is closed, the user merges the project's pull request, then runs `/annetaan:cleanup <P>`,
+  When **The end of the run** read `roadmap-task`, the roadmap task is due and no pull request was opened: the next
+  step is `/annetaan:pj3-doctor <P>`, which files it. Otherwise, when every sub-issue is closed, the user merges the project's pull request, then runs `/annetaan:cleanup <P>`,
   which closes the parent, names the projects that can be split now, removes the project's worktrees and its base
   branch, and brings the local `<from>` up to date.
 
@@ -273,6 +279,8 @@ An unattended run prints its last line as `pj1-plan/between-skills.md` says unde
 - `start` returned `stop` with `waits`. The projects waited on are readable on GitHub.
 - `start` returned `done` with `project.merged` true.
 - `start` returned `done` and **The project's pull request** in `project-pr.md` came to `opened` or `exists`.
+- `start` returned `done`, or the run order was worked to the end, and **The end of the run** read `roadmap-task`.
+  `--next` names the next step.
 - The run order of **The order** in `issues.md` was empty, including when `orderCheck` is not ok and no issue has a merged pull request.
 - **The declared checks** in `project-pr.md` filed a stub for a check that failed.
 - **The issues** step 1 in `issues.md` stopped because the issue was no longer workable.

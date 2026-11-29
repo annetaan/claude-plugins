@@ -78,6 +78,14 @@ const waited = (merged: boolean) => ({
   merged,
 });
 
+const due = (onBase: boolean | null) => ({
+  path: "roadmap.md",
+  entry: "X",
+  task: null,
+  tasks: [],
+  onBase,
+});
+
 test("nextStep gives each why", () => {
   const cases: readonly (readonly [
     Project,
@@ -110,8 +118,30 @@ test("nextStep gives each why", () => {
       ["doctor", "blocked", 2, null],
     ],
     [
-      view({ roadmap: { path: "roadmap.md", entry: "X", tasks: [2], task: 2, missing: [3] } }),
-      ["doctor", "roadmap-edges", 2, null],
+      view({ roadmap: due(true) }, [issue(2, { state: "CLOSED" })]),
+      ["doctor", "roadmap-task", null, null],
+    ],
+    [
+      view({ roadmap: due(false) }, [issue(2, { state: "CLOSED" })]),
+      ["running", "project-pr", null, null],
+    ],
+    [
+      view({ roadmap: due(null) }, [issue(2, { state: "CLOSED" })]),
+      ["running", "project-pr", null, null],
+    ],
+    [
+      view({ roadmap: due(true) }, [
+        issue(2, { state: "CLOSED" }),
+        issue(3, { state: "CLOSED", stateReason: "NOT_PLANNED", designPaths: ["roadmap.md"] }),
+      ]),
+      ["running", "project-pr", null, null],
+    ],
+    [
+      view({ roadmap: { ...due(true), tasks: [2, 3] } }, [
+        issue(2, { state: "CLOSED", stateReason: "COMPLETED", designPaths: ["roadmap.md"] }),
+        issue(3, { state: "CLOSED", stateReason: "COMPLETED", designPaths: ["roadmap.md"] }),
+      ]),
+      ["running", "project-pr", null, null],
     ],
     [view({}), ["running", "workable", 2, null]],
   ];

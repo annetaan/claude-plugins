@@ -151,7 +151,7 @@ checked decisions. The language is the one the repository settles or the parent'
    - A `--check` JSON with a lint reason, a premise failure, an entry in `breakage.unclosed` or a `roadmap.several-tasks`
      that the body can fix means the body is redrawn, never `unchanged`.
 3. `Order:` `unchanged`, or `add #a blocked by #b` / `remove #a blocked by #b`, each with its reason. Only between open
-   sub-issues of `#<P>`, never an edge of the roadmap task (`parent.roadmap.task`).
+   sub-issues of `#<P>`.
 4. `Notes:` one line per later open issue the redraw bears on, as `#<m>: <what changed for it>`, or `none`.
 5. `Unplanned:` lines in the shape **Work outside the task** in `$FLOW/roles/work.md` gives (`later` or `blocking`),
    for work outside the issue's goal.

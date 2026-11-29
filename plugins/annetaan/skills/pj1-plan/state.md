@@ -42,7 +42,7 @@ project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, c
             "order": [numbers],
             "orderCheck": {"ok", "unknown": [numbers], "duplicate": [numbers],
                            "early": [{"number", "blocker"}], "missing": [numbers]},
-            "roadmap": {"path", "entry", "tasks": [numbers], "task": number or null, "missing": [numbers]} or null,
+            "roadmap": {"path", "entry", "task": number or null, "tasks": [numbers], "onBase": bool or null} or null,
             "breakage": [{"issue", "check", "closedBy": [numbers], "state"}],
             "lint": {"ok", "reasons": [codes]}},
  "issues": [{"number", "title", "url", "wantedTitle", "state", "stateReason", "updatedAt", "labels": [names],
@@ -73,8 +73,9 @@ project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, c
   parent has none or the line is unreadable: no backticked path, or a path outside the six of the roadmap file.
   `path` and `entry` are the line's. `tasks` is the numbers of the sub-issues whose `designPaths` hold `path` and that
   are open or closed as completed. `task` is that number when exactly one sub-issue is in `tasks`, else null: the
-  roadmap task (`format.md`, **The roadmap task**). `missing` is, while `task` is open, the other open sub-issues it
-  is not blocked by, and empty otherwise.
+  roadmap task (`format.md`, **The roadmap task**). `onBase` is null while the base branch does not exist, and
+  otherwise whether an entry with the line's heading stands in `path` on `origin/<base>`, false when the file or the
+  entry is missing. It is read in the query that reads the branches.
 - `breakage` is the declared breakage of the project (`format.md`, **Declared breakage**), one entry per check of each
   issue that is open or closed as completed. `closedBy` is the other such issues that hold the breaker in their
   transitive `blockedBy` and carry the check in their acceptance criteria. `state` is `unclosed` with no closer, else
@@ -216,7 +217,7 @@ not planned is a project given up on, and is not merged.
 
 An issue is **workable** when it carries `ready`, is no stub, has no open or contradictory decision, every issue in its
 `blockedBy` is `CLOSED`, and its project has `baseExists`, or every project in `waitsOn` is `merged`. `--check` is no
-part of it. The roadmap task is workable only when `parent.roadmap.missing` is empty.
+part of it.
 
 ## What comes next
 
@@ -237,7 +238,7 @@ only for `merge-project-pr`.
 | 3 | the project has no sub-issue | `user` / `split` | null |
 | 4 | `baseExists` is false and a project in `waitsOn` is not `merged` | `user` / `waits` | null |
 | 5 | an open issue has a merged pull request | `running` / `close-merged` | the smallest such number |
-| 6 | every sub-issue is closed: `projectPr` is set / it is not | `user` / `merge-project-pr` (with `url`) / `running` / `project-pr` | null |
+| 6 | every sub-issue is closed: the roadmap task is due / `projectPr` is set / it is not | `doctor` / `roadmap-task` / `user` / `merge-project-pr` (with `url`) / `running` / `project-pr` | null |
 | 7 | `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | null |
 | 8 | k is the first open issue in `order`, and k has the `blocker` label | `doctor` / `blocker` | k |
 | | k is a stub | `doctor` / `stub` | k |
@@ -245,8 +246,11 @@ only for `merge-project-pr`.
 | | k has an open decision | `user` / `decisions` | k |
 | | k does not carry `ready` | `doctor` / `not-ready` | k |
 | | k has an open issue in `blockedBy` | `doctor` / `blocked` | k |
-| | k is `parent.roadmap.task` and `missing` is not empty | `doctor` / `roadmap-edges` | k |
 | | otherwise | `running` / `workable` | k |
+
+**The roadmap task is due** when `parent.roadmap` is set, no sub-issue in any state lists `path` in its `designPaths`,
+and `onBase` is true (`format.md`, **The roadmap task**). Row 6 looks at it before `projectPr`. A roadmap task closed
+as not planned, or two sub-issues that list the file, count as filed, so the project goes on to its pull request.
 
 The rows under 8 run in the order shown. `--next` does not run `--check`. A `detail` stop of `pj4-running` leaves the
 `blocker` label, and a `decision` stop leaves an open decision and no `ready`, so the rows above send the project to

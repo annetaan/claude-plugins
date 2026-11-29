@@ -13,6 +13,7 @@ import {
   parseBody,
   titled,
 } from "./issue-body.ts";
+import { roadmapParse } from "./roadmap-file.ts";
 
 type Nodes<T> = { readonly nodes: readonly T[] };
 
@@ -127,9 +128,9 @@ export type OrderCheck = {
 export type RoadmapView = {
   readonly path: string;
   readonly entry: string;
-  readonly tasks: readonly number[];
   readonly task: number | null;
-  readonly missing: readonly number[];
+  readonly tasks: readonly number[];
+  readonly onBase: boolean | null;
 };
 
 export type WaitsOnEntry = {
@@ -463,7 +464,11 @@ export const orderCheck = (graph: Graph): OrderCheck => {
   };
 };
 
-export const roadmapView = (line: RoadmapLine | null, graph: Graph): RoadmapView | null => {
+export const roadmapView = (
+  line: RoadmapLine | null,
+  graph: Graph,
+  own: Stand & { readonly roadmapText: string | null },
+): RoadmapView | null => {
   if (line === null) {
     return null;
   }
@@ -474,13 +479,10 @@ export const roadmapView = (line: RoadmapLine | null, graph: Graph): RoadmapView
     )
     .map((i) => i.number);
   const task = tasks.length === 1 ? (tasks[0] ?? null) : null;
-  const record = task === null ? undefined : graph.byNumber.get(task);
-  let missing: readonly number[] = [];
-  if (record !== undefined && record.state === "OPEN") {
-    const blockers = new Set(record.blockedBy.map((b) => b.number));
-    missing = graph.open.filter((n) => n !== task && !blockers.has(n)).toSorted(byNumber);
-  }
-  return { path: line.path, entry: line.entry, tasks, task, missing };
+  const onBase = own.exists
+    ? roadmapParse(own.roadmapText).entries.some((e) => e.heading === line.entry)
+    : null;
+  return { path: line.path, entry: line.entry, task, tasks, onBase };
 };
 
 export const merged = (
@@ -513,7 +515,7 @@ export type ViewInput = {
   readonly roadmap: RoadmapLine | null;
   readonly graph: Graph;
   readonly prs: ReadonlyMap<number, PullRequest>;
-  readonly own: Stand & { readonly openPr: string | null };
+  readonly own: Stand & { readonly openPr: string | null; readonly roadmapText: string | null };
   readonly waitsOn: readonly WaitsOnEntry[];
 };
 
@@ -559,7 +561,7 @@ export const projectView = (input: ViewInput): Project => {
         input.waitsOn.every((d) => d.merged),
       order: graph.written,
       orderCheck: orderCheck(graph),
-      roadmap: roadmapView(input.roadmap, graph),
+      roadmap: roadmapView(input.roadmap, graph, input.own),
       breakage: breakageView(graph),
       lint: parentLint(parseBody(parent.body)),
     },
@@ -612,6 +614,16 @@ export const fingerprint = (view: Project): string => {
   return createHash("sha256").update(JSON.stringify(state)).digest("hex");
 };
 
+export const roadmapTaskDue = (view: Project): boolean => {
+  const rm = view.parent.roadmap;
+  return (
+    rm !== null &&
+    rm.onBase === true &&
+    view.issues.length > 0 &&
+    view.issues.every((i) => i.state === "CLOSED" && !i.designPaths.includes(rm.path))
+  );
+};
+
 export const nextStep = (view: Project): Next => {
   const p = view.parent;
   const out = (
@@ -638,6 +650,9 @@ export const nextStep = (view: Project): Next => {
     return out("running", "close-merged", Math.min(...donePrs));
   }
   if (openSubs.length === 0) {
+    if (roadmapTaskDue(view)) {
+      return out("doctor", "roadmap-task");
+    }
     return p.projectPr === null
       ? out("running", "project-pr")
       : out("user", "merge-project-pr", null, p.projectPr);
@@ -669,10 +684,6 @@ export const nextStep = (view: Project): Next => {
   }
   if (k.blockedBy.some((b) => b.state === "OPEN")) {
     return out("doctor", "blocked", n);
-  }
-  const rm = p.roadmap;
-  if (rm !== null && rm.task === n && rm.missing.length > 0) {
-    return out("doctor", "roadmap-edges", n);
   }
   return out("running", "workable", n);
 };
