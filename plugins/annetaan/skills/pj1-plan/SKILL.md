@@ -1,6 +1,6 @@
 ---
 name: pj1-plan
-description: Starts a project on GitHub. Has a planner design a large request, usually one initiative from the repository's roadmap file, in broad strokes and cut it into projects, asks the plan-level questions, and shows the projects in stages, where the projects of one stage can run in parallel. Per project files a parent issue labelled `project` that holds its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships between the parents. Each parent's `Base:` line names its base branch, `pj/<parent number>`, and a branch the user picks, and pj4-running creates the base branch later. Files no sub-issue. pj2-issues splits a project into tasks once every project it waits on is merged. The first of four skills, followed by pj2-issues, pj3-doctor and pj4-running. Use it only when the user names this skill or invokes /annetaan:pj1-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
+description: Starts a project on GitHub. Has a planner design a large request, usually one initiative from the repository's roadmap file, in broad strokes and cut it into projects, asks the plan-level questions, and shows the projects in stages, where the projects of one stage can run in parallel. Per project files a parent issue labelled `project` that holds its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships between the parents. Each parent's `From:` line names the branch the user picks, its base branch is `pj/<parent number>`, and pj4-running creates the base branch later. Files no sub-issue. pj2-issues splits a project into tasks once every project it waits on is merged. The first of four skills, followed by pj2-issues, pj3-doctor and pj4-running. Use it only when the user names this skill or invokes /annetaan:pj1-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
 ---
 
 # pj1-plan
@@ -192,12 +192,12 @@ $PLAN/scripts/issue.sh parent --title "<project title>" --from <from> --blocked-
 
 `--blocked-by` names the parents of the projects it waits on. Leave it out when it waits on nothing. On the carrier,
 add `--roadmap "<path>" "<heading>"`, the heading quoted as one argument. `issue.sh` (`between-skills.md`, **Writing
-to GitHub**) files the parent labelled `project`, writes the line ``Base: `pj/<P>` from `<from>` ``, and on the
-carrier the line ``Roadmap: `<path>` <heading>`` under it, above the planner's body, and prints `number` and `url`.
+to GitHub**) files the parent labelled `project` with the line ``From: `<from>` ``, and on the carrier the line
+``Roadmap: `<path>` <heading>`` under it, above the planner's body, in one write, and prints `number` and `url`.
 Keep the mapping from `PJ<j>` to `number` as you go, because the next `--blocked-by` needs it.
 
 **Every parent a project waits on is filed first.** `--blocked-by` names a parent that is already filed, and
-`project.sh` reads a blocker of a parent as a project only when its body has the `Base:` line. No branch is created
+`project.sh` reads a blocker of a parent as a project only when its body has the `From:` line. No branch is created
 here.
 
 **A `lint` stop** filed nothing for that parent: the body with its two lines fails `project.sh --parent-lint`. Send
@@ -207,9 +207,8 @@ again.
 No issue gets `ready` here, and no title carries a count. A parent's title never does.
 
 **When a command fails halfway**, or `issue.sh` stops on a reason this phase does not name, stop and tell the user
-what was filed and what was not, with the numbers, which parent was filed without its `Base:` line, which parent has
-its `Roadmap:` line, and which relationships were added. Never retry the whole run, or the issues double.
-A parent without the line cannot be read by `project.sh`.
+what was filed and what was not, with the numbers, which parent has its `Roadmap:` line, and which relationships
+were added. Never retry the whole run, or the issues double.
 
 Then check the result once per parent, against the plan the user approved:
 
@@ -249,7 +248,7 @@ Then the next steps, in this order:
 ## Rules
 
 - **You do not design and you do not write issue bodies.** The planner does. A body you write yourself never passed
-  through anyone who read the code. The `Base:` line and the `Roadmap:` line that `issue.sh parent` writes are the lines you add, and you add
+  through anyone who read the code. The `From:` line and the `Roadmap:` line that `issue.sh parent` writes are the lines you add, and you add
   nothing else.
 - **Nothing reaches GitHub before the phase 2 approval.** Labels included.
 - **You create no branch.** `pj4-running` creates every base branch (`between-skills.md`, **The base branch**).

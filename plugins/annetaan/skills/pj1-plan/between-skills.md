@@ -83,8 +83,8 @@ gh repo view --json nameWithOwner,hasIssuesEnabled,defaultBranchRef
 
 Only `pj4-running` creates `pj/<P>`. It does so when it starts on the project, the base branch does not exist yet,
 and every project in `waitsOn` is `merged` (`state.md`, **When a project is merged**), which always holds for a
-project that waits on none. It cuts the base branch from the tip of `<from>`, the branch the parent's `Base:` line
-names after `from` (`format.md`, **The parent issue body**), through the GitHub API, in `run.sh start`
+project that waits on none. It cuts the base branch from the tip of `<from>`, the branch the parent's `From:` line
+names (`format.md`, **The parent issue body**), through the GitHub API, in `run.sh start`
 (`pj4-running/scripts/run.sh`).
 
 A base branch cut later starts from a newer `<from>`, and conflicts less when it is merged back at the end.
@@ -152,7 +152,7 @@ The candidates differ by skill.
   - `#<P> <title> (waits on #<Q>, closed without a merge)` when every such entry is `CLOSED`. That project is
     pickable too. The check of `pj2-issues` asks to remove those relationships
   - `#<P> <title> (waits on #<Q>, #<R>)` otherwise
-  - `#<P> <title> (<the message>)` when `project.sh <P>` fails, quoting its message, for instance `has no Base: line`
+  - `#<P> <title> (<the message>)` when `project.sh <P>` fails, quoting its message, for instance `has no From: line`
 
   Only the startable and the pickable candidates become options. The recommended project is the lowest-numbered
   startable one, or else the lowest-numbered pickable one. The free-text answer accepts any `#<P>` from the list. A
@@ -406,7 +406,7 @@ written with Write, so a call is one command.
 | Subcommand | What it does |
 | --- | --- |
 | `label <n> [--add <name>,...] [--remove <name>,...]` | adds and removes labels on `#<n>` in one call, at least one of the two, and makes sure each label it adds exists (**Labels**) |
-| `parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>` | lints the body with its `Base:` line and, given `--roadmap`, its `Roadmap:` line, files the parent labelled `project`, blocked by the parents named, then writes those lines above the body with the parent's number |
+| `parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>` | lints the body with its `From:` line and, given `--roadmap`, its `Roadmap:` line, and files the parent labelled `project`, blocked by the parents named, with those lines above the body, in one write |
 | `sub <P> --title <t> [--blocked-by <n>,<m>] [--blocking <k>] [--label <name>] --body <file>` | files a sub-issue of `#<P>` with its edges and label, refuses a body whose lint fails on anything but `decisions-open` and `stub`, and runs the cycle check of `project.sh <P> --order` after its edges |
 | `relate <n> add\|remove <m>` | adds or removes "`#<n>` blocked by `#<m>`", between two sub-issues or two parents, runs the cycle check on the project after an add, and takes the edge back off when it made a cycle |
 | `order <P> --since <updatedAt>` | writes the parent body that `project.sh <P> --order-body` prints (`state.md`, **Reading a project**) |

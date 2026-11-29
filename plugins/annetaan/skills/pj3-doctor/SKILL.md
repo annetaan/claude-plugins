@@ -95,7 +95,7 @@ the skill: quote its message.
    closed, none in any state listing `parent.roadmap.path`, `onBase` true), go to **The roadmap task** below and skip
    the rest of phases 1 to 4.
 
-   When `project.sh` fails, for instance with `has no Base: line` or `is blocked by #<X>, which is no project`, quote
+   When `project.sh` fails, for instance with `has no From: line` or `is blocked by #<X>, which is no project`, quote
    its message and stop. On `is blocked by #<X>, which is no project`, a human has to remove that relationship on
    GitHub. **When `--order`
    fails on a cycle**, within the project or between projects, show the user the cycle it names and stop. Nothing
@@ -178,7 +178,7 @@ $DOCTOR/../pj1-plan/scripts/project.sh --parent-lint "$TMP/<n>.md"
 ```
 
 Accept a sub-issue body on a clear lint, or `decisions-open` when a decision is still open. Accept a parent body on a
-clear parent lint, and read it for what that lint has no code for: no line numbers, and its `Base:` line, its
+clear parent lint, and read it for what that lint has no code for: no line numbers, and its `From:` line, its
 `Roadmap:` line and its `## Order` reading as they do on GitHub. Send a body that fails back to its writer with
 `SendMessage` and say what to fix.
 
@@ -205,7 +205,7 @@ each time the reviewer returns (k from 2 to 5), so a context summary can find wh
 
 **Check each parent edge to add before you show anything**, so that the approval offers only edges that step 3
 writes. When `parent.baseExists` of `<P>` is true, drop every parent edge to add, and say so. Otherwise run
-`project.sh <Q>` for each `add #<P> blocked by #<Q>`. When it fails, for instance with `has no Base: line`, `#<Q>` is
+`project.sh <Q>` for each `add #<P> blocked by #<Q>`. When it fails, for instance with `has no From: line`, `#<Q>` is
 no project. Drop the edge, and say so. When its `parent.state` is `CLOSED` and it is not `merged`, `#<Q>` was closed
 without a merge and never merges. Drop that edge too, and say so. Keep `parent.merged` of each `#<Q>` that is left.
 

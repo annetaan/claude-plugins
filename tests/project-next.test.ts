@@ -74,7 +74,7 @@ const json = (result: ReturnType<typeof run>) => {
 };
 
 const project = (...numbers: readonly number[]): string =>
-  `Base: \`pj/1\` from \`main\`\n\n## Goal\n\nx\n\n## Order\n\n${numbers.map((n, i) => `${i + 1}. #${n}\n`).join("")}`;
+  `From: \`main\`\n\n## Goal\n\nx\n\n## Order\n\n${numbers.map((n, i) => `${i + 1}. #${n}\n`).join("")}`;
 
 const decisionsOf = (decision: string): string => {
   const box = decision === "open" ? " " : decision === "ticked" ? "x" : null;
@@ -151,7 +151,7 @@ test("a ready issue with its decisions settled is workable", () => {
 
 test("the parent carries its lint", () => {
   const parentBody =
-    "Base: `pj/1` from `main`\n\n## Order\n\n1. #2\n\n## Goal\n\nx\n\n## Design\n\ny\n\n## Decisions\n\nNone.\n";
+    "From: `main`\n\n## Order\n\n1. #2\n\n## Goal\n\nx\n\n## Design\n\ny\n\n## Decisions\n\nNone.\n";
   setGraph(parentBody, [issue(2, "ready", "none")]);
   const parentFile = join(tmp, "parent.md");
   writeFileSync(parentFile, parentBody);
@@ -167,7 +167,7 @@ test("the parent, each issue and each project it waits on carry a url", () => {
     title: "Earlier",
     state: "CLOSED",
     stateReason: "COMPLETED",
-    body: "Base: `pj/9` from `main`\n\n## Goal\n\nx\n",
+    body: "From: `main`\n\n## Goal\n\nx\n",
   };
   setGraph(project(2, 3), [issue(2, "ready", "none"), issue(3, "ready", "none", 2)], [earlier]);
   const d = view();
@@ -178,4 +178,44 @@ test("the parent, each issue and each project it waits on carry a url", () => {
   );
   assert.equal(d.parent.waitsOn[0].url, "https://github.com/test/repo/issues/9");
   assert.ok(d.parent.waitsOn[0].merged);
+});
+
+const blocker = (number: number, state: string, body: string) => ({
+  number,
+  url: `https://github.com/test/repo/issues/${number}`,
+  title: `Project ${number}`,
+  state,
+  stateReason: null,
+  body,
+});
+
+test("a parent whose first line is Base: fails with has no From: line", () => {
+  setGraph("Base: `pj/1` from `main`\n\n## Goal\n\nx\n\n## Order\n\n1. #2\n", [
+    issue(2, "ready", "none"),
+  ]);
+  const result = run(["-R", "test/repo", "1"]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /#1 has no From: line/u);
+});
+
+test("a blocker with no From: line is no project", () => {
+  setGraph(
+    project(2),
+    [issue(2, "ready", "none")],
+    [blocker(9, "OPEN", "Base: `pj/9` from `main`\n\n## Goal\n\nx\n")],
+  );
+  const result = run(["-R", "test/repo", "1"]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /#1 is blocked by #9, which is no project/u);
+});
+
+test("base is pj/<number> on the parent and on each project it waits on", () => {
+  setGraph(
+    project(2),
+    [issue(2, "ready", "none")],
+    [blocker(9, "OPEN", "From: `develop`\n\n## Goal\n\nx\n")],
+  );
+  const { parent } = view();
+  assert.deepEqual([parent.base, parent.from], ["pj/1", "main"]);
+  assert.equal(parent.waitsOn[0].base, "pj/9");
 });

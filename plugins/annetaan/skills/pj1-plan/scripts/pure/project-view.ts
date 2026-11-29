@@ -1,12 +1,11 @@
 import { createHash } from "node:crypto";
 import {
-  type BaseLine,
   type DecisionCounts,
   type FileEntry,
   type LintResult,
   type RoadmapLine,
-  baseOf,
   decisionCounts,
+  fromOf,
   implementsOf,
   lint,
   parentLint,
@@ -511,13 +510,15 @@ export type Stand = { readonly exists: boolean; readonly reached: boolean };
 
 export type ViewInput = {
   readonly parent: ParentNode;
-  readonly line: BaseLine;
+  readonly from: string;
   readonly roadmap: RoadmapLine | null;
   readonly graph: Graph;
   readonly prs: ReadonlyMap<number, PullRequest>;
   readonly own: Stand & { readonly openPr: string | null; readonly roadmapText: string | null };
   readonly waitsOn: readonly WaitsOnEntry[];
 };
+
+export const baseBranch = (n: number): string => `pj/${n}`;
 
 export const waitsOnEntry = (
   dep: BlockerNode,
@@ -529,7 +530,7 @@ export const waitsOnEntry = (
   url: dep.url ?? null,
   state: dep.state,
   stateReason: dep.stateReason ?? null,
-  base: baseOf(dep.body)?.base ?? "",
+  base: baseBranch(dep.number),
   merged: merged(dep, states, reached),
 });
 
@@ -544,8 +545,8 @@ export const projectView = (input: ViewInput): Project => {
       stateReason: parent.stateReason ?? null,
       updatedAt: parent.updatedAt,
       labels: parent.labels.nodes.map((label) => label.name),
-      base: input.line.base,
-      from: input.line.from,
+      base: baseBranch(parent.number),
+      from: input.from,
       baseExists: input.own.exists,
       merged: merged(
         parent,
@@ -554,7 +555,7 @@ export const projectView = (input: ViewInput): Project => {
       ),
       projectPr: input.own.openPr,
       waitsOn: input.waitsOn,
-      waitedOnBy: parent.blocking.nodes.filter((b) => baseOf(b.body) !== null).map((b) => b.number),
+      waitedOnBy: parent.blocking.nodes.filter((b) => fromOf(b.body) !== null).map((b) => b.number),
       startable:
         parent.state === "OPEN" &&
         graph.issues.length === 0 &&

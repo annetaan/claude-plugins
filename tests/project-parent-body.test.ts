@@ -80,29 +80,29 @@ const assertRefused = (result: ReturnType<typeof run>, want: string): void => {
 
 test("the lines above ## Goal stay, CR removed, and the file follows", () => {
   setParent(
-    "Base: `pj/1` from `main`\r\n\r\n## Order\r\n\r\n1. #2\r\n\r\n## Goal\r\n\r\nold goal\r\n\r\n## Design\r\n\r\nold design\r\n",
+    "From: `main`\r\n\r\n## Order\r\n\r\n1. #2\r\n\r\n## Goal\r\n\r\nold goal\r\n\r\n## Design\r\n\r\nold design\r\n",
   );
   assert.equal(
     printed(splice(newBody)),
-    "Base: `pj/1` from `main`\n\n## Order\n\n1. #2\n\n## Goal\n\nnew goal\n\n## Design\n\nnew design\n",
+    "From: `main`\n\n## Order\n\n1. #2\n\n## Goal\n\nnew goal\n\n## Design\n\nnew design\n",
   );
 });
 
 test("a ## Goal inside a code fence is not the splice point", () => {
-  setParent("Base: `pj/1` from `main`\n\n```\n## Goal\n```\n\n## Goal\n\nold goal\n");
+  setParent("From: `main`\n\n```\n## Goal\n```\n\n## Goal\n\nold goal\n");
   assert.equal(
     printed(splice(newBody)),
-    "Base: `pj/1` from `main`\n\n```\n## Goal\n```\n\n## Goal\n\nnew goal\n\n## Design\n\nnew design\n",
+    "From: `main`\n\n```\n## Goal\n```\n\n## Goal\n\nnew goal\n\n## Design\n\nnew design\n",
   );
 });
 
 test("a body with no ## Goal is refused", () => {
-  setParent("Base: `pj/1` from `main`\n\n```\n## Goal\n```\n\n## Design\n\nx\n");
+  setParent("From: `main`\n\n```\n## Goal\n```\n\n## Design\n\nx\n");
   assertRefused(splice(newBody), "the parent body has no ## Goal heading");
 });
 
 test("a file that does not start at ## Goal is refused", () => {
-  setParent("Base: `pj/1` from `main`\n\n## Goal\n\nold goal\n");
+  setParent("From: `main`\n\n## Goal\n\nold goal\n");
   const headless = write("headless.md", "\nnew goal\n\n## Goal\n\nx\n");
   assertRefused(splice(headless), "does not start at ## Goal");
 });
@@ -114,11 +114,9 @@ test("a missing file is refused before gh is called", () => {
 });
 
 test("--order-body leaves a fenced ## Order alone", () => {
-  setParent(
-    "Base: `pj/1` from `main`\n\n```\n## Order\n\n9. #9\n```\n\n## Order\n\n1. #5\n\n## Goal\n\nx\n",
-  );
+  setParent("From: `main`\n\n```\n## Order\n\n9. #9\n```\n\n## Order\n\n1. #5\n\n## Goal\n\nx\n");
   assert.equal(
     printed(run(["-R", "test/repo", "1", "--order-body"])),
-    "Base: `pj/1` from `main`\n\n```\n## Order\n\n9. #9\n```\n\n## Order\n\n## Goal\n\nx\n",
+    "From: `main`\n\n```\n## Order\n\n9. #9\n```\n\n## Order\n\n## Goal\n\nx\n",
   );
 });

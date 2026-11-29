@@ -140,7 +140,7 @@ const setBase = (exists: boolean, text: string | null): void => {
 };
 setBase(true, null);
 
-const HEAD_LINES = "Base: `pj/1` from `main`\n";
+const HEAD_LINES = "From: `main`\n";
 const RM_LINE = "Roadmap: `roadmap.md` Committed\n";
 const TAIL = "\n## Goal\n\nx\n\n## Order\n\n1. #2\n2. #3\n";
 
@@ -290,7 +290,7 @@ test("a parent without a Roadmap: line reads roadmap as null", () => {
   assert.equal(pj().parent.roadmap, null);
 });
 
-test("the Roadmap: line gives path and entry, and Base: still reads", () => {
+test("the Roadmap: line gives path and entry, and From: still reads", () => {
   setGraph(HEAD_LINES + RM_LINE + TAIL, [
     { n: 2, state: "OPEN", files: ["src/app.ts"] },
     { n: 3, state: "OPEN", files: ["roadmap.md"] },
@@ -366,7 +366,7 @@ test("--next answers workable for an open roadmap task", () => {
   assert.deepEqual([d.next, d.why, d.issue], ["running", "workable", 3]);
 });
 
-test("--order-body keeps the Roadmap: line under Base:", () => {
+test("--order-body keeps the Roadmap: line under From:", () => {
   setGraph(HEAD_LINES + RM_LINE + TAIL, [
     { n: 2, state: "CLOSED", reason: "COMPLETED", files: ["src/app.ts"] },
     { n: 3, state: "OPEN", files: ["roadmap.md"] },
@@ -374,7 +374,7 @@ test("--order-body keeps the Roadmap: line under Base:", () => {
   const result = run(["-R", "test/repo", "1", "--order-body"]);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.stdout.split("\n").slice(0, 2), [
-    "Base: `pj/1` from `main`",
+    "From: `main`",
     "Roadmap: `roadmap.md` Committed",
   ]);
 });

@@ -17,7 +17,7 @@ import { readOrder, readProject } from "./project.ts";
 const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...]
                                    add and remove labels on #<n> in one call, at least one of the two; make sure each added label exists
        issue.sh parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>
-                                   lint the parent body with its Base: and Roadmap: lines, file it labelled project, write those lines with its number
+                                   lint the parent body with its From: and Roadmap: lines and file it labelled project in one write
        issue.sh sub <P> --title <t> [--blocked-by <n>,<m>] [--blocking <k>] [--label <name>] --body <file>
                                    file a sub-issue of #<P> whose lint fails on nothing but decisions-open and stub, then check its edges for a cycle
        issue.sh relate <n> add|remove <m>
@@ -187,41 +187,21 @@ type ParentArgs = {
 };
 
 const parentWrite = (a: ParentArgs): StatusObject => {
-  const text = textOf(a.body);
-  const body = (n: number): string => {
-    const head = [`Base: \`pj/${n}\` from \`${a.from}\``];
-    if (a.roadmap !== null) {
-      head.push(`Roadmap: \`${a.roadmap[0]}\` ${a.roadmap[1]}`);
-    }
-    return `${head.join("\n")}\n\n${text}`;
-  };
-  const result = parentLint(parseBody(body(0)));
+  const head = [
+    `From: \`${a.from}\``,
+    ...(a.roadmap === null ? [] : [`Roadmap: \`${a.roadmap[0]}\` ${a.roadmap[1]}`]),
+  ];
+  const body = `${head.join("\n")}\n\n${textOf(a.body)}`;
+  const result = parentLint(parseBody(body));
   if (!result.ok) {
     stop("lint", "the parent body fails the parent lint", { reasons: result.reasons });
   }
   ensureLabel("project");
-  const create = [
-    "issue",
-    "create",
-    "--label",
-    "project",
-    "--title",
-    a.title,
-    "--body-file",
-    a.body,
-  ];
+  const create = ["issue", "create", "--label", "project", "--title", a.title, "--body-file", "-"];
   if (a.blockedBy.length > 0) {
     create.push("--blocked-by", joined(a.blockedBy));
   }
-  const { number, url } = filed(gh(create));
-  const edited = run(["gh", "issue", "edit", String(number), "--body-file", "-"], {
-    input: body(number),
-  });
-  if (edited.code !== 0) {
-    throw new Failure(
-      `filed #${number} ${url} but could not write its Base: line: ${edited.stderr.trim()}`,
-    );
-  }
+  const { number, url } = filed(gh(create, body));
   return { status: "ok", number, url };
 };
 

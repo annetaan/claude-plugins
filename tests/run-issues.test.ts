@@ -98,7 +98,7 @@ const setGraph = (nodes: readonly Node[], parentBlockedBy: readonly object[] = [
     state: "OPEN",
     stateReason: null,
     updatedAt: "2000-01-01T00:00:00Z",
-    body: "Base: `pj/1` from `main`\n\n## Goal\n\nx\n",
+    body: "From: `main`\n\n## Goal\n\nx\n",
     labels: { nodes: [{ name: "project" }] },
     blockedBy: { nodes: parentBlockedBy },
     blocking: { nodes: [] },
@@ -130,7 +130,7 @@ const earlier = {
   title: "Earlier",
   state: "CLOSED",
   stateReason: "COMPLETED",
-  body: "Base: `pj/9` from `main`\n\n## Goal\n\nx\n",
+  body: "From: `main`\n\n## Goal\n\nx\n",
 };
 
 const comment = join(tmp, "comment.md");

@@ -4,10 +4,9 @@ import { run, type RunResult } from "../../../scripts/command.ts";
 import { fetchBranch } from "../../../scripts/fetch.ts";
 import { Failure, UsageError, entry } from "../../../scripts/status.ts";
 import {
-  type BaseLine,
   type RoadmapLine,
   approvedDesign,
-  baseOf,
+  fromOf,
   isDocument,
   lint,
   decisionCounts,
@@ -28,6 +27,7 @@ import {
   type PullRequest,
   type PullRequestNode,
   type Stand,
+  baseBranch,
   issueRecords,
   nextStep,
   orderGraph,
@@ -150,7 +150,8 @@ type Loaded = {
   readonly repo: Repo;
   readonly where: string;
   readonly parent: ParentNode;
-  readonly line: BaseLine;
+  readonly base: string;
+  readonly from: string;
   readonly roadmap: RoadmapLine | null;
 };
 
@@ -182,11 +183,18 @@ const load = (repo: Repo, n: number, where: string): Loaded => {
   if (parent.subIssues.totalCount > parent.subIssues.nodes.length) {
     throw new Failure("more than 100 sub-issues. this script reads the first 100 only");
   }
-  const named = baseOf(parent.body);
-  if (named === null) {
-    throw new Failure(`#${parent.number} has no Base: line`);
+  const from = fromOf(parent.body);
+  if (from === null) {
+    throw new Failure(`#${parent.number} has no From: line`);
   }
-  return { repo, where, parent, line: named, roadmap: roadmapOf(parent.body) };
+  return {
+    repo,
+    where,
+    parent,
+    base: baseBranch(parent.number),
+    from,
+    roadmap: roadmapOf(parent.body),
+  };
 };
 
 type Graphql = Readonly<Record<string, unknown>>;
@@ -234,7 +242,7 @@ const waitsOnParents = (
     if (b.number === number) {
       continue;
     }
-    if (baseOf(b.body) === null) {
+    if (fromOf(b.body) === null) {
       throw new Failure(`#${number} is blocked by #${b.number}, which is no project`);
     }
     out.set(b.number, b);
@@ -254,7 +262,7 @@ const graphOf = (loaded: Loaded): Graph =>
   orderGraph(issueRecords(loaded.parent.subIssues.nodes), orderOf(loaded.parent.body));
 
 const pullRequests = (loaded: Loaded): ReadonlyMap<number, PullRequest> => {
-  const base = loaded.line.base;
+  const base = loaded.base;
   const result = gh(
     [
       "pr",
@@ -320,9 +328,9 @@ const branches = (
       );
     }
   };
-  refFields("o", loaded.line.base, loaded.line.from, true);
+  refFields("o", loaded.base, loaded.from, true);
   if (loaded.roadmap !== null) {
-    strs.set("roadmapAt", `${loaded.line.base}:${loaded.roadmap.path}`);
+    strs.set("roadmapAt", `${loaded.base}:${loaded.roadmap.path}`);
     fields.push("roadmapBlob: object(expression: $roadmapAt) { ... on Blob { text } }");
   }
   for (const [k, dep] of deps.entries()) {
@@ -364,8 +372,8 @@ const viewOf = (loaded: Loaded): Viewed => {
   const depList = sortedDeps(waitsOnParents(loaded.parent.number, loaded.parent.blockedBy.nodes));
   const prs = pullRequests(loaded);
   const openDeps = depList.flatMap((d) => {
-    const named = d.state === "OPEN" ? baseOf(d.body) : null;
-    return named === null ? [] : [{ number: d.number, base: named.base, from: named.from }];
+    const from = d.state === "OPEN" ? fromOf(d.body) : null;
+    return from === null ? [] : [{ number: d.number, base: baseBranch(d.number), from }];
   });
   const stood = branches(loaded, openDeps);
   const waitsOn = depList.map((d) => {
@@ -374,7 +382,7 @@ const viewOf = (loaded: Loaded): Viewed => {
   });
   const view = projectView({
     parent: loaded.parent,
-    line: loaded.line,
+    from: loaded.from,
     roadmap: loaded.roadmap,
     graph,
     prs,
@@ -496,7 +504,7 @@ const checkFor = (loaded: Loaded, numbers: readonly number[]): string => {
       throw new Failure(`#${n} is not a sub-issue of #${loaded.parent.number}`);
     }
   }
-  const { base, from } = loaded.line;
+  const { base, from } = loaded;
   for (const branch of [from, ...(viewed.baseExists ? [base] : [])]) {
     const fetched = fetchBranch(where, branch);
     if (fetched.code !== 0) {

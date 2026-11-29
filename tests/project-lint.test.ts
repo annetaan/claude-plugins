@@ -228,12 +228,12 @@ test("--lint prints the decision counts", () => {
 });
 
 const parent = (
-  base = "Base: `pj/7` from `main`",
+  from = "From: `main`",
   roadmap = "",
   order = "1. #8",
   decisions = "None.",
   outOfScope = "z",
-): string => `${base}
+): string => `${from}
 ${roadmap}
 
 ## Order
@@ -272,7 +272,7 @@ const plint = (text: string): unknown => {
   return [result.ok, result.reasons];
 };
 
-const B = "Base: `pj/7` from `main`";
+const B = "From: `main`";
 
 test("--parent-lint names each broken rule and passes a parent in the format", () => {
   const cases: readonly (readonly [unknown, string])[] = [
@@ -280,7 +280,8 @@ test("--parent-lint names each broken rule and passes a parent in the format", (
       [true, []],
       parent(B, "Roadmap: `docs/roadmap.md` Retry settings", "1. #8\n2. #9", decision("x")),
     ],
-    [[false, ["base"]], parent("Base: pj/7 from main")],
+    [[false, ["from"]], parent("Base: `pj/7` from `main`")],
+    [[false, ["from"]], parent("From: main")],
     [[false, ["roadmap"]], parent(B, "Roadmap: `notes.md` Retry settings")],
     [[false, ["roadmap"]], parent(B, "Roadmap: `docs/roadmap.md`")],
     [[false, ["order"]], parent(B, "", "1. #8 first")],

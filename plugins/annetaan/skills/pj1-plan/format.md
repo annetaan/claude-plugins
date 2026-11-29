@@ -12,7 +12,7 @@ in `state.md`, and what the skills agree on between them is in `between-skills.m
 | The project | one **parent issue** labelled **`project`**. Its body holds the design of this project. |
 | A project split into tasks | the **`doing`** label on the parent |
 | A task | one **sub-issue** of the parent. One task becomes one pull request. |
-| Where the work lands | the **base branch** `pj/<P>`, named by the parent's `Base:` line (see **The parent issue body**) |
+| Where the work lands | the **base branch** `pj/<P>`, named after the parent's number (see **The parent issue body**) |
 | An order between tasks | a native **blocked by** relationship between two sub-issues of one project. Never written into a body. |
 | The run order | the numbered list under the parent's **`## Order`** (see **The run order**). |
 | An order between projects | a native **blocked by** relationship between the two parents (see **Projects**). |
@@ -94,7 +94,7 @@ reports these codes:
 ## The parent issue body
 
 ```markdown
-Base: `pj/<P>` from `<branch>`
+From: `<branch>`
 Roadmap: `<path>` <entry heading>
 
 ## Order
@@ -164,15 +164,15 @@ issue's title and whether it is open or closed, so the list shows the progress w
 (`state.md`, **Reading a project**). An issue missing from the list, such as a stub filed during a run, waits for
 `pj3-doctor` to place it.
 
-`Base:` names the project's base branch and, after `from`, the branch it is made from. That second branch is the one
-the user merges the base branch into at the end. `issue.sh parent` files the parent and writes the line above the
-body in one call, once the parent's number, which the branch name carries, is known. The line is written before the branch
-exists, and `pj4-running` creates the branch later (`between-skills.md`, **The base branch**). Nobody changes the
-line after that. A skill that rewrites the parent body keeps the line as it is.
+`From:` names the branch the base branch is made from, and the one the user merges the base branch into at the end.
+The base branch is always `pj/<P>`, the parent's number. `issue.sh parent` files the parent with its lines above the
+body in one call. The line is written before the branch exists, and `pj4-running` creates the branch later
+(`between-skills.md`, **The base branch**). Nobody changes the line after that. A skill that rewrites the parent body
+keeps the line as it is.
 
 The `Roadmap:` line is on one parent only, the one that carries the initiative's roadmap entry, and every other parent
-has `Base:` alone. `<path>` and `<entry heading>` are `path` and the `heading` of one entry from `project.sh --roadmap`. `issue.sh
-parent` writes the `Roadmap:` line on the carrier in the same call as `Base:`, and nobody changes it afterwards. A skill that rewrites the
+has `From:` alone. `<path>` and `<entry heading>` are `path` and the `heading` of one entry from `project.sh --roadmap`. `issue.sh
+parent` writes the `Roadmap:` line on the carrier in the same call as `From:`, and nobody changes it afterwards. A skill that rewrites the
 parent body keeps it too. The lines above `## Goal` belong to the main session, and every planner body starts at
 `## Goal`.
 
@@ -453,7 +453,7 @@ The lint does not look at `### Shared state` or at `### Model decisions`. The ma
 
 | Code | Fails when |
 | --- | --- |
-| `base` | no line above the first heading reads `Base: `, a backticked `pj/<n>`, ` from ` and a backticked branch |
+| `from` | no line above the first heading reads `From: ` and a backticked branch |
 | `roadmap` | a `Roadmap:` line above the first heading names none of the six roadmap paths, or has no heading after the path |
 | `order` | a line under `## Order` is neither blank nor `<i>. #<n>` |
 | `sections` | the headings other than `## Order` are not `## Goal`, `## Design`, `## Decisions`, `## Out of scope` in that order, or `## Order` comes after `## Goal` |
@@ -472,7 +472,7 @@ These stay in English whatever language the repository uses, because the skills 
 - the kinds in the file list: `added`, `changed` and `deleted`, and `has:` after the kind
 - the decision count ` (<settled>/<total>)` at the end of a sub-issue title (see **The title**)
 - the markers (`between-skills.md`, **Comments**)
-- `Base:` and `from` in the parent body's first line, `Roadmap:` in its second line, and the parent's `## Order`
+- `From:` in the parent body's first line, `Roadmap:` in its second line, and the parent's `## Order`
 - in a pull request body, `Implements` and `Part of` (`between-skills.md`, **Pull requests** and **The project's pull
   request**)
 

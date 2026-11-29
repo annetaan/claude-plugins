@@ -198,7 +198,7 @@ only the edges checked here.
 $ISSUES/../pj1-plan/scripts/project.sh <Q>
 ```
 
-When it fails, for instance with `has no Base: line`, `#<Q>` is no project and gets no edge (`pj1-plan/format.md`,
+When it fails, for instance with `has no From: line`, `#<Q>` is no project and gets no edge (`pj1-plan/format.md`,
 **Relationships**). `parent.merged` in its output says whether `#<Q>` is merged. A `#<Q>` whose `parent.state` is
 `CLOSED` and that is not `merged` was closed without a merge. It never merges, so it gets no edge either. Send the
 line back to the planner with `SendMessage` when `#<Q>` is no project, when it was closed without a merge, or when it
@@ -329,7 +329,7 @@ The sub-issue bodies sit in `$TMP` from phase 3, and the parent body in `$TMP/<P
 
 5. **The run order.** Read the project, then write `## Order` with the parent's `updatedAt` from that read.
    `issue.sh order` writes the body `--order-body` prints: `list` under `## Order`, one line `1. #<n>` per number, and
-   when there is no `## Order` yet, the list between the `Base:` line and `## Goal` (`pj1-plan/format.md`, **The run
+   when there is no `## Order` yet, the list between the `From:` line (or the `Roadmap:` line under it) and `## Goal` (`pj1-plan/format.md`, **The run
    order**).
 
    ```bash

@@ -44,7 +44,7 @@ becomes part of this split, or you say that it needs a request of its own.
 2. **The parent body**: "unchanged", or the revised `## Goal`, `## Design`, `## Decisions` and `## Out of scope`,
    starting at `## Goal`, since the lines above it belong to the main session, followed by one line per change saying what changed and why. It may gain or change `### Shared state` and `### Model decisions` (`pj1-plan/format.md`, **Shared state and model decisions**).
 3. **The parent's edges**, one per line, or "none". `#<Q>` is always a parent labelled `project` whose body
-   starts with a `Base:` line. Work that an ordinary issue holds is no edge. It becomes part of this split, or you
+   starts with a `From:` line. Work that an ordinary issue holds is no edge. It becomes part of this split, or you
    say that it needs a request of its own.
    - `add #<P> blocked by #<Q> — needs <what this project uses>`, only for a `<Q>` that is merged
    - `remove #<P> blocked by #<Q> — <why this project does not need it>`
