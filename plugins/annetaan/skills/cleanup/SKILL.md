@@ -17,7 +17,7 @@ worktree `.claude/worktrees/pj-<P>-<k>-<stamp>` and `pj-<P>-sync-<stamp>` of the
 them, the base branch, and a local `<from>` that is now behind origin. It is not one of the four pj skills.
 
 The script `cleanup.sh` does the git work. **You write nothing to GitHub yourself, except the close of a project's
-parent through `run.sh close`.**
+parent through `cleanup.sh close`.**
 
 ## Paths: `$CLEANUP`
 
@@ -31,8 +31,6 @@ This skill uses these files:
 
 - the script `$CLEANUP/scripts/cleanup.sh`, written `cleanup.sh` below. Every subcommand prints one JSON object with
   a `status`. A non-zero exit is a usage error or an unexpected failure: quote its message and stop
-- for a project target only, the script `$CLEANUP/../pj4-running/scripts/run.sh`, written `run.sh` below, for its
-  `close` only
 
 **For a project target, read these before you go on from the run:**
 
@@ -184,17 +182,23 @@ project's parent keeps its state and nothing is removed. The answer covers this 
 
 ## The cleanup
 
-For a project, first **close the parent**, only when `parent.state` is `OPEN`. Run `mktemp -d` once. Its directory
-is `<TMP>`. Write `<TMP>/<P>-closed.md`. It starts with `**[cleanup]**` and says that the base branch is merged into
-`<from>`, that every sub-issue is closed, and that the base branch and the worktrees are cleaned up. Then close the
-parent.
+For a project, first **close the parent**, whatever `parent.state` is, because the close writes nothing on a closed
+parent. Run `mktemp -d` once. Its directory is `<TMP>`. Write `<TMP>/<P>-closed.md`. It starts with `**[cleanup]**`
+and says that the base branch is merged into `<from>`, that every sub-issue is closed, and that the base branch and the
+worktrees are cleaned up. Then close the parent.
 
 ```bash
-$CLEANUP/../pj4-running/scripts/run.sh close <P> <P> --comment "<TMP>/<P>-closed.md"
+$CLEANUP/scripts/cleanup.sh close <P> --comment "<TMP>/<P>-closed.md"
 ```
 
-Keep `startable` for the report. `already` true means it was closed by then. A `not-due` means the project changed
-under the run: quote `message` and stop.
+Act by `status`.
+
+- **`closed`**: keep `startable` for the report. `already` true means it was closed before, by a human.
+- **`stop`** with `not-merged`: the project changed under the run. Quote `message`, give `projectPr` when it is set,
+  and stop.
+- **`stop`** with `unknown`: quote `message` and stop.
+- **`stop`** with `no-marker`: write the file again, starting with `**[cleanup]**`, and run the close once more. A
+  second `no-marker` stops.
 
 Then clean up the clone.
 
@@ -237,8 +241,8 @@ It acts as `check` said, from a fresh read. Act by `status`.
   - `none`: untouched, because the pull request did not merge
 - `oldReports.deleted`, when it is not empty: the work reports deleted from `<MAIN>/work-reports/`
 - each entry of `errors` with its `step` and `message`
-- for a project, the projects that can be split now, from the `startable` of `run.sh close`, or of `cleanup.sh run`
-  when the parent was closed already, one line each as `/annetaan:pj2-issues <R>` with its title
+- for a project, the projects that can be split now, from the `startable` of `cleanup.sh close`, one line each as
+  `/annetaan:pj2-issues <R>` with its title
 
 ## Rules
 
@@ -249,7 +253,7 @@ It acts as `check` said, from a fresh read. Act by `status`.
 - **Never switch a branch, stash, commit, reset or clean in `<MAIN>`.** `<base>` and `<from>` only ever fast-forward.
 - In `<MAIN>/work-reports/`, only real directories whose names start with a time stamp, and only those beyond the 100
   newest by that stamp, are deleted.
-- **Close a project's parent only through `run.sh close`**, which refuses one that is not merged. Write nothing else
-  to GitHub yourself. `cleanup.sh run` deletes the branches on origin, except the copy of a branch it keeps as
-  `unpushed`.
+- **Close a project's parent only through `cleanup.sh close`**, which refuses a comment that does not start with
+  `**[cleanup]**` and a project that is not merged. Write nothing else to GitHub yourself. `cleanup.sh run` deletes the
+  branches on origin, except the copy of a branch it keeps as `unpushed`.
 - Every comment starts with `**[cleanup]**`.

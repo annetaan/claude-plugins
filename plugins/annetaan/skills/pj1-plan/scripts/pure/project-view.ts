@@ -624,7 +624,7 @@ export const nextStep = (view: Project): Next => {
     return out("done", "closed");
   }
   if (p.merged) {
-    return out("running", "merged-parent");
+    return out("user", "cleanup");
   }
   if (view.issues.length === 0) {
     return out("user", "split");

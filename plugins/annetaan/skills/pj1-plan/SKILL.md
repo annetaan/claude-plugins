@@ -242,8 +242,8 @@ Then the next steps, in this order:
    in any order.
 2. Per project, once `pj2-issues` has filed its sub-issues: `/annetaan:pj3-doctor`, then the user ticks the open
    decisions on GitHub, then `/annetaan:pj3-doctor` again, then `/annetaan:pj4-running`.
-3. Once a project's pull request into `<from>` is merged, the next `pj4-running` on it closes the parent and names
-   the projects that can start now, as `/annetaan:pj2-issues <P>`.
+3. Once a project's pull request into `<from>` is merged, `/annetaan:cleanup <P>` closes the parent and names the
+   projects that can start now, as `/annetaan:pj2-issues <P>`.
 
 ## Rules
 

@@ -43,7 +43,7 @@ import {
   postComment,
   syncTitles,
 } from "../../pj1-plan/scripts/issue.ts";
-import { readProject, startableAfter } from "../../pj1-plan/scripts/project.ts";
+import { readProject } from "../../pj1-plan/scripts/project.ts";
 import { markerProblem } from "../../pj1-plan/scripts/pure/comment-markers.ts";
 import type { Project } from "../../pj1-plan/scripts/pure/project-view.ts";
 import {
@@ -61,7 +61,7 @@ import { ceilingSeconds, jobTimeouts, type JobTimeout } from "./pure/workflow-ti
 import { triggers } from "./pure/workflow-triggers.ts";
 
 const USAGE = `usage: run.sh start <P>                       check the clone, gh and the repository, read the project, create its base branch when due, fetch it, read the merge rules, add the ignore paths; on the way to run, assign you to the parent, and stop when someone else is assigned
-       run.sh close <P> <n> --comment <file>  comment on and close #<n> as completed, when it is due. For a parent it also lists the projects that can be split now (startable)
+       run.sh close <P> <n> --comment <file>  comment on and close the sub-issue #<n> as completed, when it is due; stops with parent when <n> is <P> or a project <P> waits on
        run.sh worktree <P> <k> <branch>       make the worktree pj-<P>-<k>-<stamp> on the tip of origin/<base> and create <branch> there; a <branch> checked out in a pj-<P>-<k>-* worktree, which a killed run left, has that worktree ended as run.sh end ends it, whatever it holds (ended); one checked out anywhere else stops with checked-out; one checked out nowhere and holding commits origin/<base> lacks stops with left, naming the pj-<P>-<k>-* worktree whose HEAD is its tip; any other is deleted and made again
        run.sh end <P> <name> --since <sha>    move the work reports of the worktree <name> into <MAIN>/work-reports/; remove it and delete its branch when nothing changed since <sha>, otherwise detach its HEAD, delete its branch and keep it for the cleanup
        run.sh merge <P> <k> <m> --comment <file> [--wait <seconds>] [--ceiling <seconds>]
@@ -85,17 +85,6 @@ const project = (p: number, extra: Readonly<Record<string, unknown>> = {}): Proj
   } catch (error) {
     if (error instanceof Failure) {
       return stop("project", `project: ${error.message}`, extra);
-    }
-    throw error;
-  }
-};
-
-const projectOrNull = (p: number): Project | null => {
-  try {
-    return readProject(p, process.cwd());
-  } catch (error) {
-    if (error instanceof Failure) {
-      return null;
     }
     throw error;
   }
@@ -390,27 +379,16 @@ const start = (ctx: Context): string => {
   out = { ...out, project: summary };
   const issues = proj.issues;
   if (issues.length > 0 && issues.every((i) => i.state === "CLOSED")) {
-    const close =
-      parent.merged && parent.state === "OPEN"
-        ? [{ number: ctx.p, title: parent.title, base, self: true }]
-        : [];
     const keptDone = ensureIgnored(main, null);
     if (keptDone.status === "stop") {
       return stop(keptDone.reason, keptDone.message, {
         notIgnored: keptDone.notIgnored,
         ignored: keptDone.ignored,
-        close,
         ...out,
       });
     }
-    return statusLine({ status: "done", close, ignored: keptDone.ignored, ...out });
+    return statusLine({ status: "done", ignored: keptDone.ignored, ...out });
   }
-  out = {
-    ...out,
-    close: parent.waitsOn
-      .filter((d) => d.state === "OPEN" && d.merged)
-      .map((d) => ({ number: d.number, title: d.title, base: d.base, self: false })),
-  };
   if (issues.length === 0) {
     return statusLine({ status: "empty", ...out });
   }
@@ -486,40 +464,24 @@ const close = (ctx: Context): string => {
   const commentFile = ctx.args[2] ?? "";
   requireMarker(commentFile);
   const proj = project(ctx.p);
+  if (n === ctx.p || proj.parent.waitsOn.some((d) => d.number === n)) {
+    stop("parent", `#${n} is a project's parent; /annetaan:cleanup closes it`, { number: n });
+  }
   const state = due(proj, n);
-  const isParent = n === ctx.p || proj.parent.waitsOn.some((d) => d.number === n);
-  const startable = (): ReturnType<typeof startableAfter> => {
-    const source = !isParent ? null : n === ctx.p ? proj : projectOrNull(n);
-    return source === null ? [] : startableAfter(source, process.cwd());
-  };
   if (state === "unknown") {
-    stop(
-      "unknown-issue",
-      `#${n} is neither #${ctx.p}, a project it waits on, nor one of its sub-issues`,
-      { number: n },
-    );
+    stop("unknown-issue", `#${n} is no sub-issue of #${ctx.p}`, { number: n });
   }
   if (state === "not-due") {
     stop("not-due", `#${n} is not due to close`, { number: n });
   }
   if (state === "already") {
-    return statusLine({
-      status: "closed",
-      number: n,
-      already: true,
-      startable: startable(),
-    });
+    return statusLine({ status: "closed", number: n, already: true });
   }
   const failed = closeFailure(n, commentFile);
   if (failed !== null) {
     throw new Failure(`cannot close #${n}: ${failed}`);
   }
-  return statusLine({
-    status: "closed",
-    number: n,
-    already: false,
-    startable: startable(),
-  });
+  return statusLine({ status: "closed", number: n, already: false });
 };
 
 const STATUS = ["status", "--porcelain", "--untracked-files=normal"] as const;

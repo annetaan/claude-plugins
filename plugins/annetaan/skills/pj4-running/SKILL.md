@@ -1,6 +1,6 @@
 ---
 name: pj4-running
-description: Takes the project from a number given, a sub-issue's number naming its parent, the project this conversation is on, or the only project with sub-issues, and otherwise asks which project to work on. Creates the project's base branch on its first start, once every project it waits on is merged, and closes the parent of a merged project and names the projects that can be split now, as /annetaan:pj2-issues <P>. Works down the run order in the parent's Order list one sub-issue at a time, and stops at the first issue that is not workable. Each one is detailed against the code and run through workflow's task loop and review rounds as reviewed commits, with no skill loaded, then pj4-running merges its pull request into the base branch and closes the issue itself. Once every sub-issue is closed, merges the branch the base branch was made from into it, with workflow's merge task resolving any conflict, then opens the pull request from the base branch into that branch, and leaves its merge to the user. Works on each issue in a git worktree of its own, so the main working tree stays free for the user. Files unplanned work as stub issues and stops on a blocker. The fourth of four skills, after pj1-plan, pj2-issues and pj3-doctor. Run it again on a project whose pull request is open to resolve that pull request's conflicts: it brings the source branch in again under review. Use it only when the user names this skill or invokes /annetaan:pj4-running, when the user asks to resolve the conflicts of a project's pull request (from `pj/<n>`), or when the workflow skill hands such a request over, because it creates branches, pushes, opens and merges pull requests, and edits issues and labels.
+description: Takes the project from a number given, a sub-issue's number naming its parent, the project this conversation is on, or the only project with sub-issues, and otherwise asks which project to work on. Creates the project's base branch on its first start, once every project it waits on is merged. Works down the run order in the parent's Order list one sub-issue at a time, and stops at the first issue that is not workable. Each one is detailed against the code and run through workflow's task loop and review rounds as reviewed commits, with no skill loaded, then pj4-running merges its pull request into the base branch and closes the issue itself. Once every sub-issue is closed, merges the branch the base branch was made from into it, with workflow's merge task resolving any conflict, then opens the pull request from the base branch into that branch, and leaves its merge to the user. Works on each issue in a git worktree of its own, so the main working tree stays free for the user. Files unplanned work as stub issues and stops on a blocker. The fourth of four skills, after pj1-plan, pj2-issues and pj3-doctor. Run it again on a project whose pull request is open to resolve that pull request's conflicts: it brings the source branch in again under review. Use it only when the user names this skill or invokes /annetaan:pj4-running, when the user asks to resolve the conflicts of a project's pull request (from `pj/<n>`), or when the workflow skill hands such a request over, because it creates branches, pushes, opens and merges pull requests, and edits issues and labels.
 ---
 
 # pj4-running
@@ -98,8 +98,7 @@ $RUNNING/scripts/run.sh start <P>
 branch from the tip of `<from>` when the base branch is missing and every project `<P>` waits on is merged, as
 `pj1-plan/between-skills.md` says under **The base branch**. Then it fetches the base branch and reads the rules on it.
 
-**First close each parent in `close`**, as **Closing a merged project** says, whatever the status. Then act by
-`status`.
+Act by `status`.
 
 - **`stop`**: act by `reason`.
   - `not-a-repo`, `no-origin`, `gh` (not installed, or older than 2.99.0), `gh-auth`, `issues-off`, `permission`
@@ -133,7 +132,8 @@ branch from the tip of `<from>` when the base branch is missing and every projec
     stays. The user's own assignment stays either way, and removing it is a human's call.
 - **`empty`**: the project has no sub-issue yet. It has not been split. Give the next step,
   `/annetaan:pj2-issues <P>`, and end.
-- **`done`**: every sub-issue is closed. When `project.merged` is true, `close` held `<P>`. Report its close, and
+- **`done`**: every sub-issue is closed. When `project.merged` is true, the project is merged: report it, give
+  `/annetaan:cleanup <P>` as the next step, which closes the parent and names the projects that can be split now, and
   end. Otherwise keep the values as for `run`, take **The level**, and go straight to **The end of the run**, which brings `<from>` in and opens the project's pull request.
 - `done` and `run` carry `ignored`, the paths `start` added to `.git/info/exclude` because that file had no line for them.
   When it is not empty, print `ignored <paths>` once, adding that `.git/info/exclude` stays in the clone and commits
@@ -164,25 +164,6 @@ Every stop here comes before any worktree is made.
 
 `start` fetched the base branch into `origin/<base>`. The fetch moves the remote-tracking ref and nothing else. The run
 builds on `origin/<base>` and never checks out a local `<base>`, so the user may have `<base>` checked out in `<MAIN>`.
-
-### Closing a merged project
-
-`start` lists in `close` the parents to close: `<P>` itself once it is merged, with `self` true, and each open
-project `<P>` waits on that is merged. `<Q>` below is one of them. **A parent closes only through `run.sh close`,
-which refuses one that `project.sh` does not read as `merged`, and closes it as completed.**
-
-Write `$TMP/<Q>-closed.md`. It starts with `**[pj4-running]**` and says that the project's base branch, the entry's
-`base`, is merged into the branch it was made from and that every sub-issue is closed. For a project `<P>` waits on,
-the comment adds that `#<P>`, which waits on it, starts now. Then post it and close the parent.
-
-```bash
-$RUNNING/scripts/run.sh close <P> <Q> --comment "$TMP/<Q>-closed.md"
-```
-
-`already` true means the parent was closed by then and nothing was posted. Report a `not-due` after `start` and stop.
-
-`startable` in the output lists the projects that wait on `<Q>`, have no sub-issue, and now wait on nothing unmerged,
-each as `number` and `title`. Keep them for the report. `already` true still carries `startable`.
 
 ### The level
 
@@ -259,9 +240,6 @@ Every way the run ends comes here: the run order is done, the run stopped, or th
   conflicts in the files it names, or why it did not
 - the project's pull request with its URL, when there is one, and that merging it is the user's job
 - the declared checks and how each came out, and the stub when one was filed
-- the parents closed in this run
-- the projects that can be split now, collected from the `startable` of each close, one line each as
-  `/annetaan:pj2-issues <R>` with its title
 - that this run assigned `#<P>` to `<login>`, when `assignee.added` was true, and that the assignment stays
 - each merged issue with the URL of its pull request, and the URLs of the decision issues its run filed, or the
   reason none were
@@ -283,9 +261,8 @@ Every way the run ends comes here: the run order is done, the run stopped, or th
 - what is workable now and what is waiting
 - the next step: `/annetaan:pj3-doctor` when a `blocker` or a stub exists, otherwise `/annetaan:pj4-running`.
   When every sub-issue is closed, the user merges the project's pull request, then runs `/annetaan:cleanup <P>`,
-  which closes the parent, removes the project's worktrees and its base branch, and brings the local `<from>` up to
-  date. When the list of projects that can be split now is not empty, `/annetaan:pj2-issues <R>` for
-  each.
+  which closes the parent, names the projects that can be split now, removes the project's worktrees and its base
+  branch, and brings the local `<from>` up to date.
 
 ## Ending an unattended run
 
@@ -294,7 +271,7 @@ An unattended run prints its last line as `pj1-plan/between-skills.md` says unde
 
 - `start` returned `empty`.
 - `start` returned `stop` with `waits`. The projects waited on are readable on GitHub.
-- `start` returned `done` with `project.merged` true, and `close` closed `<P>` or found it `already` closed.
+- `start` returned `done` with `project.merged` true.
 - `start` returned `done` and **The project's pull request** in `project-pr.md` came to `opened` or `exists`.
 - The run order of **The order** in `issues.md` was empty, including when `orderCheck` is not ok and no issue has a merged pull request.
 - **The declared checks** in `project-pr.md` filed a stub for a check that failed.
@@ -331,9 +308,9 @@ section does not name never reads as done.
   through the API, in `run.sh start`. The one commit that reaches it outside a pull request is the merge of `<from>`,
   pushed as a fast-forward by `run.sh sync`. The project's pull request is opened from that branch as it stands on
   origin.
-- **Close an issue or a parent only through `run.sh close` or `run.sh merge`, which refuse one that is not due or a
-  comment file that starts with no marker, and close as completed**, or through `issue.sh close` as completed after
-  `nothing-left` in `issues.md`.
+- **Close an issue only through `run.sh close` or `run.sh merge`, which refuse one that is not due, a project's
+  parent, or a comment file that starts with no marker, and close as completed**, or through `issue.sh close` as
+  completed after `nothing-left` in `issues.md`. A project's parent is closed by the cleanup.
 - **Edit an existing sub-issue's body, the edges between existing sub-issues and the parent's `## Order` only in **A redrawn issue** in `issues.md`, and a
   sub-issue's title only through `run.sh stop` on a `decision` stop.** The one other write is a stub filed by **Unplanned work** or by `run.sh stop` on a `blocking` stop, with its `--blocking` edge.
 - An unattended run never calls `AskUserQuestion` and ends with one `unattended:` line.
