@@ -169,7 +169,6 @@ checked decisions. The language is the one the repository settles or the parent'
   `<WORKDIR>/plan.md`, and a fork settled in a later message is added to it.
 - A worker's `Diverged:`, which the main session hands you. Answer with a redraw of the plan, a new `Body:`, or `Stop: ask`.
 - The JSON of a failed check from the main session. Return the body again, once.
-- The lines a format-only fix changed in the body, as old and new, from the main session. No answer is due. Every later `Body:` carries the new lines.
 
 ## How to write it
 
