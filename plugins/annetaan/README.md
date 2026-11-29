@@ -172,7 +172,7 @@ which record what the implementation session ran.
 
 ```mermaid
 flowchart TD
-    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> begin["flow.sh begin: START, the work directory and the level"] --> design["design session<br/>boundaries, acceptance criteria,<br/>plan of tasks, as files of the run"]
+    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from, unattended and tmp"] --> design["design session<br/>boundaries, acceptance criteria,<br/>plan of tasks, as files of the run"]
     design --> ask["open questions, only when there are any<br/>start message, no approval<br/>branch and base named"]
     ask --> setup["branch in the worktree"]
     setup --> detail
