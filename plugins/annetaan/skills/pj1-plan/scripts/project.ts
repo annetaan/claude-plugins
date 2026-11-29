@@ -36,7 +36,6 @@ import {
   projectCycle,
   projectView,
   pullRequestsByIssue,
-  roadmapView,
   runOrder,
   shown,
   transitiveBlockers,
@@ -303,7 +302,7 @@ const branches = (
   loaded: Loaded,
   deps: readonly DepBranch[],
 ): {
-  readonly own: Stand & { readonly openPr: string | null };
+  readonly own: Stand & { readonly openPr: string | null; readonly roadmapText: string | null };
   readonly deps: ReadonlyMap<number, Stand & { readonly states: readonly string[] }>;
 } => {
   const fields: string[] = [];
@@ -324,6 +323,10 @@ const branches = (
     }
   };
   refFields("o", loaded.line.base, loaded.line.from, true);
+  if (loaded.roadmap !== null) {
+    strs.set("roadmapAt", `${loaded.line.base}:${loaded.roadmap.path}`);
+    fields.push("roadmapBlob: object(expression: $roadmapAt) { ... on Blob { text } }");
+  }
   for (const [k, dep] of deps.entries()) {
     ints.set(`n${k}`, dep.number);
     fields.push(
@@ -344,7 +347,11 @@ const branches = (
     out.set(dep.number, { ...stand(r, String(k)), states: nodes.map((s) => s.state) });
   }
   const openPrs = (fieldOf(r, "po")?.nodes ?? []) as readonly { readonly url: string }[];
-  return { own: { ...stand(r, "o"), openPr: openPrs[0]?.url ?? null }, deps: out };
+  const blob = r["roadmapBlob"] as { readonly text?: string | null } | null | undefined;
+  return {
+    own: { ...stand(r, "o"), openPr: openPrs[0]?.url ?? null, roadmapText: blob?.text ?? null },
+    deps: out,
+  };
 };
 
 type Viewed = {
@@ -509,7 +516,7 @@ const checkFor = (loaded: Loaded, numbers: readonly number[]): string => {
   const unclosed = breakageView(graph)
     .filter((b) => b.state === "unclosed")
     .map((b) => ({ issue: b.issue, check: b.check }));
-  const rv = roadmapView(loaded.roadmap, graph);
+  const rv = viewed.view.parent.roadmap;
   const several = rv !== null && rv.tasks.length > 1 ? rv.tasks : [];
   const show = (path: string): RunResult => gitAt(where, ["show", `${ref}:${path}`]);
   return numbers

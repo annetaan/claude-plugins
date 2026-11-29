@@ -409,9 +409,11 @@ No other task lists that file. `project.sh` identifies it as `parent.roadmap.tas
 project**). It reads more than one such issue as no task, and `--check` fails each of them with
 `roadmap.several-tasks`.
 
-- **It is blocked by every other sub-issue**, so it is last in `## Order` and its change reaches `<from>` in the
-  project's pull request. `pj2-issues` files it with those edges, and `pj3-doctor` adds an edge for each number in
-  `parent.roadmap.missing`, none when there is no task.
+- **`pj3-doctor` files it once every other sub-issue is closed** and the entry still stands in the roadmap file on the
+  base branch (`parent.roadmap.onBase`; `state.md`, **What comes next**). It needs no edge, comes last in `## Order`
+  because it is filed last, and its change reaches `<from>` in the project's pull request, which `pj4-running` opens
+  only after it. No task is filed when the entry is not on the base branch, or while any sub-issue, in any state, lists
+  the roadmap file.
 - **What it does.** It deletes the entry the line names, from its `## ` line to the line before the next `## ` line.
   In the other entries it fixes each name of something this initiative renamed or removed, such as
   `retryJob` becoming `runWithRetry`. Nothing else in the roadmap changes, and no code.
@@ -419,9 +421,11 @@ project**). It reads more than one such issue as no task, and `--check` fails ea
   carries the line's heading.
 - **Its acceptance criteria are commands**: `grep -Fxc '## <heading>' <path>` prints `0`, and
   `git grep -w -F <old name> -- <path>` finds nothing for each fixed name.
-- **`pj2-issues` leaves it out** when the roadmap at `origin/<from>` has no file, or has no entry with the heading.
-  When the entry leaves by another hand after the line was filed, `--check` fails on it, and a human closes the task
-  as not planned.
+- **When the entry leaves by another hand** after the task is filed, `--check` fails on it, and a human closes the
+  task as not planned.
+- **A roadmap task a human closes as not planned** is the answer that this project does not take the entry out. It is
+  never filed again, and the project's pull request opens without it. Two sub-issues that list the roadmap file count
+  as filed too, and `roadmap.several-tasks` of `--check` reports them.
 
 ### What the lint checks
 

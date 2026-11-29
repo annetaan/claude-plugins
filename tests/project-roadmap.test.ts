@@ -16,6 +16,7 @@ const home = join(tmp, "home");
 const bin = join(tmp, "bin");
 const work = join(tmp, "work");
 const issuesJson = join(tmp, "issues.json");
+const branchesJson = join(tmp, "branches.json");
 mkdirSync(home);
 mkdirSync(bin);
 writeFileSync(
@@ -29,7 +30,7 @@ if [ "$1 $2" = "api graphql" ]; then
   for arg in "$@"; do
     case "$arg" in
       query=*"updatedAt body"*) cat '${issuesJson}'; exit 0 ;;
-      query=*"ro: ref("*) echo '{"data":{"repository":{"ro":{"compare":{"status":"IDENTICAL"}},"mo":{"totalCount":0},"po":{"nodes":[]}}}}'; exit 0 ;;
+      query=*"ro: ref("*) cat '${branchesJson}'; exit 0 ;;
     esac
   done
   echo "fake gh: unexpected query" >&2
@@ -127,6 +128,17 @@ const setGraph = (parentBody: string, specs: readonly Spec[]): void => {
   };
   writeFileSync(issuesJson, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
 };
+
+const setBase = (exists: boolean, text: string | null): void => {
+  const repository = {
+    ro: exists ? { compare: { status: "BEHIND" } } : null,
+    mo: { totalCount: 0 },
+    po: { nodes: [] },
+    roadmapBlob: text === null ? null : { text },
+  };
+  writeFileSync(branchesJson, `${JSON.stringify({ data: { repository } })}\n`);
+};
+setBase(true, null);
 
 const HEAD_LINES = "Base: `pj/1` from `main`\n";
 const RM_LINE = "Roadmap: `roadmap.md` Committed\n";
@@ -306,32 +318,46 @@ test("two sub-issues that list the roadmap file give task null and both in tasks
   assert.deepEqual([line.task, line.tasks], [null, [2, 3]]);
 });
 
-test("missing names the open sub-issues the roadmap task is not blocked by", () => {
-  setGraph(HEAD_LINES + RM_LINE + TAIL, [
-    { n: 2, state: "OPEN", files: ["src/app.ts"] },
-    { n: 3, state: "OPEN", files: ["roadmap.md"] },
-    { n: 4, state: "OPEN", files: ["src/b.ts"] },
-    { n: 5, state: "OPEN", files: ["src/c.ts"] },
-  ]);
-  assert.deepEqual(pj().parent.roadmap.missing, [2, 4, 5]);
-  setGraph(HEAD_LINES + RM_LINE + TAIL, [
-    { n: 2, state: "OPEN", files: ["src/app.ts"] },
-    { n: 3, state: "OPEN", files: ["roadmap.md"], blockedBy: [2] },
-    { n: 4, state: "OPEN", files: ["src/b.ts"] },
-  ]);
-  assert.deepEqual(pj().parent.roadmap.missing, [4]);
+test("onBase reads whether the entry stands on the base branch", () => {
+  setGraph(HEAD_LINES + RM_LINE + TAIL, [{ n: 2, state: "OPEN", files: ["src/app.ts"] }]);
+  setBase(true, "# Roadmap\n\n## Committed\n\nbody\n");
+  assert.equal(pj().parent.roadmap.onBase, true);
+  assert.equal("missing" in pj().parent.roadmap, false);
+  setBase(true, "## Other\n");
+  assert.equal(pj().parent.roadmap.onBase, false);
+  setBase(true, null);
+  assert.equal(pj().parent.roadmap.onBase, false);
+  setBase(false, "## Committed\n");
+  assert.equal(pj().parent.roadmap.onBase, null);
+  setBase(true, null);
 });
 
-test("--next sends a roadmap task with missing edges to the doctor as roadmap-edges", () => {
-  setGraph(HEAD_LINES + RM_LINE + "\n## Goal\n\nx\n\n## Order\n\n1. #3\n2. #2\n", [
-    { n: 2, state: "OPEN", files: ["src/app.ts"] },
-    { n: 3, state: "OPEN", files: ["roadmap.md"] },
+test("--next sends a project whose roadmap task is due to the doctor as roadmap-task", () => {
+  setGraph(HEAD_LINES + RM_LINE + TAIL, [
+    { n: 2, state: "CLOSED", reason: "COMPLETED", files: ["src/app.ts"] },
+    { n: 3, state: "CLOSED", reason: "COMPLETED", files: ["src/b.ts"] },
   ]);
+  setBase(true, "## Committed\n");
+  const due = pj("--next");
+  assert.deepEqual([due.next, due.why, due.issue], ["doctor", "roadmap-task", null]);
+  setBase(true, "## Other\n");
+  const gone = pj("--next");
+  assert.deepEqual([gone.next, gone.why, gone.issue], ["running", "project-pr", null]);
+  setBase(true, null);
+});
+
+test("--next opens the project pull request after a roadmap task closed as not planned", () => {
+  setGraph(HEAD_LINES + RM_LINE + TAIL, [
+    { n: 2, state: "CLOSED", reason: "COMPLETED", files: ["src/app.ts"] },
+    { n: 3, state: "CLOSED", reason: "NOT_PLANNED", files: ["roadmap.md"] },
+  ]);
+  setBase(true, "## Committed\n");
   const d = pj("--next");
-  assert.deepEqual([d.next, d.why, d.issue], ["doctor", "roadmap-edges", 3]);
+  assert.deepEqual([d.next, d.why, d.issue], ["running", "project-pr", null]);
+  setBase(true, null);
 });
 
-test("--next answers workable for the roadmap task once missing is empty", () => {
+test("--next answers workable for an open roadmap task", () => {
   setGraph(HEAD_LINES + RM_LINE + "\n## Goal\n\nx\n\n## Order\n\n1. #3\n2. #2\n", [
     { n: 2, state: "CLOSED", reason: "COMPLETED", files: ["src/app.ts"] },
     { n: 3, state: "OPEN", files: ["roadmap.md"] },

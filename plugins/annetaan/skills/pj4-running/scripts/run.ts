@@ -45,7 +45,7 @@ import {
 } from "../../pj1-plan/scripts/issue.ts";
 import { readProject } from "../../pj1-plan/scripts/project.ts";
 import { markerProblem } from "../../pj1-plan/scripts/pure/comment-markers.ts";
-import type { Project } from "../../pj1-plan/scripts/pure/project-view.ts";
+import { type Project, roadmapTaskDue } from "../../pj1-plan/scripts/pure/project-view.ts";
 import {
   checkList,
   due,
@@ -67,7 +67,7 @@ const USAGE = `usage: run.sh start <P>                       check the clone, gh
        run.sh merge <P> <k> <m> --comment <file> [--wait <seconds>] [--ceiling <seconds>]
                                               wait for every check on #<m>, merge it into the base branch, close #<k>, remove the run's worktree when it holds no work, delete the head branch; --wait is how long to wait for a first check to register when one is expected; --ceiling is how long to wait for every check to finish, by default the job timeouts of the workflows that run on the pull request plus 30 minutes; a check still pending then stops with checks-timeout. When CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS is set above 0, the whole merge ends 5 minutes before it
        run.sh sync <P> [--push <name>]        make the worktree pj-<P>-sync-<stamp> on the tip of origin/<base>, merge origin/<from> there and push it; --push <name> pushes a merge committed in that worktree after a conflict
-       run.sh pr <P> --body <file>            open the pull request from the base branch into <from>, once every sub-issue is closed and the base contains <from>
+       run.sh pr <P> --body <file>            open the pull request from the base branch into <from>, once every sub-issue is closed, the base contains <from> and the roadmap task is not due
        run.sh stop <P> <k> <blocking|decision|detail|round-cap> --comment <file> [--stub <file> --title <t>]
                                               make the writes of issue.sh that the stop asks of GitHub, the comment on #<k> last: blocking files the stub under <P>, labelled blocker and blocking #<k>; decision takes ready off #<k> and syncs the titles; detail puts blocker on #<k> and takes ready off; round-cap only comments. --stub and --title go with blocking alone
 Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message".
@@ -1065,6 +1065,13 @@ const projectPr = (ctx: Context): string => {
   }
   if (issues.length === 0 || issues.some((i) => i.state === "OPEN")) {
     stop("not-due", `#${ctx.p} has open sub-issues, or none at all`, out);
+  }
+  if (roadmapTaskDue(proj)) {
+    stop(
+      "roadmap-task",
+      `#${ctx.p}'s roadmap task is due: /annetaan:pj3-doctor ${ctx.p} files it`,
+      out,
+    );
   }
   if (!parent.baseExists) {
     stop("base-gone", `${base} is gone from origin`, out);

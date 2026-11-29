@@ -221,8 +221,9 @@ $PLAN/scripts/project.sh <P> --order
 The fields are in `$PLAN/state.md` under **Reading a project**. `parent.base` is `pj/<P>`, `parent.from` is
 `<from>`, `parent.baseExists` is false, and `issues` is `[]`. The numbers in `parent.waitsOn` are the parents of the
 projects this one waits on in the plan. `parent.startable` is true exactly for the projects of stage 1. `--order`
-succeeds and prints empty lists. `parent.roadmap` has that `path` and `entry` on the carrier, with `tasks` empty and
-`task` null, and is null on every other parent. Report anything that does not match.
+succeeds and prints empty lists. `parent.roadmap` has that `path` and `entry` on the carrier, with `tasks` empty,
+`task` null and `onBase` null, because the base branch does not exist yet, and is null on every other parent. Report
+anything that does not match.
 
 ## Report to the user
 
