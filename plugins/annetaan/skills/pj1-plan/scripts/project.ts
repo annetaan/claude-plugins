@@ -15,7 +15,6 @@ import {
   parentLint,
   parseBody,
   roadmapOf,
-  symbols,
   withOrder,
   withSections,
 } from "./pure/issue-body.ts";
@@ -38,11 +37,10 @@ import {
   pullRequestsByIssue,
   runOrder,
   shown,
-  transitiveBlockers,
   waitsOnEntry,
   breakageView,
 } from "./pure/project-view.ts";
-import { holdsName, premises, rootFiles, symbolKey } from "./pure/premises.ts";
+import { holdsName, premises, symbolKey } from "./pure/premises.ts";
 import { ROADMAP_PATHS, roadmapFiles, roadmapParse } from "./pure/roadmap-file.ts";
 
 const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the whole project, as JSON
@@ -506,13 +504,6 @@ const checkFor = (loaded: Loaded, numbers: readonly number[]): string => {
     }
   }
   const ref = `origin/${viewed.baseExists ? base : from}`;
-  const historyUnknown =
-    gitAt(where, ["rev-parse", "--is-shallow-repository"]).stdout.trim() === "true";
-  const tree = gitAt(where, ["ls-tree", "-z", ref]);
-  if (tree.code !== 0) {
-    throw new Failure(`git ls-tree failed: ${tree.stderr.trim()}`);
-  }
-  const root = rootFiles(tree.stdout);
   const unclosed = breakageView(graph)
     .filter((b) => b.state === "unclosed")
     .map((b) => ({ issue: b.issue, check: b.check }));
@@ -526,13 +517,6 @@ const checkFor = (loaded: Loaded, numbers: readonly number[]): string => {
         return "";
       }
       const mine = several.includes(n) ? several : [];
-      const paths = new Set([
-        ...root,
-        ...[...transitiveBlockers(issue, graph.byNumber)].flatMap(
-          (m) => graph.byNumber.get(m)?.files.map((f) => f.path) ?? [],
-        ),
-        ...issue.files.map((f) => f.path),
-      ]);
       const holding = new Set(
         issue.files
           .filter((f) => f.kind === "changed" && !isDocument(f.path))
@@ -542,38 +526,20 @@ const checkFor = (loaded: Loaded, numbers: readonly number[]): string => {
           })
           .map((f) => f.path),
       );
-      const checkLint = lint(parseBody(issue.body), paths, holding);
+      const checkLint = lint(parseBody(issue.body), holding);
       const exists = new Set(
         issue.files
           .map((f) => f.path)
           .filter((path) => gitAt(where, ["cat-file", "-e", `${ref}:${path}`]).code === 0),
       );
       const found = new Set<string>();
-      const inHistory = new Set<string>();
       for (const f of issue.files) {
-        if (f.kind !== "changed" || isDocument(f.path) || !exists.has(f.path)) {
+        if (f.kind !== "changed" || !exists.has(f.path)) {
           continue;
         }
-        for (const symbol of symbols(f, paths)) {
-          const key = symbolKey(f.path, symbol);
+        for (const symbol of f.has) {
           if (gitAt(where, ["grep", "-w", "-F", "-q", symbol, ref, "--", f.path]).code === 0) {
-            found.add(key);
-          } else if (!historyUnknown) {
-            const asWord = `(^|[^A-Za-z0-9_])${symbol.split("$").join("[$]")}([^A-Za-z0-9_]|$)`;
-            const log = gitAt(where, [
-              "log",
-              "--format=%H",
-              "-n",
-              "1",
-              "--pickaxe-regex",
-              `-S${asWord}`,
-              ref,
-              "--",
-              f.path,
-            ]);
-            if (log.stdout.trim() !== "") {
-              inHistory.add(key);
-            }
+            found.add(symbolKey(f.path, symbol));
           }
         }
       }
@@ -589,11 +555,8 @@ const checkFor = (loaded: Loaded, numbers: readonly number[]): string => {
       const found_ = premises(issue, graph, {
         baseExists: viewed.baseExists,
         waitsOnMerged: viewed.waitsOnMerged,
-        historyUnknown,
-        paths,
         exists,
         found,
-        inHistory,
         roadmap,
         roadmapHeadings,
       });

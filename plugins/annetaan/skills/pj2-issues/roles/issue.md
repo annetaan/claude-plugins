@@ -32,12 +32,10 @@ the other tasks at the same time. Stay inside yours.
    says: in the working tree, or at `origin/<from>`, or for the roadmap task at `origin/<base>`, through `git show`,
    `git grep` and `git ls-tree`. In `Mode: revise` there is no such line. Read where **Revising an issue** says.
 2. **Draw the task.** `## Design` opens with the file list from `pj1-plan/format.md`, one entry per file, tests included. A
-   `changed` entry on a code file names the existing symbols it rides on, and only names that exist in that file go in
-   backticks. An entry on a document needs no symbol: say what the document says afterwards. Nor does an entry on a
-   code file that holds no name (`pj1-plan/format.md`, **The file list**), such as one made only of `export * from`
-   lines.
-   A file name in backticks, including one at the root such as `package.json`, is a path and not a symbol: name that
-   file in its own entry, or leave it out of backticks.
+   `changed` entry on a code file names the existing symbols it rides on in `has:` (`pj1-plan/format.md`, **The file
+   list**), and only names that exist in that file go there. An entry on a document carries no `has:`: say what the
+   document says afterwards. Nor does an entry on a code file that holds no name, such as one made only of
+   `export * from` lines.
    The file list reaches the documents and examples that state the old shape (**As if it was always required**). The
    task draws no code for an input nobody sends (**Remove before adding**), and a new layer names its second user
    (**Reader load**), and no code that exists only to keep the tests green until a later task (**No transitional
@@ -50,8 +48,8 @@ the other tasks at the same time. Stay inside yours.
    `added` is `changed` in your task, never `added`. A file a blocker lists as `deleted` is not in your file list.
    A symbol a blocker adds counts as existing only when that blocker lists the file and names the symbol somewhere
    in its body. The other side is yours: when your task adds a symbol that a later task of this project uses, name
-   it in that file's entry in your own body, so the later task's `--check` can count it. In a `changed` entry a new
-   symbol goes without backticks, as above. An `added` entry names the file or symbol it follows. The boundaries to match are in the parent's `## Design` and in the `## Design` of each parent in
+   it in that file's entry in your own body, so the later task's `--check` can count it. A new symbol is named in the
+   description of its file's entry and stays out of `has:`. An `added` entry names the file or symbol it follows. The boundaries to match are in the parent's `## Design` and in the `## Design` of each parent in
    `Waits on:`, read with `gh issue view <Q> --json body`. Prose after the list says how the pieces fit. The code is in the language the repository settles or the parent's `### Model decisions` records, and you check no runtime. The prose names the edge files where I/O, time and randomness enter (**Effects at the edges** in `workflow/judgement.md`) and the readonly types of each boundary the task makes or uses (**Arguments stay as given** in `workflow/judgement.md`). A branch
    your own task keeps from existing code follows `pj1-plan/format.md`, **Behaviour kept under a changed assumption**, and
    **Assumptions** and **Why existing behaviour is there** in `workflow/judgement.md`: name who it serves in that prose, or
@@ -175,10 +173,9 @@ Each finding says what is wrong. Fix all of them in one body.
 - **A premise failure**: redraw the body
   against the code as it is now. Under `premises.mode` `early`, count what the `excusers` list and name. When the
   fault is an excuser's (it adds the name without listing the file or without naming it in its body, or its file list contradicts this one), say so under what you could
-  not fix and name the issue. A `symbol never in the file` failure names something the file has never held: take the
-  backticks off when the task adds the name, and move it to its own file's entry when it belongs to another file.
-  Never drop a correct backtick to silence a `symbol not found` failure, because the file held that name once, so
-  redraw the entry against the code as it is now.
+  not fix and name the issue. On `symbol not found`, find whether the task adds the name, another file holds it, or
+  the code moved: take it out of `has:`, move it into the `has:` of its own file's entry, or redraw the entry against
+  the code as it is now. A name is never dropped from `has:` only to clear the failure.
 - **A `roadmap entry not found` premise failure**: no redraw fixes it, because the entry left the roadmap by another
   hand. Say so under "What you could not fix".
 - **A stub**: draw the full body as in **Drafting an issue**.

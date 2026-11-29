@@ -31,8 +31,8 @@ Sign-out stops emptying what the page fetched once.
 
 ## Design
 
-- \`src/session.ts\` (changed): \`signOut\` clears only the entries the session owns
-- \`src/session.test.ts\` (changed): adds \`keeps the page-level cache on sign-out\` beside the \`signOut\` cases
+- \`src/session.ts\` (changed; has: signOut): \`signOut\` clears only the entries the session owns
+- \`src/session.test.ts\` (changed; has: signOut): adds \`keeps the page-level cache on sign-out\` beside the \`signOut\` cases
 
 \`signOut\` narrows its clear to the session's keys, so the sign-in form finds the fetched value where it left it.
 
@@ -129,10 +129,10 @@ test("a Left broken bullet with no backticked check fails breakage-entry", () =>
   assert.deepEqual(reasons(write("nocheck.md", text)), ["breakage-entry"]);
 });
 
-const bodyOne = (path: string, text: string): string =>
+const bodyOne = (path: string, text: string, parens = "changed"): string =>
   write(
     "one.md",
-    `## Goal\n\nx\n\n## Design\n\n- \`${path}\` (changed): ${text}\n\n## Acceptance criteria\n\n- \`foo\` is renamed.\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nNothing.\n`,
+    `## Goal\n\nx\n\n## Design\n\n- \`${path}\` (${parens}): ${text}\n\n## Acceptance criteria\n\n- \`foo\` is renamed.\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nNothing.\n`,
   );
 
 test("a changed entry on a document passes with no symbol", () => {
@@ -147,6 +147,19 @@ test("--lint leaves a code entry with no symbol to --check", () => {
     const path = bodyOne(code, "says the count comes from the settings");
     assert.equal(ok(path), true, `${code}: ${JSON.stringify(lint(path))}`);
   }
+});
+
+test("--lint fails has on a document entry, an added entry, an empty list and a name that is no identifier", () => {
+  for (const [file, parens] of [
+    ["docs/guide.md", "changed; has: foo"],
+    ["src/app.ts", "added; has: foo"],
+    ["src/app.ts", "changed; has:"],
+    ["src/app.ts", "changed; has: foo()"],
+  ] as const) {
+    assert.deepEqual(reasons(bodyOne(file, "x", parens)), ["has"], `${file} (${parens})`);
+  }
+  const path = bodyOne("src/app.ts", "x", "changed; has: foo, A.b");
+  assert.equal(ok(path), true, JSON.stringify(lint(path)));
 });
 
 const base = body("x", "x", "");
