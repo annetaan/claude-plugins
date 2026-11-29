@@ -171,7 +171,7 @@ which record what the implementation session ran.
 
 ```mermaid
 flowchart TD
-    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> begin["flow.sh begin: START, the work directory and the level"] --> design["design session<br/>boundaries, acceptance criteria,<br/>plan of tasks, as files of the run"]
+    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from, unattended and tmp"] --> design["design session<br/>boundaries, acceptance criteria,<br/>plan of tasks, as files of the run"]
     design --> ask["open questions, only when there are any<br/>start message, no approval<br/>branch and base named"]
     ask --> setup["branch in the worktree"]
     setup --> detail
@@ -698,9 +698,11 @@ uses the name from there on.
 The replacement happens only in SKILL.md. A file the skill hands to a sub-agent, such as `workflow/roles/*.md`, is
 read as plain text. It has to work the path out from where it was read, or take it from the prompt.
 
-A file the main session reads on the skill's behalf, such as `workflow/from-issue.md` or `pj4-running/issues.md`, has
+A file the main session reads on the skill's behalf, such as `workflow/standalone.md` or `pj4-running/issues.md`, has
 no replacement either. Its SKILL.md names it with its full path, and the file uses the short name SKILL.md
-gives. A file that uses that name says so in one line at its top.
+gives. A file that uses that name says so in one line at its top. A file two skills read, such as `workflow/loop.md`,
+which pj4-running reads by path without loading workflow, names in its opening line the directory its short name
+stands for.
 
 A skill that reads another skill's file goes through its own directory, as `pj3-doctor` reads
 `$DOCTOR/../pj1-plan/format.md`.
