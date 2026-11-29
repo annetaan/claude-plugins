@@ -374,7 +374,8 @@ No issue gets `ready` here. Only `pj3-doctor` adds it, after it has reviewed the
 
 **When a command fails halfway**, or `issue.sh` stops on a reason these steps do not name, stop and tell the user what was filed and what was not, with the numbers, and
 whether the parent body, its edges, its `doing` label, its `## Order` and the titles were written. Never retry the whole run, or the
-issues double. A missing count, a missing `doing` or a missing `## Order` is fixed by the next `pj3-doctor` run.
+issues double. A missing count or a missing `## Order` is fixed by the next `pj3-doctor` run, and a missing
+`doing` is named in the report for the user to add to the parent on GitHub.
 
 Then check the result against the split the user approved:
 

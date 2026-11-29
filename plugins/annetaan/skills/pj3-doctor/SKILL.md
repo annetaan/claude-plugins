@@ -222,7 +222,6 @@ $DOCTOR/../pj1-plan/scripts/project.sh <Q>
   `wantedTitle` yet: its title takes ` (<settled>/<total>)` from `decisions` in the output of `project.sh --lint
   "$TMP/<n>.md"`, while `settled` is below `total` (`pj1-plan/format.md`, **The title**)
 - `ready` to add and `ready` to take off, each with why
-- `doing` to add to #<P>, when `parent.labels` lacks it (`pj1-plan/between-skills.md`, **Labels**)
 - the new `## Order`, one line per issue as it will read
 
 ```
@@ -319,12 +318,6 @@ with the numbers.
    ```
 
 6. **The labels.** `issue.sh` makes sure each label it adds exists.
-
-   **When the phase 1 `project.sh <P>` shows `parent.labels` without `doing`**, add it to the parent.
-
-   ```bash
-   $DOCTOR/../pj1-plan/scripts/issue.sh label <P> --add doing
-   ```
 
    Check again, in one call before any label goes on, the same issues as step 2 of phase 1 (every open sub-issue whose
    `pr` is not merged), plus the issues step 2 of this phase filed, because the bodies and the edges just changed. An issue whose
