@@ -400,7 +400,7 @@ const viewOf = (loaded: Loaded): Viewed => {
 export type OrderResult =
   | {
       readonly kind: "order";
-      readonly order: readonly IssueView[];
+      readonly order: readonly Omit<IssueView, "workable">[];
       readonly list: readonly number[];
       readonly body: string;
     }

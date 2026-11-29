@@ -15,19 +15,18 @@
 
    **When `--order` fails on a cycle**, within the project or between projects, show the user the cycle it names
    and stop.
-2. **Build the run order.** First put every open issue whose `pr.state` is `MERGED` at the front, whatever its labels
-   and blockers. Its pull request has merged and only the close is left. Then walk `parent.order` from the top and
-   skip the closed issues. Take each open issue while it is workable (`pj1-plan/state.md`, **When an issue is workable**), with
-   the issues already taken counting as closed. **Stop the walk at the first
-   open issue that is not.** Nothing after it is taken, even when it is workable, because the order is the user's
+2. **The run order is `parent.runOrder`**, as `pj1-plan/state.md` **When an issue is workable** defines it: the
+   issues with a merged pull request first, then the workable issues of `parent.order` up to the first that is not.
+   Nothing after that issue is taken, even when it is workable, because the order is the user's
    (`pj1-plan/format.md`, **The run order**).
    - **`parent.order` is empty, or `parent.orderCheck.ok` is false**: the run order is the merged-pull-request issues
-     alone, and the walk does not start. Show what `orderCheck` names, and give the next step, `/annetaan:pj3-doctor`.
-     With no such issue the run order is empty and **The order** ends here (step 4).
-3. List the issue the walk stopped at, with why it is not workable, and the open issues after it as **waiting**. List
-   the issues in `orderCheck.missing` too, as not in the order.
-4. **An empty run order** ends the skill here. Report the issue the walk stopped at and why, and the next step,
-   `/annetaan:pj3-doctor`. An issue with a merged pull request makes the run order non-empty.
+     alone. Show what `orderCheck` names, and give the next step, `/annetaan:pj3-doctor`. With no such issue the run
+     order is empty and **The order** ends here (step 4).
+3. List `parent.stopAt` with its `why`, and `parent.waiting` as **waiting**. List the issues in
+   `orderCheck.missing` too, as not in the order.
+4. **An empty run order** ends the skill here. Report `parent.stopAt` and its `why`, or what `orderCheck` names when
+   `stopAt` is null, and the next step, `/annetaan:pj3-doctor`. An issue with a merged pull request makes the run order
+   non-empty.
 5. Run `git branch -a` once. Pick a branch pattern in the repository's own naming that holds the issue number, such
    as `feat/<n>-<slug>`. **Approval** shows it.
 
@@ -38,7 +37,7 @@ Show the user:
 - the project, `#<P> <title>`
 - the run order, one line each as `#<k> <title>`, with "(PR #<m> open, merges now)" where `pr.state` is `OPEN` and
   "(merged as PR #<m>, closes now)" where it is `MERGED`
-- the waiting list
+- the waiting list, `parent.waiting`
 - the base branch, with "created now from `<from>` at `<sha>`" when this run created it, the branch pattern and the
   merge method, `rules.mergeMethod`
 - that each issue runs in a worktree of its own under `<MAIN>/.claude/worktrees/`, made from the tip of
@@ -78,8 +77,8 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
 
 1. **Re-read the project** with `project.sh <P>`.
    - The issue is closed: skip it.
-   - The issue is no longer workable (`pj1-plan/state.md`, **When an issue is workable**), and its `pr` is not merged, as when a
-     human took `ready` off or a stub was filed during this run: the run stops here, as the walk in **The order** would have.
+   - The issue's `workable` is false and its `pr` is not merged, as when a human took `ready` off or a stub was filed
+     during this run: the run stops here.
      Tell the user the reason, put no label on the issue, give `/annetaan:pj3-doctor` as the next step, and go to
      **The end of the run** in `SKILL.md`.
 2. **Take the path `pr` gives.**
@@ -438,5 +437,5 @@ $RUNNING/../pj1-plan/scripts/issue.sh close <k> --reason completed --comment "$T
 Print `#<k> done (<i>/<N>): nothing left, closed` and take the next issue. No handover rewrite.
 
 **`reordered`** carries `<WORKDIR>` and `<START>`: a redraw gave `#<k>` an open blocker, so the issue is set aside.
-Leave the worktree, run the same `end` call, print `#<k> set aside`, rebuild the run order as **The order** step 2 says, and
-take the next issue.
+Leave the worktree, run the same `end` call, print `#<k> set aside`, re-read the project with `project.sh <P>`, take
+`parent.runOrder` as the run order, and take the next issue.
