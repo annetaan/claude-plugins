@@ -118,10 +118,9 @@ alone, so the user runs `pj3-doctor` after ticking.
 
 The parent never gets `ready` and is never worked on.
 
-`pj2-issues` adds `doing` to the parent once its sub-issues are filed. `pj3-doctor` adds it to a parent that has
-sub-issues and lacks it, as read from `parent.labels` (`state.md`, **Reading a project**). Nothing takes it off, and it
-stays on a closed parent. Nothing reads it to decide anything: a project counts as split when it has a sub-issue
-(**Picking the project**), and `doing` is there for a human to filter by. No comment goes with it.
+`pj2-issues` adds `doing` to the parent once its sub-issues are filed, and no other skill adds it. Nothing takes it
+off, and it stays on a closed parent. Nothing reads it to decide anything: a project counts as split when it has a
+sub-issue (**Picking the project**), and `doing` is there for a human to filter by. No comment goes with it.
 
 **A stub never carries `ready`.** `pj3-doctor` has the writer draw it into a full body first.
 
