@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   accessSync,
   constants,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -14,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { declaredName, openingOf, rootsOf, splitLines } from "./skill-roots.ts";
 import type { Next } from "../plugins/annetaan/skills/pj1-plan/scripts/pure/project-view.ts";
 import {
   beginLine,
@@ -458,7 +460,15 @@ test("every script the pj skills call has a base rule", () => {
       .filter((rule) => rule.startsWith(prefix) && rule.endsWith(suffix))
       .map((rule) => rule.slice(prefix.length, -suffix.length)),
   );
-  const call = /\$[A-Z]+(?:\/\.\.\/([a-z0-9-]+))?\/scripts\/([A-Za-z0-9_-]+\.[a-z]+)/gu;
+  const call = /\$([A-Z]+)(?:\/\.\.\/([a-z0-9-]+))?\/scripts\/([A-Za-z0-9_-]+\.[a-z]+)/gu;
+  const declares = new Map<string, string>();
+  for (const skill of readdirSync(skills)) {
+    const file = join(skills, skill, "SKILL.md");
+    const name = existsSync(file) ? declaredName(readFileSync(file, "utf8")) : undefined;
+    if (name !== undefined) {
+      declares.set(skill, name);
+    }
+  }
   const unruled = new Set<string>();
   for (const skill of ["pj1-plan", "pj3-doctor", "pj4-running", "workflow"]) {
     const dir = join(skills, skill);
@@ -466,8 +476,15 @@ test("every script the pj skills call has a base rule", () => {
       if (!name.endsWith(".md")) {
         continue;
       }
-      for (const found of readFileSync(join(dir, name), "utf8").matchAll(call)) {
-        const needed = `${found[1] ?? skill}/scripts/${found[2] ?? ""}`;
+      const text = readFileSync(join(dir, name), "utf8");
+      const roots = rootsOf(skill, openingOf(splitLines(text)), declares);
+      for (const found of text.matchAll(call)) {
+        const owner = found[2] ?? roots.get(found[1] ?? "");
+        if (owner === undefined) {
+          unruled.add(`${skill}/${name}: ${found[0]} names no skill`);
+          continue;
+        }
+        const needed = `${owner}/scripts/${found[3] ?? ""}`;
         if (
           !ruled.has(needed) &&
           needed !== "workflow/scripts/worktree.sh" &&

@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { spawnSync } from "node:child_process";
+import { declaredName, openingOf, rootsOf, splitLines, type Line } from "./skill-roots.ts";
 
 const root = join(import.meta.dirname, "..");
 
@@ -32,21 +33,18 @@ const SKILLS = `${PLUGIN}/skills`;
 const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const PATH = "[A-Za-z0-9._/-]";
 const W = "\\p{L}\\p{N}_";
-const FENCE = /^\s*(```|~~~)/;
 const SPAN = /(`+)(.+?)\1/g;
 const RUN_FILE_BODY = `(?<![/.<$${W}-])(?:(?:design|plan|notes|adaptations|checks|merge)\\.md|detail/task-\\S*?\\.md)(?![${W}-])`;
 const RUN_FILE = new RegExp(RUN_FILE_BODY, "gu");
 const RUN_SKILLS: ReadonlySet<string> = new Set(["workflow", "pj4-running"]);
 const RUN_FILE_WHOLE = new RegExp(`^(?:${RUN_FILE_BODY})$`, "u");
 const SKILL_FILE = new RegExp(`^${SKILLS}/[^/]+/SKILL\\.md$`);
-const DECLARES = new RegExp(`\`\\$(${NAME})\` below means \`\\$\\{CLAUDE_SKILL_DIR\\}\``);
 const OWN = new RegExp(`^${SKILLS}/([^/]+)/`);
 const SHORT_TARGET = new RegExp(`^\\$(${NAME})/(.*)$`);
 const SKILLS_PATH = new RegExp(`<skills>/(${PATH}+)`, "g");
 const PATH_ONLY = new RegExp(`^${PATH}+$`);
 const SLUG_DROP = new RegExp(`[^${W}\\- ]`, "gu");
 
-type Line = { readonly i: number; readonly line: string; readonly fenced: boolean };
 type Ref = { readonly at: number; readonly section: string; readonly file: string };
 
 const group = (match: RegExpMatchArray, k: number): string => {
@@ -58,26 +56,6 @@ const group = (match: RegExpMatchArray, k: number): string => {
 const normpath = (p: string): string => {
   const normal = posix.normalize(p);
   return normal.length > 1 && normal.endsWith("/") ? normal.slice(0, -1) : normal;
-};
-
-const splitLines = (text: string): readonly Line[] => {
-  const out: Line[] = [];
-  let fence: string | null = null;
-  for (const [index, line] of text.split("\n").entries()) {
-    const match = FENCE.exec(line);
-    if (fence !== null) {
-      out.push({ i: index + 1, line, fenced: true });
-      if (match !== null && group(match, 1) === fence) {
-        fence = null;
-      }
-    } else if (match !== null) {
-      fence = group(match, 1);
-      out.push({ i: index + 1, line, fenced: true });
-    } else {
-      out.push({ i: index + 1, line, fenced: false });
-    }
-  }
-  return out;
 };
 
 const norm = (s: string): string => s.replaceAll("`", "").replace(/\s+/g, " ").trim();
@@ -112,9 +90,9 @@ const check = (tree: string): readonly string[] => {
   );
   const declares = new Map<string, string>();
   for (const s of skills) {
-    const match = DECLARES.exec(read(`${SKILLS}/${s}/SKILL.md`));
-    if (match !== null) {
-      declares.set(s, group(match, 1));
+    const name = declaredName(read(`${SKILLS}/${s}/SKILL.md`));
+    if (name !== undefined) {
+      declares.set(s, name);
     }
   }
 
@@ -187,19 +165,10 @@ const check = (tree: string): readonly string[] => {
     const own = skillOf(p);
     const name = own === null ? undefined : declares.get(own);
     const lines = splitLines(read(p));
-    const firstH2 =
-      lines.find(({ line, fenced }) => !fenced && line.startsWith("## "))?.i ?? lines.length + 1;
-    const opening = lines
-      .filter(({ i }) => i < firstH2)
-      .map(({ line }) => line)
-      .join("\n");
+    const opening = openingOf(lines);
     const namesIt =
       name !== undefined && (p === `${SKILLS}/${own}/SKILL.md` || opening.includes(`\`$${name}\``));
-    const roots = new Map<string, string>(
-      [...declares].flatMap(([s, n]): (readonly [string, string])[] =>
-        s === own || (own !== null && opening.includes(`\`$${n}\``)) ? [[n, s]] : [],
-      ),
-    );
+    const roots = rootsOf(own, opening, declares);
 
     const find = (i: number, msg: string): void => {
       findings.push(`${p}:${i}: ${msg}`);

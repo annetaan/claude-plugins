@@ -34,7 +34,7 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
   unattended run adds `--unattended`:
 
   ```bash
-  $RUNNING/../workflow/scripts/flow.sh begin <WT> --entry issue --base <base> --level <level> --source <source> --issue <k> --parent <P> --tmp <$TMP>
+  $FLOW/scripts/flow.sh begin <WT> --entry issue --base <base> --level <level> --source <source> --issue <k> --parent <P> --tmp <$TMP>
   ```
 
   From here on, `<START>`, `<WORKDIR>`, `<base branch>`, `<branch>`, `<n>` and `<P>` in this file are `start`, `workdir`,
@@ -66,7 +66,7 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
 Create `<WORKDIR>/scratch/design` with `mkdir -p`. Then write the prompt:
 
 ```bash
-$RUNNING/../workflow/scripts/flow.sh prompt <WT> design
+$FLOW/scripts/flow.sh prompt <WT> design
 ```
 
 and start the design session with its line, `annetaan:workflow-design` with the `model` and `effort` the JSON prints
