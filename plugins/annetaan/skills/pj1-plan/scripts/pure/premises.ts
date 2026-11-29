@@ -1,5 +1,5 @@
-import { WORD, squeeze, wordBoundary } from "../../../../scripts/pure/text.ts";
-import { type RoadmapLine, isDocument, symbols } from "./issue-body.ts";
+import { WORD, wordBoundary } from "../../../../scripts/pure/text.ts";
+import { type RoadmapLine } from "./issue-body.ts";
 import { type Graph, type IssueRecord, transitiveBlockers } from "./project-view.ts";
 
 const WORD_RE = new RegExp(`[A-Za-z_$][${WORD}$]*`, "gu");
@@ -8,28 +8,13 @@ const FROM_PATH_RE = new RegExp(`${wordBoundary("before")}from\\s*(?:'[^'\\n]*'|
 export const holdsName = (text: string): boolean =>
   (text.replace(FROM_PATH_RE, " ").match(WORD_RE) ?? []).some((word) => word !== "export");
 
-export const rootFiles = (tree: string): ReadonlySet<string> =>
-  new Set(
-    tree.split("\0").flatMap((record) => {
-      const tab = record.indexOf("\t");
-      if (tab === -1) {
-        return [];
-      }
-      const name = record.slice(tab + 1);
-      return name !== "" && squeeze(record.slice(0, tab)).split(" ")[1] === "blob" ? [name] : [];
-    }),
-  );
-
 export const symbolKey = (path: string, symbol: string): string => `${path}\n${symbol}`;
 
 export type PremiseFacts = {
   readonly baseExists: boolean;
   readonly waitsOnMerged: boolean;
-  readonly historyUnknown: boolean;
-  readonly paths: ReadonlySet<string>;
   readonly exists: ReadonlySet<string>;
   readonly found: ReadonlySet<string>;
-  readonly inHistory: ReadonlySet<string>;
   readonly roadmap: RoadmapLine | null;
   readonly roadmapHeadings: readonly string[];
 };
@@ -89,16 +74,10 @@ export const premises = (issue: IssueRecord, graph: Graph, facts: PremiseFacts):
       continue;
     }
     const namers = lists(["added", "changed"], f.path);
-    for (const symbol of isDocument(f.path) ? [] : symbols(f, facts.paths)) {
-      const key = symbolKey(f.path, symbol);
-      const found = exists && facts.found.has(key);
+    for (const symbol of f.has) {
+      const found = exists && facts.found.has(symbolKey(f.path, symbol));
       if (!found && !namers.some((m) => tokens.get(m)?.has(symbol) === true)) {
-        const held = facts.historyUnknown || (exists && facts.inHistory.has(key));
-        failures.push({
-          path: f.path,
-          symbol,
-          why: held ? "symbol not found" : "symbol never in the file",
-        });
+        failures.push({ path: f.path, symbol, why: "symbol not found" });
       }
     }
     if (

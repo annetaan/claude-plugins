@@ -185,7 +185,7 @@ parent body keeps it too. The lines above `## Goal` belong to the main session, 
 
 ## Design
 
-- `<path>` (changed): <what changes; on a code file, the existing symbols it rides on, such as `retryJob`; on a document, what it says afterwards>
+- `<path>` (changed; has: <names>): <what changes; has: lists the existing names it rides on, and an entry on a document or on a file that holds no name drops it and says what the file says or does afterwards>
 - `<path>` (added): <what it holds, naming the file or symbol it follows>
 
 <optional prose: how the pieces fit. Written as if every decision below were already made the way it is checked>
@@ -238,32 +238,29 @@ every existing decision stay as they are, and it may append one decision when on
 `## Design` opens with one bullet per file the task touches, tests included.
 
 ```markdown
-- `src/retry.ts` (changed): replaces `RETRY_MAX` in `retryJob` with the count from the settings
-- `src/retry.test.ts` (changed): adds `retries as many times as settings say` beside the `retryJob` cases
+- `src/retry.ts` (changed; has: RETRY_MAX, retryJob): replaces RETRY_MAX in retryJob with the count from the settings
+- `src/retry.test.ts` (changed; has: retryJob): adds `retries as many times as settings say` beside the retryJob cases
 - `docs/retry.md` (changed): says the count comes from the settings
 - `src/settings/schema.ts` (added): follows `src/settings/flags.ts`, exports `RetrySettings`
 ```
 
 - The path is a repository path in backticks. A file at the root is written as it is, such as `Makefile`.
-- The kind is `added`, `changed` or `deleted`.
-- The description follows the colon. **Its backticked identifiers are the entry's symbols.** `foo()` counts as `foo`
-  and `A.b` as `b`. A backticked span with spaces, such as a test name, is no symbol. **A backticked span that names
-  a file is a path and never a symbol**, whether the file is in this issue's file list, in the repository, or in a
-  blocker's file list. That includes a file at the root: `package.json` in a `package.json` entry names no symbol.
-- **A `changed` entry on a code file names at least one symbol when the file holds a name, and every symbol it names
-  exists in that file at the tip of the base branch once every issue in its `blockedBy` has merged.** `--check` looks
-  each one up. A file a blocker lists
-  as `added` counts as existing, so it is `changed` here, never `added`. A file a blocker lists as `deleted` is never
-  `changed` or `deleted` here. A symbol a blocker adds counts as existing only when that blocker lists the file and
-  names the symbol somewhere in its body. `--check` reads the open blockers' bodies for this while they are open. The projects this one waits on are
-  merged into `<from>` before `pj2-issues` splits it, so their code is already there. A new name, or a name from
-  another file, goes without backticks or into its own file's entry.
+- The parentheses hold the kind, `added`, `changed` or `deleted`, and, on a `changed` entry on a code file only,
+  `; has: ` and a comma-separated list of names. A name is an identifier written bare, and a dotted one such as `A.b`
+  is looked up by its last part, `b`.
+- The description follows the colon. It is free text, and nothing in it is looked up.
+- **A `changed` entry on a code file that holds a name carries `has:`, and every name in it exists in that file at the
+  tip of the base branch once every issue in its `blockedBy` has merged.** `--check` looks each one up. A file a
+  blocker lists as `added` counts as existing, so it is `changed` here, never `added`. A file a blocker lists as
+  `deleted` is never `changed` or `deleted` here. A name a blocker adds counts as existing only when that blocker
+  lists the file and names the symbol somewhere in its body. `--check` reads the open blockers' bodies for this while
+  they are open. The projects this one waits on are merged into `<from>` before `pj2-issues` splits it, so their code
+  is already there. A new name, or a name from another file, stays out of `has:`, or goes into the `has:` of its own
+  file's entry.
 - **A code file holds a name** unless, once the quoted path after each `from` is left out, every word in it is
-  `export`. A file of `export * from './a';` lines holds none, and its entry says what changes with no symbol.
-- **A document has no symbols.** A document is a path that ends in `.md`, `.mdx`, `.markdown`, `.rst` or `.adoc`,
-  compared without case. Every other path is a code file. A `changed` entry on a document needs no symbol, and
-  `--check` looks up none of the names in it: it reads only whether the path exists. No check stops on how a
-  document's entry is worded.
+  `export`. A file of `export * from './a';` lines holds none, and its entry carries no `has:`.
+- **A document entry never carries `has:`.** A document is a path that ends in `.md`, `.mdx`, `.markdown`, `.rst` or
+  `.adoc`, compared without case. Every other path is a code file.
 - Each entry is one bullet. A long description may wrap onto indented lines, and blank lines between entries are
   allowed. The list ends at the first line that is neither a bullet nor indented.
 - Prose after the list is optional.
@@ -283,7 +280,6 @@ Both are optional subsections at the end of `## Design`, after the file list and
 - **A human overturns an entry** with a comment on the issue. `pj3-doctor` has the writer work the comment in and
   remove the entry. On an issue that carries `ready`, the user also takes `ready` off, so that the next step is
   `pj3-doctor` and not `pj4-running`, which reads the body and never the comments.
-- Backticked names in these subsections are not looked up by `--check`.
 - `### Left broken` is the third optional subsection (see **Declared breakage**).
 
 ### Declared breakage
@@ -438,8 +434,9 @@ ref, and a path missing at the ref holds no name.
 | `stub` | the body is a stub |
 | `sections` | the five headings are not all there, in order |
 | `no-files` | the file list is empty |
-| `file-entry` | an entry has no kind or no description |
-| `no-symbols` | a `changed` entry on a code file that holds a name names no symbol |
+| `file-entry` | an entry has no kind or no description, or its parentheses hold more than the kind and a `has:` field |
+| `has` | a `has:` field stands on an entry that is not `changed` or is on a document, is empty, or holds a name that is no identifier |
+| `no-symbols` | a `changed` entry on a code file that holds a name has no `has:` |
 | `criteria` | there is no acceptance criterion, or a criterion has no backticked anchor |
 | `breakage-entry` | `### Left broken` has no bullet, or a bullet has no backticked check |
 | `line-number` | the body, outside code fences, points at a file by line number as `<path>:<n>` or `#L<n>` |
@@ -472,7 +469,7 @@ These stay in English whatever language the repository uses, because the skills 
 - the section headings of both bodies, and `### D<n>.`
 - `(recommended)`, `Decided:`, `Only you know:`, `None.` and `To be drawn.`
 - `### Model decisions`, `### Shared state` and `### Left broken`
-- the kinds in the file list: `added`, `changed` and `deleted`
+- the kinds in the file list: `added`, `changed` and `deleted`, and `has:` after the kind
 - the decision count ` (<settled>/<total>)` at the end of a sub-issue title (see **The title**)
 - the markers (`between-skills.md`, **Comments**)
 - `Base:` and `from` in the parent body's first line, `Roadmap:` in its second line, and the parent's `## Order`

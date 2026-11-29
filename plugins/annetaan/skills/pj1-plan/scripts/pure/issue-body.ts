@@ -10,7 +10,7 @@ export const SECTIONS: readonly string[] = [
 ];
 const PARENT_SECTIONS: readonly string[] = ["Goal", "Design", "Decisions", "Out of scope"];
 
-const ENTRY_RE = /^\s*[-*]\s+`([^`]+)`\s+\((added|changed|deleted)\):\s*(.+)$/su;
+const ENTRY_RE = /^\s*[-*]\s+`([^`]+)`\s+\((added|changed|deleted)(?:;\s*has:(.*?))?\):\s*(.+)$/su;
 const IDENT_RE = new RegExp(`^[A-Za-z_$][${WORD}$]*(?:\\.[A-Za-z_$][${WORD}$]*)*$`, "u");
 const OPTION_RE = /^\s*[-*]\s+\[([ xX])\]\s/u;
 const DECISION_RE = new RegExp(`^###\\s+D${DIGIT}+\\.`, "u");
@@ -28,7 +28,6 @@ const PATH_LINE_RE = /(?<![\w.:/-])(?=[\w./-]*[A-Za-z])[\w.-]*[./][\w./-]*:\d+\b
 const HEADING_RE = /^##\s+(.+?)\s*$/su;
 const BULLET_RE = /^\s*[-*]\s/u;
 const SPAN_RE = /`([^`\n]+)`/gu;
-const CALL_RE = /\(.*\)$/su;
 const LEFT_BROKEN_RE = /^###\s+Left broken\s*$/u;
 const DOCUMENT_SUFFIXES: readonly string[] = [".md", ".mdx", ".markdown", ".rst", ".adoc"];
 
@@ -318,17 +317,6 @@ export const approvedDesign = (
 const spansIn = (text: string): readonly string[] =>
   [...text.matchAll(SPAN_RE)].map((found) => found[1] ?? "");
 
-export const spansOf = (desc: string): readonly string[] => {
-  const out: string[] = [];
-  for (const raw of spansIn(desc)) {
-    const span = raw.trim().replace(CALL_RE, "");
-    if (IDENT_RE.test(span) && !out.includes(span)) {
-      out.push(span);
-    }
-  }
-  return out;
-};
-
 export const isDocument = (path: string): boolean => {
   const lower = path.toLowerCase();
   return DOCUMENT_SUFFIXES.some((suffix) => lower.endsWith(suffix));
@@ -337,29 +325,30 @@ export const isDocument = (path: string): boolean => {
 export type FileEntry = {
   readonly path: string;
   readonly kind: "added" | "changed" | "deleted";
-  readonly spans: readonly string[];
-};
-
-export const symbols = (entry: FileEntry, paths: ReadonlySet<string>): readonly string[] => {
-  const out: string[] = [];
-  for (const span of entry.spans) {
-    if (paths.has(span)) {
-      continue;
-    }
-    const symbol = span.split(".").at(-1) ?? span;
-    if (!out.includes(symbol)) {
-      out.push(symbol);
-    }
-  }
-  return out;
+  readonly has: readonly string[];
 };
 
 const isKind = (kind: string): kind is FileEntry["kind"] =>
   kind === "added" || kind === "changed" || kind === "deleted";
 
+const hasOf = (
+  path: string,
+  kind: FileEntry["kind"],
+  field: string | undefined,
+): readonly string[] | null => {
+  if (field === undefined) {
+    return [];
+  }
+  const names = field.split(",").map((name) => name.trim());
+  if (kind !== "changed" || isDocument(path) || names.some((name) => !IDENT_RE.test(name))) {
+    return null;
+  }
+  return [...new Set(names.map((name) => name.split(".").at(-1) ?? name))];
+};
+
 export const fileList = (
   design: string,
-): { readonly files: readonly FileEntry[]; readonly bad: number } => {
+): { readonly files: readonly FileEntry[]; readonly bad: number; readonly badHas: number } => {
   const entries: string[] = [];
   for (const line of design.split("\n")) {
     if (line.trim() === "") {
@@ -375,6 +364,7 @@ export const fileList = (
   }
   const files: FileEntry[] = [];
   let bad = 0;
+  let badHas = 0;
   for (const entry of entries) {
     const found = ENTRY_RE.exec(entry);
     const kind = found?.[2] ?? "";
@@ -384,9 +374,13 @@ export const fileList = (
     }
     const written = (found[1] ?? "").trim();
     const path = written.startsWith("./") ? written.slice(2) : written;
-    files.push({ path, kind, spans: spansOf(found[3] ?? "") });
+    const has = hasOf(path, kind, found[3]);
+    if (has === null) {
+      badHas += 1;
+    }
+    files.push({ path, kind, has: has ?? [] });
   }
-  return { files, bad };
+  return { files, bad, badHas };
 };
 
 export const leftBroken = (
@@ -499,6 +493,7 @@ export type ParsedBody = {
   readonly sections: ReadonlyMap<string, string>;
   readonly files: readonly FileEntry[];
   readonly badEntries: number;
+  readonly badHas: number;
   readonly decs: readonly Decision[];
   readonly broken: readonly string[];
   readonly badBroken: boolean;
@@ -509,7 +504,7 @@ export type ParsedBody = {
 export const parseBody = (body: string | null): ParsedBody => {
   const { order, sections } = splitSections(body);
   const design = sections.get("Design") ?? "";
-  const { files, bad } = fileList(design);
+  const { files, bad, badHas } = fileList(design);
   const broken = leftBroken(design);
   const text = unfenced(body).join("\n");
   return {
@@ -519,6 +514,7 @@ export const parseBody = (body: string | null): ParsedBody => {
     sections,
     files,
     badEntries: bad,
+    badHas,
     decs: decisions(rawSections(body).sections.get("Decisions") ?? ""),
     broken: broken.checks,
     badBroken: broken.bad,
@@ -553,13 +549,11 @@ const result = (reasons: readonly string[]): LintResult => ({
 
 export const lint = (
   parsed: ParsedBody,
-  paths: ReadonlySet<string> = new Set(),
   holdingNames: ReadonlySet<string> = new Set(),
 ): LintResult => {
   if (parsed.stub) {
     return { ok: false, reasons: ["stub"] };
   }
-  const known = new Set([...parsed.files.map((f) => f.path), ...paths]);
   const criteria = (parsed.sections.get("Acceptance criteria") ?? "")
     .split("\n")
     .filter((line) => BULLET_RE.test(line));
@@ -567,8 +561,9 @@ export const lint = (
     ...(sameList(parsed.order, SECTIONS) ? [] : ["sections"]),
     ...(parsed.files.length === 0 ? ["no-files"] : []),
     ...(parsed.badEntries > 0 ? ["file-entry"] : []),
+    ...(parsed.badHas > 0 ? ["has"] : []),
     ...(parsed.files.some(
-      (f) => f.kind === "changed" && holdingNames.has(f.path) && symbols(f, known).length === 0,
+      (f) => f.kind === "changed" && holdingNames.has(f.path) && f.has.length === 0,
     )
       ? ["no-symbols"]
       : []),

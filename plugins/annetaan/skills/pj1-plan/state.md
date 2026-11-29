@@ -133,13 +133,10 @@ only once it exists, which moves local refs and nothing else. Each object has th
  "roadmap": {"several-tasks": [numbers]}}
 ```
 
-When a name is missing from its file at the ref, `"why"` is `symbol not found` when the file's history held the name,
-which means the code moved, and `symbol never in the file` when it never did: a name the task is going to write, or a
-name of another file. A shallow clone has no history to ask, so it always says `symbol not found`.
+A name in `has:` missing from its file at the ref fails with `"why"` `symbol not found`.
 
-The `lint` here is not always the one in `issues[].lint`. It also counts as paths the files at the root of the ref it
-reads and the paths in the file lists of the issue's blockers, so a backticked file name there is no symbol, and it
-can be stricter than `issues[].lint`. It also reports `no-symbols`, which `issues[].lint` and `--lint` never do.
+The `lint` here is `issues[].lint` plus `no-symbols`, which `issues[].lint` and `--lint` never report, because only
+`--check` reads the file at the ref.
 
 `breakage.unclosed` holds the `unclosed` entries of the whole project, not only this issue's, and is filled under
 every `premises.mode`. `roadmap.several-tasks` holds the numbers in `parent.roadmap.tasks` when it holds more than one
@@ -269,12 +266,11 @@ at the tip of `origin/<from>` while the base branch does not exist yet, since th
 `pj3-doctor`'s review asks it to keep the bodies true to the code, and `pj4-running`'s detail pass asks it before an
 issue runs.
 
-- **Premises.** Every `changed` and `deleted` path exists, and no `added` path does. Every symbol of a `changed` entry on a code file
-  is still found in its file, and a name that is not found is told by why: `symbol not found` when the file's history
-  held the name, `symbol never in the file` when it never did. A document (`format.md`, **The file list**) is read for its path only. Three modes. `full`: every blocker in the transitive `blockedBy` is closed, and the
+- **Premises.** Every `changed` and `deleted` path exists, and no `added` path does. Every name in the `has:` of a
+  `changed` entry is still found in its file, and one that is not fails with `symbol not found`. Three modes. `full`: every blocker in the transitive `blockedBy` is closed, and the
   files are read at the ref as they are. `early`: some of those blockers are open (the `excusers`), and the check
   reads their file lists and bodies too. A path an excuser lists as `added` counts as existing, and one it lists as
-  `deleted` counts as gone. A symbol missing at the ref counts as present when it is named in the body of an
+  `deleted` counts as gone. A name in `has:` missing at the ref counts as present when it is named in the body of an
   excuser that lists the file as `added` or `changed`. Two failures come from a contradiction with an excuser's file list: `added, but an open
   blocker adds it too`, and `changed, but an open blocker deletes it` (or `deleted`). `none`: nothing is checked,
   while the project has no `baseExists` and a project in `waitsOn` is not `merged`, while an open blocker is outside

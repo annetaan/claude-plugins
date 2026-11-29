@@ -45,9 +45,11 @@ the code. Then read the issues against each other.
    comment that overturns an entry of `### Model decisions`.
 5. **What `--check` failed on**: each lint code other than `decisions-open` and each premise failure, and for the
    parent each reason of `parent.lint`. An `only-you-know` reason on an open decision is reported under kind 14, not here. An entry of `breakage.unclosed` is reported under kind 15, not here. A `roadmap.several-tasks` that is not empty is reported under kind 7, not here.
-   A `symbol never in the file` failure means this issue backticks a name the file has never held: a name the task adds, or a name from another file. The fix is to take the backticks off, or to move the name to its own file's entry.
+   A `symbol not found` failure means this issue's `has:` names a name its file does not hold at the ref, because the
+   task adds it, another file holds it, or the code moved. The fix takes it out of `has:`, moves it to its own file's
+   entry, or redraws the entry against the code.
    For a failure under `premises.mode` `early`, decide which body is wrong, using `excusers`. This issue: a wrong
-   name, a backticked file name, or a wrong kind. An excuser: it adds the name without listing the file or naming it,
+   name or a wrong kind. An excuser: it adds the name without listing the file or naming it,
    or its file list contradicts this one (`an open blocker deletes it`, `adds it too`). That is a kind 7 finding on
    that blocker, saying which side changes. An issue not in `excusers` that makes the name: a missing edge, kind 9.
    A `roadmap entry not found` premise failure means the entry left the roadmap by another hand. Report it as needing

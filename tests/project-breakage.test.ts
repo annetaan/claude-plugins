@@ -80,7 +80,7 @@ const body = (declare: boolean, criterion: boolean): string => {
     ? `\n### Left broken\n\n- \`${signin}\`: fails until the callers move\n`
     : "";
   const crit = criterion ? `- \`${signin}\` passes\n` : "- `foo` is renamed.\n";
-  return `## Goal\n\nRename foo.\n\n## Design\n\n- \`src/app.ts\` (changed): rename \`foo\`.\n${left}\n## Acceptance criteria\n\n${crit}\n## Decisions\n\nNone.\n\n## Out of scope\n\nNothing.\n`;
+  return `## Goal\n\nRename foo.\n\n## Design\n\n- \`src/app.ts\` (changed; has: foo): rename foo.\n${left}\n## Acceptance criteria\n\n${crit}\n## Decisions\n\nNone.\n\n## Out of scope\n\nNothing.\n`;
 };
 
 const node = (number: number, state: string, blockers: readonly number[], text: string) => ({
