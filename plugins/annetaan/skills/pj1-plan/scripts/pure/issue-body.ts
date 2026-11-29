@@ -607,11 +607,3 @@ export const titled = (title: string, counts: DecisionCounts): string => {
   const bare = title.replace(COUNT_RE, "");
   return counts.settled < counts.total ? `${bare} (${counts.settled}/${counts.total})` : bare;
 };
-
-export const sameWords = (
-  before: string,
-  after: string,
-): { readonly ok: boolean; readonly lint: LintResult } => {
-  const words = (text: string): string => squeeze(text.replaceAll("`", ""));
-  return { ok: words(before) === words(after), lint: lint(parseBody(after)) };
-};

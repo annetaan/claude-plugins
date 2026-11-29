@@ -18,7 +18,7 @@ Every mode that reads a parent fails with `project: #<P> has no Base: line` when
 one that does not name both branches. It also fails with `project: #<P> is blocked by #<X>, which is no project` when
 an issue the parent is blocked by has no `Base:` line, for this parent and for every project a walk of `--order` or
 `--check` follows. `--design` checks both the `Base:` line and the issues the parent is blocked by. `--parent-body`
-checks the `Base:` line but not the issues the parent is blocked by, because it stops right after the parent is read. `--lint`, `--parent-lint`, `--same-words` and `--roadmap` read no parent.
+checks the `Base:` line but not the issues the parent is blocked by, because it stops right after the parent is read. `--lint`, `--parent-lint` and `--roadmap` read no parent.
 
 ```bash
 project.sh <P>               # the whole project, as JSON
@@ -30,7 +30,6 @@ project.sh <P> --next        # what to run next on the project, and a fingerprin
 project.sh <P> --check <n> [<n>...]   # whether each sub-issue's body still holds against the code and the project (see Is the body still current?)
 project.sh --lint <file>     # the lint of one body, from a file, or from standard input with -
 project.sh --parent-lint <file>   # the lint of one parent body, from a file, or from standard input with -
-project.sh --same-words <before> <after>   # whether the two bodies differ in backticks and whitespace only
 project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, checked against the format (see format.md)
 ```
 
@@ -188,11 +187,6 @@ It fails with `project: #<n> is not a sub-issue of #<P>` when `<n>` is no sub-is
 `project: #<n> has decisions not settled: <open> open, <contradictory> contradictory` when a decision of `#<n>` is open
 or contradictory, and prints nothing on standard output then. It writes nothing. Its caller redirects it into a file
 (`between-skills.md`, **Commands**).
-
-`--same-words <before> <after>` reads two files, touches neither GitHub nor git, and exits 0 on two readable files. It
-prints `{"ok", "lint"}`. `ok` is true when the two files hold the same words once every backtick is gone and every
-run of whitespace is one space. `lint` is the lint of `<after>`. `between-skills.md` says what it is for, under
-**Format-only fixes**.
 
 ## When a project is merged
 

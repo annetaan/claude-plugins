@@ -15,7 +15,6 @@ import {
   parentLint,
   parseBody,
   roadmapOf,
-  sameWords,
   symbols,
   withOrder,
   withSections,
@@ -60,7 +59,6 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
        project.sh [-R <owner/repo>] <parent> --design <n>  the approved design of sub-issue <n>, as Markdown text
        project.sh --lint <file|->                          lint one sub-issue body, read from a file or standard input
        project.sh --parent-lint <file|->                   lint one parent body, read from a file or standard input
-       project.sh --same-words <before> <after>            whether two bodies differ in backticks and whitespace only
        project.sh --roadmap [<ref>]                        check the roadmap file, in the work tree or at <ref>, as JSON
   -R <owner/repo>   read another repository (default: the repository of the current directory)
 --order exits non-zero and names the cycle when the blocked-by relationships have one,
@@ -76,9 +74,6 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
 --design reads the parent's query only and writes nothing. It dies when <n> is no sub-issue of the parent, or when
         a decision of <n> is open or contradictory.
 --lint and --parent-lint touch neither GitHub nor git and always exit 0.
---same-words touches neither GitHub nor git and always exits 0 on two readable files, printing {"ok", "lint"}: ok is
-        true when the two bodies have the same words once backticks are gone and whitespace is one space, and lint is
-        the lint of <after>.
 --roadmap runs inside a work tree, reads no parent and touches no GitHub, and always exits 0 on a readable roadmap,
         printing {"ok", "files", "path", "entries", "reasons"}. It dies outside a work tree and on a ref git cannot read.
 `;
@@ -720,7 +715,6 @@ type Mode =
   | "check"
   | "lint"
   | "parent-lint"
-  | "same-words"
   | "roadmap";
 
 type Options = {
@@ -729,8 +723,6 @@ type Options = {
   parent: string;
   targets: number[];
   file: string;
-  before: string;
-  after: string;
   design: string;
   ref: string;
 };
@@ -742,8 +734,6 @@ const parseArgs = (args: readonly string[]): Options => {
     parent: "",
     targets: [],
     file: "",
-    before: "",
-    after: "",
     design: "",
     ref: "",
   };
@@ -789,12 +779,6 @@ const parseArgs = (args: readonly string[]): Options => {
       o.mode = arg === "--lint" ? "lint" : "parent-lint";
       o.file = args[i + 1] ?? "";
       i += 2;
-    } else if (arg === "--same-words") {
-      need(3);
-      o.mode = "same-words";
-      o.before = args[i + 1] ?? "";
-      o.after = args[i + 2] ?? "";
-      i += 3;
     } else if (arg === "--roadmap") {
       o.mode = "roadmap";
       i += 1;
@@ -834,17 +818,6 @@ const main = (args: readonly string[]): string => {
     return o.mode === "lint"
       ? line({ ...lint(body), decisions: decisionCounts(body.decs) })
       : line(parentLint(body));
-  }
-  if (o.mode === "same-words") {
-    if (o.parent !== "") {
-      throw new Failure("--same-words takes no parent");
-    }
-    for (const file of [o.before, o.after]) {
-      if (!isFile(file)) {
-        throw new Failure(`no such file: ${file}`);
-      }
-    }
-    return line(sameWords(readFileSync(o.before, "utf8"), readFileSync(o.after, "utf8")));
   }
   if (o.mode === "roadmap") {
     if (o.parent !== "") {
