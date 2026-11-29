@@ -12,13 +12,12 @@ query, the pull requests into the base branch in one `gh pr list`, and where the
 projects it waits on stand in one more GraphQL query. `--order` also reads one query per
 project it follows through `waitsOn`. `--design` reads the parent and its sub-issues in the one GraphQL query, and
 neither the pull requests nor the branches. It writes nothing to GitHub. **It is the only parser of a sub-issue body, of
-a parent body and its `Base:` and `Roadmap:` lines, of a pull request's head and of the roadmap file.** Every skill and the issue writer go through it. Pass `-R <owner/repo>` to read a repository other than the current one.
+a parent body and its `From:` and `Roadmap:` lines, of a pull request's head and of the roadmap file.** Every skill and the issue writer go through it. Pass `-R <owner/repo>` to read a repository other than the current one.
 
-Every mode that reads a parent fails with `project: #<P> has no Base: line` when the parent body has none, or has
-one that does not name both branches. It also fails with `project: #<P> is blocked by #<X>, which is no project` when
-an issue the parent is blocked by has no `Base:` line, for this parent and for every project a walk of `--order` or
-`--check` follows. `--design` checks both the `Base:` line and the issues the parent is blocked by. `--parent-body`
-checks the `Base:` line but not the issues the parent is blocked by, because it stops right after the parent is read. `--lint`, `--parent-lint` and `--roadmap` read no parent.
+Every mode that reads a parent fails with `project: #<P> has no From: line` when the parent body has none. It also
+fails with `project: #<P> is blocked by #<X>, which is no project` when an issue the parent is blocked by has no
+`From:` line, for this parent and for every project a walk of `--order` or `--check` follows. `--design` checks both
+the `From:` line and the issues the parent is blocked by. `--parent-body` checks the `From:` line but not the issues the parent is blocked by, because it stops right after the parent is read. `--lint`, `--parent-lint` and `--roadmap` read no parent.
 
 ```bash
 project.sh <P>               # the whole project, as JSON
@@ -56,15 +55,15 @@ project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, c
 - `url` is the issue's GitHub URL, on the parent, on each issue and on each `waitsOn` entry. A skill reads a link
   from it and never builds one.
 - `labels` on the parent is the names of its labels, the same as `labels` on an issue.
-- `base` is the base branch the parent's `Base:` line names, and `from` is the branch it is made from
+- `base` is the base branch `pj/<number>`, the parent's number, and `from` is the branch its `From:` line names
   (`format.md`, **The parent issue body**).
 - `baseExists` is true once the base branch is on origin, and `merged` is whether the project is merged (see
   **When a project is merged**).
 - `projectPr` is the url of the open pull request with the base branch as head and `<from>` as base, or null. It is
   read for this project only, not for the projects in `waitsOn`.
 - `waitsOn` is the projects this one waits on: the issues this parent is blocked by, by number. Each is a project,
-  a parent with a `Base:` line, and carries its own `base` and `merged`.
-- `waitedOnBy` is the numbers of the parents this one blocks whose body has a `Base:` line.
+  a parent with a `From:` line, and carries its own `base`, `pj/<its number>`, and `merged`.
+- `waitedOnBy` is the numbers of the parents this one blocks whose body has a `From:` line.
 - `startable` is true when the parent is `OPEN`, has no sub-issue, and every project in `waitsOn` is `merged`.
 - `order` is the numbers under `## Order`, as written. `orderCheck.ok` is false when the list names a number that is
   no sub-issue (`unknown`), names one twice (`duplicate`), or puts an open issue before an open blocker of the same
@@ -156,7 +155,7 @@ fails when the projects wait on each other: `project: the projects have a cycle:
 `--order-body` prints the parent's body as GitHub has it now, with the CR removed and the lines under `## Order`
 replaced by `list`: one `1. #<n>` per line, framed by blank lines. A body with no `## Order` heading gets the heading
 and the list before its first `## ` heading outside a code fence, or at the end. The lines above the first heading,
-`Base:` and `Roadmap:`, stay as they are. It fails like `--order` on a cycle.
+`From:` and `Roadmap:`, stay as they are. It fails like `--order` on a cycle.
 `issue.sh order` writes this text, guarded by `--since` (`between-skills.md`, **Writing to GitHub**).
 
 `--parent-body <file>` is the same splice for the sections from `## Goal` on, and the diff of a parent change reads

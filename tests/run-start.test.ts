@@ -109,7 +109,7 @@ const setup = (
     state: "OPEN",
     stateReason: null,
     updatedAt: "2000-01-01T00:00:00Z",
-    body: "Base: `pj/1` from `main`\n\n## Goal\n\nx\n",
+    body: "From: `main`\n\n## Goal\n\nx\n",
     labels: { nodes: [{ name: "project" }] },
     blockedBy: { nodes: [] },
     blocking: { nodes: [] },

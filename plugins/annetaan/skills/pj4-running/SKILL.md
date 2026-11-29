@@ -103,7 +103,7 @@ Act by `status`.
 - **`stop`**: act by `reason`.
   - `not-a-repo`, `no-origin`, `gh` (not installed, or older than 2.99.0), `gh-auth`, `issues-off`, `permission`
     (`viewerPermission` other than `WRITE`, `MAINTAIN` or `ADMIN`), `project` (`project.sh` failed, for example with
-    `has no Base: line`), `create-failed`, `fetch-failed` and `no-merge-method`: say which check failed, quote
+    `has no From: line`), `create-failed`, `fetch-failed` and `no-merge-method`: say which check failed, quote
     `message`, and stop.
   - `still-not-ignored`: `start` adds `.claude/worktrees/` and `work-reports/` to the clone's `.git/info/exclude` when
     that file lacks them, and a `.gitignore` rule, such as `!work-reports/`, still keeps the paths in `notIgnored`

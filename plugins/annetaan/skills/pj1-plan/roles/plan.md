@@ -27,7 +27,7 @@ Then read `workflow/judgement.md` at the path the prompt gives. Its opening tabl
    - a title, one line, which will be the parent issue's title
    - why it is a project of its own: one of the three reasons in `format.md`, **Projects**, or `the whole request`
    - its parent issue body, in the shape `format.md` gives it: `## Goal`, `## Design`, `## Decisions`,
-     `## Out of scope`. The body starts at `## Goal`. The lines above it, `Base:` and `Roadmap:`, belong to the main
+     `## Out of scope`. The body starts at `## Goal`. The lines above it, `From:` and `Roadmap:`, belong to the main
      session.
      - `## Goal` says what holds once every sub-issue of this project is closed.
      - `## Design` holds the boundaries this project defines, the contracts, types, schemas and names that its own

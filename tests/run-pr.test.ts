@@ -50,7 +50,7 @@ const parent = {
   state: "OPEN",
   stateReason: null,
   updatedAt: "2000-01-01T00:00:00Z",
-  body: "Base: `pj/1` from `main`\nRoadmap: `roadmap.md` Committed\n\n## Goal\n\nx\n",
+  body: "From: `main`\nRoadmap: `roadmap.md` Committed\n\n## Goal\n\nx\n",
   labels: { nodes: [{ name: "project" }] },
   blockedBy: { nodes: [] },
   blocking: { nodes: [] },

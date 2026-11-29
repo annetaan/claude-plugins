@@ -14,12 +14,11 @@ const ENTRY_RE = /^\s*[-*]\s+`([^`]+)`\s+\((added|changed|deleted)(?:;\s*has:(.*
 const IDENT_RE = new RegExp(`^[A-Za-z_$][${WORD}$]*(?:\\.[A-Za-z_$][${WORD}$]*)*$`, "u");
 const OPTION_RE = /^\s*[-*]\s+\[([ xX])\]\s/u;
 const DECISION_RE = new RegExp(`^###\\s+D${DIGIT}+\\.`, "u");
-const BASE_RE = /^Base:\s*`?([^`\s]+)`?\s+from\s+`?([^`\s]+)`?\s*$/u;
+const FROM_RE = /^From: `([^`\s]+)`\s*$/u;
 const ROADMAP_RE = /^Roadmap:\s*`([^`]+)`\s+(\S.*?)\s*$/su;
 const ORDER_RE = new RegExp(`^\\s*${DIGIT}+\\.\\s+#(${DIGIT}+)${wordBoundary("after")}`, "u");
 const IMPLEMENTS_RE = new RegExp(`^Implements #(${DIGIT}+)\\s*$`, "u");
 const COUNT_RE = new RegExp(`(?:\\s*\\(${DIGIT}+/${DIGIT}+\\))+\\s*$`, "u");
-const PARENT_BASE_RE = new RegExp(`^Base: \`pj/${DIGIT}+\` from \`[^\`\\s]+\`\\s*$`, "u");
 const ORDER_LINE_RE = new RegExp(`^${DIGIT}+\\. #${DIGIT}+$`, "u");
 const ONLY_YOU_KNOW_RE = /^Only you know:\s*\S/u;
 const URL_RE = new RegExp(`${wordBoundary("before")}[a-z][a-z0-9+.-]*://\\S+`, "gu");
@@ -66,18 +65,6 @@ export const headOf = (body: string | null): readonly string[] => {
   return end === -1 ? lines : lines.slice(0, end);
 };
 
-export type BaseLine = { readonly base: string; readonly from: string };
-
-export const baseOf = (body: string | null): BaseLine | null => {
-  for (const line of headOf(body)) {
-    const found = BASE_RE.exec(line);
-    if (found !== null) {
-      return { base: found[1] ?? "", from: found[2] ?? "" };
-    }
-  }
-  return null;
-};
-
 export type RoadmapLine = { readonly path: string; readonly entry: string };
 
 export const roadmapPath = (line: string): RoadmapLine | null => {
@@ -93,6 +80,16 @@ export const roadmapPath = (line: string): RoadmapLine | null => {
 export const roadmapOf = (body: string | null): RoadmapLine | null => {
   const line = headOf(body).find((l) => ROADMAP_RE.test(l));
   return line === undefined ? null : roadmapPath(line);
+};
+
+export const fromOf = (body: string | null): string | null => {
+  for (const line of headOf(body)) {
+    const found = FROM_RE.exec(line);
+    if (found !== null) {
+      return found[1] ?? null;
+    }
+  }
+  return null;
 };
 
 export type Heading = { readonly index: number; readonly title: string };
@@ -579,7 +576,7 @@ export const parentLint = (parsed: ParsedBody): LintResult => {
   const heads = parsed.order;
   const goal = heads.indexOf("Goal");
   return result([
-    ...(parsed.head.some((line) => PARENT_BASE_RE.test(line)) ? [] : ["base"]),
+    ...(parsed.head.some((line) => FROM_RE.test(line)) ? [] : ["from"]),
     ...(parsed.head.some((line) => line.startsWith("Roadmap:") && roadmapPath(line) === null)
       ? ["roadmap"]
       : []),

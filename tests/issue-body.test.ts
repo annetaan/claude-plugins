@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   decisionCounts,
+  fromOf,
   lint,
   orderOf,
   parentLint,
@@ -16,7 +17,7 @@ const body = (design: string, decisions = "None."): string =>
   `## Goal\n\n名前を変える。\n\n## Design\n\n${design}\n\n## Acceptance criteria\n\n- \`foo\` が変わる。\n\n## Decisions\n\n${decisions}\n\n## Out of scope\n\nなし。\n`;
 
 const parent = (order: string): string =>
-  `Base: \`pj/1\` from \`main\`\n\n## Order\n\n${order}\n\n## Goal\n\nx\n\n## Design\n\ny\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nz\n`;
+  `From: \`main\`\n\n## Order\n\n${order}\n\n## Goal\n\nx\n\n## Design\n\ny\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nz\n`;
 
 test("a body in the format passes the lint", () => {
   assert.deepEqual(lint(parseBody(body("- `src/app.ts` (changed; has: foo): foo を変える。"))), {
@@ -58,10 +59,19 @@ test("1. #12です under ## Order is no order line", () => {
   assert.deepEqual(parentLint(parseBody(parent("1. #12"))), { ok: true, reasons: [] });
 });
 
-test("a parent with no Base: line and its Order after Goal fails base and sections", () => {
+test("a parent with no From: line and its Order after Goal fails from and sections", () => {
   const text =
     "## Goal\n\nx\n\n## Order\n\n1. #2\n\n## Design\n\ny\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nz\n";
-  assert.deepEqual(parentLint(parseBody(text)).reasons, ["base", "sections"]);
+  assert.deepEqual(parentLint(parseBody(text)).reasons, ["from", "sections"]);
+});
+
+test("a Base: line or an unquoted From: line fails from, and fromOf reads neither", () => {
+  assert.equal(fromOf(parent("1. #12")), "main");
+  for (const head of ["Base: `pj/1` from `main`", "From: main"]) {
+    const text = parent("1. #12").replace("From: `main`", head);
+    assert.equal(fromOf(text), null, head);
+    assert.deepEqual(parentLint(parseBody(text)).reasons, ["from"], head);
+  }
 });
 
 test("has: holds the last part of each name and keeps Japanese letters whole", () => {
