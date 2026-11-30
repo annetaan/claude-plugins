@@ -135,16 +135,16 @@ An unattended run asks none of these. When any is due, it writes nothing and end
 
 Ask the user only what is not a task decision. **Never ask a task decision in the conversation.** An open decision
 is ticked on GitHub, and a question the reviewer raised that passes **What a human is asked** in `workflow/judgement.md`
-becomes a new decision in the issue (kind 10 in `roles/review.md`). A question a model can settle is settled by the
-writer (kind 14) and never asked.
+becomes a new decision in the issue (`question` in `roles/review.md`). A question a model can settle is settled by
+the writer (`settleable`) and never asked.
 
 Ask with `AskUserQuestion`, at most four questions per call, one issue per question, header `#<n>`:
 
-- **A proposed split** (kind 11): split as proposed, or keep it one task and rework it. Each option says what it files
-  and how the edges move.
-- **Two boxes ticked in one decision** (kind 2): which option stands. List the ticked options, the recommended one
-  first.
-- **A ticked option the code rules out** (kind 3): what the reviewer found, and the options it leaves.
+- **A proposed split** (`two-tasks`): split as proposed, or keep it one task and rework it. Each option says what it
+  files and how the edges move.
+- **Two boxes ticked in one decision** (`two-ticked`): which option stands. List the ticked options, the recommended
+  one first.
+- **A ticked option the code rules out** (`ruled-out`): what the reviewer found, and the options it leaves.
 
 Other takes `stop`, which ends the run with nothing written. Say that once before the first call.
 
@@ -192,8 +192,8 @@ review k+1.
 It ends on a return with no finding for a writer, or on the fifth return. **The fifth return is the last word for this
 run.** Findings left stay open; that issue goes into the Report without `ready`, and the next run picks it up.
 
-**A finding that needs the user (kinds 2, 3 and 11) in a later return is never sent to a writer.** It stays open and the
-next run's phase 2 asks it.
+**A finding that needs the user (`two-ticked`, `ruled-out` and `two-tasks`) in a later return is never sent to a
+writer.** It stays open and the next run's phase 2 asks it.
 
 Print one line `#<k> rewritten` each time a body comes back (in the rounds after the first too), and `review <k> done`
 each time the reviewer returns (k from 2 to 5), so a context summary can find where the run stood.
@@ -277,7 +277,7 @@ with the numbers.
    an edge it adds, and takes the edge back off when it made a cycle.
 
    **Sub-issue edges** run only between sub-issues of `<P>`. An edge whose other end is not a sub-issue of `<P>` is
-   never added. One that already exists is removed, as kind 9 in `roles/review.md` says.
+   never added. One that already exists is removed, as `edge` in `roles/review.md` says.
 
    **Parent edges**, `#<P> blocked by #<Q>`, change only while `parent.baseExists` is false (`pj1-plan/format.md`,
    **Projects**). Write only the ones the approval showed. The check before the approval dropped the rest, and the
