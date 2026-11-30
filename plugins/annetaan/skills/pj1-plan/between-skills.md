@@ -447,14 +447,15 @@ body is already written), and `check`.
   comes back.
 - `cycle`: an edge made a cycle and was taken back off. After `sub` the issue stays filed without its edges, and the
   stop adds its `number` and `url`. After `redraw` every edge of the call is taken back off in reverse order, and the
-  stop adds `cycle`, the message of `project.sh --order`. The run reports the edge as a split error, says what was
-  written, and stops.
+  stop adds `cycle`, the message of `project.sh --order`. After `sub`, `relate` and `order` the run reports the edge as
+  a split error, says what was written, and stops. After `redraw` pj4-running sends the stop back to the design session
+  once, as **A redrawn issue** in `pj4-running/issues.md` says.
 - `kept`: `redraw` found `## Goal` or an existing decision changed, or under `--ask` not exactly one open decision
   appended after the highest `D<n>`. The stop adds `changed`, a list of `goal`, `D<n>` and `append`. The body goes back
   to whoever drew it.
 - `check`: `redraw` wrote the body, the edges and the order, and the `--check` of `#<k>` fails: its lint beyond what
   `redraw`'s own lint allows, a premise, or `breakage.unclosed`. The stop adds `check`, the whole `--check` object. It
-  is the one stop that leaves its writes on GitHub.
+  leaves the body, the edges and the order on GitHub.
 
 **The checks run in this order**, all before the first write: usage, `no-marker`, `lint`, `closed`, `moved`. `order`
 checks `cycle` between `closed` and `moved`, and the `cycle` of `sub` and `relate` comes after the write it takes back.
