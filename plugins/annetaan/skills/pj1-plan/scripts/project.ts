@@ -2,7 +2,10 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { run, type RunResult } from "../../../scripts/command.ts";
 import { fetchBranch } from "../../../scripts/fetch.ts";
-import { Failure, UsageError, entry } from "../../../scripts/status.ts";
+import { requiredGh } from "../../../scripts/pure/gh-version.ts";
+import { splitLines } from "../../../scripts/pure/text.ts";
+import { Failure, UsageError, entry, statusLine, stop } from "../../../scripts/status.ts";
+import { located } from "../../workflow/scripts/worktrees.ts";
 import {
   type RoadmapLine,
   approvedDesign,
@@ -57,6 +60,8 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
        project.sh --lint <file|->                          lint one sub-issue body, read from a file or standard input
        project.sh --parent-lint <file|->                   lint one parent body, read from a file or standard input
        project.sh --roadmap [<ref>]                        check the roadmap file, in the work tree or at <ref>, as JSON
+       project.sh --start                                  check the clone, gh and the repository, and print the facts
+                                                           the pj skills keep, as JSON
   -R <owner/repo>   read another repository (default: the repository of the current directory)
 --order exits non-zero and names the cycle when the blocked-by relationships have one,
         or when the projects wait on each other.
@@ -73,6 +78,9 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
 --lint and --parent-lint touch neither GitHub nor git and always exit 0.
 --roadmap runs inside a work tree, reads no parent and touches no GitHub, and always exits 0 on a readable roadmap,
         printing {"ok", "files", "path", "entries", "reasons"}. It dies outside a work tree and on a ref git cannot read.
+--start reads no parent. It prints {"status": "ok", "main", "repo", "url", "defaultBranch", "currentBranch", "gh"},
+        currentBranch null on a detached HEAD, or {"status": "stop", "reason", "message"} with reason not-a-repo,
+        no-origin, gh, gh-auth or issues-off, and exits 0 on both. It exits 1 when gh repo view fails.
 `;
 
 const PARENT_QUERY = `
@@ -683,6 +691,78 @@ export const readOrder = (parent: number, where: string): OrderResult =>
 export const readNext = (parent: number, where: string): Next =>
   nextStep(viewOf(loadIn(parent, where)).view);
 
+export type StartFacts = {
+  readonly main: string;
+  readonly repo: string;
+  readonly url: string;
+  readonly defaultBranch: string;
+  readonly currentBranch: string | null;
+  readonly gh: string;
+};
+
+const UNREADABLE_VIEW = "cannot read the repository: unreadable output from gh repo view";
+
+const jsonField = (value: unknown, key: string): unknown =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Readonly<Record<string, unknown>>)[key]
+    : undefined;
+
+const stringAt = (value: unknown, key: string): string => {
+  const found = jsonField(value, key);
+  if (typeof found !== "string") {
+    throw new Failure(UNREADABLE_VIEW);
+  }
+  return found;
+};
+
+export const startFacts = (): StartFacts => {
+  const main = located();
+  if (run(["git", "-C", main, "remote", "get-url", "origin"]).code !== 0) {
+    stop("no-origin", "the clone has no remote named origin");
+  }
+  const version = run(["gh", "--version"]);
+  if (version.code === 127) {
+    stop("gh", "gh is not installed");
+  }
+  const gh = requiredGh(version.stdout);
+  if (gh.kind === "old") {
+    return stop("gh", gh.message);
+  }
+  const auth = run(["gh", "auth", "status"]);
+  if (auth.code !== 0) {
+    stop("gh-auth", `gh is not logged in: ${splitLines(auth.stderr.trim()).at(-1) ?? ""}`);
+  }
+  const viewed = run([
+    "gh",
+    "repo",
+    "view",
+    "--json",
+    "nameWithOwner,url,hasIssuesEnabled,defaultBranchRef",
+  ]);
+  if (viewed.code !== 0) {
+    throw new Failure(`cannot read the repository: ${viewed.stderr.trim()}`);
+  }
+  let view: unknown;
+  try {
+    view = JSON.parse(viewed.stdout);
+  } catch {
+    throw new Failure(UNREADABLE_VIEW);
+  }
+  const repo = stringAt(view, "nameWithOwner");
+  if (jsonField(view, "hasIssuesEnabled") !== true) {
+    stop("issues-off", `issues are turned off in ${repo}`);
+  }
+  const branch = run(["git", "branch", "--show-current"]).stdout.trim();
+  return {
+    main,
+    repo,
+    url: stringAt(view, "url"),
+    defaultBranch: stringAt(jsonField(view, "defaultBranchRef"), "name"),
+    currentBranch: branch === "" ? null : branch,
+    gh: gh.version,
+  };
+};
+
 type Mode =
   | "project"
   | "order"
@@ -693,7 +773,8 @@ type Mode =
   | "check"
   | "lint"
   | "parent-lint"
-  | "roadmap";
+  | "roadmap"
+  | "start";
 
 type Options = {
   repo: string;
@@ -765,6 +846,9 @@ const parseArgs = (args: readonly string[]): Options => {
         o.ref = next;
         i += 1;
       }
+    } else if (arg === "--start") {
+      o.mode = "start";
+      i += 1;
     } else if (arg === "-h" || arg === "--help") {
       throw new UsageError("");
     } else if (arg.length > 1 && arg.startsWith("-")) {
@@ -802,6 +886,12 @@ const main = (args: readonly string[]): string => {
       throw new Failure("--roadmap takes no parent");
     }
     return roadmapRead(o.ref);
+  }
+  if (o.mode === "start") {
+    if (o.parent !== "") {
+      throw new Failure("--start takes no parent");
+    }
+    return statusLine({ status: "ok", ...startFacts() });
   }
   if (o.parent === "") {
     throw new UsageError("");

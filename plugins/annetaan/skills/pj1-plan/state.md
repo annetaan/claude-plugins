@@ -17,7 +17,7 @@ a parent body and its `From:` and `Roadmap:` lines, of a pull request's head and
 Every mode that reads a parent fails with `project: #<P> has no From: line` when the parent body has none. It also
 fails with `project: #<P> is blocked by #<X>, which is no project` when an issue the parent is blocked by has no
 `From:` line, for this parent and for every project a walk of `--order` or `--check` follows. `--design` checks both
-the `From:` line and the issues the parent is blocked by. `--parent-body` checks the `From:` line but not the issues the parent is blocked by, because it stops right after the parent is read. `--lint`, `--parent-lint` and `--roadmap` read no parent.
+the `From:` line and the issues the parent is blocked by. `--parent-body` checks the `From:` line but not the issues the parent is blocked by, because it stops right after the parent is read. `--lint`, `--parent-lint`, `--roadmap` and `--start` read no parent.
 
 ```bash
 project.sh <P>               # the whole project, as JSON
@@ -30,7 +30,17 @@ project.sh <P> --check <n> [<n>...]   # whether each sub-issue's body still hold
 project.sh --lint <file>     # the lint of one body, from a file, or from standard input with -
 project.sh --parent-lint <file>   # the lint of one parent body, from a file, or from standard input with -
 project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, checked against the format (see format.md)
+project.sh --start           # the clone, gh and the repository checked, and the facts the pj skills keep, as JSON
 ```
+
+`project.sh --start` runs in the clone, from any directory in it, and prints
+`{"status": "ok", "main", "repo", "url", "defaultBranch", "currentBranch", "gh"}` or
+`{"status": "stop", "reason", "message"}`, and exits 0 on both. `main` is the main working tree, the first `worktree`
+line of `git worktree list --porcelain`. `repo` is `owner/name`, `url` the repository's URL, `defaultBranch` the name of
+its default branch, `currentBranch` the branch checked out in the directory it runs in, null on a detached HEAD, and
+`gh` the version of `gh`. It stops at the first check that fails, with one of five reasons: `not-a-repo` outside a
+repository, `no-origin` with no remote named origin, `gh` when `gh` is missing or older than 2.99.0, `gh-auth` when
+`gh` is not logged in, and `issues-off` when issues are turned off. It exits 1 with a message when `gh repo view` fails.
 
 `project.sh <P>` prints:
 

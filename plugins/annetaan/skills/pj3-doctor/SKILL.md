@@ -50,14 +50,11 @@ This skill edits, files and closes issues and changes labels on GitHub. **Start 
 invokes `/annetaan:pj3-doctor`.**
 
 ```bash
-git rev-parse --show-toplevel
-gh --version          # 2.99.0 or later
-gh auth status
-gh repo view --json nameWithOwner,hasIssuesEnabled,defaultBranchRef
+$DOCTOR/../pj1-plan/scripts/project.sh --start
 ```
 
-- **Any of these failing stops the skill**: not a git repository, `gh` older than 2.99.0, `gh` not logged in, or
-  issues turned off. Say which one and stop. The clone is needed because `project.sh --check` runs inside one.
+- Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
+  `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message. The clone is needed because `project.sh --check` runs inside one.
 - A dirty working tree does not matter. This skill reads the code and changes nothing in it.
 
 **The project.** Pick it as `pj1-plan/between-skills.md` says under **Picking the project**. The project picked is `<P>`. In an unattended run, only rule 1 of **Picking the project** applies (`pj1-plan/between-skills.md`, **Unattended runs**). Print
@@ -67,8 +64,8 @@ When the args carry `tmp=<dir>`, `$TMP` below is that directory. Otherwise run `
 directory it printed. Print `tmp <dir>` once, so that a context summary can find it again. A shell variable does
 not outlive one command, so write the path in full each time.
 
-**The level.** The repository's level picks the model and the effort of the project reviewer and the issue writers. `<root>` is what `git
-rev-parse --show-toplevel` printed, and `<level>` is the value of `level=<level>` in the args, left out when the args
+**The level.** The repository's level picks the model and the effort of the project reviewer and the issue writers. `<root>` is `main`
+from `project.sh --start`, and `<level>` is the value of `level=<level>` in the args, left out when the args
 carry none.
 
 ```bash
@@ -452,5 +449,5 @@ is needs-user too.
 - **A sub-issue body goes out only after its lint passes**, and a parent's only after its parent lint passes and you
   read it for what that lint does not check.
 - An unattended run never calls `AskUserQuestion` and ends with one `unattended:` line.
-- After a context summary, take `<P>` and whether the run is unattended again from the last `project #<P>` line, `$TMP` from the last `tmp` line, and the level from the last `level` line, running `level.sh show` again with that level when the line says `override` and without one otherwise, and rebuild where the run stood from the
+- After a context summary, take `<P>` and whether the run is unattended again from the last `project #<P>` line, `$TMP` from the last `tmp` line, and the level from the last `level` line, running `project.sh --start` again for `main`, then `level.sh show` again with that level when the line says `override` and without one otherwise, and rebuild where the run stood from the
   progress lines (the review count is the largest k of `review <k> done`) and `project.sh <P>`. A writer or a reviewer whose handle is gone is started again.

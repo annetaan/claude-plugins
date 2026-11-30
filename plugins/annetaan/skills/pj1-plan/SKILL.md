@@ -37,17 +37,12 @@ This skill creates issues, relationships and labels on GitHub. **Start it only w
 `/annetaan:pj1-plan`.**
 
 ```bash
-git rev-parse --show-toplevel
-gh --version          # 2.99.0 or later
-gh auth status
-gh repo view --json nameWithOwner,hasIssuesEnabled,defaultBranchRef
-git branch --show-current
+$PLAN/scripts/project.sh --start
 ```
 
-- **Any of these failing stops the skill**: not a git repository, `gh` older than 2.99.0, `gh` not logged in, or
-  issues turned off. Say which one and stop.
-- Keep the default branch's name and the current branch's name for phase 2. A detached HEAD prints no current
-  branch.
+- Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
+  `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message.
+- On `ok`, keep `defaultBranch` and `currentBranch` for phase 2. `currentBranch` is null on a detached HEAD.
 - A dirty working tree does not matter. This skill reads the code and changes nothing in it. It creates no branch
   either: `pj4-running` creates each project's base branch (`between-skills.md`, **The base branch**).
 - Run `mktemp -d` once. `$TMP` below is the directory it printed. A shell variable does not outlive one command, so
@@ -56,8 +51,8 @@ git branch --show-current
 
 ### The level
 
-The repository's level picks the model and the effort of the planner. `<root>` is what `git rev-parse
---show-toplevel` printed.
+The repository's level picks the model and the effort of the planner. `<root>` is `main` from
+`project.sh --start`.
 
 ```bash
 <skills>/workflow/scripts/level.sh show <root>
@@ -257,4 +252,4 @@ Then the next steps, in this order:
   place.
 - **Dependencies between projects go into blocked-by between the parents only**, never into a body. See
   `format.md`.
-- After a context summary, run `level.sh show <root>` again.
+- After a context summary, run `$PLAN/scripts/project.sh --start` again for `main`, then `level.sh show <root>`.

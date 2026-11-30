@@ -36,7 +36,7 @@ case "$1 $2" in
   "auth status") ;;
   "repo view")
     for arg in "$@"; do [ "$arg" = --jq ] && { echo o/r; exit 0; }; done
-    echo '{"nameWithOwner":"o/r","hasIssuesEnabled":true,"viewerPermission":"WRITE","defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":false,"rebaseMergeAllowed":false}' ;;
+    echo '{"nameWithOwner":"o/r","url":"https://github.com/o/r","hasIssuesEnabled":true,"viewerPermission":"WRITE","defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":false,"rebaseMergeAllowed":false}' ;;
   "api repos/o/r/rules/branches/pj/1") echo '[]' ;;
   "api repos/o/r/branches/pj/1") echo '{"protected":false}' ;;
   "api user") echo '{"login":"me"}' ;;

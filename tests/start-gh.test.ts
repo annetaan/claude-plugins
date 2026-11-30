@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 const scripts = join(import.meta.dirname, "../plugins/annetaan/skills");
 const worktreeSh = join(scripts, "workflow/scripts/worktree.sh");
 const runSh = join(scripts, "pj4-running/scripts/run.sh");
+const projectSh = join(scripts, "pj1-plan/scripts/project.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "start-gh-"));
 after(() => {
@@ -63,11 +64,18 @@ const startLine = (script: string, args: readonly string[], fake: string): unkno
 };
 
 const starts = [
-  { name: "worktree.sh start", script: worktreeSh, args: ["start"], base: { main: clone } },
-  { name: "run.sh start", script: runSh, args: ["start", "1"], base: { main: clone } },
+  {
+    name: "worktree.sh start",
+    script: worktreeSh,
+    args: ["start"],
+    base: { main: clone },
+    pastVersion: { gh: "2.99.0" },
+  },
+  { name: "run.sh start", script: runSh, args: ["start", "1"], base: {}, pastVersion: {} },
+  { name: "project.sh --start", script: projectSh, args: ["--start"], base: {}, pastVersion: {} },
 ] as const;
 
-for (const { name, script, args, base } of starts) {
+for (const { name, script, args, base, pastVersion } of starts) {
   test(`${name} stops with gh under gh 2.98.0`, () => {
     assert.deepEqual(startLine(script, args, "2.98.0"), {
       status: "stop",
@@ -101,7 +109,7 @@ for (const { name, script, args, base } of starts) {
       reason: "gh-auth",
       message: "gh is not logged in: not logged in",
       ...base,
-      gh: "2.99.0",
+      ...pastVersion,
     });
   });
 }
