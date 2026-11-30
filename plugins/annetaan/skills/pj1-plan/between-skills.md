@@ -69,14 +69,14 @@ same: the next drive never reads it.
 
 - `gh` 2.99.0 or later, the version the whole plugin needs for `gh pr create --attach`. It carries `--parent`,
   `--blocked-by`, `--blocking` and the `parent`, `subIssues`, `blockedBy` and `blocking` fields of `gh issue` that
-  these skills use.
-- `gh` logged in.
-- Issues turned on in the repository.
+  these skills use. Stop reason `gh`.
+- `gh` logged in. Stop reason `gh-auth`.
+- Issues turned on in the repository. Stop reason `issues-off`.
+
+`project.sh --start` checks all three and the clone (`state.md`, **Reading a project**):
 
 ```bash
-gh --version
-gh auth status
-gh repo view --json nameWithOwner,hasIssuesEnabled,defaultBranchRef
+project.sh --start
 ```
 
 ## The base branch

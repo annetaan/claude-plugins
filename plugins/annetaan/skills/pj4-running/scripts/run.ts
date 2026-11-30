@@ -14,7 +14,6 @@ import {
 } from "../../../scripts/clone.ts";
 import { fetchBranch } from "../../../scripts/fetch.ts";
 import { losses } from "../../../scripts/pure/cleanup-steps.ts";
-import { requiredGh } from "../../../scripts/pure/gh-version.ts";
 import { DIGIT, splitLines } from "../../../scripts/pure/text.ts";
 import { projectWorktree } from "../../../scripts/pure/worktree-list.ts";
 import {
@@ -43,7 +42,7 @@ import {
   postComment,
   syncTitles,
 } from "../../pj1-plan/scripts/issue.ts";
-import { readProject } from "../../pj1-plan/scripts/project.ts";
+import { readProject, startFacts } from "../../pj1-plan/scripts/project.ts";
 import { markerProblem } from "../../pj1-plan/scripts/pure/comment-markers.ts";
 import { type Project, roadmapTaskDue } from "../../pj1-plan/scripts/pure/project-view.ts";
 import {
@@ -109,7 +108,7 @@ const repoView = (): JsonObject => {
     "repo",
     "view",
     "--json",
-    "nameWithOwner,hasIssuesEnabled,defaultBranchRef,viewerPermission,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
+    "nameWithOwner,viewerPermission,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
   ]);
   if (result.code !== 0) {
     throw new Failure(`cannot read the repository: ${result.stderr.trim()}`);
@@ -324,31 +323,16 @@ const claim = (
 };
 
 const start = (ctx: Context): string => {
-  const main = located();
-  let out: Record<string, unknown> = { main };
-  if (run(["git", "-C", main, "remote", "get-url", "origin"]).code !== 0) {
-    stop("no-origin", "the clone has no remote named origin", out);
-  }
-  const ghRun = run(["gh", "--version"]);
-  if (ghRun.code === 127) {
-    stop("gh", "gh is not installed", out);
-  }
-  const gh = requiredGh(ghRun.stdout);
-  if (gh.kind === "old") {
-    return stop("gh", gh.message, out);
-  }
-  out = { ...out, gh: gh.version };
-  const auth = run(["gh", "auth", "status"]);
-  if (auth.code !== 0) {
-    stop("gh-auth", `gh is not logged in: ${splitLines(auth.stderr.trim()).at(-1) ?? ""}`, out);
-  }
+  const facts = startFacts();
+  let out: Record<string, unknown> = {
+    main: facts.main,
+    gh: facts.gh,
+    repo: facts.repo,
+    defaultBranch: facts.defaultBranch,
+  };
+  const main = facts.main;
+  const repo = facts.repo;
   const view = repoView();
-  const repo = nameWithOwner(view);
-  const defaultBranch = field(view["defaultBranchRef"], "name");
-  out = { ...out, repo, defaultBranch: defaultBranch ?? null };
-  if (view["hasIssuesEnabled"] !== true) {
-    stop("issues-off", `issues are turned off in ${repo}`, out);
-  }
   const permission = view["viewerPermission"];
   if (permission !== "WRITE" && permission !== "MAINTAIN" && permission !== "ADMIN") {
     stop(

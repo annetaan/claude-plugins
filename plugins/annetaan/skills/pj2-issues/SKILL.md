@@ -48,16 +48,12 @@ This skill creates and edits issues, relationships and labels on GitHub. **Start
 `/annetaan:pj2-issues`.**
 
 ```bash
-git rev-parse --show-toplevel
-gh --version          # 2.99.0 or later
-gh auth status
-gh repo view --json nameWithOwner,hasIssuesEnabled,defaultBranchRef
-git branch --show-current
+$ISSUES/../pj1-plan/scripts/project.sh --start
 ```
 
-- **Any of these failing stops the skill**: not a git repository, `gh` older than 2.99.0, `gh` not logged in, or
-  issues turned off. Say which one and stop.
-- Keep the current branch's name for phase 1. A detached HEAD prints no current branch.
+- Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
+  `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message.
+- On `ok`, keep `currentBranch` for phase 1. It is null on a detached HEAD.
 - A dirty working tree does not matter. This skill reads the code and changes nothing in it. It creates no branch
   either: `pj4-running` creates the project's base branch (`pj1-plan/between-skills.md`, **The base branch**).
 
@@ -95,8 +91,8 @@ git branch --show-current
      ```
 
      Otherwise stop, and say that those projects have to be merged into `<from>` first.
-3. Read the level. The repository's level picks the model and the effort of the planner and the issue writers. `<root>` is what
-   `git rev-parse --show-toplevel` printed.
+3. Read the level. The repository's level picks the model and the effort of the planner and the issue writers. `<root>` is `main`
+   from `project.sh --start`.
 
    ```bash
    $ISSUES/../workflow/scripts/level.sh show <root>
@@ -399,5 +395,5 @@ Then the next steps, in this order:
 - **A parent edge changes only with the user's approval, and only while `parent.baseExists` is false** (`pj1-plan/format.md`,
   **Projects**).
 - **Every body edit carries `--since`**, the `updatedAt` of the read the body was drawn against.
-- After a context summary, take `<P>` again from the last `project #<P>` line, run `level.sh show <root>` again, and
-  rebuild where the run stood from `project.sh <P>`. A planner or a writer whose handle is gone is started again.
+- After a context summary, take `<P>` again from the last `project #<P>` line, run `project.sh --start` again for
+  `main`, then `level.sh show <root>`, and rebuild where the run stood from `project.sh <P>`. A planner or a writer whose handle is gone is started again.
