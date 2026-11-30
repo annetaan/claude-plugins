@@ -670,18 +670,26 @@ branch's, and `bash tests/plugin-version.sh --bump`, run from the repository roo
 by hand.
 
 `bash tests/run.sh` installs the dev dependencies when `node_modules` lacks them, then runs the type check, oxlint,
-oxfmt and the tests in parallel, as CI does on each pull request. With no argument it runs the `ci` and `full` tiers,
-plus the race tests (`race-*.test.ts`) when the branch changes the lock, clock, fetch or worktree scripts.
-`bash tests/run.sh ci` runs the quick tier, and `bash tests/run.sh all` runs everything. Every `tests/*.test.ts` and
-check script needs an entry in `tests/tiers.ts`, or the run fails and names it. `pnpm exec oxfmt` formats the `.ts`
-files. The tests run through `plugins/annetaan/scripts/ts.sh --test`, which gives each test 600 s under Bun
-(`bun test --timeout 600000`). A test file sets no timeout of its own.
+oxfmt and the tests in parallel. With no argument it runs the `ci` and `full` tiers, plus the race tests
+(`race-*.test.ts`) when the branch changes the lock, clock, fetch or worktree scripts. `bash tests/run.sh ci` runs the
+quick tier, and `bash tests/run.sh all` runs everything. Every `tests/*.test.ts` and check script needs an entry in
+`tests/tiers.ts`, or the run fails and names it. `pnpm exec oxfmt` formats the `.ts` files. The tests run through
+`plugins/annetaan/scripts/ts.sh --test`, which gives each test 600 s under Bun (`bun test --timeout 600000`). A test
+file sets no timeout of its own.
+
+On each pull request, CI runs `bash tests/run.sh ci`, `tests/ts.test.ts` under Bun, and the `old-node` check. On each
+push to `main`, it runs `bash tests/run.sh all` on Linux and macOS under Node.js and Bun. A pull request that changes
+`package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `ts.sh`, the workflows or the test runner also runs
+`bash tests/run.sh` on Linux under Node.js.
 
 mise is optional, and neither the plugin nor `tests/run.sh` calls it. With mise, `mise install` at the repository root
-installs the Node.js that `mise.toml` pins, the version CI's `test` job runs, and `node` runs that version in the
-repository and in every worktree under it. pnpm takes its version from `packageManager` in `package.json`. For mise to
-provide it as well, set `idiomatic_version_file_enable_tools = ["pnpm"]` under `[settings]` in your global mise
-config.
+installs lefthook and the Node.js that `mise.toml` pins, the version CI's jobs set up, which `tests/mise-node.test.ts`
+checks. `node` then runs that version in the repository and in every worktree under it. Without mise, install lefthook
+another way. `lefthook install`, run once per clone, sets the git hooks for every worktree of the clone: pre-commit
+runs `bash tests/run.sh ci`, and pre-push runs `bash tests/run.sh` and skips a push that only deletes branches. With
+`bun` on the `PATH`, `ts.sh` runs the tests under Bun, locally and in the hooks. pnpm takes its version from
+`packageManager` in `package.json`. For mise to provide it as well, set `idiomatic_version_file_enable_tools = ["pnpm"]`
+under `[settings]` in your global mise config.
 
 The slash form is `/annetaan:<directory name>`. The plugin name is prefixed for you, so a directory never needs an
 `annetaan-` in front of it.
