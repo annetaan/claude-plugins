@@ -687,6 +687,8 @@ const leaveRun = (
   }
 };
 
+const POLL_MS = Number(process.env["ANNETAAN_POLL_MS"] ?? 10_000);
+
 const waitForChecks = (m: number, wait: number): Registered => {
   const deadline = performance.now() + wait * 1000;
   for (;;) {
@@ -695,7 +697,7 @@ const waitForChecks = (m: number, wait: number): Registered => {
     if ((found.n !== null && found.n > 0) || left <= 0) {
       return found;
     }
-    pause(Math.min(10_000, left));
+    pause(Math.min(POLL_MS, left));
   }
 };
 
@@ -706,7 +708,7 @@ const settle = (m: number, deadline: number): Settled => {
     if (found.kind !== "pending" || left <= 0) {
       return found;
     }
-    pause(Math.min(10_000, left));
+    pause(Math.min(POLL_MS, left));
   }
 };
 
