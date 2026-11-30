@@ -478,7 +478,7 @@ Writes a document, or rewrites the one at the path, in one of four styles:
 The rules change with the style. A `conclusion-first` document may repeat its summary in the detail below it, and a
 `story` may use sentences that carry the thread from one part to the next. Some rules hold in every style: plain
 words instead of coined terms and abbreviations, a term explained no later than the sentence after it first
-appears, and a count the document gives matching what follows. [`styles.md`](skills/doc-meta/styles.md) holds all
+appears, and a count the document gives matching what follows. [`styles.md`](shared/styles.md) holds all
 of it.
 
 `doc-meta` records the style in the sidecar, and `doc-review` and `doc-revise` judge the document by it. Run
@@ -715,5 +715,12 @@ gives. A file that uses that name says so in one line at its top. A file two ski
 which pj4-running reads by path without loading workflow, names in its opening line the directory its short name
 stands for.
 
-A skill that reads another skill's file goes through its own directory, as `pj3-doctor` reads
-`$DOCTOR/../pj1-plan/format.md`.
+A skill that reads another skill's file goes through its own directory, as `pj4-running` reads
+`$RUNNING/../workflow/loop.md`.
+
+The documents several skills read sit in `plugins/annetaan/shared/`. A SKILL.md that names one declares `<plugin>`
+in its Paths section as `$<NAME>/../..`, beside `<skills>` when it also names another skill's file, writes it as the
+real absolute path, and names the file `<plugin>/shared/<file>` with the `..` collapsed. A role file, or a file the
+main session reads, takes the path from its prompt or from the name its SKILL.md declares, and writes
+`shared/<file>` when it only labels it. `tests/references.test.ts` resolves `<plugin>/` and `shared/` and checks
+that the target exists.

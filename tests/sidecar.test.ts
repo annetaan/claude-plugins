@@ -2,8 +2,9 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { headerLine } from "../plugins/annetaan/skills/doc-meta/scripts/pure/sidecar-text.ts";
 
 const sidecarSh = join(
   import.meta.dirname,
@@ -234,6 +235,16 @@ test("a missing max id is rebuilt from the blocks", () => {
   assert.equal(result["maxIdRebuilt"], true);
   assert.deepEqual(result["new"], ["b004", "b005"]);
   assert.match(readSidecar(dir), /\n- max id: b005\n/u);
+});
+
+test("the header names the shared sidecar format", () => {
+  const dir = space();
+  write(dir, "doc.md", ["Alpha one."]);
+  write(dir, "blocks.md", blocks(["", "> Alpha one."]));
+  const written = String(ok(sidecar(dir, "sync", "doc.md", "blocks.md"))["sidecar"]);
+  const format = resolve(join(import.meta.dirname, "../plugins/annetaan/shared/sidecar.md"));
+  assert.equal(readFileSync(resolve(dir, written), "utf8").split("\n")[0], headerLine(format));
+  assert.ok(existsSync(format), format);
 });
 
 test("a verbatim block compares whitespace exactly", () => {

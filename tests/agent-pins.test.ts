@@ -212,10 +212,11 @@ test("no skill states a pin", () => {
       }
       return entry.isFile() ? [path] : [];
     });
-  const hits = files(join(plugin, "skills")).flatMap((file) =>
-    readFileSync(file, "utf8")
-      .split("\n")
-      .flatMap((text, index) => (pin.test(text) ? [`${file}:${index + 1}: ${text}`] : [])),
+  const hits = [...files(join(plugin, "shared")), ...files(join(plugin, "skills"))].flatMap(
+    (file) =>
+      readFileSync(file, "utf8")
+        .split("\n")
+        .flatMap((text, index) => (pin.test(text) ? [`${file}:${index + 1}: ${text}`] : [])),
   );
   assert.deepEqual(hits, [], hits.join("\n"));
 });

@@ -1,7 +1,7 @@
 # Writing styles
 
 This is the only file that describes the writing styles and the rules each one follows. `doc-write` writes by it.
-`doc-meta` records a document's style in the sidecar, and `roles/overview.md`, `doc-review/SKILL.md` and
+`doc-meta` records a document's style in the sidecar, and `doc-meta/roles/overview.md`, `doc-review/SKILL.md` and
 `doc-revise/SKILL.md` judge the document by the rules of that style.
 
 ## The four styles

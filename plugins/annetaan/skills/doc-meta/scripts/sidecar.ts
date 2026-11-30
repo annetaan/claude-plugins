@@ -23,7 +23,8 @@ Subcommands (each prints one JSON object on stdout; exit 1 is a usage error or a
       bullets [{index, ok, code}]. Stops with is-sidecar, no-document or no-sidecar.
 `;
 
-const formatPath = (): string => join(import.meta.dirname, "..", "format.md");
+const formatPath = (): string =>
+  join(import.meta.dirname, "..", "..", "..", "shared", "sidecar.md");
 
 const sidecarPath = (document: string): string => {
   const { dir, name } = parse(resolve(document));

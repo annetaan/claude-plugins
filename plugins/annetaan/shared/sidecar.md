@@ -1,6 +1,6 @@
 # The sidecar format
 
-This is the only file that describes the shape of a doc-meta sidecar. `roles/overview.md`, `doc-review/SKILL.md`
+This is the only file that describes the shape of a doc-meta sidecar. `doc-meta/roles/overview.md`, `doc-review/SKILL.md`
 and `doc-revise/SKILL.md` all point here instead of copying any of it. If you find the role set, the field list or
 the splitting rules written out anywhere else, that is a copy and it will drift. Fix it by deleting the copy, not
 by editing both. The one exception is `doc-meta/scripts/sidecar.sh`, which reads and writes these shapes and so
@@ -20,11 +20,11 @@ whose name already ends in `.doc-meta.md` is a sidecar, not a document, and gets
 ## Header comment
 
 The first line of the sidecar is always this comment, generated fresh each time, not copied from anywhere. `Format:`
-carries this file's own absolute path (the absolute path of this `format.md` at generation time), not the bare name, since a
-sidecar can sit anywhere next to anything and a bare `format.md` would not resolve from there:
+carries this file's own absolute path (the absolute path of this `sidecar.md` at generation time), not the bare name, since a
+sidecar can sit anywhere next to anything and a bare `sidecar.md` would not resolve from there:
 
 ```
-<!-- flag: [keep] [delete] [edit] [question], then free text. Format: /absolute/path/skills/doc-meta/format.md -->
+<!-- flag: [keep] [delete] [edit] [question], then free text. Format: /absolute/path/shared/sidecar.md -->
 ```
 
 ## `## Document`
