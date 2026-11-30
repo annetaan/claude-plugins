@@ -287,7 +287,7 @@ test("comment-markers.ts and issue.ts import MARKERS, markerProblem and LABELS, 
   assert.equal(markerProblem(plainMd, read(plainMd)), `${plainMd} does not start with a marker`);
   const long = Object.entries(LABELS).filter(([, [, text]]) => text.length > 100);
   assert.deepEqual(long, []);
-  const doc = read(join(scripts, "../between-skills.md"));
+  const doc = read(join(import.meta.dirname, "../plugins/annetaan/shared/between-skills.md"));
   const section = doc.split("## Labels\n")[1]?.split("\n## ")[0] ?? "";
   const rows = Object.fromEntries(
     [...section.matchAll(/^\| `([^`]+)` \| (.+) \|$/gm)].map((m) => [m[1], m[2]]),

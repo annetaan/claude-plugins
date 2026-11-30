@@ -79,12 +79,12 @@ on.
 ## The declared checks
 
 Enter the sync worktree, with `EnterWorktree(path: "<worktree>")` or `cd "<worktree>"`. Read the handover comment with
-the command in `pj1-plan/between-skills.md` under "The handover comment", and run each preparation step its notes name,
+the command in `shared/between-skills.md` under "The handover comment", and run each preparation step its notes name,
 such as installing the dependencies or `git submodule update --init`, one command per Bash call. The sync worktree
 holds only the files `.worktreeinclude` names, so a check may need them.
 
 Read `project.sh <P>`. For each distinct `check` in `parent.breakage`, run it in the sync worktree, one command per Bash
-call, and keep `ran:` and `saw:` (`pj1-plan/format.md`, **Declared breakage**). A preparation step that failed makes
+call, and keep `ran:` and `saw:` (`shared/format.md`, **Declared breakage**). A preparation step that failed makes
 every check `not run: <step> failed: <message>`.
 
 Then leave the sync worktree with `ExitWorktree(action: "keep")` (`cd "<MAIN>"` where that tool is missing), and end

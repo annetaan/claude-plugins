@@ -5,8 +5,8 @@
 pj4-running runs one sub-issue of a project from this file. The issue is the design in its goal, its
 boundary and its checked decisions. A design session details it against the code on the base branch first, may
 redraw its body, and stays for the whole run. This run has no approval and no questions. The shape
-of the issue is in `$RUNNING/../pj1-plan/format.md`, and the shape of its pull request in
-`$RUNNING/../pj1-plan/between-skills.md` under **Pull requests**.
+of the issue is in `<plugin>/shared/format.md`, and the shape of its pull request in
+`<plugin>/shared/between-skills.md` under **Pull requests**.
 
 Read **Agents** in `workflow/SKILL.md`, **The prompts** in `workflow/SKILL.md`, **Begin** in `workflow/SKILL.md`,
 **The run's files** in `workflow/SKILL.md` and **Rules for the whole flow** in `workflow/SKILL.md` before **Begin**
@@ -18,7 +18,7 @@ Every command below runs in `<WT>`. Never touch `<MAIN>`. The user works in it d
 
 ## The handover notes
 
-Read the handover comment with the command in `pj1-plan/between-skills.md` under "The handover comment". Keep its
+Read the handover comment with the command in `shared/between-skills.md` under "The handover comment". Keep its
 lines as the handover notes. With no comment, the notes are empty. Take it every time, never only when the notes are
 empty. Every fold writes the notes back to the comment, so reading it again loses nothing and picks up a human's edit.
 
@@ -129,7 +129,7 @@ Keep the handover lines from **Commit** in `workflow/loop.md` for **When a run r
 1. **The work report.** Read `workflow/finish.md` and run **The work report** there. Its `report` prompt also asks for
    the adaptations in `<WORKDIR>/adaptations.md` and what the detail pass redrew in the issue.
 2. **`changes.diff`, then `flow.sh record`**, as written in `workflow/finish.md`. It writes the head of
-   `pj1-plan/between-skills.md` **Pull requests** from the `--issue` and `--parent` that `begin` got.
+   `shared/between-skills.md` **Pull requests** from the `--issue` and `--parent` that `begin` got.
 3. **Push, then open the pull request.**
 
    ```bash

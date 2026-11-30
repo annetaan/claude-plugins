@@ -28,10 +28,11 @@ import {
 } from "./flow-fixtures.ts";
 
 const skills = join(scripts, "../..");
+const plugin = join(skills, "..");
 const throughDots = `${scripts}/../scripts/flow.sh`;
 
 const PLACEHOLDER =
-  /<(skills|WT|MAIN|branch|WORKDIR|START|head|progress|scope|round|last|k|prev|seat|n|P)>/;
+  /<(skills|plugin|WT|MAIN|branch|WORKDIR|START|head|progress|scope|round|last|k|prev|seat|n|P)>/;
 
 const prompted = (...args: readonly string[]) => {
   const json = JSON.parse(
@@ -96,7 +97,7 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
     const { json, path, text } = prompted(...words);
     assert.equal(path, `${W}/prompts/${name}.md`);
     lacks(text, "../");
-    if (words[0] !== "commit") {
+    if (words[0] !== "commit" && words[0] !== "respond") {
       holds(text, `${skills}/workflow/`);
     }
     const want =
@@ -121,6 +122,10 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   holds(text, `Adaptations: ${W}/adaptations.md`);
   holds(text, "`task-1-round-2-a.md`");
   holds(prompt("respond-task-1"), `The review is ${W}/review/task-1-round-1.md.`);
+  holds(
+    prompt("respond-task-1"),
+    `**After two failed fixes** in \`${plugin}/shared/judgement.md\``,
+  );
   holds(prompt("commit-task-1"), "`# Issue #12: `");
   text = prompt("detail-task-2");
   holds(text, "Task 1 passed review");
@@ -136,6 +141,7 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   holds(text, "The parent: #88");
   holds(text, "`project.sh 88 --check 12`");
   holds(text, `${skills}/pj1-plan/scripts/project.sh`);
+  holds(text, `The format of an issue: ${plugin}/shared/format.md`);
 });
 
 test("prompt picks the merge lines for the merge scope, the integration lines for integration, and no issue line outside an issue run", () => {

@@ -59,8 +59,8 @@ const onPath = (name: string): boolean =>
 
 const now = (): string => new Date().toISOString().replace(/\.\d{3}Z$/u, "Z");
 
-const skillsDir = (): string =>
-  resolve(dirname(process.argv[1] ?? fileURLToPath(import.meta.url)), "../..");
+const pluginDir = (): string =>
+  resolve(dirname(process.argv[1] ?? fileURLToPath(import.meta.url)), "../../..");
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -100,7 +100,7 @@ const rulesForm = (): string => {
   return statusLine({
     status: "rules",
     main,
-    base: baseRules(skillsDir()).map((rule) => judge(rule, fileLists, home)),
+    base: baseRules(pluginDir()).map((rule) => judge(rule, fileLists, home)),
     settings: read.map((file) => file.settings),
   });
 };
@@ -195,7 +195,7 @@ const driveForm = (args: readonly string[]): string => {
   };
   const isEnd = (value: Next | End): value is End => "reason" in value;
 
-  const rules = baseRules(skillsDir());
+  const rules = baseRules(pluginDir());
   let drive: Drive = { i: 0, doctorKeys: [], noLine: [] };
   let cur = next();
   if (isEnd(cur)) {

@@ -24,8 +24,10 @@ parent through `cleanup.sh close`.**
 **`$CLEANUP` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory.
 
 `$CLEANUP` is not a shell variable. Replace it with the real absolute path whenever you run bash or write a path for
-the user. Collapse the `..` in a path to a sibling skill, so that the command text names
-`<skills>/pj1-plan/between-skills.md` and not `<skills>/cleanup/../pj1-plan/between-skills.md`.
+the user.
+
+**`<plugin>` below means `$CLEANUP/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
+collapsed.
 
 This skill uses these files:
 
@@ -34,16 +36,16 @@ This skill uses these files:
 
 **For a project target, read these before you go on from the run:**
 
-- `$CLEANUP/../pj1-plan/between-skills.md`: **Principle**, **The base branch**, **Picking the project**, **Comments**,
+- `<plugin>/shared/between-skills.md`: **Principle**, **The base branch**, **Picking the project**, **Comments**,
   **Issues in a report**
-- `$CLEANUP/../pj1-plan/state.md`: **When a project is merged**
+- `<plugin>/shared/state.md`: **When a project is merged**
 
 **Language**: talk to the user in the user's language. Write the comment on a parent in the repository's language.
 
 **A URL you give the user stands between spaces.** Only a plain ASCII space or a line break touches either end: no
 bracket, punctuation or quote, and no particle or full-width punctuation in a language written without spaces. Write it
 bare, outside backticks and Markdown links. A terminal such as Ghostty ends a link at the first space, so anything
-touching the URL becomes part of the link and opens the wrong page (`$CLEANUP/../pj1-plan/between-skills.md`, **Issues
+touching the URL becomes part of the link and opens the wrong page (`<plugin>/shared/between-skills.md`, **Issues
 in a report**).
 
 ## Before you start
@@ -87,7 +89,7 @@ Each entry of `targets` is one of these, with its `name`, `kind`, `worktrees`, `
 printed and never offered.
 
 - **The project of this conversation**: before the rules below, rule 2 of **Picking the project** in
-  `pj1-plan/between-skills.md` takes the project of this conversation when it is a `merged` project target. Say `#<P> <title>
+  `shared/between-skills.md` takes the project of this conversation when it is a `merged` project target. Say `#<P> <title>
   (the project of this conversation)`.
 - **One candidate that is `merged` or `closed`**: take it and ask nothing. Say `<name> (the only candidate)`.
 - **Several, or a `no-pr` one**: print every entry in one line, with its name, kind, branch, state and pull request

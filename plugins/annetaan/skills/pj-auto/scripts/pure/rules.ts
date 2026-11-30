@@ -10,16 +10,16 @@ export type Verdict = {
   readonly by: string | null;
 };
 
-export const baseRules = (skills: string): readonly string[] => [
+export const baseRules = (plugin: string): readonly string[] => [
   "Bash(gh:*)",
   "Bash(git:*)",
-  `Bash(${skills}/pj1-plan/scripts/project.sh:*)`,
-  `Bash(${skills}/pj1-plan/scripts/issue.sh:*)`,
-  `Bash(${skills}/pj4-running/scripts/run.sh:*)`,
-  `Bash(${skills}/workflow/scripts/flow.sh:*)`,
-  `Bash(${skills}/workflow/scripts/level.sh:*)`,
-  `Bash(${skills}/workflow/scripts/comments.sh:*)`,
-  `Read(/${skills}/**)`,
+  `Bash(${plugin}/skills/pj1-plan/scripts/project.sh:*)`,
+  `Bash(${plugin}/skills/pj1-plan/scripts/issue.sh:*)`,
+  `Bash(${plugin}/skills/pj4-running/scripts/run.sh:*)`,
+  `Bash(${plugin}/skills/workflow/scripts/flow.sh:*)`,
+  `Bash(${plugin}/skills/workflow/scripts/level.sh:*)`,
+  `Bash(${plugin}/skills/workflow/scripts/comments.sh:*)`,
+  `Read(/${plugin}/**)`,
 ];
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>

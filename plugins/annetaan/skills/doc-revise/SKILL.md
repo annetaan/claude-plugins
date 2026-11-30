@@ -21,8 +21,11 @@ human wrote.
 a path to a sibling skill, so that the command text names `<skills>/doc-meta/scripts/sidecar.sh` and not
 `<skills>/doc-revise/../doc-meta/scripts/sidecar.sh`.
 
-The sidecar format is not described here. Read `$DOCREVISE/../doc-meta/format.md`, the only file that describes
-it. The styles are described in `$DOCREVISE/../doc-meta/styles.md`.
+**`<plugin>` below means `$DOCREVISE/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
+collapsed, as `<skills>` is.
+
+The sidecar format is not described here. Read `<plugin>/shared/sidecar.md`, the only file that describes
+it. The styles are described in `<plugin>/shared/styles.md`.
 
 This skill uses these files:
 
@@ -40,8 +43,8 @@ This skill uses these files:
    **On a `stop` with `no-sidecar`, say so and stop.** Tell the user to run `/annetaan:doc-meta` first. On
    `no-document` or `is-sidecar`, say so and stop.
 
-   Otherwise derive the sidecar path by the naming rule in `doc-meta/format.md`, and read the document, the
-   sidecar, `doc-meta/format.md` and `doc-meta/styles.md`.
+   Otherwise derive the sidecar path by the naming rule in `shared/sidecar.md`, and read the document, the
+   sidecar, `shared/sidecar.md` and `shared/styles.md`.
 
    **If no block carries a flag at all, say so and stop.**
 2. **Skip every flagged block whose id carries `not-in-document` in the `reasons` of step 1's `verify`**, and report

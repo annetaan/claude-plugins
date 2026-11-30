@@ -112,6 +112,7 @@ Every subcommand prints one JSON object with "status" and exits 0. "stop" carrie
 `;
 
 const SKILLS = dirname(dirname(import.meta.dirname));
+const PLUGIN = dirname(SKILLS);
 const PROMPTS = join(SKILLS, "workflow", "prompts");
 const TAIL = 40;
 
@@ -625,6 +626,7 @@ const prompt = (
   const { main, branch, progress } = gitFacts(wt, record.start);
   const values: (readonly [string, string])[] = [
     ["skills", SKILLS],
+    ["plugin", PLUGIN],
     ["WT", wt],
     ["MAIN", main],
     ["branch", branch ?? "none"],

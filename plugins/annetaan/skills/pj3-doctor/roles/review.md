@@ -8,13 +8,13 @@ whole project after the user has ticked boxes in it, and you say what no longer 
 Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` at the
 root. **The repository's conventions outrank this file.**
 
-Read the two files at the paths the prompt gives. `pj1-plan/format.md` describes the parent, the sub-issue body, the decisions
-and the run order. `pj1-plan/state.md` describes how `project.sh` reads the project and when an issue is ready.
+Read the two files at the paths the prompt gives. `shared/format.md` describes the parent, the sub-issue body, the decisions
+and the run order. `shared/state.md` describes how `project.sh` reads the project and when an issue is ready.
 
-The prompt also gives the path of `pj1-plan/between-skills.md`, what the skills agree on between them. Look up only its
+The prompt also gives the path of `shared/between-skills.md`, what the skills agree on between them. Look up only its
 **Blockers**.
 
-Then read `workflow/judgement.md` at the path the prompt gives. Its opening table lists every section and what it asks of your role. Yours is the `Project review` column.
+Then read `shared/judgement.md` at the path the prompt gives. Its opening table lists every section and what it asks of your role. Yours is the `Project review` column.
 
 ## What you get
 
@@ -56,8 +56,8 @@ the code. Then read the issues against each other.
   finding on that blocker, saying which side changes. An issue not in `excusers` that makes the name: a missing edge,
   an `edge` finding.
   A `roadmap entry not found` premise failure means the entry left the roadmap by another hand. Report it as needing
-  the user: a human closes the task as not planned (`pj1-plan/format.md`, **The roadmap task**). No redraw fixes it.
-- **`stub-or-blocker`: A stub**, and **an issue labelled `blocker`**, with which case of `pj1-plan/between-skills.md`
+  the user: a human closes the task as not planned (`shared/format.md`, **The roadmap task**). No redraw fixes it.
+- **`stub-or-blocker`: A stub**, and **an issue labelled `blocker`**, with which case of `shared/between-skills.md`
   **Blockers** it is.
 - **`issue-mismatch`: A mismatch between issues.** A name, a type, a file or a behaviour that one issue adds and
   another uses differently. Say which side should change, and why.
@@ -80,14 +80,14 @@ the code. Then read the issues against each other.
     `remove #P blocked by #Q`, and what `P` needed from it becomes a finding on the issues that use it, a change to
     their design or a stub in `P`. Report these only while `parent.baseExists` is false.
 - **`question`: A question only a human can answer**, raised by a ticked option or by the code, that is no decision
-  yet. It passes **What a human is asked** in `workflow/judgement.md`, and the finding gives the `Only you know:`
+  yet. It passes **What a human is asked** in `shared/judgement.md`, and the finding gives the `Only you know:`
   line. A question that does not pass is no finding, or a `settleable` finding when it already stands as an open
   decision.
 - **`two-tasks`: An issue that is two tasks**: a reviewer could judge each of two parts without the other
-  (**Where to split** in `workflow/judgement.md`). Size alone is no finding, and neither is a long file list.
+  (**Where to split** in `shared/judgement.md`). Size alone is no finding, and neither is a long file list.
 - **`parent-assumption`: A parent assumption that no longer holds.**
   - **Triggers.** The parent's `## Design` keeps a branch whose assumption the project changes and names no one it
-    serves (**Assumptions** in `workflow/judgement.md`). Or two or more issues carry the same
+    serves (**Assumptions** in `shared/judgement.md`). Or two or more issues carry the same
     workaround for one consequence of the parent's design.
   - **Report.** A finding in the parent's block that gives the sentence the parent's `## Design` will carry
     instead. Each issue that carries the workaround gets a `parent-mismatch` line that repeats that sentence and says
@@ -105,7 +105,7 @@ the code. Then read the issues against each other.
 - **`settleable`: An open decision a model can settle.** An open decision the lint flags with `only-you-know`, or
   whose line names something the code or the history answers. Never a ticked one.
 - **`transitional`: Transitional code, or a breakage nobody closes** (**No transitional code** in
-  `workflow/judgement.md`). A body that keeps an old path, an adapter or a shim for a later issue: say which issue
+  `shared/judgement.md`). A body that keeps an old path, an adapter or a shim for a later issue: say which issue
   leaves which check broken and which closes it. An entry of `breakage.unclosed`: name the issue that has to carry
   the check in its acceptance criteria. It never asks for two issues to be merged: the earlier one declares the check
   and the later one closes it.

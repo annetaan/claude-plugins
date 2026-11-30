@@ -65,7 +65,7 @@ Keep your initiatives in a roadmap file, and put on GitHub only the projects of 
 - The file is `roadmap.md` or `ROADMAP.md`, at the root of the repository or under `doc/` or `docs/`, and there is
   exactly one.
 - Each initiative is one `## ` section with a unique heading, and the rest is free
-  ([format.md](skills/pj1-plan/format.md), The roadmap file).
+  ([format.md](shared/format.md), The roadmap file).
 - The pj skills check the file with a script. When it is not in that shape, `pj1-plan` stops and points to
   `/annetaan:pj-roadmap`, which rewrites it through a pull request.
 - When you start an initiative, hand its entry to `/annetaan:pj1-plan`, quoted or by its heading.
@@ -77,7 +77,7 @@ Keep your initiatives in a roadmap file, and put on GitHub only the projects of 
 
 ### GitHub holds the state
 
-In short, from [format.md](skills/pj1-plan/format.md)'s The parts:
+In short, from [format.md](shared/format.md)'s The parts:
 
 | What | On GitHub |
 | --- | --- |
@@ -147,7 +147,7 @@ task as its turn comes. The design is drawn as if the request had always been re
 contracts included, where that gives the better shape, and the start message shows what moves. An implementation session writes the code for one task. Review seats try to break it and write what they prove, each by a probe they run through `flow.sh`, to a file. A repository at `standard` has one seat, and `high` has two, on different models. The implementation session and the review seats are new for every task. It asks for no approval: you
 answer only the questions it cannot go on without, and a start message names the branch and the base. The run happens in `.claude/worktrees/run-<stamp>`. Once the pull request is open, review seat a names the design decisions in technology, infrastructure, database or delivery that the run made on its own, and each becomes an issue labelled `decision` with a request that overturns it ([details](skills/workflow/README.md#decisions)).
 
-The sessions follow [the judgement rules](skills/workflow/judgement.md). The design session settles what it can from
+The sessions follow [the judgement rules](shared/judgement.md). The design session settles what it can from
 the code, the history or a throwaway experiment, and lists those as model decisions, which the start message shows. You are
 asked only what turns on something only you know. The implementation session shows each acceptance criterion by running
 it and walks the flows the change touches. A review seat reports only what it proved by a run: a command, what it
@@ -249,9 +249,9 @@ sub-issue's pull request merges into its project's branch. Once every sub-issue 
 branch it came from into it, with `workflow` resolving any conflict under review, then opens the pull request that
 takes that branch back into the branch it came from, and merging it is left to you. A sub-issue may leave a named check failing on the project's branch when a later one closes it, and `pj4-running` runs every such check before it opens the project's pull request. After that the parent is closed, by `cleanup` or by you, and
 a closed parent means its project is merged. [How the skills fit together](#how-the-skills-fit-together) says where
-the state lives. [format.md](skills/pj1-plan/format.md) describes the issues and their bodies,
-[state.md](skills/pj1-plan/state.md) how the state of a project is read, and
-[between-skills.md](skills/pj1-plan/between-skills.md) how the four skills work together.
+the state lives. [format.md](shared/format.md) describes the issues and their bodies,
+[state.md](shared/state.md) how the state of a project is read, and
+[between-skills.md](shared/between-skills.md) how the four skills work together.
 
 `/annetaan:pj1-plan` ([details](skills/pj1-plan/SKILL.md)) starts with a planner session. Its input is usually one initiative from your roadmap file, by heading or quoted. It draws the whole in
 broad strokes and cuts it into projects, with the dependencies between them. It cuts only where a reviewer can judge each project on its own, where the
@@ -398,7 +398,7 @@ What it needs:
 - the `claude` CLI on the PATH
 - Claude Code's auto mode, which the runs start in.
 - no deny or ask rule in your settings over `Bash(gh:*)`, `Bash(git:*)`, the six script rules or the `Read` rule for the
-  plugin's skills directory, because a run cannot answer an ask. You need not add them: pj-auto grants them to each run
+  plugin's directory, because a run cannot answer an ask. You need not add them: pj-auto grants them to each run
   and names any rule of yours that blocks one before it asks. The repository's own commands, such as the tests, go to
   auto mode's classifier. When the drive ends, it lists the calls each run reported as refused in `claude -p`'s
   `permission_denials`.
@@ -478,7 +478,7 @@ Writes a document, or rewrites the one at the path, in one of four styles:
 The rules change with the style. A `conclusion-first` document may repeat its summary in the detail below it, and a
 `story` may use sentences that carry the thread from one part to the next. Some rules hold in every style: plain
 words instead of coined terms and abbreviations, a term explained no later than the sentence after it first
-appears, and a count the document gives matching what follows. [`styles.md`](skills/doc-meta/styles.md) holds all
+appears, and a count the document gives matching what follows. [`styles.md`](shared/styles.md) holds all
 of it.
 
 `doc-meta` records the style in the sidecar, and `doc-review` and `doc-revise` judge the document by it. Run
@@ -648,7 +648,7 @@ code.
 
 ## Credits
 
-Several of the judgement rules in [`skills/workflow/judgement.md`](skills/workflow/judgement.md) were learned from
+Several of the judgement rules in [`shared/judgement.md`](shared/judgement.md) were learned from
 pstack in [cursor/plugins](https://github.com/cursor/plugins) (MIT): ask a person only what a person knows, show work
 by running it, fix the cause and not the symptom, remove before adding, question what two failed fixes share, turn a
 repeated lesson into a check, design a requirement as if it was always there, and keep the reader's load low. Two more shape the review: a panel of seats that
@@ -715,5 +715,12 @@ gives. A file that uses that name says so in one line at its top. A file two ski
 which pj4-running reads by path without loading workflow, names in its opening line the directory its short name
 stands for.
 
-A skill that reads another skill's file goes through its own directory, as `pj3-doctor` reads
-`$DOCTOR/../pj1-plan/format.md`.
+A skill that reads another skill's file goes through its own directory, as `pj4-running` reads
+`$RUNNING/../workflow/loop.md`.
+
+The documents several skills read sit in `plugins/annetaan/shared/`. A SKILL.md that names one declares `<plugin>`
+in its Paths section as `$<NAME>/../..`, beside `<skills>` when it also names another skill's file, writes it as the
+real absolute path, and names the file `<plugin>/shared/<file>` with the `..` collapsed. A role file, or a file the
+main session reads, takes the path from its prompt or from the name its SKILL.md declares, and writes
+`shared/<file>` when it only labels it. `tests/references.test.ts` resolves `<plugin>/` and `shared/` and checks
+that the target exists.
