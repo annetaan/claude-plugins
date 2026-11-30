@@ -37,69 +37,78 @@ is a human speaking. Weigh it as one.
 Read each issue as the worker will: its `## Design`, the lines under each ticked box, the parent's `## Design`, and
 the code. Then read the issues against each other.
 
-1. **A ticked box the body does not hold.** Another option than the recommended one is ticked, and its lines change
-   the file list or reach past this task, or the design says something the ticked option makes untrue.
-2. **Two boxes ticked in one decision.** Name it. Only the user can settle it.
-3. **A ticked option the code rules out.**
-4. **A human comment the body does not answer yet**: an answer that is none of the options, a correction, or a
-   comment that overturns an entry of `### Model decisions`.
-5. **What `--check` failed on**: each lint code other than `decisions-open` and each premise failure, and for the
-   parent each reason of `parent.lint`. An `only-you-know` reason on an open decision is reported under kind 14, not here. An entry of `breakage.unclosed` is reported under kind 15, not here. A `roadmap.several-tasks` that is not empty is reported under kind 7, not here.
-   A `symbol never in the file` failure means this issue backticks a name the file has never held: a name the task adds, or a name from another file. The fix is to take the backticks off, or to move the name to its own file's entry.
-   For a failure under `premises.mode` `early`, decide which body is wrong, using `excusers`. This issue: a wrong
-   name, a backticked file name, or a wrong kind. An excuser: it adds the name without listing the file or naming it,
-   or its file list contradicts this one (`an open blocker deletes it`, `adds it too`). That is a kind 7 finding on
-   that blocker, saying which side changes. An issue not in `excusers` that makes the name: a missing edge, kind 9.
-   A `roadmap entry not found` premise failure means the entry left the roadmap by another hand. Report it as needing
-   the user: a human closes the task as not planned (`pj1-plan/format.md`, **The roadmap task**). No redraw fixes it.
-6. **A stub**, and **an issue labelled `blocker`**, with which case of `pj1-plan/between-skills.md` **Blockers** it is.
-7. **A mismatch between issues.** A name, a type, a file or a behaviour that one issue adds and another uses
-   differently. Say which side should change, and why.
-   - The roadmap task does not fix a name that another issue of the project renames or removes and another roadmap
-     entry mentions, or fix one that no issue changes any more. The roadmap task is the side that changes.
-   - `--check` fails with `roadmap.several-tasks`. Say which issue drops the roadmap file from its file list.
-8. **A mismatch with a parent's `## Design`.** Say whether the issue or the parent should change. A parent line
-   `decided in #<n> D<k>` whose decision is now settled is a kind 8 finding on the parent: carry the ticked answer
-   into `## Design` (see kind 12).
-9. **An edge that is missing or wrong.** An issue that uses what another adds and is not blocked by it, or an edge
-   with nothing behind it.
-   - **An edge between a sub-issue of `P` and an issue outside `P` is always wrong.** `issues[].blockedBy[].parent`
-     shows it. Remove it. When the work behind it is real, it becomes `add #P blocked by #Q` between the parents
-     while `parent.baseExists` is false, and a stub in `P` once the base branch exists.
-   - **The roadmap task** is blocked by every other sub-issue by rule. Never report one of those edges as having
-     nothing behind it, and never report a missing one: the main session adds them from `parent.roadmap.missing`. An
-     issue blocked by the roadmap task is always wrong, so remove it.
-   - **Under the parent's block**: the project uses what another project makes, or touches the same area as one it
-     does not wait on, and the parents have no edge. Or the parent waits on a project it uses nothing of. Or a
-     `parent.waitsOn` entry is `CLOSED` and not `merged`, closed as not planned: that is always
-     `remove #P blocked by #Q`, and what `P` needed from it becomes a finding on the issues that use it, a change to
-     their design or a stub in `P`. Report these only while `parent.baseExists` is false.
-10. **A question only a human can answer**, raised by a ticked option or by the code, that is no decision yet. It
-    passes **What a human is asked** in `workflow/judgement.md`, and the finding gives the `Only you know:` line. A question
-    that does not pass is no finding, or kind 14 when it already stands as an open decision.
-11. **An issue that is two tasks**: a reviewer could judge each of two parts without the other (**Where to split** in `workflow/judgement.md`). Size alone is no finding, and neither is a long file list.
-12. **A parent assumption that no longer holds.**
-    - **Triggers.** The parent's `## Design` keeps a branch whose assumption the project changes and names no one it
-      serves (**Assumptions** in `workflow/judgement.md`). Or two or more issues carry the same
-      workaround for one consequence of the parent's design.
-    - **Report.** A finding in the parent's block that gives the sentence the parent's `## Design` will carry
-      instead. Each issue that carries the workaround gets a kind 8 line that repeats that sentence and says to drop
-      the workaround. The writers run in parallel, so each must see the target sentence, not the parent as it reads
-      on GitHub. When only a human can settle the fork, raise kind 10 on the sub-issue that implements the branch.
-      The kind 10 line gives the decision its number `D<k>`, the next after the highest `D<n>` in that body,
-      counting the other kind 10 findings you raise on the same issue in order. The parent's sentence becomes
-      `decided in #<n> D<k>` with that same `D<k>`.
-    - **Follow-up.** Once that decision is settled, kind 8 carries the ticked answer into the parent.
-13. **An assumption elsewhere that an issue breaks.** The issue or the parent makes a write the outward rule of
-    **Assumptions** fires on and lists no readers. Or the code shows a reader the list misses, or a lifetime that does
-    not hold. Or a bug fix is drawn as a guard where the failure surfaces (**Root cause**). Say which readers, and
-    where the cause is.
-14. **An open decision a model can settle.** An open decision the lint flags with `only-you-know`, or whose line
-    names something the code or the history answers. Never a ticked one.
-15. **Transitional code, or a breakage nobody closes** (**No transitional code** in `workflow/judgement.md`). A body that keeps
-    an old path, an adapter or a shim for a later issue: say which issue leaves which check broken and which closes it.
-    An entry of `breakage.unclosed`: name the issue that has to carry the check in its acceptance criteria. It never
-    asks for two issues to be merged: the earlier one declares the check and the later one closes it.
+- **`ticked-not-held`: A ticked box the body does not hold.** Another option than the recommended one is ticked, and
+  its lines change the file list or reach past this task, or the design says something the ticked option makes untrue.
+- **`two-ticked`: Two boxes ticked in one decision.** Name it. Only the user can settle it.
+- **`ruled-out`: A ticked option the code rules out.**
+- **`unanswered-comment`: A human comment the body does not answer yet**: an answer that is none of the options, a
+  correction, or a comment that overturns an entry of `### Model decisions`.
+- **`check-failed`: What `--check` failed on**: each lint code other than `decisions-open` and each premise failure,
+  and for the parent each reason of `parent.lint`. An `only-you-know` reason on an open decision is reported under
+  `settleable`, not here. An entry of `breakage.unclosed` is reported under `transitional`, not here. A
+  `roadmap.several-tasks` that is not empty is reported under `issue-mismatch`, not here.
+  A `symbol not found` failure means this issue's `has:` names a name its file does not hold at the ref, because the
+  task adds it, another file holds it, or the code moved. The fix takes it out of `has:`, moves it to its own file's
+  entry, or redraws the entry against the code.
+  For a failure under `premises.mode` `early`, decide which body is wrong, using `excusers`. This issue: a wrong
+  name or a wrong kind. An excuser: it adds the name without listing the file or naming it,
+  or its file list contradicts this one (`an open blocker deletes it`, `adds it too`). That is an `issue-mismatch`
+  finding on that blocker, saying which side changes. An issue not in `excusers` that makes the name: a missing edge,
+  an `edge` finding.
+  A `roadmap entry not found` premise failure means the entry left the roadmap by another hand. Report it as needing
+  the user: a human closes the task as not planned (`pj1-plan/format.md`, **The roadmap task**). No redraw fixes it.
+- **`stub-or-blocker`: A stub**, and **an issue labelled `blocker`**, with which case of `pj1-plan/between-skills.md`
+  **Blockers** it is.
+- **`issue-mismatch`: A mismatch between issues.** A name, a type, a file or a behaviour that one issue adds and
+  another uses differently. Say which side should change, and why.
+  - The roadmap task does not fix a name that another issue of the project renames or removes and another roadmap
+    entry mentions, or fix one that no issue changes any more. The roadmap task is the side that changes.
+  - `--check` fails with `roadmap.several-tasks`. Say which issue drops the roadmap file from its file list.
+- **`parent-mismatch`: A mismatch with a parent's `## Design`.** Say whether the issue or the parent should change. A
+  parent line `decided in #<n> D<k>` whose decision is now settled is a `parent-mismatch` finding on the parent: carry
+  the ticked answer into `## Design` (see `parent-assumption`).
+- **`edge`: An edge that is missing or wrong.** An issue that uses what another adds and is not blocked by it, or an
+  edge with nothing behind it.
+  - **An edge between a sub-issue of `P` and an issue outside `P` is always wrong.** `issues[].blockedBy[].parent`
+    shows it. Remove it. When the work behind it is real, it becomes `add #P blocked by #Q` between the parents
+    while `parent.baseExists` is false, and a stub in `P` once the base branch exists.
+  - **The roadmap task** is filed once every other sub-issue is closed, and has no edge by rule. A missing edge on
+    it is never a finding. An issue blocked by the roadmap task is always wrong, so remove it.
+  - **Under the parent's block**: the project uses what another project makes, or touches the same area as one it
+    does not wait on, and the parents have no edge. Or the parent waits on a project it uses nothing of. Or a
+    `parent.waitsOn` entry is `CLOSED` and not `merged`, closed as not planned: that is always
+    `remove #P blocked by #Q`, and what `P` needed from it becomes a finding on the issues that use it, a change to
+    their design or a stub in `P`. Report these only while `parent.baseExists` is false.
+- **`question`: A question only a human can answer**, raised by a ticked option or by the code, that is no decision
+  yet. It passes **What a human is asked** in `workflow/judgement.md`, and the finding gives the `Only you know:`
+  line. A question that does not pass is no finding, or a `settleable` finding when it already stands as an open
+  decision.
+- **`two-tasks`: An issue that is two tasks**: a reviewer could judge each of two parts without the other
+  (**Where to split** in `workflow/judgement.md`). Size alone is no finding, and neither is a long file list.
+- **`parent-assumption`: A parent assumption that no longer holds.**
+  - **Triggers.** The parent's `## Design` keeps a branch whose assumption the project changes and names no one it
+    serves (**Assumptions** in `workflow/judgement.md`). Or two or more issues carry the same
+    workaround for one consequence of the parent's design.
+  - **Report.** A finding in the parent's block that gives the sentence the parent's `## Design` will carry
+    instead. Each issue that carries the workaround gets a `parent-mismatch` line that repeats that sentence and says
+    to drop the workaround. The writers run in parallel, so each must see the target sentence, not the parent as it
+    reads on GitHub. When only a human can settle the fork, raise a `question` finding on the sub-issue that
+    implements the branch. The `question` line gives the decision its number `D<k>`, the next after the highest
+    `D<n>` in that body, counting the other `question` findings you raise on the same issue in order. The parent's
+    sentence becomes `decided in #<n> D<k>` with that same `D<k>`.
+  - **Follow-up.** Once that decision is settled, a `parent-mismatch` finding carries the ticked answer into the
+    parent.
+- **`reader-broken`: An assumption elsewhere that an issue breaks.** The issue or the parent makes a write the
+  outward rule of **Assumptions** fires on and lists no readers. Or the code shows a reader the list misses, or a
+  lifetime that does not hold. Or a bug fix is drawn as a guard where the failure surfaces (**Root cause**). Say which
+  readers, and where the cause is.
+- **`settleable`: An open decision a model can settle.** An open decision the lint flags with `only-you-know`, or
+  whose line names something the code or the history answers. Never a ticked one.
+- **`transitional`: Transitional code, or a breakage nobody closes** (**No transitional code** in
+  `workflow/judgement.md`). A body that keeps an old path, an adapter or a shim for a later issue: say which issue
+  leaves which check broken and which closes it. An entry of `breakage.unclosed`: name the issue that has to carry
+  the check in its acceptance criteria. It never asks for two issues to be merged: the earlier one declares the check
+  and the later one closes it.
 
 Leave out what the conventions settle and what a worker can choose without anyone noticing. A finding the writer
 cannot act on is noise.
@@ -107,8 +116,9 @@ cannot act on is noise.
 ## What to return
 
 One block per issue with a finding, the parents included, as `#<n>`, and in each block one line per finding:
-which of the kinds above it is, what you saw, and what would fix it, naming paths and symbols, never line numbers.
-A finding that needs the user, kinds 2, 3 and 11, says so. Kinds 13, 14 and 15 need no user.
+the name of its kind in backticks, what you saw, and what would fix it, naming paths and symbols, never line numbers.
+A finding that needs the user, `two-ticked`, `ruled-out` and `two-tasks`, says so. `reader-broken`, `settleable` and
+`transitional` need no user.
 
 Then **edges**, one per line as `add #a blocked by #b` or `remove #a blocked by #b`. A parent edge is written
 `add #<P> blocked by #<Q>` or `remove #<P> blocked by #<Q>`.
@@ -128,4 +138,4 @@ fifth return are picked up by the next run, so write them in a form a writer can
 
 - **Never write a body.** Say what is wrong and what would fix it.
 - **Never point at a file by line number.** Point with a path and a symbol name.
-- **Never ask a decision.** A question for the user is a finding of kind 10, and the writer adds it as a decision.
+- **Never ask a decision.** A question for the user is a `question` finding, and the writer adds it as a decision.

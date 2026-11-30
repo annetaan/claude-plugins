@@ -11,13 +11,13 @@ import {
 } from "../../../scripts/status.ts";
 import { splitLines } from "../../../scripts/pure/text.ts";
 import { HANDOVER, markerProblem } from "./pure/comment-markers.ts";
-import { lint, parentLint, parseBody } from "./pure/issue-body.ts";
-import { readOrder, readProject } from "./project.ts";
+import { lint, parentLint, parseBody, unkept } from "./pure/issue-body.ts";
+import { readCheck, readOrder, readProject } from "./project.ts";
 
 const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...]
                                    add and remove labels on #<n> in one call, at least one of the two; make sure each added label exists
        issue.sh parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>
-                                   lint the parent body with its Base: and Roadmap: lines, file it labelled project, write those lines with its number
+                                   lint the parent body with its From: and Roadmap: lines and file it labelled project in one write
        issue.sh sub <P> --title <t> [--blocked-by <n>,<m>] [--blocking <k>] [--label <name>] --body <file>
                                    file a sub-issue of #<P> whose lint fails on nothing but decisions-open and stub, then check its edges for a cycle
        issue.sh relate <n> add|remove <m>
@@ -27,6 +27,8 @@ const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...
        issue.sh titles <P>         bring each open sub-issue's title to wantedTitle, and print the numbers retitled as changed
        issue.sh edit <n> --since <updatedAt> --body <file> [--title <t>]
                                    edit a body; a parent body has to pass the parent lint
+       issue.sh redraw <P> <k> --since <updatedAt> --body <file> [--edges <file>] [--ask]
+                                   lint a redrawn body, keep its goal and every decision, write the body, the edges and the order, then run its --check
        issue.sh comment <n> --body <file>
                                    post a marked comment
        issue.sh handover <P> [--since <updated_at>] --body <file>
@@ -34,7 +36,7 @@ const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...
        issue.sh close <n> --reason completed|not-planned --comment <file>
                                    post the marked comment and close #<n> in one write; on a closed issue, write nothing
 Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message":
-moved, closed, no-marker, lint or cycle. Exit 1 means a usage error or an unexpected failure.
+moved, closed, no-marker, lint, cycle, kept or check. Exit 1 means a usage error or an unexpected failure.
 `;
 
 export const LABELS = {
@@ -102,7 +104,7 @@ const ensureLabel = (name: LabelName): void => {
 };
 
 type Cycle =
-  | { readonly kind: "ok" }
+  | { readonly kind: "ok"; readonly body: string }
   | { readonly kind: "cycle" | "failed"; readonly message: string };
 
 const cycleCheck = (p: number): Cycle => {
@@ -110,7 +112,7 @@ const cycleCheck = (p: number): Cycle => {
     const result = readOrder(p, process.cwd());
     return result.kind === "cycle"
       ? { kind: "cycle", message: `project: ${result.message}` }
-      : { kind: "ok" };
+      : { kind: "ok", body: result.body };
   } catch (error) {
     if (error instanceof Failure) {
       return { kind: "failed", message: `project: ${error.message}` };
@@ -187,41 +189,21 @@ type ParentArgs = {
 };
 
 const parentWrite = (a: ParentArgs): StatusObject => {
-  const text = textOf(a.body);
-  const body = (n: number): string => {
-    const head = [`Base: \`pj/${n}\` from \`${a.from}\``];
-    if (a.roadmap !== null) {
-      head.push(`Roadmap: \`${a.roadmap[0]}\` ${a.roadmap[1]}`);
-    }
-    return `${head.join("\n")}\n\n${text}`;
-  };
-  const result = parentLint(parseBody(body(0)));
+  const head = [
+    `From: \`${a.from}\``,
+    ...(a.roadmap === null ? [] : [`Roadmap: \`${a.roadmap[0]}\` ${a.roadmap[1]}`]),
+  ];
+  const body = `${head.join("\n")}\n\n${textOf(a.body)}`;
+  const result = parentLint(parseBody(body));
   if (!result.ok) {
     stop("lint", "the parent body fails the parent lint", { reasons: result.reasons });
   }
   ensureLabel("project");
-  const create = [
-    "issue",
-    "create",
-    "--label",
-    "project",
-    "--title",
-    a.title,
-    "--body-file",
-    a.body,
-  ];
+  const create = ["issue", "create", "--label", "project", "--title", a.title, "--body-file", "-"];
   if (a.blockedBy.length > 0) {
     create.push("--blocked-by", joined(a.blockedBy));
   }
-  const { number, url } = filed(gh(create));
-  const edited = run(["gh", "issue", "edit", String(number), "--body-file", "-"], {
-    input: body(number),
-  });
-  if (edited.code !== 0) {
-    throw new Failure(
-      `filed #${number} ${url} but could not write its Base: line: ${edited.stderr.trim()}`,
-    );
-  }
+  const { number, url } = filed(gh(create, body));
   return { status: "ok", number, url };
 };
 
@@ -321,37 +303,34 @@ const relateWrite = (n: number, action: "add" | "remove", m: number): StatusObje
 
 const orderWrite = (p: number, since: string): StatusObject => {
   refuseClosed(view(p), p);
-  let body: string;
-  try {
-    const result = readOrder(p, process.cwd());
-    if (result.kind === "cycle") {
-      return stop("cycle", `project: ${result.message}`);
+  const check = cycleCheck(p);
+  if (check.kind !== "ok") {
+    if (check.kind === "cycle") {
+      stop("cycle", check.message);
     }
-    body = result.body;
-  } catch (error) {
-    if (error instanceof Failure) {
-      throw new Failure(`project.sh ${p} --order-body failed: project: ${error.message}`);
-    }
-    throw error;
+    throw new Failure(`project.sh ${p} --order-body failed: ${check.message}`);
   }
   const now = view(p).updatedAt;
   if (now !== since) {
     moved(`#${p} changed on GitHub since ${since}`, "updatedAt", now, null, null);
   }
-  gh(["issue", "edit", String(p), "--body-file", "-"], body);
+  gh(["issue", "edit", String(p), "--body-file", "-"], check.body);
   return { status: "ok" };
 };
 
-const titlesWrite = (p: number): StatusObject => {
-  let issues;
+const projectRead = <T>(p: number, read: () => T): T => {
   try {
-    issues = readProject(p, process.cwd()).issues;
+    return read();
   } catch (error) {
     if (error instanceof Failure) {
       throw new Failure(`project.sh ${p} failed: project: ${error.message}`);
     }
     throw error;
   }
+};
+
+const titlesWrite = (p: number): StatusObject => {
+  const issues = projectRead(p, () => readProject(p, process.cwd()).issues);
   const changed: number[] = [];
   for (const issue of issues) {
     if (issue.state === "OPEN" && issue.wantedTitle !== issue.title) {
@@ -386,6 +365,92 @@ const editWrite = (n: number, since: string, body: string, title: string | null)
     ...(title === null ? [] : ["--title", title]),
   ]);
   return { status: "ok" };
+};
+
+type Edge = { readonly a: number; readonly action: "add" | "remove"; readonly b: number };
+
+type RedrawArgs = {
+  readonly since: string;
+  readonly body: string;
+  readonly edges: readonly Edge[];
+  readonly ask: boolean;
+};
+
+const opposite = { add: "remove", remove: "add" } as const;
+
+const redrawWrite = (p: number, k: number, a: RedrawArgs): StatusObject => {
+  const text = textOf(a.body);
+  const allowed = (reasons: readonly string[]): boolean =>
+    reasons.every((reason) => a.ask && reason === "decisions-open");
+  const reasons = lint(parseBody(text)).reasons;
+  if (!allowed(reasons)) {
+    stop("lint", "the body fails the lint", { reasons });
+  }
+  const v = view(k);
+  if (v.parent?.number !== p) {
+    throw new Failure(`#${k} is not a sub-issue of #${p}`);
+  }
+  refuseClosed(v, k);
+  refuseClosed(view(p), p);
+  if (v.updatedAt !== a.since) {
+    moved(`#${k} changed on GitHub since ${a.since}`, "updatedAt", v.updatedAt, a.body, v.body);
+  }
+  const changed = unkept(v.body, text, a.ask);
+  if (changed.length > 0) {
+    stop("kept", "the redrawn body changes the goal or a decision", { changed });
+  }
+  if (a.edges.length > 0) {
+    const open = new Set(
+      projectRead(p, () => readProject(p, process.cwd()).issues)
+        .filter((i) => i.state === "OPEN")
+        .map((i) => i.number),
+    );
+    for (const e of a.edges) {
+      for (const x of [e.a, e.b]) {
+        if (!open.has(x)) {
+          throw new Failure(`#${x} is no open sub-issue of #${p}`);
+        }
+      }
+    }
+  }
+  gh(["issue", "edit", String(k), "--body-file", a.body]);
+  if (a.edges.length > 0) {
+    for (const e of a.edges) {
+      gh(["issue", "edit", String(e.a), `--${e.action}-blocked-by`, String(e.b)]);
+    }
+    const check = cycleCheck(p);
+    if (check.kind !== "ok") {
+      for (const e of a.edges.toReversed()) {
+        gh(["issue", "edit", String(e.a), `--${opposite[e.action]}-blocked-by`, String(e.b)]);
+      }
+      if (check.kind === "cycle") {
+        stop(
+          "cycle",
+          `the edges of #${k} made a cycle, so they are taken back off: ${check.message}`,
+          {
+            cycle: check.message,
+          },
+        );
+      }
+      throw new Failure(
+        `wrote #${k}, took its edges back off, and project.sh ${p} --order failed: ${check.message}`,
+      );
+    }
+    gh(["issue", "edit", String(p), "--body-file", "-"], check.body);
+  }
+  const check = projectRead(p, () => readCheck(p, k, process.cwd()));
+  if (
+    !allowed(check.lint.reasons) ||
+    check.premises.failures.length > 0 ||
+    check.breakage.unclosed.length > 0
+  ) {
+    stop("check", `#${k} is written, and its --check fails`, { check });
+  }
+  const reordered =
+    projectRead(p, () => readProject(p, process.cwd()))
+      .issues.find((i) => i.number === k)
+      ?.blockedBy.some((b) => b.state === "OPEN") ?? false;
+  return { status: "ok", reordered };
 };
 
 const requireMarker = (path: string): void => {
@@ -551,6 +616,22 @@ const positiveNumber = (s: string): number => {
 
 const numberList = (s: string): readonly number[] => s.split(",").map(positiveNumber);
 
+const edgeList = (path: string): readonly Edge[] =>
+  splitLines(textOf(existingFile(path)))
+    .filter((line) => line.trim() !== "")
+    .map((line) => {
+      const [a, action, b, ...rest] = line.trim().split(/\s+/u);
+      if (
+        a === undefined ||
+        b === undefined ||
+        rest.length > 0 ||
+        (action !== "add" && action !== "remove")
+      ) {
+        throw new TypeError(`not an edge line: ${line}`);
+      }
+      return { a: positiveNumber(a), action, b: positiveNumber(b) };
+    });
+
 const labelName = (s: string): LabelName => {
   if (!isLabel(s)) {
     throw new TypeError(`not a pj label: ${s}`);
@@ -609,6 +690,10 @@ class Args {
     return value;
   }
 
+  flag(name: string): boolean {
+    return this.parsed.options[name] !== undefined;
+  }
+
   pair(name: string): readonly [string, string] | null {
     const values = this.parsed.options[name];
     return values === undefined ? null : [values[0] ?? "", values[1] ?? ""];
@@ -625,6 +710,7 @@ const COMMANDS = [
   "order",
   "titles",
   "edit",
+  "redraw",
   "comment",
   "handover",
   "close",
@@ -702,6 +788,15 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
         a.required("--body", existingFile),
         a.optional("--title", text),
       );
+    }
+    case "redraw": {
+      const a = args(["p", "k"], { "--since": 1, "--body": 1, "--edges": 1, "--ask": 0 });
+      return redrawWrite(a.at("p", positiveNumber), a.at("k", positiveNumber), {
+        since: a.required("--since", text),
+        body: a.required("--body", existingFile),
+        edges: a.optional("--edges", edgeList) ?? [],
+        ask: a.flag("--ask"),
+      });
     }
     case "comment": {
       const a = args(["n"], { "--body": 1 });

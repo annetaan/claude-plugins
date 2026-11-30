@@ -64,7 +64,7 @@ const project = (n: number, design: string) => ({
   title: `Project ${n}`,
   state: "CLOSED",
   stateReason: "COMPLETED",
-  body: `Base: \`pj/${n}\` from \`main\`\n\n## Goal\n\ng\n\n## Design\n\n${design}\n\n## Decisions\n\nNone.\n`,
+  body: `From: \`main\`\n\n## Goal\n\ng\n\n## Design\n\n${design}\n\n## Decisions\n\nNone.\n`,
 });
 
 const target = [
@@ -135,7 +135,7 @@ const parent = {
   stateReason: null,
   updatedAt: "2000-01-01T00:00:00Z",
   body:
-    "Base: `pj/1` from `main`\n\n## Order\n\n1. #3\n\n## Goal\n\nParent goal.\n\n## Design\n\nParent design.\n\n" +
+    "From: `main`\n\n## Order\n\n1. #3\n\n## Goal\n\nParent goal.\n\n## Design\n\nParent design.\n\n" +
     "```\n## not a heading\n```\n\n### Model decisions\n\n- A model decision.\n\n## Decisions\n\nNone.\n\n" +
     "## Out of scope\n\n- None.\n",
   labels: { nodes: [] },

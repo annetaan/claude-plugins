@@ -1,6 +1,6 @@
 ---
 name: pj1-plan
-description: Starts a project on GitHub. Has a planner design a large request, usually one initiative from the repository's roadmap file, in broad strokes and cut it into projects, asks the plan-level questions, and shows the projects in stages, where the projects of one stage can run in parallel. Per project files a parent issue labelled `project` that holds its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships between the parents. Each parent's `Base:` line names its base branch, `pj/<parent number>`, and a branch the user picks, and pj4-running creates the base branch later. Files no sub-issue. pj2-issues splits a project into tasks once every project it waits on is merged. The first of four skills, followed by pj2-issues, pj3-doctor and pj4-running. Use it only when the user names this skill or invokes /annetaan:pj1-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
+description: Starts a project on GitHub. Has a planner design a large request, usually one initiative from the repository's roadmap file, in broad strokes and cut it into projects, asks the plan-level questions, and shows the projects in stages, where the projects of one stage can run in parallel. Per project files a parent issue labelled `project` that holds its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships between the parents. Each parent's `From:` line names the branch the user picks, its base branch is `pj/<parent number>`, and pj4-running creates the base branch later. Files no sub-issue. pj2-issues splits a project into tasks once every project it waits on is merged. The first of four skills, followed by pj2-issues, pj3-doctor and pj4-running. Use it only when the user names this skill or invokes /annetaan:pj1-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
 ---
 
 # pj1-plan
@@ -37,17 +37,12 @@ This skill creates issues, relationships and labels on GitHub. **Start it only w
 `/annetaan:pj1-plan`.**
 
 ```bash
-git rev-parse --show-toplevel
-gh --version          # 2.99.0 or later
-gh auth status
-gh repo view --json nameWithOwner,hasIssuesEnabled,defaultBranchRef
-git branch --show-current
+$PLAN/scripts/project.sh --start
 ```
 
-- **Any of these failing stops the skill**: not a git repository, `gh` older than 2.99.0, `gh` not logged in, or
-  issues turned off. Say which one and stop.
-- Keep the default branch's name and the current branch's name for phase 2. A detached HEAD prints no current
-  branch.
+- Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
+  `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message.
+- On `ok`, keep `defaultBranch` and `currentBranch` for phase 2. `currentBranch` is null on a detached HEAD.
 - A dirty working tree does not matter. This skill reads the code and changes nothing in it. It creates no branch
   either: `pj4-running` creates each project's base branch (`between-skills.md`, **The base branch**).
 - Run `mktemp -d` once. `$TMP` below is the directory it printed. A shell variable does not outlive one command, so
@@ -56,8 +51,8 @@ git branch --show-current
 
 ### The level
 
-The repository's level picks the model and the effort of the planner. `<root>` is what `git rev-parse
---show-toplevel` printed.
+The repository's level picks the model and the effort of the planner. `<root>` is `main` from
+`project.sh --start`.
 
 ```bash
 <skills>/workflow/scripts/level.sh show <root>
@@ -192,12 +187,12 @@ $PLAN/scripts/issue.sh parent --title "<project title>" --from <from> --blocked-
 
 `--blocked-by` names the parents of the projects it waits on. Leave it out when it waits on nothing. On the carrier,
 add `--roadmap "<path>" "<heading>"`, the heading quoted as one argument. `issue.sh` (`between-skills.md`, **Writing
-to GitHub**) files the parent labelled `project`, writes the line ``Base: `pj/<P>` from `<from>` ``, and on the
-carrier the line ``Roadmap: `<path>` <heading>`` under it, above the planner's body, and prints `number` and `url`.
+to GitHub**) files the parent labelled `project` with the line ``From: `<from>` ``, and on the carrier the line
+``Roadmap: `<path>` <heading>`` under it, above the planner's body, in one write, and prints `number` and `url`.
 Keep the mapping from `PJ<j>` to `number` as you go, because the next `--blocked-by` needs it.
 
 **Every parent a project waits on is filed first.** `--blocked-by` names a parent that is already filed, and
-`project.sh` reads a blocker of a parent as a project only when its body has the `Base:` line. No branch is created
+`project.sh` reads a blocker of a parent as a project only when its body has the `From:` line. No branch is created
 here.
 
 **A `lint` stop** filed nothing for that parent: the body with its two lines fails `project.sh --parent-lint`. Send
@@ -207,9 +202,8 @@ again.
 No issue gets `ready` here, and no title carries a count. A parent's title never does.
 
 **When a command fails halfway**, or `issue.sh` stops on a reason this phase does not name, stop and tell the user
-what was filed and what was not, with the numbers, which parent was filed without its `Base:` line, which parent has
-its `Roadmap:` line, and which relationships were added. Never retry the whole run, or the issues double.
-A parent without the line cannot be read by `project.sh`.
+what was filed and what was not, with the numbers, which parent has its `Roadmap:` line, and which relationships
+were added. Never retry the whole run, or the issues double.
 
 Then check the result once per parent, against the plan the user approved:
 
@@ -221,8 +215,9 @@ $PLAN/scripts/project.sh <P> --order
 The fields are in `$PLAN/state.md` under **Reading a project**. `parent.base` is `pj/<P>`, `parent.from` is
 `<from>`, `parent.baseExists` is false, and `issues` is `[]`. The numbers in `parent.waitsOn` are the parents of the
 projects this one waits on in the plan. `parent.startable` is true exactly for the projects of stage 1. `--order`
-succeeds and prints empty lists. `parent.roadmap` has that `path` and `entry` on the carrier, with `tasks` empty and
-`task` null, and is null on every other parent. Report anything that does not match.
+succeeds and prints empty lists. `parent.roadmap` has that `path` and `entry` on the carrier, with `tasks` empty,
+`task` null and `onBase` null, because the base branch does not exist yet, and is null on every other parent. Report
+anything that does not match.
 
 ## Report to the user
 
@@ -242,13 +237,13 @@ Then the next steps, in this order:
    in any order.
 2. Per project, once `pj2-issues` has filed its sub-issues: `/annetaan:pj3-doctor`, then the user ticks the open
    decisions on GitHub, then `/annetaan:pj3-doctor` again, then `/annetaan:pj4-running`.
-3. Once a project's pull request into `<from>` is merged, the next `pj4-running` on it closes the parent and names
-   the projects that can start now, as `/annetaan:pj2-issues <P>`.
+3. Once a project's pull request into `<from>` is merged, `/annetaan:cleanup <P>` closes the parent and names the
+   projects that can start now, as `/annetaan:pj2-issues <P>`.
 
 ## Rules
 
 - **You do not design and you do not write issue bodies.** The planner does. A body you write yourself never passed
-  through anyone who read the code. The `Base:` line and the `Roadmap:` line that `issue.sh parent` writes are the lines you add, and you add
+  through anyone who read the code. The `From:` line and the `Roadmap:` line that `issue.sh parent` writes are the lines you add, and you add
   nothing else.
 - **Nothing reaches GitHub before the phase 2 approval.** Labels included.
 - **You create no branch.** `pj4-running` creates every base branch (`between-skills.md`, **The base branch**).
@@ -257,4 +252,4 @@ Then the next steps, in this order:
   place.
 - **Dependencies between projects go into blocked-by between the parents only**, never into a body. See
   `format.md`.
-- After a context summary, run `level.sh show <root>` again.
+- After a context summary, run `$PLAN/scripts/project.sh --start` again for `main`, then `level.sh show <root>`.

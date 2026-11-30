@@ -12,7 +12,7 @@ in `state.md`, and what the skills agree on between them is in `between-skills.m
 | The project | one **parent issue** labelled **`project`**. Its body holds the design of this project. |
 | A project split into tasks | the **`doing`** label on the parent |
 | A task | one **sub-issue** of the parent. One task becomes one pull request. |
-| Where the work lands | the **base branch** `pj/<P>`, named by the parent's `Base:` line (see **The parent issue body**) |
+| Where the work lands | the **base branch** `pj/<P>`, named after the parent's number (see **The parent issue body**) |
 | An order between tasks | a native **blocked by** relationship between two sub-issues of one project. Never written into a body. |
 | The run order | the numbered list under the parent's **`## Order`** (see **The run order**). |
 | An order between projects | a native **blocked by** relationship between the two parents (see **Projects**). |
@@ -54,7 +54,8 @@ later. Once it exists, work the project needs from elsewhere becomes a stub in t
 
 Dependencies live in GitHub's own relationships, so the issue page shows them and a command can read them. **Never
 also list them in a body.** Two copies drift apart. The skills write the edges with `issue.sh relate`, `issue.sh sub
---blocked-by` and `issue.sh parent --blocked-by` (`between-skills.md`, **Writing to GitHub**).
+--blocked-by`, `issue.sh parent --blocked-by` and `issue.sh redraw --edges` (`between-skills.md`, **Writing to
+GitHub**).
 
 A sub-issue edge runs between two sub-issues of the same parent. A parent edge runs between two parents. An edge never
 runs between a parent and a sub-issue, between sub-issues of different projects, or from a parent to an issue that is
@@ -62,7 +63,8 @@ no project. `project.sh` fails on the last one.
 
 **No cycles**, within a project or between projects. `project.sh <P> --order` fails and names the cycle when there is
 one, of either kind. `issue.sh relate` and `issue.sh sub` run it after an edge they add, on the project whose edges
-changed, and take the edge back off when it made a cycle. `pj1-plan` checks the edges `issue.sh parent` wrote with
+changed, and take the edge back off when it made a cycle. `issue.sh redraw` runs it once, after the last of its edges,
+and when they made a cycle takes every edge of the call back off, in reverse order. `pj1-plan` checks the edges `issue.sh parent` wrote with
 `project.sh <P> --order` after filing.
 
 ## The roadmap file
@@ -94,7 +96,7 @@ reports these codes:
 ## The parent issue body
 
 ```markdown
-Base: `pj/<P>` from `<branch>`
+From: `<branch>`
 Roadmap: `<path>` <entry heading>
 
 ## Order
@@ -158,21 +160,23 @@ issue's title and whether it is open or closed, so the list shows the progress w
   come first, then the open ones. An issue closed as not planned leaves the list.
 - **`pj4-running` rewrites it only after a detail pass changed the edges.** A closed issue shows as closed where it
   stands.
-- All three write it with `issue.sh order`, which writes the body `project.sh <P> --order-body` prints.
+- `pj2-issues` and `pj3-doctor` write it with `issue.sh order`, and `pj4-running` with `issue.sh redraw`, in the same
+  call as the edges of the detail pass and only when that pass has `Order:` lines. Both write the body
+  `project.sh <P> --order-body` prints.
 
 `project.sh <P>` reads the list as `parent.order` and checks it as `parent.orderCheck`
 (`state.md`, **Reading a project**). An issue missing from the list, such as a stub filed during a run, waits for
 `pj3-doctor` to place it.
 
-`Base:` names the project's base branch and, after `from`, the branch it is made from. That second branch is the one
-the user merges the base branch into at the end. `issue.sh parent` files the parent and writes the line above the
-body in one call, once the parent's number, which the branch name carries, is known. The line is written before the branch
-exists, and `pj4-running` creates the branch later (`between-skills.md`, **The base branch**). Nobody changes the
-line after that. A skill that rewrites the parent body keeps the line as it is.
+`From:` names the branch the base branch is made from, and the one the user merges the base branch into at the end.
+The base branch is always `pj/<P>`, the parent's number. `issue.sh parent` files the parent with its lines above the
+body in one call. The line is written before the branch exists, and `pj4-running` creates the branch later
+(`between-skills.md`, **The base branch**). Nobody changes the line after that. A skill that rewrites the parent body
+keeps the line as it is.
 
 The `Roadmap:` line is on one parent only, the one that carries the initiative's roadmap entry, and every other parent
-has `Base:` alone. `<path>` and `<entry heading>` are `path` and the `heading` of one entry from `project.sh --roadmap`. `issue.sh
-parent` writes the `Roadmap:` line on the carrier in the same call as `Base:`, and nobody changes it afterwards. A skill that rewrites the
+has `From:` alone. `<path>` and `<entry heading>` are `path` and the `heading` of one entry from `project.sh --roadmap`. `issue.sh
+parent` writes the `Roadmap:` line on the carrier in the same call as `From:`, and nobody changes it afterwards. A skill that rewrites the
 parent body keeps it too. The lines above `## Goal` belong to the main session, and every planner body starts at
 `## Goal`.
 
@@ -185,7 +189,7 @@ parent body keeps it too. The lines above `## Goal` belong to the main session, 
 
 ## Design
 
-- `<path>` (changed): <what changes; on a code file, the existing symbols it rides on, such as `retryJob`; on a document, what it says afterwards>
+- `<path>` (changed; has: <names>): <what changes; has: lists the existing names it rides on, and an entry on a document or on a file that holds no name drops it and says what the file says or does afterwards>
 - `<path>` (added): <what it holds, naming the file or symbol it follows>
 
 <optional prose: how the pieces fit. Written as if every decision below were already made the way it is checked>
@@ -238,32 +242,29 @@ every existing decision stay as they are, and it may append one decision when on
 `## Design` opens with one bullet per file the task touches, tests included.
 
 ```markdown
-- `src/retry.ts` (changed): replaces `RETRY_MAX` in `retryJob` with the count from the settings
-- `src/retry.test.ts` (changed): adds `retries as many times as settings say` beside the `retryJob` cases
+- `src/retry.ts` (changed; has: RETRY_MAX, retryJob): replaces RETRY_MAX in retryJob with the count from the settings
+- `src/retry.test.ts` (changed; has: retryJob): adds `retries as many times as settings say` beside the retryJob cases
 - `docs/retry.md` (changed): says the count comes from the settings
 - `src/settings/schema.ts` (added): follows `src/settings/flags.ts`, exports `RetrySettings`
 ```
 
 - The path is a repository path in backticks. A file at the root is written as it is, such as `Makefile`.
-- The kind is `added`, `changed` or `deleted`.
-- The description follows the colon. **Its backticked identifiers are the entry's symbols.** `foo()` counts as `foo`
-  and `A.b` as `b`. A backticked span with spaces, such as a test name, is no symbol. **A backticked span that names
-  a file is a path and never a symbol**, whether the file is in this issue's file list, in the repository, or in a
-  blocker's file list. That includes a file at the root: `package.json` in a `package.json` entry names no symbol.
-- **A `changed` entry on a code file names at least one symbol when the file holds a name, and every symbol it names
-  exists in that file at the tip of the base branch once every issue in its `blockedBy` has merged.** `--check` looks
-  each one up. A file a blocker lists
-  as `added` counts as existing, so it is `changed` here, never `added`. A file a blocker lists as `deleted` is never
-  `changed` or `deleted` here. A symbol a blocker adds counts as existing only when that blocker lists the file and
-  names the symbol somewhere in its body. `--check` reads the open blockers' bodies for this while they are open. The projects this one waits on are
-  merged into `<from>` before `pj2-issues` splits it, so their code is already there. A new name, or a name from
-  another file, goes without backticks or into its own file's entry.
+- The parentheses hold the kind, `added`, `changed` or `deleted`, and, on a `changed` entry on a code file only,
+  `; has: ` and a comma-separated list of names. A name is an identifier written bare, and a dotted one such as `A.b`
+  is looked up by its last part, `b`.
+- The description follows the colon. It is free text, and nothing in it is looked up.
+- **A `changed` entry on a code file that holds a name carries `has:`, and every name in it exists in that file at the
+  tip of the base branch once every issue in its `blockedBy` has merged.** `--check` looks each one up. A file a
+  blocker lists as `added` counts as existing, so it is `changed` here, never `added`. A file a blocker lists as
+  `deleted` is never `changed` or `deleted` here. A name a blocker adds counts as existing only when that blocker
+  lists the file and names the symbol somewhere in its body. `--check` reads the open blockers' bodies for this while
+  they are open. The projects this one waits on are merged into `<from>` before `pj2-issues` splits it, so their code
+  is already there. A new name, or a name from another file, stays out of `has:`, or goes into the `has:` of its own
+  file's entry.
 - **A code file holds a name** unless, once the quoted path after each `from` is left out, every word in it is
-  `export`. A file of `export * from './a';` lines holds none, and its entry says what changes with no symbol.
-- **A document has no symbols.** A document is a path that ends in `.md`, `.mdx`, `.markdown`, `.rst` or `.adoc`,
-  compared without case. Every other path is a code file. A `changed` entry on a document needs no symbol, and
-  `--check` looks up none of the names in it: it reads only whether the path exists. No check stops on how a
-  document's entry is worded.
+  `export`. A file of `export * from './a';` lines holds none, and its entry carries no `has:`.
+- **A document entry never carries `has:`.** A document is a path that ends in `.md`, `.mdx`, `.markdown`, `.rst` or
+  `.adoc`, compared without case. Every other path is a code file.
 - Each entry is one bullet. A long description may wrap onto indented lines, and blank lines between entries are
   allowed. The list ends at the first line that is neither a bullet nor indented.
 - Prose after the list is optional.
@@ -283,7 +284,6 @@ Both are optional subsections at the end of `## Design`, after the file list and
 - **A human overturns an entry** with a comment on the issue. `pj3-doctor` has the writer work the comment in and
   remove the entry. On an issue that carries `ready`, the user also takes `ready` off, so that the next step is
   `pj3-doctor` and not `pj4-running`, which reads the body and never the comments.
-- Backticked names in these subsections are not looked up by `--check`.
 - `### Left broken` is the third optional subsection (see **Declared breakage**).
 
 ### Declared breakage
@@ -409,9 +409,11 @@ No other task lists that file. `project.sh` identifies it as `parent.roadmap.tas
 project**). It reads more than one such issue as no task, and `--check` fails each of them with
 `roadmap.several-tasks`.
 
-- **It is blocked by every other sub-issue**, so it is last in `## Order` and its change reaches `<from>` in the
-  project's pull request. `pj2-issues` files it with those edges, and `pj3-doctor` adds an edge for each number in
-  `parent.roadmap.missing`, none when there is no task.
+- **`pj3-doctor` files it once every other sub-issue is closed** and the entry still stands in the roadmap file on the
+  base branch (`parent.roadmap.onBase`; `state.md`, **What comes next**). It needs no edge, comes last in `## Order`
+  because it is filed last, and its change reaches `<from>` in the project's pull request, which `pj4-running` opens
+  only after it. No task is filed when the entry is not on the base branch, or while any sub-issue, in any state, lists
+  the roadmap file.
 - **What it does.** It deletes the entry the line names, from its `## ` line to the line before the next `## ` line.
   In the other entries it fixes each name of something this initiative renamed or removed, such as
   `retryJob` becoming `runWithRetry`. Nothing else in the roadmap changes, and no code.
@@ -419,9 +421,11 @@ project**). It reads more than one such issue as no task, and `--check` fails ea
   carries the line's heading.
 - **Its acceptance criteria are commands**: `grep -Fxc '## <heading>' <path>` prints `0`, and
   `git grep -w -F <old name> -- <path>` finds nothing for each fixed name.
-- **`pj2-issues` leaves it out** when the roadmap at `origin/<from>` has no file, or has no entry with the heading.
-  When the entry leaves by another hand after the line was filed, `--check` fails on it, and a human closes the task
-  as not planned.
+- **When the entry leaves by another hand** after the task is filed, `--check` fails on it, and a human closes the
+  task as not planned.
+- **A roadmap task a human closes as not planned** is the answer that this project does not take the entry out. It is
+  never filed again, and the project's pull request opens without it. Two sub-issues that list the roadmap file count
+  as filed too, and `roadmap.several-tasks` of `--check` reports them.
 
 ### What the lint checks
 
@@ -434,8 +438,9 @@ ref, and a path missing at the ref holds no name.
 | `stub` | the body is a stub |
 | `sections` | the five headings are not all there, in order |
 | `no-files` | the file list is empty |
-| `file-entry` | an entry has no kind or no description |
-| `no-symbols` | a `changed` entry on a code file that holds a name names no symbol |
+| `file-entry` | an entry has no kind or no description, or its parentheses hold more than the kind and a `has:` field |
+| `has` | a `has:` field stands on an entry that is not `changed` or is on a document, is empty, or holds a name that is no identifier |
+| `no-symbols` | a `changed` entry on a code file that holds a name has no `has:` |
 | `criteria` | there is no acceptance criterion, or a criterion has no backticked anchor |
 | `breakage-entry` | `### Left broken` has no bullet, or a bullet has no backticked check |
 | `line-number` | the body, outside code fences, points at a file by line number as `<path>:<n>` or `#L<n>` |
@@ -452,7 +457,7 @@ The lint does not look at `### Shared state` or at `### Model decisions`. The ma
 
 | Code | Fails when |
 | --- | --- |
-| `base` | no line above the first heading reads `Base: `, a backticked `pj/<n>`, ` from ` and a backticked branch |
+| `from` | no line above the first heading reads `From: ` and a backticked branch |
 | `roadmap` | a `Roadmap:` line above the first heading names none of the six roadmap paths, or has no heading after the path |
 | `order` | a line under `## Order` is neither blank nor `<i>. #<n>` |
 | `sections` | the headings other than `## Order` are not `## Goal`, `## Design`, `## Decisions`, `## Out of scope` in that order, or `## Order` comes after `## Goal` |
@@ -468,10 +473,10 @@ These stay in English whatever language the repository uses, because the skills 
 - the section headings of both bodies, and `### D<n>.`
 - `(recommended)`, `Decided:`, `Only you know:`, `None.` and `To be drawn.`
 - `### Model decisions`, `### Shared state` and `### Left broken`
-- the kinds in the file list: `added`, `changed` and `deleted`
+- the kinds in the file list: `added`, `changed` and `deleted`, and `has:` after the kind
 - the decision count ` (<settled>/<total>)` at the end of a sub-issue title (see **The title**)
 - the markers (`between-skills.md`, **Comments**)
-- `Base:` and `from` in the parent body's first line, `Roadmap:` in its second line, and the parent's `## Order`
+- `From:` in the parent body's first line, `Roadmap:` in its second line, and the parent's `## Order`
 - in a pull request body, `Implements` and `Part of` (`between-skills.md`, **Pull requests** and **The project's pull
   request**)
 

@@ -36,7 +36,7 @@ case "$1 $2" in
   "auth status") ;;
   "repo view")
     for arg in "$@"; do [ "$arg" = --jq ] && { echo o/r; exit 0; }; done
-    echo '{"nameWithOwner":"o/r","hasIssuesEnabled":true,"viewerPermission":"WRITE","defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":false,"rebaseMergeAllowed":false}' ;;
+    echo '{"nameWithOwner":"o/r","url":"https://github.com/o/r","hasIssuesEnabled":true,"viewerPermission":"WRITE","defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":false,"rebaseMergeAllowed":false}' ;;
   "api repos/o/r/rules/branches/pj/1") echo '[]' ;;
   "api repos/o/r/branches/pj/1") echo '{"protected":false}' ;;
   "api user") echo '{"login":"me"}' ;;
@@ -48,7 +48,7 @@ case "$1 $2" in
     for arg in "$@"; do
       case "$arg" in
         query=*"updatedAt body"*) cat '${graph}'; exit 0 ;;
-        query=*"ro: ref("*) echo '{"data":{"repository":{"ro":{"compare":{"status":"BEHIND"}},"mo":{"totalCount":0},"po":{"nodes":[]}}}}'; exit 0 ;;
+        query=*"ro: ref("*) echo '{"data":{"repository":{"ro":{"compare":{"status":"'"$(cat '${fake}/compare')"'"}},"mo":{"totalCount":0},"po":{"nodes":[]}}}}'; exit 0 ;;
       esac
     done
     echo '{"data":{"repository":{"ref":{"branchProtectionRule":null}}}}' ;;
@@ -92,7 +92,11 @@ const subIssue = (state: "OPEN" | "CLOSED") => ({
   blocking: { nodes: [] },
 });
 
-const setup = (subs: "none" | "OPEN" | "CLOSED", assignees: readonly string[]): string => {
+const setup = (
+  subs: "none" | "OPEN" | "CLOSED",
+  assignees: readonly string[],
+  compare = "BEHIND",
+): string => {
   for (const dir of ["origin.git", "seed", "clone", "fake"]) {
     rmSync(join(tmp, dir), { recursive: true, force: true });
   }
@@ -105,13 +109,14 @@ const setup = (subs: "none" | "OPEN" | "CLOSED", assignees: readonly string[]): 
     state: "OPEN",
     stateReason: null,
     updatedAt: "2000-01-01T00:00:00Z",
-    body: "Base: `pj/1` from `main`\n\n## Goal\n\nx\n",
+    body: "From: `main`\n\n## Goal\n\nx\n",
     labels: { nodes: [{ name: "project" }] },
     blockedBy: { nodes: [] },
     blocking: { nodes: [] },
     subIssues: { totalCount: nodes.length, nodes },
   };
   writeFileSync(graph, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
+  writeFileSync(join(fake, "compare"), compare);
   writeFileSync(
     join(fake, "assignees"),
     `${JSON.stringify({ assignees: assignees.map((login) => ({ login })) })}\n`,
@@ -137,6 +142,7 @@ type Started = {
   readonly login?: string;
   readonly assignees?: readonly string[];
   readonly self?: boolean;
+  readonly project?: { readonly merged: boolean };
 };
 
 const start = (main: string): Started => {
@@ -165,6 +171,7 @@ test("start assigns the user when nobody is assigned", () => {
   assert.equal(out.worktree, undefined);
   assert.equal(out.main, main);
   assert.deepEqual(assigning(), ["api user", "issue edit 1 --add-assignee me"]);
+  assert.ok(!("close" in out));
 });
 
 test("start stops with assigned when someone else is assigned", () => {
@@ -185,6 +192,7 @@ test("start empty assigns nobody and writes no exclude line", () => {
   assert.equal(out.worktree, undefined);
   assert.deepEqual(assigning(), []);
   assert.equal(exclude(main), before);
+  assert.ok(!("close" in out));
 });
 
 test("start done writes the missing ignore paths and prints ignored", () => {
@@ -205,4 +213,16 @@ test("start done assigns nobody", () => {
   assert.equal(out.worktree, undefined);
   assert.equal(out.assignee, undefined);
   assert.deepEqual(assigning(), []);
+});
+
+test("start done on a merged project lists no parent to close", () => {
+  const main = setup("CLOSED", [], "IDENTICAL");
+  const out = start(main);
+  assert.equal(out.status, "done", JSON.stringify(out));
+  assert.equal(out.project?.merged, true);
+  assert.ok(!("close" in out));
+  assert.deepEqual(
+    calls().filter((line) => line.startsWith("issue close")),
+    [],
+  );
 });

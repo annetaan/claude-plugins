@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   checkedOutIn,
@@ -37,7 +38,9 @@ import {
   WORKTREES,
   type StepError,
 } from "../../workflow/scripts/worktrees.ts";
+import { closeIssue } from "../../pj1-plan/scripts/issue.ts";
 import { readProject, startableAfter } from "../../pj1-plan/scripts/project.ts";
+import type { Project } from "../../pj1-plan/scripts/pure/project-view.ts";
 import {
   localBaseStep,
   notMerged,
@@ -56,6 +59,10 @@ const USAGE = `usage: cleanup.sh list                     the run-* and propose-
                                            A branch kept as unpushed keeps its copy on origin.
                                            --discard removes work that nothing else holds. It also deletes the work reports
                                            in <MAIN>/work-reports/ beyond the 100 newest by their stamp
+       cleanup.sh close <P> --comment <file>
+                                           close the parent #<P> of a merged project as completed, with <file> as its comment,
+                                           which has to start with **[cleanup]**; a closed parent is left as it is (already).
+                                           Prints the projects that can be split now (startable)
 Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message".
 Exit 1 means a usage error or an unexpected failure.
 `;
@@ -385,15 +392,23 @@ const runPlan = (name: string): Plan => {
   };
 };
 
-const parentOf = (p: number, main: string): CleanupParent => {
+const MARKER = "**[cleanup]**";
+
+const mergedProject = (p: number, main: string): Project => {
+  let proj: Project;
   try {
-    return readProject(p, main).parent;
+    proj = readProject(p, main);
   } catch (error) {
     if (error instanceof Failure) {
       return stop("unknown", `project: ${error.message}`);
     }
     throw error;
   }
+  const refused = notMerged(p, proj.parent);
+  if (refused !== null) {
+    throw new Stopped(refused);
+  }
+  return proj;
 };
 
 const baseBranch = (main: string, parent: CleanupParent, paths: readonly string[]): Branch => {
@@ -449,11 +464,7 @@ const runBranch = (main: string, branch: string): Branch => {
 
 const projectPlan = (p: number): Plan => {
   const main = located();
-  const parent = parentOf(p, main);
-  const refused = notMerged(p, parent);
-  if (refused !== null) {
-    throw new Stopped(refused);
-  }
+  const parent = mergedProject(p, main).parent;
   if (fetchBranch(main, parent.from).code !== 0) {
     stop("fetch-failed", `cannot fetch ${parent.from} from origin`);
   }
@@ -631,23 +642,6 @@ const removed = (main: string, tree: Tree, discard: boolean): Removed => {
   }
 };
 
-const startableOf = (
-  main: string,
-  p: number,
-): {
-  readonly startable: ReturnType<typeof startableAfter>;
-  readonly errors: readonly StepError[];
-} => {
-  try {
-    return { startable: startableAfter(readProject(p, main), main), errors: [] };
-  } catch (error) {
-    if (error instanceof Failure) {
-      return { startable: [], errors: [{ step: "startable", message: error.message }] };
-    }
-    throw error;
-  }
-};
-
 const cleanup = (name: string, discard: boolean): string => {
   const out = plan(name);
   if (out.loses.length > 0 && !discard) {
@@ -658,26 +652,44 @@ const cleanup = (name: string, discard: boolean): string => {
   const branches = out.branches.map((br) => removeBranch(main, br));
   const update = applyUpdate(main, out.update);
   const deleted = deleteReports(main, oldReports(stampedIn(join(main, "work-reports"))));
-  const after = out.parent === undefined ? null : startableOf(main, out.parent.number);
   return statusLine({
     status: "done",
     worktrees: removals.flatMap((r) => r.worktree),
     branches: branches.map((b) => b.branch),
     update: update.update,
     oldReports: { deleted: deleted.deleted },
-    ...(after === null ? {} : { startable: after.startable }),
     errors: [
       ...removals.flatMap((r) => r.errors),
       ...branches.flatMap((b) => b.errors),
       ...update.errors,
       ...deleted.errors,
-      ...(after === null ? [] : after.errors),
     ],
   });
 };
 
+const closeParent = (p: number, commentFile: string): string => {
+  if (!readFileSync(commentFile, "utf8").startsWith(MARKER)) {
+    stop("no-marker", `${commentFile} does not start with ${MARKER}`);
+  }
+  const main = located();
+  const proj = mergedProject(p, main);
+  const already = proj.parent.state === "CLOSED";
+  if (!already) {
+    const out = closeIssue(p, "completed", commentFile);
+    if (out.status === "stop") {
+      throw new Stopped(out);
+    }
+  }
+  return statusLine({
+    status: "closed",
+    number: p,
+    already,
+    startable: startableAfter(proj, main),
+  });
+};
+
 const main = (args: readonly string[]): string => {
-  const [sub, name, flag] = args;
+  const [sub, name, flag, file] = args;
   if (sub === "list" && args.length === 1) {
     return list();
   }
@@ -690,6 +702,15 @@ const main = (args: readonly string[]): string => {
     (args.length === 2 || (args.length === 3 && flag === "--discard"))
   ) {
     return cleanup(name, args.length === 3);
+  }
+  if (
+    sub === "close" &&
+    args.length === 4 &&
+    /^[0-9]+$/u.test(name ?? "") &&
+    flag === "--comment" &&
+    file !== undefined
+  ) {
+    return closeParent(Number(name), file);
   }
   throw new UsageError("");
 };

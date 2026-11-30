@@ -12,13 +12,12 @@ query, the pull requests into the base branch in one `gh pr list`, and where the
 projects it waits on stand in one more GraphQL query. `--order` also reads one query per
 project it follows through `waitsOn`. `--design` reads the parent and its sub-issues in the one GraphQL query, and
 neither the pull requests nor the branches. It writes nothing to GitHub. **It is the only parser of a sub-issue body, of
-a parent body and its `Base:` and `Roadmap:` lines, of a pull request's head and of the roadmap file.** Every skill and the issue writer go through it. Pass `-R <owner/repo>` to read a repository other than the current one.
+a parent body and its `From:` and `Roadmap:` lines, of a pull request's head and of the roadmap file.** Every skill and the issue writer go through it. Pass `-R <owner/repo>` to read a repository other than the current one.
 
-Every mode that reads a parent fails with `project: #<P> has no Base: line` when the parent body has none, or has
-one that does not name both branches. It also fails with `project: #<P> is blocked by #<X>, which is no project` when
-an issue the parent is blocked by has no `Base:` line, for this parent and for every project a walk of `--order` or
-`--check` follows. `--design` checks both the `Base:` line and the issues the parent is blocked by. `--parent-body`
-checks the `Base:` line but not the issues the parent is blocked by, because it stops right after the parent is read. `--lint`, `--parent-lint`, `--same-words` and `--roadmap` read no parent.
+Every mode that reads a parent fails with `project: #<P> has no From: line` when the parent body has none. It also
+fails with `project: #<P> is blocked by #<X>, which is no project` when an issue the parent is blocked by has no
+`From:` line, for this parent and for every project a walk of `--order` or `--check` follows. `--design` checks both
+the `From:` line and the issues the parent is blocked by. `--parent-body` checks the `From:` line but not the issues the parent is blocked by, because it stops right after the parent is read. `--lint`, `--parent-lint`, `--roadmap` and `--start` read no parent.
 
 ```bash
 project.sh <P>               # the whole project, as JSON
@@ -30,9 +29,18 @@ project.sh <P> --next        # what to run next on the project, and a fingerprin
 project.sh <P> --check <n> [<n>...]   # whether each sub-issue's body still holds against the code and the project (see Is the body still current?)
 project.sh --lint <file>     # the lint of one body, from a file, or from standard input with -
 project.sh --parent-lint <file>   # the lint of one parent body, from a file, or from standard input with -
-project.sh --same-words <before> <after>   # whether the two bodies differ in backticks and whitespace only
 project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, checked against the format (see format.md)
+project.sh --start           # the clone, gh and the repository checked, and the facts the pj skills keep, as JSON
 ```
+
+`project.sh --start` runs in the clone, from any directory in it, and prints
+`{"status": "ok", "main", "repo", "url", "defaultBranch", "currentBranch", "gh"}` or
+`{"status": "stop", "reason", "message"}`, and exits 0 on both. `main` is the main working tree, the first `worktree`
+line of `git worktree list --porcelain`. `repo` is `owner/name`, `url` the repository's URL, `defaultBranch` the name of
+its default branch, `currentBranch` the branch checked out in the directory it runs in, null on a detached HEAD, and
+`gh` the version of `gh`. It stops at the first check that fails, with one of five reasons: `not-a-repo` outside a
+repository, `no-origin` with no remote named origin, `gh` when `gh` is missing or older than 2.99.0, `gh-auth` when
+`gh` is not logged in, and `issues-off` when issues are turned off. It exits 1 with a message when `gh repo view` fails.
 
 `project.sh <P>` prints:
 
@@ -43,7 +51,8 @@ project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, c
             "order": [numbers],
             "orderCheck": {"ok", "unknown": [numbers], "duplicate": [numbers],
                            "early": [{"number", "blocker"}], "missing": [numbers]},
-            "roadmap": {"path", "entry", "tasks": [numbers], "task": number or null, "missing": [numbers]} or null,
+            "runOrder": [numbers], "stopAt": {"number", "why"} or null, "waiting": [numbers],
+            "roadmap": {"path", "entry", "task": number or null, "tasks": [numbers], "onBase": bool or null} or null,
             "breakage": [{"issue", "check", "closedBy": [numbers], "state"}],
             "lint": {"ok", "reasons": [codes]}},
  "issues": [{"number", "title", "url", "wantedTitle", "state", "stateReason", "updatedAt", "labels": [names],
@@ -51,31 +60,34 @@ project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, c
              "pr": {"number", "state", "isDraft", "url"} or null, "stub",
              "designPaths": [paths], "leftBroken": [checks],
              "decisions": {"total", "settled", "open", "contradictory"},
-             "lint": {"ok", "reasons": [codes]}}]}
+             "lint": {"ok", "reasons": [codes]}, "workable"}]}
 ```
 
 - `url` is the issue's GitHub URL, on the parent, on each issue and on each `waitsOn` entry. A skill reads a link
   from it and never builds one.
 - `labels` on the parent is the names of its labels, the same as `labels` on an issue.
-- `base` is the base branch the parent's `Base:` line names, and `from` is the branch it is made from
+- `base` is the base branch `pj/<number>`, the parent's number, and `from` is the branch its `From:` line names
   (`format.md`, **The parent issue body**).
 - `baseExists` is true once the base branch is on origin, and `merged` is whether the project is merged (see
   **When a project is merged**).
 - `projectPr` is the url of the open pull request with the base branch as head and `<from>` as base, or null. It is
   read for this project only, not for the projects in `waitsOn`.
 - `waitsOn` is the projects this one waits on: the issues this parent is blocked by, by number. Each is a project,
-  a parent with a `Base:` line, and carries its own `base` and `merged`.
-- `waitedOnBy` is the numbers of the parents this one blocks whose body has a `Base:` line.
+  a parent with a `From:` line, and carries its own `base`, `pj/<its number>`, and `merged`.
+- `waitedOnBy` is the numbers of the parents this one blocks whose body has a `From:` line.
 - `startable` is true when the parent is `OPEN`, has no sub-issue, and every project in `waitsOn` is `merged`.
 - `order` is the numbers under `## Order`, as written. `orderCheck.ok` is false when the list names a number that is
   no sub-issue (`unknown`), names one twice (`duplicate`), or puts an open issue before an open blocker of the same
   project (`early`). `missing` is the open sub-issues the list leaves out, and does not make it false.
+- `runOrder` is the issues to run, in the order to run them, `stopAt` is the issue that order stops at with the reason
+  `why`, or null, and `waiting` is the open issues of `order` after `stopAt` (see **When an issue is workable**).
 - `roadmap` is read from the parent's `Roadmap:` line (`format.md`, **The parent issue body**), and is null when the
   parent has none or the line is unreadable: no backticked path, or a path outside the six of the roadmap file.
   `path` and `entry` are the line's. `tasks` is the numbers of the sub-issues whose `designPaths` hold `path` and that
   are open or closed as completed. `task` is that number when exactly one sub-issue is in `tasks`, else null: the
-  roadmap task (`format.md`, **The roadmap task**). `missing` is, while `task` is open, the other open sub-issues it
-  is not blocked by, and empty otherwise.
+  roadmap task (`format.md`, **The roadmap task**). `onBase` is null while the base branch does not exist, and
+  otherwise whether an entry with the line's heading stands in `path` on `origin/<base>`, false when the file or the
+  entry is missing. It is read in the query that reads the branches.
 - `breakage` is the declared breakage of the project (`format.md`, **Declared breakage**), one entry per check of each
   issue that is open or closed as completed. `closedBy` is the other such issues that hold the breaker in their
   transitive `blockedBy` and carry the check in their acceptance criteria. `state` is `unclosed` with no closer, else
@@ -92,6 +104,7 @@ project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, c
 - `designPaths` is the paths of the file list that opens `## Design` (`format.md`, **The file list**).
 - `decisions` counts the `### D<n>.` entries by how many boxes each has checked (`format.md`, **Decisions**).
 - `lint` is the `ok` and `reasons` that `--lint` prints for the body (`format.md`, **What the lint checks**).
+- `workable` is whether the issue is workable (see **When an issue is workable**).
 
 **The pull request of an issue** is a pull request into the base branch whose head reads `Implements #<n>`. An open
 one wins over a merged one, and the lower number wins within the same state. One closed without a merge never counts.
@@ -133,13 +146,10 @@ only once it exists, which moves local refs and nothing else. Each object has th
  "roadmap": {"several-tasks": [numbers]}}
 ```
 
-When a name is missing from its file at the ref, `"why"` is `symbol not found` when the file's history held the name,
-which means the code moved, and `symbol never in the file` when it never did: a name the task is going to write, or a
-name of another file. A shallow clone has no history to ask, so it always says `symbol not found`.
+A name in `has:` missing from its file at the ref fails with `"why"` `symbol not found`.
 
-The `lint` here is not always the one in `issues[].lint`. It also counts as paths the files at the root of the ref it
-reads and the paths in the file lists of the issue's blockers, so a backticked file name there is no symbol, and it
-can be stricter than `issues[].lint`. It also reports `no-symbols`, which `issues[].lint` and `--lint` never do.
+The `lint` here is `issues[].lint` plus `no-symbols`, which `issues[].lint` and `--lint` never report, because only
+`--check` reads the file at the ref.
 
 `breakage.unclosed` holds the `unclosed` entries of the whole project, not only this issue's, and is filled under
 every `premises.mode`. `roadmap.several-tasks` holds the numbers in `parent.roadmap.tasks` when it holds more than one
@@ -149,7 +159,8 @@ exist and a project in `waitsOn` is not `merged`, while an open blocker is outsi
 issue in the transitive `blockedBy` is a stub. `excusers` names the open blockers the check read (see **Is the body
 still current?**).
 
-`--order` prints `{"order": [issue objects], "list": [numbers]}`. `order` is the open sub-issues, each a blocker
+`--order` prints `{"order": [issue objects], "list": [numbers]}`. `order` is the open sub-issues, as issue objects
+without `workable`, each a blocker
 before what it blocks. Only open sub-issues of the same parent count as blockers here. Among the issues free to go
 next, the one written earlier under `## Order` goes first, then the one more open issues wait on, directly or not,
 then the lower number. `list` is what to write under `## Order`: the sub-issues closed as completed, where the list
@@ -159,7 +170,7 @@ fails when the projects wait on each other: `project: the projects have a cycle:
 `--order-body` prints the parent's body as GitHub has it now, with the CR removed and the lines under `## Order`
 replaced by `list`: one `1. #<n>` per line, framed by blank lines. A body with no `## Order` heading gets the heading
 and the list before its first `## ` heading outside a code fence, or at the end. The lines above the first heading,
-`Base:` and `Roadmap:`, stay as they are. It fails like `--order` on a cycle.
+`From:` and `Roadmap:`, stay as they are. It fails like `--order` on a cycle.
 `issue.sh order` writes this text, guarded by `--since` (`between-skills.md`, **Writing to GitHub**).
 
 `--parent-body <file>` is the same splice for the sections from `## Goal` on, and the diff of a parent change reads
@@ -189,11 +200,6 @@ It fails with `project: #<n> is not a sub-issue of #<P>` when `<n>` is no sub-is
 or contradictory, and prints nothing on standard output then. It writes nothing. Its caller redirects it into a file
 (`between-skills.md`, **Commands**).
 
-`--same-words <before> <after>` reads two files, touches neither GitHub nor git, and exits 0 on two readable files. It
-prints `{"ok", "lint"}`. `ok` is true when the two files hold the same words once every backtick is gone and every
-run of whitespace is one space. `lint` is the lint of `<after>`. `between-skills.md` says what it is for, under
-**Format-only fixes**.
-
 ## When a project is merged
 
 **A project is `merged`** when either of these holds:
@@ -220,9 +226,35 @@ not planned is a project given up on, and is not merged.
 
 ## When an issue is workable
 
-An issue is **workable** when it carries `ready`, is no stub, has no open or contradictory decision, every issue in its
-`blockedBy` is `CLOSED`, and its project has `baseExists`, or every project in `waitsOn` is `merged`. `--check` is no
-part of it. The roadmap task is workable only when `parent.roadmap.missing` is empty.
+An issue is **workable**, `issues[].workable`, when it carries `ready`, is no stub, has no open or contradictory
+decision, every issue in its `blockedBy` is `CLOSED`, and its project has `baseExists`, or every project in `waitsOn`
+is `merged`. It does not look at the issue's `state`: a reader checks `state` first. An issue that carries both
+`ready` and `blocker` is workable. `--check` is no part of it.
+
+`runOrder`, `stopAt` and `waiting` on the parent come from one walk of the run order:
+
+1. The open issues whose `pr` is `MERGED` go first, in their `order` position, then the ones `order` does not name,
+   by number. They count as taken.
+2. When `orderCheck.ok` is false or `order` is empty, the walk ends there: `runOrder` is those issues, `stopAt` is
+   null and `waiting` is empty.
+3. Otherwise it walks `order` from the top. It passes over a closed issue and one already taken, and takes each other
+   issue while it is workable, counting an issue in its `blockedBy` that was taken as closed. At the first issue that
+   is not, `stopAt` is its number and `why`, and the walk stops. Nothing after the stop is taken, because the order
+   is the user's (`format.md`, **The run order**).
+4. `waiting` is the open issues `order` names after `stopAt`, in `order` position, leaving out the ones taken in
+   step 1. It is empty when `stopAt` is null.
+
+`why` is the first of these that applies:
+
+| why | when |
+|-----|------|
+| `blocker` | the issue carries the `blocker` label |
+| `stub` | it is a stub |
+| `contradictory` | it has a contradictory decision |
+| `decisions` | it has an open decision |
+| `not-ready` | it does not carry `ready` |
+| `blocked` | an issue in its `blockedBy` is neither `CLOSED` nor taken |
+| `waits` | `baseExists` is false and a project in `waitsOn` is not `merged` |
 
 ## What comes next
 
@@ -239,26 +271,24 @@ only for `merge-project-pr`.
 | # | When | next / why | issue |
 |---|------|------------|-------|
 | 1 | the parent is `CLOSED` | `done` / `closed` | null |
-| 2 | the parent is `merged` and open | `running` / `merged-parent` | null |
+| 2 | the parent is `merged` and open | `user` / `cleanup` | null |
 | 3 | the project has no sub-issue | `user` / `split` | null |
 | 4 | `baseExists` is false and a project in `waitsOn` is not `merged` | `user` / `waits` | null |
 | 5 | an open issue has a merged pull request | `running` / `close-merged` | the smallest such number |
-| 6 | every sub-issue is closed: `projectPr` is set / it is not | `user` / `merge-project-pr` (with `url`) / `running` / `project-pr` | null |
-| 7 | `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | null |
-| 8 | k is the first open issue in `order`, and k has the `blocker` label | `doctor` / `blocker` | k |
-| | k is a stub | `doctor` / `stub` | k |
-| | k has a contradictory decision | `user` / `contradictory` | k |
-| | k has an open decision | `user` / `decisions` | k |
-| | k does not carry `ready` | `doctor` / `not-ready` | k |
-| | k has an open issue in `blockedBy` | `doctor` / `blocked` | k |
-| | k is `parent.roadmap.task` and `missing` is not empty | `doctor` / `roadmap-edges` | k |
-| | otherwise | `running` / `workable` | k |
+| 6 | every sub-issue is closed: the roadmap task is due / `projectPr` is set / it is not | `doctor` / `roadmap-task` / `user` / `merge-project-pr` (with `url`) / `running` / `project-pr` | null |
+| 7 | `runOrder` is empty and `stopAt` is null: `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | null |
+| 8 | `runOrder` holds an issue | `running` / `workable` | `runOrder[0]` |
+| | otherwise | `doctor` / `stopAt.why` for `blocker`, `stub`, `not-ready` and `blocked`; `user` / `stopAt.why` for `contradictory` and `decisions` | `stopAt.number` |
 
-The rows under 8 run in the order shown. `--next` does not run `--check`. A `detail` stop of `pj4-running` leaves the
-`blocker` label, and a `decision` stop leaves an open decision and no `ready`, so the rows above send the project to
-the doctor or to the user. A `blocking` stop leaves `ready` on the stopped issue and blocks it by an open stub labelled
-`blocker`, so the `blocker`, `stub`, decision and `not-ready` rows miss and the issue reads `doctor` / `blocked`. A
-`round cap` stop changes no label, so the issue reads `running` / `workable` and the next run redoes it.
+**The roadmap task is due** when `parent.roadmap` is set, no sub-issue in any state lists `path` in its `designPaths`,
+and `onBase` is true (`format.md`, **The roadmap task**). Row 6 looks at it before `projectPr`. A roadmap task closed
+as not planned, or two sub-issues that list the file, count as filed, so the project goes on to its pull request.
+
+Row 4 reads a project that waits before row 8, so row 8 never meets `waits`. `--next` does not run `--check`. A
+`detail` stop of `pj4-running` leaves the `blocker` label, and a `decision` stop leaves an open decision and no
+`ready`, so `stopAt.why` sends the project to the doctor or to the user. A `blocking` stop leaves `ready` on the
+stopped issue and blocks it by an open stub labelled `blocker`, so its `stopAt.why` is `blocked` and it reads `doctor`
+/ `blocked`. A `round cap` stop changes no label, so the issue reads `running` / `workable` and the next run redoes it.
 
 `fingerprint` is the sha256 of the parent's `updatedAt`, `state` and `labels`, each issue's `number`, `state`, `updatedAt` and
 `labels`, each issue's pull request `number` and `state`, and `projectPr`. A step that changes the project changes it.
@@ -271,12 +301,11 @@ at the tip of `origin/<from>` while the base branch does not exist yet, since th
 `pj3-doctor`'s review asks it to keep the bodies true to the code, and `pj4-running`'s detail pass asks it before an
 issue runs.
 
-- **Premises.** Every `changed` and `deleted` path exists, and no `added` path does. Every symbol of a `changed` entry on a code file
-  is still found in its file, and a name that is not found is told by why: `symbol not found` when the file's history
-  held the name, `symbol never in the file` when it never did. A document (`format.md`, **The file list**) is read for its path only. Three modes. `full`: every blocker in the transitive `blockedBy` is closed, and the
+- **Premises.** Every `changed` and `deleted` path exists, and no `added` path does. Every name in the `has:` of a
+  `changed` entry is still found in its file, and one that is not fails with `symbol not found`. Three modes. `full`: every blocker in the transitive `blockedBy` is closed, and the
   files are read at the ref as they are. `early`: some of those blockers are open (the `excusers`), and the check
   reads their file lists and bodies too. A path an excuser lists as `added` counts as existing, and one it lists as
-  `deleted` counts as gone. A symbol missing at the ref counts as present when it is named in the body of an
+  `deleted` counts as gone. A name in `has:` missing at the ref counts as present when it is named in the body of an
   excuser that lists the file as `added` or `changed`. Two failures come from a contradiction with an excuser's file list: `added, but an open
   blocker adds it too`, and `changed, but an open blocker deletes it` (or `deleted`). `none`: nothing is checked,
   while the project has no `baseExists` and a project in `waitsOn` is not `merged`, while an open blocker is outside

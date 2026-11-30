@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  type IssueRecord,
   type IssueView,
   type ParentView,
   type Project,
@@ -11,6 +12,8 @@ import {
   nextStep,
   orderGraph,
   runOrder,
+  stopWhy,
+  walkOrder,
 } from "../plugins/annetaan/skills/pj1-plan/scripts/pure/project-view.ts";
 
 const issue = (number: number, extra: Partial<IssueView> = {}): IssueView => ({
@@ -30,6 +33,7 @@ const issue = (number: number, extra: Partial<IssueView> = {}): IssueView => ({
   decisions: { total: 0, settled: 0, open: 0, contradictory: 0 },
   lint: { ok: true, reasons: [] },
   pr: null,
+  workable: true,
   ...extra,
 });
 
@@ -51,6 +55,9 @@ const parent = (extra: Partial<ParentView> = {}): ParentView => ({
   startable: false,
   order: [2],
   orderCheck: { ok: true, unknown: [], duplicate: [], early: [], missing: [] },
+  runOrder: [2],
+  stopAt: null,
+  waiting: [],
   roadmap: null,
   breakage: [],
   lint: { ok: true, reasons: [] },
@@ -78,13 +85,21 @@ const waited = (merged: boolean) => ({
   merged,
 });
 
+const due = (onBase: boolean | null) => ({
+  path: "roadmap.md",
+  entry: "X",
+  task: null,
+  tasks: [],
+  onBase,
+});
+
 test("nextStep gives each why", () => {
   const cases: readonly (readonly [
     Project,
     readonly [string, string, number | null, string | null],
   ])[] = [
     [view({ state: "CLOSED" }), ["done", "closed", null, null]],
-    [view({ merged: true }), ["running", "merged-parent", null, null]],
+    [view({ merged: true }), ["user", "cleanup", null, null]],
     [view({}, []), ["user", "split", null, null]],
     [view({ baseExists: false, waitsOn: [waited(false)] }), ["user", "waits", null, null]],
     [view({}, [issue(2), issue(3, { pr: pr("MERGED") })]), ["running", "close-merged", 3, null]],
@@ -93,25 +108,48 @@ test("nextStep gives each why", () => {
       ["user", "merge-project-pr", null, "https://x/pull/1"],
     ],
     [view({}, [issue(2, { state: "CLOSED" })]), ["running", "project-pr", null, null]],
-    [view({ order: [] }), ["doctor", "order", null, null]],
-    [view({}, [issue(2, { labels: ["blocker"] })]), ["doctor", "blocker", 2, null]],
-    [view({}, [issue(2, { stub: true })]), ["doctor", "stub", 2, null]],
+    [view({ runOrder: [] }), ["doctor", "order", null, null]],
+    [view({ runOrder: [], stopAt: { number: 2, why: "blocker" } }), ["doctor", "blocker", 2, null]],
+    [view({ runOrder: [], stopAt: { number: 2, why: "stub" } }), ["doctor", "stub", 2, null]],
     [
-      view({}, [issue(2, { decisions: { total: 1, settled: 0, open: 0, contradictory: 1 } })]),
+      view({ runOrder: [], stopAt: { number: 2, why: "contradictory" } }),
       ["user", "contradictory", 2, null],
     ],
     [
-      view({}, [issue(2, { decisions: { total: 1, settled: 0, open: 1, contradictory: 0 } })]),
+      view({ runOrder: [], stopAt: { number: 2, why: "decisions" } }),
       ["user", "decisions", 2, null],
     ],
-    [view({}, [issue(2, { labels: [] })]), ["doctor", "not-ready", 2, null]],
     [
-      view({}, [issue(2, { blockedBy: [{ number: 7, state: "OPEN", parent: 1 }] })]),
-      ["doctor", "blocked", 2, null],
+      view({ runOrder: [], stopAt: { number: 2, why: "not-ready" } }),
+      ["doctor", "not-ready", 2, null],
+    ],
+    [view({ runOrder: [], stopAt: { number: 2, why: "blocked" } }), ["doctor", "blocked", 2, null]],
+    [view({ runOrder: [3] }, [issue(2), issue(3)]), ["running", "workable", 3, null]],
+    [
+      view({ roadmap: due(true) }, [issue(2, { state: "CLOSED" })]),
+      ["doctor", "roadmap-task", null, null],
     ],
     [
-      view({ roadmap: { path: "roadmap.md", entry: "X", tasks: [2], task: 2, missing: [3] } }),
-      ["doctor", "roadmap-edges", 2, null],
+      view({ roadmap: due(false) }, [issue(2, { state: "CLOSED" })]),
+      ["running", "project-pr", null, null],
+    ],
+    [
+      view({ roadmap: due(null) }, [issue(2, { state: "CLOSED" })]),
+      ["running", "project-pr", null, null],
+    ],
+    [
+      view({ roadmap: due(true) }, [
+        issue(2, { state: "CLOSED" }),
+        issue(3, { state: "CLOSED", stateReason: "NOT_PLANNED", designPaths: ["roadmap.md"] }),
+      ]),
+      ["running", "project-pr", null, null],
+    ],
+    [
+      view({ roadmap: { ...due(true), tasks: [2, 3] } }, [
+        issue(2, { state: "CLOSED", stateReason: "COMPLETED", designPaths: ["roadmap.md"] }),
+        issue(3, { state: "CLOSED", stateReason: "COMPLETED", designPaths: ["roadmap.md"] }),
+      ]),
+      ["running", "project-pr", null, null],
     ],
     [view({}), ["running", "workable", 2, null]],
   ];
@@ -141,6 +179,83 @@ const node = (number: number, ...blockers: readonly number[]): SubIssueNode => (
   labels: { nodes: [] },
   blockedBy: { nodes: blockers.map((b) => ({ number: b, state: "OPEN", parent: { number: 1 } })) },
   blocking: { nodes: [] },
+});
+
+const names = (...labels: readonly string[]): SubIssueNode["labels"] => ({
+  nodes: labels.map((name) => ({ name })),
+});
+
+const STUB = "## Design\n\nTo be drawn.";
+const OPEN_DECISION = "## Decisions\n\n### D1. Open\n\nOnly you know: x.\n\n- [ ] A\n- [ ] B";
+const BOTH_TICKED = "## Decisions\n\n### D1. Both\n\nOnly you know: x.\n\n- [x] A\n- [x] B";
+
+const record = (n: SubIssueNode): IssueRecord => {
+  const [only] = issueRecords([n]);
+  assert.ok(only);
+  return only;
+};
+
+test("stopWhy gives the first reason that applies", () => {
+  const ready = names("ready");
+  const cases: readonly (readonly [SubIssueNode, ReadonlySet<number>, boolean, string | null])[] = [
+    [{ ...node(2), labels: ready }, new Set(), false, null],
+    [{ ...node(2), labels: names("ready", "blocker") }, new Set(), false, null],
+    [{ ...node(2), labels: names("blocker") }, new Set(), false, "blocker"],
+    [{ ...node(2), labels: names("blocker"), body: STUB }, new Set(), false, "blocker"],
+    [{ ...node(2), labels: ready, body: STUB }, new Set(), false, "stub"],
+    [{ ...node(2), labels: ready, body: BOTH_TICKED }, new Set(), false, "contradictory"],
+    [{ ...node(2), labels: ready, body: OPEN_DECISION }, new Set(), false, "decisions"],
+    [node(2), new Set(), false, "not-ready"],
+    [{ ...node(2, 7), labels: ready }, new Set(), false, "blocked"],
+    [{ ...node(2, 7), labels: ready }, new Set([7]), false, null],
+    [{ ...node(2), labels: ready }, new Set(), true, "waits"],
+  ];
+  for (const [n, taken, waits, want] of cases) {
+    assert.equal(stopWhy(record(n), taken, waits), want);
+  }
+});
+
+test("walkOrder takes the workable issues from the top and stops at the first that is not", () => {
+  const ready = names("ready");
+  const issues = issueRecords([
+    { ...node(2), labels: ready },
+    { ...node(3, 4), labels: ready },
+    node(4),
+    { ...node(5), labels: ready, state: "CLOSED", stateReason: "COMPLETED" },
+    node(6),
+    { ...node(7), labels: ready },
+    node(8),
+  ]);
+  const prs = new Map([
+    [4, pr("MERGED")],
+    [8, pr("MERGED")],
+  ]);
+  const graph = orderGraph(issues, [2, 5, 3, 6, 4, 7]);
+  assert.deepEqual(walkOrder(graph, prs, true, false), {
+    runOrder: [4, 8, 2, 3],
+    stopAt: { number: 6, why: "not-ready" },
+    waiting: [7],
+  });
+  assert.deepEqual(walkOrder(graph, prs, false, false), {
+    runOrder: [4, 8],
+    stopAt: null,
+    waiting: [],
+  });
+  assert.deepEqual(walkOrder(orderGraph(issues, []), prs, true, false), {
+    runOrder: [4, 8],
+    stopAt: null,
+    waiting: [],
+  });
+  assert.deepEqual(walkOrder(orderGraph(issues, [2, 7]), new Map(), true, false), {
+    runOrder: [2, 7],
+    stopAt: null,
+    waiting: [],
+  });
+  assert.deepEqual(walkOrder(orderGraph(issues, [2, 7]), new Map(), true, true), {
+    runOrder: [],
+    stopAt: { number: 2, why: "waits" },
+    waiting: [7],
+  });
 });
 
 test("runOrder sorts numbers as numbers", () => {

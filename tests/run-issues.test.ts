@@ -90,7 +90,7 @@ const node = (n: Node) => ({
   blocking: { nodes: [] },
 });
 
-const setGraph = (nodes: readonly Node[]): void => {
+const setGraph = (nodes: readonly Node[], parentBlockedBy: readonly object[] = []): void => {
   const parent = {
     number: 1,
     url: "https://github.com/o/r/issues/1",
@@ -98,9 +98,9 @@ const setGraph = (nodes: readonly Node[]): void => {
     state: "OPEN",
     stateReason: null,
     updatedAt: "2000-01-01T00:00:00Z",
-    body: "Base: `pj/1` from `main`\n\n## Goal\n\nx\n",
+    body: "From: `main`\n\n## Goal\n\nx\n",
     labels: { nodes: [{ name: "project" }] },
-    blockedBy: { nodes: [] },
+    blockedBy: { nodes: parentBlockedBy },
     blocking: { nodes: [] },
     subIssues: { totalCount: nodes.length, nodes: nodes.map(node) },
   };
@@ -115,10 +115,22 @@ const openTask: Node = {
   blockedBy: [],
 };
 
-const setup = (nodes: readonly Node[] = [openTask]): void => {
+const setup = (
+  nodes: readonly Node[] = [openTask],
+  parentBlockedBy: readonly object[] = [],
+): void => {
   rmSync(fake, { recursive: true, force: true });
   mkdirSync(fake);
-  setGraph(nodes);
+  setGraph(nodes, parentBlockedBy);
+};
+
+const earlier = {
+  number: 9,
+  url: "https://github.com/o/r/issues/9",
+  title: "Earlier",
+  state: "CLOSED",
+  stateReason: "COMPLETED",
+  body: "From: `main`\n\n## Goal\n\nx\n",
 };
 
 const comment = join(tmp, "comment.md");
@@ -225,12 +237,23 @@ test("close takes the marker of every skill", () => {
     assert.equal(out.status, "closed", marker);
     assert.deepEqual(writes(), [`issue close 2 --reason completed --comment ${marker} closed `]);
   }
-  setup([{ ...openTask, state: "CLOSED", stateReason: "COMPLETED" }]);
-  const cleanup = join(tmp, "cleanup.md");
-  writeFileSync(cleanup, "**[cleanup]** merged\n");
-  const out = printed(runSh("close", "1", "1", "--comment", cleanup));
-  assert.equal(out.status, "closed");
-  assert.deepEqual(writes(), ["issue close 1 --reason completed --comment **[cleanup]** merged "]);
+});
+
+test("close stops with parent on the parent and on a project it waits on, before any write", () => {
+  const marked = join(tmp, "parent.md");
+  for (const n of ["1", "9"]) {
+    for (const marker of ["**[cleanup]**", "**[pj4-running]**"]) {
+      setup([{ ...openTask, state: "CLOSED", stateReason: "COMPLETED" }], [earlier]);
+      writeFileSync(marked, `${marker} merged\n`);
+      const out = printed(runSh("close", "1", n, "--comment", marked));
+      assert.deepEqual(
+        [out.status, out["reason"], out["number"]],
+        ["stop", "parent", Number(n)],
+        `${n} ${marker}`,
+      );
+      assert.deepEqual(writes(), [], `${n} ${marker}`);
+    }
+  }
 });
 
 test("stop passes on a refusal of issue.sh and names the step", () => {

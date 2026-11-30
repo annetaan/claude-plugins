@@ -102,7 +102,7 @@ it as **Ending the sync worktree** says, with the `sha` of `current` or `merged`
 Write `$TMP/<P>-pr.md`. Its first line is `Part of #<P>`. Below it, in the repository's language, it says that the
 pull request brings project `#<P>` into `<from>`, lists each sub-issue closed as completed as `#<k> <title>` with its
 pull request `#<m>` from `project.sh <P>`, or "no pull request, it already held" for one closed after `nothing-left`, names the stubs and the issues closed as not planned, lists each declared check with the issue that left it, its `closedBy` and its `ran:` and `saw:`, and lists the `not run:` ones under a heading of their own, and says that the
-parent closes as completed when a pj4-running run sees the merge, or when the user closes it after merging.
+parent closes as completed when the user runs `/annetaan:cleanup <P>` after merging, or closes it by hand.
 
 ```bash
 $RUNNING/scripts/run.sh pr <P> --body "$TMP/<P>-pr.md"
@@ -114,6 +114,8 @@ $RUNNING/scripts/run.sh pr <P> --body "$TMP/<P>-pr.md"
 - **`opened`**: keep `url` for the report.
 - **`exists`**: an open pull request from `<base>` into `<from>` is there already, from an earlier run or from the
   user. Nothing was written. Keep `url`.
+- **`stop`** with `roadmap-task`: the roadmap task is due, and nothing was opened. Quote `message`. The next step is
+  `/annetaan:pj3-doctor <P>`.
 - **`stop`** with `base-gone`: the base branch is gone from origin, so nothing can be opened. Say so.
 - **`stop`** with `create-failed`: quote `message`. A base branch with no commits beyond `<from>`, for example when
   every sub-issue was closed as not planned, has nothing to bring in.

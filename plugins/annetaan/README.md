@@ -247,7 +247,7 @@ A project that waits on another is split into tasks, and gets its branch, only a
 that branch. Every
 sub-issue's pull request merges into its project's branch. Once every sub-issue is closed, `pj4-running` merges the
 branch it came from into it, with `workflow` resolving any conflict under review, then opens the pull request that
-takes that branch back into the branch it came from, and merging it is left to you. A sub-issue may leave a named check failing on the project's branch when a later one closes it, and `pj4-running` runs every such check before it opens the project's pull request. After that the parent is closed, by `cleanup`, the next `pj4-running` run or you, and
+takes that branch back into the branch it came from, and merging it is left to you. A sub-issue may leave a named check failing on the project's branch when a later one closes it, and `pj4-running` runs every such check before it opens the project's pull request. After that the parent is closed, by `cleanup` or by you, and
 a closed parent means its project is merged. [How the skills fit together](#how-the-skills-fit-together) says where
 the state lives. [format.md](skills/pj1-plan/format.md) describes the issues and their bodies,
 [state.md](skills/pj1-plan/state.md) how the state of a project is read, and
@@ -274,8 +274,7 @@ drafts. The planner redraws the parent, and you approve the split again. The sub
 run order and the titles are filed, and the parent gets the `doing` label. A project that waits on one not merged yet is refused. When a project it waits
 on was closed without a merge, it asks whether to drop that wait. When the planner finds that the project needs
 another project that is not merged yet, `pj2-issues` asks whether to add that wait. On yes, it adds the blocked-by
-between the two parents and stops without filing anything else. For the project carrying the `Roadmap:` line, the split
-ends with one more task, blocked by every other, that removes the entry from the roadmap.
+between the two parents and stops without filing anything else.
 
 `/annetaan:pj3-doctor` ([details](skills/pj3-doctor/SKILL.md)) takes the project from a number given, the project this conversation is on or the only
 project that has sub-issues, and otherwise asks which project to work on. A
@@ -284,32 +283,32 @@ option the design does not hold, two issues that disagree on a name, a missing b
 assumption the project changed, a change that breaks what a reader elsewhere relies on, an open decision a model can settle. One
 issue writer per issue with a finding redraws it, and a question only you can answer becomes a new decision to tick.
 The reviewer reads the rewrites again, and a finding left goes back to the writer; the reviewer reads at most five times in a run, and findings left on the fifth go to the next run. The doctor asks you only about a split, two boxes ticked in one decision, and the
-changes before it writes them. A check that fails on the form of a body alone, such as backticks around a name the task adds, the doctor fixes once on the spot and runs again. Then it rewrites the run order and labels `ready` every issue that came out
+changes before it writes them. Then it rewrites the run order and labels `ready` every issue that came out
 clear. While the project's branch does not exist yet, it may also change which projects this one waits on, after
-you approve. It keeps the roadmap task blocked by every issue filed later, so it stays last. Run it once after `pj2-issues`, tick the boxes it lists, and run it again.
+you approve. For the project carrying the `Roadmap:` line, once every other sub-issue is closed, it files the task that
+removes the entry from the roadmap and labels it `ready`. Run it once after `pj2-issues`, tick the boxes it lists, and
+run it again.
 
-`/annetaan:pj4-running` ([details](skills/pj4-running/SKILL.md)) takes the project the same way. On the
-project's first run it creates the project's branch. When a project it waits on is not merged yet, it lists those
-projects and stops instead. It closes the parent of any project it finds merged, its own or one it waits on. Then it
-checks that you can merge your own pull request into the project's branch without an approving review. It walks the
-run order from the top and takes issues until the first one that is not workable. After you approve the
-order, each sub-issue goes through the same steps in turn, each in a git worktree of its own under
-`.claude/worktrees/`, so you can keep working in your clone while the run goes on. Before it starts work it assigns
-you to the parent, and it stops when someone else is assigned. The assignment stays for the life of the project, and a
-person removes it to hand the project over. Each sub-issue gets a branch.
-[workflow](skills/workflow/README.md#driven-from-an-issue) first has a design session detail the issue against the
-code on the project's branch, which the issues before it have changed. It may redraw the issue's body and the order of
-the issues left, and when it finds a decision only you can make, the run adds it to the issue and stops, so you tick
-it. When a redrawn body fails a check on its form alone, the run fixes it on the spot and goes on. Then the issue runs as one or more commits, each reviewed, with an integration review when there is more than one.
-A draft pull request follows, with the work report as its body. Then the merge into the project's branch, by squash where the
-repository allows it, once every check on the pull request passes, required or not. A failing check stops the run and
-leaves the draft open, for the next run to merge once the checks pass. pj4-running then closes the issue itself, because GitHub closes nothing on a merge into a
-branch other than the default. Once every sub-issue is closed, it opens the pull request from the project's branch
-into the branch it came from, for you to merge. Work nobody planned becomes a new issue. Work that has to
-come first stops the run and gets the `blocker` label. The next run picks up where this one stopped. When it finds
-a project merged and closes its parent, it names the projects that can now be split, as `/annetaan:pj2-issues` with
-their numbers. It does not take the roadmap task while an open sub-issue is not among its blockers, and sends the project
-back to `pj3-doctor`.
+`/annetaan:pj4-running` ([details](skills/pj4-running/SKILL.md)) takes the project the same way. On the project's first
+run it creates the project's branch. When a project it waits on is not merged yet, it lists those projects and stops
+instead. On a project that is already merged it closes nothing and points to `/annetaan:cleanup <P>`. Then it checks
+that you can merge your own pull request into the project's branch without an approving review. It walks the run order
+from the top and takes issues until the first one that is not workable. After you approve the order, each sub-issue goes
+through the same steps in turn, each in a git worktree of its own under `.claude/worktrees/`, so you can keep working in
+your clone while the run goes on. Before it starts work it assigns you to the parent, and it stops when someone else is
+assigned. The assignment stays for the life of the project, and a person removes it to hand the project over. Each
+sub-issue gets a branch. [workflow](skills/workflow/README.md#driven-from-an-issue) first has a design session detail
+the issue against the code on the project's branch, which the issues before it have changed. It may redraw the issue's
+body and the order of the issues left, and when it finds a decision only you can make, the run adds it to the issue and
+stops, so you tick it. Then the issue runs as one or more commits, each reviewed, with an integration review when there
+is more than one. A draft pull request follows, with the work report as its body. Then the merge into the project's
+branch, by squash where the repository allows it, once every check on the pull request passes, required or not. A
+failing check stops the run and leaves the draft open, for the next run to merge once the checks pass. pj4-running then
+closes the issue itself, because GitHub closes nothing on a merge into a branch other than the default. Once every
+sub-issue is closed, it opens the pull request from the project's branch into the branch it came from, for you to merge.
+Work nobody planned becomes a new issue. Work that has to come first stops the run and gets the `blocker` label. The
+next run picks up where this one stopped. When every sub-issue is closed and the roadmap entry still stands on the
+project's branch, it opens no pull request and sends the project to `pj3-doctor`.
 
 ```
 /annetaan:pj1-plan add CSV export to every report screen
@@ -382,12 +381,13 @@ directory of its own without asking, and auto mode's classifier runs or refuses 
 into the project's branch happen. The project's own pull request is never merged. The drive keeps the Mac from idle sleep
 until it ends (closing the lid still sleeps it), and a run may wait up to 60 minutes after its last turn for its background work.
 
-The drive stops when the project needs you (a split, a wait, a decision to tick, the project's pull request to merge),
-when it is done, when a run ends needing you, when a run changes nothing, when `pj3-doctor` has run twice on the same
-issue, when a run fails, when a run's background work outlasts the 60 minute wait, or when you say stop in the conversation. It then names what you do next. Every step writes a
-line in `drive.jsonl` in the log directory it prints when it starts, with the time and the files it writes, and another
-when it ends, so the `tail -f` command it shows tells what is running and since when. Each step is a
-whole session, so a long project costs many.
+The drive stops when the project needs you (a split, a wait, a decision to tick, the project's pull request to merge,
+the cleanup of a merged project), when it is done, when a run ends needing you, when a run changes nothing, when
+`pj3-doctor` has run twice on the same issue or on the same step that names no issue, when a run fails, when a run's
+background work outlasts the 60 minute wait, or when you say stop in the conversation. It then names what you do next.
+Every step writes a line in `drive.jsonl` in the log directory it prints when it starts, with the time and the files it
+writes, and another when it ends, so the `tail -f` command it shows tells what is running and since when. Each step is
+a whole session, so a long project costs many.
 
 ```
 /annetaan:pj-auto

@@ -4,7 +4,6 @@ import {
   type PremiseFacts,
   holdsName,
   premises,
-  rootFiles,
   symbolKey,
 } from "../plugins/annetaan/skills/pj1-plan/scripts/pure/premises.ts";
 import {
@@ -38,11 +37,8 @@ const node = (
 const facts = (extra: Partial<PremiseFacts> = {}): PremiseFacts => ({
   baseExists: true,
   waitsOnMerged: true,
-  historyUnknown: false,
-  paths: new Set(),
   exists: new Set(["src/app.ts"]),
   found: new Set([symbolKey("src/app.ts", "foo")]),
-  inHistory: new Set([symbolKey("src/app.ts", "oldName")]),
   roadmap: null,
   roadmapHeadings: [],
   ...extra,
@@ -55,21 +51,24 @@ const run = (nodes: readonly SubIssueNode[], n: number, extra: Partial<PremiseFa
 };
 
 test("a symbol found in the file passes in full mode", () => {
-  assert.deepEqual(run([node(2, "- `src/app.ts` (changed): `foo`")], 2), {
+  assert.deepEqual(run([node(2, "- `src/app.ts` (changed; has: foo): x")], 2), {
     mode: "full",
     excusers: [],
     failures: [],
   });
 });
 
-test("a symbol gone from the file and one never in it fail with their why", () => {
-  assert.deepEqual(run([node(2, "- `src/app.ts` (changed): `oldName` and `never`")], 2).failures, [
+test("every missing has: name fails with symbol not found", () => {
+  assert.deepEqual(run([node(2, "- `src/app.ts` (changed; has: oldName, never): x")], 2).failures, [
     { path: "src/app.ts", symbol: "oldName", why: "symbol not found" },
-    { path: "src/app.ts", symbol: "never", why: "symbol never in the file" },
+    { path: "src/app.ts", symbol: "never", why: "symbol not found" },
   ]);
+});
+
+test("a backticked name outside has: is looked up nowhere", () => {
   assert.deepEqual(
-    run([node(2, "- `src/app.ts` (changed): `never`")], 2, { historyUnknown: true }).failures,
-    [{ path: "src/app.ts", symbol: "never", why: "symbol not found" }],
+    run([node(2, "- `src/app.ts` (changed; has: foo): also `never` and `Other.x`")], 2),
+    { mode: "full", excusers: [], failures: [] },
   );
 });
 
@@ -85,7 +84,10 @@ test("an added file that exists and a changed one that does not fail", () => {
 
 test("an open blocker that adds the file excuses it in early mode", () => {
   const got = run(
-    [node(2, "- `src/new.ts` (changed): `bar`", [3]), node(3, "- `src/new.ts` (added): `bar`")],
+    [
+      node(2, "- `src/new.ts` (changed; has: bar): x", [3]),
+      node(3, "- `src/new.ts` (added): `bar`"),
+    ],
     2,
   );
   assert.deepEqual(got, { mode: "early", excusers: [3], failures: [] });
@@ -117,11 +119,7 @@ test("a roadmap entry missing at the ref fails", () => {
   );
 });
 
-test("holdsName and rootFiles read git's text", () => {
+test("holdsName reads git's text", () => {
   assert.equal(holdsName("export * from './app';\n"), false);
   assert.equal(holdsName("export function foo() {}\n"), true);
-  assert.deepEqual(
-    [...rootFiles("100644 blob abc\tREADME.md\x00040000 tree def\tsrc\x00")],
-    ["README.md"],
-  );
 });
