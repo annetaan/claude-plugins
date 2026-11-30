@@ -50,7 +50,7 @@ export const start = (drive: Drive, next: Next, stopRequested: boolean): Started
     return ended(next.next, next, next.why);
   }
   if (next.next === "doctor") {
-    const key = next.issue === null ? "order" : String(next.issue);
+    const key = next.issue === null ? next.why : String(next.issue);
     if (drive.doctorKeys.filter((held) => held === key).length >= 2) {
       return ended("doctor-cap", next, `pj3-doctor already ran twice on ${key}`);
     }

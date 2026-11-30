@@ -176,10 +176,35 @@ test("start ends the drive on a stop, user, done and the doctor cap", () => {
   const capped = start(drive, view("doctor", "f", 5), false);
   assert.equal(capped.kind === "end" && capped.end.reason, "doctor-cap");
   assert.equal(capped.kind === "end" && capped.end.message, "pj3-doctor already ran twice on 5");
-  const order = start(drive0, view("doctor", "f"), false);
+  const order = start(drive0, view("doctor", "f", null, "order"), false);
   assert.deepEqual(order.kind === "run" && order.drive.doctorKeys, ["order"]);
   const running = start(drive0, view("running", "f", 3), false);
   assert.equal(running.kind === "run" && running.skill, "pj4-running");
+});
+
+test("the doctor cap counts the roadmap task apart from order repairs", () => {
+  let drive = drive0;
+  for (const i of [1, 2]) {
+    const s = start(drive, view("doctor", "f", null, "order"), false);
+    assert.equal(s.kind, "run");
+    if (s.kind === "run") {
+      assert.equal(s.drive.i, i);
+      drive = s.drive;
+    }
+  }
+  const roadmap = start(drive, view("doctor", "f", null, "roadmap-task"), false);
+  assert.equal(roadmap.kind, "run");
+  if (roadmap.kind === "run") {
+    assert.equal(roadmap.skill, "pj3-doctor");
+    assert.deepEqual(roadmap.drive.doctorKeys, ["order", "order", "roadmap-task"]);
+    drive = roadmap.drive;
+  }
+  const capped = start(drive, view("doctor", "f", null, "order"), false);
+  assert.equal(capped.kind === "end" && capped.end.reason, "doctor-cap");
+  assert.equal(
+    capped.kind === "end" && capped.end.message,
+    "pj3-doctor already ran twice on order",
+  );
 });
 
 test("an unchanged fingerprint ends as no-progress", () => {
