@@ -13,7 +13,7 @@ const PARENT_SECTIONS: readonly string[] = ["Goal", "Design", "Decisions", "Out 
 const ENTRY_RE = /^\s*[-*]\s+`([^`]+)`\s+\((added|changed|deleted)(?:;\s*has:(.*?))?\):\s*(.+)$/su;
 const IDENT_RE = new RegExp(`^[A-Za-z_$][${WORD}$]*(?:\\.[A-Za-z_$][${WORD}$]*)*$`, "u");
 const OPTION_RE = /^\s*[-*]\s+\[([ xX])\]\s/u;
-const DECISION_RE = new RegExp(`^###\\s+D${DIGIT}+\\.`, "u");
+const DECISION_RE = new RegExp(`^###\\s+D(${DIGIT}+)\\.`, "u");
 const FROM_RE = /^From: `([^`\s]+)`\s*$/u;
 const ROADMAP_RE = /^Roadmap:\s*`([^`]+)`\s+(\S.*?)\s*$/su;
 const ORDER_RE = new RegExp(`^\\s*${DIGIT}+\\.\\s+#(${DIGIT}+)${wordBoundary("after")}`, "u");
@@ -266,6 +266,54 @@ export const cutDecisions = (text: string): string => {
   const head = stripNewlines(lines.slice(0, first).join("\n"));
   const cut = starts.map((a, k) => cutDecision(lines.slice(a, starts[k + 1] ?? lines.length)));
   return [...(head === "" ? [] : [head]), ...cut].join("\n\n");
+};
+
+type DecisionBlock = { readonly number: number; readonly text: string; readonly checked: boolean };
+
+const decisionBlocks = (body: string | null): readonly DecisionBlock[] => {
+  const lines = (rawSections(body).sections.get("Decisions") ?? "").split("\n");
+  const open = unfencedIndexes(lines);
+  const starts = open.filter((k) => DECISION_RE.test(lines[k] ?? ""));
+  return starts.map((a, k) => {
+    const end = starts[k + 1] ?? lines.length;
+    const block = lines.slice(a, end);
+    while (block.length > 1 && (block.at(-1) ?? "").trim() === "") {
+      block.pop();
+    }
+    return {
+      number: toNumber(DECISION_RE.exec(lines[a] ?? "")?.[1] ?? ""),
+      text: block.join("\n"),
+      checked: open.some((j) => j > a && j < end && isChecked(OPTION_RE.exec(lines[j] ?? "")?.[1])),
+    };
+  });
+};
+
+export const unkept = (before: string | null, after: string, ask: boolean): readonly string[] => {
+  const was = decisionBlocks(before);
+  const now = decisionBlocks(after);
+  const goal =
+    rawSections(before).sections.get("Goal") === rawSections(after).sections.get("Goal")
+      ? []
+      : ["goal"];
+  const changed = was
+    .filter((d) => now.find((e) => e.number === d.number)?.text !== d.text)
+    .map((d) => d.number);
+  const fresh = now.filter(
+    (d, k) =>
+      !was.some((e) => e.number === d.number) || now.findIndex((e) => e.number === d.number) !== k,
+  );
+  const highest = Math.max(0, ...was.map((d) => d.number));
+  const last = now.at(-1);
+  const allowed =
+    ask && last !== undefined && fresh.includes(last) && last.number > highest && !last.checked
+      ? last
+      : null;
+  return [
+    ...goal,
+    ...changed.map((n) => `D${n}`),
+    ...fresh.filter((d) => d !== allowed).map((d) => `D${d.number}`),
+    ...(ask && fresh.length === 0 ? ["append"] : []),
+  ];
 };
 
 export type Titled = {

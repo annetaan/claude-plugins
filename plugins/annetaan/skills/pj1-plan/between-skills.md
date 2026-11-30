@@ -412,41 +412,54 @@ written with Write, so a call is one command.
 | `order <P> --since <updatedAt>` | writes the parent body that `project.sh <P> --order-body` prints (`state.md`, **Reading a project**) |
 | `titles <P>` | brings each open sub-issue's title to `wantedTitle` and skips the closed ones (**Titles**) |
 | `edit <n> --since <updatedAt> --body <file> [--title <t>]` | writes a body, and the title when one is given; refuses a parent body that fails `project.sh --parent-lint`, and lints no sub-issue body |
+| `redraw <P> <k> --since <updatedAt> --body <file> [--edges <file>] [--ask]` | lints the redrawn body of `#<k>` (no reason allowed, and with `--ask` only `decisions-open`), keeps `## Goal` and every existing decision byte for byte (with `--ask`, exactly one open decision appended after the highest `D<n>`), writes the body, applies the `--edges` lines, `<a> add <b>` or `<a> remove <b>` for "`#<a>` blocked by `#<b>`" between open sub-issues of `#<P>`, checks for a cycle once and rewrites the parent's `## Order` with no `--since`, then runs `project.sh <P> --check <k>` |
 | `comment <n> --body <file>` | posts a marked comment (**Comments**) |
 | `handover <P> [--since <updated_at>] --body <file>` | rewrites the parent's handover comment; without `--since`, posts it only when the parent has none (**The handover comment**) |
 | `close <n> --reason completed\|not-planned --comment <file>` | posts the marked comment and closes `#<n>` in one write; on an issue already closed, writes nothing |
 
-**`--since` goes on the writes that replace text**: `edit`, `order` and `handover`. It is the `updatedAt` of the
+**`--since` goes on the writes that replace text**: `edit`, `order`, `redraw` and `handover`. It is the `updatedAt` of the
 issue, or the `updated_at` of the handover comment, from the read the text was drawn against. Labels, titles,
 relationships and new comments replace no text a human wrote, and take none.
 
 **The output** is one JSON object, and the exit is 0 on a write and on a refusal.
 
-- A write prints `status` `ok`. `parent` and `sub` add `number` and `url`, and `titles` adds `changed`, the numbers
-  it retitled.
+- A write prints `status` `ok`. `parent` and `sub` add `number` and `url`, `titles` adds `changed`, the numbers
+  it retitled, and `redraw` adds `reordered`, true when `#<k>` has an open blocker after the edges.
 - A refusal prints `status` `stop`, with a `reason` and a `message`.
 - Exit 1 is a usage error or an unexpected failure, with `issue: <message>` on stderr. It is handled as a command that
   failed.
 
-**The five stops.** Each changes nothing on GitHub, except `cycle`, which undoes its own edge.
+**The seven stops.** Each changes nothing on GitHub, except `cycle`, which undoes its own edges (after `redraw` the
+body is already written), and `check`.
 
 - `moved`: the issue's `updatedAt`, or the handover comment's `updated_at`, changed since the `--since` given. The
   stop adds the new value under that name and, when the call names a file, `github`, the path of `<file>.github`,
   which holds GitHub's text. The model merges the human's change and writes again with the new value, except where a
   skill takes the stop `user`. A first `handover` stops `moved` when a handover comment already exists, and one with
   `--since` stops `moved` when the comment is gone.
-- `closed`: the issue written to is closed. For `sub`, `order` and `handover` that is `#<P>`. `close` and `titles`
+- `closed`: the issue written to is closed. For `sub`, `order` and `handover` that is `#<P>`, and for `redraw` `#<k>`
+  or `#<P>`. `close` and `titles`
   never stop on it.
 - `no-marker`: the comment file does not start with a marker (**Comments**). The model fixes the file and runs the
   call again.
-- `lint`: `parent`, `sub`, or `edit` on a parent refused the body, and the stop adds `reasons`, the codes `project.sh`
+- `lint`: `parent`, `sub`, `redraw`, or `edit` on a parent refused the body, and the stop adds `reasons`, the codes `project.sh`
   printed. The body goes back to the writer that drew it, or to the planner, and the call runs again with the body that
   comes back.
 - `cycle`: an edge made a cycle and was taken back off. After `sub` the issue stays filed without its edges, and the
-  stop adds its `number` and `url`. The run reports the edge as a split error, says what was written, and stops.
+  stop adds its `number` and `url`. After `redraw` every edge of the call is taken back off in reverse order, and the
+  stop adds `cycle`, the message of `project.sh --order`. The run reports the edge as a split error, says what was
+  written, and stops.
+- `kept`: `redraw` found `## Goal` or an existing decision changed, or under `--ask` not exactly one open decision
+  appended after the highest `D<n>`. The stop adds `changed`, a list of `goal`, `D<n>` and `append`. The body goes back
+  to whoever drew it.
+- `check`: `redraw` wrote the body, the edges and the order, and the `--check` of `#<k>` fails: its lint beyond what
+  `redraw`'s own lint allows, a premise, or `breakage.unclosed`. The stop adds `check`, the whole `--check` object. It
+  is the one stop that leaves its writes on GitHub.
 
 **The checks run in this order**, all before the first write: usage, `no-marker`, `lint`, `closed`, `moved`. `order`
 checks `cycle` between `closed` and `moved`, and the `cycle` of `sub` and `relate` comes after the write it takes back.
+`redraw` checks `lint`, `closed`, `moved` and `kept` before its first write, so a human's edit on GitHub, the Goal or
+a decision included, reads as `moved`. Its `cycle` comes after its edges, and `check` last.
 
 **A `moved` stop from `order`** names no file. Read `project.sh <P>` again and run `order` again with its
 `parent.updatedAt`, once: `--order-body` builds the body from GitHub's current text, so the human's change is kept. A
