@@ -446,9 +446,9 @@ const blocked = (rule: string, file: string, by: string) => ({
 });
 
 test("blocks keeps the verdicts of the Python rules", () => {
-  const [gh = "", git = "", , , , , , , read = ""] = baseRules("/t/skills");
+  const [gh = "", git = "", , , , , , , read = ""] = baseRules("/t");
   assert.equal(gh, "Bash(gh:*)");
-  assert.equal(read, "Read(//t/skills/**)");
+  assert.equal(read, "Read(//t/**)");
   assert.deepEqual(judged(gh, lists(["Bash(gh:*)"])), blocked(gh, "/u", "Bash(gh:*)"));
   assert.deepEqual(judged(git, lists(["Bash(gh:*)"])), granted(git));
   const allowOnly = settingsOf('{"permissions": {"allow": ["Bash(ghx:*)", "Bash(gh:*)"]}}');
@@ -477,11 +477,12 @@ test("blocks keeps the verdicts of the Python rules", () => {
 });
 
 test("every script the pj skills call has a base rule", () => {
-  const skills = join(root, "plugins/annetaan/skills");
+  const plugin = join(root, "plugins/annetaan");
+  const skills = join(plugin, "skills");
   const prefix = `Bash(${skills}/`;
   const suffix = ":*)";
   const ruled = new Set(
-    baseRules(skills)
+    baseRules(plugin)
       .filter((rule) => rule.startsWith(prefix) && rule.endsWith(suffix))
       .map((rule) => rule.slice(prefix.length, -suffix.length)),
   );
@@ -727,10 +728,9 @@ test("--rules judges the base rules against the settings files", () => {
     plain.settings.map((entry) => entry["file"]),
     [user, join(main, ".claude", "settings.json"), join(main, ".claude", "settings.local.json")],
   );
-  const skills = join(root, "plugins/annetaan/skills");
   assert.deepEqual(
     plain.base.map((verdict) => verdict["rule"]),
-    baseRules(skills),
+    baseRules(join(root, "plugins/annetaan")),
   );
 
   writeFileSync(local, '{"permissions": {"ask": ["Bash(gh *)"]}}\n');

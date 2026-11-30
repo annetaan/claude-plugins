@@ -398,7 +398,7 @@ What it needs:
 - the `claude` CLI on the PATH
 - Claude Code's auto mode, which the runs start in.
 - no deny or ask rule in your settings over `Bash(gh:*)`, `Bash(git:*)`, the six script rules or the `Read` rule for the
-  plugin's skills directory, because a run cannot answer an ask. You need not add them: pj-auto grants them to each run
+  plugin's directory, because a run cannot answer an ask. You need not add them: pj-auto grants them to each run
   and names any rule of yours that blocks one before it asks. The repository's own commands, such as the tests, go to
   auto mode's classifier. When the drive ends, it lists the calls each run reported as refused in `claude -p`'s
   `permission_denials`.
