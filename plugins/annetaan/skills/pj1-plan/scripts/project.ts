@@ -7,6 +7,8 @@ import { splitLines } from "../../../scripts/pure/text.ts";
 import { Failure, UsageError, entry, statusLine, stop } from "../../../scripts/status.ts";
 import { located } from "../../workflow/scripts/worktrees.ts";
 import {
+  type Broken,
+  type LintResult,
   type RoadmapLine,
   approvedDesign,
   fromOf,
@@ -43,7 +45,7 @@ import {
   waitsOnEntry,
   breakageView,
 } from "./pure/project-view.ts";
-import { holdsName, premises, symbolKey } from "./pure/premises.ts";
+import { type Premises, holdsName, premises, symbolKey } from "./pure/premises.ts";
 import { ROADMAP_PATHS, roadmapFiles, roadmapParse } from "./pure/roadmap-file.ts";
 
 const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the whole project, as JSON
@@ -497,7 +499,19 @@ const designFor = (loaded: Loaded, n: number): string => {
 const gitAt = (top: string, args: readonly string[]): RunResult =>
   run(["git", ...args], { cwd: top });
 
-const checkFor = (loaded: Loaded, numbers: readonly number[]): string => {
+export type IssueCheck = {
+  readonly number: number;
+  readonly base: string;
+  readonly from: string;
+  readonly baseExists: boolean;
+  readonly ok: boolean;
+  readonly lint: LintResult;
+  readonly premises: Premises;
+  readonly breakage: { readonly unclosed: readonly Broken[] };
+  readonly roadmap: { readonly "several-tasks": readonly number[] };
+};
+
+const checkFor = (loaded: Loaded, numbers: readonly number[]): readonly IssueCheck[] => {
   const top = gitAt(loaded.where, ["rev-parse", "--show-toplevel"]);
   if (top.code !== 0) {
     throw new Failure(
@@ -526,57 +540,57 @@ const checkFor = (loaded: Loaded, numbers: readonly number[]): string => {
   const rv = viewed.view.parent.roadmap;
   const several = rv !== null && rv.tasks.length > 1 ? rv.tasks : [];
   const show = (path: string): RunResult => gitAt(where, ["show", `${ref}:${path}`]);
-  return numbers
-    .map((n) => {
-      const issue = graph.byNumber.get(n);
-      if (issue === undefined) {
-        return "";
+  return numbers.flatMap((n): readonly IssueCheck[] => {
+    const issue = graph.byNumber.get(n);
+    if (issue === undefined) {
+      return [];
+    }
+    const mine = several.includes(n) ? several : [];
+    const holding = new Set(
+      issue.files
+        .filter((f) => f.kind === "changed" && !isDocument(f.path))
+        .filter((f) => {
+          const shown = show(f.path);
+          return shown.code === 0 && holdsName(shown.stdout);
+        })
+        .map((f) => f.path),
+    );
+    const checkLint = lint(parseBody(issue.body), holding);
+    const exists = new Set(
+      issue.files
+        .map((f) => f.path)
+        .filter((path) => gitAt(where, ["cat-file", "-e", `${ref}:${path}`]).code === 0),
+    );
+    const found = new Set<string>();
+    for (const f of issue.files) {
+      if (f.kind !== "changed" || !exists.has(f.path)) {
+        continue;
       }
-      const mine = several.includes(n) ? several : [];
-      const holding = new Set(
-        issue.files
-          .filter((f) => f.kind === "changed" && !isDocument(f.path))
-          .filter((f) => {
-            const shown = show(f.path);
-            return shown.code === 0 && holdsName(shown.stdout);
-          })
-          .map((f) => f.path),
-      );
-      const checkLint = lint(parseBody(issue.body), holding);
-      const exists = new Set(
-        issue.files
-          .map((f) => f.path)
-          .filter((path) => gitAt(where, ["cat-file", "-e", `${ref}:${path}`]).code === 0),
-      );
-      const found = new Set<string>();
-      for (const f of issue.files) {
-        if (f.kind !== "changed" || !exists.has(f.path)) {
-          continue;
-        }
-        for (const symbol of f.has) {
-          if (gitAt(where, ["grep", "-w", "-F", "-q", symbol, ref, "--", f.path]).code === 0) {
-            found.add(symbolKey(f.path, symbol));
-          }
+      for (const symbol of f.has) {
+        if (gitAt(where, ["grep", "-w", "-F", "-q", symbol, ref, "--", f.path]).code === 0) {
+          found.add(symbolKey(f.path, symbol));
         }
       }
-      const roadmap = loaded.roadmap;
-      const roadmapShown =
-        roadmap !== null && issue.files.some((f) => f.kind === "changed" && f.path === roadmap.path)
-          ? show(roadmap.path)
-          : null;
-      const roadmapHeadings =
-        roadmapShown !== null && roadmapShown.code === 0
-          ? roadmapParse(roadmapShown.stdout).entries.map((e) => e.heading)
-          : [];
-      const found_ = premises(issue, graph, {
-        baseExists: viewed.baseExists,
-        waitsOnMerged: viewed.waitsOnMerged,
-        exists,
-        found,
-        roadmap,
-        roadmapHeadings,
-      });
-      return line({
+    }
+    const roadmap = loaded.roadmap;
+    const roadmapShown =
+      roadmap !== null && issue.files.some((f) => f.kind === "changed" && f.path === roadmap.path)
+        ? show(roadmap.path)
+        : null;
+    const roadmapHeadings =
+      roadmapShown !== null && roadmapShown.code === 0
+        ? roadmapParse(roadmapShown.stdout).entries.map((e) => e.heading)
+        : [];
+    const found_ = premises(issue, graph, {
+      baseExists: viewed.baseExists,
+      waitsOnMerged: viewed.waitsOnMerged,
+      exists,
+      found,
+      roadmap,
+      roadmapHeadings,
+    });
+    return [
+      {
         number: n,
         base,
         from,
@@ -590,9 +604,9 @@ const checkFor = (loaded: Loaded, numbers: readonly number[]): string => {
         premises: found_,
         breakage: { unclosed },
         roadmap: { "several-tasks": mine },
-      });
-    })
-    .join("");
+      },
+    ];
+  });
 };
 
 const roadmapRead = (ref: string): string => {
@@ -684,6 +698,14 @@ export const startableAfter = (
       }
     })
     .toSorted((a, b) => a.number - b.number);
+
+export const readCheck = (parent: number, n: number, where: string): IssueCheck => {
+  const [check] = checkFor(loadIn(parent, where), [n]);
+  if (check === undefined) {
+    throw new Failure(`#${n} is not a sub-issue of #${parent}`);
+  }
+  return check;
+};
 
 export const readOrder = (parent: number, where: string): OrderResult =>
   orderFor(loadIn(parent, where));
@@ -916,7 +938,7 @@ const main = (args: readonly string[]): string => {
     case "design":
       return designFor(loaded, Number(o.design));
     case "check":
-      return checkFor(loaded, o.targets);
+      return checkFor(loaded, o.targets).map(line).join("");
     case "project":
       return line(viewOf(loaded).view);
     case "next":
