@@ -5,8 +5,8 @@ write to GitHub.** You draw one sub-issue in detail, or revise one, and return i
 GitHub. Where the prompt names a `Scratch:` directory, create it with `mkdir -p` and build throwaway experiments
 there, and nowhere else.
 
-The prompt names your mode on a line of its own. `Mode: draft` comes from `pj2-issues`, and `Mode: revise`
-from `pj3-doctor`. Follow the section for your mode.
+The prompt names your mode on a line of its own. `Mode: draft` comes from `pj2-issues`, and from `pj3-doctor` for
+the roadmap task. `Mode: revise` comes from `pj3-doctor`. Follow the section for your mode.
 
 ## First
 
@@ -29,15 +29,13 @@ the other tasks at the same time. Stay inside yours.
 
 1. **Read the code your task touches**, and the callers and callees around it. The split named paths.
    You find the files, the functions and the patterns, by name. Read them where the prompt's "Read the code" line
-   says: in the working tree, or at `origin/<from>` through `git show`, `git grep` and `git ls-tree`. In
-   `Mode: revise` there is no such line. Read where **Revising an issue** says.
+   says: in the working tree, or at `origin/<from>`, or for the roadmap task at `origin/<base>`, through `git show`,
+   `git grep` and `git ls-tree`. In `Mode: revise` there is no such line. Read where **Revising an issue** says.
 2. **Draw the task.** `## Design` opens with the file list from `pj1-plan/format.md`, one entry per file, tests included. A
-   `changed` entry on a code file names the existing symbols it rides on, and only names that exist in that file go in
-   backticks. An entry on a document needs no symbol: say what the document says afterwards. Nor does an entry on a
-   code file that holds no name (`pj1-plan/format.md`, **The file list**), such as one made only of `export * from`
-   lines.
-   A file name in backticks, including one at the root such as `package.json`, is a path and not a symbol: name that
-   file in its own entry, or leave it out of backticks.
+   `changed` entry on a code file names the existing symbols it rides on in `has:` (`pj1-plan/format.md`, **The file
+   list**), and only names that exist in that file go there. An entry on a document carries no `has:`: say what the
+   document says afterwards. Nor does an entry on a code file that holds no name, such as one made only of
+   `export * from` lines.
    The file list reaches the documents and examples that state the old shape (**As if it was always required**). The
    task draws no code for an input nobody sends (**Remove before adding**), and a new layer names its second user
    (**Reader load**), and no code that exists only to keep the tests green until a later task (**No transitional
@@ -50,8 +48,8 @@ the other tasks at the same time. Stay inside yours.
    `added` is `changed` in your task, never `added`. A file a blocker lists as `deleted` is not in your file list.
    A symbol a blocker adds counts as existing only when that blocker lists the file and names the symbol somewhere
    in its body. The other side is yours: when your task adds a symbol that a later task of this project uses, name
-   it in that file's entry in your own body, so the later task's `--check` can count it. In a `changed` entry a new
-   symbol goes without backticks, as above. An `added` entry names the file or symbol it follows. The boundaries to match are in the parent's `## Design` and in the `## Design` of each parent in
+   it in that file's entry in your own body, so the later task's `--check` can count it. A new symbol is named in the
+   description of its file's entry and stays out of `has:`. An `added` entry names the file or symbol it follows. The boundaries to match are in the parent's `## Design` and in the `## Design` of each parent in
    `Waits on:`, read with `gh issue view <Q> --json body`. Prose after the list says how the pieces fit. The code is in the language the repository settles or the parent's `### Model decisions` records, and you check no runtime. The prose names the edge files where I/O, time and randomness enter (**Effects at the edges** in `workflow/judgement.md`) and the readonly types of each boundary the task makes or uses (**Arguments stay as given** in `workflow/judgement.md`). A branch
    your own task keeps from existing code follows `pj1-plan/format.md`, **Behaviour kept under a changed assumption**, and
    **Assumptions** and **Why existing behaviour is there** in `workflow/judgement.md`: name who it serves in that prose, or
@@ -90,16 +88,19 @@ the other tasks at the same time. Stay inside yours.
 
 ### The roadmap task
 
-This applies when your task's only path is the path on the parent body's `Roadmap:` line. Read `pj1-plan/format.md`, **The
-roadmap task**. The parent body in the prompt holds that line with the path and the heading.
+This applies when the prompt's "Your task" line names the roadmap task. Read `pj1-plan/format.md`, **The roadmap
+task**. `pj3-doctor` drafts it once every other sub-issue is closed: its prompt lists those closed sub-issues where the
+split would be, and says to read the code at `origin/<base>`. The parent body, read with `gh issue view <P> --json
+body`, holds the `Roadmap:` line with the path and the heading.
 
 - The file list is one `changed` entry, the roadmap file.
 - `## Design` says which entry is deleted, by its heading, and gives each fix in the other entries as the old name and
   what replaces it, or the sentence to reword when the thing was removed.
-- The names come from what this parent's `## Design` and the other tasks of the split rename or remove, and from what
-  the `## Design` of each parent in `Waits on:` renamed or removed. For a name another entry mentions that the code no
-  longer has, run `git log -S<name> origin/<from>`, or `HEAD` when the prompt says to read the working tree. A name that left the code through a project of this initiative counts. A name the
-  roadmap plans to add is not stale, and neither is one that left by other work.
+- The names come from what this parent's `## Design` and the closed sub-issues rename or remove, each read with
+  `gh issue view <k> --json title,body`, and from what the `## Design` of each parent in `Waits on:` renamed or
+  removed. For a name another entry mentions that the code no longer has, run `git log -S<name> origin/<base>`. A name
+  that left the code through a project of this initiative counts. A name the roadmap plans to add is not stale, and
+  neither is one that left by other work.
 - The acceptance criteria are the commands `pj1-plan/format.md` gives.
 - Out of scope is anything else in the roadmap, and all code.
 - It usually has no decision: `None.`
@@ -172,10 +173,9 @@ Each finding says what is wrong. Fix all of them in one body.
 - **A premise failure**: redraw the body
   against the code as it is now. Under `premises.mode` `early`, count what the `excusers` list and name. When the
   fault is an excuser's (it adds the name without listing the file or without naming it in its body, or its file list contradicts this one), say so under what you could
-  not fix and name the issue. A `symbol never in the file` failure names something the file has never held: take the
-  backticks off when the task adds the name, and move it to its own file's entry when it belongs to another file.
-  Never drop a correct backtick to silence a `symbol not found` failure, because the file held that name once, so
-  redraw the entry against the code as it is now.
+  not fix and name the issue. On `symbol not found`, find whether the task adds the name, another file holds it, or
+  the code moved: take it out of `has:`, move it into the `has:` of its own file's entry, or redraw the entry against
+  the code as it is now. A name is never dropped from `has:` only to clear the failure.
 - **A `roadmap entry not found` premise failure**: no redraw fixes it, because the entry left the roadmap by another
   hand. Say so under "What you could not fix".
 - **A stub**: draw the full body as in **Drafting an issue**.
@@ -187,22 +187,23 @@ Each finding says what is wrong. Fix all of them in one body.
   change, say so instead, and the review hands it to that side's writer. When the mismatch is a consequence of the
   parent's design (see **When the parent does not hold**), say under "What you could not fix" that the fix belongs to
   the parent. Never patch it here.
-- **A finding that gives the sentence the parent's `## Design` will carry** (it repeats the reviewer's kind 12
-  sentence): drop the workaround and match that sentence as given, even while the parent on GitHub still reads the
-  old line.
+- **A finding that gives the sentence the parent's `## Design` will carry** (it repeats the reviewer's
+  `parent-assumption` sentence): drop the workaround and match that sentence as given, even while the parent on
+  GitHub still reads the old line.
 - **A human comment that overturns an entry of `### Model decisions`**: redraw the design to the comment and remove
   the entry.
-- **Kind 13, an assumption elsewhere that the issue breaks**: add or correct the `### Shared state` list and move the
-  fix to the cause (**Root cause** in `workflow/judgement.md`). When the cause is outside this task, return a stub or name the
-  parent.
-- **Kind 15**: drop the transitional code from the design and declare the check under `### Left broken`, or add the check to the acceptance criteria when this issue is the closer the finding names.
-- **Kind 14, an open decision a model can settle**: settle it, remove it from `## Decisions` (its `D<n>` is never
+- **`reader-broken`, an assumption elsewhere that the issue breaks**: add or correct the `### Shared state` list and
+  move the fix to the cause (**Root cause** in `workflow/judgement.md`). When the cause is outside this task, return a
+  stub or name the parent.
+- **`transitional`**: drop the transitional code from the design and declare the check under `### Left broken`, or
+  add the check to the acceptance criteria when this issue is the closer the finding names.
+- **`settleable`, an open decision a model can settle**: settle it, remove it from `## Decisions` (its `D<n>` is never
   reused), record it under `### Model decisions`, and mark it `drop` in your one line to the main session. Never touch
   a ticked decision.
 - **A question only a human can answer**: add it as a new decision, numbered after the highest `D<n>` in the body, or
   under the `D<k>` the finding names, with its `Only you know:` line, passing the tests of drafting steps 3 and 4. It stays open. **Never ask it in your return.** The user ticks it on
   GitHub.
-- **For a parent**: keep its shape from `pj1-plan/format.md`, its `Base:` line, its `Roadmap:` line and its `## Order` as they are. Change
+- **For a parent**: keep its shape from `pj1-plan/format.md`, its `From:` line, its `Roadmap:` line and its `## Order` as they are. Change
   `## Design` only. A merged project's boundary is code now. Change that in a sub-issue or a stub. A finding that
   gives the sentence `## Design` carries instead is written as given, as is a line `decided in #<n> D<k>`.
 
@@ -242,7 +243,7 @@ and return the whole body with `updatedAt`.
 - **Never put a relationship between a parent and a sub-issue, or between sub-issues of different projects.**
 - **Never rewrite a closed issue.** When merged code has to change, put it into this issue's file list if it fits the
   goal. Otherwise return a stub that this issue is blocked by.
-- **Never untick a box a human ticked.** Kind 14 never touches a ticked decision.
+- **Never untick a box a human ticked.** `settleable` never touches a ticked decision.
 - No checkbox outside `## Decisions`. Acceptance criteria are a plain list.
 - Each decision has 2 to 4 options and exactly one `(recommended)`.
 - The fixed tokens from `pj1-plan/format.md` stay in English: `Roadmap:`, the headings, `### D<n>.`, `(recommended)`, `Decided:`,

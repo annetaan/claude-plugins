@@ -1,18 +1,18 @@
 import { createHash } from "node:crypto";
 import {
-  type BaseLine,
   type DecisionCounts,
   type FileEntry,
   type LintResult,
   type RoadmapLine,
-  baseOf,
   decisionCounts,
+  fromOf,
   implementsOf,
   lint,
   parentLint,
   parseBody,
   titled,
 } from "./issue-body.ts";
+import { roadmapParse } from "./roadmap-file.ts";
 
 type Nodes<T> = { readonly nodes: readonly T[] };
 
@@ -107,6 +107,7 @@ export type IssueView = {
   readonly decisions: DecisionCounts;
   readonly lint: LintResult;
   readonly pr: PullRequest | null;
+  readonly workable: boolean;
 };
 
 export type Breakage = {
@@ -127,9 +128,9 @@ export type OrderCheck = {
 export type RoadmapView = {
   readonly path: string;
   readonly entry: string;
-  readonly tasks: readonly number[];
   readonly task: number | null;
-  readonly missing: readonly number[];
+  readonly tasks: readonly number[];
+  readonly onBase: boolean | null;
 };
 
 export type WaitsOnEntry = {
@@ -160,12 +161,24 @@ export type ParentView = {
   readonly startable: boolean;
   readonly order: readonly number[];
   readonly orderCheck: OrderCheck;
+  readonly runOrder: readonly number[];
+  readonly stopAt: { readonly number: number; readonly why: StopWhy } | null;
+  readonly waiting: readonly number[];
   readonly roadmap: RoadmapView | null;
   readonly breakage: readonly Breakage[];
   readonly lint: LintResult;
 };
 
 export type Project = { readonly parent: ParentView; readonly issues: readonly IssueView[] };
+
+export type StopWhy =
+  | "blocker"
+  | "stub"
+  | "contradictory"
+  | "decisions"
+  | "not-ready"
+  | "blocked"
+  | "waits";
 
 export type Next = {
   readonly next: "doctor" | "running" | "user" | "done";
@@ -212,7 +225,7 @@ export const issueRecords = (nodes: readonly SubIssueNode[]): readonly IssueReco
     })
     .toSorted((a, b) => byNumber(a.number, b.number));
 
-export const shown = (issue: IssueRecord, pr: PullRequest | null): IssueView => ({
+export const shown = (issue: IssueRecord, pr: PullRequest | null): Omit<IssueView, "workable"> => ({
   number: issue.number,
   title: issue.title,
   url: issue.url,
@@ -463,7 +476,73 @@ export const orderCheck = (graph: Graph): OrderCheck => {
   };
 };
 
-export const roadmapView = (line: RoadmapLine | null, graph: Graph): RoadmapView | null => {
+export const stopWhy = (
+  issue: IssueRecord,
+  taken: ReadonlySet<number>,
+  waits: boolean,
+): StopWhy | null => {
+  const ready = issue.labels.includes("ready");
+  const settled = issue.decisions.open === 0 && issue.decisions.contradictory === 0;
+  const blocked = issue.blockedBy.some((b) => b.state !== "CLOSED" && !taken.has(b.number));
+  if (ready && !issue.stub && settled && !blocked && !waits) {
+    return null;
+  }
+  const reasons: readonly (readonly [StopWhy, boolean])[] = [
+    ["blocker", issue.labels.includes("blocker")],
+    ["stub", issue.stub],
+    ["contradictory", issue.decisions.contradictory > 0],
+    ["decisions", issue.decisions.open > 0],
+    ["not-ready", !ready],
+    ["blocked", blocked],
+    ["waits", waits],
+  ];
+  return reasons.find(([, holds]) => holds)?.[0] ?? null;
+};
+
+export const walkOrder = (
+  graph: Graph,
+  prs: ReadonlyMap<number, PullRequest>,
+  orderOk: boolean,
+  waits: boolean,
+): Pick<ParentView, "runOrder" | "stopAt" | "waiting"> => {
+  const merged = graph.open
+    .filter((n) => prs.get(n)?.state === "MERGED")
+    .toSorted(
+      (a, b) =>
+        (graph.position.get(a) ?? graph.written.length) -
+        (graph.position.get(b) ?? graph.written.length),
+    );
+  if (!orderOk || graph.written.length === 0) {
+    return { runOrder: merged, stopAt: null, waiting: [] };
+  }
+  const taken = new Set(merged);
+  const run = [...merged];
+  for (const [at, n] of graph.written.entries()) {
+    const issue = graph.byNumber.get(n);
+    if (issue === undefined || issue.state === "CLOSED" || taken.has(n)) {
+      continue;
+    }
+    const why = stopWhy(issue, taken, waits);
+    if (why !== null) {
+      return {
+        runOrder: run,
+        stopAt: { number: n, why },
+        waiting: graph.written
+          .slice(at + 1)
+          .filter((m) => graph.byNumber.get(m)?.state === "OPEN" && !taken.has(m)),
+      };
+    }
+    taken.add(n);
+    run.push(n);
+  }
+  return { runOrder: run, stopAt: null, waiting: [] };
+};
+
+export const roadmapView = (
+  line: RoadmapLine | null,
+  graph: Graph,
+  own: Stand & { readonly roadmapText: string | null },
+): RoadmapView | null => {
   if (line === null) {
     return null;
   }
@@ -474,13 +553,10 @@ export const roadmapView = (line: RoadmapLine | null, graph: Graph): RoadmapView
     )
     .map((i) => i.number);
   const task = tasks.length === 1 ? (tasks[0] ?? null) : null;
-  const record = task === null ? undefined : graph.byNumber.get(task);
-  let missing: readonly number[] = [];
-  if (record !== undefined && record.state === "OPEN") {
-    const blockers = new Set(record.blockedBy.map((b) => b.number));
-    missing = graph.open.filter((n) => n !== task && !blockers.has(n)).toSorted(byNumber);
-  }
-  return { path: line.path, entry: line.entry, tasks, task, missing };
+  const onBase = own.exists
+    ? roadmapParse(own.roadmapText).entries.some((e) => e.heading === line.entry)
+    : null;
+  return { path: line.path, entry: line.entry, task, tasks, onBase };
 };
 
 export const merged = (
@@ -509,13 +585,15 @@ export type Stand = { readonly exists: boolean; readonly reached: boolean };
 
 export type ViewInput = {
   readonly parent: ParentNode;
-  readonly line: BaseLine;
+  readonly from: string;
   readonly roadmap: RoadmapLine | null;
   readonly graph: Graph;
   readonly prs: ReadonlyMap<number, PullRequest>;
-  readonly own: Stand & { readonly openPr: string | null };
+  readonly own: Stand & { readonly openPr: string | null; readonly roadmapText: string | null };
   readonly waitsOn: readonly WaitsOnEntry[];
 };
+
+export const baseBranch = (n: number): string => `pj/${n}`;
 
 export const waitsOnEntry = (
   dep: BlockerNode,
@@ -527,12 +605,14 @@ export const waitsOnEntry = (
   url: dep.url ?? null,
   state: dep.state,
   stateReason: dep.stateReason ?? null,
-  base: baseOf(dep.body)?.base ?? "",
+  base: baseBranch(dep.number),
   merged: merged(dep, states, reached),
 });
 
 export const projectView = (input: ViewInput): Project => {
   const { parent, graph } = input;
+  const check = orderCheck(graph);
+  const waits = !input.own.exists && input.waitsOn.some((d) => !d.merged);
   return {
     parent: {
       number: parent.number,
@@ -542,8 +622,8 @@ export const projectView = (input: ViewInput): Project => {
       stateReason: parent.stateReason ?? null,
       updatedAt: parent.updatedAt,
       labels: parent.labels.nodes.map((label) => label.name),
-      base: input.line.base,
-      from: input.line.from,
+      base: baseBranch(parent.number),
+      from: input.from,
       baseExists: input.own.exists,
       merged: merged(
         parent,
@@ -552,18 +632,22 @@ export const projectView = (input: ViewInput): Project => {
       ),
       projectPr: input.own.openPr,
       waitsOn: input.waitsOn,
-      waitedOnBy: parent.blocking.nodes.filter((b) => baseOf(b.body) !== null).map((b) => b.number),
+      waitedOnBy: parent.blocking.nodes.filter((b) => fromOf(b.body) !== null).map((b) => b.number),
       startable:
         parent.state === "OPEN" &&
         graph.issues.length === 0 &&
         input.waitsOn.every((d) => d.merged),
       order: graph.written,
-      orderCheck: orderCheck(graph),
-      roadmap: roadmapView(input.roadmap, graph),
+      orderCheck: check,
+      ...walkOrder(graph, input.prs, check.ok, waits),
+      roadmap: roadmapView(input.roadmap, graph, input.own),
       breakage: breakageView(graph),
       lint: parentLint(parseBody(parent.body)),
     },
-    issues: graph.issues.map((i) => shown(i, input.prs.get(i.number) ?? null)),
+    issues: graph.issues.map((i) => ({
+      ...shown(i, input.prs.get(i.number) ?? null),
+      workable: stopWhy(i, new Set(), waits) === null,
+    })),
   };
 };
 
@@ -612,6 +696,26 @@ export const fingerprint = (view: Project): string => {
   return createHash("sha256").update(JSON.stringify(state)).digest("hex");
 };
 
+export const roadmapTaskDue = (view: Project): boolean => {
+  const rm = view.parent.roadmap;
+  return (
+    rm !== null &&
+    rm.onBase === true &&
+    view.issues.length > 0 &&
+    view.issues.every((i) => i.state === "CLOSED" && !i.designPaths.includes(rm.path))
+  );
+};
+
+const NEXT_OF: Readonly<Record<StopWhy, Next["next"]>> = {
+  blocker: "doctor",
+  stub: "doctor",
+  contradictory: "user",
+  decisions: "user",
+  "not-ready": "doctor",
+  blocked: "doctor",
+  waits: "user",
+};
+
 export const nextStep = (view: Project): Next => {
   const p = view.parent;
   const out = (
@@ -624,7 +728,7 @@ export const nextStep = (view: Project): Next => {
     return out("done", "closed");
   }
   if (p.merged) {
-    return out("running", "merged-parent");
+    return out("user", "cleanup");
   }
   if (view.issues.length === 0) {
     return out("user", "split");
@@ -638,41 +742,19 @@ export const nextStep = (view: Project): Next => {
     return out("running", "close-merged", Math.min(...donePrs));
   }
   if (openSubs.length === 0) {
+    if (roadmapTaskDue(view)) {
+      return out("doctor", "roadmap-task");
+    }
     return p.projectPr === null
       ? out("running", "project-pr")
       : out("user", "merge-project-pr", null, p.projectPr);
   }
-  const index = new Map(openSubs.map((i) => [i.number, i]));
-  const inOrder = p.order.flatMap((n) => {
-    const i = index.get(n);
-    return i === undefined ? [] : [i];
-  });
-  const k = inOrder[0];
-  if (!p.orderCheck.ok || k === undefined) {
+  const first = p.runOrder[0];
+  if (first !== undefined) {
+    return out("running", "workable", first);
+  }
+  if (p.stopAt === null) {
     return out("doctor", "order");
   }
-  const n = k.number;
-  if (k.labels.includes("blocker")) {
-    return out("doctor", "blocker", n);
-  }
-  if (k.stub) {
-    return out("doctor", "stub", n);
-  }
-  if (k.decisions.contradictory > 0) {
-    return out("user", "contradictory", n);
-  }
-  if (k.decisions.open > 0) {
-    return out("user", "decisions", n);
-  }
-  if (!k.labels.includes("ready")) {
-    return out("doctor", "not-ready", n);
-  }
-  if (k.blockedBy.some((b) => b.state === "OPEN")) {
-    return out("doctor", "blocked", n);
-  }
-  const rm = p.roadmap;
-  if (rm !== null && rm.task === n && rm.missing.length > 0) {
-    return out("doctor", "roadmap-edges", n);
-  }
-  return out("running", "workable", n);
+  return out(NEXT_OF[p.stopAt.why], p.stopAt.why, p.stopAt.number);
 };

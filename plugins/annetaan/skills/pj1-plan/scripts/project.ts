@@ -2,12 +2,16 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { run, type RunResult } from "../../../scripts/command.ts";
 import { fetchBranch } from "../../../scripts/fetch.ts";
-import { Failure, UsageError, entry } from "../../../scripts/status.ts";
+import { requiredGh } from "../../../scripts/pure/gh-version.ts";
+import { splitLines } from "../../../scripts/pure/text.ts";
+import { Failure, UsageError, entry, statusLine, stop } from "../../../scripts/status.ts";
+import { located } from "../../workflow/scripts/worktrees.ts";
 import {
-  type BaseLine,
+  type Broken,
+  type LintResult,
   type RoadmapLine,
   approvedDesign,
-  baseOf,
+  fromOf,
   isDocument,
   lint,
   decisionCounts,
@@ -15,8 +19,6 @@ import {
   parentLint,
   parseBody,
   roadmapOf,
-  sameWords,
-  symbols,
   withOrder,
   withSections,
 } from "./pure/issue-body.ts";
@@ -30,6 +32,7 @@ import {
   type PullRequest,
   type PullRequestNode,
   type Stand,
+  baseBranch,
   issueRecords,
   nextStep,
   orderGraph,
@@ -37,14 +40,12 @@ import {
   projectCycle,
   projectView,
   pullRequestsByIssue,
-  roadmapView,
   runOrder,
   shown,
-  transitiveBlockers,
   waitsOnEntry,
   breakageView,
 } from "./pure/project-view.ts";
-import { holdsName, premises, rootFiles, symbolKey } from "./pure/premises.ts";
+import { type Premises, holdsName, premises, symbolKey } from "./pure/premises.ts";
 import { ROADMAP_PATHS, roadmapFiles, roadmapParse } from "./pure/roadmap-file.ts";
 
 const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the whole project, as JSON
@@ -60,8 +61,9 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
        project.sh [-R <owner/repo>] <parent> --design <n>  the approved design of sub-issue <n>, as Markdown text
        project.sh --lint <file|->                          lint one sub-issue body, read from a file or standard input
        project.sh --parent-lint <file|->                   lint one parent body, read from a file or standard input
-       project.sh --same-words <before> <after>            whether two bodies differ in backticks and whitespace only
        project.sh --roadmap [<ref>]                        check the roadmap file, in the work tree or at <ref>, as JSON
+       project.sh --start                                  check the clone, gh and the repository, and print the facts
+                                                           the pj skills keep, as JSON
   -R <owner/repo>   read another repository (default: the repository of the current directory)
 --order exits non-zero and names the cycle when the blocked-by relationships have one,
         or when the projects wait on each other.
@@ -76,11 +78,11 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
 --design reads the parent's query only and writes nothing. It dies when <n> is no sub-issue of the parent, or when
         a decision of <n> is open or contradictory.
 --lint and --parent-lint touch neither GitHub nor git and always exit 0.
---same-words touches neither GitHub nor git and always exits 0 on two readable files, printing {"ok", "lint"}: ok is
-        true when the two bodies have the same words once backticks are gone and whitespace is one space, and lint is
-        the lint of <after>.
 --roadmap runs inside a work tree, reads no parent and touches no GitHub, and always exits 0 on a readable roadmap,
         printing {"ok", "files", "path", "entries", "reasons"}. It dies outside a work tree and on a ref git cannot read.
+--start reads no parent. It prints {"status": "ok", "main", "repo", "url", "defaultBranch", "currentBranch", "gh"},
+        currentBranch null on a detached HEAD, or {"status": "stop", "reason", "message"} with reason not-a-repo,
+        no-origin, gh, gh-auth or issues-off, and exits 0 on both. It exits 1 when gh repo view fails.
 `;
 
 const PARENT_QUERY = `
@@ -158,7 +160,8 @@ type Loaded = {
   readonly repo: Repo;
   readonly where: string;
   readonly parent: ParentNode;
-  readonly line: BaseLine;
+  readonly base: string;
+  readonly from: string;
   readonly roadmap: RoadmapLine | null;
 };
 
@@ -190,11 +193,18 @@ const load = (repo: Repo, n: number, where: string): Loaded => {
   if (parent.subIssues.totalCount > parent.subIssues.nodes.length) {
     throw new Failure("more than 100 sub-issues. this script reads the first 100 only");
   }
-  const named = baseOf(parent.body);
-  if (named === null) {
-    throw new Failure(`#${parent.number} has no Base: line`);
+  const from = fromOf(parent.body);
+  if (from === null) {
+    throw new Failure(`#${parent.number} has no From: line`);
   }
-  return { repo, where, parent, line: named, roadmap: roadmapOf(parent.body) };
+  return {
+    repo,
+    where,
+    parent,
+    base: baseBranch(parent.number),
+    from,
+    roadmap: roadmapOf(parent.body),
+  };
 };
 
 type Graphql = Readonly<Record<string, unknown>>;
@@ -242,7 +252,7 @@ const waitsOnParents = (
     if (b.number === number) {
       continue;
     }
-    if (baseOf(b.body) === null) {
+    if (fromOf(b.body) === null) {
       throw new Failure(`#${number} is blocked by #${b.number}, which is no project`);
     }
     out.set(b.number, b);
@@ -262,7 +272,7 @@ const graphOf = (loaded: Loaded): Graph =>
   orderGraph(issueRecords(loaded.parent.subIssues.nodes), orderOf(loaded.parent.body));
 
 const pullRequests = (loaded: Loaded): ReadonlyMap<number, PullRequest> => {
-  const base = loaded.line.base;
+  const base = loaded.base;
   const result = gh(
     [
       "pr",
@@ -308,7 +318,7 @@ const branches = (
   loaded: Loaded,
   deps: readonly DepBranch[],
 ): {
-  readonly own: Stand & { readonly openPr: string | null };
+  readonly own: Stand & { readonly openPr: string | null; readonly roadmapText: string | null };
   readonly deps: ReadonlyMap<number, Stand & { readonly states: readonly string[] }>;
 } => {
   const fields: string[] = [];
@@ -328,7 +338,11 @@ const branches = (
       );
     }
   };
-  refFields("o", loaded.line.base, loaded.line.from, true);
+  refFields("o", loaded.base, loaded.from, true);
+  if (loaded.roadmap !== null) {
+    strs.set("roadmapAt", `${loaded.base}:${loaded.roadmap.path}`);
+    fields.push("roadmapBlob: object(expression: $roadmapAt) { ... on Blob { text } }");
+  }
   for (const [k, dep] of deps.entries()) {
     ints.set(`n${k}`, dep.number);
     fields.push(
@@ -349,7 +363,11 @@ const branches = (
     out.set(dep.number, { ...stand(r, String(k)), states: nodes.map((s) => s.state) });
   }
   const openPrs = (fieldOf(r, "po")?.nodes ?? []) as readonly { readonly url: string }[];
-  return { own: { ...stand(r, "o"), openPr: openPrs[0]?.url ?? null }, deps: out };
+  const blob = r["roadmapBlob"] as { readonly text?: string | null } | null | undefined;
+  return {
+    own: { ...stand(r, "o"), openPr: openPrs[0]?.url ?? null, roadmapText: blob?.text ?? null },
+    deps: out,
+  };
 };
 
 type Viewed = {
@@ -364,8 +382,8 @@ const viewOf = (loaded: Loaded): Viewed => {
   const depList = sortedDeps(waitsOnParents(loaded.parent.number, loaded.parent.blockedBy.nodes));
   const prs = pullRequests(loaded);
   const openDeps = depList.flatMap((d) => {
-    const named = d.state === "OPEN" ? baseOf(d.body) : null;
-    return named === null ? [] : [{ number: d.number, base: named.base, from: named.from }];
+    const from = d.state === "OPEN" ? fromOf(d.body) : null;
+    return from === null ? [] : [{ number: d.number, base: baseBranch(d.number), from }];
   });
   const stood = branches(loaded, openDeps);
   const waitsOn = depList.map((d) => {
@@ -374,7 +392,7 @@ const viewOf = (loaded: Loaded): Viewed => {
   });
   const view = projectView({
     parent: loaded.parent,
-    line: loaded.line,
+    from: loaded.from,
     roadmap: loaded.roadmap,
     graph,
     prs,
@@ -392,7 +410,7 @@ const viewOf = (loaded: Loaded): Viewed => {
 export type OrderResult =
   | {
       readonly kind: "order";
-      readonly order: readonly IssueView[];
+      readonly order: readonly Omit<IssueView, "workable">[];
       readonly list: readonly number[];
       readonly body: string;
     }
@@ -481,7 +499,19 @@ const designFor = (loaded: Loaded, n: number): string => {
 const gitAt = (top: string, args: readonly string[]): RunResult =>
   run(["git", ...args], { cwd: top });
 
-const checkFor = (loaded: Loaded, numbers: readonly number[]): string => {
+export type IssueCheck = {
+  readonly number: number;
+  readonly base: string;
+  readonly from: string;
+  readonly baseExists: boolean;
+  readonly ok: boolean;
+  readonly lint: LintResult;
+  readonly premises: Premises;
+  readonly breakage: { readonly unclosed: readonly Broken[] };
+  readonly roadmap: { readonly "several-tasks": readonly number[] };
+};
+
+const checkFor = (loaded: Loaded, numbers: readonly number[]): readonly IssueCheck[] => {
   const top = gitAt(loaded.where, ["rev-parse", "--show-toplevel"]);
   if (top.code !== 0) {
     throw new Failure(
@@ -496,7 +526,7 @@ const checkFor = (loaded: Loaded, numbers: readonly number[]): string => {
       throw new Failure(`#${n} is not a sub-issue of #${loaded.parent.number}`);
     }
   }
-  const { base, from } = loaded.line;
+  const { base, from } = loaded;
   for (const branch of [from, ...(viewed.baseExists ? [base] : [])]) {
     const fetched = fetchBranch(where, branch);
     if (fetched.code !== 0) {
@@ -504,98 +534,63 @@ const checkFor = (loaded: Loaded, numbers: readonly number[]): string => {
     }
   }
   const ref = `origin/${viewed.baseExists ? base : from}`;
-  const historyUnknown =
-    gitAt(where, ["rev-parse", "--is-shallow-repository"]).stdout.trim() === "true";
-  const tree = gitAt(where, ["ls-tree", "-z", ref]);
-  if (tree.code !== 0) {
-    throw new Failure(`git ls-tree failed: ${tree.stderr.trim()}`);
-  }
-  const root = rootFiles(tree.stdout);
   const unclosed = breakageView(graph)
     .filter((b) => b.state === "unclosed")
     .map((b) => ({ issue: b.issue, check: b.check }));
-  const rv = roadmapView(loaded.roadmap, graph);
+  const rv = viewed.view.parent.roadmap;
   const several = rv !== null && rv.tasks.length > 1 ? rv.tasks : [];
   const show = (path: string): RunResult => gitAt(where, ["show", `${ref}:${path}`]);
-  return numbers
-    .map((n) => {
-      const issue = graph.byNumber.get(n);
-      if (issue === undefined) {
-        return "";
+  return numbers.flatMap((n): readonly IssueCheck[] => {
+    const issue = graph.byNumber.get(n);
+    if (issue === undefined) {
+      return [];
+    }
+    const mine = several.includes(n) ? several : [];
+    const holding = new Set(
+      issue.files
+        .filter((f) => f.kind === "changed" && !isDocument(f.path))
+        .filter((f) => {
+          const shown = show(f.path);
+          return shown.code === 0 && holdsName(shown.stdout);
+        })
+        .map((f) => f.path),
+    );
+    const checkLint = lint(parseBody(issue.body), holding);
+    const exists = new Set(
+      issue.files
+        .map((f) => f.path)
+        .filter((path) => gitAt(where, ["cat-file", "-e", `${ref}:${path}`]).code === 0),
+    );
+    const found = new Set<string>();
+    for (const f of issue.files) {
+      if (f.kind !== "changed" || !exists.has(f.path)) {
+        continue;
       }
-      const mine = several.includes(n) ? several : [];
-      const paths = new Set([
-        ...root,
-        ...[...transitiveBlockers(issue, graph.byNumber)].flatMap(
-          (m) => graph.byNumber.get(m)?.files.map((f) => f.path) ?? [],
-        ),
-        ...issue.files.map((f) => f.path),
-      ]);
-      const holding = new Set(
-        issue.files
-          .filter((f) => f.kind === "changed" && !isDocument(f.path))
-          .filter((f) => {
-            const shown = show(f.path);
-            return shown.code === 0 && holdsName(shown.stdout);
-          })
-          .map((f) => f.path),
-      );
-      const checkLint = lint(parseBody(issue.body), paths, holding);
-      const exists = new Set(
-        issue.files
-          .map((f) => f.path)
-          .filter((path) => gitAt(where, ["cat-file", "-e", `${ref}:${path}`]).code === 0),
-      );
-      const found = new Set<string>();
-      const inHistory = new Set<string>();
-      for (const f of issue.files) {
-        if (f.kind !== "changed" || isDocument(f.path) || !exists.has(f.path)) {
-          continue;
-        }
-        for (const symbol of symbols(f, paths)) {
-          const key = symbolKey(f.path, symbol);
-          if (gitAt(where, ["grep", "-w", "-F", "-q", symbol, ref, "--", f.path]).code === 0) {
-            found.add(key);
-          } else if (!historyUnknown) {
-            const asWord = `(^|[^A-Za-z0-9_])${symbol.split("$").join("[$]")}([^A-Za-z0-9_]|$)`;
-            const log = gitAt(where, [
-              "log",
-              "--format=%H",
-              "-n",
-              "1",
-              "--pickaxe-regex",
-              `-S${asWord}`,
-              ref,
-              "--",
-              f.path,
-            ]);
-            if (log.stdout.trim() !== "") {
-              inHistory.add(key);
-            }
-          }
+      for (const symbol of f.has) {
+        if (gitAt(where, ["grep", "-w", "-F", "-q", symbol, ref, "--", f.path]).code === 0) {
+          found.add(symbolKey(f.path, symbol));
         }
       }
-      const roadmap = loaded.roadmap;
-      const roadmapShown =
-        roadmap !== null && issue.files.some((f) => f.kind === "changed" && f.path === roadmap.path)
-          ? show(roadmap.path)
-          : null;
-      const roadmapHeadings =
-        roadmapShown !== null && roadmapShown.code === 0
-          ? roadmapParse(roadmapShown.stdout).entries.map((e) => e.heading)
-          : [];
-      const found_ = premises(issue, graph, {
-        baseExists: viewed.baseExists,
-        waitsOnMerged: viewed.waitsOnMerged,
-        historyUnknown,
-        paths,
-        exists,
-        found,
-        inHistory,
-        roadmap,
-        roadmapHeadings,
-      });
-      return line({
+    }
+    const roadmap = loaded.roadmap;
+    const roadmapShown =
+      roadmap !== null && issue.files.some((f) => f.kind === "changed" && f.path === roadmap.path)
+        ? show(roadmap.path)
+        : null;
+    const roadmapHeadings =
+      roadmapShown !== null && roadmapShown.code === 0
+        ? roadmapParse(roadmapShown.stdout).entries.map((e) => e.heading)
+        : [];
+    const found_ = premises(issue, graph, {
+      baseExists: viewed.baseExists,
+      waitsOnMerged: viewed.waitsOnMerged,
+      exists,
+      found,
+      roadmap,
+      roadmapHeadings,
+    });
+    return [
+      {
         number: n,
         base,
         from,
@@ -609,9 +604,9 @@ const checkFor = (loaded: Loaded, numbers: readonly number[]): string => {
         premises: found_,
         breakage: { unclosed },
         roadmap: { "several-tasks": mine },
-      });
-    })
-    .join("");
+      },
+    ];
+  });
 };
 
 const roadmapRead = (ref: string): string => {
@@ -704,11 +699,91 @@ export const startableAfter = (
     })
     .toSorted((a, b) => a.number - b.number);
 
+export const readCheck = (parent: number, n: number, where: string): IssueCheck => {
+  const [check] = checkFor(loadIn(parent, where), [n]);
+  if (check === undefined) {
+    throw new Failure(`#${n} is not a sub-issue of #${parent}`);
+  }
+  return check;
+};
+
 export const readOrder = (parent: number, where: string): OrderResult =>
   orderFor(loadIn(parent, where));
 
 export const readNext = (parent: number, where: string): Next =>
   nextStep(viewOf(loadIn(parent, where)).view);
+
+export type StartFacts = {
+  readonly main: string;
+  readonly repo: string;
+  readonly url: string;
+  readonly defaultBranch: string;
+  readonly currentBranch: string | null;
+  readonly gh: string;
+};
+
+const UNREADABLE_VIEW = "cannot read the repository: unreadable output from gh repo view";
+
+const jsonField = (value: unknown, key: string): unknown =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Readonly<Record<string, unknown>>)[key]
+    : undefined;
+
+const stringAt = (value: unknown, key: string): string => {
+  const found = jsonField(value, key);
+  if (typeof found !== "string") {
+    throw new Failure(UNREADABLE_VIEW);
+  }
+  return found;
+};
+
+export const startFacts = (): StartFacts => {
+  const main = located();
+  if (run(["git", "-C", main, "remote", "get-url", "origin"]).code !== 0) {
+    stop("no-origin", "the clone has no remote named origin");
+  }
+  const version = run(["gh", "--version"]);
+  if (version.code === 127) {
+    stop("gh", "gh is not installed");
+  }
+  const gh = requiredGh(version.stdout);
+  if (gh.kind === "old") {
+    return stop("gh", gh.message);
+  }
+  const auth = run(["gh", "auth", "status"]);
+  if (auth.code !== 0) {
+    stop("gh-auth", `gh is not logged in: ${splitLines(auth.stderr.trim()).at(-1) ?? ""}`);
+  }
+  const viewed = run([
+    "gh",
+    "repo",
+    "view",
+    "--json",
+    "nameWithOwner,url,hasIssuesEnabled,defaultBranchRef",
+  ]);
+  if (viewed.code !== 0) {
+    throw new Failure(`cannot read the repository: ${viewed.stderr.trim()}`);
+  }
+  let view: unknown;
+  try {
+    view = JSON.parse(viewed.stdout);
+  } catch {
+    throw new Failure(UNREADABLE_VIEW);
+  }
+  const repo = stringAt(view, "nameWithOwner");
+  if (jsonField(view, "hasIssuesEnabled") !== true) {
+    stop("issues-off", `issues are turned off in ${repo}`);
+  }
+  const branch = run(["git", "branch", "--show-current"]).stdout.trim();
+  return {
+    main,
+    repo,
+    url: stringAt(view, "url"),
+    defaultBranch: stringAt(jsonField(view, "defaultBranchRef"), "name"),
+    currentBranch: branch === "" ? null : branch,
+    gh: gh.version,
+  };
+};
 
 type Mode =
   | "project"
@@ -720,8 +795,8 @@ type Mode =
   | "check"
   | "lint"
   | "parent-lint"
-  | "same-words"
-  | "roadmap";
+  | "roadmap"
+  | "start";
 
 type Options = {
   repo: string;
@@ -729,8 +804,6 @@ type Options = {
   parent: string;
   targets: number[];
   file: string;
-  before: string;
-  after: string;
   design: string;
   ref: string;
 };
@@ -742,8 +815,6 @@ const parseArgs = (args: readonly string[]): Options => {
     parent: "",
     targets: [],
     file: "",
-    before: "",
-    after: "",
     design: "",
     ref: "",
   };
@@ -789,12 +860,6 @@ const parseArgs = (args: readonly string[]): Options => {
       o.mode = arg === "--lint" ? "lint" : "parent-lint";
       o.file = args[i + 1] ?? "";
       i += 2;
-    } else if (arg === "--same-words") {
-      need(3);
-      o.mode = "same-words";
-      o.before = args[i + 1] ?? "";
-      o.after = args[i + 2] ?? "";
-      i += 3;
     } else if (arg === "--roadmap") {
       o.mode = "roadmap";
       i += 1;
@@ -803,6 +868,9 @@ const parseArgs = (args: readonly string[]): Options => {
         o.ref = next;
         i += 1;
       }
+    } else if (arg === "--start") {
+      o.mode = "start";
+      i += 1;
     } else if (arg === "-h" || arg === "--help") {
       throw new UsageError("");
     } else if (arg.length > 1 && arg.startsWith("-")) {
@@ -835,22 +903,17 @@ const main = (args: readonly string[]): string => {
       ? line({ ...lint(body), decisions: decisionCounts(body.decs) })
       : line(parentLint(body));
   }
-  if (o.mode === "same-words") {
-    if (o.parent !== "") {
-      throw new Failure("--same-words takes no parent");
-    }
-    for (const file of [o.before, o.after]) {
-      if (!isFile(file)) {
-        throw new Failure(`no such file: ${file}`);
-      }
-    }
-    return line(sameWords(readFileSync(o.before, "utf8"), readFileSync(o.after, "utf8")));
-  }
   if (o.mode === "roadmap") {
     if (o.parent !== "") {
       throw new Failure("--roadmap takes no parent");
     }
     return roadmapRead(o.ref);
+  }
+  if (o.mode === "start") {
+    if (o.parent !== "") {
+      throw new Failure("--start takes no parent");
+    }
+    return statusLine({ status: "ok", ...startFacts() });
   }
   if (o.parent === "") {
     throw new UsageError("");
@@ -875,7 +938,7 @@ const main = (args: readonly string[]): string => {
     case "design":
       return designFor(loaded, Number(o.design));
     case "check":
-      return checkFor(loaded, o.targets);
+      return checkFor(loaded, o.targets).map(line).join("");
     case "project":
       return line(viewOf(loaded).view);
     case "next":

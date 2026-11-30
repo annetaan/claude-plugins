@@ -10,16 +10,15 @@ export const SECTIONS: readonly string[] = [
 ];
 const PARENT_SECTIONS: readonly string[] = ["Goal", "Design", "Decisions", "Out of scope"];
 
-const ENTRY_RE = /^\s*[-*]\s+`([^`]+)`\s+\((added|changed|deleted)\):\s*(.+)$/su;
+const ENTRY_RE = /^\s*[-*]\s+`([^`]+)`\s+\((added|changed|deleted)(?:;\s*has:(.*?))?\):\s*(.+)$/su;
 const IDENT_RE = new RegExp(`^[A-Za-z_$][${WORD}$]*(?:\\.[A-Za-z_$][${WORD}$]*)*$`, "u");
 const OPTION_RE = /^\s*[-*]\s+\[([ xX])\]\s/u;
-const DECISION_RE = new RegExp(`^###\\s+D${DIGIT}+\\.`, "u");
-const BASE_RE = /^Base:\s*`?([^`\s]+)`?\s+from\s+`?([^`\s]+)`?\s*$/u;
+const DECISION_RE = new RegExp(`^###\\s+D(${DIGIT}+)\\.`, "u");
+const FROM_RE = /^From: `([^`\s]+)`\s*$/u;
 const ROADMAP_RE = /^Roadmap:\s*`([^`]+)`\s+(\S.*?)\s*$/su;
 const ORDER_RE = new RegExp(`^\\s*${DIGIT}+\\.\\s+#(${DIGIT}+)${wordBoundary("after")}`, "u");
 const IMPLEMENTS_RE = new RegExp(`^Implements #(${DIGIT}+)\\s*$`, "u");
 const COUNT_RE = new RegExp(`(?:\\s*\\(${DIGIT}+/${DIGIT}+\\))+\\s*$`, "u");
-const PARENT_BASE_RE = new RegExp(`^Base: \`pj/${DIGIT}+\` from \`[^\`\\s]+\`\\s*$`, "u");
 const ORDER_LINE_RE = new RegExp(`^${DIGIT}+\\. #${DIGIT}+$`, "u");
 const ONLY_YOU_KNOW_RE = /^Only you know:\s*\S/u;
 const URL_RE = new RegExp(`${wordBoundary("before")}[a-z][a-z0-9+.-]*://\\S+`, "gu");
@@ -28,7 +27,6 @@ const PATH_LINE_RE = /(?<![\w.:/-])(?=[\w./-]*[A-Za-z])[\w.-]*[./][\w./-]*:\d+\b
 const HEADING_RE = /^##\s+(.+?)\s*$/su;
 const BULLET_RE = /^\s*[-*]\s/u;
 const SPAN_RE = /`([^`\n]+)`/gu;
-const CALL_RE = /\(.*\)$/su;
 const LEFT_BROKEN_RE = /^###\s+Left broken\s*$/u;
 const DOCUMENT_SUFFIXES: readonly string[] = [".md", ".mdx", ".markdown", ".rst", ".adoc"];
 
@@ -67,18 +65,6 @@ export const headOf = (body: string | null): readonly string[] => {
   return end === -1 ? lines : lines.slice(0, end);
 };
 
-export type BaseLine = { readonly base: string; readonly from: string };
-
-export const baseOf = (body: string | null): BaseLine | null => {
-  for (const line of headOf(body)) {
-    const found = BASE_RE.exec(line);
-    if (found !== null) {
-      return { base: found[1] ?? "", from: found[2] ?? "" };
-    }
-  }
-  return null;
-};
-
 export type RoadmapLine = { readonly path: string; readonly entry: string };
 
 export const roadmapPath = (line: string): RoadmapLine | null => {
@@ -94,6 +80,16 @@ export const roadmapPath = (line: string): RoadmapLine | null => {
 export const roadmapOf = (body: string | null): RoadmapLine | null => {
   const line = headOf(body).find((l) => ROADMAP_RE.test(l));
   return line === undefined ? null : roadmapPath(line);
+};
+
+export const fromOf = (body: string | null): string | null => {
+  for (const line of headOf(body)) {
+    const found = FROM_RE.exec(line);
+    if (found !== null) {
+      return found[1] ?? null;
+    }
+  }
+  return null;
 };
 
 export type Heading = { readonly index: number; readonly title: string };
@@ -272,6 +268,54 @@ export const cutDecisions = (text: string): string => {
   return [...(head === "" ? [] : [head]), ...cut].join("\n\n");
 };
 
+type DecisionBlock = { readonly number: number; readonly text: string; readonly checked: boolean };
+
+const decisionBlocks = (body: string | null): readonly DecisionBlock[] => {
+  const lines = (rawSections(body).sections.get("Decisions") ?? "").split("\n");
+  const open = unfencedIndexes(lines);
+  const starts = open.filter((k) => DECISION_RE.test(lines[k] ?? ""));
+  return starts.map((a, k) => {
+    const end = starts[k + 1] ?? lines.length;
+    const block = lines.slice(a, end);
+    while (block.length > 1 && (block.at(-1) ?? "").trim() === "") {
+      block.pop();
+    }
+    return {
+      number: toNumber(DECISION_RE.exec(lines[a] ?? "")?.[1] ?? ""),
+      text: block.join("\n"),
+      checked: open.some((j) => j > a && j < end && isChecked(OPTION_RE.exec(lines[j] ?? "")?.[1])),
+    };
+  });
+};
+
+export const unkept = (before: string | null, after: string, ask: boolean): readonly string[] => {
+  const was = decisionBlocks(before);
+  const now = decisionBlocks(after);
+  const goal =
+    rawSections(before).sections.get("Goal") === rawSections(after).sections.get("Goal")
+      ? []
+      : ["goal"];
+  const changed = was
+    .filter((d) => now.find((e) => e.number === d.number)?.text !== d.text)
+    .map((d) => d.number);
+  const fresh = now.filter(
+    (d, k) =>
+      !was.some((e) => e.number === d.number) || now.findIndex((e) => e.number === d.number) !== k,
+  );
+  const highest = Math.max(0, ...was.map((d) => d.number));
+  const last = now.at(-1);
+  const allowed =
+    ask && last !== undefined && fresh.includes(last) && last.number > highest && !last.checked
+      ? last
+      : null;
+  return [
+    ...goal,
+    ...changed.map((n) => `D${n}`),
+    ...fresh.filter((d) => d !== allowed).map((d) => `D${d.number}`),
+    ...(ask && fresh.length === 0 ? ["append"] : []),
+  ];
+};
+
 export type Titled = {
   readonly number: number;
   readonly title: string;
@@ -318,17 +362,6 @@ export const approvedDesign = (
 const spansIn = (text: string): readonly string[] =>
   [...text.matchAll(SPAN_RE)].map((found) => found[1] ?? "");
 
-export const spansOf = (desc: string): readonly string[] => {
-  const out: string[] = [];
-  for (const raw of spansIn(desc)) {
-    const span = raw.trim().replace(CALL_RE, "");
-    if (IDENT_RE.test(span) && !out.includes(span)) {
-      out.push(span);
-    }
-  }
-  return out;
-};
-
 export const isDocument = (path: string): boolean => {
   const lower = path.toLowerCase();
   return DOCUMENT_SUFFIXES.some((suffix) => lower.endsWith(suffix));
@@ -337,29 +370,30 @@ export const isDocument = (path: string): boolean => {
 export type FileEntry = {
   readonly path: string;
   readonly kind: "added" | "changed" | "deleted";
-  readonly spans: readonly string[];
-};
-
-export const symbols = (entry: FileEntry, paths: ReadonlySet<string>): readonly string[] => {
-  const out: string[] = [];
-  for (const span of entry.spans) {
-    if (paths.has(span)) {
-      continue;
-    }
-    const symbol = span.split(".").at(-1) ?? span;
-    if (!out.includes(symbol)) {
-      out.push(symbol);
-    }
-  }
-  return out;
+  readonly has: readonly string[];
 };
 
 const isKind = (kind: string): kind is FileEntry["kind"] =>
   kind === "added" || kind === "changed" || kind === "deleted";
 
+const hasOf = (
+  path: string,
+  kind: FileEntry["kind"],
+  field: string | undefined,
+): readonly string[] | null => {
+  if (field === undefined) {
+    return [];
+  }
+  const names = field.split(",").map((name) => name.trim());
+  if (kind !== "changed" || isDocument(path) || names.some((name) => !IDENT_RE.test(name))) {
+    return null;
+  }
+  return [...new Set(names.map((name) => name.split(".").at(-1) ?? name))];
+};
+
 export const fileList = (
   design: string,
-): { readonly files: readonly FileEntry[]; readonly bad: number } => {
+): { readonly files: readonly FileEntry[]; readonly bad: number; readonly badHas: number } => {
   const entries: string[] = [];
   for (const line of design.split("\n")) {
     if (line.trim() === "") {
@@ -375,6 +409,7 @@ export const fileList = (
   }
   const files: FileEntry[] = [];
   let bad = 0;
+  let badHas = 0;
   for (const entry of entries) {
     const found = ENTRY_RE.exec(entry);
     const kind = found?.[2] ?? "";
@@ -384,9 +419,13 @@ export const fileList = (
     }
     const written = (found[1] ?? "").trim();
     const path = written.startsWith("./") ? written.slice(2) : written;
-    files.push({ path, kind, spans: spansOf(found[3] ?? "") });
+    const has = hasOf(path, kind, found[3]);
+    if (has === null) {
+      badHas += 1;
+    }
+    files.push({ path, kind, has: has ?? [] });
   }
-  return { files, bad };
+  return { files, bad, badHas };
 };
 
 export const leftBroken = (
@@ -499,6 +538,7 @@ export type ParsedBody = {
   readonly sections: ReadonlyMap<string, string>;
   readonly files: readonly FileEntry[];
   readonly badEntries: number;
+  readonly badHas: number;
   readonly decs: readonly Decision[];
   readonly broken: readonly string[];
   readonly badBroken: boolean;
@@ -509,7 +549,7 @@ export type ParsedBody = {
 export const parseBody = (body: string | null): ParsedBody => {
   const { order, sections } = splitSections(body);
   const design = sections.get("Design") ?? "";
-  const { files, bad } = fileList(design);
+  const { files, bad, badHas } = fileList(design);
   const broken = leftBroken(design);
   const text = unfenced(body).join("\n");
   return {
@@ -519,6 +559,7 @@ export const parseBody = (body: string | null): ParsedBody => {
     sections,
     files,
     badEntries: bad,
+    badHas,
     decs: decisions(rawSections(body).sections.get("Decisions") ?? ""),
     broken: broken.checks,
     badBroken: broken.bad,
@@ -553,13 +594,11 @@ const result = (reasons: readonly string[]): LintResult => ({
 
 export const lint = (
   parsed: ParsedBody,
-  paths: ReadonlySet<string> = new Set(),
   holdingNames: ReadonlySet<string> = new Set(),
 ): LintResult => {
   if (parsed.stub) {
     return { ok: false, reasons: ["stub"] };
   }
-  const known = new Set([...parsed.files.map((f) => f.path), ...paths]);
   const criteria = (parsed.sections.get("Acceptance criteria") ?? "")
     .split("\n")
     .filter((line) => BULLET_RE.test(line));
@@ -567,8 +606,9 @@ export const lint = (
     ...(sameList(parsed.order, SECTIONS) ? [] : ["sections"]),
     ...(parsed.files.length === 0 ? ["no-files"] : []),
     ...(parsed.badEntries > 0 ? ["file-entry"] : []),
+    ...(parsed.badHas > 0 ? ["has"] : []),
     ...(parsed.files.some(
-      (f) => f.kind === "changed" && holdingNames.has(f.path) && symbols(f, known).length === 0,
+      (f) => f.kind === "changed" && holdingNames.has(f.path) && f.has.length === 0,
     )
       ? ["no-symbols"]
       : []),
@@ -584,7 +624,7 @@ export const parentLint = (parsed: ParsedBody): LintResult => {
   const heads = parsed.order;
   const goal = heads.indexOf("Goal");
   return result([
-    ...(parsed.head.some((line) => PARENT_BASE_RE.test(line)) ? [] : ["base"]),
+    ...(parsed.head.some((line) => FROM_RE.test(line)) ? [] : ["from"]),
     ...(parsed.head.some((line) => line.startsWith("Roadmap:") && roadmapPath(line) === null)
       ? ["roadmap"]
       : []),
@@ -606,12 +646,4 @@ export const parentLint = (parsed: ParsedBody): LintResult => {
 export const titled = (title: string, counts: DecisionCounts): string => {
   const bare = title.replace(COUNT_RE, "");
   return counts.settled < counts.total ? `${bare} (${counts.settled}/${counts.total})` : bare;
-};
-
-export const sameWords = (
-  before: string,
-  after: string,
-): { readonly ok: boolean; readonly lint: LintResult } => {
-  const words = (text: string): string => squeeze(text.replaceAll("`", ""));
-  return { ok: words(before) === words(after), lint: lint(parseBody(after)) };
 };

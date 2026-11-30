@@ -60,7 +60,9 @@ case "$1 $2" in
       echo "label with name \\"$3\\" already exists; use \\\`--force\\\` to update its color and description" >&2
       exit 1
     fi ;;
-  "issue create") echo "https://github.com/o/r/issues/$(cat "$FAKE/next")" ;;
+  "issue create")
+    case " $* " in *" --body-file - "*) cat > "$FAKE/body-$(cat "$FAKE/next")" ;; esac
+    echo "https://github.com/o/r/issues/$(cat "$FAKE/next")" ;;
   "issue edit")
     case " $* " in *" --body-file - "*) cat > "$FAKE/body-$3" ;; esac ;;
   "issue comment"|"issue close") ;;
@@ -203,7 +205,7 @@ const projectJson = (parentBody: string, nodes: readonly Node[]): string =>
     },
   });
 
-const parentBody = "Base: `pj/1` from `main`\n\n## Order\n\n1. #3\n\n## Goal\n\nG.\n";
+const parentBody = "From: `main`\n\n## Order\n\n1. #3\n\n## Goal\n\nG.\n";
 
 const acyclic = projectJson(parentBody, [
   {
@@ -319,7 +321,7 @@ test("label adds and removes in one call and reuses an existing label", () => {
   assert.equal(ghLog().filter((l) => l.startsWith("issue edit")).length, 1);
 });
 
-test("parent files the project and writes Base and Roadmap above the body", () => {
+test("parent files the project with From and Roadmap above the body in one write", () => {
   setup();
   const out = printed(
     issue(
@@ -342,15 +344,12 @@ test("parent files the project and writes Base and Roadmap above the body", () =
   assert.equal(out["url"], "https://github.com/o/r/issues/7");
   assert.deepEqual(
     writes().map((l) => l.split(" ").slice(0, 3).join(" ")),
-    ["label create project", "issue create --label", "issue edit 7"],
+    ["label create project", "issue create --label"],
   );
-  assert.ok(
-    logged(`issue create --label project --title Retry --body-file ${parentMd} --blocked-by 3,4`),
-  );
-  assert.ok(logged("issue edit 7 --body-file -"));
+  assert.ok(logged("issue create --label project --title Retry --body-file - --blocked-by 3,4"));
   assert.equal(
     read(join(fake, "body-7")),
-    `Base: \`pj/7\` from \`main\`\nRoadmap: \`docs/roadmap.md\` Retry settings\n\n${read(parentMd)}`,
+    `From: \`main\`\nRoadmap: \`docs/roadmap.md\` Retry settings\n\n${read(parentMd)}`,
   );
 });
 
@@ -502,7 +501,7 @@ test("moved saves GitHub's text beside the file", () => {
   assert.equal(printed(issue("order", "1", "--since", "2026-01-01T00:00:00Z"))["status"], "ok");
   assert.equal(
     read(join(fake, "body-1")),
-    "Base: `pj/1` from `main`\n\n## Order\n\n1. #5\n2. #3\n3. #2\n\n## Goal\n\nG.\n",
+    "From: `main`\n\n## Order\n\n1. #5\n2. #3\n3. #2\n\n## Goal\n\nG.\n",
   );
 });
 

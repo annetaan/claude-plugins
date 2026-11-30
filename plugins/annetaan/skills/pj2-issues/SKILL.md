@@ -48,16 +48,12 @@ This skill creates and edits issues, relationships and labels on GitHub. **Start
 `/annetaan:pj2-issues`.**
 
 ```bash
-git rev-parse --show-toplevel
-gh --version          # 2.99.0 or later
-gh auth status
-gh repo view --json nameWithOwner,hasIssuesEnabled,defaultBranchRef
-git branch --show-current
+$ISSUES/../pj1-plan/scripts/project.sh --start
 ```
 
-- **Any of these failing stops the skill**: not a git repository, `gh` older than 2.99.0, `gh` not logged in, or
-  issues turned off. Say which one and stop.
-- Keep the current branch's name for phase 1. A detached HEAD prints no current branch.
+- Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
+  `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message.
+- On `ok`, keep `currentBranch` for phase 1. It is null on a detached HEAD.
 - A dirty working tree does not matter. This skill reads the code and changes nothing in it. It creates no branch
   either: `pj4-running` creates the project's base branch (`pj1-plan/between-skills.md`, **The base branch**).
 
@@ -95,8 +91,8 @@ git branch --show-current
      ```
 
      Otherwise stop, and say that those projects have to be merged into `<from>` first.
-3. Read the level. The repository's level picks the model and the effort of the planner and the issue writers. `<root>` is what
-   `git rev-parse --show-toplevel` printed.
+3. Read the level. The repository's level picks the model and the effort of the planner and the issue writers. `<root>` is `main`
+   from `project.sh --start`.
 
    ```bash
    $ISSUES/../workflow/scripts/level.sh show <root>
@@ -119,30 +115,13 @@ git rev-parse HEAD origin/<from>
 When `<from>` is the branch checked out here, the tree is clean and both SHAs match, the sub-agents read the working
 tree. Otherwise their prompt says to read the code at `origin/<from>`.
 
-**The roadmap task**, only when `parent.roadmap` in the `project.sh <P>` JSON is not null. The parent carries the
-roadmap entry `parent.roadmap.entry` of `parent.roadmap.path`, and the split ends with the roadmap task (`pj1-plan/format.md`,
-**The roadmap task**). Read the roadmap as it stands on `<from>`:
-
-```bash
-$ISSUES/../pj1-plan/scripts/project.sh --roadmap origin/<from>
-```
-
-- `ok` is true, its `path` equals `parent.roadmap.path`, and an entry has the heading `parent.roadmap.entry`: the
-  split ends with the roadmap task.
-- The only reason is `no-file`, or `ok` is true and no entry has that heading or the `path` differs from
-  `parent.roadmap.path`: there is no roadmap task. Keep one line saying why, for the planner and for phase 2, such as
-  that the roadmap moved to `<path>`.
-- Anything else: stop, name the reason codes, and point the user to `/annetaan:pj-roadmap`.
-
 ```
 Agent(subagent_type: "annetaan:pj-planner", description: "split #<P>",
       model: "<agents.pj-planner.model>", effort: "<agents.pj-planner.effort>",
-      prompt: "Read $ISSUES/roles/split.md first and follow the role it describes. The project format is in $ISSUES/../pj1-plan/format.md. The judgement rules are in <skills>/workflow/judgement.md.\n\nParent: #<P>\n\nproject.sh <P>:\n<the JSON>\n\nRemoved waits: <#Q, #R | none>\n\nRoadmap task: <yes, the entry \"<heading>\" of <path> | none, <why> | none>\n\nRead the code: <the working tree | at origin/<from>>\n\nScratch: $TMP/scratch/split")
+      prompt: "Read $ISSUES/roles/split.md first and follow the role it describes. The project format is in $ISSUES/../pj1-plan/format.md. The judgement rules are in <skills>/workflow/judgement.md.\n\nParent: #<P>\n\nproject.sh <P>:\n<the JSON>\n\nRemoved waits: <#Q, #R | none>\n\nRead the code: <the working tree | at origin/<from>>\n\nScratch: $TMP/scratch/split")
 ```
 
-`Removed waits:` names the projects whose edges **The project** step 2 removed in this run. `Roadmap task:` carries
-the first form, with `parent.roadmap.path` as `<path>`, when the split ends with the roadmap task, the second with the line kept above, and `none` for a parent
-with no `Roadmap:` line.
+`Removed waits:` names the projects whose edges **The project** step 2 removed in this run.
 
 `annetaan:pj-planner` ships with this plugin and takes its model and effort from the level, `agents.pj-planner` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
 **When its model is `fable` and it cannot start** (a weekly limit, a rate limit, the model is unavailable),
@@ -195,8 +174,6 @@ Show:
 - the parent's model decisions that the split added or changed, one line each
 - the changes to the parent's edges, each with the planner's reason, or "none"
 - each task's one line: what a reviewer can judge in it without the other tasks (**Where to split** in `workflow/judgement.md`)
-- one line on the roadmap: the last task removes the roadmap entry `<heading>` from `<path>`, or the line kept in phase 1
-  saying why there is no roadmap task
 - one line saying the parent gets the `doing` label once the sub-issues are filed
 - one line saying no branch is created here, and `pj4-running` creates `pj/<P>` on its first start on the project
 
@@ -210,10 +187,6 @@ AskUserQuestion:
 "Change something first" goes to the planner with `SendMessage`, and the revised split comes back here. Ask again
 then.
 
-**Before you show anything, when the prompt said yes**, check that the last task names `parent.roadmap.path` as its only
-path and waits on every other task, and that no other task names that path. Otherwise send the split back to the
-planner with `SendMessage`.
-
 **Before you show anything, read the project that each `add` line and a `conditional` line names.** Phase 4 adds
 only the edges checked here.
 
@@ -221,7 +194,7 @@ only the edges checked here.
 $ISSUES/../pj1-plan/scripts/project.sh <Q>
 ```
 
-When it fails, for instance with `has no Base: line`, `#<Q>` is no project and gets no edge (`pj1-plan/format.md`,
+When it fails, for instance with `has no From: line`, `#<Q>` is no project and gets no edge (`pj1-plan/format.md`,
 **Relationships**). `parent.merged` in its output says whether `#<Q>` is merged. A `#<Q>` whose `parent.state` is
 `CLOSED` and that is not `merged` was closed without a merge. It never merges, so it gets no edge either. Send the
 line back to the planner with `SendMessage` when `#<Q>` is no project, when it was closed without a merge, or when it
@@ -331,8 +304,7 @@ The sub-issue bodies sit in `$TMP` from phase 3, and the parent body in `$TMP/<P
 
 3. **The sub-issues, in dependency order**, so that every `--blocked-by` names an issue that already exists. Leave
    out `--blocked-by` when the task waits on nothing. Keep the mapping from `T<k>` to the `number` it prints as you go,
-   because the next `--blocked-by` needs it. The roadmap task is filed last, with `--blocked-by` naming every other
-   sub-issue.
+   because the next `--blocked-by` needs it.
 
    ```bash
    $ISSUES/../pj1-plan/scripts/issue.sh sub <P> --title "<title>" --blocked-by <n>,<m> --body "$TMP/T<k>.md"
@@ -353,7 +325,7 @@ The sub-issue bodies sit in `$TMP` from phase 3, and the parent body in `$TMP/<P
 
 5. **The run order.** Read the project, then write `## Order` with the parent's `updatedAt` from that read.
    `issue.sh order` writes the body `--order-body` prints: `list` under `## Order`, one line `1. #<n>` per number, and
-   when there is no `## Order` yet, the list between the `Base:` line and `## Goal` (`pj1-plan/format.md`, **The run
+   when there is no `## Order` yet, the list between the `From:` line (or the `Roadmap:` line under it) and `## Goal` (`pj1-plan/format.md`, **The run
    order**).
 
    ```bash
@@ -374,7 +346,8 @@ No issue gets `ready` here. Only `pj3-doctor` adds it, after it has reviewed the
 
 **When a command fails halfway**, or `issue.sh` stops on a reason these steps do not name, stop and tell the user what was filed and what was not, with the numbers, and
 whether the parent body, its edges, its `doing` label, its `## Order` and the titles were written. Never retry the whole run, or the
-issues double. A missing count, a missing `doing` or a missing `## Order` is fixed by the next `pj3-doctor` run.
+issues double. A missing count or a missing `## Order` is fixed by the next `pj3-doctor` run, and a missing
+`doing` is named in the report for the user to add to the parent on GitHub.
 
 Then check the result against the split the user approved:
 
@@ -386,9 +359,8 @@ $ISSUES/../pj1-plan/scripts/project.sh <P> --order
 The fields are in `pj1-plan/state.md` under **Reading a project**. Every task of the split is there, and its `blockedBy`
 matches the split, with `<P>` as the `parent` of every blocker. The decision counts and the lint match the bodies.
 Every sub-issue's `title` equals its `wantedTitle`. `parent.orderCheck.ok` is true with `missing` empty, and
-`parent.baseExists` is false. `parent.labels` holds `doing`. `--order` finds no cycle. When the split ended with the roadmap task,
-`parent.roadmap.task` is its number and `parent.roadmap.missing` is empty. When it left the task out,
-`parent.roadmap.tasks` is empty. Report anything that does not match.
+`parent.baseExists` is false. `parent.labels` holds `doing`. `--order` finds no cycle. Report anything that does not
+match.
 
 ## Report to the user
 
@@ -423,5 +395,5 @@ Then the next steps, in this order:
 - **A parent edge changes only with the user's approval, and only while `parent.baseExists` is false** (`pj1-plan/format.md`,
   **Projects**).
 - **Every body edit carries `--since`**, the `updatedAt` of the read the body was drawn against.
-- After a context summary, take `<P>` again from the last `project #<P>` line, run `level.sh show <root>` again, and
-  rebuild where the run stood from `project.sh <P>`. A planner or a writer whose handle is gone is started again.
+- After a context summary, take `<P>` again from the last `project #<P>` line, run `project.sh --start` again for
+  `main`, then `level.sh show <root>`, and rebuild where the run stood from `project.sh <P>`. A planner or a writer whose handle is gone is started again.

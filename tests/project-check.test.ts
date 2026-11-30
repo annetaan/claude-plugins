@@ -130,7 +130,7 @@ const setGraph = ({ extraEntry = "", two = false, roadmap = false } = {}): void 
     stateReason: null,
     updatedAt: "2000-01-01T00:00:00Z",
     body:
-      "## Goal\n\nRename foo.\n\n## Design\n\n- `src/app.ts` (changed): rename `foo`, as `README.md` describes.\n" +
+      "## Goal\n\nRename foo.\n\n## Design\n\n- `src/app.ts` (changed; has: foo): rename foo, as `README.md` describes.\n" +
       extraEntry +
       "\n## Acceptance criteria\n\n- `foo` is renamed.\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nNothing.\n",
     labels: { nodes: [{ name: "ready" }] },
@@ -155,7 +155,7 @@ const setGraph = ({ extraEntry = "", two = false, roadmap = false } = {}): void 
     state: "OPEN",
     stateReason: null,
     updatedAt: "2000-01-01T00:00:00Z",
-    body: `Base: \`pj/1\` from \`main\`\n${roadmap ? "Roadmap: `roadmap.md` Retry\n" : ""}\n## Goal\n\nx\n`,
+    body: `From: \`main\`\n${roadmap ? "Roadmap: `roadmap.md` Retry\n" : ""}\n## Goal\n\nx\n`,
     labels: { nodes: [] },
     blockedBy: { nodes: [] },
     blocking: { nodes: [] },
@@ -181,9 +181,9 @@ type Failure = { path: string; symbol?: string; why: string };
 const triples = (d: { premises: { failures: readonly Failure[] } }) =>
   d.premises.failures.map((f) => [f.path, f.symbol ?? null, f.why]);
 
-const failures = (entry: string, cwd = work) => {
+const failures = (entry: string) => {
   setGraph({ extraEntry: entry });
-  return triples(json(check(cwd, "2")));
+  return triples(json(check(work, "2")));
 };
 
 const lintAndFailures = (entry: string) => {
@@ -218,9 +218,10 @@ test("check outside a work tree is refused", () => {
   }
 });
 
-test("--check looks up no name in a document entry", () => {
+test("--check looks up no name in a description or a document entry", () => {
   assert.deepEqual(failures("- `README.md` (changed): says `Temporal` is used\n"), []);
-  const got = failures("- `src/app.ts` (changed): uses `Temporal`\n");
+  assert.deepEqual(failures("- `src/app.ts` (changed; has: foo): uses `Temporal`\n"), []);
+  const got = failures("- `src/app.ts` (changed; has: Temporal): uses Temporal\n");
   assert.ok(
     got.some(([path, symbol]) => path === "src/app.ts" && symbol === "Temporal"),
     JSON.stringify(got),
@@ -233,27 +234,27 @@ test("--check fails a document entry whose path does not exist", () => {
   ]);
 });
 
-test("--check reads a name the file never held as symbol never in the file", () => {
-  assert.deepEqual(failures("- `src/app.ts` (changed): uses `Temporal`\n"), [
-    ["src/app.ts", "Temporal", "symbol never in the file"],
+test("--check fails a has: name the file never held with symbol not found", () => {
+  assert.deepEqual(failures("- `src/app.ts` (changed; has: Temporal): uses it\n"), [
+    ["src/app.ts", "Temporal", "symbol not found"],
   ]);
 });
 
-test("--check reads a name the file once held as symbol not found", () => {
-  assert.deepEqual(failures("- `src/app.ts` (changed): uses `oldName`\n"), [
+test("--check fails a has: name the file once held with symbol not found", () => {
+  assert.deepEqual(failures("- `src/app.ts` (changed; has: oldName): uses it\n"), [
     ["src/app.ts", "oldName", "symbol not found"],
   ]);
 });
 
-test("--check reads a held name with a $ as symbol not found", () => {
-  assert.deepEqual(failures("- `src/app.ts` (changed): uses `$el`\n"), [
+test("--check fails a missing has: name with a $ with symbol not found", () => {
+  assert.deepEqual(failures("- `src/app.ts` (changed; has: $el): uses it\n"), [
     ["src/app.ts", "$el", "symbol not found"],
   ]);
 });
 
-test("--check reads a name inside a longer name as symbol never in the file", () => {
-  assert.deepEqual(failures("- `src/app.ts` (changed): uses `parse`\n"), [
-    ["src/app.ts", "parse", "symbol never in the file"],
+test("--check fails a has: name found only inside a longer name with symbol not found", () => {
+  assert.deepEqual(failures("- `src/app.ts` (changed; has: parse): uses it\n"), [
+    ["src/app.ts", "parse", "symbol not found"],
   ]);
 });
 
@@ -271,22 +272,18 @@ test("--check fails no-symbols on a code file that holds a name", () => {
   ]);
 });
 
-test("a format-only fix clears a name a re-export file never held", () => {
-  assert.deepEqual(lintAndFailures("- `src/index.ts` (changed): re-exports `UserId`\n"), [
-    [],
-    [["src/index.ts", "UserId", "symbol never in the file"]],
-  ]);
-  assert.deepEqual(lintAndFailures("- `src/index.ts` (changed): re-exports UserId\n"), [[], []]);
-});
-
-test("--check in a shallow clone reads every missing name as symbol not found", () => {
-  const shallow = join(tmp, "shallow");
-  git(tmp, "clone", "-q", "--depth", "1", "-b", "main", `file://${origin}`, shallow);
-  for (const name of ["Temporal", "oldName"]) {
-    assert.deepEqual(failures(`- \`src/app.ts\` (changed): uses \`${name}\`\n`, shallow), [
-      ["src/app.ts", name, "symbol not found"],
-    ]);
-  }
+test("--check asks git for no history and no root listing", () => {
+  setGraph({ extraEntry: "- `src/app.ts` (changed; has: oldName): x\n" });
+  rmSync(gitLog, { force: true });
+  const d = json(check(work, "2"));
+  assert.deepEqual(triples(d), [["src/app.ts", "oldName", "symbol not found"]]);
+  const asked = readFileSync(gitLog, "utf8")
+    .split("\n")
+    .filter(
+      (line) =>
+        /^(-C [^ ]+ )?(log|ls-tree) /.test(line) || line.includes("--is-shallow-repository"),
+    );
+  assert.deepEqual(asked, []);
 });
 
 test("--check with several numbers prints one line each, in the order given", () => {

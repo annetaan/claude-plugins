@@ -13,8 +13,8 @@ this file.
 | Skill | What it does |
 | --- | --- |
 | `pj1-plan` | designs one initiative or other large request in broad strokes, cuts it into projects, and files one parent issue per project, with blocked-by relationships between the parents, and, for a request that is a roadmap entry, the `Roadmap:` line on one parent of the last stage |
-| `pj2-issues` | splits one project into tasks once every project it waits on is merged, and files its sub-issues with the decisions they need, the blocked-by relationships inside the project, the run order and the titles, and, under a parent with a `Roadmap:` line, the roadmap task as the last task |
-| `pj3-doctor` | reviews a whole project against the boxes the user ticked and the code, has the issue writers redraw what no longer holds, draws the stubs, resolves the blockers, rewrites the run order and the titles, keeps the roadmap task blocked by every other open sub-issue, and labels an issue `ready` |
+| `pj2-issues` | splits one project into tasks once every project it waits on is merged, and files its sub-issues with the decisions they need, the blocked-by relationships inside the project, the run order and the titles |
+| `pj3-doctor` | reviews a whole project against the boxes the user ticked and the code, has the issue writers redraw what no longer holds, draws the stubs, resolves the blockers, rewrites the run order and the titles, labels an issue `ready`, and, under a parent with a `Roadmap:` line, files the roadmap task once every other sub-issue is closed |
 | `pj4-running` | creates a project's base branch when it first starts on the project, then works down the run order one pull request at a time, detailing each sub-issue against the code on the base branch before it runs (and redrawing its body and the order of the issues left when the code asks for it), running each through workflow's task loop and merging it into the base branch before the next starts, and once every sub-issue is closed, merges the branch it was made from into the base branch and opens the pull request from the base branch into that branch |
 
 The roadmap file, its line and its task are in `format.md` under **The roadmap file**, **The parent issue body** and
@@ -69,22 +69,22 @@ same: the next drive never reads it.
 
 - `gh` 2.99.0 or later, the version the whole plugin needs for `gh pr create --attach`. It carries `--parent`,
   `--blocked-by`, `--blocking` and the `parent`, `subIssues`, `blockedBy` and `blocking` fields of `gh issue` that
-  these skills use.
-- `gh` logged in.
-- Issues turned on in the repository.
+  these skills use. Stop reason `gh`.
+- `gh` logged in. Stop reason `gh-auth`.
+- Issues turned on in the repository. Stop reason `issues-off`.
+
+`project.sh --start` checks all three and the clone (`state.md`, **Reading a project**):
 
 ```bash
-gh --version
-gh auth status
-gh repo view --json nameWithOwner,hasIssuesEnabled,defaultBranchRef
+project.sh --start
 ```
 
 ## The base branch
 
 Only `pj4-running` creates `pj/<P>`. It does so when it starts on the project, the base branch does not exist yet,
 and every project in `waitsOn` is `merged` (`state.md`, **When a project is merged**), which always holds for a
-project that waits on none. It cuts the base branch from the tip of `<from>`, the branch the parent's `Base:` line
-names after `from` (`format.md`, **The parent issue body**), through the GitHub API, in `run.sh start`
+project that waits on none. It cuts the base branch from the tip of `<from>`, the branch the parent's `From:` line
+names (`format.md`, **The parent issue body**), through the GitHub API, in `run.sh start`
 (`pj4-running/scripts/run.sh`).
 
 A base branch cut later starts from a newer `<from>`, and conflicts less when it is merged back at the end.
@@ -94,11 +94,11 @@ the base branch into `<from>` (see **Pull requests**). The merge commit is pushe
 fast-forward, the one commit that reaches it outside a pull request. A conflict is resolved by the `workflow` skill,
 under review, before that push. Merging the pull request is a human's job. No skill merges it.
 
-**Closing a parent** as completed means its project is merged. When `pj4-running` reads an open parent that is
-`merged`, it closes it with a marked comment and `--reason completed`, both when it starts on that project and when
-it starts on a project that waits on it. `cleanup` closes it the same way, with `**[cleanup]**`. Both close it through `run.sh close`,
-which refuses a parent `project.sh` does not read as `merged`. A human may also close it after merging. The merge
-itself is the human's job.
+**Closing a parent** as completed means its project is merged. Only `cleanup` closes a merged project's parent, with
+`**[cleanup]**` and `--reason completed`, through `cleanup.sh close`, which refuses a project `project.sh` does not read
+as `merged`. `run.sh close` refuses a parent. A human may also close it after merging. Until then `--next` reads the
+open merged parent as `user` / `cleanup`, and `startable` and the base branch of a project that waits on it read
+`merged`, which the open parent already is. The merge itself is the human's job.
 
 ## Labels
 
@@ -118,10 +118,9 @@ alone, so the user runs `pj3-doctor` after ticking.
 
 The parent never gets `ready` and is never worked on.
 
-`pj2-issues` adds `doing` to the parent once its sub-issues are filed. `pj3-doctor` adds it to a parent that has
-sub-issues and lacks it, as read from `parent.labels` (`state.md`, **Reading a project**). Nothing takes it off, and it
-stays on a closed parent. Nothing reads it to decide anything: a project counts as split when it has a sub-issue
-(**Picking the project**), and `doing` is there for a human to filter by. No comment goes with it.
+`pj2-issues` adds `doing` to the parent once its sub-issues are filed, and no other skill adds it. Nothing takes it
+off, and it stays on a closed parent. Nothing reads it to decide anything: a project counts as split when it has a
+sub-issue (**Picking the project**), and `doing` is there for a human to filter by. No comment goes with it.
 
 **A stub never carries `ready`.** `pj3-doctor` has the writer draw it into a full body first.
 
@@ -153,7 +152,7 @@ The candidates differ by skill.
   - `#<P> <title> (waits on #<Q>, closed without a merge)` when every such entry is `CLOSED`. That project is
     pickable too. The check of `pj2-issues` asks to remove those relationships
   - `#<P> <title> (waits on #<Q>, #<R>)` otherwise
-  - `#<P> <title> (<the message>)` when `project.sh <P>` fails, quoting its message, for instance `has no Base: line`
+  - `#<P> <title> (<the message>)` when `project.sh <P>` fails, quoting its message, for instance `has no From: line`
 
   Only the startable and the pickable candidates become options. The recommended project is the lowest-numbered
   startable one, or else the lowest-numbered pickable one. The free-text answer accepts any `#<P>` from the list. A
@@ -398,31 +397,6 @@ hands the command to auto mode's classifier, which may refuse it. The skills the
 - **Writing files.** With Write, or with one command's own redirect (`> "$TMP/<name>"`).
 - **Reading plugin files.** With Read, not `cat`.
 
-## Format-only fixes
-
-A sub-issue body can fail `--check` on its form alone. **The main session fixes that on the spot and runs the check
-again.** The fix never goes back to a writer or to the design session, and it counts against no cap. It applies in
-`pj3-doctor` right before `ready` goes on, and in `pj4-running`'s detail pass.
-
-Two failures are format-only, and nothing else is:
-
-- **A premise failure `symbol never in the file`.** The entry backticks a name the file has never held. Take the
-  backticks off that name in that file's entry.
-- **A lint reason that backticks, spaces and line breaks alone clear**, such as a criterion whose anchor lost its
-  backticks, or an entry broken across lines without an indent.
-
-A premise failure `symbol not found` is never format-only: the file once held the name, so the code moved.
-
-1. Keep the failing body in a file, `<before>`, and write the fixed body to another, `<after>`. Change only backticks,
-   spaces and line breaks.
-2. Run `project.sh --same-words <before> <after>`. Go on only when `ok` is true and `lint` is what the step that
-   called for the fix accepts.
-3. Write `<after>` where the step writes the body, and run the check again.
-4. **One fix per failing check.** When `ok` is false, or the check still fails after the fix, what is left is not
-   format-only and goes the way the step gives for a failure.
-
-Print `#<k> format fixed`, and name the fix in the report.
-
 ## Writing to GitHub
 
 **Every write to an issue, a relationship, a label or a comment goes through `issue.sh`**, next to `project.sh` in
@@ -432,47 +406,61 @@ written with Write, so a call is one command.
 | Subcommand | What it does |
 | --- | --- |
 | `label <n> [--add <name>,...] [--remove <name>,...]` | adds and removes labels on `#<n>` in one call, at least one of the two, and makes sure each label it adds exists (**Labels**) |
-| `parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>` | lints the body with its `Base:` line and, given `--roadmap`, its `Roadmap:` line, files the parent labelled `project`, blocked by the parents named, then writes those lines above the body with the parent's number |
+| `parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>` | lints the body with its `From:` line and, given `--roadmap`, its `Roadmap:` line, and files the parent labelled `project`, blocked by the parents named, with those lines above the body, in one write |
 | `sub <P> --title <t> [--blocked-by <n>,<m>] [--blocking <k>] [--label <name>] --body <file>` | files a sub-issue of `#<P>` with its edges and label, refuses a body whose lint fails on anything but `decisions-open` and `stub`, and runs the cycle check of `project.sh <P> --order` after its edges |
 | `relate <n> add\|remove <m>` | adds or removes "`#<n>` blocked by `#<m>`", between two sub-issues or two parents, runs the cycle check on the project after an add, and takes the edge back off when it made a cycle |
 | `order <P> --since <updatedAt>` | writes the parent body that `project.sh <P> --order-body` prints (`state.md`, **Reading a project**) |
 | `titles <P>` | brings each open sub-issue's title to `wantedTitle` and skips the closed ones (**Titles**) |
 | `edit <n> --since <updatedAt> --body <file> [--title <t>]` | writes a body, and the title when one is given; refuses a parent body that fails `project.sh --parent-lint`, and lints no sub-issue body |
+| `redraw <P> <k> --since <updatedAt> --body <file> [--edges <file>] [--ask]` | lints the redrawn body of `#<k>` (no reason allowed, and with `--ask` only `decisions-open`), keeps `## Goal` and every existing decision byte for byte (with `--ask`, exactly one open decision appended after the highest `D<n>`), writes the body, applies the `--edges` lines, `<a> add <b>` or `<a> remove <b>` for "`#<a>` blocked by `#<b>`" between open sub-issues of `#<P>`, checks for a cycle once and rewrites the parent's `## Order` with no `--since`, then runs `project.sh <P> --check <k>` |
 | `comment <n> --body <file>` | posts a marked comment (**Comments**) |
 | `handover <P> [--since <updated_at>] --body <file>` | rewrites the parent's handover comment; without `--since`, posts it only when the parent has none (**The handover comment**) |
 | `close <n> --reason completed\|not-planned --comment <file>` | posts the marked comment and closes `#<n>` in one write; on an issue already closed, writes nothing |
 
-**`--since` goes on the writes that replace text**: `edit`, `order` and `handover`. It is the `updatedAt` of the
+**`--since` goes on the writes that replace text**: `edit`, `order`, `redraw` and `handover`. It is the `updatedAt` of the
 issue, or the `updated_at` of the handover comment, from the read the text was drawn against. Labels, titles,
 relationships and new comments replace no text a human wrote, and take none.
 
 **The output** is one JSON object, and the exit is 0 on a write and on a refusal.
 
-- A write prints `status` `ok`. `parent` and `sub` add `number` and `url`, and `titles` adds `changed`, the numbers
-  it retitled.
+- A write prints `status` `ok`. `parent` and `sub` add `number` and `url`, `titles` adds `changed`, the numbers
+  it retitled, and `redraw` adds `reordered`, true when `#<k>` has an open blocker after the edges.
 - A refusal prints `status` `stop`, with a `reason` and a `message`.
 - Exit 1 is a usage error or an unexpected failure, with `issue: <message>` on stderr. It is handled as a command that
   failed.
 
-**The five stops.** Each changes nothing on GitHub, except `cycle`, which undoes its own edge.
+**The seven stops.** Each changes nothing on GitHub, except `cycle`, which undoes its own edges (after `redraw` the
+body is already written), and `check`.
 
 - `moved`: the issue's `updatedAt`, or the handover comment's `updated_at`, changed since the `--since` given. The
   stop adds the new value under that name and, when the call names a file, `github`, the path of `<file>.github`,
   which holds GitHub's text. The model merges the human's change and writes again with the new value, except where a
   skill takes the stop `user`. A first `handover` stops `moved` when a handover comment already exists, and one with
   `--since` stops `moved` when the comment is gone.
-- `closed`: the issue written to is closed. For `sub`, `order` and `handover` that is `#<P>`. `close` and `titles`
+- `closed`: the issue written to is closed. For `sub`, `order` and `handover` that is `#<P>`, and for `redraw` `#<k>`
+  or `#<P>`. `close` and `titles`
   never stop on it.
 - `no-marker`: the comment file does not start with a marker (**Comments**). The model fixes the file and runs the
   call again.
-- `lint`: `parent`, `sub`, or `edit` on a parent refused the body, and the stop adds `reasons`, the codes `project.sh`
+- `lint`: `parent`, `sub`, `redraw`, or `edit` on a parent refused the body, and the stop adds `reasons`, the codes `project.sh`
   printed. The body goes back to the writer that drew it, or to the planner, and the call runs again with the body that
   comes back.
 - `cycle`: an edge made a cycle and was taken back off. After `sub` the issue stays filed without its edges, and the
-  stop adds its `number` and `url`. The run reports the edge as a split error, says what was written, and stops.
+  stop adds its `number` and `url`. After `redraw` every edge of the call is taken back off in reverse order, and the
+  stop adds `cycle`, the message of `project.sh --order`. After `sub`, `relate` and `order` the run reports the edge as
+  a split error, says what was written, and stops. After `redraw` pj4-running sends the stop back to the design session
+  once, as **A redrawn issue** in `pj4-running/issues.md` says.
+- `kept`: `redraw` found `## Goal` or an existing decision changed, or under `--ask` not exactly one open decision
+  appended after the highest `D<n>`. The stop adds `changed`, a list of `goal`, `D<n>` and `append`. The body goes back
+  to whoever drew it.
+- `check`: `redraw` wrote the body, the edges and the order, and the `--check` of `#<k>` fails: its lint beyond what
+  `redraw`'s own lint allows, a premise, or `breakage.unclosed`. The stop adds `check`, the whole `--check` object. It
+  leaves the body, the edges and the order on GitHub.
 
 **The checks run in this order**, all before the first write: usage, `no-marker`, `lint`, `closed`, `moved`. `order`
 checks `cycle` between `closed` and `moved`, and the `cycle` of `sub` and `relate` comes after the write it takes back.
+`redraw` checks `lint`, `closed`, `moved` and `kept` before its first write, so a human's edit on GitHub, the Goal or
+a decision included, reads as `moved`. Its `cycle` comes after its edges, and `check` last.
 
 **A `moved` stop from `order`** names no file. Read `project.sh <P>` again and run `order` again with its
 `parent.updatedAt`, once: `--order-body` builds the body from GitHub's current text, so the human's change is kept. A

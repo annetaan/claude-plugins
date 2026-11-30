@@ -115,15 +115,6 @@ test("linear history and allowed methods narrow the merge method", () => {
 });
 
 const project: DueFacts = {
-  parent: {
-    number: 1,
-    state: "OPEN",
-    merged: true,
-    waitsOn: [
-      { number: 5, state: "OPEN", merged: false },
-      { number: 6, state: "CLOSED", merged: true },
-    ],
-  },
   issues: [
     { number: 2, state: "OPEN", pr: { state: "MERGED" } },
     { number: 3, state: "OPEN", pr: { state: "OPEN" } },
@@ -132,16 +123,13 @@ const project: DueFacts = {
   ],
 };
 
-test("due tells the parent, a waited-on project and a sub-issue apart", () => {
-  assert.equal(due(project, 1), "due");
-  assert.equal(due(project, 5), "not-due");
-  assert.equal(due(project, 6), "already");
+test("due tells a sub-issue that is due, already closed, not due or unknown", () => {
   assert.equal(due(project, 2), "due");
   assert.equal(due(project, 3), "not-due");
   assert.equal(due(project, 4), "already");
   assert.equal(due(project, 7), "not-due");
   assert.equal(due(project, 9), "unknown");
-  assert.equal(due({ ...project, parent: { ...project.parent, merged: false } }, 1), "not-due");
+  assert.equal(due(project, 1), "unknown");
 });
 
 const check = (name: string, bucket: string): Check => ({

@@ -15,21 +15,18 @@
 
    **When `--order` fails on a cycle**, within the project or between projects, show the user the cycle it names
    and stop.
-2. **Build the run order.** First put every open issue whose `pr.state` is `MERGED` at the front, whatever its labels
-   and blockers. Its pull request has merged and only the close is left. Then walk `parent.order` from the top and
-   skip the closed issues. Take each open issue while it is workable (`pj1-plan/state.md`, **When an issue is workable**), with
-   the issues already taken counting as closed. **Stop the walk at the first
-   open issue that is not.** Nothing after it is taken, even when it is workable, because the order is the user's
-   (`pj1-plan/format.md`, **The run order**). The roadmap task is not workable while `parent.roadmap.missing` is not empty
-   (`pj1-plan/state.md`, **When an issue is workable**), whatever the walk has already taken.
+2. **The run order is `parent.runOrder`**, as `pj1-plan/state.md` **When an issue is workable** defines it: the
+   issues with a merged pull request first, then the workable issues of `parent.order` up to the first that is not.
+   Nothing after that issue is taken, even when it is workable, because the order is the user's
+   (`pj1-plan/format.md`, **The run order**).
    - **`parent.order` is empty, or `parent.orderCheck.ok` is false**: the run order is the merged-pull-request issues
-     alone, and the walk does not start. Show what `orderCheck` names, and give the next step, `/annetaan:pj3-doctor`.
-     With no such issue the run order is empty and **The order** ends here (step 4).
-3. List the issue the walk stopped at, with why it is not workable (for the roadmap task: it is not blocked by every
-   open sub-issue, naming the numbers in `parent.roadmap.missing`, and `/annetaan:pj3-doctor` adds the edges), and the open issues after it as **waiting**. List
-   the issues in `orderCheck.missing` too, as not in the order.
-4. **An empty run order** ends the skill here. Report the issue the walk stopped at and why, and the next step,
-   `/annetaan:pj3-doctor`. An issue with a merged pull request makes the run order non-empty.
+     alone. Show what `orderCheck` names, and give the next step, `/annetaan:pj3-doctor`. With no such issue the run
+     order is empty and **The order** ends here (step 4).
+3. List `parent.stopAt` with its `why`, and `parent.waiting` as **waiting**. List the issues in
+   `orderCheck.missing` too, as not in the order.
+4. **An empty run order** ends the skill here. Report `parent.stopAt` and its `why`, or what `orderCheck` names when
+   `stopAt` is null, and the next step, `/annetaan:pj3-doctor`. An issue with a merged pull request makes the run order
+   non-empty.
 5. Run `git branch -a` once. Pick a branch pattern in the repository's own naming that holds the issue number, such
    as `feat/<n>-<slug>`. **Approval** shows it.
 
@@ -40,10 +37,9 @@ Show the user:
 - the project, `#<P> <title>`
 - the run order, one line each as `#<k> <title>`, with "(PR #<m> open, merges now)" where `pr.state` is `OPEN` and
   "(merged as PR #<m>, closes now)" where it is `MERGED`
-- the waiting list
+- the waiting list, `parent.waiting`
 - the base branch, with "created now from `<from>` at `<sha>`" when this run created it, the branch pattern and the
   merge method, `rules.mergeMethod`
-- each parent closed at the start, as `#<Q>`
 - that each issue runs in a worktree of its own under `<MAIN>/.claude/worktrees/`, made from the tip of
   `origin/<base>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`, so
   the user can keep working there
@@ -59,8 +55,8 @@ Show the user:
   branch other than the default branch.
 - that once every sub-issue is closed, the run merges `<from>` into the base branch and pushes the merge there, with
   `run-sync.md`, with workflow's merge task, resolving any conflict under review, then opens the project's pull request from the base
-  branch into `<from>`, that merging it is the user's job, and that the parent `#<P>` closes as completed once a run
-  sees that merge
+  branch into `<from>`, that merging it is the user's job, and that once the user merges it, `/annetaan:cleanup <P>`
+  closes `#<P>`
 - that the run stops on a blocker, a decision only the user can make (the run adds it to the issue), a detail pass
   that cannot draw a body that passes the checks, the round cap, a merge or a push that does not go through, or the
   user saying stop
@@ -81,12 +77,10 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
 
 1. **Re-read the project** with `project.sh <P>`.
    - The issue is closed: skip it.
-   - The issue is no longer workable (`pj1-plan/state.md`, **When an issue is workable**), and its `pr` is not merged, as when a
-     human took `ready` off or a stub was filed during this run: the run stops here, as the walk in **The order** would have.
+   - The issue's `workable` is false and its `pr` is not merged, as when a human took `ready` off or a stub was filed
+     during this run: the run stops here.
      Tell the user the reason, put no label on the issue, give `/annetaan:pj3-doctor` as the next step, and go to
      **The end of the run** in `SKILL.md`.
-   - The issue is `parent.roadmap.task` and `parent.roadmap.missing` is not empty: the issue is no longer workable
-     either, so the same stop applies.
 2. **Take the path `pr` gives.**
    - **`pr.state` is `MERGED`** as `#<m>`: close the issue. Write `$TMP/<k>-closed.md`. It starts with
      `**[pj4-running]**`, says PR #<m> merged into `<base>`, and says pj4-running closed the issue because GitHub does
@@ -187,106 +181,56 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
 `Stop: ask` when its `Body:` carries a new decision. `<a>` and `<b>` below are issue numbers of open sub-issues of
 `#<P>`.
 
-1. **Check the body.** Read `updatedAt` first and keep it, then read the body and write it to `$TMP/<k>-before.md`, and
-   write the redrawn body to `$TMP/<k>-redrawn.md`. A human edit between the two reads moves `updatedAt` past the kept
-   value, so step 2 still catches it. Every pass through this section reads them again, because the passes before it
-   wrote the issue.
+1. **Write the files.** Read `updatedAt` of `#<k>` and keep it. Every pass through this section reads it again,
+   because a pass before it may have written the issue: a `cycle` or `check` stop leaves the body written.
 
    ```bash
    gh issue view <k> --json updatedAt --jq .updatedAt
    ```
 
-   ```bash
-   gh issue view <k> --json body --jq .body > "$TMP/<k>-before.md"
-   ```
-
-   Lint it, with `decisions-open` as the only reason allowed under `Stop: ask` and no reason allowed otherwise, then
-   compare it with the body on GitHub.
+   Write `Body:` to `$TMP/<k>-redrawn.md` with Write. With `Body: unchanged`, write the body as GitHub has it there
+   instead, read after `updatedAt`, so that a human edit between the two reads still stops `moved`:
 
    ```bash
-   $RUNNING/../pj1-plan/scripts/project.sh --lint - < "$TMP/<k>-redrawn.md"
+   gh issue view <k> --json body --jq .body > "$TMP/<k>-redrawn.md"
    ```
+
+   With `Order:` lines, write them to `$TMP/<k>-edges.txt`, one per line, as `<a> add <b>` or `<a> remove <b>` for
+   "`#<a>` blocked by `#<b>`". With `Body: unchanged` and `Order: unchanged`, only `Notes:` is left: skip steps 2 and 3,
+   post the notes (step 4), and answer go on.
+2. **Write the issue** in one call (`pj1-plan/between-skills.md`, **Writing to GitHub**). Add
+   `--edges "$TMP/<k>-edges.txt"` when there is an `Order:` line, and `--ask` under `Stop: ask`, which carries no
+   `Order:` line.
 
    ```bash
-   git diff --no-index -- "$TMP/<k>-before.md" "$TMP/<k>-redrawn.md"
+   $RUNNING/../pj1-plan/scripts/issue.sh redraw <P> <k> --since <updatedAt> --body "$TMP/<k>-redrawn.md"
    ```
 
-   The command exits 1 when the two differ, which is the usual case, and that is no failure.
-
-   `## Goal` and every existing decision, boxes as ticked, are untouched in the diff. Under `Stop: ask` the one change
-   to `## Decisions` is the decision appended after the highest `D<n>`, with no box checked. A user ticking boxes and
-   `pr-humans` both rely on that.
-2. **Write the body**, guarded by the `updatedAt` kept in step 1 (`pj1-plan/between-skills.md`, **Writing to
-   GitHub**).
-
-   ```bash
-   $RUNNING/../pj1-plan/scripts/issue.sh edit <k> --since <updatedAt> --body "$TMP/<k>-redrawn.md"
-   ```
-
-   A `moved` stop means a human edited the issue during the pass, and nothing was written. Take the stop `user` in
-   **When a run returns**, saying so.
-
-   Under `Stop: ask`, steps 1 and 2 are all that run here. Take the stop `decision` in **When a run returns**.
-3. **Write the edges and the order.** For each `Order:` line, one call. Each `relate` runs the cycle check after an
-   edge it adds, and takes that edge back off when it made a cycle.
-
-   ```bash
-   $RUNNING/../pj1-plan/scripts/issue.sh relate <a> add <b>
-   ```
-
-   ```bash
-   $RUNNING/../pj1-plan/scripts/issue.sh relate <a> remove <b>
-   ```
-
-   Then rewrite `## Order` from the parent's body as GitHub has it now, with the parent's `updatedAt` from a fresh
-   read:
-
-   ```bash
-   $RUNNING/../pj1-plan/scripts/project.sh <P>
-   ```
-
-   ```bash
-   $RUNNING/../pj1-plan/scripts/issue.sh order <P> --since <parent.updatedAt>
-   ```
-
-   **A `cycle` stop**, from one `relate` or from `order`: undo the edges this step already wrote, each with the
-   opposite subcommand, and count it as a failure of this step. A `moved` stop from `order`: read `project.sh <P>`
-   again and run `order` again once with the new `parent.updatedAt`. A second one is a failure of this step.
-
-   With no `Order:` line, skip this step.
-4. **Post the notes.** Write one comment per `Notes:` line to a file under `$TMP` and post it on `#<m>`. Write one on
-   `#<k>` with the change lines of `Body:` and the `Order:` lines. Every comment starts with `**[pj4-running]**`.
+   The call lints the body, stops `moved` on a human's edit before it compares anything, and keeps `## Goal` and every
+   existing decision, boxes as ticked, byte for byte, with exactly one open decision appended under `--ask`. A user
+   ticking boxes and `pr-humans` both rely on that. Then it writes the body, the edges and `## Order`, and runs
+   `project.sh <P> --check <k>`.
+3. **Act on what it prints.**
+   - `ok` under `Stop: ask`: take the stop `decision` in **When a run returns**. No notes.
+   - `ok` otherwise: post the notes (step 4), print `#<k> redrawn`, and answer `reordered` when `reordered` is true,
+     go on otherwise.
+   - `moved` or `closed`: a human edited or closed the issue or the parent during the pass, and nothing was written.
+     Take the stop `user` in **When a run returns**, saying so.
+   - `check` under `Stop: ask`: take the stop `decision` too. The body with its new decision is already on GitHub, a
+     second call would read that decision as an existing one and stop `kept`, and pj3-doctor's `--check` after the
+     tick reports the failure.
+   - `lint`, `kept`, `cycle` or `check`, and a non-zero exit: send the JSON, or the stderr quoted, back to the design
+     session once with `SendMessage`. After `cycle` say the body is written and the edges are not. After `check` say
+     the body and the edges are written, so the `Order:` it returns holds only further changes. It returns a new
+     `Body:` and `Order:`, and the section runs again from step 1. A second refusal or non-zero exit takes the stop
+     `detail`.
+4. **Post the notes**, only after `ok` or on a pass with only `Notes:`, and never under `Stop: ask`. Write one
+   comment per `Notes:` line to a file under `$TMP` and post it on `#<m>`. Write one on `#<k>` with the change lines of
+   `Body:` and the `Order:` lines, when there are any. Every comment starts with `**[pj4-running]**`.
 
    ```bash
    $RUNNING/../pj1-plan/scripts/issue.sh comment <m> --body "$TMP/<k>-note-<m>.md"
    ```
-
-5. **Check the issue again.** Run `project.sh <P> --check <k>` and require `lint.ok`, an empty `premises.failures`, an
-   empty `breakage.unclosed` and an empty `roadmap.several-tasks`. `breakage.unclosed` is project-wide, so a redraw that
-   drops a closer's criterion is caught here.
-6. **A failure.** A failure that is format-only you fix yourself first, as `pj1-plan/between-skills.md` says under
-   **Format-only fixes**: a lint reason in step 1, or `symbol never in the file` or a lint reason in step 5. `<before>`
-   is `$TMP/<k>-redrawn.md` and `<after>` is `$TMP/<k>-form.md`.
-
-   ```bash
-   $RUNNING/../pj1-plan/scripts/project.sh --same-words "$TMP/<k>-redrawn.md" "$TMP/<k>-form.md"
-   ```
-
-   Go on when `ok` is true and `lint` is what step 1 accepts: `decisions-open` only under `Stop: ask`, no reason
-   otherwise. Write the fixed body with Write to `$TMP/<k>-redrawn.md`. A fix in step 1 goes on from step 1's
-   lint of that file. A fix in step 5 runs steps 1, 2 and 5 again, because steps 3 and 4 are already written. The rerun
-   reads `updatedAt` and the body afresh and lints and compares `$TMP/<k>-redrawn.md` as it now stands, and does not
-   write `Body:` to it again. Tell the design session the lines
-   that changed, old and new, with `SendMessage`, and do not wait for an answer. **The fix counts against neither
-   return below**, and there is one fix per failure.
-
-   Any other failure in step 1, 3 or 5, and a failure that outlasts the fix, goes back to the design session once, with
-   `SendMessage`, carrying the lint reasons, the diff or the failing JSON. It returns a new `Body:` and `Order:`, and the
-   steps run again. A second failure takes the stop `detail`. A failure in step 3, the edges and the order, is never
-   format-only.
-
-Print `#<k> redrawn`. When `#<k>` has an open blocker after step 3 (read `project.sh <P>` again), answer `reordered`.
-Otherwise answer go on.
 
 ### When a run returns
 
@@ -460,5 +404,5 @@ $RUNNING/../pj1-plan/scripts/issue.sh close <k> --reason completed --comment "$T
 Print `#<k> done (<i>/<N>): nothing left, closed` and take the next issue. No handover rewrite.
 
 **`reordered`** carries `<WORKDIR>` and `<START>`: a redraw gave `#<k>` an open blocker, so the issue is set aside.
-Leave the worktree, run the same `end` call, print `#<k> set aside`, rebuild the run order as **The order** step 2 says, and
-take the next issue.
+Leave the worktree, run the same `end` call, print `#<k> set aside`, re-read the project with `project.sh <P>`, take
+`parent.runOrder` as the run order, and take the next issue.

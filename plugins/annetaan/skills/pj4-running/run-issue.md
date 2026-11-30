@@ -80,7 +80,9 @@ By what comes back:
 - **`Unplanned:` lines**: `later` goes to **Unplanned work** in `SKILL.md` as soon as it arrives. `blocking` is the
   stop `blocking`.
 - **`Stop: nothing left`**: nothing was committed. Return `nothing-left` with the evidence.
-- **`Stop: ask`**: hand `Body:` to **A redrawn issue** in `issues.md`, then take the stop `decision`.
+- **`Stop: ask`**: hand `Body:` to **A redrawn issue** in `issues.md`. It comes back as the stop `decision`, or, as
+  for any `Body:`, as the stop `user` (a human edited or closed the issue or the parent) or the stop `detail` (the body
+  did not pass twice). **A redrawn issue** says when each happens.
 - **A `Body:`, an `Order:` or a `Notes:` that is not `unchanged` or `none`**: hand it to **A redrawn issue** in
   `issues.md`. It comes back as go on, as `reordered` (return it), as the stop `detail`, or as the stop `user` (a
   human edited the issue during the pass).
@@ -114,7 +116,8 @@ The sections of `workflow/loop.md` run as written, **Detail and implement** in `
 `workflow/loop.md` included: from task 2 onward the design session details each task while the task before it is
 committed. Each task gets a new implementation session and new review seats, five rounds, one commit. **When the plan
 breaks** in `workflow/loop.md` and a `Diverged:` report go to the design session with `SendMessage`. A new `Body:`
-from it goes through **A redrawn issue** in `issues.md` again, and `Stop: ask` is the stop `decision`. Existing
+and a `Stop: ask` from it both go through **A redrawn issue** in `issues.md`, and a `Stop: ask` comes back as the stop
+`decision`, `user` or `detail`, as in **The detail pass**. Existing
 decisions stay byte for byte in every redraw. `flow.sh prompt` reads the issue from `run.json`, so the prompts carry
 the issue's lines on their own: the implementation session follows **Work outside the task**, each seat is told that
 the issue's checked decisions bind, and every review request names `<WORKDIR>/adaptations.md`.

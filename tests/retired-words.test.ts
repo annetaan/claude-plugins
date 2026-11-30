@@ -44,6 +44,12 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["level 2", anywhere],
   ["level 3", anywhere],
   ["levels 1", anywhere],
+  ...["kind", "kinds"].flatMap((noun) =>
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): [string, ReadonlySet<string>] => [
+      `${noun} ${n}`,
+      anywhere,
+    ]),
+  ),
   ["panel.sh", anywhere],
   ["panel.py", anywhere],
   ["<the worktree line>", new Set(["plugins/annetaan/skills/level/SKILL.md"])],
