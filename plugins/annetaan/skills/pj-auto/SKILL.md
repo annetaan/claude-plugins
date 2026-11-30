@@ -103,9 +103,10 @@ Otherwise a step would run. Show a summary first:
   under `<MAIN>/.claude/worktrees/`, one per issue and one per merge of `<from>`, and a directory of the run's own in
   the drive's log directory
 - when the drive stops: the project needs the user (`user`), the project is done (`done`), a run ends as needs-user,
-  the state does not change after a run (`no-progress`), `pj3-doctor` has run twice on the same key (`doctor-cap`), a
-  run fails (`child-failed`), `claude -p` stops a run's background tasks after the 60 minute wait and the run printed no
-  last line (`bg-killed`), or the stop file appears
+  the state does not change after a run (`no-progress`), `pj3-doctor` has run twice on the same issue, or twice on the
+  same step that names no issue (`order`, `roadmap-task`) (`doctor-cap`), a run fails (`child-failed`), `claude -p`
+  stops a run's background tasks after the 60 minute wait and the run printed no last line (`bg-killed`), or the stop
+  file appears
 - that the drive keeps the Mac from idle sleep until it ends, and that closing the lid still sleeps it, and the drive
   then stalls
 - that a run may wait up to 60 minutes after its last turn for its background work
