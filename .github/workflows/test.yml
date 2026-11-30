@@ -9,30 +9,78 @@ permissions:
   contents: read
 
 jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.3
+          cache: pnpm
+      - run: "! command -v bun"
+      - run: pnpm install --frozen-lockfile
+      - run: bash tests/run.sh ci
+
+  bun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: plugins/annetaan/scripts/ts.sh --test tests/ts.test.ts
+
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        runtime: [node, bun]
+        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest","macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
+        runtime: ${{ github.event_name == 'push' && fromJSON('["node","bun"]') || fromJSON('["node"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" = push ] || ! git diff --quiet "$BASE" HEAD -- package.json pnpm-lock.yaml tsconfig.json plugins/annetaan/scripts/ts.sh .github/workflows/ tests/run.sh tests/run.ts tests/tiers.ts; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "full=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.paths.outputs.full == 'true'
+        uses: pnpm/action-setup@v6
+      - if: steps.paths.outputs.full == 'true'
+        uses: actions/setup-node@v7
         with:
           node-version: 24.22.3
-      - uses: pnpm/action-setup@v6
-      - if: matrix.runtime == 'bun'
+          cache: pnpm
+      - if: steps.paths.outputs.full == 'true' && matrix.runtime == 'bun'
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
-      - if: matrix.runtime == 'node'
+      - if: steps.paths.outputs.full == 'true' && matrix.runtime == 'node'
         run: "! command -v bun"
-      - run: pnpm install --frozen-lockfile
-      - run: bash tests/run.sh
+      - if: steps.paths.outputs.full == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.paths.outputs.full == 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = push ]; then
+            bash tests/run.sh all
+          else
+            bash tests/run.sh
+          fi
 
   old-node:
     runs-on: ubuntu-latest

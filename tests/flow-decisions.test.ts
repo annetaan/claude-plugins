@@ -1,0 +1,327 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import {
+  begun,
+  bin,
+  breaks,
+  captured,
+  env,
+  fakePath,
+  gives,
+  lines,
+  main,
+  passes,
+  printed,
+  read,
+  refused,
+  reviewFiles,
+  script,
+  setup,
+  STANDALONE,
+  swap,
+  tmp,
+  write,
+  wt,
+} from "./flow-fixtures.ts";
+
+const decisionsFile = (path: string): void => {
+  write(
+    path,
+    `# Decisions
+
+## Keep sessions in Redis
+
+Area: infrastructure
+
+### What was decided
+
+Sessions move to a shared Redis instance.
+
+### Other options and why this one
+
+Sticky sessions would still sign everyone out on a deploy.
+
+### Where it landed
+
+- \`src/session/store.ts\`
+- \`infra/redis.tf\`: the instance
+
+### To overturn it
+
+\`\`\`text
+/annetaan:workflow Keep sessions in process memory again and remove infra/redis.tf.
+\`\`\`
+
+## Add the date library
+
+Area: technology
+
+### What was decided
+
+Dates are parsed with one library.
+
+\`\`\`text
+### not a heading inside a fence
+\`\`\`
+
+### Other options and why this one
+
+The built-in parser reads time zones differently per runtime.
+
+### Where it landed
+
+- \`package.json\`
+
+### To overturn it
+
+\`\`\`
+/annetaan:workflow Parse dates with the built-in parser and drop the library from package.json.
+\`\`\`
+`,
+  );
+};
+
+test("lint: decisions.md with None. or full entries passes as kind decisions", () => {
+  setup();
+  const D = join(tmp, "lint/decisions");
+  const example = /^````markdown\n([\s\S]*?)^````$/m.exec(read(reviewFiles));
+  assert.ok(example !== null, "review-files.md holds no decisions example");
+  write(join(D, "example/decisions.md"), example[1] ?? "");
+  passes(join(D, "example/decisions.md"), "decisions");
+  write(join(D, "none/decisions.md"), "# Decisions\n\nNone.\n");
+  passes(join(D, "none/decisions.md"), "decisions");
+  decisionsFile(join(D, "full/decisions.md"));
+  passes(join(D, "full/decisions.md"), "decisions");
+});
+
+test("lint: decisions.md gives sections, area, parts, landed and overturn, one per break", () => {
+  const D = join(tmp, "lint/decisions");
+  const F = join(D, "full/decisions.md");
+  breaks(F, "sections", ["# Decisions", "# Decision"]);
+  breaks(F, "sections", ["# Decisions\n", "# Decisions\n\nNotes first.\n"]);
+  breaks(F, "sections", ["# Decisions\n", "# Decisions\n\nNone.\n"]);
+  breaks(F, "sections", ["## Add the date library", "## Keep sessions in Redis"]);
+  write(join(D, "none/decisions.md"), "# Decisions\n\nNone.\nMore.\n");
+  gives(join(D, "none/decisions.md"), ["sections"]);
+  write(join(D, "none/decisions.md"), "# Decisions\n");
+  gives(join(D, "none/decisions.md"), ["sections"]);
+  breaks(F, "area", ["Area: infrastructure", "Area: infra"]);
+  breaks(F, "area", ["Area: technology", "Area technology"]);
+  breaks(F, "parts", [
+    "### Other options and why this one\n\nThe built-in",
+    "### Other options\n\nThe built-in",
+  ]);
+  breaks(F, "parts", ["Sessions move to a shared Redis instance.", ""]);
+  breaks(F, "parts", ["Area: technology\n", "Area: technology\n\nA stray line.\n"]);
+  breaks(F, "parts", [
+    "### Where it landed\n\n- `package.json`\n\n### To overturn it",
+    "### To overturn it\n\n```\n/annetaan:workflow Move it.\n```\n\n### Where it landed\n\n- `package.json`\n\n### To overturn it",
+  ]);
+  breaks(F, "landed", ["- `package.json`", "- package.json"]);
+  breaks(F, "landed", ["- `package.json`", ""]);
+  breaks(F, "landed", ["- `src/session/store.ts`", "the store, `src/session/store.ts`"]);
+  breaks(F, "overturn", ["/annetaan:workflow Parse dates", "/workflow Parse dates"]);
+  breaks(F, "overturn", [
+    "/annetaan:workflow Keep sessions in process memory again and remove infra/redis.tf.\n```",
+    "/annetaan:workflow Keep sessions in process memory again and remove infra/redis.tf.\n```\n\nRun it from main.",
+  ]);
+  breaks(F, "overturn", [
+    "```\n/annetaan:workflow Parse dates with the built-in parser and drop the library from package.json.\n```",
+    "/annetaan:workflow Parse dates with the built-in parser and drop the library from package.json.",
+  ]);
+  breaks(F, "overturn", [
+    "/annetaan:workflow Parse dates with the built-in parser and drop the library from package.json.",
+    "/annetaan:workflow ",
+  ]);
+});
+
+const fake = join(tmp, "fake");
+
+const decided = (): string => {
+  rmSync(fake, { recursive: true, force: true });
+  mkdirSync(fake, { recursive: true });
+  writeFileSync(join(fake, "gh.log"), "");
+  writeFileSync(join(fake, "labels"), "");
+  writeFileSync(join(fake, "next"), "40\n");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env bash
+echo "$PWD $*" >> '${fake}/gh.log'
+case "$1 $2" in
+  "label create")
+    if grep -qxF -- "$3" '${fake}/labels'; then
+      echo "label with name \\"$3\\" already exists; use \\\`--force\\\` to update its color and description" >&2
+      exit 1
+    fi
+    echo "$3" >> '${fake}/labels' ;;
+  "issue create")
+    if [ "$4" = "$(cat '${fake}/fail-title' 2>/dev/null)" ]; then
+      echo "HTTP 502: the server is down" >&2
+      exit 1
+    fi
+    n=$(( $(cat '${fake}/next') + 1 ))
+    echo "$n" > '${fake}/next'
+    cat > '${fake}/body-'"$n"
+    echo "Creating issue in o/r"
+    echo "https://github.com/o/r/issues/$n" ;;
+  *) echo "unexpected gh $*" >&2; exit 1 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  setup();
+  return begun(...STANDALONE, "--level", "standard", "--source", "default");
+};
+
+const filing = () =>
+  JSON.parse(
+    printed(
+      spawnSync("bash", [script, "decisions", wt, "7"], {
+        cwd: main,
+        env: { ...env, PATH: fakePath },
+        encoding: "utf8",
+      }),
+    ),
+  );
+
+const ghLog = (): string => read(join(fake, "gh.log"));
+
+type Filed = { title: string; number: number; url: string };
+
+const triples = (filed: readonly Filed[]) => filed.map((i) => [i.title, i.number, i.url]);
+
+const FILED = [
+  ["Keep sessions in Redis", 41, "https://github.com/o/r/issues/41"],
+  ["Add the date library", 42, "https://github.com/o/r/issues/42"],
+];
+
+test("decisions: None. files nothing and creates no label", () => {
+  const W = decided();
+  write(join(W, "decisions.md"), "# Decisions\n\nNone.\n");
+  const d = filing();
+  assert.deepEqual([d.status, d.filed], ["ok", []]);
+  assert.equal(ghLog(), "", "decisions on None. called gh");
+  assert.equal(read(join(fake, "labels")), "", "decisions on None. created a label");
+});
+
+test("decisions: one issue per entry labelled decision, Pull request: #<m> under Where it landed, label made sure first, already-exists tolerated", () => {
+  let W = "";
+  for (const existing of ["no", "yes"]) {
+    W = decided();
+    if (existing === "yes") {
+      writeFileSync(join(fake, "labels"), "decision\n");
+    }
+    decisionsFile(join(W, "decisions.md"));
+    assert.deepEqual(triples(filing().filed), FILED);
+    assert.deepEqual(
+      lines(ghLog()),
+      [
+        `${wt} label create decision --color FBCA04 --description A design decision a workflow run made on its own. Read it, then close it.`,
+        `${wt} issue create --title Keep sessions in Redis --label decision --body-file -`,
+        `${wt} issue create --title Add the date library --label decision --body-file -`,
+      ],
+      `decisions with the label existing ${existing}`,
+    );
+    assert.equal(captured(read(join(fake, "labels"))), "decision");
+  }
+  const bodyWant = [
+    "## What was decided",
+    "",
+    "Area: infrastructure",
+    "",
+    "Sessions move to a shared Redis instance.",
+    "",
+    "## Other options and why this one",
+    "",
+    "Sticky sessions would still sign everyone out on a deploy.",
+    "",
+    "## Where it landed",
+    "",
+    "Pull request: #7",
+    "",
+    "- `src/session/store.ts`",
+    "- `infra/redis.tf`: the instance",
+    "",
+    "## To overturn it",
+    "",
+    "```text",
+    "/annetaan:workflow Keep sessions in process memory again and remove infra/redis.tf.",
+    "```",
+  ];
+  assert.equal(read(join(fake, "body-41")), bodyWant.map((line) => `${line}\n`).join(""));
+  const second = lines(read(join(fake, "body-42")));
+  assert.equal(second.filter((line) => line.startsWith("## ")).length, 4);
+  assert.ok(
+    second.includes("### not a heading inside a fence"),
+    "the second body lost its fenced block",
+  );
+  assert.deepEqual(triples(JSON.parse(read(join(W, "decisions.json")))), FILED);
+});
+
+test("decisions: a second run files nothing twice", () => {
+  writeFileSync(join(fake, "gh.log"), "");
+  assert.deepEqual(triples(filing().filed), FILED);
+  assert.equal(ghLog(), "", "decisions rerun called gh");
+});
+
+test("decisions: a failed gh call stops gh, and the next run files only the rest", () => {
+  const W = decided();
+  decisionsFile(join(W, "decisions.md"));
+  writeFileSync(join(fake, "fail-title"), "Add the date library\n");
+  const d = filing();
+  assert.deepEqual([d.status, d.reason], ["stop", "gh"]);
+  assert.match(d.message, /HTTP 502: the server is down[\s\S]*#41 Keep sessions in Redis/);
+  assert.deepEqual(
+    JSON.parse(read(join(W, "decisions.json"))).map((i: Filed) => i.number),
+    [41],
+  );
+  rmSync(join(fake, "fail-title"));
+  writeFileSync(join(fake, "gh.log"), "");
+  assert.deepEqual(
+    filing().filed.map((i: Filed) => i.number),
+    [41, 42],
+  );
+  const log = lines(ghLog());
+  assert.equal(log.filter((line) => line.includes("issue create")).length, 1, ghLog());
+  assert.ok(
+    log.some((line) => line.includes("issue create --title Add the date library ")),
+    ghLog(),
+  );
+});
+
+test("decisions: no decisions.md stops no-decisions, a malformed one stops malformed, both with no gh call", () => {
+  const W = decided();
+  let d = filing();
+  assert.deepEqual([d.status, d.reason], ["stop", "no-decisions"]);
+  decisionsFile(join(W, "decisions.md"));
+  swap(
+    join(W, "decisions.md"),
+    ["Area: technology", "Area: frontend"],
+    ["- `package.json`", "- package.json"],
+  );
+  d = filing();
+  assert.deepEqual([d.status, d.reason], ["stop", "malformed"]);
+  assert.ok(captured(d.message).endsWith("area, landed"), d.message);
+  assert.equal(ghLog(), "", "decisions called gh on no or a malformed decisions.md");
+  assert.ok(
+    !existsSync(join(W, "decisions.json")),
+    "decisions wrote decisions.json on a malformed file",
+  );
+});
+
+test("decisions: a non-number pr exits 1 with usage", () => {
+  refused("decisions", wt, "abc");
+  refused("decisions", wt, "0");
+  refused("decisions", wt, "00");
+  refused("decisions", wt, "07");
+  refused("decisions", wt, "-3");
+  refused("decisions", wt, "");
+  refused("decisions", wt);
+  refused("decisions", wt, "7", "8");
+  refused("decisions", "relative/wt", "7");
+  assert.equal(ghLog(), "", "a refused decisions called gh");
+});
