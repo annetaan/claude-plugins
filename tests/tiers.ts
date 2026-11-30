@@ -1,0 +1,136 @@
+export type Tier = "ci" | "full" | "verify";
+export type Mode = "ci" | "default" | "all";
+
+export const TIERS: Readonly<Record<string, Tier>> = {
+  "agent-pins.test.ts": "ci",
+  "agent-table.test.ts": "ci",
+  "auto-drive.test.ts": "full",
+  "catalogue.sh": "ci",
+  "cleanup-project.test.ts": "full",
+  "cleanup-steps.test.ts": "ci",
+  "cleanup.test.ts": "full",
+  "clone-fetch.test.ts": "ci",
+  "command.test.ts": "ci",
+  "comment-check.test.ts": "ci",
+  "comment-markers.test.ts": "ci",
+  "comments.test.ts": "full",
+  "decisions-file.test.ts": "ci",
+  "exclude.test.ts": "full",
+  "flow-begin.test.ts": "full",
+  "flow-decisions.test.ts": "full",
+  "flow-lint.test.ts": "full",
+  "flow-prompt.test.ts": "full",
+  "flow-record.test.ts": "full",
+  "flow-review.test.ts": "full",
+  "flow-round.test.ts": "full",
+  "flow-seat.test.ts": "full",
+  "gh-version.test.ts": "ci",
+  "include-rules.test.ts": "ci",
+  "include.test.ts": "full",
+  "issue-body.test.ts": "ci",
+  "issue-write.test.ts": "full",
+  "judgement-map.sh": "ci",
+  "level-file.test.ts": "ci",
+  "level.test.ts": "full",
+  "locks.test.ts": "full",
+  "mise-node.test.ts": "ci",
+  "old-reports.test.ts": "full",
+  "plugin-version.sh": "ci",
+  "plugin-version.test.ts": "full",
+  "pr-humans.test.ts": "full",
+  "premises.test.ts": "ci",
+  "project-breakage.test.ts": "full",
+  "project-check.test.ts": "full",
+  "project-cleanup.test.ts": "ci",
+  "project-design.test.ts": "full",
+  "project-lint.test.ts": "full",
+  "project-next.test.ts": "full",
+  "project-parent-body.test.ts": "full",
+  "project-roadmap.test.ts": "full",
+  "project-same-words.test.ts": "full",
+  "project-view.test.ts": "ci",
+  "prompt-template.test.ts": "ci",
+  "proposal.test.ts": "ci",
+  "race-clone-fetch.test.ts": "verify",
+  "race-seat.test.ts": "verify",
+  "race-worktree-create.test.ts": "verify",
+  "references.test.ts": "ci",
+  "reports.test.ts": "ci",
+  "repository-comments.sh": "ci",
+  "retired-words.test.ts": "ci",
+  "review-file.test.ts": "ci",
+  "roadmap-file.test.ts": "ci",
+  "round-file.test.ts": "ci",
+  "run-end.test.ts": "full",
+  "run-issues.test.ts": "full",
+  "run-merge-checks.test.ts": "full",
+  "run-merge-cleanup.test.ts": "full",
+  "run-merge-flags.test.ts": "full",
+  "run-start.test.ts": "full",
+  "run-steps.test.ts": "ci",
+  "run-sync.test.ts": "full",
+  "run-worktree.test.ts": "full",
+  "sidecar-text.test.ts": "ci",
+  "sidecar.test.ts": "full",
+  "start-gh.test.ts": "full",
+  "text.test.ts": "ci",
+  "tiers.test.ts": "ci",
+  "ts.test.ts": "ci",
+  "workflow-timeouts.test.ts": "ci",
+  "workflow-triggers.test.ts": "ci",
+  "worktree-create.test.ts": "full",
+  "worktree-list.test.ts": "ci",
+  "worktree-propose.test.ts": "full",
+  "worktree-submodules.test.ts": "full",
+};
+
+export const VERIFY_WHEN_CHANGED: readonly string[] = [
+  "plugins/annetaan/scripts/lock.ts",
+  "plugins/annetaan/scripts/clock.ts",
+  "plugins/annetaan/scripts/fetch.ts",
+  "plugins/annetaan/skills/workflow/scripts/worktree",
+];
+
+export type Selection =
+  | { readonly kind: "run"; readonly files: readonly string[] }
+  | {
+      readonly kind: "stray";
+      readonly unlisted: readonly string[];
+      readonly missing: readonly string[];
+    };
+
+const TAKEN: Readonly<Record<Mode, readonly Tier[]>> = {
+  ci: ["ci"],
+  default: ["ci", "full"],
+  all: ["ci", "full", "verify"],
+};
+
+export const select = (found: readonly string[], mode: Mode, touched: boolean): Selection => {
+  const present = new Set(found);
+  const unlisted = found.filter((name) => !Object.hasOwn(TIERS, name)).toSorted();
+  const missing = Object.keys(TIERS)
+    .filter((name) => !present.has(name))
+    .toSorted();
+  if (unlisted.length > 0 || missing.length > 0) {
+    return { kind: "stray", unlisted, missing };
+  }
+  const taken: readonly Tier[] = mode === "default" && touched ? TAKEN.all : TAKEN[mode];
+  const files = Object.entries(TIERS)
+    .filter(([, tier]) => taken.includes(tier))
+    .map(([name]) => name)
+    .toSorted();
+  return { kind: "run", files };
+};
+
+export const touches = (changed: readonly string[]): boolean =>
+  changed.some((path) => VERIFY_WHEN_CHANGED.some((prefix) => path.startsWith(prefix)));
+
+export const modeOf = (args: readonly string[]): Mode | null => {
+  if (args.length === 0) {
+    return "default";
+  }
+  if (args.length === 1 && (args[0] === "ci" || args[0] === "all")) {
+    return args[0];
+  }
+  return null;
+};
