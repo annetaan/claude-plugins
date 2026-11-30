@@ -187,16 +187,17 @@ Each finding says what is wrong. Fix all of them in one body.
   change, say so instead, and the review hands it to that side's writer. When the mismatch is a consequence of the
   parent's design (see **When the parent does not hold**), say under "What you could not fix" that the fix belongs to
   the parent. Never patch it here.
-- **A finding that gives the sentence the parent's `## Design` will carry** (it repeats the reviewer's kind 12
-  sentence): drop the workaround and match that sentence as given, even while the parent on GitHub still reads the
-  old line.
+- **A finding that gives the sentence the parent's `## Design` will carry** (it repeats the reviewer's
+  `parent-assumption` sentence): drop the workaround and match that sentence as given, even while the parent on
+  GitHub still reads the old line.
 - **A human comment that overturns an entry of `### Model decisions`**: redraw the design to the comment and remove
   the entry.
-- **Kind 13, an assumption elsewhere that the issue breaks**: add or correct the `### Shared state` list and move the
-  fix to the cause (**Root cause** in `workflow/judgement.md`). When the cause is outside this task, return a stub or name the
-  parent.
-- **Kind 15**: drop the transitional code from the design and declare the check under `### Left broken`, or add the check to the acceptance criteria when this issue is the closer the finding names.
-- **Kind 14, an open decision a model can settle**: settle it, remove it from `## Decisions` (its `D<n>` is never
+- **`reader-broken`, an assumption elsewhere that the issue breaks**: add or correct the `### Shared state` list and
+  move the fix to the cause (**Root cause** in `workflow/judgement.md`). When the cause is outside this task, return a
+  stub or name the parent.
+- **`transitional`**: drop the transitional code from the design and declare the check under `### Left broken`, or
+  add the check to the acceptance criteria when this issue is the closer the finding names.
+- **`settleable`, an open decision a model can settle**: settle it, remove it from `## Decisions` (its `D<n>` is never
   reused), record it under `### Model decisions`, and mark it `drop` in your one line to the main session. Never touch
   a ticked decision.
 - **A question only a human can answer**: add it as a new decision, numbered after the highest `D<n>` in the body, or
@@ -242,7 +243,7 @@ and return the whole body with `updatedAt`.
 - **Never put a relationship between a parent and a sub-issue, or between sub-issues of different projects.**
 - **Never rewrite a closed issue.** When merged code has to change, put it into this issue's file list if it fits the
   goal. Otherwise return a stub that this issue is blocked by.
-- **Never untick a box a human ticked.** Kind 14 never touches a ticked decision.
+- **Never untick a box a human ticked.** `settleable` never touches a ticked decision.
 - No checkbox outside `## Decisions`. Acceptance criteria are a plain list.
 - Each decision has 2 to 4 options and exactly one `(recommended)`.
 - The fixed tokens from `pj1-plan/format.md` stay in English: `Roadmap:`, the headings, `### D<n>.`, `(recommended)`, `Decided:`,
