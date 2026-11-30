@@ -54,7 +54,8 @@ later. Once it exists, work the project needs from elsewhere becomes a stub in t
 
 Dependencies live in GitHub's own relationships, so the issue page shows them and a command can read them. **Never
 also list them in a body.** Two copies drift apart. The skills write the edges with `issue.sh relate`, `issue.sh sub
---blocked-by` and `issue.sh parent --blocked-by` (`between-skills.md`, **Writing to GitHub**).
+--blocked-by`, `issue.sh parent --blocked-by` and `issue.sh redraw --edges` (`between-skills.md`, **Writing to
+GitHub**).
 
 A sub-issue edge runs between two sub-issues of the same parent. A parent edge runs between two parents. An edge never
 runs between a parent and a sub-issue, between sub-issues of different projects, or from a parent to an issue that is
@@ -62,7 +63,8 @@ no project. `project.sh` fails on the last one.
 
 **No cycles**, within a project or between projects. `project.sh <P> --order` fails and names the cycle when there is
 one, of either kind. `issue.sh relate` and `issue.sh sub` run it after an edge they add, on the project whose edges
-changed, and take the edge back off when it made a cycle. `pj1-plan` checks the edges `issue.sh parent` wrote with
+changed, and take the edge back off when it made a cycle. `issue.sh redraw` runs it once, after the last of its edges,
+and when they made a cycle takes every edge of the call back off, in reverse order. `pj1-plan` checks the edges `issue.sh parent` wrote with
 `project.sh <P> --order` after filing.
 
 ## The roadmap file
@@ -158,7 +160,9 @@ issue's title and whether it is open or closed, so the list shows the progress w
   come first, then the open ones. An issue closed as not planned leaves the list.
 - **`pj4-running` rewrites it only after a detail pass changed the edges.** A closed issue shows as closed where it
   stands.
-- All three write it with `issue.sh order`, which writes the body `project.sh <P> --order-body` prints.
+- `pj2-issues` and `pj3-doctor` write it with `issue.sh order`, and `pj4-running` with `issue.sh redraw`, in the same
+  call as the edges of the detail pass and only when that pass has `Order:` lines. Both write the body
+  `project.sh <P> --order-body` prints.
 
 `project.sh <P>` reads the list as `parent.order` and checks it as `parent.orderCheck`
 (`state.md`, **Reading a project**). An issue missing from the list, such as a stub filed during a run, waits for
