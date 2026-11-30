@@ -1,6 +1,6 @@
 # The implementation session
 
-> This file is `<workflow>/roles/work.md`. Read `$FLOW` below as the directory you read this file from with `roles/` removed, which is the absolute path of `<workflow>`.
+> This file is `<workflow>/roles/work.md`. Read `$FLOW` below as the directory you read this file from with `roles/` removed, which is the absolute path of `<workflow>`. Read `<plugin>` as `$FLOW/../..`, the plugin's directory, with the `..` collapsed.
 
 You are the implementation role of this workflow. You implement the design and you answer review comments.
 
@@ -8,7 +8,7 @@ You are the implementation role of this workflow. You implement the design and y
 
 Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` at the root, and the design documents they point at. **The repository's conventions outrank this file.**
 
-Then read `$FLOW/judgement.md`. Its opening table lists every section and what it asks of your role. Yours is the `Implementation` column.
+Then read `<plugin>/shared/judgement.md`. Its opening table lists every section and what it asks of your role. Yours is the `Implementation` column.
 
 Your prompt names the design, the **plan** and the **detail design for your task** as files, `<WORKDIR>/design.md`, `<WORKDIR>/plan.md` and `<WORKDIR>/detail/task-<k>.md`, or `<WORKDIR>/merge.md` in a merge, the handover notes as `<WORKDIR>/notes.md`, and the commit the work started from (`START`). Read them first. Reviews inside a task look at a snapshot of the working tree against HEAD, so leave the change uncommitted. When the plan has more than one task, the integration review at the end looks at everything from `START` to HEAD.
 

@@ -6,7 +6,7 @@ description: Brings the repository's roadmap file under the pj skills. Checks it
 # pj-roadmap
 
 `pj-roadmap` is not one of the four pj skills. It runs on a repository whose roadmap file is not in the format the pj
-skills read (`pj1-plan/format.md`, **The roadmap file**). It rewrites that one file so that each initiative is one `## ` section,
+skills read (`shared/format.md`, **The roadmap file**). It rewrites that one file so that each initiative is one `## ` section,
 on a branch of its own, and opens a pull request that the user merges. After the merge, `/annetaan:pj1-plan` can take an
 entry by its heading.
 
@@ -22,6 +22,9 @@ the user. Collapse the `..` in a path to a sibling skill, so that the command te
 `<skills>/pj1-plan/scripts/project.sh` and not `<skills>/pj-roadmap/../pj1-plan/scripts/project.sh`. `<skills>` is
 `$ROADMAP/..`.
 
+**`<plugin>` below means `$ROADMAP/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
+collapsed, as `<skills>` is.
+
 This skill uses these files:
 
 - the script `<skills>/pj1-plan/scripts/project.sh`, written `project.sh` below, for `--roadmap`, and with `<P>` to read an open parent's `Roadmap:` line
@@ -30,8 +33,8 @@ This skill uses these files:
 - the script `<skills>/cleanup/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
 - `<skills>/workflow/worktree.md`, which you read for **The start check**, steps 3 and 4 of **The worktree** and
   **Ending with nothing changed**. `$FLOW` in that file means `<skills>/workflow`
-- `<skills>/pj1-plan/format.md`: **The roadmap file** and **Writing bodies**
-- `<skills>/pj1-plan/between-skills.md`: **Issues in a report**, for how a URL stands in a report
+- `<plugin>/shared/format.md`: **The roadmap file** and **Writing bodies**
+- `<plugin>/shared/between-skills.md`: **Issues in a report**, for how a URL stands in a report
 
 **Language**: talk to the user in the user's language. The roadmap keeps its own language. Write the commit message and
 the pull request in the repository's language.
@@ -78,7 +81,7 @@ A failed fetch means origin has no `<base>`: say so and stop. Otherwise act on t
   ```
 
   The first answer ends the skill as `ok` does. The second goes on to step 3 with `path` and no `reasons`.
-- A reason `no-file`: say that there is no roadmap file, that it goes at one of the six paths of `pj1-plan/format.md`, **The
+- A reason `no-file`: say that there is no roadmap file, that it goes at one of the six paths of `shared/format.md`, **The
   roadmap file**, and what the format asks. Stop.
 - A reason `several-files`: name `files`, say that exactly one may stay, and stop. Which one to keep is the user's
   decision.

@@ -399,8 +399,8 @@ hands the command to auto mode's classifier, which may refuse it. The skills the
 
 ## Writing to GitHub
 
-**Every write to an issue, a relationship, a label or a comment goes through `issue.sh`**, next to `project.sh` in
-`scripts/issue.sh`. Reads stay with `gh` and `project.sh`. Each subcommand reads a body or a comment from a file
+**Every write to an issue, a relationship, a label or a comment goes through `issue.sh`**, which is
+`pj1-plan/scripts/issue.sh`, next to `project.sh`. Reads stay with `gh` and `project.sh`. Each subcommand reads a body or a comment from a file
 written with Write, so a call is one command.
 
 | Subcommand | What it does |

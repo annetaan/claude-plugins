@@ -105,8 +105,8 @@ Each issue runs in a worktree pj4-running made for it, so your own working tree 
 A stop before every commit of the plan has passed review pushes nothing. pj4-running keeps that worktree, its commits
 on a detached HEAD, until `/annetaan:cleanup`, and the next run redoes the issue in a new one. A stop once the last commit and its integration review are done can only come during the
 finish step, so the run finishes it: the report, the push and the draft pull request. A pull request exists only for
-commits that passed review. The shape of the issues is in [pj1-plan/format.md](../pj1-plan/format.md), and the shape
-of the pull requests in [pj1-plan/between-skills.md](../pj1-plan/between-skills.md).
+commits that passed review. The shape of the issues is in [shared/format.md](../../shared/format.md), and the shape
+of the pull requests in [shared/between-skills.md](../../shared/between-skills.md).
 
 Once every sub-issue of a project is closed, pj4-running merges the branch the project came from into the project's
 branch before it opens the project's pull request. When that merge stops on conflicts, pj4-running runs this skill's
@@ -255,8 +255,6 @@ before it touches anything**.
 | `standalone.md` | the standalone run: design, the open questions and the start message, the branch, bringing the base in and the report |
 | `loop.md` | the task loop every entry and pj4-running's run of an issue runs: detail and implement, review, respond, commit, a broken plan and the round cap |
 | `integration.md` | the review of the whole diff once every task of a plan of two or more is committed |
-| `judgement.md` | the rules every role of workflow and the pj skills reads. It opens with a table that maps each section to the roles that apply it, and holds what a human is asked, model decisions, experiments, assumptions, root cause, evidence, removing before adding, designing as if always required, reader load, the language and runtime when none is settled, effects at the edges, arguments left as given, comments, documents, existing workarounds, what two failed fixes share, and turning a repeated lesson into the strongest check that holds it |
-| `typescript.md` | what only a TypeScript change needs: the runtime, the type check, a new project's checks and the lint rules for effects and arguments, which `judgement.md` cites by section |
 | `from-pr.md` | resolving the conflicts of a pull request that is already open |
 | `merge-task.md` | the merge task, which resolves conflicts under review, for the standalone finish, from-pr and pj4-running's run of a sync |
 | `worktree.md` | the start check and the run's worktree, for the standalone run and from-pr |
@@ -278,6 +276,10 @@ before it touches anything**.
 | `scripts/flow.ts` | the code `flow.sh` runs. The agent table of the levels lives in `scripts/pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats` |
 | `scripts/pure/` | the logic of these scripts, with no I/O |
 | `review-files.md` | the shape of the review files and the evidence files, read by the seats, the main session and the implementation session |
+
+The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with a table that maps each
+section to the roles that apply it, and what only a TypeScript change needs in
+[shared/typescript.md](../../shared/typescript.md). Both are shared with the pj skills.
 
 The design, implementation and review sessions run on agents that ship with the plugin (`../../agents/`). Design is
 `annetaan:workflow-design`. Implementation is `annetaan:workflow-worker`

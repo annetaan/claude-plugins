@@ -19,6 +19,9 @@ The choice lands as a pull request that the user merges.
 user. Collapse the `..` in a path to a sibling skill, so that the command text names
 `<skills>/workflow/scripts/level.sh` and not `<skills>/level/../workflow/scripts/level.sh`. `<skills>` is `$LEVEL/..`.
 
+**`<plugin>` below means `$LEVEL/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
+collapsed, as `<skills>` is.
+
 This skill uses these files:
 
 - the script `<skills>/workflow/scripts/level.sh`, written `level.sh` below, for `show` and `history`
@@ -27,7 +30,7 @@ This skill uses these files:
 - the script `<skills>/cleanup/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
 - `<skills>/workflow/worktree.md`, which you read for **The start check**, steps 3 and 4 of **The worktree** and
   **Ending with nothing changed**. `$FLOW` in that file means `<skills>/workflow`
-- `<skills>/pj1-plan/between-skills.md`: **Issues in a report**, for how a URL stands in a report
+- `<plugin>/shared/between-skills.md`: **Issues in a report**, for how a URL stands in a report
 - `$LEVEL/roles/evaluate.md`, the role of the evaluator
 
 **Language**: talk to the user in the user's language. Write the body of the level file, the commit message and the

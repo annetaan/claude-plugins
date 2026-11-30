@@ -1,6 +1,6 @@
 # The task loop
 
-> `$FLOW` in this file is the directory it is in, `<skills>/workflow`, written out as **Paths: `$FLOW`** in `SKILL.md` says.
+> `$FLOW` in this file is the directory it is in, `<skills>/workflow`, written out as **Paths: `$FLOW`** in `SKILL.md` says. `<plugin>` is the plugin's directory, as the `SKILL.md` that reads this file declares it.
 
 Work the plan one task at a time. Nothing runs in parallel, because there is one working tree.
 A task is **Detail and implement**, **Review**, **Respond**, back to **Review**, then **Commit** on approve. The file
@@ -82,7 +82,7 @@ It prints what `status <WT>` prints, with `scope`, `round`, `cap`, `verdict` and
 
 Run `$FLOW/scripts/flow.sh prompt <WT> respond <scope>` and `SendMessage` its line to the implementation session. It
 names the round file just written, the reply and the evidence that go next to it, and **After two failed fixes** in
-`judgement.md` for a finding marked `stands again`.
+`<plugin>/shared/judgement.md` for a finding marked `stands again`.
 
 Go back to **Review**.
 

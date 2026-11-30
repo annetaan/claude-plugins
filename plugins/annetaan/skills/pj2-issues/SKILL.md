@@ -22,24 +22,25 @@ Collapse the `..` in a path to a sibling skill, so that the command text names `
 `<skills>/pj2-issues/../pj1-plan/scripts/project.sh`. A permission rule matches the text of the command, and the rules
 `pj-auto` grants name the collapsed path. This holds in the prompts for sub-agents too.
 
-**Read `$ISSUES/../pj1-plan/format.md`, `$ISSUES/../pj1-plan/state.md` and `$ISSUES/../pj1-plan/between-skills.md`
-before anything else.** `pj1-plan/format.md` is the only description of the parent issue, the run order, the sub-issue body,
-the decisions and the relationships. `pj1-plan/state.md` is how `project.sh` reads a project. `pj1-plan/between-skills.md` holds the
+**`<plugin>` below means `$ISSUES/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
+collapsed, as `<skills>` is, in the prompts for sub-agents too.
+
+**Read `<plugin>/shared/format.md`, `<plugin>/shared/state.md` and `<plugin>/shared/between-skills.md`
+before anything else.** `shared/format.md` is the only description of the parent issue, the run order, the sub-issue body,
+the decisions and the relationships. `shared/state.md` is how `project.sh` reads a project. `shared/between-skills.md` holds the
 labels, the titles and picking the project. Everything below refers to them.
 
 This skill uses these files:
 
 - the script `$ISSUES/../pj1-plan/scripts/project.sh`, written `project.sh` below
 - the script `$ISSUES/../pj1-plan/scripts/issue.sh`, written `issue.sh` below, the one writer to GitHub
-  (`pj1-plan/between-skills.md`, **Writing to GitHub**)
+  (`shared/between-skills.md`, **Writing to GitHub**)
 - the script `$ISSUES/../workflow/scripts/level.sh`, written `level.sh` below
 - the planner's role file `$ISSUES/roles/split.md`
 - the issue writer's role file `$ISSUES/roles/issue.md`
-- the judgement rules `$ISSUES/../workflow/judgement.md`, which the planner and the writers read (written
-  `<skills>/workflow/judgement.md` in their prompts, with `<skills>` the directory that holds `$ISSUES`, as the real
-  absolute path)
+- the judgement rules `<plugin>/shared/judgement.md`, which the planner and the writers read
 
-**Language**: talk to the user in the user's language. Write issue text in the repository's language, as `pj1-plan/format.md`
+**Language**: talk to the user in the user's language. Write issue text in the repository's language, as `shared/format.md`
 says.
 
 ## Before you start
@@ -55,11 +56,11 @@ $ISSUES/../pj1-plan/scripts/project.sh --start
   `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message.
 - On `ok`, keep `currentBranch` for phase 1. It is null on a detached HEAD.
 - A dirty working tree does not matter. This skill reads the code and changes nothing in it. It creates no branch
-  either: `pj4-running` creates the project's base branch (`pj1-plan/between-skills.md`, **The base branch**).
+  either: `pj4-running` creates the project's base branch (`shared/between-skills.md`, **The base branch**).
 
 ## The project
 
-1. Pick it as `pj1-plan/between-skills.md` says under **Picking the project**. The project picked is `<P>`. Print
+1. Pick it as `shared/between-skills.md` says under **Picking the project**. The project picked is `<P>`. Print
    `project #<P>` once, as **Picking the project** says. Run `mktemp -d` once for the whole run. `$TMP`
    below is the directory it printed. A shell variable does not outlive one command, so write the path in full each
    time. Run `git status --porcelain` once and keep its output. The checks in phases 1 and 3 compare against it.
@@ -118,7 +119,7 @@ tree. Otherwise their prompt says to read the code at `origin/<from>`.
 ```
 Agent(subagent_type: "annetaan:pj-planner", description: "split #<P>",
       model: "<agents.pj-planner.model>", effort: "<agents.pj-planner.effort>",
-      prompt: "Read $ISSUES/roles/split.md first and follow the role it describes. The project format is in $ISSUES/../pj1-plan/format.md. The judgement rules are in <skills>/workflow/judgement.md.\n\nParent: #<P>\n\nproject.sh <P>:\n<the JSON>\n\nRemoved waits: <#Q, #R | none>\n\nRead the code: <the working tree | at origin/<from>>\n\nScratch: $TMP/scratch/split")
+      prompt: "Read $ISSUES/roles/split.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. The judgement rules are in <plugin>/shared/judgement.md.\n\nParent: #<P>\n\nproject.sh <P>:\n<the JSON>\n\nRemoved waits: <#Q, #R | none>\n\nRead the code: <the working tree | at origin/<from>>\n\nScratch: $TMP/scratch/split")
 ```
 
 `Removed waits:` names the projects whose edges **The project** step 2 removed in this run.
@@ -134,7 +135,7 @@ When the split comes back:
 - **If feasibility is "no"**, hand that to the user and stop. **If it is "conditional"** with `#<P> blocked by #<Q>`,
   go to phase 2 and ask the question for that case.
 - **An open question with no `Only you know:` line** goes back with `SendMessage`, to be decided and recorded under
-  `### Model decisions` of the parent (`workflow/judgement.md`, **What a human is asked**).
+  `### Model decisions` of the parent (`shared/judgement.md`, **What a human is asked**).
 - **Ask the open questions now**, with `AskUserQuestion`, **four to a call**, in as many calls as it takes. These are
   the split-level questions, the ones that change the split or the parent's `## Design`. Send the answers back with
   `SendMessage`. The revised report carries each answer as a settled decision in the parent's `## Decisions`.
@@ -155,7 +156,7 @@ gh issue view <P> --json updatedAt --jq .updatedAt
 
 Then write the parent change to files, unless the planner returned the body unchanged. Write the planner's sections,
 from `## Goal` on, to `$TMP/<P>-sections.md`, save the body as it reads on GitHub to `$TMP/<P>.before.md`, and splice
-the sections into it (`pj1-plan/state.md`, `--parent-body`).
+the sections into it (`shared/state.md`, `--parent-body`).
 
 ```bash
 gh issue view <P> --json body --jq .body > "$TMP/<P>.before.md"
@@ -173,7 +174,7 @@ Show:
 - the change to the parent body as the `diff -u` above, or "unchanged"
 - the parent's model decisions that the split added or changed, one line each
 - the changes to the parent's edges, each with the planner's reason, or "none"
-- each task's one line: what a reviewer can judge in it without the other tasks (**Where to split** in `workflow/judgement.md`)
+- each task's one line: what a reviewer can judge in it without the other tasks (**Where to split** in `shared/judgement.md`)
 - one line saying the parent gets the `doing` label once the sub-issues are filed
 - one line saying no branch is created here, and `pj4-running` creates `pj/<P>` on its first start on the project
 
@@ -194,7 +195,7 @@ only the edges checked here.
 $ISSUES/../pj1-plan/scripts/project.sh <Q>
 ```
 
-When it fails, for instance with `has no From: line`, `#<Q>` is no project and gets no edge (`pj1-plan/format.md`,
+When it fails, for instance with `has no From: line`, `#<Q>` is no project and gets no edge (`shared/format.md`,
 **Relationships**). `parent.merged` in its output says whether `#<Q>` is merged. A `#<Q>` whose `parent.state` is
 `CLOSED` and that is not `merged` was closed without a merge. It never merges, so it gets no edge either. Send the
 line back to the planner with `SendMessage` when `#<Q>` is no project, when it was closed without a merge, or when it
@@ -228,14 +229,14 @@ and none of them touches GitHub.
 ```
 Agent(subagent_type: "annetaan:pj-issue-writer", description: "issue T<k>",
       model: "<agents.pj-issue-writer.model>", effort: "<agents.pj-issue-writer.effort>",
-      prompt: "Read $ISSUES/roles/issue.md first and follow the role it describes. The project format is in $ISSUES/../pj1-plan/format.md. Lint a body with $ISSUES/../pj1-plan/scripts/project.sh. The judgement rules are in <skills>/workflow/judgement.md.\n\nMode: draft\n\nParent: #<P>\nWaits on: <#Q, #R | none>\n\nThe parent body:\n<the approved body>\n\nThe split:\n<the full report from the planner>\n\nRead the code: <the working tree | at origin/<from>>\n\nYour task: T<k>, \"<title>\".\n\nScratch: $TMP/scratch/T<k>")
+      prompt: "Read $ISSUES/roles/issue.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. Lint a body with $ISSUES/../pj1-plan/scripts/project.sh. The judgement rules are in <plugin>/shared/judgement.md.\n\nMode: draft\n\nParent: #<P>\nWaits on: <#Q, #R | none>\n\nThe parent body:\n<the approved body>\n\nThe split:\n<the full report from the planner>\n\nRead the code: <the working tree | at origin/<from>>\n\nYour task: T<k>, \"<title>\".\n\nScratch: $TMP/scratch/T<k>")
 ```
 
 `Waits on:` names the parents in `parent.waitsOn`. `annetaan:pj-issue-writer` ships with this plugin and takes its model and
 effort from the level, `agents.pj-issue-writer` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by
 instruction.
 
-Each writer sends back a title and a body in the shape `pj1-plan/format.md` gives a sub-issue, or a statement that the split
+Each writer sends back a title and a body in the shape `shared/format.md` gives a sub-issue, or a statement that the split
 or the parent does not hold.
 
 **When a writer says the split does not hold**, send what it found to the planner with `SendMessage` and have it
@@ -265,7 +266,7 @@ Accept a body only when the lint reports no reason, or `decisions-open` alone. T
 see: no line number in a form the lint does not catch, such as `line 42`, no checkbox outside
 `## Decisions`, no dependencies written into the body, lines under every option saying what it changes, and a
 `### Shared state` list in a body whose task writes shared state
-(**Assumptions** in `workflow/judgement.md`). Send a
+(**Assumptions** in `shared/judgement.md`). Send a
 body that fails back to its writer with `SendMessage` and say what to fix. Write the fixed body over the same file.
 Phase 4 sends a `lint` stop of `issue.sh sub` back the same way.
 
@@ -278,7 +279,7 @@ the planner. You only route this, and the planner decides the fix.
 ## Phase 4: filing
 
 The sub-issue bodies sit in `$TMP` from phase 3, and the parent body in `$TMP/<P>.md` from phase 2. The stops of
-`issue.sh` are in `pj1-plan/between-skills.md` under **Writing to GitHub**.
+`issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
 
 1. **The parent body**, only when it changed. `--since` is the `<since>` phase 2 read.
 
@@ -325,7 +326,7 @@ The sub-issue bodies sit in `$TMP` from phase 3, and the parent body in `$TMP/<P
 
 5. **The run order.** Read the project, then write `## Order` with the parent's `updatedAt` from that read.
    `issue.sh order` writes the body `--order-body` prints: `list` under `## Order`, one line `1. #<n>` per number, and
-   when there is no `## Order` yet, the list between the `From:` line (or the `Roadmap:` line under it) and `## Goal` (`pj1-plan/format.md`, **The run
+   when there is no `## Order` yet, the list between the `From:` line (or the `Roadmap:` line under it) and `## Goal` (`shared/format.md`, **The run
    order**).
 
    ```bash
@@ -336,7 +337,7 @@ The sub-issue bodies sit in `$TMP` from phase 3, and the parent body in `$TMP/<P
    A `moved` stop: read `project.sh <P>` again and run `order` again once, with the new `parent.updatedAt`. A second
    one is reported. A `cycle` stop is reported as a split error and stops the run, as in step 3.
 
-6. **The titles** (`pj1-plan/between-skills.md`, **Titles**).
+6. **The titles** (`shared/between-skills.md`, **Titles**).
 
    ```bash
    $ISSUES/../pj1-plan/scripts/issue.sh titles <P>
@@ -356,7 +357,7 @@ $ISSUES/../pj1-plan/scripts/project.sh <P>
 $ISSUES/../pj1-plan/scripts/project.sh <P> --order
 ```
 
-The fields are in `pj1-plan/state.md` under **Reading a project**. Every task of the split is there, and its `blockedBy`
+The fields are in `shared/state.md` under **Reading a project**. Every task of the split is there, and its `blockedBy`
 matches the split, with `<P>` as the `parent` of every blocker. The decision counts and the lint match the bodies.
 Every sub-issue's `title` equals its `wantedTitle`. `parent.orderCheck.ok` is true with `missing` empty, and
 `parent.baseExists` is false. `parent.labels` holds `doing`. `--order` finds no cycle. Report anything that does not
@@ -387,12 +388,12 @@ Then the next steps, in this order:
   lines above `## Goal` as they are and write `## Order`, and add nothing else. Titles come from the writers and from
   `wantedTitle` only.
 - **Nothing reaches GitHub before the phase 2 approval.**
-- **You create no branch.** `pj4-running` creates the base branch (`pj1-plan/between-skills.md`, **The base branch**).
+- **You create no branch.** `pj4-running` creates the base branch (`shared/between-skills.md`, **The base branch**).
 - **Only you write to GitHub, and every write goes through `issue.sh`.** The sub-agents only read it, so the order and
   the numbers stay in one place.
 - **Sub-issue edges stay inside the project.** Never between a parent and a sub-issue, and never between sub-issues
   of different projects.
-- **A parent edge changes only with the user's approval, and only while `parent.baseExists` is false** (`pj1-plan/format.md`,
+- **A parent edge changes only with the user's approval, and only while `parent.baseExists` is false** (`shared/format.md`,
   **Projects**).
 - **Every body edit carries `--since`**, the `updatedAt` of the read the body was drawn against.
 - After a context summary, take `<P>` again from the last `project #<P>` line, run `project.sh --start` again for
