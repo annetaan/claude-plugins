@@ -1,0 +1,11 @@
+pre-commit:
+  jobs:
+    - name: tests (ci tier)
+      run: bash tests/run.sh ci
+
+pre-push:
+  jobs:
+    - name: tests
+      script: tests.sh
+      runner: bash
+      use_stdin: true

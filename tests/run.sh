@@ -1,42 +1,17 @@
 #!/usr/bin/env bash
-set -uo pipefail
+set -euo pipefail
 
-TESTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$TESTS/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+for name in $(compgen -e); do
+  case "$name" in GIT_*) unset "$name" ;; esac
+done
 
 for tool in tsc oxlint tsgolint oxfmt; do
   if [ ! -x "$ROOT/node_modules/.bin/$tool" ]; then
-    echo "tests/run.sh: $tool is missing; run pnpm install in $ROOT" >&2
-    exit 1
+    (cd "$ROOT" && pnpm install --frozen-lockfile --prefer-offline) >&2
+    break
   fi
 done
 
-OUT="$(mktemp)"
-trap 'rm -f "$OUT"' EXIT
-
-failed=0
-check() {
-  local name="$1"
-  shift
-  local start=$SECONDS
-  if (cd "$ROOT" && "$@") </dev/null >"$OUT" 2>&1; then
-    echo "ok $name $((SECONDS - start))s"
-  else
-    echo "FAIL $name"
-    cat "$OUT"
-    failed=1
-  fi
-}
-
-check tsc node_modules/.bin/tsc -p .
-check oxlint node_modules/.bin/oxlint --type-aware --deny-warnings
-check oxfmt node_modules/.bin/oxfmt --check
-for test in "$TESTS"/*.test.ts; do
-  check "$(basename "$test")" "$ROOT/plugins/annetaan/scripts/ts.sh" --test "$test"
-done
-for test in "$TESTS"/*.sh; do
-  name="$(basename "$test")"
-  [ "$name" = "run.sh" ] && continue
-  check "$name" bash "$test"
-done
-exit "$failed"
+exec "$ROOT/plugins/annetaan/scripts/ts.sh" "$ROOT/tests/run.ts" "$@"
