@@ -181,89 +181,56 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
 `Stop: ask` when its `Body:` carries a new decision. `<a>` and `<b>` below are issue numbers of open sub-issues of
 `#<P>`.
 
-1. **Check the body.** Read `updatedAt` first and keep it, then read the body and write it to `$TMP/<k>-before.md`, and
-   write the redrawn body to `$TMP/<k>-redrawn.md`. A human edit between the two reads moves `updatedAt` past the kept
-   value, so step 2 still catches it. Every pass through this section reads them again, because the passes before it
-   wrote the issue.
+1. **Write the files.** Read `updatedAt` of `#<k>` and keep it. Every pass through this section reads it again,
+   because a pass before it may have written the issue: a `cycle` or `check` stop leaves the body written.
 
    ```bash
    gh issue view <k> --json updatedAt --jq .updatedAt
    ```
 
-   ```bash
-   gh issue view <k> --json body --jq .body > "$TMP/<k>-before.md"
-   ```
-
-   Lint it, with `decisions-open` as the only reason allowed under `Stop: ask` and no reason allowed otherwise, then
-   compare it with the body on GitHub.
+   Write `Body:` to `$TMP/<k>-redrawn.md` with Write. With `Body: unchanged`, write the body as GitHub has it there
+   instead, read after `updatedAt`, so that a human edit between the two reads still stops `moved`:
 
    ```bash
-   $RUNNING/../pj1-plan/scripts/project.sh --lint - < "$TMP/<k>-redrawn.md"
+   gh issue view <k> --json body --jq .body > "$TMP/<k>-redrawn.md"
    ```
+
+   With `Order:` lines, write them to `$TMP/<k>-edges.txt`, one per line, as `<a> add <b>` or `<a> remove <b>` for
+   "`#<a>` blocked by `#<b>`". With `Body: unchanged` and `Order: unchanged`, only `Notes:` is left: skip steps 2 and 3,
+   post the notes (step 4), and answer go on.
+2. **Write the issue** in one call (`pj1-plan/between-skills.md`, **Writing to GitHub**). Add
+   `--edges "$TMP/<k>-edges.txt"` when there is an `Order:` line, and `--ask` under `Stop: ask`, which carries no
+   `Order:` line.
 
    ```bash
-   git diff --no-index -- "$TMP/<k>-before.md" "$TMP/<k>-redrawn.md"
+   $RUNNING/../pj1-plan/scripts/issue.sh redraw <P> <k> --since <updatedAt> --body "$TMP/<k>-redrawn.md"
    ```
 
-   The command exits 1 when the two differ, which is the usual case, and that is no failure.
-
-   `## Goal` and every existing decision, boxes as ticked, are untouched in the diff. Under `Stop: ask` the one change
-   to `## Decisions` is the decision appended after the highest `D<n>`, with no box checked. A user ticking boxes and
-   `pr-humans` both rely on that.
-2. **Write the body**, guarded by the `updatedAt` kept in step 1 (`pj1-plan/between-skills.md`, **Writing to
-   GitHub**).
-
-   ```bash
-   $RUNNING/../pj1-plan/scripts/issue.sh edit <k> --since <updatedAt> --body "$TMP/<k>-redrawn.md"
-   ```
-
-   A `moved` stop means a human edited the issue during the pass, and nothing was written. Take the stop `user` in
-   **When a run returns**, saying so.
-
-   Under `Stop: ask`, steps 1 and 2 are all that run here. Take the stop `decision` in **When a run returns**.
-3. **Write the edges and the order.** For each `Order:` line, one call. Each `relate` runs the cycle check after an
-   edge it adds, and takes that edge back off when it made a cycle.
-
-   ```bash
-   $RUNNING/../pj1-plan/scripts/issue.sh relate <a> add <b>
-   ```
-
-   ```bash
-   $RUNNING/../pj1-plan/scripts/issue.sh relate <a> remove <b>
-   ```
-
-   Then rewrite `## Order` from the parent's body as GitHub has it now, with the parent's `updatedAt` from a fresh
-   read:
-
-   ```bash
-   $RUNNING/../pj1-plan/scripts/project.sh <P>
-   ```
-
-   ```bash
-   $RUNNING/../pj1-plan/scripts/issue.sh order <P> --since <parent.updatedAt>
-   ```
-
-   **A `cycle` stop**, from one `relate` or from `order`: undo the edges this step already wrote, each with the
-   opposite subcommand, and count it as a failure of this step. A `moved` stop from `order`: read `project.sh <P>`
-   again and run `order` again once with the new `parent.updatedAt`. A second one is a failure of this step.
-
-   With no `Order:` line, skip this step.
-4. **Post the notes.** Write one comment per `Notes:` line to a file under `$TMP` and post it on `#<m>`. Write one on
-   `#<k>` with the change lines of `Body:` and the `Order:` lines. Every comment starts with `**[pj4-running]**`.
+   The call lints the body, stops `moved` on a human's edit before it compares anything, and keeps `## Goal` and every
+   existing decision, boxes as ticked, byte for byte, with exactly one open decision appended under `--ask`. A user
+   ticking boxes and `pr-humans` both rely on that. Then it writes the body, the edges and `## Order`, and runs
+   `project.sh <P> --check <k>`.
+3. **Act on what it prints.**
+   - `ok` under `Stop: ask`: take the stop `decision` in **When a run returns**. No notes.
+   - `ok` otherwise: post the notes (step 4), print `#<k> redrawn`, and answer `reordered` when `reordered` is true,
+     go on otherwise.
+   - `moved` or `closed`: a human edited or closed the issue or the parent during the pass, and nothing was written.
+     Take the stop `user` in **When a run returns**, saying so.
+   - `check` under `Stop: ask`: take the stop `decision` too. The body with its new decision is already on GitHub, a
+     second call would read that decision as an existing one and stop `kept`, and pj3-doctor's `--check` after the
+     tick reports the failure.
+   - `lint`, `kept`, `cycle` or `check`, and a non-zero exit: send the JSON, or the stderr quoted, back to the design
+     session once with `SendMessage`. After `cycle` say the body is written and the edges are not. After `check` say
+     the body and the edges are written, so the `Order:` it returns holds only further changes. It returns a new
+     `Body:` and `Order:`, and the section runs again from step 1. A second refusal or non-zero exit takes the stop
+     `detail`.
+4. **Post the notes**, only after `ok` or on a pass with only `Notes:`, and never under `Stop: ask`. Write one
+   comment per `Notes:` line to a file under `$TMP` and post it on `#<m>`. Write one on `#<k>` with the change lines of
+   `Body:` and the `Order:` lines, when there are any. Every comment starts with `**[pj4-running]**`.
 
    ```bash
    $RUNNING/../pj1-plan/scripts/issue.sh comment <m> --body "$TMP/<k>-note-<m>.md"
    ```
-
-5. **Check the issue again.** Run `project.sh <P> --check <k>` and require `lint.ok`, an empty `premises.failures`, an
-   empty `breakage.unclosed` and an empty `roadmap.several-tasks`. `breakage.unclosed` is project-wide, so a redraw that
-   drops a closer's criterion is caught here.
-6. **A failure.** A failure in step 1, 3 or 5 goes back to the design session once, with `SendMessage`, carrying the
-   lint reasons, the diff or the failing JSON. It returns a new `Body:` and `Order:`, and the steps run again. A second
-   failure takes the stop `detail`.
-
-Print `#<k> redrawn`. When `#<k>` has an open blocker after step 3 (read `project.sh <P>` again), answer `reordered`.
-Otherwise answer go on.
 
 ### When a run returns
 
