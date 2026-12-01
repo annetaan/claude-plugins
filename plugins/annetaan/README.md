@@ -465,20 +465,20 @@ What it needs: gh logged in, with access to comment on the pull requests.
 ### remote-launcher
 
 `/annetaan:remote-launcher` ([details](skills/remote-launcher/SKILL.md)) lets you start Claude Code sessions on your
-Mac from the Claude app on your phone, in a [herdr](https://herdr.dev) workspace, and find them in herdr when you are
-back. It builds no server. It drives herdr and Claude Code's Remote Control.
+Mac from the Claude app on your phone, in a [Herdr.app](https://herdr.dev) space, and find them in Herdr.app when you
+are back. It builds no server. It drives Herdr.app, herdr-core and Claude Code's Remote Control.
 
-1. At home, run it in a session inside a herdr workspace. It opens a tab labelled `launcher` and starts a session with
-   Remote Control in it, named `<workspace>: launcher`. Run it again and it keeps the launcher that runs, or starts a
-   new one in the same tab when the old one has ended.
+1. At home, run it in a session inside a Herdr.app space. It opens a tab named `launcher` and starts a session with
+   Remote Control in it, named `<space>: launcher`. Run it again and it keeps the launcher that runs, or ends the old
+   one and opens a new `launcher` tab when its Claude Code has ended.
 2. Away from home, open that session in the Claude app and say what you want: start work on something, pick up a
    session that ended, see what runs, or close a tab. The launcher does none of the work itself. It can run only the
    skill's script.
-3. Each session it starts runs in a new tab of the workspace, with Remote Control under the name
-   `<workspace>: <topic>`, so you go on with it in the app. A session it picks up resumes in its own directory.
-4. Back home, the sessions are in their tabs in herdr, with the same conversation the app shows.
+3. Each session it starts runs in a new tab of the space, named by the topic, with Remote Control under the name
+   `<space>: <topic>`, so you go on with it in the app. A session it picks up resumes in its own directory.
+4. Back home, the sessions are in their tabs in Herdr.app, with the same conversation the app shows.
 
-It closes only a tab it made, holding one pane whose session is idle, and never the launcher's tab.
+It closes only a terminal it started whose session is idle, and never the launcher. Other panes of the tab stay.
 
 ```
 /annetaan:remote-launcher
@@ -486,11 +486,14 @@ It closes only a tab it made, holding one pane whose session is idle, and never 
 
 What it needs:
 
-- herdr, and the skill run from a session inside a herdr workspace.
+- Herdr.app with herdr-core, and the skill run from a session inside a Herdr.app space.
 - Remote Control, which needs a claude.ai subscription. On Team and Enterprise, an Owner turns it on first.
 - A Mac that does not sleep on power: System Settings > Battery > Options, or `caffeinate -s` in a terminal.
+- Herdr.app left open while away. With Herdr.app quit, the launcher can open no tab, and every command stops and says
+  so.
 - After a long network drop, a restart of the Mac, or a closed `launcher` tab, the launcher has ended. Run
-  `/annetaan:remote-launcher` again at home. herdr brings the layout back after a restart, but not the sessions in it.
+  `/annetaan:remote-launcher` again at home. Herdr.app keeps the tabs after a restart, but each holds a shell, not
+  Claude Code.
 
 The launcher session runs in Claude Code's restricted mode. It can run only the skill's script, and it reads none of
 your settings files.

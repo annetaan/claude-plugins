@@ -15,17 +15,16 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
   closeVerdict,
-  continueArgs,
-  launcherArgs,
-  launcherName,
+  continueArgv,
+  launcherArgv,
   launcherState,
-  newArgs,
-  paneEntries,
-  sessionName,
-  type AgentInfo,
-  type AgentStatus,
-  type PaneInfo,
-  type TabInfo,
+  newArgv,
+  ready,
+  spaceOf,
+  terminalEntries,
+  type AgentState,
+  type AppSpace,
+  type CoreTerminal,
 } from "../plugins/annetaan/skills/remote-launcher/scripts/pure/herdr.ts";
 import {
   encodeProjectDir,
@@ -43,102 +42,41 @@ const skill = join(root, "plugins/annetaan/skills/remote-launcher");
 const script = join(skill, "scripts/launcher.sh");
 const plugin = join(root, "plugins/annetaan");
 
-const NAME = /^[a-z][a-z0-9_-]{0,31}$/u;
-
-const tab = (tab_id: string, label: string, pane_count = 1): TabInfo => ({
-  tab_id,
-  workspace_id: "w1",
-  label,
-  pane_count,
-});
-
-const pane = (
-  pane_id: string,
-  tab_id: string,
+const terminal = (
+  address: string,
   agent: string | null = null,
-  agent_status: AgentStatus = "unknown",
-): PaneInfo => ({
-  pane_id,
-  tab_id,
-  workspace_id: "w1",
+  status: AgentState | null = null,
+): CoreTerminal => ({
+  address,
   ...(agent === null ? {} : { agent }),
-  agent_status,
+  ...(status === null ? {} : { status }),
 });
 
-const agent = (
-  pane_id: string,
-  name: string | null,
-  agent_status: AgentStatus = "idle",
-  workspace_id = "w1",
-): AgentInfo => ({
-  pane_id,
-  ...(name === null ? {} : { name }),
-  agent: "claude",
-  agent_status,
-  workspace_id,
+const space = (tabs: Readonly<Record<string, readonly string[]>>): AppSpace => ({
+  id: "s1",
+  name: "proj",
+  tabs: Object.entries(tabs).map(([name, held], i) => ({
+    id: `tb${i + 1}`,
+    name,
+    terminals: held.map((address) => ({ terminal: address })),
+  })),
 });
 
-test("agent names: a topic becomes rl-<slug>, a Japanese topic rl-session, a live name gets -2, every name matches herdr's pattern", () => {
-  assert.equal(sessionName("Fix the Login Bug!", []), "rl-fix-the-login-bug");
-  assert.equal(sessionName("ログイン修正", []), "rl-session");
-  assert.equal(sessionName("API 設計 v2", []), "rl-api-v2");
-  assert.equal(sessionName("fix", [agent("w1:p1", "rl-fix")]), "rl-fix-2");
-  assert.equal(
-    sessionName("fix", [agent("w1:p1", "rl-fix"), agent("w1:p2", "rl-fix-2")]),
-    "rl-fix-3",
-  );
-  assert.equal(launcherName([]), "rl-launcher");
-  assert.equal(launcherName([agent("w2:p1", "rl-launcher", "idle", "w2")]), "rl-launcher-2");
-  const long = "a very long topic that keeps going well past the limit";
-  const first = sessionName(long, []);
-  const second = sessionName(long, [agent("w1:p1", first)]);
-  for (const name of [
-    first,
-    second,
-    sessionName("---", []),
-    sessionName("x".repeat(40), [agent("w1:p1", `rl-${"x".repeat(29)}`)]),
-  ]) {
-    assert.match(name, NAME, name);
-  }
-  assert.ok(second.endsWith("-2"), second);
-  assert.notEqual(first, second);
-});
-
-test("launcher state: running when the launcher tab's pane holds claude, dead when it holds no agent, none without the tab", () => {
-  const tabs = [tab("w1:t1", "main"), tab("w1:t2", "launcher")];
-  assert.deepEqual(
-    launcherState("w1", tabs, [pane("w1:p1", "w1:t1", "claude"), pane("w1:p2", "w1:t2", "claude")]),
-    { kind: "running", tab: "w1:t2", pane: "w1:p2" },
-  );
-  assert.deepEqual(launcherState("w1", tabs, [pane("w1:p2", "w1:t2")]), {
+test("launcher state: running when a marked launcher runs claude-code, dead when it runs something else, none without one", () => {
+  assert.deepEqual(launcherState([terminal("t2", "zsh"), terminal("t3", "claude-code", "idle")]), {
+    kind: "running",
+    terminal: "t3",
+  });
+  assert.deepEqual(launcherState([terminal("t2", "zsh"), terminal("t4")]), {
     kind: "dead",
-    tab: "w1:t2",
-    pane: "w1:p2",
+    terminal: "t2",
   });
-  assert.deepEqual(
-    launcherState("w1", [tab("w1:t1", "main")], [pane("w1:p1", "w1:t1", "claude")]),
-    { kind: "none" },
-  );
-  assert.deepEqual(launcherState("w2", tabs, [pane("w1:p2", "w1:t2", "claude")]), {
-    kind: "none",
-  });
+  assert.deepEqual(launcherState([]), { kind: "none" });
 });
-
-const tail = (argv: readonly string[]): readonly string[] => argv.slice(argv.indexOf("--") + 1);
 
 test("launcher argv: restricted, plugin dir, Bash only, dontAsk, the script rule, and -- before the serve prompt", () => {
-  const argv = launcherArgs("rl-launcher", "w1:p3", "proj", "/plug", "/plug/s/launcher.sh");
-  assert.deepEqual(argv.slice(0, 8), [
-    "agent",
-    "start",
-    "rl-launcher",
-    "--kind",
+  assert.deepEqual(launcherArgv("proj", "/plug", "/plug/s/launcher.sh"), [
     "claude",
-    "--pane",
-    "w1:p3",
-    "--",
-  ]);
-  assert.deepEqual(tail(argv), [
     "--remote-control",
     "proj: launcher",
     "--restricted",
@@ -155,95 +93,139 @@ test("launcher argv: restricted, plugin dir, Bash only, dontAsk, the script rule
   ]);
 });
 
-test("session argv: new adds --worktree only when asked, continue resumes the id, both name <label>: <topic>", () => {
-  assert.deepEqual(tail(newArgs("rl-x", "w1:p4", "proj", "ログイン", false)), [
+test("session argv: new adds --worktree only when asked, continue resumes the id, both name <space>: <topic>", () => {
+  assert.deepEqual(newArgv("proj", "ログイン", false), [
+    "claude",
     "--remote-control",
     "proj: ログイン",
   ]);
-  assert.deepEqual(tail(newArgs("rl-x", "w1:p4", "proj", "ログイン", true)), [
+  assert.deepEqual(newArgv("proj", "ログイン", true), [
+    "claude",
     "--worktree",
     "--remote-control",
     "proj: ログイン",
   ]);
-  const resumed = continueArgs("rl-y", "w1:p5", "proj", "old work", "abc-123");
-  assert.deepEqual(resumed.slice(0, 7), [
-    "agent",
-    "start",
-    "rl-y",
-    "--kind",
+  assert.deepEqual(continueArgv("proj", "old work", "abc-123"), [
     "claude",
-    "--pane",
-    "w1:p5",
+    "--resume",
+    "abc-123",
+    "--remote-control",
+    "proj: old work",
   ]);
-  assert.deepEqual(tail(resumed), ["--resume", "abc-123", "--remote-control", "proj: old work"]);
 });
 
-test("close verdict: ok only for our idle or done agent alone in a tab that is not the launcher, each other case its code", () => {
-  const tabs = [
-    tab("w1:t1", "launcher"),
-    tab("w1:t2", "a"),
-    tab("w1:t3", "b", 2),
-    tab("w1:t4", "c"),
+test("close verdict: ok only for our idle or done session, each other case its code", () => {
+  const core = [
+    terminal("t2", "claude-code", "idle"),
+    terminal("t4", "claude-code", "idle"),
+    terminal("t5", "claude-code", "done"),
+    terminal("t6", "claude-code", "idle"),
+    terminal("t7", "claude-code", "working"),
+    terminal("t8", "claude-code", "blocked"),
+    terminal("t9", "claude-code", "error"),
+    terminal("t10", "zsh"),
   ];
-  const panes = [
-    pane("w1:p1", "w1:t1", "claude", "idle"),
-    pane("w1:p2", "w1:t2", "claude", "idle"),
-    pane("w1:p3", "w1:t3", "claude", "idle"),
-    pane("w1:p4", "w1:t3"),
-    pane("w1:p5", "w1:t4", "claude", "done"),
-  ];
-  const agents = (status: AgentStatus, name = "rl-a"): readonly AgentInfo[] => [
-    agent("w1:p1", "rl-launcher"),
-    agent("w1:p2", name, status),
-    agent("w1:p3", "rl-b"),
-    agent("w1:p5", "rl-c", "done"),
-  ];
-  assert.deepEqual(closeVerdict("w1:p2", tabs, panes, agents("idle")), { ok: true, tab: "w1:t2" });
-  assert.deepEqual(closeVerdict("w1:p5", tabs, panes, agents("idle")), { ok: true, tab: "w1:t4" });
-  assert.deepEqual(closeVerdict("w9:p1", tabs, panes, agents("idle")), {
+  const sessions = new Set(["t4", "t5", "t7", "t8", "t9", "t10", "t11"]);
+  const launchers = new Set(["t2"]);
+  assert.deepEqual(closeVerdict("t4", core, sessions, launchers), { ok: true });
+  assert.deepEqual(closeVerdict("t5", core, sessions, launchers), { ok: true });
+  assert.deepEqual(closeVerdict("t11", core, sessions, launchers), {
     ok: false,
-    reason: "no-pane",
-    extra: { pane: "w9:p1" },
+    reason: "no-terminal",
+    extra: { terminal: "t11" },
   });
-  assert.deepEqual(closeVerdict("w1:p1", tabs, panes, agents("idle")), {
+  assert.deepEqual(closeVerdict("t2", core, sessions, launchers), {
     ok: false,
     reason: "is-launcher",
-    extra: { pane: "w1:p1" },
+    extra: { terminal: "t2" },
   });
-  assert.deepEqual(closeVerdict("w1:p2", tabs, panes, agents("idle", "reviewer")), {
+  assert.deepEqual(closeVerdict("t6", core, sessions, launchers), {
     ok: false,
     reason: "not-ours",
-    extra: { pane: "w1:p2" },
+    extra: { terminal: "t6" },
   });
-  assert.deepEqual(closeVerdict("w1:p4", tabs, panes, agents("idle")), {
-    ok: false,
-    reason: "not-ours",
-    extra: { pane: "w1:p4" },
-  });
-  for (const state of ["working", "blocked", "unknown"] as const) {
-    assert.deepEqual(closeVerdict("w1:p2", tabs, panes, agents(state)), {
+  for (const [address, state] of [
+    ["t7", "working"],
+    ["t8", "blocked"],
+    ["t9", "error"],
+    ["t10", "none"],
+  ] as const) {
+    assert.deepEqual(closeVerdict(address, core, sessions, launchers), {
       ok: false,
       reason: "not-idle",
-      extra: { pane: "w1:p2", state },
+      extra: { terminal: address, state },
     });
   }
-  assert.deepEqual(closeVerdict("w1:p3", tabs, panes, agents("idle")), {
-    ok: false,
-    reason: "other-panes",
-    extra: { pane: "w1:p3", tab: "w1:t3" },
-  });
+});
+
+test("ready: idle, done and working are ready; blocked, error and no status are not", () => {
+  for (const status of ["idle", "done", "working"] as const) {
+    assert.equal(ready(status), true, status);
+  }
+  for (const status of ["blocked", "error", null, undefined] as const) {
+    assert.equal(ready(status), false, String(status));
+  }
+});
+
+test("terminal entries: tab name from the app, state from the core, ours and launcher from the marks", () => {
+  const app = space({ main: ["t1"], launcher: ["t2"], "Login fix": ["t4", "t6"] });
+  const other: AppSpace = { ...space({ elsewhere: ["t8"] }), id: "s2", name: "other" };
+  assert.equal(spaceOf([other, app], "t6"), app);
+  assert.equal(spaceOf([other, app], "t9"), undefined);
   assert.deepEqual(
-    paneEntries(tabs, panes.slice(0, 2), agents("working")).map((entry) => [
-      entry.pane,
-      entry.tabLabel,
-      entry.name,
-      entry.state,
-      entry.ours,
-      entry.launcher,
-    ]),
+    terminalEntries(
+      app,
+      [
+        terminal("t1", "claude-code", "working"),
+        terminal("t2", "claude-code", "idle"),
+        terminal("t4", "claude-code", "done"),
+        terminal("t6", "zsh"),
+        terminal("t7", "claude-code", "idle"),
+      ],
+      new Set(["t4", "t7"]),
+      new Set(["t2"]),
+    ),
     [
-      ["w1:p1", "launcher", "rl-launcher", "idle", true, true],
-      ["w1:p2", "a", "rl-a", "idle", true, false],
+      {
+        terminal: "t1",
+        tab: "main",
+        agent: "claude-code",
+        state: "working",
+        ours: false,
+        launcher: false,
+      },
+      {
+        terminal: "t2",
+        tab: "launcher",
+        agent: "claude-code",
+        state: "idle",
+        ours: true,
+        launcher: true,
+      },
+      {
+        terminal: "t4",
+        tab: "Login fix",
+        agent: "claude-code",
+        state: "done",
+        ours: true,
+        launcher: false,
+      },
+      {
+        terminal: "t6",
+        tab: "Login fix",
+        agent: "zsh",
+        state: "none",
+        ours: false,
+        launcher: false,
+      },
+      {
+        terminal: "t7",
+        tab: null,
+        agent: "claude-code",
+        state: "idle",
+        ours: true,
+        launcher: false,
+      },
     ],
   );
 });
@@ -352,97 +334,90 @@ for (const dir of [bin, fake, projects, workDir]) {
 const work = realpathSync(workDir);
 const calls = join(fake, "calls.log");
 
-const reply = (result: Readonly<Record<string, unknown>>): string =>
-  JSON.stringify({ id: "cli", result });
-
 const setHerdr = (state: {
-  readonly tabs: readonly TabInfo[];
-  readonly panes: readonly PaneInfo[];
-  readonly agents: readonly AgentInfo[];
+  readonly tabs: Readonly<Record<string, readonly string[]>>;
+  readonly core?: readonly CoreTerminal[];
+  readonly launchers?: readonly CoreTerminal[];
+  readonly sessions?: readonly CoreTerminal[];
+  readonly wait?: AgentState | null;
 }): void => {
-  const files: Readonly<Record<string, string>> = {
-    "pane-get.json": reply({
-      type: "pane_info",
-      pane: pane("w1:p1", "w1:t1", "claude", "working"),
-    }),
-    "workspace-get.json": reply({
-      type: "workspace_info",
-      workspace: { workspace_id: "w1", label: "proj" },
-    }),
-    "tab-list.json": reply({ type: "tab_list", tabs: state.tabs }),
-    "pane-list.json": reply({ type: "pane_list", panes: state.panes }),
-    "agent-list.json": reply({ type: "agent_list", agents: state.agents }),
-    "tab-create.json": reply({
-      type: "tab_created",
-      tab: tab("w1:t9", "launcher"),
-      root_pane: pane("w1:p9", "w1:t9"),
-    }),
-    "agent-start.json": reply({
-      type: "agent_started",
-      agent: agent("w1:p9", "rl-launcher"),
-      argv: [],
-    }),
+  const files: Readonly<Record<string, unknown>> = {
+    "app-ls.json": {
+      spaces: [{ ...space({ elsewhere: ["t8"] }), id: "s2", name: "other" }, space(state.tabs)],
+      recent: [],
+    },
+    "tab-new.json": { space: "s1", tab: "tb9", terminal: "t9" },
+    "hc-ls.json": { hidden_finished: 0, terminals: state.core ?? [] },
+    "hc-ls-launcher.json": { hidden_finished: 0, terminals: state.launchers ?? [] },
+    "hc-ls-session.json": { hidden_finished: 0, terminals: state.sessions ?? [] },
+    "hc-wait.json": {
+      reason: state.wait === null ? "timeout" : "idle",
+      status: state.wait === undefined ? "idle" : state.wait,
+      terminal: "t9",
+    },
   };
-  for (const [name, text] of Object.entries(files)) {
-    writeFileSync(join(fake, name), text);
+  for (const [name, value] of Object.entries(files)) {
+    writeFileSync(join(fake, name), JSON.stringify(value));
   }
 };
 
-writeFileSync(
-  join(bin, "herdr"),
-  [
-    "#!/usr/bin/env bash",
-    `FAKE='${fake}'`,
-    '{ echo "---"; printf \'%s\\n\' "$@"; } >>"$FAKE/calls.log"',
-    'case "$1 $2" in',
-    '  "pane get") cat "$FAKE/pane-get.json" ;;',
-    '  "workspace get") cat "$FAKE/workspace-get.json" ;;',
-    '  "tab list") cat "$FAKE/tab-list.json" ;;',
-    '  "pane list") cat "$FAKE/pane-list.json" ;;',
-    '  "agent list") cat "$FAKE/agent-list.json" ;;',
-    '  "tab create") cat "$FAKE/tab-create.json" ;;',
-    '  "agent start")',
-    '    if [ -f "$FAKE/agent-start-error.json" ]; then cat "$FAKE/agent-start-error.json" >&2; exit 1; fi',
-    '    cat "$FAKE/agent-start.json" ;;',
-    '  *) echo \'{"id":"cli","error":{"code":"unexpected","message":"unexpected call"}}\' >&2; exit 1 ;;',
-    "esac",
-    "",
-  ].join("\n"),
-);
-writeFileSync(
-  join(bin, "claude"),
-  [
-    "#!/usr/bin/env bash",
-    `FAKE='${fake}'`,
-    '[ "$*" = "agents --json" ] || exit 1',
-    'cat "$FAKE/claude-agents.json"',
-    "",
-  ].join("\n"),
-);
-chmodSync(join(bin, "herdr"), 0o755);
-chmodSync(join(bin, "claude"), 0o755);
-
-const env = (paneId: string | null): NodeJS.ProcessEnv => {
-  const { HERDR_PANE_ID: _, ...rest } = process.env;
-  return {
-    ...rest,
-    PATH: `${bin}:${process.env["PATH"] ?? ""}`,
-    REMOTE_LAUNCHER_PROJECTS: projects,
-    GIT_CEILING_DIRECTORIES: realpathSync(tmp),
-    ...(paneId === null ? {} : { HERDR_PANE_ID: paneId }),
-  };
+const fakeBin = (name: string, body: readonly string[]): void => {
+  writeFileSync(
+    join(bin, name),
+    [
+      "#!/usr/bin/env bash",
+      `FAKE='${fake}'`,
+      `{ echo "---"; echo ${name}; printf '%s\\n' "$@"; } >>"$FAKE/calls.log"`,
+      ...body,
+      "",
+    ].join("\n"),
+  );
+  chmodSync(join(bin, name), 0o755);
 };
+
+fakeBin("herdr-app", [
+  'case "$1 $2" in',
+  '  "ls ") cat "$FAKE/app-ls.json" ;;',
+  '  "do tab.new")',
+  '    if [ -f "$FAKE/tab-new-error.json" ]; then cat "$FAKE/tab-new-error.json"; exit 1; fi',
+  '    cat "$FAKE/tab-new.json" ;;',
+  '  *) echo \'{"error":"unexpected call"}\'; exit 1 ;;',
+  "esac",
+]);
+fakeBin("hc", [
+  'case "$1" in',
+  "  ls)",
+  '    case " $* " in',
+  '      *" annetaan.remote-launcher=launcher "*) cat "$FAKE/hc-ls-launcher.json" ;;',
+  '      *" annetaan.remote-launcher=session "*) cat "$FAKE/hc-ls-session.json" ;;',
+  '      *) cat "$FAKE/hc-ls.json" ;;',
+  "    esac ;;",
+  "  label|kill) echo '{}' ;;",
+  "  wait)",
+  '    if [ -f "$FAKE/hc-wait-error.json" ]; then cat "$FAKE/hc-wait-error.json" >&2; exit 3; fi',
+  '    cat "$FAKE/hc-wait.json" ;;',
+  '  *) echo \'{"error":{"kind":"usage","message":"unexpected call"}}\' >&2; exit 2 ;;',
+  "esac",
+]);
+fakeBin("claude", ['[ "$*" = "agents --json" ] || exit 1', 'cat "$FAKE/claude-agents.json"']);
+
+const env = (self: string | null): NodeJS.ProcessEnv => ({
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HC_"))),
+  PATH: `${bin}:${process.env["PATH"] ?? ""}`,
+  REMOTE_LAUNCHER_PROJECTS: projects,
+  GIT_CEILING_DIRECTORIES: realpathSync(tmp),
+  ...(self === null ? {} : { HC_TERMINAL_ID: self }),
+});
 
 const launcher = (
   args: readonly string[],
-  paneId: string | null = "w1:p1",
+  self: string | null = "t1",
 ): {
-  readonly code: number | null;
   readonly out: Readonly<Record<string, unknown>>;
   readonly calls: readonly (readonly string[])[];
 } => {
   rmSync(calls, { force: true });
-  const result = spawnSync(script, args, { cwd: work, env: env(paneId), encoding: "utf8" });
+  const result = spawnSync(script, args, { cwd: work, env: env(self), encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   let recorded = "";
   try {
@@ -451,7 +426,6 @@ const launcher = (
     recorded = "";
   }
   return {
-    code: result.status,
     out: JSON.parse(result.stdout) as Readonly<Record<string, unknown>>,
     calls: recorded
       .split("---\n")
@@ -460,83 +434,104 @@ const launcher = (
   };
 };
 
-test("launcher.sh outside herdr prints not-in-herdr and runs no herdr", () => {
-  setHerdr({ tabs: [], panes: [], agents: [] });
-  for (const args of [["start"], ["list"], ["new", "--topic", "x"], ["close", "--pane", "w1:p2"]]) {
-    for (const paneId of [null, ""]) {
-      const ran = launcher(args, paneId);
+const made = (ran: { readonly calls: readonly (readonly string[])[] }): readonly string[] =>
+  ran.calls
+    .filter((call) => call[1] === "do" || ["label", "wait", "kill"].includes(call[1] ?? ""))
+    .map((call) => `${call[0]} ${call[1]}`);
+
+const tabNew = (ran: { readonly calls: readonly (readonly string[])[] }): unknown =>
+  JSON.parse(ran.calls.find((call) => call[2] === "tab.new")?.[3] ?? "null");
+
+test("launcher.sh outside Herdr.app prints not-in-herdr and runs neither herdr-app nor hc", () => {
+  setHerdr({ tabs: { main: ["t1"] } });
+  for (const args of [
+    ["start"],
+    ["list"],
+    ["new", "--topic", "x"],
+    ["continue", "--session", "abc", "--topic", "x"],
+    ["close", "--terminal", "t2"],
+  ]) {
+    for (const self of [null, ""]) {
+      const ran = launcher(args, self);
       assert.equal(ran.out["status"], "stop");
       assert.equal(ran.out["reason"], "not-in-herdr");
       assert.deepEqual(ran.calls, []);
     }
+    const nowhere = launcher(args, "t77");
+    assert.equal(nowhere.out["reason"], "not-in-herdr");
+    assert.deepEqual(nowhere.calls, [["herdr-app", "ls"]]);
   }
 });
 
-test("launcher.sh start with no launcher tab creates the tab and starts claude with the launcher argv", () => {
-  setHerdr({
-    tabs: [tab("w1:t1", "main")],
-    panes: [pane("w1:p1", "w1:t1", "claude", "working")],
-    agents: [agent("w2:p1", "rl-launcher", "idle", "w2")],
-  });
+test("launcher.sh start with no launcher opens a launcher tab, marks it and waits for it", () => {
+  setHerdr({ tabs: { main: ["t1"] }, core: [terminal("t1", "claude-code", "working")] });
   const ran = launcher(["start"]);
   assert.deepEqual(ran.out, {
     status: "started",
-    tab: "w1:t9",
-    pane: "w1:p9",
-    name: "rl-launcher-2",
+    terminal: "t9",
+    tab: "launcher",
     session: "proj: launcher",
   });
-  const create = ran.calls.find((call) => call[0] === "tab" && call[1] === "create");
-  assert.deepEqual(create, [
-    "tab",
-    "create",
-    "--workspace",
-    "w1",
-    "--cwd",
-    work,
-    "--label",
-    "launcher",
-    "--no-focus",
+  assert.deepEqual(tabNew(ran), {
+    space: "s1",
+    name: "launcher",
+    folder: work,
+    argv: launcherArgv("proj", plugin, join(skill, "scripts/launcher.sh")),
+    focus: false,
+  });
+  assert.deepEqual(ran.calls.slice(-2), [
+    ["hc", "label", "t9", "annetaan.remote-launcher=launcher", "--json"],
+    ["hc", "wait", "t9", "--timeout", "60", "--json"],
   ]);
-  const start = ran.calls.find((call) => call[0] === "agent" && call[1] === "start");
-  assert.deepEqual(
-    start,
-    launcherArgs("rl-launcher-2", "w1:p9", "proj", plugin, join(skill, "scripts/launcher.sh")),
-  );
-  assert.equal(ran.calls.at(-1)?.[1], "start");
+  assert.deepEqual(made(ran), ["herdr-app do", "hc label", "hc wait"]);
 });
 
-test("launcher.sh start with a live launcher changes nothing and prints running", () => {
+test("launcher.sh start with a running launcher changes nothing and prints running", () => {
   setHerdr({
-    tabs: [tab("w1:t1", "main"), tab("w1:t2", "launcher")],
-    panes: [pane("w1:p1", "w1:t1", "claude", "working"), pane("w1:p2", "w1:t2", "claude", "idle")],
-    agents: [agent("w1:p2", "rl-launcher")],
+    tabs: { main: ["t1"], launcher: ["t2"] },
+    launchers: [terminal("t2", "claude-code", "idle")],
   });
   const ran = launcher(["start"]);
+  assert.deepEqual(ran.out, { status: "running", terminal: "t2", session: "proj: launcher" });
+  assert.deepEqual(made(ran), []);
+  assert.deepEqual(ran.calls.at(-1), [
+    "hc",
+    "ls",
+    "--label",
+    "herdr.space=s1",
+    "--label",
+    "annetaan.remote-launcher=launcher",
+    "--json",
+  ]);
+});
+
+test("launcher.sh start with a dead launcher kills it and opens a new tab: restarted", () => {
+  setHerdr({ tabs: { main: ["t1"], launcher: ["t2"] }, launchers: [terminal("t2", "zsh")] });
+  const ran = launcher(["start"]);
   assert.deepEqual(ran.out, {
-    status: "running",
-    tab: "w1:t2",
-    pane: "w1:p2",
-    name: "rl-launcher",
+    status: "restarted",
+    terminal: "t9",
+    tab: "launcher",
     session: "proj: launcher",
   });
-  assert.ok(
-    ran.calls.every(
-      (call) => !(call[1] === "create" || call[1] === "start" || call[1] === "close"),
-    ),
-    JSON.stringify(ran.calls),
+  assert.deepEqual(
+    ran.calls.find((call) => call[1] === "kill"),
+    ["hc", "kill", "t2", "--json"],
   );
+  assert.deepEqual(made(ran), ["hc kill", "herdr-app do", "hc label", "hc wait"]);
 });
 
 test("launcher.sh list reads the logs under REMOTE_LAUNCHER_PROJECTS", () => {
   setHerdr({
-    tabs: [tab("w1:t1", "main"), tab("w1:t2", "launcher"), tab("w1:t3", "shell")],
-    panes: [
-      pane("w1:p1", "w1:t1", "claude", "working"),
-      pane("w1:p2", "w1:t2", "claude", "idle"),
-      pane("w1:p3", "w1:t3"),
+    tabs: { main: ["t1"], launcher: ["t2"], shell: ["t3"], "Login fix": ["t4"] },
+    core: [
+      terminal("t1", "claude-code", "working"),
+      terminal("t2", "claude-code", "idle"),
+      terminal("t3", "zsh"),
+      terminal("t4", "claude-code", "idle"),
     ],
-    agents: [agent("w1:p1", null, "working"), agent("w1:p2", "rl-launcher")],
+    launchers: [terminal("t2", "claude-code", "idle")],
+    sessions: [terminal("t4", "claude-code", "idle")],
   });
   const own = join(projects, encodeProjectDir(work));
   const other = join(projects, `${encodeProjectDir(work)}x`);
@@ -562,59 +557,119 @@ test("launcher.sh list reads the logs under REMOTE_LAUNCHER_PROJECTS", () => {
   );
   const ran = launcher(["list"]);
   assert.equal(ran.out["status"], "listed");
-  assert.equal(ran.out["label"], "proj");
+  assert.equal(ran.out["space"], "proj");
   assert.equal(ran.out["dir"], work);
   assert.deepEqual(ran.out["ended"], [
     { session: "ended-new", title: "Login fix", cwd: work, at: new Date(300_000).toISOString() },
     { session: "ended-old", title: null, cwd: work, at: new Date(100_000).toISOString() },
   ]);
   assert.deepEqual(
-    (ran.out["panes"] as readonly Readonly<Record<string, unknown>>[]).map((entry) => [
-      entry["pane"],
+    (ran.out["terminals"] as readonly Readonly<Record<string, unknown>>[]).map((entry) => [
+      entry["terminal"],
+      entry["tab"],
       entry["agent"],
-      entry["name"],
+      entry["state"],
       entry["launcher"],
       entry["ours"],
     ]),
     [
-      ["w1:p1", "claude", null, false, false],
-      ["w1:p2", "claude", "rl-launcher", true, true],
-      ["w1:p3", null, null, false, false],
+      ["t1", "main", "claude-code", "working", false, false],
+      ["t2", "launcher", "claude-code", "idle", true, true],
+      ["t3", "shell", "zsh", "none", false, false],
+      ["t4", "Login fix", "claude-code", "idle", false, true],
     ],
   );
+  assert.deepEqual(made(ran), []);
 });
 
-test("launcher.sh new keeps the tab and stops with not-ready when the agent waits at a dialog, and passes other herdr errors on", () => {
-  setHerdr({ tabs: [tab("w1:t1", "main")], panes: [pane("w1:p1", "w1:t1", "claude")], agents: [] });
-  const error = join(fake, "agent-start-error.json");
-  writeFileSync(
-    error,
-    JSON.stringify({ id: "cli", error: { code: "agent_not_ready", message: "blocked" } }),
-  );
+test("launcher.sh new stops with not-ready when the session waits at a dialog, and passes Herdr.app errors on", () => {
+  setHerdr({ tabs: { main: ["t1"] }, wait: "blocked" });
   const ran = launcher(["new", "--topic", "Login fix", "--worktree"]);
   assert.deepEqual(ran.out, {
     status: "stop",
     reason: "not-ready",
-    message: "blocked",
-    tab: "w1:t9",
-    pane: "w1:p9",
-    name: "rl-login-fix",
+    message: "the session reports blocked after the wait",
+    terminal: "t9",
+    tab: "Login fix",
+    state: "blocked",
   });
-  assert.deepEqual(
-    ran.calls.find((call) => call[1] === "start"),
-    newArgs("rl-login-fix", "w1:p9", "proj", "Login fix", true),
+  assert.deepEqual(tabNew(ran), {
+    space: "s1",
+    name: "Login fix",
+    folder: work,
+    argv: newArgv("proj", "Login fix", true),
+    focus: false,
+  });
+  assert.ok(
+    ran.calls.some(
+      (call) => call.join(" ") === "hc label t9 annetaan.remote-launcher=session --json",
+    ),
   );
+
+  setHerdr({ tabs: { main: ["t1"] }, wait: null });
+  assert.equal(launcher(["new", "--topic", "Login fix"]).out["state"], "none");
+
+  setHerdr({ tabs: { main: ["t1"] } });
+  assert.deepEqual(launcher(["new", "--topic", "Login fix"]).out, {
+    status: "started",
+    terminal: "t9",
+    tab: "Login fix",
+    session: "proj: Login fix",
+    cwd: work,
+    worktree: false,
+  });
+
+  const appError = join(fake, "tab-new-error.json");
+  writeFileSync(appError, JSON.stringify({ error: "no space s1" }));
+  const refused = launcher(["new", "--topic", "Login fix"]);
+  assert.deepEqual(refused.out, { status: "stop", reason: "herdr", message: "no space s1" });
+  assert.deepEqual(made(refused), ["herdr-app do"]);
+  rmSync(appError);
+
+  const coreError = join(fake, "hc-wait-error.json");
   writeFileSync(
-    error,
-    JSON.stringify({ id: "cli", error: { code: "pane_busy", message: "busy" } }),
+    coreError,
+    JSON.stringify({ error: { kind: "not_found", message: 'no terminal "t9"', hint: "" } }),
   );
   assert.deepEqual(launcher(["new", "--topic", "Login fix"]).out, {
     status: "stop",
     reason: "herdr",
-    message: "busy",
-    code: "pane_busy",
-    tab: "w1:t9",
-    pane: "w1:p9",
+    message: 'no terminal "t9"',
+    code: "not_found",
+    terminal: "t9",
+    tab: "Login fix",
   });
-  rmSync(error);
+  rmSync(coreError);
+});
+
+test("launcher.sh close kills only the terminal, and refuses the launcher, a terminal not ours and a busy one", () => {
+  setHerdr({
+    tabs: { main: ["t1"], launcher: ["t2"], "Login fix": ["t4"], busy: ["t5"], mine: ["t6"] },
+    core: [
+      terminal("t1", "claude-code", "working"),
+      terminal("t2", "claude-code", "idle"),
+      terminal("t4", "claude-code", "idle"),
+      terminal("t5", "claude-code", "working"),
+      terminal("t6", "claude-code", "idle"),
+    ],
+    launchers: [terminal("t2", "claude-code", "idle")],
+    sessions: [terminal("t4", "claude-code", "idle"), terminal("t5", "claude-code", "working")],
+  });
+  const closed = launcher(["close", "--terminal", "t4"]);
+  assert.deepEqual(closed.out, { status: "closed", terminal: "t4", tab: "Login fix" });
+  assert.deepEqual(made(closed), ["hc kill"]);
+  assert.deepEqual(closed.calls.at(-1), ["hc", "kill", "t4", "--json"]);
+  for (const [address, reason, state] of [
+    ["t2", "is-launcher", undefined],
+    ["t6", "not-ours", undefined],
+    ["t5", "not-idle", "working"],
+    ["t9", "no-terminal", undefined],
+  ] as const) {
+    const ran = launcher(["close", "--terminal", address]);
+    assert.equal(ran.out["status"], "stop", address);
+    assert.equal(ran.out["reason"], reason, address);
+    assert.equal(ran.out["terminal"], address);
+    assert.equal(ran.out["state"], state, address);
+    assert.deepEqual(made(ran), [], address);
+  }
 });
