@@ -75,6 +75,10 @@ test("begin writes every field of each entry to run.json and prints them, and st
       { entry: "standalone", base: "main", unattended: false },
     ],
     [
+      ["--entry", "standalone", "--base", "main", "--issue", "5"],
+      { entry: "standalone", base: "main", issue: 5, unattended: false },
+    ],
+    [
       ["--head", "feat/x", "--entry", "pr", "--pr", "7", "--base", "main"],
       { entry: "pr", base: "main", head: "feat/x", pr: 7, unattended: false },
     ],
@@ -145,7 +149,10 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
       ["--entry", "pr", "--base", "main", "--pr", "7", ...common],
       "begin --entry pr takes --pr and --head",
     ],
-    [[...STANDALONE, ...common, "--issue", "3"], "begin --entry standalone takes no other flag"],
+    [
+      [...STANDALONE, ...common, "--parent", "3"],
+      "begin --entry standalone takes optionally --issue",
+    ],
     [
       [...issue, ...common],
       "begin --entry issue takes --issue, --parent, --tmp and optionally --unattended",

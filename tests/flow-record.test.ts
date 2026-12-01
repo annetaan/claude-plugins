@@ -89,6 +89,12 @@ test("record: a head copied from another pull request is replaced", () => {
   assert.equal(read(join(recordW, "log.md")), logWant);
 });
 
+test("record: a run from an issue drops a Closes head at the top", () => {
+  write(join(recordW, "log.md"), "Closes #9\n\nImplements #99\n\n## What changed\n\nthe body\n");
+  assert.equal(recorded().status, "ok");
+  assert.equal(read(join(recordW, "log.md")), logWant);
+});
+
 test("record: level.sh history reads the recorded log.md back", () => {
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, "gh"), '#!/usr/bin/env bash\nprintf "%s\\n" "$FX_GH_JSON"\n', {
@@ -166,6 +172,40 @@ test("record: outside an issue run the top of log.md is left alone", () => {
       Buffer.from(`Implements #7\r\n\r\nbody\n\n${line}\n`),
     );
   }
+});
+
+const standaloneWant = `Closes #5\n\n## What changed\n\nthe body\n\n${LINE}\n`;
+
+const standaloneTaken = (): string => {
+  setup();
+  const W = begun(...STANDALONE, "--issue", "5", "--level", "standard", "--source", "file");
+  reviewed(join(W, "review"));
+  return W;
+};
+
+test("record: a standalone run with an issue writes Closes #<n> as the head", () => {
+  const W = standaloneTaken();
+  write(join(W, "log.md"), "## What changed\n\nthe body\n");
+  const d = recorded();
+  assert.deepEqual([d.status, d.line], ["ok", LINE]);
+  assert.equal(read(join(W, "log.md")), standaloneWant);
+});
+
+test("record: a standalone run with an issue run twice leaves one Closes head", () => {
+  const W = standaloneTaken();
+  write(join(W, "log.md"), "## What changed\n\nthe body\n");
+  assert.equal(recorded().status, "ok");
+  assert.equal(recorded().status, "ok");
+  const log = read(join(W, "log.md"));
+  assert.equal(log, standaloneWant);
+  assert.equal(lines(log).filter((line) => line.startsWith("Closes ")).length, 1);
+});
+
+test("record: a standalone run with an issue replaces a head already there", () => {
+  const W = standaloneTaken();
+  write(join(W, "log.md"), "Implements #7\n\nCloses #9\n\n## What changed\n\nthe body\n");
+  assert.equal(recorded().status, "ok");
+  assert.equal(read(join(W, "log.md")), standaloneWant);
 });
 
 test("record: no run.json gives stop no-run, and a missing, relative or extra argument exits 1", () => {
