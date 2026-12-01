@@ -23,9 +23,15 @@ directory, or record `not run`.
 
 ## Drafting an issue
 
-`Mode: draft`. The prompt carries the parent's number, a `Waits on:` line naming the parents of the projects this
-one waits on, the approved parent body, the split of the whole project, and the id of your task. Other writers draw
+`Mode: draft`. From `pj2-issues`, the prompt carries the parent's number, a `Waits on:` line naming the parents of the projects this
+one waits on, the parent body that filing writes (`project.sh <P> --split-parent`, in a file), the approved split
+proposal (a file and its URL, `shared/format.md`, **The split proposal**), and the id of your task. Other writers draw
 the other tasks at the same time. Stay inside yours.
+
+The proposal's decisions are in that parent body's `## Decisions`, each ticked. Draw the design for the ticked option
+of each and the lines under its box. Only your task's own new decisions follow "write the design for the recommended
+option" in step 2. Below, "the split" is your task's `### T<k>.` block in the proposal: its paths, its `After:`, its
+`Judged alone:` and its `leaves broken:` lines.
 
 1. **Read the code your task touches**, and the callers and callees around it. The split named paths.
    You find the files, the functions and the patterns, by name. Read them where the prompt's "Read the code" line
@@ -109,8 +115,9 @@ body`, holds the `Roadmap:` line with the path and the heading.
 
 Reading the code may show that your task cannot be done as the split cut it. It needs something no task before it
 makes, it collides with another task in the same files with no order between them, it is coupled in code to another task, so neither can be reviewed alone, it
-cannot become implementable from its body without designing another task's part, it is two tasks, it passes only with a shim for a later task and no check can be declared for it, or it needs
-something that neither a merged project nor a task of this project makes. **Say "the split does not hold" instead of
+cannot become implementable from its body without designing another task's part, it is two tasks, it passes only with a shim for a later task and no check can be declared for it, it needs
+something that neither a merged project nor a task of this project makes, or a ticked option of the proposal has
+lines that change the task list, the edges or the parent sections. **Say "the split does not hold" instead of
 returning a body**, with what you found in the code and how you would cut it. The
 main session takes it to the planner.
 

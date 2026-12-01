@@ -29,7 +29,8 @@ GitHub until the finish step pushes and opens a pull request. It works in a work
 
 The pj skills are for work a reviewer cannot judge as one pull request, and they write no code themselves. `pj1-plan` cuts the
 work into projects, each a parent issue. A parent is blocked by the parents of the projects it waits on. `pj2-issues`
-splits one project into sub-issues once every project it waits on is merged. You tick the decisions on GitHub.
+posts the split of one project as a proposal on its parent once every project it waits on is merged, you tick it on
+GitHub, and its next run files the sub-issues. You tick the decisions on GitHub.
 `pj3-doctor` makes the issues ready. `pj4-running` runs `workflow` once per sub-issue, merges each pull request into
 the project's branch and closes the issue, and at the end opens the pull request that takes the project's branch
 back. The pj skills pass one thing through the conversation, which project it is on, so a run started without a number goes on with that project. Everything else each one reads from GitHub afresh.
@@ -82,6 +83,7 @@ In short, from [format.md](shared/format.md)'s The parts:
 | --- | --- |
 | a project | parent issue, label `project` |
 | the initiative's roadmap entry | the `Roadmap:` line on one parent |
+| the proposed split of a project | a split proposal comment on the parent |
 | split into tasks | `doing` label on the parent |
 | a task | a sub-issue |
 | your decisions | ticked checkboxes |
@@ -96,7 +98,8 @@ In short, from [format.md](shared/format.md)'s The parts:
 
 Only two pieces of a project's state live outside GitHub: your approval within one run, which the next run asks for
 again, and the work a stopped run leaves in its own worktree under `.claude/worktrees/`, which stays there until
-`/annetaan:cleanup <P>`, while the next run redoes the issue in a new worktree.
+`/annetaan:cleanup <P>`, while the next run redoes the issue in a new worktree. The split's approval is not one of
+them: it is a box on the split proposal on GitHub.
 Because of this, a project can stop anywhere and resume in another session or on another machine.
 
 The work report of each task is a record, not state. It stays local and no later run reads it. Only its `log.md`
@@ -191,17 +194,19 @@ pick the branch the projects start from. Nothing reaches GitHub before that. The
 filed, blocked by the parents it waits on. When the request is a roadmap entry, one project of the last stage, the one with the lowest number, carries a `Roadmap:` line naming the file and the entry. No sub-issue and no branch is created yet, and no issue is `ready` yet.
 
 `/annetaan:pj2-issues` ([details](skills/pj2-issues/SKILL.md)) takes the project to split from a number given, the project this conversation is on when it can be split, or the only one it could split, and otherwise asks. It offers the
-projects with no sub-issue yet whose waited-on projects are all merged, and recommends the lowest-numbered one. A planner
-session splits the project against the code as it stands after those merges, and you answer the split-level
-questions. You approve the split, any change to the parent shown as a diff, and any change to its blocked-by. Then
-one issue writer per task, in parallel, draws its task against the code, picks out what you have to decide and records
-what it decided itself. The
-design is written so that it holds whichever box you tick. When a writer finds that the parent's design does not hold,
-the planner redraws the parent, and you approve the split again. The sub-issues, their blocked-by inside the project, the
-run order and the titles are filed, and the parent gets the `doing` label. A project that waits on one not merged yet is refused. When a project it waits
-on was closed without a merge, it asks whether to drop that wait. When the planner finds that the project needs
-another project that is not merged yet, `pj2-issues` asks whether to add that wait. On yes, it adds the blocked-by
-between the two parents and stops without filing anything else.
+projects with no sub-issue yet whose waited-on projects are all merged, and recommends the lowest-numbered one. It asks
+you nothing in the conversation. A planner session splits the project against the code as it stands after those
+merges, and the split is posted as a proposal, a comment on the parent: the tasks, any change to the parent, any
+change to its blocked-by, and the decisions only you can make. You tick its decisions and `File this split` on
+GitHub, and the next `/annetaan:pj2-issues` files it. A change you want is a comment on the parent, and the next run
+draws a new proposal. Filing has one issue writer per task, in parallel, draw its task against the code, pick out
+what you have to decide and record what it decided itself. The design is written so that it holds whichever box you
+tick. When a ticked option changes the split, or a writer finds that the split or the parent's design does not hold,
+the planner redraws, a new proposal is posted, and nothing is filed. Otherwise the parent, the sub-issues, their
+blocked-by inside the project, the run order and the titles are filed, and the parent gets the `doing` label. A
+project that waits on one not merged yet is refused. A wait on a project closed without a merge is removed through
+the proposal, and a project the split needs that is not merged yet is added as a wait through it, with nothing else
+filed.
 
 `/annetaan:pj3-doctor` ([details](skills/pj3-doctor/SKILL.md)) takes the project from a number given, the project this conversation is on or the only
 project that has sub-issues, and otherwise asks which project to work on. A
@@ -239,12 +244,14 @@ project's branch, it opens no pull request and sends the project to `pj3-doctor`
 ```
 /annetaan:pj1-plan add CSV export to every report screen
 /annetaan:pj2-issues
+/annetaan:pj2-issues
 /annetaan:pj3-doctor
 /annetaan:pj3-doctor
 /annetaan:pj4-running
 ```
 
-Tick the open decisions on GitHub between the two `pj3-doctor` runs. An issue number passed after `pj2-issues`, the
+Tick the split proposal's decisions and `File this split` on GitHub between the two `pj2-issues` runs: the first
+posts the proposal, the second files it. Tick the open decisions on GitHub between the two `pj3-doctor` runs. An issue number passed after `pj2-issues`, the
 doctor or the runner picks its project, and with one candidate they ask nothing. Each later project starts
 again from `/annetaan:pj2-issues` once the projects it waits on are merged.
 
@@ -252,20 +259,23 @@ again from `/annetaan:pj2-issues` once the projects it waits on are merged.
 flowchart TD
     req(["your request"]) --> plan["pj1-plan<br/>planner cuts the work into<br/>projects, each one<br/>a reviewer can judge,<br/>with the waits between them"]
     plan --> approve(["you approve the projects and their stages"]) --> filed["a parent issue per project,<br/>labelled project,<br/>blocked-by between parents"]
-    filed --> split["pj2-issues, per project<br/>once what it waits on is merged:<br/>planner splits it, issue writers draw each task,<br/>sub-issues, run order"]
-    split --> doctor["pj3-doctor<br/>reviewer reads the whole project,<br/>writers redraw what does not hold,<br/>run order rewritten, ready on what is clear"]
+    filed --> split["pj2-issues, per project<br/>once what it waits on is merged:<br/>planner splits it into a proposal"]
+    split --> proposal["split proposal<br/>a comment on the parent"]
+    proposal --> tick(["you tick its decisions<br/>and File this split"])
+    tick --> file["pj2-issues again:<br/>issue writers draw each task,<br/>sub-issues, run order"]
+    file --> doctor["pj3-doctor<br/>reviewer reads the whole project,<br/>writers redraw what does not hold,<br/>run order rewritten, ready on what is clear"]
     doctor --> run["pj4-running, per project<br/>makes its branch on the first run,<br/>brings the branch it came from in when it moved,<br/>then down the run order: branch,<br/>detail against the code, workflow,<br/>draft pull request, merge<br/>into the project's branch"]
     run -->|"stub, blocker or detail failed"| doctor
     run -->|"all merged"| pr["pj4-running merges the branch it came from<br/>into the project's branch, then opens<br/>the pull request back into it"]
     pr --> done(["you merge it"]) --> cleanup["cleanup<br/>closes the parent,<br/>removes the project's worktrees and branch,<br/>brings your branch up to date"]
     cleanup -.->|"a project that waits on it"| split
 
-    you(["you, on GitHub"]) -.->|"tick a box,<br/>reorder the run order"| split
+    you(["you, on GitHub"]) -.->|"tick a box,<br/>reorder the run order"| file
     run -->|"a decision only you can make"| you
-    split -.->|"after ticking"| doctor
+    file -.->|"after ticking"| doctor
 
     classDef human fill:#fff,stroke:#888,stroke-dasharray: 5 5
-    class req,approve,you,done human
+    class req,approve,tick,you,done human
 ```
 
 After you merge a project's pull request, `/annetaan:cleanup <P>` tidies up.

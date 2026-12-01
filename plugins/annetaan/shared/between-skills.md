@@ -13,7 +13,7 @@ this file.
 | Skill | What it does |
 | --- | --- |
 | `pj1-plan` | designs one initiative or other large request in broad strokes, cuts it into projects, and files one parent issue per project, with blocked-by relationships between the parents, and, for a request that is a roadmap entry, the `Roadmap:` line on one parent of the last stage |
-| `pj2-issues` | splits one project into tasks once every project it waits on is merged, and files its sub-issues with the decisions they need, the blocked-by relationships inside the project, the run order and the titles |
+| `pj2-issues` | posts the split of one project into tasks as a split proposal on its parent once every project it waits on is merged, and once the user has ticked it, files its sub-issues with the decisions they need, the blocked-by relationships inside the project, the run order and the titles |
 | `pj3-doctor` | reviews a whole project against the boxes the user ticked and the code, has the issue writers redraw what no longer holds, draws the stubs, resolves the blockers, rewrites the run order and the titles, labels an issue `ready`, and, under a parent with a `Roadmap:` line, files the roadmap task once every other sub-issue is closed |
 | `pj4-running` | creates a project's base branch when it first starts on the project, merges the branch it was made from into the base branch at the start of a run when that branch has moved, then works down the run order one pull request at a time, detailing each sub-issue against the code on the base branch before it runs (and redrawing its body and the order of the issues left when the code asks for it), running each through workflow's task loop and merging it into the base branch before the next starts, and once every sub-issue is closed, merges that branch in again and opens the pull request from the base branch into that branch |
 
@@ -24,8 +24,9 @@ The roadmap file, its line and its task are in `format.md` under **The roadmap f
 decision in its sub-issue (`format.md`, **Decisions**). What a model can settle, it settles and records under
 `### Model decisions` in `## Design`, and the user overturns one with a comment on the issue (on an issue that carries `ready`, also taking `ready` off,
 because `pj4-running` never reads comments). No skill asks a task's decision in the conversation. `pj4-running` may add
-a decision to an issue and stop, when its detail pass finds one only the user can settle. `pj1-plan` and `pj2-issues` ask
-only the questions that change the cut into projects, the split into tasks, or a parent's `## Design`. `pj3-doctor`
+a decision to an issue and stop, when its detail pass finds one only the user can settle. `pj1-plan` asks only the
+questions that change the cut into projects or a parent's `## Design`. `pj2-issues` asks nothing in the conversation:
+the split's decisions and its approval are boxes in the split proposal (`format.md`, **The split proposal**). `pj3-doctor`
 talks with the user about everything else: a split, two boxes ticked in one decision, and its changes before they are
 written.
 
@@ -45,7 +46,8 @@ machine.
 
 Two things live outside GitHub, and only these two:
 
-- **the user's approval within a run.** An approval covers the run it was given in. The next run asks again.
+- **the user's approval within a run.** An approval covers the run it was given in. The next run asks again. The
+  split's approval is no such approval: it is the `File this split` box of the split proposal on GitHub.
 - **the work a stopped run leaves in its own worktree** `<MAIN>/.claude/worktrees/pj-<P>-<k>-<stamp>` (or
   `pj-<P>-sync-<stamp>`), where `<MAIN>` is the main working tree. That is a run that stopped before every commit passed
   review, a process killed mid-run, or a stopped merge of `<from>`. It is local. It stays there, with its commits on a
@@ -147,13 +149,13 @@ The candidates differ by skill.
   each candidate one line, naming the entries of `parent.waitsOn` that are not `merged`:
   - `#<P> <title> (startable)` when `parent.startable` is true
   - `#<P> <title> (waits on #<Q>, closed without a merge)` when every such entry is `CLOSED`. That project is
-    pickable too. The check of `pj2-issues` asks to remove those relationships
+    pickable too. Its split proposal removes those relationships
   - `#<P> <title> (waits on #<Q>, #<R>)` otherwise
   - `#<P> <title> (<the message>)` when `project.sh <P>` fails, quoting its message, for instance `has no From: line`
 
   Only the startable and the pickable candidates become options. The recommended project is the lowest-numbered
   startable one, or else the lowest-numbered pickable one. The free-text answer accepts any `#<P>` from the list. A
-  candidate that is neither goes to the check of `pj2-issues` itself, which refuses it. A candidate whose `project.sh` failed is never an option or the recommendation, and the others
+  candidate that is neither goes to the `--next` read in **The project** of `pj2-issues`, which refuses it. A candidate whose `project.sh` failed is never an option or the recommendation, and the others
   go on as above. A number given that points at a candidate whose `project.sh` failed, or at no candidate, gets one
   line saying so, and the question has no recommendation. When no candidate is startable or pickable, print the list
   and stop without asking.
@@ -171,7 +173,7 @@ Then decide, the first rule that fits:
 1. **A number was given and it points at an option.** Take that project and ask nothing. For `pj3-doctor` and
    `pj4-running`, a sub-issue's number points at its parent and a number labelled `project` at itself. For
    `pj2-issues`, a number points at a startable or pickable candidate. A number that points at a candidate that is
-   neither is taken too, and the check of `pj2-issues` refuses it.
+   neither is taken too, and the `--next` read of `pj2-issues` refuses it.
 2. **No number was given and the project of this conversation is an option.** Take it and ask nothing. The project of
    this conversation is the `<P>` of the most recent `project #<P>` line that a pj skill printed earlier in this
    conversation, before this run, and whose project is an option now. Whether a project is an option is read from the candidates gathered now, never from the conversation. For
@@ -279,7 +281,10 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 marker, `comment` refuses a file whose first line is `**[pj-auto]** Split proposal`, with the stop `proposal`. Such a
 file goes through `issue.sh proposal`.
 
-`pj1-plan` and `pj2-issues` file issues and post no comments. The review of a pull request lives in the review files
+The split proposal (`format.md`, **The split proposal**) starts with `**[pj-auto]** Split proposal`, and only
+`issue.sh proposal` posts it (**Writing to GitHub**). It is a skill's comment, never a human's.
+
+`pj1-plan` files issues and posts no comments. `pj2-issues` posts only the split proposal. The review of a pull request lives in the review files
 of its work report (the `workflow` skill), so a pull request carries no review-thread markers.
 
 ## Pull requests
@@ -343,7 +348,8 @@ Every URL comes from `project.sh` or from the command that names the issue, neve
 - `url` on the parent, on each issue and on each entry of `parent.waitsOn` in `project.sh <P>` (`state.md`,
   **Reading a project**)
 - `pr.url` on an issue's pull request, and `projectPr.url` on the parent
-- the `url` that `issue.sh parent` and `issue.sh sub` print
+- `split.url` on the parent, the split proposal
+- the `url` that `issue.sh parent` and `issue.sh sub` print, and the comment's `url` that `issue.sh proposal` prints
 - for a candidate whose `project.sh <P>` failed, the `url` of the `gh issue list` in **Picking the project**
 
 The progress lines a run prints, such as `project #<P>` or `#<k> rewritten`, the headers of
