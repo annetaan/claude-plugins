@@ -216,8 +216,9 @@ On "Add", add the edge. `issue.sh relate` checks the order itself.
 <plugin>/scripts/issue.sh relate <P> add <Q>
 ```
 
-A `cycle` stop, or a failure, has taken the edge back off: say so. Report what was done and stop. Nothing else is
-filed.
+A `cycle` stop has taken the edge back off. A failure that starts `project.sh <P> failed` came from the read of the
+project before the write and wrote nothing, and one that starts `took #<P> blocked by #<Q> back off` came after the
+write and took the edge back off. Say which. Report what was done and stop. Nothing else is filed.
 
 ## Phase 3: the issue writers
 

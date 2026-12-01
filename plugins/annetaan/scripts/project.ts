@@ -33,6 +33,7 @@ import {
   type PullRequestNode,
   type Stand,
   baseBranch,
+  isProjectNode,
   issueRecords,
   nextStep,
   orderGraph,
@@ -91,8 +92,8 @@ query($owner: String!, $name: String!, $n: Int!) {
     issue(number: $n) {
       number url title state stateReason updatedAt body
       labels(first: 50) { nodes { name } }
-      blockedBy(first: 50) { nodes { number url title state stateReason body } }
-      blocking(first: 50) { nodes { number body } }
+      blockedBy(first: 50) { nodes { number url title state stateReason body labels(first: 50) { nodes { name } } } }
+      blocking(first: 50) { nodes { number labels(first: 50) { nodes { name } } } }
       subIssues(first: 100) {
         totalCount
         nodes {
@@ -248,14 +249,14 @@ const waitsOnParents = (
   blockers: readonly BlockerNode[],
 ): ReadonlyMap<number, BlockerNode> => {
   const out = new Map<number, BlockerNode>();
-  for (const b of blockers) {
-    if (b.number === number) {
+  for (const blocker of blockers) {
+    if (blocker.number === number) {
       continue;
     }
-    if (fromOf(b.body) === null) {
-      throw new Failure(`#${number} is blocked by #${b.number}, which is no project`);
+    if (blocker.state !== "CLOSED" && (!isProjectNode(blocker) || fromOf(blocker.body) === null)) {
+      throw new Failure(`#${number} is blocked by #${blocker.number}, which is no project`);
     }
-    out.set(b.number, b);
+    out.set(blocker.number, blocker);
   }
   return out;
 };
@@ -417,28 +418,27 @@ export type OrderResult =
   | { readonly kind: "cycle"; readonly message: string };
 
 const projectDeps = (loaded: Loaded): ReadonlyMap<number, readonly number[]> => {
-  const deps = new Map<number, readonly number[]>([
-    [
-      loaded.parent.number,
-      [...waitsOnParents(loaded.parent.number, loaded.parent.blockedBy.nodes).keys()],
-    ],
-  ]);
-  const todo = [...(deps.get(loaded.parent.number) ?? [])];
+  const deps = new Map<number, readonly number[]>();
+  const todo: number[] = [];
+  const record = (n: number, blockers: readonly BlockerNode[]): void => {
+    const found = waitsOnParents(n, blockers);
+    deps.set(n, [...found.keys()]);
+    todo.push(...[...found.values()].filter((b) => b.state === "OPEN").map((b) => b.number));
+  };
+  record(loaded.parent.number, loaded.parent.blockedBy.nodes);
   for (let n = todo.shift(); n !== undefined; n = todo.shift()) {
     if (deps.has(n)) {
       continue;
     }
     const r = graphql(
       loaded,
-      "p: issue(number: $n) { blockedBy(first: 50) { nodes { number title state stateReason body } } }",
+      "p: issue(number: $n) { blockedBy(first: 50) { nodes { number title state stateReason body labels(first: 50) { nodes { name } } } } }",
       new Map([["n", n]]),
       new Map(),
       `read project #${n}`,
     );
     const p = r["p"] as { readonly blockedBy?: { readonly nodes?: readonly BlockerNode[] } } | null;
-    const found = [...waitsOnParents(n, p?.blockedBy?.nodes ?? []).keys()];
-    deps.set(n, found);
-    todo.push(...found);
+    record(n, p?.blockedBy?.nodes ?? []);
   }
   return deps;
 };

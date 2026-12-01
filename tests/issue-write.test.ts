@@ -37,6 +37,11 @@ case "$1 $2" in
         query=*"updatedAt body"*)
           for n in "$@"; do case "$n" in n=*) echo "graphql $n" >> "$FAKE/project.log" ;; esac; done
           if [ -e "$FAKE/graphql-fail" ]; then echo "graphql failed" >&2; exit 1; fi
+          if [ -e "$FAKE/graphql-fail-after" ]; then
+            left=$(cat "$FAKE/graphql-fail-after")
+            if [ "$left" -le 0 ]; then echo "graphql failed" >&2; exit 1; fi
+            echo $((left - 1)) > "$FAKE/graphql-fail-after"
+          fi
           if [ -e "$FAKE/bump" ]; then
             sed -i.bak 's/2026-01-01T00:00:00Z/2026-02-02T00:00:00Z/' "$FAKE/view-1"
           fi
@@ -398,8 +403,10 @@ test("sub files a sub-issue and refuses a failing lint", () => {
       `issue create --parent 1 --title Add retry --body-file ${passMd} --blocked-by 2,3 --blocking 4 --label blocker`,
     ),
   );
-  assert.deepEqual(projectLog(), ["graphql n=1"]);
+  assert.deepEqual(projectLog(), ["graphql n=1", "graphql n=1"]);
+  writeFileSync(join(fake, "project.log"), "");
   assert.equal(printed(issue("sub", "1", "--title", "Open", "--body", openMd))["status"], "ok");
+  assert.deepEqual(projectLog(), []);
   assert.equal(printed(issue("sub", "1", "--title", "Stub", "--body", stubMd))["status"], "ok");
   clearLog();
   const bad = printed(issue("sub", "1", "--title", "Bad", "--body", badMd));
@@ -442,20 +449,74 @@ test("a cycle takes the edge back off and stops cycle", () => {
   ]);
   writeFileSync(join(fake, "project.log"), "");
   assert.equal(printed(issue("relate", "1", "add", "6"))["reason"], "cycle");
-  assert.deepEqual(projectLog(), ["graphql n=1"]);
-  writeFileSync(join(fake, "graphql-fail"), "");
-  clearLog();
-  const failed = issue("relate", "2", "add", "3");
-  assert.equal(failed.code, 1);
-  assert.match(
-    failed.stderr,
-    /^issue: took #2 blocked by #3 back off, because project.sh 1 --order failed: project: cannot read issue #1 in o\/r/m,
-  );
-  assert.ok(logged("issue edit 2 --remove-blocked-by 3"));
+  assert.deepEqual(projectLog(), ["graphql n=1", "graphql n=1"]);
   writeFileSync(join(fake, "project.log"), "");
   assert.equal(printed(issue("relate", "2", "remove", "3"))["status"], "ok");
   assert.deepEqual(projectLog(), []);
   assert.equal(issue("relate", "9", "add", "3").code, 1);
+});
+
+test("sub and relate add read the project before they write, and write nothing when the read fails", () => {
+  setup();
+  writeFileSync(join(fake, "graphql-fail"), "");
+  const sub = issue(
+    "sub",
+    "1",
+    "--title",
+    "X",
+    "--blocked-by",
+    "2",
+    "--label",
+    "blocker",
+    "--body",
+    passMd,
+  );
+  assert.equal(sub.code, 1);
+  assert.match(sub.stderr, /^issue: project.sh 1 failed: project: cannot read issue #1 in o\/r/m);
+  assert.deepEqual(writes(), []);
+  const related = issue("relate", "2", "add", "3");
+  assert.equal(related.code, 1);
+  assert.match(
+    related.stderr,
+    /^issue: project.sh 1 failed: project: cannot read issue #1 in o\/r/m,
+  );
+  assert.deepEqual(writes(), []);
+});
+
+test("a read that fails after the write takes the edges back off", () => {
+  setup();
+  writeFileSync(join(fake, "next"), "8\n");
+  writeFileSync(join(fake, "graphql-fail-after"), "1\n");
+  const sub = issue(
+    "sub",
+    "1",
+    "--title",
+    "X",
+    "--blocked-by",
+    "2",
+    "--blocking",
+    "4",
+    "--body",
+    passMd,
+  );
+  assert.equal(sub.code, 1);
+  assert.match(
+    sub.stderr,
+    /filed #8 https:\/\/github.com\/o\/r\/issues\/8, took its edges back off, and project.sh 1 --order failed/,
+  );
+  assert.equal(writes().at(-1), "issue edit 8 --remove-blocked-by 2 --remove-blocking 4");
+  writeFileSync(join(fake, "graphql-fail-after"), "1\n");
+  clearLog();
+  const related = issue("relate", "2", "add", "3");
+  assert.equal(related.code, 1);
+  assert.match(
+    related.stderr,
+    /took #2 blocked by #3 back off, because project.sh 1 --order failed/,
+  );
+  assert.deepEqual(writes(), [
+    "issue edit 2 --add-blocked-by 3",
+    "issue edit 2 --remove-blocked-by 3",
+  ]);
 });
 
 test("moved saves GitHub's text beside the file", () => {

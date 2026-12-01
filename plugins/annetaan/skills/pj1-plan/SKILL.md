@@ -190,8 +190,8 @@ to GitHub**) files the parent labelled `project` with the line ``From: `<from>` 
 Keep the mapping from `PJ<j>` to `number` as you go, because the next `--blocked-by` needs it.
 
 **Every parent a project waits on is filed first.** `--blocked-by` names a parent that is already filed, and
-`project.sh` reads a blocker of a parent as a project only when its body has the `From:` line. No branch is created
-here.
+`project.sh` reads an open blocker of a parent as a project only when it carries the `project` label and its body has
+the `From:` line. No branch is created here.
 
 **A `lint` stop** filed nothing for that parent: the body with its two lines fails `project.sh --parent-lint`. Send
 its `reasons` to the planner with `SendMessage`, write the body that comes back to `$TMP/PJ<j>.md`, and run the call
