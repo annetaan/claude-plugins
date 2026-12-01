@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   checkedOutIn,
@@ -13,17 +13,19 @@ import {
   type SubmoduleWork,
 } from "../../../scripts/clone.ts";
 import { projectWorktree, type WorktreeEntry } from "../../../scripts/pure/worktree-list.ts";
-import { git, run } from "../../../scripts/command.ts";
+import { git, run, type RunResult } from "../../../scripts/command.ts";
 import { fetchBranch, fetchFromOrigin } from "../../../scripts/fetch.ts";
 import {
   losses,
   targetKind,
   updateStep,
   type BranchFacts,
+  type LocalChange,
   type UpdateStep,
 } from "../../../scripts/pure/cleanup-steps.ts";
 import { oldReports, REPORTS_KEPT } from "../../../scripts/pure/reports.ts";
 import { splitLines } from "../../../scripts/pure/text.ts";
+import { nulSplit } from "../../workflow/scripts/pure/include-rules.ts";
 import { entry, Failure, statusLine, stop, Stopped, UsageError } from "../../../scripts/status.ts";
 import {
   deleteReports,
@@ -322,6 +324,56 @@ const branchOf = (
 const isOneOf = (path: string, paths: readonly string[]): boolean =>
   paths.some((p) => realPath(p) === realPath(path));
 
+const blobAt = (
+  holder: string,
+  treeish: string,
+  path: string,
+): { readonly mode: string; readonly blob: string } | null => {
+  const listed = git(holder, ["--literal-pathspecs", "ls-tree", "-z", treeish, "--", path]);
+  const [mode, type, blob] = (nulSplit(listed)[0] ?? "").split("\t")[0]?.split(" ") ?? [];
+  return type === "blob" && mode !== undefined && blob !== undefined ? { mode, blob } : null;
+};
+
+const indexBlobs = (holder: string, path: string): readonly string[] =>
+  nulSplit(git(holder, ["--literal-pathspecs", "ls-files", "-z", "--stage", "--", path])).map(
+    (line) => line.split(" ")[1] ?? "",
+  );
+
+const holdsTarget = (holder: string, from: string, to: string, path: string): boolean => {
+  const incoming = blobAt(holder, to, path);
+  if (incoming === null || (incoming.mode !== "100644" && incoming.mode !== "100755")) {
+    return false;
+  }
+  const staged = indexBlobs(holder, path);
+  const current = blobAt(holder, from, path)?.blob;
+  if (staged.length > 1 || staged.some((b) => b !== current && b !== incoming.blob)) {
+    return false;
+  }
+  const stat = lstatSync(join(holder, path), { throwIfNoEntry: false });
+  if (stat === undefined || !stat.isFile()) {
+    return false;
+  }
+  if ((incoming.mode === "100755") !== ((stat.mode & 0o111) !== 0)) {
+    return false;
+  }
+  return git(holder, ["--literal-pathspecs", "hash-object", "--", path]).trim() === incoming.blob;
+};
+
+const localChanges = (holder: string, from: string, to: string): readonly LocalChange[] => {
+  const incoming = new Set(
+    nulSplit(git(holder, ["diff", "--name-only", "-z", "--no-renames", from, to])),
+  );
+  if (incoming.size === 0) {
+    return [];
+  }
+  return nulSplit(
+    git(holder, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"]),
+  )
+    .map((line) => line.slice(3))
+    .filter((path) => incoming.has(path))
+    .map((path) => ({ path, same: holdsTarget(holder, from, to, path) }));
+};
+
 const updateOf = (main: string, base: string | null, paths: readonly string[]): Update => {
   if (base === null) {
     return { branch: null, action: "none" };
@@ -333,13 +385,16 @@ const updateOf = (main: string, base: string | null, paths: readonly string[]): 
   const holderPath = checkedOutIn(main, base);
   const holder = holderPath !== null && isOneOf(holderPath, paths) ? null : holderPath;
   const tip = hasBranch(main, base) ? revParse(main, `refs/heads/${base}`) : null;
+  const tipIsAncestor = tip !== null && tip !== target && isAncestor(main, tip, target);
   return {
     branch: base,
     ...updateStep({
       tip,
       target,
-      tipIsAncestor: tip !== null && tip !== target && isAncestor(main, tip, target),
+      tipIsAncestor,
       holder,
+      local:
+        holder !== null && tip !== null && tipIsAncestor ? localChanges(holder, tip, target) : [],
     }),
   };
 };
@@ -567,6 +622,42 @@ const removeBranch = (
   };
 };
 
+const failed = (r: RunResult): readonly StepError[] =>
+  r.code === 0 ? [] : [{ step: "update", message: (r.stderr || r.stdout).trim() }];
+
+const settledMerge = (
+  worktree: string,
+  branch: string,
+  settles: readonly string[],
+  from: string,
+): readonly StepError[] => {
+  const merge = (): RunResult =>
+    run(["git", "-C", worktree, "merge", "--ff-only", "--quiet", `origin/${branch}`]);
+  if (settles.length === 0) {
+    return failed(merge());
+  }
+  const before = new Map(
+    nulSplit(
+      git(worktree, ["--literal-pathspecs", "ls-files", "-z", "--stage", "--", ...settles]),
+    ).map((line) => [line.slice(line.indexOf("\t") + 1), line]),
+  );
+  const staged = run(["git", "-C", worktree, "--literal-pathspecs", "add", "--", ...settles]);
+  if (staged.code !== 0) {
+    return failed(staged);
+  }
+  const merged = merge();
+  if (merged.code === 0) {
+    return [];
+  }
+  const restored = run(["git", "-C", worktree, "update-index", "-z", "--index-info"], {
+    input: settles
+      .map((path) => before.get(path) ?? `0 ${"0".repeat(from.length)}\t${path}`)
+      .map((line) => `${line}\0`)
+      .join(""),
+  });
+  return [...failed(merged), ...failed(restored)];
+};
+
 const applyUpdate = (
   main: string,
   update: Update,
@@ -587,33 +678,25 @@ const applyUpdate = (
     case "diverged":
       return { update: { action: "diverged", from: update.sha, to: update.to }, errors: [] };
     case "fast-forward": {
-      const r =
+      const errors =
         update.worktree === null
-          ? run([
-              "git",
-              "-C",
-              main,
-              "update-ref",
-              `refs/heads/${update.branch}`,
-              update.to,
-              update.from,
-            ])
-          : run([
-              "git",
-              "-C",
-              update.worktree,
-              "merge",
-              "--ff-only",
-              "--quiet",
-              `origin/${update.branch}`,
-            ]);
+          ? failed(
+              run([
+                "git",
+                "-C",
+                main,
+                "update-ref",
+                `refs/heads/${update.branch}`,
+                update.to,
+                update.from,
+              ]),
+            )
+          : settledMerge(update.worktree, update.branch, update.settles, update.from);
       const moved = { from: update.from, to: update.to };
-      return r.code === 0
-        ? { update: { action: "updated", ...moved }, errors: [] }
-        : {
-            update: { action: "not-updated", ...moved },
-            errors: [{ step: "update", message: (r.stderr || r.stdout).trim() }],
-          };
+      return {
+        update: { action: errors.length === 0 ? "updated" : "not-updated", ...moved },
+        errors,
+      };
     }
   }
 };

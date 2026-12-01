@@ -156,8 +156,12 @@ Show what the cleanup does, one line per item, from the `check` output.
   which is what a refused push, or a pj run that stopped, leaves. `git -C <path> log HEAD --not --remotes` shows them.
 - `<base>` for a run, or `<from>` for a project, by `update.action`:
   - `fast-forward`: it moves to `origin/<branch>`. When `update.worktree` is set, that worktree has it checked out, and
-    `git merge --ff-only` moves it there, which refuses if it would overwrite a local change. Otherwise only the
-    branch moves
+    `git merge --ff-only` moves it there, which refuses if it would overwrite a local change. `update.settles` lists
+    the files that worktree holds uncommitted with exactly the content the fast-forward brings: they are staged right
+    before it, so it goes through and they end clean. List them when it is not empty. When another file the
+    fast-forward changes holds other content there, nothing is staged and git refuses, which the report shows as
+    `not-updated`. When git refuses for another reason after the staging, the index of those files is put back as it
+    was. Otherwise only the branch moves
   - `current`: it is up to date
   - `diverged`: it holds commits origin does not have, and it is left alone
   - `absent`: there is no local branch, and nothing is created
@@ -251,6 +255,8 @@ It acts as `check` said, from a fresh read. Act by `status`.
 - **Never remove uncommitted work, commits that nothing else holds, or what a submodule holds on its own, unless
   the user picked `Discard the work and clean up`.**
 - **Never switch a branch, stash, commit, reset or clean in `<MAIN>`.** `<base>` and `<from>` only ever fast-forward.
+  The only other write there is staging the files of `update.settles`, whose content already equals the merged one,
+  right before the fast-forward, put back when the fast-forward still refuses.
 - In `<MAIN>/work-reports/`, only real directories whose names start with a time stamp, and only those beyond the 100
   newest by that stamp, are deleted.
 - **Close a project's parent only through `cleanup.sh close`**, which refuses a comment that does not start with
