@@ -63,13 +63,25 @@ export const parseLevelFile = (text: string): LevelFile => {
   return { invalid: null, level, evaluated, reviewBy };
 };
 
-export type AgentSetting = { readonly model: string; readonly effort: string };
+export type Fallback = { readonly model: string; readonly effort: string };
+
+export type AgentSetting = {
+  readonly model: string;
+  readonly effort: string;
+  readonly fallback: Fallback | null;
+};
+
+export const withFallback = (model: string, effort: string): AgentSetting => ({
+  model,
+  effort,
+  fallback: model === "fable" ? { model: "opus", effort } : null,
+});
 
 export const showAgents = (level: string): Readonly<Record<string, AgentSetting>> =>
   Object.fromEntries(
     Object.keys(AGENTS).flatMap((name) => {
       const found = AGENTS[name]?.[level];
-      return found === undefined ? [] : [[name, { model: found[0], effort: found[1] }]];
+      return found === undefined ? [] : [[name, withFallback(found[0], found[1])]];
     }),
   );
 
@@ -77,7 +89,7 @@ export const showSeats = (level: string): Readonly<Partial<Record<Seat, AgentSet
   Object.fromEntries(
     SEATS.flatMap((seat) => {
       const found = LEVEL_SEATS[level]?.[seat];
-      return found === undefined ? [] : [[seat, { model: found[0], effort: found[1] }]];
+      return found === undefined ? [] : [[seat, withFallback(found[0], found[1])]];
     }),
   );
 
@@ -122,6 +134,7 @@ export const showFields = (
     evaluated,
     reviewBy,
     warning,
+    line: `level ${level} (${source})`,
     agents: showAgents(level),
     seats: showSeats(level),
   };

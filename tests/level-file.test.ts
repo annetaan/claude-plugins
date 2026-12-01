@@ -5,6 +5,7 @@ import {
   parseLevelFile,
   perTask,
   showFields,
+  withFallback,
 } from "../plugins/annetaan/scripts/pure/level-file.ts";
 
 const file = (level: string, evaluated: string, reviewBy: string): string =>
@@ -44,7 +45,37 @@ test("showFields warns when review-by has passed and an override wins", () => {
   const overridden = showFields(read, "standard", "2026-02-01");
   assert.equal(overridden["source"], "override");
   assert.equal(overridden["warning"], null);
-  assert.deepEqual(overridden["seats"], { a: { model: "opus", effort: "high" } });
+  assert.deepEqual(overridden["seats"], { a: { model: "opus", effort: "high", fallback: null } });
+});
+
+test("showFields gives line from the level and source it settles, override included", () => {
+  const today = "2026-02-01";
+  const high = {
+    problem: null,
+    ref: "origin/main",
+    text: file("high", "2026-01-01", "2026-04-01"),
+  };
+  assert.equal(
+    showFields({ problem: null, ref: "origin/main", text: null }, null, today)["line"],
+    "level standard (default)",
+  );
+  assert.equal(showFields(high, null, today)["line"], "level high (file)");
+  assert.equal(showFields(high, "standard", today)["line"], "level standard (override)");
+  assert.equal(
+    showFields({ problem: "origin names no default branch" }, null, today)["line"],
+    "level standard (default)",
+  );
+});
+
+test("withFallback gives opus at the same effort for fable and null for any other model", () => {
+  assert.deepEqual(withFallback("fable", "medium"), {
+    model: "fable",
+    effort: "medium",
+    fallback: { model: "opus", effort: "medium" },
+  });
+  assert.deepEqual(withFallback("fable", "high").fallback, { model: "opus", effort: "high" });
+  assert.equal(withFallback("opus", "high").fallback, null);
+  assert.equal(withFallback("sonnet", "low").fallback, null);
 });
 
 test("perTask rounds half to even on the binary value, as Python's round does", () => {

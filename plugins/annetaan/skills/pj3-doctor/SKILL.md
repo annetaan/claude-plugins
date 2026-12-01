@@ -73,9 +73,7 @@ carry none.
 <plugin>/scripts/level.sh show <root> [<level>]
 ```
 
-Keep the JSON, and print `level <level> (<source>)` once and `warning` on a line of its own when it is set, as
-**The level** in `workflow/SKILL.md` says. A non-zero exit, such as `level=<level>` other than `standard` or `high`, stops
-the skill: quote its message.
+Read it as `<plugin>/shared/level.md` says.
 
 ## Phase 1: the diagnosis
 
@@ -116,8 +114,7 @@ the skill: quote its message.
    ```
 
    `annetaan:pj-reviewer` ships with this plugin, takes its model and effort from the level, `agents.pj-reviewer` of the `level.sh` JSON, and has code changes disabled.
-   **When its model is `fable` and it cannot start** (a weekly limit, a rate limit, the model is unavailable),
-   spawn it again with the same prompt, `model: "opus"` and the same `effort`.
+   When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.pj-reviewer.fallback`.
    **Keep it alive until phase 4 ends.** Phase 3 sends it the rewritten bodies.
 4. **Show the user the diagnosis**, one line per open sub-issue, in `--order` order:
    - number and title, and `ready`, `blocker` or `stub` when it is one

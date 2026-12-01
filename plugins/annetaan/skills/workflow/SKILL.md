@@ -57,8 +57,7 @@ goes on (`finish.md`, **The decisions**).
 ## The level
 
 The repository's level picks the model and the effort of the design session, the implementation session and the
-review seats. The script `<plugin>/scripts/level.sh` is written `level.sh` in this skill's files. It reads the level from
-`.claude/annetaan-level.md` on origin's default branch, and from nowhere else.
+review seats. The script `<plugin>/scripts/level.sh` is written `level.sh` in this skill's files.
 
 ```bash
 <plugin>/scripts/level.sh show <WT> [<level>]
@@ -70,21 +69,14 @@ review seats. The script `<plugin>/scripts/level.sh` is written `level.sh` in th
 - **Every entry** hands `level` and `source` of that JSON to `flow.sh begin` (**Begin**), which writes them to the
   run's `run.json`. `show` stays the one read of the level in a run.
 
-It prints `status: ok` with `level`, `source` (`file`, `override` or `default`), `ref`, `evaluated`, `reviewBy`,
-`warning`, `agents` and `seats`. `agents.<name>` holds the `model` and the `effort` of `workflow-design`,
-`workflow-worker`, `pj-planner`, `pj-reviewer` and `pj-issue-writer`, for each of them the level runs.
-`seats.<seat>` holds the `model` and the `effort` of each review seat the level runs, `a` alone at `standard` and `a`
-and `b` at `high`. Keep the JSON. Print `level <level> (<source>)`
-once, and `warning` on a line of its own when it is set. A warning never stops the run. The finish's `flow.sh record`
-writes the `level` and `source` that `begin` stored into `log.md` (`finish.md`, **The work report**), and
-`/annetaan:level` reads them back from the merged pull requests.
+Read and print the level as `<plugin>/shared/level.md` says.
+
+The finish's `flow.sh record` writes the `level` and `source` that `begin` stored into `log.md` (`finish.md`,
+**The work report**), and `/annetaan:level` reads them back from the merged pull requests.
 
 From **Begin** on, `<plugin>/scripts/flow.sh status <WT>` prints the run's `agents` and `seats` for the `level` of
 `run.json`, the same two `show` prints, so nothing reads the level again during a run. Every call but **Design** in
 `standalone.md` takes its model and effort from `flow.sh prompt` (**The prompts**).
-
-A non-zero exit is a usage error, such as `level=<level>` other than `standard` or `high`, or an unexpected failure: quote its message and
-stop, as for `worktree.sh`.
 
 ## Before you start
 
@@ -112,7 +104,8 @@ agent's `agents.<agent>`. The one call whose prompt is written by hand, **Design
 <WT>` prints too.
 
 **Seat `b` that cannot start**, at the level that runs it (a weekly limit, a rate limit, the model is unavailable), is
-spawned again as `annetaan:workflow-reviewer` with the same prompt file, `model: "opus"` and the same `effort`. **A seat that returns no
+spawned again as `<plugin>/shared/level.md` says, as `annetaan:workflow-reviewer` with the same prompt file and the
+`fallback` that `flow.sh prompt` printed for it. **A seat that returns no
 report is a dropout**: the round goes on with the seats that reported, and the `Seats:` line of the round file says so.
 When no seat reported, step 1 of **Review** in `loop.md` starts them again.
 
@@ -129,9 +122,9 @@ It fills the template `$FLOW/prompts/<kind>.md` with the run's paths, the start 
 (`git log --oneline <START>..HEAD`, or `none`), the scope's round from `flow.sh status`, the issue lines of a run from
 an issue, and the worktree line last, which keeps every session in `<WT>` and away from `<MAIN>`. It writes the result
 to `<WORKDIR>/prompts/<kind>[-<scope>][-<seat>].md`, overwriting an earlier one, and prints
-`{"status": "ok", "path": ..., "agent": ..., "model": ..., "effort": ...}`. `agent`, `model` and `effort` are null
-where the table says so. `model` and `effort` are those of `seats.<seat>` for `seat`, of `seats.a` for `decisions`,
-and of `agents.<agent>` for the other kinds.
+`{"status": "ok", "path": ..., "agent": ..., "model": ..., "effort": ..., "fallback": ...}`. `agent`, `model`,
+`effort` and `fallback` are null where the table says so. `model`, `effort` and `fallback` are those of `seats.<seat>`
+for `seat`, of `seats.a` for `decisions`, and of `agents.<agent>` for the other kinds.
 
 | Kind | Scope | Agent | Sent by |
 | --- | --- | --- | --- |
@@ -158,8 +151,8 @@ and `SendMessage` with the same `Read <path> first and follow it.` to the sessio
   progress as they stand then.
 - The seats of one round each get a `seat` prompt, and their calls go in one message. `again` is one file, sent to
   every seat.
-- The `fable` fallbacks, of the design session and of seat `b`, start the same file again with `model: "opus"` and
-  the same `effort`.
+- A call that cannot start and whose `fallback` is not null starts the same file again with `fallback`'s `model`
+  and `effort` (`<plugin>/shared/level.md`).
 - A non-zero exit names a call the procedure never makes, such as `again` before round 1 or seat `b` at `standard`:
   quote it and stop, as for any `flow.sh` exit. A `stop` with `no-run` is a failure too: quote it and stop.
 

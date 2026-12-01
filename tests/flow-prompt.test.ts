@@ -64,7 +64,7 @@ const lacks = (text: string, part: string): void => {
   assert.ok(!text.includes(part), `holds: ${part}`);
 };
 
-test("prompt writes each kind's file with the paths, the worktree line, the progress and the issue lines filled, and agent, model and effort from run.json's level", () => {
+test("prompt writes each kind's file with the paths, the worktree line, the progress and the issue lines filled, and agent, model, effort and fallback from run.json's level", () => {
   setup();
   git(wt, "checkout", "-q", "-b", "feat");
   const W = begun(...issueFlags("12", "88"), "--level", "high", "--source", "default");
@@ -80,7 +80,11 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   const shown = JSON.parse(
     printed(spawnSync("bash", [levelSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" })),
   );
-  type Setting = { model: string; effort: string } | null;
+  type Setting = {
+    model: string;
+    effort: string;
+    fallback: { model: string; effort: string } | null;
+  } | null;
   const calls: readonly (readonly [string, string, string, Setting])[] = [
     ["work task-1", "work-task-1", "workflow-worker", shown.agents["workflow-worker"]],
     ["seat task-1 a", "seat-task-1-a", "workflow-reviewer", shown.seats.a],
@@ -101,8 +105,11 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
     if (words[0] !== "commit" && words[0] !== "respond") {
       holds(text, `${skills}/workflow/`);
     }
-    const want = setting === null ? [null, null, null] : [agent, setting.model, setting.effort];
-    assert.deepEqual([json.agent, json.model, json.effort], want, `prompt ${args}`);
+    const want =
+      setting === null
+        ? [null, null, null, null]
+        : [agent, setting.model, setting.effort, setting.fallback];
+    assert.deepEqual([json.agent, json.model, json.effort, json.fallback], want, `prompt ${args}`);
   }
   const prompt = (name: string) => read(join(W, `prompts/${name}.md`));
   for (const name of ["work-task-1", "seat-task-1-a", "report"]) {

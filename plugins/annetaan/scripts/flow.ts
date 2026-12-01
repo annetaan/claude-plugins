@@ -45,6 +45,7 @@ import {
   type FiledIssue,
 } from "./pure/decisions-file.ts";
 import { render } from "./pure/prompt-template.ts";
+import { withFallback } from "./pure/level-file.ts";
 import {
   DISAGREE,
   draftText,
@@ -108,9 +109,9 @@ const USAGE = `usage: flow.sh run <WT> <seat> <probe dir>   snapshot the working
                                               line into log.md of the run's work directory, from its run.json
        flow.sh prompt <WT> <kind> [<scope>] [<seat>]
                                               write the prompt of one sub-agent call from prompts/<kind>.md to
-                                              prompts/ of the run's work directory, and print its path, agent, model
-                                              and effort; report, design and decisions take no scope, work, seat, again,
-                                              respond, commit and detail take one, and seat also a seat, a or b
+                                              prompts/ of the run's work directory, and print its path, agent, model,
+                                              effort and fallback; report, design and decisions take no scope, work, seat,
+                                              again, respond, commit and detail take one, and seat also a seat, a or b
        flow.sh decisions <WT> <pr>           file one issue labelled decision per entry of decisions.md in the run's work
                                               directory, each pointing at pull request #<pr>, skip the entries decisions.json
                                               lists as filed, and print every issue filed for the file
@@ -648,6 +649,7 @@ const prompt = (
   const agent = agentOf(kind);
   const pair = agent === null ? null : pairOf(agent, kind, seat, record.level);
   const [model, effort] = pair ?? [null, null];
+  const fallback = pair === null ? null : withFallback(pair[0], pair[1]).fallback;
   const { main, branch, progress } = gitFacts(wt, record.start);
   const values: (readonly [string, string])[] = [
     ["skills", SKILLS],
@@ -696,7 +698,7 @@ const prompt = (
   );
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${render(parts.join("\n\n"), values, holds)}\n`);
-  return { status: "ok", path, agent, model, effort };
+  return { status: "ok", path, agent, model, effort, fallback };
 };
 
 const HEAD_LINE = new RegExp(`^(?:Implements|Part of) #${DIGIT}+\\s*$`, "u");
