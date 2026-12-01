@@ -65,8 +65,8 @@ no project, one without the `project` label or without a `From:` line. `project.
 closed issue a parent is blocked by as it is.
 
 **No cycles**, within a project or between projects. `project.sh <P> --order` fails and names the cycle when there is
-one, of either kind. `issue.sh relate` and `issue.sh sub` run it after an edge they add, on the project whose edges
-changed, and take the edge back off when it made a cycle. `issue.sh redraw` runs it once, after the last of its edges,
+one, of either kind. `issue.sh relate` and `issue.sh sub` read that project before they add an edge and write
+nothing when it cannot be read, run `--order` again after the edge, and take the edge back off when it made a cycle. `issue.sh redraw` runs it once, after the last of its edges,
 and when they made a cycle takes every edge of the call back off, in reverse order. `pj1-plan` checks the edges `issue.sh parent` wrote with
 `project.sh <P> --order` after filing.
 
