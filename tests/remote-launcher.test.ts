@@ -282,15 +282,18 @@ test("prompt text: empty box, a draft, a multi-line draft, a Try placeholder as 
   assert.equal(promptText(["", ...dialog].join("\n")), null);
 });
 
-test("remote outcome: enabled with the url, active from the dialog even with an old echo above it, a url or an echo wrapped over two lines, a name ending in a space, refused with the next line, pending without the echo or with the command still in the box, even under an old echo of the same name", () => {
+test("remote outcome: enabled with the url, active from the dialog even with an old echo above it, a url or an echo wrapped over two lines, a name ending in a space, refused with the next line, pending without the echo or with the command still in the box, even under an old echo of the same name, pending for an earlier echo of the same name that was on the screen before typing, enabled for a second echo, enabled under a box with text", () => {
   const name = "proj-Login fix";
   const active = `  /remote-control is active · Continue here, on your phone, or at ${URL}`;
-  assert.deepEqual(remoteOutcome(idleWith(echoed(name, [active])), name), {
+  const empty = box("❯ ");
+  const earlier = idleWith(echoed(name, [active]));
+  assert.deepEqual(remoteOutcome(empty, idleWith(echoed(name, [active])), name), {
     kind: "enabled",
     url: URL,
   });
   assert.deepEqual(
     remoteOutcome(
+      empty,
       idleWith(
         echoed(name, [
           "  /remote-control is active · Continue here, on your phone, or at https://claude.ai/code/",
@@ -301,12 +304,13 @@ test("remote outcome: enabled with the url, active from the dialog even with an 
     ),
     { kind: "enabled", url: URL },
   );
-  assert.deepEqual(remoteOutcome([...echoed(name, [active]), ...dialog].join("\n"), name), {
-    kind: "active",
-    url: URL,
-  });
+  assert.deepEqual(
+    remoteOutcome(earlier, [...echoed(name, [active]), ...dialog].join("\n"), name),
+    { kind: "active", url: URL },
+  );
   assert.deepEqual(
     remoteOutcome(
+      empty,
       [
         ...dialog.slice(0, 3),
         "  This session is available in the Claude mobile app and at https://claude.ai/code/sess",
@@ -318,17 +322,20 @@ test("remote outcome: enabled with the url, active from the dialog even with an 
     { kind: "active", url: URL },
   );
   assert.deepEqual(
-    remoteOutcome(idleWith(echoed(name, ["  Remote Control is not available"])), name),
+    remoteOutcome(empty, idleWith(echoed(name, ["  Remote Control is not available"])), name),
     { kind: "refused", line: "Remote Control is not available" },
   );
-  assert.deepEqual(remoteOutcome(box("❯ "), name), { kind: "pending" });
-  assert.deepEqual(remoteOutcome(box(`❯ /remote-control ${name}`), name), { kind: "pending" });
+  assert.deepEqual(remoteOutcome(empty, box("❯ "), name), { kind: "pending" });
+  assert.deepEqual(remoteOutcome(empty, box(`❯ /remote-control ${name}`), name), {
+    kind: "pending",
+  });
   assert.deepEqual(
-    remoteOutcome(shown(echoed(name, [active]), `❯ /remote-control ${name}`), name),
+    remoteOutcome(earlier, shown(echoed(name, [active]), `❯ /remote-control ${name}`), name),
     { kind: "pending" },
   );
   assert.deepEqual(
     remoteOutcome(
+      empty,
       idleWith([
         "",
         "❯ /remote-control proj-Login",
@@ -343,15 +350,28 @@ test("remote outcome: enabled with the url, active from the dialog even with an 
     ),
     { kind: "enabled", url: URL },
   );
-  assert.deepEqual(remoteOutcome(idleWith(echoed(name, [active])), `${name} `), {
+  assert.deepEqual(remoteOutcome(empty, idleWith(echoed(name, [active])), `${name} `), {
     kind: "enabled",
     url: URL,
   });
-  assert.deepEqual(remoteOutcome(idleWith(echoed("proj-other", [active])), name), {
+  assert.deepEqual(remoteOutcome(empty, idleWith(echoed("proj-other", [active])), name), {
     kind: "pending",
   });
-  assert.deepEqual(remoteOutcome(["", `❯ /remote-control ${name}`, ""].join("\n"), name), {
+  assert.deepEqual(remoteOutcome(empty, ["", `❯ /remote-control ${name}`, ""].join("\n"), name), {
     kind: "pending",
+  });
+  assert.deepEqual(remoteOutcome(earlier, earlier, name), { kind: "pending" });
+  assert.deepEqual(
+    remoteOutcome(
+      earlier,
+      idleWith([...echoed(name, [active]), ...echoed(name, [active]).slice(1)]),
+      name,
+    ),
+    { kind: "enabled", url: URL },
+  );
+  assert.deepEqual(remoteOutcome(empty, shown(echoed(name, [active]), "❯ hi"), name), {
+    kind: "enabled",
+    url: URL,
   });
 });
 
@@ -987,6 +1007,24 @@ test("launcher.sh remote when Remote Control is already on presses esc and print
     "hc read t4 --json",
     "hc keys <name>",
     "hc keys t4 enter --json",
+    "hc read t4 --json",
+    "hc keys t4 esc --json",
+  ]);
+});
+
+test("launcher.sh remote waits when the first read after enter still shows only the earlier echo, then finds the dialog, presses esc and prints active", () => {
+  setHerdr({
+    ...remoteSpace,
+    reads: [enabledScreen, enabledScreen, ["", ...dialog].join("\n")],
+  });
+  const ran = remote();
+  assert.deepEqual(ran.out, { status: "active", terminal: "t4", tab: "Login fix", url: URL });
+  assert.deepEqual(typing(ran), [
+    "hc read t4 --json",
+    "hc keys <name>",
+    "hc keys t4 enter --json",
+    "hc read t4 --json",
+    "hc wait t4 --output code/session_ --timeout 60 --json",
     "hc read t4 --json",
     "hc keys t4 esc --json",
   ]);
