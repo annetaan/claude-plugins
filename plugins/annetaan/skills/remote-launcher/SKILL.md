@@ -1,6 +1,6 @@
 ---
 name: remote-launcher
-description: Opens Claude Code sessions in a Herdr.app space from the Claude app on your phone. Run at home inside a Herdr.app space, it starts one launcher session with Remote Control in a tab of its own. Away from home, you ask the launcher in the Claude app to start a new session, continue one that ended, list what runs, or close an idle tab it made, and each session runs with Remote Control in its own Herdr.app tab, so it is there in Herdr.app when you are back. Builds no server; it drives Herdr.app, herdr-core and `claude --remote-control`. Use it only when the user names this skill or invokes /annetaan:remote-launcher, because it opens Herdr.app tabs and starts Claude Code sessions.
+description: Opens Claude Code sessions in a Herdr.app space from the Claude app on your phone. Run at home inside a Herdr.app space, it starts one launcher session with Remote Control in a tab of its own. Away from home, you ask the launcher in the Claude app to start a new session, continue one that ended, turn on Remote Control in a session already running in the space (for example one started at home without it), list what runs, or close an idle tab it made, and each session runs with Remote Control in its own Herdr.app tab, so it is there in Herdr.app when you are back. Builds no server; it drives Herdr.app, herdr-core and `claude --remote-control`. Use it only when the user names this skill or invokes /annetaan:remote-launcher, because it opens Herdr.app tabs and starts Claude Code sessions.
 ---
 
 # remote-launcher
@@ -68,17 +68,25 @@ Then wait for the user. Map each message to one of these commands, and run it on
 | to pick up a session that ended | `$REMOTE/scripts/launcher.sh continue --session <session> --topic "<topic>"` |
 | what runs, or what can be continued | `$REMOTE/scripts/launcher.sh list` |
 | to close a tab | `$REMOTE/scripts/launcher.sh close --terminal <terminal>` |
+| to reach a session that runs in the space from the phone | `$REMOTE/scripts/launcher.sh remote --terminal <terminal> --topic "<topic>"` |
 
 - **`<topic>`** is a short name you make from the request, in the user's language, of at most about 30 characters,
   on one line. It becomes the tab name and the Remote Control name `<space>: <topic>`.
+- **`<topic>` for `remote`** is made from ASCII letters, digits, spaces, `-` and `.` only, in English even when the
+  user talks in another language, because the script types it key by key. The Remote Control name is
+  `<space>-<topic>`.
 - **`--worktree`** only when the user asks for a worktree.
 - **`continue`** only with a `session` from the last `ended` list. Show that list to the user as numbered titles
   (`title`, or the time `at` when the title is `null`) and let the user pick one. A session that still runs is not in
-  the list. When the user wants one that runs without Remote Control, say to run `/remote-control` in it at home.
+  the list. When the user wants one that runs without Remote Control, offer `remote` with that session's `terminal`
+  from `list`.
 - **`close`** only when the user asks for it, with a `terminal` from the last `list` that the user picked. Show the
   terminals with their `tab`, `agent` and `state`.
+- **`remote`** only with a `terminal` from the last `list` whose `agent` is `claude-code`, that the user picked. Show
+  the terminals with their `tab`, `agent` and `state`.
 - **Report each result.** For `started`, the Remote Control name `session` to look for in the Claude app, which
-  appears within seconds. For `closed`, the tab that closed. For `stop`, the reason in plain words.
+  appears within seconds. For `enabled`, the Remote Control name `session` and its `url`. For `active`, that Remote
+  Control was already on, and its `url`. For `closed`, the tab that closed. For `stop`, the reason in plain words.
 - **Never do the work the user describes yourself.** This session can run only `launcher.sh`. Say that the work
   belongs in a session of its own, and offer `new`.
 
@@ -93,11 +101,20 @@ Then wait for the user. Map each message to one of these commands, and run it on
 | `no-terminal` | that terminal is not a live terminal of this space |
 | `is-launcher` | the launcher is never closed from here |
 | `not-ours` | this skill did not start that terminal, so it does not close it |
-| `not-idle` | the session in that terminal is `state`, not idle, so it stays open |
+| `not-idle` | the session in that terminal is `state`, not idle, so it stays as it is |
+| `not-typable` | the script cannot type `characters` of the `in` part. For `in: "topic"`, make a new topic from ASCII letters, digits, spaces, `-` and `.` and run it once more. For `in: "space"`, the space has to be renamed in Herdr.app at home |
+| `not-claude` | that terminal runs `agent`, not Claude Code |
+| `no-prompt` | the session shows no prompt line, maybe a dialog or a menu; nothing was typed |
+| `draft` | the prompt line holds `prompt`, so nothing was typed. A `Try "…"` text is a session nobody has used yet: offer `new` |
+| `not-active` | the session did not report Remote Control as active; quote `message` |
 
 ## Rules
 
 - One launcher per space. `start` keeps the one that runs.
 - The skill closes only a terminal it started whose session is idle, and never the launcher. Other panes of the tab
   stay.
+- `remote` is the only way the skill types into a terminal it did not start: one `/remote-control` command, typed with
+  hc keys into an idle Claude Code session of the space whose prompt line is empty, and Esc to close the Remote
+  Control dialog when it was already on. It never ends that process and never labels the terminal as its own, so
+  `close` still refuses it.
 - It changes nothing outside the Herdr.app space it runs in.
