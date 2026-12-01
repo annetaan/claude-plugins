@@ -201,11 +201,7 @@ type TakeView = {
   readonly labels: readonly string[];
 };
 
-const takeRefusal = (
-  n: number,
-  issue: Readonly<TakeView>,
-  parent: Readonly<{ number: number; labels: readonly string[] }> | null,
-): readonly [string, string] | null => {
+const takeRefusal = (n: number, issue: Readonly<TakeView>): readonly [string, string] | null => {
   if (!/\/issues\/[0-9]+\/?$/.test(issue.url)) {
     return ["not-an-issue", `#${n} is a pull request`];
   }
@@ -214,9 +210,6 @@ const takeRefusal = (
   }
   if (issue.labels.includes("project")) {
     return ["project", `#${n} is labelled project`];
-  }
-  if (parent?.labels.includes("project") === true) {
-    return ["project", `#${n} belongs to a pj project (#${parent.number} is labelled project)`];
   }
   return null;
 };
@@ -241,21 +234,17 @@ const takeWrite = (ref: IssueRef): StatusObject => {
     readonly labels: Named;
     readonly parent: { readonly number: number; readonly url: string } | null;
   };
-  const parentLabels = (url: string): readonly string[] =>
-    names(
-      (
-        JSON.parse(gh(["issue", "view", url, "--json", "labels"])) as {
-          readonly labels: Named;
-        }
-      ).labels,
-    );
-  const parent =
-    raw.parent === null
-      ? null
-      : { number: raw.parent.number, labels: parentLabels(raw.parent.url) };
-  const refusal = takeRefusal(n, { ...raw, labels: names(raw.labels) }, parent);
+  const refusal = takeRefusal(n, { ...raw, labels: names(raw.labels) });
   if (refusal !== null) {
     stop(refusal[0], refusal[1]);
+  }
+  if (raw.parent !== null) {
+    const parent = JSON.parse(gh(["issue", "view", raw.parent.url, "--json", "labels"])) as {
+      readonly labels: Named;
+    };
+    if (names(parent.labels).includes("project")) {
+      stop("project", `#${n} belongs to a pj project (#${raw.parent.number} is labelled project)`);
+    }
   }
   ensureLabel("doing");
   gh(["issue", "edit", String(n), "--add-label", "doing", "--add-assignee", "@me"]);

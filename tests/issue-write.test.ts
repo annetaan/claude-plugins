@@ -427,6 +427,24 @@ test("take stops closed, not-an-issue and project, and writes nothing", () => {
   assert.deepEqual(writes(), []);
 });
 
+test("take stops closed, not-an-issue and project on the issue before it reads the parent", () => {
+  setup();
+  const parent = "https://github.com/x/private/issues/2";
+  takeView(12, { state: "CLOSED", parent });
+  takeView(13, { url: "https://github.com/o/r/pull/13", parent });
+  takeView(14, { labels: ["project"], parent });
+  const cases: readonly (readonly [string, string])[] = [
+    ["12", "closed"],
+    ["13", "not-an-issue"],
+    ["14", "project"],
+  ];
+  for (const [n, reason] of cases) {
+    const out = printed(issue("take", n));
+    assert.deepEqual([out["status"], out["reason"]], ["stop", reason]);
+  }
+  assert.ok(!logged(`issue view ${parent} --json labels`));
+});
+
 test("take on a sub-issue of a parent not labelled project writes", () => {
   setup();
   takeView(15, { parent: "https://github.com/o/r/issues/9" });
