@@ -1,14 +1,14 @@
 # The state of a project
 
 This file holds how `project.sh` reads a project, and how it judges when a project is merged, when an issue is ready
-and when it is workable, and whether a body still holds against the code. `pj2-issues`, `pj3-doctor`, its project
-reviewer and `pj4-running` read it first. The issues and their bodies are in `format.md`, and what the four skills
+and when it is workable, and whether a body still holds against the code. The steps of `pj-auto` and its project
+reviewer read it first. The issues and their bodies are in `format.md`, and what the skills
 agree on between them is in `between-skills.md`, both next to this file.
 
 ## Reading a project
 
-`project.sh` is `<plugin>/scripts/project.sh`. It reads the parent and every sub-issue in one GraphQL
-query, the pull requests into the base branch in one `gh pr list`, and where the branches of this project and the
+`project.sh` is `<plugin>/scripts/project.sh`. It reads the parent, its last 100 comments and every sub-issue in one
+GraphQL query, the pull requests into the base branch in one `gh pr list`, and where the branches of this project and the
 projects it waits on stand in one more GraphQL query. `--order` also reads one query per
 open project it follows through `waitsOn`, and stops at a closed one, which waits on nothing. `--design` reads the parent and its sub-issues in the one GraphQL query, and
 neither the pull requests nor the branches. It writes nothing to GitHub. **It is the only parser of a sub-issue body, of
@@ -18,18 +18,20 @@ Every mode that reads a parent fails with `project: #<P> has no From: line` when
 fails with `project: #<P> is blocked by #<X>, which is no project` when an open issue the parent is blocked by has no
 `project` label or no `From:` line. A closed one is taken as it is, read by its `state` and `stateReason` only.
 `--order` checks the same of every open project its walk reaches. `--design` checks both the `From:` line and the
-open issues the parent is blocked by. `--parent-body` checks the `From:` line but not the issues the parent is blocked by, because it stops right after the parent is read. `--lint`, `--parent-lint`, `--roadmap` and `--start` read no parent.
+open issues the parent is blocked by. `--parent-body` checks the `From:` line but not the issues the parent is blocked by, because it stops right after the parent is read. `--lint`, `--parent-lint`, `--proposal-lint`, `--roadmap` and `--start` read no parent.
 
 ```bash
 project.sh <P>               # the whole project, as JSON
 project.sh <P> --order       # the run order, and the ## Order list to write
 project.sh <P> --order-body  # the parent body with its ## Order list replaced, as text
 project.sh <P> --parent-body <file>   # the parent body with everything from ## Goal on replaced by the file, as text
+project.sh <P> --split-parent   # the parent body filing the approved split proposal writes, as text
 project.sh <P> --design <n>  # the approved design of sub-issue <n>, as Markdown text
 project.sh <P> --next        # what to run next on the project, and a fingerprint (see What comes next)
 project.sh <P> --check <n> [<n>...]   # whether each sub-issue's body still holds against the code and the project (see Is the body still current?)
 project.sh --lint <file>     # the lint of one body, from a file, or from standard input with -
 project.sh --parent-lint <file>   # the lint of one parent body, from a file, or from standard input with -
+project.sh --proposal-lint <file>   # the lint of one split proposal, from a file, or from standard input with -
 project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, checked against the format (see format.md)
 project.sh --start           # the clone, gh and the repository checked, and the facts the pj skills keep, as JSON
 ```
@@ -47,7 +49,10 @@ repository, `no-origin` with no remote named origin, `gh` when `gh` is missing o
 
 ```
 {"parent": {"number", "title", "url", "state", "stateReason", "updatedAt", "labels": [names], "base", "from",
-            "baseExists", "merged", "projectPr", "waitedOnBy": [numbers], "startable",
+            "baseExists", "merged", "projectPr": {"url", "number", "mergeable"} or null,
+            "waitedOnBy": [numbers], "startable",
+            "split": {"url", "createdAt", "updatedAt", "waitsOn": [numbers],
+                      "decisions": {"total", "settled", "open", "contradictory"}, "approved", "stale"} or null,
             "waitsOn": [{"number", "title", "url", "state", "stateReason", "base", "merged"}],
             "order": [numbers],
             "orderCheck": {"ok", "unknown": [numbers], "duplicate": [numbers],
@@ -71,13 +76,20 @@ repository, `no-origin` with no remote named origin, `gh` when `gh` is missing o
   (`format.md`, **The parent issue body**).
 - `baseExists` is true once the base branch is on origin, and `merged` is whether the project is merged (see
   **When a project is merged**).
-- `projectPr` is the url of the open pull request with the base branch as head and `<from>` as base, or null. It is
-  read for this project only, not for the projects in `waitsOn`.
+- `projectPr` is the open pull request with the base branch as head and `<from>` as base, or null: its `url`,
+  `number` and `mergeable` (`MERGEABLE`, `CONFLICTING` or `UNKNOWN`, as GitHub gives it). It is read for this project
+  only, not for the projects in `waitsOn`.
 - `waitsOn` is the projects this one waits on: the issues this parent is blocked by, by number. An open one is a
   project, with the `project` label and a `From:` line. A closed one is any issue the parent is blocked by, and its
   `merged` is read from its `stateReason`. Each carries its own `base`, `pj/<its number>`, and `merged`.
 - `waitedOnBy` is the numbers of the issues this parent blocks that carry the `project` label.
 - `startable` is true when the parent is `OPEN`, has no sub-issue, and every project in `waitsOn` is `merged`.
+- `split` is the split proposal on the parent (`format.md`, **The split proposal**): the last of its comments whose
+  first line is `**[pj-auto]** Split proposal`, or null when none is. `waitsOn` is the numbers of its `Waits on:` line,
+  `decisions` counts its `## Decisions` as an issue's `decisions` does, and `approved` is true when `## Approval` is the
+  one box and it is checked. `stale` is true when a comment whose first line starts with none of the markers
+  (`between-skills.md`, **Comments**) was created after the proposal, or when its `waitsOn` and the numbers of
+  `parent.waitsOn` differ as sets.
 - `order` is the numbers under `## Order`, as written. `orderCheck.ok` is false when the list names a number that is
   no sub-issue (`unknown`), names one twice (`duplicate`), or puts an open issue before an open blocker of the same
   project (`early`). `missing` is the open sub-issues the list leaves out, and does not make it false.
@@ -113,7 +125,8 @@ one wins over a merged one, and the lower number wins within the same state. One
 
 `--lint` needs no parent and touches neither GitHub nor git. It prints
 `{"ok", "reasons", "decisions": {"total", "settled", "open", "contradictory"}}` and exits 0 whatever the result.
-`--parent-lint` reads a parent body the same way and prints `{"ok", "reasons"}`. The issue writer runs `--lint` on a
+`--parent-lint` reads a parent body the same way and prints `{"ok", "reasons"}`, and `--proposal-lint` reads a split
+proposal the same way and prints `{"ok", "reasons"}` (`format.md`, **The split proposal**). The issue writer runs `--lint` on a
 body before returning it:
 
 ```bash
@@ -175,13 +188,20 @@ and the list before its first `## ` heading outside a code fence, or at the end.
 `From:` and `Roadmap:`, stay as they are. It fails like `--order` on a cycle.
 `issue.sh order` writes this text, guarded by `--since` (`between-skills.md`, **Writing to GitHub**).
 
-`--parent-body <file>` is the same splice for the sections from `## Goal` on, and the diff of a parent change reads
-it. It prints the parent's body as GitHub has it now, with the CR removed, keeps the lines above its first `## Goal`
+`--parent-body <file>` is the same splice for the sections from `## Goal` on. It prints the parent's body as GitHub has it now, with the CR removed, keeps the lines above its first `## Goal`
 heading outside a code fence, `## Order` among them, and puts the file after them, with the file's leading and
 trailing blank lines dropped and one newline at the end. It writes nothing. It fails with
 `project: the parent body has no ## Goal heading` when the body has no such heading, and with
 `project: <file> does not start at ## Goal` when the file's first non-blank line is not `## Goal`. It reads only the
 parent, not the pull requests or the branches.
+
+`--split-parent` prints the parent body that filing the split proposal writes. It reads the project as `project.sh <P>`
+does and writes nothing. It takes the parent's body as GitHub has it now, with the CR removed, puts the fence of the
+proposal's `## Parent` in place of the sections from `## Goal` on as `--parent-body` does, or keeps them when
+`## Parent` reads `unchanged`, and adds the proposal's decision blocks, boxes and `Decided:` lines kept, under
+`## Decisions`: in place of `None.`, or after the parent's own decisions with one blank line between. It fails with
+`project: #<P> has no split proposal` when `split` is null, and with `project: the split proposal of #<P> is not
+approved` when `approved` is false, `stale` is true, or a decision of the proposal is open or contradictory.
 
 `--design <n>` prints the approved design of sub-issue `#<n>` as Markdown text and exits 0. It prints, with the CR
 removed, one blank line between the parts and one newline at the end:
@@ -221,9 +241,9 @@ not planned is a project given up on, and is not merged.
 - every decision under `## Decisions` has exactly one box checked, or it reads `None.`
 - `## Design` reads as the decisions say, with no "depending on D1" left in it
 - nothing in the body contradicts the parent's `## Design`, or another open issue
-- the project review found nothing left on it (see `pj3-doctor`)
+- the project review found nothing left on it (see `pj-auto/steps/doctor.md`)
 - **the body is complete for its day**: the goal, the boundary it has to match and every decision a human has to make,
-  with the lint clear (`format.md`, **What the lint checks**). `pj4-running` details it against the code before it
+  with the lint clear (`format.md`, **What the lint checks**). The issue step details it against the code before it
   runs, so the body need not hold the interior of every file.
 
 ## When an issue is workable
@@ -263,45 +283,51 @@ is `merged`. It does not look at the issue's `state`: a reader checks `state` fi
 `project.sh <P> --next` prints one line, read from the same view as `project.sh <P>`, and writes nothing to GitHub:
 
 ```
-{"next": "doctor" | "running" | "user" | "done", "why": "<code>", "issue": <n> or null, "url": <string> or null,
- "fingerprint": "<sha256 hex>"}
+{"next": "split" | "doctor" | "issue" | "project-pr" | "user" | "done", "why": "<code>", "issue": <n> or null,
+ "url": <string> or null, "fingerprint": "<sha256 hex>"}
 ```
 
-The rules run top to bottom, and the first that matches decides. `issue` is filled where the table names it, and `url`
-only for `merge-project-pr`.
+The rules run top to bottom, and the first that matches decides. `issue` is filled where the table names it. `url` is
+filled for `split-proposal` (`parent.split.url`), and for `conflict` and `merge-project-pr` (`projectPr.url`).
 
-| # | When | next / why | issue |
-|---|------|------------|-------|
-| 1 | the parent is `CLOSED` | `done` / `closed` | null |
-| 2 | the parent is `merged` and open | `user` / `cleanup` | null |
-| 3 | the project has no sub-issue | `user` / `split` | null |
-| 4 | `baseExists` is false and a project in `waitsOn` is not `merged` | `user` / `waits` | null |
-| 5 | an open issue has a merged pull request | `running` / `close-merged` | the smallest such number |
-| 6 | every sub-issue is closed: the roadmap task is due / `projectPr` is set / it is not | `doctor` / `roadmap-task` / `user` / `merge-project-pr` (with `url`) / `running` / `project-pr` | null |
-| 7 | `runOrder` is empty and `stopAt` is null: `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | null |
-| 8 | `runOrder` holds an issue | `running` / `workable` | `runOrder[0]` |
-| | otherwise | `doctor` / `stopAt.why` for `blocker`, `stub`, `not-ready` and `blocked`; `user` / `stopAt.why` for `contradictory` and `decisions` | `stopAt.number` |
+| # | When | next / why | issue | url |
+|---|------|------------|-------|-----|
+| 1 | the parent is `CLOSED` | `done` / `closed` | null | null |
+| 2 | the parent is `merged` and open | `user` / `cleanup` | null | null |
+| 3 | `baseExists` is false and an entry of `waitsOn` is `OPEN` and not `merged` | `user` / `waits` | null | null |
+| 4 | no sub-issue, and `parent.split` is null or `stale` | `split` / `draft` | null | null |
+| 5 | no sub-issue, and `parent.split.approved` is false or a decision in it is open or contradictory | `user` / `split-proposal` | null | `parent.split.url` |
+| 6 | no sub-issue | `split` / `file` | null | null |
+| 7 | `baseExists` is false and an entry of `waitsOn` is `CLOSED` and not `merged` | `doctor` / `waits-closed` | null | null |
+| 8 | an open issue has a merged pull request | `issue` / `close-merged` | the smallest such number | null |
+| 9 | every sub-issue is closed and the roadmap task is due | `doctor` / `roadmap-task` | null | null |
+| 10 | every sub-issue is closed: `projectPr` is null / its `mergeable` is `CONFLICTING` / otherwise | `project-pr` / `open`, `project-pr` / `conflict`, `user` / `merge-project-pr` | null | null, `projectPr.url`, `projectPr.url` |
+| 11 | `runOrder` holds an issue | `issue` / `workable` | the first of `runOrder` | null |
+| 12 | `stopAt` is null: `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | null | null |
+| 13 | otherwise, `stopAt` by its `why`: `blocker`, `stub`, `not-ready`, `blocked` / `contradictory`, `decisions` | `doctor` / that `why`, `user` / that `why` | `stopAt.number` | null |
 
 **The roadmap task is due** when `parent.roadmap` is set, no sub-issue in any state lists `path` in its `designPaths`,
-and `onBase` is true (`format.md`, **The roadmap task**). Row 6 looks at it before `projectPr`. A roadmap task closed
-as not planned, or two sub-issues that list the file, count as filed, so the project goes on to its pull request.
+and `onBase` is true (`format.md`, **The roadmap task**). Row 9 reads it before row 10 reads `projectPr`. A roadmap
+task closed as not planned, or two sub-issues that list the file, count as filed, so the project goes on to its pull
+request.
 
-Row 4 reads a project that waits before row 8, so row 8 never meets `waits`. `--next` does not run `--check`. A
-`detail` stop of `pj4-running` leaves the `blocker` label, and a `decision` stop leaves an open decision and no
+Rows 3 and 7 take a project that waits before row 11, so row 13 never meets `waits`. `--next` does not run `--check`.
+A `detail` stop of the issue step leaves the `blocker` label, and a `decision` stop leaves an open decision and no
 `ready`, so `stopAt.why` sends the project to the doctor or to the user. A `blocking` stop leaves `ready` on the
 stopped issue and blocks it by an open stub labelled `blocker`, so its `stopAt.why` is `blocked` and it reads `doctor`
-/ `blocked`. A `round cap` stop changes no label, so the issue reads `running` / `workable` and the next run redoes it.
+/ `blocked`. A `round cap` stop changes no label, so the issue reads `issue` / `workable` and the next issue step redoes it.
 
 `fingerprint` is the sha256 of the parent's `updatedAt`, `state` and `labels`, each issue's `number`, `state`, `updatedAt` and
-`labels`, each issue's pull request `number` and `state`, and `projectPr`. A step that changes the project changes it.
-Only `pj-auto` reads it, to tell that a step made no progress.
+`labels`, each issue's pull request `number` and `state`, `parent.split`'s `url`, `updatedAt` and `stale`, and
+`projectPr` as the whole object. A step that changes the project changes it, and `pj-auto`'s drive reads it to tell
+that a step made no progress.
 
 ## Is the body still current?
 
 A body is drawn against the code of its day. `--check` asks whether it still holds at the tip of the base branch, or
 at the tip of `origin/<from>` while the base branch does not exist yet, since that is where it will be cut from.
-`pj3-doctor`'s review asks it to keep the bodies true to the code, and `pj4-running`'s detail pass asks it before an
-issue runs.
+The doctor step's review asks it to keep the bodies true to the code, and the issue step's detail pass asks it before
+an issue runs.
 
 - **Premises.** Every `changed` and `deleted` path exists, and no `added` path does. Every name in the `has:` of a
   `changed` entry is still found in its file, and one that is not fails with `symbol not found`. Three modes. `full`: every blocker in the transitive `blockedBy` is closed, and the

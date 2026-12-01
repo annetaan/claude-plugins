@@ -1,4 +1,5 @@
 import type { StatusObject } from "../status.ts";
+import type { ProjectPr } from "./project-view.ts";
 
 export type CleanupParent = {
   readonly number: number;
@@ -7,7 +8,7 @@ export type CleanupParent = {
   readonly base: string;
   readonly from: string;
   readonly merged: boolean;
-  readonly projectPr?: string | null;
+  readonly projectPr?: ProjectPr | null;
 };
 
 export const notMerged = (p: number, parent: CleanupParent): StatusObject | null =>
@@ -17,7 +18,7 @@ export const notMerged = (p: number, parent: CleanupParent): StatusObject | null
         status: "stop",
         reason: "not-merged",
         message: `#${p} is not merged: its pull request into ${parent.from} has not merged yet`,
-        projectPr: parent.projectPr ?? null,
+        projectPr: parent.projectPr?.url ?? null,
       };
 
 export type ProjectPull = {
@@ -27,11 +28,8 @@ export type ProjectPull = {
 };
 
 export const projectPull = (parent: CleanupParent): ProjectPull | null => {
-  const url = parent.projectPr ?? null;
-  const found = url === null ? null : /\/pull\/([0-9]+)$/u.exec(url);
-  return url === null || found === null
-    ? null
-    : { number: Number(found[1]), title: parent.title, url };
+  const pr = parent.projectPr ?? null;
+  return pr === null ? null : { number: pr.number, title: parent.title, url: pr.url };
 };
 
 export type ProjectTarget = {

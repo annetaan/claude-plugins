@@ -14,7 +14,7 @@ const parent = {
   base: "pj/7",
   from: "main",
   merged: false,
-  projectPr: "https://github.com/o/r/pull/9",
+  projectPr: { url: "https://github.com/o/r/pull/9", number: 9, mergeable: "MERGEABLE" as const },
 };
 
 test("a project not merged stops with not-merged and its pull request", () => {
@@ -76,7 +76,7 @@ test("projectTarget carries the project, its base and its worktrees", () => {
   });
 });
 
-test("projectPull reads the number from the project pull request's URL, and null without one", () => {
+test("projectPull reads the number and url of the project pull request, and null without one", () => {
   assert.deepEqual(projectPull(parent), {
     number: 9,
     title: "P",
@@ -85,5 +85,4 @@ test("projectPull reads the number from the project pull request's URL, and null
   assert.equal(projectPull({ ...parent, projectPr: null }), null);
   const { projectPr: _, ...bare } = parent;
   assert.equal(projectPull(bare), null);
-  assert.equal(projectPull({ ...parent, projectPr: "https://github.com/o/r/issues/9" }), null);
 });

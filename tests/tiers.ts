@@ -4,7 +4,6 @@ export type Mode = "ci" | "default" | "all";
 export const TIERS: Readonly<Record<string, Tier>> = {
   "agent-pins.test.ts": "ci",
   "agent-table.test.ts": "ci",
-  "auto-drive.test.ts": "full",
   "catalogue.sh": "ci",
   "cleanup-project.test.ts": "full",
   "cleanup-steps.test.ts": "ci",
@@ -51,6 +50,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "project-next.test.ts": "full",
   "project-parent-body.test.ts": "full",
   "project-roadmap.test.ts": "full",
+  "project-split.test.ts": "full",
   "project-start.test.ts": "full",
   "project-view.test.ts": "ci",
   "prompt-template.test.ts": "ci",
@@ -76,6 +76,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "run-steps.test.ts": "ci",
   "run-sync.test.ts": "full",
   "run-worktree.test.ts": "full",
+  "split-proposal.test.ts": "ci",
   "start-gh.test.ts": "full",
   "text.test.ts": "ci",
   "tiers.test.ts": "ci",

@@ -12,6 +12,7 @@ import {
   titled,
 } from "./issue-body.ts";
 import { roadmapParse } from "./roadmap-file.ts";
+import { type ParentComment, type SplitView, splitView } from "./split-proposal.ts";
 
 type Nodes<T> = { readonly nodes: readonly T[] };
 
@@ -57,6 +58,7 @@ export type ParentNode = {
     readonly labels: Nodes<{ readonly name: string }>;
   }>;
   readonly subIssues: { readonly totalCount: number } & Nodes<SubIssueNode>;
+  readonly comments: Nodes<ParentComment>;
 };
 
 export type Blocker = {
@@ -91,6 +93,12 @@ export type PullRequest = {
   readonly state: string;
   readonly isDraft: boolean;
   readonly url: string;
+};
+
+export type ProjectPr = {
+  readonly url: string;
+  readonly number: number;
+  readonly mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
 };
 
 export type IssueView = {
@@ -158,10 +166,11 @@ export type ParentView = {
   readonly from: string;
   readonly baseExists: boolean;
   readonly merged: boolean;
-  readonly projectPr: string | null;
+  readonly projectPr: ProjectPr | null;
   readonly waitsOn: readonly WaitsOnEntry[];
   readonly waitedOnBy: readonly number[];
   readonly startable: boolean;
+  readonly split: SplitView | null;
   readonly order: readonly number[];
   readonly orderCheck: OrderCheck;
   readonly runOrder: readonly number[];
@@ -184,7 +193,7 @@ export type StopWhy =
   | "waits";
 
 export type Next = {
-  readonly next: "doctor" | "running" | "user" | "done";
+  readonly next: "split" | "doctor" | "issue" | "project-pr" | "user" | "done";
   readonly why: string;
   readonly issue: number | null;
   readonly url: string | null;
@@ -592,7 +601,7 @@ export type ViewInput = {
   readonly roadmap: RoadmapLine | null;
   readonly graph: Graph;
   readonly prs: ReadonlyMap<number, PullRequest>;
-  readonly own: Stand & { readonly openPr: string | null; readonly roadmapText: string | null };
+  readonly own: Stand & { readonly openPr: ProjectPr | null; readonly roadmapText: string | null };
   readonly waitsOn: readonly WaitsOnEntry[];
 };
 
@@ -644,6 +653,10 @@ export const projectView = (input: ViewInput): Project => {
         parent.state === "OPEN" &&
         graph.issues.length === 0 &&
         input.waitsOn.every((d) => d.merged),
+      split: splitView(
+        parent.comments.nodes,
+        input.waitsOn.map((d) => d.number),
+      ),
       order: graph.written,
       orderCheck: check,
       ...walkOrder(graph, input.prs, check.ok, waits),
@@ -698,6 +711,14 @@ export const fingerprint = (view: Project): string => {
       labels: i.labels,
       pr: i.pr === null ? null : { number: i.pr.number, state: i.pr.state },
     })),
+    split:
+      view.parent.split === null
+        ? null
+        : {
+            url: view.parent.split.url,
+            updatedAt: view.parent.split.updatedAt,
+            stale: view.parent.split.stale,
+          },
     projectPr: view.parent.projectPr,
   };
   return createHash("sha256").update(JSON.stringify(state)).digest("hex");
@@ -737,28 +758,43 @@ export const nextStep = (view: Project): Next => {
   if (p.merged) {
     return out("user", "cleanup");
   }
-  if (view.issues.length === 0) {
-    return out("user", "split");
-  }
-  if (!p.baseExists && p.waitsOn.some((d) => !d.merged)) {
+  const unmerged = (state: string): boolean =>
+    !p.baseExists && p.waitsOn.some((d) => d.state === state && !d.merged);
+  if (unmerged("OPEN")) {
     return out("user", "waits");
+  }
+  const s = p.split;
+  if (view.issues.length === 0) {
+    if (s === null || s.stale) {
+      return out("split", "draft");
+    }
+    if (!s.approved || s.decisions.open > 0 || s.decisions.contradictory > 0) {
+      return out("user", "split-proposal", null, s.url);
+    }
+    return out("split", "file");
+  }
+  if (unmerged("CLOSED")) {
+    return out("doctor", "waits-closed");
   }
   const openSubs = view.issues.filter((i) => i.state === "OPEN");
   const donePrs = openSubs.filter((i) => i.pr?.state === "MERGED").map((i) => i.number);
   if (donePrs.length > 0) {
-    return out("running", "close-merged", Math.min(...donePrs));
+    return out("issue", "close-merged", Math.min(...donePrs));
   }
   if (openSubs.length === 0) {
     if (roadmapTaskDue(view)) {
       return out("doctor", "roadmap-task");
     }
-    return p.projectPr === null
-      ? out("running", "project-pr")
-      : out("user", "merge-project-pr", null, p.projectPr);
+    if (p.projectPr === null) {
+      return out("project-pr", "open");
+    }
+    return p.projectPr.mergeable === "CONFLICTING"
+      ? out("project-pr", "conflict", null, p.projectPr.url)
+      : out("user", "merge-project-pr", null, p.projectPr.url);
   }
   const first = p.runOrder[0];
   if (first !== undefined) {
-    return out("running", "workable", first);
+    return out("issue", "workable", first);
   }
   if (p.stopAt === null) {
     return out("doctor", "order");

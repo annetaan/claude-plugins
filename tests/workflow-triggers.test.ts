@@ -6,7 +6,7 @@ import {
   letsThrough,
   triggers,
   uncommented,
-} from "../plugins/annetaan/skills/pj4-running/scripts/pure/workflow-triggers.ts";
+} from "../plugins/annetaan/skills/pj-auto/scripts/pure/workflow-triggers.ts";
 
 const BASE = "pj/1";
 

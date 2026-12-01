@@ -2,11 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   decisionCounts,
+  decisions,
+  fencedLines,
   fromOf,
   lint,
   orderOf,
   parentLint,
   parseBody,
+  rawSections,
   titled,
 } from "../plugins/annetaan/scripts/pure/issue-body.ts";
 
@@ -96,4 +99,53 @@ test("has fails on a has: field the entry cannot take, and file-entry on other t
   }
   const other = body("- `src/app.ts` (changed; foo): x\n- `src/b.ts` (changed): y");
   assert.deepEqual(lint(parseBody(other)).reasons, ["file-entry"]);
+});
+
+test("a three-backtick line inside a four-backtick fence does not close it", () => {
+  const text = [
+    "## Tasks",
+    "",
+    "x",
+    "",
+    "## Parent",
+    "",
+    "````markdown",
+    "## Goal",
+    "",
+    "```markdown",
+    "## Example",
+    "```",
+    "",
+    "````",
+    "",
+    "## Edges",
+    "",
+    "None.",
+  ].join("\n");
+  assert.deepEqual(rawSections(text).order, ["Tasks", "Parent", "Edges"]);
+});
+
+test("a fence closes only at a run of backticks alone at least as long as the one that opened it", () => {
+  assert.deepEqual(fencedLines(["```", "a", "````", "b"]), [true, true, true, false]);
+  assert.deepEqual(fencedLines(["````", "a", "````markdown", "```", "b", "````", "c"]), [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+  ]);
+});
+
+test("an unclosed fence runs to the end of the text", () => {
+  assert.deepEqual(fencedLines(["x", "```", "a", "## b"]), [false, true, true, true]);
+});
+
+test("decisions reads the number of each ### D<n>.", () => {
+  const text = `${decision("x").replace("### D1.", "### D2.")}\n${decision(" ").replace("### D1.", "### D7.")}`;
+  assert.deepEqual(
+    decisions(text).map((d) => d.number),
+    [2, 7],
+  );
 });

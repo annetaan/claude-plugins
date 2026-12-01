@@ -1,197 +1,256 @@
 ---
 name: pj-auto
-description: Drives pj3-doctor and pj4-running on one project, each step a fresh `claude -p` run in unattended mode, deciding every step from `project.sh --next`, until the project needs the user. Asks one approval question per drive, only when a step would run. Use it only when the user names this skill or invokes /annetaan:pj-auto, because the runs it starts edit issues, push, and merge pull requests into the project's base branch.
+description: Carries one project from its split to the project's pull request, one step at a time, each step picked by `project.sh --next`. A split proposal on the parent and, once the user approves it on GitHub, the sub-issues; the project review that labels issues ready; each ready sub-issue through workflow's task loop and its merge into the project's base branch; the project's pull request, and its conflicts under review. Stops when the user is needed, asks one approval question per drive, and `once` runs one step. Use it only when the user names this skill or invokes /annetaan:pj-auto, when the user asks to resolve the conflicts of a project's pull request (from `pj/<n>`), or when the workflow skill hands such a request over, because it files and edits issues, relationships, labels and comments, creates the base branch, pushes, and opens and merges pull requests into the project's base branch.
 ---
 
 # pj-auto
 
-`pj-auto` is not one of the four pj skills. It drives `pj3-doctor` and `pj4-running` on one project: the main session starts the
-script `auto.sh` and waits, and `auto.sh` starts one fresh `claude -p` run per step. **You write nothing to GitHub
-yourself.** The runs do, and `project.sh --next` decides every step.
+`/annetaan:pj-auto [<P>] [level=<level>] [once]` carries a project that `pj1-plan` filed from its split to its pull
+request. It asks one approval, then runs one step at a time, `steps/<next>.md` for the `next` that
+`project.sh <P> --next` names, until the user is needed.
+
+You are the main session. **You design nothing, write no code and write no issue body.** The planner, the project
+reviewer, the issue writers and workflow's sessions do. You own the drive, the base branch, the merges, the issues,
+the labels and the comments.
+
+**An issue step and a project-pr step work in worktrees of their own.** Two paths matter.
+
+- **`<MAIN>`** is the main working tree, the user's. It is the path on the first `worktree` line of
+  `git worktree list --porcelain`. `git rev-parse --show-toplevel` would print the worktree you are in, which is
+  wrong when the skill starts from another worktree.
+- **`<WT>`** is the worktree of the entry at hand, under `<MAIN>/.claude/worktrees/`. Each issue `<k>` runs in
+  `pj-<P>-<k>-<stamp>`, which `run.sh worktree` makes (**Running the issue** in `steps/issue.md`). Each merge of
+  `<from>`, in an issue step and before the project's pull request, runs in `pj-<P>-sync-<stamp>`, which `run.sh sync`
+  makes (`steps/run-sync.md`), and so do the declared checks. Each is made fresh from the tip of `origin/<base>`.
+
+The main session stands in `<MAIN>` between entries, and runs only `project.sh`, `issue.sh`, `run.sh`, `include.sh`
+and `level.sh show` there. They only read it, except that `include.sh share` makes a `propose-*` worktree of its own.
+It enters an entry's worktree for that entry and leaves it before `run.sh merge` or `run.sh end`, which remove it. The
+user keeps working in `<MAIN>` while the drive goes on. The drive never switches, stashes, commits or cleans there.
 
 ## Paths: `$AUTO`
 
 **`$AUTO` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory.
 
-`$AUTO` is not a shell variable. Replace it with the real absolute path whenever you run bash or write a path for the
-user.
+`$AUTO` is not a shell variable. Replace it with the real absolute path when you run bash and when you write a
+prompt for a sub-agent. Sub-agents have not read this instruction, so a relative path or a literal `$AUTO` finds
+them nothing.
+Collapse the `..` in a path, so that the command text names `<plugin>/scripts/project.sh` and not
+`$AUTO/../../scripts/project.sh`. This holds in the prompts for sub-agents too.
 
-**`<plugin>` below means `$AUTO/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
-collapsed.
+**`<plugin>` below means `$AUTO/../..`**, the plugin's directory, and **`<skills>`** means `$AUTO/..`. Write them as
+the real absolute path with the `..` collapsed, in the prompts for sub-agents too.
 
-**Read these before anything else:**
+`$FLOW` in the workflow files that `steps/run-issue.md` and `steps/run-sync.md` read means `<skills>/workflow`, the
+collapsed `$AUTO/../workflow`. pj-auto never loads workflow, so nothing replaces `${CLAUDE_SKILL_DIR}` there.
 
-- `<plugin>/shared/between-skills.md`: **Principle**, **Picking the project**, **Unattended runs**, **Issues in a
-  report**, **Commands**
-- `<plugin>/shared/state.md`: **What comes next**
+**Read `<plugin>/shared/between-skills.md`, `<plugin>/shared/state.md` and `<plugin>/shared/format.md` before
+anything else.** `shared/between-skills.md` holds the labels, the base branch, the handover comment, the blockers,
+the comments, the pull requests and picking the project. `shared/state.md` is how `project.sh` reads a project, when
+an issue is ready and workable, and what `--next` says comes next. `shared/format.md` is the only description of the
+parent issue, the run order, the sub-issue body, the decisions, the relationships and the split proposal. The split
+and doctor steps read it whole. The issue step reads it only at **The run order**, **Stubs**, **Fixed tokens** and
+**Writing bodies**.
 
 This skill uses these files:
 
-- the script `$AUTO/scripts/auto.sh`. `auto.sh --rules` judges the rules every drive grants its runs against the deny
-  and ask rules of the user's settings.
 - the script `<plugin>/scripts/project.sh`, written `project.sh` below
-- the script `<plugin>/scripts/level.sh`, written `level.sh` below
+- the script `<plugin>/scripts/issue.sh`, written `issue.sh` below, the writer of the issues, the relationships, the
+  labels and the comments. Its subcommands and stops are in `shared/between-skills.md` under **Writing to GitHub**
+- the script `<plugin>/scripts/level.sh`, written `level.sh` below (see **The level**)
+- the script `<plugin>/scripts/flow.sh`, written `flow.sh` below
+- the script `<plugin>/scripts/include.sh`, written `include.sh` below. The issue step and the sync call `share`,
+  never `remember`
+- the script `$AUTO/scripts/run.sh`, written `run.sh` below. Every subcommand prints one JSON object with a
+  `status`. A `stop` whose `reason` the section at hand does not name, such as `project` when `project.sh` fails,
+  ends the step `stop`: quote `message`. A non-zero exit is a usage error or an unexpected failure: quote its message
+  and end the step `stop`
+- the step files `$AUTO/steps/split.md`, `$AUTO/steps/doctor.md`, `$AUTO/steps/issue.md`, `$AUTO/steps/project-pr.md`,
+  `$AUTO/steps/run-issue.md` (a sub-issue's run) and `$AUTO/steps/run-sync.md` (**Bringing `<from>` in**, **Ending
+  the sync worktree** and **A conflicted merge**)
+- the role files `$AUTO/roles/split.md` (the planner), `$AUTO/roles/review.md` (the project reviewer) and
+  `$AUTO/roles/issue.md` (the issue writer)
+- the judgement rules `<plugin>/shared/judgement.md`, which the planner, the reviewer and the writers read
+- workflow's files, read by path and never loaded as a skill: `$AUTO/../workflow/loop.md`,
+  `$AUTO/../workflow/integration.md`, `$AUTO/../workflow/finish.md`, `$AUTO/../workflow/merge-task.md`, and
+  the sections **The level**, **Agents**, **The prompts**, **Begin**, **The run's files** and **Rules for the whole
+  flow** of `$AUTO/../workflow/SKILL.md`
 
-**Language**: talk to the user in the user's language.
+**Language**: talk to the user in the user's language. Write issue, comment and pull request text in the repository's
+language (`shared/format.md`, **Writing bodies**). The tokens in (`shared/format.md`, **Fixed tokens**) stay in English.
 
 ## Before you start
 
-This skill starts runs that edit issues, push, and merge pull requests into the project's base branch. **Start it only
-when the user names it or invokes `/annetaan:pj-auto`.**
-
-Run these as three calls, each one command (**Commands** in `shared/between-skills.md`):
-
-```bash
-git rev-parse --show-toplevel
-```
-
-```bash
-gh auth status
-```
-
-```bash
-command -v claude
-```
-
-Any of these failing stops the skill. Say which one and stop.
-
-**The project.** Pick it as `shared/between-skills.md` says under **Picking the project**, with the candidates of `pj3-doctor`
-and `pj4-running`. The project picked is `<P>`. Print `project #<P>` once, as that section says.
-
-**The level.** `<root>` is what `git rev-parse --show-toplevel` printed, and `<level>` comes from `level=<level>` in the args,
-left out when the args carry none.
-
-```bash
-<plugin>/scripts/level.sh show <root> [<level>]
-```
-
-Read it as `<plugin>/shared/level.md` says.
-
-## The next step
-
-Run `project.sh <P> --next` once and read it (`shared/state.md`, **What comes next**).
-
-When `next` is `user` or `done`, ask nothing and start nothing. Write what the user does next, as **Report to the
-user** says for that reason, and end.
-
-## The permissions
-
-Runs only when a step would run. The runs cannot ask, so show the user what would stop them before the question.
-
-Each run starts in Claude Code's auto mode. `auto.sh` grants it the nine rules every drive needs with
-`--allowedTools`, and a call no rule decides goes to auto mode's classifier, which runs or refuses it. A deny or ask
-rule in the user's settings still wins over a granted rule, and a run cannot answer an ask.
-
-1. The rules every drive grants and what the settings block: run `$AUTO/scripts/auto.sh --rules` and read the output
-   whole. `main` is `<MAIN>`. `base` lists the nine rules, each already judged: `verdict` is `granted` or `blocked`,
-   `file` is the settings file whose deny or ask rule blocks it and `by` that rule, both null for `granted`.
-   `settings` names the three settings files, each with `exists` and `error`. A file with an `error` is named, and its
-   rules count as absent.
-2. Paths no rule opens: run `<plugin>/scripts/project.sh <P>` with the real path, collapsed as **Paths** in
-   `pj3-doctor` and `pj4-running` say. Each open sub-issue with a `designPaths` entry that starts with `.claude/` is a
-   step the drive cannot run: Claude Code asks before it writes under a repository's `.claude/` whatever the mode and
-   the rules say, so that run ends as needs-user.
-
-## The question
-
-Otherwise a step would run. Show a summary first:
-
-- the project, and the current `next`, `why` and `issue`
-- that each step runs `pj3-doctor` or `pj4-running` whole, in a fresh `claude -p` run, and each one costs a session
-- that the runs ask no approval
-- that each run starts in Claude Code's auto mode: the nine base rules go through without asking, auto mode's
-  classifier runs or refuses every other tool call, and file edits go through inside `<MAIN>`, the run's worktrees
-  under `<MAIN>/.claude/worktrees/`, one per issue and one per merge of `<from>`, and a directory of the run's own in
-  the drive's log directory
-- when the drive stops: the project needs the user (`user`), the project is done (`done`), a run ends as needs-user,
-  the state does not change after a run (`no-progress`), `pj3-doctor` has run twice on the same issue, or twice on the
-  same step that names no issue (`order`, `roadmap-task`) (`doctor-cap`), a run fails (`child-failed`), `claude -p`
-  stops a run's background tasks after the 60 minute wait and the run printed no last line (`bg-killed`), or the stop
-  file appears
-- that the drive keeps the Mac from idle sleep until it ends, and that closing the lid still sleeps it, and the drive
-  then stalls
-- that a run may wait up to 60 minutes after its last turn for its background work
-- that merges into the project's base branch happen, among them the merge of `<from>` a run pushes to the base branch
-  when `<from>` has moved, at the run's start and before the project's pull request, and that the project's own pull
-  request is never merged
-- the level the runs use, `level <level> (<source>)`, and that each run reads it again from origin's default branch,
-  unless `level=<level>` was given, in which case every run gets `level=<level>`
-- that no other session may run on the same project while the drive runs
-- the permissions: each `blocked` rule from **The permissions**, one line each, as `<rule>: blocked (<by> in <file>)`,
-  or one line saying none is blocked. Each issue under `.claude/` as
-  `<issue URL> writes <path>`, with the note that the drive stops there and that `/annetaan:pj4-running <P>` run by
-  hand does that issue.
-
-Under the bullets, one sentence: a blocked rule does not stop the question. The user removes or narrows the deny or ask
-rule first and answers `Do not start`, or starts anyway and the drive stops at the first run that needs it.
-
-Then call `AskUserQuestion`: `Start the drive on #<P>?` with the options `Start the drive` and `Do not start`. On
-`Do not start`, stop. The approval covers the whole drive (`shared/between-skills.md`, **Principle**).
+This skill files and edits issues, relationships, labels and comments, creates the base branch, pushes, and opens and
+merges pull requests into the project's base branch. **Start it only when the user names it or invokes
+`/annetaan:pj-auto`, asks to resolve the conflicts of a project's pull request, or workflow's From a pull request
+hands one over.**
 
 ## The drive
 
+1. **The project.**
+
+   ```bash
+   <plugin>/scripts/project.sh --start
+   ```
+
+   Act by `status`. **`stop` ends the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
+   `gh-auth`, `issues-off`) and quote `message`. A non-zero exit ends it too: quote its message. On `ok`, keep `main`
+   for **The level** and `currentBranch` for **Drawing the split** step 1 in `steps/split.md`, which **Filing the
+   split** runs too. `currentBranch` is null on a detached HEAD. A dirty working tree does not matter.
+
+   Pick the project as `shared/between-skills.md` says under **Picking the project**. The project picked is `<P>`.
+   Print `project #<P>` once. A number given picks the project, a sub-issue's number its parent.
+2. **The level and `$TMP`.** Take **The level**. Then run `mktemp -d` once and use the directory it printed as `$TMP`.
+   Print `tmp <dir>` once, so that a context summary can find it again. A shell variable does not outlive one command,
+   so write the path in full each time.
+3. **What comes next.**
+
+   ```bash
+   <plugin>/scripts/project.sh <P> --next
+   ```
+
+   `next` `user` or `done` ends the skill with **The report**, and asks nothing. A non-zero exit is quoted and ends
+   the skill.
+4. **The approval.** Show the user:
+   - the project, `#<P> <title>`
+   - the steps that may run, and what each writes:
+     - split: a proposal comment on the parent, then, once it is ticked, the parent body, its edges, the sub-issues,
+       `## Order`, the titles and `doing`
+     - doctor: bodies, stubs and the parts of a split, edges, closed blockers, titles, `ready` and `blocker`,
+       `## Order`, marked comments
+     - issue: `pj/<P>` cut from `<from>` on the first one, `#<P>` assigned to the user when nobody is, one worktree per
+       issue under `<MAIN>/.claude/worktrees/` made from the tip of `origin/<base>`, a branch and a draft pull request
+       into the base branch, its merge and the issue's close, stubs, comments and the handover comment
+     - project-pr: the merge of `<from>` pushed to the base branch, the declared checks, and the project's pull request
+       into `<from>`
+   - that merges into the base branch happen without a further question, with workflow's merge task resolving any
+     conflict of a merge of `<from>` under review, and that the project's pull request is never merged: that is the
+     user's job
+   - that an issue step or a sync may open a pull request into the default branch for `.worktreeinclude`
+     (**Sharing `.worktreeinclude`** in `workflow/worktree.md`)
+   - that `<MAIN>` is not touched, so the user can keep working there
+   - when the drive stops: the user is needed, a step stops (a blocker, a decision only the user can make, a detail
+     pass that cannot draw a body that passes the checks, the round cap, a merge or a push that does not go through),
+     a step makes no progress, the doctor runs a third time on one key, or the user says stop
+
+   Then ask once.
+
+   ```
+   AskUserQuestion: Start the drive on #<P>?
+     - Start the drive
+     - Do not start
+   ```
+
+   With `once`, the question is `Run one step on #<P>?` with `Run one step` and `Do not start`. `Do not start` ends
+   the skill with **The report**. **A request to resolve the conflicts of the project's pull request, and workflow's
+   hand-over of one, is the approval**: print the summary and ask nothing. Then print `drive #<P>`, or
+   `drive #<P> once`.
+5. **The loop.** Keep the `fingerprint` of the `--next` read before the step. Number the steps of this drive from 1
+   as `<i>`, and print `step <i> <next> <why> #<issue>`, with `-` in place of `#<issue>` when `issue` is null.
+
+   **Before a doctor step**, look at this drive's `step <i> doctor` lines. When two of them already name the same
+   `issue`, or, when `issue` is null, the same `why`, do not run it: the drive stops on `doctor-cap`.
+
+   Read `$AUTO/steps/<next>.md` again before every step, and follow its section for `why`. The step ends with
+   `step <i> ended done` or `step <i> ended stop <one line>`, as its **Ending the step** says. Then run `--next`
+   again. The drive stops when:
+   - `next` is `user` or `done`
+   - a step ended `stop`
+   - the `fingerprint` equals the one before the step (`no-progress`)
+   - the next step would be a third doctor step on one key (`doctor-cap`)
+   - the user said stop: the drive stops after the current step
+   - `once`, after one step
+
+   Otherwise go on with the next step.
+6. **The report.** Take **The report**.
+
+## The level
+
+The repository's level picks the model and the effort of the planner, the project reviewer and the issue writers,
+and of workflow's design session, its implementation session and its review seats. Run `level.sh` once, in
+`<MAIN>`, as `<plugin>/shared/level.md` says, with `<main>` from `project.sh --start` and `<level>` from
+`level=<level>` in the args, left out when the args carry none. Every worktree of the clone reads the same level,
+because `show` reads the file from origin's default branch with `git show`.
+
 ```bash
-mktemp -d
+<plugin>/scripts/level.sh show <main> [<level>]
 ```
 
-The directory it printed is `<LOG>`. Print `drive <LOG>` once, so that a context summary can find it again. Start the
-script with Bash `run_in_background`:
+The split and doctor steps take `agents` from its JSON. The issue and project-pr steps keep `level` and `source`:
+each entry's `flow.sh begin` takes them.
 
-```bash
-$AUTO/scripts/auto.sh <P> --log <LOG> [--level <level>]
-```
+## The report
 
-`--level <level>` goes in only when the args carried `level=<level>`. `auto.sh` then adds ` level=<level>` to the args of every run.
-
-Print `tail -f <LOG>/drive.jsonl` with the real path, for the user to follow the steps. Each step writes a `begin` line
-when it starts and a `step` line when it ends. The `begin` line names the run, why, the issue, `at`, its output files
-and its directory `<LOG>/<i>-<run>/`. The last `begin` with no `step` after it is the step running now, and its `at`
-says since when. Then wait for the script to finish. Do not poll.
-
-When the user asks to stop, run `touch <LOG>/stop` and say the drive stops after the current step. **Never kill a run
-or the script.**
-
-## Report to the user
-
-Read the `ended` line of `<LOG>/drive.jsonl`, then list the steps from the `step` lines, one per line as
-`<i> <run> <why> <issue URL>`, and the reason. When `ended.i` is not null, the drive ended on that step: add it as one
-more line from its `begin` line, with the reason. For `child-failed`, give the `out` and `err` paths from that `begin`
-line, and for `bg-killed`, the `err` path. Name the next action from the reason:
-
-- `user`, or a first `--next` of `user`: split by `why`.
-  - `split`: `/annetaan:pj2-issues <P>`
+- one line per step, from what the step file's **Ending the step** names for it
+- why the drive stopped
+- the next action, by the `why` of the last `--next` read, or by how the drive stopped:
+  - `split-proposal`: tick the proposal at `url`, then `/annetaan:pj-auto <P>`. When the drive's last split step
+    posted a proposal whose `## Approval` reads `None.`, its own next action stands in place: answer on the parent with
+    a comment, then `/annetaan:pj-auto <P>`
+  - `decisions`: tick the decisions on GitHub, then `/annetaan:pj-auto <P>`
+  - `contradictory`: leave one box ticked, then `/annetaan:pj-auto <P>`
   - `waits`: merge the projects it waits on
-  - `decisions`: tick the decisions of `<issue URL>` on GitHub, then `/annetaan:pj-auto <P>`
-  - `contradictory`: run `/annetaan:pj3-doctor <P>` by hand
-  - `merge-project-pr`: merge the pull request at `url`, then `/annetaan:cleanup <P>`
-  - `cleanup`: `/annetaan:cleanup <P>`, which closes the parent and names the projects that can be split now
-- `done`: the project is closed. `/annetaan:cleanup <P>` removes the project's worktrees and its base branch and
-  brings the local `<from>` up to date.
-- `needs-user`: quote the last run's reason, and run the matching skill by hand, `/annetaan:pj3-doctor <P>` or
-  `/annetaan:pj4-running <P>`, where the user approves what the drive could not. When a refused call is listed under
-  that step, name it as what the user approves in that run.
-- `no-progress` and `doctor-cap`: run `/annetaan:pj3-doctor <P>` by hand.
-- `child-failed`: give the `out` and `err` paths from the `begin` line of step `ended.i`.
-- `bg-killed`: quote the message, which names the tasks that were stopped, and give the `err` path from the `begin` line
-  of step `ended.i`. Say that the wait is counted in wall-clock time, so a machine that slept (a closed lid) does this.
-  Next action: `/annetaan:pj-auto <P>` again. When the same task is stopped a second time, run the matching skill by
-  hand, `/annetaan:pj3-doctor <P>` or `/annetaan:pj4-running <P>`, by the run of that `begin` line.
-- `stop-requested`: the drive stopped at the user's word.
-- `project`, `not-a-repo`, `no-claude`: quote the message.
+  - `merge-project-pr`: merge the project's pull request at `url`, then `/annetaan:cleanup <P>`, which closes the
+    parent, names the projects that can be split now, removes the project's worktrees and its base branch, and brings
+    the local `<from>` up to date
+  - `cleanup`: `/annetaan:cleanup <P>`
+  - `closed`: nothing is left to do
+  - `no-progress`, `doctor-cap` and a step that ended `stop`: the step's own line, and what it left on GitHub. The next
+    action is to settle what it names, then `/annetaan:pj-auto <P>`
+- what the steps left over the drive: the base branch `<base>` and whether this drive created it; how `<from>` came
+  into `<base>`; each worktree kept, with its `name` and `commits`; the `.worktreeinclude` pull request URL, with
+  `/annetaan:cleanup <its number>` removing its worktree; the work reports `run.sh merge` and `run.sh end` moved into
+  `<MAIN>/work-reports/`; that `run.sh start` assigned `#<P>` to `<login>`, when `assignee.added` was true, and that
+  the assignment stays
 
-When `noLine` is not empty, add one line naming the steps that ended without a last line.
+## After a context summary
 
-Each `step` line and the `ended` line carry `denials`, the tool calls that run was refused, as `claude -p` reports them
-in `permission_denials`, each with `tool` and `input`. Under the line of the step they belong to, list each one as
-`refused <tool>: <input>`. The `ended` line's denials belong to step `ended.i` and go under its line. So every refusal
-`claude -p` reported shows at once.
+Take `<P>` from the last `project #<P>` line, `$TMP` from the last `tmp` line, and the approval from the last `drive`
+line. Run `project.sh --start` again for `main`, and `level.sh show` again, with the level when the last `level` line
+says `override` and without one otherwise: the split and doctor steps need `agents`, which the line does not carry.
+The steps of this drive, and the doctor steps that count for `doctor-cap`, are the `step <i>` lines the conversation
+still shows.
+
+When the last `step <i>` line has its `ended` line, go on at step 5 of **The drive** with `--next`. Otherwise:
+
+- **An issue step or a project-pr step** comes back inside its entry. While an entry runs, enter again the worktree
+  the last `#<k> worktree <path>` or `sync worktree <path>` line names, when `git rev-parse --show-toplevel` prints
+  anything else. Then run `<plugin>/scripts/flow.sh status <WT>`, and read `steps/run-issue.md` or
+  `steps/run-sync.md`, the workflow file the run was in, and the sections of `workflow/SKILL.md` those files read
+  (**Agents**, **The prompts**, **Begin**, **The run's files**, **Rules for the whole flow**). Inside an entry,
+  `level`, `agents` and `seats` come from `status`, and so do `<P>` (`parent`) and `$TMP` (`tmp`). pj-auto passed its
+  own values to `begin`, so they agree with its lines. A `stop` with `no-run` means the summary came before
+  **Begin**: go on at **Begin** with the values above. Between entries, the step comes back from its progress lines
+  and `project.sh <P>`, and `steps/issue.md` or `steps/project-pr.md` is read again. A sync's caller is read from
+  the project: while a sub-issue is open it is **Running the issue** in `steps/issue.md`, and once every sub-issue is
+  closed it is **The project's pull request** in `steps/project-pr.md`. What the sync hands back goes to that caller.
+- **A split step whose last line names `split file`**, when `project.sh <P>` shows a sub-issue, goes on with the
+  filing: the open sub-issues carry the titles the writers gave, so the tasks of `$TMP/proposal.md` left are the ones
+  with no sub-issue of that title, and their bodies are in `$TMP/T<k>.md`. A writer whose handle is gone is started
+  again. **Filing the split** in `steps/split.md` goes on from step 10 for those tasks.
+- **Every other split step and every doctor step** starts over from `--next`, because `--next` reads a write they
+  left half done.
 
 ## Rules
 
-- At most one approval question per drive, `Start the drive on #<P>?`. The `Project` question of **Picking the project**
-  comes before it and is not part of the drive.
-- You write nothing to GitHub yourself, and you never kill a run.
-- You never write the user's settings. You show the deny and ask rules that block a granted one, and the user narrows
-  or removes them.
-- The next action comes only from `project.sh --next` and the `ended` line.
-- After a context summary, resume from the last `project #<P>` line, the last `level` line and the last `drive <LOG>` line.
+- **One session per project.** Two drives never run on one project at once. The parent's assignee keeps a different
+  person off the project, not the same person's second session, because both use one GitHub account.
+- **Take a project only when nobody else is assigned to its parent.** `run.sh start` assigns the user and leaves
+  the assignment in place for the life of the project.
+- **Only this session writes to GitHub, and it writes issues, relationships, labels and comments only through
+  `issue.sh` and `run.sh`.** `steps/run-issue.md` pushes and opens the draft pull request in this same session, and
+  `include.sh share` opens or updates the `.worktreeinclude` pull request into the default branch. Every comment
+  starts with `**[pj-auto]**`.
+- **A step asks nothing** but the `rules.selfMerge` `unknown` question of **The start** in `steps/issue.md`, and never
+  a task decision. Every other point where a step needs the user ends it `stop`.
+- **Never `--admin`.**
+- **Never merge the project's pull request.** It goes into `<from>`, and the user merges it.
+- **Never push to `<from>` or to the default branch, push to the base branch only through `run.sh sync`, and never
+  rewrite their history.** The one branch this skill creates outside a pull request is the project's base branch,
+  through the API, in `run.sh start`. The commits that reach it outside a pull request are merges of `<from>`, each
+  pushed as a fast-forward by `run.sh sync`. The project's pull request is opened from that branch as it stands on
+  origin.
+- **Every body edit carries `--since`**, the `updatedAt` of the read the body was drawn against.
+- **Between steps the main session stands in `<MAIN>`**, and never switches, stashes, commits or cleans there. The
+  user works there.

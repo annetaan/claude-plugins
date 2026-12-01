@@ -1,8 +1,8 @@
 # A run from an issue
 
-> This file is read by pj4-running's main session. The paths it uses are the ones **Paths: `$RUNNING`** in `SKILL.md` gives.
+> This file is read by `pj-auto`'s main session in an issue step. The paths it uses are the ones **Paths: `$AUTO`** in `SKILL.md` gives.
 
-pj4-running runs one sub-issue of a project from this file. The issue is the design in its goal, its
+The issue step runs one sub-issue of a project from this file. The issue is the design in its goal, its
 boundary and its checked decisions. A design session details it against the code on the base branch first, may
 redraw its body, and stays for the whole run. This run has no approval and no questions. The shape
 of the issue is in `<plugin>/shared/format.md`, and the shape of its pull request in
@@ -12,7 +12,7 @@ Read **Agents** in `workflow/SKILL.md`, **The prompts** in `workflow/SKILL.md`, 
 **The run's files** in `workflow/SKILL.md` and **Rules for the whole flow** in `workflow/SKILL.md` before **Begin**
 runs.
 
-pj4-running has already run its checks (`gh`) on `<WT>`, and its `run.sh start` has added `work-reports/` to the clone's
+The issue step has already run its checks (`gh`) on `<WT>`, and its `run.sh start` has added `work-reports/` to the clone's
 `.git/info/exclude`.
 Every command below runs in `<WT>`. Never touch `<MAIN>`. The user works in it during the run.
 
@@ -27,11 +27,10 @@ empty. Every fold writes the notes back to the comment, so reading it again lose
 This run asks nothing. Its ending is **The endings** below, which replaces any report to the user.
 
 - **Design** in `workflow/standalone.md` does not run. **The detail pass** below takes its place.
-- It makes no branch. pj4-running owns the branch.
-- **Begin** in `workflow/SKILL.md` runs right after pj4-running made the branch and before **The detail pass**, with
-  `<k>` the issue and `<P>` the project pj4-running is on, `<base>` the project's base branch, `$TMP` from
-  **Before you start** in `SKILL.md`, and `<level>` and `<source>` as **The level** in `SKILL.md` keeps them. An
-  unattended run adds `--unattended`:
+- It makes no branch. The issue step owns the branch.
+- **Begin** in `workflow/SKILL.md` runs right after the issue step made the branch and before **The detail pass**, with
+  `<k>` the issue and `<P>` the project pj-auto is on, `<base>` the project's base branch, `$TMP` from
+  **The drive** in `SKILL.md`, and `<level>` and `<source>` as **The level** in `SKILL.md` keeps them:
 
   ```bash
   <plugin>/scripts/flow.sh begin <WT> --entry issue --base <base> --level <level> --source <source> --issue <k> --parent <P> --tmp <$TMP>
@@ -44,7 +43,7 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
   A `stop` with `not-ignored` takes the stop procedure with the reason `work-reports`. Never ask about `.gitignore`
   here.
 
-  Right after `begin`, write the design, with the `..` of `<plugin>` collapsed as **Paths: `$RUNNING`**
+  Right after `begin`, write the design, with the `..` of `<plugin>` collapsed as **Paths: `$AUTO`**
   in `SKILL.md` says:
 
   ```bash
@@ -77,21 +76,21 @@ When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with th
 
 By what comes back:
 
-- **`Unplanned:` lines**: `later` goes to **Unplanned work** in `SKILL.md` as soon as it arrives. `blocking` is the
+- **`Unplanned:` lines**: `later` goes to **Unplanned work** in `steps/issue.md` as soon as it arrives. `blocking` is the
   stop `blocking`.
 - **`Stop: nothing left`**: nothing was committed. Return `nothing-left` with the evidence.
-- **`Stop: ask`**: hand `Body:` to **A redrawn issue** in `issues.md`. It comes back as the stop `decision`, or, as
+- **`Stop: ask`**: hand `Body:` to **A redrawn issue** in `steps/issue.md`. It comes back as the stop `decision`, or, as
   for any `Body:`, as the stop `user` (a human edited or closed the issue or the parent) or the stop `detail` (the body
   did not pass twice). **A redrawn issue** says when each happens.
 - **A `Body:`, an `Order:` or a `Notes:` that is not `unchanged` or `none`**: hand it to **A redrawn issue** in
-  `issues.md`. It comes back as go on, as `reordered` (return it), as the stop `detail`, or as the stop `user` (a
+  `steps/issue.md`. It comes back as go on, as `reordered` (return it), as the stop `detail`, or as the stop `user` (a
   human edited the issue during the pass).
 - **Otherwise** go on.
 
 ## The design, the plan and the detail
 
 - **The design**, for every prompt of the task loop and the integration review, is `<WORKDIR>/design.md`. Write it again with the same
-  `project.sh <P> --design <n>` command as right after `begin` after every pass of **A redrawn issue** in `issues.md`
+  `project.sh <P> --design <n>` command as right after `begin` after every pass of **A redrawn issue** in `steps/issue.md`
   that answers go on, so that it holds the issue as it now reads on GitHub.
 - **The plan and the detail**: the design session's `<WORKDIR>/plan.md` and `<WORKDIR>/detail/task-<k>.md`.
 - **The commit**: the `commit` prompt of **Commit** in `workflow/loop.md` asks for a subject that follows the
@@ -100,11 +99,11 @@ By what comes back:
 
 ## Reports from the implementation session
 
-- **`Unplanned:` with `later`**: hand it to **Unplanned work** in `SKILL.md` as soon as it arrives. The task goes on.
+- **`Unplanned:` with `later`**: hand it to **Unplanned work** in `steps/issue.md` as soon as it arrives. The task goes on.
 - **`Unplanned:` with `blocking`**: take the stop procedure, then hand the report to **When a run returns** in
-  `issues.md`.
+  `steps/issue.md`.
 - **`Diverged:`**: send it to the design session with `SendMessage`, and tell the implementation session to wait. The
-  answer is a redraw of the plan, a new `Body:` for **A redrawn issue** in `issues.md`, or `Stop: ask`. After a
+  answer is a redraw of the plan, a new `Body:` for **A redrawn issue** in `steps/issue.md`, or `Stop: ask`. After a
   redraw, the implementation session goes on or a new one starts, as **When the plan breaks** in `workflow/loop.md`
   says.
 - **Adaptations** the implementation session lists: append each to `<WORKDIR>/adaptations.md`, a Read of it when it
@@ -116,7 +115,7 @@ The sections of `workflow/loop.md` run as written, **Detail and implement** in `
 `workflow/loop.md` included: from task 2 onward the design session details each task while the task before it is
 committed. Each task gets a new implementation session and new review seats, five rounds, one commit. **When the plan
 breaks** in `workflow/loop.md` and a `Diverged:` report go to the design session with `SendMessage`. A new `Body:`
-and a `Stop: ask` from it both go through **A redrawn issue** in `issues.md`, and a `Stop: ask` comes back as the stop
+and a `Stop: ask` from it both go through **A redrawn issue** in `steps/issue.md`, and a `Stop: ask` comes back as the stop
 `decision`, `user` or `detail`, as in **The detail pass**. Existing
 decisions stay byte for byte in every redraw. `flow.sh prompt` reads the issue from `run.json`, so the prompts carry
 the issue's lines on their own: the implementation session follows **Work outside the task**, each seat is told that
@@ -151,7 +150,7 @@ Keep the handover lines from **Commit** in `workflow/loop.md` for **When a run r
 
 It runs on the round cap, an `Unplanned:` with `blocking`, a `Stop: ask` or a redraw that did not pass
 (**The detail pass**, **The task loop**), a change to the design itself that **When the plan breaks** in
-`workflow/loop.md` hands to this file (the stop `decision`), a human edit that **A redrawn issue** in `issues.md`
+`workflow/loop.md` hands to this file (the stop `decision`), a human edit that **A redrawn issue** in `steps/issue.md`
 found or a non-zero exit of `project.sh --design` (the stop `user`), `begin` stopping with `not-ignored`, or the user
 saying stop. The reasons it hands back are `round cap`, `blocking`, `decision`, `detail`, `work-reports`, `user` and
 `finish`.
@@ -163,8 +162,8 @@ approved. Look for the commits in `git log --oneline <START>..HEAD`.
   working tree is clean. Run steps 1 to 4 of **The finish from an issue** to the end: the report, the push, the draft
   pull request and the decisions. Then return `finished`, with `stop requested: yes` when the user said stop.
 - **Anything less.** Leave the working tree as it is. Push nothing. Send nothing more to the sessions in flight. Return
-  `stopped`. pj4-running leaves the worktree and ends it with `run.sh end`, which removes it when nothing changed
-  since `<START>` and otherwise keeps it, its commits on a detached HEAD, for `/annetaan:cleanup`. The next run
+  `stopped`. The issue step leaves the worktree and ends it with `run.sh end`, which removes it when nothing changed
+  since `<START>` and otherwise keeps it, its commits on a detached HEAD, for `/annetaan:cleanup`. The next issue step
   redoes the issue in a new worktree. The seats' worktrees stay beside `<WT>` until it is removed.
 - **A step of the finish fails before the pull request exists**, a step of **The finish from an issue**. Return `stopped` with the reason `finish`, the step
   that failed, its error message, and the path of `log.md` when step 1 wrote it. A `stop` from `flow.sh record` in
@@ -172,5 +171,5 @@ approved. Look for the commits in `git log --oneline <START>..HEAD`.
 
 ## The endings
 
-To return `finished`, `stopped`, `nothing-left` or `reordered` is to go to **When a run returns** in `issues.md` with
+To return `finished`, `stopped`, `nothing-left` or `reordered` is to go to **When a run returns** in `steps/issue.md` with
 that case. What each case carries is listed there alone.
