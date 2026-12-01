@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const scripts = join(import.meta.dirname, "../plugins/annetaan/skills");
-const worktreeSh = join(scripts, "workflow/scripts/worktree.sh");
-const runSh = join(scripts, "pj4-running/scripts/run.sh");
-const projectSh = join(scripts, "pj1-plan/scripts/project.sh");
+const plugin = join(import.meta.dirname, "../plugins/annetaan");
+const worktreeSh = join(plugin, "scripts/worktree.sh");
+const runSh = join(plugin, "skills/pj4-running/scripts/run.sh");
+const projectSh = join(plugin, "scripts/project.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "start-gh-"));
 after(() => {

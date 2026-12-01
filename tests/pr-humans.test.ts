@@ -759,7 +759,7 @@ const draft = (name: string, comment: string | null, sessions?: string): string 
 };
 
 const refused = (args: readonly string[], want: readonly string[], options = {}): void => {
-  const out = parsed(prHumans(args, options), 3);
+  const out = parsed(prHumans(args, options));
   assert.equal(out["status"], "stop");
   assert.equal(out["number"], 7);
   assert.deepEqual(out["problems"], want);
@@ -833,12 +833,12 @@ test("post stops when only another account recorded the pull request", () => {
     join(fake, "comments.json"),
     JSON.stringify([[{ id: 12, user: { login: "other" }, body: `${MARKER}\nx` }]]),
   );
-  const out = parsed(prHumans(["post", "7", draft("byother", "new words\n")]), 3);
+  const out = parsed(prHumans(["post", "7", draft("byother", "new words\n")]));
   assert.deepEqual(out["problems"], ["recorded-by-other"]);
   assert.doesNotMatch(ghCalls(), /-X (?:PATCH|POST)/u);
 });
 
-test("a usage error exits 2 with the usage text", () => {
+test("a usage error exits 1 with the usage text", () => {
   for (const args of [
     [],
     ["bogus"],
@@ -848,7 +848,7 @@ test("a usage error exits 2 with the usage text", () => {
     ["post", "7"],
   ]) {
     const ran = prHumans(args);
-    assert.equal(ran.code, 2, `${args.join(" ")}: ${ran.stderr}`);
+    assert.equal(ran.code, 1, `${args.join(" ")}: ${ran.stderr}`);
     assert.ok(ran.stderr.startsWith("pr-humans.sh: gather what"), ran.stderr);
     assert.equal(ghCalls(), "");
   }

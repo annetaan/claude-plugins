@@ -15,6 +15,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "comment-markers.test.ts": "ci",
   "comments.test.ts": "full",
   "decisions-file.test.ts": "ci",
+  "entry-exits.test.ts": "ci",
   "exclude.test.ts": "full",
   "flow-begin.test.ts": "full",
   "flow-decisions.test.ts": "full",
@@ -90,7 +91,7 @@ export const VERIFY_WHEN_CHANGED: readonly string[] = [
   "plugins/annetaan/scripts/lock.ts",
   "plugins/annetaan/scripts/clock.ts",
   "plugins/annetaan/scripts/fetch.ts",
-  "plugins/annetaan/skills/workflow/scripts/worktree",
+  "plugins/annetaan/scripts/worktree",
 ];
 
 export type Selection =

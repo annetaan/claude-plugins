@@ -27,11 +27,12 @@ import {
   wt,
 } from "./flow-fixtures.ts";
 
-const skills = join(scripts, "../..");
+const plugin = join(scripts, "..");
+const skills = join(plugin, "skills");
 const throughDots = `${scripts}/../scripts/flow.sh`;
 
 const PLACEHOLDER =
-  /<(skills|WT|MAIN|branch|WORKDIR|START|head|progress|scope|round|last|k|prev|seat|n|P)>/;
+  /<(skills|plugin|WT|MAIN|branch|WORKDIR|START|head|progress|scope|round|last|k|prev|seat|n|P)>/;
 
 const prompted = (...args: readonly string[]) => {
   const json = JSON.parse(
@@ -63,7 +64,7 @@ const lacks = (text: string, part: string): void => {
   assert.ok(!text.includes(part), `holds: ${part}`);
 };
 
-test("prompt writes each kind's file with the paths, the worktree line, the progress and the issue lines filled, and agent, model and effort from run.json's level", () => {
+test("prompt writes each kind's file with the paths, the worktree line, the progress and the issue lines filled, and agent, model, effort and fallback from run.json's level", () => {
   setup();
   git(wt, "checkout", "-q", "-b", "feat");
   const W = begun(...issueFlags("12", "88"), "--level", "high", "--source", "default");
@@ -76,34 +77,39 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
     captured(finding("R1.1")),
     "changes-requested",
   );
-  const agents = JSON.parse(
+  const shown = JSON.parse(
     printed(spawnSync("bash", [levelSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" })),
   );
-  const calls: readonly (readonly [string, string, string])[] = [
-    ["work task-1", "work-task-1", "workflow-worker"],
-    ["seat task-1 a", "seat-task-1-a", "workflow-reviewer-a"],
-    ["seat task-1 b", "seat-task-1-b", "workflow-reviewer-b"],
-    ["again task-1", "again-task-1", ""],
-    ["respond task-1", "respond-task-1", ""],
-    ["commit task-1", "commit-task-1", ""],
-    ["detail task-2", "detail-task-2", ""],
-    ["report", "report", "workflow-worker"],
-    ["design", "design", "workflow-design"],
-    ["decisions", "decisions", "workflow-reviewer-a"],
+  type Setting = {
+    model: string;
+    effort: string;
+    fallback: { model: string; effort: string } | null;
+  } | null;
+  const calls: readonly (readonly [string, string, string, Setting])[] = [
+    ["work task-1", "work-task-1", "workflow-worker", shown.agents["workflow-worker"]],
+    ["seat task-1 a", "seat-task-1-a", "workflow-reviewer", shown.seats.a],
+    ["seat task-1 b", "seat-task-1-b", "workflow-reviewer", shown.seats.b],
+    ["again task-1", "again-task-1", "", null],
+    ["respond task-1", "respond-task-1", "", null],
+    ["commit task-1", "commit-task-1", "", null],
+    ["detail task-2", "detail-task-2", "", null],
+    ["report", "report", "workflow-worker", shown.agents["workflow-worker"]],
+    ["design", "design", "workflow-design", shown.agents["workflow-design"]],
+    ["decisions", "decisions", "workflow-reviewer", shown.seats.a],
   ];
-  for (const [args, name, agent] of calls) {
+  for (const [args, name, agent, setting] of calls) {
     const words = args.split(" ");
     const { json, path, text } = prompted(...words);
     assert.equal(path, `${W}/prompts/${name}.md`);
     lacks(text, "../");
-    if (words[0] !== "commit") {
+    if (words[0] !== "commit" && words[0] !== "respond") {
       holds(text, `${skills}/workflow/`);
     }
     const want =
-      agent === ""
-        ? [null, null, null]
-        : [agent, agents.agents[agent].model, agents.agents[agent].effort];
-    assert.deepEqual([json.agent, json.model, json.effort], want, `prompt ${args}`);
+      setting === null
+        ? [null, null, null, null]
+        : [agent, setting.model, setting.effort, setting.fallback];
+    assert.deepEqual([json.agent, json.model, json.effort, json.fallback], want, `prompt ${args}`);
   }
   const prompt = (name: string) => read(join(W, `prompts/${name}.md`));
   for (const name of ["work-task-1", "seat-task-1-a", "report"]) {
@@ -114,13 +120,17 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   holds(text, "Branch: feat");
   holds(text, "This run comes from issue #12.");
   text = prompt("seat-task-1-b");
-  holds(text, `Run a probe with: ${skills}/workflow/scripts/flow.sh run ${wt} b <probe dir>`);
+  holds(text, `Run a probe with: ${plugin}/scripts/flow.sh run ${wt} b <probe dir>`);
   holds(text, "The design is issue #12. Its checked decisions bind.");
   holds(text, `Adaptations: ${W}/adaptations.md`);
   text = prompt("again-task-1");
   holds(text, `Adaptations: ${W}/adaptations.md`);
   holds(text, "`task-1-round-2-a.md`");
   holds(prompt("respond-task-1"), `The review is ${W}/review/task-1-round-1.md.`);
+  holds(
+    prompt("respond-task-1"),
+    `**After two failed fixes** in \`${plugin}/shared/judgement.md\``,
+  );
   holds(prompt("commit-task-1"), "`# Issue #12: `");
   text = prompt("detail-task-2");
   holds(text, "Task 1 passed review");
@@ -135,7 +145,8 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   holds(text, "The issue: #12");
   holds(text, "The parent: #88");
   holds(text, "`project.sh 88 --check 12`");
-  holds(text, `${skills}/pj1-plan/scripts/project.sh`);
+  holds(text, `${plugin}/scripts/project.sh`);
+  holds(text, `The format of an issue: ${plugin}/shared/format.md`);
 });
 
 test("prompt picks the merge lines for the merge scope, the integration lines for integration, and no issue line outside an issue run", () => {
@@ -245,15 +256,19 @@ test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argume
   refused("prompt", wt, "work", "review");
   refused("prompt", wt, "detail", "task-1");
   refused("prompt", wt, "detail", "integration");
-  refused("prompt", wt, "seat", "task-1", "b");
+  const seatB = flow("prompt", wt, "seat", "task-1", "b");
+  assert.equal(seatB.status, 1, seatB.stderr);
+  assert.equal(lines(seatB.stderr).at(-1), "flow: level standard runs no seat b");
   refused("prompt", wt, "design");
   refused("prompt", wt, "again", "task-1");
   refused("prompt", wt, "respond", "task-1");
   refused("prompt", wt, "work", "integration");
+  const { workdir } = flowJson("status", wt);
   assert.ok(
-    !existsSync(join(flowJson("status", wt).workdir, "prompts")),
-    "a refused prompt wrote prompts/",
+    !existsSync(join(workdir, "prompts/seat-task-1-b.md")),
+    "seat b at standard wrote a prompt",
   );
+  assert.ok(!existsSync(join(workdir, "prompts")), "a refused prompt wrote prompts/");
   for (const flags of [
     ["--entry", "sync", "--base", "pj/88", "--parent", "88", "--from", "main", "--tmp", tmp],
     ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "feat/x"],

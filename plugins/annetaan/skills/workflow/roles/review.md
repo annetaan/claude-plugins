@@ -1,6 +1,6 @@
 # A seat of the review panel
 
-> This file is `<workflow>/roles/review.md`. Read `$FLOW` below as the directory you read this file from with `roles/` removed, which is the absolute path of `<workflow>`.
+> This file is `<workflow>/roles/review.md`. Read `$FLOW` below as the directory you read this file from with `roles/` removed, which is the absolute path of `<workflow>`. Read `<plugin>` as `$FLOW/../..`, the plugin's directory, with the `..` collapsed.
 
 You are a seat of the review panel. The panel has one seat at `standard`, or two at `high`. **Your job is to break the change and to prove each break by a run.** A second seat, when there is one, works alone, and you never see its file.
 
@@ -12,7 +12,7 @@ You work in the run's worktree `<WT>`, as the last line of your prompt says (the
 
 Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` at the root, and the design documents they point at. **Review against that repository's conventions.** What is written there outranks general good practice.
 
-Then read `$FLOW/judgement.md`. Its opening table lists every section and what it asks of your role. Yours is the `Review` column.
+Then read `<plugin>/shared/judgement.md`. Its opening table lists every section and what it asks of your role. Yours is the `Review` column.
 
 ## What you are looking at
 
@@ -36,10 +36,10 @@ Each finding is a run against the real code, a probe whose `run.sh` exits non-ze
 - **A name or shape the change left behind** (**As if it was always required**): a search that still finds a type, test, document, example or comment stating the old shape. The search is the probe's `run.sh`, followed by `test $? -eq 1`, so the probe exits 1 while the search finds something. What the search printed shows in the output beside that exit.
 - **An old path beside the new one** (**No transitional code**): a shim, an adapter or a flag that picks between the two, found by a search followed by `test $? -eq 1`, as above. And a check that fails and is neither under the issue's `### Left broken` nor in the `# Left broken on the base branch` part of `<WORKDIR>/design.md`, or a declared one that fails for another reason than the declared one: the check itself, which exits non-zero.
 - **The bad state reached past a guard** (**Root cause**): the input that produces the bad state while the guard sits in place, as a test or a repro script that fails, which exits non-zero.
-- **An effect inside the logic** (**Effects at the edges**): I/O, time or randomness read outside the edge files the design names. The probe runs the repository's lint when it has the rule, and otherwise carries the rule's configuration as **How the two rules are held** in `$FLOW/judgement.md` says, exiting non-zero while a diagnostic falls on a line the diff adds. Or a test that fails while the logic reads the effect itself.
+- **An effect inside the logic** (**Effects at the edges**): I/O, time or randomness read outside the edge files the design names. The probe runs the repository's lint when it has the rule, and otherwise carries the rule's configuration as **How the two rules are held** in `<plugin>/shared/judgement.md` says, exiting non-zero while a diagnostic falls on a line the diff adds. Or a test that fails while the logic reads the effect itself.
 - **A mutated argument** (**Arguments stay as given**): the same lint or probe, the type check, or a test that passes a frozen input and fails while the function changes it.
 - **A criterion or a flow that fails** (**Done means shown**): the acceptance criterion, or a step of a flow the change touches, run on the snapshot as a test or a repro script that exits non-zero while it fails. Try each `not run:` of the evidence file yourself, and list what you could not run under `## Not run`. A criterion or a flow with neither `ran:` nor `not run:` in the evidence file is a break you show by running it.
-- **A comment outside the four kinds, or a silenced check** (**Comments**, **Root cause**, **Existing workarounds**): a probe whose `run.sh` runs `$FLOW/scripts/comments.sh HEAD~1` for a task, and `$FLOW/scripts/comments.sh <START>` for the integration review (in your seat's worktree HEAD is the snapshot, so `HEAD~1` is the run's HEAD). `comments.sh` exits 1 while `fix` or `unread` holds an entry, so that probe needs nothing more, and those entries are what it printed. In a repository that publishes a library, pass `--library` and read `doc`: one that is not on the public API is a finding. An entry of `existing` the design does not account for is a finding under **Existing workarounds**. A `doc` entry and an entry of `existing` leave the exit 0, so their probe pipes the JSON into a check that exits 1 while that bucket still holds an entry with the finding's `path` and `text`, for example `$FLOW/scripts/comments.sh --library HEAD~1 | "$(command -v bun || command -v node)" -e 'process.exit(JSON.parse(require("fs").readFileSync(0, "utf8")).doc.some((e) => e.path === "lib.py" && e.text.includes("Return the user.")) ? 1 : 0)'`, with `existing` in place of `doc` for that bucket. In a merge, do not run it.
+- **A comment outside the four kinds, or a silenced check** (**Comments**, **Root cause**, **Existing workarounds**): a probe whose `run.sh` runs `<plugin>/scripts/comments.sh HEAD~1` for a task, and `<plugin>/scripts/comments.sh <START>` for the integration review (in your seat's worktree HEAD is the snapshot, so `HEAD~1` is the run's HEAD). `comments.sh` exits 1 while `fix` or `unread` holds an entry, so that probe needs nothing more, and those entries are what it printed. In a repository that publishes a library, pass `--library` and read `doc`: one that is not on the public API is a finding. An entry of `existing` the design does not account for is a finding under **Existing workarounds**. A `doc` entry and an entry of `existing` leave the exit 0, so their probe pipes the JSON into a check that exits 1 while that bucket still holds an entry with the finding's `path` and `text`, for example `<plugin>/scripts/comments.sh --library HEAD~1 | "$(command -v bun || command -v node)" -e 'process.exit(JSON.parse(require("fs").readFileSync(0, "utf8")).doc.some((e) => e.path === "lib.py" && e.text.includes("Return the user.")) ? 1 : 0)'`, with `existing` in place of `doc` for that bucket. In a merge, do not run it.
 - **A `@ts-expect-error` outside a type test** (**Comments**): `comments.sh` passes it, so a probe removes it and runs the type check, which exits non-zero while the type error shows. That type error is a silenced check, and it is the finding.
 - **Work outside the task**: a change that reaches past the task in the plan. The probe pipes `git diff --name-only HEAD~1 HEAD` (or `<START> HEAD`) into `grep -v -x -F` with one `-e` per path of the task's file list and per path the repository's instructions let every change touch, then runs `test $? -eq 1`, so it exits 1 while the diff names a path outside the list, and prints that path. In your seat's worktree HEAD is the snapshot, a commit on top of the run's HEAD that holds the working tree.
 
@@ -79,7 +79,7 @@ The format and the file names are in `$FLOW/review-files.md`. Read it once. The 
 - A section with nothing in it reads `None.` alone. Add no other section and no prose under `None.`: what you checked without a finding goes into your report (see **Reporting**).
 - You write no verdict. The main session reads every seat file and decides.
 
-As the last step before you report, run `$FLOW/scripts/flow.sh lint <absolute path of your seat file>`, one command per Bash call, with `$FLOW` written out. It prints `ok`, `kind` and `reasons`, and the reasons are in `$FLOW/review-files.md`, **The lint**. While `ok` is false, rewrite the seat file with Write or Edit and lint it again. Once you have reported, never touch the file again.
+As the last step before you report, run `<plugin>/scripts/flow.sh lint <absolute path of your seat file>`, one command per Bash call, with `<plugin>` written out. It prints `ok`, `kind` and `reasons`, and the reasons are in `$FLOW/review-files.md`, **The lint**. While `ok` is false, rewrite the seat file with Write or Edit and lint it again. Once you have reported, never touch the file again.
 
 ## Later rounds
 
@@ -117,7 +117,7 @@ Never report:
 
 **`### To overturn it` is one full `/annetaan:workflow` request that runs as written**, with no placeholder: it names what to change back, in which files, and what takes its place. A request such as `/annetaan:workflow revert the change above` is wrong, because the issue is read on its own, long after the pull request, and that request names nothing.
 
-You run nothing through `flow.sh run` and write no probe. Write only the file on `Write:`, then run `$FLOW/scripts/flow.sh lint <absolute path of decisions.md>` and fix the file until `ok` is true. Report to the main session the path of the file, how many entries it holds and their titles.
+You run nothing through `flow.sh run` and write no probe. Write only the file on `Write:`, then run `<plugin>/scripts/flow.sh lint <absolute path of decisions.md>` and fix the file until `ok` is true. Report to the main session the path of the file, how many entries it holds and their titles.
 
 ## Report length
 

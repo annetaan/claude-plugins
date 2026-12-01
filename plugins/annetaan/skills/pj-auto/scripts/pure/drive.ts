@@ -1,4 +1,4 @@
-import type { Next } from "../../../pj1-plan/scripts/pure/project-view.ts";
+import type { Next } from "../../../../scripts/pure/project-view.ts";
 import { splitLines } from "../../../../scripts/pure/text.ts";
 
 export type Run = "doctor" | "running";

@@ -24,26 +24,28 @@ parent through `cleanup.sh close`.**
 **`$CLEANUP` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory.
 
 `$CLEANUP` is not a shell variable. Replace it with the real absolute path whenever you run bash or write a path for
-the user. Collapse the `..` in a path to a sibling skill, so that the command text names
-`<skills>/pj1-plan/between-skills.md` and not `<skills>/cleanup/../pj1-plan/between-skills.md`.
+the user.
+
+**`<plugin>` below means `$CLEANUP/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
+collapsed.
 
 This skill uses these files:
 
-- the script `$CLEANUP/scripts/cleanup.sh`, written `cleanup.sh` below. Every subcommand prints one JSON object with
+- the script `<plugin>/scripts/cleanup.sh`, written `cleanup.sh` below. Every subcommand prints one JSON object with
   a `status`. A non-zero exit is a usage error or an unexpected failure: quote its message and stop
 
 **For a project target, read these before you go on from the run:**
 
-- `$CLEANUP/../pj1-plan/between-skills.md`: **Principle**, **The base branch**, **Picking the project**, **Comments**,
+- `<plugin>/shared/between-skills.md`: **Principle**, **The base branch**, **Picking the project**, **Comments**,
   **Issues in a report**
-- `$CLEANUP/../pj1-plan/state.md`: **When a project is merged**
+- `<plugin>/shared/state.md`: **When a project is merged**
 
 **Language**: talk to the user in the user's language. Write the comment on a parent in the repository's language.
 
 **A URL you give the user stands between spaces.** Only a plain ASCII space or a line break touches either end: no
 bracket, punctuation or quote, and no particle or full-width punctuation in a language written without spaces. Write it
 bare, outside backticks and Markdown links. A terminal such as Ghostty ends a link at the first space, so anything
-touching the URL becomes part of the link and opens the wrong page (`$CLEANUP/../pj1-plan/between-skills.md`, **Issues
+touching the URL becomes part of the link and opens the wrong page (`<plugin>/shared/between-skills.md`, **Issues
 in a report**).
 
 ## Before you start
@@ -61,7 +63,7 @@ Either one failing stops the skill. Say which one and stop.
 ## The run
 
 ```bash
-$CLEANUP/scripts/cleanup.sh list
+<plugin>/scripts/cleanup.sh list
 ```
 
 Each entry of `targets` is one of these, with its `name`, `kind`, `worktrees`, `branch`, `state` and `pr`:
@@ -87,7 +89,7 @@ Each entry of `targets` is one of these, with its `name`, `kind`, `worktrees`, `
 printed and never offered.
 
 - **The project of this conversation**: before the rules below, rule 2 of **Picking the project** in
-  `pj1-plan/between-skills.md` takes the project of this conversation when it is a `merged` project target. Say `#<P> <title>
+  `shared/between-skills.md` takes the project of this conversation when it is a `merged` project target. Say `#<P> <title>
   (the project of this conversation)`.
 - **One candidate that is `merged` or `closed`**: take it and ask nothing. Say `<name> (the only candidate)`.
 - **Several, or a `no-pr` one**: print every entry in one line, with its name, kind, branch, state and pull request
@@ -108,7 +110,7 @@ target `<target>` below is `#<P>` for a project, and `<name>` otherwise. Keep it
 ## The check
 
 ```bash
-$CLEANUP/scripts/cleanup.sh check "<target>"
+<plugin>/scripts/cleanup.sh check "<target>"
 ```
 
 `check` fetches the base branch of a merged pull request, or a project's `<from>`, and changes nothing else. Act by
@@ -192,7 +194,7 @@ and says that the base branch is merged into `<from>`, that every sub-issue is c
 worktrees are cleaned up. Then close the parent.
 
 ```bash
-$CLEANUP/scripts/cleanup.sh close <P> --comment "<TMP>/<P>-closed.md"
+<plugin>/scripts/cleanup.sh close <P> --comment "<TMP>/<P>-closed.md"
 ```
 
 Act by `status`.
@@ -207,13 +209,13 @@ Act by `status`.
 Then clean up the clone.
 
 ```bash
-$CLEANUP/scripts/cleanup.sh run "<target>"
+<plugin>/scripts/cleanup.sh run "<target>"
 ```
 
 When the user picked `Discard the work and clean up`, run this instead.
 
 ```bash
-$CLEANUP/scripts/cleanup.sh run "<target>" --discard
+<plugin>/scripts/cleanup.sh run "<target>" --discard
 ```
 
 It acts as `check` said, from a fresh read. Act by `status`.

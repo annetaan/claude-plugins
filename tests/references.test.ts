@@ -30,6 +30,7 @@ const git = (cwd: string, ...args: readonly string[]): string => {
 
 const PLUGIN = "plugins/annetaan";
 const SKILLS = `${PLUGIN}/skills`;
+const SHARED = `${PLUGIN}/shared`;
 const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const PATH = "[A-Za-z0-9._/-]";
 const W = "\\p{L}\\p{N}_";
@@ -42,6 +43,7 @@ const SKILL_FILE = new RegExp(`^${SKILLS}/[^/]+/SKILL\\.md$`);
 const OWN = new RegExp(`^${SKILLS}/([^/]+)/`);
 const SHORT_TARGET = new RegExp(`^\\$(${NAME})/(.*)$`);
 const SKILLS_PATH = new RegExp(`<skills>/(${PATH}+)`, "g");
+const PLUGIN_PATH = new RegExp(`<plugin>/(${PATH}+)`, "g");
 const PATH_ONLY = new RegExp(`^${PATH}+$`);
 const SLUG_DROP = new RegExp(`[^${W}\\- ]`, "gu");
 
@@ -138,6 +140,12 @@ const check = (tree: string): readonly string[] => {
       const root = roots.get(group(short, 1));
       return root === undefined ? null : normpath(posix.join(SKILLS, root, group(short, 2)));
     }
+    if (target.startsWith("<plugin>/")) {
+      return normpath(posix.join(PLUGIN, target.slice("<plugin>/".length)));
+    }
+    if (target.startsWith("shared/")) {
+      return normpath(posix.join(PLUGIN, target));
+    }
     if (target.startsWith("<skills>/")) {
       return normpath(posix.join(SKILLS, target.slice("<skills>/".length)));
     }
@@ -192,6 +200,12 @@ const check = (tree: string): readonly string[] => {
           find(i, `<skills>/${target} does not exist`);
         }
       }
+      for (const m of line.matchAll(PLUGIN_PATH)) {
+        const target = group(m, 1).replace(/\.+$/, "");
+        if (!exists(posix.join(PLUGIN, target))) {
+          find(i, `<plugin>/${target} does not exist`);
+        }
+      }
       if (fenced) {
         continue;
       }
@@ -206,7 +220,11 @@ const check = (tree: string): readonly string[] => {
         if (!PATH_ONLY.test(s)) {
           continue;
         }
-        if (s.includes("/") && skills.has(s.split("/")[0] ?? "")) {
+        if (s.startsWith("shared/")) {
+          if (!exists(posix.join(PLUGIN, s))) {
+            find(i, `${s} does not exist`);
+          }
+        } else if (s.includes("/") && skills.has(s.split("/")[0] ?? "")) {
           if (!exists(posix.join(SKILLS, s))) {
             find(i, `${s} does not exist`);
           }
@@ -215,8 +233,13 @@ const check = (tree: string): readonly string[] => {
         } else if (own !== null && s.endsWith(".md")) {
           const rel = resolve(p, s, roots);
           assert.ok(rel !== null, `${p}:${i}: ${s} resolves to nothing`);
-          const others = exists(rel) ? [] : othersHolding(s, own);
-          if (others.length > 0) {
+          if (exists(rel)) {
+            continue;
+          }
+          const others = othersHolding(s, own);
+          if (!s.includes("/") && files.has(posix.join(SHARED, s))) {
+            find(i, `${s} is a file of shared/: write it shared/${s}`);
+          } else if (others.length > 0) {
             find(i, `${s} is a file of ${others.join(", ")}: write it with the skill's name`);
           }
         }
@@ -322,7 +345,9 @@ write(join(S, "one/SKILL.md"), [
   "**Steps**.",
   "[手順](notes.md#café-の手順)",
   "Roles are under $ONE/roles/.",
+  "Read `<plugin>/shared/common.md`, then **Rules** in `shared/common.md`.",
 ]);
+write(join(good, "plugins/annetaan/shared/common.md"), ["# Common", "", "## Rules"]);
 write(join(S, "one/notes.md"), ["# Notes", "", "## A", "", "## The `run` step", "## Café の手順"]);
 write(join(S, "one/roles/guide.md"), ["# Guide"]);
 write(join(S, "two/SKILL.md"), [
@@ -465,6 +490,25 @@ broken(
   "one/SKILL.md",
   "See [it](notes.md#nope).",
   "link to notes.md#nope: no such anchor",
+);
+broken(
+  "plugin",
+  "one/SKILL.md",
+  "Read `<plugin>/shared/none.md`.",
+  "<plugin>/shared/none.md does not exist",
+);
+broken("shared", "one/SKILL.md", "Read `shared/none.md`.", "shared/none.md does not exist");
+broken(
+  "shared-section",
+  "one/SKILL.md",
+  "Follow **Nope** in `shared/common.md`.",
+  "shared/common.md has no section **Nope**",
+);
+broken(
+  "shared-bare",
+  "one/SKILL.md",
+  "Read `common.md`.",
+  "common.md is a file of shared/: write it shared/common.md",
 );
 
 test("deleted", () => {

@@ -10,7 +10,7 @@ import {
   shareBody,
   type SharedPull,
   shareState,
-} from "../plugins/annetaan/skills/workflow/scripts/pure/include-share.ts";
+} from "../plugins/annetaan/scripts/pure/include-share.ts";
 
 const url = (n: number): string => `https://github.com/o/r/pull/${n}`;
 

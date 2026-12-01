@@ -13,10 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const cleanupSh = join(
-  import.meta.dirname,
-  "../plugins/annetaan/skills/cleanup/scripts/cleanup.sh",
-);
+const cleanupSh = join(import.meta.dirname, "../plugins/annetaan/scripts/cleanup.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "cleanup-project-"));
 after(() => {

@@ -65,7 +65,7 @@ Keep your initiatives in a roadmap file, and put on GitHub only the projects of 
 - The file is `roadmap.md` or `ROADMAP.md`, at the root of the repository or under `doc/` or `docs/`, and there is
   exactly one.
 - Each initiative is one `## ` section with a unique heading, and the rest is free
-  ([format.md](skills/pj1-plan/format.md), The roadmap file).
+  ([format.md](shared/format.md), The roadmap file).
 - The pj skills check the file with a script. When it is not in that shape, `pj1-plan` stops and points to
   `/annetaan:pj-roadmap`, which rewrites it through a pull request.
 - When you start an initiative, hand its entry to `/annetaan:pj1-plan`, quoted or by its heading.
@@ -77,7 +77,7 @@ Keep your initiatives in a roadmap file, and put on GitHub only the projects of 
 
 ### GitHub holds the state
 
-In short, from [format.md](skills/pj1-plan/format.md)'s The parts:
+In short, from [format.md](shared/format.md)'s The parts:
 
 | What | On GitHub |
 | --- | --- |
@@ -128,103 +128,30 @@ your decisions there too.
 
 ## Skills
 
-A skill whose `description` matches a request normally starts without being named. The ones here do not. `workflow`
-spawns several sessions, adds commits, creates a worktree and pushes a branch on its own, and files issues labelled `decision`. `cleanup` deletes
-branches and removes a worktree. `pj-roadmap` and `level` create a worktree, push a branch and open a pull request. The pj
-skills create, edit and close issues and labels on GitHub, and `pj4-running` also creates each project's branch,
-pushes, opens and merges pull requests. `experience-video` installs npm packages, downloads a browser on its first run and writes a directory of files. `pr-humans` posts a comment on each pull request it records.
-Any of these is enough reason to wait, so each skill here starts only when you name it or invoke its slash form. One
-request is the exception: asking to resolve the conflicts of a pull request, in any words, starts `workflow`, or
-`pj4-running` for a project's pull request, because the request itself says what to do.
+A skill whose `description` matches a request normally starts without being named. The ones here do not. Each one
+writes to your clone, git or GitHub, as its own section says, so each skill here starts only when you name it or invoke
+its slash form. One request is the exception: asking to resolve the conflicts of a pull request, in any words, starts
+`workflow`, or `pj4-running` for a project's pull request, because the request itself says what to do
+([Conflicts](skills/workflow/README.md#conflicts)).
 
 ### workflow
 
-`/annetaan:workflow` ([details](skills/workflow))
+`/annetaan:workflow` ([details](skills/workflow/README.md))
 
-Runs one implementation through sessions with different jobs. A design session writes the plan, then details each
-task as its turn comes. The design is drawn as if the request had always been required and moves existing code,
-contracts included, where that gives the better shape, and the start message shows what moves. An implementation session writes the code for one task. Review seats try to break it and write what they prove, each by a probe they run through `flow.sh`, to a file. A repository at `standard` has one seat, and `high` has two, on different models. The implementation session and the review seats are new for every task. It asks for no approval: you
-answer only the questions it cannot go on without, and a start message names the branch and the base. The run happens in `.claude/worktrees/run-<stamp>`. Once the pull request is open, review seat a names the design decisions in technology, infrastructure, database or delivery that the run made on its own, and each becomes an issue labelled `decision` with a request that overturns it ([details](skills/workflow/README.md#decisions)).
+Runs one implementation: a design, then each task implemented, reviewed and committed, then a pull request, and an
+issue labelled `decision` for each design decision a person should read
+([How a run goes](skills/workflow/README.md#how-a-run-goes), [Decisions](skills/workflow/README.md#decisions)). Use it
+for a change a reviewer can judge as one pull request, and `pj1-plan` for more. It asks for no approval, only what it
+cannot go on without. It works in `.claude/worktrees/run-<stamp>`, so your clone may be dirty, and it leaves a work
+report that `/annetaan:cleanup` moves into your clone
+([The worktree and cleaning up](skills/workflow/README.md#the-worktree-and-cleaning-up)).
 
-The sessions follow [the judgement rules](skills/workflow/judgement.md). The design session settles what it can from
-the code, the history or a throwaway experiment, and lists those as model decisions, which the start message shows. You are
-asked only what turns on something only you know. The implementation session shows each acceptance criterion by running
-it and walks the flows the change touches. A review seat reports only what it proved by a run: a command, what it
-printed, and what the design requires. `flow.sh` reruns each command and sorts the findings by the probe's exit,
-and the main session keeps a finding only when the failure breaks the design. A fix that only guards the symptom comes back when a probe reaches the bad state past the guard.
+What it needs: a clone with an `origin` remote on GitHub, and `gh` 2.99.0 or later, logged in
+([What you need](skills/workflow/README.md#what-you-need)).
 
-These rules shape the work. A design removes what the request makes unnecessary before it adds anything. A new
-requirement is drawn as if it had always been there, down to the types, documents and examples that state the old shape.
-The review sends back a document that a search still finds stating the old shape, and never one whose wording or format is the
-only fault in what it says. A new layer needs a named second user, state lives in the narrowest place, and the code a
-task writes answers where a value comes from and what can change it. Where nothing settles the language, the code is TypeScript, run under Bun or Node.js with a type check of its own, and a new project starts with oxlint, oxfmt and strict compiler options. Logic sits in pure functions with I/O, time and randomness at the edges, no function mutates its arguments, and a review proves a break of either by a lint run, the type check or a test. Code speaks through names, types and structure, and the
-only comments that stay are a licence header, a note in a configuration file on how to use it, an instruction to a tool, and a doc comment on the public API of a published library. The comments in a file a task changes leave with it, and a script fails the task that adds one or silences a check. A silenced check is a guard, an existing workaround is never a pattern to copy, and a change adds no explaining document the request did not ask for. When the same finding's command still shows the failure after two answers, the implementation session writes down what both
-answers took for granted and makes one observation that would come out differently if it were false, before the next fix. When the same lesson turns up a second time, it
-becomes the strongest check that can hold it, a type before a lint rule before a test before a runtime assertion, instead of prose, and a check that has to live outside the task goes into the work report. A task never keeps an old path, an adapter or a shim so that the tests stay green until a later task. A split that passes only with one is one task.
-
-The review rounds run through Markdown files in the run's work report directory. Each seat writes one file per round,
-the main session judges the verified findings, `flow.sh round` writes the round file with the verdict, and the implementation session answers each
-finding in a reply file next to it. Each other writer, the seats and the implementation session, lints its file before it reports,
-and nobody edits it after that, so the directory reads back as the whole review, in order. The directory also holds the evidence files,
-which record what the implementation session ran.
-
-```mermaid
-flowchart TD
-    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from, unattended and tmp"] --> design["design session<br/>boundaries, acceptance criteria,<br/>plan of tasks, as files of the run"]
-    design --> ask["open questions, only when there are any<br/>start message, no approval<br/>branch and base named"]
-    ask --> setup["branch in the worktree"]
-    setup --> detail
-
-    subgraph task["per task"]
-        direction TB
-        detail["design session<br/>details this task against the code<br/>the task before left, while it commits"]
-        impl["implementation session<br/>new for this task<br/>writes it, evidence file,<br/>commits nothing"]
-        review["review seats<br/>new for this task<br/>read the tree in the run's worktree,<br/>prove each finding by a probe run,<br/>flow.sh reruns and writes the round from the main session's judgement"]
-        respond["implementation session<br/>fixes, then writes a reply file"]
-        commit["one commit<br/>plus 5 lines of handover notes"]
-        detail --> impl --> review
-        review -->|"changes requested<br/>5 rounds per task, fixed"| respond
-        respond --> review
-        review -->|approve| commit
-        commit -->|tasks left| detail
-    end
-
-    commit -->|"last task, two or more"| integ["integration review<br/>working tree vs START"]
-    commit -->|"last task, plan of one"| sync
-    integ -->|changes requested| integfix["fix, then one more commit"]
-    integfix --> integ
-    integ -->|approve| sync["base merged in, only on a conflict<br/>resolved as one more reviewed task"]
-    sync --> report["work report<br/>work-reports/2026-09-19-1346-a1b2c3d/"]
-    report --> pr["push, then pull request<br/>log.md becomes the body"]
-    pr --> decisions["review seat a judges the decisions<br/>one issue labelled decision each"] --> clean(["you merge it, then<br/>cleanup"])
-
-    classDef human fill:#fff,stroke:#888,stroke-dasharray: 5 5
-    class req,clean human
 ```
-
-The "per task" block repeats for every task in the plan, and nothing inside it runs in parallel, because there is one
-worktree. Everything after the open questions runs on its own. A task that passes review becomes one commit, so the
-commit list reads back as the plan. A task that does not settle in five rounds comes back to you with the open
-points laid out, and its changes stay uncommitted in the run's worktree. When the base moved during the run and the
-branch now conflicts with it, the finish step merges the base in and resolves the conflicts as one more reviewed task
-before it pushes. A pull request that conflicts later is resolved the same way when you ask for it in plain words,
-such as "コンフリクト解消して", with no skill named ([Conflicts](skills/workflow/README.md#conflicts)).
-
-`pj4-running` runs this flow once per sub-issue, from the detail on ([Driven from an issue](skills/workflow/README.md#driven-from-an-issue),
-[How the skills fit together](#how-the-skills-fit-together)).
-
-Every run leaves a work report behind, inside the repository under `work-reports/` so that you see them. The skills add `.claude/worktrees/` and `work-reports/` to `.git/info/exclude` before they write anything, without
-asking, when that file has no line for them. That file stays in your clone, so nothing is committed, and `.gitignore` is
-never edited. `/annetaan:cleanup` moves the report into your clone's `work-reports/` once the run is over, and deletes the reports there beyond the 100 newest, by the time stamp in their name. It removes the review seat worktrees beside the run's worktree as well. When a report moves into your clone's `work-reports/`, every `node_modules` and every nested git repository under its `scratch/` and `seats/` stays behind.
-
-`.worktreeinclude` in your clone's root lists, in `.gitignore` syntax, the ignored files copied into every worktree
-the skills create, such as `.env.local` or `mise.local.toml`. Claude Code reads the same file for its own worktrees.
-The skills ask once about an ignored file it does not name, and write the answer as `/<path>` to copy it or `!/<path>`
-to never copy it. You can edit the file by hand. The file is shared through the default branch: when yours differs
-from the copy there, the skill that made the worktree opens a pull request that holds only that file, or pushes onto
-the one already open, and goes on. A pull request you closed without merging is not opened again for the same
-content. To keep the file out of git, ignore it. `/annetaan:cleanup` removes that pull request's worktree after the
-merge, and then fast-forwards your branch even with the file still uncommitted in your clone.
+/annetaan:workflow add filter conditions to the search form
+```
 
 ### pj1-plan, pj2-issues, pj3-doctor, pj4-running
 
@@ -253,9 +180,9 @@ sub-issue's pull request merges into its project's branch. When the branch it ca
 work. Once every sub-issue is closed, `pj4-running` merges the branch it came from into it again, with `workflow` resolving any conflict under review, then opens the pull request that
 takes that branch back into the branch it came from, and merging it is left to you. A sub-issue may leave a named check failing on the project's branch when a later one closes it, and `pj4-running` runs every such check before it opens the project's pull request. After that the parent is closed, by `cleanup` or by you, and
 a closed parent means its project is merged. [How the skills fit together](#how-the-skills-fit-together) says where
-the state lives. [format.md](skills/pj1-plan/format.md) describes the issues and their bodies,
-[state.md](skills/pj1-plan/state.md) how the state of a project is read, and
-[between-skills.md](skills/pj1-plan/between-skills.md) how the four skills work together.
+the state lives. [format.md](shared/format.md) describes the issues and their bodies,
+[state.md](shared/state.md) how the state of a project is read, and
+[between-skills.md](shared/between-skills.md) how the four skills work together.
 
 `/annetaan:pj1-plan` ([details](skills/pj1-plan/SKILL.md)) starts with a planner session. Its input is usually one initiative from your roadmap file, by heading or quoted. It draws the whole in
 broad strokes and cuts it into projects, with the dependencies between them. It cuts only where a reviewer can judge each project on its own, where the
@@ -268,13 +195,11 @@ filed, blocked by the parents it waits on. When the request is a roadmap entry, 
 `/annetaan:pj2-issues` ([details](skills/pj2-issues/SKILL.md)) takes the project to split from a number given, the project this conversation is on when it can be split, or the only one it could split, and otherwise asks. It offers the
 projects with no sub-issue yet whose waited-on projects are all merged, and recommends the lowest-numbered one. A planner
 session splits the project against the code as it stands after those merges, and you answer the split-level
-questions. You approve the split, any change to the parent shown as a diff, and any change to its blocked-by. The split
-gives two counts per task: the forks for you and the forks the writer settles. Then
+questions. You approve the split, any change to the parent shown as a diff, and any change to its blocked-by. Then
 one issue writer per task, in parallel, draws its task against the code, picks out what you have to decide and records
 what it decided itself. The
-design is written so that it holds whichever box you tick. A writer that finds a consequence of the parent's design
-returns it to the planner instead of patching its own task, and so does the same workaround appearing in two or more
-drafts. The planner redraws the parent, and you approve the split again. The sub-issues, their blocked-by inside the project, the
+design is written so that it holds whichever box you tick. When a writer finds that the parent's design does not hold,
+the planner redraws the parent, and you approve the split again. The sub-issues, their blocked-by inside the project, the
 run order and the titles are filed, and the parent gets the `doing` label. A project that waits on one not merged yet is refused. When a project it waits
 on was closed without a merge, it asks whether to drop that wait. When the planner finds that the project needs
 another project that is not merged yet, `pj2-issues` asks whether to add that wait. On yes, it adds the blocked-by
@@ -286,7 +211,7 @@ reviewer session reads the whole project against the boxes you ticked, the code,
 option the design does not hold, two issues that disagree on a name, a missing blocked-by, a stub, a blocker, a parent that keeps behaviour whose
 assumption the project changed, a change that breaks what a reader elsewhere relies on, an open decision a model can settle. One
 issue writer per issue with a finding redraws it, and a question only you can answer becomes a new decision to tick.
-The reviewer reads the rewrites again, and a finding left goes back to the writer; the reviewer reads at most five times in a run, and findings left on the fifth go to the next run. The doctor asks you only about a split, two boxes ticked in one decision, and the
+The doctor asks you only about a split, two boxes ticked in one decision, and the
 changes before it writes them. Then it rewrites the run order and labels `ready` every issue that came out
 clear. While the project's branch does not exist yet, it may also change which projects this one waits on, after
 you approve. For the project carrying the `Roadmap:` line, once every other sub-issue is closed, it files the task that
@@ -295,8 +220,7 @@ run it again.
 
 `/annetaan:pj4-running` ([details](skills/pj4-running/SKILL.md)) takes the project the same way. On the project's first
 run it creates the project's branch. When a project it waits on is not merged yet, it lists those projects and stops
-instead. On a project that is already merged it closes nothing and points to `/annetaan:cleanup <P>`. Then it checks
-that you can merge your own pull request into the project's branch without an approving review. It walks the run order
+instead. On a project that is already merged it closes nothing and points to `/annetaan:cleanup <P>`. It walks the run order
 from the top and takes issues until the first one that is not workable. After you approve the order, when the branch the project came from has commits the project's branch lacks, it merges
 that branch into the project's branch first, with `workflow` resolving any conflict under review. Then each sub-issue goes
 through the same steps in turn, each in a git worktree of its own under `.claude/worktrees/`, so you can keep working in
@@ -309,8 +233,7 @@ stops, so you tick it. Then the issue runs as one or more commits, each reviewed
 is more than one. A draft pull request follows, with the work report as its body. Then the merge into the project's
 branch, by squash where the repository allows it, once every check on the pull request passes, required or not. A
 failing check stops the run and leaves the draft open, for the next run to merge once the checks pass. pj4-running then
-closes the issue itself, because GitHub closes nothing on a merge into a branch other than the default. Once every
-sub-issue is closed, it opens the pull request from the project's branch into the branch it came from, for you to merge.
+closes the issue itself, because GitHub closes nothing on a merge into a branch other than the default.
 Work nobody planned becomes a new issue. Work that has to come first stops the run and gets the `blocker` label. The
 next run picks up where this one stopped. When every sub-issue is closed and the roadmap entry still stands on the
 project's branch, it opens no pull request and sends the project to `pj3-doctor`.
@@ -357,20 +280,16 @@ What they need:
 - For `pj4-running`: write access and a project branch that accepts a merge with no approving review. Your own
   working tree may be dirty, because the run works in a worktree of its own.
 
-Every write the four skills make to an issue, a relationship, a label or a comment goes through one script,
-`issue.sh`, which checks what it writes and stops when someone changed the issue since the skill read it.
+A skill stops instead of writing over an issue someone changed since it read it.
 
 The `ready`, `blocker`, `project` and `doing` labels are created when missing, and a label that already exists is reused as
 it is.
 
-`pj4-running` adds `.claude/worktrees/` and `work-reports/` to `.git/info/exclude` without asking, when that
-file has no line for them. That file stays in your clone, so nothing is committed, and `.gitignore` is never edited. It asks before
-its first task about the ignored files `.worktreeinclude` does not name,
-as workflow does, except that an unattended run only lists them and goes on. It also proposes `.worktreeinclude` to
-the default branch as workflow does, except in an unattended run. Each issue runs in a worktree of its
-own, and the merge of the branch the project came from runs in another. A stopped run's worktree is kept, with its
-work, for the cleanup, and the next run redoes the issue in a new one. Run one session per project, because two runs
-would merge into the same branch.
+`pj4-running` runs each issue in a worktree of its own, and the merge of the branch the project came from in another,
+made as [the workflow README](skills/workflow/README.md#the-worktree-and-cleaning-up) says, except that an unattended
+run only lists the ignored files `.worktreeinclude` does not name and goes on, and proposes no `.worktreeinclude` to
+the default branch. A stopped run's worktree is kept, with its work, for the cleanup, and the next run redoes the issue
+in a new one. Run one session per project, because two runs would merge into the same branch.
 
 ### pj-auto
 
@@ -404,7 +323,7 @@ What it needs:
 - the `claude` CLI on the PATH
 - Claude Code's auto mode, which the runs start in.
 - no deny or ask rule in your settings over `Bash(gh:*)`, `Bash(git:*)`, the six script rules or the `Read` rule for the
-  plugin's skills directory, because a run cannot answer an ask. You need not add them: pj-auto grants them to each run
+  plugin's directory, because a run cannot answer an ask. You need not add them: pj-auto grants them to each run
   and names any rule of yours that blocks one before it asks. The repository's own commands, such as the tests, go to
   auto mode's classifier. When the drive ends, it lists the calls each run reported as refused in `claude -p`'s
   `permission_denials`.
@@ -417,13 +336,16 @@ What it needs:
 `/annetaan:pj-roadmap` ([details](skills/pj-roadmap/SKILL.md)) brings your roadmap file into the format the pj skills
 read. It checks the file on the branch you pick. It does nothing when the file is in the format and, where it could be
 read two ways (`###` items under a `## `, or initiatives that are not `## ` sections), you confirm that each `## ` is
-an initiative. When the file is not in the format, or you ask for a regroup, it works in a worktree of its own, draws the rewrite so that each initiative is one `## ` section with a unique heading, and shows
+an initiative. When the file is not in the format, or you ask for a regroup, it works in a [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), draws the rewrite in the
+format [Task, project, initiative](#task-project-initiative) describes, and shows
 where every piece came from. It asks once. Then it commits the rewritten file on a new branch, pushes it and opens a
 pull request into the branch you picked. `/annetaan:cleanup` removes the worktree and the branch after you
 merge it.
 
 It changes the structure and keeps every sentence. It never merges, never touches your working tree except for adding your answers to `.worktreeinclude`, and never
 updates a pull request that is already open, other than the one that proposes `.worktreeinclude`.
+
+What it needs: push access to origin, and gh logged in.
 
 ```
 /annetaan:pj-roadmap
@@ -434,10 +356,13 @@ updates a pull request that is already open, other than the one that proposes `.
 `/annetaan:level` ([details](skills/level/SKILL.md)) proposes the level your repository runs at (see **Levels** under
 **Agents**). It reads the `Level:` lines of the pull requests merged since the level file's `evaluated` date, and an
 evaluator reads the code for how tidy the design is and how hard the problems are. It shows the proposal with its
-reasons and asks once which level to use. Then it works in a worktree of its own, writes `.claude/annetaan-level.md`,
+reasons and asks once which level to use. Then it works in a
+[worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-level.md`,
 commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
 except for adding your answers to `.worktreeinclude`, which it proposes in a pull request of its own.
 `/annetaan:cleanup` removes the worktree and the branch after you merge it.
+
+What it needs: push access to origin, and gh logged in.
 
 ```
 /annetaan:level
@@ -463,6 +388,8 @@ its copy on origin, for a run as for a project. It names the projects that can b
 It never switches your branch, stashes or resets. When your copy of the base holds an uncommitted file whose content is already what the merge brings, it stages that file so the fast-forward goes through and the file ends clean, and any other uncommitted change still stops the fast-forward. Work that nothing else holds is removed only when you choose to
 discard it. That means uncommitted changes, what a submodule in the worktree holds on its own (its uncommitted changes and the commits no remote of the submodule has), commits that are on no other branch on origin, the commits on a detached HEAD that no ref on origin holds, and the branch of a closed
 pull request. An open pull request is never touched.
+
+What it needs: nothing beyond [What it needs](#what-it-needs).
 
 ```
 /annetaan:cleanup 57
@@ -501,7 +428,7 @@ and lands its peak on the peak of the story.
 
 Give the path of an existing `story.md` after it, and the skill skips the interview and starts from rendering.
 
-**What it needs**: node 20 or later, `ffmpeg` and `ffprobe` on the PATH, and the network on the first run, for the
+What it needs: node 20 or later, `ffmpeg` and `ffprobe` on the PATH, and the network on the first run, for the
 packages and a headless browser. Narration uses the macOS `say` command and works on macOS only. It is tested on
 macOS.
 
@@ -527,6 +454,8 @@ range, a project's parent issue, a GitHub search, or every pull request not yet 
 there are two or more. Run again, it rewrites its own comment and keeps the lines whose conversation log or work
 report has since gone. A pull request that another account has recorded is left out.
 
+What it needs: gh logged in, with access to comment on the pull requests.
+
 ```
 /annetaan:pr-humans
 /annetaan:pr-humans #60-#73
@@ -536,8 +465,8 @@ report has since gone. A pull request that another account has recorded is left 
 ## Agents
 
 These are the sub-agents the skills spawn. Anything under `agents/` becomes callable as `annetaan:<name>`.
-The frontmatter holds the model and the effort. For the seven agents of **Levels** below, those are the values at the
-default level, `standard`, or for `workflow-reviewer-b`, which runs only at `high`, its values there, and `workflow`, `pj1-plan`, `pj2-issues`, `pj3-doctor` and `pj4-running` pass the values of the
+The frontmatter holds the model and the effort. For the six agents of **Levels** below, those are the values at the
+default level, `standard`, `workflow-reviewer`'s those of seat a, and `workflow`, `pj1-plan`, `pj2-issues`, `pj3-doctor` and `pj4-running` pass the values of the
 repository's level with each call. Every other agent runs as its frontmatter says. When a Fable agent cannot start, the skill spawns it again on
 opus at the same effort. At `standard` the review has one seat; at `high` it has two, on different models. A seat that returns no report is a
 dropout: the round goes on with the seats that reported.
@@ -546,8 +475,7 @@ dropout: the round goes on with the seats that reported.
 | --- | --- | --- | --- |
 | `annetaan:workflow-design` | opus | medium | design. writes the design, the plan and each task's detail into the run's work directory, and tries a doubtful point in a throwaway experiment. In a pj run it also details one sub-issue against the code and may return its body redrawn |
 | `annetaan:workflow-worker` | opus | medium | implementation, for every task. shows each acceptance criterion by running it and writes the evidence file |
-| `annetaan:workflow-reviewer-a` | opus | high | review seat a, for every task, the integration review when the plan has more than one task, and the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
-| `annetaan:workflow-reviewer-b` | fable | medium | review seat b, at `high` only. the same job as seat a on another model |
+| `annetaan:workflow-reviewer` | opus | high | review, one session per seat the level runs, for every task and the integration review when the plan has more than one task, and a seat a session for the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
 | `annetaan:pj-planner` | opus | medium | planning for `pj1-plan` and `pj2-issues`. the projects, their designs and the waits between them, then one project's split into tasks. tries a doubtful point in a throwaway experiment |
 | `annetaan:pj-issue-writer` | opus | medium | one sub-issue, drawn against the code. drafts it for `pj2-issues`, revises it for `pj3-doctor`, and tries a doubtful point in a throwaway experiment |
 | `annetaan:pj-reviewer` | opus | medium | project review for `pj3-doctor`. reads the whole project against the ticked boxes, the code and each issue |
@@ -582,14 +510,14 @@ code.
 | `pj-reviewer` | opus / medium | fable / medium |
 | `workflow-worker` | opus / medium | opus / high |
 | `pj-issue-writer` | opus / medium | opus / high |
-| `workflow-reviewer-a` | opus / high | opus / high |
-| `workflow-reviewer-b` | - | fable / medium |
+| seat `a` | opus / high | opus / high |
+| seat `b` | - | fable / medium |
 
-`-` means the level does not run that agent.
+`workflow-reviewer` runs each review seat on that seat's values. `-` means the level does not run that agent or seat.
 
 ## Credits
 
-Several of the judgement rules in [`skills/workflow/judgement.md`](skills/workflow/judgement.md) were learned from
+Several of the judgement rules in [`shared/judgement.md`](shared/judgement.md) were learned from
 pstack in [cursor/plugins](https://github.com/cursor/plugins) (MIT): ask a person only what a person knows, show work
 by running it, fix the cause and not the symptom, remove before adding, question what two failed fixes share, turn a
 repeated lesson into a check, design a requirement as if it was always there, and keep the reader's load low. Two more shape the review: a panel of seats that
@@ -656,5 +584,16 @@ gives. A file that uses that name says so in one line at its top. A file two ski
 which pj4-running reads by path without loading workflow, names in its opening line the directory its short name
 stands for.
 
-A skill that reads another skill's file goes through its own directory, as `pj3-doctor` reads
-`$DOCTOR/../pj1-plan/format.md`.
+A skill that reads another skill's file goes through its own directory, as `pj4-running` reads
+`$RUNNING/../workflow/loop.md`.
+
+The documents several skills read sit in `plugins/annetaan/shared/`. A SKILL.md that names one declares `<plugin>`
+in its Paths section as `$<NAME>/../..`, beside `<skills>` when it also names another skill's file, writes it as the
+real absolute path, and names the file `<plugin>/shared/<file>` with the `..` collapsed. A role file, or a file the
+main session reads, takes the path from its prompt or from the name its SKILL.md declares, and writes
+`shared/<file>` when it only labels it. `tests/references.test.ts` resolves `<plugin>/` and `shared/` and checks
+that the target exists.
+
+An entry more than one skill runs sits in `plugins/annetaan/scripts/`, with its modules in `scripts/pure/`, and a
+skill names it `<plugin>/scripts/<entry>`, as `<plugin>/scripts/project.sh`. An entry one skill runs stays in that
+skill's `scripts/`.

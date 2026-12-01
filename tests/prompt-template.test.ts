@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { render } from "../plugins/annetaan/skills/workflow/scripts/pure/prompt-template.ts";
+import { render } from "../plugins/annetaan/scripts/pure/prompt-template.ts";
 
 const template = [
   "Start <WT>.",

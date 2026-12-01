@@ -5,7 +5,7 @@ import {
   notMerged,
   projectPull,
   projectTarget,
-} from "../plugins/annetaan/skills/cleanup/scripts/pure/project-cleanup.ts";
+} from "../plugins/annetaan/scripts/pure/project-cleanup.ts";
 
 const parent = {
   number: 7,

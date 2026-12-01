@@ -16,19 +16,22 @@ The choice lands as a pull request that the user merges.
 **`$LEVEL` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory.
 
 `$LEVEL` is not a shell variable. Replace it with the real absolute path whenever you run bash or write a path for the
-user. Collapse the `..` in a path to a sibling skill, so that the command text names
-`<skills>/workflow/scripts/level.sh` and not `<skills>/level/../workflow/scripts/level.sh`. `<skills>` is `$LEVEL/..`.
+user. Collapse the `..` in a path, so that the command text names
+`<plugin>/scripts/level.sh` and not `$LEVEL/../../scripts/level.sh`. `<skills>` is `$LEVEL/..`.
+
+**`<plugin>` below means `$LEVEL/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
+collapsed, as `<skills>` is.
 
 This skill uses these files:
 
-- the script `<skills>/workflow/scripts/level.sh`, written `level.sh` below, for `show` and `history`
-- the script `<skills>/workflow/scripts/worktree.sh`, written `worktree.sh` below, for `start`, `create`, `proposal` and
+- the script `<plugin>/scripts/level.sh`, written `level.sh` below, for `show` and `history`
+- the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` below, for `start`, `create`, `proposal` and
   `propose`
-- the script `<skills>/workflow/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
-- the script `<skills>/cleanup/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
+- the script `<plugin>/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
+- the script `<plugin>/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
 - `<skills>/workflow/worktree.md`, which you read for **The start check**, steps 3 and 4 of **The worktree** and
-  **Ending with nothing changed**. `$FLOW` in that file means `<skills>/workflow`
-- `<skills>/pj1-plan/between-skills.md`: **Issues in a report**, for how a URL stands in a report
+  **Ending with nothing changed**
+- `<plugin>/shared/between-skills.md`: **Issues in a report**, for how a URL stands in a report
 - `$LEVEL/roles/evaluate.md`, the role of the evaluator
 
 **Language**: talk to the user in the user's language. Write the body of the level file, the commit message and the
@@ -45,12 +48,11 @@ Run `worktree.sh start` as **The start check** in `<skills>/workflow/worktree.md
 ## 1. The current level
 
 ```bash
-<skills>/workflow/scripts/level.sh show <MAIN>
+<plugin>/scripts/level.sh show <MAIN>
 ```
 
-- A null `ref` means origin's default branch could not be read: quote `warning` and stop.
-- Otherwise `<base>` is `ref` without `origin/`. Print `level <level> (<source>)` once, and `warning` on a line of its
-  own when it is set.
+- A null `ref` means origin's default branch could not be read: quote `warning` and stop, before anything is printed.
+- Otherwise `<base>` is `ref` without `origin/`, and the level is read as `<plugin>/shared/level.md` says.
 
 The level is read from origin's default branch and from nowhere else, so this skill takes no branch argument.
 
@@ -59,7 +61,7 @@ The level is read from origin's default branch and from nowhere else, so this sk
 In `<MAIN>`, before any worktree exists, run:
 
 ```bash
-<skills>/workflow/scripts/worktree.sh proposal level <base>
+<plugin>/scripts/worktree.sh proposal level <base>
 ```
 
 A non-null `pr`: give its `url`, say that merging or closing it is the user's job and that either lets this skill run
@@ -73,7 +75,7 @@ with the question of **Files `.worktreeinclude` does not name** when it reports 
 ## 4. The history
 
 ```bash
-<skills>/workflow/scripts/level.sh history <WT>
+<plugin>/scripts/level.sh history <WT>
 ```
 
 A `stop` with `gh`: quote `message` and take **Ending with nothing changed** in `<skills>/workflow/worktree.md`.
@@ -83,13 +85,13 @@ A `stop` with `gh`: quote `message` and take **Ending with nothing changed** in 
 First read what each level gives, from the one place that holds it:
 
 ```bash
-<skills>/workflow/scripts/level.sh show <WT> standard
-<skills>/workflow/scripts/level.sh show <WT> high
+<plugin>/scripts/level.sh show <WT> standard
+<plugin>/scripts/level.sh show <WT> high
 ```
 
 ```
 Agent(subagent_type: "annetaan:level-evaluator", description: "evaluate the level",
-      prompt: "Read $LEVEL/roles/evaluate.md first and follow the role it describes.\n\nlevel.sh show:\n<the JSON of step 1>\n\nThe agents at each level:\nstandard: <agents of show standard>\nhigh: <agents of show high>\n\nThe level file now:\n<the output of git show <ref>:.claude/annetaan-level.md, or none>\n\nlevel.sh history:\n<the JSON of step 4>\n\nToday: <YYYY-MM-DD>\n\n<the worktree line>")
+      prompt: "Read $LEVEL/roles/evaluate.md first and follow the role it describes.\n\nlevel.sh show:\n<the JSON of step 1>\n\nThe agents and seats at each level:\nstandard: <agents and seats of show standard>\nhigh: <agents and seats of show high>\n\nThe level file now:\n<the output of git show <ref>:.claude/annetaan-level.md, or none>\n\nlevel.sh history:\n<the JSON of step 4>\n\nToday: <YYYY-MM-DD>\n\n<the worktree line>")
 ```
 
 `<the worktree line>` is the text of `<skills>/workflow/prompts/worktree-line.md`, with the real paths for `<WT>` and
@@ -148,7 +150,7 @@ reasons, the groups of `history` as a table, and `since`. No line of it starts w
 marks a workflow run's record. Write the subject in the repository's commit style, as `git log` shows it.
 
 ```bash
-<skills>/workflow/scripts/worktree.sh propose <name> <base> --prefix level --path .claude/annetaan-level.md --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
+<plugin>/scripts/worktree.sh propose <name> <base> --prefix level --path .claude/annetaan-level.md --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
 ```
 
 It commits the level file alone on `level/<stamp>`, pushes it and opens a pull request that is never a draft. Act on

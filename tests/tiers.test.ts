@@ -58,8 +58,8 @@ test("touches matches the lock, clock, fetch and worktree paths and nothing else
   assert.equal(touches(["plugins/annetaan/scripts/lock.ts"]), true);
   assert.equal(touches(["plugins/annetaan/scripts/clock.ts"]), true);
   assert.equal(touches(["plugins/annetaan/scripts/fetch.ts"]), true);
-  assert.equal(touches(["plugins/annetaan/skills/workflow/scripts/worktrees.ts"]), true);
-  assert.equal(touches(["plugins/annetaan/skills/workflow/scripts/flow.ts"]), false);
+  assert.equal(touches(["plugins/annetaan/scripts/worktrees.ts"]), true);
+  assert.equal(touches(["plugins/annetaan/scripts/flow.ts"]), false);
   assert.equal(touches([]), false);
 });
 

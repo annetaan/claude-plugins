@@ -2,8 +2,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SKILLS="${SKILLS:-$ROOT/plugins/annetaan/skills}"
-JUDGEMENT="$SKILLS/workflow/judgement.md"
+PLUGIN="${PLUGIN:-$ROOT/plugins/annetaan}"
+SKILLS="${SKILLS:-$PLUGIN/skills}"
+JUDGEMENT="$PLUGIN/shared/judgement.md"
 TABLE_HEADING="Where each section applies"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }

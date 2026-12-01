@@ -7,7 +7,7 @@
 Run one command and keep every answer. The steps after it need them.
 
 ```bash
-$FLOW/scripts/worktree.sh start
+<plugin>/scripts/worktree.sh start
 ```
 
 It prints `status: ok` with `main`, `mainBranch`, `defaultBranch` and `gh`, the version of `gh`.
@@ -28,7 +28,7 @@ The standalone flow works in a git worktree of its own, `.claude/worktrees/run-<
 3. **Create it.**
 
    ```bash
-   $FLOW/scripts/worktree.sh create <base> --kind run
+   <plugin>/scripts/worktree.sh create <base> --kind run
    ```
 
    `level` and `pj-roadmap` pass `--kind propose` in place of `--kind run`, which names the worktree `propose-<stamp>`.
@@ -73,7 +73,7 @@ Mark Copy `(Recommended)` for a file the build, the tests or a tool of the repos
 Then record every answer with one command, `--copy <path>` or `--never <path>` per path. When every answer was under Other, there is nothing to record: skip the command and go on.
 
 ```bash
-$FLOW/scripts/include.sh remember <WT> [--copy <path>]... [--never <path>]...
+<plugin>/scripts/include.sh remember <WT> [--copy <path>]... [--never <path>]...
 ```
 
 - `ok`: print `copied <paths>` when `copied` is not empty.
@@ -88,7 +88,7 @@ A non-zero exit is quoted and stops the run, as for `worktree.sh`. The file stay
 Skip this section when `defaultBranch` is null, and in an unattended run. Otherwise run one command:
 
 ```bash
-$FLOW/scripts/include.sh share <defaultBranch> --subject "<subject>"
+<plugin>/scripts/include.sh share <defaultBranch> --subject "<subject>"
 ```
 
 `<subject>` is written in the repository's language and in its commit style, as `git log` shows it, and says that it updates `.worktreeinclude`. It is the commit subject and the pull request title. The script writes the body.
@@ -110,7 +110,7 @@ When the run ends before it creates its branch (**The branch** in `standalone.md
 2. Remove it:
 
    ```bash
-   $FLOW/../cleanup/scripts/cleanup.sh run <name>
+   <plugin>/scripts/cleanup.sh run <name>
    ```
 
    - `done`: go on.
