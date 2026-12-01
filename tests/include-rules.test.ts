@@ -5,7 +5,7 @@ import {
   nulSplit,
   pattern,
   sortOut,
-} from "../plugins/annetaan/skills/workflow/scripts/pure/include-rules.ts";
+} from "../plugins/annetaan/scripts/pure/include-rules.ts";
 
 test("pattern anchors the path and escapes glob characters", () => {
   assert.equal(pattern("a[1]*.local.toml", false), "/a\\[1]\\*.local.toml");

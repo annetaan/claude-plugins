@@ -19,8 +19,8 @@ context.
 Replace it with the real absolute path in every command and in each writer's prompt.
 
 The script is `$PRH/scripts/pr-humans.sh`, written `pr-humans.sh` below. Run it as it is, with no interpreter in
-front. Every subcommand prints one JSON object. Exit 2 is a usage error and exit 1 an unexpected failure: quote the
-message and stop.
+front. Every subcommand prints one JSON object. Exit 1 is a usage error or an unexpected failure: quote the message
+and stop.
 
 **Language**: talk to the user in the user's language, and have the comments written in it too.
 
@@ -121,18 +121,18 @@ $PRH/scripts/pr-humans.sh post <n> <TMP>/<n>
 `post` reads `<TMP>/<n>/comment.md` and checks it against `sessions.json`, `reports.json`, the directory and `$HOME`.
 
 `post` finds the comment it posted before by its marker and rewrites it, or creates one. Each pull request keeps a
-single record.
+single record. `post` exits 0 for each outcome below.
 
 - `action` `created` or `updated`, with `url`: done.
-- exit 3, `status` `stop`, with `problems`: the draft holds what must never be public. `local-path` (a path on this
-  machine), `session-id` (a log file or session id), `mention` (a bare `@login`, which notifies someone). Send the
-  problems back to that writer with `SendMessage` to fix the draft, then post again. A working directory or log file
+- `status` `stop`, with `problems`: the draft holds what must never be public. `local-path` (a path on this machine),
+  `session-id` (a log file or session id), `mention` (a bare `@login`, which notifies someone). Send the problems back
+  to that writer with `SendMessage` to fix the draft, then post again. A working directory or log file
   named in `sessions.json` is also a `local-path` (a cwd is not a `session-id`; that is only a session's name), so
   tell the writer to drop such paths. If the second draft fails too, leave the pull request out and say so.
-- exit 3 with `no-draft`: the writer left no `comment.md`, or an empty one, though it returned its line. Run that
-  writer once more, then post again. If there is still none, leave the pull request out and say so.
-- exit 3 with `recorded-by-other`: another account's record appeared after `targets`. Leave that pull request out,
-  do not send it back to the writer, and say so in the report.
+- `status` `stop` with `no-draft`: the writer left no `comment.md`, or an empty one, though it returned its line.
+  Run that writer once more, then post again. If there is still none, leave the pull request out and say so.
+- `status` `stop` with `recorded-by-other`: another account's record appeared after `targets`. Leave that pull
+  request out, do not send it back to the writer, and say so in the report.
 
 ## Report to the user
 

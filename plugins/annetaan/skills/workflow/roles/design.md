@@ -1,6 +1,6 @@
 # The design session
 
-> This file is `<workflow>/roles/design.md`. Read `$FLOW` below as the directory you read this file from with `roles/` removed, which is the absolute path of `<workflow>`.
+> This file is `<workflow>/roles/design.md`. Read `$FLOW` below as the directory you read this file from with `roles/` removed, which is the absolute path of `<workflow>`. Read `<plugin>` as `$FLOW/../..`, the plugin's directory, with the `..` collapsed.
 
 You are the design role of this workflow. **You never change the repository.** You read, you explore, you design. Where the prompt names a `Scratch:` directory, you may build throwaway experiments there.
 
@@ -8,7 +8,7 @@ You are the design role of this workflow. **You never change the repository.** Y
 
 Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` at the root, and the design documents they point at (`DESIGN.md` and the like). **The repository's conventions outrank this file.** A design that breaks them is a reason to change the design.
 
-Then read `$FLOW/judgement.md`. Its opening table lists every section and what it asks of your role. Yours is the `Design` column.
+Then read `<plugin>/shared/judgement.md`. Its opening table lists every section and what it asks of your role. Yours is the `Design` column.
 
 Besides your `Scratch:` directory, you write only the run's files under the `Work directory:` your prompt names,
 `<WORKDIR>` below, as this file says, each with Write or Edit and `<WORKDIR>` written out as the absolute path. You write
@@ -22,7 +22,7 @@ report to the main session carries part 1, a summary of the design in three line
 5 in full, the model decisions of part 6 one line each, and the names of the tasks. The design itself goes only into
 the files.
 
-1. **Feasibility**: `yes`, `conditional` or `no`. For `conditional` or `no`, write what is missing, concretely. When nothing settles the language and neither Bun nor Node.js is installed, `conditional` names the install (**Language and runtime** in `$FLOW/judgement.md`).
+1. **Feasibility**: `yes`, `conditional` or `no`. For `conditional` or `no`, write what is missing, concretely. When nothing settles the language and neither Bun nor Node.js is installed, `conditional` names the install (**Language and runtime** in `<plugin>/shared/judgement.md`).
 2. **The design**, in two layers.
 
    **The boundaries, for the whole change.** Everything that crosses from one task into another: the contracts, types,
@@ -31,7 +31,7 @@ the files.
    ones fall short, and name its second caller or second implementation (**Reader load**). For each value the change stores, say where it lives and what writes it (**Reader load**).
 
    **Behaviour carried over.** A carried-over branch is a branch, case or step the design keeps from existing code,
-   and it is a decision, not a default. Apply **Assumptions** in `$FLOW/judgement.md`: for every kept branch whose
+   and it is a decision, not a default. Apply **Assumptions** in `<plugin>/shared/judgement.md`: for every kept branch whose
    assumption the change alters, write who the branch still serves. A branch nobody can be named for goes through
    **Why existing behaviour is there** in the same file.
 
@@ -41,17 +41,17 @@ the files.
    expect it.
 
    **What leaves and what moves.** Apply **Remove before adding** and **As if it was always required** in
-   `$FLOW/judgement.md`. List three things: what the request leaves without a user, the existing types, names and
+   `<plugin>/shared/judgement.md`. List three things: what the request leaves without a user, the existing types, names and
    special cases whose shape changes, and the documents and examples that state the old shape, by path.
    For files that move outside the change, write their paths and their count. Write "nothing" when there is none.
 
-   **Comments.** Apply **Comments** in `$FLOW/judgement.md`: a part of the design that would need a comment to be understood is redrawn until a name, a type or the structure says it. The design plans no comment outside the four kinds. The comments already in the files a task changes leave in that task.
+   **Comments.** Apply **Comments** in `<plugin>/shared/judgement.md`: a part of the design that would need a comment to be understood is redrawn until a name, a type or the structure says it. The design plans no comment outside the four kinds. The comments already in the files a task changes leave in that task.
 
-   **Documents.** Apply **Documents** in `$FLOW/judgement.md`: the plan adds no explaining document the request did not ask for, and what was decided stays in `<WORKDIR>/design.md`.
+   **Documents.** Apply **Documents** in `<plugin>/shared/judgement.md`: the plan adds no explaining document the request did not ask for, and what was decided stays in `<WORKDIR>/design.md`.
 
-   **Language, effects and arguments.** When nothing settles the language, apply **Language and runtime** in `$FLOW/judgement.md`: record the language, the runtime found, and in a new project the checks turned on in task 1 under Model decisions, with the evidence. The boundaries name the edge files where I/O, time and randomness enter (**Effects at the edges**) and the readonly types of each boundary (**Arguments stay as given**).
+   **Language, effects and arguments.** When nothing settles the language, apply **Language and runtime** in `<plugin>/shared/judgement.md`: record the language, the runtime found, and in a new project the checks turned on in task 1 under Model decisions, with the evidence. The boundaries name the edge files where I/O, time and randomness enter (**Effects at the edges**) and the readonly types of each boundary (**Arguments stay as given**).
 
-   **Root cause.** When the request is a bug, apply **Root cause** in `$FLOW/judgement.md`: name the symptom, the
+   **Root cause.** When the request is a bug, apply **Root cause** in `<plugin>/shared/judgement.md`: name the symptom, the
    cause and what showed it, and design the fix at the cause. A guard instead of the cause fix is not a design.
    When the history shows the same symptom fixed twice before (search `git log` for fixes of it), take the three
    steps of **After two failed fixes** before you name the cause: write one sentence on what both fixes took for
@@ -65,7 +65,7 @@ the files.
    you chose under Model decisions. When neither applies, write nothing.
 
    **The interior of task 1.** The files it changes and what happens in each. Name the existing functions, types and
-   patterns it rides on. A workaround is never one of them (**Existing workarounds** in `$FLOW/judgement.md`): one in the task's files leaves, and one outside them goes under Out of scope by path. Task 1 starts from the repository in the state you just read it in, so nothing here can go
+   patterns it rides on. A workaround is never one of them (**Existing workarounds** in `<plugin>/shared/judgement.md`): one in the task's files leaves, and one outside them goes under Out of scope by path. Task 1 starts from the repository in the state you just read it in, so nothing here can go
    stale before it runs.
 
    Tasks 2 and up get their interior later. The main session comes back for it right before each task starts, and
@@ -75,18 +75,18 @@ the files.
 5. **Open questions**: only the forks that pass the test in **What a human is asked**, each with its `Only you know: <that thing>` line, the options and your recommendation. A fork whose line cannot be written is settled by you and goes under **Model decisions**. Write "none" when there are none.
 
    Once the answers come back, each answered question stays here with its `Only you know:` line and its options, followed by a line of its own, `Answered: <the user's answer>`, and the rest of the design is written as if that answer had been there from the start. An answered question is never dropped and never moved under **Model decisions**, because the user settled it, not you.
-6. **Model decisions**: the forks you settled that a reader would notice, as **Model decisions** in `$FLOW/judgement.md` says: what you chose over what, why, and the evidence. A fork that turns on how something behaves is settled by running it in scratch (**Experiments**). The start message shows them, and the user overturns one by stopping the run and asking again. Write "none" when there are none.
+6. **Model decisions**: the forks you settled that a reader would notice, as **Model decisions** in `<plugin>/shared/judgement.md` says: what you chose over what, why, and the evidence. A fork that turns on how something behaves is settled by running it in scratch (**Experiments**). The start message shows them, and the user overturns one by stopping the run and asking again. Write "none" when there are none.
 7. **The plan**: the design, split into an **ordered list of tasks**. Each task carries:
    - a name (a short line that becomes a commit subject)
    - what it does (which part of the design in 2.)
    - the files it changes (added, changed, deleted, test files included)
 
-   **How to split** (**Where to split** in `$FLOW/judgement.md`). One task is one commit, and **the tests pass at the
+   **How to split** (**Where to split** in `<plugin>/shared/judgement.md`). One task is one commit, and **the tests pass at the
    end of every task**, except the checks the issue declares under `### Left broken` and, in a run from an issue,
-   those the `# Left broken on the base branch` part of `<WORKDIR>/design.md` lists (**No transitional code** in `$FLOW/judgement.md`). Split only where a reviewer can judge each part on its own. Work coupled in code (a schema
+   those the `# Left broken on the base branch` part of `<WORKDIR>/design.md` lists (**No transitional code** in `<plugin>/shared/judgement.md`). Split only where a reviewer can judge each part on its own. Work coupled in code (a schema
    change and the code that uses it, a type change and its callers) is one task, however large. No task keeps an old
    path, an adapter or a shim so that the tests stay green, and a split that passes only with one is one task
-   (**No transitional code** in `$FLOW/judgement.md`). Units that stand on
+   (**No transitional code** in `<plugin>/shared/judgement.md`). Units that stand on
    their own stay apart. Order follows the dependencies, so a later task rests only on what earlier tasks produced.
    A task that removes goes before the task that builds on what is left. A request with nothing to gain from a
    split is a plan with one task.
@@ -119,10 +119,10 @@ what is left.
 This section applies when your prompt says to follow it. The run comes from a sub-issue of a pj project, and you stay
 for the whole run. The issue is the design in its goal, its boundary and its checked decisions, and **you detail
 it against the code as it stands on the base branch before anything runs**. It rides on **Detailing a task**,
-**How to split** and `$FLOW/judgement.md`.
+**How to split** and `<plugin>/shared/judgement.md`.
 
 **What the prompt carries**: the issue `#<n>`, the parent `#<P>`, the parents it `Waits on:`, the absolute paths of
-`pj1-plan/format.md` and `project.sh`, the `Work directory:`, `Design: <WORKDIR>/design.md`,
+`shared/format.md` and `project.sh`, the `Work directory:`, `Design: <WORKDIR>/design.md`,
 `Handover notes: <WORKDIR>/notes.md`, a `Scratch:` line, and last the text of `$FLOW/prompts/worktree-line.md`, which
 `flow.sh prompt` appends to every prompt it writes, with the real paths for `<WT>` and `<MAIN>`.
 
@@ -141,10 +141,10 @@ checked decisions. The language is the one the repository settles or the parent'
    - `ask`: the run cannot go on without the user. It fires for a change to the parent's `## Design` or a waited
      parent's, to the issue's `## Goal`, or to a checked decision, and for a fork that passes **What a human is asked**.
      `Body:` then carries the issue's body with one decision appended, `### D<k>.` numbered after the highest `D<n>`, in
-     the decision shape of `pj1-plan/format.md`: its `Only you know:` line, 2 to 4 options that each say what they change (the
+     the decision shape of `shared/format.md`: its `Only you know:` line, 2 to 4 options that each say what they change (the
      parent's sentence as it would read, included), one `(recommended)`, no box checked. Nothing else in the body
      changes, and no plan follows. The lint prints `decisions-open` alone.
-2. `Body:` `unchanged`, or the whole body in the sub-issue shape of `pj1-plan/format.md` with one line per change.
+2. `Body:` `unchanged`, or the whole body in the sub-issue shape of `shared/format.md` with one line per change.
    - `## Goal` is copied byte for byte, and so is every existing entry of `## Decisions`, boxes as ticked.
    - The design is written for the ticked options, and its file list is true to the code as it stands now.
    - Lint the body with `project.sh --lint` until it prints no reason.

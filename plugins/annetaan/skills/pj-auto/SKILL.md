@@ -16,18 +16,21 @@ yourself.** The runs do, and `project.sh --next` decides every step.
 `$AUTO` is not a shell variable. Replace it with the real absolute path whenever you run bash or write a path for the
 user.
 
+**`<plugin>` below means `$AUTO/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
+collapsed.
+
 **Read these before anything else:**
 
-- `$AUTO/../pj1-plan/between-skills.md`: **Principle**, **Picking the project**, **Unattended runs**, **Issues in a
+- `<plugin>/shared/between-skills.md`: **Principle**, **Picking the project**, **Unattended runs**, **Issues in a
   report**, **Commands**
-- `$AUTO/../pj1-plan/state.md`: **What comes next**
+- `<plugin>/shared/state.md`: **What comes next**
 
 This skill uses these files:
 
 - the script `$AUTO/scripts/auto.sh`. `auto.sh --rules` judges the rules every drive grants its runs against the deny
   and ask rules of the user's settings.
-- the script `$AUTO/../pj1-plan/scripts/project.sh`, written `project.sh` below
-- the script `$AUTO/../workflow/scripts/level.sh`, written `level.sh` below
+- the script `<plugin>/scripts/project.sh`, written `project.sh` below
+- the script `<plugin>/scripts/level.sh`, written `level.sh` below
 
 **Language**: talk to the user in the user's language.
 
@@ -36,7 +39,7 @@ This skill uses these files:
 This skill starts runs that edit issues, push, and merge pull requests into the project's base branch. **Start it only
 when the user names it or invokes `/annetaan:pj-auto`.**
 
-Run these as three calls, each one command (**Commands** in `pj1-plan/between-skills.md`):
+Run these as three calls, each one command (**Commands** in `shared/between-skills.md`):
 
 ```bash
 git rev-parse --show-toplevel
@@ -52,23 +55,21 @@ command -v claude
 
 Any of these failing stops the skill. Say which one and stop.
 
-**The project.** Pick it as `pj1-plan/between-skills.md` says under **Picking the project**, with the candidates of `pj3-doctor`
+**The project.** Pick it as `shared/between-skills.md` says under **Picking the project**, with the candidates of `pj3-doctor`
 and `pj4-running`. The project picked is `<P>`. Print `project #<P>` once, as that section says.
 
 **The level.** `<root>` is what `git rev-parse --show-toplevel` printed, and `<level>` comes from `level=<level>` in the args,
 left out when the args carry none.
 
 ```bash
-$AUTO/../workflow/scripts/level.sh show <root> [<level>]
+<plugin>/scripts/level.sh show <root> [<level>]
 ```
 
-Print `level <level> (<source>)` once, and `warning` on a line of its own when it is set, as **The level** in
-`workflow/SKILL.md` says. A non-zero exit, such as `level=<level>` other than `standard` or `high`, stops the skill: quote its
-message.
+Read it as `<plugin>/shared/level.md` says.
 
 ## The next step
 
-Run `project.sh <P> --next` once and read it (`pj1-plan/state.md`, **What comes next**).
+Run `project.sh <P> --next` once and read it (`shared/state.md`, **What comes next**).
 
 When `next` is `user` or `done`, ask nothing and start nothing. Write what the user does next, as **Report to the
 user** says for that reason, and end.
@@ -86,7 +87,7 @@ rule in the user's settings still wins over a granted rule, and a run cannot ans
    `file` is the settings file whose deny or ask rule blocks it and `by` that rule, both null for `granted`.
    `settings` names the three settings files, each with `exists` and `error`. A file with an `error` is named, and its
    rules count as absent.
-2. Paths no rule opens: run `$AUTO/../pj1-plan/scripts/project.sh <P>` with the real path, collapsed as **Paths** in
+2. Paths no rule opens: run `<plugin>/scripts/project.sh <P>` with the real path, collapsed as **Paths** in
    `pj3-doctor` and `pj4-running` say. Each open sub-issue with a `designPaths` entry that starts with `.claude/` is a
    step the drive cannot run: Claude Code asks before it writes under a repository's `.claude/` whatever the mode and
    the rules say, so that run ends as needs-user.
@@ -125,7 +126,7 @@ Under the bullets, one sentence: a blocked rule does not stop the question. The 
 rule first and answers `Do not start`, or starts anyway and the drive stops at the first run that needs it.
 
 Then call `AskUserQuestion`: `Start the drive on #<P>?` with the options `Start the drive` and `Do not start`. On
-`Do not start`, stop. The approval covers the whole drive (`pj1-plan/between-skills.md`, **Principle**).
+`Do not start`, stop. The approval covers the whole drive (`shared/between-skills.md`, **Principle**).
 
 ## The drive
 

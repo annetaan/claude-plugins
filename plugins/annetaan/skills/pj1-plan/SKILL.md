@@ -5,7 +5,7 @@ description: Starts a project on GitHub. Has a planner design a large request, u
 
 # pj1-plan
 
-The first of the four pj skills: it turns a large request, usually one initiative from the repository's roadmap file (`format.md`, **The roadmap file**), into one or more projects, each a parent issue, with the
+The first of the four pj skills: it turns a large request, usually one initiative from the repository's roadmap file (`shared/format.md`, **The roadmap file**), into one or more projects, each a parent issue, with the
 dependencies between them. `pj2-issues` splits each project into sub-issues later.
 
 You are the main session. **You do not write code, and you do not design on your own.** A planner draws the whole,
@@ -18,17 +18,17 @@ and you carry its output to the user and onto GitHub. No issue writer runs in th
 `$PLAN` is not a shell variable. Replace it with the real absolute path when you run bash and when you write a prompt
 for a sub-agent. Sub-agents have not read this instruction, so a relative path or a literal `$PLAN` finds them
 nothing.
-Collapse the `..` in a path to a sibling skill, so that the command text names `<skills>/workflow/judgement.md` and not
-`<skills>/pj1-plan/../workflow/judgement.md`. A permission rule matches the text of the command. This holds in the prompts for
-sub-agents too. `<skills>` means the directory that holds `$PLAN`. Like `$PLAN`, write it as the real absolute path, never
-literally. Two files of the `workflow` skill are used from here: `<skills>/workflow/judgement.md`, and the script
-`<skills>/workflow/scripts/level.sh`, written `level.sh` below.
 
-**Read `$PLAN/format.md` and `$PLAN/between-skills.md` before anything else.** `format.md` is the only description
-of the parent issue, the sub-issue body, the decisions and the relationships. `between-skills.md` holds the labels,
+**`<plugin>` below means `$PLAN/../..`**, the plugin's directory. Like `$PLAN`, write it as the real absolute path,
+never literally, in the prompts for sub-agents too. Collapse its `..`, so that the command text names
+`<plugin>/scripts/level.sh` and not `$PLAN/../../scripts/level.sh`. A permission rule matches the text of the command.
+The script `<plugin>/scripts/level.sh` is written `level.sh` below.
+
+**Read `<plugin>/shared/format.md` and `<plugin>/shared/between-skills.md` before anything else.** `shared/format.md` is the only description
+of the parent issue, the sub-issue body, the decisions and the relationships. `shared/between-skills.md` holds the labels,
 the base branch and picking the project. Everything below refers to them.
 
-**Language**: talk to the user in the user's language. Write issue text in the repository's language, as `format.md`
+**Language**: talk to the user in the user's language. Write issue text in the repository's language, as `shared/format.md`
 says.
 
 ## Before you start
@@ -37,14 +37,14 @@ This skill creates issues, relationships and labels on GitHub. **Start it only w
 `/annetaan:pj1-plan`.**
 
 ```bash
-$PLAN/scripts/project.sh --start
+<plugin>/scripts/project.sh --start
 ```
 
 - Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
   `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message.
 - On `ok`, keep `defaultBranch` and `currentBranch` for phase 2. `currentBranch` is null on a detached HEAD.
 - A dirty working tree does not matter. This skill reads the code and changes nothing in it. It creates no branch
-  either: `pj4-running` creates each project's base branch (`between-skills.md`, **The base branch**).
+  either: `pj4-running` creates each project's base branch (`shared/between-skills.md`, **The base branch**).
 - Run `mktemp -d` once. `$TMP` below is the directory it printed. A shell variable does not outlive one command, so
   write the path in full each time.
 - Run `git status --porcelain` and keep its output. Phase 1 compares against it.
@@ -55,16 +55,15 @@ The repository's level picks the model and the effort of the planner. `<root>` i
 `project.sh --start`.
 
 ```bash
-<skills>/workflow/scripts/level.sh show <root>
+<plugin>/scripts/level.sh show <root>
 ```
 
-Keep the JSON, and print `level <level> (<source>)` once and `warning` on a line of its own when it is set, as
-**The level** in `workflow/SKILL.md` says. A non-zero exit stops the skill: quote its message.
+Read it as `<plugin>/shared/level.md` says.
 
 ### The roadmap
 
 ```bash
-$PLAN/scripts/project.sh --roadmap
+<plugin>/scripts/project.sh --roadmap
 ```
 
 - `ok` true: keep the JSON for the planner's prompt.
@@ -79,12 +78,11 @@ Hand the user's request to the planner as it was written.
 ```
 Agent(subagent_type: "annetaan:pj-planner", description: "project plan",
       model: "<agents.pj-planner.model>", effort: "<agents.pj-planner.effort>",
-      prompt: "Read $PLAN/roles/plan.md first and follow the role it describes. The project format is in $PLAN/format.md. The judgement rules are in <skills>/workflow/judgement.md.\n\nThe request:\n<the user's request, verbatim>\n\nThe roadmap:\n<the --roadmap JSON | none>\n\nScratch: $TMP/scratch/plan")
+      prompt: "Read $PLAN/roles/plan.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. The judgement rules are in <plugin>/shared/judgement.md.\n\nThe request:\n<the user's request, verbatim>\n\nThe roadmap:\n<the --roadmap JSON | none>\n\nScratch: $TMP/scratch/plan")
 ```
 
 `annetaan:pj-planner` ships with this plugin and takes its model and effort from the level, `agents.pj-planner` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
-**When its model is `fable` and it cannot start** (a weekly limit, a rate limit, the model is unavailable),
-spawn it again with the same prompt, `model: "opus"` and the same `effort`.
+When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.pj-planner.fallback`.
 
 When the plan comes back:
 
@@ -94,7 +92,7 @@ When the plan comes back:
 - **When the plan comes back with `Roadmap: <heading>` and no entry of the kept JSON has that heading**, send it back
   with `SendMessage`, saying the heading is no entry of the roadmap.
 - **An open question with no `Only you know:` line** goes back with `SendMessage`, to be decided and recorded under
-  `### Model decisions` (`workflow/judgement.md`, **What a human is asked**).
+  `### Model decisions` (`shared/judgement.md`, **What a human is asked**).
 - **Ask the open questions now**, with `AskUserQuestion`, **four to a call**, in as many calls as it takes, in the
   order the planner gives them. These are the plan-level questions, the ones that change the cut into projects, an
   edge between projects, or a parent's `## Design`. The questions that split a project into tasks wait for `pj2-issues`. Send the answers back with
@@ -115,7 +113,7 @@ edge names a project that is not in the plan. Otherwise show and file the projec
 stage. That is the file order below.
 
 When the planner returned a heading, pick the **carrier** of the roadmap entry: the last-stage project with the
-lowest `PJ` id (`format.md`, **Projects**).
+lowest `PJ` id (`shared/format.md`, **Projects**).
 
 Show:
 
@@ -140,7 +138,7 @@ Show:
   the pull request that takes its base branch back, and merging it is the user's job
 - one line on the roadmap: `PJ<j>` carries the roadmap entry `<heading>` of `<path>`, and its last task removes the
   entry; or that the request is no roadmap entry
-- the label this run will create from `between-skills.md`, `project`, or that the repository already has it and it
+- the label this run will create from `shared/between-skills.md`, `project`, or that the repository already has it and it
   will be reused
 
 Ask both questions in one call.
@@ -169,7 +167,7 @@ When there is a heading, read the roadmap on `<from>` as well:
 
 ```bash
 git fetch --quiet origin "+refs/heads/<from>:refs/remotes/origin/<from>"
-$PLAN/scripts/project.sh --roadmap origin/<from>
+<plugin>/scripts/project.sh --roadmap origin/<from>
 ```
 
 It must print `ok` true and an entry with that heading. Otherwise stop with nothing filed. Say what it printed, and
@@ -182,11 +180,11 @@ codes. Keep `path` from this output.
 file the parents in the file order from phase 2, one call each.
 
 ```bash
-$PLAN/scripts/issue.sh parent --title "<project title>" --from <from> --blocked-by <Q>,<R> --body "$TMP/PJ<j>.md"
+<plugin>/scripts/issue.sh parent --title "<project title>" --from <from> --blocked-by <Q>,<R> --body "$TMP/PJ<j>.md"
 ```
 
 `--blocked-by` names the parents of the projects it waits on. Leave it out when it waits on nothing. On the carrier,
-add `--roadmap "<path>" "<heading>"`, the heading quoted as one argument. `issue.sh` (`between-skills.md`, **Writing
+add `--roadmap "<path>" "<heading>"`, the heading quoted as one argument. `issue.sh` (`shared/between-skills.md`, **Writing
 to GitHub**) files the parent labelled `project` with the line ``From: `<from>` ``, and on the carrier the line
 ``Roadmap: `<path>` <heading>`` under it, above the planner's body, in one write, and prints `number` and `url`.
 Keep the mapping from `PJ<j>` to `number` as you go, because the next `--blocked-by` needs it.
@@ -208,11 +206,11 @@ were added. Never retry the whole run, or the issues double.
 Then check the result once per parent, against the plan the user approved:
 
 ```bash
-$PLAN/scripts/project.sh <P>
-$PLAN/scripts/project.sh <P> --order
+<plugin>/scripts/project.sh <P>
+<plugin>/scripts/project.sh <P> --order
 ```
 
-The fields are in `$PLAN/state.md` under **Reading a project**. `parent.base` is `pj/<P>`, `parent.from` is
+The fields are in `<plugin>/shared/state.md` under **Reading a project**. `parent.base` is `pj/<P>`, `parent.from` is
 `<from>`, `parent.baseExists` is false, and `issues` is `[]`. The numbers in `parent.waitsOn` are the parents of the
 projects this one waits on in the plan. `parent.startable` is true exactly for the projects of stage 1. `--order`
 succeeds and prints empty lists. `parent.roadmap` has that `path` and `entry` on the carrier, with `tasks` empty,
@@ -246,10 +244,10 @@ Then the next steps, in this order:
   through anyone who read the code. The `From:` line and the `Roadmap:` line that `issue.sh parent` writes are the lines you add, and you add
   nothing else.
 - **Nothing reaches GitHub before the phase 2 approval.** Labels included.
-- **You create no branch.** `pj4-running` creates every base branch (`between-skills.md`, **The base branch**).
+- **You create no branch.** `pj4-running` creates every base branch (`shared/between-skills.md`, **The base branch**).
 - **You file no sub-issue.** `pj2-issues` splits each project.
 - **Only you write to GitHub, and only through `issue.sh`.** The planner only reads it, so the order and the numbers stay in one
   place.
 - **Dependencies between projects go into blocked-by between the parents only**, never into a body. See
-  `format.md`.
-- After a context summary, run `$PLAN/scripts/project.sh --start` again for `main`, then `level.sh show <root>`.
+  `shared/format.md`.
+- After a context summary, run `<plugin>/scripts/project.sh --start` again for `main`, then `level.sh show <root>`.

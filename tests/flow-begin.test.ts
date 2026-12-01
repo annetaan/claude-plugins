@@ -255,7 +255,10 @@ test("status prints branch, agents, seats, progress and files from git, the leve
   let d = flowJson("status", wt);
   assert.deepEqual(d.agents, show.agents);
   assert.deepEqual(d.seats, show.seats);
-  assert.deepEqual(d.seats, ["a", "b"]);
+  assert.deepEqual(d.seats.b.fallback, { model: "opus", effort: "medium" });
+  assert.deepEqual(d.agents["workflow-design"].fallback, { model: "opus", effort: "medium" });
+  assert.equal(d.agents["workflow-worker"].fallback, null);
+  assert.deepEqual(Object.keys(d.seats), ["a", "b"]);
   assert.deepEqual(d.progress, []);
   assert.equal(d.branch, null);
   assert.deepEqual(d.files, {

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 
-const script = join(import.meta.dirname, "../plugins/annetaan/skills/workflow/scripts/level.sh");
+const script = join(import.meta.dirname, "../plugins/annetaan/scripts/level.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "level-"));
 after(() => {
@@ -86,6 +86,12 @@ const publish = (text: string | Buffer): void => {
 const levelFile = (level: string, evaluated: string, reviewBy: string): string =>
   `---\nlevel: ${level}\nevaluated: ${evaluated}\nreview-by: ${reviewBy}\n---\nrationale`;
 
+type Setting = {
+  model: string;
+  effort: string;
+  fallback: { model: string; effort: string } | null;
+};
+
 type Shown = {
   level: string;
   source: string;
@@ -93,8 +99,9 @@ type Shown = {
   ref: string;
   evaluated: string;
   reviewBy: string;
-  agents: Record<string, { model: string; effort: string }>;
-  seats: string[];
+  line: string;
+  agents: Record<string, Setting>;
+  seats: Record<string, Setting>;
 };
 
 const showIn = (dir: string, ...args: readonly string[]): Shown =>
@@ -272,6 +279,15 @@ test("show: a numeric level and a directory outside a clone exit 1", () => {
   exitsOne("show", plain);
 });
 
+test("show: line reads level <level> (<source>) from file, override and default", () => {
+  publish(levelFile("high", "2026-11-20", "2099-02-18"));
+  assert.equal(show().line, "level high (file)");
+  assert.equal(show("standard").line, "level standard (override)");
+  const noOrigin = join(tmp, "no-origin-line");
+  git(tmp, "init", "-q", noOrigin);
+  assert.equal(showIn(noOrigin).line, "level standard (default)");
+});
+
 const levels = ["standard", "high"] as const;
 
 test("show: agents holds the levelled agents with the table's values at standard and high", () => {
@@ -282,7 +298,6 @@ test("show: agents holds the levelled agents with the table's values at standard
       "pj-reviewer": ["opus", "medium"],
       "workflow-worker": ["opus", "medium"],
       "pj-issue-writer": ["opus", "medium"],
-      "workflow-reviewer-a": ["opus", "high"],
     },
     high: {
       "workflow-design": ["fable", "medium"],
@@ -290,8 +305,6 @@ test("show: agents holds the levelled agents with the table's values at standard
       "pj-reviewer": ["fable", "medium"],
       "workflow-worker": ["opus", "high"],
       "pj-issue-writer": ["opus", "high"],
-      "workflow-reviewer-a": ["opus", "high"],
-      "workflow-reviewer-b": ["fable", "medium"],
     },
   };
   for (const level of levels) {
@@ -305,15 +318,34 @@ test("show: agents holds the levelled agents with the table's values at standard
   }
 });
 
-test("show: seat b is in agents only at high", () => {
+test("show: seats is a at standard and a, b at high, each with its model and effort", () => {
+  const a = { model: "opus", effort: "high", fallback: null };
+  const b = { model: "fable", effort: "medium", fallback: { model: "opus", effort: "medium" } };
+  const want = { standard: { a }, high: { a, b } };
   for (const level of levels) {
-    assert.equal("workflow-reviewer-b" in show(level).agents, level === "high", level);
+    const { seats } = show(level);
+    assert.deepEqual(seats, want[level], level);
+    assert.deepEqual(Object.keys(seats), Object.keys(want[level]), level);
   }
 });
 
-test("show: seats is a at standard and a, b at high", () => {
+test("show: every entry of agents and seats carries fallback opus at its effort when its model is fable, and null otherwise", () => {
   for (const level of levels) {
-    assert.deepEqual(show(level).seats, level === "high" ? ["a", "b"] : ["a"], level);
+    const { agents, seats } = show(level);
+    const entries = [...Object.entries(agents), ...Object.entries(seats)];
+    for (const [name, { model, effort, fallback }] of entries) {
+      assert.deepEqual(
+        fallback,
+        model === "fable" ? { model: "opus", effort } : null,
+        `${level} ${name}`,
+      );
+    }
+    if (level === "high") {
+      assert.ok(
+        entries.some(([, entry]) => entry.fallback !== null),
+        JSON.stringify(entries),
+      );
+    }
   }
 });
 

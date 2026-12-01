@@ -14,10 +14,7 @@ import { spawn, spawnSync } from "node:child_process";
 
 process.env["TZ"] = "Asia/Tokyo";
 
-export const script = join(
-  import.meta.dirname,
-  "../plugins/annetaan/skills/workflow/scripts/worktree.sh",
-);
+export const script = join(import.meta.dirname, "../plugins/annetaan/scripts/worktree.sh");
 
 export const tmp = mkdtempSync(join(tmpdir(), "worktree-create-"));
 after(() => {

@@ -28,16 +28,18 @@ The task loop is in `loop.md`: **Detail and implement** in `loop.md`, **Review**
 
 `$FLOW` is not a shell variable. Write it out as the real absolute path in the commands you run. `flow.sh prompt` writes every path of a sub-agent prompt (**The prompts**), and the one prompt written by hand, **Design** in `standalone.md`, writes `$FLOW` out too. Sub-agents have not read this instruction, so a relative path or a literal `$FLOW` finds them nothing.
 
+**`<plugin>` below means `$FLOW/../..`**, the plugin's directory. Write it as the real absolute path with the `..` collapsed.
+
 Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/standalone.md`, `$FLOW/loop.md`, `$FLOW/integration.md`.
 
-The standalone flow also uses the script `$FLOW/scripts/worktree.sh`, written `worktree.sh` in this skill's files. Every subcommand
+The standalone flow also uses the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` in this skill's files. Every subcommand
 prints one JSON object with a `status`. A non-zero exit is a usage error or an unexpected failure: quote its message
 and stop. The standalone flow and From a pull request call it.
 **Ending with nothing changed** in `worktree.md` and the end of From a pull request remove the run's worktree with
-`$FLOW/../cleanup/scripts/cleanup.sh run`, of the skill `cleanup`.
-`$FLOW/scripts/include.sh`, written `include.sh`, has two subcommands, each printing one JSON object with a `status`. `remember` records the answers of **Files `.worktreeinclude` does not name** in `worktree.md`. `share` proposes `<MAIN>/.worktreeinclude` to the default branch (**Sharing `.worktreeinclude`** in `worktree.md`). The standalone flow, From a pull request, pj4-running, level and pj-roadmap call both, the last two through steps 3 and 4 of **The worktree** in `worktree.md`.
+`<plugin>/scripts/cleanup.sh run`.
+`<plugin>/scripts/include.sh`, written `include.sh`, has two subcommands, each printing one JSON object with a `status`. `remember` records the answers of **Files `.worktreeinclude` does not name** in `worktree.md`. `share` proposes `<MAIN>/.worktreeinclude` to the default branch (**Sharing `.worktreeinclude`** in `worktree.md`). The standalone flow, From a pull request, pj4-running, level and pj-roadmap call both, the last two through steps 3 and 4 of **The worktree** in `worktree.md`.
 
-Every entry also uses `$FLOW/scripts/flow.sh`, written `flow.sh`, which owns the run's work directory and the
+Every entry also uses `<plugin>/scripts/flow.sh`, written `flow.sh`, which owns the run's work directory and the
 review seats, one git worktree each beside `<WT>`. `flow.sh begin` makes the work directory (**Begin**), and
 `flow.sh status <WT>` reads it back. With a scope, `flow.sh status <WT> <scope>` also reports where that scope's
 review stands: the next round, whether the cap is reached, the last verdict and the open findings (**Review** in `loop.md`). A seat reaches its worktree only through `flow.sh run <WT> <seat> <probe dir>`,
@@ -55,11 +57,10 @@ goes on (`finish.md`, **The decisions**).
 ## The level
 
 The repository's level picks the model and the effort of the design session, the implementation session and the
-review seats. The script `$FLOW/scripts/level.sh` is written `level.sh` in this skill's files. It reads the level from
-`.claude/annetaan-level.md` on origin's default branch, and from nowhere else.
+review seats. The script `<plugin>/scripts/level.sh` is written `level.sh` in this skill's files.
 
 ```bash
-$FLOW/scripts/level.sh show <WT> [<level>]
+<plugin>/scripts/level.sh show <WT> [<level>]
 ```
 
 - **Standalone and From a pull request** run it right after entering `<WT>` (**The worktree** step 4 in
@@ -68,21 +69,14 @@ $FLOW/scripts/level.sh show <WT> [<level>]
 - **Every entry** hands `level` and `source` of that JSON to `flow.sh begin` (**Begin**), which writes them to the
   run's `run.json`. `show` stays the one read of the level in a run.
 
-It prints `status: ok` with `level`, `source` (`file`, `override` or `default`), `ref`, `evaluated`, `reviewBy`,
-`warning`, `agents` and `seats`. `agents.<name>` holds the `model` and the `effort` of `workflow-design`,
-`workflow-worker`, `workflow-reviewer-a`, `workflow-reviewer-b`, `pj-planner`, `pj-reviewer` and `pj-issue-writer`,
-for each of them the level runs. `seats` lists the review seats this level runs, `a` alone at `standard` and `a` and
-`b` at `high`, and `agents` names a `workflow-reviewer-<seat>` for exactly those. Keep the JSON. Print `level <level> (<source>)`
-once, and `warning` on a line of its own when it is set. A warning never stops the run. The finish's `flow.sh record`
-writes the `level` and `source` that `begin` stored into `log.md` (`finish.md`, **The work report**), and
-`/annetaan:level` reads them back from the merged pull requests.
+Read and print the level as `<plugin>/shared/level.md` says.
 
-From **Begin** on, `$FLOW/scripts/flow.sh status <WT>` prints the run's `agents` and `seats` for the `level` of
+The finish's `flow.sh record` writes the `level` and `source` that `begin` stored into `log.md` (`finish.md`,
+**The work report**), and `/annetaan:level` reads them back from the merged pull requests.
+
+From **Begin** on, `<plugin>/scripts/flow.sh status <WT>` prints the run's `agents` and `seats` for the `level` of
 `run.json`, the same two `show` prints, so nothing reads the level again during a run. Every call but **Design** in
 `standalone.md` takes its model and effort from `flow.sh prompt` (**The prompts**).
-
-A non-zero exit is a usage error, such as `level=<level>` other than `standard` or `high`, or an unexpected failure: quote its message and
-stop, as for `worktree.sh`.
 
 ## Before you start
 
@@ -98,18 +92,20 @@ of the run in `<WORKDIR>` (**The run's files**), and every finding is resolved b
 worked in, and that travels as the handover notes (**Commit** in `loop.md`).
 
 **Every task, and the integration review when the plan has more than one task, run on the same agents**:
-`annetaan:workflow-worker` for implementation, and one `annetaan:workflow-reviewer-<seat>` for each seat of `seats`,
-the review panel. `seats` comes from `flow.sh status <WT> <scope>`, which **Review** in `loop.md` runs before its
+`annetaan:workflow-worker` for implementation, and one `annetaan:workflow-reviewer` session per key of `seats`, the
+review panel, each `Agent` call's `description` naming its seat. `seats` comes from `flow.sh status <WT> <scope>`, which **Review** in `loop.md` runs before its
 step 1, in every entry. There is no per-task choice to make. Seat a runs once more at the finish, to judge the decisions
 (`finish.md`, **The decisions**).
 They ship with this plugin. The design session runs on `annetaan:workflow-design`, which ships with this plugin too.
-**Every `Agent` call passes the `model` and `effort` that `flow.sh prompt` prints for it** (**The prompts**), the
-pair of its agent at the `level` of `run.json`. The one call whose prompt is written by hand, **Design** in
+**Every `Agent` call passes the `model` and `effort` that `flow.sh prompt` prints for it** (**The prompts**), at the
+`level` of `run.json`: a seat's from `seats.<seat>`, the decisions' from `seats.a`, and any other call's from its
+agent's `agents.<agent>`. The one call whose prompt is written by hand, **Design** in
 `standalone.md`, takes them from `agents.workflow-design` of the level JSON (**The level**), which `flow.sh status
 <WT>` prints too.
 
 **Seat `b` that cannot start**, at the level that runs it (a weekly limit, a rate limit, the model is unavailable), is
-spawned again as `annetaan:workflow-reviewer-b` with the same prompt file, `model: "opus"` and the same `effort`. **A seat that returns no
+spawned again as `<plugin>/shared/level.md` says, as `annetaan:workflow-reviewer` with the same prompt file and the
+`fallback` that `flow.sh prompt` printed for it. **A seat that returns no
 report is a dropout**: the round goes on with the seats that reported, and the `Seats:` line of the round file says so.
 When no seat reported, step 1 of **Review** in `loop.md` starts them again.
 
@@ -119,27 +115,28 @@ When no seat reported, step 1 of **Review** in `loop.md` starts them again.
 each one, and the call that sends it is one line naming that file.
 
 ```bash
-$FLOW/scripts/flow.sh prompt <WT> <kind> [<scope>] [<seat>]
+<plugin>/scripts/flow.sh prompt <WT> <kind> [<scope>] [<seat>]
 ```
 
 It fills the template `$FLOW/prompts/<kind>.md` with the run's paths, the start point, the branch, the progress
 (`git log --oneline <START>..HEAD`, or `none`), the scope's round from `flow.sh status`, the issue lines of a run from
 an issue, and the worktree line last, which keeps every session in `<WT>` and away from `<MAIN>`. It writes the result
 to `<WORKDIR>/prompts/<kind>[-<scope>][-<seat>].md`, overwriting an earlier one, and prints
-`{"status": "ok", "path": ..., "agent": ..., "model": ..., "effort": ...}`. `agent`, `model` and `effort` are null
-where the table says so.
+`{"status": "ok", "path": ..., "agent": ..., "model": ..., "effort": ..., "fallback": ...}`. `agent`, `model`,
+`effort` and `fallback` are null where the table says so. `model`, `effort` and `fallback` are those of `seats.<seat>`
+for `seat`, of `seats.a` for `decisions`, and of `agents.<agent>` for the other kinds.
 
 | Kind | Scope | Agent | Sent by |
 | --- | --- | --- | --- |
 | `work` | any | `workflow-worker` | `Agent` |
-| `seat` | any, with seat `a` or `b` | `workflow-reviewer-<seat>` | `Agent` |
+| `seat` | any, with seat `a` or `b` | `workflow-reviewer` | `Agent` |
 | `again` | any | null | `SendMessage` |
 | `respond` | any | null | `SendMessage` |
 | `commit` | any | null | `SendMessage` |
 | `detail` | `task-<k>`, `k` of 2 or more | null | `SendMessage` |
 | `report` | none | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
 | `design` | none | `workflow-design` | `Agent` |
-| `decisions` | none | `workflow-reviewer-a` | `Agent` |
+| `decisions` | none | `workflow-reviewer` | `Agent` |
 
 The scope is `task-<k>`, `integration` or `merge`. Send each file with one line:
 
@@ -154,8 +151,8 @@ and `SendMessage` with the same `Read <path> first and follow it.` to the sessio
   progress as they stand then.
 - The seats of one round each get a `seat` prompt, and their calls go in one message. `again` is one file, sent to
   every seat.
-- The `fable` fallbacks, of the design session and of seat `b`, start the same file again with `model: "opus"` and
-  the same `effort`.
+- A call that cannot start and whose `fallback` is not null starts the same file again with `fallback`'s `model`
+  and `effort` (`<plugin>/shared/level.md`).
 - A non-zero exit names a call the procedure never makes, such as `again` before round 1 or seat `b` at `standard`:
   quote it and stop, as for any `flow.sh` exit. A `stop` with `no-run` is a failure too: quote it and stop.
 
@@ -175,7 +172,7 @@ makes the work directory with `review/` and `seats/` in it, and writes the start
 hands on to `run.json` there. A worktree holds one run.
 
 ```bash
-$FLOW/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--unattended] [--tmp <dir>]
+<plugin>/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--unattended] [--tmp <dir>]
 ```
 
 - `<entry>` is `standalone`, `pr`, `issue` or `sync`, and `--base` the branch the run's pull request or merge goes
@@ -220,7 +217,7 @@ A summary keeps none of the run's values. One rule brings them back, in every en
 
 1. Run `git rev-parse --show-toplevel`. When it prints anything other than the worktree the last `worktree` line
    named, enter that worktree again.
-2. Run `$FLOW/scripts/flow.sh status <WT>`.
+2. Run `<plugin>/scripts/flow.sh status <WT>`.
 3. Read the files it names, the entry's file, and the shared file the run was in (`loop.md`, `integration.md`,
    `merge-task.md` or `finish.md`). Where a review stands comes from `flow.sh status <WT> <scope>`, as **Review** in
    `loop.md` says.
@@ -245,8 +242,8 @@ message of **The prompts**.
 - **Keep the reports from the sub-agents short.** The role instructions cap them. A report that pastes a diff or a log fills the one context that runs the whole flow, which is yours. When a long one arrives, say so, and ask for the gist next time.
 - **One task is one commit, and a commit happens only after the review approves.** A commit mid-round drops the diff out of the working-tree view the review reads.
 - **No branches, no history rewriting from the sub-sessions.** The main session owns `git checkout -b`, run in `<WT>`. `git rebase`, `git reset --hard` and `--amend` break the `START` comparison. The role instructions say the same.
-- **Each Bash call runs one command with its values written out.** No shell variables, no `$(...)`, no chaining. A command's own redirect into a file, `> <path>`, is part of that one command, as **Commands** in `pj1-plan/between-skills.md` allows. Read the output whole. pj4-running drives this flow in runs that cannot answer a permission question, and auto mode's classifier may refuse a command no rule matches.
-- **A URL in a message to the user stands between spaces.** Only a plain ASCII space or a line break touches either end: no bracket, punctuation or quote, and no particle or full-width punctuation in a language written without spaces. Write it bare, outside backticks and Markdown links. A terminal such as Ghostty ends a link at the first space, so anything touching the URL becomes part of the link and opens the wrong page (`$FLOW/../pj1-plan/between-skills.md`, **Issues in a report**).
+- **Each Bash call runs one command with its values written out.** No shell variables, no `$(...)`, no chaining. A command's own redirect into a file, `> <path>`, is part of that one command, as **Commands** in `shared/between-skills.md` allows. Read the output whole. pj4-running drives this flow in runs that cannot answer a permission question, and auto mode's classifier may refuse a command no rule matches.
+- **A URL in a message to the user stands between spaces.** Only a plain ASCII space or a line break touches either end: no bracket, punctuation or quote, and no particle or full-width punctuation in a language written without spaces. Write it bare, outside backticks and Markdown links. A terminal such as Ghostty ends a link at the first space, so anything touching the URL becomes part of the link and opens the wrong page (`<plugin>/shared/between-skills.md`, **Issues in a report**).
 - **Never write into `work-reports/` without checking it is ignored.** Unchecked, the report and the screenshots ride into the next commit. `worktree.sh create` (standalone, From a pull request) and `run.sh start` of pj4-running (a run from an issue, a sync) add it to `.git/info/exclude` before anything is written there, and `flow.sh begin` checks it again. Never edit `.gitignore`.
 - **The standalone flow never touches `<MAIN>`, except for the lines `include.sh` adds to `<MAIN>/.worktreeinclude`.** Never switch, stash, commit or clean there. Everything runs in `<WT>`. `include.sh share` only reads `<MAIN>`: the file reaches the default branch through a pull request of its own.
 - **`worktree.sh` is for the standalone flow and From a pull request.** pj4-running's runs never call it. **`flow.sh` is called by every entry**, with the absolute `<WT>`, and `lint` with the absolute path of a review file.

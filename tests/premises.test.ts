@@ -5,13 +5,13 @@ import {
   holdsName,
   premises,
   symbolKey,
-} from "../plugins/annetaan/skills/pj1-plan/scripts/pure/premises.ts";
+} from "../plugins/annetaan/scripts/pure/premises.ts";
 import {
   type IssueRecord,
   type SubIssueNode,
   issueRecords,
   orderGraph,
-} from "../plugins/annetaan/skills/pj1-plan/scripts/pure/project-view.ts";
+} from "../plugins/annetaan/scripts/pure/project-view.ts";
 
 const body = (design: string): string =>
   `## Goal\n\nx\n\n## Design\n\n${design}\n\n## Acceptance criteria\n\n- \`x\`\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nz\n`;

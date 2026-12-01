@@ -12,13 +12,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import {
-  MARKERS,
-  markerProblem,
-} from "../plugins/annetaan/skills/pj1-plan/scripts/pure/comment-markers.ts";
-import { LABELS } from "../plugins/annetaan/skills/pj1-plan/scripts/issue.ts";
+import { MARKERS, markerProblem } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
+import { LABELS } from "../plugins/annetaan/scripts/issue.ts";
 
-const scripts = join(import.meta.dirname, "../plugins/annetaan/skills/pj1-plan/scripts");
+const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
 const script = join(scripts, "issue.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "issue-write-"));
@@ -287,7 +284,7 @@ test("comment-markers.ts and issue.ts import MARKERS, markerProblem and LABELS, 
   assert.equal(markerProblem(plainMd, read(plainMd)), `${plainMd} does not start with a marker`);
   const long = Object.entries(LABELS).filter(([, [, text]]) => text.length > 100);
   assert.deepEqual(long, []);
-  const doc = read(join(scripts, "../between-skills.md"));
+  const doc = read(join(import.meta.dirname, "../plugins/annetaan/shared/between-skills.md"));
   const section = doc.split("## Labels\n")[1]?.split("\n## ")[0] ?? "";
   const rows = Object.fromEntries(
     [...section.matchAll(/^\| `([^`]+)` \| (.+) \|$/gm)].map((m) => [m[1], m[2]]),

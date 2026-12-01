@@ -4,7 +4,7 @@ import {
   HANDOVER,
   MARKERS,
   markerProblem,
-} from "../plugins/annetaan/skills/pj1-plan/scripts/pure/comment-markers.ts";
+} from "../plugins/annetaan/scripts/pure/comment-markers.ts";
 
 test("markerProblem passes a text that starts with each marker", () => {
   for (const marker of MARKERS) {

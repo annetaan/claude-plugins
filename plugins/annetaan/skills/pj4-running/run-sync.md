@@ -1,6 +1,6 @@
 # A sync
 
-> This file is read by pj4-running's main session. The paths it uses are the ones **Paths: `$RUNNING`** in `SKILL.md` gives, where `$FLOW` means `<skills>/workflow`.
+> This file is read by pj4-running's main session. The paths it uses are the ones **Paths: `$RUNNING`** in `SKILL.md` gives.
 
 pj4-running brings `origin/<from>` into the project's base branch at two points, and both take this file. At the
 start of a run, before the first issue, when `start`'s `behind` is above 0 (**Before the first issue** in
@@ -99,7 +99,7 @@ Never touch `<MAIN>`.
 
 ### The handover notes
 
-Read the handover comment with the command in `pj1-plan/between-skills.md` under "The handover comment". Keep its
+Read the handover comment with the command in `shared/between-skills.md` under "The handover comment". Keep its
 lines as the handover notes. With no comment, the notes are empty. Take it every time, never only when the notes are
 empty. Every fold writes the notes back to the comment, so reading it again loses nothing and picks up a human's edit.
 
@@ -114,7 +114,7 @@ any part of the finish.
   **The level** in `SKILL.md` keeps them. An unattended run adds `--unattended`:
 
   ```bash
-  $FLOW/scripts/flow.sh begin <WT> --entry sync --base <base> --level <level> --source <source> --parent <P> --from <from> --tmp <$TMP>
+  <plugin>/scripts/flow.sh begin <WT> --entry sync --base <base> --level <level> --source <source> --parent <P> --from <from> --tmp <$TMP>
   ```
 
   `run.sh sync` stopped the merge on the tip of the base branch and printed that tip as `start`, and a merge in

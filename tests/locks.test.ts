@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 
-const scripts = join(import.meta.dirname, "../plugins/annetaan/skills/workflow/scripts");
+const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
 const worktreeSh = join(scripts, "worktree.sh");
 const flowSh = join(scripts, "flow.sh");
 

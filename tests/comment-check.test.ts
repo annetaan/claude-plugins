@@ -8,7 +8,7 @@ import {
   parseArgs,
   type Entry,
   type Scanned,
-} from "../plugins/annetaan/skills/workflow/scripts/pure/comment-check.ts";
+} from "../plugins/annetaan/scripts/pure/comment-check.ts";
 
 const lines = (...parts: readonly string[]): string => parts.join("\n");
 

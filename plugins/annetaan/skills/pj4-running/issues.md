@@ -7,18 +7,18 @@
 1. Read the project.
 
    ```bash
-   $RUNNING/../pj1-plan/scripts/project.sh <P>
-   $RUNNING/../pj1-plan/scripts/project.sh <P> --order
+   <plugin>/scripts/project.sh <P>
+   <plugin>/scripts/project.sh <P> --order
    ```
 
-   Read `project.sh`'s output whole, as `pj1-plan/between-skills.md` says under **Commands**.
+   Read `project.sh`'s output whole, as `shared/between-skills.md` says under **Commands**.
 
    **When `--order` fails on a cycle**, within the project or between projects, show the user the cycle it names
    and stop.
-2. **The run order is `parent.runOrder`**, as `pj1-plan/state.md` **When an issue is workable** defines it: the
+2. **The run order is `parent.runOrder`**, as `shared/state.md` **When an issue is workable** defines it: the
    issues with a merged pull request first, then the workable issues of `parent.order` up to the first that is not.
    Nothing after that issue is taken, even when it is workable, because the order is the user's
-   (`pj1-plan/format.md`, **The run order**).
+   (`shared/format.md`, **The run order**).
    - **`parent.order` is empty, or `parent.orderCheck.ok` is false**: the run order is the merged-pull-request issues
      alone. Show what `orderCheck` names, and give the next step, `/annetaan:pj3-doctor`. With no such issue the run
      order is empty and **The order** ends here (step 4).
@@ -73,7 +73,7 @@ AskUserQuestion: Start the run?
 
 An unattended run skips this question, prints the same summary, and starts.
 
-The approval covers this run only (`pj1-plan/between-skills.md`, **Principle**).
+The approval covers this run only (`shared/between-skills.md`, **Principle**).
 
 ## Before the first issue
 
@@ -138,12 +138,11 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
        - `notIgnored` not empty: say once that `<MAIN>/.worktreeinclude` lists these files but the worktree does not
          ignore them, so they were not copied. A `.gitignore` rule that only `<MAIN>`'s working tree has is the
          usual cause. **Never edit `.gitignore`.**
-       - `unlisted` not empty: take **Files `.worktreeinclude` does not name** in `workflow/worktree.md`, with
-         `$RUNNING/../workflow` in place of `$FLOW`. An unattended run does not ask: it prints
-         `not in .worktreeinclude, not copied: <paths>` and goes on.
+       - `unlisted` not empty: take **Files `.worktreeinclude` does not name** in `workflow/worktree.md`. An unattended
+         run does not ask: it prints `not in .worktreeinclude, not copied: <paths>` and goes on.
 
        Then take **Sharing `.worktreeinclude`** in `workflow/worktree.md`, which runs `include.sh share`, with
-       `$RUNNING/../workflow` in place of `$FLOW` and `<default>` as `defaultBranch`. An unattended run skips it.
+       `<default>` as `defaultBranch`. An unattended run skips it.
 
        The worktree has the ignored files `<MAIN>/.worktreeinclude` names, copied by `run.sh worktree` and by the
        Copy answers, and none of the others, such as installed dependencies. The first worker prepares what the
@@ -169,13 +168,13 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
        do, so run `status` first:
 
        ```bash
-       $RUNNING/../workflow/scripts/flow.sh status <worktree>
+       <plugin>/scripts/flow.sh status <worktree>
        ```
 
        When it prints `ok`, run `record`, which leaves a head already there as it is:
 
        ```bash
-       $RUNNING/../workflow/scripts/flow.sh record <worktree>
+       <plugin>/scripts/flow.sh record <worktree>
        ```
 
        The user picks one of two ways out.
@@ -217,12 +216,12 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
    With `Order:` lines, write them to `$TMP/<k>-edges.txt`, one per line, as `<a> add <b>` or `<a> remove <b>` for
    "`#<a>` blocked by `#<b>`". With `Body: unchanged` and `Order: unchanged`, only `Notes:` is left: skip steps 2 and 3,
    post the notes (step 4), and answer go on.
-2. **Write the issue** in one call (`pj1-plan/between-skills.md`, **Writing to GitHub**). Add
+2. **Write the issue** in one call (`shared/between-skills.md`, **Writing to GitHub**). Add
    `--edges "$TMP/<k>-edges.txt"` when there is an `Order:` line, and `--ask` under `Stop: ask`, which carries no
    `Order:` line.
 
    ```bash
-   $RUNNING/../pj1-plan/scripts/issue.sh redraw <P> <k> --since <updatedAt> --body "$TMP/<k>-redrawn.md"
+   <plugin>/scripts/issue.sh redraw <P> <k> --since <updatedAt> --body "$TMP/<k>-redrawn.md"
    ```
 
    The call lints the body, stops `moved` on a human's edit before it compares anything, and keeps `## Goal` and every
@@ -248,7 +247,7 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
    `Body:` and the `Order:` lines, when there are any. Every comment starts with `**[pj4-running]**`.
 
    ```bash
-   $RUNNING/../pj1-plan/scripts/issue.sh comment <m> --body "$TMP/<k>-note-<m>.md"
+   <plugin>/scripts/issue.sh comment <m> --body "$TMP/<k>-note-<m>.md"
    ```
 
 ### When a run returns
@@ -356,7 +355,7 @@ says nothing about the work. `blocking`, `decision`, `detail` and `round cap` ea
 their comment file, `$TMP/<k>-stopped.md`, as `--comment`, and `run.sh` refuses a file that does not start with
 `**[pj4-running]**`.
 
-- **`blocking`**: write the stub to `$TMP/stub-<j>.md` in the shape of `pj1-plan/format.md` **Stubs**, from the
+- **`blocking`**: write the stub to `$TMP/stub-<j>.md` in the shape of `shared/format.md` **Stubs**, from the
   `Unplanned:` text. The comment says the run stopped, that `#<k>` is blocked by a stub filed under the parent, and
   why. The call files the stub labelled `blocker`, blocking `#<k>`, then posts the comment.
 
@@ -370,7 +369,7 @@ their comment file, `$TMP/<k>-stopped.md`, as `--comment`, and `run.sh` refuses 
   with the new decision `D<d>` to GitHub. The comment names `#<k> D<d>`, says what the design session found and that
   the issue is held until it is settled, and says to tick it and run `/annetaan:pj3-doctor`. The call takes `ready`
   off, puts no `blocker` on, because the user comes first, and brings every open sub-issue's title to `wantedTitle`
-  (`pj1-plan/between-skills.md`, **Titles**).
+  (`shared/between-skills.md`, **Titles**).
 
   ```bash
   $RUNNING/scripts/run.sh stop <P> <k> decision --comment "$TMP/<k>-stopped.md"
@@ -417,7 +416,7 @@ per acceptance criterion. `issue.sh close` posts it and closes `#<k>` as complet
 closer in `parent.breakage`.
 
 ```bash
-$RUNNING/../pj1-plan/scripts/issue.sh close <k> --reason completed --comment "$TMP/<k>-nothing-left.md"
+<plugin>/scripts/issue.sh close <k> --reason completed --comment "$TMP/<k>-nothing-left.md"
 ```
 
 Print `#<k> done (<i>/<N>): nothing left, closed` and take the next issue. No handover rewrite.

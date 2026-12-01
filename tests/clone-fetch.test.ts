@@ -5,9 +5,7 @@ import { join, relative } from "node:path";
 
 const plugin = join(import.meta.dirname, "../plugins/annetaan");
 
-const KEPT: readonly (readonly [string, string])[] = [
-  ["skills/workflow/scripts/level.ts", '"git fetch failed"'],
-];
+const KEPT: readonly (readonly [string, string])[] = [["scripts/level.ts", '"git fetch failed"']];
 
 const LITERAL = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
 const GIT_FETCH = /\bgit\b.*\bfetch\b/s;

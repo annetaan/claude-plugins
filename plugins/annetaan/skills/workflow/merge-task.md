@@ -1,7 +1,5 @@
 # The merge task
 
-> `$FLOW` in this file is the directory it is in, `<skills>/workflow`, written out as **Paths: `$FLOW`** in `SKILL.md` says.
-
 A merge that stopped on conflicts runs as one task with review rounds, and its commit is the merge commit. An entry's
 file starts it and gives the values under **What the caller has settled**. There is no
 design session, no approval, no question and no integration review.

@@ -4,7 +4,7 @@ import {
   lintReasons,
   scopeState,
   type ReviewDir,
-} from "../plugins/annetaan/skills/workflow/scripts/pure/review-file.ts";
+} from "../plugins/annetaan/scripts/pure/review-file.ts";
 
 const command = "`/x/flow.sh run /wt a /wt/work-reports/2026-01-01-0000-aaaaaaa/seats/a/p`";
 
