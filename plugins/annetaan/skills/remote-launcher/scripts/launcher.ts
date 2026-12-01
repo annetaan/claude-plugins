@@ -371,7 +371,8 @@ const remoteForm = (ctx: Context, terminal: string, topic: string): string => {
     return stop(verdict.reason, REMOTE_MESSAGES[verdict.reason], verdict.extra);
   }
   const extra = { terminal, tab: tabNameOf(ctx.space, terminal) };
-  const prompt = promptText(screenOf(terminal, extra));
+  const before = screenOf(terminal, extra);
+  const prompt = promptText(before);
   if (prompt === null) {
     return stop("no-prompt", "the session shows no prompt line, maybe a dialog or a menu", extra);
   }
@@ -380,10 +381,10 @@ const remoteForm = (ctx: Context, terminal: string, topic: string): string => {
   }
   core(["keys", terminal, ...typed.keys], extra);
   core(["keys", terminal, "enter"], extra);
-  let outcome = remoteOutcome(screenOf(terminal, extra), typed.name);
+  let outcome = remoteOutcome(before, screenOf(terminal, extra), typed.name);
   if (outcome.kind === "pending") {
     core(["wait", terminal, "--output", "code/session_", "--timeout", WAIT_SECONDS], extra);
-    outcome = remoteOutcome(screenOf(terminal, extra), typed.name);
+    outcome = remoteOutcome(before, screenOf(terminal, extra), typed.name);
   }
   switch (outcome.kind) {
     case "active":
