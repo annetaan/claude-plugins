@@ -1,7 +1,7 @@
 # The issues of a project
 
 This file holds how a project is laid out as issues: the parent body, the sub-issue body, the decisions and the run
-order, and the format of the roadmap file. The planners and the issue writer read this file and `judgement.md`, whose path their prompt gives. The project reviewer, `pj1-plan` and the split
+order, and the format of the roadmap file. The planners and the issue writer read this file and `judgement.md`, whose path their prompt gives. The project reviewer, `pj-plan` and the split
 and doctor steps of `pj-auto` read this file first too, and its issue step and the `workflow` skill look up sections of it. How `project.sh` judges a project is
 in `state.md`, and what the skills agree on between them is in `between-skills.md`. Both sit next to this file, as
 `judgement.md` does.
@@ -24,7 +24,7 @@ in `state.md`, and what the skills agree on between them is in `between-skills.m
 
 ### Projects
 
-One request to `pj1-plan`, usually one initiative, can become several projects, `PJ1, PJ2, …` while `pj1-plan` plans them, each a parent issue of its own.
+One request to `pj-plan`, usually one initiative, can become several projects, `PJ1, PJ2, …` while `pj-plan` plans them, each a parent issue of its own.
 `pj-auto`'s split step numbers the tasks of one project `T1…Tn`. Every project from one request is made from the same branch.
 
 **A request becomes several projects for three reasons only.** The split raises review accuracy (a reviewer can judge
@@ -34,12 +34,12 @@ never a reason**, and no count of tasks is a limit. Work that can only go one wa
 it, stays one project unless one of those reasons holds: a cut there runs nothing in parallel, and it costs a pull
 request into `<from>` and a merge to wait for before the next project can even be split into tasks.
 
-**A request that is a roadmap entry leaves the roadmap through one project, the last of its stages.** `pj1-plan`
+**A request that is a roadmap entry leaves the roadmap through one project, the last of its stages.** `pj-plan`
 picks it among the projects of the last stage: the one with the lowest PJ id. With several
 projects in the last stage, the entry may leave `<from>` before a sibling merges. That is accepted.
 
 **Project P waits on project Q when parent P is blocked by parent Q.** That relationship is the only record of it.
-`project.sh` reads it as `parent.waitsOn`. `pj1-plan` draws an edge in two cases only: P uses something Q makes, or
+`project.sh` reads it as `parent.waitsOn`. `pj-plan` draws an edge in two cases only: P uses something Q makes, or
 both touch the same area. The reason stays in the conversation, and no parent body names another project. **No
 cycles between projects.** A closed project waits on nothing, so `project.sh` follows only open projects when it looks
 for a cycle between them.
@@ -68,7 +68,7 @@ closed issue a parent is blocked by as it is.
 **No cycles**, within a project or between projects. `project.sh <P> --order` fails and names the cycle when there is
 one, of either kind. `issue.sh relate` and `issue.sh sub` read that project before they add an edge and write
 nothing when it cannot be read, run `--order` again after the edge, and take the edge back off when it made a cycle. `issue.sh redraw` runs it once, after the last of its edges,
-and when they made a cycle takes every edge of the call back off, in reverse order. `pj1-plan` checks the edges `issue.sh parent` wrote with
+and when they made a cycle takes every edge of the call back off, in reverse order. `pj-plan` checks the edges `issue.sh parent` wrote with
 `project.sh <P> --order` after filing.
 
 ## The roadmap file
@@ -128,7 +128,7 @@ each branch kept from existing code still serves>
 
 ## Decisions
 
-<the answers the user gave to pj1-plan and the decisions ticked in the split proposal, each one settled, in the shape of a sub-issue decision. None. when there were none>
+<the answers the user gave to pj-plan and the decisions ticked in the split proposal, each one settled, in the shape of a sub-issue decision. None. when there were none>
 
 ## Out of scope
 

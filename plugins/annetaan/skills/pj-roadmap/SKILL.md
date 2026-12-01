@@ -5,9 +5,9 @@ description: Brings the repository's roadmap file under the pj skills. Checks it
 
 # pj-roadmap
 
-`pj-roadmap` runs apart from `pj1-plan` and `pj-auto`. It runs on a repository whose roadmap file is not in the format the pj
+`pj-roadmap` runs apart from `pj-plan` and `pj-auto`. It runs on a repository whose roadmap file is not in the format the pj
 skills read (`shared/format.md`, **The roadmap file**). It rewrites that one file so that each initiative is one `## ` section,
-on a branch of its own, and opens a pull request that the user merges. After the merge, `/annetaan:pj1-plan` can take an
+on a branch of its own, and opens a pull request that the user merges. After the merge, `/annetaan:pj-plan` can take an
 entry by its heading.
 
 **You change the structure of the file and keep every sentence.** The script `project.sh --roadmap` is the only judge of
@@ -175,7 +175,7 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
 - the pull request URL, standing between spaces as **Issues in a report** says
 - `<WT>` and the rewritten entries, in order
 - the next steps, in order: merge the pull request; `/annetaan:cleanup <PR number>`, which removes the
-  worktree and the branch and fast-forwards the local `<base>`; then `/annetaan:pj1-plan` with an entry's heading
+  worktree and the branch and fast-forwards the local `<base>`; then `/annetaan:pj-plan` with an entry's heading
 - the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second
   pull request for the user to merge, and `/annetaan:cleanup <its number>` removes its worktree
 
