@@ -5,7 +5,6 @@ import {
   type LintResult,
   type RoadmapLine,
   decisionCounts,
-  fromOf,
   implementsOf,
   lint,
   parentLint,
@@ -40,6 +39,7 @@ export type BlockerNode = {
   readonly state: string;
   readonly stateReason?: string | null;
   readonly body: string | null;
+  readonly labels: Nodes<{ readonly name: string }>;
 };
 
 export type ParentNode = {
@@ -52,7 +52,10 @@ export type ParentNode = {
   readonly body: string | null;
   readonly labels: Nodes<{ readonly name: string }>;
   readonly blockedBy: Nodes<BlockerNode>;
-  readonly blocking: Nodes<{ readonly number: number; readonly body: string | null }>;
+  readonly blocking: Nodes<{
+    readonly number: number;
+    readonly labels: Nodes<{ readonly name: string }>;
+  }>;
   readonly subIssues: { readonly totalCount: number } & Nodes<SubIssueNode>;
 };
 
@@ -593,6 +596,10 @@ export type ViewInput = {
   readonly waitsOn: readonly WaitsOnEntry[];
 };
 
+export const isProjectNode = (node: {
+  readonly labels: Nodes<{ readonly name: string }>;
+}): boolean => node.labels.nodes.some((label) => label.name === "project");
+
 export const baseBranch = (n: number): string => `pj/${n}`;
 
 export const waitsOnEntry = (
@@ -632,7 +639,7 @@ export const projectView = (input: ViewInput): Project => {
       ),
       projectPr: input.own.openPr,
       waitsOn: input.waitsOn,
-      waitedOnBy: parent.blocking.nodes.filter((b) => fromOf(b.body) !== null).map((b) => b.number),
+      waitedOnBy: parent.blocking.nodes.filter(isProjectNode).map((b) => b.number),
       startable:
         parent.state === "OPEN" &&
         graph.issues.length === 0 &&

@@ -10,14 +10,15 @@ agree on between them is in `between-skills.md`, both next to this file.
 `project.sh` is `<plugin>/scripts/project.sh`. It reads the parent and every sub-issue in one GraphQL
 query, the pull requests into the base branch in one `gh pr list`, and where the branches of this project and the
 projects it waits on stand in one more GraphQL query. `--order` also reads one query per
-project it follows through `waitsOn`. `--design` reads the parent and its sub-issues in the one GraphQL query, and
+open project it follows through `waitsOn`, and stops at a closed one, which waits on nothing. `--design` reads the parent and its sub-issues in the one GraphQL query, and
 neither the pull requests nor the branches. It writes nothing to GitHub. **It is the only parser of a sub-issue body, of
 a parent body and its `From:` and `Roadmap:` lines, of a pull request's head and of the roadmap file.** Every skill and the issue writer go through it. Pass `-R <owner/repo>` to read a repository other than the current one.
 
 Every mode that reads a parent fails with `project: #<P> has no From: line` when the parent body has none. It also
-fails with `project: #<P> is blocked by #<X>, which is no project` when an issue the parent is blocked by has no
-`From:` line, for this parent and for every project a walk of `--order` or `--check` follows. `--design` checks both
-the `From:` line and the issues the parent is blocked by. `--parent-body` checks the `From:` line but not the issues the parent is blocked by, because it stops right after the parent is read. `--lint`, `--parent-lint`, `--roadmap` and `--start` read no parent.
+fails with `project: #<P> is blocked by #<X>, which is no project` when an open issue the parent is blocked by has no
+`project` label or no `From:` line. A closed one is taken as it is, read by its `state` and `stateReason` only.
+`--order` checks the same of every open project its walk reaches. `--design` checks both the `From:` line and the
+open issues the parent is blocked by. `--parent-body` checks the `From:` line but not the issues the parent is blocked by, because it stops right after the parent is read. `--lint`, `--parent-lint`, `--roadmap` and `--start` read no parent.
 
 ```bash
 project.sh <P>               # the whole project, as JSON
@@ -72,9 +73,10 @@ repository, `no-origin` with no remote named origin, `gh` when `gh` is missing o
   **When a project is merged**).
 - `projectPr` is the url of the open pull request with the base branch as head and `<from>` as base, or null. It is
   read for this project only, not for the projects in `waitsOn`.
-- `waitsOn` is the projects this one waits on: the issues this parent is blocked by, by number. Each is a project,
-  a parent with a `From:` line, and carries its own `base`, `pj/<its number>`, and `merged`.
-- `waitedOnBy` is the numbers of the parents this one blocks whose body has a `From:` line.
+- `waitsOn` is the projects this one waits on: the issues this parent is blocked by, by number. An open one is a
+  project, with the `project` label and a `From:` line. A closed one is any issue the parent is blocked by, and its
+  `merged` is read from its `stateReason`. Each carries its own `base`, `pj/<its number>`, and `merged`.
+- `waitedOnBy` is the numbers of the issues this parent blocks that carry the `project` label.
 - `startable` is true when the parent is `OPEN`, has no sub-issue, and every project in `waitsOn` is `merged`.
 - `order` is the numbers under `## Order`, as written. `orderCheck.ok` is false when the list names a number that is
   no sub-issue (`unknown`), names one twice (`duplicate`), or puts an open issue before an open blocker of the same

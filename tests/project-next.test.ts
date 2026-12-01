@@ -111,6 +111,7 @@ const setGraph = (
   parentBody: string,
   subs: readonly ReturnType<typeof issue>[],
   parentBlockedBy: readonly object[] = [],
+  parentBlocking: readonly object[] = [],
 ): void => {
   const parent = {
     number: 1,
@@ -122,7 +123,7 @@ const setGraph = (
     body: parentBody,
     labels: { nodes: [] },
     blockedBy: { nodes: parentBlockedBy },
-    blocking: { nodes: [] },
+    blocking: { nodes: parentBlocking },
     subIssues: { totalCount: subs.length, nodes: subs },
   };
   writeFileSync(issuesJson, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
@@ -198,14 +199,23 @@ test("the parent, each issue and each project it waits on carry a url", () => {
   assert.ok(d.parent.waitsOn[0].merged);
 });
 
-const blocker = (number: number, state: string, body: string) => ({
+const blocker = (
+  number: number,
+  state: string,
+  body: string,
+  labels: readonly string[],
+  stateReason: string | null = null,
+) => ({
   number,
   url: `https://github.com/test/repo/issues/${number}`,
   title: `Project ${number}`,
   state,
-  stateReason: null,
+  stateReason,
   body,
+  labels: { nodes: labels.map((name) => ({ name })) },
 });
+
+const oldBody = "Base: `pj/9` from `main`\n\n## Goal\n\nx\n";
 
 test("a parent whose first line is Base: fails with has no From: line", () => {
   setGraph("Base: `pj/1` from `main`\n\n## Goal\n\nx\n\n## Order\n\n1. #2\n", [
@@ -216,22 +226,68 @@ test("a parent whose first line is Base: fails with has no From: line", () => {
   assert.match(result.stderr, /#1 has no From: line/u);
 });
 
-test("a blocker with no From: line is no project", () => {
+test("an open blocker with no From: line is no project", () => {
+  setGraph(project(2), [issue(2, "ready", "none")], [blocker(9, "OPEN", oldBody, ["project"])]);
+  const result = run(["-R", "test/repo", "1"]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /#1 is blocked by #9, which is no project/u);
+});
+
+test("an open blocker without the project label is no project", () => {
   setGraph(
     project(2),
     [issue(2, "ready", "none")],
-    [blocker(9, "OPEN", "Base: `pj/9` from `main`\n\n## Goal\n\nx\n")],
+    [blocker(9, "OPEN", "From: `develop`\n\n## Goal\n\nx\n", [])],
   );
   const result = run(["-R", "test/repo", "1"]);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /#1 is blocked by #9, which is no project/u);
 });
 
+test("a closed blocker is taken as it is", () => {
+  setGraph(
+    project(2),
+    [issue(2, "ready", "none")],
+    [blocker(9, "CLOSED", oldBody, [], "COMPLETED")],
+  );
+  assert.equal(view().parent.waitsOn[0].merged, true);
+});
+
+test("a blocker closed as not planned is no merge", () => {
+  setGraph(project(), [], [blocker(9, "CLOSED", oldBody, [], "NOT_PLANNED")]);
+  const { parent } = view();
+  assert.equal(parent.waitsOn[0].merged, false);
+  assert.equal(parent.startable, false);
+});
+
+test("--order reads no query for a closed blocker", () => {
+  setGraph(
+    project(2),
+    [issue(2, "ready", "none")],
+    [blocker(9, "CLOSED", "From: `main`\n\n## Goal\n\nx\n", [], "COMPLETED")],
+  );
+  const result = run(["-R", "test/repo", "1", "--order"]);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("waitedOnBy holds the parents labelled project", () => {
+  setGraph(
+    project(2),
+    [issue(2, "ready", "none")],
+    [],
+    [
+      { number: 10, labels: { nodes: [{ name: "project" }] } },
+      { number: 11, labels: { nodes: [] } },
+    ],
+  );
+  assert.deepEqual(view().parent.waitedOnBy, [10]);
+});
+
 test("base is pj/<number> on the parent and on each project it waits on", () => {
   setGraph(
     project(2),
     [issue(2, "ready", "none")],
-    [blocker(9, "OPEN", "From: `develop`\n\n## Goal\n\nx\n")],
+    [blocker(9, "OPEN", "From: `develop`\n\n## Goal\n\nx\n", ["project"])],
   );
   const { parent } = view();
   assert.deepEqual([parent.base, parent.from], ["pj/1", "main"]);

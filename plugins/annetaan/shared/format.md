@@ -40,7 +40,8 @@ projects in the last stage, the entry may leave `<from>` before a sibling merges
 **Project P waits on project Q when parent P is blocked by parent Q.** That relationship is the only record of it.
 `project.sh` reads it as `parent.waitsOn`. `pj1-plan` draws an edge in two cases only: P uses something Q makes, or
 both touch the same area. The reason stays in the conversation, and no parent body names another project. **No
-cycles between projects.**
+cycles between projects.** A closed project waits on nothing, so `project.sh` follows only open projects when it looks
+for a cycle between them.
 
 **Stages.** A project that waits on nothing is in stage 1. Every other project is one stage after the latest stage it
 waits on. Projects in the same stage can run in parallel.
@@ -59,8 +60,9 @@ also list them in a body.** Two copies drift apart. The skills write the edges w
 GitHub**).
 
 A sub-issue edge runs between two sub-issues of the same parent. A parent edge runs between two parents. An edge never
-runs between a parent and a sub-issue, between sub-issues of different projects, or from a parent to an issue that is
-no project. `project.sh` fails on the last one.
+runs between a parent and a sub-issue, between sub-issues of different projects, or from a parent to an open issue that is
+no project, one without the `project` label or without a `From:` line. `project.sh` fails on the last one, and takes a
+closed issue a parent is blocked by as it is.
 
 **No cycles**, within a project or between projects. `project.sh <P> --order` fails and names the cycle when there is
 one, of either kind. `issue.sh relate` and `issue.sh sub` run it after an edge they add, on the project whose edges
