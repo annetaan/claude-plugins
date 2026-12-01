@@ -1,6 +1,6 @@
 {
   "name": "annetaan",
-  "version": "0.68.0",
+  "version": "0.69.0",
   "description": "Claude Code skills from Annetaan Inc.",
   "author": {
     "name": "Annetaan Inc."
@@ -12,7 +12,6 @@
     "workflow",
     "github",
     "code-review",
-    "docs",
     "video"
   ],
   "license": "MIT"
