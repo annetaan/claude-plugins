@@ -25,7 +25,7 @@ import {
   type StatusObject,
 } from "../../../scripts/status.ts";
 import { moveReports } from "../../../scripts/work-reports.ts";
-import { includeIgnored } from "../../workflow/scripts/include-copy.ts";
+import { includeIgnored } from "../../../scripts/include-copy.ts";
 import {
   addWorktree,
   listedNames,
@@ -34,17 +34,17 @@ import {
   removeWorktree,
   WORKTREES,
   type StepError,
-} from "../../workflow/scripts/worktrees.ts";
+} from "../../../scripts/worktrees.ts";
 import {
   closeIssue,
   editLabels,
   fileSub,
   postComment,
   syncTitles,
-} from "../../pj1-plan/scripts/issue.ts";
-import { readProject, startFacts } from "../../pj1-plan/scripts/project.ts";
-import { markerProblem } from "../../pj1-plan/scripts/pure/comment-markers.ts";
-import { type Project, roadmapTaskDue } from "../../pj1-plan/scripts/pure/project-view.ts";
+} from "../../../scripts/issue.ts";
+import { readProject, startFacts } from "../../../scripts/project.ts";
+import { markerProblem } from "../../../scripts/pure/comment-markers.ts";
+import { type Project, roadmapTaskDue } from "../../../scripts/pure/project-view.ts";
 import {
   checkList,
   due,

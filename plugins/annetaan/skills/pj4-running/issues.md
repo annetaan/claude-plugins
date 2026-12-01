@@ -7,8 +7,8 @@
 1. Read the project.
 
    ```bash
-   $RUNNING/../pj1-plan/scripts/project.sh <P>
-   $RUNNING/../pj1-plan/scripts/project.sh <P> --order
+   <plugin>/scripts/project.sh <P>
+   <plugin>/scripts/project.sh <P> --order
    ```
 
    Read `project.sh`'s output whole, as `shared/between-skills.md` says under **Commands**.
@@ -138,12 +138,11 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
        - `notIgnored` not empty: say once that `<MAIN>/.worktreeinclude` lists these files but the worktree does not
          ignore them, so they were not copied. A `.gitignore` rule that only `<MAIN>`'s working tree has is the
          usual cause. **Never edit `.gitignore`.**
-       - `unlisted` not empty: take **Files `.worktreeinclude` does not name** in `workflow/worktree.md`, with
-         `$RUNNING/../workflow` in place of `$FLOW`. An unattended run does not ask: it prints
-         `not in .worktreeinclude, not copied: <paths>` and goes on.
+       - `unlisted` not empty: take **Files `.worktreeinclude` does not name** in `workflow/worktree.md`. An unattended
+         run does not ask: it prints `not in .worktreeinclude, not copied: <paths>` and goes on.
 
        Then take **Sharing `.worktreeinclude`** in `workflow/worktree.md`, which runs `include.sh share`, with
-       `$RUNNING/../workflow` in place of `$FLOW` and `<default>` as `defaultBranch`. An unattended run skips it.
+       `<default>` as `defaultBranch`. An unattended run skips it.
 
        The worktree has the ignored files `<MAIN>/.worktreeinclude` names, copied by `run.sh worktree` and by the
        Copy answers, and none of the others, such as installed dependencies. The first worker prepares what the
@@ -169,13 +168,13 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
        do, so run `status` first:
 
        ```bash
-       $RUNNING/../workflow/scripts/flow.sh status <worktree>
+       <plugin>/scripts/flow.sh status <worktree>
        ```
 
        When it prints `ok`, run `record`, which leaves a head already there as it is:
 
        ```bash
-       $RUNNING/../workflow/scripts/flow.sh record <worktree>
+       <plugin>/scripts/flow.sh record <worktree>
        ```
 
        The user picks one of two ways out.
@@ -222,7 +221,7 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
    `Order:` line.
 
    ```bash
-   $RUNNING/../pj1-plan/scripts/issue.sh redraw <P> <k> --since <updatedAt> --body "$TMP/<k>-redrawn.md"
+   <plugin>/scripts/issue.sh redraw <P> <k> --since <updatedAt> --body "$TMP/<k>-redrawn.md"
    ```
 
    The call lints the body, stops `moved` on a human's edit before it compares anything, and keeps `## Goal` and every
@@ -248,7 +247,7 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
    `Body:` and the `Order:` lines, when there are any. Every comment starts with `**[pj4-running]**`.
 
    ```bash
-   $RUNNING/../pj1-plan/scripts/issue.sh comment <m> --body "$TMP/<k>-note-<m>.md"
+   <plugin>/scripts/issue.sh comment <m> --body "$TMP/<k>-note-<m>.md"
    ```
 
 ### When a run returns
@@ -417,7 +416,7 @@ per acceptance criterion. `issue.sh close` posts it and closes `#<k>` as complet
 closer in `parent.breakage`.
 
 ```bash
-$RUNNING/../pj1-plan/scripts/issue.sh close <k> --reason completed --comment "$TMP/<k>-nothing-left.md"
+<plugin>/scripts/issue.sh close <k> --reason completed --comment "$TMP/<k>-nothing-left.md"
 ```
 
 Print `#<k> done (<i>/<N>): nothing left, closed` and take the next issue. No handover rewrite.

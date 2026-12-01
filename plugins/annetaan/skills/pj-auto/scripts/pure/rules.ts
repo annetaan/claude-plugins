@@ -13,12 +13,12 @@ export type Verdict = {
 export const baseRules = (plugin: string): readonly string[] => [
   "Bash(gh:*)",
   "Bash(git:*)",
-  `Bash(${plugin}/skills/pj1-plan/scripts/project.sh:*)`,
-  `Bash(${plugin}/skills/pj1-plan/scripts/issue.sh:*)`,
+  `Bash(${plugin}/scripts/project.sh:*)`,
+  `Bash(${plugin}/scripts/issue.sh:*)`,
   `Bash(${plugin}/skills/pj4-running/scripts/run.sh:*)`,
-  `Bash(${plugin}/skills/workflow/scripts/flow.sh:*)`,
-  `Bash(${plugin}/skills/workflow/scripts/level.sh:*)`,
-  `Bash(${plugin}/skills/workflow/scripts/comments.sh:*)`,
+  `Bash(${plugin}/scripts/flow.sh:*)`,
+  `Bash(${plugin}/scripts/level.sh:*)`,
+  `Bash(${plugin}/scripts/comments.sh:*)`,
   `Read(/${plugin}/**)`,
 ];
 

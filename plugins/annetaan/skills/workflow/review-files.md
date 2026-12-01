@@ -85,7 +85,7 @@ A seat writes this file under `<WORKDIR>/review/`, once per round. It holds what
 
 ### 1. `retryJob` calls the job once when `maxAttempts` is 0
 
-Command: `/abs/skills/workflow/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/retry-zero`
+Command: `/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/retry-zero`
 Printed: exit 1, `expected 0 calls, got 1`
 Required: the retry stops at zero attempts (acceptance criterion 2)
 
@@ -109,21 +109,21 @@ Required: the retry stops at zero attempts (acceptance criterion 2)
 
 ## Earlier findings
 
-- R1.1 resolved: ran: `/abs/skills/workflow/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/stale-cache`; saw: exit 0, `2 passed`
-- R1.2 stands: ran: `/abs/skills/workflow/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/retry-zero`; saw: exit 1, `expected 0 calls, got 1`
+- R1.1 resolved: ran: `/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/stale-cache`; saw: exit 0, `2 passed`
+- R1.2 stands: ran: `/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/retry-zero`; saw: exit 1, `expected 0 calls, got 1`
 
 ## New findings
 
 ### R2.1 `cache.ts` `clearCache` empties the sign-in value
 
 Found by: a
-Command: `/abs/skills/workflow/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/signin`
+Command: `/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/signin`
 Printed: exit 1, `1 failed: the form finds an empty cache`
 
 ### R2.2 the second sign-in finds no cached value
 
 Found by: b
-Command: `/abs/skills/workflow/scripts/flow.sh run /abs/wt b /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/b/signin-twice`
+Command: `/abs/plugin/scripts/flow.sh run /abs/wt b /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/b/signin-twice`
 Printed: exit 1, `expected a cached value, got undefined`
 
 ## Dropped
@@ -211,15 +211,15 @@ Seats: a on opus, b on fable
 
 ## Earlier findings
 
-- R1.1 resolved: ran: `/abs/skills/workflow/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/stale-cache`; saw: exit 0, `2 passed`
-- R1.2 stands: ran: `/abs/skills/workflow/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/retry-zero`; saw: exit 1, `expected 0 calls, got 1`; `retryJob` has to check it before the first call.
+- R1.1 resolved: ran: `/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/stale-cache`; saw: exit 0, `2 passed`
+- R1.2 stands: ran: `/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/retry-zero`; saw: exit 1, `expected 0 calls, got 1`; `retryJob` has to check it before the first call.
 
 ## New findings
 
 ### R2.1 `cache.ts` `clearCache` empties the sign-in value
 
 Found by: a, b
-Command: `/abs/skills/workflow/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/signin`
+Command: `/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/signin`
 Printed: exit 1, `1 failed: the form finds an empty cache`
 Required: sign-in reads the cache after sign-out (design, Shared state)
 Breaks: the second sign-in on one page load never fetches the value
@@ -269,7 +269,7 @@ A judgement path that is relative or no file, a scope that is not `task-<k>`, `i
 ```markdown
 # Task 2, round 2, reply
 
-- R1.2 fixed: `retryJob` returns before the first call when `maxAttempts` is 0. Added `stops at zero attempts`. ran: `/abs/skills/workflow/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/retry-zero`; saw: exit 0
+- R1.2 fixed: `retryJob` returns before the first call when `maxAttempts` is 0. Added `stops at zero attempts`. ran: `/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/retry-zero`; saw: exit 0
 - R2.1 disagree: <the reason>
 ```
 

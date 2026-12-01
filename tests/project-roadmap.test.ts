@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const script = join(import.meta.dirname, "../plugins/annetaan/skills/pj1-plan/scripts/project.sh");
+const script = join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "project-roadmap-"));
 after(() => {

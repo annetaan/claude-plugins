@@ -21,7 +21,7 @@ Read `worktree.md`, and run `worktree.sh start` as **The start check** there say
 When it names none and the conversation is about one pull request, take that one. Otherwise:
 
 ```bash
-$FLOW/scripts/worktree.sh pr
+<plugin>/scripts/worktree.sh pr
 ```
 
 `pick` lists in `candidates` the open pull requests of the user that GitHub reports as conflicting. One: take it.
@@ -29,7 +29,7 @@ Several: ask one `AskUserQuestion` with each as `#<number> <title>`, at most fou
 the number, saying that GitHub reports none of the user's open pull requests as conflicting.
 
 ```bash
-$FLOW/scripts/worktree.sh pr <number>
+<plugin>/scripts/worktree.sh pr <number>
 ```
 
 - **`ok`**: keep `pr.head` as `<head>`, `pr.base` as `<base>`, and the number as `<n>`.
@@ -50,13 +50,13 @@ the worktree as **Ending with nothing changed** in `worktree.md` says. Then run 
 from the JSON **The level** read, before **The merge**, so that `start` is the pull request's head:
 
 ```bash
-$FLOW/scripts/flow.sh begin <WT> --entry pr --base <base> --pr <n> --head <head> --level <level> --source <source>
+<plugin>/scripts/flow.sh begin <WT> --entry pr --base <base> --pr <n> --head <head> --level <level> --source <source>
 ```
 
 ## The merge
 
 ```bash
-$FLOW/scripts/worktree.sh sync <name> <base>
+<plugin>/scripts/worktree.sh sync <name> <base>
 ```
 
 - **`current`** or **`clean`**: `<head>` does not conflict with `origin/<base>`, so nothing is resolved. Say so, and
@@ -87,7 +87,7 @@ After a push, or when nothing needed resolving, leave the worktree (`ExitWorktre
 and remove it.
 
 ```bash
-$FLOW/../cleanup/scripts/cleanup.sh run <name>
+<plugin>/scripts/cleanup.sh run <name>
 ```
 
 The worktree holds a detached HEAD whose commit is on origin, so nothing is lost: the work reports move into

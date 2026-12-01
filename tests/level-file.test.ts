@@ -5,7 +5,7 @@ import {
   parseLevelFile,
   perTask,
   showFields,
-} from "../plugins/annetaan/skills/workflow/scripts/pure/level-file.ts";
+} from "../plugins/annetaan/scripts/pure/level-file.ts";
 
 const file = (level: string, evaluated: string, reviewBy: string): string =>
   `---\nlevel: ${level}\nevaluated: ${evaluated}\nreview-by: ${reviewBy}\n---\n\n# Level\n`;

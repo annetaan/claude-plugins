@@ -11,7 +11,7 @@ The run goes in this order:
    the `level.sh show` JSON:
 
    ```bash
-   $FLOW/scripts/flow.sh begin <WT> --entry standalone --base <base> --level <level> --source <source>
+   <plugin>/scripts/flow.sh begin <WT> --entry standalone --base <base> --level <level> --source <source>
    ```
 
    On a `stop` with `not-ignored`, stop and report, because **The worktree** step 3 in `worktree.md` should have
@@ -97,7 +97,7 @@ The shared steps run as written, with these settled here.
 
 - **The branch** runs right after the start message. **Begin** in `SKILL.md` already ran before **Design**.
 - **After the last task's commit** (**Commit** in `loop.md`): when **The integration review** in `integration.md` does not run, keep that task's implementation session alive, because it writes the work report in **The work report** in `finish.md`. Its seat sessions end as usual. After the last task, go to **The integration review**, or to **Bringing the base in** when it does not run (the plan has one task).
-- **The round cap** of any scope, `integration` included, and **When no seat reports** under **Review** in `loop.md` when none reports again: when `cap` of `$FLOW/scripts/flow.sh status <WT> <scope>` is true, stop and report to the user. Lay out what is still open and what each side said, and ask for a decision. **That task's changes are sitting uncommitted in `<WT>`.** Say that, say that the worktree stays as it is, and say that `/annetaan:cleanup` removes it, discarding the work, once the user decides. If the user says keep going after the cap, keep going: `cap` stays true from then on, and no longer stops the run.
+- **The round cap** of any scope, `integration` included, and **When no seat reports** under **Review** in `loop.md` when none reports again: when `cap` of `<plugin>/scripts/flow.sh status <WT> <scope>` is true, stop and report to the user. Lay out what is still open and what each side said, and ask for a decision. **That task's changes are sitting uncommitted in `<WT>`.** Say that, say that the worktree stays as it is, and say that `/annetaan:cleanup` removes it, discarding the work, once the user decides. If the user says keep going after the cap, keep going: `cap` stays true from then on, and no longer stops the run.
 - **A change to the design itself** under **When the plan breaks** in `loop.md` goes back to the user the same way a "no" or "conditional" in **Design** does.
 - **When the user says stop** at any point, stop and report.
 
@@ -107,7 +107,7 @@ The base may have moved while the tasks ran. A pull request that would conflict 
 under review, before anything is pushed.
 
 ```bash
-$FLOW/scripts/worktree.sh sync <name> <base>
+<plugin>/scripts/worktree.sh sync <name> <base>
 ```
 
 - **`current`**: the branch contains `origin/<base>`. Go on.

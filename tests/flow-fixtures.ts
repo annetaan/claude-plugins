@@ -15,13 +15,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 
-export const script = join(
-  import.meta.dirname,
-  "../plugins/annetaan/skills/workflow/scripts/flow.sh",
-);
+export const script = join(import.meta.dirname, "../plugins/annetaan/scripts/flow.sh");
 export const scripts = dirname(script);
 export const levelSh = join(scripts, "level.sh");
-export const reviewFiles = join(scripts, "../review-files.md");
+export const reviewFiles = join(scripts, "../skills/workflow/review-files.md");
 
 export const tmp = mkdtempSync(join(tmpdir(), "flow-"));
 after(() => {
@@ -187,7 +184,7 @@ export const RECORD_KEYS = [
 export const FACT_KEYS = ["workdir", "branch", "agents", "seats", "progress", "files"] as const;
 
 export const CMD =
-  "`/abs/skills/workflow/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/probe`";
+  "`/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/probe`";
 
 export const passes = (path: string, kind: string): void => {
   const d = flowJson("lint", path);

@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { declaredName, openingOf, rootsOf, splitLines } from "./skill-roots.ts";
-import type { Next } from "../plugins/annetaan/skills/pj1-plan/scripts/pure/project-view.ts";
+import type { Next } from "../plugins/annetaan/scripts/pure/project-view.ts";
 import {
   beginLine,
   child,
@@ -479,14 +479,16 @@ test("blocks keeps the verdicts of the Python rules", () => {
 test("every script the pj skills call has a base rule", () => {
   const plugin = join(root, "plugins/annetaan");
   const skills = join(plugin, "skills");
-  const prefix = `Bash(${skills}/`;
+  const prefix = `Bash(${plugin}/`;
   const suffix = ":*)";
   const ruled = new Set(
     baseRules(plugin)
       .filter((rule) => rule.startsWith(prefix) && rule.endsWith(suffix))
       .map((rule) => rule.slice(prefix.length, -suffix.length)),
   );
+  const unasked = new Set(["scripts/worktree.sh", "scripts/include.sh", "scripts/cleanup.sh"]);
   const call = /\$([A-Z]+)(?:\/\.\.\/([a-z0-9-]+))?\/scripts\/([A-Za-z0-9_-]+\.[a-z]+)/gu;
+  const shared = /<plugin>\/(scripts\/[A-Za-z0-9_-]+\.[a-z]+)/gu;
   const declares = new Map<string, string>();
   for (const skill of readdirSync(skills)) {
     const file = join(skills, skill, "SKILL.md");
@@ -510,13 +512,14 @@ test("every script the pj skills call has a base rule", () => {
           unruled.add(`${skill}/${name}: ${found[0]} names no skill`);
           continue;
         }
-        const needed = `${owner}/scripts/${found[3] ?? ""}`;
-        if (
-          !ruled.has(needed) &&
-          needed !== "workflow/scripts/worktree.sh" &&
-          needed !== "workflow/scripts/include.sh" &&
-          needed !== "cleanup/scripts/cleanup.sh"
-        ) {
+        const needed = `skills/${owner}/scripts/${found[3] ?? ""}`;
+        if (!ruled.has(needed)) {
+          unruled.add(needed);
+        }
+      }
+      for (const found of text.matchAll(shared)) {
+        const needed = found[1] ?? "";
+        if (!ruled.has(needed) && !unasked.has(needed)) {
           unruled.add(needed);
         }
       }

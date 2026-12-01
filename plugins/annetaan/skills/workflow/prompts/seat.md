@@ -24,7 +24,7 @@ Progress:
 
 Review files: <WORKDIR>/review
 Probes: <WORKDIR>/seats/<seat>
-Run a probe with: <skills>/workflow/scripts/flow.sh run <WT> <seat> <probe dir>
+Run a probe with: <plugin>/scripts/flow.sh run <WT> <seat> <probe dir>
 
 <if task>
 Under review: task <k> of the plan in <WORKDIR>/plan.md. The diff sits between the working tree and HEAD (`git diff HEAD` plus untracked files).

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 
-const scripts = join(import.meta.dirname, "../plugins/annetaan/skills/workflow/scripts");
+const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
 
 const tmp = mkdtempSync(join(tmpdir(), "clone-fetch-"));
 after(() => {

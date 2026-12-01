@@ -2,14 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { locate } from "../plugins/annetaan/skills/doc-meta/scripts/pure/locate.ts";
+import { locate } from "../plugins/annetaan/scripts/pure/locate.ts";
 import {
   FIELDS,
   headerLine,
   ROLES,
   WEIGHTS,
-} from "../plugins/annetaan/skills/doc-meta/scripts/pure/sidecar-text.ts";
-import { syncSidecar } from "../plugins/annetaan/skills/doc-meta/scripts/pure/sync.ts";
+} from "../plugins/annetaan/scripts/pure/sidecar-text.ts";
+import { syncSidecar } from "../plugins/annetaan/scripts/pure/sync.ts";
 
 const sidecarMd = join(import.meta.dirname, "../plugins/annetaan/shared/sidecar.md");
 

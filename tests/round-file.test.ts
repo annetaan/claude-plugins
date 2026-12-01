@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseText } from "../plugins/annetaan/skills/workflow/scripts/pure/review-file.ts";
+import { parseText } from "../plugins/annetaan/scripts/pure/review-file.ts";
 import {
   evidenceWanted,
   judgementFault,
@@ -8,7 +8,7 @@ import {
   roundText,
   type Judgement,
   type JudgementFault,
-} from "../plugins/annetaan/skills/workflow/scripts/pure/round-file.ts";
+} from "../plugins/annetaan/scripts/pure/round-file.ts";
 
 const draftText = [
   "# task-1, round 2, draft",

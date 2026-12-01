@@ -18,14 +18,11 @@ and you carry its output to the user and onto GitHub. No issue writer runs in th
 `$PLAN` is not a shell variable. Replace it with the real absolute path when you run bash and when you write a prompt
 for a sub-agent. Sub-agents have not read this instruction, so a relative path or a literal `$PLAN` finds them
 nothing.
-Collapse the `..` in a path to a sibling skill, so that the command text names `<skills>/workflow/scripts/level.sh` and not
-`<skills>/pj1-plan/../workflow/scripts/level.sh`. A permission rule matches the text of the command. This holds in the prompts for
-sub-agents too. `<skills>` means the directory that holds `$PLAN`. Like `$PLAN`, write it as the real absolute path, never
-literally. One file of the `workflow` skill is used from here: the script `<skills>/workflow/scripts/level.sh`, written
-`level.sh` below.
 
-**`<plugin>` below means `$PLAN/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
-collapsed, as `<skills>` is, in the prompts for sub-agents too.
+**`<plugin>` below means `$PLAN/../..`**, the plugin's directory. Like `$PLAN`, write it as the real absolute path,
+never literally, in the prompts for sub-agents too. Collapse its `..`, so that the command text names
+`<plugin>/scripts/level.sh` and not `$PLAN/../../scripts/level.sh`. A permission rule matches the text of the command.
+The script `<plugin>/scripts/level.sh` is written `level.sh` below.
 
 **Read `<plugin>/shared/format.md` and `<plugin>/shared/between-skills.md` before anything else.** `shared/format.md` is the only description
 of the parent issue, the sub-issue body, the decisions and the relationships. `shared/between-skills.md` holds the labels,
@@ -40,7 +37,7 @@ This skill creates issues, relationships and labels on GitHub. **Start it only w
 `/annetaan:pj1-plan`.**
 
 ```bash
-$PLAN/scripts/project.sh --start
+<plugin>/scripts/project.sh --start
 ```
 
 - Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
@@ -58,7 +55,7 @@ The repository's level picks the model and the effort of the planner. `<root>` i
 `project.sh --start`.
 
 ```bash
-<skills>/workflow/scripts/level.sh show <root>
+<plugin>/scripts/level.sh show <root>
 ```
 
 Keep the JSON, and print `level <level> (<source>)` once and `warning` on a line of its own when it is set, as
@@ -67,7 +64,7 @@ Keep the JSON, and print `level <level> (<source>)` once and `warning` on a line
 ### The roadmap
 
 ```bash
-$PLAN/scripts/project.sh --roadmap
+<plugin>/scripts/project.sh --roadmap
 ```
 
 - `ok` true: keep the JSON for the planner's prompt.
@@ -172,7 +169,7 @@ When there is a heading, read the roadmap on `<from>` as well:
 
 ```bash
 git fetch --quiet origin "+refs/heads/<from>:refs/remotes/origin/<from>"
-$PLAN/scripts/project.sh --roadmap origin/<from>
+<plugin>/scripts/project.sh --roadmap origin/<from>
 ```
 
 It must print `ok` true and an entry with that heading. Otherwise stop with nothing filed. Say what it printed, and
@@ -185,7 +182,7 @@ codes. Keep `path` from this output.
 file the parents in the file order from phase 2, one call each.
 
 ```bash
-$PLAN/scripts/issue.sh parent --title "<project title>" --from <from> --blocked-by <Q>,<R> --body "$TMP/PJ<j>.md"
+<plugin>/scripts/issue.sh parent --title "<project title>" --from <from> --blocked-by <Q>,<R> --body "$TMP/PJ<j>.md"
 ```
 
 `--blocked-by` names the parents of the projects it waits on. Leave it out when it waits on nothing. On the carrier,
@@ -211,8 +208,8 @@ were added. Never retry the whole run, or the issues double.
 Then check the result once per parent, against the plan the user approved:
 
 ```bash
-$PLAN/scripts/project.sh <P>
-$PLAN/scripts/project.sh <P> --order
+<plugin>/scripts/project.sh <P>
+<plugin>/scripts/project.sh <P> --order
 ```
 
 The fields are in `<plugin>/shared/state.md` under **Reading a project**. `parent.base` is `pj/<P>`, `parent.from` is
@@ -255,4 +252,4 @@ Then the next steps, in this order:
   place.
 - **Dependencies between projects go into blocked-by between the parents only**, never into a body. See
   `shared/format.md`.
-- After a context summary, run `$PLAN/scripts/project.sh --start` again for `main`, then `level.sh show <root>`.
+- After a context summary, run `<plugin>/scripts/project.sh --start` again for `main`, then `level.sh show <root>`.

@@ -19,8 +19,8 @@ carry their output to the user and onto GitHub.
 `$DOCTOR` is not a shell variable. Replace it with the real absolute path when you run bash and when you write a
 prompt for a sub-agent. Sub-agents have not read this instruction, so a relative path or a literal `$DOCTOR` finds
 them nothing.
-Collapse the `..` in a path to a sibling skill, so that the command text names `<skills>/pj1-plan/scripts/project.sh` and not
-`<skills>/pj3-doctor/../pj1-plan/scripts/project.sh`. A permission rule matches the text of the command, and the rules
+Collapse the `..` in a path, so that the command text names `<plugin>/scripts/project.sh` and not
+`$DOCTOR/../../scripts/project.sh`. A permission rule matches the text of the command, and the rules
 `pj-auto` grants name the collapsed path. This holds in the prompts for sub-agents too.
 
 **`<plugin>` below means `$DOCTOR/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
@@ -34,10 +34,10 @@ Everything below refers to them.
 
 This skill uses these files:
 
-- the script `$DOCTOR/../pj1-plan/scripts/project.sh`, written `project.sh` below
-- the script `$DOCTOR/../pj1-plan/scripts/issue.sh`, written `issue.sh` below, the one writer to GitHub
+- the script `<plugin>/scripts/project.sh`, written `project.sh` below
+- the script `<plugin>/scripts/issue.sh`, written `issue.sh` below, the one writer to GitHub
   (`shared/between-skills.md`, **Writing to GitHub**)
-- the script `$DOCTOR/../workflow/scripts/level.sh`, written `level.sh` below
+- the script `<plugin>/scripts/level.sh`, written `level.sh` below
 - the reviewer's role file `$DOCTOR/roles/review.md`
 - the issue writer's role file `$DOCTOR/../pj2-issues/roles/issue.md`
 - the judgement rules `<plugin>/shared/judgement.md`, which the reviewer and the writers read
@@ -51,7 +51,7 @@ This skill edits, files and closes issues and changes labels on GitHub. **Start 
 invokes `/annetaan:pj3-doctor`.**
 
 ```bash
-$DOCTOR/../pj1-plan/scripts/project.sh --start
+<plugin>/scripts/project.sh --start
 ```
 
 - Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
@@ -70,7 +70,7 @@ from `project.sh --start`, and `<level>` is the value of `level=<level>` in the 
 carry none.
 
 ```bash
-$DOCTOR/../workflow/scripts/level.sh show <root> [<level>]
+<plugin>/scripts/level.sh show <root> [<level>]
 ```
 
 Keep the JSON, and print `level <level> (<source>)` once and `warning` on a line of its own when it is set, as
@@ -82,9 +82,9 @@ the skill: quote its message.
 1. Read the project.
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/project.sh <P>
-   $DOCTOR/../pj1-plan/scripts/project.sh <P> --order
-   $DOCTOR/../pj1-plan/scripts/project.sh <P> --next
+   <plugin>/scripts/project.sh <P>
+   <plugin>/scripts/project.sh <P> --order
+   <plugin>/scripts/project.sh <P> --next
    ```
 
    Read `project.sh`'s output whole, as `shared/between-skills.md` says under **Commands**.
@@ -102,7 +102,7 @@ the skill: quote its message.
    pull request merged is waiting for `pj4-running` to close it. Leave it alone. When no number is left, make no call.
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/project.sh <P> --check <k1> <k2> ...
+   <plugin>/scripts/project.sh <P> --check <k1> <k2> ...
    ```
 
    It prints one JSON object per line, in that order.
@@ -158,7 +158,7 @@ An answer here is the user's decision, so the writer of that issue works it into
 ```
 Agent(subagent_type: "annetaan:pj-issue-writer", description: "revise #<n>", run_in_background: true,
       model: "<agents.pj-issue-writer.model>", effort: "<agents.pj-issue-writer.effort>",
-      prompt: "Read $DOCTOR/../pj2-issues/roles/issue.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. project.sh is $DOCTOR/../pj1-plan/scripts/project.sh. The judgement rules are in <plugin>/shared/judgement.md.\n\nMode: revise\n\nParent: #<P>\nIssue: #<n>\n\nproject.sh <P>:\n<the JSON>\n\nproject.sh <P> --check <n>:\n<the JSON, or none for a parent>\n\nThe review's findings on #<n>:\n<the findings>\n\nThe user's answers:\n<the phase 2 answers on #<n>, or none>\n\nScratch: $TMP/scratch/<n>")
+      prompt: "Read $DOCTOR/../pj2-issues/roles/issue.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. project.sh is <plugin>/scripts/project.sh. The judgement rules are in <plugin>/shared/judgement.md.\n\nMode: revise\n\nParent: #<P>\nIssue: #<n>\n\nproject.sh <P>:\n<the JSON>\n\nproject.sh <P> --check <n>:\n<the JSON, or none for a parent>\n\nThe review's findings on #<n>:\n<the findings>\n\nThe user's answers:\n<the phase 2 answers on #<n>, or none>\n\nScratch: $TMP/scratch/<n>")
 ```
 
 `annetaan:pj-issue-writer` ships with this plugin and takes its model and effort from the level, `agents.pj-issue-writer` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
@@ -171,8 +171,8 @@ writer with `SendMessage`. Start one when that issue has none yet.
 parent lint.
 
 ```bash
-$DOCTOR/../pj1-plan/scripts/project.sh --lint "$TMP/<n>.md"
-$DOCTOR/../pj1-plan/scripts/project.sh --parent-lint "$TMP/<n>.md"
+<plugin>/scripts/project.sh --lint "$TMP/<n>.md"
+<plugin>/scripts/project.sh --parent-lint "$TMP/<n>.md"
 ```
 
 Accept a sub-issue body on a clear lint, or `decisions-open` when a decision is still open. Accept a parent body on a
@@ -208,7 +208,7 @@ no project. Drop the edge, and say so. When its `parent.state` is `CLOSED` and i
 without a merge and never merges. Drop that edge too, and say so. Keep `parent.merged` of each `#<Q>` that is left.
 
 ```bash
-$DOCTOR/../pj1-plan/scripts/project.sh <Q>
+<plugin>/scripts/project.sh <Q>
 ```
 
 **Show the user what will be written**, then ask once.
@@ -252,8 +252,8 @@ with the numbers.
    writer's title differs from the one on GitHub with its count stripped. Step 5 then adds the count.
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/issue.sh edit <k> --since <updatedAt> --body "$TMP/<k>.md"
-   $DOCTOR/../pj1-plan/scripts/issue.sh edit <k> --since <updatedAt> --body "$TMP/<k>.md" --title "<title>"
+   <plugin>/scripts/issue.sh edit <k> --since <updatedAt> --body "$TMP/<k>.md"
+   <plugin>/scripts/issue.sh edit <k> --since <updatedAt> --body "$TMP/<k>.md" --title "<title>"
    ```
 
    - A `moved` stop: someone changed the issue since its writer read it. Send `$TMP/<k>.md.github`, the stop's
@@ -267,8 +267,8 @@ with the numbers.
    Step 5 gives it its count.
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/issue.sh sub <P> --title "<title>" --body "$TMP/part<k>.md"
-   $DOCTOR/../pj1-plan/scripts/issue.sh sub <P> --title "<title>" --blocking <n> --body "$TMP/stub.md"
+   <plugin>/scripts/issue.sh sub <P> --title "<title>" --body "$TMP/part<k>.md"
+   <plugin>/scripts/issue.sh sub <P> --title "<title>" --blocking <n> --body "$TMP/stub.md"
    ```
 
    A `lint` stop filed nothing: send its `reasons` to the writer of that part or stub, as the lint of phase 3 does,
@@ -285,10 +285,10 @@ with the numbers.
    report names them with why.
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/issue.sh relate <a> add <b>
-   $DOCTOR/../pj1-plan/scripts/issue.sh relate <a> remove <b>
-   $DOCTOR/../pj1-plan/scripts/issue.sh relate <P> add <Q>
-   $DOCTOR/../pj1-plan/scripts/issue.sh relate <P> remove <Q>
+   <plugin>/scripts/issue.sh relate <a> add <b>
+   <plugin>/scripts/issue.sh relate <a> remove <b>
+   <plugin>/scripts/issue.sh relate <P> add <Q>
+   <plugin>/scripts/issue.sh relate <P> remove <Q>
    ```
 
    **A `cycle` stop**, from `relate`, from `sub` in step 2 or from `order` in step 7, is a split error. The edge is off
@@ -299,14 +299,14 @@ with the numbers.
    and closes the stub in one call.
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/issue.sh close <b> --reason completed --comment "$TMP/<b>-comment.md"
+   <plugin>/scripts/issue.sh close <b> --reason completed --comment "$TMP/<b>-comment.md"
    ```
 
 5. **The titles** (`shared/between-skills.md`, **Titles**), now that the bodies, the new issues and the closed
    blockers are written. Every issue that gets `ready` in the next step then has a title with no count.
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/issue.sh titles <P>
+   <plugin>/scripts/issue.sh titles <P>
    ```
 
 6. **The labels.** `issue.sh` makes sure each label it adds exists.
@@ -316,14 +316,14 @@ with the numbers.
    pull request merged is left alone, and `ready` stays as it is on it. When no number is left, make no call.
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/project.sh <P> --check <k1> <k2> ...
+   <plugin>/scripts/project.sh <P> --check <k1> <k2> ...
    ```
 
    Then, for each issue whose check is clear, the second form where it carries `blocker`:
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/issue.sh label <k> --add ready
-   $DOCTOR/../pj1-plan/scripts/issue.sh label <k> --add ready --remove blocker
+   <plugin>/scripts/issue.sh label <k> --add ready
+   <plugin>/scripts/issue.sh label <k> --add ready --remove blocker
    ```
 
    **An issue that carries `blocker` loses it in the same call.** A check whose lint or premises fail, or
@@ -333,8 +333,8 @@ with the numbers.
    `**[pj3-doctor]**` and says what changed and why.
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/issue.sh label <k> --remove ready
-   $DOCTOR/../pj1-plan/scripts/issue.sh comment <k> --body "$TMP/<k>-comment.md"
+   <plugin>/scripts/issue.sh label <k> --remove ready
+   <plugin>/scripts/issue.sh comment <k> --body "$TMP/<k>-comment.md"
    ```
 
 7. **The run order.** Read it again, now that the edges and the issues have changed. `issue.sh order` writes `list`
@@ -342,9 +342,9 @@ with the numbers.
    says what it keeps.
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/project.sh <P>
-   $DOCTOR/../pj1-plan/scripts/project.sh <P> --order
-   $DOCTOR/../pj1-plan/scripts/issue.sh order <P> --since <parent.updatedAt>
+   <plugin>/scripts/project.sh <P>
+   <plugin>/scripts/project.sh <P> --order
+   <plugin>/scripts/issue.sh order <P> --since <parent.updatedAt>
    ```
 
    Skip the write when the list reads the same: compare `--order`'s `list` with `parent.order`, and run `order` only
@@ -373,7 +373,7 @@ roadmap task**) against the base branch, and this section files it.
    ```
    Agent(subagent_type: "annetaan:pj-issue-writer", description: "draft roadmap task",
          model: "<agents.pj-issue-writer.model>", effort: "<agents.pj-issue-writer.effort>",
-         prompt: "Read $DOCTOR/../pj2-issues/roles/issue.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. Lint a body with $DOCTOR/../pj1-plan/scripts/project.sh. The judgement rules are in <plugin>/shared/judgement.md.\n\nMode: draft\n\nParent: #<P>\nWaits on: <#Q, #R | none>\n\nThe parent body: read it with gh issue view <P> --json body\n\nThe closed sub-issues:\n<closed>\n\nRead the code: at origin/<base>\n\nYour task: the roadmap task, the entry \"<entry>\" of <path>.\n\nScratch: $TMP/scratch/roadmap")
+         prompt: "Read $DOCTOR/../pj2-issues/roles/issue.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. Lint a body with <plugin>/scripts/project.sh. The judgement rules are in <plugin>/shared/judgement.md.\n\nMode: draft\n\nParent: #<P>\nWaits on: <#Q, #R | none>\n\nThe parent body: read it with gh issue view <P> --json body\n\nThe closed sub-issues:\n<closed>\n\nRead the code: at origin/<base>\n\nYour task: the roadmap task, the entry \"<entry>\" of <path>.\n\nScratch: $TMP/scratch/roadmap")
    ```
 
    `<entry>` and `<path>` are `parent.roadmap.entry` and `parent.roadmap.path`.
@@ -382,7 +382,7 @@ roadmap task**) against the base branch, and this section files it.
    to the writer with `SendMessage`.
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/project.sh --lint "$TMP/roadmap.md"
+   <plugin>/scripts/project.sh --lint "$TMP/roadmap.md"
    ```
 
 3. **Show the user what will be written**, then ask once with phase 4's question: the title, the entry the body
@@ -392,15 +392,15 @@ roadmap task**) against the base branch, and this section files it.
 4. **Write it**, in this order. A failure halfway is handled as phase 4 says.
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/issue.sh sub <P> --title "<title>" --body "$TMP/roadmap.md"
-   $DOCTOR/../pj1-plan/scripts/issue.sh titles <P>
-   $DOCTOR/../pj1-plan/scripts/project.sh <P> --check <task>
+   <plugin>/scripts/issue.sh sub <P> --title "<title>" --body "$TMP/roadmap.md"
+   <plugin>/scripts/issue.sh titles <P>
+   <plugin>/scripts/project.sh <P> --check <task>
    ```
 
    `<task>` is the `number` that `sub` printed. When the check is clear as phase 4 step 6 defines clear, label it:
 
    ```bash
-   $DOCTOR/../pj1-plan/scripts/issue.sh label <task> --add ready
+   <plugin>/scripts/issue.sh label <task> --add ready
    ```
 
    Then write the run order as phase 4 step 7 does.

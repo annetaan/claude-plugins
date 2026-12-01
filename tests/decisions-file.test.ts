@@ -5,7 +5,7 @@ import {
   decisionEntries,
   filedIssue,
   filedNames,
-} from "../plugins/annetaan/skills/workflow/scripts/pure/decisions-file.ts";
+} from "../plugins/annetaan/scripts/pure/decisions-file.ts";
 
 const text = [
   "# Decisions",

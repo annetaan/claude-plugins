@@ -12,13 +12,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import {
-  MARKERS,
-  markerProblem,
-} from "../plugins/annetaan/skills/pj1-plan/scripts/pure/comment-markers.ts";
-import { LABELS } from "../plugins/annetaan/skills/pj1-plan/scripts/issue.ts";
+import { MARKERS, markerProblem } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
+import { LABELS } from "../plugins/annetaan/scripts/issue.ts";
 
-const scripts = join(import.meta.dirname, "../plugins/annetaan/skills/pj1-plan/scripts");
+const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
 const script = join(scripts, "issue.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "issue-write-"));

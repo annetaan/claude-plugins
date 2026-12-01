@@ -29,8 +29,8 @@ This skill uses these files:
 
 - the script `$AUTO/scripts/auto.sh`. `auto.sh --rules` judges the rules every drive grants its runs against the deny
   and ask rules of the user's settings.
-- the script `$AUTO/../pj1-plan/scripts/project.sh`, written `project.sh` below
-- the script `$AUTO/../workflow/scripts/level.sh`, written `level.sh` below
+- the script `<plugin>/scripts/project.sh`, written `project.sh` below
+- the script `<plugin>/scripts/level.sh`, written `level.sh` below
 
 **Language**: talk to the user in the user's language.
 
@@ -62,7 +62,7 @@ and `pj4-running`. The project picked is `<P>`. Print `project #<P>` once, as th
 left out when the args carry none.
 
 ```bash
-$AUTO/../workflow/scripts/level.sh show <root> [<level>]
+<plugin>/scripts/level.sh show <root> [<level>]
 ```
 
 Print `level <level> (<source>)` once, and `warning` on a line of its own when it is set, as **The level** in
@@ -89,7 +89,7 @@ rule in the user's settings still wins over a granted rule, and a run cannot ans
    `file` is the settings file whose deny or ask rule blocks it and `by` that rule, both null for `granted`.
    `settings` names the three settings files, each with `exists` and `error`. A file with an `error` is named, and its
    rules count as absent.
-2. Paths no rule opens: run `$AUTO/../pj1-plan/scripts/project.sh <P>` with the real path, collapsed as **Paths** in
+2. Paths no rule opens: run `<plugin>/scripts/project.sh <P>` with the real path, collapsed as **Paths** in
    `pj3-doctor` and `pj4-running` say. Each open sub-issue with a `designPaths` entry that starts with `.claude/` is a
    step the drive cannot run: Claude Code asks before it writes under a repository's `.claude/` whatever the mode and
    the rules say, so that run ends as needs-user.

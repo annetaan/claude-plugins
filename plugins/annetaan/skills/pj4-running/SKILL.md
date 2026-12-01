@@ -37,14 +37,14 @@ switches, stashes, commits or cleans there.
 `$RUNNING` is not a shell variable. Replace it with the real absolute path when you run bash and when you write a
 prompt for a sub-agent. Sub-agents have not read this instruction, so a relative path or a literal `$RUNNING` finds
 them nothing.
-Collapse the `..` in a path to a sibling skill, so that the command text names `<skills>/pj1-plan/scripts/project.sh` and not
-`<skills>/pj4-running/../pj1-plan/scripts/project.sh`. A permission rule matches the text of the command, and the rules
+Collapse the `..` in a path, so that the command text names `<plugin>/scripts/project.sh` and not
+`$RUNNING/../../scripts/project.sh`. A permission rule matches the text of the command, and the rules
 `pj-auto` grants name the collapsed path. This holds in the prompts for sub-agents too.
 
 **`<plugin>` below means `$RUNNING/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
 collapsed, as `<skills>` is, in the prompts for sub-agents too.
 
-`$FLOW` in `run-issue.md`, `run-sync.md` and the workflow files they read means `<skills>/workflow`, the collapsed
+`$FLOW` in the workflow files that `run-issue.md` and `run-sync.md` read means `<skills>/workflow`, the collapsed
 `$RUNNING/../workflow`. pj4-running never loads workflow, so nothing replaces `${CLAUDE_SKILL_DIR}` there.
 
 **Read `<plugin>/shared/between-skills.md` and `<plugin>/shared/state.md` before anything else.**
@@ -56,12 +56,12 @@ tokens** and **Writing bodies**.
 
 This skill uses six more things:
 
-- the script `$RUNNING/../pj1-plan/scripts/project.sh`, written `project.sh` below
-- the script `$RUNNING/../pj1-plan/scripts/issue.sh`, written `issue.sh` below, the writer of the issues, the
+- the script `<plugin>/scripts/project.sh`, written `project.sh` below
+- the script `<plugin>/scripts/issue.sh`, written `issue.sh` below, the writer of the issues, the
   relationships and the comments this file and `issues.md` write themselves. Its subcommands and stops are in
   `shared/between-skills.md` under **Writing to GitHub**
-- the script `$RUNNING/../workflow/scripts/level.sh`, written `level.sh` below (see **The level**)
-- the script `$RUNNING/../workflow/scripts/flow.sh`, written `flow.sh` below
+- the script `<plugin>/scripts/level.sh`, written `level.sh` below (see **The level**)
+- the script `<plugin>/scripts/flow.sh`, written `flow.sh` below
 - the script `$RUNNING/scripts/run.sh`, written `run.sh` below. Every subcommand prints one JSON object with a
   `status`. A `stop` whose `reason` the section at hand does not name, such as `project` when `project.sh` fails,
   stops the run: quote `message`. A non-zero exit is a usage error or an unexpected failure: quote its message and
@@ -184,7 +184,7 @@ in the args, left out when the args carry none. Every worktree of the clone read
 reads the file from origin's default branch with `git show`.
 
 ```bash
-$RUNNING/../workflow/scripts/level.sh show <MAIN> [<level>]
+<plugin>/scripts/level.sh show <MAIN> [<level>]
 ```
 
 Print `level <level> (<source>)` once, and `warning` on a line of its own when it is set. Keep `level` and `source`:
@@ -201,7 +201,7 @@ message. An unattended run ends as needs-user.
    drawn.
 
    ```bash
-   $RUNNING/../pj1-plan/scripts/issue.sh sub <P> --title "<title>" --body "$TMP/stub-<j>.md"
+   <plugin>/scripts/issue.sh sub <P> --title "<title>" --body "$TMP/stub-<j>.md"
    ```
 
    A `lint` stop means the body left the shape of **Stubs**: write it again in that shape, once, and report a second
@@ -218,11 +218,11 @@ work any change a human made into the notes, and write them to `$TMP/handover.md
 found none.
 
 ```bash
-$RUNNING/../pj1-plan/scripts/issue.sh handover <P> --since <updated_at> --body "$TMP/handover.md"
+<plugin>/scripts/issue.sh handover <P> --since <updated_at> --body "$TMP/handover.md"
 ```
 
 ```bash
-$RUNNING/../pj1-plan/scripts/issue.sh handover <P> --body "$TMP/handover.md"
+<plugin>/scripts/issue.sh handover <P> --body "$TMP/handover.md"
 ```
 
 A `moved` stop means a human changed the comment since the read: read it again and merge.
@@ -337,7 +337,7 @@ section does not name never reads as done.
   sub-issue's title only through `run.sh stop` on a `decision` stop.** The one other write is a stub filed by **Unplanned work** or by `run.sh stop` on a `blocking` stop, with its `--blocking` edge.
 - An unattended run never calls `AskUserQuestion` and ends with one `unattended:` line.
 - After a context summary, the run comes back by one rule.
-  - While an entry runs, enter again the worktree the last `#<k> worktree <path>` or `sync worktree <path>` line names, when `git rev-parse --show-toplevel` prints anything else. Then run `$RUNNING/../workflow/scripts/flow.sh status <WT>`, and read `run-issue.md` or `run-sync.md`, the workflow file the run was in, and the sections of `workflow/SKILL.md` those files read (**Agents**, **The prompts**, **Begin**, **The run's files**, **Rules for the whole flow**). Inside an entry, `level`, `agents` and `seats` come from `status`, and so do `<P>` (`parent`), `$TMP` (`tmp`) and whether the run is unattended (`unattended`). pj4-running passed its own values to `begin`, so they agree with its lines. A `stop` with `no-run` means the summary came before **Begin**: go on at **Begin** with the values of the next bullet.
+  - While an entry runs, enter again the worktree the last `#<k> worktree <path>` or `sync worktree <path>` line names, when `git rev-parse --show-toplevel` prints anything else. Then run `<plugin>/scripts/flow.sh status <WT>`, and read `run-issue.md` or `run-sync.md`, the workflow file the run was in, and the sections of `workflow/SKILL.md` those files read (**Agents**, **The prompts**, **Begin**, **The run's files**, **Rules for the whole flow**). Inside an entry, `level`, `agents` and `seats` come from `status`, and so do `<P>` (`parent`), `$TMP` (`tmp`) and whether the run is unattended (`unattended`). pj4-running passed its own values to `begin`, so they agree with its lines. A `stop` with `no-run` means the summary came before **Begin**: go on at **Begin** with the values of the next bullet.
   - Between entries, take `<P>` and whether the run is unattended from the last `project #<P>` line, and `$TMP` from the last `tmp` line. The run comes back from the progress lines and `project.sh <P>`. `level` and `source` come from the last `level` line, and `level.sh show` is not run again.
   - Read `issues.md` again when the run is in **The order**, **Approval**, **Before the first issue**, **The issues**, **A redrawn issue** or **When a run returns**, `project-pr.md` when it is in **The project's pull request**, and `run-sync.md` when it is in a sync.
   - A sync's caller is read from the project: while a sub-issue is open it is **Before the first issue** in `issues.md`, and once every sub-issue is closed it is **The project's pull request** in `project-pr.md`. What the sync hands back goes to that caller.

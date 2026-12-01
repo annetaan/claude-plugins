@@ -7,7 +7,7 @@ agree on between them is in `between-skills.md`, both next to this file.
 
 ## Reading a project
 
-`project.sh` is `pj1-plan/scripts/project.sh`. It reads the parent and every sub-issue in one GraphQL
+`project.sh` is `<plugin>/scripts/project.sh`. It reads the parent and every sub-issue in one GraphQL
 query, the pull requests into the base branch in one `gh pr list`, and where the branches of this project and the
 projects it waits on stand in one more GraphQL query. `--order` also reads one query per
 project it follows through `waitsOn`. `--design` reads the parent and its sub-issues in the one GraphQL query, and

@@ -18,8 +18,8 @@ the format.
 **`$ROADMAP` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory.
 
 `$ROADMAP` is not a shell variable. Replace it with the real absolute path whenever you run bash or write a path for
-the user. Collapse the `..` in a path to a sibling skill, so that the command text names
-`<skills>/pj1-plan/scripts/project.sh` and not `<skills>/pj-roadmap/../pj1-plan/scripts/project.sh`. `<skills>` is
+the user. Collapse the `..` in a path, so that the command text names
+`<plugin>/scripts/project.sh` and not `$ROADMAP/../../scripts/project.sh`. `<skills>` is
 `$ROADMAP/..`.
 
 **`<plugin>` below means `$ROADMAP/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
@@ -27,13 +27,13 @@ collapsed, as `<skills>` is.
 
 This skill uses these files:
 
-- the script `<skills>/pj1-plan/scripts/project.sh`, written `project.sh` below, for `--roadmap`, and with `<P>` to read an open parent's `Roadmap:` line
-- the script `<skills>/workflow/scripts/worktree.sh`, written `worktree.sh` below, for `start`, `create`, `proposal` and
+- the script `<plugin>/scripts/project.sh`, written `project.sh` below, for `--roadmap`, and with `<P>` to read an open parent's `Roadmap:` line
+- the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` below, for `start`, `create`, `proposal` and
   `propose`
-- the script `<skills>/workflow/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
-- the script `<skills>/cleanup/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
+- the script `<plugin>/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
+- the script `<plugin>/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
 - `<skills>/workflow/worktree.md`, which you read for **The start check**, steps 3 and 4 of **The worktree** and
-  **Ending with nothing changed**. `$FLOW` in that file means `<skills>/workflow`
+  **Ending with nothing changed**
 - `<plugin>/shared/format.md`: **The roadmap file** and **Writing bodies**
 - `<plugin>/shared/between-skills.md`: **Issues in a report**, for how a URL stands in a report
 
@@ -66,7 +66,7 @@ Other takes any branch name. Say that the pull request goes into `<base>` and th
 
 ```bash
 git fetch --quiet origin "+refs/heads/<base>:refs/remotes/origin/<base>"
-<skills>/pj1-plan/scripts/project.sh --roadmap origin/<base>
+<plugin>/scripts/project.sh --roadmap origin/<base>
 ```
 
 A failed fetch means origin has no `<base>`: say so and stop. Otherwise act on the JSON.
@@ -94,7 +94,7 @@ A failed fetch means origin has no `<base>`: say so and stop. Otherwise act on t
 In `<MAIN>`, before any worktree exists, run:
 
 ```bash
-<skills>/workflow/scripts/worktree.sh proposal pj-roadmap <base>
+<plugin>/scripts/worktree.sh proposal pj-roadmap <base>
 ```
 
 A non-null `pr`: give its `url`, say that merging it is the user's job and that closing it lets this skill run again,
@@ -151,7 +151,7 @@ Write the body to `$TMP/pr.md`, in the repository's language: what the format as
 where, and that no sentence was dropped. Write the subject in the repository's commit style, as `git log` shows it.
 
 ```bash
-<skills>/workflow/scripts/worktree.sh propose <name> <base> --prefix pj-roadmap --path <path> --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
+<plugin>/scripts/worktree.sh propose <name> <base> --prefix pj-roadmap --path <path> --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
 ```
 
 It commits the roadmap file alone on `pj-roadmap/<stamp>`, pushes it and opens a pull request that is never a draft.

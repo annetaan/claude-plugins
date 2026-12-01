@@ -93,7 +93,7 @@ export const VERIFY_WHEN_CHANGED: readonly string[] = [
   "plugins/annetaan/scripts/lock.ts",
   "plugins/annetaan/scripts/clock.ts",
   "plugins/annetaan/scripts/fetch.ts",
-  "plugins/annetaan/skills/workflow/scripts/worktree",
+  "plugins/annetaan/scripts/worktree",
 ];
 
 export type Selection =
