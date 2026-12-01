@@ -215,8 +215,10 @@ export const aboveParent = (text: string, parentBody: string | null): boolean =>
   return decisions(parseProposal(text).decisions).every((d) => d.number > highest);
 };
 
+export const isProposal = (text: string): boolean => firstLine(text) === PROPOSAL_HEAD;
+
 export const latestProposal = (comments: readonly ParentComment[]): ParentComment | null =>
-  comments.findLast((c) => firstLine(c.body) === PROPOSAL_HEAD) ?? null;
+  comments.findLast((c) => isProposal(c.body)) ?? null;
 
 const isTicked = (mark: string | undefined): boolean => mark === "x" || mark === "X";
 

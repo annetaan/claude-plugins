@@ -67,7 +67,8 @@ case "$1 $2" in
     echo "https://github.com/o/r/issues/$(cat "$FAKE/next")" ;;
   "issue edit")
     case " $* " in *" --body-file - "*) cat > "$FAKE/body-$3" ;; esac ;;
-  "issue comment"|"issue close") ;;
+  "issue comment") echo "https://github.com/o/r/issues/$3#issuecomment-1" ;;
+  "issue close") ;;
   "api -X") ;;
   "api repos/{owner}/{repo}/issues/"*) cat "$FAKE/comments" ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
@@ -162,7 +163,7 @@ type Node = {
   readonly blockedBy: readonly number[];
 };
 
-const projectJson = (parentBody: string, nodes: readonly Node[]): string =>
+const projectJson = (parentBody: string, nodes: readonly Node[], state = "OPEN"): string =>
   JSON.stringify({
     data: {
       repository: {
@@ -170,7 +171,7 @@ const projectJson = (parentBody: string, nodes: readonly Node[]): string =>
           number: 1,
           url: "https://github.com/o/r/issues/1",
           title: "Project",
-          state: "OPEN",
+          state,
           stateReason: null,
           updatedAt: "2026-01-01T00:00:00Z",
           body: parentBody,
@@ -282,6 +283,50 @@ const handoverMd = file(
   "handover.md",
   "**[pj4-running]** Handover notes\n- bash tests/run.sh runs the tests\n",
 );
+
+const proposal = (n: number, head = "**[pj-auto]** Split proposal"): string =>
+  `${head}
+Waits on: none
+
+## Tasks
+
+### T1. Rename foo
+
+After: none
+Judged alone: the rename on its own.
+
+## Parent
+
+unchanged
+
+## Edges
+
+None.
+
+## Roadmap
+
+No roadmap task: the parent names no roadmap entry.
+
+## Decisions
+
+### D${n}. Which name?
+
+It changes the export.
+
+Only you know: the name the callers use.
+
+- [ ] \`bar\` (recommended)
+  - the export is \`bar\`
+- [ ] \`baz\`
+  - the export is \`baz\`
+
+## Approval
+
+- [ ] File this split
+`;
+const proposalMd = file("proposal.md", proposal(2));
+const proposalD1Md = file("proposal-d1.md", proposal(1));
+const unmarkedProposalMd = file("proposal-unmarked.md", proposal(2, "Split proposal"));
 
 test("comment-markers.ts and issue.ts import MARKERS, markerProblem and LABELS, run no command, keep every label description within 100 characters, and match the Labels table", () => {
   setup();
@@ -699,4 +744,67 @@ test("usage errors exit 1 and refusals exit 0", () => {
   const refused = issue("comment", "2", "--body", plainMd);
   assert.equal(refused.code, 0);
   assert.equal((JSON.parse(refused.stdout) as Record<string, unknown>)["status"], "stop");
+});
+
+test("proposal posts the split proposal as a comment and prints its url", () => {
+  setup();
+  writeFileSync(join(fake, "graphql"), projectJson(parentBody, []));
+  const out = printed(issue("proposal", "1", "--body", proposalMd));
+  assert.deepEqual(
+    [out["status"], out["url"]],
+    ["ok", "https://github.com/o/r/issues/1#issuecomment-1"],
+  );
+  assert.deepEqual(writes(), [`issue comment 1 --body-file ${proposalMd}`]);
+});
+
+test("proposal stops lint with numbering for a D1 under a parent that has a D1", () => {
+  setup();
+  const decided = `${parentBody}\n## Decisions\n\n### D1. Which store?\n\nIt picks the store.\n\nOnly you know: the store the team runs.\n\n- [x] Postgres (recommended)\n  - one store\n- [ ] Redis\n  - two stores\n`;
+  writeFileSync(join(fake, "graphql"), projectJson(decided, []));
+  const out = printed(issue("proposal", "1", "--body", proposalD1Md));
+  assert.deepEqual([out["reason"], out["reasons"]], ["lint", ["numbering"]]);
+  assert.deepEqual(writes(), []);
+  assert.equal(printed(issue("proposal", "1", "--body", proposalMd))["status"], "ok");
+});
+
+test("proposal stops lint with the proposal lint's codes", () => {
+  setup();
+  writeFileSync(join(fake, "graphql"), projectJson(parentBody, []));
+  const out = printed(issue("proposal", "1", "--body", unmarkedProposalMd));
+  assert.deepEqual([out["reason"], out["reasons"]], ["lint", ["marker"]]);
+  assert.deepEqual(writes(), []);
+});
+
+test("proposal stops closed on a closed parent", () => {
+  setup();
+  writeFileSync(join(fake, "graphql"), projectJson(parentBody, [], "CLOSED"));
+  const out = printed(issue("proposal", "1", "--body", proposalMd));
+  assert.deepEqual([out["reason"], out["message"]], ["closed", "#1 is closed"]);
+  assert.deepEqual(writes(), []);
+});
+
+test("proposal stops split on a parent with a sub-issue", () => {
+  setup();
+  const out = printed(issue("proposal", "1", "--body", proposalMd));
+  assert.deepEqual([out["reason"], out["message"]], ["split", "#1 already has sub-issues"]);
+  assert.deepEqual(writes(), []);
+});
+
+test("proposal writes nothing when the read of the parent fails", () => {
+  setup();
+  writeFileSync(join(fake, "graphql-fail"), "");
+  const failed = issue("proposal", "1", "--body", proposalMd);
+  assert.equal(failed.code, 1);
+  assert.match(failed.stderr, /^issue: project.sh 1 failed: project: /m);
+  assert.deepEqual(writes(), []);
+});
+
+test("comment stops proposal on a file that starts with the split proposal's first line", () => {
+  setup();
+  const out = printed(issue("comment", "2", "--body", proposalMd));
+  assert.deepEqual(
+    [out["reason"], out["message"]],
+    ["proposal", `${proposalMd} is a split proposal. Post it with issue.sh proposal`],
+  );
+  assert.deepEqual(ghLog(), []);
 });
