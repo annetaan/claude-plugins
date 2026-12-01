@@ -3,13 +3,13 @@
 This is the only file that describes the shape of a doc-meta sidecar. `doc-meta/roles/overview.md`, `doc-review/SKILL.md`
 and `doc-revise/SKILL.md` all point here instead of copying any of it. If you find the role set, the field list or
 the splitting rules written out anywhere else, that is a copy and it will drift. Fix it by deleting the copy, not
-by editing both. The one exception is `doc-meta/scripts/sidecar.sh`, which reads and writes these shapes and so
+by editing both. The one exception is `<plugin>/scripts/sidecar.sh`, which reads and writes these shapes and so
 holds its own copy of the role set, the weights, the field list and the header comment. A test of this repository
 fails when that copy and this file differ, so the two change together.
 
 Role, weight, `echoes`/`needs` and the flags are used before they are defined. Each has its own section at the end
 of this file. Sync, and the anchor match it works by, are defined under **Sync** in `doc-meta/SKILL.md` and run by
-`doc-meta/scripts/sidecar.sh`.
+`<plugin>/scripts/sidecar.sh`.
 
 ## File name
 

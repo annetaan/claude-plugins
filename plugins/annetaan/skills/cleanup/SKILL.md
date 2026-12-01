@@ -31,7 +31,7 @@ collapsed.
 
 This skill uses these files:
 
-- the script `$CLEANUP/scripts/cleanup.sh`, written `cleanup.sh` below. Every subcommand prints one JSON object with
+- the script `<plugin>/scripts/cleanup.sh`, written `cleanup.sh` below. Every subcommand prints one JSON object with
   a `status`. A non-zero exit is a usage error or an unexpected failure: quote its message and stop
 
 **For a project target, read these before you go on from the run:**
@@ -63,7 +63,7 @@ Either one failing stops the skill. Say which one and stop.
 ## The run
 
 ```bash
-$CLEANUP/scripts/cleanup.sh list
+<plugin>/scripts/cleanup.sh list
 ```
 
 Each entry of `targets` is one of these, with its `name`, `kind`, `worktrees`, `branch`, `state` and `pr`:
@@ -110,7 +110,7 @@ target `<target>` below is `#<P>` for a project, and `<name>` otherwise. Keep it
 ## The check
 
 ```bash
-$CLEANUP/scripts/cleanup.sh check "<target>"
+<plugin>/scripts/cleanup.sh check "<target>"
 ```
 
 `check` fetches the base branch of a merged pull request, or a project's `<from>`, and changes nothing else. Act by
@@ -194,7 +194,7 @@ and says that the base branch is merged into `<from>`, that every sub-issue is c
 worktrees are cleaned up. Then close the parent.
 
 ```bash
-$CLEANUP/scripts/cleanup.sh close <P> --comment "<TMP>/<P>-closed.md"
+<plugin>/scripts/cleanup.sh close <P> --comment "<TMP>/<P>-closed.md"
 ```
 
 Act by `status`.
@@ -209,13 +209,13 @@ Act by `status`.
 Then clean up the clone.
 
 ```bash
-$CLEANUP/scripts/cleanup.sh run "<target>"
+<plugin>/scripts/cleanup.sh run "<target>"
 ```
 
 When the user picked `Discard the work and clean up`, run this instead.
 
 ```bash
-$CLEANUP/scripts/cleanup.sh run "<target>" --discard
+<plugin>/scripts/cleanup.sh run "<target>" --discard
 ```
 
 It acts as `check` said, from a fresh read. Act by `status`.

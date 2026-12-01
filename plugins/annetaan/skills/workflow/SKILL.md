@@ -32,14 +32,14 @@ The task loop is in `loop.md`: **Detail and implement** in `loop.md`, **Review**
 
 Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/standalone.md`, `$FLOW/loop.md`, `$FLOW/integration.md`.
 
-The standalone flow also uses the script `$FLOW/scripts/worktree.sh`, written `worktree.sh` in this skill's files. Every subcommand
+The standalone flow also uses the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` in this skill's files. Every subcommand
 prints one JSON object with a `status`. A non-zero exit is a usage error or an unexpected failure: quote its message
 and stop. The standalone flow and From a pull request call it.
 **Ending with nothing changed** in `worktree.md` and the end of From a pull request remove the run's worktree with
-`$FLOW/../cleanup/scripts/cleanup.sh run`, of the skill `cleanup`.
-`$FLOW/scripts/include.sh`, written `include.sh`, has two subcommands, each printing one JSON object with a `status`. `remember` records the answers of **Files `.worktreeinclude` does not name** in `worktree.md`. `share` proposes `<MAIN>/.worktreeinclude` to the default branch (**Sharing `.worktreeinclude`** in `worktree.md`). The standalone flow, From a pull request, pj4-running, level and pj-roadmap call both, the last two through steps 3 and 4 of **The worktree** in `worktree.md`.
+`<plugin>/scripts/cleanup.sh run`.
+`<plugin>/scripts/include.sh`, written `include.sh`, has two subcommands, each printing one JSON object with a `status`. `remember` records the answers of **Files `.worktreeinclude` does not name** in `worktree.md`. `share` proposes `<MAIN>/.worktreeinclude` to the default branch (**Sharing `.worktreeinclude`** in `worktree.md`). The standalone flow, From a pull request, pj4-running, level and pj-roadmap call both, the last two through steps 3 and 4 of **The worktree** in `worktree.md`.
 
-Every entry also uses `$FLOW/scripts/flow.sh`, written `flow.sh`, which owns the run's work directory and the
+Every entry also uses `<plugin>/scripts/flow.sh`, written `flow.sh`, which owns the run's work directory and the
 review seats, one git worktree each beside `<WT>`. `flow.sh begin` makes the work directory (**Begin**), and
 `flow.sh status <WT>` reads it back. With a scope, `flow.sh status <WT> <scope>` also reports where that scope's
 review stands: the next round, whether the cap is reached, the last verdict and the open findings (**Review** in `loop.md`). A seat reaches its worktree only through `flow.sh run <WT> <seat> <probe dir>`,
@@ -57,11 +57,11 @@ goes on (`finish.md`, **The decisions**).
 ## The level
 
 The repository's level picks the model and the effort of the design session, the implementation session and the
-review seats. The script `$FLOW/scripts/level.sh` is written `level.sh` in this skill's files. It reads the level from
+review seats. The script `<plugin>/scripts/level.sh` is written `level.sh` in this skill's files. It reads the level from
 `.claude/annetaan-level.md` on origin's default branch, and from nowhere else.
 
 ```bash
-$FLOW/scripts/level.sh show <WT> [<level>]
+<plugin>/scripts/level.sh show <WT> [<level>]
 ```
 
 - **Standalone and From a pull request** run it right after entering `<WT>` (**The worktree** step 4 in
@@ -79,7 +79,7 @@ once, and `warning` on a line of its own when it is set. A warning never stops t
 writes the `level` and `source` that `begin` stored into `log.md` (`finish.md`, **The work report**), and
 `/annetaan:level` reads them back from the merged pull requests.
 
-From **Begin** on, `$FLOW/scripts/flow.sh status <WT>` prints the run's `agents` and `seats` for the `level` of
+From **Begin** on, `<plugin>/scripts/flow.sh status <WT>` prints the run's `agents` and `seats` for the `level` of
 `run.json`, the same two `show` prints, so nothing reads the level again during a run. Every call but **Design** in
 `standalone.md` takes its model and effort from `flow.sh prompt` (**The prompts**).
 
@@ -121,7 +121,7 @@ When no seat reported, step 1 of **Review** in `loop.md` starts them again.
 each one, and the call that sends it is one line naming that file.
 
 ```bash
-$FLOW/scripts/flow.sh prompt <WT> <kind> [<scope>] [<seat>]
+<plugin>/scripts/flow.sh prompt <WT> <kind> [<scope>] [<seat>]
 ```
 
 It fills the template `$FLOW/prompts/<kind>.md` with the run's paths, the start point, the branch, the progress
@@ -177,7 +177,7 @@ makes the work directory with `review/` and `seats/` in it, and writes the start
 hands on to `run.json` there. A worktree holds one run.
 
 ```bash
-$FLOW/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--unattended] [--tmp <dir>]
+<plugin>/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--unattended] [--tmp <dir>]
 ```
 
 - `<entry>` is `standalone`, `pr`, `issue` or `sync`, and `--base` the branch the run's pull request or merge goes
@@ -222,7 +222,7 @@ A summary keeps none of the run's values. One rule brings them back, in every en
 
 1. Run `git rev-parse --show-toplevel`. When it prints anything other than the worktree the last `worktree` line
    named, enter that worktree again.
-2. Run `$FLOW/scripts/flow.sh status <WT>`.
+2. Run `<plugin>/scripts/flow.sh status <WT>`.
 3. Read the files it names, the entry's file, and the shared file the run was in (`loop.md`, `integration.md`,
    `merge-task.md` or `finish.md`). Where a review stands comes from `flow.sh status <WT> <scope>`, as **Review** in
    `loop.md` says.

@@ -25,7 +25,7 @@ absolute path when you run bash and in the overview prompt, with the `..` collap
 
 This skill uses these files:
 
-- the script `$DOCMETA/scripts/sidecar.sh`, written `sidecar.sh` below. Every subcommand prints one JSON object with
+- the script `<plugin>/scripts/sidecar.sh`, written `sidecar.sh` below. Every subcommand prints one JSON object with
   a `status`. A non-zero exit is a usage error or an unexpected failure: quote its message and stop
 - `<plugin>/shared/sidecar.md`, the only description of the sidecar's shape
 - `<plugin>/shared/styles.md`, the styles the `style` field refers to
@@ -71,7 +71,7 @@ command, so write the path in full each time.
    run:
 
    ```bash
-   $DOCMETA/scripts/sidecar.sh sync "<document>" "$TMP/blocks.md"
+   <plugin>/scripts/sidecar.sh sync "<document>" "$TMP/blocks.md"
    ```
 
    `sync` matches the blocks against the existing sidecar as **Sync** below says, and writes the sidecar, with
@@ -99,7 +99,7 @@ command, so write the path in full each time.
    Never edit a `>` line, an id, `blocks` or `max id`: `sync` owns them. Then run this until it prints `"ok":true`:
 
    ```bash
-   $DOCMETA/scripts/sidecar.sh verify "<document>"
+   <plugin>/scripts/sidecar.sh verify "<document>"
    ```
 
    For each entry in `reasons`:
@@ -128,7 +128,7 @@ command, so write the path in full each time.
    nothing else in the file. Then run:
 
    ```bash
-   $DOCMETA/scripts/sidecar.sh quotes "<document>" "$TMP/bullets.md"
+   <plugin>/scripts/sidecar.sh quotes "<document>" "$TMP/bullets.md"
    ```
 
    `bullets` holds one entry per line of the file, `index` from 1. Send a bullet whose `ok` is false back once, with

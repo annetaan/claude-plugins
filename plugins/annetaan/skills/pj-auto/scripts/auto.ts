@@ -15,8 +15,8 @@ import { fileURLToPath } from "node:url";
 import { environment, run } from "../../../scripts/command.ts";
 import { mainWorktree } from "../../../scripts/clone.ts";
 import { entry, Failure, statusLine, UsageError } from "../../../scripts/status.ts";
-import { readNext } from "../../pj1-plan/scripts/project.ts";
-import type { Next } from "../../pj1-plan/scripts/pure/project-view.ts";
+import { readNext } from "../../../scripts/project.ts";
+import type { Next } from "../../../scripts/pure/project-view.ts";
 import {
   beginLine,
   child,

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 
-const script = join(import.meta.dirname, "../plugins/annetaan/skills/workflow/scripts/level.sh");
+const script = join(import.meta.dirname, "../plugins/annetaan/scripts/level.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "level-"));
 after(() => {

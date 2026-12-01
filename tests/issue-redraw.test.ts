@@ -12,9 +12,9 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { unkept } from "../plugins/annetaan/skills/pj1-plan/scripts/pure/issue-body.ts";
+import { unkept } from "../plugins/annetaan/scripts/pure/issue-body.ts";
 
-const scripts = join(import.meta.dirname, "../plugins/annetaan/skills/pj1-plan/scripts");
+const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
 
 const isExecutable = (path: string): boolean => {
   try {

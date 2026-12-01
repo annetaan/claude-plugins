@@ -4,12 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { headerLine } from "../plugins/annetaan/skills/doc-meta/scripts/pure/sidecar-text.ts";
+import { headerLine } from "../plugins/annetaan/scripts/pure/sidecar-text.ts";
 
-const sidecarSh = join(
-  import.meta.dirname,
-  "../plugins/annetaan/skills/doc-meta/scripts/sidecar.sh",
-);
+const sidecarSh = join(import.meta.dirname, "../plugins/annetaan/scripts/sidecar.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "sidecar-"));
 after(() => {

@@ -5,7 +5,7 @@ import {
   LEVEL_SEATS,
   parseRecordLine,
   recordLine,
-} from "../plugins/annetaan/skills/workflow/scripts/pure/agent-table.ts";
+} from "../plugins/annetaan/scripts/pure/agent-table.ts";
 
 test("recordLine and parseRecordLine round trip", () => {
   const fields = {

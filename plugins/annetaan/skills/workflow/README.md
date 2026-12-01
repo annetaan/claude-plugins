@@ -52,7 +52,7 @@ old shape. A new layer needs a named second user and state lives in the narrowes
 answers where a value comes from and what can change it. A finding whose command still shows the failure after a second
 answer is marked `stands again`, and is answered with `assumed:`, what both answers took for granted, before the next fix. A lesson that turns up a second time becomes a check inside the
 task. A check that belongs outside the task is reported as `check wanted:`, and those lines get a heading of their own
-in `log.md`, so they reach the pull request body. Code carries no comment beyond a licence header, a note in a configuration file, an instruction to a tool and a doc comment on a published library's public API, and the comments in a file a task changes leave with it. `scripts/comments.sh` fails a task that adds one or silences a check, and both sessions run it. An existing workaround is never a pattern to copy, and a change adds no explaining document the request did not ask for.
+in `log.md`, so they reach the pull request body. Code carries no comment beyond a licence header, a note in a configuration file, an instruction to a tool and a doc comment on a published library's public API, and the comments in a file a task changes leave with it. The plugin's `scripts/comments.sh` fails a task that adds one or silences a check, and both sessions run it. An existing workaround is never a pattern to copy, and a change adds no explaining document the request did not ask for.
 
 The start message names the new branch and `base: <branch>`. To start from another base, name it in the request.
 
@@ -266,21 +266,24 @@ before it touches anything**.
 | `roles/design.md` | the role for the design session, which writes the design and the plan into the work directory |
 | `roles/work.md` | the role for the implementation session |
 | `roles/review.md` | the role for a review seat |
-| `scripts/worktree.sh` | creates the run's worktree and adds its ignore rules, merges the base in on a conflict, reads pull requests, and finds an open `level` or `pj-roadmap` proposal or commits, pushes and opens a new one |
-| `scripts/worktree.ts` | the code `worktree.sh` runs. Every fetch from origin goes through the plugin's `scripts/fetch.ts`, under a lock in the clone's common git directory that every worktree shares |
-| `scripts/worktrees.ts` | the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and the `cleanup` skill's `cleanup.ts` |
-| `scripts/include.sh` | appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`) |
-| `scripts/include.ts` | the code `include.sh` runs |
-| `scripts/include-copy.ts` | the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts`, pj4-running's `run.ts` and `include.ts` import it |
-| `scripts/proposals.ts` | commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share` |
-| `scripts/level.sh` | reads the repository's level from origin's default branch and prints the model and effort it gives the design session, the implementation session, the review seats and pj's planner, project reviewer and issue writer |
-| `scripts/level.ts` | the code `level.sh` runs |
-| `scripts/comments.sh` | fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it |
-| `scripts/comments.ts` | the code `comments.sh` runs. Its scanners and verdicts live in `scripts/pure/comment-check.ts` |
-| `scripts/flow.sh` | makes the run's work directory and reads it back, reports a scope's round, cap and open findings, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head and the `Level:` line into `log.md`, writes the prompt of each sub-agent call, and files the decision issues of `decisions.md` |
-| `scripts/flow.ts` | the code `flow.sh` runs. The agent table of the levels lives in `scripts/pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats` |
-| `scripts/pure/` | the logic of these scripts, with no I/O |
 | `review-files.md` | the shape of the review files and the evidence files, read by the seats, the main session and the implementation session |
+
+Workflow runs these from the plugin's `scripts/`:
+
+- [worktree.sh](../../scripts/worktree.sh): creates the run's worktree and adds its ignore rules, merges the base in on a conflict, reads pull requests, and finds an open `level` or `pj-roadmap` proposal or commits, pushes and opens a new one
+- [worktree.ts](../../scripts/worktree.ts): the code `worktree.sh` runs. Every fetch from origin goes through `fetch.ts`, under a lock in the clone's common git directory that every worktree shares
+- [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and `cleanup.ts`
+- [include.sh](../../scripts/include.sh): appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`)
+- [include.ts](../../scripts/include.ts): the code `include.sh` runs
+- [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts`, pj4-running's `run.ts` and `include.ts` import it
+- [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share`
+- [level.sh](../../scripts/level.sh): reads the repository's level from origin's default branch and prints the model and effort it gives the design session, the implementation session, the review seats and pj's planner, project reviewer and issue writer
+- [level.ts](../../scripts/level.ts): the code `level.sh` runs
+- [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
+- [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
+- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, reports a scope's round, cap and open findings, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head and the `Level:` line into `log.md`, writes the prompt of each sub-agent call, and files the decision issues of `decisions.md`
+- [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
+- [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O
 
 The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with a table that maps each
 section to the roles that apply it, and what only a TypeScript change needs in

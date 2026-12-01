@@ -17,11 +17,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const scripts = join(import.meta.dirname, "../plugins/annetaan/skills/workflow/scripts");
+const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
 const worktreeSh = join(scripts, "worktree.sh");
 const includeSh = join(scripts, "include.sh");
 const skills = join(import.meta.dirname, "../plugins/annetaan/skills");
-const cleanupSh = join(skills, "cleanup/scripts/cleanup.sh");
+const cleanupSh = join(scripts, "cleanup.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "include-"));
 after(() => {

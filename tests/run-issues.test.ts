@@ -6,10 +6,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/skills/pj4-running/scripts/run.sh");
-const projectSh = join(
-  import.meta.dirname,
-  "../plugins/annetaan/skills/pj1-plan/scripts/project.sh",
-);
+const projectSh = join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "run-issues-"));
 after(() => {

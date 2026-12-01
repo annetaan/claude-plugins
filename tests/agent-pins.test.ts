@@ -16,7 +16,7 @@ import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 const root = join(import.meta.dirname, "..");
 const plugin = join(root, "plugins/annetaan");
 const readme = join(plugin, "README.md");
-const level = join(plugin, "skills/workflow/scripts/level.sh");
+const level = join(plugin, "scripts/level.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "agent-pins-"));
 after(() => {

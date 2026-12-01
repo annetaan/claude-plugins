@@ -190,7 +190,7 @@ Getting it wrong: `// keep in sync with PLAN_LIMITS` above a second table of the
 
 **The comments already in a file the change touches leave in the same task**, outside the four kinds. A task removes only inside the files it already changes.
 
-**`scripts/comments.sh` of the workflow skill holds this section.** It fails on a comment outside the four kinds in a file the change touches, and on a silenced check the change adds. It cannot tell a public API, so with `--library` it lists the doc comments for a reader. The role file says when it runs.
+**The plugin's `scripts/comments.sh` holds this section.** It fails on a comment outside the four kinds in a file the change touches, and on a silenced check the change adds. It cannot tell a public API, so with `--library` it lists the doc comments for a reader. The role file says when it runs.
 
 A repository whose conventions ask for comments keeps them, and a hit its conventions ask for is no finding.
 

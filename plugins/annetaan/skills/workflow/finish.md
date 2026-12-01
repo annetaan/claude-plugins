@@ -1,6 +1,6 @@
 # The work report and the pull request
 
-> `$FLOW` in this file is the directory it is in, `<skills>/workflow`, written out as **Paths: `$FLOW`** in `SKILL.md` says.
+> `<plugin>` in this file is the plugin's directory, as the `SKILL.md` that reads this file declares it.
 
 ## The work report
 
@@ -9,7 +9,7 @@
 First write the request:
 
 ```bash
-$FLOW/scripts/flow.sh prompt <WT> report
+<plugin>/scripts/flow.sh prompt <WT> report
 ```
 
 It asks for `<WORKDIR>/log.md`: what changed, how it was verified per acceptance criterion and flow from the newest
@@ -40,7 +40,7 @@ git diff --output=<WORKDIR>/changes.diff origin/<base>...HEAD
 Then write the head and the `Level:` line into `log.md`:
 
 ```bash
-$FLOW/scripts/flow.sh record <WT>
+<plugin>/scripts/flow.sh record <WT>
 ```
 
 It reads the `run.json` that `flow.sh begin` wrote. When the run comes from an issue, it writes the head, `Implements #<issue>` and `Part of #<parent>`, at the top of `log.md`, in place of any head already there. It appends one `Level:` line, with what `begin` stored and the review counts, to the end, so the pull request body carries both. A `stop` (`no-log`, `no-review`) is a failed step of the finish: quote `message` and go to the entry's ending, as for a failed push.
@@ -89,14 +89,14 @@ The seat sessions of the last review have ended. This is a new seat a session, a
 1. **Start seat a.** Write its prompt:
 
    ```bash
-   $FLOW/scripts/flow.sh prompt <WT> decisions
+   <plugin>/scripts/flow.sh prompt <WT> decisions
    ```
 
    It names `<WORKDIR>/design.md`, `<WORKDIR>/plan.md`, what the user settled, `<WORKDIR>/changes.diff`, `<WORKDIR>/log.md` and `Write: <WORKDIR>/decisions.md`. Start `annetaan:workflow-reviewer-a` with its line and the `model` and `effort` the JSON prints (**The prompts** in `SKILL.md`). When the seat returns and `<WORKDIR>/decisions.md` does not exist, start the seat once more with the same line.
 2. **File the issues.**
 
    ```bash
-   $FLOW/scripts/flow.sh decisions <WT> <m>
+   <plugin>/scripts/flow.sh decisions <WT> <m>
    ```
 
    - **`ok`**: keep `filed` for the entry's ending. An empty `filed` means no decision fell in the four areas.

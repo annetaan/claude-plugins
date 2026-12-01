@@ -1,9 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  roadmapFiles,
-  roadmapParse,
-} from "../plugins/annetaan/skills/pj1-plan/scripts/pure/roadmap-file.ts";
+import { roadmapFiles, roadmapParse } from "../plugins/annetaan/scripts/pure/roadmap-file.ts";
 
 test("a heading in Japanese is an entry", () => {
   const parsed = roadmapParse("# ロードマップ\n\n## 設計\n\n本文。\n\n## 実装\n\n本文。\n");

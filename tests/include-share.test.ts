@@ -14,10 +14,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const skills = join(import.meta.dirname, "../plugins/annetaan/skills");
-const includeSh = join(skills, "workflow/scripts/include.sh");
-const worktreeSh = join(skills, "workflow/scripts/worktree.sh");
-const cleanupSh = join(skills, "cleanup/scripts/cleanup.sh");
+const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
+const includeSh = join(scripts, "include.sh");
+const worktreeSh = join(scripts, "worktree.sh");
+const cleanupSh = join(scripts, "cleanup.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "include-share-"));
 after(() => {

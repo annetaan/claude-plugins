@@ -1,6 +1,6 @@
 # A run from an issue
 
-> This file is read by pj4-running's main session. The paths it uses are the ones **Paths: `$RUNNING`** in `SKILL.md` gives, where `$FLOW` means `<skills>/workflow`.
+> This file is read by pj4-running's main session. The paths it uses are the ones **Paths: `$RUNNING`** in `SKILL.md` gives.
 
 pj4-running runs one sub-issue of a project from this file. The issue is the design in its goal, its
 boundary and its checked decisions. A design session details it against the code on the base branch first, may
@@ -34,7 +34,7 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
   unattended run adds `--unattended`:
 
   ```bash
-  $FLOW/scripts/flow.sh begin <WT> --entry issue --base <base> --level <level> --source <source> --issue <k> --parent <P> --tmp <$TMP>
+  <plugin>/scripts/flow.sh begin <WT> --entry issue --base <base> --level <level> --source <source> --issue <k> --parent <P> --tmp <$TMP>
   ```
 
   From here on, `<START>`, `<WORKDIR>`, `<base branch>`, `<branch>`, `<n>` and `<P>` in this file are `start`, `workdir`,
@@ -44,11 +44,11 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
   A `stop` with `not-ignored` takes the stop procedure with the reason `work-reports`. Never ask about `.gitignore`
   here.
 
-  Right after `begin`, write the design, with the `..` collapsed into `<skills>/pj1-plan/...` as **Paths: `$RUNNING`**
+  Right after `begin`, write the design, with the `..` of `<plugin>` collapsed as **Paths: `$RUNNING`**
   in `SKILL.md` says:
 
   ```bash
-  $RUNNING/../pj1-plan/scripts/project.sh <P> --design <n> > <WORKDIR>/design.md
+  <plugin>/scripts/project.sh <P> --design <n> > <WORKDIR>/design.md
   ```
 
   A non-zero exit is quoted and takes **The stop procedure** with the reason `user`. Then write the handover notes
@@ -66,7 +66,7 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
 Create `<WORKDIR>/scratch/design` with `mkdir -p`. Then write the prompt:
 
 ```bash
-$FLOW/scripts/flow.sh prompt <WT> design
+<plugin>/scripts/flow.sh prompt <WT> design
 ```
 
 and start the design session with its line, `annetaan:workflow-design` with the `model` and `effort` the JSON prints

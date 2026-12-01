@@ -27,8 +27,8 @@ import {
   wt,
 } from "./flow-fixtures.ts";
 
-const skills = join(scripts, "../..");
-const plugin = join(skills, "..");
+const plugin = join(scripts, "..");
+const skills = join(plugin, "skills");
 const throughDots = `${scripts}/../scripts/flow.sh`;
 
 const PLACEHOLDER =
@@ -115,7 +115,7 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   holds(text, "Branch: feat");
   holds(text, "This run comes from issue #12.");
   text = prompt("seat-task-1-b");
-  holds(text, `Run a probe with: ${skills}/workflow/scripts/flow.sh run ${wt} b <probe dir>`);
+  holds(text, `Run a probe with: ${plugin}/scripts/flow.sh run ${wt} b <probe dir>`);
   holds(text, "The design is issue #12. Its checked decisions bind.");
   holds(text, `Adaptations: ${W}/adaptations.md`);
   text = prompt("again-task-1");
@@ -140,7 +140,7 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   holds(text, "The issue: #12");
   holds(text, "The parent: #88");
   holds(text, "`project.sh 88 --check 12`");
-  holds(text, `${skills}/pj1-plan/scripts/project.sh`);
+  holds(text, `${plugin}/scripts/project.sh`);
   holds(text, `The format of an issue: ${plugin}/shared/format.md`);
 });
 

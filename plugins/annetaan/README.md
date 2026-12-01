@@ -732,3 +732,7 @@ real absolute path, and names the file `<plugin>/shared/<file>` with the `..` co
 main session reads, takes the path from its prompt or from the name its SKILL.md declares, and writes
 `shared/<file>` when it only labels it. `tests/references.test.ts` resolves `<plugin>/` and `shared/` and checks
 that the target exists.
+
+An entry more than one skill runs sits in `plugins/annetaan/scripts/`, with its modules in `scripts/pure/`, and a
+skill names it `<plugin>/scripts/<entry>`, as `<plugin>/scripts/project.sh`. An entry one skill runs stays in that
+skill's `scripts/`.

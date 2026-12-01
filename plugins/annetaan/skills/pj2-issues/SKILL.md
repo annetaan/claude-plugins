@@ -18,12 +18,12 @@ issue writer per task draws that task, and you carry their output to the user an
 `$ISSUES` is not a shell variable. Replace it with the real absolute path when you run bash and when you write a
 prompt for a sub-agent. Sub-agents have not read this instruction, so a relative path or a literal `$ISSUES` finds
 them nothing.
-Collapse the `..` in a path to a sibling skill, so that the command text names `<skills>/pj1-plan/scripts/project.sh` and not
-`<skills>/pj2-issues/../pj1-plan/scripts/project.sh`. A permission rule matches the text of the command, and the rules
+Collapse the `..` in a path, so that the command text names `<plugin>/scripts/project.sh` and not
+`$ISSUES/../../scripts/project.sh`. A permission rule matches the text of the command, and the rules
 `pj-auto` grants name the collapsed path. This holds in the prompts for sub-agents too.
 
 **`<plugin>` below means `$ISSUES/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
-collapsed, as `<skills>` is, in the prompts for sub-agents too.
+collapsed, in the prompts for sub-agents too.
 
 **Read `<plugin>/shared/format.md`, `<plugin>/shared/state.md` and `<plugin>/shared/between-skills.md`
 before anything else.** `shared/format.md` is the only description of the parent issue, the run order, the sub-issue body,
@@ -32,10 +32,10 @@ labels, the titles and picking the project. Everything below refers to them.
 
 This skill uses these files:
 
-- the script `$ISSUES/../pj1-plan/scripts/project.sh`, written `project.sh` below
-- the script `$ISSUES/../pj1-plan/scripts/issue.sh`, written `issue.sh` below, the one writer to GitHub
+- the script `<plugin>/scripts/project.sh`, written `project.sh` below
+- the script `<plugin>/scripts/issue.sh`, written `issue.sh` below, the one writer to GitHub
   (`shared/between-skills.md`, **Writing to GitHub**)
-- the script `$ISSUES/../workflow/scripts/level.sh`, written `level.sh` below
+- the script `<plugin>/scripts/level.sh`, written `level.sh` below
 - the planner's role file `$ISSUES/roles/split.md`
 - the issue writer's role file `$ISSUES/roles/issue.md`
 - the judgement rules `<plugin>/shared/judgement.md`, which the planner and the writers read
@@ -49,7 +49,7 @@ This skill creates and edits issues, relationships and labels on GitHub. **Start
 `/annetaan:pj2-issues`.**
 
 ```bash
-$ISSUES/../pj1-plan/scripts/project.sh --start
+<plugin>/scripts/project.sh --start
 ```
 
 - Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
@@ -67,7 +67,7 @@ $ISSUES/../pj1-plan/scripts/project.sh --start
 2. Read the project.
 
    ```bash
-   $ISSUES/../pj1-plan/scripts/project.sh <P>
+   <plugin>/scripts/project.sh <P>
    ```
 
    - When `project.sh` fails, quote its message and stop.
@@ -87,8 +87,8 @@ $ISSUES/../pj1-plan/scripts/project.sh --start
      numbers removed here for the planner's prompt in phase 1.
 
      ```bash
-     $ISSUES/../pj1-plan/scripts/issue.sh relate <P> remove <Q>
-     $ISSUES/../pj1-plan/scripts/project.sh <P>
+     <plugin>/scripts/issue.sh relate <P> remove <Q>
+     <plugin>/scripts/project.sh <P>
      ```
 
      Otherwise stop, and say that those projects have to be merged into `<from>` first.
@@ -96,7 +96,7 @@ $ISSUES/../pj1-plan/scripts/project.sh --start
    from `project.sh --start`.
 
    ```bash
-   $ISSUES/../workflow/scripts/level.sh show <root>
+   <plugin>/scripts/level.sh show <root>
    ```
 
    Keep the JSON, and print `level <level> (<source>)` once and `warning` on a line of its own when it is set, as
@@ -160,7 +160,7 @@ the sections into it (`shared/state.md`, `--parent-body`).
 
 ```bash
 gh issue view <P> --json body --jq .body > "$TMP/<P>.before.md"
-$ISSUES/../pj1-plan/scripts/project.sh <P> --parent-body "$TMP/<P>-sections.md" > "$TMP/<P>.md"
+<plugin>/scripts/project.sh <P> --parent-body "$TMP/<P>-sections.md" > "$TMP/<P>.md"
 diff -u "$TMP/<P>.before.md" "$TMP/<P>.md"
 ```
 
@@ -192,7 +192,7 @@ then.
 only the edges checked here.
 
 ```bash
-$ISSUES/../pj1-plan/scripts/project.sh <Q>
+<plugin>/scripts/project.sh <Q>
 ```
 
 When it fails, for instance with `has no From: line`, `#<Q>` is no project and gets no edge (`shared/format.md`,
@@ -215,7 +215,7 @@ AskUserQuestion:
 On "Add", add the edge. `issue.sh relate` checks the order itself.
 
 ```bash
-$ISSUES/../pj1-plan/scripts/issue.sh relate <P> add <Q>
+<plugin>/scripts/issue.sh relate <P> add <Q>
 ```
 
 A `cycle` stop, or a failure, has taken the edge back off: say so. Report what was done and stop. Nothing else is
@@ -229,7 +229,7 @@ and none of them touches GitHub.
 ```
 Agent(subagent_type: "annetaan:pj-issue-writer", description: "issue T<k>",
       model: "<agents.pj-issue-writer.model>", effort: "<agents.pj-issue-writer.effort>",
-      prompt: "Read $ISSUES/roles/issue.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. Lint a body with $ISSUES/../pj1-plan/scripts/project.sh. The judgement rules are in <plugin>/shared/judgement.md.\n\nMode: draft\n\nParent: #<P>\nWaits on: <#Q, #R | none>\n\nThe parent body:\n<the approved body>\n\nThe split:\n<the full report from the planner>\n\nRead the code: <the working tree | at origin/<from>>\n\nYour task: T<k>, \"<title>\".\n\nScratch: $TMP/scratch/T<k>")
+      prompt: "Read $ISSUES/roles/issue.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. Lint a body with <plugin>/scripts/project.sh. The judgement rules are in <plugin>/shared/judgement.md.\n\nMode: draft\n\nParent: #<P>\nWaits on: <#Q, #R | none>\n\nThe parent body:\n<the approved body>\n\nThe split:\n<the full report from the planner>\n\nRead the code: <the working tree | at origin/<from>>\n\nYour task: T<k>, \"<title>\".\n\nScratch: $TMP/scratch/T<k>")
 ```
 
 `Waits on:` names the parents in `parent.waitsOn`. `annetaan:pj-issue-writer` ships with this plugin and takes its model and
@@ -259,7 +259,7 @@ again, because nothing has been filed yet and a new split is a new plan.
 **Check every body before it goes out.** Write each one to a file as it comes back, and lint it.
 
 ```bash
-$ISSUES/../pj1-plan/scripts/project.sh --lint "$TMP/T<k>.md"
+<plugin>/scripts/project.sh --lint "$TMP/T<k>.md"
 ```
 
 Accept a body only when the lint reports no reason, or `decisions-open` alone. Then read it for what the lint cannot
@@ -284,7 +284,7 @@ The sub-issue bodies sit in `$TMP` from phase 3, and the parent body in `$TMP/<P
 1. **The parent body**, only when it changed. `--since` is the `<since>` phase 2 read.
 
    ```bash
-   $ISSUES/../pj1-plan/scripts/issue.sh edit <P> --since <since> --body "$TMP/<P>.md"
+   <plugin>/scripts/issue.sh edit <P> --since <since> --body "$TMP/<P>.md"
    ```
 
    - A `moved` stop: someone changed the parent since phase 2. Send `$TMP/<P>.md.github`, the stop's `github`, to the
@@ -298,9 +298,9 @@ The sub-issue bodies sit in `$TMP` from phase 3, and the parent body in `$TMP/<P
    `parent.startable` is no longer true.
 
    ```bash
-   $ISSUES/../pj1-plan/scripts/issue.sh relate <P> add <Q>
-   $ISSUES/../pj1-plan/scripts/issue.sh relate <P> remove <Q>
-   $ISSUES/../pj1-plan/scripts/project.sh <P>
+   <plugin>/scripts/issue.sh relate <P> add <Q>
+   <plugin>/scripts/issue.sh relate <P> remove <Q>
+   <plugin>/scripts/project.sh <P>
    ```
 
 3. **The sub-issues, in dependency order**, so that every `--blocked-by` names an issue that already exists. Leave
@@ -308,7 +308,7 @@ The sub-issue bodies sit in `$TMP` from phase 3, and the parent body in `$TMP/<P
    because the next `--blocked-by` needs it.
 
    ```bash
-   $ISSUES/../pj1-plan/scripts/issue.sh sub <P> --title "<title>" --blocked-by <n>,<m> --body "$TMP/T<k>.md"
+   <plugin>/scripts/issue.sh sub <P> --title "<title>" --blocked-by <n>,<m> --body "$TMP/T<k>.md"
    ```
 
    A `lint` stop filed nothing: send its `reasons` to the writer of that task, as phase 3 does with its own lint, and
@@ -321,7 +321,7 @@ The sub-issue bodies sit in `$TMP` from phase 3, and the parent body in `$TMP/<P
 4. **The label.** `issue.sh` makes sure `doing` exists.
 
    ```bash
-   $ISSUES/../pj1-plan/scripts/issue.sh label <P> --add doing
+   <plugin>/scripts/issue.sh label <P> --add doing
    ```
 
 5. **The run order.** Read the project, then write `## Order` with the parent's `updatedAt` from that read.
@@ -330,8 +330,8 @@ The sub-issue bodies sit in `$TMP` from phase 3, and the parent body in `$TMP/<P
    order**).
 
    ```bash
-   $ISSUES/../pj1-plan/scripts/project.sh <P>
-   $ISSUES/../pj1-plan/scripts/issue.sh order <P> --since <parent.updatedAt>
+   <plugin>/scripts/project.sh <P>
+   <plugin>/scripts/issue.sh order <P> --since <parent.updatedAt>
    ```
 
    A `moved` stop: read `project.sh <P>` again and run `order` again once, with the new `parent.updatedAt`. A second
@@ -340,7 +340,7 @@ The sub-issue bodies sit in `$TMP` from phase 3, and the parent body in `$TMP/<P
 6. **The titles** (`shared/between-skills.md`, **Titles**).
 
    ```bash
-   $ISSUES/../pj1-plan/scripts/issue.sh titles <P>
+   <plugin>/scripts/issue.sh titles <P>
    ```
 
 No issue gets `ready` here. Only `pj3-doctor` adds it, after it has reviewed the whole project.
@@ -353,8 +353,8 @@ issues double. A missing count or a missing `## Order` is fixed by the next `pj3
 Then check the result against the split the user approved:
 
 ```bash
-$ISSUES/../pj1-plan/scripts/project.sh <P>
-$ISSUES/../pj1-plan/scripts/project.sh <P> --order
+<plugin>/scripts/project.sh <P>
+<plugin>/scripts/project.sh <P> --order
 ```
 
 The fields are in `shared/state.md` under **Reading a project**. Every task of the split is there, and its `blockedBy`
