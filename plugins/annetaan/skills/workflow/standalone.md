@@ -44,8 +44,8 @@ Agent(subagent_type: "annetaan:workflow-design", description: "design",
 ```
 
 `annetaan:workflow-design` ships with this plugin and takes its model and effort from the level, `agents.workflow-design` of the level JSON, or of `flow.sh status <WT>` once the JSON is gone from your context. It is told never to change the repository, and to write only the run's files under its `Work directory:` and experiments under its `Scratch:` directory, by instruction.
-**When its model is `fable` and it cannot start** (a weekly limit, a rate limit, the model is unavailable),
-spawn it again with the same prompt, `model: "opus"` and the same `effort`.
+When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.workflow-design.fallback` of the
+level JSON, or of `flow.sh status <WT>`.
 
 When the design comes back:
 

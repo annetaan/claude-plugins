@@ -65,9 +65,7 @@ left out when the args carry none.
 <plugin>/scripts/level.sh show <root> [<level>]
 ```
 
-Print `level <level> (<source>)` once, and `warning` on a line of its own when it is set, as **The level** in
-`workflow/SKILL.md` says. A non-zero exit, such as `level=<level>` other than `standard` or `high`, stops the skill: quote its
-message.
+Read it as `<plugin>/shared/level.md` says.
 
 ## The next step
 

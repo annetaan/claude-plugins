@@ -72,8 +72,8 @@ Create `<WORKDIR>/scratch/design` with `mkdir -p`. Then write the prompt:
 and start the design session with its line, `annetaan:workflow-design` with the `model` and `effort` the JSON prints
 (**The prompts** in `workflow/SKILL.md`). The prompt names the issue, the parent, where the parents it waits on are
 listed, the format of an issue, `project.sh`, the run's files and the scratch directory.
-**When its model is `fable` and it cannot start** (a weekly limit, a rate limit, the model is unavailable),
-spawn it again with the same prompt file, `model: "opus"` and the same `effort`.
+When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with the same prompt file and the
+`fallback` `flow.sh prompt` printed.
 
 By what comes back:
 

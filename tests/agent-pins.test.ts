@@ -221,23 +221,33 @@ test("one review seat at standard, and two on different models at high", () => {
   }
 });
 
+const files = (dir: string): readonly string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      return files(path);
+    }
+    return entry.isFile() ? [path] : [];
+  });
+
+const prose = [...files(join(plugin, "shared")), ...files(join(plugin, "skills"))];
+
+const matching = (file: string, pattern: RegExp): readonly string[] =>
+  readFileSync(file, "utf8")
+    .split("\n")
+    .flatMap((text, index) => (pattern.test(text) ? [`${file}:${index + 1}: ${text}`] : []));
+
 test("no skill states a pin", () => {
   const pin =
     /(opus|sonnet|fable|haiku) \/ (low|medium|high|xhigh|max)|pinned to (Fable|fable|opus|sonnet|haiku) at/;
-  const files = (dir: string): readonly string[] =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        return files(path);
-      }
-      return entry.isFile() ? [path] : [];
-    });
-  const hits = [...files(join(plugin, "shared")), ...files(join(plugin, "skills"))].flatMap(
-    (file) =>
-      readFileSync(file, "utf8")
-        .split("\n")
-        .flatMap((text, index) => (pin.test(text) ? [`${file}:${index + 1}: ${text}`] : [])),
-  );
+  const hits = prose.flatMap((file) => matching(file, pin));
+  assert.deepEqual(hits, [], hits.join("\n"));
+});
+
+test("no skill names a model of its own for an Agent call", () => {
+  const named = /model: "(opus|sonnet|fable|haiku)"/;
+  const own = join(plugin, "skills/experience-video/SKILL.md");
+  const hits = prose.filter((file) => file !== own).flatMap((file) => matching(file, named));
   assert.deepEqual(hits, [], hits.join("\n"));
 });
 

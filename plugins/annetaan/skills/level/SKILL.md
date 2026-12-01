@@ -51,9 +51,8 @@ Run `worktree.sh start` as **The start check** in `<skills>/workflow/worktree.md
 <plugin>/scripts/level.sh show <MAIN>
 ```
 
-- A null `ref` means origin's default branch could not be read: quote `warning` and stop.
-- Otherwise `<base>` is `ref` without `origin/`. Print `level <level> (<source>)` once, and `warning` on a line of its
-  own when it is set.
+- A null `ref` means origin's default branch could not be read: quote `warning` and stop, before anything is printed.
+- Otherwise `<base>` is `ref` without `origin/`, and the level is read as `<plugin>/shared/level.md` says.
 
 The level is read from origin's default branch and from nowhere else, so this skill takes no branch argument.
 

@@ -58,8 +58,7 @@ The repository's level picks the model and the effort of the planner. `<root>` i
 <plugin>/scripts/level.sh show <root>
 ```
 
-Keep the JSON, and print `level <level> (<source>)` once and `warning` on a line of its own when it is set, as
-**The level** in `workflow/SKILL.md` says. A non-zero exit stops the skill: quote its message.
+Read it as `<plugin>/shared/level.md` says.
 
 ### The roadmap
 
@@ -83,8 +82,7 @@ Agent(subagent_type: "annetaan:pj-planner", description: "project plan",
 ```
 
 `annetaan:pj-planner` ships with this plugin and takes its model and effort from the level, `agents.pj-planner` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
-**When its model is `fable` and it cannot start** (a weekly limit, a rate limit, the model is unavailable),
-spawn it again with the same prompt, `model: "opus"` and the same `effort`.
+When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.pj-planner.fallback`.
 
 When the plan comes back:
 

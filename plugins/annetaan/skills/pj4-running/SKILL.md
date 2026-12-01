@@ -179,7 +179,7 @@ builds on `origin/<base>` and never checks out a local `<base>`, so the user may
 
 The repository's level picks the model and the effort of workflow's design session, its implementation session and
 its review seats.
-Run `level.sh` once, in `<MAIN>`, as **The level** in `workflow/SKILL.md` says, with `<level>` from `level=<level>`
+Run `level.sh` once, in `<MAIN>`, as `<plugin>/shared/level.md` says, with `<level>` from `level=<level>`
 in the args, left out when the args carry none. Every worktree of the clone reads the same level, because `show`
 reads the file from origin's default branch with `git show`.
 
@@ -187,9 +187,7 @@ reads the file from origin's default branch with `git show`.
 <plugin>/scripts/level.sh show <MAIN> [<level>]
 ```
 
-Print `level <level> (<source>)` once, and `warning` on a line of its own when it is set. Keep `level` and `source`:
-each entry's `begin` takes them. A non-zero exit, such as `level=<level>` other than `standard` or `high`, stops the run: quote its
-message. An unattended run ends as needs-user.
+Keep `level` and `source`: each entry's `begin` takes them. On a non-zero exit, an unattended run ends as needs-user.
 
 ## Unplanned work
 
