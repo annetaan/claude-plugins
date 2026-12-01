@@ -29,7 +29,7 @@ issue a request names. It works in a worktree of its own.
 ### The pj skills drive workflow
 
 The pj skills are for work a reviewer cannot judge as one pull request, and they write no code themselves. Three
-skills carry a project. `pj1-plan` cuts the work into projects, each a parent issue. A parent is blocked by the
+skills carry a project. `pj-plan` cuts the work into projects, each a parent issue. A parent is blocked by the
 parents of the projects it waits on. `pj-auto` then carries one project to its pull request, one step at a time: it
 posts the split as a proposal on the parent once every project it waits on is merged, you tick it on GitHub, and its
 next drive files the sub-issues; it reviews the project and labels the issues ready; its issue step runs `workflow`
@@ -43,7 +43,7 @@ project. Everything else each one reads from GitHub afresh.
 Which skill to start with:
 
 - A change a reviewer can judge as one pull request: `/annetaan:workflow`.
-- Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, project, initiative](#task-project-initiative)): `/annetaan:pj1-plan`.
+- Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, project, initiative](#task-project-initiative)): `/annetaan:pj-plan`.
 
 `experience-video` stands apart from workflow and the pj skills. It touches neither GitHub nor your code. `pr-humans` looks back at pull requests that workflow or the pj skills opened, or any other, and records on each how people took part.
 
@@ -55,12 +55,12 @@ The pj skills split work at three levels, from fine to coarse.
 | --- | --- | --- |
 | task | one implement, review and commit unit, which becomes one commit | a sub-issue, which becomes one pull request into the project's branch |
 | project | tasks on the base branch `pj/<n>`, which reaches the branch it was made from in one pull request | a parent issue labelled `project` |
-| initiative | the input of one `pj1-plan` run, which cuts it into one or more projects | an entry in the roadmap file, a `## ` section. On GitHub only as the `Roadmap:` line of one of its projects |
+| initiative | the input of one `pj-plan` run, which cuts it into one or more projects | an entry in the roadmap file, a `## ` section. On GitHub only as the `Roadmap:` line of one of its projects |
 
 A standalone `workflow` run has tasks too: each item of its plan is one, and the whole run becomes one pull request.
 
 An issue is the GitHub container, not a level: a parent issue holds a project, and a sub-issue holds a task. Stages
-and the run order are orders, not levels. A stage groups the projects of one `pj1-plan` run that can run in
+and the run order are orders, not levels. A stage groups the projects of one `pj-plan` run that can run in
 parallel, and the run order is the order of the tasks inside one project.
 
 Keep your initiatives in a roadmap file, and put on GitHub only the projects of the initiatives you are working on.
@@ -69,9 +69,9 @@ Keep your initiatives in a roadmap file, and put on GitHub only the projects of 
   exactly one.
 - Each initiative is one `## ` section with a unique heading, and the rest is free
   ([format.md](shared/format.md), The roadmap file).
-- The pj skills check the file with a script. When it is not in that shape, `pj1-plan` stops and points to
+- The pj skills check the file with a script. When it is not in that shape, `pj-plan` stops and points to
   `/annetaan:pj-roadmap`, which rewrites it through a pull request.
-- When you start an initiative, hand its entry to `/annetaan:pj1-plan`, quoted or by its heading.
+- When you start an initiative, hand its entry to `/annetaan:pj-plan`, quoted or by its heading.
 - You do not edit the roadmap when the initiative is done. The last task of one of its projects deletes the entry and
   fixes the names in other entries that the initiative renamed or removed, and that reaches your branch in the
   project's pull request.
@@ -117,7 +117,7 @@ flowchart TB
     end
     subgraph pj["pj skills"]
         direction LR
-        plan["pj1-plan"] --> auto["pj-auto"]
+        plan["pj-plan"] --> auto["pj-auto"]
     end
     wf["workflow"]
     you -.->|"tick decisions"| gh
@@ -145,7 +145,7 @@ each skill here starts only when you name it or invoke its slash form. One reque
 Runs one implementation: a design, then each task implemented, reviewed and committed, then a pull request, and an
 issue labelled `decision` for each design decision a person should read
 ([How a run goes](skills/workflow/README.md#how-a-run-goes), [Decisions](skills/workflow/README.md#decisions)). Use it
-for a change a reviewer can judge as one pull request, and `pj1-plan` for more. It asks for no approval, only what it
+for a change a reviewer can judge as one pull request, and `pj-plan` for more. It asks for no approval, only what it
 cannot go on without. It works in `.claude/worktrees/run-<stamp>`, so your clone may be dirty, and it leaves a work
 report that `/annetaan:cleanup` moves into your clone
 ([The worktree and cleaning up](skills/workflow/README.md#the-worktree-and-cleaning-up)).
@@ -160,13 +160,13 @@ What it needs: a clone with an `origin` remote on GitHub, and `gh` 2.99.0 or lat
 /annetaan:workflow add filter conditions to the search form
 ```
 
-### pj1-plan and pj-auto
+### pj-plan and pj-auto
 
 These two skills run an initiative, a piece of work a reviewer cannot judge as one pull request, as one or more projects on GitHub. A project is
 a parent issue labelled `project`, which holds that project's design and its run order, plus one sub-issue per task.
 No count of tasks is a limit. A task holds what is coupled in code, however many files that is. A project that waits on another is blocked by it, parent to parent, through GitHub's
 own blocked-by relationship. Blocked-by between sub-issues stays inside one project. Projects that wait on nothing
-between them run in parallel, and `pj1-plan` shows them as stages. The run order is a numbered list in the parent,
+between them run in parallel, and `pj-plan` shows them as stages. The run order is a numbered list in the parent,
 `1. #12`, `2. #13`, and GitHub shows each line with the issue's title and whether it is closed, so the list doubles as
 the progress. You may reorder it by hand.
 
@@ -191,7 +191,7 @@ the state lives. [format.md](shared/format.md) describes the issues and their bo
 [state.md](shared/state.md) how the state of a project is read, and
 [between-skills.md](shared/between-skills.md) how the pj skills work together.
 
-`/annetaan:pj1-plan` ([details](skills/pj1-plan/SKILL.md)) starts with a planner session. Its input is usually one initiative from your roadmap file, by heading or quoted. It draws the whole in
+`/annetaan:pj-plan` ([details](skills/pj-plan/SKILL.md)) starts with a planner session. Its input is usually one initiative from your roadmap file, by heading or quoted. It draws the whole in
 broad strokes and cuts it into projects, with the dependencies between them. It cuts only where a reviewer can judge each project on its own, where the
 projects can run in parallel, or where a part is worth landing first, so a chain of work that can only go one way stays one project. Size alone is never a reason. The design is
 drawn as if the request had always been required and moves existing code, contracts included, where that gives the
@@ -238,7 +238,7 @@ the project's pull request. It stops when you are needed, when a step stops, whe
 you say stop, and its report gives the next thing to do.
 
 ```
-/annetaan:pj1-plan add CSV export to every report screen
+/annetaan:pj-plan add CSV export to every report screen
 /annetaan:pj-auto <P>
 /annetaan:cleanup <P>
 ```
@@ -248,7 +248,7 @@ Run `/annetaan:pj-auto <P>` again after each thing you tick on GitHub. Each late
 
 ```mermaid
 flowchart TD
-    req(["your request"]) --> plan["pj1-plan<br/>planner cuts the work into<br/>projects, each one<br/>a reviewer can judge,<br/>with the waits between them"]
+    req(["your request"]) --> plan["pj-plan<br/>planner cuts the work into<br/>projects, each one<br/>a reviewer can judge,<br/>with the waits between them"]
     plan --> approve(["you approve the projects and their stages"]) --> filed["a parent issue per project,<br/>labelled project,<br/>blocked-by between parents"]
     filed --> split["pj-auto split step, per project<br/>once what it waits on is merged:<br/>planner splits it into a proposal"]
     split --> proposal["split proposal<br/>a comment on the parent"]
@@ -463,7 +463,7 @@ your settings files.
 
 These are the sub-agents the skills spawn. Anything under `agents/` becomes callable as `annetaan:<name>`.
 The frontmatter holds the model and the effort. For the six agents of **Levels** below, those are the values at the
-default level, `standard`, `workflow-reviewer`'s those of seat a, and `workflow`, `pj1-plan` and `pj-auto` pass the values of the
+default level, `standard`, `workflow-reviewer`'s those of seat a, and `workflow`, `pj-plan` and `pj-auto` pass the values of the
 repository's level with each call. Every other agent runs as its frontmatter says. When a Fable agent cannot start, the skill spawns it again on
 opus at the same effort. At `standard` the review has one seat; at `high` it has two, on different models. A seat that returns no report is a
 dropout: the round goes on with the seats that reported.
@@ -473,7 +473,7 @@ dropout: the round goes on with the seats that reported.
 | `annetaan:workflow-design` | opus | medium | design. writes the design, the plan and each task's detail into the run's work directory, and tries a doubtful point in a throwaway experiment. In a pj run it also details one sub-issue against the code and may return its body redrawn |
 | `annetaan:workflow-worker` | opus | medium | implementation, for every task. shows each acceptance criterion by running it and writes the evidence file |
 | `annetaan:workflow-reviewer` | opus | high | review, one session per seat the level runs, for every task and the integration review when the plan has more than one task, and a seat a session for the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
-| `annetaan:pj-planner` | opus | medium | planning for `pj1-plan` and `pj-auto`. the projects, their designs and the waits between them, then one project's split into tasks. tries a doubtful point in a throwaway experiment |
+| `annetaan:pj-planner` | opus | medium | planning for `pj-plan` and `pj-auto`. the projects, their designs and the waits between them, then one project's split into tasks. tries a doubtful point in a throwaway experiment |
 | `annetaan:pj-issue-writer` | opus | medium | one sub-issue, drawn against the code. drafts it for `pj-auto`'s split step, revises it for its doctor step, and tries a doubtful point in a throwaway experiment |
 | `annetaan:pj-reviewer` | opus | medium | project review for `pj-auto`'s doctor step. reads the whole project against the ticked boxes, the code and each issue |
 | `annetaan:experience-video-producer` | fable | medium | production for `experience-video`. fills in the cuts, fragments and music of a story, renders it, and checks its frames |

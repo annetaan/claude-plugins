@@ -1,6 +1,6 @@
 # How the pj skills work together
 
-This file holds what `pj1-plan`, `pj-auto`, `cleanup` and `pj-roadmap` agree on between them: who creates
+This file holds what `pj-plan`, `pj-auto`, `cleanup` and `pj-roadmap` agree on between them: who creates
 the base branch, the labels, the comments, the pull requests, how they name an issue to the user, the commands
 and how they write to GitHub. Each of them reads it first.
 The project reviewer looks up **Blockers**, and `pj-auto/steps/run-issue.md` looks up **Pull requests**.
@@ -11,7 +11,7 @@ this file.
 
 | Skill | What it does |
 | --- | --- |
-| `pj1-plan` | designs one initiative or other large request in broad strokes, cuts it into projects, and files one parent issue per project, with blocked-by relationships between the parents, and, for a request that is a roadmap entry, the `Roadmap:` line on one parent of the last stage |
+| `pj-plan` | designs one initiative or other large request in broad strokes, cuts it into projects, and files one parent issue per project, with blocked-by relationships between the parents, and, for a request that is a roadmap entry, the `Roadmap:` line on one parent of the last stage |
 | `pj-auto` | carries one project from its split to its pull request, one step at a time, each step the one `project.sh <P> --next` names |
 | `pj-auto`'s split step | posts the split of one project into tasks as a split proposal on its parent once every project it waits on is merged, and once the user has ticked it, files its sub-issues with the decisions they need, the blocked-by relationships inside the project, the run order and the titles |
 | `pj-auto`'s doctor step | reviews a whole project against the boxes the user ticked and the code, has the issue writers redraw what no longer holds, draws the stubs, resolves the blockers, rewrites the run order and the titles, labels an issue `ready`, and, under a parent with a `Roadmap:` line, files the roadmap task once every other sub-issue is closed |
@@ -27,7 +27,7 @@ The roadmap file, its line and its task are in `format.md` under **The roadmap f
 decision in its sub-issue (`format.md`, **Decisions**). What a model can settle, it settles and records under
 `### Model decisions` in `## Design`, and the user overturns one with a comment on the issue (on an issue that carries `ready`, also taking `ready` off,
 because the issue step never reads comments). No step asks a task's decision in the conversation. The issue step may add
-a decision to an issue and stop, when its detail pass finds one only the user can settle. `pj1-plan` asks only the
+a decision to an issue and stop, when its detail pass finds one only the user can settle. `pj-plan` asks only the
 questions that change the cut into projects or a parent's `## Design`. `pj-auto` asks one approval per drive, and its
 steps ask nothing else but the one question **The start** in `pj-auto/steps/issue.md` raises before a merge with no
 review: the split's decisions and its approval are boxes in the split proposal (`format.md`, **The split proposal**),
@@ -261,7 +261,7 @@ The split proposal (`format.md`, **The split proposal**) starts with `**[pj-auto
 `issue.sh proposal` posts it (**Writing to GitHub**). Its first line starts with `**[pj-auto]**`, one of the markers,
 so it is a skill's comment, never a human's.
 
-`pj1-plan` files issues and posts no comments. The review of a pull request lives in the review files
+`pj-plan` files issues and posts no comments. The review of a pull request lives in the review files
 of its work report (the `workflow` skill), so a pull request carries no review-thread markers.
 
 ## Pull requests

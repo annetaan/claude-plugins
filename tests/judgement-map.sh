@@ -13,7 +13,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 column_files() {
   case "$1" in
-    Design) echo "workflow/roles/design.md pj1-plan/roles/plan.md pj-auto/roles/split.md pj-auto/roles/issue.md" ;;
+    Design) echo "workflow/roles/design.md pj-plan/roles/plan.md pj-auto/roles/split.md pj-auto/roles/issue.md" ;;
     "Project review") echo "pj-auto/roles/review.md" ;;
     Implementation) echo "workflow/roles/work.md" ;;
     Review) echo "workflow/roles/review.md" ;;
