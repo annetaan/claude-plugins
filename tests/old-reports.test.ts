@@ -17,8 +17,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const scripts = join(import.meta.dirname, "../plugins/annetaan/skills");
-const cleanupSh = join(scripts, "cleanup/scripts/cleanup.sh");
+const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
+const cleanupSh = join(scripts, "cleanup.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "old-reports-"));
 after(() => {

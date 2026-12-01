@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { declaredName, openingOf, rootsOf, splitLines } from "./skill-roots.ts";
-import type { Next } from "../plugins/annetaan/skills/pj1-plan/scripts/pure/project-view.ts";
+import type { Next } from "../plugins/annetaan/scripts/pure/project-view.ts";
 import {
   beginLine,
   child,
@@ -446,9 +446,9 @@ const blocked = (rule: string, file: string, by: string) => ({
 });
 
 test("blocks keeps the verdicts of the Python rules", () => {
-  const [gh = "", git = "", , , , , , , read = ""] = baseRules("/t/skills");
+  const [gh = "", git = "", , , , , , , read = ""] = baseRules("/t");
   assert.equal(gh, "Bash(gh:*)");
-  assert.equal(read, "Read(//t/skills/**)");
+  assert.equal(read, "Read(//t/**)");
   assert.deepEqual(judged(gh, lists(["Bash(gh:*)"])), blocked(gh, "/u", "Bash(gh:*)"));
   assert.deepEqual(judged(git, lists(["Bash(gh:*)"])), granted(git));
   const allowOnly = settingsOf('{"permissions": {"allow": ["Bash(ghx:*)", "Bash(gh:*)"]}}');
@@ -477,15 +477,18 @@ test("blocks keeps the verdicts of the Python rules", () => {
 });
 
 test("every script the pj skills call has a base rule", () => {
-  const skills = join(root, "plugins/annetaan/skills");
-  const prefix = `Bash(${skills}/`;
+  const plugin = join(root, "plugins/annetaan");
+  const skills = join(plugin, "skills");
+  const prefix = `Bash(${plugin}/`;
   const suffix = ":*)";
   const ruled = new Set(
-    baseRules(skills)
+    baseRules(plugin)
       .filter((rule) => rule.startsWith(prefix) && rule.endsWith(suffix))
       .map((rule) => rule.slice(prefix.length, -suffix.length)),
   );
+  const unasked = new Set(["scripts/worktree.sh", "scripts/include.sh", "scripts/cleanup.sh"]);
   const call = /\$([A-Z]+)(?:\/\.\.\/([a-z0-9-]+))?\/scripts\/([A-Za-z0-9_-]+\.[a-z]+)/gu;
+  const shared = /<plugin>\/(scripts\/[A-Za-z0-9_-]+\.[a-z]+)/gu;
   const declares = new Map<string, string>();
   for (const skill of readdirSync(skills)) {
     const file = join(skills, skill, "SKILL.md");
@@ -509,13 +512,14 @@ test("every script the pj skills call has a base rule", () => {
           unruled.add(`${skill}/${name}: ${found[0]} names no skill`);
           continue;
         }
-        const needed = `${owner}/scripts/${found[3] ?? ""}`;
-        if (
-          !ruled.has(needed) &&
-          needed !== "workflow/scripts/worktree.sh" &&
-          needed !== "workflow/scripts/include.sh" &&
-          needed !== "cleanup/scripts/cleanup.sh"
-        ) {
+        const needed = `skills/${owner}/scripts/${found[3] ?? ""}`;
+        if (!ruled.has(needed)) {
+          unruled.add(needed);
+        }
+      }
+      for (const found of text.matchAll(shared)) {
+        const needed = found[1] ?? "";
+        if (!ruled.has(needed) && !unasked.has(needed)) {
           unruled.add(needed);
         }
       }
@@ -727,10 +731,9 @@ test("--rules judges the base rules against the settings files", () => {
     plain.settings.map((entry) => entry["file"]),
     [user, join(main, ".claude", "settings.json"), join(main, ".claude", "settings.local.json")],
   );
-  const skills = join(root, "plugins/annetaan/skills");
   assert.deepEqual(
     plain.base.map((verdict) => verdict["rule"]),
-    baseRules(skills),
+    baseRules(join(root, "plugins/annetaan")),
   );
 
   writeFileSync(local, '{"permissions": {"ask": ["Bash(gh *)"]}}\n');

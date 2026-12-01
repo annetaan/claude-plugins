@@ -5,7 +5,7 @@ description: Splits one document into blocks and writes them to a sidecar file n
 
 # doc-meta
 
-Splits one document into blocks, roughly one per sentence, by the splitting rules in `format.md`, and writes them
+Splits one document into blocks, roughly one per sentence, by the splitting rules in `shared/sidecar.md`, and writes them
 into a sidecar file next to the document. A human then writes a `flag:` opinion onto the blocks that matter to
 them. `doc-review` answers the flags, and `doc-revise` applies the answers and reruns this skill to bring the
 sidecar back in sync.
@@ -20,21 +20,26 @@ with the document as it changes.
 `$DOCMETA` is not a shell variable. Replace it with the real absolute path when you run bash and when you write a
 prompt for the overview sub-agent.
 
+**`<plugin>` below means `$DOCMETA/../..`**, the plugin's directory. Like `$DOCMETA`, write it as the real
+absolute path when you run bash and in the overview prompt, with the `..` collapsed.
+
 This skill uses these files:
 
-- the script `$DOCMETA/scripts/sidecar.sh`, written `sidecar.sh` below. Every subcommand prints one JSON object with
+- the script `<plugin>/scripts/sidecar.sh`, written `sidecar.sh` below. Every subcommand prints one JSON object with
   a `status`. A non-zero exit is a usage error or an unexpected failure: quote its message and stop
+- `<plugin>/shared/sidecar.md`, the only description of the sidecar's shape
+- `<plugin>/shared/styles.md`, the styles the `style` field refers to
 
 Run `mktemp -d` once per run. `$TMP` below is the directory it printed. A shell variable does not outlive one
 command, so write the path in full each time.
 
 ## Steps
 
-1. Read the path given as the argument. It names one document. Read `$DOCMETA/format.md`, which is the only
-   description of the sidecar's shape, and `$DOCMETA/styles.md`, which the `style` field refers to. If the path is itself a sidecar (its name ends in `.doc-meta.md`), say so
+1. Read the path given as the argument. It names one document. Read `<plugin>/shared/sidecar.md`, which is the only
+   description of the sidecar's shape, and `<plugin>/shared/styles.md`, which the `style` field refers to. If the path is itself a sidecar (its name ends in `.doc-meta.md`), say so
    and stop.
 2. Make git ignore the sidecar, where `<dir>` is the document's directory and `<name>.doc-meta.md` the sidecar's
-   file name as `format.md` **File name** builds it. Outside a git repository
+   file name as **File name** in `shared/sidecar.md` builds it. Outside a git repository
    (`git -C '<dir>' rev-parse --show-toplevel` fails), do nothing here and continue.
 
    Inside one, run `git -C '<dir>' check-ignore -q '<name>.doc-meta.md'`. When it passes, continue. When it fails,
@@ -58,15 +63,15 @@ command, so write the path in full each time.
    Keep for step 8 what the block printed: `appended: <path>` with the exclude file's path when it added the line,
    and `still not ignored` when the second `check-ignore` fails. It fails when a `.gitignore` rule negates the line
    (such as `!<name>.doc-meta.md`) or the sidecar is already tracked. That is the user's to settle.
-3. Split the document into blocks by **Splitting the document into blocks** in `format.md`, and write them to
+3. Split the document into blocks by **Splitting the document into blocks** in `shared/sidecar.md`, and write them to
    `$TMP/blocks.md`: one `### <n>` line per block, `### <n> verbatim` for a block whose role will be `verbatim`, `n`
-   from 1 in document order, each followed by the block's `>` lines exactly as **Block body** in `format.md` writes
+   from 1 in document order, each followed by the block's `>` lines exactly as **Block body** in `shared/sidecar.md` writes
    them (the three-line record for a fence of more than ten content lines included), a bare `---` line between two
    blocks at a paragraph break, and nothing else. Copy each block's text from the document, never retyped. Then
    run:
 
    ```bash
-   $DOCMETA/scripts/sidecar.sh sync "<document>" "$TMP/blocks.md"
+   <plugin>/scripts/sidecar.sh sync "<document>" "$TMP/blocks.md"
    ```
 
    `sync` matches the blocks against the existing sidecar as **Sync** below says, and writes the sidecar, with
@@ -82,25 +87,25 @@ command, so write the path in full each time.
    - `is-sidecar`, `no-document`: say so and stop.
 4. Fill in the sidecar `sync` wrote:
 
-   - Each `### <id> (pending)` heading becomes a heading in the shape of **Block heading** in `format.md`, with its
+   - Each `### <id> (pending)` heading becomes a heading in the shape of **Block heading** in `shared/sidecar.md`, with its
      weight and role, and the block gets its reading aid.
    - An unchanged block keeps its id, `>` lines, weight, role, `flag:` and `review:`. Its reading aid is written
      again when its tag is not this run's reading language, or dropped when the block is already in that language.
    - `echoes` and `needs` are computed again for every block.
    - The `weights` line is written from the headings. The `Weight sorts little…` line is added or removed by the
-     rule under **`## Document`** in `format.md`.
+     rule under **`## Document`** in `shared/sidecar.md`.
    - An empty `purpose`, `reader`, `style` or `source language` line is filled. A filled one is kept.
 
    Never edit a `>` line, an id, `blocks` or `max id`: `sync` owns them. Then run this until it prints `"ok":true`:
 
    ```bash
-   $DOCMETA/scripts/sidecar.sh verify "<document>"
+   <plugin>/scripts/sidecar.sh verify "<document>"
    ```
 
    For each entry in `reasons`:
 
    - `pending`: fill that block.
-   - `heading`: rewrite the heading in the shape of **Block heading** in `format.md`.
+   - `heading`: rewrite the heading in the shape of **Block heading** in `shared/sidecar.md`.
    - `weights`: write the line again from the headings.
    - `no-flag`: put back the empty `flag:` line.
    - `not-in-document`, `order`, `duplicate-id`, `max-id`, `count`: `sync` wrote these right, so an edit in this
@@ -110,20 +115,20 @@ command, so write the path in full each time.
 
    ```
    Agent(subagent_type: "annetaan:doc-meta-overview", description: "doc-meta overview",
-         prompt: "Read $DOCMETA/roles/overview.md first and follow the role it describes.\n\ndocument: <abs path>\nsidecar: <abs path>\nformat.md: $DOCMETA/format.md\nstyles.md: $DOCMETA/styles.md\nWrite the bullets in <the language the user is using in conversation>.")
+         prompt: "Read $DOCMETA/roles/overview.md first and follow the role it describes.\n\ndocument: <abs path>\nsidecar: <abs path>\nsidecar.md: <plugin>/shared/sidecar.md\nstyles.md: <plugin>/shared/styles.md\nWrite the bullets in <the language the user is using in conversation>.")
    ```
 
-   The sub-agent's own role file names `format.md` and `styles.md` but has no path of its own to either, so this
+   The sub-agent's own role file names `shared/sidecar.md` and `shared/styles.md` but has no path of its own to either, so this
    prompt is the only place those paths reach it.
 
    The sub-agent starts fresh and has not seen this conversation, so name the language explicitly. It has no other
    way to know it.
 6. Check what comes back before writing it in. Write the bullets to `$TMP/bullets.md`, one `- ` line each as
-   **`## Whole document`** in `format.md` writes them, a bullet that came back wrapped joined onto one line, and
+   **`## Whole document`** in `shared/sidecar.md` writes them, a bullet that came back wrapped joined onto one line, and
    nothing else in the file. Then run:
 
    ```bash
-   $DOCMETA/scripts/sidecar.sh quotes "<document>" "$TMP/bullets.md"
+   <plugin>/scripts/sidecar.sh quotes "<document>" "$TMP/bullets.md"
    ```
 
    `bullets` holds one entry per line of the file, `index` from 1. Send a bullet whose `ok` is false back once, with
@@ -151,7 +156,7 @@ command, so write the path in full each time.
 | A new block | `max id` plus one, written as `(pending)` | The same as a changed block |
 | An old block with no counterpart | Drops it, with flag and review | - |
 
-An **anchor** is an old block and a new block with identical `>` text, compared as **Invariant** in `format.md` says
+An **anchor** is an old block and a new block with identical `>` text, compared as **Invariant** in `shared/sidecar.md` says
 (exactly when the new block is marked `verbatim`), taken in document order on both sides and never backwards: a
 block that sits before an earlier anchor on either side never anchors. Anchors cut both lists into **gaps**, one
 before the first anchor, one between each two and one after the last. Inside a gap the old and new blocks pair by

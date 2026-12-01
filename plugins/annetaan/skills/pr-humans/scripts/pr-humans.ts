@@ -10,7 +10,7 @@ import {
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { run } from "../../../scripts/command.ts";
-import { entry, Failure, UsageError, type Output } from "../../../scripts/status.ts";
+import { entry, Failure, UsageError } from "../../../scripts/status.ts";
 import {
   bySessionStart,
   humanTurns,
@@ -46,7 +46,7 @@ import {
 
 const USAGE = `pr-humans.sh: gather what the pr-humans skill needs, and post its comment.
 
-Subcommands (each prints one JSON object on stdout; exit 2 is a usage error, 1 an unexpected failure):
+Subcommands (each prints one JSON object on stdout; exit 1 is a usage error or an unexpected failure):
 
   targets [N | A-B ...] [--project P] [--search Q] [--all] [--unrecorded]
       Resolve pull requests. Numbers and ranges name them directly. --project P takes the pull requests that close
@@ -68,7 +68,7 @@ Subcommands (each prints one JSON object on stdout; exit 2 is a usage error, 1 a
 
   post N DIR
       Create the pr-humans comment on pull request N with the body in DIR/comment.md, or rewrite this account's own
-      when there is one. Refuses (exit 3, status stop, problems named) a body that holds a local path, a session id
+      when there is one. Refuses (status stop, exit 0, problems named) a body that holds a local path, a session id
       or an @mention, or any path or id that DIR/sessions.json, DIR/reports.json, DIR itself or $HOME holds
       (local-path, session-id, mention), and when only another account recorded the pull request
       (recorded-by-other), and a DIR with no comment.md or an empty one (no-draft). In each case nothing is written.
@@ -120,10 +120,8 @@ type Viewer = { readonly viewer?: { readonly login: string | null } | null };
 
 const printed = (value: unknown): string => `${JSON.stringify(value, null, 1)}\n`;
 
-const stopped = (number: number, problems: readonly string[]): Output => ({
-  out: printed({ number, status: "stop", problems }),
-  code: 3,
-});
+const stopped = (number: number, problems: readonly string[]): string =>
+  printed({ number, status: "stop", problems });
 
 const gh = (args: readonly string[], input?: string): string => {
   const argv = ["gh", ...args];
@@ -262,7 +260,7 @@ const recordedAll = (owner: string, name: string): ReadonlyMap<number, PullReque
   return new Map(nodes.map((node) => [node.number, recordRow(node, me)]));
 };
 
-const targets = (argv: readonly string[]): Output => {
+const targets = (argv: readonly string[]): string => {
   const parsed = parseTargets(argv);
   if ("usage" in parsed) {
     throw new UsageError(parsed.usage);
@@ -379,7 +377,7 @@ const linkedIssues = (
   );
 };
 
-const gather = (argv: readonly string[]): Output => {
+const gather = (argv: readonly string[]): string => {
   const n = argv.length === 3 && argv[1] === "--out" ? parseNumber(argv[0] ?? "") : null;
   const out = argv[2];
   if (n === null || out === undefined) {
@@ -450,7 +448,7 @@ const gather = (argv: readonly string[]): Output => {
   });
 };
 
-const sessionsOf = (argv: readonly string[]): Output => {
+const sessionsOf = (argv: readonly string[]): string => {
   const [file] = argv;
   if (argv.length !== 1 || file === undefined) {
     throw new UsageError("usage: sessions-of FILE");
@@ -475,7 +473,7 @@ const parsedFile = (path: string): unknown => {
   }
 };
 
-const post = (argv: readonly string[]): Output => {
+const post = (argv: readonly string[]): string => {
   const n = argv.length === 2 ? parseNumber(argv[0] ?? "") : null;
   const dir = argv[1];
   if (n === null || dir === undefined) {
@@ -553,7 +551,7 @@ const post = (argv: readonly string[]): Output => {
   });
 };
 
-const main = (argv: readonly string[]): Output => {
+const main = (argv: readonly string[]): string => {
   const [command, ...rest] = argv;
   switch (command) {
     case undefined:
@@ -571,4 +569,4 @@ const main = (argv: readonly string[]): Output => {
   }
 };
 
-entry(import.meta.url, "pr-humans", USAGE, main, { usage: 2, failure: 1 });
+entry(import.meta.url, "pr-humans", USAGE, main);

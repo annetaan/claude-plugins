@@ -1,4 +1,4 @@
-import type { IssueView, PullRequest } from "../../../pj1-plan/scripts/pure/project-view.ts";
+import type { IssueView, PullRequest } from "../../../../scripts/pure/project-view.ts";
 
 export type JsonObject = Readonly<Record<string, unknown>>;
 

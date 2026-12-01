@@ -8,7 +8,7 @@ import {
   parentLint,
   parseBody,
   titled,
-} from "../plugins/annetaan/skills/pj1-plan/scripts/pure/issue-body.ts";
+} from "../plugins/annetaan/scripts/pure/issue-body.ts";
 
 const decision = (box: string): string =>
   `### D1. どちらの名前にするか\n\n呼び出し側が変わる。\n\nOnly you know: 呼び出し側の名前。\n\n- [${box}] \`bar\` (recommended)\n  - 公開名は \`bar\`\n- [ ] \`baz\`\n  - 公開名は \`baz\`\n`;

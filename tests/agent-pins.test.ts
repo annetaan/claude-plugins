@@ -16,7 +16,7 @@ import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 const root = join(import.meta.dirname, "..");
 const plugin = join(root, "plugins/annetaan");
 const readme = join(plugin, "README.md");
-const level = join(plugin, "skills/workflow/scripts/level.sh");
+const level = join(plugin, "scripts/level.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "agent-pins-"));
 after(() => {
@@ -62,7 +62,7 @@ type Shown = {
   readonly level: string;
   readonly source: string;
   readonly agents: Readonly<Record<string, Agent>>;
-  readonly seats: readonly string[];
+  readonly seats: Readonly<Record<string, Agent>>;
 };
 
 const show = (...args: readonly string[]): Shown =>
@@ -86,10 +86,15 @@ const front = (file: string, key: string): string => {
   return "";
 };
 
-const levelled = (name: string): boolean => levels.some((n) => name in byLevel[n].agents);
+const REVIEWER = "workflow-reviewer";
+
+const levelled = (name: string): boolean =>
+  name === REVIEWER || levels.some((n) => name in byLevel[n].agents);
 
 const frontmatterLevel = (name: string): string =>
-  name in none.agents ? none.level : (levels.find((n) => name in byLevel[n].agents) ?? "");
+  name === REVIEWER || name in none.agents
+    ? none.level
+    : (levels.find((n) => name in byLevel[n].agents) ?? "");
 
 const agentFile = (name: string): string => join(plugin, "agents", `${name}.md`);
 
@@ -140,6 +145,14 @@ test("every agent level.sh names has a file, and its frontmatter is its value at
       `${name}: level.sh show ${n} gives '${atLevel(n, name)}', the frontmatter says '${want}'`,
     );
   }
+  const reviewer = agentFile(REVIEWER);
+  assert.ok(existsSync(reviewer), `${REVIEWER} has no file under agents/`);
+  const seat = none.seats["a"];
+  assert.equal(
+    `${front(reviewer, "model")} ${front(reviewer, "effort")}`,
+    seat === undefined ? "" : `${seat.model} ${seat.effort}`,
+    `${REVIEWER}: the frontmatter is not seat a of level.sh show ${none.level}`,
+  );
 });
 
 test("README rows match the frontmatter", () => {
@@ -168,14 +181,14 @@ test("README rows match the frontmatter", () => {
 test("the README level table matches level.sh show standard and high", () => {
   type Pair = readonly [string, string] | null;
   const cell = " (?:([\\p{L}\\p{N}_]+) / ([\\p{L}\\p{N}_]+)|-) \\|";
-  const row = new RegExp(`^\\| \`([a-z-]+)\` \\|${cell}${cell}$`, "u");
+  const row = new RegExp(`^\\| (\`[a-z-]+\`|seat \`[a-z]\`) \\|${cell}${cell}$`, "u");
   const pair = (model: string | undefined, effort: string | undefined): Pair =>
     model === undefined || effort === undefined ? null : [model, effort];
   const rows: Record<string, readonly [Pair, Pair]> = {};
   for (const line of readFileSync(readme, "utf8").split("\n")) {
     const match = row.exec(line);
     if (match !== null) {
-      const name = match[1] ?? "";
+      const name = (match[1] ?? "").replaceAll("`", "");
       assert.ok(!(name in rows), `two README level rows for ${name}`);
       rows[name] = [pair(match[2], match[3]), pair(match[4], match[5])];
     }
@@ -185,38 +198,56 @@ test("the README level table matches level.sh show standard and high", () => {
     const [standard, high] = levels.map((n) => byLevel[n].agents[name]);
     want[name] = [pair(standard?.model, standard?.effort), pair(high?.model, high?.effort)];
   }
+  for (const seat of new Set(levels.flatMap((n) => Object.keys(byLevel[n].seats)))) {
+    const [standard, high] = levels.map((n) => byLevel[n].seats[seat]);
+    want[`seat ${seat}`] = [
+      pair(standard?.model, standard?.effort),
+      pair(high?.model, high?.effort),
+    ];
+  }
   assert.deepEqual(rows, want);
 });
 
 test("one review seat at standard, and two on different models at high", () => {
   const { standard, high } = byLevel;
-  assert.ok("workflow-reviewer-a" in standard.agents, "standard has no workflow-reviewer-a");
-  assert.ok(!("workflow-reviewer-b" in standard.agents), "standard has workflow-reviewer-b");
-  assert.deepEqual(standard.seats, ["a"]);
-  const a = high.agents["workflow-reviewer-a"];
-  const b = high.agents["workflow-reviewer-b"];
-  assert.ok(a !== undefined, "high has no workflow-reviewer-a");
-  assert.ok(b !== undefined, "high has no workflow-reviewer-b");
+  assert.deepEqual(Object.keys(standard.seats), ["a"]);
+  assert.deepEqual(Object.keys(high.seats), ["a", "b"]);
+  const { a, b } = high.seats;
+  assert.ok(a !== undefined && b !== undefined, "high lacks seat a or b");
   assert.notEqual(a.model, b.model);
-  assert.deepEqual(high.seats, ["a", "b"]);
+  for (const n of levels) {
+    const named = Object.keys(byLevel[n].agents).filter((name) => name.startsWith(REVIEWER));
+    assert.deepEqual(named, [], `${n} names a reviewer in agents`);
+  }
 });
+
+const files = (dir: string): readonly string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      return files(path);
+    }
+    return entry.isFile() ? [path] : [];
+  });
+
+const prose = [...files(join(plugin, "shared")), ...files(join(plugin, "skills"))];
+
+const matching = (file: string, pattern: RegExp): readonly string[] =>
+  readFileSync(file, "utf8")
+    .split("\n")
+    .flatMap((text, index) => (pattern.test(text) ? [`${file}:${index + 1}: ${text}`] : []));
 
 test("no skill states a pin", () => {
   const pin =
     /(opus|sonnet|fable|haiku) \/ (low|medium|high|xhigh|max)|pinned to (Fable|fable|opus|sonnet|haiku) at/;
-  const files = (dir: string): readonly string[] =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        return files(path);
-      }
-      return entry.isFile() ? [path] : [];
-    });
-  const hits = files(join(plugin, "skills")).flatMap((file) =>
-    readFileSync(file, "utf8")
-      .split("\n")
-      .flatMap((text, index) => (pin.test(text) ? [`${file}:${index + 1}: ${text}`] : [])),
-  );
+  const hits = prose.flatMap((file) => matching(file, pin));
+  assert.deepEqual(hits, [], hits.join("\n"));
+});
+
+test("no skill names a model of its own for an Agent call", () => {
+  const named = /model: "(opus|sonnet|fable|haiku)"/;
+  const own = join(plugin, "skills/experience-video/SKILL.md");
+  const hits = prose.filter((file) => file !== own).flatMap((file) => matching(file, named));
   assert.deepEqual(hits, [], hits.join("\n"));
 });
 

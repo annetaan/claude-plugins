@@ -6,7 +6,7 @@ description: Brings the repository's roadmap file under the pj skills. Checks it
 # pj-roadmap
 
 `pj-roadmap` is not one of the four pj skills. It runs on a repository whose roadmap file is not in the format the pj
-skills read (`pj1-plan/format.md`, **The roadmap file**). It rewrites that one file so that each initiative is one `## ` section,
+skills read (`shared/format.md`, **The roadmap file**). It rewrites that one file so that each initiative is one `## ` section,
 on a branch of its own, and opens a pull request that the user merges. After the merge, `/annetaan:pj1-plan` can take an
 entry by its heading.
 
@@ -18,21 +18,24 @@ the format.
 **`$ROADMAP` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory.
 
 `$ROADMAP` is not a shell variable. Replace it with the real absolute path whenever you run bash or write a path for
-the user. Collapse the `..` in a path to a sibling skill, so that the command text names
-`<skills>/pj1-plan/scripts/project.sh` and not `<skills>/pj-roadmap/../pj1-plan/scripts/project.sh`. `<skills>` is
+the user. Collapse the `..` in a path, so that the command text names
+`<plugin>/scripts/project.sh` and not `$ROADMAP/../../scripts/project.sh`. `<skills>` is
 `$ROADMAP/..`.
+
+**`<plugin>` below means `$ROADMAP/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
+collapsed, as `<skills>` is.
 
 This skill uses these files:
 
-- the script `<skills>/pj1-plan/scripts/project.sh`, written `project.sh` below, for `--roadmap`, and with `<P>` to read an open parent's `Roadmap:` line
-- the script `<skills>/workflow/scripts/worktree.sh`, written `worktree.sh` below, for `start`, `create`, `proposal` and
+- the script `<plugin>/scripts/project.sh`, written `project.sh` below, for `--roadmap`, and with `<P>` to read an open parent's `Roadmap:` line
+- the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` below, for `start`, `create`, `proposal` and
   `propose`
-- the script `<skills>/workflow/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
-- the script `<skills>/cleanup/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
+- the script `<plugin>/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
+- the script `<plugin>/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
 - `<skills>/workflow/worktree.md`, which you read for **The start check**, steps 3 and 4 of **The worktree** and
-  **Ending with nothing changed**. `$FLOW` in that file means `<skills>/workflow`
-- `<skills>/pj1-plan/format.md`: **The roadmap file** and **Writing bodies**
-- `<skills>/pj1-plan/between-skills.md`: **Issues in a report**, for how a URL stands in a report
+  **Ending with nothing changed**
+- `<plugin>/shared/format.md`: **The roadmap file** and **Writing bodies**
+- `<plugin>/shared/between-skills.md`: **Issues in a report**, for how a URL stands in a report
 
 **Language**: talk to the user in the user's language. The roadmap keeps its own language. Write the commit message and
 the pull request in the repository's language.
@@ -63,7 +66,7 @@ Other takes any branch name. Say that the pull request goes into `<base>` and th
 
 ```bash
 git fetch --quiet origin "+refs/heads/<base>:refs/remotes/origin/<base>"
-<skills>/pj1-plan/scripts/project.sh --roadmap origin/<base>
+<plugin>/scripts/project.sh --roadmap origin/<base>
 ```
 
 A failed fetch means origin has no `<base>`: say so and stop. Otherwise act on the JSON.
@@ -80,7 +83,7 @@ A failed fetch means origin has no `<base>`: say so and stop. Otherwise act on t
   ```
 
   The first answer ends the skill as `ok` does. The second goes on to step 3 with `path` and no `reasons`.
-- A reason `no-file`: say that there is no roadmap file, that it goes at one of the six paths of `pj1-plan/format.md`, **The
+- A reason `no-file`: say that there is no roadmap file, that it goes at one of the six paths of `shared/format.md`, **The
   roadmap file**, and what the format asks. Stop.
 - A reason `several-files`: name `files`, say that exactly one may stay, and stop. Which one to keep is the user's
   decision.
@@ -91,7 +94,7 @@ A failed fetch means origin has no `<base>`: say so and stop. Otherwise act on t
 In `<MAIN>`, before any worktree exists, run:
 
 ```bash
-<skills>/workflow/scripts/worktree.sh proposal pj-roadmap <base>
+<plugin>/scripts/worktree.sh proposal pj-roadmap <base>
 ```
 
 A non-null `pr`: give its `url`, say that merging it is the user's job and that closing it lets this skill run again,
@@ -148,7 +151,7 @@ Write the body to `$TMP/pr.md`, in the repository's language: what the format as
 where, and that no sentence was dropped. Write the subject in the repository's commit style, as `git log` shows it.
 
 ```bash
-<skills>/workflow/scripts/worktree.sh propose <name> <base> --prefix pj-roadmap --path <path> --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
+<plugin>/scripts/worktree.sh propose <name> <base> --prefix pj-roadmap --path <path> --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
 ```
 
 It commits the roadmap file alone on `pj-roadmap/<stamp>`, pushes it and opens a pull request that is never a draft.

@@ -14,7 +14,7 @@ import {
   runOrder,
   stopWhy,
   walkOrder,
-} from "../plugins/annetaan/skills/pj1-plan/scripts/pure/project-view.ts";
+} from "../plugins/annetaan/scripts/pure/project-view.ts";
 
 const issue = (number: number, extra: Partial<IssueView> = {}): IssueView => ({
   number,

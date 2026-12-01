@@ -38,21 +38,37 @@ goes on without waiting. Say "stop" to end the run, and ask again to overturn a 
 
 Each task's implementation session shows every acceptance criterion by running it, on the tree under review, and writes
 the runs to an evidence file. A bug fix with a cheap test path starts with a failing test. Review seats try to break the change and prove every finding by a run of a probe they wrote: a command, what it
-printed, and what the design requires. A repository at `standard` has one seat, and `high` has two, on different
-models. `flow.sh verify` reruns each command, the open findings of earlier rounds included, sorts the findings by the
+printed, and what the design requires. A repository has one seat or two, by its
+[level](../../README.md#levels). `flow.sh verify` reruns each command, the open findings of earlier rounds included, sorts the findings by the
 probe's exit and writes the draft of the round. The main session judges the verified findings and keeps only a
 failure that breaks the design, and `flow.sh round` writes the round and its verdict from the draft and that judgement. From round 2 on, each seat attacks
 only what changed since the tree it reviewed last. What no seat could run is listed in the pull
 request under its own heading. Each session lints the seat file, reply or evidence file it writes with `flow.sh lint` before it
-reports, so one that drifts from the format is fixed where it is written. `flow.sh lint` has no round file to check.
+reports, so one that drifts from the format is fixed where it is written, and nobody edits a file after its writer
+linted it, so `review/` reads back as the whole review, in order. `flow.sh lint` has no round file to check.
 
-Five more rules apply across the roles. The design removes what the request makes unnecessary before it adds anything,
-and draws a new requirement as if it had always been there, down to the types, documents and examples that state the
-old shape. A new layer needs a named second user and state lives in the narrowest place, and the code a task writes
-answers where a value comes from and what can change it. A finding whose command still shows the failure after a second
-answer is marked `stands again`, and is answered with `assumed:`, what both answers took for granted, before the next fix. A lesson that turns up a second time becomes a check inside the
-task. A check that belongs outside the task is reported as `check wanted:`, and those lines get a heading of their own
-in `log.md`, so they reach the pull request body. Code carries no comment beyond a licence header, a note in a configuration file, an instruction to a tool and a doc comment on a published library's public API, and the comments in a file a task changes leave with it. `scripts/comments.sh` fails a task that adds one or silences a check, and both sessions run it. An existing workaround is never a pattern to copy, and a change adds no explaining document the request did not ask for.
+The roles follow [the judgement rules](../../shared/judgement.md) across the run. The design session settles what it
+can from the code, the history or a throwaway experiment, and the implementation session walks the flows the change
+touches. A fix that only guards the symptom comes back when a probe reaches the bad state past the guard. The design
+removes what the request makes unnecessary before it adds anything, and draws a new requirement as if it had always
+been there, down to the types, documents and examples that state the old shape. The review sends back a document that
+a search still finds stating the old shape, and never one whose wording or format is the only fault in what it says. A
+new layer needs a named second user and state lives in the narrowest place, and the code a task writes answers where a
+value comes from and what can change it. Where nothing settles the language, the code is TypeScript, run under Bun or
+Node.js with a type check of its own, and a new project starts with oxlint, oxfmt and strict compiler options. Logic
+sits in pure functions with I/O, time and randomness at the edges, no function mutates its arguments, and a review
+proves a break of either by a lint run, the type check or a test. A finding whose command still shows the failure
+after a second answer is marked `stands again`, and is answered with `assumed:`, what both answers took for granted,
+and one observation that would come out differently if it were false, before the next fix. A lesson that turns up a
+second time becomes the strongest check that can hold it inside the task, a type before a lint rule before a test
+before a runtime assertion. A check that belongs outside the task is reported as `check wanted:`, and those lines get
+a heading of their own in `log.md`, so they reach the pull request body. Code carries no comment beyond a licence
+header, a note in a configuration file, an instruction to a tool and a doc comment on a published library's public
+API, and the comments in a file a task changes leave with it. The plugin's `scripts/comments.sh` fails a task that adds
+one or silences a check, and both sessions run it. A silenced check is a guard. An existing workaround is never a
+pattern to copy, and a change adds no explaining document the request did not ask for. A task never keeps an old path,
+an adapter or a shim so that the tests stay green until a later task, and a split that passes only with one is one
+task.
 
 The start message names the new branch and `base: <branch>`. To start from another base, name it in the request.
 
@@ -80,11 +96,50 @@ tasks actually produced. A plan that turns out to be wrong surfaces there, befor
 **Five review rounds per task, fixed.** A task that does not settle in five comes back to you with the open points
 laid out, and its changes stay uncommitted in the run's worktree. Saying "stop" partway through the rounds works too.
 
-The implementation session and the review seats **start fresh for every task**, each on its own agent,
-whatever the task. A task boundary is a cheap place to
+The implementation session and the review seats **start fresh for every task**, whatever the task: the
+implementation session on its agent, and each seat on `annetaan:workflow-reviewer` with that seat's model and effort. A task boundary is a cheap place to
 start over. The code is in git, the plan is a file of the run, and every review finding is resolved. What is left
 is how this repository wants to be worked in, and that rides along as **handover notes**: five lines
 from each session, folded together into `<WORKDIR>/notes.md`, where `<WORKDIR>` is the run's work report directory, capped at fifteen.
+
+## How a run goes
+
+```mermaid
+flowchart TD
+    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from, unattended and tmp"] --> design["design session<br/>boundaries, acceptance criteria,<br/>plan of tasks, as files of the run"]
+    design --> ask["open questions, only when there are any<br/>start message, no approval<br/>branch and base named"]
+    ask --> setup["branch in the worktree"]
+    setup --> detail
+
+    subgraph task["per task"]
+        direction TB
+        detail["design session<br/>details this task against the code<br/>the task before left, while it commits"]
+        impl["implementation session<br/>new for this task<br/>writes it, evidence file,<br/>commits nothing"]
+        review["review seats<br/>new for this task<br/>read the tree in the run's worktree,<br/>prove each finding by a probe run,<br/>flow.sh reruns and writes the round from the main session's judgement"]
+        respond["implementation session<br/>fixes, then writes a reply file"]
+        commit["one commit<br/>plus 5 lines of handover notes"]
+        detail --> impl --> review
+        review -->|"changes requested<br/>5 rounds per task, fixed"| respond
+        respond --> review
+        review -->|approve| commit
+        commit -->|tasks left| detail
+    end
+
+    commit -->|"last task, two or more"| integ["integration review<br/>working tree vs START"]
+    commit -->|"last task, plan of one"| sync
+    integ -->|changes requested| integfix["fix, then one more commit"]
+    integfix --> integ
+    integ -->|approve| sync["base merged in, only on a conflict<br/>resolved as one more reviewed task"]
+    sync --> report["work report<br/>work-reports/2026-09-19-1346-a1b2c3d/"]
+    report --> pr["push, then pull request<br/>log.md becomes the body"]
+    pr --> decisions["review seat a judges the decisions<br/>one issue labelled decision each"] --> clean(["you merge it, then<br/>cleanup"])
+
+    classDef human fill:#fff,stroke:#888,stroke-dasharray: 5 5
+    class req,clean human
+```
+
+The "per task" block repeats for every task in the plan, and nothing inside it runs in parallel, because there is one
+worktree. A task that passes review becomes one commit, so the commit list reads back as the plan.
 
 ## Driven from an issue
 
@@ -105,8 +160,8 @@ Each issue runs in a worktree pj4-running made for it, so your own working tree 
 A stop before every commit of the plan has passed review pushes nothing. pj4-running keeps that worktree, its commits
 on a detached HEAD, until `/annetaan:cleanup`, and the next run redoes the issue in a new one. A stop once the last commit and its integration review are done can only come during the
 finish step, so the run finishes it: the report, the push and the draft pull request. A pull request exists only for
-commits that passed review. The shape of the issues is in [pj1-plan/format.md](../pj1-plan/format.md), and the shape
-of the pull requests in [pj1-plan/between-skills.md](../pj1-plan/between-skills.md).
+commits that passed review. The shape of the issues is in [shared/format.md](../../shared/format.md), and the shape
+of the pull requests in [shared/between-skills.md](../../shared/between-skills.md).
 
 pj4-running merges the branch the project came from into the project's branch at the start of a run when that branch
 has moved, and again once every sub-issue is closed, before it opens the project's pull request. When that merge stops on conflicts, pj4-running runs this skill's
@@ -149,12 +204,14 @@ The run creates `.claude/worktrees/run-<stamp>` on the tip of the base before th
 clone, except for adding your answers to its `.worktreeinclude`. The run copies the ignored files that `.worktreeinclude` in your clone names, such as `.env.local` or
 `mise.local.toml`, into the worktree and into the review seats. It is the same file Claude Code's own `--worktree`
 reads. For an ignored file the list does not name, the run asks once whether to copy it, and writes the answer to the
-list as `/<path>` or `!/<path>`, so it is never asked again. When your `.worktreeinclude` differs from the default
+list as `/<path>` or `!/<path>`, so it is never asked again. You can edit the file by hand, and commit it or keep it
+out of git. When your `.worktreeinclude` differs from the default
 branch's, the run opens a pull request that holds only that file, or pushes onto the one already open, and goes on. A
 pull request you closed without merging is not opened again for the same content, and a repository that ignores the
 file keeps it local. `/annetaan:cleanup` removes that pull request's worktree after the merge. The first worker prepares what remains, such as
 dependencies. A run that ends before its first task removes its worktree. Every other run leaves it, whether it opened a pull request
-or stopped midway.
+or stopped midway. `level`, `pj-roadmap` and `pj4-running` make their worktrees the same way, with the same
+`.worktreeinclude` and `.git/info/exclude` lines.
 
 The review seats are git worktrees of their own, `review-run-<stamp>-<seat>` beside the run's. No session works
 inside one: a seat writes its probes under `seats/` in the work report, and `flow.sh run` snapshots the run's working
@@ -163,7 +220,7 @@ is created. A seat lives as long as the run's worktree, so the
 dependencies a probe installed in it serve every later task and round. The cleanup removes it.
 
 After you merge or close the pull request, `/annetaan:cleanup` moves the work report into `work-reports/` in
-your clone, removes the worktree, the review seats and the branch, fast-forwards your local base after a merge, and deletes the reports there beyond the 100 newest, by the time stamp in their name. Details are in
+your clone, removes the worktree, the review seats and the branch, fast-forwards your local base after a merge, and deletes the old reports there, as [cleanup](../../README.md#cleanup) says. Details are in
 [cleanup](../cleanup/SKILL.md).
 
 ```
@@ -210,8 +267,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
 The directory name is the local time the run started, plus the short SHA of the commit it started from. One worktree
 holds one run: a second `flow.sh begin` there stops with `begun`, and `flow.sh status` reads that run.
 
-**These live inside the repository so that you see them.** A cleanup deletes the ones in your clone's
-`work-reports/` beyond the 100 newest, by the time stamp in their name. When a report moves into your clone's
+**These live inside the repository so that you see them.** A cleanup deletes the old ones in your clone's
+`work-reports/`. When a report moves into your clone's
 `work-reports/`, it leaves out every `node_modules` and every nested git repository under `scratch/` and `seats/`, so a
 kept report holds the review, the prompts and the experiments' own files, not the dependencies or the clones a session
 made there. In a temp directory somewhere else they eat
@@ -258,8 +315,6 @@ before it touches anything**.
 | `standalone.md` | the standalone run: design, the open questions and the start message, the branch, bringing the base in and the report |
 | `loop.md` | the task loop every entry and pj4-running's run of an issue runs: detail and implement, review, respond, commit, a broken plan and the round cap |
 | `integration.md` | the review of the whole diff once every task of a plan of two or more is committed |
-| `judgement.md` | the rules every role of workflow and the pj skills reads. It opens with a table that maps each section to the roles that apply it, and holds what a human is asked, model decisions, experiments, assumptions, root cause, evidence, removing before adding, designing as if always required, reader load, the language and runtime when none is settled, effects at the edges, arguments left as given, comments, documents, existing workarounds, what two failed fixes share, and turning a repeated lesson into the strongest check that holds it |
-| `typescript.md` | what only a TypeScript change needs: the runtime, the type check, a new project's checks and the lint rules for effects and arguments, which `judgement.md` cites by section |
 | `from-pr.md` | resolving the conflicts of a pull request that is already open |
 | `merge-task.md` | the merge task, which resolves conflicts under review, for the standalone finish, from-pr and pj4-running's run of a sync |
 | `worktree.md` | the start check and the run's worktree, for the standalone run and from-pr |
@@ -268,22 +323,29 @@ before it touches anything**.
 | `roles/design.md` | the role for the design session, which writes the design and the plan into the work directory |
 | `roles/work.md` | the role for the implementation session |
 | `roles/review.md` | the role for a review seat |
-| `scripts/worktree.sh` | creates the run's worktree and adds its ignore rules, merges the base in on a conflict, reads pull requests, and finds an open `level` or `pj-roadmap` proposal or commits, pushes and opens a new one |
-| `scripts/worktree.ts` | the code `worktree.sh` runs. Every fetch from origin goes through the plugin's `scripts/fetch.ts`, under a lock in the clone's common git directory that every worktree shares |
-| `scripts/worktrees.ts` | the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and the `cleanup` skill's `cleanup.ts` |
-| `scripts/include.sh` | appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`) |
-| `scripts/include.ts` | the code `include.sh` runs |
-| `scripts/include-copy.ts` | the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts`, pj4-running's `run.ts` and `include.ts` import it |
-| `scripts/proposals.ts` | commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share` |
-| `scripts/level.sh` | reads the repository's level from origin's default branch and prints the model and effort it gives the design session, the implementation session, the review seats and pj's planner, project reviewer and issue writer |
-| `scripts/level.ts` | the code `level.sh` runs |
-| `scripts/comments.sh` | fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it |
-| `scripts/comments.ts` | the code `comments.sh` runs. Its scanners and verdicts live in `scripts/pure/comment-check.ts` |
-| `scripts/flow.sh` | makes the run's work directory and reads it back, reports a scope's round, cap and open findings, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head and the `Level:` line into `log.md`, writes the prompt of each sub-agent call, and files the decision issues of `decisions.md` |
-| `scripts/flow.ts` | the code `flow.sh` runs. The agent table of the levels lives in `scripts/pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats` |
-| `scripts/pure/` | the logic of these scripts, with no I/O |
 | `review-files.md` | the shape of the review files and the evidence files, read by the seats, the main session and the implementation session |
+
+Workflow runs these from the plugin's `scripts/`:
+
+- [worktree.sh](../../scripts/worktree.sh): creates the run's worktree and adds its ignore rules, merges the base in on a conflict, reads pull requests, and finds an open `level` or `pj-roadmap` proposal or commits, pushes and opens a new one
+- [worktree.ts](../../scripts/worktree.ts): the code `worktree.sh` runs. Every fetch from origin goes through `fetch.ts`, under a lock in the clone's common git directory that every worktree shares
+- [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and `cleanup.ts`
+- [include.sh](../../scripts/include.sh): appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`)
+- [include.ts](../../scripts/include.ts): the code `include.sh` runs
+- [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts`, pj4-running's `run.ts` and `include.ts` import it
+- [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share`
+- [level.sh](../../scripts/level.sh): reads the repository's level from origin's default branch and prints the line a skill prints, and the model and effort it gives the design session, the implementation session, the review seats and pj's planner, project reviewer and issue writer, each with the model and effort to fall back to when that agent cannot start
+- [level.ts](../../scripts/level.ts): the code `level.sh` runs
+- [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
+- [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
+- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, reports a scope's round, cap and open findings, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head and the `Level:` line into `log.md`, writes the prompt of each sub-agent call, and files the decision issues of `decisions.md`
+- [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
+- [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O
+
+The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with a table that maps each
+section to the roles that apply it, and what only a TypeScript change needs in
+[shared/typescript.md](../../shared/typescript.md). Both are shared with the pj skills.
 
 The design, implementation and review sessions run on agents that ship with the plugin (`../../agents/`). Design is
 `annetaan:workflow-design`. Implementation is `annetaan:workflow-worker`
-and review is seat `annetaan:workflow-reviewer-a`, joined at `high` by `annetaan:workflow-reviewer-b` on another model. The models and efforts are in the agent table of [the plugin README](../../README.md), and those of the design session, the implementation session and the review seats at each level of the repository in its level table.
+and review is `annetaan:workflow-reviewer`, one session per seat: seat a, joined at `high` by seat b on another model. The models and efforts are in the agent table of [the plugin README](../../README.md), and those of the design session, the implementation session and the review seats at each level of the repository in its level table.

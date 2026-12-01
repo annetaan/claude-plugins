@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const skills = join(import.meta.dirname, "../plugins/annetaan/skills");
-const script = join(skills, "workflow/scripts/worktree.sh");
-const cleanupSh = join(skills, "cleanup/scripts/cleanup.sh");
+const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
+const script = join(scripts, "worktree.sh");
+const cleanupSh = join(scripts, "cleanup.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "worktree-propose-"));
 after(() => {

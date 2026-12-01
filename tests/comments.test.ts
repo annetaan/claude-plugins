@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const script = join(import.meta.dirname, "../plugins/annetaan/skills/workflow/scripts/comments.sh");
+const script = join(import.meta.dirname, "../plugins/annetaan/scripts/comments.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "comments-"));
 after(() => {

@@ -18,15 +18,17 @@ would cost, the other half of a duplication for a `[keep]`, a proposed sentence 
 **`$DOCREVIEW` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory.
 
 `$DOCREVIEW` is not a shell variable. Replace it with the real absolute path when you run bash. Collapse the `..` in
-a path to a sibling skill, so that the command text names `<skills>/doc-meta/scripts/sidecar.sh` and not
-`<skills>/doc-review/../doc-meta/scripts/sidecar.sh`.
+a path, so that the command text names `<plugin>/scripts/sidecar.sh` and not `$DOCREVIEW/../../scripts/sidecar.sh`.
 
-The sidecar format is not described here. Read `$DOCREVIEW/../doc-meta/format.md`, the only file that describes it.
-The styles are described in `$DOCREVIEW/../doc-meta/styles.md`.
+**`<plugin>` below means `$DOCREVIEW/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
+collapsed.
+
+The sidecar format is not described here. Read `<plugin>/shared/sidecar.md`, the only file that describes it.
+The styles are described in `<plugin>/shared/styles.md`.
 
 This skill uses these files:
 
-- the script `$DOCREVIEW/../doc-meta/scripts/sidecar.sh`, written `sidecar.sh` below. Every subcommand prints one
+- the script `<plugin>/scripts/sidecar.sh`, written `sidecar.sh` below. Every subcommand prints one
   JSON object with a `status`. A non-zero exit is a usage error or an unexpected failure: quote its message and stop
 
 ## Steps
@@ -34,14 +36,14 @@ This skill uses these files:
 1. Read the path given as the argument. It names one document. Before reading anything, run:
 
    ```bash
-   $DOCREVIEW/../doc-meta/scripts/sidecar.sh verify "<document>"
+   <plugin>/scripts/sidecar.sh verify "<document>"
    ```
 
    **On a `stop` with `no-sidecar`, say so and stop.** Tell the user to run `/annetaan:doc-meta` on this document
    first. There is nothing to answer without it. On `no-document` or `is-sidecar`, say so and stop.
 
-   Otherwise derive the sidecar path by the naming rule in `doc-meta/format.md`, and read the document, the
-   sidecar, `doc-meta/format.md` and `doc-meta/styles.md`. Every answer below is judged by the rules of the style
+   Otherwise derive the sidecar path by the naming rule in `shared/sidecar.md`, and read the document, the
+   sidecar, `shared/sidecar.md` and `shared/styles.md`. Every answer below is judged by the rules of the style
    the sidecar's `## Document` names.
 2. A sidecar can go stale between the last `doc-meta` run and now. **Skip every flagged block whose id carries
    `not-in-document` in the `reasons` of step 1's `verify`**, and say so in the report. Do not guess at what the
@@ -62,10 +64,10 @@ This skill uses these files:
    - `[question]`: an answer to the free text question, from what the document and the sidecar show.
 
    **A `review:` line that names another block's id carries a quote from that block**, the same rule `## Whole
-   document` bullets follow in `doc-meta/format.md`. Writing the quote is what forces opening the block instead of
+   document` bullets follow in `shared/sidecar.md`. Writing the quote is what forces opening the block instead of
    answering from memory.
 
-   Write `review:` in the language the user is using in conversation, per `doc-meta/format.md`. A quote of another block's
+   Write `review:` in the language the user is using in conversation, per `shared/sidecar.md`. A quote of another block's
    source text keeps that source's own language, unchanged.
 4. **Touch only `review:` lines.** A block that step 2 skipped gets nothing written on it at all.
 5. Report: how many blocks were answered, broken down by flag kind (`[keep]` / `[delete]` / `[edit]` / `[question]`

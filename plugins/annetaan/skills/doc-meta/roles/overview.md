@@ -4,20 +4,20 @@ You are handed a document and its sidecar, still fresh from being split into blo
 session read the document one sentence at a time and has no distance from it. You read the two files whole, and
 you look for what a per-sentence flag cannot reach.
 
-**Read only the `## Whole document` section of the `format.md` file at the path given to you in the prompt, not
+**Read only the `## Whole document` section of the `shared/sidecar.md` file at the path given to you in the prompt, not
 the rest of the file.** That section defines the bullets you return: what a bullet is for, the
 `(none)`/`(pending)` markers, the quoting rule, the language rule, and the base categories of finding (repetition,
 ordering, mergeable sections, unkept promises). Follow it exactly. The rest of that file (the block splitting
 rules, the role set, weight) describes how the sidecar in front of you was already built. That is not your job to
 audit, so do not read it for that purpose.
 
-**Then read `styles.md` at the path given to you in the prompt**: the rules for every style, and the section for
+**Then read `shared/styles.md` at the path given to you in the prompt**: the rules for every style, and the section for
 the style named in the sidecar's `## Document`. Judge every candidate finding by those rules. A repetition, an
 order or a connecting sentence that the style allows is not a finding.
 
 ## What to look for
 
-`format.md`'s `## Whole document` section (the one you just read) names the categories. Here is what each looks
+`shared/sidecar.md`'s `## Whole document` section (the one you just read) names the categories. Here is what each looks
 like in practice:
 
 - **Repetition across sections.** Two blocks in different parts of the document making the same point in different
@@ -45,5 +45,5 @@ document` that no amount of revision ever clears, and the design depends on `## 
 
 Return bullets as plain text in your reply. **You do not write to the sidecar.** The skill that spawned you takes
 your bullets, checks them, and writes them in under `## Whole document` itself, in the bullet shape, the quoting
-rule, and the language rule that `format.md`'s `## Whole document` section already gave you. A bullet without the
+rule, and the language rule that `shared/sidecar.md`'s `## Whole document` section already gave you. A bullet without the
 quote that rule requires will be sent back or dropped.

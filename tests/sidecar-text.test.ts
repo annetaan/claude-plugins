@@ -2,21 +2,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { locate } from "../plugins/annetaan/skills/doc-meta/scripts/pure/locate.ts";
+import { locate } from "../plugins/annetaan/scripts/pure/locate.ts";
 import {
   FIELDS,
   headerLine,
   ROLES,
   WEIGHTS,
-} from "../plugins/annetaan/skills/doc-meta/scripts/pure/sidecar-text.ts";
-import { syncSidecar } from "../plugins/annetaan/skills/doc-meta/scripts/pure/sync.ts";
+} from "../plugins/annetaan/scripts/pure/sidecar-text.ts";
+import { syncSidecar } from "../plugins/annetaan/scripts/pure/sync.ts";
 
-const formatMd = join(import.meta.dirname, "../plugins/annetaan/skills/doc-meta/format.md");
+const sidecarMd = join(import.meta.dirname, "../plugins/annetaan/shared/sidecar.md");
 
 const section = (text: string, heading: string): readonly string[] => {
   const lines = text.split("\n");
   const start = lines.indexOf(heading);
-  assert.notEqual(start, -1, `format.md has no ${heading}`);
+  assert.notEqual(start, -1, `sidecar.md has no ${heading}`);
   const end = lines.findIndex((line, index) => index > start && line.startsWith("## "));
   return lines.slice(start + 1, end === -1 ? undefined : end);
 };
@@ -27,8 +27,8 @@ const captured = (lines: readonly string[], pattern: RegExp): readonly string[] 
     return word === undefined ? [] : [word];
   });
 
-test("the roles, weights, fields and header match format.md", () => {
-  const text = readFileSync(formatMd, "utf8");
+test("the roles, weights, fields and header match sidecar.md", () => {
+  const text = readFileSync(sidecarMd, "utf8");
   assert.deepEqual(captured(section(text, "## Roles"), /^\| `([a-z]+)` \|/u), ROLES);
   assert.deepEqual(
     new Set(captured(section(text, "## Weight"), /^- `([^`]+)`:/u)),
@@ -39,7 +39,7 @@ test("the roles, weights, fields and header match format.md", () => {
   const fence = header.indexOf("```");
   assert.equal(
     header[fence + 1],
-    headerLine("/absolute/path/skills/doc-meta/format.md"),
+    headerLine("/absolute/path/shared/sidecar.md"),
     "the line inside the fence under ## Header comment",
   );
   assert.equal(header[fence + 2], "```");
@@ -56,14 +56,14 @@ const resync = (
     document: before.join(" "),
     blocks: blocksFile(before),
     sidecar: null,
-    formatPath: "/f/format.md",
+    formatPath: "/f/sidecar.md",
   });
   assert.ok(first.kind === "ok", JSON.stringify(first));
   const second = syncSidecar({
     document: after.join(" "),
     blocks: blocksFile(after),
     sidecar: first.text,
-    formatPath: "/f/format.md",
+    formatPath: "/f/sidecar.md",
   });
   assert.ok(second.kind === "ok", JSON.stringify(second));
   return second;

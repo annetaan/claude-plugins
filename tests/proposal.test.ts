@@ -5,7 +5,7 @@ import {
   type OpenPull,
   proposalBranch,
   proposalName,
-} from "../plugins/annetaan/skills/workflow/scripts/pure/proposal.ts";
+} from "../plugins/annetaan/scripts/pure/proposal.ts";
 
 const pull = (number: number, headRefName: string): OpenPull =>
   Object.freeze({ number, url: `https://github.com/o/r/pull/${number}`, headRefName });
