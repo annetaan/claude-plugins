@@ -346,7 +346,7 @@ reason.
   user decides from the body alone, with no one to ask.
 - `(recommended)` marks the option the writer would pick. **Exactly one option per decision carries it.**
 - **A decision is settled when exactly one of its boxes is checked.** No box checked means open. Two or more checked
-  is a contradiction to raise with the user.
+  is a contradiction that `pj3-doctor` reports, and the user settles it by leaving one box ticked.
 - **A human settles a decision by ticking its box on GitHub.**
 - **An answer that is none of the options** is a new option line the human writes and ticks, or a comment on the
   issue. `pj3-doctor` has the writer work either into the body. For a decision of a split proposal, it is a new
@@ -354,7 +354,10 @@ reason.
   `pj2-issues` run draws a new one.
 - A line starting with `Decided:` may follow the options, with the reason in one or two sentences. A human may write
   it, and a writer that redraws the body keeps it.
-- A decision `pj4-running` appends is numbered after the highest `D<n>`, with no box checked.
+- A decision `pj4-running` or the issue writer of `pj3-doctor` appends is numbered after the highest `D<n>`, with no
+  box checked.
+- **A ticked option the code rules out stays ticked.** The decision appended after it names that option, and the
+  design follows that decision.
 - `D<n>` is never renumbered, even when a decision is dropped. Elsewhere a decision is referred to as `#<issue> D<n>`.
 
 ```markdown
@@ -376,6 +379,9 @@ Decided: the admin screen has to change it without a deploy.
 and say nothing that another option would make untrue. What an option changes beyond that is under its box. When the
 user ticks another option, the worker reads the design together with the lines under the ticked box.
 `pj3-doctor` has the writer redraw the body when those lines change the file list or reach past this task.
+**An issue with an appended split decision** (`Split as proposed` and `Keep one task`) keeps `## Design` drawn as one
+task, the one exception to writing it for the recommended option. A ticked `Split as proposed` is carried out by
+`pj3-doctor` filing the parts, not by a worker.
 
 **A sub-issue with no decisions** writes `None.` under `## Decisions`.
 

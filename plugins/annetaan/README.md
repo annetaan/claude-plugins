@@ -214,8 +214,8 @@ reviewer session reads the whole project against the boxes you ticked, the code,
 option the design does not hold, two issues that disagree on a name, a missing blocked-by, a stub, a blocker, a parent that keeps behaviour whose
 assumption the project changed, a change that breaks what a reader elsewhere relies on, an open decision a model can settle. One
 issue writer per issue with a finding redraws it, and a question only you can answer becomes a new decision to tick.
-The doctor asks you only about a split, two boxes ticked in one decision, and the
-changes before it writes them. Then it rewrites the run order and labels `ready` every issue that came out
+The doctor asks you only to approve its changes before it writes them. A split it proposes and a ticked option the
+code rules out become new decisions to tick, and two boxes ticked in one decision are listed for you to leave one. Then it rewrites the run order and labels `ready` every issue that came out
 clear. While the project's branch does not exist yet, it may also change which projects this one waits on, after
 you approve. For the project carrying the `Roadmap:` line, once every other sub-issue is closed, it files the task that
 removes the entry from the roadmap and labels it `ready`. Run it once after `pj2-issues`, tick the boxes it lists, and
