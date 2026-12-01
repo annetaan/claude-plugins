@@ -7,6 +7,7 @@ export type UpdateStep =
       readonly from: string;
       readonly to: string;
       readonly worktree: string | null;
+      readonly settles: readonly string[];
     }
   | {
       readonly action: "diverged";
@@ -15,11 +16,14 @@ export type UpdateStep =
       readonly worktree: string | null;
     };
 
+export type LocalChange = { readonly path: string; readonly same: boolean };
+
 export type UpdateFacts = {
   readonly tip: string | null;
   readonly target: string;
   readonly tipIsAncestor: boolean;
   readonly holder: string | null;
+  readonly local: readonly LocalChange[];
 };
 
 export const updateStep = (facts: UpdateFacts): UpdateStep => {
@@ -30,7 +34,16 @@ export const updateStep = (facts: UpdateFacts): UpdateStep => {
     return { action: "current", sha: facts.tip };
   }
   if (facts.tipIsAncestor) {
-    return { action: "fast-forward", from: facts.tip, to: facts.target, worktree: facts.holder };
+    return {
+      action: "fast-forward",
+      from: facts.tip,
+      to: facts.target,
+      worktree: facts.holder,
+      settles:
+        facts.holder !== null && facts.local.every((c) => c.same)
+          ? facts.local.map((c) => c.path)
+          : [],
+    };
   }
   return { action: "diverged", sha: facts.tip, to: facts.target, worktree: facts.holder };
 };

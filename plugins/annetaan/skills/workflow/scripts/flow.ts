@@ -25,7 +25,7 @@ import {
   type StatusObject,
 } from "../../../scripts/status.ts";
 import { stampedIn } from "../../../scripts/work-reports.ts";
-import { includeIgnored } from "./include.ts";
+import { includeIgnored } from "./include-copy.ts";
 import { AGENTS, LEVEL_SEATS, SEATS, parseRecordLine, recordLine } from "./pure/agent-table.ts";
 import {
   DECISION_LABEL,

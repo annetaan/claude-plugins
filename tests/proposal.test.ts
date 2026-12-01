@@ -4,6 +4,7 @@ import {
   newestProposal,
   type OpenPull,
   proposalBranch,
+  proposalName,
 } from "../plugins/annetaan/skills/workflow/scripts/pure/proposal.ts";
 
 const pull = (number: number, headRefName: string): OpenPull =>
@@ -39,5 +40,20 @@ test("proposalBranch drops propose- and refuses other names", () => {
   );
   for (const name of ["run-x", "propose-", "xpropose-a"]) {
     assert.equal(proposalBranch("level", name), null, name);
+  }
+});
+
+test("proposalName maps <prefix>/<rest> to propose-<rest> and refuses other branches", () => {
+  assert.equal(
+    proposalName("worktreeinclude", "worktreeinclude/2026-12-01-0940"),
+    "propose-2026-12-01-0940",
+  );
+  for (const branch of ["worktreeinclude/", "worktreeincludex/a", "level/a", "worktreeinclude"]) {
+    assert.equal(proposalName("worktreeinclude", branch), null, branch);
+  }
+  for (const name of ["propose-2026-12-01-0940", "propose-2026-12-01-0940-2"]) {
+    const branch = proposalBranch("worktreeinclude", name);
+    assert.notEqual(branch, null);
+    assert.equal(proposalName("worktreeinclude", branch ?? ""), name);
   }
 });

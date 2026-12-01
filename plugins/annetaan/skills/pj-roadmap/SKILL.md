@@ -27,6 +27,7 @@ This skill uses these files:
 - the script `<skills>/pj1-plan/scripts/project.sh`, written `project.sh` below, for `--roadmap`, and with `<P>` to read an open parent's `Roadmap:` line
 - the script `<skills>/workflow/scripts/worktree.sh`, written `worktree.sh` below, for `start`, `create`, `proposal` and
   `propose`
+- the script `<skills>/workflow/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
 - the script `<skills>/cleanup/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
 - `<skills>/workflow/worktree.md`, which you read for **The start check**, steps 3 and 4 of **The worktree** and
   **Ending with nothing changed**. `$FLOW` in that file means `<skills>/workflow`
@@ -42,7 +43,8 @@ This skill pushes a branch and opens a pull request on GitHub. **Start it only w
 `/annetaan:pj-roadmap`.**
 
 Run `worktree.sh start` as **The start check** in `<skills>/workflow/worktree.md` says. A `stop` ends the skill, and so
-does a null `defaultBranch` when no branch was named. Keep `main` as `<MAIN>`. Run `mktemp -d` once. Its directory is
+does a null `defaultBranch` when no branch was named. Keep `main` as `<MAIN>` and `defaultBranch` for **Sharing
+`.worktreeinclude`**, which a null `defaultBranch` skips. Run `mktemp -d` once. Its directory is
 `$TMP`.
 
 ## 1. The base
@@ -98,7 +100,7 @@ and stop. Exit 1: quote the error and stop.
 ## 4. The worktree
 
 Run steps 3 and 4 of **The worktree** in `<skills>/workflow/worktree.md` with `<base>`: `worktree.sh create <base> --kind propose`
-with the question of **Files `.worktreeinclude` does not name** when it reports `unlisted`, then enter `<WT>`. Print `worktree <WT> base <base>` once.
+with the question of **Files `.worktreeinclude` does not name** when it reports `unlisted` and **Sharing `.worktreeinclude`**, then enter `<WT>`. Print `worktree <WT> base <base>` once.
 
 ## 5. The rewrite
 
@@ -171,15 +173,18 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
 - `<WT>` and the rewritten entries, in order
 - the next steps, in order: merge the pull request; `/annetaan:cleanup <PR number>`, which removes the
   worktree and the branch and fast-forwards the local `<base>`; then `/annetaan:pj1-plan` with an entry's heading
+- the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second
+  pull request for the user to merge, and `/annetaan:cleanup <its number>` removes its worktree
 
 ## Rules
 
-- Change the roadmap file only, and never in `<MAIN>`, except the `.git/info/exclude` lines `create` adds and the `<MAIN>/.worktreeinclude` lines below.
+- Change the roadmap file only, and never in `<MAIN>`, except the `.git/info/exclude` lines `create` adds, the `<MAIN>/.worktreeinclude` lines below, and the pull request **Sharing `.worktreeinclude`** opens or updates.
 - Write nothing before the approval of step 6, except the `.git/info/exclude` lines `create` adds and the `<MAIN>/.worktreeinclude` lines the answers of step 4 add, as
-  **Files `.worktreeinclude` does not name** in `<skills>/workflow/worktree.md` says.
+  **Files `.worktreeinclude` does not name** in `<skills>/workflow/worktree.md` says, and the pull request
+  **Sharing `.worktreeinclude`** opens or updates.
 - A stop from step 5 to the approval of step 6 takes **Ending with nothing changed** in `<skills>/workflow/worktree.md`,
   because `<WT>` exists by then. Steps 1 to 3 stop before any worktree exists, and need nothing removed.
-- Never merge, and never update an open pull request.
+- Never merge, and never update an open pull request, other than the `.worktreeinclude` one that **Sharing `.worktreeinclude`** updates.
 - Never drop a sentence.
 - Start no sub-agent.
 - After a context summary, take `<WT>` again from the `worktree` line.

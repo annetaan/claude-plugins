@@ -42,7 +42,8 @@ Show the user:
   merge method, `rules.mergeMethod`
 - that each issue runs in a worktree of its own under `<MAIN>/.claude/worktrees/`, made from the tip of
   `origin/<base>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`, so
-  the user can keep working there
+  the user can keep working there. A change to that file goes to the default branch as a pull request of its own,
+  except in an unattended run
 - that `#<P>` is assigned to `<assignee.login>` from `start` (now, when `assignee.added` is true), and that the
   assignment stays for the life of the project
 - that each worktree holds the ignored files `.worktreeinclude` names, copied by `run.sh worktree` and by the Copy
@@ -125,6 +126,9 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
        - `unlisted` not empty: take **Files `.worktreeinclude` does not name** in `workflow/worktree.md`, with
          `$RUNNING/../workflow` in place of `$FLOW`. An unattended run does not ask: it prints
          `not in .worktreeinclude, not copied: <paths>` and goes on.
+
+       Then take **Sharing `.worktreeinclude`** in `workflow/worktree.md`, which runs `include.sh share`, with
+       `$RUNNING/../workflow` in place of `$FLOW` and `<default>` as `defaultBranch`. An unattended run skips it.
 
        The worktree has the ignored files `<MAIN>/.worktreeinclude` names, copied by `run.sh worktree` and by the
        Copy answers, and none of the others, such as installed dependencies. The first worker prepares what the

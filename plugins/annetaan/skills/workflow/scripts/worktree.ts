@@ -11,8 +11,9 @@ import { fetchBranch } from "../../../scripts/fetch.ts";
 import { requiredGh } from "../../../scripts/pure/gh-version.ts";
 import { splitLines } from "../../../scripts/pure/text.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
-import { includeIgnored } from "./include.ts";
-import { newestProposal, type OpenPull, proposalBranch } from "./pure/proposal.ts";
+import { includeIgnored } from "./include-copy.ts";
+import { newestProposal } from "./pure/proposal.ts";
+import { openPulls, proposeIn } from "./proposals.ts";
 import {
   addWorktree,
   listedNames,
@@ -268,33 +269,6 @@ const pr = (number: string | undefined): string => {
   return statusLine({ status: "pick", candidates });
 };
 
-const openPulls = (main: string, base: string): readonly OpenPull[] => {
-  const r = run(
-    [
-      "gh",
-      "pr",
-      "list",
-      "--state",
-      "open",
-      "--base",
-      base,
-      "--limit",
-      "100",
-      "--json",
-      "number,url,headRefName",
-    ],
-    { cwd: main },
-  );
-  if (r.code !== 0) {
-    throw new Failure(`cannot list the open pull requests into ${base}: ${r.stderr.trim()}`);
-  }
-  try {
-    return JSON.parse(r.stdout) as readonly OpenPull[];
-  } catch {
-    throw new Failure(`gh pr list printed what is not JSON: ${r.stdout.trim()}`);
-  }
-};
-
 const proposal = (prefix: string, base: string): string =>
   statusLine({ status: "ok", pr: newestProposal(prefix, openPulls(located(), base)) });
 
@@ -332,94 +306,34 @@ const proposeFlags = (rest: readonly string[]): ProposeFlags => {
   };
 };
 
-const opened = (branch: string, number: number, url: string): string =>
-  statusLine({ status: "opened", branch, number, url });
-
-const viewedPull = (
-  wt: string,
-  branch: string,
-): { readonly number: number; readonly url: string } | null => {
-  const view = run(["gh", "pr", "view", branch, "--json", "number,url"], { cwd: wt });
-  if (view.code !== 0) {
-    return null;
-  }
-  try {
-    return JSON.parse(view.stdout) as { readonly number: number; readonly url: string };
-  } catch {
-    return null;
-  }
-};
-
 const propose = (name: string, base: string, flags: ProposeFlags): string => {
-  const main = located();
-  const prefix = flags["--prefix"];
-  const path = flags["--path"];
-  const branch = proposalBranch(prefix, name);
-  if (branch === null || !listedNames(main, "propose-").includes(name)) {
-    throw new Failure(`${name} is no propose-* worktree of this clone`);
+  const result = proposeIn(located(), name, base, {
+    prefix: flags["--prefix"],
+    path: flags["--path"],
+    subject: flags["--subject"],
+    title: flags["--title"],
+    body: flags["--body"],
+  });
+  switch (result.kind) {
+    case "opened":
+      return statusLine({
+        status: "opened",
+        branch: result.branch,
+        number: result.number,
+        url: result.url,
+      });
+    case "unchanged":
+      return stop("unchanged", result.message);
+    case "exists":
+      return stop("exists", result.message, {
+        number: result.number,
+        url: result.url,
+        branch: result.branch,
+      });
+    case "push-failed":
+    case "create-failed":
+      return stop(result.kind, result.message, { branch: result.branch });
   }
-  const wt = join(main, WORKTREES, name);
-  git(wt, ["add", "-f", "--", path]);
-  const same = run([
-    "git",
-    "-C",
-    wt,
-    "diff",
-    "--cached",
-    "--quiet",
-    `refs/remotes/origin/${base}`,
-    "--",
-    path,
-  ]);
-  if (same.code === 0) {
-    git(wt, ["reset", "--quiet", "--", path]);
-    return stop("unchanged", `${path} is the same as on origin/${base}`);
-  }
-  if (same.code !== 1) {
-    throw new Failure(`git diff --cached failed: ${same.stderr.trim()}`);
-  }
-  git(wt, ["checkout", "--quiet", "-b", branch]);
-  git(wt, ["commit", "--quiet", "-m", flags["--subject"], "--", path]);
-  const open = newestProposal(prefix, openPulls(main, base));
-  if (open !== null) {
-    return stop("exists", `pull request #${open.number} from a ${prefix}/* branch is open`, {
-      number: open.number,
-      url: open.url,
-      branch,
-    });
-  }
-  const push = run(["git", "-C", wt, "push", "--quiet", "-u", "origin", branch]);
-  if (push.code !== 0) {
-    return stop("push-failed", push.stderr.trim(), { branch });
-  }
-  const create = run(
-    [
-      "gh",
-      "pr",
-      "create",
-      "--base",
-      base,
-      "--head",
-      branch,
-      "--title",
-      flags["--title"],
-      "--body-file",
-      flags["--body"],
-    ],
-    { cwd: wt },
-  );
-  if (create.code === 0) {
-    const url = splitLines(create.stdout.trim()).at(-1) ?? "";
-    const number = /\/pull\/(\d+)/.exec(url)?.[1];
-    if (number === undefined) {
-      throw new Failure(`gh pr create printed no pull request URL: ${create.stdout.trim()}`);
-    }
-    return opened(branch, Number(number), url);
-  }
-  const found = viewedPull(wt, branch);
-  return found === null
-    ? stop("create-failed", create.stderr.trim(), { branch })
-    : opened(branch, found.number, found.url);
 };
 
 const main = (args: readonly string[]): string => {

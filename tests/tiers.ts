@@ -26,6 +26,8 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "flow-seat.test.ts": "full",
   "gh-version.test.ts": "ci",
   "include-rules.test.ts": "ci",
+  "include-share-rules.test.ts": "ci",
+  "include-share.test.ts": "full",
   "include.test.ts": "full",
   "issue-body.test.ts": "ci",
   "issue-redraw.test.ts": "full",
