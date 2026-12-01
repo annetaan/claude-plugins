@@ -7,23 +7,44 @@ The run goes in this order:
 1. Read `worktree.md` and run **The start check**, then **The worktree** there.
 2. **The level** in `SKILL.md`. When `level.sh show` exits non-zero, the worktree already exists: quote the message and
    take **Ending with nothing changed** in `worktree.md`.
-3. **Begin** in `SKILL.md`, with `<base>` from **The worktree** in `worktree.md`, and `<level>` and `<source>` from
-   the `level.sh show` JSON:
+3. **The issue** below.
+4. **Begin** in `SKILL.md`, with `<base>` from **The worktree** in `worktree.md`, and `<level>` and `<source>` from
+   the `level.sh show` JSON, and `--issue <number>` only when **The issue** printed an `issue #<number> taken` line:
 
    ```bash
-   <plugin>/scripts/flow.sh begin <WT> --entry standalone --base <base> --level <level> --source <source>
+   <plugin>/scripts/flow.sh begin <WT> --entry standalone --base <base> --level <level> --source <source> [--issue <number>]
    ```
 
    On a `stop` with `not-ignored`, stop and report, because **The worktree** step 3 in `worktree.md` should have
    settled it, and take **Ending with nothing changed** in `worktree.md`, since no branch exists yet.
-4. **Design** below.
-5. **The branch** below, right after the start message.
-6. For each task, **Detail and implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md` and
+5. **Design** below.
+6. **The branch** below, right after the start message.
+7. For each task, **Detail and implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md` and
    **Commit** in `loop.md`, as **The shared steps in the standalone flow** below settles them.
-7. **The integration review** in `integration.md`, when the plan has two or more tasks.
-8. **Bringing the base in** below.
-9. **The work report** in `finish.md`, **The pull request** in `finish.md` and **The decisions** in `finish.md`.
-10. **Report to the user** below.
+8. **The integration review** in `integration.md`, when the plan has two or more tasks.
+9. **Bringing the base in** below.
+10. **The work report** in `finish.md`, **The pull request** in `finish.md` and **The decisions** in `finish.md`.
+11. **Report to the user** below.
+
+## The issue
+
+This step applies when the request names exactly one issue as what to implement: by `#<n>`, by a number the request
+calls an issue, or by its URL. A request that names several issues, or names one only as background, takes none, and
+the run goes on to Begin without `--issue`.
+
+Run once, from `<WT>`:
+
+```bash
+<plugin>/scripts/issue.sh take <n or URL>
+```
+
+- `ok`: print `issue #<number> taken <url>` once, and pass `--issue <number>` to Begin.
+- `stop`: print its `message` in one line, add that the run goes on without labelling the issue and without
+  `Closes`, and run Begin without `--issue`.
+- exit 1: quote the message, and go on the same way as a `stop`. Nothing in the run depends on the mark.
+
+`doing` and the assignee stay on the issue whatever the run's end, also after **Ending with nothing changed** in
+`worktree.md`. **Labels** in `<plugin>/shared/between-skills.md` says what `doing` means.
 
 ## Design
 
@@ -79,6 +100,7 @@ message**, and go on to **The branch** in the same turn, without waiting for an 
 - the worktree `<WT>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`. When **Sharing `.worktreeinclude`** in `worktree.md` opened or updated a pull request, its URL, and that it is the user's to merge
 - that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `ready` copied and the ones the Copy answers copied, and that the first worker prepares the rest the tests need, such as dependencies, and records the steps in the handover notes
 - `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it
+- when **The issue** took one, its URL, that it carries `doing` and is assigned to you, and that `Closes #<n>` heads the pull request body, which closes it when the pull request merges into the default branch; when **The issue** ran and took nothing, the stop's or the failure's message
 - that everything after this runs on its own: per-task implementation and review rounds, the integration review when the plan has more than one task, the push and the pull request, and that saying stop ends the run
 
 **You pick the branch name yourself.** Match the naming the repository already uses (`git branch -a`), choose one that `git branch -a` does not list yet, and write it into the start message. Do not spend a question on it.
@@ -132,7 +154,8 @@ Every standalone run that got past the start message ends here, finished or stop
 
 - **how the base came in**: already in, merging cleanly, or merged after the merge task resolved the files it names, or why it did not
 
-- **the pull request URL**, when one was opened
+- **the pull request URL**, when one was opened, and that it is assigned to you
+- **the issue URL** on a line of its own, when **The issue** took one
 - **the `.worktreeinclude` pull request URL**, when **Sharing `.worktreeinclude`** opened or updated one, and that `/annetaan:cleanup <its number>` removes its worktree once it is merged or closed
 - **the decision issues**, when **The decisions** in `finish.md` ran: the URL of each issue in `filed`, each on a line of its own, or that no decision fell in the four areas, or the stop message it kept
 - **the worktree `<WT>`**, and that the work report lives under it until cleanup, and the review seat worktrees beside it, `review-<name of WT>-<seat>`, which the same cleanup removes. The probes of the seats are under `<WORKDIR>/seats/`

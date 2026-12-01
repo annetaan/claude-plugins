@@ -27,6 +27,10 @@ several sessions and adds commits.
 /annetaan:workflow add filter conditions to the search form
 ```
 
+Name one issue of the repository as what to implement, by its number or its URL, and the run labels it `doing`,
+assigns it to you, and starts the pull request body with `Closes #<n>`, so the merge into the default branch closes
+it. An issue of a pj project is left as it is. The run's pull request is assigned to you, with or without an issue.
+
 The design is drawn as if the request had always been required and moves existing code, contracts included, where
 that gives the better shape, and what moves is in the start message the run shows you.
 
@@ -233,9 +237,10 @@ Every run writes a work report. It lives under the worktree's `work-reports/` un
 
 ```
 work-reports/2026-09-19-1346-a1b2c3d/
-  log.md         on a run from an issue first the `Implements` and `Part of` head, then what changed, how it was
-                 verified, the checks wanted, what the review changed, the screenshots, and last one `Level:` line
-                 with the level, its source and the review counts, the head and that line written by flow.sh record
+  log.md         on a run from an issue first the `Implements` and `Part of` head, or, on a standalone run given
+                 an issue, `Closes #<n>`, then what changed, how it was verified, the checks wanted, what the review
+                 changed, the screenshots, and last one `Level:` line with the level, its source and the review
+                 counts, the head and that line written by flow.sh record
   changes.diff   the diff from the start commit to HEAD
   run.json       every value an entry hands on: the start commit, the entry, the base, the head, the level and its
                  source, the issue, the parent, the pull request, from, unattended and tmp, written once by flow.sh begin
@@ -282,10 +287,10 @@ picks a structure. Whatever it picks, the report has to answer what changed, how
 that were actually run, what the review changed, and which commit answers which task in the plan.
 
 `log.md` becomes the pull request body. On a run from an issue it starts with the head `Implements #<n>` and
-`Part of #<P>`. It ends with one `Level:` line: the level the run used, its source, the tasks, the task rounds, the
+`Part of #<P>`, and on a standalone run given an issue with `Closes #<n>`. It ends with one `Level:` line: the level the run used, its source, the tasks, the task rounds, the
 integration rounds and the findings, as
 `Level: standard (file) · tasks 2 · task rounds 3 · integration rounds 1 · findings 4`. `flow.sh record` writes both, the
-head from the issue and the parent and the line from the level and source that `flow.sh begin` stored in `run.json`.
+head from the issue (and the parent) and the line from the level and source that `flow.sh begin` stored in `run.json`.
 `/annetaan:level` reads these lines from the merged pull requests. `review/` holds how each finding was raised and answered.
 
 ## Screenshots
