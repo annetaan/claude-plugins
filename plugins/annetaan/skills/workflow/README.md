@@ -108,8 +108,8 @@ finish step, so the run finishes it: the report, the push and the draft pull req
 commits that passed review. The shape of the issues is in [pj1-plan/format.md](../pj1-plan/format.md), and the shape
 of the pull requests in [pj1-plan/between-skills.md](../pj1-plan/between-skills.md).
 
-Once every sub-issue of a project is closed, pj4-running merges the branch the project came from into the project's
-branch before it opens the project's pull request. When that merge stops on conflicts, pj4-running runs this skill's
+pj4-running merges the branch the project came from into the project's branch at the start of a run when that branch
+has moved, and again once every sub-issue is closed, before it opens the project's pull request. When that merge stops on conflicts, pj4-running runs this skill's
 merge task from `pj4-running/run-sync.md`, as one task that resolves them with its review rounds. Its commit is the merge commit, and pj4-running
 pushes it. A stop before that commit leaves the merge in progress in the worktree, and the next run redoes it.
 

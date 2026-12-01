@@ -15,7 +15,7 @@ this file.
 | `pj1-plan` | designs one initiative or other large request in broad strokes, cuts it into projects, and files one parent issue per project, with blocked-by relationships between the parents, and, for a request that is a roadmap entry, the `Roadmap:` line on one parent of the last stage |
 | `pj2-issues` | splits one project into tasks once every project it waits on is merged, and files its sub-issues with the decisions they need, the blocked-by relationships inside the project, the run order and the titles |
 | `pj3-doctor` | reviews a whole project against the boxes the user ticked and the code, has the issue writers redraw what no longer holds, draws the stubs, resolves the blockers, rewrites the run order and the titles, labels an issue `ready`, and, under a parent with a `Roadmap:` line, files the roadmap task once every other sub-issue is closed |
-| `pj4-running` | creates a project's base branch when it first starts on the project, then works down the run order one pull request at a time, detailing each sub-issue against the code on the base branch before it runs (and redrawing its body and the order of the issues left when the code asks for it), running each through workflow's task loop and merging it into the base branch before the next starts, and once every sub-issue is closed, merges the branch it was made from into the base branch and opens the pull request from the base branch into that branch |
+| `pj4-running` | creates a project's base branch when it first starts on the project, merges the branch it was made from into the base branch at the start of a run when that branch has moved, then works down the run order one pull request at a time, detailing each sub-issue against the code on the base branch before it runs (and redrawing its body and the order of the issues left when the code asks for it), running each through workflow's task loop and merging it into the base branch before the next starts, and once every sub-issue is closed, merges that branch in again and opens the pull request from the base branch into that branch |
 
 The roadmap file, its line and its task are in `format.md` under **The roadmap file**, **The parent issue body** and
 **The roadmap task**.
@@ -89,10 +89,12 @@ names (`format.md`, **The parent issue body**), through the GitHub API, in `run.
 
 A base branch cut later starts from a newer `<from>`, and conflicts less when it is merged back at the end.
 
-Once every sub-issue is closed, `pj4-running` merges `<from>` into the base branch, then opens the pull request from
-the base branch into `<from>` (see **Pull requests**). The merge commit is pushed to the base branch directly, as a
-fast-forward, the one commit that reaches it outside a pull request. A conflict is resolved by the `workflow` skill,
-under review, before that push. Merging the pull request is a human's job. No skill merges it.
+At the start of a run, when `<from>` has commits the base branch lacks, `pj4-running` merges `<from>` into the base
+branch before the first issue, so that a fix that lands on `<from>` reaches the project's work. Once every sub-issue is
+closed, it merges `<from>` into the base branch again, then opens the pull request from the base branch into `<from>`
+(see **Pull requests**). These merges of `<from>` are the only commits that reach the base branch outside a pull
+request. Each is pushed to the base branch directly, as a fast-forward, and a conflict is resolved by the `workflow`
+skill, under review, before that push. Merging the pull request is a human's job. No skill merges it.
 
 **Closing a parent** as completed means its project is merged. Only `cleanup` closes a merged project's parent, with
 `**[cleanup]**` and `--reason completed`, through `cleanup.sh close`, which refuses a project `project.sh` does not read

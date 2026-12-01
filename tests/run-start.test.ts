@@ -96,6 +96,7 @@ const setup = (
   subs: "none" | "OPEN" | "CLOSED",
   assignees: readonly string[],
   compare = "BEHIND",
+  fromAhead = 0,
 ): string => {
   for (const dir of ["origin.git", "seed", "clone", "fake"]) {
     rmSync(join(tmp, dir), { recursive: true, force: true });
@@ -129,6 +130,14 @@ const setup = (
   git(seed, "commit", "-q", "-m", "init");
   git(seed, "push", "-q", "origin", "HEAD:refs/heads/main", "HEAD:refs/heads/pj/1");
   git(tmp, "clone", "-q", "origin.git", "clone");
+  for (let i = 0; i < fromAhead; i += 1) {
+    writeFileSync(join(seed, `from-${i}`), "from\n");
+    git(seed, "add", `from-${i}`);
+    git(seed, "commit", "-q", "-m", `from ${i}`);
+  }
+  if (fromAhead > 0) {
+    git(seed, "push", "-q", "origin", "HEAD:refs/heads/main");
+  }
   return realpathSync(clone);
 };
 
@@ -143,6 +152,7 @@ type Started = {
   readonly assignees?: readonly string[];
   readonly self?: boolean;
   readonly project?: { readonly merged: boolean };
+  readonly behind?: number;
 };
 
 const start = (main: string): Started => {
@@ -225,4 +235,26 @@ test("start done on a merged project lists no parent to close", () => {
     calls().filter((line) => line.startsWith("issue close")),
     [],
   );
+});
+
+test("start run reports behind 0 when the base holds from", () => {
+  const main = setup("OPEN", []);
+  const out = start(main);
+  assert.equal(out.status, "run", JSON.stringify(out));
+  assert.equal(out.behind, 0);
+});
+
+test("start run counts the commits from has that base lacks", () => {
+  const main = setup("OPEN", [], "BEHIND", 1);
+  const out = start(main);
+  assert.equal(out.status, "run", JSON.stringify(out));
+  assert.equal(out.behind, 1);
+  assert.equal(git(main, "rev-parse", "origin/main"), git(join(tmp, "seed"), "rev-parse", "main"));
+});
+
+test("start done carries no behind", () => {
+  const main = setup("CLOSED", []);
+  const out = start(main);
+  assert.equal(out.status, "done", JSON.stringify(out));
+  assert.ok(!("behind" in out));
 });
