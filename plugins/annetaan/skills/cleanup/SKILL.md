@@ -1,6 +1,6 @@
 ---
 name: cleanup
-description: Cleans up a merged pj project, a workflow run, or a level or pj-roadmap proposal. Takes an optional number, /annetaan:cleanup [<n>], where <n> is a pull request number or a project's parent number. For a run or a proposal, once its pull request is merged or closed, or after a run that stopped, moves the work reports out of the run's run-* or the proposal's propose-* worktree into the main working tree, removes the worktree, deletes its branch locally and on origin, and fast-forwards the local base branch when the pull request merged. For a merged project, closes its parent when it is still open, removes every pj-<P>-* worktree of the project after moving its work reports, deletes the project's base branch locally and on origin, and fast-forwards the branch the project merged into. Both delete the work reports in the main working tree beyond the 100 newest, by the time stamp in their name. Asks no question to confirm the cleanup: it asks which target only when several are ready or one has no pull request, and asks before it discards work that nothing else holds. Use it only when the user names this skill or invokes /annetaan:cleanup, because it closes an issue, deletes branches and removes worktrees.
+description: Cleans up a merged pj project, a workflow run, or a level, pj-roadmap or .worktreeinclude proposal. Takes an optional number, /annetaan:cleanup [<n>], where <n> is a pull request number or a project's parent number. For a run or a proposal, once its pull request is merged or closed, or after a run that stopped, moves the work reports out of the run's run-* or the proposal's propose-* worktree into the main working tree, removes the worktree, deletes its branch locally and on origin, and fast-forwards the local base branch when the pull request merged. For a merged project, closes its parent when it is still open, removes every pj-<P>-* worktree of the project after moving its work reports, deletes the project's base branch locally and on origin, and fast-forwards the branch the project merged into. Both delete the work reports in the main working tree beyond the 100 newest, by the time stamp in their name. Asks no question to confirm the cleanup: it asks which target only when several are ready or one has no pull request, and asks before it discards work that nothing else holds. Use it only when the user names this skill or invokes /annetaan:cleanup, because it closes an issue, deletes branches and removes worktrees.
 ---
 
 # cleanup
@@ -8,8 +8,8 @@ description: Cleans up a merged pj project, a workflow run, or a level or pj-roa
 `cleanup` is no step of the workflow. It runs after the user has merged or closed the pull request that `workflow`
 opened, or after a run that stopped midway, and tidies up what the run left behind: the worktree
 `.claude/worktrees/run-<stamp>`, the review seat worktrees beside it, the run's branch, and a local base branch that is now behind origin. It also runs after
-the user has merged or closed the pull request that `pj-roadmap` or `level` opened, each of which works in a
-`propose-<stamp>` worktree.
+the user has merged or closed the pull request that `pj-roadmap` or `level` opened, or the `.worktreeinclude` one
+that `include.sh share` opens for any of these skills, each of which works in a `propose-<stamp>` worktree.
 
 It also runs once a pj project is `merged`, after the user has merged the pull request that `pj4-running` opened from
 the project's base branch `<base>` into `<from>`. It tidies up what the project left behind: the open parent, every

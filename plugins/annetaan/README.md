@@ -34,7 +34,7 @@ splits one project into sub-issues once every project it waits on is merged. You
 the project's branch and closes the issue, and at the end opens the pull request that takes the project's branch
 back. The pj skills pass one thing through the conversation, which project it is on, so a run started without a number goes on with that project. Everything else each one reads from GitHub afresh.
 `pj-auto` drives the doctor and the runner and stops where you are needed. `cleanup` tidies up after a merged project,
-a workflow run, or a `level` or `pj-roadmap` proposal. `pj-roadmap` brings an existing roadmap file into the
+a workflow run, or a `level`, `pj-roadmap` or `.worktreeinclude` proposal. `pj-roadmap` brings an existing roadmap file into the
 format the pj skills read, through a pull request.
 
 Which skill to start with:
@@ -221,7 +221,11 @@ never edited. `/annetaan:cleanup` moves the report into your clone's `work-repor
 `.worktreeinclude` in your clone's root lists, in `.gitignore` syntax, the ignored files copied into every worktree
 the skills create, such as `.env.local` or `mise.local.toml`. Claude Code reads the same file for its own worktrees.
 The skills ask once about an ignored file it does not name, and write the answer as `/<path>` to copy it or `!/<path>`
-to never copy it. You can edit the file by hand, and commit it or keep it out of git.
+to never copy it. You can edit the file by hand. The file is shared through the default branch: when yours differs
+from the copy there, the skill that made the worktree opens a pull request that holds only that file, or pushes onto
+the one already open, and goes on. A pull request you closed without merging is not opened again for the same
+content. To keep the file out of git, ignore it. `/annetaan:cleanup` removes that pull request's worktree after the
+merge, and then fast-forwards your branch even with the file still uncommitted in your clone.
 
 ### pj1-plan, pj2-issues, pj3-doctor, pj4-running
 
@@ -361,7 +365,8 @@ it is.
 `pj4-running` adds `.claude/worktrees/` and `work-reports/` to `.git/info/exclude` without asking, when that
 file has no line for them. That file stays in your clone, so nothing is committed, and `.gitignore` is never edited. It asks before
 its first task about the ignored files `.worktreeinclude` does not name,
-as workflow does, except that an unattended run only lists them and goes on. Each issue runs in a worktree of its
+as workflow does, except that an unattended run only lists them and goes on. It also proposes `.worktreeinclude` to
+the default branch as workflow does, except in an unattended run. Each issue runs in a worktree of its
 own, and the merge of the branch the project came from runs in another. A stopped run's worktree is kept, with its
 work, for the cleanup, and the next run redoes the issue in a new one. Run one session per project, because two runs
 would merge into the same branch.
@@ -417,7 +422,7 @@ pull request into the branch you picked. `/annetaan:cleanup` removes the worktre
 merge it.
 
 It changes the structure and keeps every sentence. It never merges, never touches your working tree except for adding your answers to `.worktreeinclude`, and never
-updates a pull request that is already open.
+updates a pull request that is already open, other than the one that proposes `.worktreeinclude`.
 
 ```
 /annetaan:pj-roadmap
@@ -429,7 +434,8 @@ updates a pull request that is already open.
 **Agents**). It reads the `Level:` lines of the pull requests merged since the level file's `evaluated` date, and an
 evaluator reads the code for how tidy the design is and how hard the problems are. It shows the proposal with its
 reasons and asks once which level to use. Then it works in a worktree of its own, writes `.claude/annetaan-level.md`,
-commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges.
+commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
+except for adding your answers to `.worktreeinclude`, which it proposes in a pull request of its own.
 `/annetaan:cleanup` removes the worktree and the branch after you merge it.
 
 ```
@@ -438,7 +444,7 @@ commits it on a new branch, pushes it and opens a pull request into the default 
 
 ### cleanup
 
-`/annetaan:cleanup` ([details](skills/cleanup/SKILL.md)) cleans up after a merged project, a workflow run, or a `level` or `pj-roadmap` proposal.
+`/annetaan:cleanup` ([details](skills/cleanup/SKILL.md)) cleans up after a merged project, a workflow run, or a `level`, `pj-roadmap` or `.worktreeinclude` proposal.
 It takes a pull request number or a project's parent number. Without a number, it lists the `run-*` and `propose-*`
 worktrees whose pull request is merged or closed, and those that have none, which is a run that stopped or one still
 going in another session, and one `#<P>` entry per project with `pj-<P>-*` worktrees in your clone, of which only the
