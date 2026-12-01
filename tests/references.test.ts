@@ -390,8 +390,8 @@ write(join(S, "workflow/SKILL.md"), [
 ]);
 write(join(S, "workflow/prompts/design.md"), ["Design: <WORKDIR>/design.md"]);
 write(join(S, "workflow/roles/design.md"), ["# The design session"]);
-write(join(good, ".gitignore"), ["*.doc-meta.md"]);
-write(join(S, "one/notes.doc-meta.md"), ["See `missing.md`, **Nope** in `gone.md`."]);
+write(join(good, ".gitignore"), ["build/"]);
+write(join(S, "one/build/notes.md"), ["See `missing.md`, **Nope** in `gone.md`."]);
 git(good, "init", "-q");
 
 test("good", () => {

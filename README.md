@@ -30,7 +30,7 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 
 | Plugin | Install | Skills |
 | --- | --- | --- |
-| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [16 skills](plugins/annetaan/README.md#skills) |
+| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [12 skills](plugins/annetaan/README.md#skills) |
 
 - [workflow](plugins/annetaan/skills/workflow) runs one implementation, from design to pull request, in a worktree of its own, and
   [cleanup](plugins/annetaan/README.md#cleanup) tidies up after it.
@@ -41,8 +41,6 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
   [pj-roadmap](plugins/annetaan/README.md#pj-roadmap) brings your roadmap file into the format they read, through a pull request.
 - [level](plugins/annetaan/README.md#level) proposes the repository's level, which sets how much model the
   design, the implementation and the review get, through a pull request.
-- [doc-write](plugins/annetaan/README.md#doc-write) and
-  [doc-meta, doc-review and doc-revise](plugins/annetaan/README.md#doc-meta) write and revise documents.
 - [experience-video](plugins/annetaan/README.md#experience-video) interviews you about your customer's experience and
   renders a video of under one minute from it.
 - [pr-humans](plugins/annetaan/README.md#pr-humans) records on a pull request, open or closed, how people took part
