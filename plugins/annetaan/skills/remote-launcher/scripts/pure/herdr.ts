@@ -92,6 +92,9 @@ export const continueArgv = (space: string, topic: string, session: string): rea
 export const ready = (status: AgentState | null | undefined): boolean =>
   status === "idle" || status === "done" || status === "working";
 
+export const settled = (status: AgentState | null | undefined): boolean =>
+  status === "idle" || status === "done";
+
 export type CloseVerdict =
   | { readonly ok: true }
   | {
@@ -116,10 +119,69 @@ export const closeVerdict = (
   if (!sessions.has(terminal)) {
     return { ok: false, reason: "not-ours", extra: { terminal } };
   }
-  if (found.status !== "idle" && found.status !== "done") {
+  if (!settled(found.status)) {
     return { ok: false, reason: "not-idle", extra: { terminal, state: found.status ?? "none" } };
   }
   return { ok: true };
+};
+
+export type RemoteVerdict =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "no-terminal" | "not-claude" | "not-idle";
+      readonly extra: Readonly<Record<string, string>>;
+    };
+
+export const remoteVerdict = (terminal: string, core: readonly CoreTerminal[]): RemoteVerdict => {
+  const found = core.find((candidate) => candidate.address === terminal);
+  if (found === undefined) {
+    return { ok: false, reason: "no-terminal", extra: { terminal } };
+  }
+  if (found.agent !== "claude-code") {
+    return { ok: false, reason: "not-claude", extra: { terminal, agent: found.agent ?? "none" } };
+  }
+  if (!settled(found.status)) {
+    return { ok: false, reason: "not-idle", extra: { terminal, state: found.status ?? "none" } };
+  }
+  return { ok: true };
+};
+
+export type TypedName =
+  | { readonly ok: true; readonly name: string; readonly keys: readonly string[] }
+  | { readonly ok: false; readonly in: "space" | "topic"; readonly characters: string };
+
+const keyOf = (character: string): string | null => {
+  if (/^[a-z0-9.-]$/u.test(character)) {
+    return character;
+  }
+  if (/^[A-Z]$/u.test(character)) {
+    return `shift+${character.toLowerCase()}`;
+  }
+  return character === " " ? "space" : null;
+};
+
+const untypable = (text: string): string =>
+  [...new Set(Array.from(text).filter((character) => keyOf(character) === null))].join("");
+
+export const typedName = (space: string, topic: string): TypedName => {
+  for (const [where, text] of [
+    ["space", space],
+    ["topic", topic],
+  ] as const) {
+    const characters = untypable(text);
+    if (characters !== "") {
+      return { ok: false, in: where, characters };
+    }
+  }
+  const name = `${space}-${topic}`;
+  return {
+    ok: true,
+    name,
+    keys: ["/", ...Array.from("remote-control", keyOf), "space", ...Array.from(name, keyOf)].filter(
+      (key): key is string => key !== null,
+    ),
+  };
 };
 
 export type TerminalEntry = {
