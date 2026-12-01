@@ -33,6 +33,7 @@ const SUMMARY_RE = /^<summary>.*\S.*<\/summary>$/u;
 const LONG_FENCE_RE = /^`{4,}$/u;
 const EDGE_RE = /^- (remove|add) #[0-9]+: \S/u;
 const APPROVAL_RE = /^- \[([ xX])\] File this split$/u;
+const NONE_OPEN_RE = /^None\.(?:\s|$)/u;
 const IGNORED_PARENT_REASONS: readonly string[] = ["from", "roadmap"];
 
 export type ParentComment = {
@@ -145,7 +146,7 @@ export const parseProposal = (text: string): Proposal => {
     waitsOn: !WAITS_RE.test(waits) ? null : waits === "Waits on: none" ? [] : numbersIn(waits),
     order,
     tasks: tasksOf(tasks),
-    noTasks: tasks.split("\n").find((line) => !isBlank(line)) === "None.",
+    noTasks: NONE_OPEN_RE.test(tasks.split("\n").find((line) => !isBlank(line)) ?? ""),
     parent: parentOf(sections.get("Parent") ?? ""),
     edges: nonBlank("Edges"),
     approval: nonBlank("Approval"),

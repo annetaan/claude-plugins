@@ -82,6 +82,22 @@ test("a proposal with no tasks and no approval passes the lint", () => {
   );
 });
 
+test("a ## Tasks that opens with None. and gives why on the same line passes the lint", () => {
+  assert.deepEqual(
+    proposalLint(proposal({ tasks: "None. The code already does this.", approval: "None." })),
+    { ok: true, reasons: [] },
+  );
+  assert.deepEqual(
+    proposalLint(
+      proposal({
+        tasks: "None. #1 can be split once #9 is merged.",
+        edges: "- add #9: the rename needs its export",
+      }),
+    ),
+    { ok: true, reasons: [] },
+  );
+});
+
 test("a fenced parent holding a three-backtick block with a ## line passes the lint", () => {
   assert.deepEqual(proposalLint(proposal({ parent: fenced(FENCED_TEXT) })), {
     ok: true,
@@ -99,6 +115,8 @@ test("each broken rule fails with exactly its code", () => {
     ["task", { tasks: TASK.replace("After: none", "After: T4") }],
     ["task", { tasks: "Rename foo." }],
     ["task", { tasks: `None.\n\n${TASK}` }],
+    ["task", { tasks: `None. It is done.\n\n${TASK}` }],
+    ["task", { tasks: "Nonesuch." }],
     [
       "parent",
       { parent: fenced(FENCED_TEXT).replace("<summary>Design gains the example</summary>\n", "") },
