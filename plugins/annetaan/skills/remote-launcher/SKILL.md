@@ -18,9 +18,10 @@ argument `serve`, it is the launcher: the session the user talks to from the Cla
 variable. Replace it with the real absolute path in every command.
 
 The script is `$REMOTE/scripts/launcher.sh`, written `launcher.sh` below. Run it as it is, with no interpreter in
-front, one command per Bash call, with every value written out in full. Never put a shell variable, `$(...)`, `;`,
-`&&`, `||` or `|` in the call. Every subcommand prints one JSON object with `"status"`. Exit 1 is a usage error or an
-unexpected failure: quote the message and stop.
+front, one command per Bash call, with every value written out in full and in single quotes. Write a `'` inside a
+value as `'\''`. Put no shell syntax outside single quotes: no shell variable, `$(...)`, `;`, `&&`, `||` or `|`.
+Inside single quotes those characters and newlines are text and stay as they are. Every subcommand prints one JSON
+object with `"status"`. Exit 1 is a usage error or an unexpected failure: quote the message and stop.
 
 A `"status":"stop"` reply carries a `reason` and a `message`. Tell the user what it means in plain words, using the
 table under **Stop reasons**, and change nothing else.
@@ -63,18 +64,22 @@ Then wait for the user. Map each message to one of these commands, and run it on
 
 | The user asks | Command |
 | --- | --- |
-| to start work on something | `$REMOTE/scripts/launcher.sh new --topic "<topic>"` |
-| the same, in a worktree of its own | `$REMOTE/scripts/launcher.sh new --topic "<topic>" --worktree` |
-| to pick up a session that ended | `$REMOTE/scripts/launcher.sh continue --session <session> --topic "<topic>"` |
+| to start work on something | `$REMOTE/scripts/launcher.sh new --topic '<topic>' --prompt '<request>'` |
+| the same, in a worktree of its own | `$REMOTE/scripts/launcher.sh new --topic '<topic>' --worktree --prompt '<request>'` |
+| to pick up a session that ended | `$REMOTE/scripts/launcher.sh continue --session <session> --topic '<topic>'` |
 | what runs, or what can be continued | `$REMOTE/scripts/launcher.sh list` |
 | to close a tab | `$REMOTE/scripts/launcher.sh close --terminal <terminal>` |
-| to reach a session that runs in the space from the phone | `$REMOTE/scripts/launcher.sh remote --terminal <terminal> --topic "<topic>"` |
+| to reach a session that runs in the space from the phone | `$REMOTE/scripts/launcher.sh remote --terminal <terminal> --topic '<topic>'` |
 
 - **`<topic>`** is a short name you make from the request, in the user's language, of at most about 30 characters,
   on one line. It becomes the tab name and the Remote Control name `<space>: <topic>`.
 - **`<topic>` for `remote`** is made from ASCII letters, digits, spaces, `-` and `.` only, in English even when the
   user talks in another language, because the script types it key by key. The Remote Control name is
   `<space>-<topic>`.
+- **`<request>`** is the user's words for the work, word for word, in the user's language, with the newlines kept.
+  Leave out only what the user said to you, the launcher: to start a session, to use a worktree, the topic named as
+  such. Never reword, summarise or translate it. When nothing is left beyond the topic, leave `--prompt` out and the
+  session starts empty. The new session takes `<request>` as its first message.
 - **`--worktree`** only when the user asks for a worktree.
 - **`continue`** only with a `session` from the last `ended` list. Show that list to the user as numbered titles
   (`title`, or the time `at` when the title is `null`) and let the user pick one. A session that still runs is not in
@@ -85,18 +90,19 @@ Then wait for the user. Map each message to one of these commands, and run it on
 - **`remote`** only with a `terminal` from the last `list` whose `agent` is `claude-code`, that the user picked. Show
   the terminals with their `tab`, `agent` and `state`.
 - **Report each result.** For `started`, the Remote Control name `session` to look for in the Claude app, which
-  appears within seconds. For `enabled`, the Remote Control name `session` and its `url`. For `active`, that Remote
-  Control was already on, and its `url`. For `closed`, the tab that closed. For `stop`, the reason in plain words.
+  appears within seconds. After `--prompt`, say that the session is already working on the request. For `enabled`,
+  the Remote Control name `session` and its `url`. For `active`, that Remote Control was already on, and its `url`.
+  For `closed`, the tab that closed. For `stop`, the reason in plain words.
 - **Never do the work the user describes yourself.** This session can run only `launcher.sh`. Say that the work
-  belongs in a session of its own, and offer `new`.
+  belongs in a session of its own, and offer `new` with the request as `--prompt`.
 
 ### Stop reasons
 
 | `reason` | Meaning |
 | --- | --- |
 | `not-in-herdr` | this session does not run inside a Herdr.app space |
-| `herdr` | Herdr.app or herdr-core refused the step, or Herdr.app is not running; quote `message`. When `terminal` is there, the tab was made and stays open |
-| `not-ready` | the session in tab `tab` reports `state` after the wait, maybe waiting at a dialog; it stays open for a look at home |
+| `herdr` | Herdr.app or herdr-core refused the step, or Herdr.app is not running; quote `message`. When `terminal` is there, the tab was made and stays open, and `session` names it in the Claude app |
+| `not-ready` | the session in tab `tab` reports `state` after the wait. `blocked` is either a dialog at start-up, such as the folder trust dialog, which holds the request until someone answers it at home, or a question the session asks while working on the request, which the user answers in the Claude app under `session`. Tell the user to look for `session` in the app first. The tab stays open |
 | `not-ended` | that session is not among the ended ones: it runs, it is too old, or its directory is gone |
 | `no-terminal` | that terminal is not a live terminal of this space |
 | `is-launcher` | the launcher is never closed from here |

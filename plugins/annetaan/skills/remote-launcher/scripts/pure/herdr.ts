@@ -68,11 +68,17 @@ export const launcherArgv = (space: string, plugin: string, script: string): rea
   "/annetaan:remote-launcher serve",
 ];
 
-export const newArgv = (space: string, topic: string, worktree: boolean): readonly string[] => [
+export const newArgv = (
+  space: string,
+  topic: string,
+  worktree: boolean,
+  prompt: string | null,
+): readonly string[] => [
   "claude",
   ...(worktree ? ["--worktree"] : []),
   "--remote-control",
   remoteName(space, topic),
+  ...(prompt === null ? [] : ["--", prompt]),
 ];
 
 export const continueArgv = (space: string, topic: string, session: string): readonly string[] => [

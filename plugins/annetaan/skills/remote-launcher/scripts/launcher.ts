@@ -51,7 +51,8 @@ const USAGE = `launcher.sh: open Claude Code sessions with Remote Control in tab
 Subcommands (each prints one JSON object with "status" on stdout):
   start                                   make sure the space has one live launcher: started, restarted or running
   list                                    the terminals of the space and the 10 newest ended sessions: listed
-  new --topic <topic> [--worktree]        a new tab and a new session in it: started
+  new --topic <topic> [--worktree] [--prompt <request>]
+                                          a new tab and a new session in it, with <request> as its first message: started
   continue --session <id> --topic <topic> a new tab resuming an ended session: started
   close --terminal <terminal>             end a terminal this skill started, when its session is idle: closed
   remote --terminal <terminal> --topic <topic>
@@ -145,7 +146,7 @@ const startIn = (
     "tab.new",
     JSON.stringify({ space: space.id, name: tab, folder, argv, focus: false }),
   ]);
-  const made = { terminal, tab };
+  const made = { terminal, tab, session: remoteName(space.name, tab) };
   core(["label", terminal, `${MARK}=${mark}`], made);
   const waited = core<{ readonly status?: AgentState | null }>(
     ["wait", terminal, "--timeout", WAIT_SECONDS],
@@ -282,12 +283,12 @@ const listForm = (ctx: Context): string =>
     ended: endedOf(ctx.dir),
   });
 
-const newForm = (ctx: Context, topic: string, worktree: boolean): string => {
+const newForm = (ctx: Context, topic: string, worktree: boolean, prompt: string | null): string => {
   const terminal = startIn(
     ctx.space,
     ctx.dir,
     topic,
-    newArgv(ctx.space.name, topic, worktree),
+    newArgv(ctx.space.name, topic, worktree, prompt),
     "session",
   );
   return statusLine({
@@ -440,6 +441,17 @@ const topicOf = (found: ReadonlyMap<string, string | true>): string => {
   return topic;
 };
 
+const promptOf = (found: ReadonlyMap<string, string | true>): string | null => {
+  if (!found.has("--prompt")) {
+    return null;
+  }
+  const prompt = required(found, "--prompt");
+  if (prompt.trim() === "") {
+    throw new UsageError("--prompt must hold text");
+  }
+  return prompt;
+};
+
 const main = (args: readonly string[]): string => {
   const [command, ...rest] = args;
   switch (command) {
@@ -450,9 +462,10 @@ const main = (args: readonly string[]): string => {
       return command === "start" ? startForm(ctx) : listForm(ctx);
     }
     case "new": {
-      const found = options(rest, ["--topic"], ["--worktree"]);
+      const found = options(rest, ["--topic", "--prompt"], ["--worktree"]);
       const topic = topicOf(found);
-      return newForm(context(), topic, found.has("--worktree"));
+      const prompt = promptOf(found);
+      return newForm(context(), topic, found.has("--worktree"), prompt);
     }
     case "continue": {
       const found = options(rest, ["--session", "--topic"], []);
