@@ -475,7 +475,8 @@ are back. It builds no server. It drives Herdr.app, herdr-core and Claude Code's
    session that ended, see what runs, or close a tab. The launcher does none of the work itself. It can run only the
    skill's script.
 3. Each session it starts runs in a new tab of the space, named by the topic, with Remote Control under the name
-   `<space>: <topic>`, so you go on with it in the app. A session it picks up resumes in its own directory.
+   `<space>: <topic>`, so you go on with it in the app. A new session starts with your request already sent, so it is
+   working on it by the time it shows in the app. A session it picks up resumes in its own directory.
 4. Back home, the sessions are in their tabs in Herdr.app, with the same conversation the app shows.
 
 It closes only a terminal it started whose session is idle, and never the launcher. Other panes of the tab stay.
