@@ -42,7 +42,7 @@ Which skill to start with:
 - A change a reviewer can judge as one pull request: `/annetaan:workflow`.
 - Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, project, initiative](#task-project-initiative)): `/annetaan:pj1-plan`.
 
-The doc skills are a separate family, for writing and revising documents, and do not use either of these. `experience-video` stands alone too. It touches neither GitHub nor your code. `pr-humans` looks back at pull requests either family opened, or any other, and records on each how people took part.
+`experience-video` stands apart from workflow and the pj skills. It touches neither GitHub nor your code. `pr-humans` looks back at pull requests that workflow or the pj skills opened, or any other, and records on each how people took part.
 
 ### Task, project, initiative
 
@@ -132,8 +132,7 @@ A skill whose `description` matches a request normally starts without being name
 spawns several sessions, adds commits, creates a worktree and pushes a branch on its own, and files issues labelled `decision`. `cleanup` deletes
 branches and removes a worktree. `pj-roadmap` and `level` create a worktree, push a branch and open a pull request. The pj
 skills create, edit and close issues and labels on GitHub, and `pj4-running` also creates each project's branch,
-pushes, opens and merges pull requests. The doc skills make a file next to your document and rewrite the document
-itself. `experience-video` installs npm packages, downloads a browser on its first run and writes a directory of files. `pr-humans` posts a comment on each pull request it records.
+pushes, opens and merges pull requests. `experience-video` installs npm packages, downloads a browser on its first run and writes a directory of files. `pr-humans` posts a comment on each pull request it records.
 Any of these is enough reason to wait, so each skill here starts only when you name it or invoke its slash form. One
 request is the exception: asking to resolve the conflicts of a pull request, in any words, starts `workflow`, or
 `pj4-running` for a project's pull request, because the request itself says what to do.
@@ -470,71 +469,6 @@ pull request. An open pull request is never touched.
 /annetaan:cleanup 12
 ```
 
-### doc-write
-
-`/annetaan:doc-write <path>` ([details](skills/doc-write/SKILL.md))
-
-Writes a document, or rewrites the one at the path, in one of four styles:
-
-| Style | For | How it is read |
-| --- | --- | --- |
-| `conclusion-first` | a README, a design document, a pull request, a report | the top first, then only as deep as needed |
-| `story` | a technical article, a blog post, a talk | start to end, following the thread |
-| `procedure` | a tutorial, setup instructions, a runbook | one step at a time, while doing it |
-| `reference` | an API description, a list of settings, a format | one entry, looked up |
-
-The rules change with the style. A `conclusion-first` document may repeat its summary in the detail below it, and a
-`story` may use sentences that carry the thread from one part to the next. Some rules hold in every style: plain
-words instead of coined terms and abbreviations, a term explained no later than the sentence after it first
-appears, and a count the document gives matching what follows. [`styles.md`](skills/doc-meta/styles.md) holds all
-of it.
-
-`doc-meta` records the style in the sidecar, and `doc-review` and `doc-revise` judge the document by it. Run
-`doc-meta` on the result when you want to flag individual sentences.
-
-### doc-meta
-
-`/annetaan:doc-meta <path>` ([details](skills/doc-meta/SKILL.md))
-
-Splits a document into blocks and writes them into a sidecar file next to it, so you can write an opinion onto the
-sentences that matter instead of asking a model to guess. A sub-agent reads the document and the sidecar whole, for
-the repetition and the broken promises a single flagged sentence cannot catch. Run it again any time: it matches
-old text against new, so a flag and a review survive as long as the words they sit on stay put.
-
-The sidecar is written for you, in the language you are talking to Claude in. A document in another language gets a
-translation under each sentence, so you can flag an English document while reading it in Japanese or German. The
-document itself, and every edit `doc-revise` makes to it, stays in its own language.
-
-`doc-review` and `doc-revise` complete the loop `doc-meta` starts.
-
-```mermaid
-flowchart LR
-    meta["doc-meta<br/>splits into blocks,<br/>writes the sidecar"] --> you(["you<br/>write flag: on the<br/>blocks you have an opinion about"])
-    you --> review["doc-review<br/>answers each flag<br/>with a review: line"]
-    review --> revise["doc-revise<br/>applies the flags,<br/>repairs the document,<br/>reruns doc-meta"]
-    revise --> meta
-
-    classDef human fill:#fff,stroke:#888,stroke-dasharray: 5 5
-    class you human
-```
-
-### doc-review
-
-`/annetaan:doc-review <path>` ([details](skills/doc-review/SKILL.md))
-
-Reads the flags you wrote onto a `doc-meta` sidecar and answers each one with a `review:` line: what a `[delete]`
-would cost, the other half of a duplication for a `[keep]`, a proposed sentence for an `[edit]`, an answer to a
-`[question]`. It never touches the document, and it never touches a flag.
-
-### doc-revise
-
-`/annetaan:doc-revise <path>` ([details](skills/doc-revise/SKILL.md))
-
-Applies the flags you wrote, with `doc-review`'s answers as advice: deletes what you flagged, edits what you asked
-to edit, and holds `[keep]` and `[question]` blocks to their exact words while it rewrites the paragraphs around
-them. It then checks the whole document for what the edit could have broken elsewhere, and reruns `doc-meta` so the
-sidecar matches again.
-
 ### experience-video
 
 `/annetaan:experience-video` ([details](skills/experience-video/SKILL.md))
@@ -619,7 +553,6 @@ dropout: the round goes on with the seats that reported.
 | `annetaan:pj-reviewer` | opus | medium | project review for `pj3-doctor`. reads the whole project against the ticked boxes, the code and each issue |
 | `annetaan:experience-video-producer` | fable | medium | production for `experience-video`. fills in the cuts, fragments and music of a story, renders it, and checks its frames |
 | `annetaan:pr-humans-writer` | sonnet | medium | one comment for `pr-humans`. reads only the gathered files. drafts how people took part in one pull request |
-| `annetaan:doc-meta-overview` | opus | high | overview for `doc-meta`. finds what a per-sentence flag misses |
 | `annetaan:level-evaluator` | opus | high | evaluation for `level`. reads the code and the review counts and proposes a level |
 
 `annetaan:workflow-design`, `annetaan:pj-planner` and `annetaan:pj-issue-writer` can write files, and their roles confine that to a scratch directory, and for `annetaan:workflow-design` also to the run's files in the work directory. The reviewers write only their probes and their seat file, and run code only through `flow.sh`.
