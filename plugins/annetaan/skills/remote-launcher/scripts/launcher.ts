@@ -9,23 +9,26 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { run, type RunResult } from "../../../scripts/command.ts";
+import { run } from "../../../scripts/command.ts";
 import { mainWorktree } from "../../../scripts/clone.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import {
   closeVerdict,
-  continueArgs,
-  LAUNCHER_LABEL,
-  launcherArgs,
-  launcherName,
+  continueArgv,
+  LAUNCHER_TAB,
+  launcherArgv,
   launcherState,
-  newArgs,
-  paneEntries,
+  MARK,
+  newArgv,
+  ready,
   remoteName,
-  sessionName,
-  type AgentInfo,
-  type PaneInfo,
-  type TabInfo,
+  spaceOf,
+  tabNameOf,
+  terminalEntries,
+  type AgentState,
+  type AppSpace,
+  type CoreTerminal,
+  type Mark,
 } from "./pure/herdr.ts";
 import {
   endedEntry,
@@ -40,14 +43,14 @@ import {
   type Log,
 } from "./pure/sessions.ts";
 
-const USAGE = `launcher.sh: open Claude Code sessions with Remote Control in tabs of the herdr workspace it runs in.
+const USAGE = `launcher.sh: open Claude Code sessions with Remote Control in tabs of the Herdr.app space it runs in.
 
 Subcommands (each prints one JSON object with "status" on stdout):
-  start                                   make sure the workspace has one live launcher: started, restarted or running
-  list                                    the panes of the workspace and the 10 newest ended sessions: listed
+  start                                   make sure the space has one live launcher: started, restarted or running
+  list                                    the terminals of the space and the 10 newest ended sessions: listed
   new --topic <topic> [--worktree]        a new tab and a new session in it: started
   continue --session <id> --topic <topic> a new tab resuming an ended session: started
-  close --pane <pane id>                  close the tab of a pane this skill started, when its agent is idle: closed
+  close --terminal <terminal>             end a terminal this skill started, when its session is idle: closed
 A refusal prints {"status":"stop","reason":<code>,"message":<text>,...}.
 Exit 1 is a usage error or an unexpected failure. Otherwise it exits 0.
 
@@ -56,10 +59,11 @@ Environment: REMOTE_LAUNCHER_PROJECTS overrides ~/.claude/projects (tests).
 
 const ENDED_LIMIT = 10;
 const CHUNK = 65536;
+const WAIT_SECONDS = "60";
 
-type Context = { readonly workspace: string; readonly label: string; readonly dir: string };
+type Context = { readonly space: AppSpace; readonly dir: string };
 
-type HerdrError = { readonly code: string; readonly message: string };
+type Extra = Readonly<Record<string, string>>;
 
 const parsed = (text: string, what: string): unknown => {
   try {
@@ -69,91 +73,96 @@ const parsed = (text: string, what: string): unknown => {
   }
 };
 
-const herdrError = (result: RunResult, args: readonly string[]): HerdrError => {
-  const text = result.stderr.trim() === "" ? result.stdout : result.stderr;
-  const error = (parsed(text, `herdr ${args.join(" ")}`) as { readonly error?: HerdrError }).error;
-  if (error === undefined) {
-    throw new Failure(`herdr ${args.join(" ")} failed: ${text.trim()}`);
+const appError = (text: string): string => {
+  try {
+    const error = (JSON.parse(text) as { readonly error?: unknown }).error;
+    return typeof error === "string" ? error : text;
+  } catch {
+    return text;
   }
-  return error;
 };
 
-type HerdrReply =
-  | { readonly ok: true; readonly result: unknown }
-  | { readonly ok: false; readonly error: HerdrError };
-
-const herdrReply = (args: readonly string[]): HerdrReply => {
-  const result = run(["herdr", ...args]);
+const app = <T>(args: readonly string[], extra: Extra = {}): T => {
+  const result = run(["herdr-app", ...args]);
   if (result.code !== 0) {
-    return { ok: false, error: herdrError(result, args) };
+    const text = result.stdout.trim() === "" ? result.stderr.trim() : result.stdout.trim();
+    return stop("herdr", appError(text), extra);
   }
-  const reply = parsed(result.stdout, `herdr ${args.join(" ")}`) as { readonly result: unknown };
-  return { ok: true, result: reply.result };
+  return parsed(result.stdout, `herdr-app ${args.join(" ")}`) as T;
 };
 
-const herdr = <T>(args: readonly string[]): T => {
-  const reply = herdrReply(args);
-  if (!reply.ok) {
-    return stop("herdr", reply.error.message, { code: reply.error.code });
+const core = <T>(args: readonly string[], extra: Extra = {}): T => {
+  const what = `hc ${args.join(" ")}`;
+  const result = run(["hc", ...args, "--json"]);
+  if (result.code !== 0) {
+    const error = (
+      parsed(result.stderr, what) as {
+        readonly error?: { readonly kind?: string; readonly message: string };
+      }
+    ).error;
+    if (error === undefined) {
+      throw new Failure(`${what} failed: ${result.stderr.trim()}`);
+    }
+    return stop("herdr", error.message, {
+      ...(error.kind === undefined ? {} : { code: error.kind }),
+      ...extra,
+    });
   }
-  return reply.result as T;
+  return parsed(result.stdout, what) as T;
 };
 
-const startAgent = (args: readonly string[], tab: string, pane: string, name: string): void => {
-  const reply = herdrReply(args);
-  if (reply.ok) {
-    return;
-  }
-  const { code, message } = reply.error;
-  if (code === "agent_not_ready" || code === "timeout") {
-    stop("not-ready", message, { tab, pane, name });
-  }
-  stop("herdr", message, { code, tab, pane });
-};
-
-const tabsOf = (workspace: string): readonly TabInfo[] =>
-  herdr<{ readonly tabs: readonly TabInfo[] }>(["tab", "list", "--workspace", workspace]).tabs;
-
-const panesOf = (workspace: string): readonly PaneInfo[] =>
-  herdr<{ readonly panes: readonly PaneInfo[] }>(["pane", "list", "--workspace", workspace]).panes;
-
-const agentsOf = (): readonly AgentInfo[] =>
-  herdr<{ readonly agents: readonly AgentInfo[] }>(["agent", "list"]).agents;
-
-const createTab = (
-  workspace: string,
-  cwd: string,
-  label: string,
-): { readonly tab: string; readonly pane: string } => {
-  const created = herdr<{ readonly tab: TabInfo; readonly root_pane: PaneInfo }>([
-    "tab",
-    "create",
-    "--workspace",
-    workspace,
-    "--cwd",
-    cwd,
+const terminalsOf = (space: AppSpace, labels: readonly string[] = []): readonly CoreTerminal[] =>
+  core<{ readonly terminals: readonly CoreTerminal[] }>([
+    "ls",
     "--label",
-    label,
-    "--no-focus",
+    `herdr.space=${space.id}`,
+    ...labels.flatMap((label) => ["--label", label]),
+  ]).terminals;
+
+const marked = (space: AppSpace, mark: Mark): readonly CoreTerminal[] =>
+  terminalsOf(space, [`${MARK}=${mark}`]);
+
+const addresses = (terminals: readonly CoreTerminal[]): ReadonlySet<string> =>
+  new Set(terminals.map((terminal) => terminal.address));
+
+const startIn = (
+  space: AppSpace,
+  folder: string,
+  tab: string,
+  argv: readonly string[],
+  mark: Mark,
+): string => {
+  const { terminal } = app<{ readonly terminal: string }>([
+    "do",
+    "tab.new",
+    JSON.stringify({ space: space.id, name: tab, folder, argv, focus: false }),
   ]);
-  return { tab: created.tab.tab_id, pane: created.root_pane.pane_id };
+  const made = { terminal, tab };
+  core(["label", terminal, `${MARK}=${mark}`], made);
+  const waited = core<{ readonly status?: AgentState | null }>(
+    ["wait", terminal, "--timeout", WAIT_SECONDS],
+    made,
+  );
+  if (!ready(waited.status)) {
+    const state = waited.status ?? "none";
+    stop("not-ready", `the session reports ${state} after the wait`, { ...made, state });
+  }
+  return terminal;
 };
 
 const context = (): Context => {
-  const self = process.env["HERDR_PANE_ID"];
+  const self = process.env["HC_TERMINAL_ID"];
   if (self === undefined || self === "") {
     return stop(
       "not-in-herdr",
-      "HERDR_PANE_ID is not set: run this inside a pane of a herdr workspace",
+      "HC_TERMINAL_ID is not set: run this inside a terminal of a Herdr.app space",
     );
   }
-  const workspace = herdr<{ readonly pane: PaneInfo }>(["pane", "get", self]).pane.workspace_id;
-  const label = herdr<{ readonly workspace: { readonly label: string } }>([
-    "workspace",
-    "get",
-    workspace,
-  ]).workspace.label;
-  return { workspace, label, dir: mainWorktree() ?? process.cwd() };
+  const space = spaceOf(app<{ readonly spaces: readonly AppSpace[] }>(["ls"]).spaces, self);
+  if (space === undefined) {
+    return stop("not-in-herdr", `terminal ${self} is in no space of Herdr.app`);
+  }
+  return { space, dir: mainWorktree() ?? process.cwd() };
 };
 
 const projectsDir = (): string =>
@@ -224,33 +233,29 @@ const endedOf = (dir: string): readonly EndedEntry[] =>
   );
 
 const startForm = (ctx: Context): string => {
-  const agents = agentsOf();
-  const state = launcherState(ctx.workspace, tabsOf(ctx.workspace), panesOf(ctx.workspace));
-  const session = remoteName(ctx.label, LAUNCHER_LABEL);
+  const state = launcherState(marked(ctx.space, "launcher"));
+  const session = remoteName(ctx.space.name, LAUNCHER_TAB);
   if (state.kind === "running") {
-    const name = agents.find((agent) => agent.pane_id === state.pane)?.name ?? null;
-    return statusLine({ status: "running", tab: state.tab, pane: state.pane, name, session });
+    return statusLine({ status: "running", terminal: state.terminal, session });
   }
-  const { tab, pane } =
-    state.kind === "dead" ? state : createTab(ctx.workspace, ctx.dir, LAUNCHER_LABEL);
-  const name = launcherName(agents);
-  startAgent(
-    launcherArgs(
-      name,
-      pane,
-      ctx.label,
+  if (state.kind === "dead") {
+    core(["kill", state.terminal]);
+  }
+  const terminal = startIn(
+    ctx.space,
+    ctx.dir,
+    LAUNCHER_TAB,
+    launcherArgv(
+      ctx.space.name,
       resolve(import.meta.dirname, "../../.."),
       join(import.meta.dirname, "launcher.sh"),
     ),
-    tab,
-    pane,
-    name,
+    "launcher",
   );
   return statusLine({
     status: state.kind === "dead" ? "restarted" : "started",
-    tab,
-    pane,
-    name,
+    terminal,
+    tab: LAUNCHER_TAB,
     session,
   });
 };
@@ -258,23 +263,30 @@ const startForm = (ctx: Context): string => {
 const listForm = (ctx: Context): string =>
   statusLine({
     status: "listed",
-    label: ctx.label,
+    space: ctx.space.name,
     dir: ctx.dir,
-    panes: paneEntries(tabsOf(ctx.workspace), panesOf(ctx.workspace), agentsOf()),
+    terminals: terminalEntries(
+      ctx.space,
+      terminalsOf(ctx.space),
+      addresses(marked(ctx.space, "session")),
+      addresses(marked(ctx.space, "launcher")),
+    ),
     ended: endedOf(ctx.dir),
   });
 
 const newForm = (ctx: Context, topic: string, worktree: boolean): string => {
-  const agents = agentsOf();
-  const { tab, pane } = createTab(ctx.workspace, ctx.dir, topic);
-  const name = sessionName(topic, agents);
-  startAgent(newArgs(name, pane, ctx.label, topic, worktree), tab, pane, name);
+  const terminal = startIn(
+    ctx.space,
+    ctx.dir,
+    topic,
+    newArgv(ctx.space.name, topic, worktree),
+    "session",
+  );
   return statusLine({
     status: "started",
-    tab,
-    pane,
-    name,
-    session: remoteName(ctx.label, topic),
+    terminal,
+    tab: topic,
+    session: remoteName(ctx.space.name, topic),
     cwd: ctx.dir,
     worktree,
   });
@@ -285,40 +297,46 @@ const continueForm = (ctx: Context, id: string, topic: string): string => {
   if (found === undefined) {
     return stop(
       "not-ended",
-      `${id} is not among the ended sessions of this workspace: it is running, too old, unknown, or its directory is gone`,
+      `${id} is not among the ended sessions of this space: it is running, too old, unknown, or its directory is gone`,
       { session: id },
     );
   }
-  const agents = agentsOf();
-  const { tab, pane } = createTab(ctx.workspace, found.cwd, topic);
-  const name = sessionName(topic, agents);
-  startAgent(continueArgs(name, pane, ctx.label, topic, id), tab, pane, name);
+  const terminal = startIn(
+    ctx.space,
+    found.cwd,
+    topic,
+    continueArgv(ctx.space.name, topic, id),
+    "session",
+  );
   return statusLine({
     status: "started",
-    tab,
-    pane,
-    name,
-    session: remoteName(ctx.label, topic),
+    terminal,
+    tab: topic,
+    session: remoteName(ctx.space.name, topic),
     cwd: found.cwd,
     resumed: id,
   });
 };
 
 const CLOSE_MESSAGES = {
-  "no-pane": "that pane is not in this workspace",
-  "is-launcher": "that pane is in the launcher tab",
-  "not-ours": "this skill did not start the agent in that pane",
-  "not-idle": "the agent in that pane is not idle",
-  "other-panes": "that tab holds other panes as well",
+  "no-terminal": "that terminal is not a live terminal of this space",
+  "is-launcher": "that terminal is the launcher",
+  "not-ours": "this skill did not start that terminal",
+  "not-idle": "the session in that terminal is not idle",
 } as const;
 
-const closeForm = (ctx: Context, pane: string): string => {
-  const verdict = closeVerdict(pane, tabsOf(ctx.workspace), panesOf(ctx.workspace), agentsOf());
+const closeForm = (ctx: Context, terminal: string): string => {
+  const verdict = closeVerdict(
+    terminal,
+    terminalsOf(ctx.space),
+    addresses(marked(ctx.space, "session")),
+    addresses(marked(ctx.space, "launcher")),
+  );
   if (!verdict.ok) {
     return stop(verdict.reason, CLOSE_MESSAGES[verdict.reason], verdict.extra);
   }
-  herdr(["tab", "close", verdict.tab]);
-  return statusLine({ status: "closed", tab: verdict.tab, pane });
+  core(["kill", terminal]);
+  return statusLine({ status: "closed", terminal, tab: tabNameOf(ctx.space, terminal) });
 };
 
 const options = (
@@ -385,8 +403,8 @@ const main = (args: readonly string[]): string => {
       return continueForm(context(), id, topic);
     }
     case "close": {
-      const pane = required(options(rest, ["--pane"], []), "--pane");
-      return closeForm(context(), pane);
+      const terminal = required(options(rest, ["--terminal"], []), "--terminal");
+      return closeForm(context(), terminal);
     }
     default:
       throw new UsageError(command === undefined ? "" : `unknown subcommand: ${command}`);

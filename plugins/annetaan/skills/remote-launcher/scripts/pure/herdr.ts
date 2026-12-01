@@ -1,209 +1,141 @@
-export type AgentStatus = "idle" | "working" | "blocked" | "done" | "unknown";
+export type AgentState = "idle" | "working" | "blocked" | "done" | "error";
 
-export type TabInfo = {
-  readonly tab_id: string;
-  readonly workspace_id: string;
-  readonly label: string;
-  readonly pane_count: number;
+export type AppTerminal = { readonly terminal: string };
+
+export type AppTab = {
+  readonly id: string;
+  readonly name: string;
+  readonly terminals: readonly AppTerminal[];
 };
 
-export type PaneInfo = {
-  readonly pane_id: string;
-  readonly tab_id: string;
-  readonly workspace_id: string;
+export type AppSpace = {
+  readonly id: string;
+  readonly name: string;
+  readonly tabs: readonly AppTab[];
+};
+
+export type CoreTerminal = {
+  readonly address: string;
   readonly agent?: string | null;
-  readonly agent_status: AgentStatus;
+  readonly status?: AgentState | null;
 };
 
-export type AgentInfo = {
-  readonly pane_id: string;
-  readonly name?: string | null;
-  readonly agent?: string | null;
-  readonly agent_status: AgentStatus;
-  readonly workspace_id: string;
-};
+export type Mark = "launcher" | "session";
 
-export const LAUNCHER_LABEL = "launcher";
-export const OURS = "rl-";
-const NAME_LIMIT = 32;
+export const MARK = "annetaan.remote-launcher";
+
+export const LAUNCHER_TAB = "launcher";
+
+const tabOf = (space: AppSpace, terminal: string): AppTab | undefined =>
+  space.tabs.find((tab) => tab.terminals.some((held) => held.terminal === terminal));
+
+export const spaceOf = (spaces: readonly AppSpace[], self: string): AppSpace | undefined =>
+  spaces.find((space) => tabOf(space, self) !== undefined);
+
+export const tabNameOf = (space: AppSpace, terminal: string): string | null =>
+  tabOf(space, terminal)?.name ?? null;
 
 export type LauncherState =
-  | { readonly kind: "running"; readonly tab: string; readonly pane: string }
-  | { readonly kind: "dead"; readonly tab: string; readonly pane: string }
+  | { readonly kind: "running"; readonly terminal: string }
+  | { readonly kind: "dead"; readonly terminal: string }
   | { readonly kind: "none" };
 
-const launcherTab = (workspace: string, tabs: readonly TabInfo[]): TabInfo | undefined =>
-  tabs.find((tab) => tab.workspace_id === workspace && tab.label === LAUNCHER_LABEL);
-
-export const launcherState = (
-  workspace: string,
-  tabs: readonly TabInfo[],
-  panes: readonly PaneInfo[],
-): LauncherState => {
-  const tab = launcherTab(workspace, tabs);
-  if (tab === undefined) {
-    return { kind: "none" };
-  }
-  const inTab = panes.filter((pane) => pane.tab_id === tab.tab_id);
-  const live = inTab.find((pane) => pane.agent === "claude");
+export const launcherState = (launchers: readonly CoreTerminal[]): LauncherState => {
+  const live = launchers.find((launcher) => launcher.agent === "claude-code");
   if (live !== undefined) {
-    return { kind: "running", tab: tab.tab_id, pane: live.pane_id };
+    return { kind: "running", terminal: live.address };
   }
-  const first = inTab[0];
-  return first === undefined
-    ? { kind: "none" }
-    : { kind: "dead", tab: tab.tab_id, pane: first.pane_id };
+  const first = launchers[0];
+  return first === undefined ? { kind: "none" } : { kind: "dead", terminal: first.address };
 };
 
-const liveNames = (agents: readonly AgentInfo[]): ReadonlySet<string> =>
-  new Set(agents.flatMap((agent) => (typeof agent.name === "string" ? [agent.name] : [])));
+export const remoteName = (space: string, topic: string): string => `${space}: ${topic}`;
 
-const freeName = (base: string, agents: readonly AgentInfo[]): string => {
-  const live = liveNames(agents);
-  for (let n = 1; ; n += 1) {
-    const suffix = n === 1 ? "" : `-${n}`;
-    const name = `${base.slice(0, NAME_LIMIT - suffix.length).replace(/-+$/u, "")}${suffix}`;
-    if (!live.has(name)) {
-      return name;
-    }
-  }
-};
-
-export const launcherName = (agents: readonly AgentInfo[]): string =>
-  freeName(`${OURS}launcher`, agents);
-
-export const sessionName = (topic: string, agents: readonly AgentInfo[]): string => {
-  const slug = topic
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/gu, "-")
-    .replace(/^-+|-+$/gu, "");
-  return freeName(`${OURS}${slug === "" ? "session" : slug}`, agents);
-};
-
-export const remoteName = (label: string, topic: string): string => `${label}: ${topic}`;
-
-const start = (name: string, pane: string, args: readonly string[]): readonly string[] => [
-  "agent",
-  "start",
-  name,
-  "--kind",
+export const launcherArgv = (space: string, plugin: string, script: string): readonly string[] => [
   "claude",
-  "--pane",
-  pane,
+  "--remote-control",
+  remoteName(space, LAUNCHER_TAB),
+  "--restricted",
+  "--plugin-dir",
+  plugin,
+  "--tools",
+  "Bash",
+  "--permission-mode",
+  "dontAsk",
+  "--allowedTools",
+  `Bash(${script} *)`,
   "--",
-  ...args,
+  "/annetaan:remote-launcher serve",
 ];
 
-export const launcherArgs = (
-  name: string,
-  pane: string,
-  label: string,
-  plugin: string,
-  script: string,
-): readonly string[] =>
-  start(name, pane, [
-    "--remote-control",
-    remoteName(label, LAUNCHER_LABEL),
-    "--restricted",
-    "--plugin-dir",
-    plugin,
-    "--tools",
-    "Bash",
-    "--permission-mode",
-    "dontAsk",
-    "--allowedTools",
-    `Bash(${script} *)`,
-    "--",
-    "/annetaan:remote-launcher serve",
-  ]);
+export const newArgv = (space: string, topic: string, worktree: boolean): readonly string[] => [
+  "claude",
+  ...(worktree ? ["--worktree"] : []),
+  "--remote-control",
+  remoteName(space, topic),
+];
 
-export const newArgs = (
-  name: string,
-  pane: string,
-  label: string,
-  topic: string,
-  worktree: boolean,
-): readonly string[] =>
-  start(name, pane, [
-    ...(worktree ? ["--worktree"] : []),
-    "--remote-control",
-    remoteName(label, topic),
-  ]);
+export const continueArgv = (space: string, topic: string, session: string): readonly string[] => [
+  "claude",
+  "--resume",
+  session,
+  "--remote-control",
+  remoteName(space, topic),
+];
 
-export const continueArgs = (
-  name: string,
-  pane: string,
-  label: string,
-  topic: string,
-  session: string,
-): readonly string[] =>
-  start(name, pane, ["--resume", session, "--remote-control", remoteName(label, topic)]);
-
-const agentOf = (pane: string, agents: readonly AgentInfo[]): AgentInfo | undefined =>
-  agents.find((agent) => agent.pane_id === pane);
+export const ready = (status: AgentState | null | undefined): boolean =>
+  status === "idle" || status === "done" || status === "working";
 
 export type CloseVerdict =
-  | { readonly ok: true; readonly tab: string }
+  | { readonly ok: true }
   | {
       readonly ok: false;
-      readonly reason: "no-pane" | "is-launcher" | "not-ours" | "not-idle" | "other-panes";
+      readonly reason: "no-terminal" | "is-launcher" | "not-ours" | "not-idle";
       readonly extra: Readonly<Record<string, string>>;
     };
 
 export const closeVerdict = (
-  pane: string,
-  tabs: readonly TabInfo[],
-  panes: readonly PaneInfo[],
-  agents: readonly AgentInfo[],
+  terminal: string,
+  core: readonly CoreTerminal[],
+  sessions: ReadonlySet<string>,
+  launchers: ReadonlySet<string>,
 ): CloseVerdict => {
-  const found = panes.find((candidate) => candidate.pane_id === pane);
-  const tab = tabs.find((candidate) => candidate.tab_id === found?.tab_id);
-  if (found === undefined || tab === undefined) {
-    return { ok: false, reason: "no-pane", extra: { pane } };
+  const found = core.find((candidate) => candidate.address === terminal);
+  if (found === undefined) {
+    return { ok: false, reason: "no-terminal", extra: { terminal } };
   }
-  if (tab.label === LAUNCHER_LABEL) {
-    return { ok: false, reason: "is-launcher", extra: { pane } };
+  if (launchers.has(terminal)) {
+    return { ok: false, reason: "is-launcher", extra: { terminal } };
   }
-  const agent = agentOf(pane, agents);
-  if (agent?.name?.startsWith(OURS) !== true) {
-    return { ok: false, reason: "not-ours", extra: { pane } };
+  if (!sessions.has(terminal)) {
+    return { ok: false, reason: "not-ours", extra: { terminal } };
   }
-  if (agent.agent_status !== "idle" && agent.agent_status !== "done") {
-    return { ok: false, reason: "not-idle", extra: { pane, state: agent.agent_status } };
+  if (found.status !== "idle" && found.status !== "done") {
+    return { ok: false, reason: "not-idle", extra: { terminal, state: found.status ?? "none" } };
   }
-  if (panes.filter((candidate) => candidate.tab_id === tab.tab_id).length > 1) {
-    return { ok: false, reason: "other-panes", extra: { pane, tab: tab.tab_id } };
-  }
-  return { ok: true, tab: tab.tab_id };
+  return { ok: true };
 };
 
-export type PaneEntry = {
-  readonly tab: string;
-  readonly tabLabel: string | null;
-  readonly pane: string;
+export type TerminalEntry = {
+  readonly terminal: string;
+  readonly tab: string | null;
   readonly agent: string | null;
-  readonly name: string | null;
-  readonly state: AgentStatus;
+  readonly state: AgentState | "none";
   readonly ours: boolean;
   readonly launcher: boolean;
 };
 
-export const paneEntries = (
-  tabs: readonly TabInfo[],
-  panes: readonly PaneInfo[],
-  agents: readonly AgentInfo[],
-): readonly PaneEntry[] =>
-  panes.map((pane) => {
-    const tabLabel = tabs.find((tab) => tab.tab_id === pane.tab_id)?.label ?? null;
-    const name = agentOf(pane.pane_id, agents)?.name ?? null;
-    return {
-      tab: pane.tab_id,
-      tabLabel,
-      pane: pane.pane_id,
-      agent: pane.agent ?? null,
-      name,
-      state: pane.agent_status,
-      ours: name?.startsWith(OURS) === true,
-      launcher: tabLabel === LAUNCHER_LABEL,
-    };
-  });
+export const terminalEntries = (
+  space: AppSpace,
+  core: readonly CoreTerminal[],
+  sessions: ReadonlySet<string>,
+  launchers: ReadonlySet<string>,
+): readonly TerminalEntry[] =>
+  core.map((found) => ({
+    terminal: found.address,
+    tab: tabNameOf(space, found.address),
+    agent: found.agent ?? null,
+    state: found.status ?? "none",
+    ours: sessions.has(found.address) || launchers.has(found.address),
+    launcher: launchers.has(found.address),
+  }));
