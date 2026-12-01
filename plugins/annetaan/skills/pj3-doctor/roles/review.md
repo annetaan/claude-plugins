@@ -39,12 +39,16 @@ the code. Then read the issues against each other.
 
 - **`ticked-not-held`: A ticked box the body does not hold.** Another option than the recommended one is ticked, and
   its lines change the file list or reach past this task, or the design says something the ticked option makes untrue.
+  It also covers a ticked `Split as proposed` in a split decision a writer appended, recommended as it is: the body
+  is still one task, and the writer returns the split.
 - **`two-ticked`: Two boxes ticked in one decision.** Name it. Only the user can settle it.
-- **`ruled-out`: A ticked option the code rules out.**
+- **`ruled-out`: A ticked option the code rules out.** No finding when a later decision of the same body names that
+  ticked option as ruled out. That decision answers it, open or settled.
 - **`unanswered-comment`: A human comment the body does not answer yet**: an answer that is none of the options, a
   correction, or a comment that overturns an entry of `### Model decisions`.
-- **`check-failed`: What `--check` failed on**: each lint code other than `decisions-open` and each premise failure,
-  and for the parent each reason of `parent.lint`. An `only-you-know` reason on an open decision is reported under
+- **`check-failed`: What `--check` failed on**: each lint code other than `decisions-open` and
+  `decisions-contradictory` and each premise failure, and for the parent each reason of `parent.lint`. A
+  `decisions-contradictory` code is reported under `two-ticked`, not here. An `only-you-know` reason on an open decision is reported under
   `settleable`, not here. An entry of `breakage.unclosed` is reported under `transitional`, not here. A
   `roadmap.several-tasks` that is not empty is reported under `issue-mismatch`, not here.
   A `symbol not found` failure means this issue's `has:` names a name its file does not hold at the ref, because the
@@ -84,7 +88,9 @@ the code. Then read the issues against each other.
   line. A question that does not pass is no finding, or a `settleable` finding when it already stands as an open
   decision.
 - **`two-tasks`: An issue that is two tasks**: a reviewer could judge each of two parts without the other
-  (**Where to split** in `shared/judgement.md`). Size alone is no finding, and neither is a long file list.
+  (**Where to split** in `shared/judgement.md`). Size alone is no finding, and neither is a long file list. No
+  finding when the body already holds a decision on that split, while it is open and while `Keep one task` is ticked.
+  Once `Split as proposed` is ticked, it is `ticked-not-held` instead.
 - **`parent-assumption`: A parent assumption that no longer holds.**
   - **Triggers.** The parent's `## Design` keeps a branch whose assumption the project changes and names no one it
     serves (**Assumptions** in `shared/judgement.md`). Or two or more issues carry the same
@@ -94,7 +100,8 @@ the code. Then read the issues against each other.
     to drop the workaround. The writers run in parallel, so each must see the target sentence, not the parent as it
     reads on GitHub. When only a human can settle the fork, raise a `question` finding on the sub-issue that
     implements the branch. The `question` line gives the decision its number `D<k>`, the next after the highest
-    `D<n>` in that body, counting the other `question` findings you raise on the same issue in order. The parent's
+    `D<n>` in that body, counting every finding on the same issue that appends a decision, `question`, `ruled-out`
+    and `two-tasks`, in the order the block lists them. The parent's
     sentence becomes `decided in #<n> D<k>` with that same `D<k>`.
   - **Follow-up.** Once that decision is settled, a `parent-mismatch` finding carries the ticked answer into the
     parent.
@@ -117,8 +124,14 @@ cannot act on is noise.
 
 One block per issue with a finding, the parents included, as `#<n>`, and in each block one line per finding:
 the name of its kind in backticks, what you saw, and what would fix it, naming paths and symbols, never line numbers.
-A finding that needs the user, `two-ticked`, `ruled-out` and `two-tasks`, says so. `reader-broken`, `settleable` and
-`transitional` need no user.
+`reader-broken`, `settleable` and `transitional` need no user. The three that do take these shapes:
+
+- `two-ticked` says that only the user settles it, names the decision and lists its ticked options. It goes to no
+  writer. On a parent, the parent's other findings go to no writer either until the user leaves one box ticked.
+- `ruled-out` names the decision `D<k>`, the ticked option, what in the code rules it out by path and symbol, and the
+  options the code leaves. On a parent it says that it goes to no writer.
+- `two-tasks` names the parts, what a reviewer can judge in each without the other, the paths of each part, and the
+  edges between them.
 
 Then **edges**, one per line as `add #a blocked by #b` or `remove #a blocked by #b`. A parent edge is written
 `add #<P> blocked by #<Q>` or `remove #<P> blocked by #<Q>`.

@@ -27,8 +27,9 @@ because `pj4-running` never reads comments). No skill asks a task's decision in 
 a decision to an issue and stop, when its detail pass finds one only the user can settle. `pj1-plan` asks only the
 questions that change the cut into projects or a parent's `## Design`. `pj2-issues` asks nothing in the conversation:
 the split's decisions and its approval are boxes in the split proposal (`format.md`, **The split proposal**). `pj3-doctor`
-talks with the user about everything else: a split, two boxes ticked in one decision, and its changes before they are
-written.
+asks only for the approval of its changes before they are written. A split it finds and a ticked option the code
+rules out become decisions appended to the issue, and two boxes ticked in one decision are reported for the user to
+leave one.
 
 `cleanup` is not one of the four. It runs once the user has merged a project's pull request: it closes the parent,
 removes every worktree of the project after moving its work reports into the main working tree, deletes the base branch on

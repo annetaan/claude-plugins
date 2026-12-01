@@ -1,6 +1,6 @@
 ---
 name: pj3-doctor
-description: Takes the project from a number given, a sub-issue's number naming its parent, the project this conversation is on, or the only project with sub-issues, and otherwise asks which project to work on, then reviews the whole project against the boxes the user ticked on GitHub, against the code and against each issue in it. Has one issue writer per issue redraw what no longer holds, draws the stubs, resolves the blockers, rewrites the run order in the parent's Order list, and labels the issues ready. Asks the user no task decision, because the user ticks those on GitHub. Asks only about a split, two boxes ticked in one decision, and its changes before they are written. Run it again after ticking. The third of four skills, after pj1-plan and pj2-issues and before pj4-running. Use it only when the user names this skill or invokes /annetaan:pj3-doctor, because it edits, files and closes issues and changes labels on GitHub.
+description: Takes the project from a number given, a sub-issue's number naming its parent, the project this conversation is on, or the only project with sub-issues, and otherwise asks which project to work on, then reviews the whole project against the boxes the user ticked on GitHub, against the code and against each issue in it. Has one issue writer per issue redraw what no longer holds, draws the stubs, resolves the blockers, rewrites the run order in the parent's Order list, and labels the issues ready. Asks the user no task decision, because the user ticks those on GitHub. Asks only for the approval of its changes before they are written. A split it finds and a ticked option the code rules out become decisions appended to the issue, to tick, and two boxes ticked in one decision are reported. Run it again after ticking. The third of four skills, after pj1-plan and pj2-issues and before pj4-running. Use it only when the user names this skill or invokes /annetaan:pj3-doctor, because it edits, files and closes issues and changes labels on GitHub.
 ---
 
 # pj3-doctor
@@ -122,26 +122,35 @@ Read it as `<plugin>/shared/level.md` says.
    Then one line for each parent with a finding, and the edges the reviewer would change.
 
 **When nothing has a finding and no open decision is left**, go to phase 4 with no writers. Only the titles, the labels
-and the run order may still change.
+and the run order may still change. A sub-issue whose only findings are `two-ticked`, a parent whose only findings are
+`ruled-out`, and a parent with a `two-ticked` finding count as having nothing for a writer.
 
-## Phase 2: the questions
+## Phase 2: what needs the user
 
-Ask the user only what is not a task decision. **Never ask a task decision in the conversation.** An open decision
-is ticked on GitHub, and a question the reviewer raised that passes **What a human is asked** in `shared/judgement.md`
-becomes a new decision in the issue (`question` in `roles/review.md`). A question a model can settle is settled by
-the writer (`settleable`) and never asked.
+This phase asks the user nothing. **Never ask a task decision in the conversation.** An open decision is ticked on
+GitHub, and a question the reviewer raised that passes **What a human is asked** in `shared/judgement.md` becomes a
+new decision in the issue (`question` in `roles/review.md`). A question a model can settle is settled by the writer
+(`settleable`) and never asked. The three findings that need the user end as follows.
 
-Ask with `AskUserQuestion`, at most four questions per call, one issue per question, header `#<n>`:
+- **`two-ticked`** goes to no writer. The report lists it, as **Report to the user** says. The issue gets no `ready`,
+  because its lint fails with `decisions-contradictory` (`shared/format.md`, **What the lint checks**), and
+  `project.sh <P> --next` reads it as `user` / `contradictory` (`shared/state.md`, **What comes next**).
+- **`ruled-out`** and **`two-tasks`** on a sub-issue go to the issue's writer with the other findings on it. The
+  writer appends one open decision for each, as `pj2-issues/roles/issue.md` says. The issue gets no `ready`, because
+  its lint fails with `decisions-open`, and an issue that had `ready` loses it with a marked comment, as phase 4 step
+  6 says.
+  The report lists the new decision among the decisions left for the user.
+- After the user ticks `Split as proposed`, the next run's reviewer reports `ticked-not-held` on the issue. Its writer
+  returns the split as `pj2-issues/roles/issue.md` says under **What to return**, and phase 4 files parts 2 to N and
+  their edges under its approval.
+- **`ruled-out` on a parent's decision** goes to no writer. A parent holds no open decision, so it is a finding left
+  in the report, and the next step for it is the user's.
+- **A parent with a `two-ticked` finding** gets no writer at all, because a body with both boxes kept fails the parent
+  lint and `issue.sh edit` refuses it. Every finding on that parent is a finding left in the report, and the next
+  step is the user's: leave one box ticked, then run the doctor again.
 
-- **A proposed split** (`two-tasks`): split as proposed, or keep it one task and rework it. Each option says what it
-  files and how the edges move.
-- **Two boxes ticked in one decision** (`two-ticked`): which option stands. List the ticked options, the recommended
-  one first.
-- **A ticked option the code rules out** (`ruled-out`): what the reviewer found, and the options it leaves.
-
-Other takes `stop`, which ends the run with nothing written. Say that once before the first call.
-
-An answer here is the user's decision, so the writer of that issue works it into the body as a ticked box.
+Every other point that needs the user, such as a `roadmap entry not found` premise failure or a fix that belongs to
+the parent, is a finding left in the report, and the issue gets no `ready`.
 
 ## Phase 3: the writers
 
@@ -150,7 +159,7 @@ An answer here is the user's decision, so the writer of that issue works it into
 ```
 Agent(subagent_type: "annetaan:pj-issue-writer", description: "revise #<n>", run_in_background: true,
       model: "<agents.pj-issue-writer.model>", effort: "<agents.pj-issue-writer.effort>",
-      prompt: "Read $DOCTOR/../pj2-issues/roles/issue.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. project.sh is <plugin>/scripts/project.sh. The judgement rules are in <plugin>/shared/judgement.md.\n\nMode: revise\n\nParent: #<P>\nIssue: #<n>\n\nproject.sh <P>:\n<the JSON>\n\nproject.sh <P> --check <n>:\n<the JSON, or none for a parent>\n\nThe review's findings on #<n>:\n<the findings>\n\nThe user's answers:\n<the phase 2 answers on #<n>, or none>\n\nScratch: $TMP/scratch/<n>")
+      prompt: "Read $DOCTOR/../pj2-issues/roles/issue.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. project.sh is <plugin>/scripts/project.sh. The judgement rules are in <plugin>/shared/judgement.md.\n\nMode: revise\n\nParent: #<P>\nIssue: #<n>\n\nproject.sh <P>:\n<the JSON>\n\nproject.sh <P> --check <n>:\n<the JSON, or none for a parent>\n\nThe review's findings on #<n>:\n<the findings>\n\nScratch: $TMP/scratch/<n>")
 ```
 
 `annetaan:pj-issue-writer` ships with this plugin and takes its model and effort from the level, `agents.pj-issue-writer` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
@@ -167,13 +176,13 @@ parent lint.
 <plugin>/scripts/project.sh --parent-lint "$TMP/<n>.md"
 ```
 
-Accept a sub-issue body on a clear lint, or `decisions-open` when a decision is still open. Accept a parent body on a
-clear parent lint, and read it for what that lint has no code for: no line numbers, and its `From:` line, its
-`Roadmap:` line and its `## Order` reading as they do on GitHub. Send a body that fails back to its writer with
+Accept a sub-issue body on a clear lint, `decisions-open`, `decisions-contradictory`, or both of those two.
+`decisions-open` holds while a decision is still open, and `decisions-contradictory` while a decision the user left
+with two boxes ticked is still so. Accept a parent body on a clear parent lint, and read it for what that lint has no
+code for: no line numbers, and its `From:` line, its `Roadmap:` line and its `## Order` reading as they do on GitHub. Send a body that fails back to its writer with
 `SendMessage` and say what to fix.
 
-**When a writer could not fix something** that needs the user, ask it as phase 2 says, and send the answer back to
-the writer.
+**When a writer could not fix something**, it goes into the report as a finding left, and that issue gets no `ready`.
 
 When every writer has returned, send the rewritten bodies to the reviewer with `SendMessage`. Its return is review 2.
 
@@ -185,8 +194,10 @@ review k+1.
 It ends on a return with no finding for a writer, or on the fifth return. **The fifth return is the last word for this
 run.** Findings left stay open; that issue goes into the Report without `ready`, and the next run picks it up.
 
-**A finding that needs the user (`two-ticked`, `ruled-out` and `two-tasks`) in a later return is never sent to a
-writer.** It stays open and the next run's phase 2 asks it.
+**A `two-ticked` finding, in any return, goes to no writer**, and neither does a `ruled-out` finding on a parent's
+decision. Both stay findings left. A parent with a `two-ticked` finding gets no writer for its other findings either,
+and they stay findings left. A `ruled-out` or `two-tasks` finding on a sub-issue goes to that issue's writer as every
+other finding does.
 
 Print one line `#<k> rewritten` each time a body comes back (in the rounds after the first too), and `review <k> done`
 each time the reviewer returns (k from 2 to 5), so a context summary can find where the run stood.
@@ -398,8 +409,11 @@ roadmap task**) against the base branch, and this section files it.
 
 - every open sub-issue, one line each, in the new run order: `ready`, or not
   ready with why. An issue left without `ready` gives the findings the last review left as the reason
-- **the decisions left for the user**, one line each, as `<issue URL> D<k> <question>`. This is the
-  user's next step: tick them on GitHub, then run `/annetaan:pj3-doctor` again
+- **the decisions left for the user**, one line each, as `<issue URL> D<k> <question>`, the decisions a writer
+  appended in this run among them. This is the user's next step: tick them on GitHub, then run
+  `/annetaan:pj3-doctor` again
+- **the contradictory decisions**, one line each, as `<issue URL> D<k> <question>` with the ticked options, the
+  recommended one first. The next step: leave one box ticked on GitHub, then run `/annetaan:pj3-doctor` again
 - **the model decisions added or changed in this run**, one line each, as `<issue URL>` and the decision. A comment on
   the issue overturns one, and the next run works the comment in. On an issue labelled `ready` in this run, the user
   also takes `ready` off, because `pj4-running` never reads comments
@@ -418,6 +432,7 @@ roadmap task**) against the base branch, and this section files it.
 
 - **You decide nothing.** The user decides, the reviewer finds, and the writer writes.
 - **Never ask a task decision in the conversation.** It goes into the issue as a box to tick.
+- **Besides picking the project, the phase 4 approval and its use in The roadmap task are the only questions.**
 - **You never write a body yourself**, except the `## Order` list of the parent. Titles you write come from
   `wantedTitle` or from a writer.
 - **Each writer writes its own issue only. Only you write to GitHub**, and only after the phase 4 approval. Every
