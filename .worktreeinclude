@@ -1,2 +1,7 @@
 /.claude/settings.local.json
 !/.claude/scheduled_tasks.lock
+!/plugins/annetaan/skills/doc-meta/SKILL.doc-meta.md
+!/plugins/annetaan/skills/doc-meta/format.doc-meta.md
+!/plugins/annetaan/skills/doc-meta/roles/overview.doc-meta.md
+!/plugins/annetaan/skills/doc-review/SKILL.doc-meta.md
+!/plugins/annetaan/skills/doc-revise/SKILL.doc-meta.md
