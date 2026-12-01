@@ -129,8 +129,8 @@ your decisions there too.
 ## Skills
 
 A skill whose `description` matches a request normally starts without being named. The ones here do not. Each one
-writes to your clone, git or GitHub, as its own section says, so each skill here starts only when you name it or invoke
-its slash form. One request is the exception: asking to resolve the conflicts of a pull request, in any words, starts
+writes to your clone, git or GitHub, or opens tabs and starts sessions on your machine, as its own section says, so
+each skill here starts only when you name it or invoke its slash form. One request is the exception: asking to resolve the conflicts of a pull request, in any words, starts
 `workflow`, or `pj4-running` for a project's pull request, because the request itself says what to do
 ([Conflicts](skills/workflow/README.md#conflicts)).
 
@@ -462,6 +462,39 @@ What it needs: gh logged in, with access to comment on the pull requests.
 /annetaan:pr-humans every PR of project #17 that is not recorded yet
 ```
 
+### remote-launcher
+
+`/annetaan:remote-launcher` ([details](skills/remote-launcher/SKILL.md)) lets you start Claude Code sessions on your
+Mac from the Claude app on your phone, in a [herdr](https://herdr.dev) workspace, and find them in herdr when you are
+back. It builds no server. It drives herdr and Claude Code's Remote Control.
+
+1. At home, run it in a session inside a herdr workspace. It opens a tab labelled `launcher` and starts a session with
+   Remote Control in it, named `<workspace>: launcher`. Run it again and it keeps the launcher that runs, or starts a
+   new one in the same tab when the old one has ended.
+2. Away from home, open that session in the Claude app and say what you want: start work on something, pick up a
+   session that ended, see what runs, or close a tab. The launcher does none of the work itself. It can run only the
+   skill's script.
+3. Each session it starts runs in a new tab of the workspace, with Remote Control under the name
+   `<workspace>: <topic>`, so you go on with it in the app. A session it picks up resumes in its own directory.
+4. Back home, the sessions are in their tabs in herdr, with the same conversation the app shows.
+
+It closes only a tab it made, holding one pane whose session is idle, and never the launcher's tab.
+
+```
+/annetaan:remote-launcher
+```
+
+What it needs:
+
+- herdr, and the skill run from a session inside a herdr workspace.
+- Remote Control, which needs a claude.ai subscription. On Team and Enterprise, an Owner turns it on first.
+- A Mac that does not sleep on power: System Settings > Battery > Options, or `caffeinate -s` in a terminal.
+- After a long network drop, a restart of the Mac, or a closed `launcher` tab, the launcher has ended. Run
+  `/annetaan:remote-launcher` again at home. herdr brings the layout back after a restart, but not the sessions in it.
+
+The launcher session runs in Claude Code's restricted mode. It can run only the skill's script, and it reads none of
+your settings files.
+
 ## Agents
 
 These are the sub-agents the skills spawn. Anything under `agents/` becomes callable as `annetaan:<name>`.
@@ -487,7 +520,8 @@ dropout: the round goes on with the seats that reported.
 
 `pj4-running` has no agents of its own. It runs workflow's.
 
-`pj-auto` has no agents of its own. The runs it starts use theirs. `pj-roadmap` and `cleanup` have none either.
+`pj-auto` has no agents of its own. The runs it starts use theirs. `pj-roadmap`, `cleanup` and `remote-launcher` have
+none either.
 
 The agent definitions are thin. The substance of each role lives in the skill's `roles/*.md`, and an agent reads
 that path out of the prompt the main session hands it.
