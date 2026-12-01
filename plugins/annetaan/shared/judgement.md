@@ -52,7 +52,7 @@ The role file says where the list goes and how a human overturns an entry.
 
 The experiment runs the code the role was told to read. When that is a ref and not the working tree, copy the files you need from the ref into your scratch directory (`git show <ref>:<path>`), or record `not run`.
 
-When it cannot be run (a command refused in an unattended run, a service that is not here), the entry says `not run` and why, and the fork is decided by reading.
+When it cannot be run (a command refused, a service that is not here), the entry says `not run` and why, and the fork is decided by reading.
 
 ## Assumptions
 

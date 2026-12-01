@@ -70,37 +70,18 @@ test("begin records the level and source it is given, unchanged, in run.json and
 test("begin writes every field of each entry to run.json and prints them, and status reads them back", () => {
   const none = { head: null, issue: null, parent: null, pr: null, from: null, tmp: null };
   const cases: readonly (readonly [readonly string[], Readonly<Record<string, unknown>>])[] = [
-    [
-      ["--entry", "standalone", "--base", "main"],
-      { entry: "standalone", base: "main", unattended: false },
-    ],
+    [["--entry", "standalone", "--base", "main"], { entry: "standalone", base: "main" }],
     [
       ["--head", "feat/x", "--entry", "pr", "--pr", "7", "--base", "main"],
-      { entry: "pr", base: "main", head: "feat/x", pr: 7, unattended: false },
+      { entry: "pr", base: "main", head: "feat/x", pr: 7 },
     ],
     [
       ["--entry", "issue", "--base", "pj/88", "--issue", "12", "--parent", "88", "--tmp", tmp],
-      { entry: "issue", base: "pj/88", issue: 12, parent: 88, tmp, unattended: false },
-    ],
-    [
-      [
-        "--unattended",
-        "--entry",
-        "issue",
-        "--base",
-        "pj/88",
-        "--issue",
-        "12",
-        "--parent",
-        "88",
-        "--tmp",
-        tmp,
-      ],
-      { entry: "issue", base: "pj/88", issue: 12, parent: 88, tmp, unattended: true },
+      { entry: "issue", base: "pj/88", issue: 12, parent: 88, tmp },
     ],
     [
       ["--entry", "sync", "--base", "pj/88", "--parent", "88", "--from", "main", "--tmp", tmp],
-      { entry: "sync", base: "pj/88", parent: 88, from: "main", tmp, unattended: false },
+      { entry: "sync", base: "pj/88", parent: 88, from: "main", tmp },
     ],
   ];
   for (const [flags, fields] of cases) {
@@ -146,14 +127,7 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
       "begin --entry pr takes --pr and --head",
     ],
     [[...STANDALONE, ...common, "--issue", "3"], "begin --entry standalone takes no other flag"],
-    [
-      [...issue, ...common],
-      "begin --entry issue takes --issue, --parent, --tmp and optionally --unattended",
-    ],
-    [
-      ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "x", "--unattended", ...common],
-      "begin --entry pr takes --pr and --head",
-    ],
+    [[...issue, ...common], "begin --entry issue takes --issue, --parent and --tmp"],
     [[...STANDALONE, "--base", "y", ...common], "begin: --base given twice"],
     [[...STANDALONE, ...common, "--bogus"], "begin: --bogus is not a flag"],
     [["--entry", "standalone", ...common, "--base"], "begin: --base needs a value"],

@@ -3,7 +3,7 @@
 This file holds what `pj1-plan`, `pj2-issues`, `pj3-doctor` and `pj4-running` agree on between them: who creates
 the base branch, the labels, the comments, the pull requests, how they name an issue to the user, the commands
 and how they write to GitHub. The four skills,
-`pj-auto`, `cleanup` and `pj-roadmap` read it first.
+`cleanup` and `pj-roadmap` read it first.
 The project reviewer looks up **Blockers**, and `pj4-running/run-issue.md` looks up **Pull requests**.
 The issues and their bodies are in `format.md`, and how `project.sh` judges a project is in `state.md`, both next to
 this file.
@@ -29,10 +29,7 @@ only the questions that change the cut into projects, the split into tasks, or a
 talks with the user about everything else: a split, two boxes ticked in one decision, and its changes before they are
 written.
 
-`pj-auto` is not one of the four. It drives `pj3-doctor` and `pj4-running` on one project as unattended runs, one
-fresh `claude -p` process per step, and lets `project.sh --next` (`state.md`, **What comes next**) pick every step.
-
-`cleanup` is not one of the four either. It runs once the user has merged a project's pull request: it closes the parent,
+`cleanup` is not one of the four. It runs once the user has merged a project's pull request: it closes the parent,
 removes every worktree of the project after moving its work reports into the main working tree, deletes the base branch on
 origin and locally, fast-forwards the local `<from>`, and deletes the old work reports in the main working tree.
 
@@ -48,9 +45,7 @@ machine.
 
 Two things live outside GitHub, and only these two:
 
-- **the user's approval within a run.** An approval covers the run it was given in. The next run asks again. A run started
-  with `unattended` asks for none, because starting it that way is the approval (see **Unattended runs**). A `pj-auto`
-  drive is approved once, at its start, and that approval covers every unattended run it starts.
+- **the user's approval within a run.** An approval covers the run it was given in. The next run asks again.
 - **the work a stopped run leaves in its own worktree** `<MAIN>/.claude/worktrees/pj-<P>-<k>-<stamp>` (or
   `pj-<P>-sync-<stamp>`), where `<MAIN>` is the main working tree. That is a run that stopped before every commit passed
   review, a process killed mid-run, or a stopped merge of `<from>`. It is local. It stays there, with its commits on a
@@ -167,7 +162,7 @@ The candidates differ by skill.
   project) gets one line saying so, and the question has no recommendation. The line of a
   candidate is `#<P> <title> (<completed> of <total> sub-issues closed)`. The free-text answer accepts any `#<P>` from the
   list.
-- **`pj-auto`** takes the candidates of `pj3-doctor` and `pj4-running`. **`cleanup`** names its candidates and
+- **`cleanup`** names its candidates and
   options in its own SKILL.md, takes any number given, stops as its SKILL.md says when no entry is merged, and decides by the rules below
   when none was.
 
@@ -179,8 +174,7 @@ Then decide, the first rule that fits:
    neither is taken too, and the check of `pj2-issues` refuses it.
 2. **No number was given and the project of this conversation is an option.** Take it and ask nothing. The project of
    this conversation is the `<P>` of the most recent `project #<P>` line that a pj skill printed earlier in this
-   conversation, before this run, and whose project is an option now. A line counts with or without ` unattended`
-   after it. Whether a project is an option is read from the candidates gathered now, never from the conversation. For
+   conversation, before this run, and whose project is an option now. Whether a project is an option is read from the candidates gathered now, never from the conversation. For
    `pj2-issues`, an option is a startable or pickable candidate, so a candidate that waits is not taken here.
 3. **No number was given and there is exactly one option.** Take it and ask nothing.
 4. **Otherwise** print every candidate in its line form, then ask, as below.
@@ -190,41 +184,11 @@ When a rule decides without asking, say why on the line of the project picked: `
 conversation supplies the project of rule 2 and nothing else. A candidate list, an option or a recommendation
 remembered from an earlier run is never used.
 
-Once the project is decided, the skill prints `project #<P>` on a line of its own, once per run, with ` unattended`
-after it in an unattended run. The line has two readers: rule 2 of a later run in this conversation, and the run's own
-rule for after a context summary.
+Once the project is decided, the skill prints `project #<P>` on a line of its own, once per run. The line
+has two readers: rule 2 of a later run in this conversation, and the run's own rule for after a context summary.
 
 The question has the header `Project` and at most 4 options: the recommended project first, marked `(Recommended)`,
 then the rest by number. With one option only, the second option is `Stop`. When the list of candidates is empty, stop.
-
-## Unattended runs
-
-A `pj3-doctor` or `pj4-running` run is unattended when its args carry the word `unattended`, for instance
-`/annetaan:pj4-running 12 unattended tmp=<dir>`. The word alone decides the mode, and the run needs a project number as well.
-`pj-auto` starts its runs in this form.
-
-- **Its directory.** `tmp=<dir>` in the args names an existing directory, and the run keeps its files there as `$TMP`.
-  `pj-auto` passes one per run, at `<LOG>/<i>-<run>`. Without `tmp=`, `$TMP` comes from `mktemp -d`, as in a manual run.
-- **The level.** `level=<level>` in the args, `standard` or `high`, overrides the repository's level for the run (**The level** in
-  `workflow/SKILL.md`). `pj-auto` passes it to every run when it was given one. Without it, each run reads
-  the level from origin's default branch.
-- **The mode.** `pj-auto` starts every run with `--permission-mode auto`, grants it the rules every drive needs with
-  `--allowedTools`, and adds the run's directory with `--add-dir`. File edits then run without asking inside the main
-  working tree, the run's worktrees under `<MAIN>/.claude/worktrees/` and that directory, and auto mode's classifier runs or refuses each other call
-  no rule decides. A refused call is not a question: the run takes another way its skill allows, or ends as
-  needs-user, naming the call. A run writes its files to `$TMP` or the worktree, never under `.git/` or a system temp
-  directory, because outside them the classifier judges the write and may refuse it.
-- **The project.** Only rule 1 of **Picking the project** applies. No number, or a number that points at no option,
-  ends the run as needs-user without asking. Rules 2 to 4 do not apply.
-- **Questions.** An unattended run never calls `AskUserQuestion`. The approval question (`pj3-doctor` phase 4,
-  **Approval** in `pj4-running/issues.md`) is skipped, and the summary it would have shown is printed as usual. Any other question that
-  comes due ends the run without asking, the way choosing stop on that question would, as needs-user.
-- **The last line.** On ending, the run prints exactly one last line, one of:
-  - `unattended: done`, when it ended in one of the ways its skill lists under **Ending an unattended run**
-  - `unattended: needs-user <one line>`, for every other ending
-- **The direction of the list.** Each skill lists the endings that are done. Any ending not on the list is needs-user,
-  so a missed ending falls toward stopping, never toward silently moving on.
-- **Manual runs.** A run whose args do not carry `unattended` is untouched by this section.
 
 ## Titles
 
@@ -385,8 +349,8 @@ The progress lines a run prints, such as `project #<P>` or `#<k> rewritten`, the
 
 ## Commands
 
-Claude Code asks before it runs a command no rule matches. A manual run then waits on the user, and an unattended run
-hands the command to auto mode's classifier, which may refuse it. The skills therefore keep to single commands.
+Claude Code asks before it runs a command no rule matches, and the run waits on the user. The skills therefore keep to
+single commands, which a rule can match.
 
 - **One command per Bash call.** Each Bash call runs one command as the skill shows it, with every path and value
   written out in full.

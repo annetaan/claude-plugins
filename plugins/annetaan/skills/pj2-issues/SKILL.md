@@ -19,8 +19,7 @@ issue writer per task draws that task, and you carry their output to the user an
 prompt for a sub-agent. Sub-agents have not read this instruction, so a relative path or a literal `$ISSUES` finds
 them nothing.
 Collapse the `..` in a path, so that the command text names `<plugin>/scripts/project.sh` and not
-`$ISSUES/../../scripts/project.sh`. A permission rule matches the text of the command, and the rules
-`pj-auto` grants name the collapsed path. This holds in the prompts for sub-agents too.
+`$ISSUES/../../scripts/project.sh`. This holds in the prompts for sub-agents too.
 
 **`<plugin>` below means `$ISSUES/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
 collapsed, in the prompts for sub-agents too.

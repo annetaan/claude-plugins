@@ -33,9 +33,8 @@ splits one project into sub-issues once every project it waits on is merged. You
 `pj3-doctor` makes the issues ready. `pj4-running` runs `workflow` once per sub-issue, merges each pull request into
 the project's branch and closes the issue, and at the end opens the pull request that takes the project's branch
 back. The pj skills pass one thing through the conversation, which project it is on, so a run started without a number goes on with that project. Everything else each one reads from GitHub afresh.
-`pj-auto` drives the doctor and the runner and stops where you are needed. `cleanup` tidies up after a merged project,
-a workflow run, or a `level`, `pj-roadmap` or `.worktreeinclude` proposal. `pj-roadmap` brings an existing roadmap file into the
-format the pj skills read, through a pull request.
+`cleanup` tidies up after a merged project, a workflow run, or a `level`, `pj-roadmap` or `.worktreeinclude` proposal.
+`pj-roadmap` brings an existing roadmap file into the format the pj skills read, through a pull request.
 
 Which skill to start with:
 
@@ -96,8 +95,7 @@ In short, from [format.md](shared/format.md)'s The parts:
 | what sessions learnt | the parent's handover comment |
 
 Only two pieces of a project's state live outside GitHub: your approval within one run, which the next run asks for
-again unless it starts `unattended` (every run of a `pj-auto` drive does, under the drive's one approval), and the
-work a stopped run leaves in its own worktree under `.claude/worktrees/`, which stays there until
+again, and the work a stopped run leaves in its own worktree under `.claude/worktrees/`, which stays there until
 `/annetaan:cleanup <P>`, while the next run redoes the issue in a new worktree.
 Because of this, a project can stop anywhere and resume in another session or on another machine.
 
@@ -286,50 +284,8 @@ The `ready`, `blocker`, `project` and `doing` labels are created when missing, a
 it is.
 
 `pj4-running` runs each issue in a worktree of its own, and the merge of the branch the project came from in another,
-made as [the workflow README](skills/workflow/README.md#the-worktree-and-cleaning-up) says, except that an unattended
-run only lists the ignored files `.worktreeinclude` does not name and goes on, and proposes no `.worktreeinclude` to
-the default branch. A stopped run's worktree is kept, with its work, for the cleanup, and the next run redoes the issue
+made as [the workflow README](skills/workflow/README.md#the-worktree-and-cleaning-up) says. A stopped run's worktree is kept, with its work, for the cleanup, and the next run redoes the issue
 in a new one. Run one session per project, because two runs would merge into the same branch.
-
-### pj-auto
-
-`/annetaan:pj-auto` ([details](skills/pj-auto/SKILL.md)) drives `pj3-doctor` and `pj4-running` on one project until the
-project needs you. It takes the project the same way they do. A script, `auto.sh`, reads what comes next from the
-project, the same answer `project.sh --next` prints, and starts that step as a fresh `claude -p` run in unattended mode,
-one process per step. It never reads a run's report to decide, only the project on GitHub.
-
-It asks one approval question per drive, and only when a step would run (the question which project comes before it, when
-the project is not given, not the one this conversation is on and not the only candidate): a summary of the project, what the steps do and which of
-your rules block the ones the runs are granted, then start or not. That approval covers the whole drive, and the runs ask nothing. Each run starts in Claude Code's auto mode,
-with the rules every drive needs granted on the command line. It edits files inside your clone, the run's worktrees and a
-directory of its own without asking, and auto mode's classifier runs or refuses each other command. The merges
-into the project's branch happen, the merges of the branch it came from included. The project's own pull request is never merged. The drive keeps the Mac from idle sleep
-until it ends (closing the lid still sleeps it), and a run may wait up to 60 minutes after its last turn for its background work.
-
-The drive stops when the project needs you (a split, a wait, a decision to tick, the project's pull request to merge,
-the cleanup of a merged project), when it is done, when a run ends needing you, when a run changes nothing, when
-`pj3-doctor` has run twice on the same issue or on the same step that names no issue, when a run fails, when a run's
-background work outlasts the 60 minute wait, or when you say stop in the conversation. It then names what you do next.
-Every step writes a line in `drive.jsonl` in the log directory it prints when it starts, with the time and the files it
-writes, and another when it ends, so the `tail -f` command it shows tells what is running and since when. Each step is
-a whole session, so a long project costs many.
-
-```
-/annetaan:pj-auto
-```
-
-What it needs:
-
-- the `claude` CLI on the PATH
-- Claude Code's auto mode, which the runs start in.
-- no deny or ask rule in your settings over `Bash(gh:*)`, `Bash(git:*)`, the six script rules or the `Read` rule for the
-  plugin's directory, because a run cannot answer an ask. You need not add them: pj-auto grants them to each run
-  and names any rule of yours that blocks one before it asks. The repository's own commands, such as the tests, go to
-  auto mode's classifier. When the drive ends, it lists the calls each run reported as refused in `claude -p`'s
-  `permission_denials`.
-- no sub-issue that changes files under `.claude/` can run unattended, because Claude Code asks before writing there
-  whatever your rules say. pj-auto names such issues. The drive stops at one, and `/annetaan:pj4-running` run by hand
-  does it.
 
 ### pj-roadmap
 
@@ -524,8 +480,7 @@ dropout: the round goes on with the seats that reported.
 
 `pj4-running` has no agents of its own. It runs workflow's.
 
-`pj-auto` has no agents of its own. The runs it starts use theirs. `pj-roadmap`, `cleanup` and `remote-launcher` have
-none either.
+`pj-roadmap`, `cleanup` and `remote-launcher` have no agents of their own.
 
 The agent definitions are thin. The substance of each role lives in the skill's `roles/*.md`, and an agent reads
 that path out of the prompt the main session hands it.
@@ -535,8 +490,8 @@ that path out of the prompt the main session hands it.
 A repository's level says how much model the design, the planning, the project review, the implementation, the review
 and the issue writing get. It lives in
 `.claude/annetaan-level.md` on the default branch of `origin`, and only there: a copy in the working tree or on another
-branch is never read. With no file, the level is `standard`. A file whose level is not `standard` or `high` is ignored with a warning, and the run goes on at `standard`. `level=<level>`, `standard` or `high`, in the args of `workflow`, `pj3-doctor`,
-`pj4-running` or `pj-auto` sets it for one run. A file past its `review-by` date still counts, with a warning.
+branch is never read. With no file, the level is `standard`. A file whose level is not `standard` or `high` is ignored with a warning, and the run goes on at `standard`. `level=<level>`, `standard` or `high`, in the args of `workflow`, `pj3-doctor` or
+`pj4-running` sets it for one run. A file past its `review-by` date still counts, with a warning.
 Each workflow run ends its pull request body with a `Level:` line: the level it ran at, its source, and how many tasks,
 task rounds, integration rounds and findings it had. `/annetaan:level` proposes a new level from those lines and the
 code.

@@ -111,7 +111,7 @@ any part of the finish.
 - It makes no branch.
 - **Begin** in `workflow/SKILL.md` runs with `<P>` the project pj4-running is on, `<base>` its base branch, `<from>`
   the branch `run.sh sync` merged, `$TMP` from **Before you start** in `SKILL.md`, and `<level>` and `<source>` as
-  **The level** in `SKILL.md` keeps them. An unattended run adds `--unattended`:
+  **The level** in `SKILL.md` keeps them:
 
   ```bash
   <plugin>/scripts/flow.sh begin <WT> --entry sync --base <base> --level <level> --source <source> --parent <P> --from <from> --tmp <$TMP>

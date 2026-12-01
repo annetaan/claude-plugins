@@ -174,7 +174,7 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
 - the pull request URL, standing between spaces as **Issues in a report** says
 - the chosen level, and the proposed one when they differ
 - the next steps, in order: merge the pull request, after which the next run of `workflow`, `pj1-plan`,
-  `pj2-issues`, `pj3-doctor`, `pj4-running` or `pj-auto` reads the new level from the default branch; then
+  `pj2-issues`, `pj3-doctor` or `pj4-running` reads the new level from the default branch; then
   `/annetaan:cleanup <PR number>`, which removes the worktree and the branch
 - the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second
   pull request for the user to merge, and `/annetaan:cleanup <its number>` removes its worktree

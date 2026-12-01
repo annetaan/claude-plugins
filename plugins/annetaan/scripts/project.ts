@@ -26,7 +26,6 @@ import {
   type BlockerNode,
   type Graph,
   type IssueView,
-  type Next,
   type ParentNode,
   type Project,
   type PullRequest,
@@ -709,9 +708,6 @@ export const readCheck = (parent: number, n: number, where: string): IssueCheck 
 
 export const readOrder = (parent: number, where: string): OrderResult =>
   orderFor(loadIn(parent, where));
-
-export const readNext = (parent: number, where: string): Next =>
-  nextStep(viewOf(loadIn(parent, where)).view);
 
 export type StartFacts = {
   readonly main: string;

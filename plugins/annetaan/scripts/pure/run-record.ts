@@ -16,7 +16,6 @@ export type RunRecord = {
   readonly parent: number | null;
   readonly pr: number | null;
   readonly from: string | null;
-  readonly unattended: boolean;
   readonly tmp: string | null;
 };
 
@@ -53,17 +52,13 @@ const VALUE_FLAGS = [
   "--tmp",
 ] as const;
 
-const UNATTENDED = "--unattended";
-
 const NUMBER_FLAGS = ["--issue", "--parent", "--pr"] as const;
 
-const ENTRY_FLAGS: Readonly<
-  Record<Entry, { readonly needs: readonly string[]; readonly may: readonly string[] }>
-> = {
-  standalone: { needs: [], may: [] },
-  pr: { needs: ["--pr", "--head"], may: [] },
-  issue: { needs: ["--issue", "--parent", "--tmp"], may: [UNATTENDED] },
-  sync: { needs: ["--parent", "--from", "--tmp"], may: [UNATTENDED] },
+const ENTRY_FLAGS: Readonly<Record<Entry, readonly string[]>> = {
+  standalone: [],
+  pr: ["--pr", "--head"],
+  issue: ["--issue", "--parent", "--tmp"],
+  sync: ["--parent", "--from", "--tmp"],
 };
 
 const COMMON: readonly string[] = ["--entry", "--base", "--level", "--source"];
@@ -74,12 +69,11 @@ const listed = (words: readonly string[]): string =>
     : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1] ?? ""}`;
 
 const takes = (entry: Entry): string => {
-  const { needs, may } = ENTRY_FLAGS[entry];
+  const needs = ENTRY_FLAGS[entry];
   if (needs.length === 0) {
     return `begin --entry ${entry} takes no other flag`;
   }
-  const words = [...needs, ...may.map((flag) => `optionally ${flag}`)];
-  return `begin --entry ${entry} takes ${listed(words)}`;
+  return `begin --entry ${entry} takes ${listed(needs)}`;
 };
 
 const isEntry = (word: string): word is Entry => (ENTRIES as readonly string[]).includes(word);
@@ -90,15 +84,11 @@ export const beginFlags = (args: readonly string[]): Omit<RunRecord, "start"> | 
   const given = new Map<string, string>();
   for (let i = 0; i < args.length; i += 1) {
     const word = args[i] ?? "";
-    if (word !== UNATTENDED && !isValueFlag(word)) {
+    if (!isValueFlag(word)) {
       return `begin: ${word} is not a flag`;
     }
     if (given.has(word)) {
       return `begin: ${word} given twice`;
-    }
-    if (word === UNATTENDED) {
-      given.set(word, "");
-      continue;
     }
     const value = args[i + 1];
     if (value === undefined) {
@@ -129,8 +119,8 @@ export const beginFlags = (args: readonly string[]): Omit<RunRecord, "start"> | 
       return `begin needs ${flag} a positive integer`;
     }
   }
-  const { needs, may } = ENTRY_FLAGS[entry];
-  const allowed = new Set([...COMMON, ...needs, ...may]);
+  const needs = ENTRY_FLAGS[entry];
+  const allowed = new Set([...COMMON, ...needs]);
   if (needs.some((flag) => !given.has(flag)) || [...given.keys()].some((f) => !allowed.has(f))) {
     return takes(entry);
   }
@@ -149,7 +139,6 @@ export const beginFlags = (args: readonly string[]): Omit<RunRecord, "start"> | 
     parent: number("--parent"),
     pr: number("--pr"),
     from: text("--from"),
-    unattended: given.has(UNATTENDED),
     tmp: text("--tmp"),
   };
 };
@@ -171,8 +160,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     return null;
   }
   const found: Readonly<Record<string, unknown>> = Object.fromEntries(Object.entries(parsed));
-  const { start, entry, base, head, level, source, issue, parent, pr, from, unattended, tmp } =
-    found;
+  const { start, entry, base, head, level, source, issue, parent, pr, from, tmp } = found;
   if (
     typeof start !== "string" ||
     typeof entry !== "string" ||
@@ -185,12 +173,11 @@ export const parseRecord = (text: string): RunRecord | null => {
     !numberOrNull(parent) ||
     !numberOrNull(pr) ||
     !textOrNull(from) ||
-    typeof unattended !== "boolean" ||
     !textOrNull(tmp)
   ) {
     return null;
   }
-  return { start, entry, base, head, level, source, issue, parent, pr, from, unattended, tmp };
+  return { start, entry, base, head, level, source, issue, parent, pr, from, tmp };
 };
 
 export const statusFields = (record: RunRecord, facts: RunFacts) => ({

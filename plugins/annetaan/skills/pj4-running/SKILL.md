@@ -38,8 +38,7 @@ switches, stashes, commits or cleans there.
 prompt for a sub-agent. Sub-agents have not read this instruction, so a relative path or a literal `$RUNNING` finds
 them nothing.
 Collapse the `..` in a path, so that the command text names `<plugin>/scripts/project.sh` and not
-`$RUNNING/../../scripts/project.sh`. A permission rule matches the text of the command, and the rules
-`pj-auto` grants name the collapsed path. This holds in the prompts for sub-agents too.
+`$RUNNING/../../scripts/project.sh`. This holds in the prompts for sub-agents too.
 
 **`<plugin>` below means `$RUNNING/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
 collapsed, as `<skills>` is, in the prompts for sub-agents too.
@@ -85,13 +84,11 @@ a run like any other: every sub-issue is closed, so `start` returns `done`, and 
 review, pushes the merge to `<base>`, and finds the pull request `exists`. The request to resolve it is the
 invocation, and the run asks nothing.
 
-**The project.** Pick it as `shared/between-skills.md` says under **Picking the project**. The project picked is `<P>`. In an unattended run, only rule 1 of **Picking the project** applies (`shared/between-skills.md`, **Unattended runs**). Print
-`project #<P>` once, with ` unattended` after it in an unattended run, as **Picking the project** says. A number given picks the project, a sub-issue's number its parent, and the run still covers
+**The project.** Pick it as `shared/between-skills.md` says under **Picking the project**. The project picked is `<P>`. Print `project #<P>` once, as **Picking the project** says. A number given picks the project, a sub-issue's number its parent, and the run still covers
 the whole order of the project picked.
 
-When the args carry `tmp=<dir>`, `$TMP` below is that directory. Otherwise run `mktemp -d` once and use the
-directory it printed. Print `tmp <dir>` once, so that a context summary can find it again. The start may already
-write comment files there. A shell variable does not outlive one command, so write the path in full each time.
+Run `mktemp -d` once and use the directory it printed. Print `tmp <dir>` once, so that a context summary can find it
+again. The start may already write comment files there. A shell variable does not outlive one command, so write the path in full each time.
 When the args carry `level=<level>`, `<level>` sets the repository's level for this run (see **The level**).
 
 Then check everything the run needs.
@@ -163,7 +160,7 @@ AskUserQuestion: Can a pull request be merged here with no approving review?
   - Stop
 ```
 
-On Stop, stop the run. An unattended run does not ask: it treats this as Stop and ends as needs-user.
+On Stop, stop the run.
 
 `rules.mergeMethod` is the merge method, the first of squash, merge and rebase that the repository and the rules on
 the base branch allow.
@@ -187,7 +184,7 @@ reads the file from origin's default branch with `git show`.
 <plugin>/scripts/level.sh show <MAIN> [<level>]
 ```
 
-Keep `level` and `source`: each entry's `begin` takes them. On a non-zero exit, an unattended run ends as needs-user.
+Keep `level` and `source`: each entry's `begin` takes them.
 
 ## Unplanned work
 
@@ -280,35 +277,12 @@ Every way the run ends comes here: the run order is done, the run stopped, or th
   which closes the parent, names the projects that can be split now, removes the project's worktrees and its base
   branch, and brings the local `<from>` up to date.
 
-## Ending an unattended run
-
-An unattended run prints its last line as `shared/between-skills.md` says under **Unattended runs**. These endings are
-`unattended: done`:
-
-- `start` returned `empty`.
-- `start` returned `stop` with `waits`. The projects waited on are readable on GitHub.
-- `start` returned `done` with `project.merged` true.
-- `start` returned `done` and **The project's pull request** in `project-pr.md` came to `opened` or `exists`.
-- `start` returned `done`, or the run order was worked to the end, and **The end of the run** read `roadmap-task`.
-  `--next` names the next step.
-- The run order of **The order** in `issues.md` was empty, including when `orderCheck` is not ok and no issue has a merged pull request.
-- **The declared checks** in `project-pr.md` filed a stub for a check that failed.
-- **The issues** step 1 in `issues.md` stopped because the issue was no longer workable.
-- **When a run returns** in `issues.md` got `stopped` with the reason `blocking` or `detail`, whatever `run.sh end`
-  printed, `removed` or `kept`, or a non-zero exit, which the report quotes. A kept worktree does not stop the next
-  run.
-- The run order was worked to the end, and the project pull request of **The end of the run** came to `opened` or `exists`, or not every
-  sub-issue is closed yet.
-
-Every other ending is `unattended: needs-user <one line>`. An ending not on this list is needs-user, so a stop this
-section does not name never reads as done.
-
 ## Rules
 
 - **You never write code.** workflow's sessions do.
-- **One session per project.** A person never runs two sessions on the same project at once: two pj4-running runs, or
-  a run beside a pj-auto drive. The parent's assignee keeps a different person off the project, not the same
-  person's second session, because both use one GitHub account.
+- **One session per project.** A person never runs two sessions on the same project at once: two pj4-running runs.
+  The parent's assignee keeps a different person off the project, not the same person's second session, because both
+  use one GitHub account.
 - **Take a project only when nobody else is assigned to its parent.** `run.sh start` assigns the user and leaves
   the assignment in place for the life of the project.
 - **Only this session writes to GitHub, and it writes issues, relationships, labels and comments only through
@@ -333,9 +307,8 @@ section does not name never reads as done.
   completed after `nothing-left` in `issues.md`. A project's parent is closed by the cleanup.
 - **Edit an existing sub-issue's body, the edges between existing sub-issues and the parent's `## Order` only in **A redrawn issue** in `issues.md`, and a
   sub-issue's title only through `run.sh stop` on a `decision` stop.** The one other write is a stub filed by **Unplanned work** or by `run.sh stop` on a `blocking` stop, with its `--blocking` edge.
-- An unattended run never calls `AskUserQuestion` and ends with one `unattended:` line.
 - After a context summary, the run comes back by one rule.
-  - While an entry runs, enter again the worktree the last `#<k> worktree <path>` or `sync worktree <path>` line names, when `git rev-parse --show-toplevel` prints anything else. Then run `<plugin>/scripts/flow.sh status <WT>`, and read `run-issue.md` or `run-sync.md`, the workflow file the run was in, and the sections of `workflow/SKILL.md` those files read (**Agents**, **The prompts**, **Begin**, **The run's files**, **Rules for the whole flow**). Inside an entry, `level`, `agents` and `seats` come from `status`, and so do `<P>` (`parent`), `$TMP` (`tmp`) and whether the run is unattended (`unattended`). pj4-running passed its own values to `begin`, so they agree with its lines. A `stop` with `no-run` means the summary came before **Begin**: go on at **Begin** with the values of the next bullet.
-  - Between entries, take `<P>` and whether the run is unattended from the last `project #<P>` line, and `$TMP` from the last `tmp` line. The run comes back from the progress lines and `project.sh <P>`. `level` and `source` come from the last `level` line, and `level.sh show` is not run again.
+  - While an entry runs, enter again the worktree the last `#<k> worktree <path>` or `sync worktree <path>` line names, when `git rev-parse --show-toplevel` prints anything else. Then run `<plugin>/scripts/flow.sh status <WT>`, and read `run-issue.md` or `run-sync.md`, the workflow file the run was in, and the sections of `workflow/SKILL.md` those files read (**Agents**, **The prompts**, **Begin**, **The run's files**, **Rules for the whole flow**). Inside an entry, `level`, `agents` and `seats` come from `status`, and so do `<P>` (`parent`) and `$TMP` (`tmp`). pj4-running passed its own values to `begin`, so they agree with its lines. A `stop` with `no-run` means the summary came before **Begin**: go on at **Begin** with the values of the next bullet.
+  - Between entries, take `<P>` from the last `project #<P>` line, and `$TMP` from the last `tmp` line. The run comes back from the progress lines and `project.sh <P>`. `level` and `source` come from the last `level` line, and `level.sh show` is not run again.
   - Read `issues.md` again when the run is in **The order**, **Approval**, **Before the first issue**, **The issues**, **A redrawn issue** or **When a run returns**, `project-pr.md` when it is in **The project's pull request**, and `run-sync.md` when it is in a sync.
   - A sync's caller is read from the project: while a sub-issue is open it is **Before the first issue** in `issues.md`, and once every sub-issue is closed it is **The project's pull request** in `project-pr.md`. What the sync hands back goes to that caller.

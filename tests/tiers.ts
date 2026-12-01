@@ -4,7 +4,6 @@ export type Mode = "ci" | "default" | "all";
 export const TIERS: Readonly<Record<string, Tier>> = {
   "agent-pins.test.ts": "ci",
   "agent-table.test.ts": "ci",
-  "auto-drive.test.ts": "full",
   "catalogue.sh": "ci",
   "cleanup-project.test.ts": "full",
   "cleanup-steps.test.ts": "ci",

@@ -20,8 +20,7 @@ carry their output to the user and onto GitHub.
 prompt for a sub-agent. Sub-agents have not read this instruction, so a relative path or a literal `$DOCTOR` finds
 them nothing.
 Collapse the `..` in a path, so that the command text names `<plugin>/scripts/project.sh` and not
-`$DOCTOR/../../scripts/project.sh`. A permission rule matches the text of the command, and the rules
-`pj-auto` grants name the collapsed path. This holds in the prompts for sub-agents too.
+`$DOCTOR/../../scripts/project.sh`. This holds in the prompts for sub-agents too.
 
 **`<plugin>` below means `$DOCTOR/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
 collapsed, as `<skills>` is, in the prompts for sub-agents too.
@@ -58,12 +57,10 @@ invokes `/annetaan:pj3-doctor`.**
   `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message. The clone is needed because `project.sh --check` runs inside one.
 - A dirty working tree does not matter. This skill reads the code and changes nothing in it.
 
-**The project.** Pick it as `shared/between-skills.md` says under **Picking the project**. The project picked is `<P>`. In an unattended run, only rule 1 of **Picking the project** applies (`shared/between-skills.md`, **Unattended runs**). Print
-`project #<P>` once, with ` unattended` after it in an unattended run, as **Picking the project** says.
+**The project.** Pick it as `shared/between-skills.md` says under **Picking the project**. The project picked is `<P>`. Print `project #<P>` once, as **Picking the project** says.
 
-When the args carry `tmp=<dir>`, `$TMP` below is that directory. Otherwise run `mktemp -d` once and use the
-directory it printed. Print `tmp <dir>` once, so that a context summary can find it again. A shell variable does
-not outlive one command, so write the path in full each time.
+Run `mktemp -d` once and use the directory it printed. Print `tmp <dir>` once, so that a context summary can find it
+again. A shell variable does not outlive one command, so write the path in full each time.
 
 **The level.** The repository's level picks the model and the effort of the project reviewer and the issue writers. `<root>` is `main`
 from `project.sh --start`, and `<level>` is the value of `level=<level>` in the args, left out when the args
@@ -129,8 +126,6 @@ and the run order may still change.
 
 ## Phase 2: the questions
 
-An unattended run asks none of these. When any is due, it writes nothing and ends as needs-user, naming the questions.
-
 Ask the user only what is not a task decision. **Never ask a task decision in the conversation.** An open decision
 is ticked on GitHub, and a question the reviewer raised that passes **What a human is asked** in `shared/judgement.md`
 becomes a new decision in the issue (`question` in `roles/review.md`). A question a model can settle is settled by
@@ -178,7 +173,7 @@ clear parent lint, and read it for what that lint has no code for: no line numbe
 `SendMessage` and say what to fix.
 
 **When a writer could not fix something** that needs the user, ask it as phase 2 says, and send the answer back to
-the writer. An unattended run ends as needs-user instead and writes nothing.
+the writer.
 
 When every writer has returned, send the rewritten bodies to the reviewer with `SendMessage`. Its return is review 2.
 
@@ -227,8 +222,6 @@ AskUserQuestion: Write these changes to GitHub?
   - Write them
   - Stop without writing
 ```
-
-An unattended run skips this question, prints the same summary, and writes as on Write them.
 
 The approval covers this run only (`shared/between-skills.md`, **Principle**).
 
@@ -383,8 +376,7 @@ roadmap task**) against the base branch, and this section files it.
    ```
 
 3. **Show the user what will be written**, then ask once with phase 4's question: the title, the entry the body
-   deletes and the names it fixes, one line each, and the new `## Order`, one line per issue as it will read. An
-   unattended run skips the question, prints the same summary, and writes as on Write them.
+   deletes and the names it fixes, one line each, and the new `## Order`, one line per issue as it will read.
 
 4. **Write it**, in this order. A failure halfway is handled as phase 4 says.
 
@@ -422,15 +414,6 @@ roadmap task**) against the base branch, and this section files it.
   `parent.waitsOn` is not `merged`, add one sentence: `pj4-running` starts this project after each such `#<Q>` is
   merged into `<from>`.
 
-## Ending an unattended run
-
-An unattended run prints its last line as `shared/between-skills.md` says under **Unattended runs**. Only one ending is
-`unattended: done`: the run reached the Report to the user above, including when there was nothing to write.
-
-Every other ending is `unattended: needs-user <one line>`. That covers a **Before you start** failure, a `project.sh`
-failure, an `--order` cycle, the phase 2 and phase 3 endings, and a write that fails halfway. An ending not named here
-is needs-user too.
-
 ## Rules
 
 - **You decide nothing.** The user decides, the reviewer finds, and the writer writes.
@@ -446,6 +429,5 @@ is needs-user too.
   without a marker (`shared/between-skills.md`, **Comments**).
 - **A sub-issue body goes out only after its lint passes**, and a parent's only after its parent lint passes and you
   read it for what that lint does not check.
-- An unattended run never calls `AskUserQuestion` and ends with one `unattended:` line.
-- After a context summary, take `<P>` and whether the run is unattended again from the last `project #<P>` line, `$TMP` from the last `tmp` line, and the level from the last `level` line, running `project.sh --start` again for `main`, then `level.sh show` again with that level when the line says `override` and without one otherwise, and rebuild where the run stood from the
+- After a context summary, take `<P>` again from the last `project #<P>` line, `$TMP` from the last `tmp` line, and the level from the last `level` line, running `project.sh --start` again for `main`, then `level.sh show` again with that level when the line says `override` and without one otherwise, and rebuild where the run stood from the
   progress lines (the review count is the largest k of `review <k> done`) and `project.sh <P>`. A writer or a reviewer whose handle is gone is started again.

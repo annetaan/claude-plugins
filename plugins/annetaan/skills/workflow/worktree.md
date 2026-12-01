@@ -85,7 +85,7 @@ A non-zero exit is quoted and stops the run, as for `worktree.sh`. The file stay
 
 `<MAIN>/.worktreeinclude` is shared through origin's default branch. When the file differs from the copy there, one pull request of its own carries the whole file. It is built in a `propose-<stamp>` worktree on a branch `worktreeinclude/<stamp>`. The run's own branch never carries the file, nothing waits for the merge, and `<MAIN>` is only read.
 
-Skip this section when `defaultBranch` is null, and in an unattended run. Otherwise run one command:
+Skip this section when `defaultBranch` is null. Otherwise run one command:
 
 ```bash
 <plugin>/scripts/include.sh share <defaultBranch> --subject "<subject>"
