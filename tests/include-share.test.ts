@@ -269,6 +269,48 @@ test("share pushes a commit onto the open pull request and rewrites its body whe
   assert.ok(!ghCalls().some((c) => c.startsWith("pr create")));
 });
 
+const updatedAfterRemote = (dir: string, number: number, how: readonly string[]): void => {
+  const clone = setup(dir);
+  const first = openOne(clone, number, "/a.env\n/b.env\n");
+  const branch = first.branch ?? "";
+  writeFileSync(join(clone.other, "README"), "moved on\n");
+  git(clone.other, "add", "README");
+  git(clone.other, "commit", "-q", "-m", "unrelated");
+  git(clone.other, "push", "-q", "origin", "main");
+  git(clone.other, "fetch", "-q", "origin");
+  git(clone.other, "checkout", "-q", "-b", "pr", `origin/${branch}`);
+  git(clone.other, ...how, "origin/main");
+  git(
+    clone.other,
+    "push",
+    "-q",
+    "--force",
+    "origin",
+    `HEAD:${branch}`,
+    `HEAD:refs/pull/${number}/head`,
+  );
+  const remoteHead = git(clone.other, "rev-parse", "HEAD").trim();
+  writeFileSync(
+    join(answers, "open.json"),
+    JSON.stringify([
+      { number, url: pullUrl(number), state: "OPEN", headRefName: branch, headRefOid: remoteHead },
+    ]),
+  );
+  appendFileSync(join(clone.main, ".worktreeinclude"), "/c.env\n");
+  const out = share(clone.main);
+  assert.equal(out.status, "updated", JSON.stringify(out));
+  assert.equal(git(clone.origin, "rev-parse", `${branch}^`).trim(), remoteHead);
+  assert.equal(git(clone.origin, "show", `${branch}:.worktreeinclude`), "/a.env\n/b.env\n/c.env\n");
+};
+
+test("share pushes onto the open pull request after a commit from elsewhere landed on its branch", () => {
+  updatedAfterRemote("remote-commit", 31, ["merge", "-q", "--no-ff", "-m", "Merge main"]);
+});
+
+test("share pushes onto the open pull request after its branch was rebased elsewhere", () => {
+  updatedAfterRemote("remote-rebase", 32, ["rebase", "-q"]);
+});
+
 test("share is declined when the newest closed pull request was closed unmerged with the same content", () => {
   const clone = setup("declined");
   const first = openOne(clone, 7, "/a.env\n/b.env\n");

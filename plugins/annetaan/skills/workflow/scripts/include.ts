@@ -147,6 +147,7 @@ const updated = (s: Shared, open: ListedPull): string => {
       { pr },
     );
   }
+  git(wt, ["reset", "--quiet", "--hard", open.headRefOid]);
   copyFileSync(join(s.main, LIST), join(wt, LIST));
   git(wt, ["add", "--", LIST]);
   const staged = run(["git", "-C", wt, "diff", "--cached", "--quiet", "HEAD"]);
