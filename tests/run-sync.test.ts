@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const script = join(import.meta.dirname, "../plugins/annetaan/skills/pj4-running/scripts/run.sh");
+const script = join(import.meta.dirname, "../plugins/annetaan/skills/pj-auto/scripts/run.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "run-sync-"));
 after(() => {
@@ -48,6 +48,7 @@ const parent = {
   labels: { nodes: [{ name: "project" }] },
   blockedBy: { nodes: [] },
   blocking: { nodes: [] },
+  comments: { nodes: [] },
 };
 const writeGraph = (state: "OPEN" | "CLOSED"): void => {
   const node = { ...sub, state, stateReason: state === "CLOSED" ? "COMPLETED" : null };

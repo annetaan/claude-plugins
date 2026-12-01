@@ -2,7 +2,7 @@
 
 > This file is read by the main session that loaded the workflow skill. The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
 
-The user asks to resolve the conflicts of a pull request that is already open, often one this skill or pj4-running
+The user asks to resolve the conflicts of a pull request that is already open, often one this skill or pj-auto
 opened, long after the run that opened it. The request covers the whole of it: **ask no approval**. A new worktree
 takes the branch, the merge task resolves the conflicts under review, the merge is pushed to the branch, and the
 worktree is cleaned up.
@@ -34,10 +34,11 @@ the number, saying that GitHub reports none of the user's open pull requests as 
 
 - **`ok`**: keep `pr.head` as `<head>`, `pr.base` as `<base>`, and the number as `<n>`.
   - **`pr.project` is set**: this is project #`pr.project`'s pull request, from its base branch, which only
-    pj4-running pushes to. Say so in one line, then load `Skill(skill: "annetaan:pj4-running", args: "<pr.project>")`,
-    with the `level=` token of this run's args added after the number when they carry one, and follow it. Every
-    sub-issue of the project is closed, so it brings `<base>` in under review and finds the pull request there. The
-    user's request covers its run.
+    pj-auto pushes to. Say so in one line, then load `Skill(skill: "annetaan:pj-auto", args: "<pr.project>")`,
+    with the `level=` token of this run's args added after the number when they carry one, and follow it. The
+    user's request covers the drive, so it asks nothing. Every sub-issue of the project is closed, so `--next` reads
+    `project-pr` / `conflict` on that project, and the project-pr step brings `<base>` in under review and finds the
+    pull request there.
 - **`stop`** with `not-open`, `fork` or `unknown`: quote `message` and stop. Nothing was changed.
 
 ## The worktree
@@ -97,4 +98,4 @@ and say that `/annetaan:cleanup`, picking `<name>`, removes it.
 
 Tell the user: the pull request URL, the files resolved and how each was settled, in a line each, the merge commit,
 what the review rounds changed, the `later` reports, the work reports the cleanup deleted from `<MAIN>/work-reports/` (`oldReports.deleted`) when there are any, and where the review files now are. For a pull request
-pj4-running opened for a sub-issue, add that the next `/annetaan:pj4-running` merges it.
+pj-auto opened for a sub-issue, add that the next `/annetaan:pj-auto` merges it.

@@ -26,10 +26,10 @@ import {
   type BlockerNode,
   type Graph,
   type IssueView,
-  type Next,
   type ParentNode,
   type Project,
   type PullRequest,
+  type ProjectPr,
   type PullRequestNode,
   type Stand,
   baseBranch,
@@ -48,6 +48,7 @@ import {
 } from "./pure/project-view.ts";
 import { type Premises, holdsName, premises, symbolKey } from "./pure/premises.ts";
 import { ROADMAP_PATHS, roadmapFiles, roadmapParse } from "./pure/roadmap-file.ts";
+import { latestProposal, proposalLint, splitParent } from "./pure/split-proposal.ts";
 
 const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the whole project, as JSON
        project.sh [-R <owner/repo>] <parent> --order       the run order, and the ## Order list to write, as JSON
@@ -59,16 +60,21 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
        project.sh [-R <owner/repo>] <parent> --parent-body <file>
                                                            the parent body with everything from ## Goal on replaced by
                                                            <file>, as text
+       project.sh [-R <owner/repo>] <parent> --split-parent
+                                                           the parent body filing the approved split proposal writes,
+                                                           as text
        project.sh [-R <owner/repo>] <parent> --design <n>  the approved design of sub-issue <n>, as Markdown text
        project.sh --lint <file|->                          lint one sub-issue body, read from a file or standard input
        project.sh --parent-lint <file|->                   lint one parent body, read from a file or standard input
+       project.sh --proposal-lint <file|->                 lint one split proposal, read from a file or standard input
        project.sh --roadmap [<ref>]                        check the roadmap file, in the work tree or at <ref>, as JSON
        project.sh --start                                  check the clone, gh and the repository, and print the facts
                                                            the pj skills keep, as JSON
   -R <owner/repo>   read another repository (default: the repository of the current directory)
 --order exits non-zero and names the cycle when the blocked-by relationships have one,
         or when the projects wait on each other.
---next reads only. It prints what to run next (doctor, running, user or done), why, and a fingerprint of the state.
+--next reads only. It prints the step to run (split, doctor, issue, project-pr, user or done), why, and a fingerprint
+        of the state.
 --check runs inside a work tree of a clone of the repository, from any directory in it. It fetches the branch the base was made from,
         and the base branch once it exists. The parent comes before --check. It reads GitHub and fetches once whatever
         the count, and dies before printing anything when a number is no sub-issue.
@@ -76,9 +82,11 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
         writes. It fails like --order when the blocked-by relationships have a cycle.
 --parent-body reads the parent only. It prints the lines above the parent's first ## Goal outside a code fence, then
         <file>, which has to start at ## Goal.
+--split-parent reads like <parent> and writes nothing. It dies when the parent has no split proposal, or when the
+        proposal is not approved.
 --design reads the parent's query only and writes nothing. It dies when <n> is no sub-issue of the parent, or when
         a decision of <n> is open or contradictory.
---lint and --parent-lint touch neither GitHub nor git and always exit 0.
+--lint, --parent-lint and --proposal-lint touch neither GitHub nor git and always exit 0.
 --roadmap runs inside a work tree, reads no parent and touches no GitHub, and always exits 0 on a readable roadmap,
         printing {"ok", "files", "path", "entries", "reasons"}. It dies outside a work tree and on a ref git cannot read.
 --start reads no parent. It prints {"status": "ok", "main", "repo", "url", "defaultBranch", "currentBranch", "gh"},
@@ -94,6 +102,7 @@ query($owner: String!, $name: String!, $n: Int!) {
       labels(first: 50) { nodes { name } }
       blockedBy(first: 50) { nodes { number url title state stateReason body labels(first: 50) { nodes { name } } } }
       blocking(first: 50) { nodes { number labels(first: 50) { nodes { name } } } }
+      comments(last: 100) { nodes { url createdAt updatedAt body } }
       subIssues(first: 100) {
         totalCount
         nodes {
@@ -319,7 +328,7 @@ const branches = (
   loaded: Loaded,
   deps: readonly DepBranch[],
 ): {
-  readonly own: Stand & { readonly openPr: string | null; readonly roadmapText: string | null };
+  readonly own: Stand & { readonly openPr: ProjectPr | null; readonly roadmapText: string | null };
   readonly deps: ReadonlyMap<number, Stand & { readonly states: readonly string[] }>;
 } => {
   const fields: string[] = [];
@@ -335,7 +344,7 @@ const branches = (
     );
     if (openPr) {
       fields.push(
-        `p${k}: pullRequests(headRefName: $b${k}, baseRefName: $f${k}, states: [OPEN], first: 1) { nodes { url } }`,
+        `p${k}: pullRequests(headRefName: $b${k}, baseRefName: $f${k}, states: [OPEN], first: 1) { nodes { url number mergeable } }`,
       );
     }
   };
@@ -363,10 +372,10 @@ const branches = (
     }
     out.set(dep.number, { ...stand(r, String(k)), states: nodes.map((s) => s.state) });
   }
-  const openPrs = (fieldOf(r, "po")?.nodes ?? []) as readonly { readonly url: string }[];
+  const openPrs = (fieldOf(r, "po")?.nodes ?? []) as readonly ProjectPr[];
   const blob = r["roadmapBlob"] as { readonly text?: string | null } | null | undefined;
   return {
-    own: { ...stand(r, "o"), openPr: openPrs[0]?.url ?? null, roadmapText: blob?.text ?? null },
+    own: { ...stand(r, "o"), openPr: openPrs[0] ?? null, roadmapText: blob?.text ?? null },
     deps: out,
   };
 };
@@ -678,6 +687,9 @@ const roadmapRead = (ref: string): string => {
 
 const loadIn = (parent: number, where: string): Loaded => load(repoIn(where), parent, where);
 
+export const readParent = (parent: number, where: string): ParentNode =>
+  loadIn(parent, where).parent;
+
 export const readProject = (parent: number, where: string): Project =>
   viewOf(loadIn(parent, where)).view;
 
@@ -709,9 +721,6 @@ export const readCheck = (parent: number, n: number, where: string): IssueCheck 
 
 export const readOrder = (parent: number, where: string): OrderResult =>
   orderFor(loadIn(parent, where));
-
-export const readNext = (parent: number, where: string): Next =>
-  nextStep(viewOf(loadIn(parent, where)).view);
 
 export type StartFacts = {
   readonly main: string;
@@ -795,6 +804,8 @@ type Mode =
   | "check"
   | "lint"
   | "parent-lint"
+  | "proposal-lint"
+  | "split-parent"
   | "roadmap"
   | "start";
 
@@ -838,6 +849,9 @@ const parseArgs = (args: readonly string[]): Options => {
       o.mode = "parent-body";
       o.file = args[i + 1] ?? "";
       i += 2;
+    } else if (arg === "--split-parent") {
+      o.mode = "split-parent";
+      i += 1;
     } else if (arg === "--design") {
       o.mode = "design";
       o.design = args[i + 1] ?? "";
@@ -855,9 +869,10 @@ const parseArgs = (args: readonly string[]): Options => {
       if (o.targets.length === 0) {
         throw new Failure("--check takes issue numbers");
       }
-    } else if (arg === "--lint" || arg === "--parent-lint") {
+    } else if (arg === "--lint" || arg === "--parent-lint" || arg === "--proposal-lint") {
       need(2);
-      o.mode = arg === "--lint" ? "lint" : "parent-lint";
+      o.mode =
+        arg === "--lint" ? "lint" : arg === "--parent-lint" ? "parent-lint" : "proposal-lint";
       o.file = args[i + 1] ?? "";
       i += 2;
     } else if (arg === "--roadmap") {
@@ -891,14 +906,18 @@ const readBody = (file: string): string =>
 
 const main = (args: readonly string[]): string => {
   const o = parseArgs(args);
-  if (o.mode === "lint" || o.mode === "parent-lint") {
+  if (o.mode === "lint" || o.mode === "parent-lint" || o.mode === "proposal-lint") {
     if (o.parent !== "") {
       throw new Failure(`--${o.mode} takes no parent`);
     }
     if (o.file !== "-" && !isFile(o.file)) {
       throw new Failure(`no such file: ${o.file}`);
     }
-    const body = parseBody(readBody(o.file));
+    const text = readBody(o.file);
+    if (o.mode === "proposal-lint") {
+      return line(proposalLint(text));
+    }
+    const body = parseBody(text);
     return o.mode === "lint"
       ? line({ ...lint(body), decisions: decisionCounts(body.decs) })
       : line(parentLint(body));
@@ -930,6 +949,28 @@ const main = (args: readonly string[]): string => {
   switch (o.mode) {
     case "parent-body": {
       const done = withSections(loaded.parent.body, readFileSync(o.file, "utf8"), o.file);
+      if (done.kind === "error") {
+        throw new Failure(done.message);
+      }
+      return done.text;
+    }
+    case "split-parent": {
+      const split = viewOf(loaded).view.parent.split;
+      if (split === null) {
+        throw new Failure(`#${o.parent} has no split proposal`);
+      }
+      if (
+        !split.approved ||
+        split.stale ||
+        split.decisions.open > 0 ||
+        split.decisions.contradictory > 0
+      ) {
+        throw new Failure(`the split proposal of #${o.parent} is not approved`);
+      }
+      const done = splitParent(
+        loaded.parent.body,
+        latestProposal(loaded.parent.comments.nodes)?.body ?? "",
+      );
       if (done.kind === "error") {
         throw new Failure(done.message);
       }

@@ -119,6 +119,7 @@ const issues = (
     blockedBy: { nodes: [] },
     blocking: { nodes: [] },
     subIssues: { totalCount: nodes.length, nodes },
+    comments: { nodes: [] },
   };
   writeFileSync(issuesJson, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
 };
@@ -189,5 +190,5 @@ test("parent.breakage reports planned, open and closed", () => {
 test("--next still answers", () => {
   issues("OPEN", "OPEN", true, true, true);
   const d = json(run(["-R", "test/repo", "1", "--next"]));
-  assert.ok(["doctor", "running", "user", "done"].includes(d.next), d.next);
+  assert.ok(["split", "doctor", "issue", "project-pr", "user", "done"].includes(d.next), d.next);
 });

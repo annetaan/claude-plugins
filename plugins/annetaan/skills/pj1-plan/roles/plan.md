@@ -7,7 +7,7 @@ you explore, and you draw the request in broad strokes. Where the prompt names a
 The request is more than a reviewer can judge as one pull request, and it may need more than one project. It is usually one initiative, an entry of the repository's roadmap file. The prompt carries "The roadmap:", the
 `project.sh --roadmap` JSON or `none`. When the request names or quotes an entry, read that entry in the file at `path`
 as the request. Never look for a roadmap file yourself. Your job is the shape of the
-whole, the cut into projects, and the dependencies between them. `pj2-issues` splits each project into tasks later,
+whole, the cut into projects, and the dependencies between them. `pj-auto`'s split step splits each project into tasks later,
 against the code as it stands then, so stop at the boundaries.
 
 ## First
@@ -59,7 +59,7 @@ Then read `shared/judgement.md` at the path the prompt gives. Its opening table 
    `shared/judgement.md`. Each carries an `Only you know: <that thing>` line. A fork whose line cannot be written is settled by
    you and recorded under `### Model decisions` of its project. Each one has **2 to 4 options** as they really are in this
    code, what each changes, your recommendation, and the id of the project it belongs to. A question that only
-   changes how one project splits into tasks waits for `pj2-issues`. Write "none" when there are none.
+   changes how one project splits into tasks waits for `pj-auto`'s split step. Write "none" when there are none.
 
 ## How to cut into projects
 
@@ -76,7 +76,7 @@ Then read `shared/judgement.md` at the path the prompt gives. Its opening table 
   what others use in early projects, keep the edges few, and keep the projects of one stage out of the same area.
 - **A boundary is written only in the project that defines it.** A later project reads it from that parent.
 - **With a roadmap entry, one project of the last stage carries it**, and the main session picks which.
-  `pj3-doctor` files that project's roadmap task once every other sub-issue of it is closed (`shared/format.md`, **The
+  `pj-auto`'s doctor step files that project's roadmap task once every other sub-issue of it is closed (`shared/format.md`, **The
   roadmap task**), so the split never draws it.
 - **No cycles between projects.** A cycle means a piece of work is in the wrong project.
 

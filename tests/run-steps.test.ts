@@ -9,7 +9,7 @@ import {
   type Check,
   type DueFacts,
   type RuleFacts,
-} from "../plugins/annetaan/skills/pj4-running/scripts/pure/run-steps.ts";
+} from "../plugins/annetaan/skills/pj-auto/scripts/pure/run-steps.ts";
 
 const squashOnly = {
   squashMergeAllowed: true,

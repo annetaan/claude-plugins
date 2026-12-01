@@ -16,6 +16,7 @@ const home = join(tmp, "home");
 const bin = join(tmp, "bin");
 const work = join(tmp, "work");
 const issuesJson = join(tmp, "issues.json");
+const branchesJson = join(tmp, "branches.json");
 mkdirSync(home);
 mkdirSync(bin);
 writeFileSync(
@@ -29,7 +30,7 @@ if [ "$1 $2" = "api graphql" ]; then
   for arg in "$@"; do
     case "$arg" in
       query=*"updatedAt body"*) cat '${issuesJson}'; exit 0 ;;
-      query=*"ro: ref("*) echo '{"data":{"repository":{"ro":{"compare":{"status":"IDENTICAL"}},"mo":{"totalCount":0},"po":{"nodes":[]}}}}'; exit 0 ;;
+      query=*"ro: ref("*) cat '${branchesJson}'; exit 0 ;;
     esac
   done
   echo "fake gh: unexpected query" >&2
@@ -40,6 +41,13 @@ exit 1
 `,
   { mode: 0o755 },
 );
+const setBranches = (status: string, po: readonly object[]): void => {
+  writeFileSync(
+    branchesJson,
+    `${JSON.stringify({ data: { repository: { ro: { compare: { status } }, mo: { totalCount: 0 }, po: { nodes: po } } } })}\n`,
+  );
+};
+setBranches("IDENTICAL", []);
 const env = {
   ...process.env,
   PATH: `${bin}:${process.env["PATH"] ?? ""}`,
@@ -94,7 +102,7 @@ const issue = (
   url: `https://github.com/test/repo/issues/${number}`,
   title: `Task ${number}`,
   state: "OPEN",
-  stateReason: null,
+  stateReason: null as string | null,
   updatedAt: "2000-01-01T00:00:00Z",
   body: `## Goal\n\nRename foo.\n\n## Design\n\n- \`src/app.ts\` (changed): rename \`foo\`.\n\n## Acceptance criteria\n\n- \`foo\` is renamed.\n\n## Decisions\n\n${decisionsOf(decision)}\n## Out of scope\n\nNothing.\n`,
   labels: {
@@ -125,6 +133,7 @@ const setGraph = (
     blockedBy: { nodes: parentBlockedBy },
     blocking: { nodes: parentBlocking },
     subIssues: { totalCount: subs.length, nodes: subs },
+    comments: { nodes: [] },
   };
   writeFileSync(issuesJson, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
 };
@@ -147,7 +156,7 @@ test("an issue stopped on a detail goes to the doctor", () => {
 
 test("a ready issue with its decisions settled is workable", () => {
   setGraph(project(2, 3), [issue(2, "ready", "none"), issue(3, "ready", "none", 2)]);
-  assert.deepEqual(verdict(next()), ["running", "workable", 2]);
+  assert.deepEqual(verdict(next()), ["issue", "workable", 2]);
 });
 
 test("the project shows workable, runOrder, stopAt and waiting", () => {
@@ -165,7 +174,22 @@ test("the project shows workable, runOrder, stopAt and waiting", () => {
   assert.deepEqual(shown.parent.runOrder, [2, 3]);
   assert.deepEqual(shown.parent.stopAt, { number: 4, why: "not-ready" });
   assert.deepEqual(shown.parent.waiting, [5]);
-  assert.deepEqual(verdict(next()), ["running", "workable", 2]);
+  assert.deepEqual(verdict(next()), ["issue", "workable", 2]);
+});
+
+test("every sub-issue closed with a conflicting project pull request reads project-pr conflict", () => {
+  const pull = { url: "https://github.com/test/repo/pull/7", number: 7, mergeable: "CONFLICTING" };
+  setGraph(project(2), [
+    { ...issue(2, "ready", "none"), state: "CLOSED", stateReason: "COMPLETED" },
+  ]);
+  setBranches("BEHIND", [pull]);
+  try {
+    assert.deepEqual(view().parent.projectPr, pull);
+    const d = next();
+    assert.deepEqual([d.next, d.why, d.url], ["project-pr", "conflict", pull.url]);
+  } finally {
+    setBranches("IDENTICAL", []);
+  }
 });
 
 test("the parent carries its lint", () => {

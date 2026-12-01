@@ -148,6 +148,7 @@ const setup = (merged: boolean, state: "OPEN" | "CLOSED" = "OPEN"): Clone => {
     blockedBy: { nodes: [] },
     blocking: { nodes: [] },
     subIssues: { totalCount: 1, nodes: [subIssue] },
+    comments: { nodes: [] },
   };
   writeFileSync(graph, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
   writeFileSync(join(fake, "state"), state);
@@ -158,7 +159,7 @@ const setup = (merged: boolean, state: "OPEN" | "CLOSED" = "OPEN"): Clone => {
         repository: {
           ro: { compare: { status: "BEHIND" } },
           mo: { totalCount: merged ? 1 : 0 },
-          po: { nodes: merged ? [] : [{ url: PULL }] },
+          po: { nodes: merged ? [] : [{ url: PULL, number: 9, mergeable: "MERGEABLE" }] },
         },
       },
     })}\n`,
@@ -406,13 +407,7 @@ test("close 1 on a project not merged stops with not-merged and its pull request
 
 test("close 1 refuses a comment without the cleanup marker before reading GitHub", () => {
   const c = setup(true);
-  const out = printed(
-    c.main,
-    "close",
-    "1",
-    "--comment",
-    closeComment("**[pj4-running]** merged\n"),
-  );
+  const out = printed(c.main, "close", "1", "--comment", closeComment("**[pj-auto]** merged\n"));
   assert.equal(out.status, "stop");
   assert.equal(out.reason, "no-marker");
   assert.deepEqual(calls(), []);

@@ -16,7 +16,6 @@ export type RunRecord = {
   readonly parent: number | null;
   readonly pr: number | null;
   readonly from: string | null;
-  readonly unattended: boolean;
   readonly tmp: string | null;
 };
 
@@ -53,8 +52,6 @@ const VALUE_FLAGS = [
   "--tmp",
 ] as const;
 
-const UNATTENDED = "--unattended";
-
 const NUMBER_FLAGS = ["--issue", "--parent", "--pr"] as const;
 
 const ENTRY_FLAGS: Readonly<
@@ -62,8 +59,8 @@ const ENTRY_FLAGS: Readonly<
 > = {
   standalone: { needs: [], may: ["--issue"] },
   pr: { needs: ["--pr", "--head"], may: [] },
-  issue: { needs: ["--issue", "--parent", "--tmp"], may: [UNATTENDED] },
-  sync: { needs: ["--parent", "--from", "--tmp"], may: [UNATTENDED] },
+  issue: { needs: ["--issue", "--parent", "--tmp"], may: [] },
+  sync: { needs: ["--parent", "--from", "--tmp"], may: [] },
 };
 
 const COMMON: readonly string[] = ["--entry", "--base", "--level", "--source"];
@@ -87,15 +84,11 @@ export const beginFlags = (args: readonly string[]): Omit<RunRecord, "start"> | 
   const given = new Map<string, string>();
   for (let i = 0; i < args.length; i += 1) {
     const word = args[i] ?? "";
-    if (word !== UNATTENDED && !isValueFlag(word)) {
+    if (!isValueFlag(word)) {
       return `begin: ${word} is not a flag`;
     }
     if (given.has(word)) {
       return `begin: ${word} given twice`;
-    }
-    if (word === UNATTENDED) {
-      given.set(word, "");
-      continue;
     }
     const value = args[i + 1];
     if (value === undefined) {
@@ -146,7 +139,6 @@ export const beginFlags = (args: readonly string[]): Omit<RunRecord, "start"> | 
     parent: number("--parent"),
     pr: number("--pr"),
     from: text("--from"),
-    unattended: given.has(UNATTENDED),
     tmp: text("--tmp"),
   };
 };
@@ -178,8 +170,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     return null;
   }
   const found: Readonly<Record<string, unknown>> = Object.fromEntries(Object.entries(parsed));
-  const { start, entry, base, head, level, source, issue, parent, pr, from, unattended, tmp } =
-    found;
+  const { start, entry, base, head, level, source, issue, parent, pr, from, tmp } = found;
   if (
     typeof start !== "string" ||
     typeof entry !== "string" ||
@@ -192,12 +183,11 @@ export const parseRecord = (text: string): RunRecord | null => {
     !numberOrNull(parent) ||
     !numberOrNull(pr) ||
     !textOrNull(from) ||
-    typeof unattended !== "boolean" ||
     !textOrNull(tmp)
   ) {
     return null;
   }
-  return { start, entry, base, head, level, source, issue, parent, pr, from, unattended, tmp };
+  return { start, entry, base, head, level, source, issue, parent, pr, from, tmp };
 };
 
 export const statusFields = (record: RunRecord, facts: RunFacts) => ({

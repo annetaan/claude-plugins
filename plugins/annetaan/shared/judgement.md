@@ -30,7 +30,7 @@
 | Done means shown | the criteria and the flows | - | the evidence file | reads it, tries each `not run:`, walks the whole design in integration round 1 |
 | Proven by a run | - | - | answers with the finding's command | every finding |
 
-Design is the design session of workflow, the planners of pj1-plan and pj2-issues, and the issue writer. Project review is the project reviewer of pj3-doctor. Implementation and Review are the workflow sessions. `-` means the section asks nothing of that role.
+Design is the design session of workflow, the planners of pj1-plan and of pj-auto's split step, and the issue writer. Project review is the project reviewer of pj-auto's doctor step. Implementation and Review are the workflow sessions. `-` means the section asks nothing of that role.
 
 ## What a human is asked
 
@@ -52,7 +52,7 @@ The role file says where the list goes and how a human overturns an entry.
 
 The experiment runs the code the role was told to read. When that is a ref and not the working tree, copy the files you need from the ref into your scratch directory (`git show <ref>:<path>`), or record `not run`.
 
-When it cannot be run (a command refused in an unattended run, a service that is not here), the entry says `not run` and why, and the fork is decided by reading.
+When it cannot be run (a command refused, a service that is not here), the entry says `not run` and why, and the fork is decided by reading.
 
 ## Assumptions
 

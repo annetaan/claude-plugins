@@ -1,6 +1,6 @@
 ---
 name: workflow
-description: Runs one implementation as design, then per task (implement, review rounds, one commit), then an integration review when the plan has more than one task, then a finish step that merges the base in and resolves the conflicts under review when the branch conflicts with it, pushes and opens a pull request, then files each design decision in technology, infrastructure, database or delivery that review seat a finds as an issue labelled `decision`. Also resolves the conflicts of a pull request that is already open, with the same review rounds, and pushes the merge to its branch. The standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`, and leaves the main working tree alone, except for adding the user's answers to its `.worktreeinclude`, which it proposes to the default branch in a pull request of its own. The review rounds run through Markdown files in the run's work report directory. Use it only when the user names this skill or invokes /annetaan:workflow, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), because it spawns several sub-sessions, adds commits, opens a pull request assigned to the user, labels the one issue a standalone run is given `doing` and assigns it to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
+description: Runs one implementation as design, then per task (implement, review rounds, one commit), then an integration review when the plan has more than one task, then a finish step that merges the base in and resolves the conflicts under review when the branch conflicts with it, pushes and opens a pull request, then files each design decision in technology, infrastructure, database or delivery that review seat a finds as an issue labelled `decision`. Also resolves the conflicts of a pull request that is already open, with the same review rounds, and pushes the merge to its branch, and hands a conflict in a project's pull request from `pj/<n>` to pj-auto. The standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`, and leaves the main working tree alone, except for adding the user's answers to its `.worktreeinclude`, which it proposes to the default branch in a pull request of its own. The review rounds run through Markdown files in the run's work report directory. Use it only when the user names this skill or invokes /annetaan:workflow, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), because it spawns several sub-sessions, adds commits, opens a pull request assigned to the user, labels the one issue a standalone run is given `doing` and assigns it to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
 ---
 
 # workflow
@@ -37,7 +37,7 @@ prints one JSON object with a `status`. A non-zero exit is a usage error or an u
 and stop. The standalone flow and From a pull request call it.
 **Ending with nothing changed** in `worktree.md` and the end of From a pull request remove the run's worktree with
 `<plugin>/scripts/cleanup.sh run`.
-`<plugin>/scripts/include.sh`, written `include.sh`, has two subcommands, each printing one JSON object with a `status`. `remember` records the answers of **Files `.worktreeinclude` does not name** in `worktree.md`. `share` proposes `<MAIN>/.worktreeinclude` to the default branch (**Sharing `.worktreeinclude`** in `worktree.md`). The standalone flow, From a pull request, pj4-running, level and pj-roadmap call both, the last two through steps 3 and 4 of **The worktree** in `worktree.md`.
+`<plugin>/scripts/include.sh`, written `include.sh`, has two subcommands, each printing one JSON object with a `status`. `remember` records the answers of **Files `.worktreeinclude` does not name** in `worktree.md`. `share` proposes `<MAIN>/.worktreeinclude` to the default branch (**Sharing `.worktreeinclude`** in `worktree.md`). The standalone flow, From a pull request, level and pj-roadmap call both, the last two through steps 3 and 4 of **The worktree** in `worktree.md`. pj-auto calls `share` alone.
 
 Every entry also uses `<plugin>/scripts/flow.sh`, written `flow.sh`, which owns the run's work directory and the
 review seats, one git worktree each beside `<WT>`. `flow.sh begin` makes the work directory (**Begin**), and
@@ -160,7 +160,7 @@ and `SendMessage` with the same `Read <path> first and follow it.` to the sessio
 inputs is no kind. You write it as one line naming the file it asks about: the evidence file the `work` prompt named,
 when it is missing (**Detail and implement** in `loop.md`, and `no-evidence` of `flow.sh round` in step 4 of **Review** there); `<WORKDIR>/detail/task-<k>.md`, when it is
 missing (**Detail and implement** in `loop.md`); the reply of the last round, when it is not in after a context summary (**Review** in `loop.md`); the redraw
-of `<WORKDIR>/plan.md` (**When the plan breaks** in `loop.md`); the `Diverged:` forward and the wait (`pj4-running/run-issue.md`); the
+of `<WORKDIR>/plan.md` (**When the plan breaks** in `loop.md`); the `Diverged:` forward and the wait (`pj-auto/steps/run-issue.md`); the
 screenshots, when they are missing, and the `malformed` forward of `flow.sh decisions` to seat a, naming
 `<WORKDIR>/decisions.md` (`finish.md`).
 
@@ -172,13 +172,13 @@ makes the work directory with `review/` and `seats/` in it, and writes the start
 hands on to `run.json` there. A worktree holds one run.
 
 ```bash
-<plugin>/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--unattended] [--tmp <dir>]
+<plugin>/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--tmp <dir>]
 ```
 
 - `<entry>` is `standalone`, `pr`, `issue` or `sync`, and `--base` the branch the run's pull request or merge goes
   into. The other flags each entry takes: `standalone` `--issue` when **The issue** in `standalone.md` took one; `pr`
-  `--pr` and `--head`; `issue` `--issue`, `--parent`, `--tmp` and, in an unattended run, `--unattended`; `sync`
-  `--parent`, `--from`, `--tmp` and, in an unattended run, `--unattended`. Any other combination is a usage error, exit 1, whose last line names the entry's flags.
+  `--pr` and `--head`; `issue` `--issue`, `--parent` and `--tmp`; `sync` `--parent`, `--from` and `--tmp`. Any other
+  combination is a usage error, exit 1, whose last line names the entry's flags.
 - `<level>` and `<source>` are `level` and `source` of the `level.sh show` JSON the entry holds (**The level**), so
   `run.json` and the agents' model and effort come from one read.
 - **`ok`**: `start`, `workdir` and every field written to `run.json`. Keep `start` as `<START>` and `workdir` as
@@ -243,15 +243,15 @@ message of **The prompts**.
 - **Keep the reports from the sub-agents short.** The role instructions cap them. A report that pastes a diff or a log fills the one context that runs the whole flow, which is yours. When a long one arrives, say so, and ask for the gist next time.
 - **One task is one commit, and a commit happens only after the review approves.** A commit mid-round drops the diff out of the working-tree view the review reads.
 - **No branches, no history rewriting from the sub-sessions.** The main session owns `git checkout -b`, run in `<WT>`. `git rebase`, `git reset --hard` and `--amend` break the `START` comparison. The role instructions say the same.
-- **Each Bash call runs one command with its values written out.** No shell variables, no `$(...)`, no chaining. A command's own redirect into a file, `> <path>`, is part of that one command, as **Commands** in `shared/between-skills.md` allows. Read the output whole. pj4-running drives this flow in runs that cannot answer a permission question, and auto mode's classifier may refuse a command no rule matches.
+- **Each Bash call runs one command with its values written out.** No shell variables, no `$(...)`, no chaining. A command's own redirect into a file, `> <path>`, is part of that one command, as **Commands** in `shared/between-skills.md` allows. Read the output whole. Claude Code asks before it runs a command no rule matches, and the run waits on the user.
 - **A URL in a message to the user stands between spaces.** Only a plain ASCII space or a line break touches either end: no bracket, punctuation or quote, and no particle or full-width punctuation in a language written without spaces. Write it bare, outside backticks and Markdown links. A terminal such as Ghostty ends a link at the first space, so anything touching the URL becomes part of the link and opens the wrong page (`<plugin>/shared/between-skills.md`, **Issues in a report**).
-- **Never write into `work-reports/` without checking it is ignored.** Unchecked, the report and the screenshots ride into the next commit. `worktree.sh create` (standalone, From a pull request) and `run.sh start` of pj4-running (a run from an issue, a sync) add it to `.git/info/exclude` before anything is written there, and `flow.sh begin` checks it again. Never edit `.gitignore`.
+- **Never write into `work-reports/` without checking it is ignored.** Unchecked, the report and the screenshots ride into the next commit. `worktree.sh create` (standalone, From a pull request) and `run.sh start` of pj-auto (a run from an issue, a sync) add it to `.git/info/exclude` before anything is written there, and `flow.sh begin` checks it again. Never edit `.gitignore`.
 - **The standalone flow never touches `<MAIN>`, except for the lines `include.sh` adds to `<MAIN>/.worktreeinclude`.** Never switch, stash, commit or clean there. Everything runs in `<WT>`. `include.sh share` only reads `<MAIN>`: the file reaches the default branch through a pull request of its own.
-- **`worktree.sh` is for the standalone flow and From a pull request.** pj4-running's runs never call it. **`flow.sh` is called by every entry**, with the absolute `<WT>`, and `lint` with the absolute path of a review file.
+- **`worktree.sh` is for the standalone flow and From a pull request.** pj-auto's runs never call it. **`flow.sh` is called by every entry**, with the absolute `<WT>`, and `lint` with the absolute path of a review file.
 - **Do not move anything under `<WORKDIR>` into version control.** The report, the screenshots and the diff are worth more untracked. Move them only when the user asks.
 - Report a failure when it happens: a failing test, a design that falls apart. **Approved commits are already on the branch and the task in flight is uncommitted in the working tree.** Say both.
-- Standalone, the main session pushes and opens the pull request. A run from an issue, the main session also pushes and opens the draft pull request. Nothing is merged here. pj4-running
+- Standalone, the main session pushes and opens the pull request. A run from an issue, the main session also pushes and opens the draft pull request. Nothing is merged here. pj-auto
   merges. From a pull request, the main session pushes the merge commit to the pull request's branch, as a
-  fast-forward. A sync pushes nothing. pj4-running pushes the merge commit.
+  fast-forward. A sync pushes nothing. pj-auto pushes the merge commit.
 - **A merge of another branch into the run's branch happens only in The merge task**, and only after `worktree.sh
-  sync` or pj4-running's `run.sh sync` found a conflict. A clean merge is left to GitHub.
+  sync` or pj-auto's `run.sh sync` found a conflict. A clean merge is left to GitHub.

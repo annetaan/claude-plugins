@@ -15,7 +15,7 @@ import { spawnSync } from "node:child_process";
 
 export const script = join(
   import.meta.dirname,
-  "../plugins/annetaan/skills/pj4-running/scripts/run.sh",
+  "../plugins/annetaan/skills/pj-auto/scripts/run.sh",
 );
 
 const tmp = mkdtempSync(join(tmpdir(), "run-merge-"));
@@ -54,6 +54,7 @@ const parent = {
   blockedBy: { nodes: [] },
   blocking: { nodes: [] },
   subIssues: { totalCount: 1, nodes: [sub] },
+  comments: { nodes: [] },
 };
 writeFileSync(graph, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
 
@@ -130,7 +131,7 @@ git(tmp, "config", "--global", "init.defaultBranch", "main");
 
 export const closedComment = join(tmp, "closed.md");
 export const unmarked = join(tmp, "unmarked.md");
-writeFileSync(closedComment, "**[pj4-running]** closed\n");
+writeFileSync(closedComment, "**[pj-auto]** closed\n");
 writeFileSync(unmarked, "closed\n");
 
 export const clone = join(tmp, "clone");

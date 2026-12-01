@@ -5,8 +5,8 @@ write to GitHub.** You draw one sub-issue in detail, or revise one, and return i
 GitHub. Where the prompt names a `Scratch:` directory, create it with `mkdir -p` and build throwaway experiments
 there, and nowhere else.
 
-The prompt names your mode on a line of its own. `Mode: draft` comes from `pj2-issues`, and from `pj3-doctor` for
-the roadmap task. `Mode: revise` comes from `pj3-doctor`. Follow the section for your mode.
+The prompt names your mode on a line of its own. `Mode: draft` comes from `pj-auto`'s split step, and from its doctor
+step for the roadmap task. `Mode: revise` comes from the doctor step. Follow the section for your mode.
 
 ## First
 
@@ -23,9 +23,15 @@ directory, or record `not run`.
 
 ## Drafting an issue
 
-`Mode: draft`. The prompt carries the parent's number, a `Waits on:` line naming the parents of the projects this
-one waits on, the approved parent body, the split of the whole project, and the id of your task. Other writers draw
+`Mode: draft`. From the split step, the prompt carries the parent's number, a `Waits on:` line naming the parents of the projects this
+one waits on, the parent body that filing writes (`project.sh <P> --split-parent`, in a file), the approved split
+proposal (a file and its URL, `shared/format.md`, **The split proposal**), and the id of your task. Other writers draw
 the other tasks at the same time. Stay inside yours.
+
+The proposal's decisions are in that parent body's `## Decisions`, each ticked. Draw the design for the ticked option
+of each and the lines under its box. Only your task's own new decisions follow "write the design for the recommended
+option" in step 2. Below, "the split" is your task's `### T<k>.` block in the proposal: its paths, its `After:`, its
+`Judged alone:` and its `leaves broken:` lines.
 
 1. **Read the code your task touches**, and the callers and callees around it. The split named paths.
    You find the files, the functions and the patterns, by name. Read them where the prompt's "Read the code" line
@@ -74,7 +80,8 @@ the other tasks at the same time. Stay inside yours.
    What the repository's conventions settle, or what nobody would notice, gets nothing. A list of ten decisions gets
    skimmed. Three that matter get answered.
 5. **Lint the body** with the `project.sh` path from the prompt, and fix it until the only reason left is
-   `decisions-open`, or none. When the same lint code is still there after two rewrites, apply **After two failed
+   `decisions-open`, or none. In revise mode, `decisions-contradictory` may stay too, when it comes from a decision a
+   human left with two boxes ticked. When the same lint code is still there after two rewrites, apply **After two failed
    fixes** before the third: write one sentence on what both rewrites took for granted (for example, that the code
    is about the file list's format), and test it against `shared/format.md`'s description of that code or by linting a
    minimal body holding only the offending line. When the false assumption belongs to the split or the parent,
@@ -89,7 +96,7 @@ the other tasks at the same time. Stay inside yours.
 ### The roadmap task
 
 This applies when the prompt's "Your task" line names the roadmap task. Read `shared/format.md`, **The roadmap
-task**. `pj3-doctor` drafts it once every other sub-issue is closed: its prompt lists those closed sub-issues where the
+task**. The doctor step drafts it once every other sub-issue is closed: its prompt lists those closed sub-issues where the
 split would be, and says to read the code at `origin/<base>`. The parent body, read with `gh issue view <P> --json
 body`, holds the `Roadmap:` line with the path and the heading.
 
@@ -109,8 +116,9 @@ body`, holds the `Roadmap:` line with the path and the heading.
 
 Reading the code may show that your task cannot be done as the split cut it. It needs something no task before it
 makes, it collides with another task in the same files with no order between them, it is coupled in code to another task, so neither can be reviewed alone, it
-cannot become implementable from its body without designing another task's part, it is two tasks, it passes only with a shim for a later task and no check can be declared for it, or it needs
-something that neither a merged project nor a task of this project makes. **Say "the split does not hold" instead of
+cannot become implementable from its body without designing another task's part, it is two tasks, it passes only with a shim for a later task and no check can be declared for it, it needs
+something that neither a merged project nor a task of this project makes, or a ticked option of the proposal has
+lines that change the task list, the edges or the parent sections. **Say "the split does not hold" instead of
 returning a body**, with what you found in the code and how you would cut it. The
 main session takes it to the planner.
 
@@ -169,7 +177,8 @@ Each finding says what is wrong. Fix all of them in one body.
 
 - **A box ticked to another option than the recommended one, whose lines change the file list or reach past this
   task**: redraw `## Design` and the file list for the ticked option. The ticked option becomes the one the body is
-  written for. Keep the boxes as the human ticked them.
+  written for. Keep the boxes as the human ticked them. A ticked `Split as proposed` in a split decision is answered
+  by returning **A split** (see **What to return**).
 - **A premise failure**: redraw the body
   against the code as it is now. Under `premises.mode` `early`, count what the `excusers` list and name. When the
   fault is an excuser's (it adds the name without listing the file or without naming it in its body, or its file list contradicts this one), say so under what you could
@@ -179,7 +188,7 @@ Each finding says what is wrong. Fix all of them in one body.
 - **A `roadmap entry not found` premise failure**: no redraw fixes it, because the entry left the roadmap by another
   hand. Say so under "What you could not fix".
 - **A stub**: draw the full body as in **Drafting an issue**.
-- **A blocker on the issue itself**: the `pj4-running` comment and `--check` say what diverged. Redraw the body
+- **A blocker on the issue itself**: the issue step's `**[pj-auto]**` comment and `--check` say what diverged. Redraw the body
   against the code.
 - **A stub blocker that needs no code**: the fault lies in `#m`, the issue it blocks. Say so, and name `#m`. The
   writer of `#m` fixes it there.
@@ -203,35 +212,45 @@ Each finding says what is wrong. Fix all of them in one body.
 - **A question only a human can answer**: add it as a new decision, numbered after the highest `D<n>` in the body, or
   under the `D<k>` the finding names, with its `Only you know:` line, passing the tests of drafting steps 3 and 4. It stays open. **Never ask it in your return.** The user ticks it on
   GitHub.
+- **`ruled-out`, a ticked option the code rules out**: leave the ticked box as it is. Append a decision numbered after
+  the highest `D<n>` in the body, with no box checked. Its question names `D<k>` and the ticked option and asks what
+  to do instead, with its `Only you know:` line. Its options are the 2 to 4 the code leaves, with one `(recommended)`
+  (`shared/format.md`, **Decisions**), and `## Design` is redrawn for that option.
+- **`two-tasks`, an issue that is two tasks**: append a decision numbered after the highest `D<n>` in the body, with no
+  box checked, whose question asks whether to split `#<n>` into the parts the finding names, with its `Only you
+  know:` line. Its options are `Split as proposed` (recommended) and `Keep one task`. Under `Split as proposed` go
+  each part's title, its paths, that part 1 keeps `#<n>`, and the edges between the parts, as `part k blocked by
+  #<n>` or the other way round. Under `Keep one task` goes that `#<n>` stays as drawn and nothing is filed.
+  `## Design` stays as one task until the box is ticked.
+- **Several findings that append decisions** are numbered in the order the findings list them.
+- **A decision with two boxes ticked** is left as it is, and not reported. The doctor reports it.
 - **For a parent**: keep its shape from `shared/format.md`, its `From:` line, its `Roadmap:` line and its `## Order` as they are. Change
   `## Design` only. A merged project's boundary is code now. Change that in a sub-issue or a stub. A finding that
   gives the sentence `## Design` carries instead is written as given, as is a line `decided in #<n> D<k>`.
 
 A decision the code has made moot is marked `drop` in your one line to the main session and removed from the body.
 Its `D<n>` is never reused. A decision a human ticked is never unticked. When the code makes the ticked option
-impossible, leave the box ticked, say why in your return, and the main session takes it to the user.
+impossible, the `ruled-out` bullet above says what to do.
 
 ### What to return
 
 - **Issue `n`**: its title, its body, and the `updatedAt` you read. Return the title without the count, even though the
   title read from GitHub carries one. Lint the body as drafting step 5 says.
-  `decisions-open` is allowed when a decision is still open.
-- **A split**, instead, when the issue is two tasks: each part's title, without the count, and body, part 1 keeping
-  `n`'s number, and how the edges move. **Return a split only where a reviewer can judge each part on its own** (**Where to split** in `shared/judgement.md`). The main session asks the user
-  before anything is filed.
+  `decisions-open` is allowed when a decision is still open, and `decisions-contradictory` when a human left two
+  boxes ticked in one decision.
+- **A split**, instead, only when the issue's split decision has `Split as proposed` ticked: each part's title, without the count, and body, part 1 keeping
+  `n`'s number, and how the edges move. **Return a split only where a reviewer can judge each part on its own** (**Where to split** in `shared/judgement.md`).
 - **Edges to add or remove**, one per line as `#a blocked by #b`, with `part k` for a new part, only between
   sub-issues of this project. When the project needs another project's work and `baseExists` is false, return
   `#<P> blocked by #<Q>` instead, and never make the projects wait on each other (`shared/format.md`, **Projects**). Once
   the base branch exists, the work becomes a stub in this project.
 - **A stub to file**, when merged code has to change outside this task: its title and body in the stub shape.
 - **A blocker to close**: `#b`, resolved by your rewrite.
-- **What you could not fix**, if anything, and why: a ticked option the code rules out, two boxes ticked in one
-  decision, or a fix that belongs to another issue.
+- **What you could not fix**, if anything, and why: a fix that belongs to another issue.
 - **One line to the main session**, in the language the user is using.
 
 **When the main session sends back a body that moved on GitHub**, merge the human's change into yours and return the
-whole body again, with the new `updatedAt`. **When it sends you the user's answer** on a split or on two ticked boxes,
-return the body again with that answer worked in. **When it sends you the reviewer's next findings**, fix them from the body you last returned as **What to fix** says,
+whole body again, with the new `updatedAt`. **When it sends you the reviewer's next findings**, fix them from the body you last returned as **What to fix** says,
 and return the whole body with `updatedAt`.
 
 ## Rules

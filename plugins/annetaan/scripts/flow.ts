@@ -83,14 +83,14 @@ const USAGE = `usage: flow.sh run <WT> <seat> <probe dir>   snapshot the working
                                               run <probe dir>/run.sh there and print its exit and its last 40 lines
        flow.sh close <WT>                    remove the seats; safe when there is none, and when <WT> is already gone
        flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source>
-                     [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--unattended] [--tmp <dir>]
+                     [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--tmp <dir>]
                                               make the run's work directory under <WT>/work-reports/ with review/ and seats/,
                                               take HEAD as the start, and write the start and every flag to run.json;
                                               standalone optionally --issue, pr --pr and --head, issue --issue, --parent
-                                              and --tmp, sync --parent, --from and --tmp, issue and sync optionally
-                                              --unattended; a worktree holds one run, and a second begin stops with begun
+                                              and --tmp, sync --parent, --from and --tmp; a worktree holds one run, and a
+                                              second begin stops with begun
        flow.sh status <WT> [<scope>]         print every field of the worktree's run.json (start, entry, base, head, level,
-                                              source, issue, parent, pr, from, unattended, tmp), the work directory, the
+                                              source, issue, parent, pr, from, tmp), the work directory, the
                                               branch, the agents and seats of the level, the progress (the commits since
                                               the start) and the run's files; with a scope (task-<k>, integration or merge)
                                               also its next round, whether the cap is reached, the last verdict and the

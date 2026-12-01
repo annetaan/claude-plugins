@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const script = join(import.meta.dirname, "../plugins/annetaan/skills/pj4-running/scripts/run.sh");
+const script = join(import.meta.dirname, "../plugins/annetaan/skills/pj-auto/scripts/run.sh");
 const projectSh = join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "run-issues-"));
@@ -100,6 +100,7 @@ const setGraph = (nodes: readonly Node[], parentBlockedBy: readonly object[] = [
     blockedBy: { nodes: parentBlockedBy },
     blocking: { nodes: [] },
     subIssues: { totalCount: nodes.length, nodes: nodes.map(node) },
+    comments: { nodes: [] },
   };
   writeFileSync(graph, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
 };
@@ -134,7 +135,7 @@ const comment = join(tmp, "comment.md");
 const stubFile = join(tmp, "stub.md");
 const badStub = join(tmp, "bad-stub.md");
 const unmarked = join(tmp, "unmarked.md");
-writeFileSync(comment, "**[pj4-running]** stopped\n");
+writeFileSync(comment, "**[pj-auto]** stopped\n");
 writeFileSync(stubFile, STUB_BODY);
 writeFileSync(badStub, "## Goal\n");
 writeFileSync(unmarked, "stopped\n");
@@ -227,7 +228,7 @@ test("close and stop refuse an unmarked comment before any write", () => {
 
 test("close takes the marker of every skill", () => {
   const marked = join(tmp, "marked.md");
-  for (const marker of ["**[pj3-doctor]**", "**[pj4-running]**", "**[cleanup]**"]) {
+  for (const marker of ["**[pj-auto]**", "**[cleanup]**"]) {
     setup();
     writeFileSync(marked, `${marker} closed\n`);
     const out = printed(runSh("close", "1", "2", "--comment", marked));
@@ -239,7 +240,7 @@ test("close takes the marker of every skill", () => {
 test("close stops with parent on the parent and on a project it waits on, before any write", () => {
   const marked = join(tmp, "parent.md");
   for (const n of ["1", "9"]) {
-    for (const marker of ["**[cleanup]**", "**[pj4-running]**"]) {
+    for (const marker of ["**[cleanup]**", "**[pj-auto]**"]) {
       setup([{ ...openTask, state: "CLOSED", stateReason: "COMPLETED" }], [earlier]);
       writeFileSync(marked, `${marker} merged\n`);
       const out = printed(runSh("close", "1", n, "--comment", marked));
