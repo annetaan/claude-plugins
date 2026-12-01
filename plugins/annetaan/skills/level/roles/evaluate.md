@@ -12,16 +12,16 @@ Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENT
 root, and the design documents they name. **Never change anything, and run no command that writes, `git` included.**
 Reading commands such as `git log` and `git show` are fine.
 
-The main session hands you the JSON of `level.sh show`, the `agents` that `level.sh show` gives at `standard` and `high`,
+The main session hands you the JSON of `level.sh show`, the `agents` and `seats` that `level.sh show` gives at `standard` and `high`,
 the level file as it stands on origin's default branch (or none), the JSON of `level.sh history`, which holds `unread` beside `runs` and `groups`, today's date, and the
 worktree `<WT>` to read the code in.
 
 ## What the levels mean
 
 The level picks how much model the design session, the planners, the project reviewer, the implementation session,
-the review seats and the issue writer get. The `agents` of each level in your prompt say which model and
-effort each of those agents gets. That is the only place to read them from. A level whose `agents` name no
-`workflow-reviewer-b` reviews with one seat.
+the review seats and the issue writer get. The `agents` and `seats` of each level in your prompt say which model and
+effort each of those agents and each review seat gets. They are the only place to read them from. A level whose `seats`
+hold no `b` reviews with one seat.
 
 - **`standard`** fits most repositories: opus throughout, one review seat, and that seat on more effort than the worker.
 - **`high`** is the full strength, for a repository where a slip is easy to make and hard to see. It adds a second review seat on another model.

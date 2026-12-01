@@ -1,5 +1,5 @@
 import { LEVEL_SEATS } from "./agent-table.ts";
-import { showAgents } from "./level-file.ts";
+import { showAgents, showSeats } from "./level-file.ts";
 
 const ENTRIES = ["standalone", "pr", "issue", "sync"] as const;
 
@@ -198,7 +198,7 @@ export const statusFields = (record: RunRecord, facts: RunFacts) => ({
   workdir: facts.workdir,
   branch: facts.branch,
   agents: showAgents(record.level),
-  seats: [...(LEVEL_SEATS[record.level] ?? [])],
+  seats: showSeats(record.level),
   progress: [...facts.progress],
   files: { ...facts.files, details: [...facts.files.details] },
 });

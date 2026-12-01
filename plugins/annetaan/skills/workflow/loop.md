@@ -58,7 +58,7 @@ The scope's values come from the script, not from counting files:
 
 It prints what `status <WT>` prints, with `scope`, `round`, `cap`, `verdict` and `open` added. `round` is the next round, and it is the `<r>` of every file name in this section. `flow.sh prompt` reads it the same way for the prompts of **Review** and **Respond**. `verdict` is the verdict of the last round file, null before round 1. `open` lists the findings the last round left open, each with its `id`, `stood` (how many round files marked it `stands` or `stands again`) and `reply` (`fixed` or `disagree` from the last round's reply, null when that reply or its line is missing). `cap` is read from what `flow.sh round` prints after step 4.
 
-1. **Start every seat of `seats` in one message.** `seats` is the one `flow.sh status <WT> <scope>` above prints, in a task, the integration review and the merge task alike. Each seat writes `<scope>-round-<r>-<seat>.md`, the seat file of round `round`. In round 1, run for each seat
+1. **Start one seat per key of `seats` in one message.** `seats` is the one `flow.sh status <WT> <scope>` above prints, in a task, the integration review and the merge task alike, and every seat is an `annetaan:workflow-reviewer` session. Each seat writes `<scope>-round-<r>-<seat>.md`, the seat file of round `round`. In round 1, run for each seat
 
    ```bash
    <plugin>/scripts/flow.sh prompt <WT> seat <scope> <seat>

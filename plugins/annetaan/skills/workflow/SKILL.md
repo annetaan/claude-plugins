@@ -72,9 +72,9 @@ review seats. The script `<plugin>/scripts/level.sh` is written `level.sh` in th
 
 It prints `status: ok` with `level`, `source` (`file`, `override` or `default`), `ref`, `evaluated`, `reviewBy`,
 `warning`, `agents` and `seats`. `agents.<name>` holds the `model` and the `effort` of `workflow-design`,
-`workflow-worker`, `workflow-reviewer-a`, `workflow-reviewer-b`, `pj-planner`, `pj-reviewer` and `pj-issue-writer`,
-for each of them the level runs. `seats` lists the review seats this level runs, `a` alone at `standard` and `a` and
-`b` at `high`, and `agents` names a `workflow-reviewer-<seat>` for exactly those. Keep the JSON. Print `level <level> (<source>)`
+`workflow-worker`, `pj-planner`, `pj-reviewer` and `pj-issue-writer`, for each of them the level runs.
+`seats.<seat>` holds the `model` and the `effort` of each review seat the level runs, `a` alone at `standard` and `a`
+and `b` at `high`. Keep the JSON. Print `level <level> (<source>)`
 once, and `warning` on a line of its own when it is set. A warning never stops the run. The finish's `flow.sh record`
 writes the `level` and `source` that `begin` stored into `log.md` (`finish.md`, **The work report**), and
 `/annetaan:level` reads them back from the merged pull requests.
@@ -100,18 +100,19 @@ of the run in `<WORKDIR>` (**The run's files**), and every finding is resolved b
 worked in, and that travels as the handover notes (**Commit** in `loop.md`).
 
 **Every task, and the integration review when the plan has more than one task, run on the same agents**:
-`annetaan:workflow-worker` for implementation, and one `annetaan:workflow-reviewer-<seat>` for each seat of `seats`,
-the review panel. `seats` comes from `flow.sh status <WT> <scope>`, which **Review** in `loop.md` runs before its
+`annetaan:workflow-worker` for implementation, and one `annetaan:workflow-reviewer` session per key of `seats`, the
+review panel, each `Agent` call's `description` naming its seat. `seats` comes from `flow.sh status <WT> <scope>`, which **Review** in `loop.md` runs before its
 step 1, in every entry. There is no per-task choice to make. Seat a runs once more at the finish, to judge the decisions
 (`finish.md`, **The decisions**).
 They ship with this plugin. The design session runs on `annetaan:workflow-design`, which ships with this plugin too.
-**Every `Agent` call passes the `model` and `effort` that `flow.sh prompt` prints for it** (**The prompts**), the
-pair of its agent at the `level` of `run.json`. The one call whose prompt is written by hand, **Design** in
+**Every `Agent` call passes the `model` and `effort` that `flow.sh prompt` prints for it** (**The prompts**), at the
+`level` of `run.json`: a seat's from `seats.<seat>`, the decisions' from `seats.a`, and any other call's from its
+agent's `agents.<agent>`. The one call whose prompt is written by hand, **Design** in
 `standalone.md`, takes them from `agents.workflow-design` of the level JSON (**The level**), which `flow.sh status
 <WT>` prints too.
 
 **Seat `b` that cannot start**, at the level that runs it (a weekly limit, a rate limit, the model is unavailable), is
-spawned again as `annetaan:workflow-reviewer-b` with the same prompt file, `model: "opus"` and the same `effort`. **A seat that returns no
+spawned again as `annetaan:workflow-reviewer` with the same prompt file, `model: "opus"` and the same `effort`. **A seat that returns no
 report is a dropout**: the round goes on with the seats that reported, and the `Seats:` line of the round file says so.
 When no seat reported, step 1 of **Review** in `loop.md` starts them again.
 
@@ -129,19 +130,20 @@ It fills the template `$FLOW/prompts/<kind>.md` with the run's paths, the start 
 an issue, and the worktree line last, which keeps every session in `<WT>` and away from `<MAIN>`. It writes the result
 to `<WORKDIR>/prompts/<kind>[-<scope>][-<seat>].md`, overwriting an earlier one, and prints
 `{"status": "ok", "path": ..., "agent": ..., "model": ..., "effort": ...}`. `agent`, `model` and `effort` are null
-where the table says so.
+where the table says so. `model` and `effort` are those of `seats.<seat>` for `seat`, of `seats.a` for `decisions`,
+and of `agents.<agent>` for the other kinds.
 
 | Kind | Scope | Agent | Sent by |
 | --- | --- | --- | --- |
 | `work` | any | `workflow-worker` | `Agent` |
-| `seat` | any, with seat `a` or `b` | `workflow-reviewer-<seat>` | `Agent` |
+| `seat` | any, with seat `a` or `b` | `workflow-reviewer` | `Agent` |
 | `again` | any | null | `SendMessage` |
 | `respond` | any | null | `SendMessage` |
 | `commit` | any | null | `SendMessage` |
 | `detail` | `task-<k>`, `k` of 2 or more | null | `SendMessage` |
 | `report` | none | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
 | `design` | none | `workflow-design` | `Agent` |
-| `decisions` | none | `workflow-reviewer-a` | `Agent` |
+| `decisions` | none | `workflow-reviewer` | `Agent` |
 
 The scope is `task-<k>`, `integration` or `merge`. Send each file with one line:
 

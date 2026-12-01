@@ -92,7 +92,7 @@ The seat sessions of the last review have ended. This is a new seat a session, a
    <plugin>/scripts/flow.sh prompt <WT> decisions
    ```
 
-   It names `<WORKDIR>/design.md`, `<WORKDIR>/plan.md`, what the user settled, `<WORKDIR>/changes.diff`, `<WORKDIR>/log.md` and `Write: <WORKDIR>/decisions.md`. Start `annetaan:workflow-reviewer-a` with its line and the `model` and `effort` the JSON prints (**The prompts** in `SKILL.md`). When the seat returns and `<WORKDIR>/decisions.md` does not exist, start the seat once more with the same line.
+   It names `<WORKDIR>/design.md`, `<WORKDIR>/plan.md`, what the user settled, `<WORKDIR>/changes.diff`, `<WORKDIR>/log.md` and `Write: <WORKDIR>/decisions.md`. Start `annetaan:workflow-reviewer`, as seat a, with its line and the `model` and `effort` the JSON prints (**The prompts** in `SKILL.md`). When the seat returns and `<WORKDIR>/decisions.md` does not exist, start the seat once more with the same line.
 2. **File the issues.**
 
    ```bash

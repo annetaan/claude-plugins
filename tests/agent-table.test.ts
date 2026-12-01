@@ -40,6 +40,12 @@ test("parseRecordLine refuses an unknown level, an unknown source and a trailing
 });
 
 test("every level seats a, and seat b runs only at high", () => {
-  assert.deepEqual(LEVEL_SEATS, { standard: ["a"], high: ["a", "b"] });
-  assert.deepEqual(Object.keys(AGENTS["workflow-reviewer-b"] ?? {}), ["high"]);
+  assert.deepEqual(LEVEL_SEATS, {
+    standard: { a: ["opus", "high"] },
+    high: { a: ["opus", "high"], b: ["fable", "medium"] },
+  });
+  assert.deepEqual(
+    Object.keys(AGENTS).filter((name) => name.startsWith("workflow-reviewer")),
+    [],
+  );
 });

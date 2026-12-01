@@ -96,8 +96,8 @@ tasks actually produced. A plan that turns out to be wrong surfaces there, befor
 **Five review rounds per task, fixed.** A task that does not settle in five comes back to you with the open points
 laid out, and its changes stay uncommitted in the run's worktree. Saying "stop" partway through the rounds works too.
 
-The implementation session and the review seats **start fresh for every task**, each on its own agent,
-whatever the task. A task boundary is a cheap place to
+The implementation session and the review seats **start fresh for every task**, whatever the task: the
+implementation session on its agent, and each seat on `annetaan:workflow-reviewer` with that seat's model and effort. A task boundary is a cheap place to
 start over. The code is in git, the plan is a file of the run, and every review finding is resolved. What is left
 is how this repository wants to be worked in, and that rides along as **handover notes**: five lines
 from each session, folded together into `<WORKDIR>/notes.md`, where `<WORKDIR>` is the run's work report directory, capped at fifteen.
@@ -339,7 +339,7 @@ Workflow runs these from the plugin's `scripts/`:
 - [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
 - [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
 - [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, reports a scope's round, cap and open findings, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head and the `Level:` line into `log.md`, writes the prompt of each sub-agent call, and files the decision issues of `decisions.md`
-- [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
+- [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O
 
 The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with a table that maps each
@@ -348,4 +348,4 @@ section to the roles that apply it, and what only a TypeScript change needs in
 
 The design, implementation and review sessions run on agents that ship with the plugin (`../../agents/`). Design is
 `annetaan:workflow-design`. Implementation is `annetaan:workflow-worker`
-and review is seat `annetaan:workflow-reviewer-a`, joined at `high` by `annetaan:workflow-reviewer-b` on another model. The models and efforts are in the agent table of [the plugin README](../../README.md), and those of the design session, the implementation session and the review seats at each level of the repository in its level table.
+and review is `annetaan:workflow-reviewer`, one session per seat: seat a, joined at `high` by seat b on another model. The models and efforts are in the agent table of [the plugin README](../../README.md), and those of the design session, the implementation session and the review seats at each level of the repository in its level table.
