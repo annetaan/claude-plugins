@@ -188,8 +188,7 @@ and the list before its first `## ` heading outside a code fence, or at the end.
 `From:` and `Roadmap:`, stay as they are. It fails like `--order` on a cycle.
 `issue.sh order` writes this text, guarded by `--since` (`between-skills.md`, **Writing to GitHub**).
 
-`--parent-body <file>` is the same splice for the sections from `## Goal` on, and the diff of a parent change reads
-it. It prints the parent's body as GitHub has it now, with the CR removed, keeps the lines above its first `## Goal`
+`--parent-body <file>` is the same splice for the sections from `## Goal` on. It prints the parent's body as GitHub has it now, with the CR removed, keeps the lines above its first `## Goal`
 heading outside a code fence, `## Order` among them, and puts the file after them, with the file's leading and
 trailing blank lines dropped and one newline at the end. It writes nothing. It fails with
 `project: the parent body has no ## Goal heading` when the body has no such heading, and with

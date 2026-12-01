@@ -11,6 +11,7 @@ in `state.md`, and what the skills agree on between them is in `between-skills.m
 | Part | On GitHub |
 | --- | --- |
 | The project | one **parent issue** labelled **`project`**. Its body holds the design of this project. |
+| The proposed split of a project, before it is filed | a **split proposal** comment on the parent (see **The split proposal**) |
 | A project split into tasks | the **`doing`** label on the parent |
 | A task | one **sub-issue** of the parent. One task becomes one pull request. |
 | Where the work lands | the **base branch** `pj/<P>`, named after the parent's number (see **The parent issue body**) |
@@ -48,8 +49,8 @@ waits on. Projects in the same stage can run in parallel.
 
 **`pj2-issues` splits a project only once every project it waits on is merged**, so the split reads their code.
 
-**A parent edge changes only while the waiting project has no base branch**, by `pj2-issues` or `pj3-doctor`, after
-the user approves it. The base branch is cut from `<from>` once, and has no way to take in another project's work
+**A parent edge changes only while the waiting project has no base branch**: in `pj2-issues` through the `## Edges`
+of a split proposal the user approved (**The split proposal**), in `pj3-doctor` after the user approves it. The base branch is cut from `<from>` once, and has no way to take in another project's work
 later. Once it exists, work the project needs from elsewhere becomes a stub in the project itself.
 
 ### Relationships
@@ -127,7 +128,7 @@ each branch kept from existing code still serves>
 
 ## Decisions
 
-<the answers the user gave to pj1-plan and pj2-issues, each one settled, in the shape of a sub-issue decision. None. when there were none>
+<the answers the user gave to pj1-plan and the decisions ticked in the split proposal, each one settled, in the shape of a sub-issue decision. None. when there were none>
 
 ## Out of scope
 
@@ -348,7 +349,9 @@ reason.
   is a contradiction to raise with the user.
 - **A human settles a decision by ticking its box on GitHub.**
 - **An answer that is none of the options** is a new option line the human writes and ticks, or a comment on the
-  issue. `pj3-doctor` has the writer work either into the body.
+  issue. `pj3-doctor` has the writer work either into the body. For a decision of a split proposal, it is a new
+  option line ticked on the proposal, or a comment on the parent, which makes the proposal stale so that the next
+  `pj2-issues` run draws a new one.
 - A line starting with `Decided:` may follow the options, with the reason in one or two sentences. A human may write
   it, and a writer that redraws the body keeps it.
 - A decision `pj4-running` appends is numbered after the highest `D<n>`, with no box checked.
