@@ -1,13 +1,14 @@
 ---
 name: pj4-running
-description: Takes the project from a number given, a sub-issue's number naming its parent, the project this conversation is on, or the only project with sub-issues, and otherwise asks which project to work on. Creates the project's base branch on its first start, once every project it waits on is merged. Works down the run order in the parent's Order list one sub-issue at a time, and stops at the first issue that is not workable. Each one is detailed against the code and run through workflow's task loop and review rounds as reviewed commits, with no skill loaded, then pj4-running merges its pull request into the base branch and closes the issue itself. Once every sub-issue is closed, merges the branch the base branch was made from into it, with workflow's merge task resolving any conflict, then opens the pull request from the base branch into that branch, and leaves its merge to the user. Works on each issue in a git worktree of its own, so the main working tree stays free for the user. Files unplanned work as stub issues and stops on a blocker. The fourth of four skills, after pj1-plan, pj2-issues and pj3-doctor. Run it again on a project whose pull request is open to resolve that pull request's conflicts: it brings the source branch in again under review. Use it only when the user names this skill or invokes /annetaan:pj4-running, when the user asks to resolve the conflicts of a project's pull request (from `pj/<n>`), or when the workflow skill hands such a request over, because it creates branches, pushes, opens and merges pull requests, and edits issues and labels.
+description: Takes the project from a number given, a sub-issue's number naming its parent, the project this conversation is on, or the only project with sub-issues, and otherwise asks. Creates the project's base branch on its first start, once every project it waits on is merged. When the branch the base branch was made from has moved, merges it into the base branch before the first issue. Works down the run order in the parent's Order list one sub-issue at a time, and stops at the first issue that is not workable. Each one is detailed against the code, runs through workflow's task loop and review rounds as reviewed commits with no skill loaded, then pj4-running merges its pull request into the base branch and closes the issue itself. Once every sub-issue is closed, merges that branch in again, then opens the pull request from the base branch into it, and leaves its merge to the user. workflow's merge task resolves the conflicts of each merge. Works on each issue in a git worktree of its own, so the main working tree stays free. Files unplanned work as stubs and stops on a blocker. The fourth of four pj skills, after pj3-doctor. Run it again on a project whose pull request is open to resolve its conflicts. Use it only when the user names this skill or invokes /annetaan:pj4-running, when the user asks to resolve the conflicts of a project's pull request (from `pj/<n>`), or when the workflow skill hands such a request over, because it creates branches, pushes, opens and merges pull requests, and edits issues and labels.
 ---
 
 # pj4-running
 
 The fourth of the four pj skills: it works down a project's run order, the parent's `## Order`, and merges one pull
-request per sub-issue. Once every sub-issue is closed, it merges `<from>` into the base branch and opens the project's
-pull request, from the base branch into `<from>`, and the user merges it.
+request per sub-issue. At the start of a run, when `<from>` has commits the base branch lacks, it merges `<from>` into
+the base branch before the first issue. Once every sub-issue is closed, it merges `<from>` into the base branch and
+opens the project's pull request, from the base branch into `<from>`, and the user merges it.
 
 You are the main session. **You do not write code.** workflow's sessions implement and review. You own the branch,
 the merge, the issues, the labels and the notices.
@@ -18,8 +19,9 @@ the merge, the issues, the labels and the notices.
   `git worktree list --porcelain`. `git rev-parse --show-toplevel` would print the worktree you are in, which is
   wrong when the skill starts from another worktree.
 - **`<WT>`** is the worktree of the entry at hand, under `<MAIN>/.claude/worktrees/`. Each issue `<k>` runs in
-  `pj-<P>-<k>-<stamp>`, which `run.sh worktree` makes (**The issues** step 2 in `issues.md`). The merge of `<from>` and the
-  declared checks run in `pj-<P>-sync-<stamp>`, which `run.sh sync` makes (`project-pr.md`). Each is made fresh from
+  `pj-<P>-<k>-<stamp>`, which `run.sh worktree` makes (**The issues** step 2 in `issues.md`). Each merge of `<from>`, at a
+  run's start and before the project's pull request, runs in `pj-<P>-sync-<stamp>`, which `run.sh sync` makes
+  (`run-sync.md`), and so do the declared checks. Each is made fresh from
   the tip of `origin/<base>`.
 
 The main session stands in `<MAIN>` between entries, and runs only `project.sh`, `issue.sh`, `run.sh`, `include.sh`
@@ -66,7 +68,7 @@ This skill uses six more things:
   the sections **The level**, **Agents**, **The prompts**, **Begin**, **The run's files** and **Rules for the whole
   flow** of `$RUNNING/../workflow/SKILL.md`
 
-Parts of this skill live in files next to this one, named by their bare name from here on: `$RUNNING/issues.md` (**The order**, **Approval**, **The issues**, **A redrawn issue**, **When a run returns**), `$RUNNING/project-pr.md` (**The project's pull request**), `$RUNNING/run-issue.md` (a sub-issue's run) and `$RUNNING/run-sync.md` (a conflicted sync). **The end of the run** is in this file.
+Parts of this skill live in files next to this one, named by their bare name from here on: `$RUNNING/issues.md` (**The order**, **Approval**, **Before the first issue**, **The issues**, **A redrawn issue**, **When a run returns**), `$RUNNING/project-pr.md` (**The project's pull request**), `$RUNNING/run-issue.md` (a sub-issue's run) and `$RUNNING/run-sync.md` (**Bringing `<from>` in**, **Ending the sync worktree** and **A conflicted merge**). **The end of the run** is in this file.
 
 **Language**: talk to the user in the user's language. Write issue, comment and pull request text in the repository's
 language (`pj1-plan/format.md`, **Writing bodies**). The tokens in (`pj1-plan/format.md`, **Fixed tokens**) stay in English.
@@ -97,7 +99,7 @@ $RUNNING/scripts/run.sh start <P>
 
 `start` checks the clone, `gh` and the repository, and reads the project with `project.sh`. It creates the base
 branch from the tip of `<from>` when the base branch is missing and every project `<P>` waits on is merged, as
-`pj1-plan/between-skills.md` says under **The base branch**. Then it fetches the base branch and reads the rules on it.
+`pj1-plan/between-skills.md` says under **The base branch**. Then it fetches the base branch and `<from>`, and reads the rules on the base branch.
 
 Act by `status`.
 
@@ -145,6 +147,8 @@ Act by `status`.
   `rules` and `assignee`. `start` read the parent's assignees on the way to `run`, and assigned the user when nobody
   was assigned. Print `#<P> assigned to <assignee.login>` when `assignee.added` is true. When `created` is not null,
   this run created the base branch. Print `<base> created from <from> at <short sha>`, and keep the SHA for **Approval** in `issues.md`.
+  Keep `behind` as `<behind>`, the number of commits `origin/<from>` has that `origin/<base>` lacks, for **Approval**
+  and **Before the first issue** in `issues.md`.
   Go through the rest of this section, then take **The level**, then read `issues.md` and follow it from **The order**.
 
 When `rules.selfMerge` is `unknown`, the rules on the base branch could not be read. The rules call failed, or the
@@ -243,8 +247,9 @@ Every way the run ends comes here: the run order is done, the run stopped, or th
 ## Report to the user
 
 - the base branch `<base>`, and whether this run created it
-- how `<from>` came into `<base>`: already in, merged as `<sha>`, or merged as `<sha>` after workflow resolved the
-  conflicts in the files it names, or why it did not
+- how `<from>` came into `<base>`, once for the start of the run and once before the project's pull request, each:
+  not needed (`behind` 0, at the start), already in, merged as `<sha>`, or merged as `<sha>` after workflow resolved
+  the conflicts in the files it names, or why it did not. Add a sync worktree that `run.sh end` kept
 - the project's pull request with its URL, when there is one, and that merging it is the user's job
 - the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one, that merging it
   is the user's job, and that `/annetaan:cleanup <its number>` removes its worktree
@@ -318,8 +323,9 @@ section does not name never reads as done.
 - **The next run never uses the work a stopped run left in a worktree `run.sh end` kept, commits included.** The issue is redone in a new worktree.
 - **Never push to `<from>` or to the default branch, push to the base branch only through `run.sh sync`, and never
   rewrite their history.** The one branch this skill creates outside a pull request is the project's base branch,
-  through the API, in `run.sh start`. The one commit that reaches it outside a pull request is the merge of `<from>`,
-  pushed as a fast-forward by `run.sh sync`. The project's pull request is opened from that branch as it stands on
+  through the API, in `run.sh start`. The commits that reach it outside a pull request are merges of `<from>`, each
+  pushed as a fast-forward by `run.sh sync`, at a run's start when `<from>` moved and before the project's pull
+  request. The project's pull request is opened from that branch as it stands on
   origin.
 - **Close an issue only through `run.sh close` or `run.sh merge`, which refuse one that is not due, a project's
   parent, or a comment file that starts with no marker, and close as completed**, or through `issue.sh close` as
@@ -330,4 +336,5 @@ section does not name never reads as done.
 - After a context summary, the run comes back by one rule.
   - While an entry runs, enter again the worktree the last `#<k> worktree <path>` or `sync worktree <path>` line names, when `git rev-parse --show-toplevel` prints anything else. Then run `$RUNNING/../workflow/scripts/flow.sh status <WT>`, and read `run-issue.md` or `run-sync.md`, the workflow file the run was in, and the sections of `workflow/SKILL.md` those files read (**Agents**, **The prompts**, **Begin**, **The run's files**, **Rules for the whole flow**). Inside an entry, `level`, `agents` and `seats` come from `status`, and so do `<P>` (`parent`), `$TMP` (`tmp`) and whether the run is unattended (`unattended`). pj4-running passed its own values to `begin`, so they agree with its lines. A `stop` with `no-run` means the summary came before **Begin**: go on at **Begin** with the values of the next bullet.
   - Between entries, take `<P>` and whether the run is unattended from the last `project #<P>` line, and `$TMP` from the last `tmp` line. The run comes back from the progress lines and `project.sh <P>`. `level` and `source` come from the last `level` line, and `level.sh show` is not run again.
-  - Read `issues.md` again when the run is in **The order**, **Approval**, **The issues**, **A redrawn issue** or **When a run returns**, and `project-pr.md` when it is in **The project's pull request**.
+  - Read `issues.md` again when the run is in **The order**, **Approval**, **Before the first issue**, **The issues**, **A redrawn issue** or **When a run returns**, `project-pr.md` when it is in **The project's pull request**, and `run-sync.md` when it is in a sync.
+  - A sync's caller is read from the project: while a sub-issue is open it is **Before the first issue** in `issues.md`, and once every sub-issue is closed it is **The project's pull request** in `project-pr.md`. What the sync hands back goes to that caller.

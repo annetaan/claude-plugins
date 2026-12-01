@@ -89,10 +89,12 @@ names (`format.md`, **The parent issue body**), through the GitHub API, in `run.
 
 A base branch cut later starts from a newer `<from>`, and conflicts less when it is merged back at the end.
 
-Once every sub-issue is closed, `pj4-running` merges `<from>` into the base branch, then opens the pull request from
-the base branch into `<from>` (see **Pull requests**). The merge commit is pushed to the base branch directly, as a
-fast-forward, the one commit that reaches it outside a pull request. A conflict is resolved by the `workflow` skill,
-under review, before that push. Merging the pull request is a human's job. No skill merges it.
+At the start of a run, when `<from>` has commits the base branch lacks, `pj4-running` merges `<from>` into the base
+branch before the first issue, so that a fix that lands on `<from>` reaches the project's work. Once every sub-issue is
+closed, it merges `<from>` into the base branch again, then opens the pull request from the base branch into `<from>`
+(see **Pull requests**). These merges of `<from>` are the only commits that reach the base branch outside a pull
+request. Each is pushed to the base branch directly, as a fast-forward, and a conflict is resolved by the `workflow`
+skill, under review, before that push. Merging the pull request is a human's job. No skill merges it.
 
 **Closing a parent** as completed means its project is merged. Only `cleanup` closes a merged project's parent, with
 `**[cleanup]**` and `--reason completed`, through `cleanup.sh close`, which refuses a project `project.sh` does not read
