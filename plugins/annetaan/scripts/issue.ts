@@ -16,6 +16,7 @@ import { readCheck, readOrder, readProject } from "./project.ts";
 
 const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...]
                                    add and remove labels on #<n> in one call, at least one of the two; make sure each added label exists
+       issue.sh take <n>|<url>     label #<n> doing and assign it to @me in one write; stop on another repository, a pull request, a closed issue or a pj issue
        issue.sh parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>
                                    lint the parent body with its From: and Roadmap: lines and file it labelled project in one write
        issue.sh sub <P> --title <t> [--blocked-by <n>,<m>] [--blocking <k>] [--label <name>] --body <file>
@@ -36,7 +37,7 @@ const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...
        issue.sh close <n> --reason completed|not-planned --comment <file>
                                    post the marked comment and close #<n> in one write; on a closed issue, write nothing
 Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message":
-moved, closed, no-marker, lint, cycle, kept or check. Exit 1 means a usage error or an unexpected failure.
+moved, closed, no-marker, lint, cycle, kept, check, other-repo, not-an-issue or project. Exit 1 means a usage error or an unexpected failure.
 `;
 
 export const LABELS = {
@@ -46,7 +47,10 @@ export const LABELS = {
   ],
   blocker: ["B60205", "pj4-running stopped on this. Settle it before anything else."],
   project: ["5319E7", "The parent issue of a pj project. Its sub-issues are the project's tasks."],
-  doing: ["1D76DB", "A pj project whose sub-issues are filed. It marks the parent issue."],
+  doing: [
+    "1D76DB",
+    "Work has started: a pj parent whose sub-issues are filed, or an issue a workflow run took up.",
+  ],
 } as const satisfies Readonly<Record<string, readonly [string, string]>>;
 
 export type LabelName = keyof typeof LABELS;
@@ -190,6 +194,73 @@ export const editLabels = (
   add: readonly LabelName[],
   remove: readonly LabelName[],
 ): StatusObject => settled(() => labelWrite(n, add, remove));
+
+type TakeView = {
+  readonly url: string;
+  readonly state: string;
+  readonly labels: readonly string[];
+};
+
+const takeRefusal = (
+  n: number,
+  issue: Readonly<TakeView>,
+  parent: Readonly<{ number: number; labels: readonly string[] }> | null,
+): readonly [string, string] | null => {
+  if (!/\/issues\/[0-9]+\/?$/.test(issue.url)) {
+    return ["not-an-issue", `#${n} is a pull request`];
+  }
+  if (issue.state === "CLOSED") {
+    return ["closed", `#${n} is closed`];
+  }
+  if (issue.labels.includes("project")) {
+    return ["project", `#${n} is labelled project`];
+  }
+  if (parent?.labels.includes("project") === true) {
+    return ["project", `#${n} belongs to a pj project (#${parent.number} is labelled project)`];
+  }
+  return null;
+};
+
+type IssueRef = { readonly n: number; readonly repo: string | null };
+
+type Named = readonly { readonly name: string }[];
+
+const names = (labels: Named): readonly string[] => labels.map((label) => label.name);
+
+const takeWrite = (ref: IssueRef): StatusObject => {
+  const { n } = ref;
+  if (ref.repo !== null) {
+    const here = gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]).trim();
+    if (here.toLowerCase() !== ref.repo.toLowerCase()) {
+      stop("other-repo", `#${n} is an issue of ${ref.repo}, not of ${here}`);
+    }
+  }
+  const raw = JSON.parse(
+    gh(["issue", "view", String(n), "--json", "number,url,state,labels,parent"]),
+  ) as Omit<TakeView, "labels"> & {
+    readonly labels: Named;
+    readonly parent: { readonly number: number; readonly url: string } | null;
+  };
+  const parentLabels = (url: string): readonly string[] =>
+    names(
+      (
+        JSON.parse(gh(["issue", "view", url, "--json", "labels"])) as {
+          readonly labels: Named;
+        }
+      ).labels,
+    );
+  const parent =
+    raw.parent === null
+      ? null
+      : { number: raw.parent.number, labels: parentLabels(raw.parent.url) };
+  const refusal = takeRefusal(n, { ...raw, labels: names(raw.labels) }, parent);
+  if (refusal !== null) {
+    stop(refusal[0], refusal[1]);
+  }
+  ensureLabel("doing");
+  gh(["issue", "edit", String(n), "--add-label", "doing", "--add-assignee", "@me"]);
+  return { status: "ok", number: n, url: raw.url };
+};
 
 type ParentArgs = {
   readonly title: string;
@@ -620,6 +691,17 @@ const positiveNumber = (s: string): number => {
   return Number.parseInt(s, 10);
 };
 
+const issueRef = (s: string): IssueRef => {
+  if (/^[0-9]+$/.test(s)) {
+    return { n: positiveNumber(s), repo: null };
+  }
+  const url = /^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/issues\/([0-9]+)\/?$/.exec(s);
+  if (url === null) {
+    throw new TypeError(`not an issue number or URL: ${s}`);
+  }
+  return { n: positiveNumber(url[3] ?? ""), repo: `${url[1] ?? ""}/${url[2] ?? ""}` };
+};
+
 const numberList = (s: string): readonly number[] => s.split(",").map(positiveNumber);
 
 const edgeList = (path: string): readonly Edge[] =>
@@ -710,6 +792,7 @@ const text = (s: string): string => s;
 
 const COMMANDS = [
   "label",
+  "take",
   "parent",
   "sub",
   "relate",
@@ -735,6 +818,10 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
         throw new UsageError("label takes --add, --remove or both");
       }
       return labelWrite(n, add, remove);
+    }
+    case "take": {
+      const a = args(["ref"], {});
+      return takeWrite(a.at("ref", issueRef));
     }
     case "parent": {
       const a = args([], {
