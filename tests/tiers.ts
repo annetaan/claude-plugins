@@ -59,6 +59,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "race-seat.test.ts": "verify",
   "race-worktree-create.test.ts": "verify",
   "references.test.ts": "ci",
+  "remote-launcher.test.ts": "ci",
   "reports.test.ts": "ci",
   "repository-comments.sh": "ci",
   "retired-words.test.ts": "ci",

@@ -30,7 +30,7 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 
 | Plugin | Install | Skills |
 | --- | --- | --- |
-| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [15 skills](plugins/annetaan/README.md#skills) |
+| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [16 skills](plugins/annetaan/README.md#skills) |
 
 - [workflow](plugins/annetaan/skills/workflow) runs one implementation, from design to pull request, in a worktree of its own, and
   [cleanup](plugins/annetaan/README.md#cleanup) tidies up after it.
@@ -47,6 +47,8 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
   renders a video of under one minute from it.
 - [pr-humans](plugins/annetaan/README.md#pr-humans) records on a pull request, open or closed, how people took part
   in it: where it came from, what they decided and what they edited by hand.
+- [remote-launcher](plugins/annetaan/README.md#remote-launcher) opens Claude Code sessions in a herdr workspace from
+  the Claude app on your phone, and the same sessions show in herdr when you are back.
 
 [How the skills fit together](plugins/annetaan/README.md#how-the-skills-fit-together) explains how workflow and the
 pj skills relate.
