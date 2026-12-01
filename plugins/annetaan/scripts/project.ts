@@ -29,6 +29,7 @@ import {
   type ParentNode,
   type Project,
   type PullRequest,
+  type ProjectPr,
   type PullRequestNode,
   type Stand,
   baseBranch,
@@ -72,7 +73,8 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
   -R <owner/repo>   read another repository (default: the repository of the current directory)
 --order exits non-zero and names the cycle when the blocked-by relationships have one,
         or when the projects wait on each other.
---next reads only. It prints what to run next (doctor, running, user or done), why, and a fingerprint of the state.
+--next reads only. It prints the step to run (split, doctor, issue, project-pr, user or done), why, and a fingerprint
+        of the state.
 --check runs inside a work tree of a clone of the repository, from any directory in it. It fetches the branch the base was made from,
         and the base branch once it exists. The parent comes before --check. It reads GitHub and fetches once whatever
         the count, and dies before printing anything when a number is no sub-issue.
@@ -326,7 +328,7 @@ const branches = (
   loaded: Loaded,
   deps: readonly DepBranch[],
 ): {
-  readonly own: Stand & { readonly openPr: string | null; readonly roadmapText: string | null };
+  readonly own: Stand & { readonly openPr: ProjectPr | null; readonly roadmapText: string | null };
   readonly deps: ReadonlyMap<number, Stand & { readonly states: readonly string[] }>;
 } => {
   const fields: string[] = [];
@@ -342,7 +344,7 @@ const branches = (
     );
     if (openPr) {
       fields.push(
-        `p${k}: pullRequests(headRefName: $b${k}, baseRefName: $f${k}, states: [OPEN], first: 1) { nodes { url } }`,
+        `p${k}: pullRequests(headRefName: $b${k}, baseRefName: $f${k}, states: [OPEN], first: 1) { nodes { url number mergeable } }`,
       );
     }
   };
@@ -370,10 +372,10 @@ const branches = (
     }
     out.set(dep.number, { ...stand(r, String(k)), states: nodes.map((s) => s.state) });
   }
-  const openPrs = (fieldOf(r, "po")?.nodes ?? []) as readonly { readonly url: string }[];
+  const openPrs = (fieldOf(r, "po")?.nodes ?? []) as readonly ProjectPr[];
   const blob = r["roadmapBlob"] as { readonly text?: string | null } | null | undefined;
   return {
-    own: { ...stand(r, "o"), openPr: openPrs[0]?.url ?? null, roadmapText: blob?.text ?? null },
+    own: { ...stand(r, "o"), openPr: openPrs[0] ?? null, roadmapText: blob?.text ?? null },
     deps: out,
   };
 };

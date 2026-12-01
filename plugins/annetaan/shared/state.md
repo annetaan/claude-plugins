@@ -49,7 +49,8 @@ repository, `no-origin` with no remote named origin, `gh` when `gh` is missing o
 
 ```
 {"parent": {"number", "title", "url", "state", "stateReason", "updatedAt", "labels": [names], "base", "from",
-            "baseExists", "merged", "projectPr", "waitedOnBy": [numbers], "startable",
+            "baseExists", "merged", "projectPr": {"url", "number", "mergeable"} or null,
+            "waitedOnBy": [numbers], "startable",
             "split": {"url", "createdAt", "updatedAt", "waitsOn": [numbers],
                       "decisions": {"total", "settled", "open", "contradictory"}, "approved", "stale"} or null,
             "waitsOn": [{"number", "title", "url", "state", "stateReason", "base", "merged"}],
@@ -75,8 +76,9 @@ repository, `no-origin` with no remote named origin, `gh` when `gh` is missing o
   (`format.md`, **The parent issue body**).
 - `baseExists` is true once the base branch is on origin, and `merged` is whether the project is merged (see
   **When a project is merged**).
-- `projectPr` is the url of the open pull request with the base branch as head and `<from>` as base, or null. It is
-  read for this project only, not for the projects in `waitsOn`.
+- `projectPr` is the open pull request with the base branch as head and `<from>` as base, or null: its `url`,
+  `number` and `mergeable` (`MERGEABLE`, `CONFLICTING` or `UNKNOWN`, as GitHub gives it). It is read for this project
+  only, not for the projects in `waitsOn`.
 - `waitsOn` is the projects this one waits on: the issues this parent is blocked by, by number. An open one is a
   project, with the `project` label and a `From:` line. A closed one is any issue the parent is blocked by, and its
   `merged` is read from its `stateReason`. Each carries its own `base`, `pj/<its number>`, and `merged`.
@@ -282,37 +284,43 @@ is `merged`. It does not look at the issue's `state`: a reader checks `state` fi
 `project.sh <P> --next` prints one line, read from the same view as `project.sh <P>`, and writes nothing to GitHub:
 
 ```
-{"next": "doctor" | "running" | "user" | "done", "why": "<code>", "issue": <n> or null, "url": <string> or null,
- "fingerprint": "<sha256 hex>"}
+{"next": "split" | "doctor" | "issue" | "project-pr" | "user" | "done", "why": "<code>", "issue": <n> or null,
+ "url": <string> or null, "fingerprint": "<sha256 hex>"}
 ```
 
-The rules run top to bottom, and the first that matches decides. `issue` is filled where the table names it, and `url`
-only for `merge-project-pr`.
+The rules run top to bottom, and the first that matches decides. `issue` is filled where the table names it. `url` is
+filled for `split-proposal` (`parent.split.url`), and for `conflict` and `merge-project-pr` (`projectPr.url`).
 
-| # | When | next / why | issue |
-|---|------|------------|-------|
-| 1 | the parent is `CLOSED` | `done` / `closed` | null |
-| 2 | the parent is `merged` and open | `user` / `cleanup` | null |
-| 3 | the project has no sub-issue | `user` / `split` | null |
-| 4 | `baseExists` is false and a project in `waitsOn` is not `merged` | `user` / `waits` | null |
-| 5 | an open issue has a merged pull request | `running` / `close-merged` | the smallest such number |
-| 6 | every sub-issue is closed: the roadmap task is due / `projectPr` is set / it is not | `doctor` / `roadmap-task` / `user` / `merge-project-pr` (with `url`) / `running` / `project-pr` | null |
-| 7 | `runOrder` is empty and `stopAt` is null: `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | null |
-| 8 | `runOrder` holds an issue | `running` / `workable` | `runOrder[0]` |
-| | otherwise | `doctor` / `stopAt.why` for `blocker`, `stub`, `not-ready` and `blocked`; `user` / `stopAt.why` for `contradictory` and `decisions` | `stopAt.number` |
+| # | When | next / why | issue | url |
+|---|------|------------|-------|-----|
+| 1 | the parent is `CLOSED` | `done` / `closed` | null | null |
+| 2 | the parent is `merged` and open | `user` / `cleanup` | null | null |
+| 3 | `baseExists` is false and an entry of `waitsOn` is `OPEN` and not `merged` | `user` / `waits` | null | null |
+| 4 | no sub-issue, and `parent.split` is null or `stale` | `split` / `draft` | null | null |
+| 5 | no sub-issue, and `parent.split.approved` is false or a decision in it is open or contradictory | `user` / `split-proposal` | null | `parent.split.url` |
+| 6 | no sub-issue | `split` / `file` | null | null |
+| 7 | `baseExists` is false and an entry of `waitsOn` is `CLOSED` and not `merged` | `doctor` / `waits-closed` | null | null |
+| 8 | an open issue has a merged pull request | `issue` / `close-merged` | the smallest such number | null |
+| 9 | every sub-issue is closed and the roadmap task is due | `doctor` / `roadmap-task` | null | null |
+| 10 | every sub-issue is closed: `projectPr` is null / its `mergeable` is `CONFLICTING` / otherwise | `project-pr` / `open`, `project-pr` / `conflict`, `user` / `merge-project-pr` | null | null, `projectPr.url`, `projectPr.url` |
+| 11 | `runOrder` holds an issue | `issue` / `workable` | the first of `runOrder` | null |
+| 12 | `stopAt` is null: `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | null | null |
+| 13 | otherwise, `stopAt` by its `why`: `blocker`, `stub`, `not-ready`, `blocked` / `contradictory`, `decisions` | `doctor` / that `why`, `user` / that `why` | `stopAt.number` | null |
 
 **The roadmap task is due** when `parent.roadmap` is set, no sub-issue in any state lists `path` in its `designPaths`,
-and `onBase` is true (`format.md`, **The roadmap task**). Row 6 looks at it before `projectPr`. A roadmap task closed
-as not planned, or two sub-issues that list the file, count as filed, so the project goes on to its pull request.
+and `onBase` is true (`format.md`, **The roadmap task**). Row 9 reads it before row 10 reads `projectPr`. A roadmap
+task closed as not planned, or two sub-issues that list the file, count as filed, so the project goes on to its pull
+request.
 
-Row 4 reads a project that waits before row 8, so row 8 never meets `waits`. `--next` does not run `--check`. A
-`detail` stop of `pj4-running` leaves the `blocker` label, and a `decision` stop leaves an open decision and no
+Rows 3 and 7 take a project that waits before row 11, so row 13 never meets `waits`. `--next` does not run `--check`.
+A `detail` stop of `pj4-running` leaves the `blocker` label, and a `decision` stop leaves an open decision and no
 `ready`, so `stopAt.why` sends the project to the doctor or to the user. A `blocking` stop leaves `ready` on the
 stopped issue and blocks it by an open stub labelled `blocker`, so its `stopAt.why` is `blocked` and it reads `doctor`
-/ `blocked`. A `round cap` stop changes no label, so the issue reads `running` / `workable` and the next run redoes it.
+/ `blocked`. A `round cap` stop changes no label, so the issue reads `issue` / `workable` and the next run redoes it.
 
 `fingerprint` is the sha256 of the parent's `updatedAt`, `state` and `labels`, each issue's `number`, `state`, `updatedAt` and
-`labels`, each issue's pull request `number` and `state`, and `projectPr`. A step that changes the project changes it.
+`labels`, each issue's pull request `number` and `state`, `parent.split`'s `url`, `updatedAt` and `stale`, and
+`projectPr` as the whole object. A step that changes the project changes it.
 
 ## Is the body still current?
 
