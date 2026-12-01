@@ -58,7 +58,5 @@ test("merge closes the issue through issue.sh close", () => {
   const writes = calls().filter(
     (line) => line.startsWith("issue ") && !line.startsWith("issue view"),
   );
-  assert.deepEqual(writes, [
-    "issue close 2 --reason completed --comment **[pj4-running]** closed ",
-  ]);
+  assert.deepEqual(writes, ["issue close 2 --reason completed --comment **[pj-auto]** closed "]);
 });

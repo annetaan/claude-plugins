@@ -202,7 +202,7 @@ test("splitView is stale after a later comment with no marker, not after one wit
   assert.equal(stale([comment("2026-01-01T00:00:00Z", "Earlier."), first], [5]), false);
   assert.equal(stale([first, comment("2026-01-03T00:00:00Z", "Split it in three.")], [5]), true);
   assert.equal(
-    stale([first, comment("2026-01-03T00:00:00Z", "**[pj3-doctor]** Redrawn #7.")], [5]),
+    stale([first, comment("2026-01-03T00:00:00Z", "**[pj-auto]** Redrawn #7.")], [5]),
     false,
   );
   assert.equal(stale([first], [6]), true);

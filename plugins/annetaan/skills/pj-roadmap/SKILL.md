@@ -5,7 +5,7 @@ description: Brings the repository's roadmap file under the pj skills. Checks it
 
 # pj-roadmap
 
-`pj-roadmap` is not one of the four pj skills. It runs on a repository whose roadmap file is not in the format the pj
+`pj-roadmap` runs apart from `pj1-plan` and `pj-auto`. It runs on a repository whose roadmap file is not in the format the pj
 skills read (`shared/format.md`, **The roadmap file**). It rewrites that one file so that each initiative is one `## ` section,
 on a branch of its own, and opens a pull request that the user merges. After the merge, `/annetaan:pj1-plan` can take an
 entry by its heading.

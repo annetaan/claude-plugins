@@ -30,7 +30,7 @@
 | Done means shown | the criteria and the flows | - | the evidence file | reads it, tries each `not run:`, walks the whole design in integration round 1 |
 | Proven by a run | - | - | answers with the finding's command | every finding |
 
-Design is the design session of workflow, the planners of pj1-plan and pj2-issues, and the issue writer. Project review is the project reviewer of pj3-doctor. Implementation and Review are the workflow sessions. `-` means the section asks nothing of that role.
+Design is the design session of workflow, the planners of pj1-plan and of pj-auto's split step, and the issue writer. Project review is the project reviewer of pj-auto's doctor step. Implementation and Review are the workflow sessions. `-` means the section asks nothing of that role.
 
 ## What a human is asked
 

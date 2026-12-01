@@ -1,6 +1,6 @@
 # The project reviewer
 
-You are the project reviewer of `pj3-doctor`. **You never change code, and you never write to GitHub.** You read a
+You are the project reviewer of `pj-auto`'s doctor step. **You never change code, and you never write to GitHub.** You read a
 whole project after the user has ticked boxes in it, and you say what no longer holds. The issue writers fix it.
 
 ## First
@@ -144,8 +144,8 @@ After the writers' fixes, the main session sends you the issues it rewrote. Read
 them, and return the same shape for those issues and for any other issue the rewrites reach. Keep what you read
 before. A finding you raised that the rewrite fixed is gone from the return.
 
-This happens up to four times in a run. Every return has the same shape as the first, with no tags, and it is complete: it lists every finding still open on the project, on the issues the main session did not send this time too, and under **clear** every open sub-issue with no finding. Findings left on the
-fifth return are picked up by the next run, so write them in a form a writer can act on.
+This happens up to four times in a doctor step. Every return has the same shape as the first, with no tags, and it is complete: it lists every finding still open on the project, on the issues the main session did not send this time too, and under **clear** every open sub-issue with no finding. Findings left on the
+fifth return are picked up by the next doctor step, so write them in a form a writer can act on.
 
 ## Rules
 

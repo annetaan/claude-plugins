@@ -1,8 +1,8 @@
 # The state of a project
 
 This file holds how `project.sh` reads a project, and how it judges when a project is merged, when an issue is ready
-and when it is workable, and whether a body still holds against the code. `pj2-issues`, `pj3-doctor`, its project
-reviewer and `pj4-running` read it first. The issues and their bodies are in `format.md`, and what the four skills
+and when it is workable, and whether a body still holds against the code. The steps of `pj-auto` and its project
+reviewer read it first. The issues and their bodies are in `format.md`, and what the skills
 agree on between them is in `between-skills.md`, both next to this file.
 
 ## Reading a project
@@ -241,9 +241,9 @@ not planned is a project given up on, and is not merged.
 - every decision under `## Decisions` has exactly one box checked, or it reads `None.`
 - `## Design` reads as the decisions say, with no "depending on D1" left in it
 - nothing in the body contradicts the parent's `## Design`, or another open issue
-- the project review found nothing left on it (see `pj3-doctor`)
+- the project review found nothing left on it (see `pj-auto/steps/doctor.md`)
 - **the body is complete for its day**: the goal, the boundary it has to match and every decision a human has to make,
-  with the lint clear (`format.md`, **What the lint checks**). `pj4-running` details it against the code before it
+  with the lint clear (`format.md`, **What the lint checks**). The issue step details it against the code before it
   runs, so the body need not hold the interior of every file.
 
 ## When an issue is workable
@@ -312,21 +312,22 @@ task closed as not planned, or two sub-issues that list the file, count as filed
 request.
 
 Rows 3 and 7 take a project that waits before row 11, so row 13 never meets `waits`. `--next` does not run `--check`.
-A `detail` stop of `pj4-running` leaves the `blocker` label, and a `decision` stop leaves an open decision and no
+A `detail` stop of the issue step leaves the `blocker` label, and a `decision` stop leaves an open decision and no
 `ready`, so `stopAt.why` sends the project to the doctor or to the user. A `blocking` stop leaves `ready` on the
 stopped issue and blocks it by an open stub labelled `blocker`, so its `stopAt.why` is `blocked` and it reads `doctor`
-/ `blocked`. A `round cap` stop changes no label, so the issue reads `issue` / `workable` and the next run redoes it.
+/ `blocked`. A `round cap` stop changes no label, so the issue reads `issue` / `workable` and the next issue step redoes it.
 
 `fingerprint` is the sha256 of the parent's `updatedAt`, `state` and `labels`, each issue's `number`, `state`, `updatedAt` and
 `labels`, each issue's pull request `number` and `state`, `parent.split`'s `url`, `updatedAt` and `stale`, and
-`projectPr` as the whole object. A step that changes the project changes it.
+`projectPr` as the whole object. A step that changes the project changes it, and `pj-auto`'s drive reads it to tell
+that a step made no progress.
 
 ## Is the body still current?
 
 A body is drawn against the code of its day. `--check` asks whether it still holds at the tip of the base branch, or
 at the tip of `origin/<from>` while the base branch does not exist yet, since that is where it will be cut from.
-`pj3-doctor`'s review asks it to keep the bodies true to the code, and `pj4-running`'s detail pass asks it before an
-issue runs.
+The doctor step's review asks it to keep the bodies true to the code, and the issue step's detail pass asks it before
+an issue runs.
 
 - **Premises.** Every `changed` and `deleted` path exists, and no `added` path does. Every name in the `has:` of a
   `changed` entry is still found in its file, and one that is not fails with `symbol not found`. Three modes. `full`: every blocker in the transitive `blockedBy` is closed, and the

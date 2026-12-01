@@ -421,7 +421,7 @@ const start = (ctx: Context): string => {
 
   const found = rules(repo, base, view, main);
   if (found.blockedBy.length > 0) {
-    stop("self-merge", `${base} needs a review that pj4-running cannot give itself`, {
+    stop("self-merge", `${base} needs a review that pj-auto cannot give itself`, {
       blockedBy: found.blockedBy,
       ...out,
     });
@@ -1053,7 +1053,7 @@ const projectPr = (ctx: Context): string => {
   if (roadmapTaskDue(proj)) {
     stop(
       "roadmap-task",
-      `#${ctx.p}'s roadmap task is due: /annetaan:pj3-doctor ${ctx.p} files it`,
+      `#${ctx.p}'s roadmap task is due: /annetaan:pj-auto ${ctx.p} files it`,
       out,
     );
   }

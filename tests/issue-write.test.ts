@@ -277,11 +277,11 @@ const nodesignMd = file(
   "nodesign.md",
   "## Goal\n\nG.\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nNothing.\n",
 );
-const markedMd = file("marked.md", "**[pj3-doctor]** Resolved by the rewrite of #2.\n");
+const markedMd = file("marked.md", "**[pj-auto]** Resolved by the rewrite of #2.\n");
 const plainMd = file("plain.md", "No marker here.\n");
 const handoverMd = file(
   "handover.md",
-  "**[pj4-running]** Handover notes\n- bash tests/run.sh runs the tests\n",
+  "**[pj-auto]** Handover notes\n- bash tests/run.sh runs the tests\n",
 );
 
 const proposal = (n: number, head = "**[pj-auto]** Split proposal"): string =>
@@ -330,7 +330,7 @@ const unmarkedProposalMd = file("proposal-unmarked.md", proposal(2, "Split propo
 
 test("comment-markers.ts and issue.ts import MARKERS, markerProblem and LABELS, run no command, keep every label description within 100 characters, and match the Labels table", () => {
   setup();
-  assert.deepEqual(MARKERS, ["**[pj3-doctor]**", "**[pj4-running]**", "**[cleanup]**"]);
+  assert.deepEqual(MARKERS, ["**[pj-auto]**", "**[cleanup]**"]);
   assert.equal(markerProblem(markedMd, read(markedMd)), null);
   assert.equal(markerProblem(plainMd, read(plainMd)), `${plainMd} does not start with a marker`);
   const long = Object.entries(LABELS).filter(([, [, text]]) => text.length > 100);
@@ -355,12 +355,12 @@ test("label adds and removes in one call and reuses an existing label", () => {
   );
   assert.ok(
     logged(
-      "label create ready --color 0E8A16 --description Every decision is settled and the body is complete for its day. pj4-running can work on it.",
+      "label create ready --color 0E8A16 --description Every decision is settled and the body is complete for its day. pj-auto can work on it.",
     ),
   );
   assert.ok(
     logged(
-      "label create blocker --color B60205 --description pj4-running stopped on this. Settle it before anything else.",
+      "label create blocker --color B60205 --description pj-auto stopped on this. Settle it before anything else.",
     ),
   );
   assert.ok(!ghLog().some((l) => l.startsWith("label create doing")));
@@ -441,7 +441,7 @@ test("sub files a sub-issue and refuses a failing lint", () => {
   assert.deepEqual([out["number"], out["url"]], [8, "https://github.com/o/r/issues/8"]);
   assert.ok(
     logged(
-      "label create blocker --color B60205 --description pj4-running stopped on this. Settle it before anything else.",
+      "label create blocker --color B60205 --description pj-auto stopped on this. Settle it before anything else.",
     ),
   );
   assert.ok(
@@ -583,7 +583,7 @@ test("moved saves GitHub's text beside the file", () => {
   assert.equal(read(`${editMd}.github`), "GitHub body of #2");
   writeFileSync(
     join(fake, "comments"),
-    '{"id":11,"updated_at":"2026-01-03T00:00:00Z","body":"**[pj4-running]** Handover notes\\n- a human line"}\n',
+    '{"id":11,"updated_at":"2026-01-03T00:00:00Z","body":"**[pj-auto]** Handover notes\\n- a human line"}\n',
   );
   const notesMd = join(tmp, "notes.md");
   copyFileSync(handoverMd, notesMd);
@@ -595,7 +595,7 @@ test("moved saves GitHub's text beside the file", () => {
     [handed["updated_at"], handed["github"]],
     ["2026-01-03T00:00:00Z", `${notesMd}.github`],
   );
-  assert.equal(read(`${notesMd}.github`), "**[pj4-running]** Handover notes\n- a human line");
+  assert.equal(read(`${notesMd}.github`), "**[pj-auto]** Handover notes\n- a human line");
   assert.deepEqual(
     writes().filter((l) => !l.startsWith("api repos/")),
     [],
@@ -615,7 +615,7 @@ test("handover posts once and rewrites under since", () => {
   assert.ok(logged(`issue comment 1 --body-file ${handoverMd}`));
   assert.ok(
     logged(
-      'api repos/{owner}/{repo}/issues/1/comments --paginate --jq .[] | select(.body | startswith("**[pj4-running]** Handover notes")) | {id, updated_at, body}',
+      'api repos/{owner}/{repo}/issues/1/comments --paginate --jq .[] | select(.body | startswith("**[pj-auto]** Handover notes")) | {id, updated_at, body}',
     ),
   );
   const gone = printed(
@@ -624,7 +624,7 @@ test("handover posts once and rewrites under since", () => {
   assert.deepEqual([gone["reason"], gone["updated_at"], "github" in gone], ["moved", null, false]);
   writeFileSync(
     join(fake, "comments"),
-    '{"id":11,"updated_at":"2026-01-03T00:00:00Z","body":"**[pj4-running]** Handover notes"}\n',
+    '{"id":11,"updated_at":"2026-01-03T00:00:00Z","body":"**[pj-auto]** Handover notes"}\n',
   );
   clearLog();
   assert.equal(printed(issue("handover", "1", "--body", handoverMd))["reason"], "moved");
@@ -685,7 +685,7 @@ test("close posts the marker comment and closes in one call", () => {
     "ok",
   );
   assert.deepEqual(writes(), [
-    "issue close 2 --reason not planned --comment **[pj3-doctor]** Resolved by the rewrite of #2.",
+    "issue close 2 --reason not planned --comment **[pj-auto]** Resolved by the rewrite of #2.",
   ]);
   clearLog();
   assert.equal(

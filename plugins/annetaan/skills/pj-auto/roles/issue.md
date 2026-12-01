@@ -5,8 +5,8 @@ write to GitHub.** You draw one sub-issue in detail, or revise one, and return i
 GitHub. Where the prompt names a `Scratch:` directory, create it with `mkdir -p` and build throwaway experiments
 there, and nowhere else.
 
-The prompt names your mode on a line of its own. `Mode: draft` comes from `pj2-issues`, and from `pj3-doctor` for
-the roadmap task. `Mode: revise` comes from `pj3-doctor`. Follow the section for your mode.
+The prompt names your mode on a line of its own. `Mode: draft` comes from `pj-auto`'s split step, and from its doctor
+step for the roadmap task. `Mode: revise` comes from the doctor step. Follow the section for your mode.
 
 ## First
 
@@ -23,7 +23,7 @@ directory, or record `not run`.
 
 ## Drafting an issue
 
-`Mode: draft`. From `pj2-issues`, the prompt carries the parent's number, a `Waits on:` line naming the parents of the projects this
+`Mode: draft`. From the split step, the prompt carries the parent's number, a `Waits on:` line naming the parents of the projects this
 one waits on, the parent body that filing writes (`project.sh <P> --split-parent`, in a file), the approved split
 proposal (a file and its URL, `shared/format.md`, **The split proposal**), and the id of your task. Other writers draw
 the other tasks at the same time. Stay inside yours.
@@ -96,7 +96,7 @@ option" in step 2. Below, "the split" is your task's `### T<k>.` block in the pr
 ### The roadmap task
 
 This applies when the prompt's "Your task" line names the roadmap task. Read `shared/format.md`, **The roadmap
-task**. `pj3-doctor` drafts it once every other sub-issue is closed: its prompt lists those closed sub-issues where the
+task**. The doctor step drafts it once every other sub-issue is closed: its prompt lists those closed sub-issues where the
 split would be, and says to read the code at `origin/<base>`. The parent body, read with `gh issue view <P> --json
 body`, holds the `Roadmap:` line with the path and the heading.
 
@@ -188,7 +188,7 @@ Each finding says what is wrong. Fix all of them in one body.
 - **A `roadmap entry not found` premise failure**: no redraw fixes it, because the entry left the roadmap by another
   hand. Say so under "What you could not fix".
 - **A stub**: draw the full body as in **Drafting an issue**.
-- **A blocker on the issue itself**: the `pj4-running` comment and `--check` say what diverged. Redraw the body
+- **A blocker on the issue itself**: the issue step's `**[pj-auto]**` comment and `--check` say what diverged. Redraw the body
   against the code.
 - **A stub blocker that needs no code**: the fault lies in `#m`, the issue it blocks. Say so, and name `#m`. The
   writer of `#m` fixes it there.

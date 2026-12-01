@@ -1,8 +1,8 @@
 # The issues of a project
 
 This file holds how a project is laid out as issues: the parent body, the sub-issue body, the decisions and the run
-order, and the format of the roadmap file. The planners and the issue writer read this file and `judgement.md`, whose path their prompt gives. The project reviewer, `pj1-plan`, `pj2-issues` and
-`pj3-doctor` read this file first too, and `pj4-running` and the `workflow` skill look up sections of it. How `project.sh` judges a project is
+order, and the format of the roadmap file. The planners and the issue writer read this file and `judgement.md`, whose path their prompt gives. The project reviewer, `pj1-plan` and the split
+and doctor steps of `pj-auto` read this file first too, and its issue step and the `workflow` skill look up sections of it. How `project.sh` judges a project is
 in `state.md`, and what the skills agree on between them is in `between-skills.md`. Both sit next to this file, as
 `judgement.md` does.
 
@@ -20,12 +20,12 @@ in `state.md`, and what the skills agree on between them is in `between-skills.m
 | An order between projects | a native **blocked by** relationship between the two parents (see **Projects**). |
 | The initiative's roadmap entry | the **`Roadmap:`** line of one parent, and that project's **roadmap task** (see **The parent issue body** and **The roadmap task**) |
 | A task whose body is drawn and whose decisions are settled | the **`ready`** label |
-| Something `pj4-running` stopped on | the **`blocker`** label |
+| Something `pj-auto` stopped on | the **`blocker`** label |
 
 ### Projects
 
 One request to `pj1-plan`, usually one initiative, can become several projects, `PJ1, PJ2, …` while `pj1-plan` plans them, each a parent issue of its own.
-`pj2-issues` numbers the tasks of one project `T1…Tn`. Every project from one request is made from the same branch.
+`pj-auto`'s split step numbers the tasks of one project `T1…Tn`. Every project from one request is made from the same branch.
 
 **A request becomes several projects for three reasons only.** The split raises review accuracy (a reviewer can judge
 each project on its own, **Where to split** in `judgement.md`), the projects can run in parallel, or a part is worth
@@ -47,10 +47,10 @@ for a cycle between them.
 **Stages.** A project that waits on nothing is in stage 1. Every other project is one stage after the latest stage it
 waits on. Projects in the same stage can run in parallel.
 
-**`pj2-issues` splits a project only once every project it waits on is merged**, so the split reads their code.
+**The split step splits a project only once every project it waits on is merged**, so the split reads their code.
 
-**A parent edge changes only while the waiting project has no base branch**: in `pj2-issues` through the `## Edges`
-of a split proposal the user approved (**The split proposal**), in `pj3-doctor` after the user approves it. The base branch is cut from `<from>` once, and has no way to take in another project's work
+**A parent edge changes only while the waiting project has no base branch**: in the split step through the `## Edges`
+of a split proposal the user approved (**The split proposal**), in the doctor step under the drive's approval. The base branch is cut from `<from>` once, and has no way to take in another project's work
 later. Once it exists, work the project needs from elsewhere becomes a stub in the project itself.
 
 ### Relationships
@@ -136,7 +136,7 @@ each branch kept from existing code still serves>
 ```
 
 The task list is the sub-issue list GitHub draws under the body. `## Order` is the one list of sub-issues a body
-holds, and it says the order, not what the tasks are. `## Order` appears once `pj2-issues` files the sub-issues.
+holds, and it says the order, not what the tasks are. `## Order` appears once the split step files the sub-issues.
 Before that, the lines above are followed by `## Goal`.
 
 `## Design` holds only the boundaries this project defines. A boundary another project defines stays in that
@@ -156,25 +156,25 @@ human fork replaced reads `decided in #<n> D<k>`, which keeps the boundary in th
 `## Order` holds one numbered line per sub-issue, `1. #<n>`, and nothing else. GitHub draws each reference with the
 issue's title and whether it is open or closed, so the list shows the progress with nobody ticking anything.
 
-- **`pj4-running` works down it from the top**, and stops at the first open issue that is not workable
+- **The issue step works down it from the top**, one issue per step, and stops at the first open issue that is not workable
   (`state.md`, **When an issue is workable**). Nothing is skipped.
 - **A human may reorder it by hand.** It must not put an issue before an open blocker of the same project.
-- **`pj2-issues` writes it when it files the sub-issues, and `pj3-doctor` rewrites it** from
+- **The split step writes it when it files the sub-issues, and the doctor step rewrites it** from
   `project.sh <P> --order`, whose `list` keeps the human's order wherever the blockers allow it. The closed issues
   come first, then the open ones. An issue closed as not planned leaves the list.
-- **`pj4-running` rewrites it only after a detail pass changed the edges.** A closed issue shows as closed where it
+- **The issue step rewrites it only after a detail pass changed the edges.** A closed issue shows as closed where it
   stands.
-- `pj2-issues` and `pj3-doctor` write it with `issue.sh order`, and `pj4-running` with `issue.sh redraw`, in the same
+- The split and doctor steps write it with `issue.sh order`, and the issue step with `issue.sh redraw`, in the same
   call as the edges of the detail pass and only when that pass has `Order:` lines. Both write the body
   `project.sh <P> --order-body` prints.
 
 `project.sh <P>` reads the list as `parent.order` and checks it as `parent.orderCheck`
 (`state.md`, **Reading a project**). An issue missing from the list, such as a stub filed during a run, waits for
-`pj3-doctor` to place it.
+the doctor step to place it.
 
 `From:` names the branch the base branch is made from, and the one the user merges the base branch into at the end.
 The base branch is always `pj/<P>`, the parent's number. `issue.sh parent` files the parent with its lines above the
-body in one call. The line is written before the branch exists, and `pj4-running` creates the branch later
+body in one call. The line is written before the branch exists, and the issue step creates the branch later
 (`between-skills.md`, **The base branch**). Nobody changes the line after that. A skill that rewrites the parent body
 keeps the line as it is.
 
@@ -238,7 +238,7 @@ Only you know: <the thing only a human can answer>
 
 A body has to meet the bar for `ready` (`state.md`, **When an issue is ready**).
 
-`pj4-running`'s detail pass may redraw the body before the issue runs, against the code as it then stands. `## Goal` and
+The issue step's detail pass may redraw the body before the issue runs, against the code as it then stands. `## Goal` and
 every existing decision stay as they are, and it may append one decision when only the user can settle what it found.
 
 ### The file list
@@ -262,7 +262,7 @@ every existing decision stay as they are, and it may append one decision when on
   blocker lists as `added` counts as existing, so it is `changed` here, never `added`. A file a blocker lists as
   `deleted` is never `changed` or `deleted` here. A name a blocker adds counts as existing only when that blocker
   lists the file and names the symbol somewhere in its body. `--check` reads the open blockers' bodies for this while
-  they are open. The projects this one waits on are merged into `<from>` before `pj2-issues` splits it, so their code
+  they are open. The projects this one waits on are merged into `<from>` before the split step splits it, so their code
   is already there. A new name, or a name from another file, stays out of `has:`, or goes into the `has:` of its own
   file's entry.
 - **A code file holds a name** unless, once the quoted path after each `from` is left out, every word in it is
@@ -285,9 +285,9 @@ Both are optional subsections at the end of `## Design`, after the file list and
   and whether that still holds.
 - **`### Model decisions`** holds each fork a model settled and a reader would notice: what was chosen over what, why,
   and the evidence.
-- **A human overturns an entry** with a comment on the issue. `pj3-doctor` has the writer work the comment in and
+- **A human overturns an entry** with a comment on the issue. The doctor step has the writer work the comment in and
   remove the entry. On an issue that carries `ready`, the user also takes `ready` off, so that the next step is
-  `pj3-doctor` and not `pj4-running`, which reads the body and never the comments.
+  the doctor step and not the issue step, which reads the body and never the comments.
 - `### Left broken` is the third optional subsection (see **Declared breakage**).
 
 ### Declared breakage
@@ -311,8 +311,8 @@ declares it as the last subsection of `## Design`:
 - **A check that runs on the sub-issue's pull request cannot be declared**, required or not, such as a test that CI
   runs on every pull request. `run.sh merge` stops on any failing check and never uses `--admin`, so the
   tasks are one task.
-- **`pj4-running` runs every declared check** in the sync worktree before it opens the project's pull request, after
-  `<from>` is brought in and the preparation steps of the handover notes ran (`pj4-running/project-pr.md`, **The
+- **The project-pr step runs every declared check** in the sync worktree before it opens the project's pull request, after
+  `<from>` is brought in and the preparation steps of the handover notes ran (`pj-auto/steps/project-pr.md`, **The
   declared checks**).
 
 ### The title
@@ -329,7 +329,7 @@ read `Add retry settings (0/2)`, then `Add retry settings (1/2)`, then `Add retr
 - **Nobody writes the count by hand.** A writer returns a title without it. `project.sh` derives the title an issue
   should carry as `wantedTitle` (`state.md`, **Reading a project**), and the skills bring the titles in line with it
   with `issue.sh titles` (`between-skills.md`, **Titles**).
-- Ticking a box on GitHub leaves the title as it was until the next `pj3-doctor` run. `pj4-running` also writes the
+- Ticking a box on GitHub leaves the title as it was until the next doctor step. The issue step also writes the
   count, when it appends a decision to an issue and stops.
 - A parent's title carries no count.
 
@@ -346,15 +346,15 @@ reason.
   user decides from the body alone, with no one to ask.
 - `(recommended)` marks the option the writer would pick. **Exactly one option per decision carries it.**
 - **A decision is settled when exactly one of its boxes is checked.** No box checked means open. Two or more checked
-  is a contradiction that `pj3-doctor` reports, and the user settles it by leaving one box ticked.
+  is a contradiction that the doctor step reports, and the user settles it by leaving one box ticked.
 - **A human settles a decision by ticking its box on GitHub.**
 - **An answer that is none of the options** is a new option line the human writes and ticks, or a comment on the
-  issue. `pj3-doctor` has the writer work either into the body. For a decision of a split proposal, it is a new
+  issue. The doctor step has the writer work either into the body. For a decision of a split proposal, it is a new
   option line ticked on the proposal, or a comment on the parent, which makes the proposal stale so that the next
-  `pj2-issues` run draws a new one.
+  split step draws a new one.
 - A line starting with `Decided:` may follow the options, with the reason in one or two sentences. A human may write
   it, and a writer that redraws the body keeps it.
-- A decision `pj4-running` or the issue writer of `pj3-doctor` appends is numbered after the highest `D<n>`, with no
+- A decision the issue step or the issue writer of the doctor step appends is numbered after the highest `D<n>`, with no
   box checked.
 - **A ticked option the code rules out stays ticked.** The decision appended after it names that option, and the
   design follows that decision.
@@ -378,10 +378,10 @@ Decided: the admin screen has to change it without a deploy.
 **The body holds whichever box is ticked.** `## Design` and the file list are written for the recommended option,
 and say nothing that another option would make untrue. What an option changes beyond that is under its box. When the
 user ticks another option, the worker reads the design together with the lines under the ticked box.
-`pj3-doctor` has the writer redraw the body when those lines change the file list or reach past this task.
+The doctor step has the writer redraw the body when those lines change the file list or reach past this task.
 **An issue with an appended split decision** (`Split as proposed` and `Keep one task`) keeps `## Design` drawn as one
 task, the one exception to writing it for the recommended option. A ticked `Split as proposed` is carried out by
-`pj3-doctor` filing the parts, not by a worker.
+the doctor step filing the parts, not by a worker.
 
 **A sub-issue with no decisions** writes `None.` under `## Decisions`.
 
@@ -421,9 +421,9 @@ No other task lists that file. `project.sh` identifies it as `parent.roadmap.tas
 project**). It reads more than one such issue as no task, and `--check` fails each of them with
 `roadmap.several-tasks`.
 
-- **`pj3-doctor` files it once every other sub-issue is closed** and the entry still stands in the roadmap file on the
+- **The doctor step files it once every other sub-issue is closed** and the entry still stands in the roadmap file on the
   base branch (`parent.roadmap.onBase`; `state.md`, **What comes next**). It needs no edge, comes last in `## Order`
-  because it is filed last, and its change reaches `<from>` in the project's pull request, which `pj4-running` opens
+  because it is filed last, and its change reaches `<from>` in the project's pull request, which the project-pr step opens
   only after it. No task is filed when the entry is not on the base branch, or while any sub-issue, in any state, lists
   the roadmap file.
 - **What it does.** It deletes the entry the line names, from its `## ` line to the line before the next `## ` line.
