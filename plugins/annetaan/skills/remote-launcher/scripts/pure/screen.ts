@@ -56,24 +56,32 @@ const dialogUrl = (lines: readonly string[]): string | null => {
   return urlIn(lines.slice(title + 1, end))?.replace(/\.$/u, "") ?? null;
 };
 
-export const remoteOutcome = (screen: string, name: string): RemoteOutcome => {
-  const lines = splitLines(screen);
+const transcriptOf = (lines: readonly string[]): readonly string[] =>
+  lines.slice(0, boxOf(lines)?.top ?? lines.length);
+
+const echoesOf = (transcript: readonly string[], name: string): readonly number[] => {
+  const command = unspaced(`${PROMPT}/remote-control ${name}`);
+  return transcript.flatMap((line, i) =>
+    line.trimStart().startsWith(PROMPT) &&
+    unspaced(transcript.slice(i, blankAfter(transcript, i)).join("")) === command
+      ? [i]
+      : [],
+  );
+};
+
+export const remoteOutcome = (before: string, after: string, name: string): RemoteOutcome => {
+  const lines = splitLines(after);
   const active = dialogUrl(lines);
   if (active !== null) {
     return { kind: "active", url: active };
   }
-  const typed = promptText(screen);
-  if (typed !== null && typed !== "") {
-    return { kind: "pending" };
-  }
-  const transcript = lines.slice(0, boxOf(lines)?.top ?? lines.length);
-  const command = unspaced(`${PROMPT}/remote-control ${name}`);
-  const echo = transcript.findLastIndex(
-    (line, i) =>
-      line.trimStart().startsWith(PROMPT) &&
-      unspaced(transcript.slice(i, blankAfter(transcript, i)).join("")) === command,
-  );
-  if (echo === -1) {
+  const transcript = transcriptOf(lines);
+  const echoes = echoesOf(transcript, name);
+  const echo = echoes.at(-1);
+  if (
+    echo === undefined ||
+    echoes.length <= echoesOf(transcriptOf(splitLines(before)), name).length
+  ) {
     return { kind: "pending" };
   }
   const next = transcript.findIndex(
