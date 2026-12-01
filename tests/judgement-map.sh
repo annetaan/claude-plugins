@@ -13,8 +13,8 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 column_files() {
   case "$1" in
-    Design) echo "workflow/roles/design.md pj1-plan/roles/plan.md pj2-issues/roles/split.md pj2-issues/roles/issue.md" ;;
-    "Project review") echo "pj3-doctor/roles/review.md" ;;
+    Design) echo "workflow/roles/design.md pj1-plan/roles/plan.md pj-auto/roles/split.md pj-auto/roles/issue.md" ;;
+    "Project review") echo "pj-auto/roles/review.md" ;;
     Implementation) echo "workflow/roles/work.md" ;;
     Review) echo "workflow/roles/review.md" ;;
     *) fail "the table has a column the test does not know: $1" ;;

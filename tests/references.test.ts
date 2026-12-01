@@ -37,7 +37,7 @@ const W = "\\p{L}\\p{N}_";
 const SPAN = /(`+)(.+?)\1/g;
 const RUN_FILE_BODY = `(?<![/.<$${W}-])(?:(?:design|plan|notes|adaptations|checks|merge)\\.md|detail/task-\\S*?\\.md)(?![${W}-])`;
 const RUN_FILE = new RegExp(RUN_FILE_BODY, "gu");
-const RUN_SKILLS: ReadonlySet<string> = new Set(["workflow", "pj4-running"]);
+const RUN_SKILLS: ReadonlySet<string> = new Set(["workflow", "pj-auto"]);
 const RUN_FILE_WHOLE = new RegExp(`^(?:${RUN_FILE_BODY})$`, "u");
 const SKILL_FILE = new RegExp(`^${SKILLS}/[^/]+/SKILL\\.md$`);
 const OWN = new RegExp(`^${SKILLS}/([^/]+)/`);
@@ -372,7 +372,7 @@ write(join(S, "two/borrowed.md"), [
   "",
   "Read `$ONE/notes.md`, then **A** in `$ONE/notes.md`.",
 ]);
-write(join(S, "pj4-running/SKILL.md"), ["---", "name: pj4-running", "---", "# Running"]);
+write(join(S, "pj-auto/SKILL.md"), ["---", "name: pj-auto", "---", "# Running"]);
 write(join(S, "workflow/SKILL.md"), [
   "---",
   "name: workflow",
@@ -447,8 +447,8 @@ broken(
 );
 broken("qualified", "one/SKILL.md", "Read `two/none.md`.", "two/none.md does not exist");
 broken(
-  "run-file-running",
-  "pj4-running/SKILL.md",
+  "run-file-pj-auto",
+  "pj-auto/SKILL.md",
   "Keep `notes.md`.",
   "notes.md is a file of the run: write it <WORKDIR>/notes.md",
 );

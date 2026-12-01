@@ -8,7 +8,7 @@ and may be dirty. It always ends in a pull request, and in an issue labelled `de
 person should read.
 
 workflow is the plugin's core skill for one implementation. You run it yourself for a change that fits one pull
-request. For larger work, pj4-running runs it once per sub-issue of a project (see [Driven from an issue](#driven-from-an-issue) and
+request. For larger work, pj-auto's issue step runs it once per sub-issue of a project (see [Driven from an issue](#driven-from-an-issue) and
 [How the skills fit together](../../README.md#how-the-skills-fit-together)).
 
 ## Install
@@ -20,7 +20,7 @@ request. For larger work, pj4-running runs it once per sub-issue of a project (s
 
 ## Use it
 
-Name the skill, or invoke `/annetaan:workflow`. It never starts on its own. You name it, pj4-running runs its task loop for one sub-issue of a project, or you ask it to resolve the conflicts of a pull request (see [Conflicts](#conflicts)), because it spawns
+Name the skill, or invoke `/annetaan:workflow`. It never starts on its own. You name it, pj-auto's issue step runs its task loop for one sub-issue of a project, or you ask it to resolve the conflicts of a pull request (see [Conflicts](#conflicts)), because it spawns
 several sessions and adds commits.
 
 ```
@@ -143,8 +143,8 @@ worktree. A task that passes review becomes one commit, so the commit list reads
 
 ## Driven from an issue
 
-pj4-running works through a project's sub-issues one at a time and runs each one through this skill's task loop,
-review rounds and finish from its own `pj4-running/run-issue.md`, without loading the skill. The issue's text
+pj-auto's issue step takes a project's sub-issues one at a time and runs each one through this skill's task loop,
+review rounds and finish from its own `pj-auto/steps/run-issue.md`, without loading the skill. The issue's text
 is the design in its goal, its boundary and its decisions you ticked. A design session first **details the
 issue against the code on the project's base branch**, which earlier issues have changed since the issue was drawn,
 and it may redraw the issue's body and the order of the issues left. It stays for the whole run. That run has no approval
@@ -153,20 +153,20 @@ integration review follows when the plan has more than one. When only you can se
 adds that decision to the issue, stops, and leaves the box for you to tick.
 
 The pull request body is `log.md`, which begins with a head of `Implements` and `Part of`. The run pushes and opens
-the pull request as a draft against the project's base branch. pj4-running merges it.
+the pull request as a draft against the project's base branch. pj-auto merges it.
 
-Each issue runs in a worktree pj4-running made for it, so your own working tree is left alone, except for adding your answers to `.worktreeinclude`, which then goes to the default branch in a pull request of its own.
+Each issue runs in a worktree pj-auto made for it, so your own working tree is left alone. A `.worktreeinclude` that differs from the default branch's goes there in a pull request of its own.
 
-A stop before every commit of the plan has passed review pushes nothing. pj4-running keeps that worktree, its commits
-on a detached HEAD, until `/annetaan:cleanup`, and the next run redoes the issue in a new one. A stop once the last commit and its integration review are done can only come during the
+A stop before every commit of the plan has passed review pushes nothing. pj-auto keeps that worktree, its commits
+on a detached HEAD, until `/annetaan:cleanup`, and the next issue step redoes the issue in a new one. A stop once the last commit and its integration review are done can only come during the
 finish step, so the run finishes it: the report, the push and the draft pull request. A pull request exists only for
 commits that passed review. The shape of the issues is in [shared/format.md](../../shared/format.md), and the shape
 of the pull requests in [shared/between-skills.md](../../shared/between-skills.md).
 
-pj4-running merges the branch the project came from into the project's branch at the start of a run when that branch
-has moved, and again once every sub-issue is closed, before it opens the project's pull request. When that merge stops on conflicts, pj4-running runs this skill's
-merge task from `pj4-running/run-sync.md`, as one task that resolves them with its review rounds. Its commit is the merge commit, and pj4-running
-pushes it. A stop before that commit leaves the merge in progress in the worktree, and the next run redoes it.
+pj-auto's issue step merges the branch the project came from into the project's branch before its issue when that branch
+has moved, and its project-pr step does it again once every sub-issue is closed, before it opens the project's pull request. When that merge stops on conflicts, pj-auto runs this skill's
+merge task from `pj-auto/steps/run-sync.md`, as one task that resolves them with its review rounds. Its commit is the merge commit, and pj-auto
+pushes it. A stop before that commit leaves the merge in progress in the worktree, and the next sync redoes it.
 
 ## Conflicts
 
@@ -181,7 +181,7 @@ review rounds are `merge-round-<r>.md` in the work report.
 branch, the same merge task resolves the conflicts under review, the merge commit is pushed to the branch as a
 fast-forward, and the worktree is removed, with its review files moved into your clone's `work-reports/`. With no
 number named, it takes the one conflicting pull request of yours that GitHub reports, or asks which. A project's pull
-request from `pj/<n>` goes to `pj4-running`, which brings the source branch into the project's branch again.
+request from `pj/<n>` goes to `pj-auto`, which brings the source branch into the project's branch again.
 
 ## Decisions
 
@@ -210,7 +210,7 @@ branch's, the run opens a pull request that holds only that file, or pushes onto
 pull request you closed without merging is not opened again for the same content, and a repository that ignores the
 file keeps it local. `/annetaan:cleanup` removes that pull request's worktree after the merge. The first worker prepares what remains, such as
 dependencies. A run that ends before its first task removes its worktree. Every other run leaves it, whether it opened a pull request
-or stopped midway. `level`, `pj-roadmap` and `pj4-running` make their worktrees the same way, with the same
+or stopped midway. `level`, `pj-roadmap` and `pj-auto` make their worktrees the same way, with the same
 `.worktreeinclude` and `.git/info/exclude` lines.
 
 The review seats are git worktrees of their own, `review-run-<stamp>-<seat>` beside the run's. No session works
@@ -313,12 +313,12 @@ before it touches anything**.
 | --- | --- |
 | `SKILL.md` | the procedure for the orchestrator, which is the main session: which file each entry reads, **Begin**, the run's files, the agents, the prompts and the rules every entry shares |
 | `standalone.md` | the standalone run: design, the open questions and the start message, the branch, bringing the base in and the report |
-| `loop.md` | the task loop every entry and pj4-running's run of an issue runs: detail and implement, review, respond, commit, a broken plan and the round cap |
+| `loop.md` | the task loop every entry and pj-auto's run of an issue runs: detail and implement, review, respond, commit, a broken plan and the round cap |
 | `integration.md` | the review of the whole diff once every task of a plan of two or more is committed |
 | `from-pr.md` | resolving the conflicts of a pull request that is already open |
-| `merge-task.md` | the merge task, which resolves conflicts under review, for the standalone finish, from-pr and pj4-running's run of a sync |
+| `merge-task.md` | the merge task, which resolves conflicts under review, for the standalone finish, from-pr and pj-auto's run of a sync |
 | `worktree.md` | the start check and the run's worktree, for the standalone run and from-pr |
-| `finish.md` | the work report, the pull request and the decision issues, for the standalone run and pj4-running's run of an issue |
+| `finish.md` | the work report, the pull request and the decision issues, for the standalone run and pj-auto's run of an issue |
 | `prompts/` | the templates `flow.sh prompt` fills into the prompt of each sub-agent call, one per kind, and `worktree-line.md`, the line every prompt ends with |
 | `roles/design.md` | the role for the design session, which writes the design and the plan into the work directory |
 | `roles/work.md` | the role for the implementation session |
@@ -332,7 +332,7 @@ Workflow runs these from the plugin's `scripts/`:
 - [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and `cleanup.ts`
 - [include.sh](../../scripts/include.sh): appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`)
 - [include.ts](../../scripts/include.ts): the code `include.sh` runs
-- [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts`, pj4-running's `run.ts` and `include.ts` import it
+- [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts`, pj-auto's `run.ts` and `include.ts` import it
 - [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share`
 - [level.sh](../../scripts/level.sh): reads the repository's level from origin's default branch and prints the line a skill prints, and the model and effort it gives the design session, the implementation session, the review seats and pj's planner, project reviewer and issue writer, each with the model and effort to fall back to when that agent cannot start
 - [level.ts](../../scripts/level.ts): the code `level.sh` runs

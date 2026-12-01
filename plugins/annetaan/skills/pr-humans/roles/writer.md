@@ -38,7 +38,7 @@ and commits under the same login. **A login alone never shows that a person did 
   count such a commit as a person's.
 - a `checkboxEvents` entry with `onlyBoxes: true`: nothing but box states changed in that edit, which is a tick in
   the GitHub page. The pj skills never edit a body that way. With `onlyBoxes: false` the box changed in a rewrite,
-  usually by pj3-doctor writing an answer the person gave, so the tick is an inference unless a session shows the
+  usually by pj-auto's doctor step working in an answer a person wrote on the issue, so the tick is an inference unless a session shows the
   answer.
 
 A review or comment with `claude: true` is Claude's. One without it is probably a person's, but say so as an
@@ -46,7 +46,7 @@ inference unless a session confirms it.
 
 When a session's `prLinks` name more than one pull request, only the turns from the previous pr-link up to this pull
 request's pr-link are this pull request's. Later turns belong to the next one. Tell this pull request by `repo` and
-`number` against the `url` in `github.json`. pj4-running opens several pull requests in one session. A session with no
+`number` against the `url` in `github.json`. pj-auto opens several pull requests in one session. A session with no
 pr-link for this pull request (found only by `on-branch`, `names-pr` or `names-issue`) is read whole.
 
 ## The three parts

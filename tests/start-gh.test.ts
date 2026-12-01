@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 
 const plugin = join(import.meta.dirname, "../plugins/annetaan");
 const worktreeSh = join(plugin, "scripts/worktree.sh");
-const runSh = join(plugin, "skills/pj4-running/scripts/run.sh");
+const runSh = join(plugin, "skills/pj-auto/scripts/run.sh");
 const projectSh = join(plugin, "scripts/project.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "start-gh-"));

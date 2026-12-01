@@ -1,12 +1,12 @@
 ---
 name: pj1-plan
-description: Starts a project on GitHub. Has a planner design a large request, usually one initiative from the repository's roadmap file, in broad strokes and cut it into projects, asks the plan-level questions, and shows the projects in stages, where the projects of one stage can run in parallel. Per project files a parent issue labelled `project` that holds its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships between the parents. Each parent's `From:` line names the branch the user picks, its base branch is `pj/<parent number>`, and pj4-running creates the base branch later. Files no sub-issue. pj2-issues splits a project into tasks once every project it waits on is merged. The first of four skills, followed by pj2-issues, pj3-doctor and pj4-running. Use it only when the user names this skill or invokes /annetaan:pj1-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
+description: Starts a project on GitHub. Has a planner design a large request, usually one initiative from the repository's roadmap file, in broad strokes and cut it into projects, asks the plan-level questions, and shows the projects in stages, where the projects of one stage can run in parallel. Per project files a parent issue labelled `project` that holds its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships between the parents. Each parent's `From:` line names the branch the user picks, its base branch is `pj/<parent number>`, and pj-auto creates the base branch later. Files no sub-issue. pj-auto splits a project into tasks once every project it waits on is merged. The first of the two skills that run a project, followed by pj-auto. Use it only when the user names this skill or invokes /annetaan:pj1-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
 ---
 
 # pj1-plan
 
-The first of the four pj skills: it turns a large request, usually one initiative from the repository's roadmap file (`shared/format.md`, **The roadmap file**), into one or more projects, each a parent issue, with the
-dependencies between them. `pj2-issues` splits each project into sub-issues later.
+The first of the two skills that run a project, followed by `pj-auto`: it turns a large request, usually one initiative from the repository's roadmap file (`shared/format.md`, **The roadmap file**), into one or more projects, each a parent issue, with the
+dependencies between them. `pj-auto` splits each project into sub-issues later.
 
 You are the main session. **You do not write code, and you do not design on your own.** A planner draws the whole,
 and you carry its output to the user and onto GitHub. No issue writer runs in this skill.
@@ -44,7 +44,7 @@ This skill creates issues, relationships and labels on GitHub. **Start it only w
   `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message.
 - On `ok`, keep `defaultBranch` and `currentBranch` for phase 2. `currentBranch` is null on a detached HEAD.
 - A dirty working tree does not matter. This skill reads the code and changes nothing in it. It creates no branch
-  either: `pj4-running` creates each project's base branch (`shared/between-skills.md`, **The base branch**).
+  either: `pj-auto` creates each project's base branch (`shared/between-skills.md`, **The base branch**).
 - Run `mktemp -d` once. `$TMP` below is the directory it printed. A shell variable does not outlive one command, so
   write the path in full each time.
 - Run `git status --porcelain` and keep its output. Phase 1 compares against it.
@@ -95,7 +95,7 @@ When the plan comes back:
   `### Model decisions` (`shared/judgement.md`, **What a human is asked**).
 - **Ask the open questions now**, with `AskUserQuestion`, **four to a call**, in as many calls as it takes, in the
   order the planner gives them. These are the plan-level questions, the ones that change the cut into projects, an
-  edge between projects, or a parent's `## Design`. The questions that split a project into tasks wait for `pj2-issues`. Send the answers back with
+  edge between projects, or a parent's `## Design`. The questions that split a project into tasks wait for `pj-auto`'s split proposal. Send the answers back with
   `SendMessage`. The revised report carries each answer as a settled decision in the `## Decisions` of the parent of
   the project it belongs to, as `roles/plan.md` assigns it.
 
@@ -132,9 +132,9 @@ Show:
 
   and one line saying that the reasons stay in this conversation. Only the relationship between the parents is
   filed
-- one line saying that each project's base branch `pj/<P>` is created by `pj4-running` on its first start on that
-  project, from the tip of the branch picked below, and that `pj2-issues` splits a project into tasks only once every
-  project it waits on is merged into that branch. Once every sub-issue of a project is closed, `pj4-running` opens
+- one line saying that each project's base branch `pj/<P>` is created by `pj-auto` on its first start on that
+  project, from the tip of the branch picked below, and that `pj-auto` splits a project into tasks only once every
+  project it waits on is merged into that branch. Once every sub-issue of a project is closed, `pj-auto` opens
   the pull request that takes its base branch back, and merging it is the user's job
 - one line on the roadmap: `PJ<j>` carries the roadmap entry `<heading>` of `<path>`, and its last task removes the
   entry; or that the request is no roadmap entry
@@ -231,12 +231,11 @@ Then the stages again, with the parent issue URLs in place of the `PJ` ids.
 
 Then the next steps, in this order:
 
-1. `/annetaan:pj2-issues`. It recommends the lowest-numbered project that can start. The projects of stage 1 can go
-   in any order.
-2. Per project, once `pj2-issues` has filed its sub-issues: `/annetaan:pj3-doctor`, then the user ticks the open
-   decisions on GitHub, then `/annetaan:pj3-doctor` again, then `/annetaan:pj4-running`.
-3. Once a project's pull request into `<from>` is merged, `/annetaan:cleanup <P>` closes the parent and names the
-   projects that can start now, as `/annetaan:pj2-issues <P>`.
+1. `/annetaan:pj-auto <P>` for each project that can start. The projects of stage 1 can go in any order. The drive
+   posts a split proposal on the parent, and the user ticks it on GitHub and runs `/annetaan:pj-auto <P>` again, which
+   files the sub-issues and goes on until it needs the user.
+2. Once a project's pull request into `<from>` is merged, `/annetaan:cleanup <P>` closes the parent and names the
+   projects that can start next, as `/annetaan:pj-auto <P>`.
 
 ## Rules
 
@@ -244,8 +243,8 @@ Then the next steps, in this order:
   through anyone who read the code. The `From:` line and the `Roadmap:` line that `issue.sh parent` writes are the lines you add, and you add
   nothing else.
 - **Nothing reaches GitHub before the phase 2 approval.** Labels included.
-- **You create no branch.** `pj4-running` creates every base branch (`shared/between-skills.md`, **The base branch**).
-- **You file no sub-issue.** `pj2-issues` splits each project.
+- **You create no branch.** `pj-auto` creates every base branch (`shared/between-skills.md`, **The base branch**).
+- **You file no sub-issue.** `pj-auto` splits each project.
 - **Only you write to GitHub, and only through `issue.sh`.** The planner only reads it, so the order and the numbers stay in one
   place.
 - **Dependencies between projects go into blocked-by between the parents only**, never into a body. See

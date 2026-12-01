@@ -407,13 +407,7 @@ test("close 1 on a project not merged stops with not-merged and its pull request
 
 test("close 1 refuses a comment without the cleanup marker before reading GitHub", () => {
   const c = setup(true);
-  const out = printed(
-    c.main,
-    "close",
-    "1",
-    "--comment",
-    closeComment("**[pj4-running]** merged\n"),
-  );
+  const out = printed(c.main, "close", "1", "--comment", closeComment("**[pj-auto]** merged\n"));
   assert.equal(out.status, "stop");
   assert.equal(out.reason, "no-marker");
   assert.deepEqual(calls(), []);

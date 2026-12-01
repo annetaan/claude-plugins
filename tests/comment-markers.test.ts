@@ -16,7 +16,7 @@ test("markerProblem passes a text that starts with each marker", () => {
 test("markerProblem names the file when no marker starts the text", () => {
   assert.equal(markerProblem("c.md", "No marker here.\n"), "c.md does not start with a marker");
   assert.equal(
-    markerProblem("c.md", " **[pj3-doctor]** indented\n"),
+    markerProblem("c.md", " **[pj-auto]** indented\n"),
     "c.md does not start with a marker",
   );
   assert.equal(markerProblem("c.md", ""), "c.md does not start with a marker");

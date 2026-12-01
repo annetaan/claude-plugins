@@ -1,100 +1,36 @@
----
-name: pj3-doctor
-description: Takes the project from a number given, a sub-issue's number naming its parent, the project this conversation is on, or the only project with sub-issues, and otherwise asks which project to work on, then reviews the whole project against the boxes the user ticked on GitHub, against the code and against each issue in it. Has one issue writer per issue redraw what no longer holds, draws the stubs, resolves the blockers, rewrites the run order in the parent's Order list, and labels the issues ready. Asks the user no task decision, because the user ticks those on GitHub. Asks only for the approval of its changes before they are written. A split it finds and a ticked option the code rules out become decisions appended to the issue, to tick, and two boxes ticked in one decision are reported. Run it again after ticking. The third of four skills, after pj1-plan and pj2-issues and before pj4-running. Use it only when the user names this skill or invokes /annetaan:pj3-doctor, because it edits, files and closes issues and changes labels on GitHub.
----
+# The doctor step
 
-# pj3-doctor
+> This file is read by `pj-auto`'s main session for a `doctor` step that `project.sh <P> --next` names. The paths it uses are the ones **Paths: `$AUTO`** in `SKILL.md` gives, and `$TMP` is the one from **The drive** in `SKILL.md`.
 
-The third of the four pj skills: it reviews a filed project after the user has ticked its boxes, fixes what no
-longer holds, rewrites the run order, and labels the issues `ready`.
+The doctor step reviews a filed project after the user has ticked its boxes, fixes what no longer holds, rewrites the
+run order, and labels the issues `ready`. It decides nothing and never writes an issue body: the user decides by
+ticking boxes on GitHub, the reviewer reads the whole project, an issue writer reads the code and redraws one issue,
+and the main session carries their output onto GitHub. The level's `agents` come from **The level** in `SKILL.md`.
 
-You are the main session. **You decide nothing, and you never write an issue body.** The user decides by ticking
-boxes on GitHub, the reviewer reads the whole project, an issue writer reads the code and redraws one issue, and you
-carry their output to the user and onto GitHub.
+## The review
 
-## Paths: `$DOCTOR`
+For the whys `waits-closed`, `order`, `blocker`, `stub`, `not-ready` and `blocked`. The reviewer's `edge` finding
+returns `remove #<P> blocked by #<Q>` for a `waitsOn` entry `CLOSED` and not `merged`, and phase 4 writes it while
+`parent.baseExists` is false, so `waits-closed` needs no section of its own.
 
-**`$DOCTOR` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory.
-
-`$DOCTOR` is not a shell variable. Replace it with the real absolute path when you run bash and when you write a
-prompt for a sub-agent. Sub-agents have not read this instruction, so a relative path or a literal `$DOCTOR` finds
-them nothing.
-Collapse the `..` in a path, so that the command text names `<plugin>/scripts/project.sh` and not
-`$DOCTOR/../../scripts/project.sh`. This holds in the prompts for sub-agents too.
-
-**`<plugin>` below means `$DOCTOR/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
-collapsed, as `<skills>` is, in the prompts for sub-agents too.
-
-**Read `<plugin>/shared/format.md`, `<plugin>/shared/state.md` and `<plugin>/shared/between-skills.md`
-before anything else.** `shared/format.md` is the only description of the parent issue, the run order, the sub-issue body,
-the decisions and the relationships. `shared/state.md` is how `project.sh` reads a project and when an issue is ready.
-`shared/between-skills.md` holds the labels, the blockers, the comments and picking the project.
-Everything below refers to them.
-
-This skill uses these files:
-
-- the script `<plugin>/scripts/project.sh`, written `project.sh` below
-- the script `<plugin>/scripts/issue.sh`, written `issue.sh` below, the one writer to GitHub
-  (`shared/between-skills.md`, **Writing to GitHub**)
-- the script `<plugin>/scripts/level.sh`, written `level.sh` below
-- the reviewer's role file `$DOCTOR/roles/review.md`
-- the issue writer's role file `$DOCTOR/../pj2-issues/roles/issue.md`
-- the judgement rules `<plugin>/shared/judgement.md`, which the reviewer and the writers read
-
-**Language**: talk to the user in the user's language. Write issue text in the repository's language, as `shared/format.md`
-says.
-
-## Before you start
-
-This skill edits, files and closes issues and changes labels on GitHub. **Start it only when the user names it or
-invokes `/annetaan:pj3-doctor`.**
-
-```bash
-<plugin>/scripts/project.sh --start
-```
-
-- Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
-  `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message. The clone is needed because `project.sh --check` runs inside one.
-- A dirty working tree does not matter. This skill reads the code and changes nothing in it.
-
-**The project.** Pick it as `shared/between-skills.md` says under **Picking the project**. The project picked is `<P>`. Print `project #<P>` once, as **Picking the project** says.
-
-Run `mktemp -d` once and use the directory it printed. Print `tmp <dir>` once, so that a context summary can find it
-again. A shell variable does not outlive one command, so write the path in full each time.
-
-**The level.** The repository's level picks the model and the effort of the project reviewer and the issue writers. `<root>` is `main`
-from `project.sh --start`, and `<level>` is the value of `level=<level>` in the args, left out when the args
-carry none.
-
-```bash
-<plugin>/scripts/level.sh show <root> [<level>]
-```
-
-Read it as `<plugin>/shared/level.md` says.
-
-## Phase 1: the diagnosis
+### Phase 1: the diagnosis
 
 1. Read the project.
 
    ```bash
    <plugin>/scripts/project.sh <P>
    <plugin>/scripts/project.sh <P> --order
-   <plugin>/scripts/project.sh <P> --next
    ```
 
    Read `project.sh`'s output whole, as `shared/between-skills.md` says under **Commands**.
 
-   **When `--next` reads `doctor` / `roadmap-task`** (`shared/state.md`, **What comes next**: every sub-issue
-   closed, none in any state listing `parent.roadmap.path`, `onBase` true), go to **The roadmap task** below and skip
-   the rest of phases 1 to 4.
-
    When `project.sh` fails, for instance with `has no From: line` or `is blocked by #<X>, which is no project`, quote
-   its message and stop. On `is blocked by #<X>, which is no project`, a human has to remove that relationship on
+   its message and end the step `stop`. On `is blocked by #<X>, which is no project`, a human has to remove that relationship on
    GitHub. **When `--order`
-   fails on a cycle**, within the project or between projects, show the user the cycle it names and stop. Nothing
+   fails on a cycle**, within the project or between projects, show the user the cycle it names and end the step `stop`. Nothing
    can be ordered until a human removes an edge.
 2. **Check every open sub-issue** whose `pr` is not merged, in one call with every such number. An open issue whose
-   pull request merged is waiting for `pj4-running` to close it. Leave it alone. When no number is left, make no call.
+   pull request merged is waiting for the issue step to close it. Leave it alone. When no number is left, make no call.
 
    ```bash
    <plugin>/scripts/project.sh <P> --check <k1> <k2> ...
@@ -107,13 +43,13 @@ Read it as `<plugin>/shared/level.md` says.
    ```
    Agent(subagent_type: "annetaan:pj-reviewer", description: "review #<P>",
          model: "<agents.pj-reviewer.model>", effort: "<agents.pj-reviewer.effort>",
-         prompt: "Read $DOCTOR/roles/review.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. The state of a project is in <plugin>/shared/state.md. The agreements between the skills are in <plugin>/shared/between-skills.md. The judgement rules are in <plugin>/shared/judgement.md.\n\nParent: #<P>\n\nproject.sh <P>:\n<the JSON>\n\nproject.sh <P> --check, per issue:\n<each JSON>")
+         prompt: "Read $AUTO/roles/review.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. The state of a project is in <plugin>/shared/state.md. The agreements between the skills are in <plugin>/shared/between-skills.md. The judgement rules are in <plugin>/shared/judgement.md.\n\nParent: #<P>\n\nproject.sh <P>:\n<the JSON>\n\nproject.sh <P> --check, per issue:\n<each JSON>")
    ```
 
    `annetaan:pj-reviewer` ships with this plugin, takes its model and effort from the level, `agents.pj-reviewer` of the `level.sh` JSON, and has code changes disabled.
    When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.pj-reviewer.fallback`.
    **Keep it alive until phase 4 ends.** Phase 3 sends it the rewritten bodies.
-4. **Show the user the diagnosis**, one line per open sub-issue, in `--order` order:
+4. **Print the diagnosis**, one line per open sub-issue, in `--order` order:
    - number and title, and `ready`, `blocker` or `stub` when it is one
    - the open decisions, by count, and the contradictory ones
    - the reviewer's findings, in a few words each
@@ -125,41 +61,41 @@ Read it as `<plugin>/shared/level.md` says.
 and the run order may still change. A sub-issue whose only findings are `two-ticked`, a parent whose only findings are
 `ruled-out`, and a parent with a `two-ticked` finding count as having nothing for a writer.
 
-## Phase 2: what needs the user
+### Phase 2: what needs the user
 
 This phase asks the user nothing. **Never ask a task decision in the conversation.** An open decision is ticked on
 GitHub, and a question the reviewer raised that passes **What a human is asked** in `shared/judgement.md` becomes a
 new decision in the issue (`question` in `roles/review.md`). A question a model can settle is settled by the writer
 (`settleable`) and never asked. The three findings that need the user end as follows.
 
-- **`two-ticked`** goes to no writer. The report lists it, as **Report to the user** says. The issue gets no `ready`,
+- **`two-ticked`** goes to no writer. The step's report line lists it, as **Ending the step** says. The issue gets no `ready`,
   because its lint fails with `decisions-contradictory` (`shared/format.md`, **What the lint checks**), and
   `project.sh <P> --next` reads it as `user` / `contradictory` (`shared/state.md`, **What comes next**).
 - **`ruled-out`** and **`two-tasks`** on a sub-issue go to the issue's writer with the other findings on it. The
-  writer appends one open decision for each, as `pj2-issues/roles/issue.md` says. The issue gets no `ready`, because
+  writer appends one open decision for each, as `roles/issue.md` says. The issue gets no `ready`, because
   its lint fails with `decisions-open`, and an issue that had `ready` loses it with a marked comment, as phase 4 step
   6 says.
   The report lists the new decision among the decisions left for the user.
-- After the user ticks `Split as proposed`, the next run's reviewer reports `ticked-not-held` on the issue. Its writer
-  returns the split as `pj2-issues/roles/issue.md` says under **What to return**, and phase 4 files parts 2 to N and
-  their edges under its approval.
+- After the user ticks `Split as proposed`, the next doctor step's reviewer reports `ticked-not-held` on the issue. Its writer
+  returns the split as `roles/issue.md` says under **What to return**, and phase 4 files parts 2 to N and
+  their edges.
 - **`ruled-out` on a parent's decision** goes to no writer. A parent holds no open decision, so it is a finding left
   in the report, and the next step for it is the user's.
 - **A parent with a `two-ticked` finding** gets no writer at all, because a body with both boxes kept fails the parent
   lint and `issue.sh edit` refuses it. Every finding on that parent is a finding left in the report, and the next
-  step is the user's: leave one box ticked, then run the doctor again.
+  step is the user's: leave one box ticked, then run `/annetaan:pj-auto <P>` again.
 
 Every other point that needs the user, such as a `roadmap entry not found` premise failure or a fix that belongs to
 the parent, is a finding left in the report, and the issue gets no `ready`.
 
-## Phase 3: the writers
+### Phase 3: the writers
 
 **Start one issue writer per issue with a finding**, the parents included, all in one message.
 
 ```
 Agent(subagent_type: "annetaan:pj-issue-writer", description: "revise #<n>", run_in_background: true,
       model: "<agents.pj-issue-writer.model>", effort: "<agents.pj-issue-writer.effort>",
-      prompt: "Read $DOCTOR/../pj2-issues/roles/issue.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. project.sh is <plugin>/scripts/project.sh. The judgement rules are in <plugin>/shared/judgement.md.\n\nMode: revise\n\nParent: #<P>\nIssue: #<n>\n\nproject.sh <P>:\n<the JSON>\n\nproject.sh <P> --check <n>:\n<the JSON, or none for a parent>\n\nThe review's findings on #<n>:\n<the findings>\n\nScratch: $TMP/scratch/<n>")
+      prompt: "Read $AUTO/roles/issue.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. project.sh is <plugin>/scripts/project.sh. The judgement rules are in <plugin>/shared/judgement.md.\n\nMode: revise\n\nParent: #<P>\nIssue: #<n>\n\nproject.sh <P>:\n<the JSON>\n\nproject.sh <P> --check <n>:\n<the JSON, or none for a parent>\n\nThe review's findings on #<n>:\n<the findings>\n\nScratch: $TMP/scratch/<n>")
 ```
 
 `annetaan:pj-issue-writer` ships with this plugin and takes its model and effort from the level, `agents.pj-issue-writer` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
@@ -186,13 +122,13 @@ code for: no line numbers, and its `From:` line, its `Roadmap:` line and its `##
 
 When every writer has returned, send the rewritten bodies to the reviewer with `SendMessage`. Its return is review 2.
 
-**The reviewer reads at most five times in a run** (phase 1 is the first). When review k (2 <= k < 5) has findings for a
+**The reviewer reads at most five times in a step** (phase 1 is the first). When review k (2 <= k < 5) has findings for a
 writer, send them to each issue's writer with `SendMessage` (start one with the `Agent` call above when there is none),
 lint the bodies that come back as above, and send **only the bodies changed since the reviewer last got them**, making
 review k+1.
 
 It ends on a return with no finding for a writer, or on the fifth return. **The fifth return is the last word for this
-run.** Findings left stay open; that issue goes into the Report without `ready`, and the next run picks it up.
+step.** Findings left stay open; that issue goes into the report line without `ready`, and the next doctor step picks it up.
 
 **A `two-ticked` finding, in any return, goes to no writer**, and neither does a `ruled-out` finding on a parent's
 decision. Both stay findings left. A parent with a `two-ticked` finding gets no writer for its other findings either,
@@ -200,11 +136,11 @@ and they stay findings left. A `ruled-out` or `two-tasks` finding on a sub-issue
 other finding does.
 
 Print one line `#<k> rewritten` each time a body comes back (in the rounds after the first too), and `review <k> done`
-each time the reviewer returns (k from 2 to 5), so a context summary can find where the run stood.
+each time the reviewer returns (k from 2 to 5), so the step's lines show where it stood.
 
-## Phase 4: approval and writing
+### Phase 4: writing
 
-**Check each parent edge to add before you show anything**, so that the approval offers only edges that step 3
+**Check each parent edge to add before you print anything**, so that the summary lists only edges that step 3
 writes. When `parent.baseExists` of `<P>` is true, drop every parent edge to add, and say so. Otherwise run
 `project.sh <Q>` for each `add #<P> blocked by #<Q>`. When it fails, for instance with `has no From: line`, `#<Q>` is
 no project. Drop the edge, and say so. When its `parent.state` is `CLOSED` and it is not `merged`, `#<Q>` was closed
@@ -214,27 +150,19 @@ without a merge and never merges. Drop that edge too, and say so. Keep `parent.m
 <plugin>/scripts/project.sh <Q>
 ```
 
-**Show the user what will be written**, then ask once.
+**Print what will be written**, then write it. Nothing is asked: the drive's approval covered it.
 
 - each body to rewrite, as `#<n>`, with what changed in one line
 - the new issues: the parts of a split and the stubs
 - the sub-issue edges to add and remove
 - the parent edges to add and remove, each as `#<P> blocked by #<Q>`. For an added one whose `#<Q>` is not `merged`,
-  one more line: `pj4-running` does not start this project until `#<Q>` is merged
+  one more line: the issue step does not start this project until `#<Q>` is merged
 - the blockers to close
-- the titles to change, as `#<n> <title> -> <wantedTitle>`. An issue rewritten or filed in this run has no
+- the titles to change, as `#<n> <title> -> <wantedTitle>`. An issue rewritten or filed in this step has no
   `wantedTitle` yet: its title takes ` (<settled>/<total>)` from `decisions` in the output of `project.sh --lint
   "$TMP/<n>.md"`, while `settled` is below `total` (`shared/format.md`, **The title**)
 - `ready` to add and `ready` to take off, each with why
 - the new `## Order`, one line per issue as it will read
-
-```
-AskUserQuestion: Write these changes to GitHub?
-  - Write them
-  - Stop without writing
-```
-
-The approval covers this run only (`shared/between-skills.md`, **Principle**).
 
 **`ready` goes on an issue** when it is open and all of these hold:
 
@@ -244,9 +172,9 @@ The approval covers this run only (`shared/between-skills.md`, **Principle**).
 `ready` stays on an issue that still meets this. **`ready` comes off** an issue that had it and no longer meets this.
 
 Write in this order. The bodies come first because every later write to an issue, a comment, an edge or a stub
-filed blocking it, moves its `updatedAt`, and the guard of `issue.sh edit` would then stop on the run's own work. The
+filed blocking it, moves its `updatedAt`, and the guard of `issue.sh edit` would then stop on the step's own work. The
 stops of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**. **When a command fails halfway**,
-or `issue.sh` stops on a reason these steps do not name, stop and tell the user what was written and what was not,
+or `issue.sh` stops on a reason these steps do not name, end the step `stop` and tell the user what was written and what was not,
 with the numbers.
 
 1. **Write the bodies**, the parents included, each with the `updatedAt` its writer returned. Add `--title` when the
@@ -282,8 +210,8 @@ with the numbers.
    never added. One that already exists is removed, as `edge` in `roles/review.md` says.
 
    **Parent edges**, `#<P> blocked by #<Q>`, change only while `parent.baseExists` is false (`shared/format.md`,
-   **Projects**). Write only the ones the approval showed. The check before the approval dropped the rest, and the
-   report names them with why.
+   **Projects**). Write only the ones the summary showed. The check before the summary dropped the rest, and the
+   report line names them with why.
 
    ```bash
    <plugin>/scripts/issue.sh relate <a> add <b>
@@ -293,8 +221,8 @@ with the numbers.
    ```
 
    **A `cycle` stop**, from `relate`, from `sub` in step 2 or from `order` in step 7, is a split error. The edge is off
-   again, and an issue `sub` filed stays, with the `number` the stop carries. The report names the edge and what was
-   written, and the run stops.
+   again, and an issue `sub` filed stays, with the `number` the stop carries. The report line names the edge and what was
+   written, and the step ends `stop`.
 
 4. **Close a blocker that needs no code.** The marked comment points at the rewritten issue, and `issue.sh` posts it
    and closes the stub in one call.
@@ -331,7 +259,7 @@ with the numbers.
    whose `breakage.unclosed` or `roadmap.several-tasks` is not empty, leaves `ready` off, and the report names the failures.
 
    **Whoever takes `ready` off leaves a comment** (`shared/between-skills.md`, **Labels**). It starts with
-   `**[pj3-doctor]**` and says what changed and why.
+   `**[pj-auto]**` and says what changed and why.
 
    ```bash
    <plugin>/scripts/issue.sh label <k> --remove ready
@@ -350,31 +278,32 @@ with the numbers.
 
    Skip the write when the list reads the same: compare `--order`'s `list` with `parent.order`, and run `order` only
    when they differ, with `parent.updatedAt` of the read just before. A `moved` stop: read `project.sh <P>` again and
-   run `order` again once, with the new `parent.updatedAt`. A second one is reported. Then run `project.sh <P>` and
+   run `order` again once, with the new `parent.updatedAt`. A second one ends the step `stop`. Then run `project.sh <P>` and
    confirm that `parent.orderCheck.ok` is true and `missing` is empty.
 
 ## The roadmap task
 
-Phase 1 step 1 sends the run here when `--next` reads `doctor` / `roadmap-task`. Every other sub-issue is closed, so
+For why `roadmap-task` (`shared/state.md`, **What comes next**: every sub-issue closed, none in any state listing
+`parent.roadmap.path`, `onBase` true). Every other sub-issue is closed, so
 there is no review and no writer in revise mode: one writer drafts the roadmap task (`shared/format.md`, **The
 roadmap task**) against the base branch, and this section files it.
 
-1. **Fetch the base branch**, so that `origin/<base>` holds the merge of the last sub-issue the writer reads past.
-   `<base>` is `parent.base`.
+1. **Read the project** with `project.sh <P>`, then **fetch the base branch**, so that `origin/<base>` holds the
+   merge of the last sub-issue the writer reads past. `<base>` is `parent.base`.
 
    ```bash
    git fetch --quiet origin "+refs/heads/<base>:refs/remotes/origin/<base>"
    ```
 
-   A failure stops the run: quote it, with nothing written.
+   A failure ends the step `stop`: quote it, with nothing written.
 
    **Start one issue writer** in draft mode. `<closed>` is every sub-issue of `<P>`, one line each as `#<k> <title>`,
-   from the phase 1 read, and `Waits on:` names the parents in `parent.waitsOn`.
+   from that read, and `Waits on:` names the parents in `parent.waitsOn`.
 
    ```
    Agent(subagent_type: "annetaan:pj-issue-writer", description: "draft roadmap task",
          model: "<agents.pj-issue-writer.model>", effort: "<agents.pj-issue-writer.effort>",
-         prompt: "Read $DOCTOR/../pj2-issues/roles/issue.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. Lint a body with <plugin>/scripts/project.sh. The judgement rules are in <plugin>/shared/judgement.md.\n\nMode: draft\n\nParent: #<P>\nWaits on: <#Q, #R | none>\n\nThe parent body: read it with gh issue view <P> --json body\n\nThe closed sub-issues:\n<closed>\n\nRead the code: at origin/<base>\n\nYour task: the roadmap task, the entry \"<entry>\" of <path>.\n\nScratch: $TMP/scratch/roadmap")
+         prompt: "Read $AUTO/roles/issue.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. Lint a body with <plugin>/scripts/project.sh. The judgement rules are in <plugin>/shared/judgement.md.\n\nMode: draft\n\nParent: #<P>\nWaits on: <#Q, #R | none>\n\nThe parent body: read it with gh issue view <P> --json body\n\nThe closed sub-issues:\n<closed>\n\nRead the code: at origin/<base>\n\nYour task: the roadmap task, the entry \"<entry>\" of <path>.\n\nScratch: $TMP/scratch/roadmap")
    ```
 
    `<entry>` and `<path>` are `parent.roadmap.entry` and `parent.roadmap.path`.
@@ -386,8 +315,8 @@ roadmap task**) against the base branch, and this section files it.
    <plugin>/scripts/project.sh --lint "$TMP/roadmap.md"
    ```
 
-3. **Show the user what will be written**, then ask once with phase 4's question: the title, the entry the body
-   deletes and the names it fixes, one line each, and the new `## Order`, one line per issue as it will read.
+3. **Print what will be written**, and ask nothing: the title, the entry the body deletes and the names it fixes,
+   one line each, and the new `## Order`, one line per issue as it will read.
 
 4. **Write it**, in this order. A failure halfway is handled as phase 4 says.
 
@@ -405,44 +334,46 @@ roadmap task**) against the base branch, and this section files it.
 
    Then write the run order as phase 4 step 7 does.
 
-## Report to the user
+## Ending the step
 
-- every open sub-issue, one line each, in the new run order: `ready`, or not
-  ready with why. An issue left without `ready` gives the findings the last review left as the reason
+Print `step <i> ended done` or `step <i> ended stop <one line>`. The reviewer and the writers are let go.
+
+The step ends `done` when:
+
+- phase 4 wrote everything, or there was nothing to write, and `parent.orderCheck.ok` is true with `missing` empty
+- **The roadmap task** filed the roadmap task and wrote the order
+
+Every ending not on this list is a stop: a failure halfway, a `cycle` stop and a second `moved` on the order among them.
+
+The step's line in the drive's report holds:
+
+- every open sub-issue, one line each, in the new run order: `ready`, or not ready with why. An issue left without
+  `ready` gives the findings the last review left as the reason
 - **the decisions left for the user**, one line each, as `<issue URL> D<k> <question>`, the decisions a writer
-  appended in this run among them. This is the user's next step: tick them on GitHub, then run
-  `/annetaan:pj3-doctor` again
+  appended in this step among them
 - **the contradictory decisions**, one line each, as `<issue URL> D<k> <question>` with the ticked options, the
-  recommended one first. The next step: leave one box ticked on GitHub, then run `/annetaan:pj3-doctor` again
-- **the model decisions added or changed in this run**, one line each, as `<issue URL>` and the decision. A comment on
-  the issue overturns one, and the next run works the comment in. On an issue labelled `ready` in this run, the user
-  also takes `ready` off, because `pj4-running` never reads comments
+  recommended one first
+- **the model decisions added or changed in this step**, one line each, as `<issue URL>` and the decision. A comment on
+  the issue overturns one, and the next doctor step works the comment in. On an issue labelled `ready` in this step,
+  the user also takes `ready` off, because the issue step never reads comments
 - the issues filed, the sub-issue and parent edges changed, the blockers closed, the parents rewritten and the
   titles changed
 - the roadmap task filed in **The roadmap task**, with its URL, and `ready`, or the failures its check left
-- the parent edges dropped before the approval, each with why
+- the parent edges dropped before the summary, each with why
 - the findings left, by issue
-- the next step: `/annetaan:pj3-doctor` again only when a decision or a finding is left, never just to put
-  `ready` on. `/annetaan:pj4-running` when the first open issue of the run order is `ready`. It works down the
-  order and stops at the first issue that is not workable. When `parent.baseExists` is false and a project in
-  `parent.waitsOn` is not `merged`, add one sentence: `pj4-running` starts this project after each such `#<Q>` is
-  merged into `<from>`.
 
-## Rules
+## Rules of the step
 
-- **You decide nothing.** The user decides, the reviewer finds, and the writer writes.
+- **The step decides nothing.** The user decides, the reviewer finds, and the writer writes.
 - **Never ask a task decision in the conversation.** It goes into the issue as a box to tick.
-- **Besides picking the project, the phase 4 approval and its use in The roadmap task are the only questions.**
-- **You never write a body yourself**, except the `## Order` list of the parent. Titles you write come from
-  `wantedTitle` or from a writer.
-- **Each writer writes its own issue only. Only you write to GitHub**, and only after the phase 4 approval. Every
-  comment you post starts with `**[pj3-doctor]**`.
+- **The main session never writes a body itself**, except the `## Order` list of the parent. Titles it writes come
+  from `wantedTitle` or from a writer.
+- **Each writer writes its own issue only.** Only the main session writes to GitHub, and only in phase 4 or **The
+  roadmap task**.
 - The roadmap task is filed only in **The roadmap task**, and it gets no edge.
 - **Sub-issue edges stay inside the project.** A parent edge runs only between two parents, only while
-  `parent.baseExists` is false, and only after the phase 4 approval. Never an edge between a parent and a sub-issue.
+  `parent.baseExists` is false, and only in phase 4. Never an edge between a parent and a sub-issue.
 - **Every write goes through `issue.sh`, and every body edit carries `--since`.** `issue.sh` refuses to post a comment
   without a marker (`shared/between-skills.md`, **Comments**).
-- **A sub-issue body goes out only after its lint passes**, and a parent's only after its parent lint passes and you
-  read it for what that lint does not check.
-- After a context summary, take `<P>` again from the last `project #<P>` line, `$TMP` from the last `tmp` line, and the level from the last `level` line, running `project.sh --start` again for `main`, then `level.sh show` again with that level when the line says `override` and without one otherwise, and rebuild where the run stood from the
-  progress lines (the review count is the largest k of `review <k> done`) and `project.sh <P>`. A writer or a reviewer whose handle is gone is started again.
+- **A sub-issue body goes out only after its lint passes**, and a parent's only after its parent lint passes and the
+  main session read it for what that lint does not check.

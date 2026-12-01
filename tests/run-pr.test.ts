@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const script = join(import.meta.dirname, "../plugins/annetaan/skills/pj4-running/scripts/run.sh");
+const script = join(import.meta.dirname, "../plugins/annetaan/skills/pj-auto/scripts/run.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "run-pr-"));
 after(() => {
@@ -159,7 +159,7 @@ test("pr stops with roadmap-task while the roadmap task is due", () => {
     [out.status, out.reason, out.base, out.from],
     ["stop", "roadmap-task", "pj/1", "main"],
   );
-  assert.match(out.message ?? "", /\/annetaan:pj3-doctor 1/u);
+  assert.match(out.message ?? "", /\/annetaan:pj-auto 1/u);
   assert.equal(created(), false);
 });
 

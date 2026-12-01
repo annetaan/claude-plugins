@@ -11,10 +11,10 @@ opened, or after a run that stopped midway, and tidies up what the run left behi
 the user has merged or closed the pull request that `pj-roadmap` or `level` opened, or the `.worktreeinclude` one
 that `include.sh share` opens for any of these skills, each of which works in a `propose-<stamp>` worktree.
 
-It also runs once a pj project is `merged`, after the user has merged the pull request that `pj4-running` opened from
+It also runs once a pj project is `merged`, after the user has merged the pull request that `pj-auto` opened from
 the project's base branch `<base>` into `<from>`. It tidies up what the project left behind: the open parent, every
 worktree `.claude/worktrees/pj-<P>-<k>-<stamp>` and `pj-<P>-sync-<stamp>` of the project with the review seats beside
-them, the base branch, and a local `<from>` that is now behind origin. It is not one of the four pj skills.
+them, the base branch, and a local `<from>` that is now behind origin.
 
 The script `cleanup.sh` does the git work. **You write nothing to GitHub yourself, except the close of a project's
 parent through `cleanup.sh close`.**
@@ -120,7 +120,7 @@ target `<target>` below is `#<P>` for a project, and `<name>` otherwise. Keep it
   - `open`: the pull request is still open. Give `pr.url` and stop.
   - `not-merged`: the project is not merged yet. Say so. When `projectPr` is set, give its URL: the user merges it,
     then runs `/annetaan:cleanup <P>` again. Otherwise the project's pull request is not open yet, and the next step is
-    `/annetaan:pj4-running <P>`. Stop.
+    `/annetaan:pj-auto <P>`. Stop.
   - `unknown`, `not-a-repo`, `gh`, `fetch-failed`: quote `message` and stop.
 - **`ok`**: keep `main` as `<MAIN>`, `update.branch` as `<base>` for a run, or as `<from>` for a project, and the rest
   for the list. For a run, keep `worktrees[0].path` as `<WT>`. For a project, keep `parent.state`, and `branches[0].name`
@@ -248,7 +248,7 @@ It acts as `check` said, from a fresh read. Act by `status`.
 - `oldReports.deleted`, when it is not empty: the work reports deleted from `<MAIN>/work-reports/`
 - each entry of `errors` with its `step` and `message`
 - for a project, the projects that can be split now, from the `startable` of `cleanup.sh close`, one line each as
-  `/annetaan:pj2-issues <R>` with its title
+  `/annetaan:pj-auto <R>` with its title
 
 ## Rules
 
