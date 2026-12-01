@@ -15,6 +15,7 @@ import {
   stopWhy,
   walkOrder,
 } from "../plugins/annetaan/scripts/pure/project-view.ts";
+import type { SplitView } from "../plugins/annetaan/scripts/pure/split-proposal.ts";
 
 const issue = (number: number, extra: Partial<IssueView> = {}): IssueView => ({
   number,
@@ -76,14 +77,32 @@ const why = (v: Project): readonly [string, string, number | null, string | null
 };
 
 const pr = (state: string) => ({ number: 9, state, isDraft: false, url: "https://x/pull/9" });
-const waited = (merged: boolean) => ({
+const waited = (merged: boolean, state = "OPEN") => ({
   number: 5,
   title: "Earlier",
   url: null,
-  state: "OPEN",
+  state,
   stateReason: null,
   base: "pj/5",
   merged,
+});
+
+const proposal = (extra: Partial<SplitView> = {}): SplitView => ({
+  url: "https://github.com/o/r/issues/1#issuecomment-7",
+  createdAt: "2000-01-01T00:00:00Z",
+  updatedAt: "2000-01-01T00:00:00Z",
+  waitsOn: [],
+  decisions: { total: 1, settled: 1, open: 0, contradictory: 0 },
+  approved: true,
+  stale: false,
+  ...extra,
+});
+const PROPOSAL = proposal().url;
+
+const projectPr = (mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN") => ({
+  url: "https://x/pull/1",
+  number: 1,
+  mergeable,
 });
 
 const due = (onBase: boolean | null) => ({
@@ -101,14 +120,47 @@ test("nextStep gives each why", () => {
   ])[] = [
     [view({ state: "CLOSED" }), ["done", "closed", null, null]],
     [view({ merged: true }), ["user", "cleanup", null, null]],
-    [view({}, []), ["user", "split", null, null]],
     [view({ baseExists: false, waitsOn: [waited(false)] }), ["user", "waits", null, null]],
-    [view({}, [issue(2), issue(3, { pr: pr("MERGED") })]), ["running", "close-merged", 3, null]],
+    [view({ baseExists: false, waitsOn: [waited(false)] }, []), ["user", "waits", null, null]],
+    [view({}, []), ["split", "draft", null, null]],
+    [view({ split: proposal({ stale: true }) }, []), ["split", "draft", null, null]],
     [
-      view({ projectPr: "https://x/pull/1" }, [issue(2, { state: "CLOSED" })]),
+      view({ split: proposal({ approved: false }) }, []),
+      ["user", "split-proposal", null, PROPOSAL],
+    ],
+    [
+      view(
+        { split: proposal({ decisions: { total: 1, settled: 0, open: 1, contradictory: 0 } }) },
+        [],
+      ),
+      ["user", "split-proposal", null, PROPOSAL],
+    ],
+    [
+      view(
+        { split: proposal({ decisions: { total: 1, settled: 0, open: 0, contradictory: 1 } }) },
+        [],
+      ),
+      ["user", "split-proposal", null, PROPOSAL],
+    ],
+    [view({ split: proposal() }, []), ["split", "file", null, null]],
+    [
+      view({ baseExists: false, waitsOn: [waited(false, "CLOSED")] }),
+      ["doctor", "waits-closed", null, null],
+    ],
+    [view({}, [issue(2), issue(3, { pr: pr("MERGED") })]), ["issue", "close-merged", 3, null]],
+    [
+      view({ projectPr: projectPr("MERGEABLE") }, [issue(2, { state: "CLOSED" })]),
       ["user", "merge-project-pr", null, "https://x/pull/1"],
     ],
-    [view({}, [issue(2, { state: "CLOSED" })]), ["running", "project-pr", null, null]],
+    [
+      view({ projectPr: projectPr("UNKNOWN") }, [issue(2, { state: "CLOSED" })]),
+      ["user", "merge-project-pr", null, "https://x/pull/1"],
+    ],
+    [
+      view({ projectPr: projectPr("CONFLICTING") }, [issue(2, { state: "CLOSED" })]),
+      ["project-pr", "conflict", null, "https://x/pull/1"],
+    ],
+    [view({}, [issue(2, { state: "CLOSED" })]), ["project-pr", "open", null, null]],
     [view({ runOrder: [] }), ["doctor", "order", null, null]],
     [view({ runOrder: [], stopAt: { number: 2, why: "blocker" } }), ["doctor", "blocker", 2, null]],
     [view({ runOrder: [], stopAt: { number: 2, why: "stub" } }), ["doctor", "stub", 2, null]],
@@ -125,34 +177,42 @@ test("nextStep gives each why", () => {
       ["doctor", "not-ready", 2, null],
     ],
     [view({ runOrder: [], stopAt: { number: 2, why: "blocked" } }), ["doctor", "blocked", 2, null]],
-    [view({ runOrder: [3] }, [issue(2), issue(3)]), ["running", "workable", 3, null]],
+    [view({ runOrder: [3] }, [issue(2), issue(3)]), ["issue", "workable", 3, null]],
+    [
+      view({ runOrder: [3], stopAt: { number: 4, why: "not-ready" } }, [
+        issue(2),
+        issue(3),
+        issue(4),
+      ]),
+      ["issue", "workable", 3, null],
+    ],
     [
       view({ roadmap: due(true) }, [issue(2, { state: "CLOSED" })]),
       ["doctor", "roadmap-task", null, null],
     ],
     [
       view({ roadmap: due(false) }, [issue(2, { state: "CLOSED" })]),
-      ["running", "project-pr", null, null],
+      ["project-pr", "open", null, null],
     ],
     [
       view({ roadmap: due(null) }, [issue(2, { state: "CLOSED" })]),
-      ["running", "project-pr", null, null],
+      ["project-pr", "open", null, null],
     ],
     [
       view({ roadmap: due(true) }, [
         issue(2, { state: "CLOSED" }),
         issue(3, { state: "CLOSED", stateReason: "NOT_PLANNED", designPaths: ["roadmap.md"] }),
       ]),
-      ["running", "project-pr", null, null],
+      ["project-pr", "open", null, null],
     ],
     [
       view({ roadmap: { ...due(true), tasks: [2, 3] } }, [
         issue(2, { state: "CLOSED", stateReason: "COMPLETED", designPaths: ["roadmap.md"] }),
         issue(3, { state: "CLOSED", stateReason: "COMPLETED", designPaths: ["roadmap.md"] }),
       ]),
-      ["running", "project-pr", null, null],
+      ["project-pr", "open", null, null],
     ],
-    [view({}), ["running", "workable", 2, null]],
+    [view({}), ["issue", "workable", 2, null]],
   ];
   for (const [v, want] of cases) {
     assert.deepEqual(why(v), want);
@@ -166,6 +226,17 @@ test("the fingerprint is equal for equal views and differs when a label changes"
     fingerprint(view({}, [issue(2, { labels: ["blocker"] })])),
   );
   assert.notEqual(fingerprint(view({})), fingerprint(view({ labels: ["project", "doing"] })));
+  const withSplit = fingerprint(view({ split: proposal() }));
+  assert.notEqual(fingerprint(view({})), withSplit);
+  assert.notEqual(withSplit, fingerprint(view({ split: proposal({ stale: true }) })));
+  assert.notEqual(
+    withSplit,
+    fingerprint(view({ split: proposal({ updatedAt: "2000-01-02T00:00:00Z" }) })),
+  );
+  assert.notEqual(
+    fingerprint(view({ projectPr: projectPr("MERGEABLE") })),
+    fingerprint(view({ projectPr: projectPr("CONFLICTING") })),
+  );
   assert.match(fingerprint(view({})), /^[0-9a-f]{64}$/);
 });
 

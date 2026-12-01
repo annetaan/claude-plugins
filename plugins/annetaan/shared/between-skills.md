@@ -342,7 +342,7 @@ Every URL comes from `project.sh` or from the command that names the issue, neve
 
 - `url` on the parent, on each issue and on each entry of `parent.waitsOn` in `project.sh <P>` (`state.md`,
   **Reading a project**)
-- `pr.url` on an issue's pull request, and `projectPr` on the parent
+- `pr.url` on an issue's pull request, and `projectPr.url` on the parent
 - the `url` that `issue.sh parent` and `issue.sh sub` print
 - for a candidate whose `project.sh <P>` failed, the `url` of the `gh issue list` in **Picking the project**
 

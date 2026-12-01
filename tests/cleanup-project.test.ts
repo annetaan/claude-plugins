@@ -159,7 +159,7 @@ const setup = (merged: boolean, state: "OPEN" | "CLOSED" = "OPEN"): Clone => {
         repository: {
           ro: { compare: { status: "BEHIND" } },
           mo: { totalCount: merged ? 1 : 0 },
-          po: { nodes: merged ? [] : [{ url: PULL }] },
+          po: { nodes: merged ? [] : [{ url: PULL, number: 9, mergeable: "MERGEABLE" }] },
         },
       },
     })}\n`,
