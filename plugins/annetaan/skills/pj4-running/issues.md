@@ -54,6 +54,9 @@ Show the user:
   the review files in its work report) and an integration review when there is more than one, a draft pull request into
   the base branch, then a merge by pj4-running, which then closes the issue. GitHub does not close it on a merge into a
   branch other than the default branch.
+- only when `<behind>` is above 0: that `<from>` holds `<behind>` commit(s) the base branch lacks, and that before the
+  first issue the run merges `<from>` into the base branch and pushes the merge there, with `run-sync.md`, with
+  workflow's merge task resolving any conflict under review, so that every issue starts from a base that holds `<from>`
 - that once every sub-issue is closed, the run merges `<from>` into the base branch and pushes the merge there, with
   `run-sync.md`, with workflow's merge task, resolving any conflict under review, then opens the project's pull request from the base
   branch into `<from>`, that merging it is the user's job, and that once the user merges it, `/annetaan:cleanup <P>`
@@ -71,6 +74,18 @@ AskUserQuestion: Start the run?
 An unattended run skips this question, prints the same summary, and starts.
 
 The approval covers this run only (`pj1-plan/between-skills.md`, **Principle**).
+
+## Before the first issue
+
+With `<behind>` 0, nothing happens here: go to **The issues**.
+
+Otherwise take **Bringing `<from>` in** in `run-sync.md`. It asks nothing: **Approval** covered it, and an unattended
+run printed it in the summary.
+
+- **`in <sha>`**: end the sync worktree as **Ending the sync worktree** in `run-sync.md` says, with `--since <sha>`.
+  `removed` is the usual outcome. `kept` is reported, and the run goes on. Then go to **The issues**, whose
+  `run.sh worktree` fetches `<base>` and cuts each issue's branch from it.
+- **`out`**: go to **The end of the run** in `SKILL.md`.
 
 ## The issues
 

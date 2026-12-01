@@ -6,75 +6,12 @@ The project's pull request takes the whole project from `<base>` into `<from>`. 
 merges it. Merging it is the user's job.
 
 Before it opens it, pj4-running merges `origin/<from>` into `<base>`, so that the pull request shows the project as it
-lands on `<from>` today, and a conflict with what `<from>` gained since `<base>` was cut is settled here, under review,
-instead of in the user's merge. Three steps run in the sync worktree or from `<MAIN>`: bringing `<from>` in, **The
-declared checks**, and opening the pull request.
+lands on `<from>` today, and a conflict with what `<from>` gained since `<base>` was last brought up to date is settled
+here, under review, instead of in the user's merge. Three steps run in the sync worktree or from `<MAIN>`:
+**The declared checks** and **Opening it** below, after **Bringing `<from>` in** in `run-sync.md`.
 
-## Bringing `<from>` in
-
-From `<MAIN>`:
-
-```bash
-$RUNNING/scripts/run.sh sync <P>
-```
-
-`sync` fetches `<base>` and `<from>`, makes the sync worktree `pj-<P>-sync-<stamp>` under `<MAIN>/.claude/worktrees/`
-on the tip of `origin/<base>`, and merges `origin/<from>` there. `current`, `merged` and `conflict` carry `worktree`,
-its path, and `name`. Print `sync worktree <worktree>` once, so that a context summary finds it again, and keep
-`name`. Act on `copied`, `notIgnored` and `unlisted` as the `ready` case of **The issues** step 2 in `issues.md` says. Then
-act by `status`.
-
-- **`current`**: `<base>` contains `<from>` already. Go to **The declared checks** with `sha`.
-- **`merged`**: the merge went through with no conflict, and `sync` pushed the merge commit `sha` to `<base>`. Print
-  `<from> merged into <base> as <short sha>` and go to **The declared checks** with `sha`.
-- **`conflict`**: the merge stopped on conflicts in `files`, and stays in progress in the sync worktree, on top of
-  `start`. Print `<from> conflicts with <base> in <n> file(s)`, and enter the sync worktree.
-
-  ```
-  EnterWorktree(path: "<worktree>")
-  ```
-
-  Where that tool is not available, `cd "<worktree>"`. Read `run-sync.md` and follow it there. `run-sync.md` hands **Unplanned work** in
-  `SKILL.md` a `later` report as it does for a task, worded "found while merging `<from>` into `<base>`". It comes back
-  here. Leave the sync worktree first, whatever it returns.
-
-  ```
-  ExitWorktree(action: "keep")
-  ```
-
-  Where that tool is not available, `cd "<MAIN>"`.
-  - **`finished`** with the SHA of the merge commit, even with `stop requested: yes`, because the merge is reviewed
-    and the next run would redo it otherwise: fold the handover lines as **Folding the handover lines** in SKILL.md says, then
-    push it from `<MAIN>`.
-
-    ```bash
-    $RUNNING/scripts/run.sh sync <P> --push <name>
-    ```
-
-    `merged`: print `<from> merged into <base> as <short sha>`. Go to **The declared checks** with `sha`, unless the
-    user said stop: then end the sync worktree as below with `--since <sha>`, since the merge is on origin now, and
-    go to step 2 of **The end of the run** in `SKILL.md`. A `stop` is handled as below.
-  - **`stopped`**: report the reason and the text of the `Unplanned:` or `Diverged:` report. There is no issue to
-    comment on, so nothing goes to GitHub. End the sync worktree as below with `--since <start>`, which keeps it when
-    it holds the merge in progress, and say so. The next run redoes the merge in a new sync worktree. Go to step 2 of
-    **The end of the run** in `SKILL.md`.
-- **`stop`** with `push-rejected`, `unfinished` or `not-the-merge`: quote `message`. After `push-rejected`, a rule on
-  `<base>` refuses a direct push, or `<base>` moved since the fetch. After the other two, the sync worktree is not as
-  `sync` expects. End the sync worktree with `--since <start>`, `start` being the one `push-rejected` carries or the
-  one `conflict` gave, which keeps it when it holds the merge, and go to step 2 of **The end of the run** in `SKILL.md`. The next run redoes the
-  merge.
-- **`stop`** with `base-gone`, `merged`, `not-due` or `fetch-failed`: as for the pull request below. No sync worktree
-  was made.
-
-**Ending the sync worktree**, from `<MAIN>`, with the `<sha>` the step at hand names:
-
-```bash
-$RUNNING/scripts/run.sh end <P> <name> --since <sha>
-```
-
-`removed` means it held nothing since `<sha>` and is gone. `kept` means it holds `commits` commits or the uncommitted
-`changes`, on a detached HEAD, until `/annetaan:cleanup <P>`: report it. A non-zero exit is quoted, and the step goes
-on.
+Take **Bringing `<from>` in** in `run-sync.md` first. On `in <sha>`, go to **The declared checks** with `<sha>`. On
+`out`, go to step 2 of **The end of the run** in `SKILL.md`.
 
 ## The declared checks
 
@@ -88,7 +25,7 @@ call, and keep `ran:` and `saw:` (`pj1-plan/format.md`, **Declared breakage**). 
 every check `not run: <step> failed: <message>`.
 
 Then leave the sync worktree with `ExitWorktree(action: "keep")` (`cd "<MAIN>"` where that tool is missing), and end
-it as **Ending the sync worktree** says, with the `sha` of `current` or `merged`.
+it as **Ending the sync worktree** in `run-sync.md` says, with the `<sha>` of `in`.
 
 - **Every check passes**: go on to the pull request.
 - **A check fails**: file a stub as **Unplanned work** in SKILL.md says, worded "found while verifying project #<P>:
@@ -120,5 +57,5 @@ $RUNNING/scripts/run.sh pr <P> --body "$TMP/<P>-pr.md"
 - **`stop`** with `create-failed`: quote `message`. A base branch with no commits beyond `<from>`, for example when
   every sub-issue was closed as not planned, has nothing to bring in.
 - **`stop`** with `merged` or `not-due`: the project changed under the run. Quote `message`.
-- **`stop`** with `behind` or `fetch-failed`: `<from>` moved after **Bringing `<from>` in**, or origin could not be
-  read. Quote `message`. The next run brings `<from>` in again.
+- **`stop`** with `behind` or `fetch-failed`: `<from>` moved after **Bringing `<from>` in** in `run-sync.md`, or origin
+  could not be read. Quote `message`. The next run brings `<from>` in again.

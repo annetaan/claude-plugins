@@ -249,8 +249,9 @@ Each project's work lands on a branch of its own, `pj/` and the parent's number.
 project's first run, from a branch you pick when the projects are filed, the default branch unless you name another.
 A project that waits on another is split into tasks, and gets its branch, only after the other one is merged into
 that branch. Every
-sub-issue's pull request merges into its project's branch. Once every sub-issue is closed, `pj4-running` merges the
-branch it came from into it, with `workflow` resolving any conflict under review, then opens the pull request that
+sub-issue's pull request merges into its project's branch. When the branch it came from has moved, a run of
+`pj4-running` merges that branch into it before its first issue, so that a fix that lands there reaches the project's
+work. Once every sub-issue is closed, `pj4-running` merges the branch it came from into it again, with `workflow` resolving any conflict under review, then opens the pull request that
 takes that branch back into the branch it came from, and merging it is left to you. A sub-issue may leave a named check failing on the project's branch when a later one closes it, and `pj4-running` runs every such check before it opens the project's pull request. After that the parent is closed, by `cleanup` or by you, and
 a closed parent means its project is merged. [How the skills fit together](#how-the-skills-fit-together) says where
 the state lives. [format.md](skills/pj1-plan/format.md) describes the issues and their bodies,
@@ -297,7 +298,8 @@ run it again.
 run it creates the project's branch. When a project it waits on is not merged yet, it lists those projects and stops
 instead. On a project that is already merged it closes nothing and points to `/annetaan:cleanup <P>`. Then it checks
 that you can merge your own pull request into the project's branch without an approving review. It walks the run order
-from the top and takes issues until the first one that is not workable. After you approve the order, each sub-issue goes
+from the top and takes issues until the first one that is not workable. After you approve the order, when the branch the project came from has commits the project's branch lacks, it merges
+that branch into the project's branch first, with `workflow` resolving any conflict under review. Then each sub-issue goes
 through the same steps in turn, each in a git worktree of its own under `.claude/worktrees/`, so you can keep working in
 your clone while the run goes on. Before it starts work it assigns you to the parent, and it stops when someone else is
 assigned. The assignment stays for the life of the project, and a person removes it to hand the project over. Each
@@ -332,7 +334,7 @@ flowchart TD
     plan --> approve(["you approve the projects and their stages"]) --> filed["a parent issue per project,<br/>labelled project,<br/>blocked-by between parents"]
     filed --> split["pj2-issues, per project<br/>once what it waits on is merged:<br/>planner splits it, issue writers draw each task,<br/>sub-issues, run order"]
     split --> doctor["pj3-doctor<br/>reviewer reads the whole project,<br/>writers redraw what does not hold,<br/>run order rewritten, ready on what is clear"]
-    doctor --> run["pj4-running, per project<br/>makes its branch on the first run,<br/>then down the run order: branch,<br/>detail against the code, workflow,<br/>draft pull request, merge<br/>into the project's branch"]
+    doctor --> run["pj4-running, per project<br/>makes its branch on the first run,<br/>brings the branch it came from in when it moved,<br/>then down the run order: branch,<br/>detail against the code, workflow,<br/>draft pull request, merge<br/>into the project's branch"]
     run -->|"stub, blocker or detail failed"| doctor
     run -->|"all merged"| pr["pj4-running merges the branch it came from<br/>into the project's branch, then opens<br/>the pull request back into it"]
     pr --> done(["you merge it"]) --> cleanup["cleanup<br/>closes the parent,<br/>removes the project's worktrees and branch,<br/>brings your branch up to date"]
@@ -383,7 +385,7 @@ the project is not given, not the one this conversation is on and not the only c
 your rules block the ones the runs are granted, then start or not. That approval covers the whole drive, and the runs ask nothing. Each run starts in Claude Code's auto mode,
 with the rules every drive needs granted on the command line. It edits files inside your clone, the run's worktrees and a
 directory of its own without asking, and auto mode's classifier runs or refuses each other command. The merges
-into the project's branch happen. The project's own pull request is never merged. The drive keeps the Mac from idle sleep
+into the project's branch happen, the merges of the branch it came from included. The project's own pull request is never merged. The drive keeps the Mac from idle sleep
 until it ends (closing the lid still sleeps it), and a run may wait up to 60 minutes after its last turn for its background work.
 
 The drive stops when the project needs you (a split, a wait, a decision to tick, the project's pull request to merge,

@@ -31,8 +31,6 @@ const sub = {
   number: 2,
   url: "https://github.com/o/r/issues/2",
   title: "Task",
-  state: "CLOSED",
-  stateReason: "COMPLETED",
   updatedAt: "2000-01-01T00:00:00Z",
   body: "## Goal\n\nx\n\n## Design\n\nTo be drawn.\n",
   labels: { nodes: [{ name: "ready" }] },
@@ -50,9 +48,12 @@ const parent = {
   labels: { nodes: [{ name: "project" }] },
   blockedBy: { nodes: [] },
   blocking: { nodes: [] },
-  subIssues: { totalCount: 1, nodes: [sub] },
 };
-writeFileSync(graph, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
+const writeGraph = (state: "OPEN" | "CLOSED"): void => {
+  const node = { ...sub, state, stateReason: state === "CLOSED" ? "COMPLETED" : null };
+  const issue = { ...parent, subIssues: { totalCount: 1, nodes: [node] } };
+  writeFileSync(graph, `${JSON.stringify({ data: { repository: { issue } } })}\n`);
+};
 
 writeFileSync(
   join(bin, "gh"),
@@ -108,7 +109,11 @@ const commit = (seed: string, file: string, text: string, ...refs: readonly stri
   git(seed, "push", "-q", "origin", ...refs.map((ref) => `HEAD:refs/heads/${ref}`));
 };
 
-const setup = (main: "same" | "ahead" | "conflict"): string => {
+const setup = (
+  main: "same" | "ahead" | "conflict",
+  subState: "OPEN" | "CLOSED" = "CLOSED",
+): string => {
+  writeGraph(subState);
   for (const dir of ["origin.git", "seed", "clone"]) {
     rmSync(join(tmp, dir), { recursive: true, force: true });
   }
@@ -232,4 +237,26 @@ test("sync --push stops with unfinished on a merge still in progress", () => {
   const out = sync("--push", conflict.name ?? "");
   assert.deepEqual([out.status, out.reason], ["stop", "unfinished"]);
   assert.equal(originTip(), tip);
+});
+
+test("sync merges with a sub-issue still open", () => {
+  const tip = setup("ahead", "OPEN");
+  const out = sync();
+  assert.equal(out.status, "merged", JSON.stringify(out));
+  assert.equal(originTip(), out.sha);
+  const parents = git(out.worktree ?? "", "rev-list", "--parents", "-n", "1", "HEAD").trim();
+  assert.equal(parents.split(" ")[1], tip);
+});
+
+test("sync --push pushes a reviewed merge with a sub-issue still open", () => {
+  setup("conflict", "OPEN");
+  const conflict = sync();
+  assert.equal(conflict.status, "conflict", JSON.stringify(conflict));
+  const wt = conflict.worktree ?? "";
+  writeFileSync(join(wt, "a"), "both\n");
+  git(wt, "add", "a");
+  git(wt, "commit", "-q", "--no-edit");
+  const out = sync("--push", conflict.name ?? "");
+  assert.equal(out.status, "merged", JSON.stringify(out));
+  assert.equal(originTip(), out.sha);
 });
