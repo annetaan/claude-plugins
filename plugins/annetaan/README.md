@@ -554,8 +554,8 @@ What it needs: gh logged in, with access to comment on the pull requests.
 ## Agents
 
 These are the sub-agents the skills spawn. Anything under `agents/` becomes callable as `annetaan:<name>`.
-The frontmatter holds the model and the effort. For the seven agents of **Levels** below, those are the values at the
-default level, `standard`, or for `workflow-reviewer-b`, which runs only at `high`, its values there, and `workflow`, `pj1-plan`, `pj2-issues`, `pj3-doctor` and `pj4-running` pass the values of the
+The frontmatter holds the model and the effort. For the six agents of **Levels** below, those are the values at the
+default level, `standard`, `workflow-reviewer`'s those of seat a, and `workflow`, `pj1-plan`, `pj2-issues`, `pj3-doctor` and `pj4-running` pass the values of the
 repository's level with each call. Every other agent runs as its frontmatter says. When a Fable agent cannot start, the skill spawns it again on
 opus at the same effort. At `standard` the review has one seat; at `high` it has two, on different models. A seat that returns no report is a
 dropout: the round goes on with the seats that reported.
@@ -564,8 +564,7 @@ dropout: the round goes on with the seats that reported.
 | --- | --- | --- | --- |
 | `annetaan:workflow-design` | opus | medium | design. writes the design, the plan and each task's detail into the run's work directory, and tries a doubtful point in a throwaway experiment. In a pj run it also details one sub-issue against the code and may return its body redrawn |
 | `annetaan:workflow-worker` | opus | medium | implementation, for every task. shows each acceptance criterion by running it and writes the evidence file |
-| `annetaan:workflow-reviewer-a` | opus | high | review seat a, for every task, the integration review when the plan has more than one task, and the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
-| `annetaan:workflow-reviewer-b` | fable | medium | review seat b, at `high` only. the same job as seat a on another model |
+| `annetaan:workflow-reviewer` | opus | high | review, one session per seat the level runs, for every task and the integration review when the plan has more than one task, and a seat a session for the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
 | `annetaan:pj-planner` | opus | medium | planning for `pj1-plan` and `pj2-issues`. the projects, their designs and the waits between them, then one project's split into tasks. tries a doubtful point in a throwaway experiment |
 | `annetaan:pj-issue-writer` | opus | medium | one sub-issue, drawn against the code. drafts it for `pj2-issues`, revises it for `pj3-doctor`, and tries a doubtful point in a throwaway experiment |
 | `annetaan:pj-reviewer` | opus | medium | project review for `pj3-doctor`. reads the whole project against the ticked boxes, the code and each issue |
@@ -601,10 +600,10 @@ code.
 | `pj-reviewer` | opus / medium | fable / medium |
 | `workflow-worker` | opus / medium | opus / high |
 | `pj-issue-writer` | opus / medium | opus / high |
-| `workflow-reviewer-a` | opus / high | opus / high |
-| `workflow-reviewer-b` | - | fable / medium |
+| seat `a` | opus / high | opus / high |
+| seat `b` | - | fable / medium |
 
-`-` means the level does not run that agent.
+`workflow-reviewer` runs each review seat on that seat's values. `-` means the level does not run that agent or seat.
 
 ## Credits
 

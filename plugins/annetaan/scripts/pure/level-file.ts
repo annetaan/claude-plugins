@@ -1,5 +1,12 @@
 import { splitLines } from "./text.ts";
-import { AGENTS, LEVEL_SEATS, parseRecordLine, type RecordFields } from "./agent-table.ts";
+import {
+  AGENTS,
+  LEVEL_SEATS,
+  parseRecordLine,
+  SEATS,
+  type RecordFields,
+  type Seat,
+} from "./agent-table.ts";
 
 export const PATH_IN_REPO = ".claude/annetaan-level.md";
 
@@ -66,6 +73,14 @@ export const showAgents = (level: string): Readonly<Record<string, AgentSetting>
     }),
   );
 
+export const showSeats = (level: string): Readonly<Partial<Record<Seat, AgentSetting>>> =>
+  Object.fromEntries(
+    SEATS.flatMap((seat) => {
+      const found = LEVEL_SEATS[level]?.[seat];
+      return found === undefined ? [] : [[seat, { model: found[0], effort: found[1] }]];
+    }),
+  );
+
 export type LevelRead =
   | { readonly problem: string }
   | { readonly problem: null; readonly ref: string; readonly text: string | null };
@@ -108,7 +123,7 @@ export const showFields = (
     reviewBy,
     warning,
     agents: showAgents(level),
-    seats: [...(LEVEL_SEATS[level] ?? [])],
+    seats: showSeats(level),
   };
 };
 

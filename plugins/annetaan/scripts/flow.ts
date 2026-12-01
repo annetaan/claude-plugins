@@ -26,7 +26,14 @@ import {
 } from "./status.ts";
 import { stampedIn } from "./work-reports.ts";
 import { includeIgnored } from "./include-copy.ts";
-import { AGENTS, LEVEL_SEATS, SEATS, parseRecordLine, recordLine } from "./pure/agent-table.ts";
+import {
+  AGENTS,
+  LEVEL_SEATS,
+  SEATS,
+  parseRecordLine,
+  recordLine,
+  type ModelEffort,
+} from "./pure/agent-table.ts";
 import {
   DECISION_LABEL,
   DECISIONS,
@@ -483,7 +490,7 @@ const verify = (wt: string, scope: string): StatusObject => {
     );
     earlier.push({ id, command, exit, output, state: word, reply: finding.reply });
   }
-  for (const seat of LEVEL_SEATS[record.level] ?? []) {
+  for (const seat of Object.keys(LEVEL_SEATS[record.level] ?? {})) {
     const key = `review/${scope}-round-${r}-${seat}.md`;
     if (dir[key] === undefined) {
       dropouts.push(seat);
@@ -576,7 +583,7 @@ const round = (wt: string, scope: string, judgementPath: string): StatusObject =
   };
 };
 
-const agentOf = (kind: string, seat: string | undefined): string | null => {
+const agentOf = (kind: string): string | null => {
   switch (kind) {
     case "work":
     case "report":
@@ -584,12 +591,33 @@ const agentOf = (kind: string, seat: string | undefined): string | null => {
     case "design":
       return "workflow-design";
     case "seat":
-      return `workflow-reviewer-${seat ?? ""}`;
     case "decisions":
-      return "workflow-reviewer-a";
+      return "workflow-reviewer";
     default:
       return null;
   }
+};
+
+const pairOf = (
+  agent: string,
+  kind: string,
+  seat: string | undefined,
+  level: string,
+): ModelEffort => {
+  if (kind !== "seat" && kind !== "decisions") {
+    const pair = AGENTS[agent]?.[level];
+    if (pair === undefined) {
+      throw new Failure(`level ${level} runs no ${agent}`);
+    }
+    return pair;
+  }
+  const named = kind === "decisions" ? "a" : (seat ?? "");
+  const found = SEATS.find((s) => s === named);
+  const pair = found === undefined ? undefined : LEVEL_SEATS[level]?.[found];
+  if (pair === undefined) {
+    throw new Failure(`level ${level} runs no seat ${named}`);
+  }
+  return pair;
 };
 
 const prompt = (
@@ -617,12 +645,9 @@ const prompt = (
   ) {
     throw new Failure(`${kind} ${scope ?? ""} has no round file to name before round 1`);
   }
-  const agent = agentOf(kind, seat);
-  const levels = agent === null ? undefined : AGENTS[agent];
-  if (agent !== null && levels?.[record.level] === undefined) {
-    throw new Failure(`level ${record.level} runs no ${agent}`);
-  }
-  const [model, effort] = agent === null ? [null, null] : (levels?.[record.level] ?? [null, null]);
+  const agent = agentOf(kind);
+  const pair = agent === null ? null : pairOf(agent, kind, seat, record.level);
+  const [model, effort] = pair ?? [null, null];
   const { main, branch, progress } = gitFacts(wt, record.start);
   const values: (readonly [string, string])[] = [
     ["skills", SKILLS],

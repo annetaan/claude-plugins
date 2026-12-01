@@ -44,7 +44,7 @@ test("showFields warns when review-by has passed and an override wins", () => {
   const overridden = showFields(read, "standard", "2026-02-01");
   assert.equal(overridden["source"], "override");
   assert.equal(overridden["warning"], null);
-  assert.deepEqual(overridden["seats"], ["a"]);
+  assert.deepEqual(overridden["seats"], { a: { model: "opus", effort: "high" } });
 });
 
 test("perTask rounds half to even on the binary value, as Python's round does", () => {

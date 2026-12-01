@@ -4,12 +4,12 @@ export const SEATS = ["a", "b"] as const;
 
 export type Seat = (typeof SEATS)[number];
 
-export const LEVEL_SEATS: Readonly<Record<string, readonly Seat[]>> = {
-  standard: ["a"],
-  high: SEATS,
-};
-
 export type ModelEffort = readonly [string, string];
+
+export const LEVEL_SEATS: Readonly<Record<string, Readonly<Partial<Record<Seat, ModelEffort>>>>> = {
+  standard: { a: ["opus", "high"] },
+  high: { a: ["opus", "high"], b: ["fable", "medium"] },
+};
 
 export const AGENTS: Readonly<Record<string, Readonly<Record<string, ModelEffort>>>> = {
   "workflow-design": { standard: ["opus", "medium"], high: ["fable", "medium"] },
@@ -17,8 +17,6 @@ export const AGENTS: Readonly<Record<string, Readonly<Record<string, ModelEffort
   "pj-reviewer": { standard: ["opus", "medium"], high: ["fable", "medium"] },
   "workflow-worker": { standard: ["opus", "medium"], high: ["opus", "high"] },
   "pj-issue-writer": { standard: ["opus", "medium"], high: ["opus", "high"] },
-  "workflow-reviewer-a": { standard: ["opus", "high"], high: ["opus", "high"] },
-  "workflow-reviewer-b": { high: ["fable", "medium"] },
 };
 
 export type RecordFields = {

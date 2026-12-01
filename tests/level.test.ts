@@ -94,7 +94,7 @@ type Shown = {
   evaluated: string;
   reviewBy: string;
   agents: Record<string, { model: string; effort: string }>;
-  seats: string[];
+  seats: Record<string, { model: string; effort: string }>;
 };
 
 const showIn = (dir: string, ...args: readonly string[]): Shown =>
@@ -282,7 +282,6 @@ test("show: agents holds the levelled agents with the table's values at standard
       "pj-reviewer": ["opus", "medium"],
       "workflow-worker": ["opus", "medium"],
       "pj-issue-writer": ["opus", "medium"],
-      "workflow-reviewer-a": ["opus", "high"],
     },
     high: {
       "workflow-design": ["fable", "medium"],
@@ -290,8 +289,6 @@ test("show: agents holds the levelled agents with the table's values at standard
       "pj-reviewer": ["fable", "medium"],
       "workflow-worker": ["opus", "high"],
       "pj-issue-writer": ["opus", "high"],
-      "workflow-reviewer-a": ["opus", "high"],
-      "workflow-reviewer-b": ["fable", "medium"],
     },
   };
   for (const level of levels) {
@@ -305,15 +302,13 @@ test("show: agents holds the levelled agents with the table's values at standard
   }
 });
 
-test("show: seat b is in agents only at high", () => {
+test("show: seats is a at standard and a, b at high, each with its model and effort", () => {
+  const a = { model: "opus", effort: "high" };
+  const want = { standard: { a }, high: { a, b: { model: "fable", effort: "medium" } } };
   for (const level of levels) {
-    assert.equal("workflow-reviewer-b" in show(level).agents, level === "high", level);
-  }
-});
-
-test("show: seats is a at standard and a, b at high", () => {
-  for (const level of levels) {
-    assert.deepEqual(show(level).seats, level === "high" ? ["a", "b"] : ["a"], level);
+    const { seats } = show(level);
+    assert.deepEqual(seats, want[level], level);
+    assert.deepEqual(Object.keys(seats), Object.keys(want[level]), level);
   }
 });
 
