@@ -268,8 +268,10 @@ before it touches anything**.
 | `scripts/worktree.sh` | creates the run's worktree and adds its ignore rules, merges the base in on a conflict, reads pull requests, and finds an open `level` or `pj-roadmap` proposal or commits, pushes and opens a new one |
 | `scripts/worktree.ts` | the code `worktree.sh` runs. Every fetch from origin goes through the plugin's `scripts/fetch.ts`, under a lock in the clone's common git directory that every worktree shares |
 | `scripts/worktrees.ts` | the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and the `cleanup` skill's `cleanup.ts` |
-| `scripts/include.sh` | appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the ones to copy into the worktree |
-| `scripts/include.ts` | the code `include.sh` runs, and the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts` and pj4-running's `run.ts` import it |
+| `scripts/include.sh` | appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`) |
+| `scripts/include.ts` | the code `include.sh` runs |
+| `scripts/include-copy.ts` | the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts`, pj4-running's `run.ts` and `include.ts` import it |
+| `scripts/proposals.ts` | commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share` |
 | `scripts/level.sh` | reads the repository's level from origin's default branch and prints the model and effort it gives the design session, the implementation session, the review seats and pj's planner, project reviewer and issue writer |
 | `scripts/level.ts` | the code `level.sh` runs |
 | `scripts/comments.sh` | fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it |
