@@ -2,6 +2,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -94,16 +95,24 @@ test("launcher argv: restricted, plugin dir, Bash only, dontAsk, the script rule
 });
 
 test("session argv: new adds --worktree only when asked, continue resumes the id, both name <space>: <topic>", () => {
-  assert.deepEqual(newArgv("proj", "ログイン", false), [
+  assert.deepEqual(newArgv("proj", "ログイン", false, null), [
     "claude",
     "--remote-control",
     "proj: ログイン",
   ]);
-  assert.deepEqual(newArgv("proj", "ログイン", true), [
+  assert.deepEqual(newArgv("proj", "ログイン", true, null), [
     "claude",
     "--worktree",
     "--remote-control",
     "proj: ログイン",
+  ]);
+  assert.deepEqual(newArgv("proj", "x", true, '-a "b"\n/c'), [
+    "claude",
+    "--worktree",
+    "--remote-control",
+    "proj: x",
+    "--",
+    '-a "b"\n/c',
   ]);
   assert.deepEqual(continueArgv("proj", "old work", "abc-123"), [
     "claude",
@@ -448,6 +457,7 @@ test("launcher.sh outside Herdr.app prints not-in-herdr and runs neither herdr-a
     ["start"],
     ["list"],
     ["new", "--topic", "x"],
+    ["new", "--topic", "x", "--prompt", "y"],
     ["continue", "--session", "abc", "--topic", "x"],
     ["close", "--terminal", "t2"],
   ]) {
@@ -591,13 +601,14 @@ test("launcher.sh new stops with not-ready when the session waits at a dialog, a
     message: "the session reports blocked after the wait",
     terminal: "t9",
     tab: "Login fix",
+    session: "proj: Login fix",
     state: "blocked",
   });
   assert.deepEqual(tabNew(ran), {
     space: "s1",
     name: "Login fix",
     folder: work,
-    argv: newArgv("proj", "Login fix", true),
+    argv: newArgv("proj", "Login fix", true, null),
     focus: false,
   });
   assert.ok(
@@ -610,7 +621,8 @@ test("launcher.sh new stops with not-ready when the session waits at a dialog, a
   assert.equal(launcher(["new", "--topic", "Login fix"]).out["state"], "none");
 
   setHerdr({ tabs: { main: ["t1"] } });
-  assert.deepEqual(launcher(["new", "--topic", "Login fix"]).out, {
+  const plain = launcher(["new", "--topic", "Login fix"]);
+  assert.deepEqual(plain.out, {
     status: "started",
     terminal: "t9",
     tab: "Login fix",
@@ -618,6 +630,10 @@ test("launcher.sh new stops with not-ready when the session waits at a dialog, a
     cwd: work,
     worktree: false,
   });
+  assert.deepEqual(
+    (tabNew(plain) as { readonly argv: unknown }).argv,
+    newArgv("proj", "Login fix", false, null),
+  );
 
   const appError = join(fake, "tab-new-error.json");
   writeFileSync(appError, JSON.stringify({ error: "no space s1" }));
@@ -638,8 +654,44 @@ test("launcher.sh new stops with not-ready when the session waits at a dialog, a
     code: "not_found",
     terminal: "t9",
     tab: "Login fix",
+    session: "proj: Login fix",
   });
   rmSync(coreError);
+});
+
+test("launcher.sh new passes the request to tab.new unchanged, with -- before it", () => {
+  for (const request of [
+    '-Fix the "login" bug; it\'s in `src/a.ts` | see $HOME\nthen run /annetaan:workflow && done',
+    "/annetaan:workflow 342",
+  ]) {
+    setHerdr({ tabs: { main: ["t1"] } });
+    const ran = launcher(["new", "--topic", "Login fix", "--prompt", request]);
+    assert.equal(ran.out["status"], "started");
+    assert.deepEqual(tabNew(ran), {
+      space: "s1",
+      name: "Login fix",
+      folder: work,
+      argv: newArgv("proj", "Login fix", false, request),
+      focus: false,
+    });
+    assert.deepEqual((tabNew(ran) as { readonly argv: readonly string[] }).argv.slice(-2), [
+      "--",
+      request,
+    ]);
+  }
+});
+
+test("launcher.sh new refuses a blank --prompt and runs nothing", () => {
+  setHerdr({ tabs: { main: ["t1"] } });
+  rmSync(calls, { force: true });
+  const result = spawnSync(script, ["new", "--topic", "x", "--prompt", "  \n"], {
+    cwd: work,
+    env: env("t1"),
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /launcher: --prompt must hold text/u);
+  assert.equal(existsSync(calls), false);
 });
 
 test("launcher.sh close kills only the terminal, and refuses the launcher, a terminal not ours and a busy one", () => {
