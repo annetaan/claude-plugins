@@ -11,7 +11,7 @@ This repository runs at standard. The evaluator proposed high, and the user chos
 
 The scripts follow one pattern. Each `.sh` wraps a `.py`, and the `.py` prints one JSON object. The tests in `tests/` are bash integration tests that build a throwaway git origin. Since #107, `tests/run.sh` runs all of them, and `.github/workflows/test.yml` runs it on every pull request on Linux and macOS. `tests/references.sh` and `tests/catalogue.sh` now catch a broken file reference or a skill missing from a list.
 
-Most changes still land in prose, though. Over the last 60 commits the files changed most often are `plugins/annetaan/README.md` (49), `plugins/annetaan/skills/workflow/README.md` (29), `plugins/annetaan/skills/pj1-plan/between-skills.md` (28) and `plugins/annetaan/skills/workflow/SKILL.md` (27). The contracts between skills live in long Markdown files: `pj1-plan/format.md` has 463 lines, `between-skills.md` 418 and `pj3-doctor/SKILL.md` 437. The tests check that these files name things that exist. They do not check that two skills mean the same thing by them.
+Most changes still land in prose, though. Over the last 60 commits the files changed most often are `plugins/annetaan/README.md` (49), `plugins/annetaan/skills/workflow/README.md` (29), `plugins/annetaan/shared/between-skills.md` (28) and `plugins/annetaan/skills/workflow/SKILL.md` (27). The contracts between skills live in long Markdown files: `shared/format.md` has 463 lines, `between-skills.md` 418 and `pj3-doctor/SKILL.md` 437. The tests check that these files name things that exist. They do not check that two skills mean the same thing by them.
 
 ## Problem difficulty
 
