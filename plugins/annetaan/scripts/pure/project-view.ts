@@ -12,6 +12,7 @@ import {
   titled,
 } from "./issue-body.ts";
 import { roadmapParse } from "./roadmap-file.ts";
+import { type ParentComment, type SplitView, splitView } from "./split-proposal.ts";
 
 type Nodes<T> = { readonly nodes: readonly T[] };
 
@@ -57,6 +58,7 @@ export type ParentNode = {
     readonly labels: Nodes<{ readonly name: string }>;
   }>;
   readonly subIssues: { readonly totalCount: number } & Nodes<SubIssueNode>;
+  readonly comments: Nodes<ParentComment>;
 };
 
 export type Blocker = {
@@ -162,6 +164,7 @@ export type ParentView = {
   readonly waitsOn: readonly WaitsOnEntry[];
   readonly waitedOnBy: readonly number[];
   readonly startable: boolean;
+  readonly split: SplitView | null;
   readonly order: readonly number[];
   readonly orderCheck: OrderCheck;
   readonly runOrder: readonly number[];
@@ -644,6 +647,10 @@ export const projectView = (input: ViewInput): Project => {
         parent.state === "OPEN" &&
         graph.issues.length === 0 &&
         input.waitsOn.every((d) => d.merged),
+      split: splitView(
+        parent.comments.nodes,
+        input.waitsOn.map((d) => d.number),
+      ),
       order: graph.written,
       orderCheck: check,
       ...walkOrder(graph, input.prs, check.ok, waits),

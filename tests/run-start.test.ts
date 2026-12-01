@@ -115,6 +115,7 @@ const setup = (
     blockedBy: { nodes: [] },
     blocking: { nodes: [] },
     subIssues: { totalCount: nodes.length, nodes },
+    comments: { nodes: [] },
   };
   writeFileSync(graph, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
   writeFileSync(join(fake, "compare"), compare);

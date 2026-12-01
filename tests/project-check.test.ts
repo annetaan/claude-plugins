@@ -160,6 +160,7 @@ const setGraph = ({ extraEntry = "", two = false, roadmap = false } = {}): void 
     blockedBy: { nodes: [] },
     blocking: { nodes: [] },
     subIssues: { totalCount: subs.length, nodes: subs },
+    comments: { nodes: [] },
   };
   writeFileSync(issuesJson, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
 };

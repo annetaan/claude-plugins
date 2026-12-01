@@ -53,6 +53,7 @@ const parent = (extra: Partial<ParentView> = {}): ParentView => ({
   waitsOn: [],
   waitedOnBy: [],
   startable: false,
+  split: null,
   order: [2],
   orderCheck: { ok: true, unknown: [], duplicate: [], early: [], missing: [] },
   runOrder: [2],
