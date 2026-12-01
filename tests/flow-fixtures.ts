@@ -177,7 +177,6 @@ export const RECORD_KEYS = [
   "parent",
   "pr",
   "from",
-  "unattended",
   "tmp",
 ] as const;
 

@@ -17,7 +17,7 @@ The prompt gives you `<DIR>` and the language to write in.
   was found: `created-pr` (the session opened it), `on-branch` (it ran on the head branch), `names-pr` or
   `names-issue <n>` (the conversation names it). `turns` is what the human did in it: `message` (typed), `command`
   (a slash command with its args), `answer` (an AskUserQuestion answered), `refusal` (a tool call refused, with what
-  they said), `interrupt`. `entrypoint` other than `cli` (for example `sdk-cli`) is an unattended `claude -p` run:
+  they said), `interrupt`. `entrypoint` other than `cli` (for example `sdk-cli`) is a non-interactive `claude -p` run:
   its first message is a driver's prompt, not a person's. `prLinks` is a list of `{repo, number, at}` in time order.
   `turns` does not include the run of pr-humans itself. `cwds` and `file` are there only so that `post` can check your
   draft. Never write them.

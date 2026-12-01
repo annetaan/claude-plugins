@@ -42,8 +42,7 @@ Show the user:
   merge method, `rules.mergeMethod`
 - that each issue runs in a worktree of its own under `<MAIN>/.claude/worktrees/`, made from the tip of
   `origin/<base>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`, so
-  the user can keep working there. A change to that file goes to the default branch as a pull request of its own,
-  except in an unattended run
+  the user can keep working there. A change to that file goes to the default branch as a pull request of its own
 - that `#<P>` is assigned to `<assignee.login>` from `start` (now, when `assignee.added` is true), and that the
   assignment stays for the life of the project
 - that each worktree holds the ignored files `.worktreeinclude` names, copied by `run.sh worktree` and by the Copy
@@ -71,16 +70,13 @@ AskUserQuestion: Start the run?
   - Do not start
 ```
 
-An unattended run skips this question, prints the same summary, and starts.
-
 The approval covers this run only (`shared/between-skills.md`, **Principle**).
 
 ## Before the first issue
 
 With `<behind>` 0, nothing happens here: go to **The issues**.
 
-Otherwise take **Bringing `<from>` in** in `run-sync.md`. It asks nothing: **Approval** covered it, and an unattended
-run printed it in the summary.
+Otherwise take **Bringing `<from>` in** in `run-sync.md`. It asks nothing: **Approval** covered it.
 
 - **`in <sha>`**: end the sync worktree as **Ending the sync worktree** in `run-sync.md` says, with `--since <sha>`.
   `removed` is the usual outcome. `kept` is reported, and the run goes on. Then go to **The issues**, whose
@@ -138,11 +134,10 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
        - `notIgnored` not empty: say once that `<MAIN>/.worktreeinclude` lists these files but the worktree does not
          ignore them, so they were not copied. A `.gitignore` rule that only `<MAIN>`'s working tree has is the
          usual cause. **Never edit `.gitignore`.**
-       - `unlisted` not empty: take **Files `.worktreeinclude` does not name** in `workflow/worktree.md`. An unattended
-         run does not ask: it prints `not in .worktreeinclude, not copied: <paths>` and goes on.
+       - `unlisted` not empty: take **Files `.worktreeinclude` does not name** in `workflow/worktree.md`.
 
        Then take **Sharing `.worktreeinclude`** in `workflow/worktree.md`, which runs `include.sh share`, with
-       `<default>` as `defaultBranch`. An unattended run skips it.
+       `<default>` as `defaultBranch`.
 
        The worktree has the ignored files `<MAIN>/.worktreeinclude` names, copied by `run.sh worktree` and by the
        Copy answers, and none of the others, such as installed dependencies. The first worker prepares what the
@@ -275,13 +270,11 @@ Where that tool is not available, `cd "<MAIN>"`.
    branch closes nothing, so `run.sh merge` closes the issue with it.
 2. Merge the pull request, close `#<k>`, remove the issue's worktree and delete the head branch. The merge waits
    for every check on the pull request to pass, required or not. Run this as a
-   background command and wait for it to exit, because waiting on the checks can outlast a foreground command. The
-   output goes to files, because the background task's own output file lies outside the run's working directories and
-   an unattended run cannot read it. Then read `$TMP/<k>-merge.json` with Read and act on that JSON. On a non-zero exit, read `$TMP/<k>-merge.err` with
-   Read, quote it and stop the run, as the `run.sh` rule says.
+   background command and wait for it to exit, because waiting on the checks can outlast a foreground command. Then
+   act on the JSON it printed. On a non-zero exit, quote its message and stop the run, as the `run.sh` rule says.
 
    ```bash
-   $RUNNING/scripts/run.sh merge <P> <k> <m> --comment "$TMP/<k>-closed.md" > "$TMP/<k>-merge.json" 2> "$TMP/<k>-merge.err"
+   $RUNNING/scripts/run.sh merge <P> <k> <m> --comment "$TMP/<k>-closed.md"
    ```
 
    - **`stop`** with `review`, `conflict`, `merge-failed` or `not-the-pr`: say so, quote `message`, and go to **The end of the run** in `SKILL.md`.

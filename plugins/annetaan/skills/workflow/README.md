@@ -106,7 +106,7 @@ from each session, folded together into `<WORKDIR>/notes.md`, where `<WORKDIR>` 
 
 ```mermaid
 flowchart TD
-    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from, unattended and tmp"] --> design["design session<br/>boundaries, acceptance criteria,<br/>plan of tasks, as files of the run"]
+    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from and tmp"] --> design["design session<br/>boundaries, acceptance criteria,<br/>plan of tasks, as files of the run"]
     design --> ask["open questions, only when there are any<br/>start message, no approval<br/>branch and base named"]
     ask --> setup["branch in the worktree"]
     setup --> detail
@@ -238,7 +238,7 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  with the level, its source and the review counts, the head and that line written by flow.sh record
   changes.diff   the diff from the start commit to HEAD
   run.json       every value an entry hands on: the start commit, the entry, the base, the head, the level and its
-                 source, the issue, the parent, the pull request, from, unattended and tmp, written once by flow.sh begin
+                 source, the issue, the parent, the pull request, from and tmp, written once by flow.sh begin
   design.md      the design: the design session's in a standalone run, project.sh --design on a run from an issue
   plan.md        the plan of tasks, the flows to walk and the forks settled, written by the design session
   detail/        task-1.md and up, the detail of each task, written by the design session

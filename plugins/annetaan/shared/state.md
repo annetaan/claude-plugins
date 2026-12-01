@@ -294,7 +294,6 @@ stopped issue and blocks it by an open stub labelled `blocker`, so its `stopAt.w
 
 `fingerprint` is the sha256 of the parent's `updatedAt`, `state` and `labels`, each issue's `number`, `state`, `updatedAt` and
 `labels`, each issue's pull request `number` and `state`, and `projectPr`. A step that changes the project changes it.
-Only `pj-auto` reads it, to tell that a step made no progress.
 
 ## Is the body still current?
 

@@ -55,6 +55,10 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["<the worktree line>", new Set(["plugins/annetaan/skills/level/SKILL.md"])],
   ["<the full design>", anywhere],
   ["<the full plan>", anywhere],
+  ["unattended", anywhere],
+  ["auto.sh", anywhere],
+  ["tmp=", anywhere],
+  ["claude -p", new Set(["plugins/annetaan/skills/pr-humans/roles/writer.md"])],
 ]);
 
 const SCOPE = ["plugins/annetaan", "README.md", ".claude-plugin/marketplace.json"];
@@ -72,7 +76,7 @@ const check = (
     allowed,
     pattern: new RegExp(
       words
-        .split(/[\s-]+/)
+        .split(/\s+|(?<=\w)-(?=\w)/)
         .map(escape)
         .join(GAP),
       "gi",
@@ -177,6 +181,14 @@ broken(
 );
 broken("prompt-quote", W, "> <the worktree\n> line>", "<the worktree line ");
 broken("ideographic", P, "design\u3000review", "design review");
+broken("claude-p", P, "Run `claude -p` here.", "claude p");
+
+test("install lines", () => {
+  const copy = copyOf("install-lines");
+  appendFileSync(join(copy, P), "claude plugin update annetaan\nannetaan/claude-plugins\n");
+  const findings = check(copy, RETIRED);
+  assert.deepEqual(findings, [], findings.join("\n"));
+});
 
 test("json", () => {
   const copy = copyOf("json");

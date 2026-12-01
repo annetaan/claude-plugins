@@ -30,8 +30,7 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
 - It makes no branch. pj4-running owns the branch.
 - **Begin** in `workflow/SKILL.md` runs right after pj4-running made the branch and before **The detail pass**, with
   `<k>` the issue and `<P>` the project pj4-running is on, `<base>` the project's base branch, `$TMP` from
-  **Before you start** in `SKILL.md`, and `<level>` and `<source>` as **The level** in `SKILL.md` keeps them. An
-  unattended run adds `--unattended`:
+  **Before you start** in `SKILL.md`, and `<level>` and `<source>` as **The level** in `SKILL.md` keeps them:
 
   ```bash
   <plugin>/scripts/flow.sh begin <WT> --entry issue --base <base> --level <level> --source <source> --issue <k> --parent <P> --tmp <$TMP>
