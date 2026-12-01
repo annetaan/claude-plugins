@@ -35,8 +35,6 @@ const sub = {
   number: 2,
   url: "https://github.com/o/r/issues/2",
   title: "Task",
-  state: "CLOSED",
-  stateReason: "COMPLETED",
   updatedAt: "2000-01-01T00:00:00Z",
   body: "## Goal\n\nx\n\n## Design\n\nTo be drawn.\n",
   labels: { nodes: [{ name: "ready" }] },
@@ -54,9 +52,12 @@ const parent = {
   labels: { nodes: [{ name: "project" }] },
   blockedBy: { nodes: [] },
   blocking: { nodes: [] },
-  subIssues: { totalCount: 1, nodes: [sub] },
 };
-writeFileSync(graph, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
+const setGraph = (state: "OPEN" | "CLOSED"): void => {
+  const node = { ...sub, state, stateReason: state === "CLOSED" ? "COMPLETED" : null };
+  const issue = { ...parent, subIssues: { totalCount: 1, nodes: [node] } };
+  writeFileSync(graph, `${JSON.stringify({ data: { repository: { issue } } })}\n`);
+};
 
 const setRoadmap = (text: string): void => {
   const repository = {
@@ -150,6 +151,7 @@ const created = (): boolean =>
     .some((l) => l.startsWith("pr create"));
 
 test("pr stops with roadmap-task while the roadmap task is due", () => {
+  setGraph("CLOSED");
   setRoadmap("# Roadmap\n\n## Committed\n\nbody\n");
   const out = pr();
   assert.deepEqual(
@@ -161,8 +163,20 @@ test("pr stops with roadmap-task while the roadmap task is due", () => {
 });
 
 test("pr opens the pull request once the entry is gone from the base branch", () => {
+  setGraph("CLOSED");
   setRoadmap("## Other\n");
   const out = pr();
   assert.deepEqual([out.status, out.pr], ["opened", 5], JSON.stringify(out));
   assert.equal(created(), true);
+});
+
+test("pr stops with not-due while a sub-issue is open", () => {
+  setGraph("OPEN");
+  setRoadmap("## Other\n");
+  const out = pr();
+  assert.deepEqual(
+    [out.status, out.reason, out.base, out.from],
+    ["stop", "not-due", "pj/1", "main"],
+  );
+  assert.equal(created(), false);
 });

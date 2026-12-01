@@ -42,7 +42,8 @@ Show the user:
   merge method, `rules.mergeMethod`
 - that each issue runs in a worktree of its own under `<MAIN>/.claude/worktrees/`, made from the tip of
   `origin/<base>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`, so
-  the user can keep working there
+  the user can keep working there. A change to that file goes to the default branch as a pull request of its own,
+  except in an unattended run
 - that `#<P>` is assigned to `<assignee.login>` from `start` (now, when `assignee.added` is true), and that the
   assignment stays for the life of the project
 - that each worktree holds the ignored files `.worktreeinclude` names, copied by `run.sh worktree` and by the Copy
@@ -53,6 +54,9 @@ Show the user:
   the review files in its work report) and an integration review when there is more than one, a draft pull request into
   the base branch, then a merge by pj4-running, which then closes the issue. GitHub does not close it on a merge into a
   branch other than the default branch.
+- only when `<behind>` is above 0: that `<from>` holds `<behind>` commit(s) the base branch lacks, and that before the
+  first issue the run merges `<from>` into the base branch and pushes the merge there, with `run-sync.md`, with
+  workflow's merge task resolving any conflict under review, so that every issue starts from a base that holds `<from>`
 - that once every sub-issue is closed, the run merges `<from>` into the base branch and pushes the merge there, with
   `run-sync.md`, with workflow's merge task, resolving any conflict under review, then opens the project's pull request from the base
   branch into `<from>`, that merging it is the user's job, and that once the user merges it, `/annetaan:cleanup <P>`
@@ -70,6 +74,18 @@ AskUserQuestion: Start the run?
 An unattended run skips this question, prints the same summary, and starts.
 
 The approval covers this run only (`shared/between-skills.md`, **Principle**).
+
+## Before the first issue
+
+With `<behind>` 0, nothing happens here: go to **The issues**.
+
+Otherwise take **Bringing `<from>` in** in `run-sync.md`. It asks nothing: **Approval** covered it, and an unattended
+run printed it in the summary.
+
+- **`in <sha>`**: end the sync worktree as **Ending the sync worktree** in `run-sync.md` says, with `--since <sha>`.
+  `removed` is the usual outcome. `kept` is reported, and the run goes on. Then go to **The issues**, whose
+  `run.sh worktree` fetches `<base>` and cuts each issue's branch from it.
+- **`out`**: go to **The end of the run** in `SKILL.md`.
 
 ## The issues
 
@@ -125,6 +141,9 @@ Nothing runs in parallel. For each issue `<k>` in the run order:
        - `unlisted` not empty: take **Files `.worktreeinclude` does not name** in `workflow/worktree.md`, with
          `$RUNNING/../workflow` in place of `$FLOW`. An unattended run does not ask: it prints
          `not in .worktreeinclude, not copied: <paths>` and goes on.
+
+       Then take **Sharing `.worktreeinclude`** in `workflow/worktree.md`, which runs `include.sh share`, with
+       `$RUNNING/../workflow` in place of `$FLOW` and `<default>` as `defaultBranch`. An unattended run skips it.
 
        The worktree has the ignored files `<MAIN>/.worktreeinclude` names, copied by `run.sh worktree` and by the
        Copy answers, and none of the others, such as installed dependencies. The first worker prepares what the

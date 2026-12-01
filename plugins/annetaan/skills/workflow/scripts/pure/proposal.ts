@@ -11,6 +11,11 @@ export const proposalBranch = (prefix: string, name: string): string | null => {
   return rest === "" ? null : `${prefix}/${rest}`;
 };
 
+export const proposalName = (prefix: string, branch: string): string | null => {
+  const rest = branch.startsWith(`${prefix}/`) ? branch.slice(prefix.length + 1) : "";
+  return rest === "" ? null : `${PROPOSE}${rest}`;
+};
+
 export const newestProposal = (
   prefix: string,
   prs: readonly OpenPull[],

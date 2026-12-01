@@ -6,6 +6,5 @@ pre-commit:
 pre-push:
   jobs:
     - name: tests
-      script: tests.sh
-      runner: bash
+      run: if awk '$2 !~ /^0+$/ { pushes = 1 } END { exit !pushes }'; then bash tests/run.sh; fi
       use_stdin: true

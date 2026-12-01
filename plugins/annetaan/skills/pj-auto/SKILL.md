@@ -113,7 +113,9 @@ Otherwise a step would run. Show a summary first:
 - that the drive keeps the Mac from idle sleep until it ends, and that closing the lid still sleeps it, and the drive
   then stalls
 - that a run may wait up to 60 minutes after its last turn for its background work
-- that merges into the project's base branch happen, and the project's own pull request is never merged
+- that merges into the project's base branch happen, among them the merge of `<from>` a run pushes to the base branch
+  when `<from>` has moved, at the run's start and before the project's pull request, and that the project's own pull
+  request is never merged
 - the level the runs use, `level <level> (<source>)`, and that each run reads it again from origin's default branch,
   unless `level=<level>` was given, in which case every run gets `level=<level>`
 - that no other session may run on the same project while the drive runs

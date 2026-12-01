@@ -27,6 +27,7 @@ This skill uses these files:
 - the script `<skills>/workflow/scripts/level.sh`, written `level.sh` below, for `show` and `history`
 - the script `<skills>/workflow/scripts/worktree.sh`, written `worktree.sh` below, for `start`, `create`, `proposal` and
   `propose`
+- the script `<skills>/workflow/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
 - the script `<skills>/cleanup/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
 - `<skills>/workflow/worktree.md`, which you read for **The start check**, steps 3 and 4 of **The worktree** and
   **Ending with nothing changed**. `$FLOW` in that file means `<skills>/workflow`
@@ -42,7 +43,7 @@ This skill pushes a branch and opens a pull request on GitHub. **Start it only w
 `/annetaan:level`.**
 
 Run `worktree.sh start` as **The start check** in `<skills>/workflow/worktree.md` says. A `stop` ends the skill. Keep
-`main` as `<MAIN>`. Run `mktemp -d` once. Its directory is `$TMP`.
+`main` as `<MAIN>` and `defaultBranch` for **Sharing `.worktreeinclude`**. Run `mktemp -d` once. Its directory is `$TMP`.
 
 ## 1. The current level
 
@@ -70,7 +71,7 @@ again, and stop. Exit 1: quote the error and stop.
 ## 3. The worktree
 
 Run steps 3 and 4 of **The worktree** in `<skills>/workflow/worktree.md` with `<base>`: `worktree.sh create <base> --kind propose`
-with the question of **Files `.worktreeinclude` does not name** when it reports `unlisted`, then enter `<WT>`. Print `worktree <WT> base <base>` once.
+with the question of **Files `.worktreeinclude` does not name** when it reports `unlisted` and **Sharing `.worktreeinclude`**, then enter `<WT>`. Print `worktree <WT> base <base>` once.
 
 ## 4. The history
 
@@ -176,13 +177,16 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
 - the next steps, in order: merge the pull request, after which the next run of `workflow`, `pj1-plan`,
   `pj2-issues`, `pj3-doctor`, `pj4-running` or `pj-auto` reads the new level from the default branch; then
   `/annetaan:cleanup <PR number>`, which removes the worktree and the branch
+- the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second
+  pull request for the user to merge, and `/annetaan:cleanup <its number>` removes its worktree
 
 ## Rules
 
-- Write the level file only, and never in `<MAIN>`, except the `.git/info/exclude` lines `create` adds and the `<MAIN>/.worktreeinclude` lines below.
+- Write the level file only, and never in `<MAIN>`, except the `.git/info/exclude` lines `create` adds, the `<MAIN>/.worktreeinclude` lines below, and the pull request **Sharing `.worktreeinclude`** opens or updates.
 - Write nothing before the answer of step 6, except the `.git/info/exclude` lines `create` adds and the `<MAIN>/.worktreeinclude` lines the answers of step 3 add, as
-  **Files `.worktreeinclude` does not name** in `<skills>/workflow/worktree.md` says. A stop from step 3 up to the
+  **Files `.worktreeinclude` does not name** in `<skills>/workflow/worktree.md` says, and the pull request
+  **Sharing `.worktreeinclude`** opens or updates. A stop from step 3 up to the
   answer of step 6 takes **Ending with nothing changed** in `<skills>/workflow/worktree.md`, because `<WT>` exists by
   then. Steps 1 and 2 stop before any worktree exists, and need nothing removed.
-- Never merge, and never update an open pull request.
+- Never merge, and never update an open pull request, other than the `.worktreeinclude` one that **Sharing `.worktreeinclude`** updates.
 - After a context summary, take `<WT>` again from the `worktree` line.

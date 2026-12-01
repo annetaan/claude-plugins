@@ -34,7 +34,7 @@ splits one project into sub-issues once every project it waits on is merged. You
 the project's branch and closes the issue, and at the end opens the pull request that takes the project's branch
 back. The pj skills pass one thing through the conversation, which project it is on, so a run started without a number goes on with that project. Everything else each one reads from GitHub afresh.
 `pj-auto` drives the doctor and the runner and stops where you are needed. `cleanup` tidies up after a merged project,
-a workflow run, or a `level` or `pj-roadmap` proposal. `pj-roadmap` brings an existing roadmap file into the
+a workflow run, or a `level`, `pj-roadmap` or `.worktreeinclude` proposal. `pj-roadmap` brings an existing roadmap file into the
 format the pj skills read, through a pull request.
 
 Which skill to start with:
@@ -221,7 +221,11 @@ never edited. `/annetaan:cleanup` moves the report into your clone's `work-repor
 `.worktreeinclude` in your clone's root lists, in `.gitignore` syntax, the ignored files copied into every worktree
 the skills create, such as `.env.local` or `mise.local.toml`. Claude Code reads the same file for its own worktrees.
 The skills ask once about an ignored file it does not name, and write the answer as `/<path>` to copy it or `!/<path>`
-to never copy it. You can edit the file by hand, and commit it or keep it out of git.
+to never copy it. You can edit the file by hand. The file is shared through the default branch: when yours differs
+from the copy there, the skill that made the worktree opens a pull request that holds only that file, or pushes onto
+the one already open, and goes on. A pull request you closed without merging is not opened again for the same
+content. To keep the file out of git, ignore it. `/annetaan:cleanup` removes that pull request's worktree after the
+merge, and then fast-forwards your branch even with the file still uncommitted in your clone.
 
 ### pj1-plan, pj2-issues, pj3-doctor, pj4-running
 
@@ -245,8 +249,9 @@ Each project's work lands on a branch of its own, `pj/` and the parent's number.
 project's first run, from a branch you pick when the projects are filed, the default branch unless you name another.
 A project that waits on another is split into tasks, and gets its branch, only after the other one is merged into
 that branch. Every
-sub-issue's pull request merges into its project's branch. Once every sub-issue is closed, `pj4-running` merges the
-branch it came from into it, with `workflow` resolving any conflict under review, then opens the pull request that
+sub-issue's pull request merges into its project's branch. When the branch it came from has moved, a run of
+`pj4-running` merges that branch into it before its first issue, so that a fix that lands there reaches the project's
+work. Once every sub-issue is closed, `pj4-running` merges the branch it came from into it again, with `workflow` resolving any conflict under review, then opens the pull request that
 takes that branch back into the branch it came from, and merging it is left to you. A sub-issue may leave a named check failing on the project's branch when a later one closes it, and `pj4-running` runs every such check before it opens the project's pull request. After that the parent is closed, by `cleanup` or by you, and
 a closed parent means its project is merged. [How the skills fit together](#how-the-skills-fit-together) says where
 the state lives. [format.md](shared/format.md) describes the issues and their bodies,
@@ -293,7 +298,8 @@ run it again.
 run it creates the project's branch. When a project it waits on is not merged yet, it lists those projects and stops
 instead. On a project that is already merged it closes nothing and points to `/annetaan:cleanup <P>`. Then it checks
 that you can merge your own pull request into the project's branch without an approving review. It walks the run order
-from the top and takes issues until the first one that is not workable. After you approve the order, each sub-issue goes
+from the top and takes issues until the first one that is not workable. After you approve the order, when the branch the project came from has commits the project's branch lacks, it merges
+that branch into the project's branch first, with `workflow` resolving any conflict under review. Then each sub-issue goes
 through the same steps in turn, each in a git worktree of its own under `.claude/worktrees/`, so you can keep working in
 your clone while the run goes on. Before it starts work it assigns you to the parent, and it stops when someone else is
 assigned. The assignment stays for the life of the project, and a person removes it to hand the project over. Each
@@ -328,7 +334,7 @@ flowchart TD
     plan --> approve(["you approve the projects and their stages"]) --> filed["a parent issue per project,<br/>labelled project,<br/>blocked-by between parents"]
     filed --> split["pj2-issues, per project<br/>once what it waits on is merged:<br/>planner splits it, issue writers draw each task,<br/>sub-issues, run order"]
     split --> doctor["pj3-doctor<br/>reviewer reads the whole project,<br/>writers redraw what does not hold,<br/>run order rewritten, ready on what is clear"]
-    doctor --> run["pj4-running, per project<br/>makes its branch on the first run,<br/>then down the run order: branch,<br/>detail against the code, workflow,<br/>draft pull request, merge<br/>into the project's branch"]
+    doctor --> run["pj4-running, per project<br/>makes its branch on the first run,<br/>brings the branch it came from in when it moved,<br/>then down the run order: branch,<br/>detail against the code, workflow,<br/>draft pull request, merge<br/>into the project's branch"]
     run -->|"stub, blocker or detail failed"| doctor
     run -->|"all merged"| pr["pj4-running merges the branch it came from<br/>into the project's branch, then opens<br/>the pull request back into it"]
     pr --> done(["you merge it"]) --> cleanup["cleanup<br/>closes the parent,<br/>removes the project's worktrees and branch,<br/>brings your branch up to date"]
@@ -361,7 +367,8 @@ it is.
 `pj4-running` adds `.claude/worktrees/` and `work-reports/` to `.git/info/exclude` without asking, when that
 file has no line for them. That file stays in your clone, so nothing is committed, and `.gitignore` is never edited. It asks before
 its first task about the ignored files `.worktreeinclude` does not name,
-as workflow does, except that an unattended run only lists them and goes on. Each issue runs in a worktree of its
+as workflow does, except that an unattended run only lists them and goes on. It also proposes `.worktreeinclude` to
+the default branch as workflow does, except in an unattended run. Each issue runs in a worktree of its
 own, and the merge of the branch the project came from runs in another. A stopped run's worktree is kept, with its
 work, for the cleanup, and the next run redoes the issue in a new one. Run one session per project, because two runs
 would merge into the same branch.
@@ -378,7 +385,7 @@ the project is not given, not the one this conversation is on and not the only c
 your rules block the ones the runs are granted, then start or not. That approval covers the whole drive, and the runs ask nothing. Each run starts in Claude Code's auto mode,
 with the rules every drive needs granted on the command line. It edits files inside your clone, the run's worktrees and a
 directory of its own without asking, and auto mode's classifier runs or refuses each other command. The merges
-into the project's branch happen. The project's own pull request is never merged. The drive keeps the Mac from idle sleep
+into the project's branch happen, the merges of the branch it came from included. The project's own pull request is never merged. The drive keeps the Mac from idle sleep
 until it ends (closing the lid still sleeps it), and a run may wait up to 60 minutes after its last turn for its background work.
 
 The drive stops when the project needs you (a split, a wait, a decision to tick, the project's pull request to merge,
@@ -417,7 +424,7 @@ pull request into the branch you picked. `/annetaan:cleanup` removes the worktre
 merge it.
 
 It changes the structure and keeps every sentence. It never merges, never touches your working tree except for adding your answers to `.worktreeinclude`, and never
-updates a pull request that is already open.
+updates a pull request that is already open, other than the one that proposes `.worktreeinclude`.
 
 ```
 /annetaan:pj-roadmap
@@ -429,7 +436,8 @@ updates a pull request that is already open.
 **Agents**). It reads the `Level:` lines of the pull requests merged since the level file's `evaluated` date, and an
 evaluator reads the code for how tidy the design is and how hard the problems are. It shows the proposal with its
 reasons and asks once which level to use. Then it works in a worktree of its own, writes `.claude/annetaan-level.md`,
-commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges.
+commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
+except for adding your answers to `.worktreeinclude`, which it proposes in a pull request of its own.
 `/annetaan:cleanup` removes the worktree and the branch after you merge it.
 
 ```
@@ -438,7 +446,7 @@ commits it on a new branch, pushes it and opens a pull request into the default 
 
 ### cleanup
 
-`/annetaan:cleanup` ([details](skills/cleanup/SKILL.md)) cleans up after a merged project, a workflow run, or a `level` or `pj-roadmap` proposal.
+`/annetaan:cleanup` ([details](skills/cleanup/SKILL.md)) cleans up after a merged project, a workflow run, or a `level`, `pj-roadmap` or `.worktreeinclude` proposal.
 It takes a pull request number or a project's parent number. Without a number, it lists the `run-*` and `propose-*`
 worktrees whose pull request is merged or closed, and those that have none, which is a run that stopped or one still
 going in another session, and one `#<P>` entry per project with `pj-<P>-*` worktrees in your clone, of which only the
@@ -453,7 +461,7 @@ usually `main`. A local project branch with commits nowhere on origin, or one ch
 in the report, and so is a run's branch with commits origin does not have. A branch kept for its commits also keeps
 its copy on origin, for a run as for a project. It names the projects that can be split now that this one is merged.
 
-It never switches your branch, stashes or resets. Work that nothing else holds is removed only when you choose to
+It never switches your branch, stashes or resets. When your copy of the base holds an uncommitted file whose content is already what the merge brings, it stages that file so the fast-forward goes through and the file ends clean, and any other uncommitted change still stops the fast-forward. Work that nothing else holds is removed only when you choose to
 discard it. That means uncommitted changes, what a submodule in the worktree holds on its own (its uncommitted changes and the commits no remote of the submodule has), commits that are on no other branch on origin, the commits on a detached HEAD that no ref on origin holds, and the branch of a closed
 pull request. An open pull request is never touched.
 

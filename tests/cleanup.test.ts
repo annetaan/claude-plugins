@@ -1,8 +1,16 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 
 const skills = join(import.meta.dirname, "../plugins/annetaan/skills");
@@ -67,7 +75,7 @@ type Out = Readonly<Record<string, unknown>> & {
   readonly errors: readonly unknown[];
   readonly worktrees: readonly { readonly action?: string; readonly path?: string }[];
   readonly branches: readonly Readonly<Record<string, unknown>>[];
-  readonly update: { readonly action: string };
+  readonly update: { readonly action: string; readonly settles?: readonly string[] };
   readonly targets: readonly {
     readonly kind: string;
     readonly name: string;
@@ -210,6 +218,90 @@ test("run after a merged pull request keeps a branch on origin whose local tip t
   assert.equal(out.update.action, "updated");
   assert.equal(git(main, "log", "--format=%s", "origin/main..feat/m"), "late.txt\n");
   assert.deepEqual(printed(main, "list").targets, []);
+});
+
+const mergedProposal = (
+  dir: string,
+  file: string,
+  ...more: readonly string[]
+): { readonly main: string; readonly name: string } => {
+  const { main, other } = setup(dir);
+  const wt = create(main, "propose");
+  const first = commitOn(wt.worktree, "p/1", file);
+  const tip = more.reduce((_, next) => {
+    mkdirSync(dirname(join(wt.worktree, next)), { recursive: true });
+    return commitOn(wt.worktree, null, next);
+  }, first);
+  git(wt.worktree, "push", "-q", "origin", "p/1");
+  git(other, "fetch", "-q", "origin");
+  git(other, "merge", "-q", "--no-ff", "-m", "Merge p/1", "origin/p/1");
+  git(other, "push", "-q", "origin", "main");
+  pullRequest("p/1", 1, "MERGED", tip);
+  return { main, name: wt.name };
+};
+
+const settlesAndCleans = (dir: string, file: string): void => {
+  const { main, name } = mergedProposal(dir, file);
+  writeFileSync(join(main, file), `${file}\n`);
+  assert.deepEqual(printed(main, "check", name).update.settles, [file]);
+  const out = printed(main, "run", name);
+  assert.equal(out.update.action, "updated", JSON.stringify(out));
+  assert.deepEqual(out.errors, []);
+  assert.equal(git(main, "status", "--porcelain"), "");
+  assert.equal(readFileSync(join(main, file), "utf8"), `${file}\n`);
+  assert.equal(
+    git(main, "rev-parse", "refs/heads/main").trim(),
+    git(main, "rev-parse", "refs/remotes/origin/main").trim(),
+  );
+};
+
+test("run fast-forwards a checked-out base whose uncommitted file already holds the merged content, and leaves it clean", () => {
+  settlesAndCleans("settles-tracked", "README.md");
+});
+
+test("an untracked file with the merged content does not stop the fast-forward", () => {
+  settlesAndCleans("settles-untracked", "x.txt");
+});
+
+test("run stages nothing and reports not-updated when a changed file holds other content", () => {
+  const { main, name } = mergedProposal("settles-other", "x.txt");
+  const before = git(main, "rev-parse", "refs/heads/main").trim();
+  writeFileSync(join(main, "x.txt"), "other\n");
+  assert.deepEqual(printed(main, "check", name).update.settles, []);
+  const out = printed(main, "run", name);
+  assert.equal(out.update.action, "not-updated", JSON.stringify(out));
+  assert.deepEqual(
+    out.errors.map((e) => (e as { readonly step: string }).step),
+    ["update"],
+  );
+  assert.equal(git(main, "rev-parse", "refs/heads/main").trim(), before);
+  assert.equal(git(main, "diff", "--cached", "--name-only"), "");
+  assert.equal(readFileSync(join(main, "x.txt"), "utf8"), "other\n");
+});
+
+test("a fast-forward git refuses for a path outside the changed files leaves the settled files unstaged", () => {
+  const { main, name } = mergedProposal("settles-refused", "README.md", "x.txt", "d/f");
+  writeFileSync(join(main, "README.md"), "README.md\n");
+  writeFileSync(join(main, "x.txt"), "x.txt\n");
+  writeFileSync(join(main, "d"), "notes\n");
+  const before = git(main, "rev-parse", "refs/heads/main").trim();
+  assert.deepEqual(printed(main, "check", name).update.settles, ["README.md", "x.txt"]);
+  const out = printed(main, "run", name);
+  assert.equal(out.update.action, "not-updated", JSON.stringify(out));
+  assert.equal(git(main, "rev-parse", "refs/heads/main").trim(), before);
+  assert.equal(git(main, "diff", "--cached", "--name-only"), "");
+  assert.equal(git(main, "status", "--porcelain"), " M README.md\n?? d\n?? x.txt\n");
+});
+
+test("a file staged with other content is not settled even when its working copy holds the merged content", () => {
+  const { main, name } = mergedProposal("settles-staged", "README.md");
+  writeFileSync(join(main, "README.md"), "staged\n");
+  git(main, "add", "README.md");
+  writeFileSync(join(main, "README.md"), "README.md\n");
+  assert.deepEqual(printed(main, "check", name).update.settles, []);
+  const out = printed(main, "run", name);
+  assert.equal(out.update.action, "not-updated", JSON.stringify(out));
+  assert.equal(git(main, "show", ":README.md"), "staged\n");
 });
 
 test("a closed pull request's branch is a loss", () => {

@@ -25,7 +25,7 @@ import {
   type StatusObject,
 } from "../../../scripts/status.ts";
 import { moveReports } from "../../../scripts/work-reports.ts";
-import { includeIgnored } from "../../workflow/scripts/include.ts";
+import { includeIgnored } from "../../workflow/scripts/include-copy.ts";
 import {
   addWorktree,
   listedNames,
@@ -59,7 +59,7 @@ import {
 import { ceilingSeconds, jobTimeouts, type JobTimeout } from "./pure/workflow-timeouts.ts";
 import { triggers } from "./pure/workflow-triggers.ts";
 
-const USAGE = `usage: run.sh start <P>                       check the clone, gh and the repository, read the project, create its base branch when due, fetch it, read the merge rules, add the ignore paths; on the way to run, assign you to the parent, and stop when someone else is assigned
+const USAGE = `usage: run.sh start <P>                       check the clone, gh and the repository, read the project, create its base branch when due, fetch it, read the merge rules, add the ignore paths; on the way to run, fetch <from>, print behind, the count of commits origin/<from> has that origin/<base> lacks, assign you to the parent, and stop when someone else is assigned
        run.sh close <P> <n> --comment <file>  comment on and close the sub-issue #<n> as completed, when it is due; stops with parent when <n> is <P> or a project <P> waits on
        run.sh worktree <P> <k> <branch>       make the worktree pj-<P>-<k>-<stamp> on the tip of origin/<base> and create <branch> there; a <branch> checked out in a pj-<P>-<k>-* worktree, which a killed run left, has that worktree ended as run.sh end ends it, whatever it holds (ended); one checked out anywhere else stops with checked-out; one checked out nowhere and holding commits origin/<base> lacks stops with left, naming the pj-<P>-<k>-* worktree whose HEAD is its tip; any other is deleted and made again
        run.sh end <P> <name> --since <sha>    move the work reports of the worktree <name> into <MAIN>/work-reports/; remove it and delete its branch when nothing changed since <sha>, otherwise detach its HEAD, delete its branch and keep it for the cleanup
@@ -322,6 +322,9 @@ const claim = (
   return { login, added: true };
 };
 
+const count = (where: string, range: string): number =>
+  Number.parseInt(git(where, ["rev-list", "--count", range]).trim(), 10);
+
 const start = (ctx: Context): string => {
   const facts = startFacts();
   let out: Record<string, unknown> = {
@@ -411,9 +414,10 @@ const start = (ctx: Context): string => {
     out = { ...out, created: { sha }, project: { ...summary, baseExists: true } };
   }
 
-  if (fetchBranch(main, base).code !== 0) {
-    stop("fetch-failed", `cannot fetch ${base} from origin`, out);
+  if (fetchBranch(main, base).code !== 0 || fetchBranch(main, parent.from).code !== 0) {
+    stop("fetch-failed", `cannot fetch ${base} and ${parent.from} from origin`, out);
   }
+  const behind = count(main, `origin/${base}..origin/${parent.from}`);
 
   const found = rules(repo, base, view, main);
   if (found.blockedBy.length > 0) {
@@ -439,6 +443,7 @@ const start = (ctx: Context): string => {
     rules: { selfMerge: found.selfMerge, mergeMethod: found.mergeMethod },
     ignored: keptRun.ignored,
     assignee,
+    behind,
     ...out,
   });
 };
@@ -469,9 +474,6 @@ const close = (ctx: Context): string => {
 };
 
 const STATUS = ["status", "--porcelain", "--untracked-files=normal"] as const;
-
-const count = (where: string, range: string): number =>
-  Number.parseInt(git(where, ["rev-list", "--count", range]).trim(), 10);
 
 const worktreeAtTip = (main: string, p: number, k: number, tip: string): string | null =>
   listedNames(main, `pj-${p}-${k}-`)
@@ -964,16 +966,12 @@ const syncWorktree = (main: string, p: number, name: string): string => {
 
 const sync = (ctx: Context): string => {
   const main = located();
-  const proj = project(ctx.p);
-  const { parent, issues } = proj;
+  const { parent } = project(ctx.p);
   const base = parent.base;
   const frm = parent.from;
   const out = { base, from: frm };
   if (parent.merged) {
     stop("merged", `#${ctx.p} is merged into ${frm}`, out);
-  }
-  if (issues.length === 0 || issues.some((i) => i.state === "OPEN")) {
-    stop("not-due", `#${ctx.p} has open sub-issues, or none at all`, out);
   }
   if (!parent.baseExists) {
     stop("base-gone", `${base} is gone from origin`, out);

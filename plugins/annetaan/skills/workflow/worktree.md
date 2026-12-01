@@ -21,7 +21,7 @@ It prints `status: ok` with `main`, `mainBranch`, `defaultBranch` and `gh`, the 
 
 ## The worktree
 
-The standalone flow works in a git worktree of its own, `.claude/worktrees/run-<stamp>` inside `<MAIN>`, detached at the tip of the base branch on origin. `<MAIN>` stays as the user left it, except for the lines the answers of **Files `.worktreeinclude` does not name** add to `<MAIN>/.worktreeinclude`. Run these steps before **Design** in `standalone.md`, so that design reads the code in `<WT>`.
+The standalone flow works in a git worktree of its own, `.claude/worktrees/run-<stamp>` inside `<MAIN>`, detached at the tip of the base branch on origin. `<MAIN>` stays as the user left it, except for the lines the answers of **Files `.worktreeinclude` does not name** add to `<MAIN>/.worktreeinclude`. That file goes to the default branch through a pull request of its own (**Sharing `.worktreeinclude`**), for which `<MAIN>` is only read. Run these steps before **Design** in `standalone.md`, so that design reads the code in `<WT>`.
 
 1. **The base.** The branch the request names, otherwise `defaultBranch`.
 2. **The base question.** Only when the repository's instructions in context (`CLAUDE.md`) ask for the base branch to be confirmed on every run. They are free-form, so you judge whether they do. Ask one `AskUserQuestion` with these options in this order, leaving out any that repeat an earlier one: the branch the request names `(Recommended)`; `defaultBranch` (`(Recommended)` when it comes first); `mainBranch` when it is set and differs from the default branch. The tool adds Other on its own. The answer is the base. **When fewer than two options remain**, ask a two-option confirm question instead: `Use <base> (Recommended)` and `Another branch - type its name under Other`, where `<base>` is the one candidate. An answer under Other is the base.
@@ -38,6 +38,8 @@ The standalone flow works in a git worktree of its own, `.claude/worktrees/run-<
      - `copied` not empty: print `copied <paths>` once.
      - `notIgnored` not empty: say once that `<MAIN>/.worktreeinclude` lists these files but `<WT>` does not ignore them, so they were not copied. A `.gitignore` rule that only `<MAIN>`'s working tree has is the usual cause. **Never edit `.gitignore`.**
      - `unlisted` not empty: take **Files `.worktreeinclude` does not name**.
+
+     Then take **Sharing `.worktreeinclude`**, whatever the lists held.
    - `stop` with `base-missing`: say that origin has no branch `<base>`, and stop the flow.
    - `stop` with `fetch-failed`: quote `message` and stop the flow.
    - `stop` with `still-not-ignored`: a `.gitignore` rule, such as `!work-reports/`, keeps the paths in `notIgnored` visible, and `.git/info/exclude` cannot override it. Say so, name them, and stop the flow. **Never edit `.gitignore`.**
@@ -77,7 +79,28 @@ $FLOW/scripts/include.sh remember <WT> [--copy <path>]... [--never <path>]...
 - `ok`: print `copied <paths>` when `copied` is not empty.
 - `stop`: quote `message` and go on. Nothing was written.
 
-A non-zero exit is quoted and stops the run, as for `worktree.sh`. The file sits in `<MAIN>`'s working tree. Commit it to share the list, or keep it out of git. Either works.
+A non-zero exit is quoted and stops the run, as for `worktree.sh`. The file stays in `<MAIN>`'s working tree, and **Sharing `.worktreeinclude`** below proposes it to the default branch.
+
+### Sharing `.worktreeinclude`
+
+`<MAIN>/.worktreeinclude` is shared through origin's default branch. When the file differs from the copy there, one pull request of its own carries the whole file. It is built in a `propose-<stamp>` worktree on a branch `worktreeinclude/<stamp>`. The run's own branch never carries the file, nothing waits for the merge, and `<MAIN>` is only read.
+
+Skip this section when `defaultBranch` is null, and in an unattended run. Otherwise run one command:
+
+```bash
+$FLOW/scripts/include.sh share <defaultBranch> --subject "<subject>"
+```
+
+`<subject>` is written in the repository's language and in its commit style, as `git log` shows it, and says that it updates `.worktreeinclude`. It is the commit subject and the pull request title. The script writes the body.
+
+- `ok`: nothing was written. Its `state` says why.
+  - `proposed`: print `.worktreeinclude: <pr.url> is open with this content` once.
+  - `declined`: print once that pull request #`<pr.number>` with this content was closed without a merge, so the file stays local until it changes.
+  - `same`, `absent` and `ignored` print nothing. `ignored` means the repository keeps the file out of git.
+- `opened` or `updated`: print `.worktreeinclude <status>: <url>` once. Say that merging it is the user's job, and that `/annetaan:cleanup <number>` removes `<worktree>` and `<branch>` once it is merged or closed, and brings the local default branch up to date, `<MAIN>`'s copy included. Keep the URL for the report of the skill at hand.
+- `stop`: quote `message` and go on. For `no-worktree`, add that merging or closing pull request #`<pr.number>` lets a later run propose the file again.
+
+A non-zero exit is quoted and the run goes on too. Unlike `worktree.sh`, nothing in the run depends on it. Never `git add`, commit or edit `.worktreeinclude` in `<MAIN>` or in `<WT>` yourself.
 
 ### Ending with nothing changed
 
