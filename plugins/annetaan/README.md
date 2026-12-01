@@ -23,7 +23,8 @@ stops with `annetaan: needs Bun, or Node.js 24 or later`.
 `workflow` runs one implementation for one request: a design, then each task implemented, reviewed
 and committed, and at the end a pull request. Everything in this plugin that writes code goes through it.
 While it runs, its state lives in the session and in its work report under `work-reports/` on disk. Nothing reaches
-GitHub until the finish step pushes and opens a pull request. It works in a worktree of its own.
+GitHub until the finish step pushes and opens a pull request, apart from the `doing` label and the assignee on the one
+issue a request names. It works in a worktree of its own.
 
 ### The pj skills drive workflow
 
@@ -145,6 +146,9 @@ for a change a reviewer can judge as one pull request, and `pj1-plan` for more. 
 cannot go on without. It works in `.claude/worktrees/run-<stamp>`, so your clone may be dirty, and it leaves a work
 report that `/annetaan:cleanup` moves into your clone
 ([The worktree and cleaning up](skills/workflow/README.md#the-worktree-and-cleaning-up)).
+
+Given one issue, the run labels it `doing`, assigns it to you and closes it from the pull request, which is assigned
+to you too.
 
 What it needs: a clone with an `origin` remote on GitHub, and `gh` 2.99.0 or later, logged in
 ([What you need](skills/workflow/README.md#what-you-need)).

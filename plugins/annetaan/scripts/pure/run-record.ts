@@ -60,7 +60,7 @@ const NUMBER_FLAGS = ["--issue", "--parent", "--pr"] as const;
 const ENTRY_FLAGS: Readonly<
   Record<Entry, { readonly needs: readonly string[]; readonly may: readonly string[] }>
 > = {
-  standalone: { needs: [], may: [] },
+  standalone: { needs: [], may: ["--issue"] },
   pr: { needs: ["--pr", "--head"], may: [] },
   issue: { needs: ["--issue", "--parent", "--tmp"], may: [UNATTENDED] },
   sync: { needs: ["--parent", "--from", "--tmp"], may: [UNATTENDED] },
@@ -75,9 +75,6 @@ const listed = (words: readonly string[]): string =>
 
 const takes = (entry: Entry): string => {
   const { needs, may } = ENTRY_FLAGS[entry];
-  if (needs.length === 0) {
-    return `begin --entry ${entry} takes no other flag`;
-  }
   const words = [...needs, ...may.map((flag) => `optionally ${flag}`)];
   return `begin --entry ${entry} takes ${listed(words)}`;
 };
@@ -152,6 +149,16 @@ export const beginFlags = (args: readonly string[]): Omit<RunRecord, "start"> | 
     unattended: given.has(UNATTENDED),
     tmp: text("--tmp"),
   };
+};
+
+export const prHead = (record: Readonly<RunRecord>): readonly string[] => {
+  if (record.entry === "issue") {
+    return [`Implements #${record.issue}`, `Part of #${record.parent}`];
+  }
+  if (record.entry === "standalone" && record.issue !== null) {
+    return [`Closes #${record.issue}`];
+  }
+  return [];
 };
 
 const textOrNull = (value: unknown): value is string | null =>

@@ -73,6 +73,7 @@ import {
 import {
   beginFlags,
   parseRecord,
+  prHead,
   statusFields,
   type RunFiles,
   type RunRecord,
@@ -85,7 +86,7 @@ const USAGE = `usage: flow.sh run <WT> <seat> <probe dir>   snapshot the working
                      [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--unattended] [--tmp <dir>]
                                               make the run's work directory under <WT>/work-reports/ with review/ and seats/,
                                               take HEAD as the start, and write the start and every flag to run.json;
-                                              standalone takes no other flag, pr --pr and --head, issue --issue, --parent
+                                              standalone optionally --issue, pr --pr and --head, issue --issue, --parent
                                               and --tmp, sync --parent, --from and --tmp, issue and sync optionally
                                               --unattended; a worktree holds one run, and a second begin stops with begun
        flow.sh status <WT> [<scope>]         print every field of the worktree's run.json (start, entry, base, head, level,
@@ -105,8 +106,9 @@ const USAGE = `usage: flow.sh run <WT> <seat> <probe dir>   snapshot the working
                                               write review/<scope>-round-<r>.md of the scope's next round from
                                               drafts/<scope>-round-<r>.md and the judgement file, with its verdict, and
                                               print its path, the verdict, the open findings and whether the cap is reached
-       flow.sh record <WT>                   write the pull request head, when the run comes from an issue, and the Level:
-                                              line into log.md of the run's work directory, from its run.json
+       flow.sh record <WT>                   write the pull request head, when the run has an issue (Implements and Part of
+                                              from an issue, Closes in a standalone run), and the Level: line into log.md
+                                              of the run's work directory, from its run.json
        flow.sh prompt <WT> <kind> [<scope>] [<seat>]
                                               write the prompt of one sub-agent call from prompts/<kind>.md to
                                               prompts/ of the run's work directory, and print its path, agent, model,
@@ -701,7 +703,7 @@ const prompt = (
   return { status: "ok", path, agent, model, effort, fallback };
 };
 
-const HEAD_LINE = new RegExp(`^(?:Implements|Part of) #${DIGIT}+\\s*$`, "u");
+const HEAD_LINE = new RegExp(`^(?:Implements|Part of|Closes) #${DIGIT}+\\s*$`, "u");
 
 const record = (wt: string): StatusObject => {
   const { workdir, record: runRecord } = currentRun(wt);
@@ -725,7 +727,8 @@ const record = (wt: string): StatusObject => {
   let lines = readFileSync(log, "utf8")
     .split("\n")
     .filter((one) => parseRecordLine(one.replace(/\r$/u, "")) === null);
-  if (runRecord.entry === "issue") {
+  const head = prHead(runRecord);
+  if (head.length > 0) {
     let first = 0;
     while (
       first < lines.length &&
@@ -734,12 +737,7 @@ const record = (wt: string): StatusObject => {
     ) {
       first += 1;
     }
-    lines = [
-      `Implements #${runRecord.issue}`,
-      `Part of #${runRecord.parent}`,
-      "",
-      ...lines.slice(first),
-    ];
+    lines = [...head, "", ...lines.slice(first)];
   }
   writeFileSync(log, `${lines.join("\n").replace(/[\r\n]+$/u, "")}\n\n${line}\n`);
   return { status: "ok", line };
