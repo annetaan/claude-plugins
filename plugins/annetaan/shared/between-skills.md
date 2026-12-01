@@ -409,8 +409,8 @@ written with Write, so a call is one command.
 | --- | --- |
 | `label <n> [--add <name>,...] [--remove <name>,...]` | adds and removes labels on `#<n>` in one call, at least one of the two, and makes sure each label it adds exists (**Labels**) |
 | `parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>` | lints the body with its `From:` line and, given `--roadmap`, its `Roadmap:` line, and files the parent labelled `project`, blocked by the parents named, with those lines above the body, in one write |
-| `sub <P> --title <t> [--blocked-by <n>,<m>] [--blocking <k>] [--label <name>] --body <file>` | files a sub-issue of `#<P>` with its edges and label, refuses a body whose lint fails on anything but `decisions-open` and `stub`, and runs the cycle check of `project.sh <P> --order` after its edges |
-| `relate <n> add\|remove <m>` | adds or removes "`#<n>` blocked by `#<m>`", between two sub-issues or two parents, runs the cycle check on the project after an add, and takes the edge back off when it made a cycle |
+| `sub <P> --title <t> [--blocked-by <n>,<m>] [--blocking <k>] [--label <name>] --body <file>` | files a sub-issue of `#<P>` with its edges and label, refuses a body whose lint fails on anything but `decisions-open` and `stub`, and, with edges, reads `project.sh <P> --order` before it writes anything, writes nothing when that read fails, and runs the cycle check again after its edges |
+| `relate <n> add\|remove <m>` | adds or removes "`#<n>` blocked by `#<m>`", between two sub-issues or two parents; on an add it reads `project.sh --order` of the project of `#<n>` before it writes, writes nothing when that read fails, runs the cycle check again after the edge, and takes the edge back off when it made a cycle |
 | `order <P> --since <updatedAt>` | writes the parent body that `project.sh <P> --order-body` prints (`state.md`, **Reading a project**) |
 | `titles <P>` | brings each open sub-issue's title to `wantedTitle` and skips the closed ones (**Titles**) |
 | `edit <n> --since <updatedAt> --body <file> [--title <t>]` | writes a body, and the title when one is given; refuses a parent body that fails `project.sh --parent-lint`, and lints no sub-issue body |
@@ -459,7 +459,7 @@ body is already written), and `check`.
   `redraw`'s own lint allows, a premise, or `breakage.unclosed`. The stop adds `check`, the whole `--check` object. It
   leaves the body, the edges and the order on GitHub.
 
-**The checks run in this order**, all before the first write: usage, `no-marker`, `lint`, `closed`, `moved`. `order`
+**The checks run in this order**, all before the first write: usage, `no-marker`, `lint`, `closed`, then for `sub` with edges and `relate add` the read of the project, which exits 1 with nothing written when it fails, then `moved`. `order`
 checks `cycle` between `closed` and `moved`, and the `cycle` of `sub` and `relate` comes after the write it takes back.
 `redraw` checks `lint`, `closed`, `moved` and `kept` before its first write, so a human's edit on GitHub, the Goal or
 a decision included, reads as `moved`. Its `cycle` comes after its edges, and `check` last.

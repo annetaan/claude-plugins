@@ -19,9 +19,9 @@ const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...
        issue.sh parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>
                                    lint the parent body with its From: and Roadmap: lines and file it labelled project in one write
        issue.sh sub <P> --title <t> [--blocked-by <n>,<m>] [--blocking <k>] [--label <name>] --body <file>
-                                   file a sub-issue of #<P> whose lint fails on nothing but decisions-open and stub, then check its edges for a cycle
+                                   file a sub-issue of #<P> whose lint fails on nothing but decisions-open and stub; with edges, read #<P> first and check them for a cycle after
        issue.sh relate <n> add|remove <m>
-                                   add or remove "#<n> blocked by #<m>", and take an added edge back off when it made a cycle
+                                   add or remove "#<n> blocked by #<m>"; on add, read the project first, and take the edge back off when it made a cycle
        issue.sh order <P> --since <updatedAt>
                                    write the parent body from project.sh <P> --order-body
        issue.sh titles <P>         bring each open sub-issue's title to wantedTitle, and print the numbers retitled as changed
@@ -116,6 +116,17 @@ const cycleCheck = (p: number): Cycle => {
   } catch (error) {
     if (error instanceof Failure) {
       return { kind: "failed", message: `project: ${error.message}` };
+    }
+    throw error;
+  }
+};
+
+const projectRead = <T>(p: number, read: () => T): T => {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof Failure) {
+      throw new Failure(`project.sh ${p} failed: project: ${error.message}`);
     }
     throw error;
   }
@@ -221,6 +232,9 @@ const subWrite = (p: number, a: SubArgs): StatusObject => {
     stop("lint", "the body fails the lint", { reasons: result.reasons });
   }
   refuseClosed(view(p), p);
+  if (a.blockedBy.length > 0 || a.blocking !== null) {
+    projectRead(p, () => readOrder(p, process.cwd()));
+  }
   if (a.label !== null) {
     ensureLabel(a.label);
   }
@@ -282,6 +296,9 @@ const relateWrite = (n: number, action: "add" | "remove", m: number): StatusObje
     throw new Failure(`#${n} is neither a parent nor a sub-issue`);
   }
   refuseClosed(v, n);
+  if (action === "add") {
+    projectRead(x, () => readOrder(x, process.cwd()));
+  }
   gh(["issue", "edit", String(n), `--${action}-blocked-by`, String(m)]);
   if (action === "add") {
     const check = cycleCheck(x);
@@ -316,17 +333,6 @@ const orderWrite = (p: number, since: string): StatusObject => {
   }
   gh(["issue", "edit", String(p), "--body-file", "-"], check.body);
   return { status: "ok" };
-};
-
-const projectRead = <T>(p: number, read: () => T): T => {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof Failure) {
-      throw new Failure(`project.sh ${p} failed: project: ${error.message}`);
-    }
-    throw error;
-  }
 };
 
 const titlesWrite = (p: number): StatusObject => {
