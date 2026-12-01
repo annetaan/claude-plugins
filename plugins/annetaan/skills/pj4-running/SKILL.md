@@ -22,8 +22,9 @@ the merge, the issues, the labels and the notices.
   declared checks run in `pj-<P>-sync-<stamp>`, which `run.sh sync` makes (`project-pr.md`). Each is made fresh from
   the tip of `origin/<base>`.
 
-The main session stands in `<MAIN>` between entries, and runs only `project.sh`, `issue.sh`, `run.sh` and
-`level.sh show` there, which only read it. It enters an entry's worktree for that entry and leaves it before `run.sh
+The main session stands in `<MAIN>` between entries, and runs only `project.sh`, `issue.sh`, `run.sh`, `include.sh`
+and `level.sh show` there. They only read it, except that `include.sh remember` appends the answers to
+`<MAIN>/.worktreeinclude`, and `include.sh share` makes a `propose-*` worktree of its own. It enters an entry's worktree for that entry and leaves it before `run.sh
 merge` or `run.sh end`, which remove it. The user keeps working in `<MAIN>` while the run goes on. The run never
 switches, stashes, commits or cleans there.
 
@@ -139,7 +140,8 @@ Act by `status`.
 - `done` and `run` carry `ignored`, the paths `start` added to `.git/info/exclude` because that file had no line for them.
   When it is not empty, print `ignored <paths>` once, adding that `.git/info/exclude` stays in the clone and commits
   nothing.
-- **`run`**: keep `main` as `<MAIN>`, `project.base` as `<base>`, `project.from` as `<from>`, and keep `created`,
+- **`run`**: keep `main` as `<MAIN>`, `project.base` as `<base>`, `project.from` as `<from>`, `defaultBranch` as
+  `<default>`, and keep `created`,
   `rules` and `assignee`. `start` read the parent's assignees on the way to `run`, and assigned the user when nobody
   was assigned. Print `#<P> assigned to <assignee.login>` when `assignee.added` is true. When `created` is not null,
   this run created the base branch. Print `<base> created from <from> at <short sha>`, and keep the SHA for **Approval** in `issues.md`.
@@ -244,6 +246,8 @@ Every way the run ends comes here: the run order is done, the run stopped, or th
 - how `<from>` came into `<base>`: already in, merged as `<sha>`, or merged as `<sha>` after workflow resolved the
   conflicts in the files it names, or why it did not
 - the project's pull request with its URL, when there is one, and that merging it is the user's job
+- the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one, that merging it
+  is the user's job, and that `/annetaan:cleanup <its number>` removes its worktree
 - the declared checks and how each came out, and the stub when one was filed
 - that this run assigned `#<P>` to `<login>`, when `assignee.added` was true, and that the assignment stays
 - each merged issue with the URL of its pull request, and the URLs of the decision issues its run filed, or the
@@ -302,10 +306,11 @@ section does not name never reads as done.
 - **Take a project only when nobody else is assigned to its parent.** `run.sh start` assigns the user and leaves
   the assignment in place for the life of the project.
 - **Only this session writes to GitHub, and it writes issues, relationships, labels and comments only through
-  `issue.sh` and `run.sh`.** `run-issue.md` pushes and opens the draft pull request in this same session. Every comment starts with `**[pj4-running]**`.
+  `issue.sh` and `run.sh`.** `run-issue.md` pushes and opens the draft pull request in this same session, and
+  `include.sh share` opens or updates the `.worktreeinclude` pull request into the default branch. Every comment starts with `**[pj4-running]**`.
 - **One task at a time.**
 - **Every command of an entry runs in that entry's worktree.** Between entries the main session stands in `<MAIN>`
-  and runs only `project.sh`, `issue.sh`, `run.sh` and `level.sh show` there. Never switch, stash, commit or clean
+  and runs only `project.sh`, `issue.sh`, `run.sh`, `include.sh` and `level.sh show` there. Never switch, stash, commit or clean
   in `<MAIN>`. The user works there.
 - **Never `--admin`.**
 - **Never merge the project's pull request.** It goes into `<from>`, and the user merges it.

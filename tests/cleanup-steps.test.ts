@@ -3,34 +3,80 @@ import assert from "node:assert/strict";
 import { losses, targetKind, updateStep } from "../plugins/annetaan/scripts/pure/cleanup-steps.ts";
 
 test("updateStep is absent without a local branch", () => {
-  assert.deepEqual(updateStep({ tip: null, target: "t", tipIsAncestor: false, holder: null }), {
-    action: "absent",
-  });
+  assert.deepEqual(
+    updateStep({ tip: null, target: "t", tipIsAncestor: false, holder: null, local: [] }),
+    {
+      action: "absent",
+    },
+  );
 });
 
 test("updateStep is current when the local tip is the target", () => {
-  assert.deepEqual(updateStep({ tip: "t", target: "t", tipIsAncestor: true, holder: "/w" }), {
-    action: "current",
-    sha: "t",
-  });
+  assert.deepEqual(
+    updateStep({ tip: "t", target: "t", tipIsAncestor: true, holder: "/w", local: [] }),
+    {
+      action: "current",
+      sha: "t",
+    },
+  );
 });
 
 test("updateStep fast-forwards a tip behind the target, in the worktree that holds it", () => {
-  assert.deepEqual(updateStep({ tip: "a", target: "t", tipIsAncestor: true, holder: "/w" }), {
+  assert.deepEqual(
+    updateStep({ tip: "a", target: "t", tipIsAncestor: true, holder: "/w", local: [] }),
+    {
+      action: "fast-forward",
+      from: "a",
+      to: "t",
+      worktree: "/w",
+      settles: [],
+    },
+  );
+});
+
+const fastForward = (holder: string | null, local: readonly { path: string; same: boolean }[]) =>
+  updateStep({ tip: "a", target: "t", tipIsAncestor: true, holder, local });
+
+test("updateStep settles every changed file when each holds the target's content", () => {
+  assert.deepEqual(
+    fastForward("/w", [
+      { path: "a", same: true },
+      { path: "b", same: true },
+    ]),
+    { action: "fast-forward", from: "a", to: "t", worktree: "/w", settles: ["a", "b"] },
+  );
+});
+
+test("updateStep settles nothing when one changed file holds other content", () => {
+  assert.deepEqual(
+    fastForward("/w", [
+      { path: "a", same: true },
+      { path: "b", same: false },
+    ]),
+    { action: "fast-forward", from: "a", to: "t", worktree: "/w", settles: [] },
+  );
+});
+
+test("updateStep settles nothing without a holder", () => {
+  assert.deepEqual(fastForward(null, [{ path: "a", same: true }]), {
     action: "fast-forward",
     from: "a",
     to: "t",
-    worktree: "/w",
+    worktree: null,
+    settles: [],
   });
 });
 
 test("updateStep reports a diverged tip", () => {
-  assert.deepEqual(updateStep({ tip: "a", target: "t", tipIsAncestor: false, holder: null }), {
-    action: "diverged",
-    sha: "a",
-    to: "t",
-    worktree: null,
-  });
+  assert.deepEqual(
+    updateStep({ tip: "a", target: "t", tipIsAncestor: false, holder: null, local: [] }),
+    {
+      action: "diverged",
+      sha: "a",
+      to: "t",
+      worktree: null,
+    },
+  );
 });
 
 test("losses names uncommitted work, submodule work and commits nothing else holds", () => {

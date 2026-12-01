@@ -100,7 +100,7 @@ adds that decision to the issue, stops, and leaves the box for you to tick.
 The pull request body is `log.md`, which begins with a head of `Implements` and `Part of`. The run pushes and opens
 the pull request as a draft against the project's base branch. pj4-running merges it.
 
-Each issue runs in a worktree pj4-running made for it, so your own working tree is left alone, except for adding your answers to `.worktreeinclude`.
+Each issue runs in a worktree pj4-running made for it, so your own working tree is left alone, except for adding your answers to `.worktreeinclude`, which then goes to the default branch in a pull request of its own.
 
 A stop before every commit of the plan has passed review pushes nothing. pj4-running keeps that worktree, its commits
 on a detached HEAD, until `/annetaan:cleanup`, and the next run redoes the issue in a new one. A stop once the last commit and its integration review are done can only come during the
@@ -149,7 +149,10 @@ The run creates `.claude/worktrees/run-<stamp>` on the tip of the base before th
 clone, except for adding your answers to its `.worktreeinclude`. The run copies the ignored files that `.worktreeinclude` in your clone names, such as `.env.local` or
 `mise.local.toml`, into the worktree and into the review seats. It is the same file Claude Code's own `--worktree`
 reads. For an ignored file the list does not name, the run asks once whether to copy it, and writes the answer to the
-list as `/<path>` or `!/<path>`, so it is never asked again. The first worker prepares what remains, such as
+list as `/<path>` or `!/<path>`, so it is never asked again. When your `.worktreeinclude` differs from the default
+branch's, the run opens a pull request that holds only that file, or pushes onto the one already open, and goes on. A
+pull request you closed without merging is not opened again for the same content, and a repository that ignores the
+file keeps it local. `/annetaan:cleanup` removes that pull request's worktree after the merge. The first worker prepares what remains, such as
 dependencies. A run that ends before its first task removes its worktree. Every other run leaves it, whether it opened a pull request
 or stopped midway.
 
@@ -268,8 +271,10 @@ before it touches anything**.
 | `scripts/worktree.sh` | creates the run's worktree and adds its ignore rules, merges the base in on a conflict, reads pull requests, and finds an open `level` or `pj-roadmap` proposal or commits, pushes and opens a new one |
 | `scripts/worktree.ts` | the code `worktree.sh` runs. Every fetch from origin goes through the plugin's `scripts/fetch.ts`, under a lock in the clone's common git directory that every worktree shares |
 | `scripts/worktrees.ts` | the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and the `cleanup` skill's `cleanup.ts` |
-| `scripts/include.sh` | appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the ones to copy into the worktree |
-| `scripts/include.ts` | the code `include.sh` runs, and the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts` and pj4-running's `run.ts` import it |
+| `scripts/include.sh` | appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`) |
+| `scripts/include.ts` | the code `include.sh` runs |
+| `scripts/include-copy.ts` | the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts`, pj4-running's `run.ts` and `include.ts` import it |
+| `scripts/proposals.ts` | commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share` |
 | `scripts/level.sh` | reads the repository's level from origin's default branch and prints the model and effort it gives the design session, the implementation session, the review seats and pj's planner, project reviewer and issue writer |
 | `scripts/level.ts` | the code `level.sh` runs |
 | `scripts/comments.sh` | fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it |

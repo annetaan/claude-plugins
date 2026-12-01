@@ -25,7 +25,7 @@ import {
   type StatusObject,
 } from "../../../scripts/status.ts";
 import { moveReports } from "../../../scripts/work-reports.ts";
-import { includeIgnored } from "../../workflow/scripts/include.ts";
+import { includeIgnored } from "../../workflow/scripts/include-copy.ts";
 import {
   addWorktree,
   listedNames,
