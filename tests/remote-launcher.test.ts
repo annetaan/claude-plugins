@@ -21,8 +21,10 @@ import {
   launcherState,
   newArgv,
   ready,
+  remoteVerdict,
   spaceOf,
   terminalEntries,
+  typedName,
   type AgentState,
   type AppSpace,
   type CoreTerminal,
@@ -37,6 +39,10 @@ import {
   type Candidate,
   type Head,
 } from "../plugins/annetaan/skills/remote-launcher/scripts/pure/sessions.ts";
+import {
+  promptText,
+  remoteOutcome,
+} from "../plugins/annetaan/skills/remote-launcher/scripts/pure/screen.ts";
 
 const root = join(import.meta.dirname, "..");
 const skill = join(root, "plugins/annetaan/skills/remote-launcher");
@@ -165,6 +171,208 @@ test("close verdict: ok only for our idle or done session, each other case its c
       extra: { terminal: address, state },
     });
   }
+});
+
+test("remote verdict: ok only for an idle or done claude-code terminal of the space, each other case its code", () => {
+  const core = [
+    terminal("t2", "claude-code", "idle"),
+    terminal("t3", "claude-code", "done"),
+    terminal("t4", "zsh"),
+    terminal("t5"),
+    terminal("t6", "claude-code", "working"),
+    terminal("t7", "claude-code", "blocked"),
+    terminal("t8", "claude-code"),
+  ];
+  assert.deepEqual(remoteVerdict("t2", core), { ok: true });
+  assert.deepEqual(remoteVerdict("t3", core), { ok: true });
+  assert.deepEqual(remoteVerdict("t9", core), {
+    ok: false,
+    reason: "no-terminal",
+    extra: { terminal: "t9" },
+  });
+  for (const [address, agent] of [
+    ["t4", "zsh"],
+    ["t5", "none"],
+  ] as const) {
+    assert.deepEqual(remoteVerdict(address, core), {
+      ok: false,
+      reason: "not-claude",
+      extra: { terminal: address, agent },
+    });
+  }
+  for (const [address, state] of [
+    ["t6", "working"],
+    ["t7", "blocked"],
+    ["t8", "none"],
+  ] as const) {
+    assert.deepEqual(remoteVerdict(address, core), {
+      ok: false,
+      reason: "not-idle",
+      extra: { terminal: address, state },
+    });
+  }
+});
+
+test("typed name: <space>-<topic>, shift+ for capitals, space and - and . as keys, the first refused characters of the space name, then of the topic", () => {
+  assert.deepEqual(typedName("proj", "Login fix 2.1"), {
+    ok: true,
+    name: "proj-Login fix 2.1",
+    keys: [
+      ..."/remote-control".split(""),
+      "space",
+      ..."proj-".split(""),
+      "shift+l",
+      ..."ogin".split(""),
+      "space",
+      ..."fix".split(""),
+      "space",
+      "2",
+      ".",
+      "1",
+    ],
+  });
+  assert.deepEqual(typedName("proj", "ログイン"), {
+    ok: false,
+    in: "topic",
+    characters: "ログイン",
+  });
+  assert.deepEqual(typedName("proj", "a:b_c:"), { ok: false, in: "topic", characters: ":_" });
+  assert.deepEqual(typedName("my:space", "ログ"), { ok: false, in: "space", characters: ":" });
+});
+
+const RULE = "─".repeat(40);
+
+const shown = (above: readonly string[], ...inBox: readonly string[]): string =>
+  ["", " ▐▛███▛█   Claude Code", ...above, RULE, ...inBox, RULE, "  ⏵⏵ auto mode on"].join("\n");
+
+const box = (...lines: readonly string[]): string => shown([], ...lines);
+
+const idleWith = (above: readonly string[]): string => shown(above, "❯ ");
+
+const URL = "https://claude.ai/code/session_X";
+
+const dialog = [
+  "▔".repeat(40),
+  "  Remote Control",
+  "",
+  `  This session is available in the Claude mobile app and at ${URL}.`,
+  "",
+  "    Disconnect this session",
+  "    Show QR code",
+  "  ❯ Continue",
+  "",
+  "  Esc to close",
+];
+
+const echoed = (name: string, said: readonly string[]): readonly string[] => [
+  "",
+  `❯ /remote-control ${name}`,
+  "",
+  ...said,
+  "",
+];
+
+test("prompt text: empty box, a draft, a multi-line draft, a Try placeholder as text, null without a box or under a dialog", () => {
+  assert.equal(promptText(box("❯ ")), "");
+  assert.equal(promptText(box("❯ hi")), "hi");
+  assert.equal(promptText(box("❯ first line", "  second line")), "first line\nsecond line");
+  assert.equal(promptText(box('❯ Try "fix typecheck errors"')), 'Try "fix typecheck errors"');
+  assert.equal(promptText("❯ hi\n  ⏵⏵ auto mode on"), null);
+  assert.equal(promptText([RULE, "  /annetaan:workflow", "    /yomiyasu", RULE].join("\n")), null);
+  assert.equal(promptText(["", ...dialog].join("\n")), null);
+});
+
+test("remote outcome: enabled with the url, active from the dialog even with an old echo above it, a url or an echo wrapped over two lines, a name ending in a space, refused with the next line, pending without the echo or with the command still in the box, even under an old echo of the same name, pending for an earlier echo of the same name that was on the screen before typing, enabled for a second echo, enabled under a box with text", () => {
+  const name = "proj-Login fix";
+  const active = `  /remote-control is active · Continue here, on your phone, or at ${URL}`;
+  const empty = box("❯ ");
+  const earlier = idleWith(echoed(name, [active]));
+  assert.deepEqual(remoteOutcome(empty, idleWith(echoed(name, [active])), name), {
+    kind: "enabled",
+    url: URL,
+  });
+  assert.deepEqual(
+    remoteOutcome(
+      empty,
+      idleWith(
+        echoed(name, [
+          "  /remote-control is active · Continue here, on your phone, or at https://claude.ai/code/",
+          "  session_X",
+        ]),
+      ),
+      name,
+    ),
+    { kind: "enabled", url: URL },
+  );
+  assert.deepEqual(
+    remoteOutcome(earlier, [...echoed(name, [active]), ...dialog].join("\n"), name),
+    { kind: "active", url: URL },
+  );
+  assert.deepEqual(
+    remoteOutcome(
+      empty,
+      [
+        ...dialog.slice(0, 3),
+        "  This session is available in the Claude mobile app and at https://claude.ai/code/sess",
+        "  ion_X.",
+        ...dialog.slice(4),
+      ].join("\n"),
+      name,
+    ),
+    { kind: "active", url: URL },
+  );
+  assert.deepEqual(
+    remoteOutcome(empty, idleWith(echoed(name, ["  Remote Control is not available"])), name),
+    { kind: "refused", line: "Remote Control is not available" },
+  );
+  assert.deepEqual(remoteOutcome(empty, box("❯ "), name), { kind: "pending" });
+  assert.deepEqual(remoteOutcome(empty, box(`❯ /remote-control ${name}`), name), {
+    kind: "pending",
+  });
+  assert.deepEqual(
+    remoteOutcome(earlier, shown(echoed(name, [active]), `❯ /remote-control ${name}`), name),
+    { kind: "pending" },
+  );
+  assert.deepEqual(
+    remoteOutcome(
+      empty,
+      idleWith([
+        "",
+        "❯ /remote-control proj-Login",
+        "  fix",
+        "",
+        "  /remote-control is active · Continue here, on your phone,",
+        "  or at https://claude.ai/code/",
+        "  session_X",
+        "",
+      ]),
+      name,
+    ),
+    { kind: "enabled", url: URL },
+  );
+  assert.deepEqual(remoteOutcome(empty, idleWith(echoed(name, [active])), `${name} `), {
+    kind: "enabled",
+    url: URL,
+  });
+  assert.deepEqual(remoteOutcome(empty, idleWith(echoed("proj-other", [active])), name), {
+    kind: "pending",
+  });
+  assert.deepEqual(remoteOutcome(empty, ["", `❯ /remote-control ${name}`, ""].join("\n"), name), {
+    kind: "pending",
+  });
+  assert.deepEqual(remoteOutcome(earlier, earlier, name), { kind: "pending" });
+  assert.deepEqual(
+    remoteOutcome(
+      earlier,
+      idleWith([...echoed(name, [active]), ...echoed(name, [active]).slice(1)]),
+      name,
+    ),
+    { kind: "enabled", url: URL },
+  );
+  assert.deepEqual(remoteOutcome(empty, shown(echoed(name, [active]), "❯ hi"), name), {
+    kind: "enabled",
+    url: URL,
+  });
 });
 
 test("ready: idle, done and working are ready; blocked, error and no status are not", () => {
@@ -349,6 +557,7 @@ const setHerdr = (state: {
   readonly launchers?: readonly CoreTerminal[];
   readonly sessions?: readonly CoreTerminal[];
   readonly wait?: AgentState | null;
+  readonly reads?: readonly string[];
 }): void => {
   const files: Readonly<Record<string, unknown>> = {
     "app-ls.json": {
@@ -368,6 +577,13 @@ const setHerdr = (state: {
   for (const [name, value] of Object.entries(files)) {
     writeFileSync(join(fake, name), JSON.stringify(value));
   }
+  (state.reads ?? []).forEach((text, i) => {
+    writeFileSync(
+      join(fake, `hc-read-${i + 1}.json`),
+      JSON.stringify({ text, complete: true, how: "screen" }),
+    );
+  });
+  writeFileSync(join(fake, "hc-read-count"), "0");
 };
 
 const fakeBin = (name: string, body: readonly string[]): void => {
@@ -402,7 +618,14 @@ fakeBin("hc", [
   '      *) cat "$FAKE/hc-ls.json" ;;',
   "    esac ;;",
   "  label|kill) echo '{}' ;;",
+  "  read)",
+  '    n=$(( $(cat "$FAKE/hc-read-count") + 1 )); echo "$n" >"$FAKE/hc-read-count"',
+  '    cat "$FAKE/hc-read-$n.json" ;;',
+  '  keys) echo \'{"status":"idle","turn":2}\' ;;',
   "  wait)",
+  '    case " $* " in',
+  '      *" --output "*) echo \'{"reason":"timeout","status":"idle","terminal":"t4"}\'; exit 0 ;;',
+  "    esac",
   '    if [ -f "$FAKE/hc-wait-error.json" ]; then cat "$FAKE/hc-wait-error.json" >&2; exit 3; fi',
   '    cat "$FAKE/hc-wait.json" ;;',
   '  *) echo \'{"error":{"kind":"usage","message":"unexpected call"}}\' >&2; exit 2 ;;',
@@ -460,6 +683,7 @@ test("launcher.sh outside Herdr.app prints not-in-herdr and runs neither herdr-a
     ["new", "--topic", "x", "--prompt", "y"],
     ["continue", "--session", "abc", "--topic", "x"],
     ["close", "--terminal", "t2"],
+    ["remote", "--terminal", "t2", "--topic", "x"],
   ]) {
     for (const self of [null, ""]) {
       const ran = launcher(args, self);
@@ -723,5 +947,167 @@ test("launcher.sh close kills only the terminal, and refuses the launcher, a ter
     assert.equal(ran.out["terminal"], address);
     assert.equal(ran.out["state"], state, address);
     assert.deepEqual(made(ran), [], address);
+  }
+});
+
+const typing = (ran: { readonly calls: readonly (readonly string[])[] }): readonly string[] =>
+  ran.calls
+    .filter((call) => call[0] === "hc" && call[1] !== "ls")
+    .map((call) => (call[1] === "keys" && call.length > 5 ? "hc keys <name>" : call.join(" ")));
+
+const remoteSpace = {
+  tabs: { main: ["t1"], launcher: ["t2"], shell: ["t3"], "Login fix": ["t4"], busy: ["t5"] },
+  core: [
+    terminal("t1", "claude-code", "working"),
+    terminal("t2", "claude-code", "idle"),
+    terminal("t3", "zsh"),
+    terminal("t4", "claude-code", "idle"),
+    terminal("t5", "claude-code", "working"),
+  ],
+  launchers: [terminal("t2", "claude-code", "idle")],
+} as const;
+
+const enabledScreen = idleWith(
+  echoed("proj-Login fix", [
+    `  /remote-control is active · Continue here, on your phone, or at ${URL}`,
+  ]),
+);
+
+const remote = (topic = "Login fix", address = "t4") =>
+  launcher(["remote", "--terminal", address, "--topic", topic]);
+
+test("launcher.sh remote with an empty prompt types /remote-control <space>-<topic> with hc keys, presses enter and prints enabled", () => {
+  setHerdr({ ...remoteSpace, reads: [box("❯ "), enabledScreen] });
+  const ran = remote();
+  assert.deepEqual(ran.out, {
+    status: "enabled",
+    terminal: "t4",
+    tab: "Login fix",
+    session: "proj-Login fix",
+    url: URL,
+  });
+  assert.deepEqual(typing(ran), [
+    "hc read t4 --json",
+    "hc keys <name>",
+    "hc keys t4 enter --json",
+    "hc read t4 --json",
+  ]);
+  assert.equal(
+    ran.calls.find((call) => call[1] === "keys")?.join(" "),
+    "hc keys t4 / r e m o t e - c o n t r o l space p r o j - shift+l o g i n space f i x --json",
+  );
+  assert.deepEqual(made(ran), []);
+});
+
+test("launcher.sh remote when Remote Control is already on presses esc and prints active", () => {
+  setHerdr({ ...remoteSpace, reads: [box("❯ "), ["", ...dialog].join("\n")] });
+  const ran = remote();
+  assert.deepEqual(ran.out, { status: "active", terminal: "t4", tab: "Login fix", url: URL });
+  assert.deepEqual(typing(ran), [
+    "hc read t4 --json",
+    "hc keys <name>",
+    "hc keys t4 enter --json",
+    "hc read t4 --json",
+    "hc keys t4 esc --json",
+  ]);
+});
+
+test("launcher.sh remote waits when the first read after enter still shows only the earlier echo, then finds the dialog, presses esc and prints active", () => {
+  setHerdr({
+    ...remoteSpace,
+    reads: [enabledScreen, enabledScreen, ["", ...dialog].join("\n")],
+  });
+  const ran = remote();
+  assert.deepEqual(ran.out, { status: "active", terminal: "t4", tab: "Login fix", url: URL });
+  assert.deepEqual(typing(ran), [
+    "hc read t4 --json",
+    "hc keys <name>",
+    "hc keys t4 enter --json",
+    "hc read t4 --json",
+    "hc wait t4 --output code/session_ --timeout 60 --json",
+    "hc read t4 --json",
+    "hc keys t4 esc --json",
+  ]);
+});
+
+test("launcher.sh remote waits for the url once when the first read shows nothing, then stops not-active", () => {
+  const waited = [
+    "hc read t4 --json",
+    "hc keys <name>",
+    "hc keys t4 enter --json",
+    "hc read t4 --json",
+    "hc wait t4 --output code/session_ --timeout 60 --json",
+    "hc read t4 --json",
+  ];
+  setHerdr({ ...remoteSpace, reads: [box("❯ "), box("❯ "), box("❯ ")] });
+  const silent = remote();
+  assert.deepEqual(silent.out, {
+    status: "stop",
+    reason: "not-active",
+    message: "the session showed no Remote Control line after the wait",
+    terminal: "t4",
+    tab: "Login fix",
+  });
+  assert.deepEqual(typing(silent), waited);
+
+  setHerdr({ ...remoteSpace, reads: [box("❯ "), box("❯ "), enabledScreen] });
+  const late = remote();
+  assert.equal(late.out["status"], "enabled");
+  assert.deepEqual(typing(late), waited);
+
+  setHerdr({
+    ...remoteSpace,
+    reads: [box("❯ "), idleWith(echoed("proj-Login fix", ["  Remote Control is not enabled"]))],
+  });
+  assert.deepEqual(remote().out, {
+    status: "stop",
+    reason: "not-active",
+    message: "Remote Control is not enabled",
+    terminal: "t4",
+    tab: "Login fix",
+  });
+});
+
+test("launcher.sh remote refuses a topic it cannot type, a draft, a missing prompt box, a terminal not running Claude Code, a busy one and an unknown one, and types nothing", () => {
+  setHerdr({ ...remoteSpace, reads: [box("❯ ")] });
+  const untypable = remote("ログイン");
+  assert.deepEqual(untypable.out, {
+    status: "stop",
+    reason: "not-typable",
+    message: "the topic holds ログイン, which hc keys cannot type",
+    in: "topic",
+    characters: "ログイン",
+  });
+  assert.deepEqual(untypable.calls, [["herdr-app", "ls"]]);
+
+  setHerdr({ ...remoteSpace, reads: [box("❯ hi")] });
+  const draft = remote();
+  assert.deepEqual(draft.out, {
+    status: "stop",
+    reason: "draft",
+    message: "the prompt line of the session holds text",
+    terminal: "t4",
+    tab: "Login fix",
+    prompt: "hi",
+  });
+  assert.deepEqual(typing(draft), ["hc read t4 --json"]);
+
+  setHerdr({ ...remoteSpace, reads: [["", ...dialog].join("\n")] });
+  const hidden = remote();
+  assert.equal(hidden.out["reason"], "no-prompt");
+  assert.equal(hidden.out["tab"], "Login fix");
+  assert.deepEqual(typing(hidden), ["hc read t4 --json"]);
+
+  for (const [address, reason, field, value] of [
+    ["t3", "not-claude", "agent", "zsh"],
+    ["t5", "not-idle", "state", "working"],
+    ["t9", "no-terminal", "terminal", "t9"],
+  ] as const) {
+    setHerdr(remoteSpace);
+    const ran = remote("Login fix", address);
+    assert.equal(ran.out["status"], "stop", address);
+    assert.equal(ran.out["reason"], reason, address);
+    assert.equal(ran.out[field], value, address);
+    assert.deepEqual(typing(ran), [], address);
   }
 });

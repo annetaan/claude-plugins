@@ -56,7 +56,12 @@ case "$1 $2" in
 esac
 echo "$*" >> "$FAKE/gh.log"
 case "$1 $2" in
-  "issue view") cat "$FAKE/view-$3" ;;
+  "issue view")
+    case "$3" in
+      https://github.com/o/r/issues/*) cat "$FAKE/view-\${3##*/}" ;;
+      https://*) cat "$FAKE/view-other-\${3##*/}" ;;
+      *) cat "$FAKE/view-$3" ;;
+    esac ;;
   "label create")
     if grep -qxF -- "$3" "$FAKE/labels"; then
       echo "label with name \\"$3\\" already exists; use \\\`--force\\\` to update its color and description" >&2
@@ -119,6 +124,35 @@ const view = (n: number, state: string, label: string, parent: number | null): v
       labels: label === "" ? [] : [{ name: label }],
       parent: parent === null ? null : { number: parent },
       body: `GitHub body of #${n}`,
+    })}\n`,
+  );
+};
+
+const takeView = (
+  n: number,
+  {
+    state = "OPEN",
+    labels = [],
+    parent = null,
+    url = `https://github.com/o/r/issues/${n}`,
+  }: {
+    readonly state?: string;
+    readonly labels?: readonly string[];
+    readonly parent?: string | null;
+    readonly url?: string;
+  } = {},
+): void => {
+  writeFileSync(
+    join(fake, `view-${n}`),
+    `${JSON.stringify({
+      number: n,
+      url,
+      state,
+      labels: labels.map((name) => ({ name })),
+      parent:
+        parent === null
+          ? null
+          : { number: Number.parseInt(parent.split("/").at(-1) ?? "", 10), url: parent },
     })}\n`,
   );
 };
@@ -367,6 +401,123 @@ test("label adds and removes in one call and reuses an existing label", () => {
   assert.ok(!ghLog().some((l) => l.includes("--force")));
   assert.equal(writes().at(-1), "issue edit 2 --add-label ready,blocker --remove-label doing");
   assert.equal(ghLog().filter((l) => l.startsWith("issue edit")).length, 1);
+});
+
+const doingDescription =
+  "Work has started: a pj parent whose sub-issues are filed, or an issue a workflow run took up.";
+
+test("take labels the issue doing and assigns it to @me in one write, creating the label when missing", () => {
+  setup();
+  takeView(12);
+  const out = printed(issue("take", "12"));
+  assert.deepEqual(
+    [out["status"], out["number"], out["url"]],
+    ["ok", 12, "https://github.com/o/r/issues/12"],
+  );
+  assert.ok(logged(`label create doing --color 1D76DB --description ${doingDescription}`));
+  assert.equal(writes().at(-1), "issue edit 12 --add-label doing --add-assignee @me");
+  assert.equal(ghLog().filter((l) => l.startsWith("issue edit")).length, 1);
+});
+
+test("take reuses an existing doing label", () => {
+  setup();
+  writeFileSync(join(fake, "labels"), "doing\n");
+  takeView(12);
+  assert.equal(printed(issue("take", "12"))["status"], "ok");
+  assert.ok(!ghLog().some((l) => l.includes("--force")));
+  assert.deepEqual(
+    ghLog().filter((l) => l.startsWith("issue edit")),
+    ["issue edit 12 --add-label doing --add-assignee @me"],
+  );
+});
+
+test("take accepts the issue URL of this repository and refuses another repository's with other-repo", () => {
+  setup();
+  takeView(12);
+  for (const url of ["https://github.com/o/r/issues/12", "https://github.com/O/R/issues/12/"]) {
+    clearLog();
+    const out = printed(issue("take", url));
+    assert.deepEqual([out["status"], out["number"]], ["ok", 12], url);
+    assert.equal(writes().at(-1), "issue edit 12 --add-label doing --add-assignee @me", url);
+  }
+  clearLog();
+  const out = printed(issue("take", "https://github.com/x/y/issues/12"));
+  assert.deepEqual(
+    [out["status"], out["reason"], out["message"]],
+    ["stop", "other-repo", "#12 is an issue of x/y, not of o/r"],
+  );
+  assert.deepEqual(ghLog(), []);
+});
+
+test("take stops closed, not-an-issue and project, and writes nothing", () => {
+  setup();
+  takeView(12, { state: "CLOSED" });
+  takeView(13, { url: "https://github.com/o/r/pull/13" });
+  takeView(14, { labels: ["project"] });
+  takeView(15, { parent: "https://github.com/o/r/issues/1" });
+  takeView(16, { url: "https://github.com/o/issues/pull/16" });
+  takeView(17, { url: "https://github.com/issues/r/pull/17" });
+  const cases: readonly (readonly [string, string, string])[] = [
+    ["12", "closed", "#12 is closed"],
+    ["13", "not-an-issue", "#13 is a pull request"],
+    ["14", "project", "#14 is labelled project"],
+    ["15", "project", "#15 belongs to a pj project (#1 is labelled project)"],
+    ["16", "not-an-issue", "#16 is a pull request"],
+    ["17", "not-an-issue", "#17 is a pull request"],
+  ];
+  for (const [n, reason, message] of cases) {
+    const out = printed(issue("take", n));
+    assert.deepEqual([out["status"], out["reason"], out["message"]], ["stop", reason, message]);
+  }
+  assert.ok(logged("issue view https://github.com/o/r/issues/1 --json labels"));
+  assert.deepEqual(writes(), []);
+});
+
+test("take stops closed, not-an-issue and project on the issue before it reads the parent", () => {
+  setup();
+  const parent = "https://github.com/x/private/issues/2";
+  takeView(12, { state: "CLOSED", parent });
+  takeView(13, { url: "https://github.com/o/r/pull/13", parent });
+  takeView(14, { labels: ["project"], parent });
+  const cases: readonly (readonly [string, string])[] = [
+    ["12", "closed"],
+    ["13", "not-an-issue"],
+    ["14", "project"],
+  ];
+  for (const [n, reason] of cases) {
+    const out = printed(issue("take", n));
+    assert.deepEqual([out["status"], out["reason"]], ["stop", reason]);
+  }
+  assert.ok(!logged(`issue view ${parent} --json labels`));
+});
+
+test("take on a sub-issue of a parent not labelled project writes", () => {
+  setup();
+  takeView(15, { parent: "https://github.com/o/r/issues/9" });
+  const out = printed(issue("take", "15"));
+  assert.deepEqual([out["status"], out["number"]], ["ok", 15]);
+  assert.ok(logged("issue view https://github.com/o/r/issues/9 --json labels"));
+  assert.equal(writes().at(-1), "issue edit 15 --add-label doing --add-assignee @me");
+});
+
+test("take reads a parent in another repository by its URL, not this repository's issue of the same number", () => {
+  setup();
+  takeView(15, { parent: "https://github.com/x/y/issues/1" });
+  writeFileSync(join(fake, "view-other-1"), `${JSON.stringify({ labels: [] })}\n`);
+  assert.equal(printed(issue("take", "15"))["status"], "ok");
+  assert.ok(logged("issue view https://github.com/x/y/issues/1 --json labels"));
+  assert.ok(!logged("issue view 1 --json labels"));
+});
+
+test("take refuses a malformed argument as a usage error", () => {
+  setup();
+  for (const arg of ["abc", "0", "#12", "https://github.com/o/r/pull/12"]) {
+    const result = issue("take", arg);
+    assert.equal(result.code, 1, arg);
+    assert.equal(result.stdout, "", arg);
+    assert.match(result.stderr, /^issue: argument ref: not /m, arg);
+  }
+  assert.deepEqual(ghLog(), []);
 });
 
 test("parent files the project with From and Roadmap above the body in one write", () => {

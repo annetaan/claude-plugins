@@ -72,6 +72,10 @@ test("begin writes every field of each entry to run.json and prints them, and st
   const cases: readonly (readonly [readonly string[], Readonly<Record<string, unknown>>])[] = [
     [["--entry", "standalone", "--base", "main"], { entry: "standalone", base: "main" }],
     [
+      ["--entry", "standalone", "--base", "main", "--issue", "5"],
+      { entry: "standalone", base: "main", issue: 5 },
+    ],
+    [
       ["--head", "feat/x", "--entry", "pr", "--pr", "7", "--base", "main"],
       { entry: "pr", base: "main", head: "feat/x", pr: 7 },
     ],
@@ -126,7 +130,10 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
       ["--entry", "pr", "--base", "main", "--pr", "7", ...common],
       "begin --entry pr takes --pr and --head",
     ],
-    [[...STANDALONE, ...common, "--issue", "3"], "begin --entry standalone takes no other flag"],
+    [
+      [...STANDALONE, ...common, "--parent", "3"],
+      "begin --entry standalone takes optionally --issue",
+    ],
     [[...issue, ...common], "begin --entry issue takes --issue, --parent and --tmp"],
     [[...STANDALONE, "--base", "y", ...common], "begin: --base given twice"],
     [[...STANDALONE, ...common, "--bogus"], "begin: --bogus is not a flag"],

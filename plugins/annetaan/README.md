@@ -23,7 +23,8 @@ stops with `annetaan: needs Bun, or Node.js 24 or later`.
 `workflow` runs one implementation for one request: a design, then each task implemented, reviewed
 and committed, and at the end a pull request. Everything in this plugin that writes code goes through it.
 While it runs, its state lives in the session and in its work report under `work-reports/` on disk. Nothing reaches
-GitHub until the finish step pushes and opens a pull request. It works in a worktree of its own.
+GitHub until the finish step pushes and opens a pull request, apart from the `doing` label and the assignee on the one
+issue a request names. It works in a worktree of its own.
 
 ### The pj skills drive workflow
 
@@ -148,6 +149,9 @@ for a change a reviewer can judge as one pull request, and `pj1-plan` for more. 
 cannot go on without. It works in `.claude/worktrees/run-<stamp>`, so your clone may be dirty, and it leaves a work
 report that `/annetaan:cleanup` moves into your clone
 ([The worktree and cleaning up](skills/workflow/README.md#the-worktree-and-cleaning-up)).
+
+Given one issue, the run labels it `doing`, assigns it to you and closes it from the pull request, which is assigned
+to you too.
 
 What it needs: a clone with an `origin` remote on GitHub, and `gh` 2.99.0 or later, logged in
 ([What you need](skills/workflow/README.md#what-you-need)).
@@ -425,14 +429,17 @@ are back. It builds no server. It drives Herdr.app, herdr-core and Claude Code's
    Remote Control in it, named `<space>: launcher`. Run it again and it keeps the launcher that runs, or ends the old
    one and opens a new `launcher` tab when its Claude Code has ended.
 2. Away from home, open that session in the Claude app and say what you want: start work on something, pick up a
-   session that ended, see what runs, or close a tab. The launcher does none of the work itself. It can run only the
-   skill's script.
+   session that ended, turn on Remote Control in a session that already runs in the space, such as one started at
+   home without it, under the name `<space>-<topic>` in ASCII, see what runs, or close a tab. The launcher does none
+   of the work itself. It can run only the skill's script.
 3. Each session it starts runs in a new tab of the space, named by the topic, with Remote Control under the name
    `<space>: <topic>`, so you go on with it in the app. A new session starts with your request already sent, so it is
    working on it by the time it shows in the app. A session it picks up resumes in its own directory.
 4. Back home, the sessions are in their tabs in Herdr.app, with the same conversation the app shows.
 
 It closes only a terminal it started whose session is idle, and never the launcher. Other panes of the tab stay.
+It types into a session it did not start only to turn on Remote Control, when that session is idle and its prompt
+line is empty.
 
 ```
 /annetaan:remote-launcher

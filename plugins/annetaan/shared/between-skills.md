@@ -101,9 +101,9 @@ open merged parent as `user` / `cleanup`, and `startable` and the base branch of
 | `ready` | Every decision is settled and the body is complete for its day. pj-auto can work on it. |
 | `blocker` | pj-auto stopped on this. Settle it before anything else. |
 | `project` | The parent issue of a pj project. Its sub-issues are the project's tasks. |
-| `doing` | A pj project whose sub-issues are filed. It marks the parent issue. |
+| `doing` | Work has started: a pj parent whose sub-issues are filed, or an issue a workflow run took up. |
 
-**`issue.sh label`, `sub --label` and `parent` make sure a label exists before they first add it**, with the color
+**`issue.sh label`, `take`, `sub --label` and `parent` make sure a label exists before they first add it**, with the color
 and the description `issue.ts` holds. A label the repository already has is reused as it is and never overwritten.
 
 Only the doctor step adds `ready`, after its project review, to an issue that meets the bar
@@ -112,8 +112,10 @@ alone, so the user runs `/annetaan:pj-auto <P>` after ticking, and `--next` name
 
 The parent never gets `ready` and is never worked on.
 
-The split step adds `doing` to the parent once its sub-issues are filed, and nothing else adds it. Nothing takes it
-off, and it stays on a closed parent. Nothing reads it to decide anything: a project counts as split when it has a
+The split step adds `doing` to the parent once its sub-issues are filed. A standalone `workflow` run adds it to the one
+issue its request gives it, with `issue.sh take`, which also assigns that issue to the person running it and refuses a
+parent or a sub-issue of one (`project`), because the pj skills own those. Nothing else adds it. Nothing takes it
+off, and it stays on a closed issue. Nothing reads it to decide anything: a project counts as split when it has a
 sub-issue (**Picking the project**), and `doing` is there for a human to filter by. No comment goes with it.
 
 **A stub never carries `ready`.** The doctor step has the writer draw it into a full body first.
@@ -355,6 +357,7 @@ written with Write, so a call is one command.
 | Subcommand | What it does |
 | --- | --- |
 | `label <n> [--add <name>,...] [--remove <name>,...]` | adds and removes labels on `#<n>` in one call, at least one of the two, and makes sure each label it adds exists (**Labels**) |
+| `take <n>\|<url>` | labels `#<n>` `doing` and assigns it to `@me` in one write, after making sure `doing` exists; refuses an issue of another repository, a pull request, a closed issue, and an issue labelled `project` or whose parent is |
 | `parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>` | lints the body with its `From:` line and, given `--roadmap`, its `Roadmap:` line, and files the parent labelled `project`, blocked by the parents named, with those lines above the body, in one write |
 | `sub <P> --title <t> [--blocked-by <n>,<m>] [--blocking <k>] [--label <name>] --body <file>` | files a sub-issue of `#<P>` with its edges and label, refuses a body whose lint fails on anything but `decisions-open` and `stub`, and, with edges, reads `project.sh <P> --order` before it writes anything, writes nothing when that read fails, and runs the cycle check again after its edges |
 | `relate <n> add\|remove <m>` | adds or removes "`#<n>` blocked by `#<m>`", between two sub-issues or two parents; on an add it reads `project.sh --order` of the project of `#<n>` before it writes, writes nothing when that read fails, runs the cycle check again after the edge, and takes the edge back off when it made a cycle |
@@ -373,13 +376,13 @@ relationships and new comments replace no text a human wrote, and take none.
 
 **The output** is one JSON object, and the exit is 0 on a write and on a refusal.
 
-- A write prints `status` `ok`. `parent` and `sub` add `number` and `url`, `proposal` adds `url`, the comment's URL, `titles` adds `changed`, the numbers
+- A write prints `status` `ok`. `parent`, `sub` and `take` add `number` and `url`, `proposal` adds `url`, the comment's URL, `titles` adds `changed`, the numbers
   it retitled, and `redraw` adds `reordered`, true when `#<k>` has an open blocker after the edges.
 - A refusal prints `status` `stop`, with a `reason` and a `message`.
 - Exit 1 is a usage error or an unexpected failure, with `issue: <message>` on stderr. It is handled as a command that
   failed.
 
-**The nine stops.** Each changes nothing on GitHub, except `cycle`, which undoes its own edges (after `redraw` the
+**The twelve stops.** Each changes nothing on GitHub, except `cycle`, which undoes its own edges (after `redraw` the
 body is already written), and `check`.
 
 - `moved`: the issue's `updatedAt`, or the handover comment's `updated_at`, changed since the `--since` given. The
@@ -387,9 +390,9 @@ body is already written), and `check`.
   which holds GitHub's text. The model merges the human's change and writes again with the new value, except where a
   skill takes the stop `user`. A first `handover` stops `moved` when a handover comment already exists, and one with
   `--since` stops `moved` when the comment is gone.
-- `closed`: the issue written to is closed. For `sub`, `order`, `handover` and `proposal` that is `#<P>`, and for `redraw` `#<k>`
-  or `#<P>`. `close` and `titles`
-  never stop on it.
+- `closed`: the issue written to is closed. For `label`, `relate`, `edit`, `comment` and `take` that is `#<n>`, for
+  `sub`, `order`, `handover` and `proposal` `#<P>`, and for `redraw` `#<k>` or `#<P>`. `close` and `titles` never stop
+  on it.
 - `no-marker`: the comment file does not start with a marker (**Comments**). The model fixes the file and runs the
   call again.
 - `lint`: `parent`, `sub`, `redraw`, `proposal`, or `edit` on a parent refused the body, and the stop adds `reasons`, the codes `project.sh`
@@ -408,12 +411,18 @@ body is already written), and `check`.
   leaves the body, the edges and the order on GitHub.
 - `split`: `proposal` on a parent that already has a sub-issue.
 - `proposal`: `comment` on a file whose first line is the split proposal's (**Comments**).
+- `other-repo`: `take` was given the URL of an issue of another repository than the one `gh repo view` reads in the
+  current directory, compared case-insensitively. No issue is read.
+- `not-an-issue`: `take` was given the number of a pull request. `gh issue view` answers one with a `/pull/` URL.
+- `project`: `take` was given an issue labelled `project`, or a sub-issue whose parent is. The pj skills own the labels
+  and the closing of those issues.
 
 **The checks run in this order**, all before the first write: usage, `proposal`, `no-marker`, `lint`, `closed`, then for `sub` with edges and `relate add` the read of the project, which exits 1 with nothing written when it fails, then `moved`. `order`
 checks `cycle` between `closed` and `moved`, and the `cycle` of `sub` and `relate` comes after the write it takes back.
 `redraw` checks `lint`, `closed`, `moved` and `kept` before its first write, so a human's edit on GitHub, the Goal or
 a decision included, reads as `moved`. Its `cycle` comes after its edges, and `check` last. `proposal` reads the
-parent first, which exits 1 with nothing written when it fails, then checks `lint`, `closed` and `split`.
+parent first, which exits 1 with nothing written when it fails, then checks `lint`, `closed` and `split`. `take` checks
+usage, `other-repo`, `not-an-issue`, `closed` and `project`, all before its one write.
 
 **A `moved` stop from `order`** names no file. Read `project.sh <P>` again and run `order` again with its
 `parent.updatedAt`, once: `--order-body` builds the body from GitHub's current text, so the human's change is kept. A

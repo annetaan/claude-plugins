@@ -1,6 +1,6 @@
 ---
 name: workflow
-description: Runs one implementation as design, then per task (implement, review rounds, one commit), then an integration review when the plan has more than one task, then a finish step that merges the base in and resolves the conflicts under review when the branch conflicts with it, pushes and opens a pull request, then files each design decision in technology, infrastructure, database or delivery that review seat a finds as an issue labelled `decision`. Also resolves the conflicts of a pull request that is already open, with the same review rounds, and pushes the merge to its branch, and hands a conflict in a project's pull request from `pj/<n>` to pj-auto. The standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`, and leaves the main working tree alone, except for adding the user's answers to its `.worktreeinclude`, which it proposes to the default branch in a pull request of its own. The review rounds run through Markdown files in the run's work report directory. Use it only when the user names this skill or invokes /annetaan:workflow, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), because it spawns several sub-sessions, adds commits, opens a pull request and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
+description: Runs one implementation as design, then per task (implement, review rounds, one commit), then an integration review when the plan has more than one task, then a finish step that merges the base in and resolves the conflicts under review when the branch conflicts with it, pushes and opens a pull request, then files each design decision in technology, infrastructure, database or delivery that review seat a finds as an issue labelled `decision`. Also resolves the conflicts of a pull request that is already open, with the same review rounds, and pushes the merge to its branch, and hands a conflict in a project's pull request from `pj/<n>` to pj-auto. The standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`, and leaves the main working tree alone, except for adding the user's answers to its `.worktreeinclude`, which it proposes to the default branch in a pull request of its own. The review rounds run through Markdown files in the run's work report directory. Use it only when the user names this skill or invokes /annetaan:workflow, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), because it spawns several sub-sessions, adds commits, opens a pull request assigned to the user, labels the one issue a standalone run is given `doing` and assigns it to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
 ---
 
 # workflow
@@ -176,9 +176,9 @@ hands on to `run.json` there. A worktree holds one run.
 ```
 
 - `<entry>` is `standalone`, `pr`, `issue` or `sync`, and `--base` the branch the run's pull request or merge goes
-  into. The other flags each entry takes: `standalone` none; `pr` `--pr` and `--head`; `issue` `--issue`, `--parent`
-  and `--tmp`; `sync` `--parent`, `--from` and `--tmp`. Any other combination is a usage error, exit 1, whose last
-  line names the entry's flags.
+  into. The other flags each entry takes: `standalone` `--issue` when **The issue** in `standalone.md` took one; `pr`
+  `--pr` and `--head`; `issue` `--issue`, `--parent` and `--tmp`; `sync` `--parent`, `--from` and `--tmp`. Any other
+  combination is a usage error, exit 1, whose last line names the entry's flags.
 - `<level>` and `<source>` are `level` and `source` of the `level.sh show` JSON the entry holds (**The level**), so
   `run.json` and the agents' model and effort come from one read.
 - **`ok`**: `start`, `workdir` and every field written to `run.json`. Keep `start` as `<START>` and `workdir` as
@@ -230,7 +230,8 @@ Each value comes back from one source:
 - The plan and the details come from `files`, and the progress from `progress`.
 
 A `stop` with `no-run` means the summary came before **Begin**. Go on at **Begin**, with `level` and `source` from the
-last `level <level> (<source>)` line. A reply of the last round that is not in is asked for with the one-line
+last `level <level> (<source>)` line, and `--issue` from the last `issue #<n> taken` line, when there is one;
+`issue.sh take` does not run again. A reply of the last round that is not in is asked for with the one-line
 message of **The prompts**.
 
 ## Rules for the whole flow

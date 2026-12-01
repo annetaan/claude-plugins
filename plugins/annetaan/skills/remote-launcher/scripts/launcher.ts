@@ -22,9 +22,11 @@ import {
   newArgv,
   ready,
   remoteName,
+  remoteVerdict,
   spaceOf,
   tabNameOf,
   terminalEntries,
+  typedName,
   type AgentState,
   type AppSpace,
   type CoreTerminal,
@@ -42,6 +44,7 @@ import {
   type Head,
   type Log,
 } from "./pure/sessions.ts";
+import { promptText, remoteOutcome } from "./pure/screen.ts";
 
 const USAGE = `launcher.sh: open Claude Code sessions with Remote Control in tabs of the Herdr.app space it runs in.
 
@@ -52,6 +55,11 @@ Subcommands (each prints one JSON object with "status" on stdout):
                                           a new tab and a new session in it, with <request> as its first message: started
   continue --session <id> --topic <topic> a new tab resuming an ended session: started
   close --terminal <terminal>             end a terminal this skill started, when its session is idle: closed
+  remote --terminal <terminal> --topic <topic>
+                                          type /remote-control <space>-<topic> with hc keys into an idle Claude Code
+                                          session of the space whose prompt line is empty: enabled, or active when
+                                          Remote Control was already on. The space name and the topic may hold only
+                                          ASCII letters, digits, space, - and .
 A refusal prints {"status":"stop","reason":<code>,"message":<text>,...}.
 Exit 1 is a usage error or an unexpected failure. Otherwise it exits 0.
 
@@ -64,7 +72,7 @@ const WAIT_SECONDS = "60";
 
 type Context = { readonly space: AppSpace; readonly dir: string };
 
-type Extra = Readonly<Record<string, string>>;
+type Extra = Readonly<Record<string, string | null>>;
 
 const parsed = (text: string, what: string): unknown => {
   try {
@@ -340,6 +348,57 @@ const closeForm = (ctx: Context, terminal: string): string => {
   return statusLine({ status: "closed", terminal, tab: tabNameOf(ctx.space, terminal) });
 };
 
+const REMOTE_MESSAGES = {
+  "no-terminal": "that terminal is not a live terminal of this space",
+  "not-claude": "that terminal does not run Claude Code",
+  "not-idle": "the session in that terminal is not idle",
+} as const;
+
+const screenOf = (terminal: string, extra: Extra): string =>
+  core<{ readonly text: string }>(["read", terminal], extra).text;
+
+const remoteForm = (ctx: Context, terminal: string, topic: string): string => {
+  const typed = typedName(ctx.space.name, topic);
+  if (!typed.ok) {
+    return stop(
+      "not-typable",
+      `the ${typed.in === "space" ? "space name" : "topic"} holds ${typed.characters}, which hc keys cannot type`,
+      { in: typed.in, characters: typed.characters },
+    );
+  }
+  const verdict = remoteVerdict(terminal, terminalsOf(ctx.space));
+  if (!verdict.ok) {
+    return stop(verdict.reason, REMOTE_MESSAGES[verdict.reason], verdict.extra);
+  }
+  const extra = { terminal, tab: tabNameOf(ctx.space, terminal) };
+  const before = screenOf(terminal, extra);
+  const prompt = promptText(before);
+  if (prompt === null) {
+    return stop("no-prompt", "the session shows no prompt line, maybe a dialog or a menu", extra);
+  }
+  if (prompt !== "") {
+    return stop("draft", "the prompt line of the session holds text", { ...extra, prompt });
+  }
+  core(["keys", terminal, ...typed.keys], extra);
+  core(["keys", terminal, "enter"], extra);
+  let outcome = remoteOutcome(before, screenOf(terminal, extra), typed.name);
+  if (outcome.kind === "pending") {
+    core(["wait", terminal, "--output", "code/session_", "--timeout", WAIT_SECONDS], extra);
+    outcome = remoteOutcome(before, screenOf(terminal, extra), typed.name);
+  }
+  switch (outcome.kind) {
+    case "active":
+      core(["keys", terminal, "esc"], extra);
+      return statusLine({ status: "active", ...extra, url: outcome.url });
+    case "enabled":
+      return statusLine({ status: "enabled", ...extra, session: typed.name, url: outcome.url });
+    case "refused":
+      return stop("not-active", outcome.line, extra);
+    case "pending":
+      return stop("not-active", "the session showed no Remote Control line after the wait", extra);
+  }
+};
+
 const options = (
   args: readonly string[],
   valued: readonly string[],
@@ -418,6 +477,12 @@ const main = (args: readonly string[]): string => {
     case "close": {
       const terminal = required(options(rest, ["--terminal"], []), "--terminal");
       return closeForm(context(), terminal);
+    }
+    case "remote": {
+      const found = options(rest, ["--terminal", "--topic"], []);
+      const terminal = required(found, "--terminal");
+      const topic = topicOf(found);
+      return remoteForm(context(), terminal, topic);
     }
     default:
       throw new UsageError(command === undefined ? "" : `unknown subcommand: ${command}`);
