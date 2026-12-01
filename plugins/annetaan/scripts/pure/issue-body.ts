@@ -470,6 +470,7 @@ export const criteriaSpans = (sections: ReadonlyMap<string, string>): readonly s
     .flatMap((line) => spansIn(line).map((span) => span.trim()));
 
 export type Decision = {
+  readonly number: number;
   readonly checked: number;
   readonly options: number;
   readonly recommended: number;
@@ -479,6 +480,7 @@ export type Decision = {
 
 export const decisions = (text: string): readonly Decision[] => {
   const out: {
+    number: number;
     checked: number;
     options: number;
     recommended: number;
@@ -492,7 +494,14 @@ export const decisions = (text: string): readonly Decision[] => {
       continue;
     }
     if (DECISION_RE.test(line)) {
-      out.push({ checked: 0, options: 0, recommended: 0, onlyYouKnow: false, optionLines: true });
+      out.push({
+        number: toNumber(DECISION_RE.exec(line)?.[1] ?? ""),
+        checked: 0,
+        options: 0,
+        recommended: 0,
+        onlyYouKnow: false,
+        optionLines: true,
+      });
       continue;
     }
     const d = out.at(-1);
@@ -572,19 +581,15 @@ export type LintResult = { readonly ok: boolean; readonly reasons: readonly stri
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((item, k) => item === b[k]);
 
-export const decisionReasons = (parsed: ParsedBody): readonly string[] => {
-  const decs = parsed.decs;
-  const text = parsed.sections.get("Decisions") ?? "";
-  return [
-    ...((decs.length === 0 && text !== "None.") ||
-    decs.some((d) => d.options < 2 || d.options > 4 || d.recommended !== 1)
-      ? ["decision-shape"]
-      : []),
-    ...(decs.some((d) => !d.onlyYouKnow) ? ["only-you-know"] : []),
-    ...(decs.some((d) => d.checked === 0) ? ["decisions-open"] : []),
-    ...(decs.some((d) => d.checked > 1) ? ["decisions-contradictory"] : []),
-  ];
-};
+export const decisionReasons = (decs: readonly Decision[], text: string): readonly string[] => [
+  ...((decs.length === 0 && text !== "None.") ||
+  decs.some((d) => d.options < 2 || d.options > 4 || d.recommended !== 1)
+    ? ["decision-shape"]
+    : []),
+  ...(decs.some((d) => !d.onlyYouKnow) ? ["only-you-know"] : []),
+  ...(decs.some((d) => d.checked === 0) ? ["decisions-open"] : []),
+  ...(decs.some((d) => d.checked > 1) ? ["decisions-contradictory"] : []),
+];
 
 const result = (reasons: readonly string[]): LintResult => ({
   ok: reasons.length === 0,
@@ -615,7 +620,7 @@ export const lint = (
     ...(parsed.badBroken ? ["breakage-entry"] : []),
     ...(parsed.lineNumber ? ["line-number"] : []),
     ...(parsed.decs.some((d) => !d.optionLines) ? ["option-shape"] : []),
-    ...decisionReasons(parsed),
+    ...decisionReasons(parsed.decs, parsed.sections.get("Decisions") ?? ""),
   ]);
 };
 
@@ -638,7 +643,7 @@ export const parentLint = (parsed: ParsedBody): LintResult => {
     ) || heads.some((head, k) => head === "Order" && k > goal)
       ? ["sections"]
       : []),
-    ...decisionReasons(parsed),
+    ...decisionReasons(parsed.decs, parsed.sections.get("Decisions") ?? ""),
   ]);
 };
 

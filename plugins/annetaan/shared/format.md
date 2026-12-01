@@ -469,6 +469,85 @@ The lint does not look at `### Shared state` or at `### Model decisions`. The ma
 | `decisions-open` | as in the sub-issue lint |
 | `decisions-contradictory` | as in the sub-issue lint |
 
+## The split proposal
+
+A split proposal is a comment on the parent that proposes the sub-issues of a project before any is filed. Its shape:
+
+````markdown
+**[pj-auto]** Split proposal
+Waits on: #<Q>, #<R>
+
+## Tasks
+
+### T1. <title>
+
+After: T2, T5
+Judged alone: <what a reviewer can judge in it without the other tasks>
+
+<the planner's text for this task>
+
+## Parent
+
+<details>
+<summary><one line: which sections change, and why></summary>
+
+<one fence of four backticks that holds the parent's sections from `## Goal` on>
+
+</details>
+
+## Edges
+
+- remove #<Q>: <why>
+- add #<Q>: <why>
+
+## Roadmap
+
+<one line: the last task removes the entry `<heading>` from `<path>`, or why there is no roadmap task>
+
+## Decisions
+
+### D<n>. <question>
+...
+
+## Approval
+
+- [ ] File this split
+````
+
+- **`## Parent`** holds either the one line `unchanged`, or exactly this block: a line `<details>`, a line of
+  `<summary>`, one line of text and `</summary>`, a blank line, one fence of four backticks, a blank line, and a line
+  `</details>`.
+  The fence opens with four backticks, optionally followed by `markdown`, and closes with four backticks, and no line
+  inside it is four or more backticks alone. It holds the parent's sections from `## Goal` on, as filing writes them.
+  Nothing else stands under the heading.
+- **Empty parts**: `Waits on:` reads `Waits on: none` when the project waits on nothing, and `After:` reads
+  `After: none`. `## Edges` and `## Decisions` read `None.` when they are empty.
+- **Decisions** follow **Decisions** above, and they are numbered after the parent's highest `D<n>`. The tasks and the
+  parent sections are written for the recommended options. What another option changes is written under its box.
+- **The planner's `no`**: `## Tasks` reads `None.`, then why, `## Edges` reads `None.`, and `## Approval` reads
+  `None.`.
+- **The planner's `conditional`**, with `#<P> blocked by #<Q>`: `## Tasks` reads `None.` with why, and `## Edges` holds
+  the `add` line. An `add` line never stands beside a task.
+- **Every draft is a new comment.** Old proposals stay on the parent, and only the last one is read.
+
+`project.sh --proposal-lint <file|->` reports these codes in `reasons`:
+
+| Code | Fails when |
+| --- | --- |
+| `marker` | the first line is not `**[pj-auto]** Split proposal` |
+| `waits` | the second line is not `Waits on: none` or `Waits on: ` followed by `#<n>` joined by `, ` |
+| `sections` | the `## ` headings are not `## Tasks`, `## Parent`, `## Edges`, `## Roadmap`, `## Decisions`, `## Approval`, in that order |
+| `task` | the `T` numbers are not 1 to n in order, a `### T<k>.` block lacks a `Judged alone:` line or an `After:` line that reads `After: none` or `After: ` followed by `T<k>` joined by `, `, `After:` names a T that does not exist, or `## Tasks` holds no block and does not open with `None.`, or opens with `None.` and holds a block |
+| `parent` | `## Parent` is neither `unchanged` nor the `<details>` block above, the text of its fence does not open at `## Goal`, or it fails `--parent-lint` on anything but `from` and `roadmap` |
+| `edge` | a line under `## Edges` is neither `None.` nor `- remove #<n>: <text>` nor `- add #<n>: <text>` |
+| `add-with-tasks` | an `add` line stands beside a task |
+| `approval` | `## Approval` is neither `None.` nor exactly one line `- [ ] File this split`, `- [x] File this split` or `- [X] File this split`, or it is `None.` while a task or an edge exists |
+| `decision-shape` | as in the sub-issue lint, with `None.` passing |
+| `only-you-know` | as in the sub-issue lint |
+| `decisions-contradictory` | as in the sub-issue lint |
+
+A proposal goes out with its decisions open, so the lint does not report `decisions-open`.
+
 ## Fixed tokens
 
 These stay in English whatever language the repository uses, because the skills and `project.sh` match on them:
@@ -479,6 +558,9 @@ These stay in English whatever language the repository uses, because the skills 
 - the kinds in the file list: `added`, `changed` and `deleted`, and `has:` after the kind
 - the decision count ` (<settled>/<total>)` at the end of a sub-issue title (see **The title**)
 - the markers (`between-skills.md`, **Comments**)
+- in a split proposal (**The split proposal**), its first line `**[pj-auto]** Split proposal`, `Waits on:`,
+  `### T<k>.`, `After:`, `Judged alone:`, the headings `## Tasks`, `## Parent`, `## Edges`, `## Roadmap`, `## Decisions`
+  and `## Approval`, `unchanged`, `- remove #`, `- add #` and `File this split`
 - `From:` in the parent body's first line, `Roadmap:` in its second line, and the parent's `## Order`
 - in a pull request body, `Implements` and `Part of` (`between-skills.md`, **Pull requests** and **The project's pull
   request**)

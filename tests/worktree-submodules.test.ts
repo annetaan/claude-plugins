@@ -45,6 +45,7 @@ writeFileSync(
           blockedBy: { nodes: [] },
           blocking: { nodes: [] },
           subIssues: { totalCount: 0, nodes: [] },
+          comments: { nodes: [] },
         },
       },
     },

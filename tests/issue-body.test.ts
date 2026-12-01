@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   decisionCounts,
+  decisions,
   fencedLines,
   fromOf,
   lint,
@@ -139,4 +140,12 @@ test("a fence closes only at a run of backticks alone at least as long as the on
 
 test("an unclosed fence runs to the end of the text", () => {
   assert.deepEqual(fencedLines(["x", "```", "a", "## b"]), [false, true, true, true]);
+});
+
+test("decisions reads the number of each ### D<n>.", () => {
+  const text = `${decision("x").replace("### D1.", "### D2.")}\n${decision(" ").replace("### D1.", "### D7.")}`;
+  assert.deepEqual(
+    decisions(text).map((d) => d.number),
+    [2, 7],
+  );
 });

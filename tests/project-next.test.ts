@@ -125,6 +125,7 @@ const setGraph = (
     blockedBy: { nodes: parentBlockedBy },
     blocking: { nodes: parentBlocking },
     subIssues: { totalCount: subs.length, nodes: subs },
+    comments: { nodes: [] },
   };
   writeFileSync(issuesJson, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
 };

@@ -39,6 +39,7 @@ const parent = {
   blockedBy: { nodes: [] },
   blocking: { nodes: [] },
   subIssues: { totalCount: 0, nodes: [] },
+  comments: { nodes: [] },
 };
 writeFileSync(graph, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
 

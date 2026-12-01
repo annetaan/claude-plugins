@@ -48,6 +48,7 @@ const parent = {
   labels: { nodes: [{ name: "project" }] },
   blockedBy: { nodes: [] },
   blocking: { nodes: [] },
+  comments: { nodes: [] },
 };
 const writeGraph = (state: "OPEN" | "CLOSED"): void => {
   const node = { ...sub, state, stateReason: state === "CLOSED" ? "COMPLETED" : null };
