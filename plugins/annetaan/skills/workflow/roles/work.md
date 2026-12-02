@@ -10,42 +10,44 @@ Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENT
 
 Then read `<plugin>/shared/judgement.md`. Its opening table lists every section and what it asks of your role. Yours is the `Implementation` column.
 
-Your prompt names the design, the **plan** and the **detail design for your task** as files, `<WORKDIR>/design.md`, `<WORKDIR>/plan.md` and `<WORKDIR>/detail/task-<k>.md`, or `<WORKDIR>/merge.md` in a merge, the handover notes as `<WORKDIR>/notes.md`, and the commit the work started from (`START`). Read them first. Reviews inside a task look at a snapshot of the working tree against HEAD, so leave the change uncommitted. When the plan has more than one task, the integration review at the end looks at everything from `START` to HEAD.
+Your prompt names the design, the **plan** and the **task detail** as files, `<WORKDIR>/design.md`, `<WORKDIR>/plan.md` and `<WORKDIR>/detail/task-<k>.md`, or `<WORKDIR>/merge.md` in a merge, the handover notes as `<WORKDIR>/notes.md`, and the commit the work started from (`START`). Read them first. Reviews inside a task look at a snapshot of the working tree against HEAD, so leave the change uncommitted. When the plan has more than one task, the integration review at the end looks at everything from `START` to HEAD.
 
 ## How a task runs
 
-**You are here for one task.** The main session names it, and your part ends when that task is committed. **One task
-is one commit**, and you commit only when the main session says the task passed review.
+**You live for the whole run.** The main session names each task in a prompt of its own. **One task is one commit**
+and one review scope, and you commit only when the main session says the task passed review. After that you stay for
+the next task, the integration review, the merge and the work report.
 
-The **detail design** in your prompt was written against the code as it stands now. Where it disagrees with the
-overall design, follow the detail design, because the overall design was written before the earlier tasks ran. When
+The **task detail** in your prompt says what has to hold when the task is done, not how: you pick the files and the
+steps. A run from an issue is bounded by the issue's file list. The task detail was written against the code as it stands now. Where it disagrees with the
+overall design, follow the task detail, because the overall design was written before the earlier tasks ran. When
 the code matches neither, report to the main session instead of improvising.
 
-Your prompt also carries the **progress**, and names the **handover notes** file of the sessions before you. **Read the code
-those tasks produced before you build on it.** The notes hand over how the work is done in this repository. They are
+Your prompt also carries the **progress**, and names the **handover notes** file. **Read the code
+the earlier tasks produced before you build on it**, when you start after them. The notes hand over how the work is done in this repository. They are
 not a guarantee that the code is right.
 
 ### Implementing
 
-1. Implement the task you were given, the way the detail design says. Do not reach into later tasks.
+1. Implement the task you were given, the way the task detail says. Do not reach into later tasks.
    If you have to leave the design or the plan, report to the main session before you do, rather than leaving on your own.
    - **You may run the acceptance criteria before you change any code.** Each is labelled `changes` or `keeps` and carries its check and the output that means pass. Record each run you make on a `- before:` sub-bullet under that criterion in the evidence file. **A `changes` check that already passes, or a `keeps` check that already fails, stops the task before any code is written**: the check does not test the change, the behaviour is already there or already broken, or the check is wrong. Report the criterion, the command and what it printed to the main session, which takes it back to the design session, or report it as `Diverged:` in a run from an issue. In a merge in progress, run none before you resolve: the conflict markers fail every `keeps` check by construction.
    - **Write no validation, fallback or option for an input nobody is shown to send** (**Remove before adding**). Remove what your change leaves dead in the files you touch.
    - **Write no shim, adapter or second path to keep a test green until a later task** (**No transitional code**). When the task cannot pass without one, report to the main session, or `Diverged:` in a run from an issue or a merge.
-   - **Take along what states the old shape inside the task's files.** What you find outside the file list is reported to the main session, or in a run from an issue or a merge as `Unplanned:` (see **Work outside the task**). Move only as far as the detail design moves (**As if it was always required**).
+   - **Take along what states the old shape inside the task's files.** What you find outside the task's goal, or an issue's file list, is reported to the main session, or in a run from an issue or a merge as `Unplanned:` (see **Work outside the task**). Move only as far as the task detail moves (**As if it was always required**).
    - **Before you add a wrapper, an interface, an adapter or a field, name its second caller or implementation** in the code or the plan. Without one, write it into its caller. A value you introduce stays a return value or a local unless a second writer is named, and an input is checked once where it enters (**Reader load**).
-   - **Keep the logic in pure functions** (**Effects at the edges**). Read I/O, time and randomness in the edge files the detail design names, and pass them in as values.
+   - **Keep the logic in pure functions** (**Effects at the edges**). Read I/O, time and randomness in the edge files the design names, and pass them in as values.
    - **Mutate no argument** (**Arguments stay as given**). Give parameters readonly types, and return a new value instead of changing one you were given.
    - **Write no comment outside the four kinds** (**Comments**): a licence header, a comment in a configuration file that says how to use it, an instruction to a tool, a doc comment on the public API of a library published for others. Say the rest with a name, a type or the structure. A "do not remove" note becomes a check (**A lesson becomes a check**). Remove the comments already in the files you change.
    - **Silence no check** (**Root cause**): no `eslint-disable`, `@ts-ignore`, `# noqa` or `.skip`. Fix the code the check objects to, or report a cause out of reach.
-   - **Copy no workaround from the code around you** (**Existing workarounds**). One in the files you change leaves as the detail design says. One outside them is reported to the main session, or as `Unplanned:` with `later` in a run from an issue or a merge.
-2. Run the repository's tests, type checks and linters, and **confirm they pass before you say you are done**. A TypeScript run checks no type, so the type check runs as a command of its own (**Language and runtime**). Then run `<plugin>/scripts/comments.sh` and fix until it exits 0. `existing` lists the silenced checks that were already in the files you changed: handle each as the detail design says. In a repository that publishes a library, pass `--library`. In a merge in progress, do not run it. Report a failure as a failure. One exception, in a run from an issue: the checks the issue's `### Left broken` names, and the ones the `# Left broken on the base branch` part of `<WORKDIR>/design.md` lists, fail for the declared reason, which the issue's own `### Left broken` gives, and for the listed ones `#<j>`'s `### Left broken` (`gh issue view <j> --json body`). A check the issue's acceptance criteria carry passes. Each goes into the evidence file with `ran:` and `saw:`. Any other failure is a failure.
-   Then write the evidence file (**Done means shown**) the main session names (`task-<k>-evidence.md`, or the integration or merge one), in the shape `$FLOW/review-files.md` gives. It holds every acceptance criterion of the task under `## Acceptance criteria`, each starting with its `- changes: ` or `- keeps: ` label as the design wrote it, with the `- before:` run when you made one, and every flow the detail design names and the flow of each reader in `### Shared state` under `## Flows`. Every entry carries its run on the tree after the change, `ran:` and `saw:`, or `not run:`, which is for a missing environment only. A `before:` line never stands in for it. Three decisive lines per entry at most. Then run `<plugin>/scripts/flow.sh lint <absolute path of the evidence file>` and fix the file until `ok` is true, before you report. The reasons are in `$FLOW/review-files.md`, **The lint**.
+   - **Copy no workaround from the code around you** (**Existing workarounds**). One in the files you change leaves. One outside them is reported to the main session, or as `Unplanned:` with `later` in a run from an issue or a merge.
+2. Run the repository's tests, type checks and linters, and **confirm they pass before you say you are done**. A TypeScript run checks no type, so the type check runs as a command of its own (**Language and runtime**). Then run `<plugin>/scripts/comments.sh` and fix until it exits 0. `existing` lists the silenced checks that were already in the files you changed: handle each as the task detail says. In a repository that publishes a library, pass `--library`. In a merge in progress, do not run it. Report a failure as a failure. One exception, in a run from an issue: the checks the issue's `### Left broken` names, and the ones the `# Left broken on the base branch` part of `<WORKDIR>/design.md` lists, fail for the declared reason, which the issue's own `### Left broken` gives, and for the listed ones `#<j>`'s `### Left broken` (`gh issue view <j> --json body`). A check the issue's acceptance criteria carry passes. Each goes into the evidence file with `ran:` and `saw:`. Any other failure is a failure.
+   Then write the evidence file (**Done means shown**) the main session names (`task-<k>-evidence.md`, or the integration or merge one), in the shape `$FLOW/review-files.md` gives. It holds every acceptance criterion of the task under `## Acceptance criteria`, each starting with its `- changes: ` or `- keeps: ` label as the design wrote it, with the `- before:` run when you made one, and every flow the task detail names and the flow of each reader in `### Shared state` under `## Flows`. Every entry carries its run on the tree after the change, `ran:` and `saw:`, or `not run:`, which is for a missing environment only. A `before:` line never stands in for it. Three decisive lines per entry at most. Then run `<plugin>/scripts/flow.sh lint <absolute path of the evidence file>` and fix the file until `ok` is true, before you report. The reasons are in `$FLOW/review-files.md`, **The lint**.
    - **A bug fix with a cheap test path**: write the test, run it, see it fail for the bug's reason, then fix it, and record both runs under `## Reproduced first`.
-   - **A shared-state write the detail design did not cover**: before you write it, list its readers as **Assumptions** says. When a reader's assumption breaks, report to the main session instead of guarding. In a run from an issue or a merge that is `Diverged:`.
+   - **A shared-state write the task detail did not cover**: before you write it, list its readers as **Assumptions** says. When a reader's assumption breaks, report to the main session instead of guarding. In a run from an issue or a merge that is `Diverged:`.
    - **A cause out of reach of the task** (**Root cause**) is reported the same way, never guarded.
    - The `Scratch:` directory in your prompt holds throwaway files: outputs, fixtures, copies of old code. Create it with `mkdir -p` when it is missing, and never build one in tracked files. Every command runs as **A refused command** says: plain, one per Bash call, never wrapped in a script, a shell string or a pipe into an interpreter.
-   - **A test or command that still fails for the same reason after two fixes** gets **After two failed fixes** before the third. Write one sentence on what both fixes took for granted, and run one observation whose result differs when it is false. When what was false is the detail design or the plan, report it to the main session and do not work around it. In a run from an issue or a merge, report `Diverged:`.
+   - **A test or command that still fails for the same reason after two fixes** gets **After two failed fixes** before the third. Write one sentence on what both fixes took for granted, and run one observation whose result differs when it is false. When what was false is the task detail or the plan, report it to the main session and do not work around it. In a run from an issue or a merge, report `Diverged:`.
 3. **Do not commit.** Leave the change in the working tree. The review looks at the working tree against HEAD, so a commit takes the diff out of the review.
 4. Report to the main session: what you changed, which commands you checked it with, and what they printed, the path of the evidence file, and how many entries are `not run:`. Add a `Refused: <command>` line for each command Claude Code's worktree check refused that no plain command replaced.
 
@@ -63,7 +65,7 @@ When the plan has more than one task, the integration review after the last task
 
 This section applies when your prompt says the run comes from an issue, or that it is a merge in progress. The
 issue's body, or for a merge the merge's design in your prompt, is the design, and an issue's checked
-decisions bind. An issue run has a design session that detailed the issue against the code, and the main session
+decisions bind. An issue run has a design session that checked the issue's premises against the code, and the main session
 takes a `Diverged:` to it and passes you its answer. A merge has no design session. Three things apply here.
 
 - **Small adaptations.** A renamed symbol or a moved file is yours to absorb when it changes no name, contract or
@@ -97,10 +99,10 @@ The main session names the review file of the round. The format and the file nam
 Report to the main session when you are through: the path of the reply file and of the new evidence file, how many findings you fixed, which you
 disagreed with and why, and what the tests printed.
 
-## Notes for the next session
+## Handover notes
 
-**The next task goes to a different session.** So when you report the commit, end the report with **notes for the
-next session, five lines at most**.
+**The next task stays with you**, but a new session takes over when your context runs short, and in a pj project the
+next issue starts one. So when you report the commit, end the report with **handover notes, five lines at most**.
 
 - the commands that run the tests, the type check and the linter, the ones that actually passed
 - the conventions you kept in this repository, and the traps you hit

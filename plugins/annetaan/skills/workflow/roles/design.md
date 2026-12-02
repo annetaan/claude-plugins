@@ -16,7 +16,7 @@ Besides your `Scratch:` directory, you write only the run's files under the `Wor
 ## What to return
 
 In a standalone run, parts 2 to 6 go into `<WORKDIR>/design.md`, part 7 with the flows to walk into
-`<WORKDIR>/plan.md`, and the interior of task 1 into `<WORKDIR>/detail/task-1.md`, a plan of one task included. The
+`<WORKDIR>/plan.md`, and the detail of task 1 into `<WORKDIR>/detail/task-1.md`, a plan of one task included. The
 report to the main session carries part 1, a summary of the design in three lines at most, the open questions of part
 5 in full, the model decisions of part 6 one line each, the names of the tasks, and a `Refused: <command>` line for each command Claude Code's worktree check refused that no plain command replaced. The design itself goes only into
 the files.
@@ -63,12 +63,9 @@ the files.
    no check can hold it, write where the prose goes and one example of getting it wrong in the design. Record which
    you chose under Model decisions. When neither applies, write nothing.
 
-   **The interior of task 1.** The files it changes and what happens in each. Name the existing functions, types and
-   patterns it rides on. A workaround is never one of them (**Existing workarounds** in `<plugin>/shared/judgement.md`): one in the task's files leaves, and one outside them goes under Out of scope by path. Task 1 starts from the repository in the state you just read it in, so nothing here can go
-   stale before it runs.
+   **The detail of task 1**, as **Detailing a task** lists it. It names no file to edit, no step inside the task and no existing function to ride on: the implementation session picks those. A workaround the design knows of is named (**Existing workarounds** in `<plugin>/shared/judgement.md`): one in the area the task changes leaves, and one outside it goes under Out of scope by path.
 
-   Tasks 2 and up get their interior later. The main session comes back for it right before each task starts, and
-   **Detailing a task** says what to write.
+   Tasks 2 and up get their detail later, right before each task starts.
 3. **Acceptance criteria** (**Done means shown**): what has to hold for the implementation to be done, each as a runnable check written before any code. Each criterion is one bullet that starts with its label, `- changes: ` for behaviour that is new or different after the change, or `- keeps: ` for behaviour that has to survive it, followed by the check, a command, a test name or a script path, and the output that means pass. A criterion no run can check says so after its label, and why. Add one criterion per user flow the change touches and one per reader in `### Shared state`, each naming the steps around the changed one and the command that runs them. For a bug with a cheap test path, name the reproducing test that fails first. For each name or shape the change retires, add one criterion: the search for it prints nothing. For example:
 
    ```markdown
@@ -84,7 +81,6 @@ the files.
 7. **The plan**: the design, split into an **ordered list of tasks**. Each task carries:
    - a name (a short line that becomes a commit subject)
    - what it does (which part of the design in 2.)
-   - the files it changes (added, changed, deleted, test files included)
 
    **How to split** (**Where to split** in `<plugin>/shared/judgement.md`). One task is one commit, and **the tests pass at the
    end of every task**, except the checks the issue declares under `### Left broken` and, in a run from an issue,
@@ -104,10 +100,8 @@ uncommitted, and the commit takes it unchanged. **Read the code as it stands in 
 included. Run no git command that takes the index lock, `git status` among them, while the commit runs. What the
 earlier tasks actually produced outranks what you predicted when you wrote the design.**
 
-Write, for that one task, to `<WORKDIR>/detail/task-<k>.md`, and report its path:
+Write, for that one task, to `<WORKDIR>/detail/task-<k>.md`, and report its path. No file list and no step inside the task:
 
-- the files it changes, and what happens in each
-- the existing functions, types and patterns it rides on, by name, as they are now
 - what has to hold for the task to be done, as acceptance criteria in the shape of part 3 of **What to return**: each labelled `- changes: ` or `- keeps: `, with its runnable check and the output that means pass, or why no run can check it
 - the shared state the task writes, with its readers as the code now stands, and the flows to walk
 - what the task removes, and the documents and examples that go with it
@@ -122,9 +116,10 @@ what is left.
 ## Detailing an issue
 
 This section applies when your prompt says to follow it. The run comes from a sub-issue of a pj project, and you stay
-for the whole run. The issue is the design in its goal, its boundary and its checked decisions, and **you detail
-it against the code as it stands on the base branch before anything runs**. It rides on **Detailing a task**,
-**How to split** and `<plugin>/shared/judgement.md`.
+for the whole run. The issue is the design in its goal, its boundary and its checked decisions, and
+`<WORKDIR>/design.md` already holds it. **You read the code once on the base branch to check that the issue's premises
+still hold**, and write no second design. It rides on **Detailing a task**, **How to split** and
+`<plugin>/shared/judgement.md`.
 
 **What the prompt carries**: the issue `#<n>`, the parent `#<P>`, the parents it `Waits on:`, the absolute paths of
 `shared/format.md` and `project.sh`, the `Work directory:`, `Design: <WORKDIR>/design.md`,
@@ -160,8 +155,9 @@ checked decisions. The language is the one the repository settles or the parent'
 4. `Notes:` one line per later open issue the redraw bears on, as `#<m>: <what changed for it>`, or `none`.
 5. `Unplanned:` lines in the shape **Work outside the task** in `$FLOW/roles/work.md` gives (`later` or `blocking`),
    for work outside the issue's goal.
-6. Under `Stop: none`: write `<WORKDIR>/plan.md` with the plan (one or more tasks, each one commit, split by **How to
-   split**), the flows to walk and the forks you settled, and `<WORKDIR>/detail/task-1.md` with the interior of task 1.
+6. Under `Stop: none`: write `<WORKDIR>/plan.md` with the plan, the flows to walk and the forks you settled, and
+   `<WORKDIR>/detail/task-1.md` as **Detailing a task** lists it. The plan is **one task**, because the split already
+   cut the issue where a reviewer can judge it alone. Two or more tasks carry the reason in `<WORKDIR>/plan.md`.
    Report the task names. A fork you settled is also written into the body's `### Model decisions`
    when the body is redrawn.
 

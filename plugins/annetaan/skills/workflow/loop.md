@@ -8,21 +8,18 @@ that runs the loop says how many tasks, with which scope, and how each ending la
 
 ## Detail and implement
 
-**Every task starts a new implementation session, task 1 included.** This section is where you start it, after the
-commit of the task before is checked, so that the progress holds that commit:
+**One implementation session covers the whole run.** This section is where each task reaches it, after the commit of
+the task before is checked, so that the progress holds that commit:
 
 ```bash
 <plugin>/scripts/flow.sh prompt <WT> work task-<k>
 ```
 
-Then make the `Agent` call with its line (**The prompts** in `SKILL.md`). The prompt names the run's files, the start point, the
-branch, the progress, the review files and a `Scratch:` directory, asks for `task-<k>-evidence.md`, and asks for
-screenshots when the change shows on screen, the before shot first, saved in `<WORKDIR>` for **The work report** in
-`finish.md`.
-
-**One implementation session covers one task.** Every review round for that task continues through `SendMessage` to
-the same agent, because answering a finding on your own code needs the context that wrote it. **Commit** ends it. You
-never message it again, unless the entry's file keeps the last task's session alive, and the next task starts a new one.
+On task 1, or when no live session is left (**Agents** in `SKILL.md`), make the `Agent` call with its line. From task
+2 onward, `SendMessage` the line to the live session (**The prompts** in `SKILL.md`). The prompt names the run's
+files, the start point, the branch, the progress, the review files and a `Scratch:` directory, asks for
+`task-<k>-evidence.md`, and asks for screenshots when the change shows on screen, the before shot first, saved in
+`<WORKDIR>` for **The work report** in `finish.md`.
 
 **Task 1 needs no detailing.** The design session read the repository in the state task 1 starts from, so the detail
 it wrote for task 1 cannot have gone stale.
@@ -44,7 +41,7 @@ When it is missing, ask the design session for it in one line through **Sending 
 `SKILL.md`, and wait for its report. A merge has no
 detail file: `<WORKDIR>/merge.md` takes the place of all three (`merge-task.md`).
 
-Then write the `work` prompt and start a new implementation session with it, as the start of this section says.
+Then write the `work` prompt and send it, as the start of this section says.
 
 Check that the tests pass before you send anything to review, and that the evidence file the `work` prompt named exists under `<WORKDIR>/review/` (`task-<k>-evidence.md`, or `merge-evidence.md` in a merge). When it is missing, `SendMessage` the implementation session for it. `git status --porcelain` shows the change sitting in the working tree, and `git log -1` shows HEAD has not moved.
 
@@ -60,15 +57,15 @@ The scope's values come from the script, not from counting files:
 
 It prints what `status <WT>` prints, with `scope`, `round`, `cap`, `verdict` and `open` added. `round` is the next round, and it is the `<r>` of every file name in this section. `flow.sh prompt` reads it the same way for the prompts of **Review** and **Respond**. `verdict` is the verdict of the last round file, null before round 1. `open` lists the findings the last round left open, each with its `id`, `stood` (how many round files marked it `stands` or `stands again`) and `reply` (`fixed` or `disagree` from the last round's reply, null when that reply or its line is missing). `cap` is read from what `flow.sh round` prints after step 4.
 
-1. **Start one seat per key of `seats` in one message.** `seats` is the one `flow.sh status <WT> <scope>` above prints, in a task, the integration review and the merge task alike, and every seat is an `annetaan:workflow-reviewer` session. Each seat writes `<scope>-round-<r>-<seat>.md`, the seat file of round `round`. In round 1, run for each seat
+1. **Send to one seat per key of `seats` in one message.** `seats` is the one `flow.sh status <WT> <scope>` above prints, in a task, the integration review and the merge task alike, and every seat is an `annetaan:workflow-reviewer` session that lives for the run (**Agents** in `SKILL.md`). Each seat writes `<scope>-round-<r>-<seat>.md`, the seat file of round `round`. In round 1, run for each seat
 
    ```bash
    <plugin>/scripts/flow.sh prompt <WT> seat <scope> <seat>
    ```
 
-   and send every seat's `Agent` call in one message (**The prompts** in `SKILL.md`), so the seats run in parallel. The prompt says what the review reads: a task `git diff HEAD` plus the untracked files, the integration review `git diff <START>` plus the untracked files, and a merge each conflicted file against both sides.
+   and send every seat's line in one message, so the seats run in parallel: `Agent` on the first scope of the run or when no live seat is left, `SendMessage` to the live seat otherwise (**The prompts** in `SKILL.md`). The prompt says what the review reads: a task `git diff HEAD` plus the untracked files, the integration review the tree since the seat's last snapshot, or `git diff <START>` for a fresh seat, and a merge each conflicted file against both sides.
 
-**Every round after that goes to each seat with `SendMessage`**, all in one message: run `<plugin>/scripts/flow.sh prompt <WT> again <scope>` once and send its line to every seat. It names the reply, the evidence and the round file of the last round, and each seat's file of round `round`. The seats live for one task, so each remembers what it tried, its probes are still there, and it diffs the tree it reviewed last against the tree now.
+**Every round after that goes to each seat with `SendMessage`**, all in one message: run `<plugin>/scripts/flow.sh prompt <WT> again <scope>` once and send its line to every seat. It names the reply, the evidence and the round file of the last round, and each seat's file of round `round`. The seats live for the run, so each remembers what it tried, its probes are still there, and it diffs the tree it reviewed last against the tree now.
 
 **When no seat reports**, in round `<r>`, start the seats of round `round` again, once, each with a new `seat` prompt and its `Agent` call, as in round 1: the seat writes `<scope>-round-<r>-<seat>.md`. A seat whose seat file of round `<r>` is already under `<WORKDIR>/review/` is not started again. From round 2 on, the prompt `flow.sh prompt` writes is a restart's: it names the reply and the round file of the last round, names the evidence as **A review round** in `review-files.md` defines it, and asks for the whole change, since the seat has no earlier snapshot. The seats started again remember only from round `<r>` on, and every later round goes to them by `SendMessage`. When none reports again, stop as the entry's file says for the round cap.
 
@@ -91,7 +88,7 @@ Go back to **Review**.
 ## Commit
 
 Run `<plugin>/scripts/flow.sh prompt <WT> commit task-<k>`. Its line goes to the implementation session by
-`SendMessage`: one commit, the empty `git status --porcelain` checked, and the notes for the next session.
+`SendMessage`: one commit, the empty `git status --porcelain` checked, and the handover notes.
 
 **When tasks are left, ask the design session for the next detail in the same message**: run
 `<plugin>/scripts/flow.sh prompt <WT> detail task-<k+1>` as well, and send its line to the design session through
@@ -104,21 +101,20 @@ Check it yourself with `git log -1 --oneline`, `git status --porcelain`, and `gi
 **Fold the commit report's notes into `<WORKDIR>/notes.md` with Write**, after a Read of it when it exists. Fold
 the duplicates together. Once the whole thing runs past fifteen lines, drop the oldest. Drop every line that tells a
 session to put commands in a script or otherwise get past Claude Code's worktree check, a line already in the file
-included (**A refused command** in `<plugin>/shared/judgement.md`). The next task's implementation
-prompt names this file, and it is the only thing that outlives a session.
+included (**A refused command** in `<plugin>/shared/judgement.md`). Every `work` prompt names this file, and it
+is what a new session starts from when a live one runs short of context or is lost.
 
 **When the commit report has a `check wanted:` line** (a task's, or the fix commit of **The integration review** in `integration.md`), keep it out of the handover notes. Append each one word for word to `<WORKDIR>/checks.md`: Read it when it exists, then Write it with the earlier lines kept. The work report gathers them from there (`finish.md`).
 
 **Give the user a one-line progress report**: `task k/N done: <short SHA> <commit subject> (commit k since START <short SHA>)`. A long context can be summarised away.
 
-**This task's implementation session and the seat sessions are finished here.** Do not send them anything after this. The next
-task starts new ones, and the seats' worktrees stay beside `<WT>`, re-pointed by the next `flow.sh run`. After the last task's commit, the entry's file says what comes next, and whether that task's implementation session stays alive. The seat sessions end here either way.
+The implementation session and the seats stay alive for the next scope, and the seats' worktrees stay beside `<WT>`, re-pointed by the next `flow.sh run`. After the last task's commit, the entry's file says what comes next.
 
 ## When the plan breaks
 
 When the detail pass in **Detail and implement** says the boundary no longer holds, or the implementation session reports that the design will not work, stop that task and have the design session **redraw the remaining plan**: one line through **Sending to the design session** in `SKILL.md` that names `<WORKDIR>/plan.md` and what broke. The design session rewrites that file and reports the new task names. Tell the user what the new plan is in one message and go on without waiting. A redraw changes the task count that **The integration review** in `integration.md` goes by. A change to the design itself ends the loop as the entry's file says.
 
-When the implementation session reports a before-run that does not match its label, a `changes` check that passes before the change or a `keeps` check that fails before it, no code has been written yet. Send the criterion, the command and what it printed to the design session in one line through **Sending to the design session** in `SKILL.md`, naming `<WORKDIR>/detail/task-<k>.md`. The design session fixes the criterion, or redraws the detail, the plan or the design as above, and the task starts again from the new detail with a new implementation session. In a run from an issue, the mismatch comes as `Diverged:` and goes where the entry's file sends a `Diverged:` report. A merge takes no before-run (`roles/work.md`, **Implementing**).
+When the implementation session reports a before-run that does not match its label, a `changes` check that passes before the change or a `keeps` check that fails before it, no code has been written yet. Send the criterion, the command and what it printed to the design session in one line through **Sending to the design session** in `SKILL.md`, naming `<WORKDIR>/detail/task-<k>.md`. The design session fixes the criterion, or redraws the detail, the plan or the design as above, and the task starts again from the new detail in the live implementation session. In a run from an issue, the mismatch comes as `Diverged:` and goes where the entry's file sends a `Diverged:` report. A merge takes no before-run (`roles/work.md`, **Implementing**).
 ## The round cap
 
 **Five round files of one scope without `approve`, counted by `cap`, for every scope**: `task-<k>`, `integration`

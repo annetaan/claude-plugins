@@ -11,4 +11,4 @@ The integration review passed. Turn its fixes into **one commit**, with a subjec
 The merge passed review. Run `git add -A`, then `git commit --no-edit`, which records the merge with both parents and the message git prepared. Check that `git status --porcelain` prints nothing and that `git rev-parse --verify --quiet MERGE_HEAD` fails, and report back.
 <end>
 
-End the report with **notes for the next session, five lines at most**: the commands that run the tests and the type checks, the conventions you kept and the traps you hit, and anything that bears on the tasks still to come. No explanation of the code.
+End the report with **notes for a new session, five lines at most**, for when one starts or the next issue runs: the commands that run the tests and the type checks, the conventions you kept and the traps you hit, and anything that bears on the tasks still to come. No explanation of the code.

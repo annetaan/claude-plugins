@@ -116,7 +116,7 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
     holds(prompt(name), logLine);
   }
   let text = prompt("work-task-1");
-  holds(text, `Detail design for this task: ${W}/detail/task-1.md`);
+  holds(text, `Detail for this task: ${W}/detail/task-1.md`);
   holds(text, "Branch: feat");
   holds(text, "This run comes from issue #12.");
   text = prompt("seat-task-1-b");
@@ -158,7 +158,7 @@ test("prompt picks the merge lines for the merge scope, the integration lines fo
   holds(text, "`merge-evidence.md`");
   lacks(text, "Branch:");
   lacks(text, "Design: ");
-  lacks(text, "Detail design");
+  lacks(text, "Detail for this task");
   ({ text } = prompted("seat", "merge", "a"));
   holds(text, "MERGE_HEAD");
   holds(text, "The evidence is `merge-evidence.md`.");
@@ -170,7 +170,7 @@ test("prompt picks the merge lines for the merge scope, the integration lines fo
   holds(text, "This is the integration review.");
   holds(text, "under `## Walk`");
   holds(text, "Write your seat file as `integration-round-1-b.md`");
-  lacks(text, "Detail design");
+  lacks(text, "Detail for this task");
   lacks(text, "MERGE_HEAD");
   roundFile(
     join(W, "review/integration-round-1.md"),
@@ -183,7 +183,7 @@ test("prompt picks the merge lines for the merge scope, the integration lines fo
   holds(text, `The review is ${W}/review/integration-round-1.md.`);
   holds(text, "`integration-round-1-reply.md`");
   holds(text, "Branch: none");
-  lacks(text, "Detail design");
+  lacks(text, "Detail for this task");
   ({ text } = prompted("commit", "integration"));
   holds(text, "integration review fixes");
   for (const name of readdirSync(join(W, "prompts")).filter((file) => file.endsWith(".md"))) {
@@ -223,6 +223,20 @@ test("prompt gives a seat the round 1 wording in round 1 and the restart wording
   ({ text } = prompted("seat", "integration", "a"));
   holds(text, "You start in round 2.");
   lacks(text, "## Walk");
+});
+
+test("prompt asks the detail for what has to hold without files or steps, and tells an integration seat to diff its last snapshot or, fresh, the start point", () => {
+  setup();
+  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  let { text } = prompted("detail", "task-2");
+  holds(text, `write to ${W}/detail/task-2.md what has to hold when task 2`);
+  holds(text, "without listing files or steps inside the task");
+  lacks(text, "Detail task 2 of");
+  ({ text } = prompted("seat", "integration", "a"));
+  holds(text, "diffs the snapshot it reviewed last against the tree now");
+  holds(text, "`git diff <old snapshot> <new snapshot>`");
+  holds(text, "A fresh seat reads `git diff ");
+  holds(text, "under `## Walk`");
 });
 
 test("prompt keeps the text of a placeholder inside a commit subject as it is, and a second call overwrites the file", () => {

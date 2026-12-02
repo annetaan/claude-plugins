@@ -5,7 +5,7 @@ You are seat <seat>.
 <if task>
 Design: <WORKDIR>/design.md
 Plan: <WORKDIR>/plan.md
-Detail design for this task: <WORKDIR>/detail/task-<k>.md
+Detail for this task: <WORKDIR>/detail/task-<k>.md
 <end>
 <if integration>
 Design: <WORKDIR>/design.md
@@ -33,7 +33,7 @@ The evidence is `task-<k>-evidence.md`.
 <end>
 <end>
 <if integration>
-Under review: every task is committed. This is the integration review. The target is `git diff <START>` plus untracked files, read in `<WT>`. The tasks were reviewed one at a time, so look at **the boundaries**: types and contracts between functions that call each other across tasks, names that do not match, duplicated implementations, and acceptance criteria for the whole design that are still unmet.
+Under review: every task is committed. This is the integration review. In `<WT>`, a seat that reviewed the tasks diffs the snapshot it reviewed last against the tree now (`git diff <old snapshot> <new snapshot>`). A fresh seat reads `git diff <START>` plus untracked files. The tasks were reviewed one at a time, so look at **the boundaries**: types and contracts between functions that call each other across tasks, names that do not match, duplicated implementations, and acceptance criteria for the whole design that are still unmet.
 <if first>
 No evidence file exists before round 1, because the tree is clean. Record the walk of every acceptance criterion and every flow of the whole design under `## Walk`, each run as a probe, with `ran:` and `saw:`, or `not run:`.
 <end>

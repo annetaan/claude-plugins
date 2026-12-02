@@ -236,7 +236,7 @@ not planned is a project given up on, and is not merged.
 - nothing in the body contradicts the parent's `## Design`, or another open issue
 - the project review found nothing left on it (see `pj-auto/steps/doctor.md`)
 - **the body is complete for its day**: the goal, the boundary it has to match and every decision a human has to make,
-  with the lint clear (`format.md`, **What the lint checks**). The issue step details it against the code before it
+  with the lint clear (`format.md`, **What the lint checks**). The issue step checks its premises against the code before it
   runs, so the body need not hold the interior of every file.
 
 ## When an issue is workable
