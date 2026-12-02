@@ -17,7 +17,8 @@ The plugin needs `git`, `gh` 2.99.0 or later, and Bun or Node.js 24 or later. Wi
 stops with `annetaan: needs Bun, or Node.js 24 or later`.
 
 The Antigravity CLI `agy` is optional. With the [runner](#levels) `agy`, the default, `pj-plan` and
-`pj-auto`'s split step run their planner on it when it is on `PATH` and signed in, and on Claude otherwise.
+`pj-auto`'s split step run their planner, and `pj-auto`'s doctor step its reviewer, on it when it is on `PATH` and
+signed in, and on Claude otherwise.
 
 ## How the skills fit together
 
@@ -218,7 +219,9 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
   split needs that is not merged yet is added as a wait, with nothing else filed. A planner that cannot split the
   project stops the drive with why, and your answer goes on the parent.
 - **Decisions to tick.** A reviewer session reads the whole project against the boxes you ticked, the code, and each
-  issue in it, and one issue writer per issue with a finding redraws it. A question only you can answer, a split it
+  issue in it, and one issue writer per issue with a finding redraws it. The reviewer runs on `agy` when the
+  repository's runner is `agy`, and on `annetaan:pj-reviewer` when `agy` cannot take its first turn. A later turn
+  that fails on `agy` stops the step with nothing written. A question only you can answer, a split it
   proposes and a ticked option the code rules out become new decisions to tick, and two boxes ticked in one decision
   are listed for you to leave one. Then it rewrites the run order and labels `ready` every issue that came out clear.
   The drive stops while a decision is open, and you run `/annetaan:pj-auto <P>` again after ticking.
@@ -471,8 +474,9 @@ default level, `standard`, `workflow-reviewer`'s those of seat a, and `workflow`
 repository's level with each call. Every other agent runs as its frontmatter says. When a Fable agent cannot start, the skill spawns it again on
 opus at the same effort. At `standard` the review has one seat; at `high` it has two, on different models. A seat that returns no report is a
 dropout: the round goes on with the seats that reported.
-`annetaan:pj-planner` is the one agent that can run on `agy`, in `pj-plan` and in `pj-auto`'s split step, when the
-runner is `agy` (see [Levels](#levels)), and `agy` then uses the model of its own settings, not the level's.
+Two agents can run on `agy` when the runner is `agy` (see [Levels](#levels)): `annetaan:pj-planner`, in `pj-plan`
+and in `pj-auto`'s split step, and `annetaan:pj-reviewer`, in `pj-auto`'s doctor step. `agy` then uses the model of
+its own settings, not the level's.
 
 | Agent | Model | Effort | Role |
 | --- | --- | --- | --- |
