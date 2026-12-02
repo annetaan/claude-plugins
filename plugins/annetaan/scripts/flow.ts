@@ -160,7 +160,8 @@ flow.sh prompt <WT> <kind> [<scope>] [<seat>]
   Write the prompt of one sub-agent call from prompts/<kind>.md to prompts/ of the work directory. report,
   design and decisions take no scope; work, seat, again, respond, commit and detail take one; seat also a seat.
   It opens and closes the phases the kind starts and ends.
-  ok    {"status":"ok","path","agent","model","effort","fallback"}
+  ok    {"status":"ok","path","agent","model","effort","fallback"}; agent, model, effort and fallback are
+        null for again and respond, which only a live session takes
   stop  no-run
 flow.sh decisions <WT> <pr>
   File one issue labelled decision per entry of decisions.md, each pointing at pull request #<pr>, write each
@@ -732,8 +733,10 @@ const agentOf = (kind: string): string | null => {
   switch (kind) {
     case "work":
     case "report":
+    case "commit":
       return "workflow-worker";
     case "design":
+    case "detail":
       return "workflow-design";
     case "seat":
     case "decisions":
@@ -794,7 +797,7 @@ const prompt = (
   const pair = agent === null ? null : pairOf(agent, kind, seat, record.level);
   const [model, effort] = pair ?? [null, null];
   const fallback = pair === null ? null : withFallback(pair[0], pair[1]).fallback;
-  const { main, branch, progress } = gitFacts(wt, record.start);
+  const { main, branch, progress, dirty } = gitFacts(wt, record.start);
   const values: (readonly [string, string])[] = [
     ["skills", SKILLS],
     ["plugin", PLUGIN],
@@ -827,9 +830,12 @@ const prompt = (
   if (scope !== undefined && state !== null) {
     holds.push(k !== null ? "task" : scope, state.round === 1 ? "first" : "restart");
   }
+  if (dirty) {
+    holds.push("dirty");
+  }
   const names = [
     kind,
-    ...(kind === "work" && scope === "integration" ? ["respond"] : []),
+    ...(kind === "work" && state !== null && state.round > 1 ? ["respond"] : []),
     "worktree-line",
   ];
   const parts = names.map((name) =>
