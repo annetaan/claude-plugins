@@ -230,12 +230,12 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
 - **Issues run and merged.** Each `ready` issue of the run order goes through workflow in a git worktree of its own
   under `.claude/worktrees/`, so you can keep working in your clone. On the first one it creates the project's branch
   and assigns you to the parent, and it stops when someone else is assigned. [workflow](skills/workflow/README.md#driven-from-an-issue)
-  first has a design session detail the issue against the code on the project's branch. The design session runs on
+  first has a design session check once that the issue's premises hold on the project's branch. The design session runs on
   `agy` when the repository's runner is `agy`, and on `annetaan:workflow-design` when `agy` cannot take its first
   turn. A later turn that fails on `agy` stops the issue step with nothing pushed and no pull request opened, and the
   next issue step redoes the issue in a new worktree. It may redraw the issue's
   body and the order of the issues left, and when it finds a decision only you can make, the drive adds it to the
-  issue and stops, so you tick it. Then the issue runs as one or more reviewed commits, a draft pull request, and the
+  issue and stops, so you tick it. Then the issue runs as one reviewed commit by default, a draft pull request, and the
   merge into the project's branch once every check on the pull request passes, required or not. `pj-auto` then closes
   the issue itself, because GitHub closes nothing on a merge into a branch other than the default. Work nobody
   planned becomes a new issue, and work that has to come first stops the drive with the `blocker` label.
@@ -267,7 +267,7 @@ flowchart TD
     split -.->|"a decision only you can make,<br/>in the parent"| you
     you -.->|"after ticking"| split
     file --> doctor["pj-auto doctor step<br/>reviewer reads the whole project,<br/>writers redraw what does not hold,<br/>run order rewritten, ready on what is clear"]
-    doctor --> run["pj-auto issue step, per issue<br/>makes the project's branch on the first one,<br/>brings the branch it came from in when it moved,<br/>then branch, detail against the code, workflow,<br/>draft pull request, merge<br/>into the project's branch"]
+    doctor --> run["pj-auto issue step, per issue<br/>makes the project's branch on the first one,<br/>brings the branch it came from in when it moved,<br/>then branch, premise check against the code, workflow,<br/>draft pull request, merge<br/>into the project's branch"]
     run -->|"stub, blocker or detail failed"| doctor
     run -->|"all merged"| pr["pj-auto project-pr step merges the branch it came from<br/>into the project's branch, then opens<br/>the pull request back into it"]
     pr --> done(["you merge it"]) --> cleanup["cleanup<br/>closes the parent,<br/>removes the project's worktrees and branch,<br/>brings your branch up to date"]
@@ -488,9 +488,9 @@ its own settings, not the level's.
 
 | Agent | Model | Effort | Role |
 | --- | --- | --- | --- |
-| `annetaan:workflow-design` | opus | medium | design. writes the design, the plan and each task's detail into the run's work directory, and tries a doubtful point in a throwaway experiment. In a pj run it also details one sub-issue against the code and may return its body redrawn |
-| `annetaan:workflow-worker` | opus | medium | implementation, for every task. shows each acceptance criterion by running it and writes the evidence file |
-| `annetaan:workflow-reviewer` | opus | high | review, one session per seat the level runs, for every task and the integration review when the plan has more than one task, and a seat a session for the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
+| `annetaan:workflow-design` | opus | medium | design. writes the design, the plan and what has to hold when each task is done into the run's work directory, and tries a doubtful point in a throwaway experiment. In a pj run it checks once that a sub-issue's premises hold and may return its body redrawn |
+| `annetaan:workflow-worker` | opus | medium | implementation, one session for the whole run. picks the files and steps of each task, shows each acceptance criterion by running it and writes the evidence file |
+| `annetaan:workflow-reviewer` | opus | high | review, one session per seat the level runs, for the whole run: every task, the integration review when the plan has more than one task, and for seat a the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
 | `annetaan:pj-planner` | opus | medium | planning for `pj-plan` and `pj-auto`. the projects, their designs and the waits between them, then one project's split into tasks. tries a doubtful point in a throwaway experiment |
 | `annetaan:pj-issue-writer` | opus | medium | one sub-issue, drawn against the code. drafts it for `pj-auto`'s split step, revises it for its doctor step, and tries a doubtful point in a throwaway experiment |
 | `annetaan:pj-reviewer` | opus | medium | project review for `pj-auto`'s doctor step. reads the whole project against the ticked boxes, the code and each issue |

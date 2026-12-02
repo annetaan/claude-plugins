@@ -3,7 +3,7 @@
 > This file is read by `pj-auto`'s main session in an issue step. The paths it uses are the ones **Paths: `$AUTO`** in `SKILL.md` gives.
 
 The issue step runs one sub-issue of a project from this file. The issue is the design in its goal, its
-boundary and its checked decisions. A design session details it against the code on the base branch first, may
+boundary and its checked decisions. A design session first checks once that its premises hold on the base branch, may
 redraw its body, and stays for the whole run. This run has no approval and no questions. The shape
 of the issue is in `<plugin>/shared/format.md`, and the shape of its pull request in
 `<plugin>/shared/between-skills.md` under **Pull requests**.
@@ -56,12 +56,15 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
 - **The detail pass** and the task loop run as **The detail pass** and **The task loop** below say.
 - **The integration review** in `workflow/integration.md` runs after the last task when the plan has two or more
   tasks, with its round cap ending in **The stop procedure** below, then **The finish from an issue**. With one task it
-  does not run, and the task's implementation session stays alive after **Commit** in `workflow/loop.md`, because it
-  writes the work report in **The finish from an issue**. Its seat sessions end as usual.
+  does not run.
 - **The round cap** in `workflow/loop.md`, the user saying stop, and a change to the design itself under **When the
   plan breaks** in `workflow/loop.md` end in **The stop procedure**, with no question to the user.
 
 ## The detail pass
+
+`<WORKDIR>/design.md` already holds the issue. The design session reads the code once on the base branch to check
+that the issue's premises still hold, writes no second design, and plans one task unless it writes the reason for
+more (**Detailing an issue** in `workflow/roles/design.md`).
 
 Create `<WORKDIR>/scratch/design` with `mkdir -p`. Then write the prompt:
 
@@ -120,7 +123,8 @@ By what comes back, the design session's report, the `Agent` result or `text` on
 - **The design**, for every prompt of the task loop and the integration review, is `<WORKDIR>/design.md`. Write it again with the same
   `project.sh <P> --design <n>` command as right after `begin` after every pass of **A redrawn issue** in `steps/issue.md`
   that answers go on, so that it holds the issue as it now reads on GitHub.
-- **The plan and the detail**: the design session's `<WORKDIR>/plan.md` and `<WORKDIR>/detail/task-<k>.md`.
+- **The plan and the detail**: the design session's `<WORKDIR>/plan.md`, one task by default, and
+  `<WORKDIR>/detail/task-<k>.md`, what has to hold when the task is done.
 - **The commit**: the `commit` prompt of **Commit** in `workflow/loop.md` asks for a subject that follows the
   repository's style and names the task, and for a plan of one task the issue title, the first line of
   `<WORKDIR>/design.md`.
@@ -133,8 +137,7 @@ By what comes back, the design session's report, the `Agent` result or `text` on
 - **`Diverged:`**: send it to the design session through **Sending to the design session** in `workflow/SKILL.md`,
   and tell the implementation session to wait. The
   answer is a redraw of the plan, a new `Body:` for **A redrawn issue** in `steps/issue.md`, or `Stop: ask`. After a
-  redraw, the implementation session goes on or a new one starts, as **When the plan breaks** in `workflow/loop.md`
-  says.
+  redraw, the implementation session goes on, as **When the plan breaks** in `workflow/loop.md` says.
 - **Adaptations** the implementation session lists: append each to `<WORKDIR>/adaptations.md`, a Read of it when it
   exists, then Write with the earlier lines kept. The review requests and `log.md` read them there.
 
@@ -142,7 +145,7 @@ By what comes back, the design session's report, the `Agent` result or `text` on
 
 The sections of `workflow/loop.md` run as written, **Detail and implement** in `workflow/loop.md` and **Commit** in
 `workflow/loop.md` included: from task 2 onward the design session details each task while the task before it is
-committed. Each task gets a new implementation session and new review seats, five rounds, one commit. **When the plan
+committed. The implementation session and the review seats live for the run, five rounds a task, one commit. **When the plan
 breaks** in `workflow/loop.md` and a `Diverged:` report go to the design session through
 **Sending to the design session** in `workflow/SKILL.md`. A new `Body:`
 and a `Stop: ask` from it both go through **A redrawn issue** in `steps/issue.md`, and a `Stop: ask` comes back as the stop

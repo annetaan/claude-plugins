@@ -15,15 +15,10 @@ First write the request:
 It asks for `<WORKDIR>/log.md`: what changed, how it was verified per acceptance criterion and flow from the newest
 evidence files, what neither the implementation nor the review could run, the `check wanted:` lines of
 `<WORKDIR>/checks.md`, the model decisions, what the review changed, the files a merge resolved, the screenshots, and
-which commit answers which task. Send its line to the session that worked on the code:
-
-- When the entry ran **The merge task** in `merge-task.md` before the finish, that implementation session is alive. `SendMessage` it. This
-  comes before the cases below.
-- When **The integration review** in `integration.md` did not run, the last task's implementation session is still alive (the entry's file keeps it after **Commit** in `loop.md`). `SendMessage` it.
-- When the integration review asked for fixes, that implementation session is still alive. `SendMessage` it.
-- When the integration review approved with nothing to fix, no session is left. Start `annetaan:workflow-worker`
-  with the line and the `model` and `effort` the JSON prints (**The prompts** in `SKILL.md`). The prompt names the role,
-  the run's files and the progress, so it serves a session started for the report alone.
+which commit answers which task. `SendMessage` its line to the live implementation session. When no session is left,
+start `annetaan:workflow-worker` with the line and the `model` and `effort` the JSON prints (**The prompts** in
+`SKILL.md`). The prompt names the role, the run's files and the progress, so it serves a session started for the
+report alone.
 
 **Keep the file name `log.md`.** Claude Code refuses a Write from a sub-agent when the name of the `.md` file
 starts with `report`, `summary`, `findings` or `analysis`, in any case ("Subagents should return findings as text,
@@ -85,15 +80,15 @@ When the push fails, quote the error and go to the entry's ending, as the entry'
 
 It runs once the pull request exists, with `<m>` as its number, the number at the end of its URL. Seat a reads the whole change and names the design decisions in technology, infrastructure, database or delivery that the run made on its own, and `flow.sh decisions` files each one as an issue labelled `decision`. **Nothing here holds the pull request back or counts as a failed step of the finish.** A non-zero exit of `flow.sh decisions` is quoted for the entry's ending like a stop, and does not stop the run, because the pull request already exists.
 
-The seat sessions of the last review have ended. This is a new seat a session, at every level, and it ends after step 2.
+Seat a of the review is still alive, at every level, and this is its last turn.
 
-1. **Start seat a.** Write its prompt:
+1. **Ask seat a.** Write its prompt:
 
    ```bash
    <plugin>/scripts/flow.sh prompt <WT> decisions
    ```
 
-   It names `<WORKDIR>/design.md`, `<WORKDIR>/plan.md`, what the user settled, `<WORKDIR>/changes.diff`, `<WORKDIR>/log.md` and `Write: <WORKDIR>/decisions.md`. Start `annetaan:workflow-reviewer`, as seat a, with its line and the `model` and `effort` the JSON prints (**The prompts** in `SKILL.md`). When the seat returns and `<WORKDIR>/decisions.md` does not exist, start the seat once more with the same line.
+   It names `<WORKDIR>/design.md`, `<WORKDIR>/plan.md`, what the user settled, `<WORKDIR>/changes.diff`, `<WORKDIR>/log.md` and `Write: <WORKDIR>/decisions.md`. `SendMessage` its line to seat a. When no seat a is left, start `annetaan:workflow-reviewer`, as seat a, with the line and the `model` and `effort` the JSON prints (**The prompts** in `SKILL.md`). When the seat returns and `<WORKDIR>/decisions.md` does not exist, send the same line once more.
 2. **File the issues.**
 
    ```bash
