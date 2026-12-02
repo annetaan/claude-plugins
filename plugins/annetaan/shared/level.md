@@ -23,12 +23,14 @@ files that names the directory `level.sh` runs in and whether `<level>` comes fr
    entry it was spawned from is not null, spawn it again with the same prompt and `fallback`'s `model` and `effort`.
    With a null `fallback`, the failure is handled as the skill says for that agent.
 7. **Running an agent on agy.**
-   - A skill names which of its agents can run on `agy`. In this project those are `pj-planner` in `pj-plan` and in
-     `pj-auto`'s split step, and `pj-reviewer` in `pj-auto`'s doctor step.
+   - A skill names which of its agents can run on `agy`. In this project those are `workflow-design` in `workflow`
+     and in `pj-auto`'s issue step, `pj-planner` in `pj-plan` and in `pj-auto`'s split step, and `pj-reviewer` in
+     `pj-auto`'s doctor step.
    - When `runner` is `agy`, the skill writes the prompt the `Agent` call would carry to a file and runs
      `<plugin>/scripts/agy-agent.sh start --cwd <dir> --prompt-file <file>` in place of the `Agent` call, with the
      `<dir>` the skill names. On `ok`, `text` is the agent's report, and the skill keeps `conversationId` for as long
-     as it would keep the agent alive. Each later turn it would send with `SendMessage` goes to a file of its own and
+     as it would keep the agent alive. `workflow` also records it, or that the agent runs on Claude, in its
+     `run.json` with `flow.sh design-session`, so a context summary does not lose it. Each later turn it would send with `SendMessage` goes to a file of its own and
      through `<plugin>/scripts/agy-agent.sh resume --id <conversationId> --cwd <dir> --prompt-file <file>`.
    - On `unavailable` or `error` from `start`, the skill prints one line, `<agent>: agy <status>: <reason>`, then
      spawns the agent with `Agent` as steps 5 and 6 say, and the rest of the run talks to that agent with

@@ -178,8 +178,10 @@ because `show` reads the file from origin's default branch with `git show`.
 ```
 
 The split and doctor steps take `agents` and `runner` from its JSON: `pj-planner` in the split step and `pj-reviewer`
-in the doctor step can run on `agy`, as step 7 of `<plugin>/shared/level.md` says, with `<dir>` `<main>`. `pj-auto`
-takes no `runner=` argument. The issue and project-pr steps keep `level` and `source`: each entry's `flow.sh begin` takes them.
+in the doctor step can run on `agy`, as step 7 of `<plugin>/shared/level.md` says, with `<dir>` `<main>`. The issue
+step takes `runner` too: `workflow-design` in its detail pass can run on `agy`, as step 7 of
+`<plugin>/shared/level.md` says, with `<dir>` `<WT>` (**The detail pass** in `steps/run-issue.md`). `pj-auto` takes
+no `runner=` argument. The issue and project-pr steps keep `level` and `source`: each entry's `flow.sh begin` takes them.
 
 ## The report
 
@@ -218,9 +220,12 @@ When the last `step <i>` line has its `ended` line, go on at step 5 of **The dri
   the last `#<k> worktree <path>` or `sync worktree <path>` line names, when `git rev-parse --show-toplevel` prints
   anything else. Then run `<plugin>/scripts/flow.sh status <WT>`, and read `steps/run-issue.md` or
   `steps/run-sync.md`, the workflow file the run was in, and the sections of `workflow/SKILL.md` those files read
-  (**Agents**, **The prompts**, **Begin**, **The run's files**, **Rules for the whole flow**). Inside an entry,
-  `level`, `agents` and `seats` come from `status`, and so do `<P>` (`parent`) and `$TMP` (`tmp`). pj-auto passed its
-  own values to `begin`, so they agree with its lines. A `stop` with `no-run` means the summary came before
+  (**Agents**, **The prompts**, **Sending to the design session**, **Begin**, **The run's files**,
+  **Rules for the whole flow**). Inside an entry, `level`, `agents` and `seats` come from `status`, and so do `<P>` (`parent`) and
+  `$TMP` (`tmp`). pj-auto passed its own values to `begin`, so they agree with its lines. In an issue step the
+  design session's runner and `conversationId` are `designSession` of `flow.sh status <WT>`. A `designSession` of
+  `null` means the design session has not started yet, and its `runner` is the one of the `level.sh show` run again
+  above. A `stop` with `no-run` means the summary came before
   **Begin**: go on at **Begin** with the values above. Between entries, the step comes back from its progress lines
   and `project.sh <P>`, and `steps/issue.md` or `steps/project-pr.md` is read again. A sync's caller is read from
   the project: while a sub-issue is open it is **Running the issue** in `steps/issue.md`, and once every sub-issue is
@@ -231,7 +236,8 @@ When the last `step <i>` line has its `ended` line, go on at step 5 of **The dri
   again. **The split** in `steps/split.md` goes on from its filing of the sub-issues, step 10, for those tasks.
 - **Every other split step and every doctor step** starts over from `--next`, because `--next` reads a write they
   left half done. A split step or a doctor step on `agy` starts a new conversation with `start`, and the old
-  `conversationId` of its planner or reviewer is not used again.
+  `conversationId` of its planner or reviewer is not used again. An issue step's design session goes on instead,
+  with `resume` on the `conversationId` it recorded.
 
 ## Rules
 

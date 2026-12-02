@@ -251,10 +251,12 @@ as `feat/<n>-<slug>`.
      second call would read that decision as an existing one and stop `kept`, and the doctor step's `--check` after the
      tick reports the failure.
    - `lint`, `kept`, `cycle` or `check`, and a non-zero exit: send the JSON, or the stderr quoted, back to the design
-     session once with `SendMessage`. After `cycle` say the body is written and the edges are not. After `check` say
-     the body and the edges are written, so the `Order:` it returns holds only further changes. It returns a new
-     `Body:` and `Order:`, and the section runs again from step 1. A second refusal or non-zero exit takes the stop
-     `detail`.
+     session once through **Sending to the design session** in `workflow/SKILL.md`. After `cycle` say the body is
+     written and the edges are not. After `check` say the body and the edges are written, so the `Order:` it returns
+     holds only further changes. It returns a new `Body:` and `Order:`, and the section runs again from step 1. A
+     second refusal or non-zero exit takes the stop `detail`. A failed `agy` turn there is no refusal: it stops as that
+     section says for `pj-auto`'s issue step, through **The stop procedure** in `steps/run-issue.md` with the reason
+     `user`.
 4. **Post the notes**, only after `ok` or on a pass with only `Notes:`, and never under `Stop: ask`. Write one
    comment per `Notes:` line to a file under `$TMP` and post it on `#<m>`. Write one on `#<k>` with the change lines of
    `Body:` and the `Order:` lines, when there are any. Every comment starts with `**[pj-auto]**`.
