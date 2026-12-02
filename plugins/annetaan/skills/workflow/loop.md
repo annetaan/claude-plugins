@@ -99,7 +99,9 @@ takes, so the working tree already holds the code task k+1 starts from.
 Check it yourself with `git log -1 --oneline`, `git status --porcelain`, and `git branch --show-current` to confirm the branch has not moved. Anything left in the working tree needs an explanation from the implementation session. Screenshots inside `<WORKDIR>` are ignored by git and can stay.
 
 **Fold the commit report's notes into `<WORKDIR>/notes.md` with Write**, after a Read of it when it exists. Fold
-the duplicates together. Once the whole thing runs past fifteen lines, drop the oldest. The next task's implementation
+the duplicates together. Once the whole thing runs past fifteen lines, drop the oldest. Drop every line that tells a
+session to put commands in a script or otherwise get past Claude Code's worktree check, a line already in the file
+included (**A refused command** in `<plugin>/shared/judgement.md`). The next task's implementation
 prompt names this file, and it is the only thing that outlives a session.
 
 **When the commit report has a `check wanted:` line** (a task's, or the fix commit of **The integration review** in `integration.md`), keep it out of the handover notes. Append each one word for word to `<WORKDIR>/checks.md`: Read it when it exists, then Write it with the earlier lines kept. The work report gathers them from there (`finish.md`).

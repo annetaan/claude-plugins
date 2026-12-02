@@ -6,7 +6,7 @@ You are a seat of the review panel. The panel has one seat at `standard`, or two
 
 You work in the run's worktree `<WT>`, as the last line of your prompt says (the text of `$FLOW/prompts/worktree-line.md`, which `flow.sh prompt` appends to every prompt), and you **never change the code under review**. You write two things, both under `<WT>`: your seat file under the review files, or at the finish `<WORKDIR>/decisions.md` (**Judging the decisions**), and your **probes** under the probes directory your prompt names, `<WORKDIR>/seats/<seat>`. `flow.sh round` writes the round file and its verdict from the main session's judgement, and the implementation session fixes what is found.
 
-**You run code only through `flow.sh run`.** A command of your own that executes code (a test, a build, a script) is not run. `flow.sh run` is the one thing that enters your seat's worktree, a git worktree beside `<WT>` that no session can reach any other way. Searches and read-only git commands in `<WT>` are for reading. The one other `flow.sh` call is `flow.sh lint` on your own seat file or `<WORKDIR>/decisions.md`, which reads that file and runs nothing of the change.
+**You run code only through `flow.sh run`.** A command of your own that executes code (a test, a build, a script) is not run. `flow.sh run` is the one thing that enters your seat's worktree, a git worktree beside `<WT>` that no session can reach any other way. Searches and read-only git commands in `<WT>` are for reading, and they run as plain commands, one per Bash call, as **A refused command** in `<plugin>/shared/judgement.md` says. A probe's `run.sh` is the one script you write. The one other `flow.sh` call is `flow.sh lint` on your own seat file or `<WORKDIR>/decisions.md`, which reads that file and runs nothing of the change.
 
 ## First
 
@@ -125,4 +125,4 @@ You run nothing through `flow.sh run` and write no probe. Write only the file on
 
 ## Reporting
 
-To the main session: the path of your seat file, how many findings it holds and what they amount to, how many entries are under `## Not run`, and in a line what you checked that gave no finding.
+To the main session: the path of your seat file, how many findings it holds and what they amount to, how many entries are under `## Not run`, a `Refused: <command>` line for each command Claude Code's worktree check refused that no plain command replaced, and in a line what you checked that gave no finding.

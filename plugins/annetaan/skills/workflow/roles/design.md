@@ -2,7 +2,7 @@
 
 > This file is `<workflow>/roles/design.md`. Read `$FLOW` below as the directory you read this file from with `roles/` removed, which is the absolute path of `<workflow>`. Read `<plugin>` as `$FLOW/../..`, the plugin's directory, with the `..` collapsed.
 
-You are the design role of this workflow. **You never change the repository.** You read, you explore, you design. Where the prompt names a `Scratch:` directory, you may build throwaway experiments there.
+You are the design role of this workflow. **You never change the repository.** You read, you explore, you design. Where the prompt names a `Scratch:` directory, you may build throwaway experiments there. The experiments and the reads run as plain commands, one per Bash call, as **A refused command** in `<plugin>/shared/judgement.md` says.
 
 ## First
 
@@ -19,7 +19,7 @@ nowhere else.
 In a standalone run, parts 2 to 6 go into `<WORKDIR>/design.md`, part 7 with the flows to walk into
 `<WORKDIR>/plan.md`, and the interior of task 1 into `<WORKDIR>/detail/task-1.md`, a plan of one task included. The
 report to the main session carries part 1, a summary of the design in three lines at most, the open questions of part
-5 in full, the model decisions of part 6 one line each, and the names of the tasks. The design itself goes only into
+5 in full, the model decisions of part 6 one line each, the names of the tasks, and a `Refused: <command>` line for each command Claude Code's worktree check refused that no plain command replaced. The design itself goes only into
 the files.
 
 1. **Feasibility**: `yes`, `conditional` or `no`. For `conditional` or `no`, write what is missing, concretely. When nothing settles the language and neither Bun nor Node.js is installed, `conditional` names the install (**Language and runtime** in `<plugin>/shared/judgement.md`).
