@@ -16,8 +16,8 @@ marketplace in `/plugin`.
 The plugin needs `git`, `gh` 2.99.0 or later, and Bun or Node.js 24 or later. Without either runtime, a script
 stops with `annetaan: needs Bun, or Node.js 24 or later`.
 
-The Antigravity CLI `agy` is optional. With the [runner](#levels) `agy`, the default, `pj-plan` runs its planner on
-it when it is on `PATH` and signed in, and on Claude otherwise.
+The Antigravity CLI `agy` is optional. With the [runner](#levels) `agy`, the default, `pj-plan` and
+`pj-auto`'s split step run their planner on it when it is on `PATH` and signed in, and on Claude otherwise.
 
 ## How the skills fit together
 
@@ -208,11 +208,13 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
 - **The split.** On a project with no sub-issue, whose waited-on projects are all merged, a planner splits it against
   the code, and the same step files it: one issue writer per task, in parallel, draws its task against the code, picks
   out what you have to decide and records what it decided itself, then the parent body, its blocked-by, the
-  sub-issues and the run order are written. A decision only you can make goes into the parent's `## Decisions` instead,
-  nothing is filed, and the drive stops until you tick it on GitHub; the next drive draws the split again from your
-  answer. What the planner settled itself, the cut included, is under the parent's `### Model decisions`, and a
-  comment on the parent overturns one. When a writer finds that the split or the parent's design does not hold, the
-  planner redraws once in the same step. A wait on a project closed without a merge is removed, and a project the
+  sub-issues and the run order are written. The planner runs on `agy` when the repository's runner is `agy`, and on
+  `annetaan:pj-planner` when `agy` cannot take its first turn. A later turn that fails on `agy` stops the step with
+  nothing filed. A decision only you can make goes into the parent's `## Decisions` instead, nothing is filed, and
+  the drive stops until you tick it on GitHub; the next drive draws the split again from your answer. What the
+  planner settled itself, the cut included, is under the parent's `### Model decisions`, and a comment on the parent
+  overturns one. When a writer finds that the split or the parent's design does not hold, the planner redraws once in
+  the same step. A wait on a project closed without a merge is removed, and a project the
   split needs that is not merged yet is added as a wait, with nothing else filed. A planner that cannot split the
   project stops the drive with why, and your answer goes on the parent.
 - **Decisions to tick.** A reviewer session reads the whole project against the boxes you ticked, the code, and each
@@ -469,8 +471,8 @@ default level, `standard`, `workflow-reviewer`'s those of seat a, and `workflow`
 repository's level with each call. Every other agent runs as its frontmatter says. When a Fable agent cannot start, the skill spawns it again on
 opus at the same effort. At `standard` the review has one seat; at `high` it has two, on different models. A seat that returns no report is a
 dropout: the round goes on with the seats that reported.
-`annetaan:pj-planner` is the one agent that can run on `agy`, in `pj-plan` only, when the runner is `agy` (see
-[Levels](#levels)), and `agy` then uses the model of its own settings, not the level's.
+`annetaan:pj-planner` is the one agent that can run on `agy`, in `pj-plan` and in `pj-auto`'s split step, when the
+runner is `agy` (see [Levels](#levels)), and `agy` then uses the model of its own settings, not the level's.
 
 | Agent | Model | Effort | Role |
 | --- | --- | --- | --- |

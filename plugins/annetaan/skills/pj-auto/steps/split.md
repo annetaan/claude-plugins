@@ -9,7 +9,8 @@ decision only the user can settle is written into the parent's `## Decisions` an
 comment on the parent asks for a change.
 
 At the start of the step, run `git status --porcelain` once and keep its output. Steps 3 and 7 compare against it.
-`currentBranch` and the level's `agents` come from **The drive** and **The level** in `SKILL.md`.
+`currentBranch` and `main` come from **The drive** in `SKILL.md`, and the level's `agents` and `runner` from
+**The level** in `SKILL.md`.
 
 ## The split
 
@@ -34,7 +35,8 @@ of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
 
    When `<from>` is the branch checked out here (`currentBranch`), the tree is clean and both SHAs match, the
    sub-agents read the working tree. Otherwise their prompt says to read the code at `origin/<from>`.
-2. **Start the planner.** **Keep it alive for the whole step**: steps 4 and 6 send it messages.
+2. **Start the planner.** **Keep it alive for the whole step**: the agent, or on `agy` its `conversationId`. Steps 4
+   and 6 reach it through **Sending to the planner** below.
 
    ```
    Agent(subagent_type: "annetaan:pj-planner", description: "split #<P>",
@@ -44,6 +46,30 @@ of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
 
    `annetaan:pj-planner` ships with this plugin and takes its model and effort from the level, `agents.pj-planner` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
    When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.pj-planner.fallback`.
+
+   **The planner on agy.** With `runner` `agy`, Write the prompt of the `Agent` block above, the same text with
+   `$AUTO`, `<plugin>`, `$TMP`, `<P>`, the `project.sh <P>` JSON and the "Read the code" line filled in, to
+   `$TMP/split-prompt.md`, and run this in place of the `Agent` call:
+
+   ```bash
+   <plugin>/scripts/agy-agent.sh start --cwd <main> --prompt-file $TMP/split-prompt.md
+   ```
+
+   On `ok`, `text` is the split, and keep `conversationId` for the whole step. On `unavailable` or `error`, print
+   `pj-planner: agy <status>: <reason>`, run the `Agent` call as written, with its fallback, and the rest of the step
+   talks to that agent with `SendMessage`. A non-zero exit is quoted and ends the step `stop`. With `runner` `claude`,
+   the `Agent` call runs and nothing of `agy` does.
+
+   **Sending to the planner.** Every later turn of the step reaches the planner this one way. When the planner runs as
+   the `annetaan:pj-planner` agent, send it with `SendMessage`. Otherwise Write the message to
+   `$TMP/split-reply-<n>.md`, `<n>` counting from 1 within the step, and run:
+
+   ```bash
+   <plugin>/scripts/agy-agent.sh resume --id <conversationId> --cwd <main> --prompt-file $TMP/split-reply-<n>.md
+   ```
+
+   On `ok`, `text` is the planner's answer, the whole split again. On `unavailable` or `error`, end the step `stop`,
+   quoting `reason`, and say nothing was written. A non-zero exit is quoted and ends the step `stop`.
 3. **Run `git status --porcelain` again** when the planner returns. When it differs from the output kept at the start of the
    step, end the step `stop` and name the paths. A planner that changed the repository broke its role.
 4. **Check the split.** Write the split the planner returned with Write to `$TMP/split.md`, and lint it.
@@ -68,10 +94,12 @@ of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
    <plugin>/scripts/project.sh <P> --split-parent "$TMP/split.md" > "$TMP/<P>.md"
    ```
 
-   A failure that names a `D<n>` goes back to the planner. Any other failure is quoted and ends the step `stop`.
+   A failure that names a `D<n>` goes back to the planner, as **Sending to the planner** in step 2 says. Any other
+   failure is quoted and ends the step `stop`.
 
-   Send each lint reason, each failed edge check and each numbering failure back to the planner with `SendMessage`,
-   and write the split it returns over the same file. Check again until the lint gives `ok` and every check holds.
+   Send each lint reason, each failed edge check and each numbering failure back to the planner, as **Sending to the
+   planner** in step 2 says, and write the split it returns over the same file. Check again until the lint gives
+   `ok` and every check holds.
 5. **By `outcome`.** The lint names one of four.
    - **`no`**: end the step `stop` with the planner's why. Nothing is written.
    - **`wait`**: read again before the first write, as step 7 does. Then one call per `- remove #<Q>:` line, then
@@ -133,10 +161,10 @@ of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
 
    **A writer says the split or the parent does not hold, or two bodies carry the same workaround.** Wait for every
    writer. Then send the live planner what each writer found, or the issues and the passages that carry the
-   workaround, with `SendMessage`. Its new split goes through step 4, and on by its new outcome. For `tasks`, start new
-   writers for the tasks that changed, or for every task when `## Parent` changed. This happens once per step: a
-   second statement that the split or the parent does not hold, or a second shared workaround, ends the step `stop`
-   with what the writers found and nothing filed.
+   workaround, as **Sending to the planner** in step 2 says. Its new split goes through step 4, and on by its new
+   outcome. For `tasks`, start new writers for the tasks that changed, or for every task when `## Parent` changed.
+   This happens once per step: a second statement that the split or the parent does not hold, or a second shared
+   workaround, ends the step `stop` with what the writers found and nothing filed.
 7. **Read again before the first write.** Run `git status --porcelain`. When it differs from the output kept at the start of the
    step, end the step `stop` and name the paths. Then read what comes next.
 
@@ -226,7 +254,8 @@ not match ends the step `stop`, naming it.
 
 ## Ending the step
 
-Print `step <i> ended done` or `step <i> ended stop <one line>`. The planner and the writers are let go.
+Print `step <i> ended done` or `step <i> ended stop <one line>`. The planner and the writers are let go, and an `agy`
+planner's `conversationId` is not used again.
 
 The step ends `done` when:
 
