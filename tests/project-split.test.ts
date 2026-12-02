@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { SPLIT_SECTIONS_FIX } from "../plugins/annetaan/scripts/pure/split-file.ts";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh");
 
@@ -118,7 +119,15 @@ test("project.sh 1 prints no split field on the parent", () => {
 test("project.sh --split-lint - reads standard input and exits 0 with its outcome", () => {
   const failing = run(["--split-lint", "-"], TASKS.replace("## Roadmap", "## Road map"));
   assert.equal(failing.status, 0, failing.stderr);
-  assert.deepEqual(JSON.parse(failing.stdout), { ok: false, reasons: ["sections"], outcome: null });
+  assert.deepEqual(JSON.parse(failing.stdout), {
+    ok: false,
+    reasons: [{ code: "sections", fix: SPLIT_SECTIONS_FIX }],
+    outcome: null,
+  });
+  assert.match(
+    SPLIT_SECTIONS_FIX,
+    /`## Tasks`, `## Parent`, `## Edges`, `## Roadmap`, `## Decisions`, in this order/u,
+  );
   const tasks = run(["--split-lint", "-"], TASKS);
   assert.equal(tasks.status, 0, tasks.stderr);
   assert.deepEqual(JSON.parse(tasks.stdout), { ok: true, reasons: [], outcome: "tasks" });

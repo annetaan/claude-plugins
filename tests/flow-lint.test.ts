@@ -7,7 +7,6 @@ import {
   breaks,
   captured,
   CMD,
-  codesOf,
   evidenceFile,
   finding,
   FIXED,
@@ -28,6 +27,7 @@ import {
   write,
   wt,
 } from "./flow-fixtures.ts";
+import { codesOf } from "./lint-codes.ts";
 
 const bareCMD = CMD.replaceAll("`", "");
 

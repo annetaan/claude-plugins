@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { codesOf, type Reason } from "./lint-codes.ts";
 
 export const script = join(import.meta.dirname, "../plugins/annetaan/scripts/flow.sh");
 export const scripts = dirname(script);
@@ -187,15 +188,6 @@ export const FACT_KEYS = ["workdir", "branch", "agents", "seats", "progress", "f
 
 export const CMD =
   "`/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/probe`";
-
-export type Reason = { readonly code: string; readonly fix: string };
-
-export const codesOf = (reasons: readonly Reason[]): readonly string[] => {
-  for (const { code, fix } of reasons) {
-    assert.match(fix, /`[^`]+`/u, `the reason ${code} names no shape to write`);
-  }
-  return reasons.map(({ code }) => code);
-};
 
 export const passes = (path: string, kind: string): void => {
   const d = flowJson("lint", path);

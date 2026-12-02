@@ -72,71 +72,28 @@ and when they made a cycle takes every edge of the call back off, in reverse ord
 
 ## The roadmap file
 
-A repository that plans its work in a roadmap keeps it in one file. **Exactly one of `roadmap.md` and `ROADMAP.md`
-exists, at the root, under `doc/` or under `docs/`** (six paths). The names are compared exactly, by listing the
-directory, so a file system that ignores case does not show one file twice.
+A repository that plans its work in a roadmap keeps it in one file, at one of the six paths `project.sh --help`
+lists. **One initiative is one entry**, a `## <heading>` section, and deeper headings belong to the entry. A file with
+no entry is in the format: it is what the last initiative leaves behind.
 
-**One initiative is one entry.** An entry starts at a line `## <heading>` outside a code fence and runs to the line
-before the next such line, or to the end of the file. Deeper headings (`###` and below) belong to the entry. The body
-is free. Headings are unique, compared as written after trimming. The preamble is everything before the first entry.
-It is free and may hold one `# ` title. A file with no entry is in the format: it is what the last initiative leaves
-behind.
-
-**What `project.sh --roadmap` checks.** It is the only reader of this file (see `state.md`). A leading front matter block (a first line `---`, up to the next
-`---` or `...` line) is outside the format: it is neither preamble text nor an entry, and no check looks inside it. It
-reports these codes:
-
-| Code | Meaning |
-| --- | --- |
-| `no-file` | none of the six paths exists |
-| `several-files` | more than one of them exists |
-| `duplicate-heading` | two entries have the same heading |
-| `empty-heading` | a `##` line has no text |
-| `several-titles` | the preamble holds more than one `# ` heading |
-| `title-after-entry` | a `# ` heading comes after the first entry |
-| `setext-heading` | a heading is underlined with `===` or `---` |
+`project.sh --roadmap` is the only reader of this file (see `state.md`). Each reason it prints carries the `fix` to
+apply.
 
 ## The parent issue body
 
-```markdown
-From: `<branch>`
-Roadmap: `<path>` <entry heading>
+The shape is under **Files.** in `project.sh --help`, and `project.sh --parent-lint` names each broken rule with
+its `fix`. What goes in each part:
 
-## Order
-
-1. #<n>
-2. #<m>
-
-## Goal
-
-<what is true once every sub-issue is closed, in a few sentences>
-
-## Design
-
-<the boundaries this project defines and its tasks have to match: contracts, types, schemas, names, and why a new
-abstraction is needed if one is added, and, when the project changes an assumption existing behaviour relies on, who
-each branch kept from existing code still serves>
-
-### Shared state
-
-<optional: see **Shared state and model decisions**>
-
-### Model decisions
-
-<optional: see **Shared state and model decisions**>
-
-## Decisions
-
-<the answers the user gave to pj-plan, and the decisions the split step raised, open until the user ticks them, which a parent holds only while it has no sub-issue, in the shape of a sub-issue decision. None. when there were none>
-
-## Out of scope
-
-<what the request might be read to include and this project leaves alone>
-```
+- `## Goal`: what is true once every sub-issue is closed, in a few sentences.
+- `## Design`: the boundaries this project defines and its tasks have to match: contracts, types, schemas, names, why
+  a new abstraction is needed if one is added, and **Behaviour kept under a changed assumption** below. It may end
+  with `### Shared state` and `### Model decisions` (**Shared state and model decisions**).
+- `## Decisions`: the answers the user gave to pj-plan, and the decisions the split step raised, open until the user
+  ticks them, which a parent holds only while it has no sub-issue (**Decisions**).
+- `## Out of scope`: what the request might be read to include and this project leaves alone.
 
 The task list is the sub-issue list GitHub draws under the body. `## Order` is the one list of sub-issues a body
-holds, and it says the order, not what the tasks are. `## Order` appears once the split step files the sub-issues.
-Before that, the lines above are followed by `## Goal`.
+holds, and it says the order, not what the tasks are. It appears once the split step files the sub-issues.
 
 `## Design` holds only the boundaries this project defines. A boundary another project defines stays in that
 project's parent. Whoever reads the parent's `## Design`, the issue writer and the `workflow` skill alike, also reads
@@ -152,7 +109,7 @@ human fork replaced reads `decided in #<n> D<k>`, which keeps the boundary in th
 
 ### The run order
 
-`## Order` holds one numbered line per sub-issue, `1. #<n>`, and nothing else. GitHub draws each reference with the
+`## Order` holds one numbered line per sub-issue and nothing else. GitHub draws each reference with the
 issue's title and whether it is open or closed, so the list shows the progress with nobody ticking anything.
 
 - **The issue step works down it from the top**, one issue per step, and stops at the first open issue that is not workable
@@ -178,62 +135,25 @@ body in one call. The line is written before the branch exists, and the issue st
 keeps the line as it is.
 
 The `Roadmap:` line is on one parent only, the one that carries the initiative's roadmap entry, and every other parent
-has `From:` alone. `<path>` and `<entry heading>` are `path` and the `heading` of one entry from `project.sh --roadmap`. `issue.sh
+has `From:` alone. It names the `path` and the `heading` of one entry from `project.sh --roadmap`. `issue.sh
 parent` writes the `Roadmap:` line on the carrier in the same call as `From:`, and nobody changes it afterwards. A skill that rewrites the
 parent body keeps it too. The lines above `## Goal` belong to the main session, and every planner body starts at
 `## Goal`.
 
 ## The sub-issue body
 
-```markdown
-## Goal
+The shape is under **Files.** in `project.sh --help`, and `project.sh --lint` names each broken rule with its `fix`.
+What goes in each part:
 
-<what this task makes true, in one or two sentences>
-
-## Design
-
-- `<path>` (changed; has: <names>): <what changes; has: lists the existing names it rides on, and an entry on a document or on a file that holds no name drops it and says what the file says or does afterwards>
-- `<path>` (added): <what it holds, naming the file or symbol it follows>
-
-<optional prose: how the pieces fit. Written as if every decision below were already made the way it is checked>
-
-### Shared state
-
-<optional: see **Shared state and model decisions**>
-
-### Model decisions
-
-<optional: see **Shared state and model decisions**>
-
-### Left broken
-
-<optional: see **Declared breakage**>
-
-## Acceptance criteria
-
-- <what has to hold for this task to be done, with a backticked anchor: a test name, a command, or a file or symbol
-  whose state is checked. One criterion per user flow the task touches and per reader in `### Shared state`. A bug fix
-  with a cheap test path names the test that fails first. A task that closes a declared breakage carries its check>
-
-## Decisions
-
-### D1. <the question, as a question>
-
-<why it matters here: what each choice changes in the code, and what else it reaches>
-
-Only you know: <the thing only a human can answer>
-
-- [ ] <option A>
-  <what it changes: the behaviour, the names, the files>
-- [ ] <option B> (recommended)
-  <what it changes>
-
-### D2. ...
-
-## Out of scope
-
-<what a worker might be tempted to do here and must leave alone>
-```
+- `## Goal`: what this task makes true, in one or two sentences.
+- `## Design`: **The file list**, then optional prose on how the pieces fit, written as if every decision were
+  already made the way it is checked, then the optional `### Shared state`, `### Model decisions` and
+  `### Left broken`.
+- `## Acceptance criteria`: what has to hold for this task to be done, each with a backticked anchor. One criterion
+  per user flow the task touches and per reader in `### Shared state`. A bug fix with a cheap test path names the
+  test that fails first. A task that closes a declared breakage carries its check.
+- `## Decisions`: **Decisions** below, or `None.`.
+- `## Out of scope`: what a worker might be tempted to do here and must leave alone.
 
 A body has to meet the bar for `ready` (`state.md`, **When an issue is ready**).
 
@@ -242,20 +162,10 @@ every existing decision stay as they are, and it may append one decision when on
 
 ### The file list
 
-`## Design` opens with one bullet per file the task touches, tests included.
+`## Design` opens with one bullet per file the task touches, tests included, in the shape `project.sh --help` gives.
+`has:` lists the existing names the change rides on. The description after the colon is free text, and nothing in
+it is looked up.
 
-```markdown
-- `src/retry.ts` (changed; has: RETRY_MAX, retryJob): replaces RETRY_MAX in retryJob with the count from the settings
-- `src/retry.test.ts` (changed; has: retryJob): adds `retries as many times as settings say` beside the retryJob cases
-- `docs/retry.md` (changed): says the count comes from the settings
-- `src/settings/schema.ts` (added): follows `src/settings/flags.ts`, exports `RetrySettings`
-```
-
-- The path is a repository path in backticks. A file at the root is written as it is, such as `Makefile`.
-- The parentheses hold the kind, `added`, `changed` or `deleted`, and, on a `changed` entry on a code file only,
-  `; has: ` and a comma-separated list of names. A name is an identifier written bare, and a dotted one such as `A.b`
-  is looked up by its last part, `b`.
-- The description follows the colon. It is free text, and nothing in it is looked up.
 - **A `changed` entry on a code file that holds a name carries `has:`, and every name in it exists in that file at the
   tip of the base branch once every issue in its `blockedBy` has merged.** `--check` looks each one up. A file a
   blocker lists as `added` counts as existing, so it is `changed` here, never `added`. A file a blocker lists as
@@ -264,13 +174,8 @@ every existing decision stay as they are, and it may append one decision when on
   they are open. The projects this one waits on are merged into `<from>` before the split step splits it, so their code
   is already there. A new name, or a name from another file, stays out of `has:`, or goes into the `has:` of its own
   file's entry.
-- **A code file holds a name** unless, once the quoted path after each `from` is left out, every word in it is
-  `export`. A file of `export * from './a';` lines holds none, and its entry carries no `has:`.
-- **A document entry never carries `has:`.** A document is a path that ends in `.md`, `.mdx`, `.markdown`, `.rst` or
-  `.adoc`, compared without case. Every other path is a code file.
-- Each entry is one bullet. A long description may wrap onto indented lines, and blank lines between entries are
-  allowed. The list ends at the first line that is neither a bullet nor indented.
-- Prose after the list is optional.
+- **A document entry, or an entry on a file of re-exports alone, never carries `has:`.** It says what the file says
+  or does afterwards.
 
 **The list is not bounded by size.** A task holds what is coupled in code (**Where to split** in `judgement.md`), so a
 rename that reaches many files stays one task.
@@ -293,13 +198,8 @@ Both are optional subsections at the end of `## Design`, after the file list and
 
 A task that a reviewer can judge alone may still leave a check of the repository failing on the project's base
 branch until a later task of the same project closes it (**No transitional code** in `judgement.md`). The task
-declares it as the last subsection of `## Design`:
-
-```markdown
-### Left broken
-
-- `<check>`: <what fails once this task is merged into the base branch, and why>
-```
+declares it as the last subsection of `## Design`, `### Left broken`, one bullet per check with what fails once this
+task is merged into the base branch, and why.
 
 - **The check** is the first backticked span of the bullet. It is one command, run from the repository root, that
   exits 0 when the check passes. It is compared as written.
@@ -338,12 +238,12 @@ read `Add retry settings (0/2)`, then `Add retry settings (1/2)`, then `Add retr
 ("1 of 3 tasks"), so that count reads as how many decisions are settled. Acceptance criteria are a plain list for that
 reason.
 
-- **A decision exists only when it passes **What a human is asked** in `judgement.md`**, and it carries
-  `Only you know: <that thing>` on a line of its own before the options.
-- Each decision is `### D<n>. <question>`, then why it matters, then **2 to 4 options** as `- [ ]` lines.
+- **A decision exists only when it passes **What a human is asked** in `judgement.md`**, and its `Only you know:`
+  line names that thing. Its shape is under **Files.** in `project.sh --help`.
+- After the question comes why it matters here: what each choice changes in the code, and what else it reaches.
 - **An option says what it changes** on indented lines under its box: the behaviour, the names, the files. The
   user decides from the body alone, with no one to ask.
-- `(recommended)` marks the option the writer would pick. **Exactly one option per decision carries it.**
+- `(recommended)` marks the option the writer would pick.
 - **A decision is settled when exactly one of its boxes is checked.** No box checked means open. Two or more checked
   is a contradiction that the doctor step reports, and the user settles it by leaving one box ticked.
 - **A human settles a decision by ticking its box on GitHub.**
@@ -359,21 +259,6 @@ reason.
   design follows that decision.
 - `D<n>` is never renumbered, even when a decision is dropped. Elsewhere a decision is referred to as `#<issue> D<n>`.
 
-```markdown
-### D1. Where does the retry count live?
-
-The worker reads it on every job, and the admin screen writes it.
-
-Only you know: whether the people who run the admin screen can wait for a deploy.
-
-- [ ] An environment variable
-  `RetrySettings` reads `RETRY_MAX`. Changing it needs a deploy.
-- [x] A column on `settings` (recommended)
-  `RetrySettings` reads the `settings` row. Also adds a migration, `db/migrate/add_retry_max.sql`.
-
-Decided: the admin screen has to change it without a deploy.
-```
-
 **The body holds whichever box is ticked.** `## Design` and the file list are written for the recommended option,
 and say nothing that another option would make untrue. What an option changes beyond that is under its box. When the
 user ticks another option, the worker reads the design together with the lines under the ticked box.
@@ -387,29 +272,7 @@ the doctor step filing the parts, not by a worker.
 ### Stubs
 
 A stub is a sub-issue filed for work found along the way, before anyone has drawn it. `## Goal` says what was found,
-why it matters, and which issue it was found in. Every other section reads `To be drawn.`.
-
-```markdown
-## Goal
-
-<what was found, why it matters, and that it was found while working on #<n>>
-
-## Design
-
-To be drawn.
-
-## Acceptance criteria
-
-To be drawn.
-
-## Decisions
-
-To be drawn.
-
-## Out of scope
-
-To be drawn.
-```
+why it matters, and that it was found while working on `#<n>`. Every other section reads `To be drawn.`.
 
 The labels a stub may carry are in (`between-skills.md`, **Labels**).
 
@@ -440,82 +303,24 @@ project**). It reads more than one such issue as no task, and `--check` fails ea
 
 ### What the lint checks
 
-`project.sh --lint` reports these codes in `reasons`, for the part of the bar a script can see
-(`state.md`, **When an issue is ready**). `--check` alone reports `no-symbols`, because only it reads the file at the
-ref, and a path missing at the ref holds no name.
-
-| Code | Fails when |
-| --- | --- |
-| `stub` | the body is a stub |
-| `sections` | the five headings are not all there, in order |
-| `no-files` | the file list is empty |
-| `file-entry` | an entry has no kind or no description, or its parentheses hold more than the kind and a `has:` field |
-| `has` | a `has:` field stands on an entry that is not `changed` or is on a document, is empty, or holds a name that is no identifier |
-| `no-symbols` | a `changed` entry on a code file that holds a name has no `has:` |
-| `criteria` | there is no acceptance criterion, or a criterion has no backticked anchor |
-| `breakage-entry` | `### Left broken` has no bullet, or a bullet has no backticked check |
-| `line-number` | the body, outside code fences, points at a file by line number as `<path>:<n>` or `#L<n>` |
-| `option-shape` | an option has no indented line under it: the next non-blank line is not indented, or is an option |
-| `decision-shape` | a decision does not have 2 to 4 options, or does not have exactly one `(recommended)` |
-| `only-you-know` | a decision has no line that starts with `Only you know:` followed by text |
-| `decisions-open` | a decision is open |
-| `decisions-contradictory` | a decision is contradictory |
+`project.sh --lint` checks the part of the bar a script can see (`state.md`, **When an issue is ready**), and
+`--parent-lint` checks a parent body, which `project.sh <P>` prints as `parent.lint`. Each reason carries its `code`
+and the `fix` to apply, and the outputs are in `project.sh --help`. `--check` alone reports `no-symbols`, because
+only it reads the file at the ref, and a path missing at the ref holds no name.
 
 The lint does not look at `### Shared state` or at `### Model decisions`. The main sessions and the project reviewer do.
-
-`project.sh --parent-lint` reports these codes in `reasons` for a parent body (**The parent issue body**), and
-`project.sh <P>` prints them as `parent.lint`.
-
-| Code | Fails when |
-| --- | --- |
-| `from` | no line above the first heading reads `From: ` and a backticked branch |
-| `roadmap` | a `Roadmap:` line above the first heading names none of the six roadmap paths, or has no heading after the path |
-| `order` | a line under `## Order` is neither blank nor `<i>. #<n>` |
-| `sections` | the headings other than `## Order` are not `## Goal`, `## Design`, `## Decisions`, `## Out of scope` in that order, or `## Order` comes after `## Goal` |
-| `decision-shape` | as in the sub-issue lint, with `None.` passing |
-| `only-you-know` | as in the sub-issue lint |
-| `decisions-open` | as in the sub-issue lint |
-| `decisions-contradictory` | as in the sub-issue lint |
 
 ## The split
 
 The split is what the split step's planner returns: the sub-issues of a project before any is filed, or why there
-are none yet. The step keeps it as a file in `$TMP` and never posts it. Its shape:
+are none yet. The step keeps it as a file in `$TMP` and never posts it. Its shape is under **Files.** in
+`project.sh --help`.
 
-````markdown
-## Tasks
-
-### T1. <title>
-
-After: T2, T5
-Judged alone: <what a reviewer can judge in it without the other tasks>
-
-<the planner's text for this task>
-
-## Parent
-
-<one fence of four backticks that holds the parent's sections from `## Goal` on>
-
-## Edges
-
-- remove #<Q>: <why>
-- add #<Q>: <why>
-
-## Roadmap
-
-<one line: the last task removes the entry `<heading>` from `<path>`, or why there is no roadmap task>
-
-## Decisions
-
-### D<n>. <question>
-...
-````
-
-- **`## Parent`** holds either the one line `unchanged`, or exactly one fence of four backticks and nothing else. The
-  fence opens with four backticks, optionally followed by `markdown`, and closes with four backticks, and no line
-  inside it is four or more backticks alone. It holds the parent's sections from `## Goal` on, as filing writes them.
-- **`## Edges`** reads `None.`, or holds lines `- remove #<Q>: <why>` and `- add #<Q>: <why>`.
-- **Empty parts**: `After:` reads `After: none`. `## Edges` and `## Decisions` read `None.` when they are empty.
+- **A task** carries the planner's text under its `Judged alone:` line, which says what a reviewer can judge in it
+  without the other tasks.
+- **`## Parent`** holds the parent's sections from `## Goal` on, as filing writes them, or `unchanged`.
+- **`## Roadmap`** is one line: the last task removes the entry `<heading>` from `<path>`, or why there is no roadmap
+  task.
 - **Decisions** follow **Decisions** above, numbered after the parent's highest `D<n>`, every box unticked. What each
   option changes is written under its box. A fork the planner settles goes under `### Model decisions` in the
   `## Parent` fence instead.
@@ -529,21 +334,8 @@ The split ends in exactly one of four **outcomes**:
 | `wait` | `## Tasks` `None.` with why, `## Decisions` `None.`, one or more `add` lines, `## Parent` `unchanged` | the `remove` and `add` edges |
 | `no` | `## Tasks` `None.` with why, `## Decisions` `None.`, `## Edges` `None.`, `## Parent` `unchanged` | nothing |
 
-`project.sh --split-lint <file|->` prints `{"ok", "reasons", "outcome"}`, with `outcome` one of the four, or null
-exactly when `ok` is false. It reports these codes in `reasons`:
-
-| Code | Fails when |
-| --- | --- |
-| `sections` | the `## ` headings are not `## Tasks`, `## Parent`, `## Edges`, `## Roadmap`, `## Decisions`, in that order |
-| `task` | the `T` numbers are not 1 to n in order, a `### T<k>.` block lacks a `Judged alone:` line or an `After:` line that reads `After: none` or `After: ` followed by `T<k>` joined by `, `, `After:` names a T that does not exist, or `## Tasks` holds no block and does not open with `None.`, or opens with `None.` and holds a block |
-| `parent` | `## Parent` is neither `unchanged` nor the one fence above, the text of its fence does not open at `## Goal`, or it fails `--parent-lint` on anything but `from` and `roadmap` |
-| `edge` | a line under `## Edges` is neither `None.` nor `- remove #<n>: <text>` nor `- add #<n>: <text>` |
-| `outcome` | the parts make none of the four outcomes above, and neither `sections` nor `task` is reported |
-| `decision-shape` | as in the sub-issue lint, with `None.` passing |
-| `only-you-know` | as in the sub-issue lint |
-| `decision-ticked` | a decision of the split has a box checked |
-
-A split's decisions are open until the user ticks them in the parent, so the lint reports neither `decisions-open`
+`project.sh --split-lint <file|->` prints the outcome, null while a reason stands, and each reason with the `fix` to
+apply. A split's decisions are open until the user ticks them in the parent, so the lint reports neither `decisions-open`
 nor `decisions-contradictory`.
 
 ## Fixed tokens

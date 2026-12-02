@@ -22,7 +22,14 @@ import {
   type ContentEdit,
   type DecisionWaitEntry,
 } from "./pure/decision-waits.ts";
-import { decisionCounts, lint, parentLint, parseBody, unkept } from "./pure/issue-body.ts";
+import {
+  decisionCounts,
+  lint,
+  parentLint,
+  parseBody,
+  unkept,
+  type LintReason,
+} from "./pure/issue-body.ts";
 import { isoSeconds } from "./pure/phases.ts";
 import { readCheck, readOrder, readParent, readProject } from "./project.ts";
 
@@ -304,7 +311,7 @@ export type SubArgs = {
 
 const subWrite = (p: number, a: SubArgs): StatusObject => {
   const result = lint(parseBody(textOf(a.body)));
-  if (result.reasons.some((reason) => reason !== "decisions-open" && reason !== "stub")) {
+  if (result.reasons.some(({ code }) => code !== "decisions-open" && code !== "stub")) {
     stop("lint", "the body fails the lint", { reasons: result.reasons });
   }
   refuseClosed(view(p), p);
@@ -429,9 +436,9 @@ const editWrite = (n: number, since: string, body: string, title: string | null)
   const before = view(n);
   if (before.labels.includes("project")) {
     const { reasons } = parentLint(parseBody(textOf(body)));
-    const open = reasons.includes("decisions-open");
+    const open = reasons.some(({ code }) => code === "decisions-open");
     if (
-      reasons.some((reason) => reason !== "decisions-open") ||
+      reasons.some(({ code }) => code !== "decisions-open") ||
       (open && projectRead(n, () => readParent(n, process.cwd())).subIssues.totalCount > 0)
     ) {
       stop("lint", "the parent body fails the parent lint", { reasons });
@@ -466,8 +473,8 @@ const opposite = { add: "remove", remove: "add" } as const;
 
 const redrawWrite = (p: number, k: number, a: RedrawArgs): StatusObject => {
   const text = textOf(a.body);
-  const allowed = (reasons: readonly string[]): boolean =>
-    reasons.every((reason) => a.ask && reason === "decisions-open");
+  const allowed = (reasons: readonly LintReason[]): boolean =>
+    reasons.every(({ code }) => a.ask && code === "decisions-open");
   const reasons = lint(parseBody(text)).reasons;
   if (!allowed(reasons)) {
     stop("lint", "the body fails the lint", { reasons });

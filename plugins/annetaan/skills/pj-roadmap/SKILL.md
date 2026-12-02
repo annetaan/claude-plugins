@@ -83,8 +83,8 @@ A failed fetch means origin has no `<base>`: say so and stop. Otherwise act on t
   ```
 
   The first answer ends the skill as `ok` does. The second goes on to step 3 with `path` and no `reasons`.
-- A reason `no-file`: say that there is no roadmap file, that it goes at one of the six paths of `shared/format.md`, **The
-  roadmap file**, and what the format asks. Stop.
+- A reason `no-file`: say that there is no roadmap file, that it goes where its `fix` says, and what `shared/format.md`, **The
+  roadmap file**, asks of it. Stop.
 - A reason `several-files`: name `files`, say that exactly one may stay, and stop. Which one to keep is the user's
   decision.
 - Anything else: go on, keeping `path` and `reasons`.

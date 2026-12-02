@@ -8,7 +8,6 @@ import {
   bin,
   breaks,
   captured,
-  codesOf,
   env,
   fakePath,
   gives,
@@ -26,6 +25,7 @@ import {
   write,
   wt,
 } from "./flow-fixtures.ts";
+import { codesOf } from "./lint-codes.ts";
 
 const decisionsFile = (path: string): void => {
   write(
