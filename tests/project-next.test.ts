@@ -17,13 +17,29 @@ const bin = join(tmp, "bin");
 const work = join(tmp, "work");
 const issuesJson = join(tmp, "issues.json");
 const branchesJson = join(tmp, "branches.json");
+const prsJson = join(tmp, "prs.json");
+const setPrs = (merged: readonly number[]): void => {
+  writeFileSync(
+    prsJson,
+    `${JSON.stringify(
+      merged.map((n) => ({
+        number: 100 + n,
+        state: "MERGED",
+        isDraft: false,
+        url: `https://github.com/test/repo/pull/${100 + n}`,
+        body: `Implements #${n}\nPart of #1\n`,
+      })),
+    )}\n`,
+  );
+};
+setPrs([]);
 mkdirSync(home);
 mkdirSync(bin);
 writeFileSync(
   join(bin, "gh"),
   `#!/usr/bin/env bash
 if [ "$1 $2" = "pr list" ]; then
-  echo '[]'
+  cat '${prsJson}'
   exit 0
 fi
 if [ "$1 $2" = "api graphql" ]; then
@@ -139,13 +155,49 @@ const setGraph = (
 
 const next = () => json(run(["-R", "test/repo", "1", "--next"]));
 const view = () => json(run(["-R", "test/repo", "1"]));
-const verdict = (d: { next: string; why: string; issue: number }) => [d.next, d.why, d.issue];
+const verdict = (d: { next: string; why: string; issues: readonly number[] }) => [
+  d.next,
+  d.why,
+  d.issues,
+];
 
 test("an issue stopped on a decision goes to the user, then to the doctor", () => {
   setGraph(project(2, 3), [issue(2, "none", "open"), issue(3, "ready", "none", 2)]);
-  assert.deepEqual(verdict(next()), ["user", "decisions", 2]);
+  assert.deepEqual(verdict(next()), ["user", "decisions", [2]]);
   setGraph(project(2, 3), [issue(2, "none", "ticked"), issue(3, "ready", "none", 2)]);
-  assert.deepEqual(verdict(next()), ["doctor", "not-ready", 2]);
+  assert.deepEqual(verdict(next()), ["doctor", "not-ready", [2]]);
+});
+
+test("independent ready issues of the run order come out together, the blocked one left out", () => {
+  setGraph(project(2, 3, 4), [
+    issue(2, "ready", "none"),
+    issue(3, "ready", "none", 2),
+    issue(4, "ready", "none"),
+  ]);
+  assert.deepEqual(verdict(next()), ["issue", "workable", [2, 4]]);
+});
+
+test("the batch stops at stopAt, so a ready issue after it waits", () => {
+  setGraph(project(2, 3, 4), [
+    issue(2, "ready", "none"),
+    issue(3, "none", "none"),
+    issue(4, "ready", "none"),
+  ]);
+  assert.deepEqual(verdict(next()), ["issue", "workable", [2]]);
+});
+
+test("every open issue with a merged pull request comes out for close-merged, smallest first", () => {
+  setGraph(project(4, 2, 3), [
+    issue(2, "ready", "none"),
+    issue(3, "ready", "none"),
+    issue(4, "ready", "none"),
+  ]);
+  setPrs([4, 2]);
+  try {
+    assert.deepEqual(verdict(next()), ["issue", "close-merged", [2, 4]]);
+  } finally {
+    setPrs([]);
+  }
 });
 
 test("a parent with no sub-issue and an open decision reads user / decisions", () => {
@@ -153,19 +205,19 @@ test("a parent with no sub-issue and an open decision reads user / decisions", (
     `From: \`main\`\n\n## Goal\n\nx\n\n## Design\n\ny\n\n## Decisions\n\n${decisionsOf(decision)}\n## Out of scope\n\nz\n`;
   setGraph(parentBody("open"), []);
   const d = next();
-  assert.deepEqual([d.next, d.why, d.issue, d.url], ["user", "decisions", 1, null]);
+  assert.deepEqual([d.next, d.why, d.issues, d.url], ["user", "decisions", [1], null]);
   setGraph(parentBody("ticked"), []);
-  assert.deepEqual(verdict(next()), ["split", "file", null]);
+  assert.deepEqual(verdict(next()), ["split", "file", []]);
 });
 
 test("an issue stopped on a detail goes to the doctor", () => {
   setGraph(project(2, 3), [issue(2, "blocker", "none"), issue(3, "ready", "none", 2)]);
-  assert.deepEqual(verdict(next()), ["doctor", "blocker", 2]);
+  assert.deepEqual(verdict(next()), ["doctor", "blocker", [2]]);
 });
 
 test("a ready issue with its decisions settled is workable", () => {
   setGraph(project(2, 3), [issue(2, "ready", "none"), issue(3, "ready", "none", 2)]);
-  assert.deepEqual(verdict(next()), ["issue", "workable", 2]);
+  assert.deepEqual(verdict(next()), ["issue", "workable", [2]]);
 });
 
 test("the project shows workable, runOrder, stopAt and waiting", () => {
@@ -183,7 +235,7 @@ test("the project shows workable, runOrder, stopAt and waiting", () => {
   assert.deepEqual(shown.parent.runOrder, [2, 3]);
   assert.deepEqual(shown.parent.stopAt, { number: 4, why: "not-ready" });
   assert.deepEqual(shown.parent.waiting, [5]);
-  assert.deepEqual(verdict(next()), ["issue", "workable", 2]);
+  assert.deepEqual(verdict(next()), ["issue", "workable", [2]]);
 });
 
 test("every sub-issue closed with a conflicting project pull request reads project-pr conflict", () => {

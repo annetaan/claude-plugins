@@ -2,9 +2,16 @@
 
 > This file is read by `pj-auto`'s main session for an `issue` step that `project.sh <P> --next` names. The paths it uses are the ones **Paths: `$AUTO`** in `SKILL.md` gives, and `$TMP` is the one from **The drive** in `SKILL.md`.
 
-One issue step takes one sub-issue, `--next`'s `issue`: it closes it when its pull request merged earlier (why
-`close-merged`), or runs it through workflow's task loop and merges its pull request into the base branch (why
-`workable`). **The start** runs first in both.
+One issue step takes the sub-issues of `--next`'s `issues`, the batch: it closes each one whose pull request merged
+earlier (why `close-merged`), or runs each one through workflow's task loop, side by side, each in a worktree of its
+own, and merges their pull requests into the base branch one at a time (why `workable`). No issue of a `workable`
+batch waits on another (`shared/state.md`, **What comes next**, row 11). **The start** runs first in both, once per
+step.
+
+**The main session stays in `<MAIN>` for the whole step**, and never enters an issue's worktree. Every command for an
+issue names that issue's worktree `<WT>`: `git -C <WT> ...`, `flow.sh ... <WT>`, `agy-agent.sh ... --cwd <WT>`, and the
+worktree line every sub-session prompt carries. Below, `<k>` is one issue of the batch, and what is written for `<k>`
+is done for each.
 
 ## The start
 
@@ -87,7 +94,7 @@ builds on `origin/<base>` and never checks out a local `<base>`, so the user may
 
 ## Closing a merged issue
 
-For why `close-merged`: `--next`'s issue `<k>` is open, and its pull request `#<m>` merged into `<base>`. Write
+For why `close-merged`: take the issues of `issues` in turn. Each `<k>` is open, and its pull request `#<m>` merged into `<base>`. Write
 `$TMP/<k>-closed.md`. It starts with `**[pj-auto]**`, says PR #<m> merged into `<base>`, and says the issue step closed
 the issue because GitHub does not close an issue on a merge into a branch other than the default branch. Then close
 the issue.
@@ -100,9 +107,11 @@ Print `#<k> done: PR #<m> merged earlier, issue closed`. No `steps/run-issue.md`
 
 ## Running the issue
 
-For why `workable`: `--next`'s issue `<k>` is the first of `parent.runOrder`.
+For why `workable`: `--next`'s `issues` are the issues of `parent.runOrder` that wait on no open issue, in that
+order. Everything up to step 3 runs once for the batch or one issue after another. Only the runs of step 3 go side
+by side.
 
-**With `<behind>` above 0**, bring `<from>` in first: take **Bringing `<from>` in** in `steps/run-sync.md`. It asks
+**With `<behind>` above 0**, bring `<from>` in first, once for the batch: take **Bringing `<from>` in** in `steps/run-sync.md`. It asks
 nothing: the drive's approval covered it.
 
 - **`in <sha>`**: end the sync worktree as **Ending the sync worktree** in `steps/run-sync.md` says, with `--since <sha>`.
@@ -115,14 +124,16 @@ With `<behind>` 0, nothing happens here.
 Run `git branch -a` once. Pick a branch pattern in the repository's own naming that holds the issue number, such
 as `feat/<n>-<slug>`.
 
-1. **Re-read the project** with `project.sh <P>`.
-   - The issue is closed: end the step `done`.
+1. **Re-read the project** with `project.sh <P>`, once, and take each `<k>` of the batch in turn through steps 1 and
+   2.
+   - The issue is closed: its ending is `done`, and it leaves the batch.
    - The issue's `workable` is false and its `pr` is not merged, as when a human took `ready` off or a stub was filed
-     after `--next`: put no label on the issue and end the step `done`, because `--next` reads the issue again.
+     after `--next`: put no label on the issue. Its ending is `done`, and it leaves the batch, because `--next` reads
+     the issue again.
 2. **Take the path `pr` gives.**
    - **`pr.state` is `MERGED`**: take **Closing a merged issue** for `<k>`.
-   - **`pr.state` is `OPEN`** as `#<m>`: its commits passed review, and only the merge is left. Go to **When
-     a run returns**, as `finished` with `<m>` and no handover lines. No `steps/run-issue.md` and no handover rewrite. Its
+   - **`pr.state` is `OPEN`** as `#<m>`: its commits passed review, and only the merge is left. It goes to **When
+     a run returns** as `finished` with `<m>` and no handover lines, and waits there for its turn to merge. No `steps/run-issue.md` and no handover rewrite. Its
      `decisions` are the decision issues the run that opened `#<m>` filed, read back from GitHub by their label and
      their `Pull request: #<m>` line:
 
@@ -137,6 +148,8 @@ as `feat/<n>-<slug>`.
      ```bash
      $AUTO/scripts/run.sh worktree <P> <k> <branch>
      ```
+
+     Each issue gets its own `<branch>` and its own worktree. Run these calls one after another, never two at once.
 
      - **`ready`**: `worktree` is the new worktree `pj-<P>-<k>-<stamp>` under `<MAIN>/.claude/worktrees/`, `name` its
        name, and `branch` is checked out there. A leftover `<branch>` with no commits of its own was deleted and
@@ -155,7 +168,7 @@ as `feat/<n>-<slug>`.
          nothing about them.
 
        Then take **Sharing `.worktreeinclude`** in `workflow/worktree.md`, which runs `include.sh share`, with
-       `<default>` as `defaultBranch`.
+       `<default>` as `defaultBranch`, once for the batch, after the first `ready`.
 
        The worktree has the ignored files `<MAIN>/.worktreeinclude` names, copied by `run.sh worktree`, and none of
        the others, such as installed dependencies. The first worker prepares what the
@@ -163,16 +176,9 @@ as `feat/<n>-<slug>`.
        are not initialized either. When the build or the tests need one, the first worker runs
        `git submodule update --init` in the worktree and leaves that in the handover notes too.
 
-       Then enter it.
-
-       ```
-       EnterWorktree(path: "<worktree>")
-       ```
-
-       Where that tool is not available, `cd "<worktree>"`. A Bash `cd` moves this session only. workflow tells its
-       sub-sessions to enter the worktree themselves, because their directory resets on every bash call. Go to
-       step 3.
-     - **`stop`** with `left`: end the step `stop`. `<branch>` holds `commits` commits that `origin/<base>` lacks, and
+       Do not enter it. `<worktree>` is the issue's `<WT>`. workflow tells its sub-sessions to enter the worktree
+       themselves. Go on with the next issue of the batch.
+     - **`stop`** with `left`: the issue's ending is `stop`. `<branch>` holds `commits` commits that `origin/<base>` lacks, and
        no worktree has it checked out. A `finish` stop in an earlier step leaves exactly this: its reviewed commits
        on `<branch>`, and its worktree on a detached HEAD at the same commit, which `worktree` names, or null when
        no `pj-<P>-<k>-*` worktree has that HEAD. Name `<branch>`, the number in `commits` and `worktree`, and say that
@@ -200,17 +206,27 @@ as `feat/<n>-<slug>`.
 
        With `worktree` null there is no work report: the push opens its pull request with a body that says it
        implements `#<k>`, and the delete loses the commits.
-     - **`stop`** with `checked-out`: end the step `stop`, and name the worktree in `worktree` that has `<branch>` checked
+     - **`stop`** with `checked-out`: the issue's ending is `stop`. Name the worktree in `worktree` that has `<branch>` checked
        out. It is a worktree outside the issue's own, such as `<MAIN>`, or ending one of the issue's own failed, and
        `ended.errors` says why.
-     - **`stop`** with `fetch-failed`: quote `message` and end the step `stop`.
-3. **Run `steps/run-issue.md`.** Read it and follow it.
+     - **`stop`** with `fetch-failed`: quote `message`. The issue's ending is `stop`.
+3. **Run `steps/run-issue.md` for every issue of the batch that has a worktree, side by side.** Read it once and
+   follow it per issue. Run its **Begin**, the design and the notes for one issue after another, then start every
+   issue's design session at once, in the background (`run_in_background: true` for `Agent`, as for
+   `agy-agent.sh start`). From there, each issue moves on as soon as its own phase ends, through its
+   worker, its review seats, `flow.sh verify`, `flow.sh round`, its commits, its finish, its push and its draft pull
+   request, while the other issues of the batch go on. Keep each issue's sessions, `<WT>`, `<WORKDIR>`, `<START>`
+   and `name` apart, and name the issue in every progress line.
+
+**The batch ends** when every issue of it has an ending, `done` or `stop` as **Ending the step** lists them. An issue
+that ends `stop` does not stop the others: they run on to their own endings. Then take **Ending the step**.
 
 ## A redrawn issue
 
 `steps/run-issue.md` comes here with the design session's `Body:`, `Order:` and `Notes:`, and with
 `Stop: ask` when its `Body:` carries a new decision. `<a>` and `<b>` below are issue numbers of open sub-issues of
-`#<P>`.
+`#<P>`. One issue of the batch at a time goes through this section, and another issue's redraw waits until it is done,
+because each one writes `## Order`.
 
 1. **Write the files.** Read `updatedAt` of `#<k>` and keep it. Every pass through this section reads it again,
    because a pass before it may have written the issue: a `cycle` or `check` stop leaves the body written.
@@ -244,7 +260,9 @@ as `feat/<n>-<slug>`.
 3. **Act on what it prints.**
    - `ok` under `Stop: ask`: take the stop `decision` in **When a run returns**. No notes.
    - `ok` otherwise: post the notes (step 4), print `#<k> redrawn`, and answer `reordered` when `reordered` is true,
-     go on otherwise.
+     go on otherwise. When the call wrote edges, read `project.sh <P>` again. Another issue `<j>` of the batch still
+     running that now has an open blocker is set aside: send nothing more to its sessions, run the `end` call of
+     **When a run returns** for it, and print `#<j> set aside`. Its ending is `done`, as for `reordered`.
    - `moved` or `closed`: a human edited or closed the issue or the parent during the pass, and nothing was written.
      Take the stop `user` in **When a run returns**, saying so.
    - `check` under `Stop: ask`: take the stop `decision` too. The body with its new decision is already on GitHub, a
@@ -273,16 +291,13 @@ as `feat/<n>-<slug>`.
 screenshots that could not be attached, `decisions`, the decision issues it filed or why none were filed, and
 `stop requested` (yes or no).
 
-First leave the issue's worktree, when this session stands in one, because `run.sh merge` removes it.
+**At most one `run.sh merge` runs at a time.** While one runs, a `finished` issue waits in a queue, in the order it
+finished, and the other issues of the batch go on. When the merge in flight has exited and its steps below are done,
+the next issue of the queue goes through them. Each merge builds on `origin/<base>` as the merge before it left it, so
+two issues that touched one file meet as `conflict`, never as a race.
 
-```
-ExitWorktree(action: "keep")
-```
-
-Where that tool is not available, `cd "<MAIN>"`.
-
-**With `stop requested: yes`, do not merge.** The user said stop. Fold the handover lines as step 3 says, then end the
-step `stop`. The pull request stays a draft, and the next issue step merges it and reads its decision issues back from GitHub
+**With `stop requested: yes`, do not merge.** The user said stop. Fold the handover lines as step 3 says. The issue's
+ending is `stop`. The pull request stays a draft, and the next issue step merges it and reads its decision issues back from GitHub
 (the `pr.state` is `OPEN` case of **Running the issue** step 2). The worktree stays with the branch checked out, and that later
 `merge` removes it.
 
@@ -290,47 +305,43 @@ step `stop`. The pull request stays a draft, and the next issue step merges it a
    branch closes nothing, so `run.sh merge` closes the issue with it.
 2. Merge the pull request, close `#<k>`, remove the issue's worktree and delete the head branch. The merge waits
    for every check on the pull request to pass, required or not. Run this as a
-   background command and wait for it to exit, because waiting on the checks can outlast a foreground command. Then
-   act on the JSON it printed. On a non-zero exit, quote its message and end the step `stop`, as the `run.sh` rule says.
+   background command, because waiting on the checks can outlast a foreground command, and the other issues of the
+   batch go on while it waits. When it exits, act on the JSON it printed. On a non-zero exit, quote its message. The
+   issue's ending is `stop`, as the `run.sh` rule says.
 
    ```bash
    $AUTO/scripts/run.sh merge <P> <k> <m> --comment "$TMP/<k>-closed.md"
    ```
 
-   - **`stop`** with `review`, `conflict`, `merge-failed` or `not-the-pr`: say so, quote `message`, and end the step `stop`.
+   - **`stop`** with `review`, `conflict`, `merge-failed` or `not-the-pr`: say so and quote `message`. The issue's ending is `stop`.
      After any `merge` stop the worktree stays with the branch checked out, and the next issue step's `merge` removes it.
    - **`stop`** with `no-checks`, `checks-unreadable`, `checks-failed` or `checks-timeout`: quote `message`. The pull
      request stays a draft, and the next issue step merges it. After `checks-failed` the next issue step stops again until the checks
      pass, from a push to the branch or a rerun of the failed jobs (`gh run rerun <id> --failed`). After
      `checks-timeout`, a check named in `message` was still pending when the ceiling passed, which the job timeouts of
      the pull request's workflows set; rerun its workflow (`gh run rerun <id>`), and the next issue step merges once the checks
-     pass. End the step `stop`.
+     pass. The issue's ending is `stop`.
    - **`merged`** with a non-empty `errors`: the merge went through, and a later step failed. Report each `step` with
-     its `message`, fold the handover lines as step 3 says, then end the step `stop`. When `close` failed, the issue stays
+     its `message` and fold the handover lines as step 3 says. The issue's ending is `stop`. When `close` failed, the issue stays
      open with its pull request merged, and the next drive closes it. With `step` `worktree` and `worktree` null, the
      issue's worktree held work, or its removal failed, so it stays, with its local branch, for
      `/annetaan:cleanup <P>`.
    - **`merged`**: `worktree` names the issue's worktree it removed, with the work reports it `moved` into
      `<MAIN>/work-reports/`, or is null when no worktree of `#<k>` had the head branch checked out. Go on.
-3. **Fold the handover lines into the notes**, as **Folding the handover lines** says. With no
-   handover lines, as on the `OPEN` path of **Running the issue** step 2, skip this step.
+3. **Fold the handover lines into the notes**, as **Folding the handover lines** says, before the next merge of the
+   queue starts. Folds run one at a time, each reading the comment again. With no handover lines, as on the `OPEN`
+   path of **Running the issue** step 2, skip this step.
 4. Print one progress line: `#<k> done: PR #<m> merged, decisions: <the URLs of the decision issues, or why
    none were filed>`. After a context summary, the drive comes back as **After a context summary** in `SKILL.md`
    says, and the progress and the decision issues of each merged issue from these lines and `project.sh <P>`.
 
-Then end the step `done`.
+The issue's ending is `done`.
 
 **`stopped`** carries the reason, `<WORKDIR>` (the absolute path, or none), `<START>`, and the text: the `Unplanned:`
 report, the decision `#<k> D<d>`, the failing lint or `--check` JSON, or for `finish` the failed step. A stopped run has
 opened no pull request.
 
-Leave the issue's worktree first, when this session stands in one.
-
-```
-ExitWorktree(action: "keep")
-```
-
-Where that tool is not available, `cd "<MAIN>"`. When the reason is not `finish`, end the worktree before any
+Send nothing more to the issue's sessions. When the reason is not `finish`, end the worktree before any
 comment, with `<name>` from `run.sh worktree` and `<START>`.
 
 ```bash
@@ -358,7 +369,7 @@ Act by what `end` prints.
 - A non-zero exit: an exception to the `run.sh` rule in **Paths: `$AUTO`** in `SKILL.md`, because the stop is already under way.
   Quote the message, and carry on with the reason's steps, so the stub or the notices are still filed.
 
-Then act by the reason, and end the step as **Ending the step** says. Every comment below is written to a file under `$TMP` and starts with
+Then act by the reason. The issue's ending is `done` or `stop` as **Ending the step** lists them. Every comment below is written to a file under `$TMP` and starts with
 `**[pj-auto]**`. When `end` printed `kept`, each comment of `blocking`, `detail` and `round cap` says: "The work so
 far, `<commits>` commit(s)", with "and uncommitted changes" when `changes` is not empty, "stays in the worktree
 `.claude/worktrees/<name>` on the machine that ran this. The next issue step redoes the issue in a new worktree.
@@ -417,11 +428,11 @@ Act by what `run.sh stop` prints.
   `**[pj-auto]**`, and run the call again.
 - **`stop`** with a `step`: the writes before `step` are on GitHub, and the comment is not. Report `reason`,
   `message`, `step` and `stub` when it is there, say what was left unwritten, and run nothing again, because a second
-  `blocking` call files a second stub. End the step `stop`.
+  `blocking` call files a second stub. The issue's ending is `stop`.
 - Any other `stop` falls under the `run.sh` rule in **Paths: `$AUTO`** in `SKILL.md`.
 
 **`nothing-left`** carries `<WORKDIR>`, `<START>` and the evidence: the design session found that the code on the base
-branch already makes the goal true. Leave the worktree and run the same `end` call, which removes it and the branch
+branch already makes the goal true. Run the same `end` call, which removes it and the branch
 when nothing changed since `<START>`. Write a
 comment to `$TMP/<k>-nothing-left.md` that starts with `**[pj-auto]**` and gives the evidence, `ran:` and `saw:`
 per acceptance criterion. `issue.sh close` posts it and closes `#<k>` as completed in one call, so it still counts as a
@@ -431,11 +442,11 @@ closer in `parent.breakage`.
 <plugin>/scripts/issue.sh close <k> --reason completed --comment "$TMP/<k>-nothing-left.md"
 ```
 
-Print `#<k> done: nothing left, closed` and end the step `done`. No handover rewrite.
+Print `#<k> done: nothing left, closed`. The issue's ending is `done`. No handover rewrite.
 
 **`reordered`** carries `<WORKDIR>` and `<START>`: a redraw gave `#<k>` an open blocker, so the issue is set aside.
-Leave the worktree, run the same `end` call, print `#<k> set aside`, and end the step `done`. The next `--next` reads
-the new run order.
+Run the same `end` call and print `#<k> set aside`. The issue's ending is `done`. The next `--next` reads the new run
+order.
 
 ## Unplanned work
 
@@ -476,22 +487,22 @@ A `moved` stop means a human changed the comment since the read: read it again a
 
 ## Ending the step
 
-Leave the worktree this session stands in, when it stands in one, with `ExitWorktree(action: "keep")`, or
-`cd "<MAIN>"` where that tool is not available. `run.sh merge` and `run.sh end` already dealt with its branch. Then
-print `step <i> ended done` or `step <i> ended stop <one line>`.
+The step ends once every issue of the batch has its ending. `run.sh merge` and `run.sh end` already dealt with each
+branch. It ends `done` when every issue's ending is `done`, and `stop` otherwise, the one line naming each issue that
+stopped and why. Print `step <i> ended done` or `step <i> ended stop <one line>`.
 
-The step ends `done` when:
+An issue's ending is `done` when:
 
 - `run.sh close` printed `closed`
 - the issue was closed, or no longer workable with its pull request not merged, on the re-read of **Running the issue** step 1
 - `run.sh merge` printed `merged` with an empty `errors`
 - the run returned `nothing-left` and `issue.sh close` closed the issue
-- the run returned `reordered`
+- the run returned `reordered`, or another issue's redraw set it aside
 - the run returned `stopped` with `blocking`, `decision` or `detail`, and `run.sh stop` printed `stopped`
 
 Every ending not on this list is a stop, `round cap` among them.
 
-The step's line in the drive's report holds: the merged pull request's URL and the URLs of its decision issues, or why
+The step's line in the drive's report holds, per issue of the batch: the merged pull request's URL and the URLs of its decision issues, or why
 none were filed; or the stop and what it left on GitHub (a decision as `<issue URL> D<k>` with what the design session
 found); the issues the detail pass redrew, with what changed, set aside or closed with nothing left; the stubs filed,
 `later` and `blocker`; a worktree `run.sh end` kept, with its `name`, the number in `commits` and whether `changes` is
@@ -505,8 +516,11 @@ screenshots that could not be attached, with their paths and the URL of the pull
 
 ## Rules of the step
 
-- **One task at a time.**
-- **Every command of an entry runs in that entry's worktree.**
+- **The issues of a batch run side by side, each in its own worktree, and the main session stays in `<MAIN>`.**
+  Every command for an issue names that issue's worktree (`git -C <WT>`, `flow.sh ... <WT>`, `--cwd <WT>`).
+- **One at a time, whatever the batch**: `run.sh worktree`, **A redrawn issue**, `run.sh merge` and **Folding the
+  handover lines**. Each writes the base branch, the clone's worktrees, `## Order` or the handover comment, which
+  every issue of the batch shares.
 - **Never merge a pull request that `project.sh` does not report as the issue's `pr`.**
 - **The next issue step never uses the work a stopped run left in a worktree `run.sh end` kept, commits included.** The issue is redone in a new worktree.
 - **Close an issue only through `run.sh close` or `run.sh merge`, which refuse one that is not due, a project's

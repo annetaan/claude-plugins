@@ -37,7 +37,7 @@ skills carry a project. `pj-plan` cuts the work into projects, each a parent iss
 parents of the projects it waits on. `pj-auto` then carries one project to its pull request, one step at a time: it
 splits the project into sub-issues once every project it waits on is merged, stopping only for a decision only you
 can make; it reviews the project and labels the issues ready; its issue step runs `workflow`
-once per sub-issue, merges each pull request into the project's branch and closes the issue; and at the end it opens
+once per sub-issue, side by side for the ones that wait on no other, merges each pull request into the project's branch and closes the issue; and at the end it opens
 the pull request that takes the project's branch back. `cleanup` tidies up after a merged project. The pj skills pass
 one thing through the conversation, which project it is on, so a drive started without a number goes on with that
 project. Everything else each one reads from GitHub afresh.
@@ -228,7 +228,8 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
   are listed for you to leave one. Then it rewrites the run order and labels `ready` every issue that came out clear.
   The drive stops while a decision is open, and you run `/annetaan:pj-auto <P>` again after ticking.
 - **Issues run and merged.** Each `ready` issue of the run order goes through workflow in a git worktree of its own
-  under `.claude/worktrees/`, so you can keep working in your clone. On the first one it creates the project's branch
+  under `.claude/worktrees/`, so you can keep working in your clone. The `ready` issues that wait on no other open
+  issue run side by side in one step, and their pull requests merge into the project's branch one at a time. On the first one it creates the project's branch
   and assigns you to the parent, and it stops when someone else is assigned. [workflow](skills/workflow/README.md#driven-from-an-issue)
   first has a design session check once that the issue's premises hold on the project's branch. The design session runs on
   `agy` when the repository's runner is `agy`, and on `annetaan:workflow-design` when `agy` cannot take its first
@@ -267,7 +268,7 @@ flowchart TD
     split -.->|"a decision only you can make,<br/>in the parent"| you
     you -.->|"after ticking"| split
     file --> doctor["pj-auto doctor step<br/>reviewer reads the whole project,<br/>writers redraw what does not hold,<br/>run order rewritten, ready on what is clear"]
-    doctor --> run["pj-auto issue step, per issue<br/>makes the project's branch on the first one,<br/>brings the branch it came from in when it moved,<br/>then branch, premise check against the code, workflow,<br/>draft pull request, merge<br/>into the project's branch"]
+    doctor --> run["pj-auto issue step, independent issues side by side<br/>makes the project's branch on the first one,<br/>brings the branch it came from in when it moved,<br/>then branch, premise check against the code, workflow,<br/>draft pull request, merge<br/>into the project's branch"]
     run -->|"stub, blocker or detail failed"| doctor
     run -->|"all merged"| pr["pj-auto project-pr step merges the branch it came from<br/>into the project's branch, then opens<br/>the pull request back into it"]
     pr --> done(["you merge it"]) --> cleanup["cleanup<br/>closes the parent,<br/>removes the project's worktrees and branch,<br/>brings your branch up to date"]

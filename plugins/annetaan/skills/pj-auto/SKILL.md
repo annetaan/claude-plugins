@@ -25,7 +25,9 @@ the labels and the comments.
 
 The main session stands in `<MAIN>` between entries, and runs only `project.sh`, `issue.sh`, `run.sh`, `include.sh`
 and `level.sh show` there. They only read it, except that `include.sh share` makes a `propose-*` worktree of its own.
-It enters an entry's worktree for that entry and leaves it before `run.sh merge` or `run.sh end`, which remove it. The
+**It never enters an issue's worktree**, because the issues of one step run side by side: every command for an issue
+names its `<WT>` (`git -C <WT>`, `flow.sh ... <WT>`, `agy-agent.sh --cwd <WT>`), as `steps/issue.md` says. It enters a
+sync worktree only for that sync, and leaves it before `run.sh end` removes it (`steps/run-sync.md`). The
 user keeps working in `<MAIN>` while the drive goes on. The drive never switches, stashes, commits or cleans there.
 
 ## Paths: `$AUTO`
@@ -147,10 +149,12 @@ hands one over.**
    hand-over of one, is the approval**: print the summary and ask nothing. Then print `drive #<P>`, or
    `drive #<P> once`.
 5. **The loop.** Keep the `fingerprint` of the `--next` read before the step. Number the steps of this drive from 1
-   as `<i>`, and print `step <i> <next> <why> #<issue>`, with `-` in place of `#<issue>` when `issue` is null.
+   as `<i>`, and print `step <i> <next> <why> <issues>`, with `<issues>` the numbers of `issues` as `#<a>,#<b>`, or
+   `-` when `issues` is empty. An issue step takes every issue of `issues` in one step, `once` included.
 
-   **Before a doctor step**, look at this drive's `step <i> doctor` lines. When two of them already name the same
-   `issue`, or, when `issue` is null, the same `why`, do not run it: the drive stops on `doctor-cap`.
+   **Before a doctor step**, look at this drive's `step <i> doctor` lines. A doctor step names one issue at most.
+   When two of them already name the same issue, or, when `issues` is empty, the same `why`, do not run it: the drive
+   stops on `doctor-cap`.
 
    Read `$AUTO/steps/<next>.md` again before every step, and follow its section for `why`. The step ends with
    `step <i> ended done` or `step <i> ended stop <one line>`, as its **Ending the step** says. Then run `--next`
@@ -169,7 +173,7 @@ hands one over.**
 
 After each `--next` read, record how long the project waits on the user's ticks, in the parent's
 `**[pj-auto]** Decision waits` comment (**Comments** in `shared/between-skills.md`). When `next` is `user` and `why`
-is `decisions`, open a wait for the issue that holds the open decision:
+is `decisions`, open a wait for the issue that holds the open decision, the one number of `issues`:
 
 ```bash
 <plugin>/scripts/issue.sh decision-wait <P> start <issue>
@@ -209,9 +213,9 @@ no `runner=` argument. The issue and project-pr steps keep `level` and `source`:
 - the decision waits of this drive (**The decision wait**): `wait started #<issue>` for each `started` true, and
   `wait closed #<issue> <seconds>s` for each entry of `closed`
 - the next action, by the `why` of the last `--next` read, or by how the drive stopped:
-  - `decisions`: tick the decisions on GitHub, on the sub-issue or on the parent `issue` names, then
+  - `decisions`: tick the decisions on GitHub, on the sub-issue or on the parent `issues` names, then
     `/annetaan:pj-auto <P>`
-  - `contradictory`: leave one box ticked, on the sub-issue or on the parent `issue` names, then
+  - `contradictory`: leave one box ticked, on the sub-issue or on the parent `issues` names, then
     `/annetaan:pj-auto <P>`
   - `waits`: merge the projects it waits on
   - `merge-project-pr`: merge the project's pull request at `url`, then `/annetaan:cleanup <P>`, which closes the
@@ -237,9 +241,14 @@ conversation still shows.
 
 When the last `step <i>` line has its `ended` line, go on at step 5 of **The drive** with `--next`. Otherwise:
 
-- **An issue step or a project-pr step** comes back inside its entry. While an entry runs, enter again the worktree
-  the last `#<k> worktree <path>` or `sync worktree <path>` line names, when `git rev-parse --show-toplevel` prints
-  anything else. Then run `<plugin>/scripts/flow.sh status <WT>`, and read `steps/run-issue.md` or
+- **An issue step** comes back in `<MAIN>`, and stays there. Read `project.sh <P>` for the issues of the step's
+  `step <i>` line that are still open. For each, `<WT>` is the path of its last `#<k> worktree <path>` line, and
+  `<plugin>/scripts/flow.sh status <WT>` says where its run stands: go on with each run from there, side by side, as
+  below. An issue with no such line has no worktree yet. A sync of the step comes back as a project-pr step does.
+- **A project-pr step, or a sync,** comes back inside its entry. While an entry runs, enter again the worktree
+  the last `sync worktree <path>` line names, when `git rev-parse --show-toplevel` prints
+  anything else. Then run `<plugin>/scripts/flow.sh status <WT>`.
+- In either, read `steps/run-issue.md` or
   `steps/run-sync.md`, the workflow file the run was in, and the sections of `workflow/SKILL.md` those files read
   (**Agents**, **The prompts**, **Sending to the design session**, **Begin**, **The run's files**,
   **Rules for the whole flow**). Inside an entry, `level`, `agents` and `seats` come from `status`, and so do `<P>` (`parent`) and

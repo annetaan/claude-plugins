@@ -77,6 +77,8 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["throws away almost nothing", anywhere],
   ["interior of task", anywhere],
   ["Judged alone:", anywhere],
+  ["one task at a time", new Set(["plugins/annetaan/skills/workflow/loop.md"])],
+  ["one issue per step", anywhere],
 ]);
 
 const SCOPE = ["plugins/annetaan", "README.md", ".claude-plugin/marketplace.json"];

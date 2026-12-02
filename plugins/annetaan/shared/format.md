@@ -157,8 +157,9 @@ human fork replaced reads `decided in #<n> D<k>`, which keeps the boundary in th
 `## Order` holds one numbered line per sub-issue, `1. #<n>`, and nothing else. GitHub draws each reference with the
 issue's title and whether it is open or closed, so the list shows the progress with nobody ticking anything.
 
-- **The issue step works down it from the top**, one issue per step, and stops at the first open issue that is not workable
-  (`state.md`, **When an issue is workable**). Nothing is skipped.
+- **The issue step works down it from the top** and stops at the first open issue that is not workable
+  (`state.md`, **When an issue is workable**). Nothing is skipped. One step runs every workable issue above that
+  point that waits on no other open issue, side by side (`state.md`, **What comes next**, row 11).
 - **A human may reorder it by hand.** It must not put an issue before an open blocker of the same project.
 - **The split step writes it when it files the sub-issues, and the doctor step rewrites it** from
   `project.sh <P> --order`, whose `list` keeps the human's order wherever the blockers allow it. The closed issues

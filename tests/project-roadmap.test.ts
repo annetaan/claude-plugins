@@ -340,10 +340,10 @@ test("--next sends a project whose roadmap task is due to the doctor as roadmap-
   ]);
   setBase(true, "## Committed\n");
   const due = pj("--next");
-  assert.deepEqual([due.next, due.why, due.issue], ["doctor", "roadmap-task", null]);
+  assert.deepEqual([due.next, due.why, due.issues], ["doctor", "roadmap-task", []]);
   setBase(true, "## Other\n");
   const gone = pj("--next");
-  assert.deepEqual([gone.next, gone.why, gone.issue], ["project-pr", "open", null]);
+  assert.deepEqual([gone.next, gone.why, gone.issues], ["project-pr", "open", []]);
   setBase(true, null);
 });
 
@@ -354,7 +354,7 @@ test("--next opens the project pull request after a roadmap task closed as not p
   ]);
   setBase(true, "## Committed\n");
   const d = pj("--next");
-  assert.deepEqual([d.next, d.why, d.issue], ["project-pr", "open", null]);
+  assert.deepEqual([d.next, d.why, d.issues], ["project-pr", "open", []]);
   setBase(true, null);
 });
 
@@ -364,7 +364,7 @@ test("--next answers workable for an open roadmap task", () => {
     { n: 3, state: "OPEN", files: ["roadmap.md"] },
   ]);
   const d = pj("--next");
-  assert.deepEqual([d.next, d.why, d.issue], ["issue", "workable", 3]);
+  assert.deepEqual([d.next, d.why, d.issues], ["issue", "workable", [3]]);
 });
 
 test("--order-body keeps the Roadmap: line under From:", () => {

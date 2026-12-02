@@ -192,7 +192,7 @@ export type StopWhy =
 export type Next = {
   readonly next: "split" | "doctor" | "issue" | "project-pr" | "user" | "done";
   readonly why: string;
-  readonly issue: number | null;
+  readonly issues: readonly number[];
   readonly url: string | null;
   readonly fingerprint: string;
 };
@@ -734,9 +734,9 @@ export const nextStep = (view: Project): Next => {
   const out = (
     next: Next["next"],
     why: string,
-    issue: number | null = null,
+    issues: readonly number[] = [],
     url: string | null = null,
-  ): Next => ({ next, why, issue, url, fingerprint: fingerprint(view) });
+  ): Next => ({ next, why, issues, url, fingerprint: fingerprint(view) });
   if (p.state === "CLOSED") {
     return out("done", "closed");
   }
@@ -750,10 +750,10 @@ export const nextStep = (view: Project): Next => {
   }
   if (view.issues.length === 0) {
     if (p.lint.reasons.includes("decisions-contradictory")) {
-      return out("user", "contradictory", p.number);
+      return out("user", "contradictory", [p.number]);
     }
     if (p.lint.reasons.includes("decisions-open")) {
-      return out("user", "decisions", p.number);
+      return out("user", "decisions", [p.number]);
     }
     return out("split", "file");
   }
@@ -761,9 +761,12 @@ export const nextStep = (view: Project): Next => {
     return out("doctor", "waits-closed");
   }
   const openSubs = view.issues.filter((i) => i.state === "OPEN");
-  const donePrs = openSubs.filter((i) => i.pr?.state === "MERGED").map((i) => i.number);
+  const donePrs = openSubs
+    .filter((i) => i.pr?.state === "MERGED")
+    .map((i) => i.number)
+    .toSorted(byNumber);
   if (donePrs.length > 0) {
-    return out("issue", "close-merged", Math.min(...donePrs));
+    return out("issue", "close-merged", donePrs);
   }
   if (openSubs.length === 0) {
     if (roadmapTaskDue(view)) {
@@ -773,15 +776,16 @@ export const nextStep = (view: Project): Next => {
       return out("project-pr", "open");
     }
     return p.projectPr.mergeable === "CONFLICTING"
-      ? out("project-pr", "conflict", null, p.projectPr.url)
-      : out("user", "merge-project-pr", null, p.projectPr.url);
+      ? out("project-pr", "conflict", [], p.projectPr.url)
+      : out("user", "merge-project-pr", [], p.projectPr.url);
   }
-  const first = p.runOrder[0];
-  if (first !== undefined) {
-    return out("issue", "workable", first);
+  const workable = new Set(openSubs.filter((i) => i.workable).map((i) => i.number));
+  const batch = p.runOrder.filter((n) => workable.has(n));
+  if (batch.length > 0) {
+    return out("issue", "workable", batch);
   }
   if (p.stopAt === null) {
     return out("doctor", "order");
   }
-  return out(NEXT_OF[p.stopAt.why], p.stopAt.why, p.stopAt.number);
+  return out(NEXT_OF[p.stopAt.why], p.stopAt.why, [p.stopAt.number]);
 };

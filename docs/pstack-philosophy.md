@@ -232,7 +232,10 @@ an instruction to take turns is not concurrency control.
 - In pstack: `principle-separate-before-serializing-shared-state`
 - Here: Partly. The plugin's own runs follow it: each run works in a worktree of its own, and each review seat runs
   its probes in a worktree of its own through `flow.sh run`
-  ([`roles/review.md`](../plugins/annetaan/skills/workflow/roles/review.md)). For the code a change writes,
+  ([`roles/review.md`](../plugins/annetaan/skills/workflow/roles/review.md)). The sub-issues pj-auto runs side by
+  side each get a worktree and a branch of their own, and only what they truly share, the project's base branch and
+  its handover comment, takes one writer at a time: one merge and one fold after another
+  ([`steps/issue.md`](../plugins/annetaan/skills/pj-auto/steps/issue.md)). For the code a change writes,
   [Assumptions](../plugins/annetaan/shared/judgement.md#assumptions) handles shared state from the readers' side: list
   every reader of a write whose reach or meaning changes. No rule asks to remove the sharing first.
 
