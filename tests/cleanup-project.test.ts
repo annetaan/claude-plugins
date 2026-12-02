@@ -148,7 +148,6 @@ const setup = (merged: boolean, state: "OPEN" | "CLOSED" = "OPEN"): Clone => {
     blockedBy: { nodes: [] },
     blocking: { nodes: [] },
     subIssues: { totalCount: 1, nodes: [subIssue] },
-    comments: { nodes: [] },
   };
   writeFileSync(graph, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
   writeFileSync(join(fake, "state"), state);

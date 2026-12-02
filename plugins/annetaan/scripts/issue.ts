@@ -12,7 +12,6 @@ import {
 import { splitLines } from "./pure/text.ts";
 import { HANDOVER, markerProblem } from "./pure/comment-markers.ts";
 import { lint, parentLint, parseBody, unkept } from "./pure/issue-body.ts";
-import { aboveParent, isProposal, proposalLint } from "./pure/split-proposal.ts";
 import { readCheck, readOrder, readParent, readProject } from "./project.ts";
 
 const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...]
@@ -28,19 +27,17 @@ const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...
                                    write the parent body from project.sh <P> --order-body
        issue.sh titles <P>         bring each open sub-issue's title to wantedTitle, and print the numbers retitled as changed
        issue.sh edit <n> --since <updatedAt> --body <file> [--title <t>]
-                                   edit a body; a parent body has to pass the parent lint
+                                   edit a body; a parent body has to pass the parent lint, except for an open decision while it has no sub-issue
        issue.sh redraw <P> <k> --since <updatedAt> --body <file> [--edges <file>] [--ask]
                                    lint a redrawn body, keep its goal and every decision, write the body, the edges and the order, then run its --check
        issue.sh comment <n> --body <file>
-                                   post a marked comment; refuse a split proposal
-       issue.sh proposal <P> --body <file>
-                                   lint a split proposal and post it on #<P>, while #<P> is open and has no sub-issue
+                                   post a marked comment
        issue.sh handover <P> [--since <updated_at>] --body <file>
                                    rewrite the parent's handover comment; without --since, post it only when there is none
        issue.sh close <n> --reason completed|not-planned --comment <file>
                                    post the marked comment and close #<n> in one write; on a closed issue, write nothing
 Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message":
-moved, closed, no-marker, lint, cycle, kept, check, split, proposal, other-repo, not-an-issue or project. Exit 1 means a usage error or an unexpected failure.
+moved, closed, no-marker, lint, cycle, kept, check, other-repo, not-an-issue or project. Exit 1 means a usage error or an unexpected failure.
 `;
 
 export const LABELS = {
@@ -415,9 +412,13 @@ export const syncTitles = (p: number): StatusObject => settled(() => titlesWrite
 const editWrite = (n: number, since: string, body: string, title: string | null): StatusObject => {
   const before = view(n);
   if (before.labels.includes("project")) {
-    const result = parentLint(parseBody(textOf(body)));
-    if (!result.ok) {
-      stop("lint", "the parent body fails the parent lint", { reasons: result.reasons });
+    const { reasons } = parentLint(parseBody(textOf(body)));
+    const open = reasons.includes("decisions-open");
+    if (
+      reasons.some((reason) => reason !== "decisions-open") ||
+      (open && projectRead(n, () => readParent(n, process.cwd())).subIssues.totalCount > 0)
+    ) {
+      stop("lint", "the parent body fails the parent lint", { reasons });
     }
   }
   refuseClosed(before, n);
@@ -530,9 +531,6 @@ const requireMarker = (path: string): void => {
 };
 
 const commentWrite = (n: number, body: string): StatusObject => {
-  if (isProposal(textOf(body))) {
-    stop("proposal", `${body} is a split proposal. Post it with issue.sh proposal`);
-  }
   requireMarker(body);
   refuseClosed(view(n), n);
   gh(["issue", "comment", String(n), "--body-file", body]);
@@ -541,25 +539,6 @@ const commentWrite = (n: number, body: string): StatusObject => {
 
 export const postComment = (n: number, body: string): StatusObject =>
   settled(() => commentWrite(n, body));
-
-const proposalWrite = (p: number, body: string): StatusObject => {
-  const text = textOf(body);
-  const parent = projectRead(p, () => readParent(p, process.cwd()));
-  const reasons = [
-    ...proposalLint(text).reasons,
-    ...(aboveParent(text, parent.body) ? [] : ["numbering"]),
-  ];
-  if (reasons.length > 0) {
-    stop("lint", "the split proposal fails the lint", { reasons });
-  }
-  refuseClosed(parent, p);
-  if (parent.subIssues.totalCount > 0) {
-    stop("split", `#${p} already has sub-issues`);
-  }
-  const out = gh(["issue", "comment", String(p), "--body-file", body]);
-  const url = splitLines(out).findLast((line) => line.trim() !== "") ?? "";
-  return { status: "ok", url };
-};
 
 type Handover = { readonly id: number; readonly updated_at: string; readonly body: string };
 
@@ -815,7 +794,6 @@ const COMMANDS = [
   "edit",
   "redraw",
   "comment",
-  "proposal",
   "handover",
   "close",
 ] as const;
@@ -909,10 +887,6 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
     case "comment": {
       const a = args(["n"], { "--body": 1 });
       return commentWrite(a.at("n", positiveNumber), a.required("--body", existingFile));
-    }
-    case "proposal": {
-      const a = args(["p"], { "--body": 1 });
-      return proposalWrite(a.at("p", positiveNumber), a.required("--body", existingFile));
     }
     case "handover": {
       const a = args(["p"], { "--since": 1, "--body": 1 });

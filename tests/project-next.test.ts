@@ -133,7 +133,6 @@ const setGraph = (
     blockedBy: { nodes: parentBlockedBy },
     blocking: { nodes: parentBlocking },
     subIssues: { totalCount: subs.length, nodes: subs },
-    comments: { nodes: [] },
   };
   writeFileSync(issuesJson, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
 };
@@ -147,6 +146,16 @@ test("an issue stopped on a decision goes to the user, then to the doctor", () =
   assert.deepEqual(verdict(next()), ["user", "decisions", 2]);
   setGraph(project(2, 3), [issue(2, "none", "ticked"), issue(3, "ready", "none", 2)]);
   assert.deepEqual(verdict(next()), ["doctor", "not-ready", 2]);
+});
+
+test("a parent with no sub-issue and an open decision reads user / decisions", () => {
+  const parentBody = (decision: string): string =>
+    `From: \`main\`\n\n## Goal\n\nx\n\n## Design\n\ny\n\n## Decisions\n\n${decisionsOf(decision)}\n## Out of scope\n\nz\n`;
+  setGraph(parentBody("open"), []);
+  const d = next();
+  assert.deepEqual([d.next, d.why, d.issue, d.url], ["user", "decisions", 1, null]);
+  setGraph(parentBody("ticked"), []);
+  assert.deepEqual(verdict(next()), ["split", "file", null]);
 });
 
 test("an issue stopped on a detail goes to the doctor", () => {
