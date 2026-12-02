@@ -186,6 +186,10 @@ test("lint names each reason of an evidence file", () => {
     "- bash tests/retry.sh before the fix",
   ]);
   breaks(file, "entry", ["  - saw: FAIL stops at zero attempts", "  - ran: again"]);
+  breaks(file, "entry", ["  - ran: bash tests/retry.sh\n  - saw: PASS\n", ""]);
+  breaks(file, "label", ["- keeps: the tests pass", "- the tests pass"]);
+  breaks(file, "label", ["- changes: the retry", "- adds: the retry"]);
+  breaks(file, "label", ["- keeps: the tests pass", "- keeps:"]);
 });
 
 test("lint passes each file of a two-round review in the order it is written", () => {

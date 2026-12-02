@@ -30,8 +30,9 @@ git diff --name-only --diff-filter=U
 
 - **The design**: "Merge `<incoming>` into `<into>`. Resolve every conflict so that both sides hold: what
   `<incoming>` brings, as it is, and `<intent>` on top of it. Change nothing beyond the resolution and what the build
-  and the tests need on the merged code." As acceptance criteria: no conflict marker is left,
-  `git diff --name-only --diff-filter=U` prints nothing, and the tests and the type checks pass.
+  and the tests need on the merged code." As acceptance criteria, two bullets labelled as `flow.sh lint` requires of
+  `merge-evidence.md`: `- changes: ` no conflict marker is left, `git diff --name-only --diff-filter=U` prints
+  nothing, and `- keeps: ` the repository's test and type check commands, each named, exit 0.
 - **The plan**: one task, "1. Merge `<incoming>` into `<into>`".
 - **The detail design for task 1**: the conflicted files, and the lines the `git log` above printed.
 

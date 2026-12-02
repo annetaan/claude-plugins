@@ -39,10 +39,14 @@ Keep these names. Claude Code refuses a Write from a sub-agent when the name of 
 
 ## Acceptance criteria
 
-- `plugins/annetaan/scripts/ts.sh --test tests/project-check.test.ts` exits 0
+- changes: `npm test -- retry` exits 0 with `PASS stops at zero attempts`
+  - before: exit 1, `FAIL stops at zero attempts`
+  - ran: `npm test -- retry`
+  - saw: exit 0, `PASS stops at zero attempts`
+- keeps: `plugins/annetaan/scripts/ts.sh --test tests/project-check.test.ts` exits 0 with `fail 0`
   - ran: `plugins/annetaan/scripts/ts.sh --test tests/project-check.test.ts`
   - saw: `pass 17`, `fail 0`
-- the retry stops at zero attempts
+- changes: `npm run e2e -- retry` exits 0 with `1 passed`
   - not run: no network in this environment
 
 ## Flows
@@ -59,6 +63,7 @@ Keep these names. Claude Code refuses a Write from a sub-agent when the name of 
   - saw: `PASS`
 ```
 
+- Every entry of `## Acceptance criteria` starts with `- changes: ` or `- keeps: ` and the criterion as the design wrote it. It carries the after-run, `- ran:` and `- saw:`, or `- not run:`. A `- before:` line holds the run before the code changed, when the implementation session ran one, and never stands in for the after-run.
 - These three sections are the only ones, in this order. `## Flows` and `## Reproduced first` are left out when there is nothing for them, and the flows of each reader in the design's `### Shared state` go under `## Flows`.
 - `## Reproduced first` is for a bug fix only. `saw:` holds three lines at most.
 - The newest evidence file of a task is the one for the latest round. The seats read it first, and `log.md` reads only that one. `log.md` also reads the newest `integration-round-<r>-evidence.md` and the newest merge evidence file (`merge-evidence.md` or `merge-round-<r>-evidence.md`), which belong to no task.
@@ -87,7 +92,7 @@ A seat writes this file under `<WORKDIR>/review/`, once per round. It holds what
 
 Command: `/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/retry-zero`
 Printed: exit 1, `expected 0 calls, got 1`
-Required: the retry stops at zero attempts (acceptance criterion 2)
+Required: the retry stops at zero attempts (acceptance criterion 1)
 
 ## Not run
 
@@ -324,7 +329,8 @@ Each writer lints its own file as the last step before it reports, and fixes the
 | seat | `id` | a finding is not `### <n>. <title>` with `n` counting from 1 |
 | seat | `finding` | a finding does not hold exactly one `Command:`, `Printed:` and `Required:` line |
 | seat | `command` | a `Command:` is not one backticked `<abs>/flow.sh run <abs WT> <a or b> <abs WT>/work-reports/...` line of five words, with no dollar sign, quote, semicolon, ampersand, pipe, angle bracket or parenthesis |
-| seat, evidence | `entry` | an entry of `## Acceptance criteria`, `## Flows` or `## Walk` has neither a `ran:` and a `saw:` sub-bullet nor a `not run:` one, or an entry of `## Reproduced first` is not a `- ran:` with a `saw:` sub-bullet |
+| seat, evidence | `entry` | an entry of `## Acceptance criteria`, `## Flows` or `## Walk` has neither a `ran:` and a `saw:` sub-bullet nor a `not run:` one, or an entry of `## Reproduced first` is not a `- ran:` with a `saw:` sub-bullet. A `before:` sub-bullet alone is no after-run |
+| evidence | `label` | an entry of `## Acceptance criteria` does not start with `- changes: ` or `- keeps: ` followed by text |
 | reply | `no-round` | a reply has no round file of its round beside it |
 | reply | `line` | a line after the title is not `- R<r>.<n> fixed: ...` or `- R<r>.<n> disagree: ...`, or an indented line under one |
 | reply | `missing` | an id its round leaves open has no line |
