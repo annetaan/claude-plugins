@@ -1,11 +1,6 @@
 import { splitLines } from "./text.ts";
-import {
-  MIN_SAMPLE_RUNS,
-  parsePhaseLine,
-  summarizePhases,
-  type ClosedPhase,
-  type PhaseSummary,
-} from "./phases.ts";
+import { sampleNote } from "./samples.ts";
+import { parsePhaseLine, summarizePhases, type ClosedPhase, type PhaseSummary } from "./phases.ts";
 import { summarizeDecisionWaits, type DecisionWaitsSummary } from "./decision-waits.ts";
 import type { PrSignal } from "./reverts.ts";
 import {
@@ -178,13 +173,6 @@ export const perTask = (value: number, tasks: number): number | null => {
   return Number(x.toFixed(2));
 };
 
-export { MIN_SAMPLE_RUNS };
-
-export const sampleNote = (count: number, unit: "run" | "wait" = "run"): string | null =>
-  count <= MIN_SAMPLE_RUNS
-    ? `only ${count} ${unit}${count === 1 ? "" : "s"}; ten ${unit}s is not enough to compare two designs`
-    : null;
-
 export type MergedPr = {
   readonly number: number;
   readonly url: string;
@@ -335,7 +323,7 @@ export const historyGroups = (
         findingsPerTask: perTask(g.findings, g.tasks),
         revertRate: perTask(g.reverted, g.runs),
         fixRate: perTask(g.fixWithin14d, g.runs),
-        sampleNote: sampleNote(g.runs),
+        sampleNote: sampleNote(g.runs, "run"),
       };
     });
   const reverted = prs.filter((pr) => signals.get(pr.number)?.reverted === true).length;
@@ -346,7 +334,7 @@ export const historyGroups = (
     revertRate: perTask(reverted, prs.length),
     fixWithin14d,
     fixRate: perTask(fixWithin14d, prs.length),
-    sampleNote: sampleNote(prs.length),
+    sampleNote: sampleNote(prs.length, "run"),
   };
   return {
     runs: sorted,

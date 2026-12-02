@@ -154,7 +154,7 @@ const FIX_LABELS: ReadonlySet<string> = new Set(["bug", "fix"]);
 
 const FIX_BRANCH = /^(?:fix|bugfix|hotfix)\//iu;
 
-const FIX_TITLE = /\b(?:fix(?:es|ed|ing)?|bug(?:fix)?|hotfix)\b/iu;
+const FIX_TITLE = /^\s*(?:fix(?:es|ed|ing)?|bug(?:fix)?|hotfix)\b/iu;
 
 export const isFixPr = (pr: PrSignalInput): boolean =>
   pr.labels.some((label) => FIX_LABELS.has(label.toLowerCase())) ||

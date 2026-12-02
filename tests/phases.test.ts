@@ -4,7 +4,6 @@ import {
   closeOpenPhases,
   closePhase,
   isoSeconds,
-  MIN_SAMPLE_RUNS,
   openPhase,
   parsePhaseLine,
   phaseBucket,
@@ -16,6 +15,7 @@ import {
   type PhaseEntry,
   type PhaseEvent,
 } from "../plugins/annetaan/scripts/pure/phases.ts";
+import { MIN_SAMPLE_RUNS } from "../plugins/annetaan/scripts/pure/samples.ts";
 
 const at = (minute: number): string => `2026-12-03T01:${String(minute).padStart(2, "0")}:00Z`;
 

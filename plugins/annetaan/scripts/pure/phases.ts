@@ -1,4 +1,5 @@
 import type { Entry } from "./run-record.ts";
+import { median, sampleNote } from "./samples.ts";
 
 export type PhaseEntry = {
   readonly phase: string;
@@ -35,8 +36,6 @@ export type PhaseSummary = {
   readonly meanSeconds: number;
   readonly sampleNote: string | null;
 };
-
-export const MIN_SAMPLE_RUNS = 10;
 
 const BUCKETS: readonly PhaseBucket[] = [
   "design",
@@ -178,20 +177,7 @@ export const phaseBucket = (phase: string): PhaseBucket | null => {
 export const phaseDurationSeconds = (entry: ClosedPhase): number =>
   Math.max(0, Math.round((Date.parse(entry.end) - Date.parse(entry.start)) / 1000));
 
-const median = (values: readonly number[]): number => {
-  const sorted = values.toSorted((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1
-    ? (sorted[mid] ?? 0)
-    : Math.round(((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2);
-};
-
 type BucketRun = { readonly entries: number; readonly seconds: number };
-
-const runsNote = (runs: number): string | null =>
-  runs <= MIN_SAMPLE_RUNS
-    ? `only ${runs} run${runs === 1 ? "" : "s"}; ten runs is not enough to compare two designs`
-    : null;
 
 export const summarizePhases = (
   runs: readonly (readonly ClosedPhase[])[],
@@ -220,7 +206,7 @@ export const summarizePhases = (
         totalSeconds,
         medianSeconds: median(perRun.map((one) => one.seconds)),
         meanSeconds: Math.round(totalSeconds / perRun.length),
-        sampleNote: runsNote(perRun.length),
+        sampleNote: sampleNote(perRun.length, "run"),
       },
     ];
   });

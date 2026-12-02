@@ -70,6 +70,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "review-file.test.ts": "ci",
   "roadmap-file.test.ts": "ci",
   "round-file.test.ts": "ci",
+  "samples.test.ts": "ci",
   "run-end.test.ts": "full",
   "run-issues.test.ts": "full",
   "run-merge-checks.test.ts": "full",

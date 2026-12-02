@@ -1,5 +1,6 @@
 import { DECISION_WAITS } from "./comment-markers.ts";
-import { isoSeconds, MIN_SAMPLE_RUNS } from "./phases.ts";
+import { isoSeconds } from "./phases.ts";
+import { median, sampleNote } from "./samples.ts";
 import { splitLines } from "./text.ts";
 
 export type DecisionWaitEntry = {
@@ -144,19 +145,6 @@ export const tickTimeFromEdits = (
   return found === null ? fallback : isoSeconds(new Date(found));
 };
 
-const median = (values: readonly number[]): number => {
-  const sorted = values.toSorted((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1
-    ? (sorted[mid] ?? 0)
-    : Math.round(((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2);
-};
-
-const waitsNote = (count: number): string | null =>
-  count <= MIN_SAMPLE_RUNS
-    ? `only ${count} wait${count === 1 ? "" : "s"}; ten waits is not enough to compare two designs`
-    : null;
-
 const order = (a: ClosedDecisionWait, b: ClosedDecisionWait): number =>
   a.end.localeCompare(b.end) || a.parent - b.parent || a.issue - b.issue;
 
@@ -194,6 +182,6 @@ export const summarizeDecisionWaits = (
     totalSeconds,
     medianSeconds: count === 0 ? null : median(sorted.map((wait) => wait.seconds)),
     meanSeconds: count === 0 ? null : Math.round(totalSeconds / count),
-    sampleNote: waitsNote(count),
+    sampleNote: sampleNote(count, "wait"),
   };
 };

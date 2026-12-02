@@ -2,10 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   historyGroups,
-  MIN_SAMPLE_RUNS,
   parseLevelFile,
   perTask,
-  sampleNote,
   showFields,
   withFallback,
   type MergedPr,
@@ -210,17 +208,6 @@ test("historyGroups keeps the last Level: line of each pull request and groups b
   ]);
   assert.deepEqual(history.phases, []);
   assert.equal(history.decisionWaits.count, 0);
-});
-
-test("sampleNote speaks at ten or fewer and is null above ten", () => {
-  assert.equal(MIN_SAMPLE_RUNS, 10);
-  assert.equal(sampleNote(1), "only 1 run; ten runs is not enough to compare two designs");
-  assert.equal(sampleNote(10), "only 10 runs; ten runs is not enough to compare two designs");
-  assert.equal(
-    sampleNote(0, "wait"),
-    "only 0 waits; ten waits is not enough to compare two designs",
-  );
-  assert.equal(sampleNote(11), null);
 });
 
 test("historyGroups puts the revert and 14-day fix signals on runs, groups and reverts", () => {

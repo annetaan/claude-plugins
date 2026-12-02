@@ -238,7 +238,7 @@ test("isRevertOf needs the revert merged after the original", () => {
   assert.equal(isRevertOf(same, original), false);
 });
 
-test("isFixPr reads a bug or fix label, a fix branch and fix words in the title", () => {
+test("isFixPr reads a bug or fix label, a fix branch and a title that starts with a fix word", () => {
   const at = "2026-11-11T00:00:00Z";
   assert.equal(isFixPr(pr({ number: 1, mergedAt: at, labels: ["Bug"] })), true);
   assert.equal(isFixPr(pr({ number: 1, mergedAt: at, labels: ["fix"] })), true);
@@ -255,10 +255,19 @@ test("isFixPr reads a bug or fix label, a fix branch and fix words in the title"
     "bug in x",
     "Bugfix",
     "hotfix",
+    "fix: route every fetch from origin through one clone lock",
+    "fix(level): read the since date",
   ]) {
     assert.equal(isFixPr(pr({ number: 1, mergedAt: at, title })), true, title);
   }
-  for (const title of ["Add a prefix", "Debugger support", "Fixture data"]) {
+  for (const title of [
+    "Add a prefix",
+    "Debugger support",
+    "Fixture data",
+    "feat: move pj-3-running's fixed steps into scripts/run.sh",
+    "Lint the parent body and the decisions that follow fixed rules",
+    "feat: treat documents lightly and fix format-only check failures on the spot",
+  ]) {
     assert.equal(isFixPr(pr({ number: 1, mergedAt: at, title })), false, title);
   }
 });
