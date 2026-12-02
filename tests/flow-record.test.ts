@@ -42,7 +42,16 @@ const historyOf = (body: string) =>
         env: {
           ...env,
           FX_GH_JSON: JSON.stringify([
-            { number: 9, url: "u9", mergedAt: "2026-11-12T00:00:00Z", body },
+            {
+              number: 9,
+              url: "u9",
+              title: "the run",
+              body,
+              mergedAt: "2026-11-12T00:00:00Z",
+              mergeCommit: null,
+              headRefName: "feat/9",
+              labels: [],
+            },
           ]),
           PATH: fakePath,
         },
@@ -115,9 +124,11 @@ test("record: a run from an issue drops a Closes head at the top", () => {
 
 test("record: level.sh history reads the recorded log.md back", () => {
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "gh"), '#!/usr/bin/env bash\nprintf "%s\\n" "$FX_GH_JSON"\n', {
-    mode: 0o755,
-  });
+  writeFileSync(
+    join(bin, "gh"),
+    '#!/usr/bin/env bash\nif [ "$1 $2" = "issue list" ]; then echo "[]"; exit 0; fi\nprintf "%s\\n" "$FX_GH_JSON"\n',
+    { mode: 0o755 },
+  );
   const d = historyOf(read(join(recordW, "log.md")));
   assert.deepEqual(
     [
@@ -351,7 +362,7 @@ test("record: an abandoned phase stays open and out of log.md", () => {
   assert.ok(!read(join(W, "log.md")).includes("task-9"), read(join(W, "log.md")));
 });
 
-test("record: level.sh history reads the Level: line back past the Phase: lines", () => {
+test("record: level.sh history reads the Level: line and the Phase: lines back", () => {
   const W = lifecycle();
   recorded();
   const d = historyOf(read(join(W, "log.md")));
@@ -360,4 +371,22 @@ test("record: level.sh history reads the Level: line back past the Phase: lines"
     [[9, "high", 1]],
   );
   assert.deepEqual(d.unread, []);
+  const phases = phasesIn(W);
+  assert.deepEqual(
+    d.runs[0].phases,
+    phases.map((entry) => ({ phase: entry.phase, start: entry.start, end: entry.end })),
+  );
+  assert.deepEqual(
+    d.phases.map((p: { phase: string; runs: number; entries: number }) => [
+      p.phase,
+      p.runs,
+      p.entries,
+    ]),
+    [
+      ["design", 1, 1],
+      ["implement", 1, 1],
+      ["review", 1, 1],
+      ["finish", 1, 1],
+    ],
+  );
 });

@@ -1,5 +1,14 @@
 import { splitLines } from "./text.ts";
 import {
+  MIN_SAMPLE_RUNS,
+  parsePhaseLine,
+  summarizePhases,
+  type ClosedPhase,
+  type PhaseSummary,
+} from "./phases.ts";
+import { summarizeDecisionWaits, type DecisionWaitsSummary } from "./decision-waits.ts";
+import type { PrSignal } from "./reverts.ts";
+import {
   AGENTS,
   LEVEL_SEATS,
   parseRecordLine,
@@ -32,7 +41,7 @@ export type LevelFile =
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-const isDate = (text: string): boolean => {
+export const isDate = (text: string): boolean => {
   const found = ISO_DATE.exec(text);
   if (found === null) {
     return false;
@@ -169,17 +178,31 @@ export const perTask = (value: number, tasks: number): number | null => {
   return Number(x.toFixed(2));
 };
 
+export { MIN_SAMPLE_RUNS };
+
+export const sampleNote = (count: number, unit: "run" | "wait" = "run"): string | null =>
+  count <= MIN_SAMPLE_RUNS
+    ? `only ${count} ${unit}${count === 1 ? "" : "s"}; ten ${unit}s is not enough to compare two designs`
+    : null;
+
 export type MergedPr = {
   readonly number: number;
   readonly url: string;
+  readonly title: string;
   readonly body: string;
   readonly mergedAt: string;
+  readonly mergeCommit: { readonly oid: string } | null;
+  readonly headRefName: string;
+  readonly labels: readonly { readonly name: string }[];
 };
 
 export type Run = RecordFields & {
   readonly pr: number;
   readonly url: string;
   readonly mergedAt: string;
+  readonly reverted: boolean;
+  readonly fixWithin14d: boolean;
+  readonly phases: readonly ClosedPhase[];
 };
 
 export type Group = {
@@ -193,6 +216,20 @@ export type Group = {
   readonly sendBacks: number;
   readonly sendBacksPerTask: number | null;
   readonly findingsPerTask: number | null;
+  readonly reverted: number;
+  readonly revertRate: number | null;
+  readonly fixWithin14d: number;
+  readonly fixRate: number | null;
+  readonly sampleNote: string | null;
+};
+
+export type RevertSummary = {
+  readonly prs: number;
+  readonly reverted: number;
+  readonly revertRate: number | null;
+  readonly fixWithin14d: number;
+  readonly fixRate: number | null;
+  readonly sampleNote: string | null;
 };
 
 export type Unread = { readonly pr: number; readonly line: string };
@@ -200,6 +237,9 @@ export type Unread = { readonly pr: number; readonly line: string };
 export type History = {
   readonly runs: readonly Run[];
   readonly groups: readonly Group[];
+  readonly reverts: RevertSummary;
+  readonly phases: readonly PhaseSummary[];
+  readonly decisionWaits: DecisionWaitsSummary;
   readonly unread: readonly Unread[];
 };
 
@@ -208,31 +248,54 @@ const rank = (group: Pick<Group, "level" | "source">): readonly [number, number]
   SOURCE_ORDER.indexOf(group.source),
 ];
 
-export const historyGroups = (prs: readonly MergedPr[]): History => {
+type Totals = Omit<
+  Group,
+  "sendBacks" | "sendBacksPerTask" | "findingsPerTask" | "revertRate" | "fixRate" | "sampleNote"
+>;
+
+export const historyGroups = (
+  prs: readonly MergedPr[],
+  signals: ReadonlyMap<number, PrSignal> = new Map(),
+  decisionWaits: DecisionWaitsSummary = summarizeDecisionWaits([], null),
+): History => {
   const runs: Run[] = [];
   const unread: Unread[] = [];
+  const phaseRuns: (readonly ClosedPhase[])[] = [];
   for (const pr of prs) {
     let last: RecordFields | null = null;
+    const phases: ClosedPhase[] = [];
     for (const raw of pr.body.split("\n")) {
       const line = raw.replace(/\r+$/, "");
       const found = parseRecordLine(line);
+      const phase = parsePhaseLine(line);
       if (found !== null) {
         last = found;
+      } else if (phase !== null) {
+        phases.push(phase);
       } else if (line.startsWith("Level: ")) {
         unread.push({ pr: pr.number, line });
       }
     }
+    if (phases.length > 0) {
+      phaseRuns.push(phases);
+    }
     if (last !== null) {
-      runs.push({ pr: pr.number, url: pr.url, mergedAt: pr.mergedAt, ...last });
+      const signal = signals.get(pr.number);
+      runs.push({
+        pr: pr.number,
+        url: pr.url,
+        mergedAt: pr.mergedAt,
+        ...last,
+        reverted: signal?.reverted ?? false,
+        fixWithin14d: signal?.fixWithin14d ?? false,
+        phases,
+      });
     }
   }
   const sorted = runs.toSorted((a, b) =>
     a.mergedAt < b.mergedAt ? -1 : a.mergedAt > b.mergedAt ? 1 : 0,
   );
-  const totals = new Map<
-    string,
-    Omit<Group, "sendBacks" | "sendBacksPerTask" | "findingsPerTask">
-  >();
+  const totals = new Map<string, Totals>();
   for (const run of sorted) {
     const key = `${run.level}\0${run.source}`;
     const g = totals.get(key) ?? {
@@ -243,6 +306,8 @@ export const historyGroups = (prs: readonly MergedPr[]): History => {
       taskRounds: 0,
       integrationRounds: 0,
       findings: 0,
+      reverted: 0,
+      fixWithin14d: 0,
     };
     totals.set(key, {
       ...g,
@@ -251,6 +316,8 @@ export const historyGroups = (prs: readonly MergedPr[]): History => {
       taskRounds: g.taskRounds + run.taskRounds,
       integrationRounds: g.integrationRounds + run.integrationRounds,
       findings: g.findings + run.findings,
+      reverted: g.reverted + (run.reverted ? 1 : 0),
+      fixWithin14d: g.fixWithin14d + (run.fixWithin14d ? 1 : 0),
     });
   }
   const groups = [...totals.values()]
@@ -266,7 +333,27 @@ export const historyGroups = (prs: readonly MergedPr[]): History => {
         sendBacks,
         sendBacksPerTask: perTask(sendBacks, g.tasks),
         findingsPerTask: perTask(g.findings, g.tasks),
+        revertRate: perTask(g.reverted, g.runs),
+        fixRate: perTask(g.fixWithin14d, g.runs),
+        sampleNote: sampleNote(g.runs),
       };
     });
-  return { runs: sorted, groups, unread };
+  const reverted = prs.filter((pr) => signals.get(pr.number)?.reverted === true).length;
+  const fixWithin14d = prs.filter((pr) => signals.get(pr.number)?.fixWithin14d === true).length;
+  const reverts = {
+    prs: prs.length,
+    reverted,
+    revertRate: perTask(reverted, prs.length),
+    fixWithin14d,
+    fixRate: perTask(fixWithin14d, prs.length),
+    sampleNote: sampleNote(prs.length),
+  };
+  return {
+    runs: sorted,
+    groups,
+    reverts,
+    phases: summarizePhases(phaseRuns),
+    decisionWaits,
+    unread,
+  };
 };
