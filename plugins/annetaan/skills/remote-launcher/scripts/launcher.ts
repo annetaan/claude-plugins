@@ -30,19 +30,25 @@ import {
   type AgentState,
   type AppSpace,
   type CoreTerminal,
+  type CoreTerminalDetail,
   type Mark,
 } from "./pure/herdr.ts";
 import {
+  encodeProjectDir,
   endedEntry,
   headOf,
   holdsSessionsOf,
   lastTitle,
+  lastUserMessage,
+  matchAgent,
   newestFirst,
+  parseRunningAgents,
   pickEnded,
   type Candidate,
   type EndedEntry,
   type Head,
   type Log,
+  type RunningAgent,
 } from "./pure/sessions.ts";
 import { promptText, remoteOutcome } from "./pure/screen.ts";
 
@@ -216,16 +222,65 @@ const readHead = (path: string): Head | null => {
   }
 };
 
-const runningSessions = (): ReadonlySet<string> => {
+const runningAgents = (): readonly RunningAgent[] => {
   const result = run(["claude", "agents", "--json"]);
   if (result.code !== 0) {
     throw new Failure(`claude agents --json failed: ${result.stderr.trim()}`);
   }
-  const agents = parsed(result.stdout, "claude agents --json") as readonly {
-    readonly sessionId?: string;
-  }[];
-  return new Set(
-    agents.flatMap((agent) => (agent.sessionId === undefined ? [] : [agent.sessionId])),
+  return parseRunningAgents(parsed(result.stdout, "claude agents --json"));
+};
+
+const terminalDetail = (terminal: string): CoreTerminalDetail | null => {
+  const result = run(["hc", "get", terminal, "--json"]);
+  if (result.code !== 0) {
+    return null;
+  }
+  try {
+    const detail: unknown = JSON.parse(result.stdout);
+    return typeof detail === "object" && detail !== null && !Array.isArray(detail)
+      ? (detail as CoreTerminalDetail)
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const sessionLogPath = (
+  agent: RunningAgent,
+  logsBySession: ReadonlyMap<string, Log>,
+): string | null => {
+  if (agent.cwd !== null) {
+    const direct = join(projectsDir(), encodeProjectDir(agent.cwd), `${agent.sessionId}.jsonl`);
+    if (existsSync(direct)) {
+      return direct;
+    }
+  }
+  return logsBySession.get(agent.sessionId)?.path ?? null;
+};
+
+const logText = (path: string): string | null => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+};
+
+const terminalLastMessages = (
+  coreTerminals: readonly CoreTerminal[],
+  agents: readonly RunningAgent[],
+  logs: readonly Log[],
+): ReadonlyMap<string, string | null> => {
+  const logsBySession = new Map(logs.map((log) => [log.session, log]));
+  return new Map(
+    coreTerminals
+      .filter((terminal) => terminal.agent === "claude-code")
+      .map((terminal) => {
+        const agent = matchAgent(terminalDetail(terminal.address), agents);
+        const path = agent === null ? null : sessionLogPath(agent, logsBySession);
+        const text = path === null ? null : logText(path);
+        return [terminal.address, text === null ? null : lastUserMessage(text)];
+      }),
   );
 };
 
@@ -236,10 +291,20 @@ function* candidates(logs: readonly Log[]): Generator<Candidate> {
   }
 }
 
-const endedOf = (dir: string): readonly EndedEntry[] =>
-  pickEnded(candidates(newestFirst(logsOf(dir))), dir, runningSessions(), ENDED_LIMIT).map(
-    (ended) => endedEntry(ended, lastTitle(readFileSync(ended.log.path, "utf8"))),
-  );
+const endedOf = (
+  dir: string,
+  logs: readonly Log[] = logsOf(dir),
+  agents: readonly RunningAgent[] = runningAgents(),
+): readonly EndedEntry[] =>
+  pickEnded(
+    candidates(newestFirst(logs)),
+    dir,
+    new Set(agents.map((agent) => agent.sessionId)),
+    ENDED_LIMIT,
+  ).map((ended) => {
+    const text = readFileSync(ended.log.path, "utf8");
+    return endedEntry(ended, lastTitle(text), lastUserMessage(text));
+  });
 
 const startForm = (ctx: Context): string => {
   const state = launcherState(marked(ctx.space, "launcher"));
@@ -269,19 +334,24 @@ const startForm = (ctx: Context): string => {
   });
 };
 
-const listForm = (ctx: Context): string =>
-  statusLine({
+const listForm = (ctx: Context): string => {
+  const coreTerminals = terminalsOf(ctx.space);
+  const logs = logsOf(ctx.dir);
+  const agents = runningAgents();
+  return statusLine({
     status: "listed",
     space: ctx.space.name,
     dir: ctx.dir,
     terminals: terminalEntries(
       ctx.space,
-      terminalsOf(ctx.space),
+      coreTerminals,
       addresses(marked(ctx.space, "session")),
       addresses(marked(ctx.space, "launcher")),
+      terminalLastMessages(coreTerminals, agents, logs),
     ),
-    ended: endedOf(ctx.dir),
+    ended: endedOf(ctx.dir, logs, agents),
   });
+};
 
 const newForm = (ctx: Context, topic: string, worktree: boolean, prompt: string | null): string => {
   const terminal = startIn(
