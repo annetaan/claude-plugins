@@ -58,7 +58,8 @@ The repository's level picks the model and the effort of the planner. `<root>` i
 <plugin>/scripts/level.sh show <root>
 ```
 
-Read it as `<plugin>/shared/level.md` says.
+Read it as `<plugin>/shared/level.md` says. `pj-planner` can run on `agy`, as step 7 of `<plugin>/shared/level.md`
+says, with `<dir>` `<root>`. `runner` of the kept JSON decides it.
 
 ### The roadmap
 
@@ -84,22 +85,45 @@ Agent(subagent_type: "annetaan:pj-planner", description: "project plan",
 `annetaan:pj-planner` ships with this plugin and takes its model and effort from the level, `agents.pj-planner` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
 When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.pj-planner.fallback`.
 
+**The planner on agy.** With `runner` `agy`, write the prompt of the block above, the same text with `$PLAN`,
+`<plugin>`, `$TMP` and the request filled in, to `$TMP/plan-prompt.md`, and run this in place of the `Agent` call:
+
+```bash
+<plugin>/scripts/agy-agent.sh start --cwd <root> --prompt-file $TMP/plan-prompt.md
+```
+
+On `ok`, `text` is the plan, and keep `conversationId` until phase 3 ends. On `unavailable` or `error`, print
+`pj-planner: agy <status>: <reason>` and run the `Agent` call as written, with its fallback. A non-zero exit is quoted
+and stops the skill. With `runner` `claude`, the `Agent` call runs and nothing of `agy` does.
+
+**Sending to the planner.** Every later turn reaches the planner this one way. When the planner runs as the
+`annetaan:pj-planner` agent, send it with `SendMessage`. Otherwise write the message to `$TMP/plan-reply-<n>.md`, `<n>`
+counting from 1 over the whole run, and run:
+
+```bash
+<plugin>/scripts/agy-agent.sh resume --id <conversationId> --cwd <root> --prompt-file $TMP/plan-reply-<n>.md
+```
+
+On `ok`, `text` is the planner's answer. On `unavailable` or `error`, stop as **When a command fails halfway** in phase
+3 says, quoting `reason`. Before phase 3, that means saying nothing was filed. A non-zero exit is quoted and stops the
+skill.
+
 When the plan comes back:
 
 - **Run `git status --porcelain` again.** When it differs from the output kept before you started, stop and name the
   paths. A planner that changed the repository broke its role.
 - **If feasibility is "no" or "conditional"**, hand that to the user and wait.
 - **When the plan comes back with `Roadmap: <heading>` and no entry of the kept JSON has that heading**, send it back
-  with `SendMessage`, saying the heading is no entry of the roadmap.
-- **An open question with no `Only you know:` line** goes back with `SendMessage`, to be decided and recorded under
+  to the planner, saying the heading is no entry of the roadmap.
+- **An open question with no `Only you know:` line** goes back to the planner, to be decided and recorded under
   `### Model decisions` (`shared/judgement.md`, **What a human is asked**).
 - **Ask the open questions now**, with `AskUserQuestion`, **four to a call**, in as many calls as it takes, in the
   order the planner gives them. These are the plan-level questions, the ones that change the cut into projects, an
-  edge between projects, or a parent's `## Design`. The questions that split a project into tasks wait for `pj-auto`'s split step. Send the answers back with
-  `SendMessage`. The revised report carries each answer as a settled decision in the `## Decisions` of the parent of
+  edge between projects, or a parent's `## Design`. The questions that split a project into tasks wait for `pj-auto`'s split step. Send the answers to the
+  planner. The revised report carries each answer as a settled decision in the `## Decisions` of the parent of
   the project it belongs to, as `roles/plan.md` assigns it.
 
-**Keep the planner alive until phase 3 ends.**
+**Keep the planner alive until phase 3 ends**: the agent, or on `agy` its `conversationId`.
 
 ## Phase 2: approval
 
@@ -107,7 +131,7 @@ Present the projects and the edges between them, then ask for approval. **Nothin
 and this is the last point where changing the cut costs nothing.
 
 **Work out the stages first.** A project that waits on nothing is in stage 1. Every other project is one stage after
-the highest stage among the projects it waits on. Send the plan back to the planner with `SendMessage`, and show the
+the highest stage among the projects it waits on. Send the plan back to the planner, and show the
 user nothing yet, when the projects wait on each other in a cycle, or an
 edge names a project that is not in the plan. Otherwise show and file the projects by stage, and by `PJ` id within a
 stage. That is the file order below.
@@ -153,7 +177,7 @@ AskUserQuestion:
      - <current> - the branch checked out here, offered only when there is one and it is another branch
 ```
 
-"Change something first" goes to the planner with `SendMessage`, and the revised plan comes back here. Ask both
+"Change something first" goes to the planner, and the revised plan comes back here. Ask both
 questions again then.
 
 The answer to the second question is `<from>`. "Other" takes any branch name. Check that origin has it before
@@ -194,7 +218,7 @@ Keep the mapping from `PJ<j>` to `number` as you go, because the next `--blocked
 the `From:` line. No branch is created here.
 
 **A `lint` stop** filed nothing for that parent: the body with its two lines fails `project.sh --parent-lint`. Send
-its `reasons` to the planner with `SendMessage`, write the body that comes back to `$TMP/PJ<j>.md`, and run the call
+its `reasons` to the planner, write the body that comes back to `$TMP/PJ<j>.md`, and run the call
 again.
 
 No issue gets `ready` here, and no title carries a count. A parent's title never does.
@@ -250,3 +274,4 @@ Then the next steps, in this order:
 - **Dependencies between projects go into blocked-by between the parents only**, never into a body. See
   `shared/format.md`.
 - After a context summary, run `<plugin>/scripts/project.sh --start` again for `main`, then `level.sh show <root>`.
+  When the planner runs on `agy`, take `conversationId` from the conversation.

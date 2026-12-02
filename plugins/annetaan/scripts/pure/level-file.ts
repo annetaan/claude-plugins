@@ -12,6 +12,12 @@ export const PATH_IN_REPO = ".claude/annetaan-level.md";
 
 export const DEFAULT_LEVEL = "standard";
 
+export type Runner = "agy" | "claude";
+
+export const DEFAULT_RUNNER: Runner = "agy";
+
+const isRunner = (value: string): value is Runner => value === "agy" || value === "claude";
+
 const SOURCE_ORDER = ["file", "default", "override"];
 
 export type LevelFile =
@@ -20,6 +26,7 @@ export type LevelFile =
       readonly level: string;
       readonly evaluated: string;
       readonly reviewBy: string;
+      readonly runner: Runner;
     }
   | { readonly invalid: string };
 
@@ -60,7 +67,11 @@ export const parseLevelFile = (text: string): LevelFile => {
   if (!isDate(evaluated) || !isDate(reviewBy)) {
     return { invalid: "evaluated and review-by are not both dates as YYYY-MM-DD" };
   }
-  return { invalid: null, level, evaluated, reviewBy };
+  const runner = fields.get("runner") ?? DEFAULT_RUNNER;
+  if (!isRunner(runner)) {
+    return { invalid: "runner is not agy or claude" };
+  }
+  return { invalid: null, level, evaluated, reviewBy, runner };
 };
 
 export type Fallback = { readonly model: string; readonly effort: string };
@@ -106,6 +117,7 @@ export const showFields = (
   let source = "default";
   let evaluated: string | null = null;
   let reviewBy: string | null = null;
+  let runner: Runner = DEFAULT_RUNNER;
   let warning: string | null = null;
   if (read.problem !== null) {
     warning = `cannot read origin's default branch: ${read.problem}; level ${DEFAULT_LEVEL} unless overridden`;
@@ -118,6 +130,7 @@ export const showFields = (
       source = "file";
       evaluated = file.evaluated;
       reviewBy = file.reviewBy;
+      runner = file.runner;
       if (file.reviewBy < today) {
         warning = `${read.ref}:${PATH_IN_REPO}: review-by ${file.reviewBy} has passed; /annetaan:level re-evaluates it`;
       }
@@ -133,6 +146,7 @@ export const showFields = (
     ref: read.problem === null ? read.ref : null,
     evaluated,
     reviewBy,
+    runner,
     warning,
     line: `level ${level} (${source})`,
     agents: showAgents(level),

@@ -83,8 +83,8 @@ const publish = (text: string | Buffer): void => {
   git(seed, "push", "-q", "origin", "trunk");
 };
 
-const levelFile = (level: string, evaluated: string, reviewBy: string): string =>
-  `---\nlevel: ${level}\nevaluated: ${evaluated}\nreview-by: ${reviewBy}\n---\nrationale`;
+const levelFile = (level: string, evaluated: string, reviewBy: string, runner?: string): string =>
+  `---\nlevel: ${level}\n${runner === undefined ? "" : `runner: ${runner}\n`}evaluated: ${evaluated}\nreview-by: ${reviewBy}\n---\nrationale`;
 
 type Setting = {
   model: string;
@@ -99,6 +99,7 @@ type Shown = {
   ref: string;
   evaluated: string;
   reviewBy: string;
+  runner: string;
   line: string;
   agents: Record<string, Setting>;
   seats: Record<string, Setting>;
@@ -191,6 +192,7 @@ test("show: no file on origin gives standard from default with no warning", () =
   assert.equal(d.source, "default");
   assert.equal(d.warning, null);
   assert.equal(d.ref, "origin/trunk");
+  assert.equal(d.runner, "agy");
 });
 
 test("show: the file on origin's default branch gives its level from file", () => {
@@ -244,6 +246,20 @@ test("show: an invalid file, a numeric level included, falls back to standard wi
   oneLineWarning(latin);
 });
 
+test("show: runner comes from the file, stays under a level override, and an invalid runner ignores the file", () => {
+  publish(levelFile("high", "2026-11-20", "2099-02-18", "claude"));
+  assert.equal(show().runner, "claude");
+  assert.equal(show("standard").runner, "claude");
+  publish(levelFile("high", "2026-11-20", "2099-02-18", "codex"));
+  const codex = show();
+  assert.equal(levelSource(codex), "standard default");
+  assert.equal(codex.runner, "agy");
+  assert.ok(
+    codex.warning?.includes(`origin/trunk:${FILE}: runner is not agy or claude; ignored`),
+    JSON.stringify(codex),
+  );
+});
+
 test("show: a byte that is not UTF-8 in the rationale keeps the file's level", () => {
   publish(
     Buffer.concat([
@@ -261,6 +277,7 @@ test("show: an unreachable origin falls back to standard with a one-line warning
   assert.equal(levelSource(d), "standard default");
   assert.ok(d.warning?.includes("cannot read origin's default branch"), JSON.stringify(d));
   assert.ok(d.warning?.includes("; level standard unless overridden"), JSON.stringify(d));
+  assert.equal(d.runner, "agy");
   oneLineWarning(d);
   assert.equal(levelSource(show("standard")), "standard override");
   git(clone, "remote", "set-url", "origin", origin);
@@ -370,6 +387,19 @@ test("history: evaluated on origin gives --search merged:>2026-11-01 and since",
   assert.equal(d.since, "2026-11-01");
   const args = readFileSync(ghArgs, "utf8");
   assert.ok(args.includes("--search merged:>2026-11-01"), args);
+});
+
+test("history: a bad runner ignores the file and gives since null and no --search", () => {
+  publish(levelFile("standard", "2026-11-01", "2099-02-18", "codex"));
+  const d = listHistory({ json: "[]" });
+  assert.equal(d.status, "ok");
+  assert.equal(d.since, null);
+  const args = readFileSync(ghArgs, "utf8");
+  assert.ok(!args.includes("--search"), args);
+  assert.ok(
+    lines(args).includes("pr list --state merged --limit 1000 --json number,url,body,mergedAt"),
+    args,
+  );
 });
 
 test("history: runs and groups split by level and source, standard before high, sendBacks = taskRounds - tasks", () => {
