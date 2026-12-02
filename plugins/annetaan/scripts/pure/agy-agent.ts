@@ -53,7 +53,7 @@ export const parseCommand = (args: readonly string[]): AgyCommand => {
 };
 
 const PREAMBLE =
-  "You are running headless in the Antigravity CLI, in place of a Claude Code sub-agent. The role files and the prompt below were written for Claude Code: where they say Read, Grep or Glob, use your own tools for reading and searching files, and where they say Bash, use your shell. Agent, SendMessage and AskUserQuestion do not exist for you. Never use your file-editing tool: this run cannot approve it, so it is denied and the turn ends with no answer. Write files only under the directory the prompt names on its Scratch: line, and only through shell commands. Your final message is all the caller receives, so end with the text your role asks you to return.";
+  "You are running headless in the Antigravity CLI, in place of a Claude Code sub-agent. The role files and the prompt below were written for Claude Code: where they say Read, Grep or Glob, use your own tools for reading and searching files, and where they say Bash, use your shell. Agent, SendMessage and AskUserQuestion do not exist for you. Never use your file-editing tool: this run cannot approve it, so it is denied and the turn ends with no answer. Write files only under the directories the prompt names on its Work directory: and Scratch: lines, and only through shell commands. Your final message is all the caller receives, so end with the text your role asks you to return.";
 
 export const withPreamble = (prompt: string): string => `${PREAMBLE}\n\n${prompt}`;
 

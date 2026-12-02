@@ -178,6 +178,7 @@ export const RECORD_KEYS = [
   "pr",
   "from",
   "tmp",
+  "designSession",
 ] as const;
 
 export const FACT_KEYS = ["workdir", "branch", "agents", "seats", "progress", "files"] as const;
