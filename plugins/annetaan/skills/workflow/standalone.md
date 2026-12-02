@@ -96,7 +96,7 @@ When the design comes back:
 
 - **If feasibility is "no" or "conditional"**, hand that to the user and wait. Do not walk past it.
 - **An open question with no `Only you know:` line goes back.** Ask the design session through **Sending to the design session** in `SKILL.md` to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`, and `<WORKDIR>/plan.md` when the plan changes.
-- **The plan is `<WORKDIR>/plan.md`**, an ordered list of tasks, each with the files it touches. When `<WORKDIR>/design.md`, `<WORKDIR>/plan.md` or `<WORKDIR>/detail/task-1.md` is missing, make the design session write it through **Sending to the design session** in `SKILL.md`.
+- **The plan is `<WORKDIR>/plan.md`**, an ordered list of tasks. When `<WORKDIR>/design.md`, `<WORKDIR>/plan.md` or `<WORKDIR>/detail/task-1.md` is missing, make the design session write it through **Sending to the design session** in `SKILL.md`.
 - **The round cap is five per scope, a task or the integration review, and it is fixed.** Mention it once in the start message. Do not negotiate the number (see **The round cap** in `loop.md`).
 
 **Keep the design session alive for the whole flow**: the agent, or on `agy` its `conversationId`. You go back to it twice. Before every task from task 2
@@ -142,7 +142,7 @@ The name is the one you put in the start message. When git refuses because the n
 The shared steps run as written, with these settled here.
 
 - **The branch** runs right after the start message. **Begin** in `SKILL.md` already ran before **Design**.
-- **After the last task's commit** (**Commit** in `loop.md`): when **The integration review** in `integration.md` does not run, keep that task's implementation session alive, because it writes the work report in **The work report** in `finish.md`. Its seat sessions end as usual. After the last task, go to **The integration review**, or to **Bringing the base in** when it does not run (the plan has one task).
+- **After the last task's commit** (**Commit** in `loop.md`), go to **The integration review** in `integration.md`, or to **Bringing the base in** when it does not run (the plan has one task). The implementation session and the seats go on to it alive.
 - **The round cap** of any scope, `integration` included, and **When no seat reports** under **Review** in `loop.md` when none reports again: when `cap` of `<plugin>/scripts/flow.sh status <WT> <scope>` is true, stop and report to the user. Lay out what is still open and what each side said, and ask for a decision. **That task's changes are sitting uncommitted in `<WT>`.** Say that, say that the worktree stays as it is, and say that `/annetaan:cleanup` removes it, discarding the work, once the user decides. If the user says keep going after the cap, keep going: `cap` stays true from then on, and no longer stops the run.
 - **A change to the design itself** under **When the plan breaks** in `loop.md` goes back to the user the same way a "no" or "conditional" in **Design** does.
 - **When the user says stop** at any point, stop and report.
@@ -163,7 +163,7 @@ under review, before anything is pushed.
   Print `<base> conflicts with <branch> in <n> file(s)`, then read `merge-task.md` and run **The merge task** with `<incoming>` as
   `origin/<base>`, `<into>` as `<branch>`, `<M>` as `start`, and as `<intent>`: "the design in
   `<WORKDIR>/design.md`, as the commits since `<START>` implement it".
-  - **`finished`**: go on. That implementation session is alive, and it writes the work report. Keep the `later`
+  - **`finished`**: go on. The implementation session writes the work report. Keep the `later`
     reports for **Report to the user**.
   - **`stopped`**: push nothing. Go to **Report to the user**, and say that the task commits are on the branch and
     that the merge stays in progress in `<WT>`.

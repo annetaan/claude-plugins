@@ -97,19 +97,19 @@ comes after the last task. A plan of one task skips it, because its task review 
 pushes the branch and opens a pull request into the base.
 
 **The design settles the boundaries. The tasks get detailed one at a time.** What the design fixes up front is what
-crosses from one task into the next: the contracts, the types, the names, and the order things have to land in. The
-interior of task 1 comes with it, because task 1 starts from the repository the design session just read. Every task
-after that is detailed by the same design session while the task before it is committed, against the code the earlier
-tasks actually produced. A plan that turns out to be wrong surfaces there, before anybody writes code against it.
+crosses from one task into the next: the contracts, the types, the names, and the order things have to land in. A
+task's detail says what has to hold when it is done, as runnable checks, and never which files to edit: the
+implementation session picks those. Every task after the first is detailed by the same design session while the task
+before it is committed, against the code the earlier tasks actually produced. A plan that turns out to be wrong
+surfaces there, before anybody writes code against it.
 
 **Five review rounds per task, fixed.** A task that does not settle in five comes back to you with the open points
 laid out, and its changes stay uncommitted in the run's worktree. Saying "stop" partway through the rounds works too.
 
-The implementation session and the review seats **start fresh for every task**, whatever the task: the
-implementation session on its agent, and each seat on `annetaan:workflow-reviewer` with that seat's model and effort. A task boundary is a cheap place to
-start over. The code is in git, the plan is a file of the run, and every review finding is resolved. What is left
-is how this repository wants to be worked in, and that rides along as **handover notes**: five lines
-from each session, folded together into `<WORKDIR>/notes.md`, where `<WORKDIR>` is the run's work report directory, capped at fifteen.
+The implementation session and the review seats **live for the whole run**, so what one task learned about the
+repository carries into the next. A new session starts only when a live one runs short of context or is lost, and it
+starts from **handover notes**: five lines from each commit, folded together into `<WORKDIR>/notes.md`, where
+`<WORKDIR>` is the run's work report directory, capped at fifteen.
 
 ## How a run goes
 
@@ -123,8 +123,8 @@ flowchart TD
     subgraph task["per task"]
         direction TB
         detail["design session<br/>details this task against the code<br/>the task before left, while it commits"]
-        impl["implementation session<br/>new for this task<br/>writes it, evidence file,<br/>commits nothing"]
-        review["review seats<br/>new for this task<br/>read the tree in the run's worktree,<br/>prove each finding by a probe run,<br/>flow.sh reruns and writes the round from the main session's judgement"]
+        impl["implementation session<br/>alive for the run<br/>writes it, evidence file,<br/>commits nothing"]
+        review["review seats<br/>alive for the run<br/>read the tree in the run's worktree,<br/>prove each finding by a probe run,<br/>flow.sh reruns and writes the round from the main session's judgement"]
         respond["implementation session<br/>fixes, then writes a reply file"]
         commit["one commit<br/>plus 5 lines of handover notes"]
         detail --> impl --> review
@@ -154,11 +154,11 @@ worktree. A task that passes review becomes one commit, so the commit list reads
 
 pj-auto's issue step takes a project's sub-issues one at a time and runs each one through this skill's task loop,
 review rounds and finish from its own `pj-auto/steps/run-issue.md`, without loading the skill. The issue's text
-is the design in its goal, its boundary and its decisions you ticked. A design session first **details the
-issue against the code on the project's base branch**, which earlier issues have changed since the issue was drawn,
-and it may redraw the issue's body and the order of the issues left. It stays for the whole run. That run has no approval
-and no questions. The detail becomes a plan of one or more tasks, each one reviewed commit, and an
-integration review follows when the plan has more than one. When only you can settle what the detail found, the run
+is the design in its goal, its boundary and its decisions you ticked. A design session first **checks once that the
+issue's premises still hold on the project's base branch**, which earlier issues have changed since the issue was
+drawn, writes no second design, and may redraw the issue's body and the order of the issues left. It stays for the
+whole run. That run has no approval and no questions. The plan is one task, since the split already cut the issue
+where a reviewer can judge it alone, unless the design session writes why it needs more. When only you can settle what the detail found, the run
 adds that decision to the issue, stops, and leaves the box for you to tick.
 
 The pull request body is `log.md`, which begins with a head of `Implements` and `Part of`. The run pushes and opens
@@ -181,8 +181,8 @@ pushes it. A stop before that commit leaves the merge in progress in the worktre
 
 **When the pull request would conflict from the start**, the finish step settles it before the push. The base may have
 moved while the tasks ran. When the branch merges into it cleanly, nothing happens and GitHub merges it later. When it
-conflicts, the run merges the base into the branch and resolves the conflicts as one more task, with a new
-implementation session and the review seats and the same five-round cap, and its commit is the merge commit. The
+conflicts, the run merges the base into the branch and resolves the conflicts as one more task, with the live
+implementation session and review seats and the same five-round cap, and its commit is the merge commit. The
 review rounds are `merge-round-<r>.md` in the work report.
 
 **When an open pull request conflicts later**, ask for it in plain words, such as "resolve the conflicts on #12" or

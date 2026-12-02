@@ -34,12 +34,13 @@ git diff --name-only --diff-filter=U
   `merge-evidence.md`: `- changes: ` no conflict marker is left, `git diff --name-only --diff-filter=U` prints
   nothing, and `- keeps: ` the repository's test and type check commands, each named, exit 0.
 - **The plan**: one task, "1. Merge `<incoming>` into `<into>`".
-- **The detail design for task 1**: the conflicted files, and the lines the `git log` above printed.
+- **The detail for task 1**: the conflicted files, and the lines the `git log` above printed.
 
 ## The rounds
 
 **Detail and implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md` and **Commit** in
-`loop.md` run as written for task 1, with a new implementation session and the review seats, five rounds, and
+`loop.md` run as written for task 1, with the live implementation session and review seats, or new ones when the
+entry has none, five rounds, and
 every prompt written by `flow.sh prompt` with the scope `merge`: `flow.sh prompt <WT> work merge`,
 `seat merge <seat>`, `again merge`, `respond merge` and `commit merge`. They differ from a task's in these.
 
@@ -54,12 +55,12 @@ every prompt written by `flow.sh prompt` with the scope `merge`: `flow.sh prompt
 - `<scope>` of **Review** in `loop.md` is `merge`. The round files are `merge-round-<r>.md`, each written by `flow.sh round` from the draft `drafts/merge-round-<r>.md` that `flow.sh verify` writes and the judgement, the replies `merge-round-<r>-reply.md`, and the evidence of a reply that changed code `merge-round-<r>-evidence.md`.
 - **The commit**, in **Commit** in `loop.md`, is the `commit merge` prompt: `git add -A`, then `git commit --no-edit`, which
   records the merge with both parents and the message git prepared, then the checks that `git status --porcelain`
-  prints nothing and that `MERGE_HEAD` is gone, with the notes for the next session.
+  prints nothing and that `MERGE_HEAD` is gone, with the handover notes.
 
 Check it yourself with `git log -1 --oneline` and `git rev-parse --verify --quiet MERGE_HEAD`. Print
 `merge done: <short SHA>`.
 
-After the commit, the implementation session stays alive for the caller, and the seat sessions end. The round cap and the user saying stop end in **Stopping** below.
+After the commit, the implementation session and the seats stay alive for the caller. The round cap and the user saying stop end in **Stopping** below.
 
 ## Reports from the implementation session
 

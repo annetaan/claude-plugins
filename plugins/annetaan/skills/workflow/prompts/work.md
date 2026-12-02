@@ -3,7 +3,7 @@ Read `<skills>/workflow/roles/work.md` first and follow the role it describes.
 <if task>
 Design: <WORKDIR>/design.md
 Plan: <WORKDIR>/plan.md
-Detail design for this task: <WORKDIR>/detail/task-<k>.md
+Detail for this task: <WORKDIR>/detail/task-<k>.md
 <end>
 <if integration>
 Design: <WORKDIR>/design.md

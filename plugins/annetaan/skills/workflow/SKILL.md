@@ -92,11 +92,10 @@ This skill spawns sub-sessions and adds commits. **Start it only when the user n
 
 ## Agents
 
-**The implementation session and the review seats start fresh for every task.**
-
-**A task boundary throws away almost nothing.** The code is in git, the design, the plan and each task's detail are files
-of the run in `<WORKDIR>` (**The run's files**), and every finding is resolved because the task was approved. What is left is how this repository wants to be
-worked in, and that travels as the handover notes (**Commit** in `loop.md`).
+**The implementation session and each review seat live for the whole run.** `Agent` starts them on the first turn of
+the run, and every later scope reaches them with `SendMessage`. A new one starts with `Agent` only when a live
+session's context runs short, it drops out or cannot go on, or you lost its handle in a context summary. It then reads
+the run's files in `<WORKDIR>` (**The run's files**) and the handover notes (**Commit** in `loop.md`).
 
 **Every task, and the integration review when the plan has more than one task, run on the same agents**:
 `annetaan:workflow-worker` for implementation, and one `annetaan:workflow-reviewer` session per key of `seats`, the
@@ -136,15 +135,15 @@ for `seat`, of `seats.a` for `decisions`, and of `agents.<agent>` for the other 
 
 | Kind | Scope | Agent | Sent by |
 | --- | --- | --- | --- |
-| `work` | any | `workflow-worker` | `Agent` |
-| `seat` | any, with seat `a` or `b` | `workflow-reviewer` | `Agent` |
+| `work` | any | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
+| `seat` | any, with seat `a` or `b` | `workflow-reviewer` | `SendMessage`, or `Agent` when no session is left |
 | `again` | any | null | `SendMessage` |
 | `respond` | any | null | `SendMessage` |
 | `commit` | any | null | `SendMessage` |
 | `detail` | `task-<k>`, `k` of 2 or more | null | **Sending to the design session** |
 | `report` | none | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
 | `design` | none | `workflow-design` | `Agent`, or `agy-agent.sh start` on `agy` |
-| `decisions` | none | `workflow-reviewer` | `Agent` |
+| `decisions` | none | `workflow-reviewer` | `SendMessage` to seat a, or `Agent` when no seat a is left |
 
 The scope is `task-<k>`, `integration` or `merge`. Send each file with one line:
 
@@ -281,7 +280,7 @@ message of **The prompts**.
 - **You do not write code.** The implementation session implements and the seats review. Code you write yourself never passes through a review.
 - **A seat never changes the tree of `<WT>`.** It writes only its probes under `<WORKDIR>/seats/<seat>/` and its seat file, and executes only through `flow.sh run`. You write the judgement file of each round and no other file of the review, `flow.sh round` writes the round file, and the implementation session fixes what is found. The seats' worktrees stay beside `<WT>` until the cleanup removes them.
 - **A round file is final once `flow.sh round` wrote it, and every other review file once its writer has linted it and reported.** Each round and each reply is a new file under `<WORKDIR>/review/`, in the shape `$FLOW/review-files.md` gives, and so is each evidence file. The writer of a seat file, a reply or an evidence file fixes it until `flow.sh lint` passes, and nobody edits either kind afterwards.
-- **The design session lives for the whole flow, in the standalone flow and in a run from an issue, kept alive as the agent, or on `agy` as its `conversationId`. An implementation session and the seat sessions live for one task.** Inside a task they continue through `SendMessage`, because throwing the context away between rounds repeats arguments that were already settled. At the commit they are finished, and the next task starts new ones. The implementation session of a one-task plan also writes the work report.
+- **The design session, the implementation session and the seat sessions live for the whole run**, the design session kept alive as the agent, or on `agy` as its `conversationId`. They continue through `SendMessage`, because throwing the context away repeats arguments that were already settled (**Agents**).
 - **Keep the reports from the sub-agents short.** The role instructions cap them. A report that pastes a diff or a log fills the one context that runs the whole flow, which is yours. When a long one arrives, say so, and ask for the gist next time.
 - **One task is one commit, and a commit happens only after the review approves.** A commit mid-round drops the diff out of the working-tree view the review reads.
 - **No branches, no history rewriting from the sub-sessions.** The main session owns `git checkout -b`, run in `<WT>`. `git rebase`, `git reset --hard` and `--amend` break the `START` comparison. The role instructions say the same.

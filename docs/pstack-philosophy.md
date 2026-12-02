@@ -33,7 +33,7 @@ checks its own work well enough to be trusted, several can run side by side with
 
 - In pstack: the README, `poteto-mode`
 - Here: Partly. The plugin shares the aim of verified work over volume, but it reaches it through a fixed process
-  rather than through one agent's discipline: a design session, one implementation session per task, a review panel
+  rather than through one agent's discipline: a design session, one implementation session for the run, a review panel
   that proves each finding by a run, and an evidence file per task. See
   [`plugins/annetaan/skills/workflow/SKILL.md`](../plugins/annetaan/skills/workflow/SKILL.md).
 
@@ -140,9 +140,10 @@ dangers.
 
 - In pstack: the README (`why are there no planning skills?`), `docs/guide/04-design.md`,
   `skills/poteto-mode/playbooks/multi-phase-plan.md`
-- Here: Not adopted. Every `workflow` run starts with a design session that writes the design with its acceptance
-  criteria, the plan and a detail design per task before any code
-  ([`roles/design.md`](../plugins/annetaan/skills/workflow/roles/design.md)), and `pj-plan` and `pj-auto` plan whole
+- Here: Partly. Every `workflow` run starts with a design session that writes the boundaries, the acceptance criteria
+  and the plan before any code, but no task's interior: what must hold per task, never which files to edit, which the
+  implementation session picks from the code
+  ([`roles/design.md`](../plugins/annetaan/skills/workflow/roles/design.md)). `pj-plan` and `pj-auto` plan whole
   projects on GitHub. What is shared is the habit of settling a fork by running something
   ([Experiments](../plugins/annetaan/shared/judgement.md#experiments)).
 
@@ -415,9 +416,10 @@ reviews it.
 
 - In pstack: `poteto-agent`, `skills/poteto-mode/worker.md`, `poteto-mode` (`Subagents`)
 - Here: Partly. Each session reads its role file first, and the intent a review measures against is the design, its
-  acceptance criteria, the plan and the detail design ([`roles/review.md`](../plugins/annetaan/skills/workflow/roles/review.md)).
-  The rounds of one task go back to the same implementation session, which keeps the code it wrote in mind, and only
-  the next task goes to a new one ([`roles/work.md`](../plugins/annetaan/skills/workflow/roles/work.md#review-rounds)).
+  acceptance criteria, the plan and the task detail ([`roles/review.md`](../plugins/annetaan/skills/workflow/roles/review.md)).
+  Unlike pstack, the implementation session and the seats live for the whole run, keeping the code they wrote and
+  reviewed in mind, and a new one starts only when a context runs short
+  ([`roles/work.md`](../plugins/annetaan/skills/workflow/roles/work.md#how-a-task-runs)).
 
 ### A model for each role
 
@@ -557,9 +559,9 @@ existing skill, after the user approves. `automate-me` turns a user's habits int
 could enforce goes to a backlog rather than into prose.
 
 - In pstack: `reflect`, `automate-me`
-- Here: Partly. An implementation session ends its last report with notes for the next session, five lines at most,
+- Here: Partly. An implementation session ends each commit report with handover notes, five lines at most,
   and a trap the notes already carry becomes a `check wanted:` line instead
-  ([`roles/work.md`](../plugins/annetaan/skills/workflow/roles/work.md#notes-for-the-next-session)). No skill edits
+  ([`roles/work.md`](../plugins/annetaan/skills/workflow/roles/work.md#handover-notes)). No skill edits
   another skill from what a session learned.
 
 ### Leave a decision trail
