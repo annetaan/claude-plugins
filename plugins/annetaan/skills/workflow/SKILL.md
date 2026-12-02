@@ -49,8 +49,10 @@ of its round file, and `flow.sh round <WT> <scope> <judgement file>` writes the 
 and your judgement (**Review** in `loop.md`). `flow.sh lint <file>` checks a seat file, a reply, an evidence file or `decisions.md`
 against `$FLOW/review-files.md`, and each writer runs it on its own file before it reports. The finish runs `flow.sh record <WT>`, which writes the pull request
 head and the `Level:` line into `log.md` (`finish.md`, **The work report**). The finish runs `flow.sh decisions <WT> <m>`, which files the issues of `<WORKDIR>/decisions.md` (`finish.md`, **The decisions**). `flow.sh prompt <WT> <kind> [<scope>] [<seat>]`
-writes the prompt of one sub-agent call (**The prompts**). `<WT>` is the absolute path, `lint` takes
-the absolute path of the file, and `round` the absolute path of the judgement file. All ten print one JSON object with a `status`, as `worktree.sh` does. A non-zero exit is quoted and stops the run, the
+writes the prompt of one sub-agent call (**The prompts**). `flow.sh design-session <WT> <runner> [<conversationId>]`
+records in `run.json` which runner the design session is on, `agy` with its `conversationId` or `claude` (**Design** in
+`standalone.md`). `<WT>` is the absolute path, `lint` takes
+the absolute path of the file, and `round` the absolute path of the judgement file. All eleven print one JSON object with a `status`, as `worktree.sh` does. A non-zero exit is quoted and stops the run, the
 same way, except for `decisions`: the pull request already exists then, so its exit is quoted in the ending and the run
 goes on (`finish.md`, **The decisions**).
 
@@ -70,6 +72,9 @@ review seats. The script `<plugin>/scripts/level.sh` is written `level.sh` in th
   run's `run.json`. `show` stays the one read of the level in a run.
 
 Read and print the level as `<plugin>/shared/level.md` says.
+
+`workflow-design` can run on `agy`, as step 7 of `<plugin>/shared/level.md` says, with `<dir>` `<WT>`. In a standalone
+run, `runner` of the kept `level.sh show` JSON decides it (**Design** in `standalone.md`).
 
 The finish's `flow.sh record` writes the `level` and `source` that `begin` stored into `log.md` (`finish.md`,
 **The work report**), and `/annetaan:level` reads them back from the merged pull requests.
@@ -96,7 +101,8 @@ worked in, and that travels as the handover notes (**Commit** in `loop.md`).
 review panel, each `Agent` call's `description` naming its seat. `seats` comes from `flow.sh status <WT> <scope>`, which **Review** in `loop.md` runs before its
 step 1, in every entry. There is no per-task choice to make. Seat a runs once more at the finish, to judge the decisions
 (`finish.md`, **The decisions**).
-They ship with this plugin. The design session runs on `annetaan:workflow-design`, which ships with this plugin too.
+They ship with this plugin. The design session runs on `annetaan:workflow-design`, which ships with this plugin too,
+or on `agy` when `runner` is `agy` and `agy` takes the first turn. `agy` gets no `model` and `effort` of the level.
 **Every `Agent` call passes the `model` and `effort` that `flow.sh prompt` prints for it** (**The prompts**), at the
 `level` of `run.json`: a seat's from `seats.<seat>`, the decisions' from `seats.a`, and any other call's from its
 agent's `agents.<agent>`. The one call whose prompt is written by hand, **Design** in
@@ -133,9 +139,9 @@ for `seat`, of `seats.a` for `decisions`, and of `agents.<agent>` for the other 
 | `again` | any | null | `SendMessage` |
 | `respond` | any | null | `SendMessage` |
 | `commit` | any | null | `SendMessage` |
-| `detail` | `task-<k>`, `k` of 2 or more | null | `SendMessage` |
+| `detail` | `task-<k>`, `k` of 2 or more | null | **Sending to the design session** |
 | `report` | none | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
-| `design` | none | `workflow-design` | `Agent` |
+| `design` | none | `workflow-design` | `Agent`, or `agy-agent.sh start` on `agy` |
 | `decisions` | none | `workflow-reviewer` | `Agent` |
 
 The scope is `task-<k>`, `integration` or `merge`. Send each file with one line:
@@ -145,7 +151,8 @@ Agent(subagent_type: "annetaan:<agent>", description: "...", model: "<model>", e
       prompt: "Read <path> first and follow it.")
 ```
 
-and `SendMessage` with the same `Read <path> first and follow it.` to the session that is alive.
+and `SendMessage` with the same `Read <path> first and follow it.` to the session that is alive. A turn to the design
+session goes through **Sending to the design session** below.
 
 - Run `flow.sh prompt` once per call, one Bash call each, right before the call, because it reads the round and the
   progress as they stand then.
@@ -162,7 +169,38 @@ when it is missing (**Detail and implement** in `loop.md`, and `no-evidence` of 
 missing (**Detail and implement** in `loop.md`); the reply of the last round, when it is not in after a context summary (**Review** in `loop.md`); the redraw
 of `<WORKDIR>/plan.md` (**When the plan breaks** in `loop.md`); the `Diverged:` forward and the wait (`pj-auto/steps/run-issue.md`); the
 screenshots, when they are missing, and the `malformed` forward of `flow.sh decisions` to seat a, naming
-`<WORKDIR>/decisions.md` (`finish.md`).
+`<WORKDIR>/decisions.md` (`finish.md`). The ones to the design session, the missing `<WORKDIR>/detail/task-<k>.md`,
+the redraw of `<WORKDIR>/plan.md` and the `Diverged:` forward, go through **Sending to the design session** below.
+
+## Sending to the design session
+
+Every turn after the first reaches the design session this one way, in every entry. `designSession` is the one
+`flow.sh design-session` printed, or, after a context summary, the one `flow.sh status <WT>` prints.
+
+- When `designSession.runner` is `claude`, send the message with `SendMessage`.
+- When it is `agy`:
+  - A turn that `flow.sh prompt <WT> detail task-<k+1>` wrote passes its printed `path` as the prompt file. Any other
+    turn is Written to `<WORKDIR>/prompts/design-reply-<n>.md`, `<n>` one past the highest `design-reply-` number
+    under `<WORKDIR>/prompts/`, starting at 1.
+  - Outside **Commit** in `loop.md`, run `git status --porcelain` first and keep its output. During **Commit** the
+    implementation session commits at the same time, and the check of an empty `git status --porcelain` there guards
+    the tree.
+  - Run this with `run_in_background: true`, and wait for its exit:
+
+    ```bash
+    <plugin>/scripts/agy-agent.sh resume --id <conversationId> --cwd <WT> --prompt-file <file>
+    ```
+
+  - `ok`: `text` is the design session's answer. Outside **Commit** in `loop.md`, run `git status --porcelain` again.
+    When it differs from the kept output, stop as the next bullet says and name the paths.
+  - `unavailable`, `error` or a non-zero exit: quote `reason`, or the message, and stop. A standalone run before
+    **The branch** in `standalone.md` takes **Ending with nothing changed** in `worktree.md`. A standalone run after
+    it stops the loop and goes to **Report to the user** in `standalone.md`. A run from `pj-auto`'s issue step takes
+    **The stop procedure** in `pj-auto/steps/run-issue.md` with the reason `user`.
+
+While `designSession` is `null` and **Design** in `standalone.md` has not started the design session, `runner` comes
+from `<plugin>/scripts/level.sh show <WT>` run again after a context summary, its `level` and `source` left unused,
+because `run.json` holds them.
 
 ## Begin
 
@@ -198,7 +236,7 @@ merge's design are files of `<WORKDIR>`, each with one writer.
 
 | File | Writer | Written |
 | --- | --- | --- |
-| `<WORKDIR>/run.json` | `flow.sh begin` | once, at **Begin** |
+| `<WORKDIR>/run.json` | `flow.sh begin`, and `flow.sh design-session` for its `designSession` | once, at **Begin**, and its `designSession` when the design session starts |
 | `<WORKDIR>/design.md` | standalone: the design session; from an issue: the main session | standalone: **Design** in `standalone.md`, and again when the answers come back; from an issue: right after `begin`, with `project.sh --design`, and after each redraw that goes on |
 | `<WORKDIR>/plan.md` | the design session | with the plan, and again on every redraw of it |
 | `<WORKDIR>/detail/task-<k>.md` | the design session | task 1 with the plan, task k of 2 or more when **Commit** in `loop.md` asks |
@@ -228,6 +266,8 @@ Each value comes back from one source:
 - `start` and `workdir` come from `status`, written out in full as `<START>` and `<WORKDIR>`.
 - Each agent's model and effort come from `agents` and `seats` of `status`.
 - The plan and the details come from `files`, and the progress from `progress`.
+- `designSession` comes from `status`. While it is `null` before the design session started, `runner` comes as
+  **Sending to the design session** says.
 
 A `stop` with `no-run` means the summary came before **Begin**. Go on at **Begin**, with `level` and `source` from the
 last `level <level> (<source>)` line, and `--issue` from the last `issue #<n> taken` line, when there is one;
@@ -239,12 +279,12 @@ message of **The prompts**.
 - **You do not write code.** The implementation session implements and the seats review. Code you write yourself never passes through a review.
 - **A seat never changes the tree of `<WT>`.** It writes only its probes under `<WORKDIR>/seats/<seat>/` and its seat file, and executes only through `flow.sh run`. You write the judgement file of each round and no other file of the review, `flow.sh round` writes the round file, and the implementation session fixes what is found. The seats' worktrees stay beside `<WT>` until the cleanup removes them.
 - **A round file is final once `flow.sh round` wrote it, and every other review file once its writer has linted it and reported.** Each round and each reply is a new file under `<WORKDIR>/review/`, in the shape `$FLOW/review-files.md` gives, and so is each evidence file. The writer of a seat file, a reply or an evidence file fixes it until `flow.sh lint` passes, and nobody edits either kind afterwards.
-- **The design session lives for the whole flow, in the standalone flow and in a run from an issue. An implementation session and the seat sessions live for one task.** Inside a task they continue through `SendMessage`, because throwing the context away between rounds repeats arguments that were already settled. At the commit they are finished, and the next task starts new ones. The implementation session of a one-task plan also writes the work report.
+- **The design session lives for the whole flow, in the standalone flow and in a run from an issue, kept alive as the agent, or on `agy` as its `conversationId`. An implementation session and the seat sessions live for one task.** Inside a task they continue through `SendMessage`, because throwing the context away between rounds repeats arguments that were already settled. At the commit they are finished, and the next task starts new ones. The implementation session of a one-task plan also writes the work report.
 - **Keep the reports from the sub-agents short.** The role instructions cap them. A report that pastes a diff or a log fills the one context that runs the whole flow, which is yours. When a long one arrives, say so, and ask for the gist next time.
 - **One task is one commit, and a commit happens only after the review approves.** A commit mid-round drops the diff out of the working-tree view the review reads.
 - **No branches, no history rewriting from the sub-sessions.** The main session owns `git checkout -b`, run in `<WT>`. `git rebase`, `git reset --hard` and `--amend` break the `START` comparison. The role instructions say the same.
 - **Each Bash call runs one command with its values written out.** No shell variables, no `$(...)`, no chaining. A command's own redirect into a file, `> <path>`, is part of that one command, as **Commands** in `shared/between-skills.md` allows. Read the output whole. Claude Code asks before it runs a command no rule matches, and the run waits on the user.
-- **A session never wraps a command Claude Code refused** (**A refused command** in `<plugin>/shared/judgement.md`). A `Refused:` line in a report is answered by `SendMessage` with the plain commands when the session missed a plain form the refusal's remedy gives. Otherwise its `not run:` stands and the work report carries it. A report that says a command ran through a script the session wrote for it, a shell string (`bash -c`) or a pipe into an interpreter is a finding: send it back to that session, which runs those steps again as plain commands or records them `not run:`. Nothing of it goes into the notes.
+- **A session never wraps a command Claude Code refused** (**A refused command** in `<plugin>/shared/judgement.md`). A `Refused:` line in a report is answered with the plain commands when the session missed a plain form the refusal's remedy gives: through **Sending to the design session** when the report came from the design session, and by `SendMessage` when it came from any other session. Otherwise its `not run:` stands and the work report carries it. A report that says a command ran through a script the session wrote for it, a shell string (`bash -c`) or a pipe into an interpreter is a finding: send it back to that session, which runs those steps again as plain commands or records them `not run:`. Nothing of it goes into the notes.
 - **A URL in a message to the user stands between spaces.** Only a plain ASCII space or a line break touches either end: no bracket, punctuation or quote, and no particle or full-width punctuation in a language written without spaces. Write it bare, outside backticks and Markdown links. A terminal such as Ghostty ends a link at the first space, so anything touching the URL becomes part of the link and opens the wrong page (`<plugin>/shared/between-skills.md`, **Issues in a report**).
 - **Never write into `work-reports/` without checking it is ignored.** Unchecked, the report and the screenshots ride into the next commit. `worktree.sh create` (standalone, From a pull request) and `run.sh start` of pj-auto (a run from an issue, a sync) add it to `.git/info/exclude` before anything is written there, and `flow.sh begin` checks it again. Never edit `.gitignore`.
 - **The standalone flow never touches `<MAIN>`, except for the lines `include.sh` adds to `<MAIN>/.worktreeinclude`.** Never switch, stash, commit or clean there. Everything runs in `<WT>`. `include.sh share` only reads `<MAIN>`: the file reaches the default branch through a pull request of its own.

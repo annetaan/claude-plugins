@@ -74,7 +74,7 @@ from the JSON **The level** read, before **The merge**, so that `start` is the p
 On `finished`, with `<head>` as `head` of `flow.sh status <WT>`:
 
 ```bash
-git -C <WT> push origin HEAD:refs/heads/<head>
+git push origin HEAD:refs/heads/<head>
 ```
 
 A plain push goes through only as a fast-forward, so it never rewrites the branch. When git refuses it because

@@ -1,9 +1,13 @@
 import { LEVEL_SEATS } from "./agent-table.ts";
-import { showAgents, showSeats } from "./level-file.ts";
+import { showAgents, showSeats, type Runner } from "./level-file.ts";
 
 const ENTRIES = ["standalone", "pr", "issue", "sync"] as const;
 
 export type Entry = (typeof ENTRIES)[number];
+
+export type DesignSession =
+  | { readonly runner: Extract<Runner, "agy">; readonly conversationId: string }
+  | { readonly runner: Extract<Runner, "claude">; readonly conversationId: null };
 
 export type RunRecord = {
   readonly start: string;
@@ -17,6 +21,7 @@ export type RunRecord = {
   readonly pr: number | null;
   readonly from: string | null;
   readonly tmp: string | null;
+  readonly designSession: DesignSession | null;
 };
 
 export type RunFiles = {
@@ -140,7 +145,19 @@ export const beginFlags = (args: readonly string[]): Omit<RunRecord, "start"> | 
     pr: number("--pr"),
     from: text("--from"),
     tmp: text("--tmp"),
+    designSession: null,
   };
+};
+
+export const designSessionArgs = (args: readonly string[]): DesignSession | string => {
+  const [runner, id] = args;
+  if (args.length === 2 && runner === "agy" && id !== undefined && id.trim() !== "") {
+    return { runner, conversationId: id };
+  }
+  if (args.length === 1 && runner === "claude") {
+    return { runner, conversationId: null };
+  }
+  return "design-session needs agy <conversationId> or claude";
 };
 
 export const prHead = (record: Readonly<RunRecord>): readonly string[] => {
@@ -159,6 +176,22 @@ const textOrNull = (value: unknown): value is string | null =>
 const numberOrNull = (value: unknown): value is number | null =>
   value === null || (typeof value === "number" && Number.isInteger(value));
 
+const designSessionOrNull = (value: unknown): value is DesignSession | null => {
+  if (value === null) {
+    return true;
+  }
+  if (typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const found: Readonly<Record<string, unknown>> = Object.fromEntries(Object.entries(value));
+  const { runner, conversationId } = found;
+  return (
+    Object.keys(found).length === 2 &&
+    ((runner === "agy" && typeof conversationId === "string" && conversationId.trim() !== "") ||
+      (runner === "claude" && conversationId === null))
+  );
+};
+
 export const parseRecord = (text: string): RunRecord | null => {
   let parsed: unknown;
   try {
@@ -170,7 +203,8 @@ export const parseRecord = (text: string): RunRecord | null => {
     return null;
   }
   const found: Readonly<Record<string, unknown>> = Object.fromEntries(Object.entries(parsed));
-  const { start, entry, base, head, level, source, issue, parent, pr, from, tmp } = found;
+  const { start, entry, base, head, level, source, issue, parent, pr, from, tmp, designSession } =
+    found;
   if (
     typeof start !== "string" ||
     typeof entry !== "string" ||
@@ -183,11 +217,12 @@ export const parseRecord = (text: string): RunRecord | null => {
     !numberOrNull(parent) ||
     !numberOrNull(pr) ||
     !textOrNull(from) ||
-    !textOrNull(tmp)
+    !textOrNull(tmp) ||
+    !designSessionOrNull(designSession)
   ) {
     return null;
   }
-  return { start, entry, base, head, level, source, issue, parent, pr, from, tmp };
+  return { start, entry, base, head, level, source, issue, parent, pr, from, tmp, designSession };
 };
 
 export const statusFields = (record: RunRecord, facts: RunFacts) => ({
