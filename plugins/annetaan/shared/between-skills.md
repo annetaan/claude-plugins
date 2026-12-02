@@ -394,7 +394,7 @@ body is already written), and `check`.
   on it.
 - `no-marker`: the comment file does not start with a marker (**Comments**). The model fixes the file and runs the
   call again.
-- `lint`: `parent`, `sub`, `redraw`, or `edit` on a parent refused the body, and the stop adds `reasons`, the codes `project.sh`
+- `lint`: `parent`, `sub`, `redraw`, or `edit` on a parent refused the body, and the stop adds `reasons`, each `{"code", "fix"}` `project.sh`
   printed. The body goes back to the writer that drew it, or to the planner, and the call runs again with the body that
   comes back.
 - `cycle`: an edge made a cycle and was taken back off. After `sub` the issue stays filed without its edges, and the

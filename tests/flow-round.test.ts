@@ -27,6 +27,7 @@ import {
   write,
   wt,
 } from "./flow-fixtures.ts";
+import { JUDGEMENT_FIXES, type JudgementWhy } from "../plugins/annetaan/scripts/pure/round-file.ts";
 
 const draftFinding = (id: string, seat: string, title: string, shown = "exit 1"): string =>
   `### ${id} ${title}\n\nFound by: ${seat}\nCommand: ${CMD}\nPrinted: ${shown}`;
@@ -257,7 +258,7 @@ test("round stops with no-draft and judgement, with each why", () => {
     [`- R1.1 stands: ran: ${CMD}; saw: exit 1`, `- R1.2 resolved: ran: ${CMD}; saw: exit 0`],
     [draftFinding("R2.1", "a", "the value is stale"), draftFinding("R2.2", "b", "the log is long")],
   );
-  const cases: readonly (readonly [string, string, number, string, string])[] = [
+  const cases: readonly (readonly [string, string, number, JudgementWhy, string])[] = [
     ["## Drop", "## Dropped", 9, "shape", ""],
     ["- R2.2: the log length breaks no intent", "None.", 3, "unjudged", " R2.2"],
     ["- R2.2:", "- R2.1:", 11, "twice", " R2.1"],
@@ -269,9 +270,11 @@ test("round stops with no-draft and judgement, with each why", () => {
     assert.equal(good.split(old).length, 2, old);
     write(judgement, good.replace(old, replacement));
     d = flowJson("round", wt, "task-1", judgement);
+    const fix = JUDGEMENT_FIXES[why];
+    assert.match(fix, /`[^`]+`/u, why);
     assert.deepEqual(
-      [d.status, d.reason, d.line, d.why, d.message],
-      ["stop", "judgement", line, why, `${judgement} line ${line}: ${why}${id}`],
+      [d.status, d.reason, d.line, d.why, d.fix, d.message],
+      ["stop", "judgement", line, why, fix, `${judgement} line ${line}: ${why}${id} — ${fix}`],
     );
     assert.ok(!existsSync(join(R, "task-1-round-2.md")), `${why} wrote the round file`);
   }

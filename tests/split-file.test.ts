@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { splitLint, splitParent } from "../plugins/annetaan/scripts/pure/split-file.ts";
+import { codesOf } from "./lint-codes.ts";
 
 const decision = (n: number, box: string, other = " "): string =>
   `### D${n}. Which name?\n\nIt changes the export.\n\nOnly you know: the name the callers use.\n\n- [${box}] \`bar\` (recommended)\n  - the export is \`bar\`\n- [${other}] \`baz\`\n  - the export is \`baz\`\n`;
@@ -105,11 +106,8 @@ test("a fenced parent holding a three-backtick block with a ## line passes the l
 
 test("a parent in a <details> block fails parent", () => {
   const details = `<details>\n<summary>Design gains the example</summary>\n\n${fenced(FENCED_TEXT)}\n\n</details>`;
-  assert.deepEqual(splitLint(split({ parent: details })), {
-    ok: false,
-    reasons: ["parent"],
-    outcome: null,
-  });
+  const found = splitLint(split({ parent: details }));
+  assert.deepEqual([found.ok, codesOf(found.reasons), found.outcome], [false, ["parent"], null]);
 });
 
 test("each broken rule fails with exactly its code", () => {
@@ -160,9 +158,10 @@ test("each broken rule fails with exactly its code", () => {
     ["decision-ticked", { tasks: NO_TASKS, decisions: decision(3, "x", "x") }],
   ];
   for (const [code, parts] of rows) {
+    const found = splitLint(split(parts));
     assert.deepEqual(
-      splitLint(split(parts)),
-      { ok: false, reasons: [code], outcome: null },
+      [found.ok, codesOf(found.reasons), found.outcome],
+      [false, [code], null],
       `${code}: ${JSON.stringify(parts)}`,
     );
   }

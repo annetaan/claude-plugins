@@ -1,11 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DECISIONS_SECTIONS_FIX,
   decisionBody,
   decisionEntries,
   filedIssue,
   filedNames,
 } from "../plugins/annetaan/scripts/pure/decisions-file.ts";
+import type { LintReason } from "../plugins/annetaan/scripts/pure/review-file.ts";
+
+const codes = (reasons: readonly LintReason[]): readonly string[] =>
+  reasons.map(({ code }) => code);
 
 const text = [
   "# Decisions",
@@ -49,12 +54,14 @@ test("decisionEntries gives area and landed on a Japanese area and an unquoted p
     .join("Area: インフラ")
     .split("- `src/session/store.ts`")
     .join("- src/session/store.ts");
-  assert.deepEqual(decisionEntries(broken).reasons, ["area", "landed"]);
+  assert.deepEqual(codes(decisionEntries(broken).reasons), ["area", "landed"]);
 });
 
 test("decisionEntries takes None. alone, and refuses an empty file", () => {
   assert.deepEqual(decisionEntries("# Decisions\n\nNone.\n"), { reasons: [], entries: [] });
-  assert.deepEqual(decisionEntries("# Decisions\n").reasons, ["sections"]);
+  assert.deepEqual(decisionEntries("# Decisions\n").reasons, [
+    { code: "sections", fix: DECISIONS_SECTIONS_FIX },
+  ]);
 });
 
 test("decisionBody writes the area and the pull request into the issue body", () => {

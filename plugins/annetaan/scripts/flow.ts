@@ -89,53 +89,129 @@ import {
   type RunRecord,
 } from "./pure/run-record.ts";
 
-const USAGE = `usage: flow.sh run <WT> <seat> <probe dir>   snapshot the working tree of <WT>, put seat a or b at it, copy <probe dir>/tree over it,
-                                              run <probe dir>/run.sh there and print its exit and its last 40 lines
-       flow.sh close <WT>                    remove the seats; safe when there is none, and when <WT> is already gone
-       flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source>
-                     [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--tmp <dir>]
-                                              make the run's work directory under <WT>/work-reports/ with review/ and seats/,
-                                              take HEAD as the start, and write the start, every flag and the phases
-                                              (a standalone run opens design) to run.json;
-                                              standalone optionally --issue, pr --pr and --head, issue --issue, --parent
-                                              and --tmp, sync --parent, --from and --tmp; a worktree holds one run, and a
-                                              second begin stops with begun
-       flow.sh status <WT> [<scope>]         print every field of the worktree's run.json (start, entry, base, head, level,
-                                              source, issue, parent, pr, from, tmp, designSession, phases), the work directory,
-                                              the branch, the agents and seats of the level, the progress (the commits
-                                              since the start) and the run's files; with a scope (task-<k>, integration or
-                                              merge) also its next round, whether the cap is reached, the last verdict and
-                                              the open findings
-       flow.sh design-session <WT> <runner> [<conversationId>]
-                                              record in run.json which runner the run's design session is on: agy
-                                              <conversationId>, or claude; a later call replaces an earlier one; it closes
-                                              the design phase
-       flow.sh lint <file>                   check a seat file, a reply, an evidence file or a decisions.md against
-                                              review-files.md and print ok, kind and reasons; it reads the file and the
-                                              files beside it
-       flow.sh verify <WT> <scope>           run again every command of the scope's next round, the open earlier findings
-                                              and the findings of each seat the run's level runs, sort them by the
-                                              probe's exit, and write drafts/<scope>-round-<r>.md in the run's work
-                                              directory
-       flow.sh round <WT> <scope> <judgement file>
-                                              write review/<scope>-round-<r>.md of the scope's next round from
-                                              drafts/<scope>-round-<r>.md and the judgement file, with its verdict, and
-                                              print its path, the verdict, the open findings and whether the cap is reached
-       flow.sh record <WT>                   write the pull request head, when the run has an issue (Implements and Part of
-                                              from an issue, Closes in a standalone run), then one Phase: <name> <start>..<end>
-                                              line per closed phase and the Level: line at the end of log.md of the run's
-                                              work directory, from its run.json; it closes the finish phase
-       flow.sh prompt <WT> <kind> [<scope>] [<seat>]
-                                              write the prompt of one sub-agent call from prompts/<kind>.md to
-                                              prompts/ of the run's work directory, and print its path, agent, model,
-                                              effort and fallback; report, design and decisions take no scope, work, seat,
-                                              again, respond, commit and detail take one, and seat also a seat, a or b;
-                                              it opens and closes the phases in run.json the kind starts and ends
-       flow.sh decisions <WT> <pr>           file one issue labelled decision per entry of decisions.md in the run's work
-                                              directory, each pointing at pull request #<pr>, skip the entries decisions.json
-                                              lists as filed, and print every issue filed for the file
-Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message".
-<probe dir> has to be under <WT>/work-reports/. Exit 1 means a usage error or an unexpected failure.
+const USAGE = `usage: flow.sh <subcommand> ...      <WT>, <file>, <probe dir> and <judgement file> are absolute paths;
+                                      <scope> is task-<k>, integration or merge; <seat> is a or b
+Every subcommand prints one JSON object with "status" and exits 0. A "stop" carries "reason" and "message".
+Exit 1 means a usage error or an unexpected failure.
+
+flow.sh run <WT> <seat> <probe dir>
+  Snapshot the working tree of <WT>, put the seat's worktree at the snapshot, copy <probe dir>/tree over it and
+  run <probe dir>/run.sh there. The seat keeps its ignored files, such as installed dependencies, between runs.
+  ok    {"status":"ran","seat","snapshot","exit","lines","output"}, output the last 40 lines
+  stop  outside (<probe dir> is not under <WT>/work-reports/), no-script (no run.sh), busy (another run holds
+        the seat), unknown (<WT> is no worktree of a clone), snapshot
+flow.sh close <WT>
+  Remove the seats; safe when there is none, and when <WT> is already gone.
+  ok    {"status":"closed","removed":[<path>...]}
+flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source>
+              [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--tmp <dir>]
+  Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
+  write the start, every flag and the phases (a standalone run opens design) to run.json. standalone takes
+  --issue, pr --pr and --head, issue --issue, --parent and --tmp, sync --parent, --from and --tmp.
+  ok    {"status":"ok","start","workdir",<every flag>,"phases"}
+  stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)
+flow.sh status <WT> [<scope>]
+  ok    {"status":"ok","start","entry","base","head","level","source","issue","parent","pr","from","tmp",
+        "designSession","phases","workdir","branch","agents","seats","progress","files"}; progress is the
+        commits since the start; with a scope also "scope","round" (the next round),"cap","verdict" (the last
+        one) and "open":[{"id","stood","reply"}]
+  stop  no-run
+flow.sh design-session <WT> <runner> [<conversationId>]
+  Record which runner the design session is on, agy with its conversationId or claude; a later call replaces
+  an earlier one. It closes the design phase.
+  ok    {"status":"ok","designSession"}
+  stop  no-run
+flow.sh lint <file>
+  Check a seat file, a reply, an evidence file or a decisions.md (see Files below). It reads the file and the
+  files beside it, nothing else. Fix the file by each reason's fix until ok is true.
+  ok    {"status":"ok","ok","kind","reasons":[{"code","fix"}...]}; kind is seat, reply, evidence, decisions,
+        or null with the code name for any other file name, a round file among them
+  stop  no-file
+flow.sh verify <WT> <scope>
+  Run again the command of every finding the last round left open and of every finding in the seat files of
+  the next round of each seat the level runs, seat a's first, and write drafts/<scope>-round-<r>.md. Exit 0 is
+  resolved, non-zero stands, and stands again when the finding stood before.
+  ok    {"status":"ok","scope","round","draft","dropouts",
+        "earlier":[{"id","command","exit","output","state","reply"}],
+        "new":[{"id","seat","number","title","command","exit","output"}],
+        "dropped":[{"seat","number","title","command","why"}]}
+  stop  no-run; an earlier finding whose command cannot be run again exits 1 and writes no draft
+flow.sh round <WT> <scope> <judgement file>
+  Write review/<scope>-round-<r>.md from drafts/<scope>-round-<r>.md and the judgement file (see Files below),
+  with its verdict: approve when nothing is kept, no earlier finding stands and the evidence of the latest code
+  change exists, otherwise changes-requested.
+  ok    {"status":"ok","round","verdict","open","cap"}
+  stop  no-run, no-draft (run verify first), judgement with "line","why","fix" (why is shape, unknown-id,
+        twice, not-disagree, no-reason or unjudged; fix that line and run round again), no-evidence with "file"
+flow.sh record <WT>
+  Write the pull request head when the run has an issue (Implements and Part of from an issue, Closes in a
+  standalone run), then one Phase: line per closed phase and the Level: line at the end of log.md. It closes
+  the finish phase.
+  ok    {"status":"ok","line","phases"}
+  stop  no-run, no-log, no-review
+flow.sh prompt <WT> <kind> [<scope>] [<seat>]
+  Write the prompt of one sub-agent call from prompts/<kind>.md to prompts/ of the work directory. report,
+  design and decisions take no scope; work, seat, again, respond, commit and detail take one; seat also a seat.
+  It opens and closes the phases the kind starts and ends.
+  ok    {"status":"ok","path","agent","model","effort","fallback"}
+  stop  no-run
+flow.sh decisions <WT> <pr>
+  File one issue labelled decision per entry of decisions.md, each pointing at pull request #<pr>, write each
+  to decisions.json, and skip the entries decisions.json lists. None. files nothing.
+  ok    {"status":"ok","filed":[{"title","number","url"}...]}, earlier runs included
+  stop  no-run, no-decisions, malformed with "reasons":[{"code","fix"}...] before any gh call, gh
+
+Files. A section with nothing in it reads None. alone. Lines inside a code fence are no heading and no entry.
+seat file <scope>-round-<r>-<seat>.md
+  # <title>
+  ## Findings
+  ### 1. <title>
+  Command: \`<plugin>/scripts/flow.sh run <WT> <seat> <probe dir>\`
+  Printed: exit <n>, <the decisive lines>
+  Required: <what the design, its criteria, the plan or the task detail requires>
+  ## Not run
+  - <entry>: <why>
+  ## Walk                         integration-round-1 only, entries as under ## Acceptance criteria
+evidence file task-<k>-evidence.md, merge-evidence.md or <scope>-round-<r>-evidence.md
+  # <title>
+  ## Acceptance criteria
+  - changes: <criterion>         or keeps:
+    - before: <output>           optional, the run before the change
+    - ran: <command>
+    - saw: <output>              or - not run: <why>, for a missing environment only
+  ## Flows                       optional, entries as above with no label
+  ## Reproduced first            optional
+  - ran: <command>
+    - saw: <output>
+reply <scope>-round-<r>-reply.md, beside its round file
+  # <title>
+  - R<r>.<n> fixed: <what changed>. ran: <command>; saw: <output>
+  - R<r>.<n> disagree: <reason>
+  A stands again finding's line also carries assumed: <what both answers took for granted>.
+decisions.md
+  # Decisions
+  ## <title>
+  Area: technology, infrastructure, database or delivery
+  ### What was decided
+  ### Other options and why this one
+  ### Where it landed
+  - \`<path>\`
+  ### To overturn it
+  \`\`\`text
+  /annetaan:workflow <the full request>
+  \`\`\`
+judgement file drafts/<scope>-round-<r>-judgement.md
+  Seats: <the model each seat ran on>
+  ## Keep
+  - R<r>.<n>, R<r>.<m>
+    Required: <text>
+    Breaks: <text>
+  ## Drop
+  - R<r>.<n>: <reason>
+  ## Earlier
+  - R<i>.<j> stands: <reason>    or resolved: <reason>, for a draft line marked ; reply: disagree
+  ## Not run
+  - <entry>
 `;
 
 const PLUGIN = dirname(import.meta.dirname);
@@ -587,8 +663,12 @@ const verify = (wt: string, scope: string): StatusObject => {
   return { status: "ok", scope, round: r, draft, dropouts, earlier, new: added, dropped };
 };
 
-const judgementStop = (path: string, { line, why, id }: JudgementFault): StatusObject =>
-  stop("judgement", `${path} line ${line}: ${why}${id === null ? "" : ` ${id}`}`, { line, why });
+const judgementStop = (path: string, { line, why, id, fix }: JudgementFault): StatusObject =>
+  stop("judgement", `${path} line ${line}: ${why}${id === null ? "" : ` ${id}`} — ${fix}`, {
+    line,
+    why,
+    fix,
+  });
 
 const round = (wt: string, scope: string, judgementPath: string): StatusObject => {
   requireScope(scope);
@@ -813,7 +893,11 @@ const decisions = (wt: string, pr: number): StatusObject => {
   }
   const { reasons, entries } = decisionEntries(readFileSync(path, "utf8"));
   if (reasons.length > 0) {
-    stop("malformed", `${path} fails the lint: ${reasons.join(", ")}`);
+    stop(
+      "malformed",
+      `${path} fails the lint: ${reasons.map(({ code, fix }) => `${code}: ${fix}`).join("; ")}`,
+      { reasons },
+    );
   }
   let filed: readonly FiledIssue[] = isFile(kept)
     ? (JSON.parse(readFileSync(kept, "utf8")) as readonly FiledIssue[])
@@ -967,6 +1051,9 @@ const dispatch = (args: readonly string[]): StatusObject => {
 };
 
 const main = (args: readonly string[]): string => {
+  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+    return USAGE;
+  }
   checked(args);
   return statusLine(dispatch(args));
 };

@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { codesOf } from "./lint-codes.ts";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh");
 
@@ -189,7 +190,7 @@ const failures = (entry: string) => {
 const lintAndFailures = (entry: string) => {
   setGraph({ extraEntry: entry });
   const d = json(check(work, "2"));
-  return [d.lint.reasons, triples(d)];
+  return [codesOf(d.lint.reasons), triples(d)];
 };
 
 test("check from a subdirectory matches check from the root", () => {

@@ -86,12 +86,66 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
         the parent's highest.
 --design reads the parent's query only and writes nothing. It dies when <n> is no sub-issue of the parent, or when
         a decision of <n> is open or contradictory.
---lint, --parent-lint and --split-lint touch neither GitHub nor git and always exit 0.
+--lint, --parent-lint and --split-lint touch neither GitHub nor git and always exit 0. Fix the text by each
+        reason's fix until ok is true.
+        --lint         {"ok","reasons":[{"code","fix"}...],"decisions":{"total","settled","open","contradictory"}}
+        --parent-lint  {"ok","reasons":[{"code","fix"}...]}
+        --split-lint   {"ok","reasons":[{"code","fix"}...],"outcome"}, outcome tasks, decide, wait or no, null
+                       while a reason stands
+--check prints per sub-issue {"number","base","from","baseExists","ok","lint":{"ok","reasons":[{"code","fix"}...]},
+        "premises":{"mode","excusers","failures"},"breakage":{"unclosed"},"roadmap":{"several-tasks"}}.
 --roadmap runs inside a work tree, reads no parent and touches no GitHub, and always exits 0 on a readable roadmap,
-        printing {"ok", "files", "path", "entries", "reasons"}. It dies outside a work tree and on a ref git cannot read.
+        printing {"ok","files","path","entries":[{"heading","start","end"}...],"reasons":[{"code","fix","line",
+        "heading"}...]}, line and heading where the code has them. It dies outside a work tree and on a ref git
+        cannot read.
 --start reads no parent. It prints {"status": "ok", "main", "repo", "url", "defaultBranch", "currentBranch", "gh"},
         currentBranch null on a detached HEAD, or {"status": "stop", "reason", "message"} with reason not-a-repo,
         no-origin, gh, gh-auth or issues-off, and exits 0 on both. It exits 1 when gh repo view fails.
+
+Files. Lines inside a code fence are no heading and no entry.
+sub-issue body, for --lint
+  ## Goal
+  ## Design
+  - \`<path>\` (added): <text>        or (changed), (changed; has: <name>, <name>), (deleted)
+  ### Left broken                    optional
+  - \`<check>\`: <why it fails until the project closes it>
+  ## Acceptance criteria
+  - <criterion with a backticked command, test name, file or symbol>
+  ## Decisions
+  None.                              or the decisions below
+  ## Out of scope
+  To be drawn.                       alone under ## Design marks a stub
+parent body, for --parent-lint
+  From: \`<branch>\`
+  Roadmap: \`<path>\` <heading>        optional
+  ## Order                           optional
+  1. #<n>
+  ## Goal
+  ## Design
+  ## Decisions
+  ## Out of scope
+a decision, under ## Decisions
+  ### D<n>. <question>
+  Only you know: <what only the human knows>
+  - [ ] <option> (recommended)       2 to 4 options, one recommended, a human ticks one
+    <why>
+  - [ ] <option>
+    <why>
+split, for --split-lint
+  ## Tasks
+  ### T1. <title>                    or None.
+  After: none                        or After: T<k>, T<m>
+  Judged alone: <why a reviewer can judge it alone>
+  ## Parent
+  unchanged                          or one \`\`\`\`markdown fence holding the parent from ## Goal
+  ## Edges
+  - add #<n>: <why>                  or - remove #<n>: <why>, or None.
+  ## Roadmap
+  ## Decisions
+  None.                              or decisions, every box unticked
+roadmap file, for --roadmap: one of ${ROADMAP_PATHS.join(", ")}
+  # <title>                          optional, once, above the first entry
+  ## <heading>                       one per entry, each heading once
 `;
 
 const PARENT_QUERY = `
@@ -900,6 +954,9 @@ const readBody = (file: string): string =>
   file === "-" ? readFileSync(0, "utf8") : readFileSync(file, "utf8");
 
 const main = (args: readonly string[]): string => {
+  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+    return USAGE;
+  }
   const o = parseArgs(args);
   if (o.mode === "lint" || o.mode === "parent-lint" || o.mode === "split-lint") {
     if (o.parent !== "") {
