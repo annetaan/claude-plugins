@@ -34,7 +34,7 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 
 - [workflow](plugins/annetaan/skills/workflow) runs one implementation, from design to pull request, in a worktree of its own, and
   [cleanup](plugins/annetaan/README.md#cleanup) tidies up after it.
-- [pj1-plan and pj-auto](plugins/annetaan/README.md#pj1-plan-and-pj-auto)
+- [pj-plan and pj-auto](plugins/annetaan/README.md#pj-plan-and-pj-auto)
   run larger work as projects on GitHub, each task implemented through workflow, and
   [cleanup](plugins/annetaan/README.md#cleanup) tidies up once you have merged it.
   [pj-roadmap](plugins/annetaan/README.md#pj-roadmap) brings your roadmap file into the format they read, through a pull request.

@@ -25,12 +25,13 @@
 | No transitional code | a split that stays green only with it is one task; breakage a project declares | a shim in a body, a breakage nobody closes | no shim to stay green | an old path a search still finds, a check failing undeclared |
 | Existing workarounds | never a pattern to ride on; one in the task's files leaves | - | copies none, reports one outside the task | an `existing` entry of `comments.sh` the design does not account for |
 | Root cause | the fix sits at the cause | a fix drawn as a guard | no guard in place of the cause, no silenced check | the bad state reached past a guard, a silenced check shown by `comments.sh` |
+| A refused command | experiments as plain commands; one refused with no plain form is `not run` | - | plain commands; a refused one with no plain form is `not run:` and `Refused:`, never a wrapper | reads as plain commands; a refused one with no plain form goes under `## Not run` and `Refused:` |
 | After two failed fixes | a symptom fixed twice before, a lint failing after two fixes | - | a test failing after two fixes, `stands again` | - |
 | A lesson becomes a check | a repeated fix, a rule in the request, the strongest check that holds it | - | a second finding of one kind, a repeated note | - |
 | Done means shown | the criteria and the flows | - | the evidence file | reads it, tries each `not run:`, walks the whole design in integration round 1 |
 | Proven by a run | - | - | answers with the finding's command | every finding |
 
-Design is the design session of workflow, the planners of pj1-plan and of pj-auto's split step, and the issue writer. Project review is the project reviewer of pj-auto's doctor step. Implementation and Review are the workflow sessions. `-` means the section asks nothing of that role.
+Design is the design session of workflow, the planners of pj-plan and of pj-auto's split step, and the issue writer. Project review is the project reviewer of pj-auto's doctor step. Implementation and Review are the workflow sessions. `-` means the section asks nothing of that role.
 
 ## What a human is asked
 
@@ -52,7 +53,7 @@ The role file says where the list goes and how a human overturns an entry.
 
 The experiment runs the code the role was told to read. When that is a ref and not the working tree, copy the files you need from the ref into your scratch directory (`git show <ref>:<path>`), or record `not run`.
 
-When it cannot be run (a command refused, a service that is not here), the entry says `not run` and why, and the fork is decided by reading.
+When it cannot be run (a command refused, see **A refused command**, a service that is not here), the entry says `not run` and why, and the fork is decided by reading.
 
 ## Assumptions
 
@@ -251,6 +252,27 @@ Getting it wrong: the design says "wait for the dialog the way `openMenu` does",
 A guard is a check where the failure surfaces: a null check, a retry, a refetch on a miss, a caught error, a default. The cause stays. A guard beside the cause fix is fine. A guard instead of it is never done. A cause out of reach is reported, not guarded.
 
 **A silenced check is a guard on the check.** `eslint-disable`, `@ts-ignore`, `# noqa`, `#[allow(...)]`, a `.skip` on a test: the code the check objects to is the cause, and it stays. A change that adds one is never done.
+
+## A refused command
+
+**Claude Code's worktree check is a check like a lint rule. A command it refused is never run again in another shape that hides it from the check**: that is a silenced check (**Root cause**). The check is Claude Code's, and it applies when the session is isolated to a worktree, `<WT>` below. Its message names the remedy: split the command into plain, separate commands and run them from `<WT>`.
+
+What it refuses: a command that is not plain, such as an unquoted heredoc, `$(...)`, `<(...)`, backticks or a loop, is refused whenever its text holds the letters `git`, a file name such as `github.ts` included. In a plain command, or a plain list joined by `;`, `&&`, `||` or `|`, it checks each git call: git run in another directory (`cd <other> &&`, `git -C <computed path>`, `GIT_DIR=`), and text naming git handed to a shell (`bash -c`, `eval`, `xargs git`). A file name holding `git` (`github.ts`, `.gitignore`, `.github/`) is no trigger on its own, in a plain `ls`, `grep` or `diff`.
+
+The shapes a session does not use, whether the check refuses them or cannot see into them, and the one allowed way for each:
+
+- **A chain, `cd <dir> && ...`, `;`, `&&`, `||`**: one command per Bash call, run from `<WT>`, paths written out absolute. The one chain allowed is the `cd <WT>` prefix the prompt asks for when `EnterWorktree` is not available. A pipe into a reader (`| head`, `| grep`) stays part of its one command.
+- **A heredoc or `echo ... >` that writes a file**: Write or Edit.
+- **`$(...)`, `<(...)`, backticks, variables, loops**: the value written out, one call per item.
+- **`bash -c`, `sh -c`, `eval`, a pipe into `bash`, `python3` or `node`, `xargs git`**: the command itself, as its own call.
+- **`git -C <path>`, `cd <other> && git`, `GIT_DIR=`**: git run from `<WT>`, on `<WT>`. A seat's own worktree only through `flow.sh run`.
+- **A script written to hold commands, run with `bash`, `python3` or `node`**: the commands, one per call. A comparison runs each side as one command with its output redirected into the scratch directory, then `diff` of the two files. A planted break is an Edit, the test as one command, and an Edit back.
+
+**A scratch file is data or code under study**: an output, a fixture, a copy of an old version, an experiment that runs the code. It is never a container for commands the session would otherwise run through Bash. A probe's `run.sh` is the one exception, because the plugin runs it through `flow.sh run`.
+
+**After a refusal, take the remedy the message gives**, as plain separate commands from `<WT>`. When no plain command does the job, do not run it. Record it as `not run: refused by Claude Code's worktree check: <the message's first sentence>` where the role records what it could not run, and put `Refused: <command>` in the report to the main session.
+
+Getting it wrong: a heredoc that writes a test file holding `github.ts` is refused, and a Python script in scratch that writes the same file gets past the check. Write writes the file.
 
 ## After two failed fixes
 

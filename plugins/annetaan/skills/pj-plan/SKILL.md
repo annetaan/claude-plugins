@@ -1,11 +1,11 @@
 ---
-name: pj1-plan
-description: Starts a project on GitHub. Has a planner design a large request, usually one initiative from the repository's roadmap file, in broad strokes and cut it into projects, asks the plan-level questions, and shows the projects in stages, where the projects of one stage can run in parallel. Per project files a parent issue labelled `project` that holds its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships between the parents. Each parent's `From:` line names the branch the user picks, its base branch is `pj/<parent number>`, and pj-auto creates the base branch later. Files no sub-issue. pj-auto splits a project into tasks once every project it waits on is merged. The first of the two skills that run a project, followed by pj-auto. Use it only when the user names this skill or invokes /annetaan:pj1-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
+name: pj-plan
+description: Starts a project on GitHub. Has a planner design a large request, usually one initiative from the repository's roadmap file, in broad strokes and cut it into projects, asks the plan-level questions, and shows the projects in stages, where the projects of one stage can run in parallel. Per project files a parent issue labelled `project` that holds its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships between the parents. Each parent's `From:` line names the branch the user picks, its base branch is `pj/<parent number>`, and pj-auto creates the base branch later. Files no sub-issue. pj-auto splits a project into tasks once every project it waits on is merged. Use it only when the user names this skill or invokes /annetaan:pj-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
 ---
 
-# pj1-plan
+# pj-plan
 
-The first of the two skills that run a project, followed by `pj-auto`: it turns a large request, usually one initiative from the repository's roadmap file (`shared/format.md`, **The roadmap file**), into one or more projects, each a parent issue, with the
+This skill turns a large request, usually one initiative from the repository's roadmap file (`shared/format.md`, **The roadmap file**), into one or more projects, each a parent issue, with the
 dependencies between them. `pj-auto` splits each project into sub-issues later.
 
 You are the main session. **You do not write code, and you do not design on your own.** A planner draws the whole,
@@ -34,7 +34,7 @@ says.
 ## Before you start
 
 This skill creates issues, relationships and labels on GitHub. **Start it only when the user names it or invokes
-`/annetaan:pj1-plan`.**
+`/annetaan:pj-plan`.**
 
 ```bash
 <plugin>/scripts/project.sh --start

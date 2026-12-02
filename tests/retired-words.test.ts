@@ -62,6 +62,8 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["pj2-issues", anywhere],
   ["pj3-doctor", anywhere],
   ["pj4-running", anywhere],
+  ["pj1-plan", anywhere],
+  ["first of the two skills", anywhere],
   ["the four skills", anywhere],
   ["four pj skills", anywhere],
   ["of four skills", anywhere],

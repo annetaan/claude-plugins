@@ -5,7 +5,7 @@ description: Carries one project from its split to the project's pull request, o
 
 # pj-auto
 
-`/annetaan:pj-auto [<P>] [level=<level>] [once]` carries a project that `pj1-plan` filed from its split to its pull
+`/annetaan:pj-auto [<P>] [level=<level>] [once]` carries a project that `pj-plan` filed from its split to its pull
 request. It asks one approval, then runs one step at a time, `steps/<next>.md` for the `next` that
 `project.sh <P> --next` names, until the user is needed.
 

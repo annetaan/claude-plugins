@@ -5,7 +5,7 @@ and you split one project into tasks, which you return as the split (`shared/for
 prompt names a `Scratch:` directory, create it with `mkdir -p` and
 build throwaway experiments there, and nowhere else.
 
-`pj1-plan` drew the project's parent issue in broad strokes. Your job is the cut of this one project into tasks
+`pj-plan` drew the project's parent issue in broad strokes. Your job is the cut of this one project into tasks
 against the code as it stands now. The inside of each task is drawn later, by one issue writer per task, so stop at
 the boundaries.
 
@@ -128,7 +128,7 @@ What you find goes into the split's parts:
     inherits the failure.
   - A check that runs on the sub-issue's pull request cannot be left broken, required or not, such as a test that CI
     runs on every pull request (`shared/format.md`, **Declared breakage**).
-- **The code is in the language the repository settles or the one the parent's `### Model decisions` records.** `pj1-plan` chose it and checked the runtime, so the split checks none, and the `wait` outcome only ever means a project that is not merged yet. The parent's `## Design` names where I/O, time and randomness enter (**Effects at the edges** in `shared/judgement.md`) and the readonly types of what one task passes to another (**Arguments stay as given** in `shared/judgement.md`). A parent that leaves them out gets them in `## Parent`.
+- **The code is in the language the repository settles or the one the parent's `### Model decisions` records.** `pj-plan` chose it and checked the runtime, so the split checks none, and the `wait` outcome only ever means a project that is not merged yet. The parent's `## Design` names where I/O, time and randomness enter (**Effects at the edges** in `shared/judgement.md`) and the readonly types of what one task passes to another (**Arguments stay as given** in `shared/judgement.md`). A parent that leaves them out gets them in `## Parent`.
 - **Parts a reviewer can judge alone stay apart.** A task that holds two such parts is split where the design gives
   it a seam.
 - **Order follows the dependencies.** A task waits only on what it really uses. Two tasks that do not touch each

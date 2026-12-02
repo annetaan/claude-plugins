@@ -264,7 +264,7 @@ work-reports/2026-09-19-1346-a1b2c3d/
   seats/         the probes of the review seats, `a/<name>/run.sh` and its `tree/`
   drafts/        the draft of each round file, under the round file's name, written by flow.sh verify from the reruns,
                  and the judgement of each round, `<scope>-round-<r>-judgement.md`, written by the main session
-  scratch/       throwaway scripts: design/ of the design session, work/ of the implementation session
+  scratch/       throwaway files: design/ of the design session, work/ of the implementation session
   before.png     before and after, when the change shows on screen
   after.png
 ```

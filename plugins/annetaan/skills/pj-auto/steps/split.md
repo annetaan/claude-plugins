@@ -2,7 +2,7 @@
 
 > This file is read by `pj-auto`'s main session for a `split` step that `project.sh <P> --next` names. The paths it uses are the ones **Paths: `$AUTO`** in `SKILL.md` gives, and `$TMP` is the one from **The drive** in `SKILL.md`.
 
-The split step splits one project that `pj1-plan` filed into sub-issues, once every project it waits on is merged. It
+The split step splits one project that `pj-plan` filed into sub-issues, once every project it waits on is merged. It
 designs nothing and writes no issue body: a planner draws the split, one issue writer per task draws that task, and the
 main session carries their output onto GitHub in the same step. The user reaches the split only through the parent: a
 decision only the user can settle is written into the parent's `## Decisions` and ticked there on GitHub, and a
