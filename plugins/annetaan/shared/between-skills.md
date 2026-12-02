@@ -13,7 +13,7 @@ this file.
 | --- | --- |
 | `pj-plan` | designs one initiative or other large request in broad strokes, cuts it into projects, and files one parent issue per project, with blocked-by relationships between the parents, and, for a request that is a roadmap entry, the `Roadmap:` line on one parent of the last stage |
 | `pj-auto` | carries one project from its split to its pull request, one step at a time, each step the one `project.sh <P> --next` names |
-| `pj-auto`'s split step | posts the split of one project into tasks as a split proposal on its parent once every project it waits on is merged, and once the user has ticked it, files its sub-issues with the decisions they need, the blocked-by relationships inside the project, the run order and the titles |
+| `pj-auto`'s split step | draws the split of one project into tasks once every project it waits on is merged and files its sub-issues in the same step, with the decisions they need, the blocked-by relationships inside the project, the run order and the titles; or writes into the parent a decision only the user can settle, or a wait on a project the split needs |
 | `pj-auto`'s doctor step | reviews a whole project against the boxes the user ticked and the code, has the issue writers redraw what no longer holds, draws the stubs, resolves the blockers, rewrites the run order and the titles, labels an issue `ready`, and, under a parent with a `Roadmap:` line, files the roadmap task once every other sub-issue is closed |
 | `pj-auto`'s issue step | creates a project's base branch when it first starts on the project, merges the branch it was made from into the base branch when that branch has moved, then takes one sub-issue, details it against the code on the base branch (redrawing its body and the order of the issues left when the code asks for it), runs it through workflow's task loop and merges it into the base branch |
 | `pj-auto`'s project-pr step | once every sub-issue is closed, merges the branch the base branch was made from into it again and opens the pull request from the base branch into that branch, and resolves the conflicts of that pull request |
@@ -30,8 +30,8 @@ because the issue step never reads comments). No step asks a task's decision in 
 a decision to an issue and stop, when its detail pass finds one only the user can settle. `pj-plan` asks only the
 questions that change the cut into projects or a parent's `## Design`. `pj-auto` asks one approval per drive, and its
 steps ask nothing else but the one question **The start** in `pj-auto/steps/issue.md` raises before a merge with no
-review: the split's decisions and its approval are boxes in the split proposal (`format.md`, **The split proposal**),
-and a split the doctor step finds and a ticked option the code rules out become decisions appended to the issue, while
+review: the split's decisions are boxes in the parent's `## Decisions`, written by the split step before it files
+anything (`format.md`, **The split**), and a split the doctor step finds and a ticked option the code rules out become decisions appended to the issue, while
 two boxes ticked in one decision are reported for the user to leave one.
 
 ## Principle
@@ -43,7 +43,6 @@ machine.
 Two things live outside GitHub, and only these two:
 
 - **the user's approval within a drive.** An approval covers the drive it was given in. The next drive asks again.
-  The split's approval is no such approval: it is the `File this split` box of the split proposal on GitHub.
 - **the work a stopped run leaves in its own worktree** `<MAIN>/.claude/worktrees/pj-<P>-<k>-<stamp>` (or
   `pj-<P>-sync-<stamp>`), where `<MAIN>` is the main working tree. That is a run that stopped before every commit passed
   review, a process killed mid-run, or a stopped merge of `<from>`. It is local. It stays there, with its commits on a
@@ -253,13 +252,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 **A comment with no marker is from a human.** A skill reads it as one.
 
 `issue.sh comment`, `close` and `handover` refuse a file that does not start with one of these markers, with the stop
-`no-marker`. `handover` takes only a file that starts with `**[pj-auto]** Handover notes`. Before it looks for a
-marker, `comment` refuses a file whose first line is `**[pj-auto]** Split proposal`, with the stop `proposal`. Such a
-file goes through `issue.sh proposal`.
-
-The split proposal (`format.md`, **The split proposal**) starts with `**[pj-auto]** Split proposal`, and only
-`issue.sh proposal` posts it (**Writing to GitHub**). Its first line starts with `**[pj-auto]**`, one of the markers,
-so it is a skill's comment, never a human's.
+`no-marker`. `handover` takes only a file that starts with `**[pj-auto]** Handover notes`.
 
 `pj-plan` files issues and posts no comments. The review of a pull request lives in the review files
 of its work report (the `workflow` skill), so a pull request carries no review-thread markers.
@@ -325,8 +318,7 @@ Every URL comes from `project.sh` or from the command that names the issue, neve
 - `url` on the parent, on each issue and on each entry of `parent.waitsOn` in `project.sh <P>` (`state.md`,
   **Reading a project**)
 - `pr.url` on an issue's pull request, and `projectPr.url` on the parent
-- `split.url` on the parent, the split proposal
-- the `url` that `issue.sh parent` and `issue.sh sub` print, and the comment's `url` that `issue.sh proposal` prints
+- the `url` that `issue.sh parent` and `issue.sh sub` print
 - for a candidate whose `project.sh <P>` failed, the `url` of the `gh issue list` in **Picking the project**
 
 The progress lines a run prints, such as `project #<P>` or `#<k> rewritten`, the headers of
@@ -363,10 +355,9 @@ written with Write, so a call is one command.
 | `relate <n> add\|remove <m>` | adds or removes "`#<n>` blocked by `#<m>`", between two sub-issues or two parents; on an add it reads `project.sh --order` of the project of `#<n>` before it writes, writes nothing when that read fails, runs the cycle check again after the edge, and takes the edge back off when it made a cycle |
 | `order <P> --since <updatedAt>` | writes the parent body that `project.sh <P> --order-body` prints (`state.md`, **Reading a project**) |
 | `titles <P>` | brings each open sub-issue's title to `wantedTitle` and skips the closed ones (**Titles**) |
-| `edit <n> --since <updatedAt> --body <file> [--title <t>]` | writes a body, and the title when one is given; refuses a parent body that fails `project.sh --parent-lint`, and lints no sub-issue body |
+| `edit <n> --since <updatedAt> --body <file> [--title <t>]` | writes a body, and the title when one is given; refuses a parent body that fails `project.sh --parent-lint`, except `decisions-open` while the parent has no sub-issue, and lints no sub-issue body |
 | `redraw <P> <k> --since <updatedAt> --body <file> [--edges <file>] [--ask]` | lints the redrawn body of `#<k>` (no reason allowed, and with `--ask` only `decisions-open`), keeps `## Goal` and every existing decision byte for byte (with `--ask`, exactly one open decision appended after the highest `D<n>`), writes the body, applies the `--edges` lines, `<a> add <b>` or `<a> remove <b>` for "`#<a>` blocked by `#<b>`" between open sub-issues of `#<P>`, checks for a cycle once and rewrites the parent's `## Order` with no `--since`, then runs `project.sh <P> --check <k>` |
 | `comment <n> --body <file>` | posts a marked comment (**Comments**) |
-| `proposal <P> --body <file>` | lints the split proposal (`format.md`, **The split proposal**), with `numbering` when a `D<n>` of it is not above the highest `D<n>` of the parent, and posts it as a new comment on `#<P>`; refuses a parent that is closed or has a sub-issue |
 | `handover <P> [--since <updated_at>] --body <file>` | rewrites the parent's handover comment; without `--since`, posts it only when the parent has none (**The handover comment**) |
 | `close <n> --reason completed\|not-planned --comment <file>` | posts the marked comment and closes `#<n>` in one write; on an issue already closed, writes nothing |
 
@@ -376,13 +367,13 @@ relationships and new comments replace no text a human wrote, and take none.
 
 **The output** is one JSON object, and the exit is 0 on a write and on a refusal.
 
-- A write prints `status` `ok`. `parent`, `sub` and `take` add `number` and `url`, `proposal` adds `url`, the comment's URL, `titles` adds `changed`, the numbers
+- A write prints `status` `ok`. `parent`, `sub` and `take` add `number` and `url`, `titles` adds `changed`, the numbers
   it retitled, and `redraw` adds `reordered`, true when `#<k>` has an open blocker after the edges.
 - A refusal prints `status` `stop`, with a `reason` and a `message`.
 - Exit 1 is a usage error or an unexpected failure, with `issue: <message>` on stderr. It is handled as a command that
   failed.
 
-**The twelve stops.** Each changes nothing on GitHub, except `cycle`, which undoes its own edges (after `redraw` the
+**The ten stops.** Each changes nothing on GitHub, except `cycle`, which undoes its own edges (after `redraw` the
 body is already written), and `check`.
 
 - `moved`: the issue's `updatedAt`, or the handover comment's `updated_at`, changed since the `--since` given. The
@@ -391,12 +382,12 @@ body is already written), and `check`.
   skill takes the stop `user`. A first `handover` stops `moved` when a handover comment already exists, and one with
   `--since` stops `moved` when the comment is gone.
 - `closed`: the issue written to is closed. For `label`, `relate`, `edit`, `comment` and `take` that is `#<n>`, for
-  `sub`, `order`, `handover` and `proposal` `#<P>`, and for `redraw` `#<k>` or `#<P>`. `close` and `titles` never stop
+  `sub`, `order` and `handover` `#<P>`, and for `redraw` `#<k>` or `#<P>`. `close` and `titles` never stop
   on it.
 - `no-marker`: the comment file does not start with a marker (**Comments**). The model fixes the file and runs the
   call again.
-- `lint`: `parent`, `sub`, `redraw`, `proposal`, or `edit` on a parent refused the body, and the stop adds `reasons`, the codes `project.sh`
-  printed. For `proposal` they are the codes of `project.sh --proposal-lint`, and `numbering`. The body goes back to the writer that drew it, or to the planner, and the call runs again with the body that
+- `lint`: `parent`, `sub`, `redraw`, or `edit` on a parent refused the body, and the stop adds `reasons`, the codes `project.sh`
+  printed. The body goes back to the writer that drew it, or to the planner, and the call runs again with the body that
   comes back.
 - `cycle`: an edge made a cycle and was taken back off. After `sub` the issue stays filed without its edges, and the
   stop adds its `number` and `url`. After `redraw` every edge of the call is taken back off in reverse order, and the
@@ -409,19 +400,18 @@ body is already written), and `check`.
 - `check`: `redraw` wrote the body, the edges and the order, and the `--check` of `#<k>` fails: its lint beyond what
   `redraw`'s own lint allows, a premise, or `breakage.unclosed`. The stop adds `check`, the whole `--check` object. It
   leaves the body, the edges and the order on GitHub.
-- `split`: `proposal` on a parent that already has a sub-issue.
-- `proposal`: `comment` on a file whose first line is the split proposal's (**Comments**).
 - `other-repo`: `take` was given the URL of an issue of another repository than the one `gh repo view` reads in the
   current directory, compared case-insensitively. No issue is read.
 - `not-an-issue`: `take` was given the number of a pull request. `gh issue view` answers one with a `/pull/` URL.
 - `project`: `take` was given an issue labelled `project`, or a sub-issue whose parent is. The pj skills own the labels
   and the closing of those issues.
 
-**The checks run in this order**, all before the first write: usage, `proposal`, `no-marker`, `lint`, `closed`, then for `sub` with edges and `relate add` the read of the project, which exits 1 with nothing written when it fails, then `moved`. `order`
+**The checks run in this order**, all before the first write: usage, `no-marker`, `lint`, `closed`, then for `sub` with edges and `relate add` the read of the project, which exits 1 with nothing written when it fails, then `moved`. `order`
 checks `cycle` between `closed` and `moved`, and the `cycle` of `sub` and `relate` comes after the write it takes back.
 `redraw` checks `lint`, `closed`, `moved` and `kept` before its first write, so a human's edit on GitHub, the Goal or
-a decision included, reads as `moved`. Its `cycle` comes after its edges, and `check` last. `proposal` reads the
-parent first, which exits 1 with nothing written when it fails, then checks `lint`, `closed` and `split`. `take` checks
+a decision included, reads as `moved`. Its `cycle` comes after its edges, and `check` last. `edit` on a parent body
+whose only lint failure is `decisions-open` reads the parent within `lint`, which exits 1 with nothing written when it
+fails. `take` checks
 usage, `other-repo`, `not-an-issue`, `closed` and `project`, all before its one write.
 
 **A `moved` stop from `order`** names no file. Read `project.sh <P>` again and run `order` again with its

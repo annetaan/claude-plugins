@@ -95,7 +95,7 @@ When the plan comes back:
   `### Model decisions` (`shared/judgement.md`, **What a human is asked**).
 - **Ask the open questions now**, with `AskUserQuestion`, **four to a call**, in as many calls as it takes, in the
   order the planner gives them. These are the plan-level questions, the ones that change the cut into projects, an
-  edge between projects, or a parent's `## Design`. The questions that split a project into tasks wait for `pj-auto`'s split proposal. Send the answers back with
+  edge between projects, or a parent's `## Design`. The questions that split a project into tasks wait for `pj-auto`'s split step. Send the answers back with
   `SendMessage`. The revised report carries each answer as a settled decision in the `## Decisions` of the parent of
   the project it belongs to, as `roles/plan.md` assigns it.
 
@@ -232,8 +232,8 @@ Then the stages again, with the parent issue URLs in place of the `PJ` ids.
 Then the next steps, in this order:
 
 1. `/annetaan:pj-auto <P>` for each project that can start. The projects of stage 1 can go in any order. The drive
-   posts a split proposal on the parent, and the user ticks it on GitHub and runs `/annetaan:pj-auto <P>` again, which
-   files the sub-issues and goes on until it needs the user.
+   splits the project and files its sub-issues, and stops for the user only on a decision only the user can settle,
+   ticked on the parent, then goes on until it needs the user.
 2. Once a project's pull request into `<from>` is merged, `/annetaan:cleanup <P>` closes the parent and names the
    projects that can start next, as `/annetaan:pj-auto <P>`.
 

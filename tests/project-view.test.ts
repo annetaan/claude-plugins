@@ -15,7 +15,6 @@ import {
   stopWhy,
   walkOrder,
 } from "../plugins/annetaan/scripts/pure/project-view.ts";
-import type { SplitView } from "../plugins/annetaan/scripts/pure/split-proposal.ts";
 
 const issue = (number: number, extra: Partial<IssueView> = {}): IssueView => ({
   number,
@@ -54,7 +53,6 @@ const parent = (extra: Partial<ParentView> = {}): ParentView => ({
   waitsOn: [],
   waitedOnBy: [],
   startable: false,
-  split: null,
   order: [2],
   orderCheck: { ok: true, unknown: [], duplicate: [], early: [], missing: [] },
   runOrder: [2],
@@ -87,17 +85,8 @@ const waited = (merged: boolean, state = "OPEN") => ({
   merged,
 });
 
-const proposal = (extra: Partial<SplitView> = {}): SplitView => ({
-  url: "https://github.com/o/r/issues/1#issuecomment-7",
-  createdAt: "2000-01-01T00:00:00Z",
-  updatedAt: "2000-01-01T00:00:00Z",
-  waitsOn: [],
-  decisions: { total: 1, settled: 1, open: 0, contradictory: 0 },
-  approved: true,
-  stale: false,
-  ...extra,
-});
-const PROPOSAL = proposal().url;
+const OPEN = { ok: false, reasons: ["decisions-open"] };
+const CONTRADICTORY = { ok: false, reasons: ["decisions-open", "decisions-contradictory"] };
 
 const projectPr = (mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN") => ({
   url: "https://x/pull/1",
@@ -122,27 +111,17 @@ test("nextStep gives each why", () => {
     [view({ merged: true }), ["user", "cleanup", null, null]],
     [view({ baseExists: false, waitsOn: [waited(false)] }), ["user", "waits", null, null]],
     [view({ baseExists: false, waitsOn: [waited(false)] }, []), ["user", "waits", null, null]],
-    [view({}, []), ["split", "draft", null, null]],
-    [view({ split: proposal({ stale: true }) }, []), ["split", "draft", null, null]],
     [
-      view({ split: proposal({ approved: false }) }, []),
-      ["user", "split-proposal", null, PROPOSAL],
+      view({ baseExists: false, waitsOn: [waited(false)], lint: OPEN }, []),
+      ["user", "waits", null, null],
     ],
     [
-      view(
-        { split: proposal({ decisions: { total: 1, settled: 0, open: 1, contradictory: 0 } }) },
-        [],
-      ),
-      ["user", "split-proposal", null, PROPOSAL],
+      view({ baseExists: false, waitsOn: [waited(false)], lint: CONTRADICTORY }, []),
+      ["user", "waits", null, null],
     ],
-    [
-      view(
-        { split: proposal({ decisions: { total: 1, settled: 0, open: 0, contradictory: 1 } }) },
-        [],
-      ),
-      ["user", "split-proposal", null, PROPOSAL],
-    ],
-    [view({ split: proposal() }, []), ["split", "file", null, null]],
+    [view({}, []), ["split", "file", null, null]],
+    [view({ lint: OPEN }, []), ["user", "decisions", 1, null]],
+    [view({ lint: CONTRADICTORY }, []), ["user", "contradictory", 1, null]],
     [
       view({ baseExists: false, waitsOn: [waited(false, "CLOSED")] }),
       ["doctor", "waits-closed", null, null],
@@ -226,13 +205,7 @@ test("the fingerprint is equal for equal views and differs when a label changes"
     fingerprint(view({}, [issue(2, { labels: ["blocker"] })])),
   );
   assert.notEqual(fingerprint(view({})), fingerprint(view({ labels: ["project", "doing"] })));
-  const withSplit = fingerprint(view({ split: proposal() }));
-  assert.notEqual(fingerprint(view({})), withSplit);
-  assert.notEqual(withSplit, fingerprint(view({ split: proposal({ stale: true }) })));
-  assert.notEqual(
-    withSplit,
-    fingerprint(view({ split: proposal({ updatedAt: "2000-01-02T00:00:00Z" }) })),
-  );
+  assert.notEqual(fingerprint(view({})), fingerprint(view({ updatedAt: "2000-01-02T00:00:00Z" })));
   assert.notEqual(
     fingerprint(view({ projectPr: projectPr("MERGEABLE") })),
     fingerprint(view({ projectPr: projectPr("CONFLICTING") })),

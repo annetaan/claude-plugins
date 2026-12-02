@@ -176,7 +176,6 @@ const projectJson = (nodes: readonly Node[]): string =>
           labels: { nodes: [{ name: "project" }] },
           blockedBy: { nodes: [] },
           blocking: { nodes: [] },
-          comments: { nodes: [] },
           subIssues: {
             totalCount: nodes.length,
             nodes: nodes.map((node) => ({
