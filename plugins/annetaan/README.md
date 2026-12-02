@@ -16,6 +16,9 @@ marketplace in `/plugin`.
 The plugin needs `git`, `gh` 2.99.0 or later, and Bun or Node.js 24 or later. Without either runtime, a script
 stops with `annetaan: needs Bun, or Node.js 24 or later`.
 
+The Antigravity CLI `agy` is optional. With the [runner](#levels) `agy`, the default, `pj-plan` runs its planner on
+it when it is on `PATH` and signed in, and on Claude otherwise.
+
 ## How the skills fit together
 
 ### workflow is the core
@@ -189,7 +192,7 @@ the state lives. [format.md](shared/format.md) describes the issues and their bo
 [state.md](shared/state.md) how the state of a project is read, and
 [between-skills.md](shared/between-skills.md) how the pj skills work together.
 
-`/annetaan:pj-plan` ([details](skills/pj-plan/SKILL.md)) starts with a planner session. Its input is usually one initiative from your roadmap file, by heading or quoted. It draws the whole in
+`/annetaan:pj-plan` ([details](skills/pj-plan/SKILL.md)) starts with a planner session. The planner runs on `agy` when the repository's runner is `agy`, and on `annetaan:pj-planner` when `agy` cannot take its first turn. A later turn that fails on `agy` stops the run, and before the approval nothing is filed. Its input is usually one initiative from your roadmap file, by heading or quoted. It draws the whole in
 broad strokes and cuts it into projects, with the dependencies between them. It cuts only where a reviewer can judge each project on its own, where the
 projects can run in parallel, or where a part is worth landing first, so a chain of work that can only go one way stays one project. Size alone is never a reason. The design is
 drawn as if the request had always been required and moves existing code, contracts included, where that gives the
@@ -466,6 +469,8 @@ default level, `standard`, `workflow-reviewer`'s those of seat a, and `workflow`
 repository's level with each call. Every other agent runs as its frontmatter says. When a Fable agent cannot start, the skill spawns it again on
 opus at the same effort. At `standard` the review has one seat; at `high` it has two, on different models. A seat that returns no report is a
 dropout: the round goes on with the seats that reported.
+`annetaan:pj-planner` is the one agent that can run on `agy`, in `pj-plan` only, when the runner is `agy` (see
+[Levels](#levels)), and `agy` then uses the model of its own settings, not the level's.
 
 | Agent | Model | Effort | Role |
 | --- | --- | --- | --- |

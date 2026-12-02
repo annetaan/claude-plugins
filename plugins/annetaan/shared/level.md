@@ -22,3 +22,20 @@ files that names the directory `level.sh` runs in and whether `<level>` comes fr
 6. When such an agent cannot start (a weekly limit, a rate limit, the model is unavailable) and the `fallback` of the
    entry it was spawned from is not null, spawn it again with the same prompt and `fallback`'s `model` and `effort`.
    With a null `fallback`, the failure is handled as the skill says for that agent.
+7. **Running an agent on agy.**
+   - A skill names which of its agents can run on `agy`. In this project that is `pj-planner` in `pj-plan`.
+   - When `runner` is `agy`, the skill writes the prompt the `Agent` call would carry to a file and runs
+     `<plugin>/scripts/agy-agent.sh start --cwd <dir> --prompt-file <file>` in place of the `Agent` call, with the
+     `<dir>` the skill names. On `ok`, `text` is the agent's report, and the skill keeps `conversationId` for as long
+     as it would keep the agent alive. Each later turn it would send with `SendMessage` goes to a file of its own and
+     through `<plugin>/scripts/agy-agent.sh resume --id <conversationId> --cwd <dir> --prompt-file <file>`.
+   - On `unavailable` or `error` from `start`, the skill prints one line, `<agent>: agy <status>: <reason>`, then
+     spawns the agent with `Agent` as steps 5 and 6 say, and the rest of the run talks to that agent with
+     `SendMessage`.
+   - On `unavailable` or `error` from `resume`, the skill does what it says for a failed command at that point,
+     quoting `reason`.
+   - A non-zero exit of `agy-agent.sh` is a usage error or an unexpected failure: quote its message and stop, as
+     step 4 says for `level.sh`.
+   - When `runner` is `claude`, the skill spawns the agent with `Agent` as steps 5 and 6 say and runs nothing of
+     `agy`.
+   - The level's `model` and `effort` are not passed to `agy`.
