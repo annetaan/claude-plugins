@@ -92,7 +92,7 @@ A seat writes this file under `<WORKDIR>/review/`, once per round. It holds what
 
 Command: `/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/retry-zero`
 Printed: exit 1, `expected 0 calls, got 1`
-Required: the retry stops at zero attempts (acceptance criterion 2)
+Required: the retry stops at zero attempts (acceptance criterion 1)
 
 ## Not run
 
