@@ -89,6 +89,7 @@ test("withPreamble puts the preamble in front of the prompt", () => {
     "SendMessage",
     "AskUserQuestion",
     "Scratch:",
+    "Work directory:",
   ]) {
     assert.ok(preamble.includes(word), word);
   }
