@@ -37,13 +37,13 @@ base.
 git diff --output=<WORKDIR>/changes.diff origin/<base>...HEAD
 ```
 
-Then write the head and the `Level:` line into `log.md`:
+Then write the head, the `Phase:` lines and the `Level:` line into `log.md`:
 
 ```bash
 <plugin>/scripts/flow.sh record <WT>
 ```
 
-It reads the `run.json` that `flow.sh begin` wrote. It writes the head at the top of `log.md`, in place of any head already there: `Implements #<issue>` and `Part of #<parent>` for a run from an issue, `Closes #<issue>` for a standalone run that took an issue (**The issue** in `standalone.md`), and none otherwise. It appends one `Level:` line, with what `begin` stored and the review counts, to the end, so the pull request body carries both. A `stop` (`no-log`, `no-review`) is a failed step of the finish: quote `message` and go to the entry's ending, as for a failed push.
+It reads the `run.json` that `flow.sh begin` wrote. It writes the head at the top of `log.md`, in place of any head already there: `Implements #<issue>` and `Part of #<parent>` for a run from an issue, `Closes #<issue>` for a standalone run that took an issue (**The issue** in `standalone.md`), and none otherwise. It closes the `finish` phase in `run.json`, then appends one `Phase: <name> <start>..<end>` line per closed phase of `run.json` and one `Level:` line, with what `begin` stored and the review counts, to the end, in place of any such lines already there, so the pull request body carries them all. A `stop` (`no-log`, `no-review`) is a failed step of the finish: quote `message` and go to the entry's ending, as for a failed push.
 
 Then open the pull request.
 

@@ -13,7 +13,7 @@ root, and the design documents they name. **Never change anything, and run no co
 Reading commands such as `git log` and `git show` are fine.
 
 The main session hands you the JSON of `level.sh show`, the `agents` and `seats` that `level.sh show` gives at `standard` and `high`,
-the level file as it stands on origin's default branch (or none), the JSON of `level.sh history`, which holds `unread` beside `runs` and `groups`, today's date, and the
+the level file as it stands on origin's default branch (or none), the JSON of `level.sh history`, which holds `unread`, `reverts`, `phases` and `decisionWaits` beside `runs` and `groups`, today's date, and the
 worktree `<WT>` to read the code in.
 
 ## What the levels mean
@@ -39,6 +39,14 @@ hold no `b` reviews with one seat.
    a handful of runs is weak evidence, and you say so. Findings per task are counted over a different number of seats
    at `standard` and at `high`, so they do not compare across the two.
    Send-backs per task is the number that compares across levels.
+   Beside the review counts sit what happened after the merge: each group's `reverted` and `revertRate`, the pull
+   requests a later one reverted, and `fixWithin14d` and `fixRate`, the pull requests a fix pull request changed on the
+   same lines within 14 days. A level whose review counts look low but whose pull requests come back reverted or fixed
+   is not a candidate to go lower. `reverts` gives the same two rates over every pull request read, `Level:` line or not.
+   `phases` gives the time per phase (design, implement, review, integration, merge, finish) and `decisionWaits` the
+   time pj-auto waited for a person's decision. Read them as where the time goes, not as a verdict on a level.
+   Each group, `reverts`, each phase and `decisionWaits` carry a `sampleNote` when ten or fewer runs or waits stand
+   behind them: ten runs is not enough to compare two designs, so name that note wherever you lean on the number.
    `unread` lists `Level:` lines that no level reads. They count as no run at any level. Name those pull requests in the numbers reading and in the body.
 
 With no history (`runs` empty), judge from the code alone. When in doubt, propose `standard`.

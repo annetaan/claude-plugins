@@ -110,8 +110,8 @@ hands one over.**
    <plugin>/scripts/project.sh <P> --next
    ```
 
-   `next` `user` or `done` ends the skill with **The report**, and asks nothing. A non-zero exit is quoted and ends
-   the skill.
+   Then take **The decision wait**. `next` `user` or `done` ends the skill with **The report**, and asks nothing. A
+   non-zero exit is quoted and ends the skill.
 4. **The approval.** Show the user:
    - the project, `#<P> <title>`
    - the steps that may run, and what each writes:
@@ -154,7 +154,7 @@ hands one over.**
 
    Read `$AUTO/steps/<next>.md` again before every step, and follow its section for `why`. The step ends with
    `step <i> ended done` or `step <i> ended stop <one line>`, as its **Ending the step** says. Then run `--next`
-   again. The drive stops when:
+   again, and take **The decision wait**. The drive stops when:
    - `next` is `user` or `done`
    - a step ended `stop`
    - the `fingerprint` equals the one before the step (`no-progress`)
@@ -164,6 +164,25 @@ hands one over.**
 
    Otherwise go on with the next step.
 6. **The report.** Take **The report**.
+
+## The decision wait
+
+After each `--next` read, record how long the project waits on the user's ticks, in the parent's
+`**[pj-auto]** Decision waits` comment (**Comments** in `shared/between-skills.md`). When `next` is `user` and `why`
+is `decisions`, open a wait for the issue that holds the open decision:
+
+```bash
+<plugin>/scripts/issue.sh decision-wait <P> start <issue>
+```
+
+Otherwise close the waits whose issue has no open decision left, each at the edit on GitHub that ticked its last box:
+
+```bash
+<plugin>/scripts/issue.sh decision-wait <P> end
+```
+
+Keep `started` from the first and `closed` from the second for **The report**. A `stop` with `closed` changes nothing
+and is not reported. A non-zero exit is quoted in the report and does not stop the drive.
 
 ## The level
 
@@ -187,6 +206,8 @@ no `runner=` argument. The issue and project-pr steps keep `level` and `source`:
 
 - one line per step, from what the step file's **Ending the step** names for it
 - why the drive stopped
+- the decision waits of this drive (**The decision wait**): `wait started #<issue>` for each `started` true, and
+  `wait closed #<issue> <seconds>s` for each entry of `closed`
 - the next action, by the `why` of the last `--next` read, or by how the drive stopped:
   - `decisions`: tick the decisions on GitHub, on the sub-issue or on the parent `issue` names, then
     `/annetaan:pj-auto <P>`

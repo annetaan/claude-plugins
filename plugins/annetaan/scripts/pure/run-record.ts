@@ -1,5 +1,6 @@
 import { LEVEL_SEATS } from "./agent-table.ts";
 import { showAgents, showSeats, type Runner } from "./level-file.ts";
+import type { PhaseEntry } from "./phases.ts";
 
 const ENTRIES = ["standalone", "pr", "issue", "sync"] as const;
 
@@ -22,6 +23,7 @@ export type RunRecord = {
   readonly from: string | null;
   readonly tmp: string | null;
   readonly designSession: DesignSession | null;
+  readonly phases: readonly PhaseEntry[];
 };
 
 export type RunFiles = {
@@ -85,7 +87,9 @@ const isEntry = (word: string): word is Entry => (ENTRIES as readonly string[]).
 
 const isValueFlag = (word: string): boolean => (VALUE_FLAGS as readonly string[]).includes(word);
 
-export const beginFlags = (args: readonly string[]): Omit<RunRecord, "start"> | string => {
+export const beginFlags = (
+  args: readonly string[],
+): Omit<RunRecord, "start" | "phases"> | string => {
   const given = new Map<string, string>();
   for (let i = 0; i < args.length; i += 1) {
     const word = args[i] ?? "";
@@ -192,6 +196,26 @@ const designSessionOrNull = (value: unknown): value is DesignSession | null => {
   );
 };
 
+const PHASE_KEYS: readonly string[] = ["phase", "start", "end"];
+
+const isPhaseEntry = (value: unknown): value is PhaseEntry => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const found: Readonly<Record<string, unknown>> = Object.fromEntries(Object.entries(value));
+  const { phase, start, end } = found;
+  return (
+    Object.keys(found).length === PHASE_KEYS.length &&
+    Object.keys(found).every((key) => PHASE_KEYS.includes(key)) &&
+    typeof phase === "string" &&
+    typeof start === "string" &&
+    textOrNull(end)
+  );
+};
+
+const phasesOf = (value: unknown): value is readonly PhaseEntry[] =>
+  Array.isArray(value) && value.every(isPhaseEntry);
+
 export const parseRecord = (text: string): RunRecord | null => {
   let parsed: unknown;
   try {
@@ -203,8 +227,21 @@ export const parseRecord = (text: string): RunRecord | null => {
     return null;
   }
   const found: Readonly<Record<string, unknown>> = Object.fromEntries(Object.entries(parsed));
-  const { start, entry, base, head, level, source, issue, parent, pr, from, tmp, designSession } =
-    found;
+  const {
+    start,
+    entry,
+    base,
+    head,
+    level,
+    source,
+    issue,
+    parent,
+    pr,
+    from,
+    tmp,
+    designSession,
+    phases,
+  } = found;
   if (
     typeof start !== "string" ||
     typeof entry !== "string" ||
@@ -218,15 +255,31 @@ export const parseRecord = (text: string): RunRecord | null => {
     !numberOrNull(pr) ||
     !textOrNull(from) ||
     !textOrNull(tmp) ||
-    !designSessionOrNull(designSession)
+    !designSessionOrNull(designSession) ||
+    !phasesOf(phases)
   ) {
     return null;
   }
-  return { start, entry, base, head, level, source, issue, parent, pr, from, tmp, designSession };
+  return {
+    start,
+    entry,
+    base,
+    head,
+    level,
+    source,
+    issue,
+    parent,
+    pr,
+    from,
+    tmp,
+    designSession,
+    phases,
+  };
 };
 
 export const statusFields = (record: RunRecord, facts: RunFacts) => ({
   ...record,
+  phases: record.phases.map((entry) => ({ ...entry })),
   workdir: facts.workdir,
   branch: facts.branch,
   agents: showAgents(record.level),

@@ -45,6 +45,14 @@ import {
   type FiledIssue,
 } from "./pure/decisions-file.ts";
 import { render } from "./pure/prompt-template.ts";
+import {
+  isoSeconds,
+  parsePhaseLine,
+  phaseLine,
+  transitionPhase,
+  type ClosedPhase,
+  type PhaseEvent,
+} from "./pure/phases.ts";
 import { withFallback } from "./pure/level-file.ts";
 import {
   DISAGREE,
@@ -87,19 +95,21 @@ const USAGE = `usage: flow.sh run <WT> <seat> <probe dir>   snapshot the working
        flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source>
                      [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--tmp <dir>]
                                               make the run's work directory under <WT>/work-reports/ with review/ and seats/,
-                                              take HEAD as the start, and write the start and every flag to run.json;
+                                              take HEAD as the start, and write the start, every flag and the phases
+                                              (a standalone run opens design) to run.json;
                                               standalone optionally --issue, pr --pr and --head, issue --issue, --parent
                                               and --tmp, sync --parent, --from and --tmp; a worktree holds one run, and a
                                               second begin stops with begun
        flow.sh status <WT> [<scope>]         print every field of the worktree's run.json (start, entry, base, head, level,
-                                              source, issue, parent, pr, from, tmp, designSession), the work directory,
+                                              source, issue, parent, pr, from, tmp, designSession, phases), the work directory,
                                               the branch, the agents and seats of the level, the progress (the commits
                                               since the start) and the run's files; with a scope (task-<k>, integration or
                                               merge) also its next round, whether the cap is reached, the last verdict and
                                               the open findings
        flow.sh design-session <WT> <runner> [<conversationId>]
                                               record in run.json which runner the run's design session is on: agy
-                                              <conversationId>, or claude; a later call replaces an earlier one
+                                              <conversationId>, or claude; a later call replaces an earlier one; it closes
+                                              the design phase
        flow.sh lint <file>                   check a seat file, a reply, an evidence file or a decisions.md against
                                               review-files.md and print ok, kind and reasons; it reads the file and the
                                               files beside it
@@ -112,13 +122,15 @@ const USAGE = `usage: flow.sh run <WT> <seat> <probe dir>   snapshot the working
                                               drafts/<scope>-round-<r>.md and the judgement file, with its verdict, and
                                               print its path, the verdict, the open findings and whether the cap is reached
        flow.sh record <WT>                   write the pull request head, when the run has an issue (Implements and Part of
-                                              from an issue, Closes in a standalone run), and the Level: line into log.md
-                                              of the run's work directory, from its run.json
+                                              from an issue, Closes in a standalone run), then one Phase: <name> <start>..<end>
+                                              line per closed phase and the Level: line at the end of log.md of the run's
+                                              work directory, from its run.json; it closes the finish phase
        flow.sh prompt <WT> <kind> [<scope>] [<seat>]
                                               write the prompt of one sub-agent call from prompts/<kind>.md to
                                               prompts/ of the run's work directory, and print its path, agent, model,
                                               effort and fallback; report, design and decisions take no scope, work, seat,
-                                              again, respond, commit and detail take one, and seat also a seat, a or b
+                                              again, respond, commit and detail take one, and seat also a seat, a or b;
+                                              it opens and closes the phases in run.json the kind starts and ends
        flow.sh decisions <WT> <pr>           file one issue labelled decision per entry of decisions.md in the run's work
                                               directory, each pointing at pull request #<pr>, skip the entries decisions.json
                                               lists as filed, and print every issue filed for the file
@@ -316,7 +328,7 @@ export const closeSeats = (wt: string): readonly string[] => {
 const runsIn = (root: string): readonly string[] =>
   stampedIn(root).filter((name) => isFile(join(root, name, "run.json")));
 
-const begin = (wt: string, fields: Omit<RunRecord, "start">): StatusObject => {
+const begin = (wt: string, fields: Omit<RunRecord, "start" | "phases">): StatusObject => {
   requireLiveWt(wt);
   const ignored = run(["git", "-C", wt, "check-ignore", "-q", "work-reports/"]);
   if (ignored.code === 1) {
@@ -335,9 +347,14 @@ const begin = (wt: string, fields: Omit<RunRecord, "start">): StatusObject => {
   for (const sub of ["review", "seats"]) {
     mkdirSync(join(workdir, sub), { recursive: true });
   }
-  const record: RunRecord = { start, ...fields };
+  const phases = transitionPhase(
+    [],
+    { kind: "begin", entry: fields.entry },
+    isoSeconds(new Date()),
+  );
+  const record: RunRecord = { start, ...fields, phases };
   writeFileSync(join(workdir, "run.json"), `${JSON.stringify(record)}\n`);
-  return { status: "ok", start, workdir, ...fields };
+  return { status: "ok", start, workdir, ...fields, phases };
 };
 
 const currentRun = (wt: string): { readonly workdir: string; readonly record: RunRecord } => {
@@ -357,6 +374,16 @@ const currentRun = (wt: string): { readonly workdir: string; readonly record: Ru
     throw new Failure(`${path} holds no run.json of this plugin version`);
   }
   return { workdir, record };
+};
+
+const updatePhases = (workdir: string, runRecord: RunRecord, event: PhaseEvent): RunRecord => {
+  const phases = transitionPhase(runRecord.phases, event, isoSeconds(new Date()));
+  if (phases === runRecord.phases) {
+    return runRecord;
+  }
+  const updated = { ...runRecord, phases };
+  writeFileSync(join(workdir, "run.json"), `${JSON.stringify(updated)}\n`);
+  return updated;
 };
 
 const gitFacts = (
@@ -440,9 +467,14 @@ const status = (wt: string, scope: string | undefined): StatusObject => {
 
 const designSession = (wt: string, session: DesignSession): StatusObject => {
   const { workdir, record: runRecord } = currentRun(wt);
+  const phases = transitionPhase(
+    runRecord.phases,
+    { kind: "design-session" },
+    isoSeconds(new Date()),
+  );
   writeFileSync(
     join(workdir, "run.json"),
-    `${JSON.stringify({ ...runRecord, designSession: session })}\n`,
+    `${JSON.stringify({ ...runRecord, designSession: session, phases })}\n`,
   );
   return { status: "ok", designSession: session };
 };
@@ -560,7 +592,7 @@ const judgementStop = (path: string, { line, why, id }: JudgementFault): StatusO
 
 const round = (wt: string, scope: string, judgementPath: string): StatusObject => {
   requireScope(scope);
-  const { workdir } = currentRun(wt);
+  const { workdir, record: runRecord } = currentRun(wt);
   if (!isFile(judgementPath)) {
     throw new Failure(`no such file: ${judgementPath}`);
   }
@@ -590,6 +622,7 @@ const round = (wt: string, scope: string, judgementPath: string): StatusObject =
   }
   const path = join(workdir, "review", `${scope}-round-${r}.md`);
   writeFileSync(path, roundText(scope, r, draft, judgement, verdict));
+  updatePhases(workdir, runRecord, { kind: "round", scope, round: r });
   const after = scopeState(workdirReview(workdir), scope);
   return {
     status: "ok",
@@ -714,13 +747,19 @@ const prompt = (
   );
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${render(parts.join("\n\n"), values, holds)}\n`);
+  updatePhases(workdir, record, {
+    kind: "prompt",
+    promptKind: kind,
+    scope: scope ?? null,
+    round: state?.round ?? null,
+  });
   return { status: "ok", path, agent, model, effort, fallback };
 };
 
 const HEAD_LINE = new RegExp(`^(?:Implements|Part of|Closes) #${DIGIT}+\\s*$`, "u");
 
 const record = (wt: string): StatusObject => {
-  const { workdir, record: runRecord } = currentRun(wt);
+  const { workdir, record: begunRecord } = currentRun(wt);
   const log = join(workdir, "log.md");
   const review = join(workdir, "review");
   if (!isFile(log)) {
@@ -729,6 +768,7 @@ const record = (wt: string): StatusObject => {
   if (!isDirectory(review)) {
     stop("no-review", `no review/ in ${workdir}`);
   }
+  const runRecord = updatePhases(workdir, begunRecord, { kind: "record" });
   const counts = recordCounts(workdirReview(workdir));
   const line = recordLine({
     level: runRecord.level,
@@ -738,9 +778,15 @@ const record = (wt: string): StatusObject => {
     integrationRounds: counts.integrationRounds,
     findings: counts.findings,
   });
+  const phases = runRecord.phases
+    .filter((entry): entry is ClosedPhase => entry.end !== null)
+    .map(phaseLine);
   let lines = readFileSync(log, "utf8")
     .split("\n")
-    .filter((one) => parseRecordLine(one.replace(/\r$/u, "")) === null);
+    .filter((one) => {
+      const trimmed = one.replace(/\r$/u, "");
+      return parseRecordLine(trimmed) === null && parsePhaseLine(trimmed) === null;
+    });
   const head = prHead(runRecord);
   if (head.length > 0) {
     let first = 0;
@@ -753,8 +799,9 @@ const record = (wt: string): StatusObject => {
     }
     lines = [...head, "", ...lines.slice(first)];
   }
-  writeFileSync(log, `${lines.join("\n").replace(/[\r\n]+$/u, "")}\n\n${line}\n`);
-  return { status: "ok", line };
+  const tail = [...phases, line].join("\n");
+  writeFileSync(log, `${lines.join("\n").replace(/[\r\n]+$/u, "")}\n\n${tail}\n`);
+  return { status: "ok", line, phases };
 };
 
 const decisions = (wt: string, pr: number): StatusObject => {
