@@ -40,9 +40,14 @@ in five review rounds. With no open question, it asks nothing and runs to the pu
 shows a start message with the design summary, the **plan**, an ordered list of tasks, and the model decisions, and
 goes on without waiting. Say "stop" to end the run, and ask again to overturn a decision.
 
-Each task's implementation session shows every acceptance criterion by running it, on the tree under review, and writes
-the runs to an evidence file. A bug fix with a cheap test path starts with a failing test. Review seats try to break the change and prove every finding by a run of a probe they wrote: a command, what it
-printed, and what the design requires. A repository has one seat or two, by its
+The design writes each acceptance criterion before any code as a runnable check, a command, a test name or a script
+path, with the output that means pass, and labels it `changes` for behaviour the change makes new or different or
+`keeps` for behaviour that has to survive it. The implementation session may run the checks before it changes code: a
+`changes` check that already passes, or a `keeps` check that already fails, goes back to the design session before
+any code is written. After the change it runs every criterion on the tree under review and writes the runs to an
+evidence file, and `flow.sh lint` holds each entry to its label and its run after the change. A bug fix with a cheap
+test path starts with a failing test. Review seats judge the change against those checks first, then try to break it
+and prove every finding by a run of a probe they wrote: a command, what it printed, and what the design requires. A repository has one seat or two, by its
 [level](../../README.md#levels). `flow.sh verify` reruns each command, the open findings of earlier rounds included, sorts the findings by the
 probe's exit and writes the draft of the round. The main session judges the verified findings and keeps only a
 failure that breaks the design, and `flow.sh round` writes the round and its verdict from the draft and that judgement. From round 2 on, each seat attacks

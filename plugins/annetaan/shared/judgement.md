@@ -300,7 +300,7 @@ A check outside the task's files is not built on the side. The role file says ho
 
 ## Done means shown
 
-**For each acceptance criterion, state the command that was run and what it printed**, on the tree that is about to be reviewed. Passing tests are necessary and not enough.
+**In workflow, each acceptance criterion of the design, a task's detail and a merge is written before any code as a runnable check with the output that means pass**, labelled `changes` for behaviour the change makes new or different, or `keeps` for behaviour that has to survive it. A criterion no run can check says so, and why. A check run before the code changes that disagrees with its label, a `changes` check that already passes or a `keeps` check that already fails, goes back to the design before any code is written. **For each acceptance criterion, state the command that was run and what it printed**, on the tree that is about to be reviewed. Passing tests are necessary and not enough.
 
 Walk each user flow the change touches: the changed step and the operations around it (sign out then sign in again, switch tenant, reload). Walk the flow of each reader in `### Shared state` too.
 
