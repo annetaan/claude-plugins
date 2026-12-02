@@ -1,6 +1,6 @@
 ---
 name: level
-description: Proposes the repository's level, which sets the model and effort that workflow's design, implementation and review and the pj planner, project reviewer and issue writer get. Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks one question with the two levels, `standard` and `high`, then writes `.claude/annetaan-level.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:level, because it pushes a branch and opens a pull request on GitHub.
+description: Proposes the repository's level, which sets the model and effort that workflow's design, implementation and review and the pj planner, project reviewer and issue writer get. Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks two questions in one call, the level (`standard` or `high`) and the runner (`agy` or `claude`), then writes both into `.claude/annetaan-level.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:level, because it pushes a branch and opens a pull request on GitHub.
 ---
 
 # level
@@ -8,7 +8,8 @@ description: Proposes the repository's level, which sets the model and effort th
 `level` re-evaluates the repository's level, the one `.claude/annetaan-level.md` on origin's default branch holds.
 **The level** in `<skills>/workflow/SKILL.md` says what the level picks. Every workflow run ends its pull request body
 with a `Level:` line that records the level it ran at and how its review went. This skill reads those lines from the
-pull requests merged since the last evaluation, has an evaluator read the code, and lets the user choose the level.
+pull requests merged since the last evaluation, has an evaluator read the code, and lets the user choose the level and
+the runner.
 The choice lands as a pull request that the user merges.
 
 ## Paths: `$LEVEL`
@@ -104,29 +105,33 @@ whole skill. Keep the session alive until step 7.
 
 Show, before you ask:
 
-- the current level, its source and `evaluated`
+- the current level, its source, `evaluated` and the current `runner` of step 1's JSON
 - `since`, and one line per group of `history`: the level, the source, the runs, the tasks, the send-backs per task
   and the findings per task
 - the proposal and its three reasons
 - the `unread` entries of `history`, one line each as `#<pr>: <line>`, saying that no level reads them. Nothing when the list is empty
-- the file `.claude/annetaan-level.md` as it will be written: the front matter with `level`, `evaluated: <today>` and
-  `review-by: <today + 90 days>`, and the body
+- the file `.claude/annetaan-level.md` as it will be written: the front matter with `level`, `runner: <answer>`,
+  `evaluated: <today>` and `review-by: <today + 90 days>`, and the body
 - the branch `level/<stamp>`, where `<stamp>` is `<name>` without `propose-`, and `base: <base>`
 - when `git -C <WT> check-ignore -q .claude/annetaan-level.md` exits 0, that the path is ignored in this repository and
   that the commit adds it all the same
 
 ```
-AskUserQuestion: Which level should this repository run at?
-  - standard
-  - high
+AskUserQuestion:
+  1. Which level should this repository run at?
+     - standard
+     - high
+  2. Where should the agents that can run on agy run?
+     - agy - on the Antigravity CLI when it can take the run, on Claude otherwise
+     - claude - always on Claude
 ```
 
-The proposed level carries `(Recommended)`. Other means stop: take **Ending with nothing changed**. This is the only
-question.
+The proposed level carries `(Recommended)`, and so does the current `runner` of step 1's JSON. Other on either question
+means stop: take **Ending with nothing changed**. These are the only questions.
 
 ## 7. Write
 
-When the answer differs from the proposal, `SendMessage` the evaluator "the user chose <level>" and take its new
+When the level answer differs from the proposal, `SendMessage` the evaluator "the user chose <level>" and take its new
 `Body:`.
 
 Write `<WT>/.claude/annetaan-level.md`:
@@ -134,6 +139,7 @@ Write `<WT>/.claude/annetaan-level.md`:
 ```markdown
 ---
 level: <level>
+runner: <runner>
 evaluated: <today>
 review-by: <today + 90 days>
 ---
@@ -145,8 +151,8 @@ Claude Code asks before it writes under `.claude/`. That is expected. Then show 
 
 ## 8. The pull request
 
-Write the body to `$TMP/pr.md`, in the repository's language: the chosen level and the proposed one, the three
-reasons, the groups of `history` as a table, and `since`. No line of it starts with `Level: `, because that prefix
+Write the body to `$TMP/pr.md`, in the repository's language: the chosen level and the proposed one, the chosen
+runner and the current one when they differ, the three reasons, the groups of `history` as a table, and `since`. No line of it starts with `Level: `, because that prefix
 marks a workflow run's record. Write the subject in the repository's commit style, as `git log` shows it.
 
 ```bash
@@ -173,8 +179,9 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
 
 - the pull request URL, standing between spaces as **Issues in a report** says
 - the chosen level, and the proposed one when they differ
+- the chosen runner
 - the next steps, in order: merge the pull request, after which the next run of `workflow`, `pj-plan`
-  or `pj-auto` reads the new level from the default branch; then
+  or `pj-auto` reads the new level and runner from the default branch; then
   `/annetaan:cleanup <PR number>`, which removes the worktree and the branch
 - the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second
   pull request for the user to merge, and `/annetaan:cleanup <its number>` removes its worktree
@@ -182,10 +189,10 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
 ## Rules
 
 - Write the level file only, and never in `<MAIN>`, except the `.git/info/exclude` lines `create` adds, the `<MAIN>/.worktreeinclude` lines below, and the pull request **Sharing `.worktreeinclude`** opens or updates.
-- Write nothing before the answer of step 6, except the `.git/info/exclude` lines `create` adds and the `<MAIN>/.worktreeinclude` lines the answers of step 3 add, as
+- Write nothing before the answers of step 6, the two questions it asks in one call, except the `.git/info/exclude` lines `create` adds and the `<MAIN>/.worktreeinclude` lines the answers of step 3 add, as
   **Files `.worktreeinclude` does not name** in `<skills>/workflow/worktree.md` says, and the pull request
   **Sharing `.worktreeinclude`** opens or updates. A stop from step 3 up to the
-  answer of step 6 takes **Ending with nothing changed** in `<skills>/workflow/worktree.md`, because `<WT>` exists by
+  answers of step 6 takes **Ending with nothing changed** in `<skills>/workflow/worktree.md`, because `<WT>` exists by
   then. Steps 1 and 2 stop before any worktree exists, and need nothing removed.
 - Never merge, and never update an open pull request, other than the `.worktreeinclude` one that **Sharing `.worktreeinclude`** updates.
 - After a context summary, take `<WT>` again from the `worktree` line.

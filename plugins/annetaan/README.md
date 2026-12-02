@@ -313,7 +313,7 @@ What it needs: push access to origin, and gh logged in.
 `/annetaan:level` ([details](skills/level/SKILL.md)) proposes the level your repository runs at (see **Levels** under
 **Agents**). It reads the `Level:` lines of the pull requests merged since the level file's `evaluated` date, and an
 evaluator reads the code for how tidy the design is and how hard the problems are. It shows the proposal with its
-reasons and asks once which level to use. Then it works in a
+reasons and asks, in one call, which level to use and which runner. Then it works in a
 [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-level.md`,
 commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
 except for adding your answers to `.worktreeinclude`, which it proposes in a pull request of its own.
@@ -496,6 +496,11 @@ and the issue writing get. It lives in
 `.claude/annetaan-level.md` on the default branch of `origin`, and only there: a copy in the working tree or on another
 branch is never read. With no file, the level is `standard`. A file whose level is not `standard` or `high` is ignored with a warning, and the run goes on at `standard`. `level=<level>`, `standard` or `high`, in the args of `workflow` or
 `pj-auto` sets it for one run. A file past its `review-by` date still counts, with a warning.
+The file may also carry `runner: agy` or `runner: claude`. `agy` runs the agents that can run on the Antigravity CLI
+`agy` there when `agy` can take the run, and on the Claude agent of the level otherwise. `claude` never uses `agy`.
+With no file or no `runner` line, the runner is `agy`. A file whose runner is neither is ignored with a warning, as a
+bad level is, and the run goes on at `standard` with `agy`. `level=<level>` does not change the runner, and
+`/annetaan:level` sets it.
 Each workflow run ends its pull request body with a `Level:` line: the level it ran at, its source, and how many tasks,
 task rounds, integration rounds and findings it had. `/annetaan:level` proposes a new level from those lines and the
 code.

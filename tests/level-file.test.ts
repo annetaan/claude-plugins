@@ -8,8 +8,8 @@ import {
   withFallback,
 } from "../plugins/annetaan/scripts/pure/level-file.ts";
 
-const file = (level: string, evaluated: string, reviewBy: string): string =>
-  `---\nlevel: ${level}\nevaluated: ${evaluated}\nreview-by: ${reviewBy}\n---\n\n# Level\n`;
+const file = (level: string, evaluated: string, reviewBy: string, runner?: string): string =>
+  `---\nlevel: ${level}\n${runner === undefined ? "" : `runner: ${runner}\n`}evaluated: ${evaluated}\nreview-by: ${reviewBy}\n---\n\n# Level\n`;
 
 test("parseLevelFile reads the level and the two dates from the front matter", () => {
   assert.deepEqual(parseLevelFile(file("high", "2026-01-01", "2026-04-01")), {
@@ -17,7 +17,18 @@ test("parseLevelFile reads the level and the two dates from the front matter", (
     level: "high",
     evaluated: "2026-01-01",
     reviewBy: "2026-04-01",
+    runner: "agy",
   });
+});
+
+test("parseLevelFile reads runner and gives agy without the line", () => {
+  const runnerOf = (text: string): string | null => {
+    const parsed = parseLevelFile(text);
+    return parsed.invalid === null ? parsed.runner : null;
+  };
+  assert.equal(runnerOf(file("high", "2026-01-01", "2026-04-01", "claude")), "claude");
+  assert.equal(runnerOf(file("high", "2026-01-01", "2026-04-01", "agy")), "agy");
+  assert.equal(runnerOf(file("high", "2026-01-01", "2026-04-01")), "agy");
 });
 
 test("parseLevelFile names what is wrong", () => {
@@ -29,6 +40,12 @@ test("parseLevelFile names what is wrong", () => {
   });
   assert.deepEqual(parseLevelFile(file("high", "2026-02-30", "2026-04-01")), {
     invalid: "evaluated and review-by are not both dates as YYYY-MM-DD",
+  });
+  assert.deepEqual(parseLevelFile(file("high", "2026-01-01", "2026-04-01", "codex")), {
+    invalid: "runner is not agy or claude",
+  });
+  assert.deepEqual(parseLevelFile(file("high", "2026-01-01", "2026-04-01", "")), {
+    invalid: "runner is not agy or claude",
   });
 });
 
@@ -64,6 +81,31 @@ test("showFields gives line from the level and source it settles, override inclu
   assert.equal(
     showFields({ problem: "origin names no default branch" }, null, today)["line"],
     "level standard (default)",
+  );
+});
+
+test("showFields gives the file's runner, and agy when there is no file, the file is ignored or the branch cannot be read", () => {
+  const today = "2026-02-01";
+  const claude = {
+    problem: null,
+    ref: "origin/main",
+    text: file("high", "2026-01-01", "2026-04-01", "claude"),
+  };
+  assert.equal(showFields(claude, null, today)["runner"], "claude");
+  assert.equal(showFields(claude, "standard", today)["runner"], "claude");
+  assert.equal(
+    showFields({ problem: null, ref: "origin/main", text: null }, null, today)["runner"],
+    "agy",
+  );
+  const ignored = {
+    problem: null,
+    ref: "origin/main",
+    text: file("low", "2026-01-01", "2026-04-01", "claude"),
+  };
+  assert.equal(showFields(ignored, null, today)["runner"], "agy");
+  assert.equal(
+    showFields({ problem: "origin names no default branch" }, null, today)["runner"],
+    "agy",
   );
 });
 
