@@ -70,20 +70,20 @@ const run = (args: readonly string[], input?: string) =>
 const PARENT_BODY =
   "From: `main`\n\n## Goal\n\nRename foo.\n\n## Design\n\nOld design.\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nNothing.\n";
 
-const DECISION =
-  "### D1. Which name?\n\nIt changes the export.\n\nOnly you know: the name the callers use.\n\n- [x] `bar` (recommended)\n  - the export is `bar`\n- [ ] `baz`\n  - the export is `baz`\n";
+const decision = (n: number, box: string): string =>
+  `### D${n}. Which name?\n\nIt changes the export.\n\nOnly you know: the name the callers use.\n\n- [${box}] \`bar\` (recommended)\n  - the export is \`bar\`\n- [ ] \`baz\`\n  - the export is \`baz\`\n`;
 
 const FENCED =
   "## Goal\n\nRename foo.\n\n## Design\n\nNew design.\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nNothing.";
 
-const proposal = (approval: string, decisions = DECISION): string =>
-  `**[pj-auto]** Split proposal\nWaits on: none\n\n## Tasks\n\n### T1. Rename foo\n\nAfter: none\nJudged alone: the rename.\n\n## Parent\n\n<details>\n<summary>Design changes</summary>\n\n\`\`\`\`markdown\n${FENCED}\n\`\`\`\`\n\n</details>\n\n## Edges\n\nNone.\n\n## Roadmap\n\nNo roadmap task.\n\n## Decisions\n\n${decisions}\n## Approval\n\n${approval}\n`;
+const split = (tasks: string, decisions: string): string =>
+  `## Tasks\n\n${tasks}\n\n## Parent\n\n\`\`\`\`markdown\n${FENCED}\n\`\`\`\`\n\n## Edges\n\nNone.\n\n## Roadmap\n\nNo roadmap task.\n\n## Decisions\n\n${decisions}\n`;
 
-type Comment = { readonly createdAt: string; readonly body: string };
+const TASKS = split("### T1. Rename foo\n\nAfter: none\nJudged alone: the rename.\n", "None.");
 
-const comment = (createdAt: string, body: string): Comment => ({ createdAt, body });
+const DECIDE = split("None.\n\nThe rename turns on the name.", decision(1, " "));
 
-const setGraph = (comments: readonly Comment[]): void => {
+const setGraph = (body: string): void => {
   const parent = {
     number: 1,
     url: "https://github.com/test/repo/issues/1",
@@ -91,98 +91,64 @@ const setGraph = (comments: readonly Comment[]): void => {
     state: "OPEN",
     stateReason: null,
     updatedAt: "2000-01-01T00:00:00Z",
-    body: PARENT_BODY,
+    body,
     labels: { nodes: [{ name: "project" }] },
     blockedBy: { nodes: [] },
     blocking: { nodes: [] },
     subIssues: { totalCount: 0, nodes: [] },
-    comments: {
-      nodes: comments.map((c, k) => ({
-        url: `https://github.com/test/repo/issues/1#issuecomment-${k + 1}`,
-        createdAt: c.createdAt,
-        updatedAt: c.createdAt,
-        body: c.body,
-      })),
-    },
   };
   writeFileSync(issuesJson, `${JSON.stringify({ data: { repository: { issue: parent } } })}\n`);
 };
 
-const APPROVED = proposal("- [x] File this split");
+const splitFile = (text: string): string => {
+  const file = join(tmp, "split.md");
+  writeFileSync(file, text);
+  return file;
+};
 
-test("project.sh 1 prints parent.split from the parent's comments", () => {
-  setGraph([]);
-  const none = run(["-R", "test/repo", "1"]);
-  assert.equal(none.status, 0, none.stderr);
-  assert.equal(JSON.parse(none.stdout).parent.split, null);
-  setGraph([
-    comment("2026-01-01T00:00:00Z", "Split it."),
-    comment("2026-01-02T00:00:00Z", APPROVED),
-  ]);
+test("project.sh 1 prints no split field on the parent", () => {
+  setGraph(PARENT_BODY);
   const shown = run(["-R", "test/repo", "1"]);
   assert.equal(shown.status, 0, shown.stderr);
-  assert.deepEqual(JSON.parse(shown.stdout).parent.split, {
-    url: "https://github.com/test/repo/issues/1#issuecomment-2",
-    createdAt: "2026-01-02T00:00:00Z",
-    updatedAt: "2026-01-02T00:00:00Z",
-    waitsOn: [],
-    decisions: { total: 1, settled: 1, open: 0, contradictory: 0 },
-    approved: true,
-    stale: false,
-  });
+  const parent = JSON.parse(shown.stdout).parent;
+  assert.equal(parent.number, 1);
+  assert.equal("split" in parent, false);
 });
 
-test("project.sh --proposal-lint - reads standard input and exits 0 on a failing proposal", () => {
-  const failing = run(["--proposal-lint", "-"], APPROVED.replace("Waits on: none", "Waits on: 5"));
+test("project.sh --split-lint - reads standard input and exits 0 with its outcome", () => {
+  const failing = run(["--split-lint", "-"], TASKS.replace("## Roadmap", "## Road map"));
   assert.equal(failing.status, 0, failing.stderr);
-  assert.deepEqual(JSON.parse(failing.stdout), { ok: false, reasons: ["waits"] });
-  const passing = run(["--proposal-lint", "-"], APPROVED);
-  assert.deepEqual(JSON.parse(passing.stdout), { ok: true, reasons: [] });
+  assert.deepEqual(JSON.parse(failing.stdout), { ok: false, reasons: ["sections"], outcome: null });
+  const tasks = run(["--split-lint", "-"], TASKS);
+  assert.equal(tasks.status, 0, tasks.stderr);
+  assert.deepEqual(JSON.parse(tasks.stdout), { ok: true, reasons: [], outcome: "tasks" });
+  const decide = run(["--split-lint", "-"], DECIDE);
+  assert.deepEqual(JSON.parse(decide.stdout), { ok: true, reasons: [], outcome: "decide" });
 });
 
-test("project.sh 1 --split-parent prints the spliced body", () => {
-  setGraph([comment("2026-01-02T00:00:00Z", APPROVED)]);
-  const spliced = run(["-R", "test/repo", "1", "--split-parent"]);
+test("project.sh 1 --split-parent <file> prints the spliced body", () => {
+  setGraph(PARENT_BODY);
+  const spliced = run(["-R", "test/repo", "1", "--split-parent", splitFile(DECIDE)]);
   assert.equal(spliced.status, 0, spliced.stderr);
   assert.equal(
     spliced.stdout,
-    `From: \`main\`\n\n${FENCED.replace("## Decisions\n\nNone.", `## Decisions\n\n${DECISION.trimEnd()}`)}\n`,
+    `From: \`main\`\n\n${FENCED.replace("## Decisions\n\nNone.", `## Decisions\n\n${decision(1, " ").trimEnd()}`)}\n`,
   );
 });
 
-test("project.sh 1 --split-parent fails with has no split proposal", () => {
-  setGraph([comment("2026-01-01T00:00:00Z", "Split it.")]);
-  const failed = run(["-R", "test/repo", "1", "--split-parent"]);
+test("project.sh 1 --split-parent <file> fails on a decision not above the parent's highest", () => {
+  setGraph(PARENT_BODY.replace("## Decisions\n\nNone.\n", `## Decisions\n\n${decision(1, "x")}`));
+  const failed = run(["-R", "test/repo", "1", "--split-parent", splitFile(DECIDE)]);
   assert.notEqual(failed.status, 0);
   assert.equal(failed.stdout, "");
-  assert.match(failed.stderr, /^project: #1 has no split proposal$/mu);
+  assert.match(failed.stderr, /^project: the split's D1 is not above the parent's highest, D1$/mu);
 });
 
-test("project.sh 1 --split-parent fails as not approved for an unticked box, a stale proposal and an open decision", () => {
-  const cases: readonly (readonly [string, readonly Comment[]])[] = [
-    ["unticked", [comment("2026-01-02T00:00:00Z", proposal("- [ ] File this split"))]],
-    [
-      "stale",
-      [
-        comment("2026-01-02T00:00:00Z", APPROVED),
-        comment("2026-01-03T00:00:00Z", "Make it two tasks."),
-      ],
-    ],
-    [
-      "open",
-      [
-        comment(
-          "2026-01-02T00:00:00Z",
-          proposal("- [x] File this split", DECISION.replace("- [x]", "- [ ]")),
-        ),
-      ],
-    ],
-  ];
-  for (const [name, comments] of cases) {
-    setGraph(comments);
-    const failed = run(["-R", "test/repo", "1", "--split-parent"]);
-    assert.notEqual(failed.status, 0, name);
-    assert.equal(failed.stdout, "", name);
-    assert.match(failed.stderr, /^project: the split proposal of #1 is not approved$/mu, name);
-  }
+test("project.sh 1 --split-parent fails on a missing file", () => {
+  setGraph(PARENT_BODY);
+  const missing = join(tmp, "no-such-split.md");
+  const failed = run(["-R", "test/repo", "1", "--split-parent", missing]);
+  assert.notEqual(failed.status, 0);
+  assert.equal(failed.stdout, "");
+  assert.match(failed.stderr, new RegExp(`^project: no such file: ${missing}$`, "mu"));
 });

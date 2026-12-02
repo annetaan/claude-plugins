@@ -11,7 +11,6 @@ in `state.md`, and what the skills agree on between them is in `between-skills.m
 | Part | On GitHub |
 | --- | --- |
 | The project | one **parent issue** labelled **`project`**. Its body holds the design of this project. |
-| The proposed split of a project, before it is filed | a **split proposal** comment on the parent (see **The split proposal**) |
 | A project split into tasks | the **`doing`** label on the parent |
 | A task | one **sub-issue** of the parent. One task becomes one pull request. |
 | Where the work lands | the **base branch** `pj/<P>`, named after the parent's number (see **The parent issue body**) |
@@ -50,7 +49,7 @@ waits on. Projects in the same stage can run in parallel.
 **The split step splits a project only once every project it waits on is merged**, so the split reads their code.
 
 **A parent edge changes only while the waiting project has no base branch**: in the split step through the `## Edges`
-of a split proposal the user approved (**The split proposal**), in the doctor step under the drive's approval. The base branch is cut from `<from>` once, and has no way to take in another project's work
+of the split (**The split**), and in the doctor step, both under the drive's approval. The base branch is cut from `<from>` once, and has no way to take in another project's work
 later. Once it exists, work the project needs from elsewhere becomes a stub in the project itself.
 
 ### Relationships
@@ -128,7 +127,7 @@ each branch kept from existing code still serves>
 
 ## Decisions
 
-<the answers the user gave to pj1-plan and the decisions ticked in the split proposal, each one settled, in the shape of a sub-issue decision. None. when there were none>
+<the answers the user gave to pj1-plan, and the decisions the split step raised, open until the user ticks them, which a parent holds only while it has no sub-issue, in the shape of a sub-issue decision. None. when there were none>
 
 ## Out of scope
 
@@ -349,9 +348,9 @@ reason.
   is a contradiction that the doctor step reports, and the user settles it by leaving one box ticked.
 - **A human settles a decision by ticking its box on GitHub.**
 - **An answer that is none of the options** is a new option line the human writes and ticks, or a comment on the
-  issue. The doctor step has the writer work either into the body. For a decision of a split proposal, it is a new
-  option line ticked on the proposal, or a comment on the parent, which makes the proposal stale so that the next
-  split step draws a new one.
+  issue. The doctor step has the writer work either into the body. For a decision of the parent, it is a new option
+  line the human writes and ticks, because the split step draws again only once every decision of the parent is
+  settled.
 - A line starting with `Decided:` may follow the options, with the reason in one or two sentences. A human may write
   it, and a writer that redraws the body keeps it.
 - A decision the issue step or the issue writer of the doctor step appends is numbered after the highest `D<n>`, with no
@@ -478,14 +477,12 @@ The lint does not look at `### Shared state` or at `### Model decisions`. The ma
 | `decisions-open` | as in the sub-issue lint |
 | `decisions-contradictory` | as in the sub-issue lint |
 
-## The split proposal
+## The split
 
-A split proposal is a comment on the parent that proposes the sub-issues of a project before any is filed. Its shape:
+The split is what the split step's planner returns: the sub-issues of a project before any is filed, or why there
+are none yet. The step keeps it as a file in `$TMP` and never posts it. Its shape:
 
 ````markdown
-**[pj-auto]** Split proposal
-Waits on: #<Q>, #<R>
-
 ## Tasks
 
 ### T1. <title>
@@ -497,12 +494,7 @@ Judged alone: <what a reviewer can judge in it without the other tasks>
 
 ## Parent
 
-<details>
-<summary><one line: which sections change, and why></summary>
-
 <one fence of four backticks that holds the parent's sections from `## Goal` on>
-
-</details>
 
 ## Edges
 
@@ -517,45 +509,42 @@ Judged alone: <what a reviewer can judge in it without the other tasks>
 
 ### D<n>. <question>
 ...
-
-## Approval
-
-- [ ] File this split
 ````
 
-- **`## Parent`** holds either the one line `unchanged`, or exactly this block: a line `<details>`, a line of
-  `<summary>`, one line of text and `</summary>`, a blank line, one fence of four backticks, a blank line, and a line
-  `</details>`.
-  The fence opens with four backticks, optionally followed by `markdown`, and closes with four backticks, and no line
+- **`## Parent`** holds either the one line `unchanged`, or exactly one fence of four backticks and nothing else. The
+  fence opens with four backticks, optionally followed by `markdown`, and closes with four backticks, and no line
   inside it is four or more backticks alone. It holds the parent's sections from `## Goal` on, as filing writes them.
-  Nothing else stands under the heading.
-- **Empty parts**: `Waits on:` reads `Waits on: none` when the project waits on nothing, and `After:` reads
-  `After: none`. `## Edges` and `## Decisions` read `None.` when they are empty.
-- **Decisions** follow **Decisions** above, and they are numbered after the parent's highest `D<n>`. The tasks and the
-  parent sections are written for the recommended options. What another option changes is written under its box.
-- **The planner's `no`**: `## Tasks` reads `None.`, then why, `## Edges` reads `None.`, and `## Approval` reads
-  `None.`.
-- **The planner's `conditional`**, with `#<P> blocked by #<Q>`: `## Tasks` reads `None.` with why, and `## Edges` holds
-  the `add` line. An `add` line never stands beside a task.
-- **Every draft is a new comment.** Old proposals stay on the parent, and only the last one is read.
+- **`## Edges`** reads `None.`, or holds lines `- remove #<Q>: <why>` and `- add #<Q>: <why>`.
+- **Empty parts**: `After:` reads `After: none`. `## Edges` and `## Decisions` read `None.` when they are empty.
+- **Decisions** follow **Decisions** above, numbered after the parent's highest `D<n>`, every box unticked. What each
+  option changes is written under its box. A fork the planner settles goes under `### Model decisions` in the
+  `## Parent` fence instead.
 
-`project.sh --proposal-lint <file|->` reports these codes in `reasons`:
+The split ends in exactly one of four **outcomes**:
+
+| Outcome | The split holds | The step writes |
+| --- | --- | --- |
+| `tasks` | one or more tasks, `## Decisions` `None.`, no `add` line | the parent body, the `remove` edges, the sub-issues, `doing`, `## Order` and the titles |
+| `decide` | `## Tasks` `None.` with why, one or more decisions, no `add` line | the parent body with the planner's revision and the new decisions appended open under `## Decisions`, then the `remove` edges |
+| `wait` | `## Tasks` `None.` with why, `## Decisions` `None.`, one or more `add` lines, `## Parent` `unchanged` | the `remove` and `add` edges |
+| `no` | `## Tasks` `None.` with why, `## Decisions` `None.`, `## Edges` `None.`, `## Parent` `unchanged` | nothing |
+
+`project.sh --split-lint <file|->` prints `{"ok", "reasons", "outcome"}`, with `outcome` one of the four, or null
+exactly when `ok` is false. It reports these codes in `reasons`:
 
 | Code | Fails when |
 | --- | --- |
-| `marker` | the first line is not `**[pj-auto]** Split proposal` |
-| `waits` | the second line is not `Waits on: none` or `Waits on: ` followed by `#<n>` joined by `, ` |
-| `sections` | the `## ` headings are not `## Tasks`, `## Parent`, `## Edges`, `## Roadmap`, `## Decisions`, `## Approval`, in that order |
+| `sections` | the `## ` headings are not `## Tasks`, `## Parent`, `## Edges`, `## Roadmap`, `## Decisions`, in that order |
 | `task` | the `T` numbers are not 1 to n in order, a `### T<k>.` block lacks a `Judged alone:` line or an `After:` line that reads `After: none` or `After: ` followed by `T<k>` joined by `, `, `After:` names a T that does not exist, or `## Tasks` holds no block and does not open with `None.`, or opens with `None.` and holds a block |
-| `parent` | `## Parent` is neither `unchanged` nor the `<details>` block above, the text of its fence does not open at `## Goal`, or it fails `--parent-lint` on anything but `from` and `roadmap` |
+| `parent` | `## Parent` is neither `unchanged` nor the one fence above, the text of its fence does not open at `## Goal`, or it fails `--parent-lint` on anything but `from` and `roadmap` |
 | `edge` | a line under `## Edges` is neither `None.` nor `- remove #<n>: <text>` nor `- add #<n>: <text>` |
-| `add-with-tasks` | an `add` line stands beside a task |
-| `approval` | `## Approval` is neither `None.` nor exactly one line `- [ ] File this split`, `- [x] File this split` or `- [X] File this split`, or it is `None.` while a task or an edge exists |
+| `outcome` | the parts make none of the four outcomes above, and neither `sections` nor `task` is reported |
 | `decision-shape` | as in the sub-issue lint, with `None.` passing |
 | `only-you-know` | as in the sub-issue lint |
-| `decisions-contradictory` | as in the sub-issue lint |
+| `decision-ticked` | a decision of the split has a box checked |
 
-A proposal goes out with its decisions open, so the lint does not report `decisions-open`.
+A split's decisions are open until the user ticks them in the parent, so the lint reports neither `decisions-open`
+nor `decisions-contradictory`.
 
 ## Fixed tokens
 
@@ -567,9 +556,8 @@ These stay in English whatever language the repository uses, because the skills 
 - the kinds in the file list: `added`, `changed` and `deleted`, and `has:` after the kind
 - the decision count ` (<settled>/<total>)` at the end of a sub-issue title (see **The title**)
 - the markers (`between-skills.md`, **Comments**)
-- in a split proposal (**The split proposal**), its first line `**[pj-auto]** Split proposal`, `Waits on:`,
-  `### T<k>.`, `After:`, `Judged alone:`, the headings `## Tasks`, `## Parent`, `## Edges`, `## Roadmap`, `## Decisions`
-  and `## Approval`, `unchanged`, `- remove #`, `- add #` and `File this split`
+- in the split (**The split**), `### T<k>.`, `After:`, `Judged alone:`, the headings `## Tasks`, `## Parent`,
+  `## Edges`, `## Roadmap` and `## Decisions`, `unchanged`, `- remove #` and `- add #`
 - `From:` in the parent body's first line, `Roadmap:` in its second line, and the parent's `## Order`
 - in a pull request body, `Implements` and `Part of` (`between-skills.md`, **Pull requests** and **The project's pull
   request**)

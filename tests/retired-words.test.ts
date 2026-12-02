@@ -65,6 +65,10 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["the four skills", anywhere],
   ["four pj skills", anywhere],
   ["of four skills", anywhere],
+  ["split proposal", anywhere],
+  ["File this split", anywhere],
+  ["proposal lint", anywhere],
+  ["Last proposal", anywhere],
 ]);
 
 const SCOPE = ["plugins/annetaan", "README.md", ".claude-plugin/marketplace.json"];

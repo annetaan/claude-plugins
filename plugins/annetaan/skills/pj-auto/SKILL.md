@@ -1,6 +1,6 @@
 ---
 name: pj-auto
-description: Carries one project from its split to the project's pull request, one step at a time, each step picked by `project.sh --next`. A split proposal on the parent and, once the user approves it on GitHub, the sub-issues; the project review that labels issues ready; each ready sub-issue through workflow's task loop and its merge into the project's base branch; the project's pull request, and its conflicts under review. Stops when the user is needed, asks one approval question per drive, and `once` runs one step. Use it only when the user names this skill or invokes /annetaan:pj-auto, when the user asks to resolve the conflicts of a project's pull request (from `pj/<n>`), or when the workflow skill hands such a request over, because it files and edits issues, relationships, labels and comments, creates the base branch, pushes, and opens and merges pull requests into the project's base branch.
+description: Carries one project from its split to the project's pull request, one step at a time, each step picked by `project.sh --next`. Draws the split into sub-issues and files them in one step, stopping only on a decision only the user can settle, which waits in the parent for a tick on GitHub; the project review that labels issues ready; each ready sub-issue through workflow's task loop and its merge into the project's base branch; the project's pull request, and its conflicts under review. Stops when the user is needed, asks one approval question per drive, and `once` runs one step. Use it only when the user names this skill or invokes /annetaan:pj-auto, when the user asks to resolve the conflicts of a project's pull request (from `pj/<n>`), or when the workflow skill hands such a request over, because it files and edits issues, relationships, labels and comments, creates the base branch, pushes, and opens and merges pull requests into the project's base branch.
 ---
 
 # pj-auto
@@ -48,7 +48,7 @@ collapsed `$AUTO/../workflow`. pj-auto never loads workflow, so nothing replaces
 anything else.** `shared/between-skills.md` holds the labels, the base branch, the handover comment, the blockers,
 the comments, the pull requests and picking the project. `shared/state.md` is how `project.sh` reads a project, when
 an issue is ready and workable, and what `--next` says comes next. `shared/format.md` is the only description of the
-parent issue, the run order, the sub-issue body, the decisions, the relationships and the split proposal. The split
+parent issue, the run order, the sub-issue body, the decisions, the relationships and the split. The split
 and doctor steps read it whole. The issue step reads it only at **The run order**, **Stubs**, **Fixed tokens** and
 **Writing bodies**.
 
@@ -96,8 +96,8 @@ hands one over.**
 
    Act by `status`. **`stop` ends the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
    `gh-auth`, `issues-off`) and quote `message`. A non-zero exit ends it too: quote its message. On `ok`, keep `main`
-   for **The level** and `currentBranch` for **Drawing the split** step 1 in `steps/split.md`, which **Filing the
-   split** runs too. `currentBranch` is null on a detached HEAD. A dirty working tree does not matter.
+   for **The level** and `currentBranch` for step 1 of **The split** in `steps/split.md`. `currentBranch` is null on
+   a detached HEAD. A dirty working tree does not matter.
 
    Pick the project as `shared/between-skills.md` says under **Picking the project**. The project picked is `<P>`.
    Print `project #<P>` once. A number given picks the project, a sub-issue's number its parent.
@@ -115,8 +115,8 @@ hands one over.**
 4. **The approval.** Show the user:
    - the project, `#<P> <title>`
    - the steps that may run, and what each writes:
-     - split: a proposal comment on the parent, then, once it is ticked, the parent body, its edges, the sub-issues,
-       `## Order`, the titles and `doing`
+     - split: the parent body, its edges, the sub-issues, `## Order`, the titles and `doing`; or the parent body with
+       a decision only the user can settle; or a wait on a project the split needs
      - doctor: bodies, stubs and the parts of a split, edges, closed blockers, titles, `ready` and `blocker`,
        `## Order`, marked comments
      - issue: `pj/<P>` cut from `<from>` on the first one, `#<P>` assigned to the user when nobody is, one worktree per
@@ -185,11 +185,10 @@ each entry's `flow.sh begin` takes them.
 - one line per step, from what the step file's **Ending the step** names for it
 - why the drive stopped
 - the next action, by the `why` of the last `--next` read, or by how the drive stopped:
-  - `split-proposal`: tick the proposal at `url`, then `/annetaan:pj-auto <P>`. When the drive's last split step
-    posted a proposal whose `## Approval` reads `None.`, its own next action stands in place: answer on the parent with
-    a comment, then `/annetaan:pj-auto <P>`
-  - `decisions`: tick the decisions on GitHub, then `/annetaan:pj-auto <P>`
-  - `contradictory`: leave one box ticked, then `/annetaan:pj-auto <P>`
+  - `decisions`: tick the decisions on GitHub, on the sub-issue or on the parent `issue` names, then
+    `/annetaan:pj-auto <P>`
+  - `contradictory`: leave one box ticked, on the sub-issue or on the parent `issue` names, then
+    `/annetaan:pj-auto <P>`
   - `waits`: merge the projects it waits on
   - `merge-project-pr`: merge the project's pull request at `url`, then `/annetaan:cleanup <P>`, which closes the
     parent, names the projects that can be split now, removes the project's worktrees and its base branch, and brings
@@ -226,9 +225,9 @@ When the last `step <i>` line has its `ended` line, go on at step 5 of **The dri
   the project: while a sub-issue is open it is **Running the issue** in `steps/issue.md`, and once every sub-issue is
   closed it is **The project's pull request** in `steps/project-pr.md`. What the sync hands back goes to that caller.
 - **A split step whose last line names `split file`**, when `project.sh <P>` shows a sub-issue, goes on with the
-  filing: the open sub-issues carry the titles the writers gave, so the tasks of `$TMP/proposal.md` left are the ones
+  filing: the open sub-issues carry the titles the writers gave, so the tasks of `$TMP/split.md` left are the ones
   with no sub-issue of that title, and their bodies are in `$TMP/T<k>.md`. A writer whose handle is gone is started
-  again. **Filing the split** in `steps/split.md` goes on from step 10 for those tasks.
+  again. **The split** in `steps/split.md` goes on from its filing of the sub-issues, step 10, for those tasks.
 - **Every other split step and every doctor step** starts over from `--next`, because `--next` reads a write they
   left half done.
 
