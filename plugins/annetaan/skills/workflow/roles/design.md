@@ -69,7 +69,13 @@ the files.
 
    Tasks 2 and up get their interior later. The main session comes back for it right before each task starts, and
    **Detailing a task** says what to write.
-3. **Acceptance criteria** (**Done means shown**): what has to hold for the implementation to be done. Anything a test can check goes in as a test name. Add one criterion per user flow the change touches and one per reader in `### Shared state`, each naming the steps around the changed one and how to run it. For a bug with a cheap test path, name the reproducing test that fails first. For each name or shape the change retires, add one criterion: the search for it prints nothing.
+3. **Acceptance criteria** (**Done means shown**): what has to hold for the implementation to be done, each as a runnable check written before any code. Each criterion is one bullet that starts with its label, `- changes: ` for behaviour that is new or different after the change, or `- keeps: ` for behaviour that has to survive it, followed by the check, a command, a test name or a script path, and the output that means pass. A criterion no run can check says so after its label, and why. Add one criterion per user flow the change touches and one per reader in `### Shared state`, each naming the steps around the changed one and the command that runs them. For a bug with a cheap test path, name the reproducing test that fails first. For each name or shape the change retires, add one criterion: the search for it prints nothing. For example:
+
+   ```markdown
+   - changes: `npm test -- retry` exits 0 with `PASS stops at zero attempts`
+   - keeps: `npm run e2e -- signin` exits 0 with `3 passed`
+   - changes: `git grep -n "fetchUser(" -- .` prints nothing
+   ```
 4. **Out of scope**: things the request might be read to include that this change leaves alone.
 5. **Open questions**: only the forks that pass the test in **What a human is asked**, each with its `Only you know: <that thing>` line, the options and your recommendation. A fork whose line cannot be written is settled by you and goes under **Model decisions**. Write "none" when there are none.
 
@@ -102,7 +108,7 @@ Write, for that one task, to `<WORKDIR>/detail/task-<k>.md`, and report its path
 
 - the files it changes, and what happens in each
 - the existing functions, types and patterns it rides on, by name, as they are now
-- what has to hold for the task to be done, as test names where a test can check it
+- what has to hold for the task to be done, as acceptance criteria in the shape of part 3 of **What to return**: each labelled `- changes: ` or `- keeps: `, with its runnable check and the output that means pass, or why no run can check it
 - the shared state the task writes, with its readers as the code now stands, and the flows to walk
 - what the task removes, and the documents and examples that go with it
 - anything the design got wrong about this area, said plainly
