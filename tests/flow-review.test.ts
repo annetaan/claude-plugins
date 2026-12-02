@@ -27,8 +27,10 @@ import {
   roundFromJudgement,
   scoped,
   script,
+  seatFile,
   setup,
   STANDALONE,
+  WALK,
   write,
   wt,
 } from "./flow-fixtures.ts";
@@ -68,8 +70,13 @@ test("status reports round, cap, verdict and open for a scope", () => {
     "cap",
     "verdict",
     "open",
+    "seatFiles",
+    "evidence",
   ]);
-  assert.deepEqual([d.scope, d.round, d.cap, d.verdict, d.open], ["task-1", 1, false, null, []]);
+  assert.deepEqual(
+    [d.scope, d.round, d.cap, d.verdict, d.open, d.seatFiles, d.evidence],
+    ["task-1", 1, false, null, [], [], false],
+  );
   assert.deepEqual(
     [d.start, d.level, d.source],
     [captured(git(wt, "rev-parse", "HEAD")), "high", "default"],
@@ -127,6 +134,34 @@ test("status reports round, cap, verdict and open for a scope", () => {
   }
   refused("status", wt, "task-1", "task-2");
   refused("status", "relative/wt", "task-1");
+});
+
+test("status reports seatFiles and evidence of the next round for a scope", () => {
+  setup();
+  const R = join(begun(...STANDALONE, "--level", "high", "--source", "default"), "review");
+  const progressOf = (scope: string) => {
+    const d = scoped(scope);
+    return [d.round, d.seatFiles, d.evidence];
+  };
+  assert.deepEqual(progressOf("task-1"), [1, [], false]);
+  evidenceFile(join(R, "task-1-evidence.md"));
+  assert.deepEqual(progressOf("task-1"), [1, [], true]);
+  seatFile(join(R, "task-1-round-1-b.md"), "none");
+  assert.deepEqual(progressOf("task-1"), [1, ["b"], true]);
+  seatFile(join(R, "task-1-round-1-a.md"), "one");
+  assert.deepEqual(progressOf("task-1"), [1, ["a", "b"], true]);
+  roundFile(join(R, "task-1-round-1.md"), "None.", captured(finding("R1.1")), "changes-requested");
+  assert.deepEqual(progressOf("task-1"), [2, [], false]);
+  evidenceFile(join(R, "task-1-round-1-evidence.md"));
+  assert.deepEqual(progressOf("task-1"), [2, [], true]);
+  seatFile(join(R, "task-1-round-2-a.md"), "none");
+  assert.deepEqual(progressOf("task-1"), [2, ["a"], true]);
+  assert.deepEqual(progressOf("integration"), [1, [], false]);
+  seatFile(join(R, "integration-round-1-a.md"), "none", WALK);
+  assert.deepEqual(progressOf("integration"), [1, ["a"], false]);
+  assert.deepEqual(progressOf("merge"), [1, [], false]);
+  evidenceFile(join(R, "merge-evidence.md"));
+  assert.deepEqual(progressOf("merge"), [1, [], true]);
 });
 
 const rounds = (R: string, scope: string, from: number, to: number): void => {

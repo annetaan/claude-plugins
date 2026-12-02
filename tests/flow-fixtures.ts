@@ -184,7 +184,18 @@ export const RECORD_KEYS = [
 
 export const ISO_SECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
 
-export const FACT_KEYS = ["workdir", "branch", "agents", "seats", "progress", "files"] as const;
+export const FACT_KEYS = [
+  "workdir",
+  "branch",
+  "agents",
+  "seats",
+  "progress",
+  "dirty",
+  "merging",
+  "tasks",
+  "next",
+  "files",
+] as const;
 
 export const CMD =
   "`/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/probe`";

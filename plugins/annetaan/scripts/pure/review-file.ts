@@ -45,6 +45,8 @@ export type ScopeState = {
   readonly cap: boolean;
   readonly verdict: string | null;
   readonly open: readonly Finding[];
+  readonly seatFiles: readonly string[];
+  readonly evidence: boolean;
 };
 
 export type RunArgs = {
@@ -322,6 +324,14 @@ const reviewNames = (dir: ReviewDir): readonly string[] =>
     .filter((key) => key.startsWith("review/"))
     .map(baseName);
 
+export const scopesIn = (dir: ReviewDir): ReadonlySet<string> =>
+  new Set(
+    reviewNames(dir).flatMap((name) => {
+      const kind = reviewKind(name);
+      return kind === null ? [] : [kind.scope];
+    }),
+  );
+
 export const scopeState = (dir: ReviewDir, scope: string): ScopeState => {
   const rounds = reviewNames(dir)
     .map(reviewKind)
@@ -353,6 +363,13 @@ export const scopeState = (dir: ReviewDir, scope: string): ScopeState => {
       }).length,
       reply: answers.get(id) ?? null,
     })),
+    seatFiles: SEAT_NAMES.filter((seat) =>
+      has(dir, `review/${scope}-round-${last + 1}-${seat}.md`),
+    ),
+    evidence:
+      last === 0
+        ? scope !== "integration" && has(dir, `review/${scope}-evidence.md`)
+        : has(dir, `review/${scope}-round-${last}-evidence.md`),
   };
 };
 

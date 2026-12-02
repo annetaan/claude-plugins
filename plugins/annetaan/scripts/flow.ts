@@ -81,7 +81,9 @@ import {
 import {
   beginFlags,
   designSessionArgs,
+  nextStep,
   parseRecord,
+  planTasks,
   prHead,
   statusFields,
   type DesignSession,
@@ -112,9 +114,14 @@ flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <sou
   stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)
 flow.sh status <WT> [<scope>]
   ok    {"status":"ok","start","entry","base","head","level","source","issue","parent","pr","from","tmp",
-        "designSession","phases","workdir","branch","agents","seats","progress","files"}; progress is the
-        commits since the start; with a scope also "scope","round" (the next round),"cap","verdict" (the last
-        one) and "open":[{"id","stood","reply"}]
+        "designSession","phases","workdir","branch","agents","seats","progress","dirty","merging","tasks",
+        "next","files"}; progress is the commits since the start; dirty is true when git status shows a
+        change, merging when MERGE_HEAD exists; tasks is the names of the ### <k>. headings under ## Tasks
+        in plan.md, null when there is none or they do not count 1, 2 and on; next is design, task-<k>,
+        integration, merge, finish, or null when the run gives nothing to go on; with a scope also "scope",
+        "round" (the next round),"cap","verdict" (the last one),"open":[{"id","stood","reply"}],
+        "seatFiles" (the seats whose file of the next round exists) and "evidence" (whether the evidence
+        file the next round reads exists)
   stop  no-run
 flow.sh design-session <WT> <runner> [<conversationId>]
   Record which runner the design session is on, agy with its conversationId or claude; a later call replaces
@@ -469,6 +476,8 @@ const gitFacts = (
   readonly main: string;
   readonly branch: string | null;
   readonly progress: readonly string[];
+  readonly dirty: boolean;
+  readonly merging: boolean;
 } => {
   const entries = worktreeList(wt);
   const here = realPath(wt);
@@ -476,6 +485,8 @@ const gitFacts = (
     main: entries[0]?.path ?? "",
     branch: entries.find((one) => realPath(one.path) === here)?.branch ?? null,
     progress: splitLines(git(wt, ["log", "--oneline", `${start}..HEAD`])),
+    dirty: git(wt, ["status", "--porcelain"]).trim() !== "",
+    merging: run(["git", "-C", wt, "rev-parse", "--verify", "--quiet", "MERGE_HEAD"]).code === 0,
   };
 };
 
@@ -532,11 +543,15 @@ const status = (wt: string, scope: string | undefined): StatusObject => {
     requireScope(scope);
   }
   const { workdir, record } = currentRun(wt);
-  const state = scope === undefined ? {} : scopeState(workdirReview(workdir), scope);
-  const { branch, progress } = gitFacts(wt, record.start);
+  const review = workdirReview(workdir);
+  const state = scope === undefined ? {} : scopeState(review, scope);
+  const { branch, progress, dirty, merging } = gitFacts(wt, record.start);
+  const files = runFiles(workdir);
+  const tasks = files.plan === null ? null : planTasks(readFileSync(files.plan, "utf8"));
+  const next = nextStep(record, { branch, progress, dirty, merging, files, tasks, review });
   return {
     status: "ok",
-    ...statusFields(record, { workdir, branch, progress, files: runFiles(workdir) }),
+    ...statusFields(record, { workdir, branch, progress, dirty, merging, tasks, next, files }),
     ...state,
   };
 };

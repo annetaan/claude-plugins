@@ -12,6 +12,7 @@ import {
   flowJson,
   git,
   ISO_SECONDS,
+  issueFlags,
   isDir,
   levelSh,
   lines,
@@ -20,12 +21,30 @@ import {
   printed,
   read,
   RECORD_KEYS,
+  roundFile,
   setup,
   STANDALONE,
   tmp,
   write,
   wt,
 } from "./flow-fixtures.ts";
+
+const planText = (...names: readonly string[]): string =>
+  `# Plan\n\n## Tasks\n\n${names.map((name, i) => `### ${i + 1}. ${name}\n\nWhat it does.\n\n`).join("")}## Flows\n\n- the flow\n`;
+
+const approve = (workdir: string, scope: string): void => {
+  roundFile(join(workdir, "review", `${scope}-round-1.md`), "None.", "None.", "approve");
+};
+
+const commit = (text: string): void => {
+  write(join(wt, "a"), `${text}\n`);
+  git(wt, "commit", "-q", "-am", text);
+};
+
+const stepOf = (): readonly unknown[] => {
+  const d = flowJson("status", wt);
+  return [d.next, d.dirty, d.merging];
+};
 
 test("begin makes the work directory with review/, seats/ and run.json, and status reads back what begin wrote", () => {
   setup();
@@ -388,6 +407,136 @@ test("status prints branch, agents, seats, progress and files from git, the leve
     merge: null,
     details: [join(workdir, "detail/task-2.md"), join(workdir, "detail/task-10.md")],
   });
+});
+
+test("status walks next through a standalone run: design, each task, integration, merge and finish", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  let d = flowJson("status", wt);
+  assert.deepEqual([d.next, d.dirty, d.merging, d.tasks], ["design", false, false, null]);
+  write(join(workdir, "design.md"), "# Design\n");
+  write(join(workdir, "plan.md"), planText("the first", "the second"));
+  d = flowJson("status", wt);
+  assert.deepEqual([d.next, d.tasks], ["design", ["the first", "the second"]]);
+  git(wt, "switch", "-q", "-c", "feat");
+  assert.deepEqual(stepOf(), ["task-1", false, false]);
+  write(join(wt, "a"), "the first task\n");
+  assert.deepEqual(stepOf(), ["task-1", true, false]);
+  approve(workdir, "task-1");
+  assert.deepEqual(stepOf(), ["task-1", true, false]);
+  commit("the first task");
+  assert.deepEqual(stepOf(), ["task-2", false, false]);
+  approve(workdir, "task-2");
+  commit("the second task");
+  assert.deepEqual(stepOf(), ["integration", false, false]);
+  write(join(wt, "a"), "an integration fix\n");
+  assert.deepEqual(stepOf(), ["integration", true, false]);
+  approve(workdir, "integration");
+  assert.deepEqual(stepOf(), ["integration", true, false]);
+  commit("an integration fix");
+  assert.deepEqual(stepOf(), ["finish", false, false]);
+  mergeInProgress();
+  assert.deepEqual(stepOf(), ["merge", true, true]);
+  commit("the merge");
+  assert.deepEqual(stepOf(), ["finish", false, false]);
+});
+
+test("status goes from the one task of a plan straight to finish, and an issue run needs only plan.md past design", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  write(join(workdir, "design.md"), "# Design\n");
+  write(join(workdir, "plan.md"), planText("the only one"));
+  git(wt, "switch", "-q", "-c", "feat");
+  assert.deepEqual(stepOf(), ["task-1", false, false]);
+  approve(workdir, "task-1");
+  commit("the only task");
+  assert.deepEqual(stepOf(), ["finish", false, false]);
+  setup();
+  const issue = begun(...issueFlags("12", "88"), "--level", "high", "--source", "default");
+  assert.deepEqual(stepOf(), ["design", false, false]);
+  write(join(issue, "plan.md"), planText("the only one"));
+  assert.deepEqual(stepOf(), ["task-1", false, false]);
+});
+
+test("status gives tasks null for a plan.md without numbered task headings under ## Tasks, and next from the review files or null", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  write(join(workdir, "design.md"), "# Design\n");
+  git(wt, "switch", "-q", "-c", "feat");
+  const plans = [
+    "# Plan\n\n1. the first\n2. the second\n",
+    "# Plan\n\n### 1. outside the tasks\n\n## Tasks\n\nnone yet\n",
+    "# Plan\n\n## Tasks\n\n```\n### 1. in a fence\n```\n",
+    "# Plan\n\n## Tasks\n\n### 1. the first\n\n### 3. the third\n",
+    "# Plan\n\n## Tasks\n\n### 2. the second\n",
+    "# Plan\n\n## Tasks\n\n### 1. the first\n\n### 1. again\n",
+  ];
+  for (const plan of plans) {
+    write(join(workdir, "plan.md"), plan);
+    const d = flowJson("status", wt);
+    assert.deepEqual([d.tasks, d.next], [null, null], plan);
+  }
+  write(
+    join(workdir, "plan.md"),
+    "# Plan\n\n## Tasks\n\n```\n### 9. in a fence\n```\n\n### 1.  the first  \n\n## Flows\n\n### 2. after the tasks\n",
+  );
+  assert.deepEqual(flowJson("status", wt).tasks, ["the first"]);
+  write(join(workdir, "plan.md"), "# Plan\n");
+  approve(workdir, "task-1");
+  assert.deepEqual(stepOf(), ["task-1", false, false]);
+  commit("the first task");
+  assert.deepEqual(stepOf(), [null, false, false]);
+  write(join(workdir, "review/task-2-evidence.md"), "# Evidence\n");
+  assert.deepEqual(stepOf(), ["task-2", false, false]);
+  write(join(workdir, "review/integration-round-1-a.md"), "# Seat\n");
+  assert.deepEqual(stepOf(), ["integration", false, false]);
+  approve(workdir, "integration");
+  assert.deepEqual(stepOf(), ["finish", false, false]);
+});
+
+test("status gives merge then finish for a pr and a sync run once the merge round approves", () => {
+  setup();
+  const pr = begun(
+    "--entry",
+    "pr",
+    "--base",
+    "main",
+    "--pr",
+    "7",
+    "--head",
+    "feat/x",
+    "--level",
+    "high",
+    "--source",
+    "default",
+  );
+  assert.deepEqual(stepOf(), ["merge", false, false]);
+  mergeInProgress();
+  assert.deepEqual(stepOf(), ["merge", true, true]);
+  approve(pr, "merge");
+  assert.deepEqual(stepOf(), ["merge", true, true]);
+  commit("the merge");
+  assert.deepEqual(stepOf(), ["finish", false, false]);
+  setup();
+  const sync = begun(
+    "--entry",
+    "sync",
+    "--base",
+    "pj/88",
+    "--parent",
+    "88",
+    "--from",
+    "main",
+    "--tmp",
+    tmp,
+    "--level",
+    "high",
+    "--source",
+    "default",
+  );
+  assert.deepEqual(stepOf(), ["merge", false, false]);
+  approve(sync, "merge");
+  assert.deepEqual(stepOf(), ["finish", false, false]);
 });
 
 test("status stops with no-run when no directory holds a run.json, and begin stops with unknown outside a worktree", () => {
