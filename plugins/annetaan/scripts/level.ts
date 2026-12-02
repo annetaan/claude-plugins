@@ -4,12 +4,15 @@ import { squeeze } from "./pure/text.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "./status.ts";
 import {
   historyGroups,
+  isDate,
   parseLevelFile,
   PATH_IN_REPO,
   showFields,
   type LevelRead,
   type MergedPr,
 } from "./pure/level-file.ts";
+import { summarizeDecisionWaits, type ProjectComments } from "./pure/decision-waits.ts";
+import { detectPrSignals, parseUnifiedZeroDiff, type PrSignalInput } from "./pure/reverts.ts";
 
 const USAGE = `usage: level.sh show <dir> [<level>]                the level of the clone at <dir>, read from .claude/annetaan-level.md on
                                                     origin's default branch, the line to print, and the model, effort and
@@ -17,8 +20,13 @@ const USAGE = `usage: level.sh show <dir> [<level>]                the level of 
                                                     runner, agy or claude, read from the same file: agy when the file has
                                                     no runner line or is missing or ignored. <level>, standard or high,
                                                     overrides the level only
-       level.sh history <dir>                       the Level: lines of the pull requests merged since the level file's
-                                                    evaluated date, grouped by level and source
+       level.sh history <dir> [--since <YYYY-MM-DD>]
+                                                    the pull requests merged after <YYYY-MM-DD>, or after the level file's
+                                                    evaluated date without --since: their Level: lines grouped by level
+                                                    and source, the time per phase from their Phase: lines, the revert
+                                                    rate, the rate of fix pull requests that change the same lines within
+                                                    14 days, and the pj-auto decision waits from the project parents,
+                                                    each with a sample-size note at ten or fewer
 Every subcommand prints one JSON object with "status" and exits 0.
 Exit 1 means a usage error, or <dir> is not inside a git clone.
 `;
@@ -63,39 +71,106 @@ const show = (dir: string, override: string | null): string => {
   return statusLine({ status: "ok", ...showFields(readFile(where), override, today()) });
 };
 
-const history = (dir: string): string => {
-  const where = cloneDir(dir);
+const evaluatedDate = (where: string): string | null => {
   const read = readFile(where);
-  let since: string | null = null;
-  if (read.problem === null && read.text !== null) {
-    const file = parseLevelFile(read.text);
-    if (file.invalid === null) {
-      since = file.evaluated;
-    }
+  if (read.problem !== null || read.text === null) {
+    return null;
   }
-  const cmd = [
-    "gh",
-    "pr",
-    "list",
-    "--state",
-    "merged",
-    "--limit",
-    "1000",
-    "--json",
-    "number,url,body,mergedAt",
-    ...(since === null ? [] : ["--search", `merged:>${since}`]),
-  ];
+  const file = parseLevelFile(read.text);
+  return file.invalid === null ? file.evaluated : null;
+};
+
+const ghList = <T>(where: string, cmd: readonly string[], what: string): T => {
   const listed = run(cmd, { cwd: where });
   if (listed.code !== 0) {
-    stop("gh", oneLine(listed.stderr, "gh pr list failed"));
+    stop("gh", oneLine(listed.stderr, `${what} failed`));
   }
-  let prs: readonly MergedPr[] = [];
   try {
-    prs = JSON.parse(listed.stdout) as readonly MergedPr[];
+    return JSON.parse(listed.stdout) as T;
   } catch {
-    stop("gh", `gh pr list printed no JSON: ${oneLine(listed.stdout, "empty output")}`);
+    return stop("gh", `${what} printed no JSON: ${oneLine(listed.stdout, "empty output")}`);
   }
-  return statusLine({ status: "ok", since, prs: prs.length, ...historyGroups(prs) });
+};
+
+const DIFF_MARK = "---ANNETAAN-DIFF---";
+
+const signalInput = (where: string, pr: MergedPr): PrSignalInput => {
+  const oid = pr.mergeCommit?.oid ?? null;
+  const base = {
+    number: pr.number,
+    title: pr.title,
+    body: pr.body,
+    mergedAt: pr.mergedAt,
+    mergeCommitOid: oid,
+    headRefName: pr.headRefName,
+    labels: pr.labels.map((label) => label.name),
+  };
+  const known =
+    oid !== null && run(["git", "-C", where, "cat-file", "-e", `${oid}^{commit}`]).code === 0;
+  const shown = known
+    ? run([
+        "git",
+        "-C",
+        where,
+        "show",
+        `--format=%B%n${DIFF_MARK}`,
+        "--unified=0",
+        "--first-parent",
+        oid,
+      ])
+    : null;
+  if (shown === null || shown.code !== 0) {
+    return { ...base, mergeCommitMessage: null, diff: null };
+  }
+  const at = shown.stdout.indexOf(`\n${DIFF_MARK}\n`);
+  const message = at === -1 ? shown.stdout : shown.stdout.slice(0, at);
+  const diff = at === -1 ? "" : shown.stdout.slice(at + DIFF_MARK.length + 2);
+  return { ...base, mergeCommitMessage: message, diff: parseUnifiedZeroDiff(diff) };
+};
+
+const history = (dir: string, sinceArg: string | null): string => {
+  const where = cloneDir(dir);
+  const since = sinceArg ?? evaluatedDate(where);
+  const prs = ghList<readonly MergedPr[]>(
+    where,
+    [
+      "gh",
+      "pr",
+      "list",
+      "--state",
+      "merged",
+      "--limit",
+      "1000",
+      "--json",
+      "number,url,title,body,mergedAt,mergeCommit,headRefName,labels",
+      ...(since === null ? [] : ["--search", `merged:>${since}`]),
+    ],
+    "gh pr list",
+  );
+  const signals = detectPrSignals(prs.map((pr) => signalInput(where, pr)));
+  const projects = ghList<readonly ProjectComments[]>(
+    where,
+    [
+      "gh",
+      "issue",
+      "list",
+      "--label",
+      "project",
+      "--state",
+      "all",
+      "--limit",
+      "1000",
+      "--json",
+      "number,comments",
+    ],
+    "gh issue list",
+  );
+  return statusLine({
+    status: "ok",
+    since,
+    prs: prs.length,
+    ...historyGroups(prs, signals, summarizeDecisionWaits(projects, since)),
+  });
 };
 
 const main = (args: readonly string[]): string => {
@@ -106,7 +181,18 @@ const main = (args: readonly string[]): string => {
     }
   }
   if (sub === "history" && dir !== undefined && level === undefined) {
-    return history(dir);
+    return history(dir, null);
+  }
+  const [date, ...extra] = rest;
+  if (
+    sub === "history" &&
+    dir !== undefined &&
+    level === "--since" &&
+    date !== undefined &&
+    isDate(date) &&
+    extra.length === 0
+  ) {
+    return history(dir, date);
   }
   throw new UsageError("");
 };

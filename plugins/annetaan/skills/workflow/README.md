@@ -239,13 +239,15 @@ Every run writes a work report. It lives under the worktree's `work-reports/` un
 work-reports/2026-09-19-1346-a1b2c3d/
   log.md         on a run from an issue first the `Implements` and `Part of` head, or, on a standalone run given
                  an issue, `Closes #<n>`, then what changed, how it was verified, the checks wanted, what the review
-                 changed, the screenshots, and last one `Level:` line with the level, its source and the review
-                 counts, the head and that line written by flow.sh record
+                 changed, the screenshots, then one `Phase:` line per phase with its start and end, and last one
+                 `Level:` line with the level, its source and the review counts, the head and those lines written by
+                 flow.sh record
   changes.diff   the diff from the start commit to HEAD
   run.json       every value an entry hands on: the start commit, the entry, the base, the head, the level and its
                  source, the issue, the parent, the pull request, from and tmp, written once by flow.sh begin, and
                  designSession, the design session's runner and on agy its conversation, written by
-                 flow.sh design-session
+                 flow.sh design-session, and phases, when each phase of the run started and ended, written by
+                 flow.sh begin, design-session, prompt, round and record
   design.md      the design: the design session's in a standalone run, project.sh --design on a run from an issue
   plan.md        the plan of tasks, the flows to walk and the forks settled, written by the design session
   detail/        task-1.md and up, the detail of each task, written by the design session
@@ -290,10 +292,11 @@ picks a structure. Whatever it picks, the report has to answer what changed, how
 that were actually run, what the review changed, and which commit answers which task in the plan.
 
 `log.md` becomes the pull request body. On a run from an issue it starts with the head `Implements #<n>` and
-`Part of #<P>`, and on a standalone run given an issue with `Closes #<n>`. It ends with one `Level:` line: the level the run used, its source, the tasks, the task rounds, the
+`Part of #<P>`, and on a standalone run given an issue with `Closes #<n>`. Before its last line come the `Phase:` lines,
+one per phase of the run that ended, as `Phase: task-1-round-1 2026-12-03T01:20:00Z..2026-12-03T01:31:00Z`. It ends with one `Level:` line: the level the run used, its source, the tasks, the task rounds, the
 integration rounds and the findings, as
-`Level: standard (file) · tasks 2 · task rounds 3 · integration rounds 1 · findings 4`. `flow.sh record` writes both, the
-head from the issue (and the parent) and the line from the level and source that `flow.sh begin` stored in `run.json`.
+`Level: standard (file) · tasks 2 · task rounds 3 · integration rounds 1 · findings 4`. `flow.sh record` writes all three, the
+head from the issue (and the parent), the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json`.
 `/annetaan:level` reads these lines from the merged pull requests. `review/` holds how each finding was raised and answered.
 
 ## Screenshots
@@ -346,7 +349,7 @@ Workflow runs these from the plugin's `scripts/`:
 - [level.ts](../../scripts/level.ts): the code `level.sh` runs
 - [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
 - [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
-- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, reports a scope's round, cap and open findings, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head and the `Level:` line into `log.md`, writes the prompt of each sub-agent call, records the design session's runner, and files the decision issues of `decisions.md`
+- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, reports a scope's round, cap and open findings, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, and files the decision issues of `decisions.md`
 - [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
 - [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O

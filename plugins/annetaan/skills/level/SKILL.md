@@ -7,9 +7,10 @@ description: Proposes the repository's level, which sets the model and effort th
 
 `level` re-evaluates the repository's level, the one `.claude/annetaan-level.md` on origin's default branch holds.
 **The level** in `<skills>/workflow/SKILL.md` says what the level picks. Every workflow run ends its pull request body
-with a `Level:` line that records the level it ran at and how its review went. This skill reads those lines from the
-pull requests merged since the last evaluation, has an evaluator read the code, and lets the user choose the level and
-the runner.
+with a `Level:` line that records the level it ran at and how its review went, after `Phase:` lines that record when
+each phase started and ended. This skill reads those lines from the pull requests merged since the last evaluation,
+with which of those pull requests were reverted or fixed on the same lines within 14 days and how long pj-auto waited
+on a person's decision, has an evaluator read the code, and lets the user choose the level and the runner.
 The choice lands as a pull request that the user merges.
 
 ## Paths: `$LEVEL`
@@ -25,7 +26,7 @@ collapsed, as `<skills>` is.
 
 This skill uses these files:
 
-- the script `<plugin>/scripts/level.sh`, written `level.sh` below, for `show` and `history`
+- the script `<plugin>/scripts/level.sh`, written `level.sh` below, for `show`, and `history` with its `--since <YYYY-MM-DD>`
 - the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` below, for `start`, `create`, `proposal` and
   `propose`
 - the script `<plugin>/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
@@ -79,6 +80,13 @@ with the question of **Files `.worktreeinclude` does not name** when it reports 
 <plugin>/scripts/level.sh history <WT>
 ```
 
+It reads the pull requests merged after the level file's `evaluated` date. When the user names another start date,
+add `--since <YYYY-MM-DD>`, and that date takes the place of `evaluated`. Beside `groups` and `unread`, the JSON holds
+`reverts`, the revert rate and the rate of fix pull requests that change the same lines within 14 days across every
+pull request it read, `phases`, the time per phase from the `Phase:` lines, and `decisionWaits`, the time pj-auto waited
+for a person to tick a decision. Each group, `reverts`, each phase and `decisionWaits` carry a `sampleNote` when ten or
+fewer runs or waits stand behind them, and `null` otherwise.
+
 A `stop` with `gh`: quote `message` and take **Ending with nothing changed** in `<skills>/workflow/worktree.md`.
 
 ## 5. The evaluator
@@ -106,8 +114,15 @@ whole skill. Keep the session alive until step 7.
 Show, before you ask:
 
 - the current level, its source, `evaluated` and the current `runner` of step 1's JSON
-- `since`, and one line per group of `history`: the level, the source, the runs, the tasks, the send-backs per task
-  and the findings per task
+- `since`, and one line per group of `history`: the level, the source, the runs, the tasks, the send-backs per task,
+  the findings per task, `reverted` with `revertRate`, `fixWithin14d` with `fixRate`, and its `sampleNote` when it is
+  not null
+- one line for `reverts`: the pull requests, `reverted` with `revertRate`, `fixWithin14d` with `fixRate`, and its
+  `sampleNote` when it is not null
+- one line per entry of `phases`: the phase, the runs, the median and the mean in minutes, and its `sampleNote` when it
+  is not null. Nothing when the list is empty
+- one line for `decisionWaits`: `count` waits over `projects` projects, the median and the mean in hours, `open`
+  waits still running, and its `sampleNote` when it is not null
 - the proposal and its three reasons
 - the `unread` entries of `history`, one line each as `#<pr>: <line>`, saying that no level reads them. Nothing when the list is empty
 - the file `.claude/annetaan-level.md` as it will be written: the front matter with `level`, `runner: <answer>`,
@@ -152,8 +167,10 @@ Claude Code asks before it writes under `.claude/`. That is expected. Then show 
 ## 8. The pull request
 
 Write the body to `$TMP/pr.md`, in the repository's language: the chosen level and the proposed one, the chosen
-runner and the current one when they differ, the three reasons, the groups of `history` as a table, and `since`. No line of it starts with `Level: `, because that prefix
-marks a workflow run's record. Write the subject in the repository's commit style, as `git log` shows it.
+runner and the current one when they differ, the three reasons, the groups of `history` as a table with the columns
+step 6 shows, the lines of step 6 for `reverts`, `phases` and `decisionWaits`, each `sampleNote` that is not null, and
+`since`. No line of it starts with `Level: ` or `Phase: `, because those prefixes
+mark a workflow run's record. Write the subject in the repository's commit style, as `git log` shows it.
 
 ```bash
 <plugin>/scripts/worktree.sh propose <name> <base> --prefix level --path .claude/annetaan-level.md --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"

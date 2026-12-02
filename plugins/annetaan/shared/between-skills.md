@@ -254,6 +254,11 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 `issue.sh comment`, `close` and `handover` refuse a file that does not start with one of these markers, with the stop
 `no-marker`. `handover` takes only a file that starts with `**[pj-auto]** Handover notes`.
 
+The parent carries a second comment of `pj-auto`'s next to **The handover comment**, one that starts with
+`**[pj-auto]** Decision waits`. `issue.sh decision-wait` writes it and nothing else does. Each line below the marker
+is one wait on the user's ticks, `- #<issue> <start>..<end>`, with `<end>` empty while the wait is open and both times
+in UTC as `YYYY-MM-DDTHH:MM:SSZ` (**The decision wait** in `pj-auto/SKILL.md`).
+
 `pj-plan` files issues and posts no comments. The review of a pull request lives in the review files
 of its work report (the `workflow` skill), so a pull request carries no review-thread markers.
 
@@ -360,6 +365,7 @@ written with Write, so a call is one command.
 | `comment <n> --body <file>` | posts a marked comment (**Comments**) |
 | `handover <P> [--since <updated_at>] --body <file>` | rewrites the parent's handover comment; without `--since`, posts it only when the parent has none (**The handover comment**) |
 | `close <n> --reason completed\|not-planned --comment <file>` | posts the marked comment and closes `#<n>` in one write; on an issue already closed, writes nothing |
+| `decision-wait <P> start <issue>\|end` | `start` opens a wait for `#<issue>` in the parent's decision waits comment, posting the comment when there is none, and writes nothing when `#<issue>` already has an open wait; `end` closes each open wait whose issue has no open decision left, at the last edit on GitHub that ticked a box since the wait started, or at the issue's `updatedAt`, or now, and writes nothing when no wait closes (**Comments**) |
 
 **`--since` goes on the writes that replace text**: `edit`, `order`, `redraw` and `handover`. It is the `updatedAt` of the
 issue, or the `updated_at` of the handover comment, from the read the text was drawn against. Labels, titles,
@@ -368,7 +374,9 @@ relationships and new comments replace no text a human wrote, and take none.
 **The output** is one JSON object, and the exit is 0 on a write and on a refusal.
 
 - A write prints `status` `ok`. `parent`, `sub` and `take` add `number` and `url`, `titles` adds `changed`, the numbers
-  it retitled, and `redraw` adds `reordered`, true when `#<k>` has an open blocker after the edges.
+  it retitled, and `redraw` adds `reordered`, true when `#<k>` has an open blocker after the edges. `decision-wait
+  start` adds `started` and `issue`, and `decision-wait end` adds `closed`, one `parent`, `issue`, `start`, `end` and
+  `seconds` per wait it closed.
 - A refusal prints `status` `stop`, with a `reason` and a `message`.
 - Exit 1 is a usage error or an unexpected failure, with `issue: <message>` on stderr. It is handled as a command that
   failed.
@@ -382,7 +390,7 @@ body is already written), and `check`.
   skill takes the stop `user`. A first `handover` stops `moved` when a handover comment already exists, and one with
   `--since` stops `moved` when the comment is gone.
 - `closed`: the issue written to is closed. For `label`, `relate`, `edit`, `comment` and `take` that is `#<n>`, for
-  `sub`, `order` and `handover` `#<P>`, and for `redraw` `#<k>` or `#<P>`. `close` and `titles` never stop
+  `sub`, `order`, `handover` and `decision-wait` `#<P>`, and for `redraw` `#<k>` or `#<P>`. `close` and `titles` never stop
   on it.
 - `no-marker`: the comment file does not start with a marker (**Comments**). The model fixes the file and runs the
   call again.

@@ -68,6 +68,12 @@ mkdirSync(bin);
 writeFileSync(
   join(bin, "gh"),
   `#!/usr/bin/env bash
+if [ "$1 $2" = "issue list" ]; then
+  printf '%s\\n' "$*" >> "$FX_GH_ARGS"
+  if [ -n "\${FX_GH_ISSUES_FAIL:-}" ]; then echo "gh: issues unreachable" >&2; exit 1; fi
+  printf '%s\\n' "\${FX_GH_ISSUES:-[]}"
+  exit 0
+fi
 printf '%s\\n' "$*" > "$FX_GH_ARGS"
 if [ -n "\${FX_GH_FAIL:-}" ]; then echo "gh: not logged in" >&2; exit 1; fi
 printf '%s\\n' "$FX_GH_JSON"
@@ -124,10 +130,16 @@ const exitsOne = (...args: readonly string[]): void => {
   assert.equal(result.status, 1, `level.sh ${args.join(" ")}: ${result.stdout}${result.stderr}`);
 };
 
-type Fixture = { json: string; fail?: boolean };
+type Fixture = {
+  json: string;
+  fail?: boolean;
+  issues?: string;
+  issuesFail?: boolean;
+  args?: readonly string[];
+};
 
 const history = (dir: string, fx: Fixture) =>
-  spawnSync("bash", [script, "history", dir], {
+  spawnSync("bash", [script, "history", dir, ...(fx.args ?? [])], {
     cwd: tmp,
     env: {
       ...env,
@@ -135,9 +147,26 @@ const history = (dir: string, fx: Fixture) =>
       FX_GH_ARGS: ghArgs,
       FX_GH_JSON: fx.json,
       ...(fx.fail === true ? { FX_GH_FAIL: "1" } : {}),
+      ...(fx.issues === undefined ? {} : { FX_GH_ISSUES: fx.issues }),
+      ...(fx.issuesFail === true ? { FX_GH_ISSUES_FAIL: "1" } : {}),
     },
     encoding: "utf8",
   });
+
+const PR_FIELDS = "number,url,title,body,mergedAt,mergeCommit,headRefName,labels";
+
+const ISSUE_LIST = "issue list --label project --state all --limit 1000 --json number,comments";
+
+const merged = (number: number, mergedAt: string, body: string) => ({
+  number,
+  url: `u${number}`,
+  title: `pr ${number}`,
+  body,
+  mergedAt,
+  mergeCommit: null,
+  headRefName: `feat/${number}`,
+  labels: [],
+});
 
 const listHistory = (fx: Fixture) => JSON.parse(printed(history(clone, fx)));
 
@@ -153,37 +182,20 @@ const line = (
   `Level: ${level} (${source}) ${dot} tasks ${t} ${dot} task rounds ${tr} ${dot} integration rounds ${ir} ${dot} findings ${f}`;
 
 const prs = JSON.stringify([
-  {
-    number: 1,
-    url: "u1",
-    mergedAt: "2026-11-10T00:00:00Z",
-    body: `Implements #3\nPart of #1\n\n${line("high", "default", 9, 9, 9, 9)}\n\nbody\n\n${line("standard", "file", 2, 3, 2, 4)}\n`,
-  },
-  {
-    number: 2,
-    url: "u2",
-    mergedAt: "2026-11-05T00:00:00Z",
-    body: `x\n\n${line("high", "override", 1, 2, 0, 3)}`,
-  },
-  { number: 3, url: "u3", mergedAt: "2026-11-06T00:00:00Z", body: "no line here" },
-  {
-    number: 4,
-    url: "u4",
-    mergedAt: "2026-11-08T00:00:00Z",
-    body: `a\r\n\r\n${line("standard", "file", 3, 4, 1, 1)}\r\n`,
-  },
-  {
-    number: 5,
-    url: "u5",
-    mergedAt: "2026-11-09T00:00:00Z",
-    body: line("standard", "override", 0, 0, 1, 0),
-  },
-  {
-    number: 6,
-    url: "u6",
-    mergedAt: "2026-11-11T00:00:00Z",
-    body: `x\n\nLevel: 2 (file) ${dot} tasks 1 ${dot} task rounds 1 ${dot} integration rounds 0 ${dot} findings 0\n`,
-  },
+  merged(
+    1,
+    "2026-11-10T00:00:00Z",
+    `Implements #3\nPart of #1\n\n${line("high", "default", 9, 9, 9, 9)}\n\nbody\n\n${line("standard", "file", 2, 3, 2, 4)}\n`,
+  ),
+  merged(2, "2026-11-05T00:00:00Z", `x\n\n${line("high", "override", 1, 2, 0, 3)}`),
+  merged(3, "2026-11-06T00:00:00Z", "no line here"),
+  merged(4, "2026-11-08T00:00:00Z", `a\r\n\r\n${line("standard", "file", 3, 4, 1, 1)}\r\n`),
+  merged(5, "2026-11-09T00:00:00Z", line("standard", "override", 0, 0, 1, 0)),
+  merged(
+    6,
+    "2026-11-11T00:00:00Z",
+    `x\n\nLevel: 2 (file) ${dot} tasks 1 ${dot} task rounds 1 ${dot} integration rounds 0 ${dot} findings 0\n`,
+  ),
 ]);
 
 test("show: no file on origin gives standard from default with no warning", () => {
@@ -375,10 +387,10 @@ test("history: no file on origin gives since null and no --search", () => {
   assert.equal(d.since, null);
   const args = readFileSync(ghArgs, "utf8");
   assert.ok(!args.includes("--search"), args);
-  assert.ok(
-    lines(args).includes("pr list --state merged --limit 1000 --json number,url,body,mergedAt"),
-    args,
-  );
+  assert.deepEqual(lines(args), [
+    `pr list --state merged --limit 1000 --json ${PR_FIELDS}`,
+    ISSUE_LIST,
+  ]);
 });
 
 test("history: evaluated on origin gives --search merged:>2026-11-01 and since", () => {
@@ -396,10 +408,7 @@ test("history: a bad runner ignores the file and gives since null and no --searc
   assert.equal(d.since, null);
   const args = readFileSync(ghArgs, "utf8");
   assert.ok(!args.includes("--search"), args);
-  assert.ok(
-    lines(args).includes("pr list --state merged --limit 1000 --json number,url,body,mergedAt"),
-    args,
-  );
+  assert.ok(lines(args).includes(`pr list --state merged --limit 1000 --json ${PR_FIELDS}`), args);
 });
 
 test("history: runs and groups split by level and source, standard before high, sendBacks = taskRounds - tasks", () => {
@@ -419,7 +428,13 @@ test("history: runs and groups split by level and source, standard before high, 
     taskRounds: 3,
     integrationRounds: 2,
     findings: 4,
+    reverted: false,
+    fixWithin14d: false,
+    phases: [],
   });
+  const quiet = { reverted: 0, revertRate: 0, fixWithin14d: 0, fixRate: 0 };
+  const note = (n: number): string =>
+    `only ${n} run${n === 1 ? "" : "s"}; ten runs is not enough to compare two designs`;
   assert.deepEqual(d.groups, [
     {
       level: "standard",
@@ -432,6 +447,8 @@ test("history: runs and groups split by level and source, standard before high, 
       sendBacks: 2,
       sendBacksPerTask: 0.4,
       findingsPerTask: 1,
+      ...quiet,
+      sampleNote: note(2),
     },
     {
       level: "standard",
@@ -444,6 +461,8 @@ test("history: runs and groups split by level and source, standard before high, 
       sendBacks: 0,
       sendBacksPerTask: null,
       findingsPerTask: null,
+      ...quiet,
+      sampleNote: note(1),
     },
     {
       level: "high",
@@ -456,8 +475,13 @@ test("history: runs and groups split by level and source, standard before high, 
       sendBacks: 1,
       sendBacksPerTask: 1,
       findingsPerTask: 3,
+      ...quiet,
+      sampleNote: note(1),
     },
   ]);
+  assert.deepEqual(d.reverts, { prs: 6, ...quiet, sampleNote: note(6) });
+  assert.deepEqual(d.phases, []);
+  assert.equal(d.decisionWaits.count, 0);
 });
 
 test("history: a numeric Level: line is in unread and in no run", () => {
@@ -475,6 +499,163 @@ test("history: gh failing gives stop gh", () => {
   assert.ok(String(failing.message).includes("gh: not logged in"), JSON.stringify(failing));
   const notJson = listHistory({ json: "not json" });
   assert.equal(`${notJson.status} ${notJson.reason}`, "stop gh");
+});
+
+test("history: gh issue list failing or printing no JSON gives stop gh", () => {
+  const failing = listHistory({ json: "[]", issuesFail: true });
+  assert.equal(`${failing.status} ${failing.reason}`, "stop gh");
+  assert.ok(String(failing.message).includes("gh: issues unreachable"), JSON.stringify(failing));
+  const notJson = listHistory({ json: "[]", issues: "not json" });
+  assert.equal(`${notJson.status} ${notJson.reason}`, "stop gh");
+  assert.ok(
+    String(notJson.message).startsWith("gh issue list printed no JSON"),
+    JSON.stringify(notJson),
+  );
+});
+
+test("history: --since <date> replaces the level file's evaluated date", () => {
+  publish(levelFile("standard", "2026-10-01", "2099-02-18"));
+  const d = listHistory({ json: "[]", args: ["--since", "2026-11-01"] });
+  assert.equal(d.since, "2026-11-01");
+  const args = readFileSync(ghArgs, "utf8");
+  assert.ok(args.includes("--search merged:>2026-11-01"), args);
+  assert.ok(!args.includes("2026-10-01"), args);
+});
+
+test("history: --since without a valid YYYY-MM-DD date exits 1", () => {
+  exitsOne("history", clone, "--since");
+  exitsOne("history", clone, "--since", "2026-13-01");
+  exitsOne("history", clone, "--since", "yesterday");
+  exitsOne("history", clone, "--since", "2026-11-01", "extra");
+  exitsOne("history", clone, "--until", "2026-11-01");
+});
+
+const commitFile = (path: string, text: string, message: string): string => {
+  writeFileSync(join(clone, path), text);
+  git(clone, "add", path);
+  git(clone, "commit", "-q", "-m", message);
+  return captured(git(clone, "rev-parse", "HEAD"));
+};
+
+const pull = (
+  number: number,
+  mergedAt: string,
+  title: string,
+  oid: string | null,
+  body: string,
+  headRefName = `feat/${number}`,
+) => ({
+  ...merged(number, mergedAt, body),
+  title,
+  mergeCommit: oid === null ? null : { oid },
+  headRefName,
+});
+
+const ran = (n: number): string =>
+  `only ${n} run${n === 1 ? "" : "s"}; ten runs is not enough to compare two designs`;
+
+test("history: one run reports phases, decision waits, reverts and 14-day same-line fixes with sample notes", () => {
+  const widget = commitFile("widget.txt", "a\nb\nc\nd\ne\n", "Add the widget");
+  const fix = commitFile("widget.txt", "a\nb\nC\nd\ne\n", "Tidy the widget");
+  const gadget = commitFile("gadget.txt", "g\nh\ni\n", "Add the gadget");
+  git(clone, "revert", "--no-edit", gadget);
+  const revert = captured(git(clone, "rev-parse", "HEAD"));
+  const level = line("standard", "file", 1, 1, 0, 0);
+  const json = JSON.stringify([
+    pull(
+      10,
+      "2026-11-10T00:00:00Z",
+      "Add the widget",
+      widget,
+      [
+        "body",
+        "Phase: design 2026-11-09T00:00:00Z..2026-11-09T00:30:00Z",
+        "Phase: task-1 2026-11-09T00:30:00Z..2026-11-09T01:30:00Z",
+        level,
+      ].join("\n"),
+    ),
+    pull(11, "2026-11-12T00:00:00Z", "Tidy the widget", fix, level, "fix/widget"),
+    pull(12, "2026-11-13T00:00:00Z", "Add the gadget", gadget, level),
+    pull(13, "2026-11-14T00:00:00Z", "Back out the gadget", revert, ""),
+    pull(
+      14,
+      "2026-11-15T00:00:00Z",
+      "Fix the widget again",
+      "0123456789abcdef0123456789abcdef01234567",
+      "",
+    ),
+  ]);
+  const issues = JSON.stringify([
+    {
+      number: 20,
+      comments: [
+        {
+          body: "**[pj-auto]** Handover notes\n\n- #20 2026-11-02T00:00:00Z..2026-11-02T09:00:00Z\n",
+        },
+        {
+          body: "**[pj-auto]** Decision waits\n\n- #20 2026-10-14T00:00:00Z..2026-10-15T00:00:00Z\n- #21 2026-11-02T00:00:00Z..2026-11-02T02:00:00Z\n- #22 2026-11-03T00:00:00Z..\n",
+        },
+      ],
+    },
+  ]);
+  const d = listHistory({ json, issues, args: ["--since", "2026-11-01"] });
+  assert.equal(d.since, "2026-11-01");
+  assert.deepEqual(
+    d.runs.map((r: { pr: number; reverted: boolean; fixWithin14d: boolean }) => [
+      r.pr,
+      r.reverted,
+      r.fixWithin14d,
+    ]),
+    [
+      [10, false, true],
+      [11, false, false],
+      [12, true, false],
+    ],
+  );
+  assert.deepEqual(
+    d.groups.map(
+      (g: {
+        level: string;
+        runs: number;
+        reverted: number;
+        revertRate: number;
+        fixWithin14d: number;
+        fixRate: number;
+        sampleNote: string;
+      }) => [g.level, g.runs, g.reverted, g.revertRate, g.fixWithin14d, g.fixRate, g.sampleNote],
+    ),
+    [["standard", 3, 1, 0.33, 1, 0.33, ran(3)]],
+  );
+  assert.deepEqual(d.reverts, {
+    prs: 5,
+    reverted: 1,
+    revertRate: 0.2,
+    fixWithin14d: 1,
+    fixRate: 0.2,
+    sampleNote: ran(5),
+  });
+  assert.deepEqual(
+    d.phases.map((p: { phase: string; runs: number; totalSeconds: number; sampleNote: string }) => [
+      p.phase,
+      p.runs,
+      p.totalSeconds,
+      p.sampleNote,
+    ]),
+    [
+      ["design", 1, 1800, ran(1)],
+      ["implement", 1, 3600, ran(1)],
+    ],
+  );
+  const waits = d.decisionWaits;
+  assert.deepEqual(
+    [waits.count, waits.open, waits.totalSeconds, waits.sampleNote],
+    [1, 1, 7200, "only 1 wait; ten waits is not enough to compare two designs"],
+  );
+  assert.deepEqual(
+    waits.waits.map((w: { parent: number; issue: number }) => [w.parent, w.issue]),
+    [[20, 21]],
+  );
+  assert.ok(lines(readFileSync(ghArgs, "utf8")).includes(ISSUE_LIST));
 });
 
 test("history: no <dir>, a directory outside a clone or a missing one exits 1 without running gh", () => {

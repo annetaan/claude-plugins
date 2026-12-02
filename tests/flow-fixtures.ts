@@ -179,7 +179,10 @@ export const RECORD_KEYS = [
   "from",
   "tmp",
   "designSession",
+  "phases",
 ] as const;
+
+export const ISO_SECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
 
 export const FACT_KEYS = ["workdir", "branch", "agents", "seats", "progress", "files"] as const;
 

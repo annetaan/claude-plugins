@@ -323,8 +323,10 @@ What it needs: push access to origin, and gh logged in.
 ### level
 
 `/annetaan:level` ([details](skills/level/SKILL.md)) proposes the level your repository runs at (see **Levels** under
-**Agents**). It reads the `Level:` lines of the pull requests merged since the level file's `evaluated` date, and an
-evaluator reads the code for how tidy the design is and how hard the problems are. It shows the proposal with its
+**Agents**). It reads the `Level:` and `Phase:` lines of the pull requests merged since the level file's `evaluated`
+date, which of those pull requests were reverted or fixed on the same lines within 14 days, and how long pj-auto waited
+on your decisions, and an evaluator reads the code for how tidy the design is and how hard the problems are. Each
+number comes with a note when ten or fewer runs stand behind it, since ten runs is not enough to compare two designs. It shows the proposal with its
 reasons and asks, in one call, which level to use and which runner. Then it works in a
 [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-level.md`,
 commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
@@ -518,8 +520,13 @@ With no file or no `runner` line, the runner is `agy`. A file whose runner is ne
 bad level is, and the run goes on at `standard` with `agy`. `level=<level>` does not change the runner, and
 `/annetaan:level` sets it.
 Each workflow run ends its pull request body with a `Level:` line: the level it ran at, its source, and how many tasks,
-task rounds, integration rounds and findings it had. `/annetaan:level` proposes a new level from those lines and the
-code.
+task rounds, integration rounds and findings it had, after one `Phase:` line per phase with its start and end.
+`/annetaan:level` proposes a new level from those lines and the code.
+`level.sh history <dir> [--since <YYYY-MM-DD>]`, run from the plugin's `scripts/`, prints what it reads in one JSON
+object: the `Level:` lines grouped by level and source, the time per phase, the revert rate, the rate of fix pull
+requests that change the same lines within 14 days, and the time pj-auto waited on a decision from the
+`**[pj-auto]** Decision waits` comment of each project's parent issue, each with a sample-size note at ten or fewer.
+Without `--since` it starts at the level file's `evaluated` date.
 
 | Agent | standard | high |
 | --- | --- | --- |

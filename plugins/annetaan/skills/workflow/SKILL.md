@@ -48,10 +48,12 @@ seats at the cleanup. `flow.sh verify <WT> <scope>` runs again every command of 
 of its round file, and `flow.sh round <WT> <scope> <judgement file>` writes the round file and its verdict from the draft
 and your judgement (**Review** in `loop.md`). `flow.sh lint <file>` checks a seat file, a reply, an evidence file or `decisions.md`
 against `$FLOW/review-files.md`, and each writer runs it on its own file before it reports. The finish runs `flow.sh record <WT>`, which writes the pull request
-head and the `Level:` line into `log.md` (`finish.md`, **The work report**). The finish runs `flow.sh decisions <WT> <m>`, which files the issues of `<WORKDIR>/decisions.md` (`finish.md`, **The decisions**). `flow.sh prompt <WT> <kind> [<scope>] [<seat>]`
+head, the `Phase:` lines and the `Level:` line into `log.md` (`finish.md`, **The work report**). The finish runs `flow.sh decisions <WT> <m>`, which files the issues of `<WORKDIR>/decisions.md` (`finish.md`, **The decisions**). `flow.sh prompt <WT> <kind> [<scope>] [<seat>]`
 writes the prompt of one sub-agent call (**The prompts**). `flow.sh design-session <WT> <runner> [<conversationId>]`
 records in `run.json` which runner the design session is on, `agy` with its `conversationId` or `claude` (**Design** in
-`standalone.md`). `<WT>` is the absolute path, `lint` takes
+`standalone.md`). `begin`, `design-session`, `prompt`, `round` and `record` also record in `run.json` when each phase of
+the run starts and ends: the design, each task, each review round and each answer to one, and the finish.
+`<WT>` is the absolute path, `lint` takes
 the absolute path of the file, and `round` the absolute path of the judgement file. All eleven print one JSON object with a `status`, as `worktree.sh` does. A non-zero exit is quoted and stops the run, the
 same way, except for `decisions`: the pull request already exists then, so its exit is quoted in the ending and the run
 goes on (`finish.md`, **The decisions**).
@@ -236,7 +238,7 @@ merge's design are files of `<WORKDIR>`, each with one writer.
 
 | File | Writer | Written |
 | --- | --- | --- |
-| `<WORKDIR>/run.json` | `flow.sh begin`, and `flow.sh design-session` for its `designSession` | once, at **Begin**, and its `designSession` when the design session starts |
+| `<WORKDIR>/run.json` | `flow.sh begin`, `flow.sh design-session` for its `designSession`, and `begin`, `design-session`, `prompt`, `round` and `record` for its `phases` | once, at **Begin**, its `designSession` when the design session starts, and its `phases` when a phase starts or ends |
 | `<WORKDIR>/design.md` | standalone: the design session; from an issue: the main session | standalone: **Design** in `standalone.md`, and again when the answers come back; from an issue: right after `begin`, with `project.sh --design`, and after each redraw that goes on |
 | `<WORKDIR>/plan.md` | the design session | with the plan, and again on every redraw of it |
 | `<WORKDIR>/detail/task-<k>.md` | the design session | task 1 with the plan, task k of 2 or more when **Commit** in `loop.md` asks |

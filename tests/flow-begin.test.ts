@@ -11,6 +11,7 @@ import {
   flow,
   flowJson,
   git,
+  ISO_SECONDS,
   isDir,
   levelSh,
   lines,
@@ -100,7 +101,13 @@ test("begin writes every field of each entry to run.json and prints them, and st
     setup();
     const out = flowJson("begin", wt, ...flags, "--level", "standard", "--source", "file");
     const start = captured(git(wt, "rev-parse", "HEAD"));
-    const expected = { start, ...none, level: "standard", source: "file", ...fields };
+    const opened: string = out.phases[0]?.start ?? "";
+    const phases =
+      fields["entry"] === "standalone" ? [{ phase: "design", start: opened, end: null }] : [];
+    if (phases.length > 0) {
+      assert.match(opened, ISO_SECONDS, flags.join(" "));
+    }
+    const expected = { start, ...none, level: "standard", source: "file", ...fields, phases };
     const runJson = JSON.parse(read(join(out.workdir, "run.json")));
     assert.deepEqual(Object.keys(runJson), [...RECORD_KEYS], flags.join(" "));
     assert.deepEqual(runJson, expected, flags.join(" "));
@@ -247,7 +254,11 @@ test("design-session records agy with its conversationId or claude in run.json, 
   });
   let runJson = JSON.parse(read(path));
   assert.deepEqual(Object.keys(runJson), [...RECORD_KEYS]);
-  assert.deepEqual(runJson, { ...begunRecord, designSession: agy });
+  const [design] = runJson.phases;
+  assert.match(design.end, ISO_SECONDS);
+  assert.ok(design.end >= design.start, JSON.stringify(design));
+  const phases = [{ ...begunRecord.phases[0], end: design.end }];
+  assert.deepEqual(runJson, { ...begunRecord, designSession: agy, phases });
   assert.deepEqual(flowJson("status", wt).designSession, agy);
   const claude = { runner: "claude", conversationId: null };
   assert.deepEqual(flowJson("design-session", wt, "claude"), {
@@ -256,11 +267,12 @@ test("design-session records agy with its conversationId or claude in run.json, 
   });
   runJson = JSON.parse(read(path));
   assert.deepEqual(Object.keys(runJson), [...RECORD_KEYS]);
-  assert.deepEqual(runJson, { ...begunRecord, designSession: claude });
+  assert.deepEqual(runJson, { ...begunRecord, designSession: claude, phases });
   const d = flowJson("status", wt);
   assert.deepEqual(Object.fromEntries(RECORD_KEYS.map((key) => [key, d[key]])), {
     ...begunRecord,
     designSession: claude,
+    phases,
   });
 });
 
@@ -306,6 +318,32 @@ test("status exits 1 on a run.json whose designSession is not null, agy with an 
     assert.ok(result.stderr.includes(path), result.stderr);
     assert.equal(result.stdout, "");
   }
+});
+
+test("status exits 1 on a run.json whose phases is missing or holds an entry out of shape", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const path = join(workdir, "run.json");
+  const { phases: _dropped, ...without } = JSON.parse(read(path));
+  const at = "2026-12-03T01:00:00Z";
+  for (const runJson of [
+    without,
+    { ...without, phases: null },
+    { ...without, phases: [{ phase: "design", start: at }] },
+    { ...without, phases: [{ phase: "design", start: at, end: 3 }] },
+    { ...without, phases: [{ phase: 1, start: at, end: null }] },
+    { ...without, phases: [{ phase: "design", start: at, end: null, extra: true }] },
+  ]) {
+    write(path, `${JSON.stringify(runJson)}\n`);
+    const result = flow("status", wt);
+    assert.equal(result.status, 1, `${JSON.stringify(runJson)}: ${result.stdout}`);
+    assert.ok(result.stderr.includes(path), result.stderr);
+  }
+  write(
+    path,
+    `${JSON.stringify({ ...without, phases: [{ phase: "design", start: at, end: at }] })}\n`,
+  );
+  assert.deepEqual(flowJson("status", wt).phases, [{ phase: "design", start: at, end: at }]);
 });
 
 test("status prints branch, agents, seats, progress and files from git, the level and the work directory", () => {

@@ -10,8 +10,20 @@ import {
   type StatusObject,
 } from "./status.ts";
 import { splitLines } from "./pure/text.ts";
-import { HANDOVER, markerProblem } from "./pure/comment-markers.ts";
-import { lint, parentLint, parseBody, unkept } from "./pure/issue-body.ts";
+import { DECISION_WAITS, HANDOVER, markerProblem } from "./pure/comment-markers.ts";
+import {
+  endDecisionWait,
+  parseDecisionWaitsComment,
+  renderDecisionWaitsComment,
+  startDecisionWait,
+  tickTimeFromEdits,
+  waitSeconds,
+  type ClosedDecisionWait,
+  type ContentEdit,
+  type DecisionWaitEntry,
+} from "./pure/decision-waits.ts";
+import { decisionCounts, lint, parentLint, parseBody, unkept } from "./pure/issue-body.ts";
+import { isoSeconds } from "./pure/phases.ts";
 import { readCheck, readOrder, readParent, readProject } from "./project.ts";
 
 const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...]
@@ -36,6 +48,10 @@ const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...
                                    rewrite the parent's handover comment; without --since, post it only when there is none
        issue.sh close <n> --reason completed|not-planned --comment <file>
                                    post the marked comment and close #<n> in one write; on a closed issue, write nothing
+       issue.sh decision-wait <P> start <issue>
+                                   open a wait for #<issue> in the parent's decision waits comment; an open wait for it stays as it is
+       issue.sh decision-wait <P> end
+                                   close each open wait whose issue has no open decision left, at the edit that ticked its last box
 Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message":
 moved, closed, no-marker, lint, cycle, kept, check, other-repo, not-an-issue or project. Exit 1 means a usage error or an unexpected failure.
 `;
@@ -592,6 +608,119 @@ const handoverWrite = (p: number, since: string | null, body: string): StatusObj
   return { status: "ok" };
 };
 
+type WaitsComment = { readonly id: number; readonly body: string };
+
+const waitsComment = (p: number): WaitsComment | null => {
+  const out = gh([
+    "api",
+    `repos/{owner}/{repo}/issues/${p}/comments`,
+    "--paginate",
+    "--jq",
+    `.[] | select(.body | startswith("${DECISION_WAITS}")) | {id, body}`,
+  ]);
+  const first = splitLines(out).find((line) => line.trim() !== "");
+  return first === undefined ? null : (JSON.parse(first) as WaitsComment);
+};
+
+const writeWaits = (
+  p: number,
+  found: WaitsComment | null,
+  entries: readonly DecisionWaitEntry[],
+): void => {
+  const body = renderDecisionWaitsComment(entries);
+  if (found === null) {
+    gh(["issue", "comment", String(p), "--body-file", "-"], body);
+  } else {
+    gh(
+      ["api", "-X", "PATCH", `repos/{owner}/{repo}/issues/comments/${found.id}`, "-F", "body=@-"],
+      body,
+    );
+  }
+};
+
+const decisionWaitStart = (p: number, issue: number): StatusObject => {
+  refuseClosed(view(p), p);
+  const found = waitsComment(p);
+  const current = found === null ? [] : parseDecisionWaitsComment(found.body);
+  const next = startDecisionWait(current, issue, isoSeconds(new Date()));
+  if (next === current) {
+    return { status: "ok", started: false, issue };
+  }
+  writeWaits(p, found, next);
+  return { status: "ok", started: true, issue };
+};
+
+type EditedIssue = {
+  readonly body: string;
+  readonly updatedAt: string;
+  readonly userContentEdits: { readonly nodes: readonly ContentEdit[] };
+};
+
+const EDITS_QUERY =
+  "query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issue(number:$n){body updatedAt userContentEdits(first:100){nodes{editedAt diff}}}}}";
+
+const editedIssue = (repo: string, n: number): EditedIssue => {
+  const [owner = "", name = ""] = repo.split("/");
+  const out = JSON.parse(
+    gh([
+      "api",
+      "graphql",
+      "-F",
+      `owner=${owner}`,
+      "-F",
+      `name=${name}`,
+      "-F",
+      `n=${n}`,
+      "-f",
+      `query=${EDITS_QUERY}`,
+    ]),
+  ) as { readonly data: { readonly repository: { readonly issue: EditedIssue } } };
+  return out.data.repository.issue;
+};
+
+const decisionWaitEnd = (p: number): StatusObject => {
+  refuseClosed(view(p), p);
+  const found = waitsComment(p);
+  if (found === null) {
+    return { status: "ok", closed: [] };
+  }
+  const current = parseDecisionWaitsComment(found.body);
+  if (current.every((entry) => entry.end !== null)) {
+    return { status: "ok", closed: [] };
+  }
+  const repo = gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]).trim();
+  const now = isoSeconds(new Date());
+  let next = current;
+  const closed: ClosedDecisionWait[] = [];
+  for (const [k, entry] of current.entries()) {
+    if (entry.end !== null) {
+      continue;
+    }
+    const issue = editedIssue(repo, entry.issue);
+    if (decisionCounts(parseBody(issue.body).decs).open > 0) {
+      continue;
+    }
+    const fallback =
+      Date.parse(issue.updatedAt) >= Date.parse(entry.start)
+        ? isoSeconds(new Date(issue.updatedAt))
+        : now;
+    const tickedAt = tickTimeFromEdits(issue.userContentEdits.nodes, entry.start, fallback);
+    next = endDecisionWait(next, entry.issue, tickedAt);
+    const end = next[k]?.end ?? tickedAt;
+    closed.push({
+      parent: p,
+      issue: entry.issue,
+      start: entry.start,
+      end,
+      seconds: waitSeconds(entry.start, end),
+    });
+  }
+  if (closed.length > 0) {
+    writeWaits(p, found, next);
+  }
+  return { status: "ok", closed };
+};
+
 const closeWrite = (
   n: number,
   reason: "completed" | "not-planned",
@@ -796,6 +925,7 @@ const COMMANDS = [
   "comment",
   "handover",
   "close",
+  "decision-wait",
 ] as const;
 
 const subcommand = (name: string, rest: readonly string[]): StatusObject => {
@@ -903,6 +1033,17 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
         a.required("--reason", choice(["completed", "not-planned"] as const)),
         a.required("--comment", existingFile),
       );
+    }
+    case "decision-wait": {
+      if (rest[1] === "start") {
+        const a = args(["p", "action", "issue"], {});
+        return decisionWaitStart(a.at("p", positiveNumber), a.at("issue", positiveNumber));
+      }
+      if (rest[1] === "end") {
+        const a = args(["p", "action"], {});
+        return decisionWaitEnd(a.at("p", positiveNumber));
+      }
+      throw new UsageError("decision-wait takes <P> start <issue> or <P> end");
     }
     default:
       throw new UsageError(

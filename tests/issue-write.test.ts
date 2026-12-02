@@ -46,6 +46,9 @@ case "$1 $2" in
             sed -i.bak 's/2026-01-01T00:00:00Z/2026-02-02T00:00:00Z/' "$FAKE/view-1"
           fi
           cat "$FAKE/graphql"; exit 0 ;;
+        query=*"userContentEdits(first:"*)
+          for n in "$@"; do case "$n" in n=*) echo "edits $n" >> "$FAKE/project.log"; cat "$FAKE/edits-\${n#n=}" ;; esac; done
+          exit 0 ;;
         query=*"ro: ref("*)
           echo '{"data":{"repository":{"ro":{"compare":{"status":"IDENTICAL"}},"mo":{"totalCount":0},"po":{"nodes":[]}}}}'; exit 0 ;;
       esac
@@ -72,10 +75,15 @@ case "$1 $2" in
     echo "https://github.com/o/r/issues/$(cat "$FAKE/next")" ;;
   "issue edit")
     case " $* " in *" --body-file - "*) cat > "$FAKE/body-$3" ;; esac ;;
-  "issue comment") echo "https://github.com/o/r/issues/$3#issuecomment-1" ;;
+  "issue comment")
+    case " $* " in *" --body-file - "*) cat > "$FAKE/posted-$3" ;; esac
+    echo "https://github.com/o/r/issues/$3#issuecomment-1" ;;
   "issue close") ;;
-  "api -X") ;;
-  "api repos/{owner}/{repo}/issues/"*) cat "$FAKE/comments" ;;
+  "api -X")
+    case " $* " in *" body=@- "*) cat > "$FAKE/patched" ;; esac ;;
+  "api repos/{owner}/{repo}/issues/"*)
+    jq="\${@: -1}"; marker="\${jq#*startswith(\\"}"; marker="\${marker%%\\")*}"
+    grep -F -- "\\"body\\":\\"$marker" "$FAKE/comments" || true ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
 `,
@@ -807,6 +815,177 @@ test("a closed issue stops closed", () => {
   assert.deepEqual(writes(), []);
   printed(issue("titles", "1"));
   assert.ok(!ghLog().some((l) => l.startsWith("issue edit 5")));
+});
+
+const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
+
+const waitsJson = (id: number, body: string): string => `${JSON.stringify({ id, body })}\n`;
+
+const handoverJson =
+  '{"id":11,"updated_at":"2026-01-03T00:00:00Z","body":"**[pj-auto]** Handover notes\\n- a line"}\n';
+
+const editsJson = (
+  body: string,
+  updatedAt: string,
+  edits: readonly { readonly editedAt: string; readonly diff: string | null }[],
+): string =>
+  JSON.stringify({
+    data: { repository: { issue: { body, updatedAt, userContentEdits: { nodes: edits } } } },
+  });
+
+const tickedDecision = openDecision.replace("- [ ] Show it", "- [x] Show it");
+
+const waitStart = "2026-01-01T00:00:00Z";
+
+const waitsBody = (lines: readonly string[]): string =>
+  `**[pj-auto]** Decision waits\n\n${lines.map((line) => `${line}\n`).join("")}`;
+
+const writesNoRead = (): readonly string[] => writes().filter((l) => !l.startsWith("api repos/"));
+
+test("decision-wait start posts the comment once, then patches it, and stops closed on a closed parent", () => {
+  setup();
+  const first = printed(issue("decision-wait", "1", "start", "2"));
+  assert.deepEqual(first, { status: "ok", started: true, issue: 2 });
+  assert.deepEqual(writesNoRead(), ["issue comment 1 --body-file -"]);
+  assert.ok(
+    logged(
+      'api repos/{owner}/{repo}/issues/1/comments --paginate --jq .[] | select(.body | startswith("**[pj-auto]** Decision waits")) | {id, body}',
+    ),
+  );
+  const posted = read(join(fake, "posted-1"));
+  const [line] = posted.split("\n").slice(2);
+  const match = /^- #2 (\S+)\.\.$/u.exec(line ?? "");
+  assert.ok(posted.startsWith("**[pj-auto]** Decision waits\n\n"), posted);
+  assert.match(match?.[1] ?? "", STAMP);
+  writeFileSync(join(fake, "comments"), `${handoverJson}${waitsJson(12, posted)}`);
+  clearLog();
+  assert.deepEqual(printed(issue("decision-wait", "1", "start", "2")), {
+    status: "ok",
+    started: false,
+    issue: 2,
+  });
+  assert.deepEqual(writesNoRead(), []);
+  assert.equal(printed(issue("decision-wait", "1", "start", "3"))["started"], true);
+  assert.deepEqual(writesNoRead(), [
+    "api -X PATCH repos/{owner}/{repo}/issues/comments/12 -F body=@-",
+  ]);
+  const patched = read(join(fake, "patched"));
+  assert.ok(patched.startsWith(posted), patched);
+  assert.match(patched.slice(posted.length), /^- #3 \S+\.\.\n$/u);
+  clearLog();
+  assert.equal(printed(issue("decision-wait", "6", "start", "2"))["reason"], "closed");
+  assert.equal(printed(issue("decision-wait", "6", "end"))["reason"], "closed");
+  assert.deepEqual(writes(), []);
+});
+
+test("decision-wait end writes nothing with no comment, no open wait, or a decision still open", () => {
+  setup();
+  assert.deepEqual(printed(issue("decision-wait", "1", "end")), { status: "ok", closed: [] });
+  writeFileSync(
+    join(fake, "comments"),
+    waitsJson(12, waitsBody([`- #2 ${waitStart}..2026-01-02T00:00:00Z`])),
+  );
+  assert.deepEqual(printed(issue("decision-wait", "1", "end")), { status: "ok", closed: [] });
+  assert.deepEqual(projectLog(), []);
+  writeFileSync(join(fake, "comments"), waitsJson(12, waitsBody([`- #2 ${waitStart}..`])));
+  writeFileSync(
+    join(fake, "edits-2"),
+    editsJson(subBody(goodCriteria, openDecision), "2026-01-05T00:00:00Z", []),
+  );
+  assert.deepEqual(printed(issue("decision-wait", "1", "end")), { status: "ok", closed: [] });
+  assert.deepEqual(projectLog(), ["edits n=2"]);
+  assert.deepEqual(writesNoRead(), []);
+});
+
+test("decision-wait end closes a settled wait at the edit that ticked the box, and leaves the handover comment alone", () => {
+  setup();
+  writeFileSync(
+    join(fake, "comments"),
+    `${handoverJson}${waitsJson(12, waitsBody([`- #9 2025-12-01T00:00:00Z..2025-12-02T00:00:00Z`, `- #2 ${waitStart}..`, `- #3 ${waitStart}..`]))}`,
+  );
+  writeFileSync(
+    join(fake, "edits-2"),
+    editsJson(subBody(goodCriteria, tickedDecision), "2026-01-04T00:00:00Z", [
+      { editedAt: "2026-01-04T00:00:00Z", diff: `${subBody(goodCriteria, tickedDecision)}\n` },
+      { editedAt: "2026-01-02T03:04:05Z", diff: subBody(goodCriteria, tickedDecision) },
+      { editedAt: "2025-12-31T00:00:00Z", diff: subBody(goodCriteria, openDecision) },
+    ]),
+  );
+  writeFileSync(
+    join(fake, "edits-3"),
+    editsJson(subBody(goodCriteria, openDecision), "2026-01-05T00:00:00Z", []),
+  );
+  const out = printed(issue("decision-wait", "1", "end"));
+  assert.deepEqual(out, {
+    status: "ok",
+    closed: [
+      { parent: 1, issue: 2, start: waitStart, end: "2026-01-02T03:04:05Z", seconds: 97_445 },
+    ],
+  });
+  assert.deepEqual(writesNoRead(), [
+    "api -X PATCH repos/{owner}/{repo}/issues/comments/12 -F body=@-",
+  ]);
+  assert.equal(
+    read(join(fake, "patched")),
+    waitsBody([
+      "- #9 2025-12-01T00:00:00Z..2025-12-02T00:00:00Z",
+      `- #2 ${waitStart}..2026-01-02T03:04:05Z`,
+      `- #3 ${waitStart}..`,
+    ]),
+  );
+  const handed = printed(issue("handover", "1", "--body", handoverMd));
+  assert.deepEqual([handed["reason"], handed["updated_at"]], ["moved", "2026-01-03T00:00:00Z"]);
+});
+
+test("decision-wait end falls back to updatedAt, or to now when updatedAt is before the start", () => {
+  setup();
+  writeFileSync(
+    join(fake, "comments"),
+    waitsJson(12, waitsBody([`- #2 ${waitStart}..`, `- #3 2026-06-01T00:00:00Z..`])),
+  );
+  writeFileSync(
+    join(fake, "edits-2"),
+    editsJson(subBody(goodCriteria, tickedDecision), "2026-01-01T01:00:00.500Z", [
+      { editedAt: "2026-01-01T01:00:00Z", diff: null },
+    ]),
+  );
+  writeFileSync(
+    join(fake, "edits-3"),
+    editsJson(subBody(goodCriteria, "None.\n"), "2026-05-01T00:00:00Z", []),
+  );
+  const closed = printed(issue("decision-wait", "1", "end"))["closed"] as readonly Record<
+    string,
+    unknown
+  >[];
+  assert.deepEqual(closed[0], {
+    parent: 1,
+    issue: 2,
+    start: waitStart,
+    end: "2026-01-01T01:00:00Z",
+    seconds: 3600,
+  });
+  const now = String(closed[1]?.["end"]);
+  assert.match(now, STAMP);
+  assert.ok(Date.parse(now) >= Date.parse("2026-06-01T00:00:00Z"), now);
+  assert.equal(closed.length, 2);
+});
+
+test("decision-wait takes <P> start <issue> or <P> end", () => {
+  setup();
+  for (const args of [
+    ["decision-wait"],
+    ["decision-wait", "1"],
+    ["decision-wait", "1", "stop"],
+    ["decision-wait", "1", "start"],
+    ["decision-wait", "1", "start", "x"],
+    ["decision-wait", "0", "end"],
+    ["decision-wait", "1", "end", "2"],
+  ]) {
+    const result = issue(...args);
+    assert.equal(result.code, 1, args.join(" "));
+    assert.match(result.stderr, /^issue: /mu, args.join(" "));
+  }
+  assert.deepEqual(ghLog(), []);
 });
 
 test("close posts the marker comment and closes in one call", () => {
