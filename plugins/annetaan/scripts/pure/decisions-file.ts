@@ -1,5 +1,5 @@
 import { splitLines } from "./text.ts";
-import { FENCE, ordered } from "./review-file.ts";
+import { FENCE, ordered, type LintCode, type LintReason } from "./review-file.ts";
 
 export const DECISIONS = "decisions.md";
 export const DECISIONS_RECORD = "decisions.json";
@@ -17,6 +17,8 @@ export const DECISION_LABEL = {
 } as const;
 const LANDED = /^- `[^`]+`/u;
 const OVERTURN = /^\/annetaan:workflow \S/u;
+export const DECISIONS_SECTIONS_FIX =
+  "start with `# Decisions`, then `None.` alone, or one or more `## <title>` entries with unique titles and nothing before the first";
 
 export type DecisionEntry = {
   readonly title: string;
@@ -75,8 +77,8 @@ const overturnOk = (lines: readonly string[]): boolean => {
 export const decisionEntry = (
   title: string,
   lines: readonly string[],
-): { readonly reasons: ReadonlySet<string>; readonly entry: DecisionEntry } => {
-  const found = new Set<string>();
+): { readonly reasons: ReadonlySet<LintCode>; readonly entry: DecisionEntry } => {
+  const found = new Set<LintCode>();
   const split = splitHeadings(lines, "### ");
   const head = trimmed(split.head);
   const first = head[0];
@@ -116,14 +118,14 @@ export const decisionEntry = (
 
 export const decisionEntries = (
   text: string,
-): { readonly reasons: readonly string[]; readonly entries: readonly DecisionEntry[] } => {
+): { readonly reasons: readonly LintReason[]; readonly entries: readonly DecisionEntry[] } => {
   const lines = splitLines(text);
   const split = splitHeadings(lines.slice(1), "## ");
   const titles = split.parts.map(({ name }) => name);
   const head = trimmed(split.head);
   const bodyOk =
     split.parts.length === 0 ? head.length === 1 && head[0] === "None." : head.length === 0;
-  const found = new Set<string>();
+  const found = new Set<LintCode>();
   if (
     lines[0] !== "# Decisions" ||
     !bodyOk ||
@@ -139,7 +141,7 @@ export const decisionEntries = (
     }
     return entry;
   });
-  return { reasons: ordered(found), entries };
+  return { reasons: ordered(found, DECISIONS_SECTIONS_FIX), entries };
 };
 
 export const decisionBody = (entry: DecisionEntry, pr: number): string => {

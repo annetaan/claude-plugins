@@ -8,6 +8,7 @@ import {
   bin,
   breaks,
   captured,
+  codesOf,
   env,
   fakePath,
   gives,
@@ -17,7 +18,6 @@ import {
   printed,
   read,
   refused,
-  reviewFiles,
   script,
   setup,
   STANDALONE,
@@ -87,10 +87,6 @@ The built-in parser reads time zones differently per runtime.
 test("lint: decisions.md with None. or full entries passes as kind decisions", () => {
   setup();
   const D = join(tmp, "lint/decisions");
-  const example = /^````markdown\n([\s\S]*?)^````$/m.exec(read(reviewFiles));
-  assert.ok(example !== null, "review-files.md holds no decisions example");
-  write(join(D, "example/decisions.md"), example[1] ?? "");
-  passes(join(D, "example/decisions.md"), "decisions");
   write(join(D, "none/decisions.md"), "# Decisions\n\nNone.\n");
   passes(join(D, "none/decisions.md"), "decisions");
   decisionsFile(join(D, "full/decisions.md"));
@@ -100,7 +96,7 @@ test("lint: decisions.md with None. or full entries passes as kind decisions", (
 test("lint: decisions.md gives sections, area, parts, landed and overturn, one per break", () => {
   const D = join(tmp, "lint/decisions");
   const F = join(D, "full/decisions.md");
-  breaks(F, "sections", ["# Decisions", "# Decision"]);
+  assert.match(breaks(F, "sections", ["# Decisions", "# Decision"]), /`# Decisions`/u);
   breaks(F, "sections", ["# Decisions\n", "# Decisions\n\nNotes first.\n"]);
   breaks(F, "sections", ["# Decisions\n", "# Decisions\n\nNone.\n"]);
   breaks(F, "sections", ["## Add the date library", "## Keep sessions in Redis"]);
@@ -304,8 +300,13 @@ test("decisions: no decisions.md stops no-decisions, a malformed one stops malfo
     ["- `package.json`", "- package.json"],
   );
   d = filing();
-  assert.deepEqual([d.status, d.reason], ["stop", "malformed"]);
-  assert.ok(captured(d.message).endsWith("area, landed"), d.message);
+  assert.deepEqual(
+    [d.status, d.reason, codesOf(d.reasons)],
+    ["stop", "malformed", ["area", "landed"]],
+  );
+  for (const { code, fix } of d.reasons) {
+    assert.ok(d.message.includes(`${code}: ${fix}`), d.message);
+  }
   assert.equal(ghLog(), "", "decisions called gh on no or a malformed decisions.md");
   assert.ok(
     !existsSync(join(W, "decisions.json")),

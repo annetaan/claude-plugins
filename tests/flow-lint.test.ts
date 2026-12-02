@@ -7,16 +7,17 @@ import {
   breaks,
   captured,
   CMD,
+  codesOf,
   evidenceFile,
   finding,
   FIXED,
+  flow,
   flowJson,
   gives,
   passes,
   read,
   refused,
   replyFile,
-  reviewFiles,
   roundFile,
   seatFile,
   setup,
@@ -30,7 +31,135 @@ import {
 
 const bareCMD = CMD.replaceAll("`", "");
 
-test("the examples in review-files.md pass lint, and round writes the round example from the draft and judgement examples", () => {
+const RUN = "/abs/plugin/scripts/flow.sh run /abs/wt";
+const SEATS = "/abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats";
+
+const EVIDENCE = `# Task 2, evidence
+
+## Acceptance criteria
+
+- changes: \`npm test -- retry\` exits 0 with \`PASS stops at zero attempts\`
+  - before: exit 1, \`FAIL stops at zero attempts\`
+  - ran: \`npm test -- retry\`
+  - saw: exit 0, \`PASS stops at zero attempts\`
+- changes: \`npm run e2e -- retry\` exits 0 with \`1 passed\`
+  - not run: no network in this environment
+
+## Flows
+
+- sign out, then sign in again
+  - ran: \`npm run e2e -- signin\`
+  - saw: \`3 passed\`
+
+## Reproduced first
+
+- ran: \`npm test -- retry\` before the fix
+  - saw: \`FAIL stops at zero attempts\`
+`;
+
+const SEAT = `# Task 2, round 1, seat a
+
+## Findings
+
+### 1. \`retryJob\` calls the job once when \`maxAttempts\` is 0
+
+Command: \`${RUN} a ${SEATS}/a/retry-zero\`
+Printed: exit 1, \`expected 0 calls, got 1\`
+Required: the retry stops at zero attempts (acceptance criterion 1)
+
+## Not run
+
+- \`npm run e2e -- signin\`: needs a browser that is not here
+`;
+
+const DRAFT = `# task-2, round 2, draft
+
+## Earlier findings
+
+- R1.1 resolved: ran: \`${RUN} a ${SEATS}/a/stale-cache\`; saw: exit 0, \`2 passed\`
+- R1.2 stands: ran: \`${RUN} a ${SEATS}/a/retry-zero\`; saw: exit 1, \`expected 0 calls, got 1\`
+
+## New findings
+
+### R2.1 \`cache.ts\` \`clearCache\` empties the sign-in value
+
+Found by: a
+Command: \`${RUN} a ${SEATS}/a/signin\`
+Printed: exit 1, \`1 failed: the form finds an empty cache\`
+
+### R2.2 the second sign-in finds no cached value
+
+Found by: b
+Command: \`${RUN} b ${SEATS}/b/signin-twice\`
+Printed: exit 1, \`expected a cached value, got undefined\`
+
+## Dropped
+
+- a: 1, the command exited 0, so the failure did not show (finding 2)
+- b: none
+`;
+
+const JUDGEMENT = `Seats: a on opus, b on fable
+
+## Keep
+
+- R2.1, R2.2
+  Required: sign-in reads the cache after sign-out (design, Shared state)
+  Breaks: the second sign-in on one page load never fetches the value
+
+## Drop
+
+None.
+
+## Earlier
+
+- R1.2 stands: \`retryJob\` has to check it before the first call.
+
+## Not run
+
+- \`npm run e2e -- signout\`: no browser here, in any seat
+`;
+
+const ROUND = `# task-2, round 2
+
+Seats: a on opus, b on fable
+
+## Earlier findings
+
+- R1.1 resolved: ran: \`${RUN} a ${SEATS}/a/stale-cache\`; saw: exit 0, \`2 passed\`
+- R1.2 stands: ran: \`${RUN} a ${SEATS}/a/retry-zero\`; saw: exit 1, \`expected 0 calls, got 1\`; \`retryJob\` has to check it before the first call.
+
+## New findings
+
+### R2.1 \`cache.ts\` \`clearCache\` empties the sign-in value
+
+Found by: a, b
+Command: \`${RUN} a ${SEATS}/a/signin\`
+Printed: exit 1, \`1 failed: the form finds an empty cache\`
+Required: sign-in reads the cache after sign-out (design, Shared state)
+Breaks: the second sign-in on one page load never fetches the value
+
+## Dropped
+
+- a: 1, the command exited 0, so the failure did not show (finding 2)
+- b: none
+
+## Not run
+
+- \`npm run e2e -- signout\`: no browser here, in any seat
+
+## Verdict
+
+changes-requested
+`;
+
+const REPLY = `# Task 2, round 2, reply
+
+- R1.2 fixed: \`retryJob\` returns before the first call when \`maxAttempts\` is 0. ran: \`${RUN} a ${SEATS}/a/retry-zero\`; saw: exit 0
+- R2.1 disagree: the cache is meant to be empty after sign-out
+`;
+
+test("round writes the round file from a draft and a judgement, and the files of the round pass lint", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const R = join(W, "review");
@@ -41,32 +170,60 @@ test("the examples in review-files.md pass lint, and round writes the round exam
     "changes-requested",
   );
   const judgement = join(W, "drafts/task-2-round-2-judgement.md");
-  const names = new Map([
-    ["# Task 2, evidence", join(R, "task-2-evidence.md")],
-    ["# Task 2, round 1, seat a", join(R, "task-2-round-1-a.md")],
-    ["# task-2, round 2, draft", join(W, "drafts/task-2-round-2.md")],
-    ["Seats: a on opus, b on fable", judgement],
-  ]);
-  const blocks = new Map(
-    [...read(reviewFiles).matchAll(/^```markdown\n([\s\S]*?)^```$/gm)].map(
-      ([, block = ""]) => [block.split("\n", 1)[0] ?? "", block] as const,
-    ),
-  );
-  for (const [first, path] of names) {
-    write(path, blocks.get(first) ?? "");
-  }
+  write(join(R, "task-2-evidence.md"), EVIDENCE);
+  write(join(R, "task-2-round-1-a.md"), SEAT);
+  write(join(W, "drafts/task-2-round-2.md"), DRAFT);
+  write(judgement, JUDGEMENT);
   const d = flowJson("round", wt, "task-2", judgement);
   assert.deepEqual(
     [d.status, d.verdict, d.open],
     ["ok", "changes-requested", ["R1.2", "R2.1"]],
     JSON.stringify(d),
   );
-  assert.equal(read(d.round), blocks.get("# task-2, round 2"));
-  write(join(R, "task-2-round-2-reply.md"), blocks.get("# Task 2, round 2, reply") ?? "");
+  assert.equal(read(d.round), ROUND);
+  write(join(R, "task-2-round-2-reply.md"), REPLY);
   passes(join(R, "task-2-evidence.md"), "evidence");
   passes(join(R, "task-2-round-1-a.md"), "seat");
   copyFileSync(join(R, "task-2-evidence.md"), join(R, "task-2-round-2-evidence.md"));
   passes(join(R, "task-2-round-2-reply.md"), "reply");
+});
+
+test("flow.sh --help exits 0 and names every subcommand with its output, its stops and the files lint checks", () => {
+  for (const flag of ["--help", "-h"]) {
+    const result = flow(flag);
+    assert.equal(result.status, 0, result.stderr);
+    const help = result.stdout;
+    for (const sub of [
+      "run",
+      "close",
+      "begin",
+      "status",
+      "design-session",
+      "lint",
+      "verify",
+      "round",
+      "record",
+      "prompt",
+      "decisions",
+    ]) {
+      assert.match(help, new RegExp(`^flow\\.sh ${sub} `, "mu"), sub);
+    }
+    for (const shown of [
+      '{"status":"ran","seat","snapshot","exit","lines","output"}',
+      '"reasons":[{"code","fix"}...]',
+      'judgement with "line","why","fix"',
+      '{"status":"ok","round","verdict","open","cap"}',
+      "malformed with",
+      "stop  no-run, no-log, no-review",
+      "seat file <scope>-round-<r>-<seat>.md",
+      "evidence file task-<k>-evidence.md",
+      "reply <scope>-round-<r>-reply.md",
+      "judgement file drafts/<scope>-round-<r>-judgement.md",
+    ]) {
+      assert.ok(help.includes(shown), shown);
+    }
+  }
+  refused("--help", "lint");
 });
 
 test("lint names each reason of a seat file", () => {
@@ -80,14 +237,14 @@ test("lint names each reason of a seat file", () => {
   passes(none, "seat");
   seatFile(walked, "one", WALK);
   passes(walked, "seat");
-  breaks(one, "sections", ["## Not run", "## Skipped"]);
+  assert.doesNotMatch(breaks(one, "sections", ["## Not run", "## Skipped"]), /## Walk/u);
   breaks(one, "sections", ["# Seat", "Seat"]);
   breaks(none, "sections", ["## Findings\n\nNone.", "## Findings\n\nnone"]);
   breaks(one, "sections", [
     "None.",
     "None.\n\n## Walk\n\n- the tests pass\n  - not run: no browser",
   ]);
-  breaks(walked, "sections", ["## Walk", "## Walking"]);
+  assert.match(breaks(walked, "sections", ["## Walk", "## Walking"]), /`## Walk`/u);
   breaks(one, "id", ["### 1. ", "### 2. "]);
   breaks(one, "id", ["### 1. ", "### F1. "]);
   breaks(one, "finding", ["Required: the value is fresh", ""]);
@@ -134,7 +291,7 @@ test("lint names each reason of a reply", () => {
     "the value is meant to stay",
     "the value is meant to stay\n\n## Notes",
   ]);
-  breaks(first, "sections", ["# Reply", "Reply"]);
+  assert.match(breaks(first, "sections", ["# Reply", "Reply"]), /no `## ` section/u);
   replyFile(join(D, "task-3-round-9-reply.md"), "- R9.1 disagree: there is no such round");
   gives(join(D, "task-3-round-9-reply.md"), ["no-round"]);
   breaks(first, "line", [
@@ -172,7 +329,10 @@ test("lint names each reason of an evidence file", () => {
   passes(file, "evidence");
   passes(join(D, "merge-round-2-evidence.md"), "evidence");
   breaks(file, "sections", ["## Flows", "## Shared state"]);
-  breaks(file, "sections", ["## Acceptance criteria", "## Criteria"]);
+  assert.match(
+    breaks(file, "sections", ["## Acceptance criteria", "## Criteria"]),
+    /`## Acceptance criteria`/u,
+  );
   breaks(file, "sections", [
     "## Reproduced first\n\n- ran: bash tests/retry.sh before the fix\n  - saw: FAIL stops at zero attempts",
     "## Reproduced first",
@@ -221,7 +381,7 @@ test("lint stops on a missing file and names a file outside Names", () => {
   write(join(D, "notes.md"), "# Notes\n");
   const notes = flowJson("lint", join(D, "notes.md"));
   assert.deepEqual(
-    [notes.status, notes.ok, notes.kind, notes.reasons],
+    [notes.status, notes.ok, notes.kind, codesOf(notes.reasons)],
     ["ok", false, null, ["name"]],
   );
   evidenceFile(join(D, "integration-evidence.md"));
@@ -229,7 +389,7 @@ test("lint stops on a missing file and names a file outside Names", () => {
   roundFile(join(D, "task-2-round-1.md"), "None.", captured(finding("R1.1")), "changes-requested");
   const round = flowJson("lint", join(D, "task-2-round-1.md"));
   assert.deepEqual(
-    [round.status, round.ok, round.kind, round.reasons],
+    [round.status, round.ok, round.kind, codesOf(round.reasons)],
     ["ok", false, null, ["name"]],
   );
   refused("lint");
