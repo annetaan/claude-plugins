@@ -5,10 +5,12 @@ This file holds how a skill reads the repository's level and what it does with i
 files that names the directory `level.sh` runs in and whether `<level>` comes from the args.
 
 1. Run `<plugin>/scripts/level.sh show <dir> [<level>]` with the `<dir>` the skill names. `<level>` is the value of
-   `level=<level>` in the args, `standard` or `high`, and is left out when the args carry none. The level is read from
-   `.claude/annetaan-level.md` on origin's default branch, and from nowhere else.
+   `level=<level>` in the args, `standard` or `high`, and is left out when the args carry none. The level and the
+   runner are read from `.claude/annetaan-level.md` on origin's default branch, and from nowhere else.
 2. It prints `status: ok` with `level`, `source` (`file`, `override` or `default`), `ref`, `evaluated`, `reviewBy`,
-   `warning`, `line`, `agents` and `seats`. `agents.<name>` is `{model, effort, fallback}` for each of
+   `runner`, `warning`, `line`, `agents` and `seats`. `runner` is `agy` or `claude`: `claude` only when the file is
+   valid and says so, and `agy` otherwise. `<level>` overrides the level only, and nothing overrides the runner for
+   one run. `agents.<name>` is `{model, effort, fallback}` for each of
    `workflow-design`, `workflow-worker`, `pj-planner`, `pj-reviewer` and `pj-issue-writer` the level runs.
    `seats.<seat>` is `{model, effort, fallback}` for each review seat the level runs. `fallback` is `{model, effort}`
    or null. Keep the JSON.

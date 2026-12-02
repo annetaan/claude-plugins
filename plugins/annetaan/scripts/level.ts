@@ -13,8 +13,10 @@ import {
 
 const USAGE = `usage: level.sh show <dir> [<level>]                the level of the clone at <dir>, read from .claude/annetaan-level.md on
                                                     origin's default branch, the line to print, and the model, effort and
-                                                    fallback it gives each levelled agent and each review seat. <level>,
-                                                    standard or high, overrides it
+                                                    fallback it gives each levelled agent and each review seat, and the
+                                                    runner, agy or claude, read from the same file: agy when the file has
+                                                    no runner line or is missing or ignored. <level>, standard or high,
+                                                    overrides the level only
        level.sh history <dir>                       the Level: lines of the pull requests merged since the level file's
                                                     evaluated date, grouped by level and source
 Every subcommand prints one JSON object with "status" and exits 0.
