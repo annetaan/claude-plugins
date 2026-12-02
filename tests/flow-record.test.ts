@@ -286,7 +286,7 @@ const lifecycle = (): string => {
   );
   write(
     join(W, "review/task-1-evidence.md"),
-    "# Evidence\n\n## Acceptance criteria\n\n- the tests pass\n  - ran: bash tests/run.sh\n  - saw: ok\n",
+    "# Evidence\n\n## Acceptance criteria\n\n- keeps: the tests pass\n  - ran: bash tests/run.sh\n  - saw: ok\n",
   );
   const judgement = join(W, "drafts/task-1-round-1-judgement.md");
   write(judgement, NONE_JUDGED);

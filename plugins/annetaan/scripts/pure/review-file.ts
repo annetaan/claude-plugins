@@ -84,6 +84,7 @@ export const MARK = new RegExp(
 export const DISAGREE = "; reply: disagree";
 const ANSWER = new RegExp(`^- (${FINDING_ID}) (fixed|disagree): \\S`, "u");
 const SUB_BULLET = /^\s+- (ran|saw|not run):/u;
+const LABEL = /^- (changes|keeps): \S/u;
 const FORBIDDEN: readonly string[] = "$\"';&|<>()`".split("");
 export const REASONS: readonly string[] = [
   "sections",
@@ -91,6 +92,7 @@ export const REASONS: readonly string[] = [
   "finding",
   "command",
   "entry",
+  "label",
   "no-round",
   "line",
   "missing",
@@ -404,6 +406,12 @@ export const lintReasons = (dir: ReviewDir, key: string): LintResult => {
         found.add("entry");
       }
     }
+  }
+  if (
+    kind === "evidence" &&
+    !section(parsed, "Acceptance criteria").blocks.every((block) => LABEL.test(block[0] ?? ""))
+  ) {
+    found.add("label");
   }
   if (kind === "seat") {
     section(parsed, "Findings").blocks.forEach((block, i) => {

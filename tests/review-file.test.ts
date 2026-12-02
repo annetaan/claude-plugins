@@ -70,6 +70,61 @@ test("lintReasons names a file that is no review file, and a round file", () => 
   assert.deepEqual(lintReasons(dir, "review/task-1-round-1.md"), { kind: null, reasons: ["name"] });
 });
 
+const evidenceFile = (...criteria: readonly string[]): ReviewDir => ({
+  "review/task-1-evidence.md": [
+    "# task-1, evidence",
+    "",
+    "## Acceptance criteria",
+    "",
+    ...criteria,
+    "",
+  ].join("\n"),
+});
+
+const evidenceReasons = (...criteria: readonly string[]): readonly string[] =>
+  lintReasons(evidenceFile(...criteria), "review/task-1-evidence.md").reasons;
+
+test("lintReasons passes labelled criteria with an optional before-run and an after-run", () => {
+  assert.deepEqual(
+    evidenceReasons(
+      "- changes: `bash tests/retry.sh` prints PASS",
+      "  - before: exit 1, FAIL",
+      "  - ran: `bash tests/retry.sh`",
+      "  - saw: PASS",
+      "- keeps: 既存のテストが通る",
+      "  - ran: `bash tests/run.sh`",
+      "  - saw: ok",
+      "- changes: the browser flow signs in",
+      "  - not run: no browser here",
+    ),
+    [],
+  );
+});
+
+test("lintReasons names a criterion with no label or an unknown one as label", () => {
+  assert.deepEqual(
+    evidenceReasons("- the tests pass", "  - ran: `bash tests/run.sh`", "  - saw: ok"),
+    ["label"],
+  );
+  assert.deepEqual(
+    evidenceReasons("- adds: the tests pass", "  - ran: `bash tests/run.sh`", "  - saw: ok"),
+    ["label"],
+  );
+});
+
+test("lintReasons names a criterion with a before-run and no after-run as entry", () => {
+  assert.deepEqual(evidenceReasons("- changes: the retry stops", "  - before: exit 1, FAIL"), [
+    "entry",
+  ]);
+});
+
+test("lintReasons names both entry and label when a criterion has neither", () => {
+  assert.deepEqual(evidenceReasons("- the retry stops", "  - before: exit 1, FAIL"), [
+    "entry",
+    "label",
+  ]);
+});
+
 test("scopeState reads a finding titled in Japanese, its stands mark and the reply", () => {
   const dir: ReviewDir = {
     "review/task-1-round-1.md": roundFile(1, [], "日本語のタイトル"),

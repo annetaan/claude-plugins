@@ -230,10 +230,14 @@ export const evidenceFile = (path: string): void => {
 
 ## Acceptance criteria
 
-- the tests pass
+- keeps: the tests pass
   - ran: bash tests/run.sh
   - saw: ok
-- the browser flow works
+- changes: the retry stops at zero attempts
+  - before: exit 1, FAIL
+  - ran: bash tests/retry.sh
+  - saw: PASS
+- changes: the browser flow works
   - not run: no browser here
 
 ## Flows
