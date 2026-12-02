@@ -132,7 +132,7 @@ message**, and go on to **The branch** in the same turn, without waiting for an 
 ## The branch
 
 ```bash
-git -C <WT> checkout -b <branch name>
+git checkout -b <branch name>
 ```
 
 The name is the one you put in the start message. When git refuses because the name exists, pick another and say so in one line.
