@@ -77,7 +77,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "run-steps.test.ts": "ci",
   "run-sync.test.ts": "full",
   "run-worktree.test.ts": "full",
-  "split-proposal.test.ts": "ci",
+  "split-file.test.ts": "ci",
   "start-gh.test.ts": "full",
   "text.test.ts": "ci",
   "tiers.test.ts": "ci",

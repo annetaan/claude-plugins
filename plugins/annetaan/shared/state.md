@@ -7,7 +7,7 @@ agree on between them is in `between-skills.md`, both next to this file.
 
 ## Reading a project
 
-`project.sh` is `<plugin>/scripts/project.sh`. It reads the parent, its last 100 comments and every sub-issue in one
+`project.sh` is `<plugin>/scripts/project.sh`. It reads the parent and every sub-issue in one
 GraphQL query, the pull requests into the base branch in one `gh pr list`, and where the branches of this project and the
 projects it waits on stand in one more GraphQL query. `--order` also reads one query per
 open project it follows through `waitsOn`, and stops at a closed one, which waits on nothing. `--design` reads the parent and its sub-issues in the one GraphQL query, and
@@ -18,20 +18,20 @@ Every mode that reads a parent fails with `project: #<P> has no From: line` when
 fails with `project: #<P> is blocked by #<X>, which is no project` when an open issue the parent is blocked by has no
 `project` label or no `From:` line. A closed one is taken as it is, read by its `state` and `stateReason` only.
 `--order` checks the same of every open project its walk reaches. `--design` checks both the `From:` line and the
-open issues the parent is blocked by. `--parent-body` checks the `From:` line but not the issues the parent is blocked by, because it stops right after the parent is read. `--lint`, `--parent-lint`, `--proposal-lint`, `--roadmap` and `--start` read no parent.
+open issues the parent is blocked by. `--parent-body` and `--split-parent` check the `From:` line but not the issues the parent is blocked by, because they stop right after the parent is read. `--lint`, `--parent-lint`, `--split-lint`, `--roadmap` and `--start` read no parent.
 
 ```bash
 project.sh <P>               # the whole project, as JSON
 project.sh <P> --order       # the run order, and the ## Order list to write
 project.sh <P> --order-body  # the parent body with its ## Order list replaced, as text
 project.sh <P> --parent-body <file>   # the parent body with everything from ## Goal on replaced by the file, as text
-project.sh <P> --split-parent   # the parent body filing the approved split proposal writes, as text
+project.sh <P> --split-parent <file>   # the parent body that filing the split in the file writes, as text
 project.sh <P> --design <n>  # the approved design of sub-issue <n>, as Markdown text
 project.sh <P> --next        # what to run next on the project, and a fingerprint (see What comes next)
 project.sh <P> --check <n> [<n>...]   # whether each sub-issue's body still holds against the code and the project (see Is the body still current?)
 project.sh --lint <file>     # the lint of one body, from a file, or from standard input with -
 project.sh --parent-lint <file>   # the lint of one parent body, from a file, or from standard input with -
-project.sh --proposal-lint <file>   # the lint of one split proposal, from a file, or from standard input with -
+project.sh --split-lint <file>   # the lint of one split, from a file, or from standard input with -
 project.sh --roadmap [<ref>] # the roadmap file, in the work tree or at <ref>, checked against the format (see format.md)
 project.sh --start           # the clone, gh and the repository checked, and the facts the pj skills keep, as JSON
 ```
@@ -51,8 +51,6 @@ repository, `no-origin` with no remote named origin, `gh` when `gh` is missing o
 {"parent": {"number", "title", "url", "state", "stateReason", "updatedAt", "labels": [names], "base", "from",
             "baseExists", "merged", "projectPr": {"url", "number", "mergeable"} or null,
             "waitedOnBy": [numbers], "startable",
-            "split": {"url", "createdAt", "updatedAt", "waitsOn": [numbers],
-                      "decisions": {"total", "settled", "open", "contradictory"}, "approved", "stale"} or null,
             "waitsOn": [{"number", "title", "url", "state", "stateReason", "base", "merged"}],
             "order": [numbers],
             "orderCheck": {"ok", "unknown": [numbers], "duplicate": [numbers],
@@ -84,12 +82,6 @@ repository, `no-origin` with no remote named origin, `gh` when `gh` is missing o
   `merged` is read from its `stateReason`. Each carries its own `base`, `pj/<its number>`, and `merged`.
 - `waitedOnBy` is the numbers of the issues this parent blocks that carry the `project` label.
 - `startable` is true when the parent is `OPEN`, has no sub-issue, and every project in `waitsOn` is `merged`.
-- `split` is the split proposal on the parent (`format.md`, **The split proposal**): the last of its comments whose
-  first line is `**[pj-auto]** Split proposal`, or null when none is. `waitsOn` is the numbers of its `Waits on:` line,
-  `decisions` counts its `## Decisions` as an issue's `decisions` does, and `approved` is true when `## Approval` is the
-  one box and it is checked. `stale` is true when a comment whose first line starts with none of the markers
-  (`between-skills.md`, **Comments**) was created after the proposal, or when its `waitsOn` and the numbers of
-  `parent.waitsOn` differ as sets.
 - `order` is the numbers under `## Order`, as written. `orderCheck.ok` is false when the list names a number that is
   no sub-issue (`unknown`), names one twice (`duplicate`), or puts an open issue before an open blocker of the same
   project (`early`). `missing` is the open sub-issues the list leaves out, and does not make it false.
@@ -125,8 +117,8 @@ one wins over a merged one, and the lower number wins within the same state. One
 
 `--lint` needs no parent and touches neither GitHub nor git. It prints
 `{"ok", "reasons", "decisions": {"total", "settled", "open", "contradictory"}}` and exits 0 whatever the result.
-`--parent-lint` reads a parent body the same way and prints `{"ok", "reasons"}`, and `--proposal-lint` reads a split
-proposal the same way and prints `{"ok", "reasons"}` (`format.md`, **The split proposal**). The issue writer runs `--lint` on a
+`--parent-lint` reads a parent body the same way and prints `{"ok", "reasons"}`, and `--split-lint` reads a split
+the same way and prints `{"ok", "reasons", "outcome"}` (`format.md`, **The split**). The issue writer runs `--lint` on a
 body before returning it:
 
 ```bash
@@ -195,13 +187,14 @@ trailing blank lines dropped and one newline at the end. It writes nothing. It f
 `project: <file> does not start at ## Goal` when the file's first non-blank line is not `## Goal`. It reads only the
 parent, not the pull requests or the branches.
 
-`--split-parent` prints the parent body that filing the split proposal writes. It reads the project as `project.sh <P>`
-does and writes nothing. It takes the parent's body as GitHub has it now, with the CR removed, puts the fence of the
-proposal's `## Parent` in place of the sections from `## Goal` on as `--parent-body` does, or keeps them when
-`## Parent` reads `unchanged`, and adds the proposal's decision blocks, boxes and `Decided:` lines kept, under
-`## Decisions`: in place of `None.`, or after the parent's own decisions with one blank line between. It fails with
-`project: #<P> has no split proposal` when `split` is null, and with `project: the split proposal of #<P> is not
-approved` when `approved` is false, `stale` is true, or a decision of the proposal is open or contradictory.
+`--split-parent <file>` prints the parent body that filing the split in `<file>` writes (`format.md`, **The split**).
+It reads the parent as `--parent-body` does and writes nothing. It takes the parent's body as GitHub has it now, with
+the CR removed, puts the fence of the split's `## Parent` in place of the sections from `## Goal` on as
+`--parent-body` does, or keeps them when `## Parent` reads `unchanged`, and adds the split's decision blocks, boxes
+kept, under `## Decisions`: in place of `None.`, or after the parent's own decisions with one blank line between. It
+fails with `project: no such file: <file>`, and with `project: the split's D<n> is not above the parent's highest,
+D<m>` for the first decision of the split whose number is not above the highest `D<m>` of the parent (`D0` when the
+parent has none).
 
 `--design <n>` prints the approved design of sub-issue `#<n>` as Markdown text and exits 0. It prints, with the CR
 removed, one blank line between the parts and one newline at the end:
@@ -287,16 +280,16 @@ is `merged`. It does not look at the issue's `state`: a reader checks `state` fi
  "url": <string> or null, "fingerprint": "<sha256 hex>"}
 ```
 
-The rules run top to bottom, and the first that matches decides. `issue` is filled where the table names it. `url` is
-filled for `split-proposal` (`parent.split.url`), and for `conflict` and `merge-project-pr` (`projectPr.url`).
+The rules run top to bottom, and the first that matches decides. `issue` is filled where the table names it, `<P>`
+on rows 4 and 5. `url` is filled for `conflict` and `merge-project-pr` (`projectPr.url`).
 
 | # | When | next / why | issue | url |
 |---|------|------------|-------|-----|
 | 1 | the parent is `CLOSED` | `done` / `closed` | null | null |
 | 2 | the parent is `merged` and open | `user` / `cleanup` | null | null |
 | 3 | `baseExists` is false and an entry of `waitsOn` is `OPEN` and not `merged` | `user` / `waits` | null | null |
-| 4 | no sub-issue, and `parent.split` is null or `stale` | `split` / `draft` | null | null |
-| 5 | no sub-issue, and `parent.split.approved` is false or a decision in it is open or contradictory | `user` / `split-proposal` | null | `parent.split.url` |
+| 4 | no sub-issue, and `parent.lint.reasons` holds `decisions-contradictory` | `user` / `contradictory` | `<P>` | null |
+| 5 | no sub-issue, and `parent.lint.reasons` holds `decisions-open` | `user` / `decisions` | `<P>` | null |
 | 6 | no sub-issue | `split` / `file` | null | null |
 | 7 | `baseExists` is false and an entry of `waitsOn` is `CLOSED` and not `merged` | `doctor` / `waits-closed` | null | null |
 | 8 | an open issue has a merged pull request | `issue` / `close-merged` | the smallest such number | null |
@@ -318,8 +311,8 @@ stopped issue and blocks it by an open stub labelled `blocker`, so its `stopAt.w
 / `blocked`. A `round cap` stop changes no label, so the issue reads `issue` / `workable` and the next issue step redoes it.
 
 `fingerprint` is the sha256 of the parent's `updatedAt`, `state` and `labels`, each issue's `number`, `state`, `updatedAt` and
-`labels`, each issue's pull request `number` and `state`, `parent.split`'s `url`, `updatedAt` and `stale`, and
-`projectPr` as the whole object. A step that changes the project changes it, and `pj-auto`'s drive reads it to tell
+`labels`, each issue's pull request `number` and `state`, and `projectPr` as the whole object. A step that changes
+the project changes it, and `pj-auto`'s drive reads it to tell
 that a step made no progress.
 
 ## Is the body still current?

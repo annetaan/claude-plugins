@@ -31,8 +31,8 @@ issue a request names. It works in a worktree of its own.
 The pj skills are for work a reviewer cannot judge as one pull request, and they write no code themselves. Three
 skills carry a project. `pj-plan` cuts the work into projects, each a parent issue. A parent is blocked by the
 parents of the projects it waits on. `pj-auto` then carries one project to its pull request, one step at a time: it
-posts the split as a proposal on the parent once every project it waits on is merged, you tick it on GitHub, and its
-next drive files the sub-issues; it reviews the project and labels the issues ready; its issue step runs `workflow`
+splits the project into sub-issues once every project it waits on is merged, stopping only for a decision only you
+can make; it reviews the project and labels the issues ready; its issue step runs `workflow`
 once per sub-issue, merges each pull request into the project's branch and closes the issue; and at the end it opens
 the pull request that takes the project's branch back. `cleanup` tidies up after a merged project. The pj skills pass
 one thing through the conversation, which project it is on, so a drive started without a number goes on with that
@@ -86,7 +86,6 @@ In short, from [format.md](shared/format.md)'s The parts:
 | --- | --- |
 | a project | parent issue, label `project` |
 | the initiative's roadmap entry | the `Roadmap:` line on one parent |
-| the proposed split of a project | a split proposal comment on the parent |
 | split into tasks | `doing` label on the parent |
 | a task | a sub-issue |
 | your decisions | ticked checkboxes |
@@ -101,8 +100,7 @@ In short, from [format.md](shared/format.md)'s The parts:
 
 Only two pieces of a project's state live outside GitHub: your approval within one drive of `pj-auto`, which the next
 drive asks for again, and the work a stopped run leaves in its own worktree under `.claude/worktrees/`, which stays there until
-`/annetaan:cleanup <P>`, while the next run redoes the issue in a new worktree. The split's approval is not one of
-them: it is a box on the split proposal on GitHub.
+`/annetaan:cleanup <P>`, while the next run redoes the issue in a new worktree.
 Because of this, a project can stop anywhere and resume in another session or on another machine.
 
 The work report of each task is a record, not state. It stays local and no later run reads it. Only its `log.md`
@@ -204,15 +202,16 @@ naming its parent, the project this conversation is on or the only open project,
 comes next from the project on GitHub, asks you once whether to start the drive, then runs one step at a time until
 it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves through these states:
 
-- **A proposal to tick.** On a project with no sub-issue, whose waited-on projects are all merged, a planner splits
-  it against the code, and the split is posted as a proposal, a comment on the parent: the tasks, any change to the
-  parent, any change to its blocked-by, and the decisions only you can make. The drive stops there. You tick its
-  decisions and `File this split` on GitHub, and the next drive files it. A change you want is a comment on the
-  parent, and the next drive draws a new proposal. Filing has one issue writer per task, in parallel, draw its task
-  against the code, pick out what you have to decide and record what it decided itself. When a ticked option changes
-  the split, or a writer finds that the split or the parent's design does not hold, a new proposal is posted and
-  nothing is filed. A wait on a project closed without a merge is removed through the proposal, and a project the
-  split needs that is not merged yet is added as a wait through it, with nothing else filed.
+- **The split.** On a project with no sub-issue, whose waited-on projects are all merged, a planner splits it against
+  the code, and the same step files it: one issue writer per task, in parallel, draws its task against the code, picks
+  out what you have to decide and records what it decided itself, then the parent body, its blocked-by, the
+  sub-issues and the run order are written. A decision only you can make goes into the parent's `## Decisions` instead,
+  nothing is filed, and the drive stops until you tick it on GitHub; the next drive draws the split again from your
+  answer. What the planner settled itself, the cut included, is under the parent's `### Model decisions`, and a
+  comment on the parent overturns one. When a writer finds that the split or the parent's design does not hold, the
+  planner redraws once in the same step. A wait on a project closed without a merge is removed, and a project the
+  split needs that is not merged yet is added as a wait, with nothing else filed. A planner that cannot split the
+  project stops the drive with why, and your answer goes on the parent.
 - **Decisions to tick.** A reviewer session reads the whole project against the boxes you ticked, the code, and each
   issue in it, and one issue writer per issue with a finding redraws it. A question only you can answer, a split it
   proposes and a ticked option the code rules out become new decisions to tick, and two boxes ticked in one decision
@@ -250,10 +249,10 @@ Run `/annetaan:pj-auto <P>` again after each thing you tick on GitHub. Each late
 flowchart TD
     req(["your request"]) --> plan["pj-plan<br/>planner cuts the work into<br/>projects, each one<br/>a reviewer can judge,<br/>with the waits between them"]
     plan --> approve(["you approve the projects and their stages"]) --> filed["a parent issue per project,<br/>labelled project,<br/>blocked-by between parents"]
-    filed --> split["pj-auto split step, per project<br/>once what it waits on is merged:<br/>planner splits it into a proposal"]
-    split --> proposal["split proposal<br/>a comment on the parent"]
-    proposal --> tick(["you tick its decisions<br/>and File this split"])
-    tick --> file["pj-auto split step again:<br/>issue writers draw each task,<br/>sub-issues, run order"]
+    filed --> split["pj-auto split step, per project<br/>once what it waits on is merged"]
+    split --> file["planner splits it,<br/>issue writers draw each task,<br/>sub-issues, run order"]
+    split -.->|"a decision only you can make,<br/>in the parent"| you
+    you -.->|"after ticking"| split
     file --> doctor["pj-auto doctor step<br/>reviewer reads the whole project,<br/>writers redraw what does not hold,<br/>run order rewritten, ready on what is clear"]
     doctor --> run["pj-auto issue step, per issue<br/>makes the project's branch on the first one,<br/>brings the branch it came from in when it moved,<br/>then branch, detail against the code, workflow,<br/>draft pull request, merge<br/>into the project's branch"]
     run -->|"stub, blocker or detail failed"| doctor
@@ -266,7 +265,7 @@ flowchart TD
     file -.->|"after ticking"| doctor
 
     classDef human fill:#fff,stroke:#888,stroke-dasharray: 5 5
-    class req,approve,tick,you,done human
+    class req,approve,you,done human
 ```
 
 After you merge a project's pull request, `/annetaan:cleanup <P>` tidies up.

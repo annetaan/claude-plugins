@@ -12,7 +12,6 @@ import {
   titled,
 } from "./issue-body.ts";
 import { roadmapParse } from "./roadmap-file.ts";
-import { type ParentComment, type SplitView, splitView } from "./split-proposal.ts";
 
 type Nodes<T> = { readonly nodes: readonly T[] };
 
@@ -58,7 +57,6 @@ export type ParentNode = {
     readonly labels: Nodes<{ readonly name: string }>;
   }>;
   readonly subIssues: { readonly totalCount: number } & Nodes<SubIssueNode>;
-  readonly comments: Nodes<ParentComment>;
 };
 
 export type Blocker = {
@@ -170,7 +168,6 @@ export type ParentView = {
   readonly waitsOn: readonly WaitsOnEntry[];
   readonly waitedOnBy: readonly number[];
   readonly startable: boolean;
-  readonly split: SplitView | null;
   readonly order: readonly number[];
   readonly orderCheck: OrderCheck;
   readonly runOrder: readonly number[];
@@ -653,10 +650,6 @@ export const projectView = (input: ViewInput): Project => {
         parent.state === "OPEN" &&
         graph.issues.length === 0 &&
         input.waitsOn.every((d) => d.merged),
-      split: splitView(
-        parent.comments.nodes,
-        input.waitsOn.map((d) => d.number),
-      ),
       order: graph.written,
       orderCheck: check,
       ...walkOrder(graph, input.prs, check.ok, waits),
@@ -711,14 +704,6 @@ export const fingerprint = (view: Project): string => {
       labels: i.labels,
       pr: i.pr === null ? null : { number: i.pr.number, state: i.pr.state },
     })),
-    split:
-      view.parent.split === null
-        ? null
-        : {
-            url: view.parent.split.url,
-            updatedAt: view.parent.split.updatedAt,
-            stale: view.parent.split.stale,
-          },
     projectPr: view.parent.projectPr,
   };
   return createHash("sha256").update(JSON.stringify(state)).digest("hex");
@@ -763,13 +748,12 @@ export const nextStep = (view: Project): Next => {
   if (unmerged("OPEN")) {
     return out("user", "waits");
   }
-  const s = p.split;
   if (view.issues.length === 0) {
-    if (s === null || s.stale) {
-      return out("split", "draft");
+    if (p.lint.reasons.includes("decisions-contradictory")) {
+      return out("user", "contradictory", p.number);
     }
-    if (!s.approved || s.decisions.open > 0 || s.decisions.contradictory > 0) {
-      return out("user", "split-proposal", null, s.url);
+    if (p.lint.reasons.includes("decisions-open")) {
+      return out("user", "decisions", p.number);
     }
     return out("split", "file");
   }
