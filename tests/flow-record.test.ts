@@ -12,6 +12,7 @@ import {
   finding,
   flowJson,
   issueFlags,
+  ISO_SECONDS,
   levelSh,
   lines,
   main,
@@ -32,6 +33,23 @@ import {
 } from "./flow-fixtures.ts";
 
 const recorded = () => flowJson("record", wt);
+
+const historyOf = (body: string) =>
+  JSON.parse(
+    printed(
+      spawnSync("bash", [levelSh, "history", wt], {
+        cwd: main,
+        env: {
+          ...env,
+          FX_GH_JSON: JSON.stringify([
+            { number: 9, url: "u9", mergedAt: "2026-11-12T00:00:00Z", body },
+          ]),
+          PATH: fakePath,
+        },
+        encoding: "utf8",
+      }),
+    ),
+  );
 
 const reviewed = (R: string): void => {
   roundFile(
@@ -100,18 +118,7 @@ test("record: level.sh history reads the recorded log.md back", () => {
   writeFileSync(join(bin, "gh"), '#!/usr/bin/env bash\nprintf "%s\\n" "$FX_GH_JSON"\n', {
     mode: 0o755,
   });
-  const ghJson = JSON.stringify([
-    { number: 9, url: "u9", mergedAt: "2026-11-12T00:00:00Z", body: read(join(recordW, "log.md")) },
-  ]);
-  const d = JSON.parse(
-    printed(
-      spawnSync("bash", [levelSh, "history", wt], {
-        cwd: main,
-        env: { ...env, FX_GH_JSON: ghJson, PATH: fakePath },
-        encoding: "utf8",
-      }),
-    ),
-  );
+  const d = historyOf(read(join(recordW, "log.md")));
   assert.deepEqual(
     [
       d.since,
@@ -215,4 +222,142 @@ test("record: no run.json gives stop no-run, and a missing, relative or extra ar
   refused("record");
   refused("record", "relative/wt");
   refused("record", wt, "extra");
+});
+
+type Phase = { readonly phase: string; readonly start: string; readonly end: string | null };
+
+const phasesIn = (W: string): readonly Phase[] => JSON.parse(read(join(W, "run.json"))).phases;
+
+const NONE_JUDGED =
+  "Seats: a on opus\n\n## Keep\n\nNone.\n\n## Drop\n\nNone.\n\n## Earlier\n\nNone.\n\n## Not run\n\nNone.\n";
+
+const lifecycle = (): string => {
+  setup();
+  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const steps: readonly (readonly [readonly string[], readonly (readonly [string, boolean])[]])[] =
+    [
+      [["design-session", wt, "claude"], [["design", true]]],
+      [
+        ["prompt", wt, "work", "task-1"],
+        [
+          ["design", true],
+          ["task-1", false],
+        ],
+      ],
+      [
+        ["prompt", wt, "seat", "task-1", "a"],
+        [
+          ["design", true],
+          ["task-1", true],
+          ["task-1-round-1", false],
+        ],
+      ],
+      [
+        ["prompt", wt, "seat", "task-1", "b"],
+        [
+          ["design", true],
+          ["task-1", true],
+          ["task-1-round-1", false],
+        ],
+      ],
+    ];
+  for (const [args, want] of steps) {
+    assert.equal(flowJson(...args).status, "ok", args.join(" "));
+    assert.deepEqual(
+      phasesIn(W).map((entry) => [entry.phase, entry.end !== null]),
+      want,
+      args.join(" "),
+    );
+  }
+  write(
+    join(W, "drafts/task-1-round-1.md"),
+    "# task-1, round 1, draft\n\n## Earlier findings\n\nNone.\n\n## New findings\n\nNone.\n\n## Dropped\n\n- a: none\n- b: none\n",
+  );
+  write(
+    join(W, "review/task-1-evidence.md"),
+    "# Evidence\n\n## Acceptance criteria\n\n- the tests pass\n  - ran: bash tests/run.sh\n  - saw: ok\n",
+  );
+  const judgement = join(W, "drafts/task-1-round-1-judgement.md");
+  write(judgement, NONE_JUDGED);
+  assert.equal(flowJson("round", wt, "task-1", judgement).verdict, "approve");
+  assert.ok(
+    phasesIn(W).every((entry) => entry.end !== null),
+    JSON.stringify(phasesIn(W)),
+  );
+  assert.equal(flowJson("prompt", wt, "report").status, "ok");
+  assert.deepEqual(
+    phasesIn(W).map((entry) => [entry.phase, entry.end !== null]),
+    [
+      ["design", true],
+      ["task-1", true],
+      ["task-1-round-1", true],
+      ["finish", false],
+    ],
+  );
+  write(join(W, "log.md"), "## What changed\n\nthe body\n");
+  return W;
+};
+
+test("record: phase times from begin to record land in run.json and as Phase: lines before Level:", () => {
+  const W = lifecycle();
+  const d = recorded();
+  const phases = phasesIn(W);
+  assert.deepEqual(
+    phases.map((entry) => entry.phase),
+    ["design", "task-1", "task-1-round-1", "finish"],
+  );
+  for (const entry of phases) {
+    assert.match(entry.start, ISO_SECONDS);
+    assert.match(entry.end ?? "", ISO_SECONDS);
+    assert.ok((entry.end ?? "") >= entry.start, JSON.stringify(entry));
+  }
+  const want = phases.map((entry) => `Phase: ${entry.phase} ${entry.start}..${entry.end}`);
+  assert.deepEqual(d.phases, want);
+  const line =
+    "Level: high (default) · tasks 1 · task rounds 1 · integration rounds 0 · findings 0";
+  assert.equal(d.line, line);
+  assert.equal(
+    read(join(W, "log.md")),
+    `## What changed\n\nthe body\n\n${want.join("\n")}\n${line}\n`,
+  );
+});
+
+test("record: run twice leaves one set of Phase: lines and keeps the finish end", () => {
+  const W = lifecycle();
+  recorded();
+  const log = read(join(W, "log.md"));
+  const runJson = read(join(W, "run.json"));
+  const again = recorded();
+  assert.equal(read(join(W, "log.md")), log);
+  assert.equal(read(join(W, "run.json")), runJson);
+  assert.equal(again.phases.length, 4);
+  assert.equal(lines(log).filter((one) => one.startsWith("Phase: ")).length, 4);
+});
+
+test("record: an abandoned phase stays open and out of log.md", () => {
+  setup();
+  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  assert.equal(flowJson("prompt", wt, "work", "task-1").status, "ok");
+  write(join(W, "log.md"), "body\nPhase: task-9 2026-01-01T00:00:00Z..2026-01-01T00:01:00Z\n");
+  const d = recorded();
+  assert.deepEqual(d.phases, [`Phase: design ${phasesIn(W)[0]?.start}..${phasesIn(W)[0]?.end}`]);
+  assert.deepEqual(
+    phasesIn(W).map((entry) => [entry.phase, entry.end !== null]),
+    [
+      ["design", true],
+      ["task-1", false],
+    ],
+  );
+  assert.ok(!read(join(W, "log.md")).includes("task-9"), read(join(W, "log.md")));
+});
+
+test("record: level.sh history reads the Level: line back past the Phase: lines", () => {
+  const W = lifecycle();
+  recorded();
+  const d = historyOf(read(join(W, "log.md")));
+  assert.deepEqual(
+    d.runs.map((r: { pr: number; level: string; tasks: number }) => [r.pr, r.level, r.tasks]),
+    [[9, "high", 1]],
+  );
+  assert.deepEqual(d.unread, []);
 });
