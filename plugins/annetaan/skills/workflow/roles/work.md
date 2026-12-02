@@ -43,10 +43,10 @@ not a guarantee that the code is right.
    - **A bug fix with a cheap test path**: write the test, run it, see it fail for the bug's reason, then fix it, and record both runs under `## Reproduced first`.
    - **A shared-state write the detail design did not cover**: before you write it, list its readers as **Assumptions** says. When a reader's assumption breaks, report to the main session instead of guarding. In a run from an issue or a merge that is `Diverged:`.
    - **A cause out of reach of the task** (**Root cause**) is reported the same way, never guarded.
-   - The `Scratch:` directory in your prompt holds throwaway scripts. Create it with `mkdir -p` when it is missing, and never build one in tracked files.
+   - The `Scratch:` directory in your prompt holds throwaway files: outputs, fixtures, copies of old code. Create it with `mkdir -p` when it is missing, and never build one in tracked files. Every command runs as **A refused command** says: plain, one per Bash call, never wrapped in a script, a shell string or a pipe into an interpreter.
    - **A test or command that still fails for the same reason after two fixes** gets **After two failed fixes** before the third. Write one sentence on what both fixes took for granted, and run one observation whose result differs when it is false. When what was false is the detail design or the plan, report it to the main session and do not work around it. In a run from an issue or a merge, report `Diverged:`.
 3. **Do not commit.** Leave the change in the working tree. The review looks at the working tree against HEAD, so a commit takes the diff out of the review.
-4. Report to the main session: what you changed, which commands you checked it with, and what they printed, the path of the evidence file, and how many entries are `not run:`.
+4. Report to the main session: what you changed, which commands you checked it with, and what they printed, the path of the evidence file, and how many entries are `not run:`. Add a `Refused: <command>` line for each command Claude Code's worktree check refused that no plain command replaced.
 
 ### Committing
 
