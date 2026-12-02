@@ -72,9 +72,11 @@ import {
 } from "./pure/round-file.ts";
 import {
   beginFlags,
+  designSessionArgs,
   parseRecord,
   prHead,
   statusFields,
+  type DesignSession,
   type RunFiles,
   type RunRecord,
 } from "./pure/run-record.ts";
@@ -90,11 +92,14 @@ const USAGE = `usage: flow.sh run <WT> <seat> <probe dir>   snapshot the working
                                               and --tmp, sync --parent, --from and --tmp; a worktree holds one run, and a
                                               second begin stops with begun
        flow.sh status <WT> [<scope>]         print every field of the worktree's run.json (start, entry, base, head, level,
-                                              source, issue, parent, pr, from, tmp), the work directory, the
-                                              branch, the agents and seats of the level, the progress (the commits since
-                                              the start) and the run's files; with a scope (task-<k>, integration or merge)
-                                              also its next round, whether the cap is reached, the last verdict and the
-                                              open findings
+                                              source, issue, parent, pr, from, tmp, designSession), the work directory,
+                                              the branch, the agents and seats of the level, the progress (the commits
+                                              since the start) and the run's files; with a scope (task-<k>, integration or
+                                              merge) also its next round, whether the cap is reached, the last verdict and
+                                              the open findings
+       flow.sh design-session <WT> <runner> [<conversationId>]
+                                              record in run.json which runner the run's design session is on: agy
+                                              <conversationId>, or claude; a later call replaces an earlier one
        flow.sh lint <file>                   check a seat file, a reply, an evidence file or a decisions.md against
                                               review-files.md and print ok, kind and reasons; it reads the file and the
                                               files beside it
@@ -431,6 +436,15 @@ const status = (wt: string, scope: string | undefined): StatusObject => {
     ...statusFields(record, { workdir, branch, progress, files: runFiles(workdir) }),
     ...state,
   };
+};
+
+const designSession = (wt: string, session: DesignSession): StatusObject => {
+  const { workdir, record: runRecord } = currentRun(wt);
+  writeFileSync(
+    join(workdir, "run.json"),
+    `${JSON.stringify({ ...runRecord, designSession: session })}\n`,
+  );
+  return { status: "ok", designSession: session };
 };
 
 const lint = (path: string): StatusObject => {
@@ -824,6 +838,8 @@ const checked = (args: readonly string[]): void => {
         return count >= 2;
       case "status":
         return count === 2 || count === 3;
+      case "design-session":
+        return count === 3 || count === 4;
       case "verify":
         return count === 3;
       case "round":
@@ -881,6 +897,13 @@ const dispatch = (args: readonly string[]): StatusObject => {
     }
     case "status":
       return status(path, third);
+    case "design-session": {
+      const session = designSessionArgs(args.slice(2));
+      if (typeof session === "string") {
+        throw new UsageError(session);
+      }
+      return designSession(path, session);
+    }
     case "lint":
       return lint(path);
     case "verify":
