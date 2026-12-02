@@ -207,11 +207,15 @@ Getting it wrong: a task adds `docs/decisions/0007-cache-keys.md` to record why 
 
 ## Where to split
 
-Work is split only where the split is expected to make the review more accurate: a reviewer can judge each part on its own, without reading the others. **Size is never a reason.** No count of tasks or files is a limit or a target.
+**Size is never a reason.** No count of tasks or files is a limit or a target. **Work coupled in code is one task with one owner, however large**: a schema and its readers, a type and its callers, an API and every caller that moves to it.
 
-- **Work coupled in code is one task with one owner, however large**: a schema and its readers, a type and its callers, an API and every caller that moves to it.
-- **Parts that a reviewer can judge alone stay apart**, each with its own check that it holds.
-- **A split is shown by one line per part**: what a reviewer can judge in it without the others. A part with no such line is not a part.
+- **The tasks of one workflow run**, commits inside one pull request, are split only where the split is expected to make the review more accurate: a reviewer can judge each part on its own, without reading the others. Parts that a reviewer can judge alone stay apart, each with its own check that it holds. A split is shown by one line per part: what a reviewer can judge in it without the others. A part with no such line is not a part.
+- **The projects of a pj plan and the sub-issues of a pj project are cut for three reasons only**:
+  - `decision`: a decision only a person can make sits between the parts.
+  - `risk`: the parts carry different risk, and one should reach users first.
+  - `parallel`: the parts can run in parallel, each in a worktree or a project of its own. Parts that each wait on the one before them cannot.
+
+  Everything else stays one project or one sub-issue, however large. Every part carries its reason: `whole` when nothing was cut, or the reason and why. A part with no such reason is not a part.
 
 Getting it wrong: a rename that reaches 80 files, cut into four tasks "to keep the diffs small". Each diff passes on its own, and no reviewer sees that the callers in task 3 no longer match the name task 1 chose. It is one task, because the callers cannot be judged without the name.
 

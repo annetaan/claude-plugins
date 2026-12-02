@@ -295,8 +295,10 @@ ahead of the new one.
 
 - In pstack: `principle-sequence-verifiable-units`
 - Here: Partly. Each task is reviewed and committed before the next starts, as one commit. But [Where to
-  split](../plugins/annetaan/shared/judgement.md#where-to-split) cuts work only where a reviewer can judge each part
-  alone and never by size, so work coupled in code is one task however large.
+  split](../plugins/annetaan/shared/judgement.md#where-to-split) cuts the commits of one pull request only where a reviewer can judge each part
+  alone, and cuts a pj plan into projects and a project into sub-issues only for a decision only a person can make, a
+  difference in risk or work that can run in parallel. Never by size, so work coupled in code is one task however
+  large.
 
 ### Test what callers can observe
 

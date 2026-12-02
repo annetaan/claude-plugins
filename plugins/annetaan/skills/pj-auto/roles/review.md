@@ -87,8 +87,9 @@ the code. Then read the issues against each other.
   yet. It passes **What a human is asked** in `shared/judgement.md`, and the finding gives the `Only you know:`
   line. A question that does not pass is no finding, or a `settleable` finding when it already stands as an open
   decision.
-- **`two-tasks`: An issue that is two tasks**: a reviewer could judge each of two parts without the other
-  (**Where to split** in `shared/judgement.md`). Size alone is no finding, and neither is a long file list. No
+- **`two-tasks`: An issue that is two tasks**: one of the three reasons to cut holds between two parts of it: a
+  decision only a person can make sits between them (`decision`), they carry different risk and one should reach
+  users first (`risk`), or they can run in parallel (`parallel`) (**Where to split** in `shared/judgement.md`). Size alone is no finding, and neither is a long file list. No
   finding when the body already holds a decision on that split, while it is open and while `Keep one task` is ticked.
   Once `Split as proposed` is ticked, it is `ticked-not-held` instead.
 - **`parent-assumption`: A parent assumption that no longer holds.**
@@ -130,8 +131,8 @@ the name of its kind in backticks, what you saw, and what would fix it, naming p
   writer. On a parent, the parent's other findings go to no writer either until the user leaves one box ticked.
 - `ruled-out` names the decision `D<k>`, the ticked option, what in the code rules it out by path and symbol, and the
   options the code leaves. On a parent it says that it goes to no writer.
-- `two-tasks` names the parts, what a reviewer can judge in each without the other, the paths of each part, and the
-  edges between them.
+- `two-tasks` names the parts, the reason (`decision`, `risk` or `parallel`) and why it holds, the paths of each part,
+  and the edges between them.
 
 Then **edges**, one per line as `add #a blocked by #b` or `remove #a blocked by #b`. A parent edge is written
 `add #<P> blocked by #<Q>` or `remove #<P> blocked by #<Q>`.

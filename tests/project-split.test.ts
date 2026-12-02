@@ -79,7 +79,7 @@ const FENCED =
 const split = (tasks: string, decisions: string): string =>
   `## Tasks\n\n${tasks}\n\n## Parent\n\n\`\`\`\`markdown\n${FENCED}\n\`\`\`\`\n\n## Edges\n\nNone.\n\n## Roadmap\n\nNo roadmap task.\n\n## Decisions\n\n${decisions}\n`;
 
-const TASKS = split("### T1. Rename foo\n\nAfter: none\nJudged alone: the rename.\n", "None.");
+const TASKS = split("### T1. Rename foo\n\nAfter: none\nReason: whole\n", "None.");
 
 const DECIDE = split("None.\n\nThe rename turns on the name.", decision(1, " "));
 

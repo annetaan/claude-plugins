@@ -26,12 +26,14 @@ in `state.md`, and what the skills agree on between them is in `between-skills.m
 One request to `pj-plan`, usually one initiative, can become several projects, `PJ1, PJ2, …` while `pj-plan` plans them, each a parent issue of its own.
 `pj-auto`'s split step numbers the tasks of one project `T1…Tn`. Every project from one request is made from the same branch.
 
-**A request becomes several projects for three reasons only.** The split raises review accuracy (a reviewer can judge
-each project on its own, **Where to split** in `judgement.md`), the projects can run in parallel, or a part is worth
-landing in `<from>` first, because it is of value on its own or because another project waits on it. **Size alone is
-never a reason**, and no count of tasks is a limit. Work that can only go one way, each part waiting on the one before
-it, stays one project unless one of those reasons holds: a cut there runs nothing in parallel, and it costs a pull
-request into `<from>` and a merge to wait for before the next project can even be split into tasks.
+**A request becomes several projects for three reasons only** (**Where to split** in `judgement.md`): `decision`, a
+decision only a person can make sits between the projects; `risk`, the projects carry different risk and one should
+reach users first; `parallel`, the projects can run in parallel. **Size alone is never a reason**, and no count of
+tasks is a limit. Work that can only go one way, each part waiting on the one before it, stays one project unless
+`decision` or `risk` holds: a cut there runs nothing in parallel, and it costs a pull request into `<from>` and a merge
+to wait for before the next project can even be split into tasks. Each project carries its reason: `whole` when the
+request is one project, or `decision: <why>`, `risk: <why>` or `parallel: <why>` when it is cut into two or more. At
+`pj-plan`'s approval, a person can still ask for a project to be cut smaller.
 
 **A request that is a roadmap entry leaves the roadmap through one project, the last of its stages.** `pj-plan`
 picks it among the projects of the last stage: the one with the lowest PJ id. With several
@@ -291,7 +293,7 @@ Both are optional subsections at the end of `## Design`, after the file list and
 
 ### Declared breakage
 
-A task that a reviewer can judge alone may still leave a check of the repository failing on the project's base
+A task cut from the others for one of the three reasons (**Where to split** in `judgement.md`) may still leave a check of the repository failing on the project's base
 branch until a later task of the same project closes it (**No transitional code** in `judgement.md`). The task
 declares it as the last subsection of `## Design`:
 
@@ -488,7 +490,7 @@ are none yet. The step keeps it as a file in `$TMP` and never posts it. Its shap
 ### T1. <title>
 
 After: T2, T5
-Judged alone: <what a reviewer can judge in it without the other tasks>
+Reason: <whole, or decision, risk or parallel>: <why>
 
 <the planner's text for this task>
 
@@ -515,6 +517,10 @@ Judged alone: <what a reviewer can judge in it without the other tasks>
   fence opens with four backticks, optionally followed by `markdown`, and closes with four backticks, and no line
   inside it is four or more backticks alone. It holds the parent's sections from `## Goal` on, as filing writes them.
 - **`## Edges`** reads `None.`, or holds lines `- remove #<Q>: <why>` and `- add #<Q>: <why>`.
+- **`Reason:`** reads `Reason: whole: <why>` when `## Tasks` holds one task, the why being optional there. With two or
+  more, every task reads `Reason: decision: <why>`, `Reason: risk: <why>` or `Reason: parallel: <why>` (**Where to split** in
+  `judgement.md`). A split with a `parallel` task holds two tasks of which neither waits on the other, directly or
+  through other tasks.
 - **Empty parts**: `After:` reads `After: none`. `## Edges` and `## Decisions` read `None.` when they are empty.
 - **Decisions** follow **Decisions** above, numbered after the parent's highest `D<n>`, every box unticked. What each
   option changes is written under its box. A fork the planner settles goes under `### Model decisions` in the
@@ -535,7 +541,7 @@ exactly when `ok` is false. It reports these codes in `reasons`:
 | Code | Fails when |
 | --- | --- |
 | `sections` | the `## ` headings are not `## Tasks`, `## Parent`, `## Edges`, `## Roadmap`, `## Decisions`, in that order |
-| `task` | the `T` numbers are not 1 to n in order, a `### T<k>.` block lacks a `Judged alone:` line or an `After:` line that reads `After: none` or `After: ` followed by `T<k>` joined by `, `, `After:` names a T that does not exist, or `## Tasks` holds no block and does not open with `None.`, or opens with `None.` and holds a block |
+| `task` | the `T` numbers are not 1 to n in order, a `### T<k>.` block lacks a `Reason:` line as above or an `After:` line that reads `After: none` or `After: ` followed by `T<k>` joined by `, `, `After:` names a T that does not exist, a task reads `parallel` while of every two tasks one waits on the other, directly or through others, or `## Tasks` holds no block and does not open with `None.`, or opens with `None.` and holds a block |
 | `parent` | `## Parent` is neither `unchanged` nor the one fence above, the text of its fence does not open at `## Goal`, or it fails `--parent-lint` on anything but `from` and `roadmap` |
 | `edge` | a line under `## Edges` is neither `None.` nor `- remove #<n>: <text>` nor `- add #<n>: <text>` |
 | `outcome` | the parts make none of the four outcomes above, and neither `sections` nor `task` is reported |
@@ -556,7 +562,7 @@ These stay in English whatever language the repository uses, because the skills 
 - the kinds in the file list: `added`, `changed` and `deleted`, and `has:` after the kind
 - the decision count ` (<settled>/<total>)` at the end of a sub-issue title (see **The title**)
 - the markers (`between-skills.md`, **Comments**)
-- in the split (**The split**), `### T<k>.`, `After:`, `Judged alone:`, the headings `## Tasks`, `## Parent`,
+- in the split (**The split**), `### T<k>.`, `After:`, `Reason:` with `whole`, `decision:`, `risk:` and `parallel:`, the headings `## Tasks`, `## Parent`,
   `## Edges`, `## Roadmap` and `## Decisions`, `unchanged`, `- remove #` and `- add #`
 - `From:` in the parent body's first line, `Roadmap:` in its second line, and the parent's `## Order`
 - in a pull request body, `Implements` and `Part of` (`between-skills.md`, **Pull requests** and **The project's pull

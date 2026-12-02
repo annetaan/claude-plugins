@@ -15,7 +15,7 @@ import {
 const SECTIONS: readonly string[] = ["Tasks", "Parent", "Edges", "Roadmap", "Decisions"];
 const TASK_RE = /^###\s+T([0-9]+)\./u;
 const AFTER_RE = /^After: (?:none|T[0-9]+(?:, T[0-9]+)*)$/u;
-const JUDGED_RE = /^Judged alone:\s*\S/u;
+const REASON_RE = /^Reason: (?:(whole)(?:: \S.*)?|(decision|risk|parallel): \S.*)$/u;
 const LONG_FENCE_RE = /^`{4,}$/u;
 const EDGE_RE = /^- (remove|add) #[0-9]+: \S/u;
 const NONE_OPEN_RE = /^None\.(?:\s|$)/u;
@@ -24,10 +24,14 @@ const HUMAN_REASONS: readonly string[] = ["decisions-open", "decisions-contradic
 
 export type SplitOutcome = "tasks" | "decide" | "wait" | "no";
 
+export type SplitReason = "whole" | "decision" | "risk" | "parallel";
+
+const REASONS: readonly SplitReason[] = ["whole", "decision", "risk", "parallel"];
+
 export type SplitTask = {
   readonly number: number;
   readonly after: readonly number[] | null;
-  readonly judged: boolean;
+  readonly reason: SplitReason | null;
 };
 
 export type SplitParent =
@@ -57,6 +61,12 @@ const trimmedLines = (text: string): readonly string[] => {
   return first === undefined || last === undefined ? [] : lines.slice(first, last + 1);
 };
 
+const reasonOf = (line: string | undefined): SplitReason | null => {
+  const found = REASON_RE.exec(line ?? "");
+  const word = found?.[1] ?? found?.[2];
+  return REASONS.find((reason) => reason === word) ?? null;
+};
+
 const tasksOf = (section: string): readonly SplitTask[] => {
   const lines = section.split("\n");
   const fenced = fencedLines(lines);
@@ -74,7 +84,7 @@ const tasksOf = (section: string): readonly SplitTask[] => {
           : after === "After: none"
             ? []
             : numbersIn(after),
-      judged: block.some((line) => JUDGED_RE.test(line)),
+      reason: reasonOf(block.find((line) => line.startsWith("Reason:"))),
     };
   });
 };
@@ -110,13 +120,39 @@ export const parseSplit = (text: string): Split => {
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((item, k) => item === b[k]);
 
+const waitedOn = (tasks: readonly SplitTask[], start: number): ReadonlySet<number> => {
+  const seen = new Set<number>();
+  const queue = [...(tasks[start - 1]?.after ?? [])];
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    if (!seen.has(next)) {
+      seen.add(next);
+      queue.push(...(tasks[next - 1]?.after ?? []));
+    }
+  }
+  return seen;
+};
+
+const hasUnorderedPair = (tasks: readonly SplitTask[]): boolean =>
+  tasks.some((a) =>
+    tasks.some(
+      (b) =>
+        a.number < b.number &&
+        !waitedOn(tasks, a.number).has(b.number) &&
+        !waitedOn(tasks, b.number).has(a.number),
+    ),
+  );
+
+const reasonBroken = (tasks: readonly SplitTask[]): boolean =>
+  tasks.some((t) => t.reason === null || (t.reason === "whole") !== (tasks.length === 1)) ||
+  (tasks.some((t) => t.reason === "parallel") && !hasUnorderedPair(tasks));
+
 const taskBroken = (s: Split): boolean => {
   const n = s.tasks.length;
   return (
     s.tasks.some(
-      (t, k) =>
-        t.number !== k + 1 || t.after === null || !t.judged || t.after.some((m) => m < 1 || m > n),
+      (t, k) => t.number !== k + 1 || t.after === null || t.after.some((m) => m < 1 || m > n),
     ) ||
+    reasonBroken(s.tasks) ||
     (n === 0 && !s.noTasks) ||
     (n > 0 && s.noTasks)
   );
