@@ -5,13 +5,17 @@
 The doctor step reviews a filed project after the user has ticked its boxes, fixes what no longer holds, rewrites the
 run order, and labels the issues `ready`. It decides nothing and never writes an issue body: the user decides by
 ticking boxes on GitHub, the reviewer reads the whole project, an issue writer reads the code and redraws one issue,
-and the main session carries their output onto GitHub. The level's `agents` come from **The level** in `SKILL.md`.
+and the main session carries their output onto GitHub. The level's `agents` and `runner` come from **The level** in
+`SKILL.md`.
 
 ## The review
 
 For the whys `waits-closed`, `order`, `blocker`, `stub`, `not-ready` and `blocked`. The reviewer's `edge` finding
 returns `remove #<P> blocked by #<Q>` for a `waitsOn` entry `CLOSED` and not `merged`, and phase 4 writes it while
 `parent.baseExists` is false, so `waits-closed` needs no section of its own.
+
+At the start of the review, run `git status --porcelain` once and keep its output. Step 4 of phase 1 compares against
+it after every reviewer return.
 
 ### Phase 1: the diagnosis
 
@@ -47,9 +51,38 @@ returns `remove #<P> blocked by #<Q>` for a `waitsOn` entry `CLOSED` and not `me
    ```
 
    `annetaan:pj-reviewer` ships with this plugin, takes its model and effort from the level, `agents.pj-reviewer` of the `level.sh` JSON, and has code changes disabled.
+   On `agy` the runner's preamble forbids the file-editing tool, and the prompt names no `Scratch:` directory.
    When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.pj-reviewer.fallback`.
-   **Keep it alive until phase 4 ends.** Phase 3 sends it the rewritten bodies.
-4. **Print the diagnosis**, one line per open sub-issue, in `--order` order:
+   **Keep it alive until phase 4 ends**: the agent, or on `agy` its `conversationId`. Phase 3 reaches it through
+   **Sending to the reviewer** below.
+
+   **The reviewer on agy.** With `runner` `agy`, Write the prompt of the `Agent` block above, the same text with
+   `$AUTO`, `<plugin>`, `<P>`, the `project.sh <P>` JSON and each `--check` JSON filled in, to
+   `$TMP/review-prompt.md`, and run this in place of the `Agent` call:
+
+   ```bash
+   <plugin>/scripts/agy-agent.sh start --cwd <main> --prompt-file $TMP/review-prompt.md
+   ```
+
+   On `ok`, `text` is review 1, and keep `conversationId` until phase 4 ends. On `unavailable` or `error`, print
+   `pj-reviewer: agy <status>: <reason>`, run the `Agent` call as written, with its fallback, and the rest of the step
+   talks to that agent with `SendMessage`. A non-zero exit is quoted and ends the step `stop`. With `runner` `claude`,
+   the `Agent` call runs and nothing of `agy` does.
+
+   **Sending to the reviewer.** Review 2 to review 5 reach the reviewer this one way. When the reviewer runs as the
+   `annetaan:pj-reviewer` agent, send the turn with `SendMessage`. Otherwise Write the turn to `$TMP/review-<k>.md`,
+   `<k>` the number of the review it asks for, and run:
+
+   ```bash
+   <plugin>/scripts/agy-agent.sh resume --id <conversationId> --cwd <main> --prompt-file $TMP/review-<k>.md
+   ```
+
+   On `ok`, `text` is review k. On `unavailable` or `error`, end the step `stop`, quoting `reason`, and say nothing
+   was written: every review comes before phase 4. A non-zero exit is quoted and ends the step `stop`.
+4. **Run `git status --porcelain` again** when the reviewer returns. When it differs from the output kept at the start
+   of **The review**, end the step `stop`, name the paths, and say nothing was written. A reviewer that changed the
+   repository broke its role.
+5. **Print the diagnosis**, one line per open sub-issue, in `--order` order:
    - number and title, and `ready`, `blocker` or `stub` when it is one
    - the open decisions, by count, and the contradictory ones
    - the reviewer's findings, in a few words each
@@ -120,12 +153,13 @@ code for: no line numbers, and its `From:` line, its `Roadmap:` line and its `##
 
 **When a writer could not fix something**, it goes into the report as a finding left, and that issue gets no `ready`.
 
-When every writer has returned, send the rewritten bodies to the reviewer with `SendMessage`. Its return is review 2.
+When every writer has returned, send the rewritten bodies to the reviewer, as **Sending to the reviewer** in phase 1
+step 3 says. Its return is review 2. Then run the check of phase 1 step 4.
 
 **The reviewer reads at most five times in a step** (phase 1 is the first). When review k (2 <= k < 5) has findings for a
 writer, send them to each issue's writer with `SendMessage` (start one with the `Agent` call above when there is none),
-lint the bodies that come back as above, and send **only the bodies changed since the reviewer last got them**, making
-review k+1.
+lint the bodies that come back as above, and send **only the bodies changed since the reviewer last got them**, as
+**Sending to the reviewer** in phase 1 step 3 says, making review k+1. Then run the check of phase 1 step 4.
 
 It ends on a return with no finding for a writer, or on the fifth return. **The fifth return is the last word for this
 step.** Findings left stay open; that issue goes into the report line without `ready`, and the next doctor step picks it up.
@@ -336,7 +370,8 @@ roadmap task**) against the base branch, and this section files it.
 
 ## Ending the step
 
-Print `step <i> ended done` or `step <i> ended stop <one line>`. The reviewer and the writers are let go.
+Print `step <i> ended done` or `step <i> ended stop <one line>`. The reviewer, the agent or on `agy` its
+`conversationId`, and the writers are let go, and an `agy` reviewer's `conversationId` is not used again.
 
 The step ends `done` when:
 

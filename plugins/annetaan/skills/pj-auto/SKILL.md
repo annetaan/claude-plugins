@@ -177,9 +177,9 @@ because `show` reads the file from origin's default branch with `git show`.
 <plugin>/scripts/level.sh show <main> [<level>]
 ```
 
-The split and doctor steps take `agents` from its JSON, and the split step also takes `runner`: `pj-planner` can run
-on `agy` there, as step 7 of `<plugin>/shared/level.md` says, with `<dir>` `<main>`. `pj-auto` takes no `runner=`
-argument. The issue and project-pr steps keep `level` and `source`: each entry's `flow.sh begin` takes them.
+The split and doctor steps take `agents` and `runner` from its JSON: `pj-planner` in the split step and `pj-reviewer`
+in the doctor step can run on `agy`, as step 7 of `<plugin>/shared/level.md` says, with `<dir>` `<main>`. `pj-auto`
+takes no `runner=` argument. The issue and project-pr steps keep `level` and `source`: each entry's `flow.sh begin` takes them.
 
 ## The report
 
@@ -230,8 +230,8 @@ When the last `step <i>` line has its `ended` line, go on at step 5 of **The dri
   with no sub-issue of that title, and their bodies are in `$TMP/T<k>.md`. A writer whose handle is gone is started
   again. **The split** in `steps/split.md` goes on from its filing of the sub-issues, step 10, for those tasks.
 - **Every other split step and every doctor step** starts over from `--next`, because `--next` reads a write they
-  left half done. A split step on `agy` starts a new conversation with `start`, and the old `conversationId` is not
-  used again.
+  left half done. A split step or a doctor step on `agy` starts a new conversation with `start`, and the old
+  `conversationId` of its planner or reviewer is not used again.
 
 ## Rules
 
