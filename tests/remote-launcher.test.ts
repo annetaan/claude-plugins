@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -28,13 +29,17 @@ import {
   type AgentState,
   type AppSpace,
   type CoreTerminal,
+  type CoreTerminalDetail,
 } from "../plugins/annetaan/skills/remote-launcher/scripts/pure/herdr.ts";
 import {
   encodeProjectDir,
   headOf,
   holdsSessionsOf,
   lastTitle,
+  lastUserMessage,
+  matchAgent,
   newestFirst,
+  parseRunningAgents,
   pickEnded,
   type Candidate,
   type Head,
@@ -384,7 +389,7 @@ test("ready: idle, done and working are ready; blocked, error and no status are 
   }
 });
 
-test("terminal entries: tab name from the app, state from the core, ours and launcher from the marks", () => {
+test("terminal entries: tab name from the app, state from the core, ours and launcher from the marks, lastUserMessage from the map", () => {
   const app = space({ main: ["t1"], launcher: ["t2"], "Login fix": ["t4", "t6"] });
   const other: AppSpace = { ...space({ elsewhere: ["t8"] }), id: "s2", name: "other" };
   assert.equal(spaceOf([other, app], "t6"), app);
@@ -401,10 +406,16 @@ test("terminal entries: tab name from the app, state from the core, ours and lau
       ],
       new Set(["t4", "t7"]),
       new Set(["t2"]),
+      new Map([
+        ["t1", "fix the login page"],
+        ["t2", null],
+        ["t4", "/annetaan:workflow add a test"],
+      ]),
     ),
     [
       {
         terminal: "t1",
+        lastUserMessage: "fix the login page",
         tab: "main",
         agent: "claude-code",
         state: "working",
@@ -413,6 +424,7 @@ test("terminal entries: tab name from the app, state from the core, ours and lau
       },
       {
         terminal: "t2",
+        lastUserMessage: null,
         tab: "launcher",
         agent: "claude-code",
         state: "idle",
@@ -421,6 +433,7 @@ test("terminal entries: tab name from the app, state from the core, ours and lau
       },
       {
         terminal: "t4",
+        lastUserMessage: "/annetaan:workflow add a test",
         tab: "Login fix",
         agent: "claude-code",
         state: "done",
@@ -429,6 +442,7 @@ test("terminal entries: tab name from the app, state from the core, ours and lau
       },
       {
         terminal: "t6",
+        lastUserMessage: null,
         tab: "Login fix",
         agent: "zsh",
         state: "none",
@@ -437,6 +451,7 @@ test("terminal entries: tab name from the app, state from the core, ours and lau
       },
       {
         terminal: "t7",
+        lastUserMessage: null,
         tab: null,
         agent: "claude-code",
         state: "idle",
@@ -536,6 +551,141 @@ test("ended sessions: only cwd under the directory, entrypoint cli, not running,
   assert.equal(picked[0]?.cwd, "/d/.claude/worktrees/run");
 });
 
+test("last user message: latest user text or human prompt queued mid-turn, whitespace collapsed, reminders stripped, meta/sidechain/tool_result/synthetic/interrupt/markup-only skipped, slash command formatted, capped at 120 code points with ellipsis, null when none", () => {
+  const log = (...lines: readonly unknown[]): string =>
+    lines.map((line) => (typeof line === "string" ? line : JSON.stringify(line))).join("\n");
+  const user = (content: unknown, fields: Readonly<Record<string, unknown>> = {}): unknown => ({
+    type: "user",
+    message: { role: "user", content },
+    ...fields,
+  });
+  const assistant = { type: "assistant", message: { content: [{ type: "text", text: "ok" }] } };
+  assert.equal(
+    lastUserMessage(log(user("first ask"), assistant, user("second\n  ask\tnow  "), assistant)),
+    "second ask now",
+  );
+  assert.equal(
+    lastUserMessage(
+      log(
+        user("the real one"),
+        user([
+          { type: "text", text: "<system-reminder>\nnote\n</system-reminder>\nwith reminder" },
+        ]),
+      ),
+    ),
+    "with reminder",
+  );
+  const skipped: readonly unknown[] = [
+    user("meta", { isMeta: true }),
+    user("sidechain", { isSidechain: true }),
+    user([{ type: "tool_result", tool_use_id: "x", content: "tool output" }]),
+    user("<system-reminder>only a reminder</system-reminder>"),
+    user("Another Claude session sent a message: hi"),
+    user("<task-notification>done</task-notification>"),
+    user("<local-command-stdout>out</local-command-stdout>"),
+    user("Caveat: The messages below were generated"),
+    user("This session is being continued from a previous conversation"),
+    user("[Request interrupted by user]"),
+    user("<command-message>x</command-message>\n<bash-stdout>y</bash-stdout>"),
+    user("<command-name> </command-name>"),
+    user("   "),
+    { type: "assistant", message: { content: "user" } },
+    'not json with "user"',
+  ];
+  const queued = (prompt: unknown, origin: unknown, commandMode = "prompt"): unknown => ({
+    type: "attachment",
+    isSidechain: false,
+    attachment: { type: "queued_command", prompt, commandMode, origin },
+  });
+  assert.equal(
+    lastUserMessage(
+      log(
+        user("first ask"),
+        assistant,
+        queued("typed while\n it worked", { kind: "human" }),
+        assistant,
+      ),
+    ),
+    "typed while it worked",
+  );
+  assert.equal(
+    lastUserMessage(
+      log(user("first ask"), queued([{ type: "text", text: "as blocks" }], { kind: "human" })),
+    ),
+    "as blocks",
+  );
+  assert.equal(
+    lastUserMessage(
+      log(
+        user("kept"),
+        queued(
+          "<task-notification>done</task-notification>",
+          { kind: "task-notification" },
+          "task-notification",
+        ),
+        queued("a report", { kind: "peer", name: "annetaan:workflow-design" }),
+        queued("<task-notification>x</task-notification>", { kind: "human" }),
+        { type: "attachment", attachment: { type: "edited_text_file", prompt: "user" } },
+      ),
+    ),
+    "kept",
+  );
+  assert.equal(lastUserMessage(log(user("kept"), ...skipped)), "kept");
+  assert.equal(lastUserMessage(log(...skipped)), null);
+  assert.equal(lastUserMessage(""), null);
+  assert.equal(
+    lastUserMessage(
+      log(
+        user(
+          "<command-message>annetaan:workflow</command-message>\n<command-name>/annetaan:workflow</command-name>\n<command-args>add\n a test</command-args>",
+        ),
+      ),
+    ),
+    "/annetaan:workflow add a test",
+  );
+  assert.equal(
+    lastUserMessage(
+      log(user("<command-name>/compact</command-name>\n<command-args></command-args>")),
+    ),
+    "/compact",
+  );
+  assert.equal(lastUserMessage(log(user("<command-name>/clear</command-name>"))), "/clear");
+  assert.equal(lastUserMessage(`${JSON.stringify(user("crlf"))}\r\n`), "crlf");
+  const exact = "😀".repeat(120);
+  assert.equal(lastUserMessage(log(user(exact))), exact);
+  const capped = lastUserMessage(log(user(`${"😀".repeat(119)}ab`)));
+  assert.equal(capped, `${"😀".repeat(119)}…`);
+  assert.equal(Array.from(capped ?? "").length, 120);
+});
+
+test("running agent match: foreground pid preferred over terminal pid, fallback to terminal pid, null when unmatched or missing", () => {
+  const agents = parseRunningAgents([
+    { sessionId: "a", pid: 10, cwd: "/w", kind: "interactive" },
+    { sessionId: "b", pid: 20 },
+    { sessionId: "c", pid: Number.POSITIVE_INFINITY, cwd: 3 },
+    { id: "bg", pid: 30 },
+    "junk",
+  ]);
+  assert.deepEqual(agents, [
+    { sessionId: "a", pid: 10, cwd: "/w" },
+    { sessionId: "b", pid: 20, cwd: null },
+    { sessionId: "c", pid: null, cwd: null },
+  ]);
+  assert.deepEqual(parseRunningAgents({ sessionId: "a" }), []);
+  const detail = (pid: number | null, foreground: number | null): CoreTerminalDetail => ({
+    pid,
+    foreground: { pid: foreground },
+  });
+  assert.equal(matchAgent(detail(20, 10), agents)?.sessionId, "a");
+  assert.equal(matchAgent(detail(20, 99), agents)?.sessionId, "b");
+  assert.equal(matchAgent(detail(20, null), agents)?.sessionId, "b");
+  assert.equal(matchAgent({ pid: 10, foreground: null }, agents)?.sessionId, "a");
+  assert.equal(matchAgent({ pid: 20 }, agents)?.sessionId, "b");
+  assert.equal(matchAgent(detail(98, 99), agents), null);
+  assert.equal(matchAgent({}, agents), null);
+  assert.equal(matchAgent(null, agents), null);
+});
+
 const tmp = mkdtempSync(join(tmpdir(), "remote-launcher-"));
 after(() => {
   rmSync(tmp, { recursive: true, force: true });
@@ -558,6 +708,7 @@ const setHerdr = (state: {
   readonly sessions?: readonly CoreTerminal[];
   readonly wait?: AgentState | null;
   readonly reads?: readonly string[];
+  readonly details?: Readonly<Record<string, CoreTerminalDetail>>;
 }): void => {
   const files: Readonly<Record<string, unknown>> = {
     "app-ls.json": {
@@ -584,6 +735,12 @@ const setHerdr = (state: {
     );
   });
   writeFileSync(join(fake, "hc-read-count"), "0");
+  for (const name of readdirSync(fake).filter((found) => found.startsWith("hc-get-"))) {
+    rmSync(join(fake, name));
+  }
+  for (const [address, detail] of Object.entries(state.details ?? {})) {
+    writeFileSync(join(fake, `hc-get-${address}.json`), JSON.stringify(detail));
+  }
 };
 
 const fakeBin = (name: string, body: readonly string[]): void => {
@@ -618,6 +775,9 @@ fakeBin("hc", [
   '      *) cat "$FAKE/hc-ls.json" ;;',
   "    esac ;;",
   "  label|kill) echo '{}' ;;",
+  "  get)",
+  '    if [ ! -f "$FAKE/hc-get-$2.json" ]; then echo \'{"error":{"kind":"not_found","message":"no terminal"}}\' >&2; exit 3; fi',
+  '    cat "$FAKE/hc-get-$2.json" ;;',
   "  read)",
   '    n=$(( $(cat "$FAKE/hc-read-count") + 1 )); echo "$n" >"$FAKE/hc-read-count"',
   '    cat "$FAKE/hc-read-$n.json" ;;',
@@ -766,19 +926,30 @@ test("launcher.sh list reads the logs under REMOTE_LAUNCHER_PROJECTS", () => {
     ],
     launchers: [terminal("t2", "claude-code", "idle")],
     sessions: [terminal("t4", "claude-code", "idle")],
+    details: {
+      t1: { pid: 900, foreground: { pid: 101 } },
+      t2: { pid: 902, foreground: { pid: 903 } },
+      t3: { pid: 904, foreground: null },
+      t4: { pid: 202, foreground: null },
+    },
   });
   const own = join(projects, encodeProjectDir(work));
   const other = join(projects, `${encodeProjectDir(work)}x`);
   mkdirSync(own, { recursive: true });
   mkdirSync(other, { recursive: true });
   const logs: readonly (readonly [string, string, string, number])[] = [
-    [own, "ended-new", logText(work, { titles: ["old title", "Login fix"] }), 300],
-    [own, "running", logText(work), 400],
+    [
+      own,
+      "ended-new",
+      logText(work, { titles: ["old title", "Login fix"], content: "fix the\n  login page" }),
+      300,
+    ],
+    [own, "running", logText(work, { content: "add a test" }), 400],
     [own, "sdk", logText(work, { entrypoint: "sdk-cli" }), 350],
     [own, "serve", logText(work, { content: serveContent }), 360],
     [own, "gone", logText(join(work, "gone")), 370],
-    [own, "ended-old", logText(work), 100],
-    [other, "elsewhere", logText(`${work}x`), 500],
+    [own, "ended-old", logText(work, { content: "[Request interrupted by user]" }), 100],
+    [other, "elsewhere", logText(`${work}x`, { content: "work elsewhere" }), 500],
   ];
   for (const [dir, session, text, seconds] of logs) {
     const path = join(dir, `${session}.jsonl`);
@@ -787,15 +958,31 @@ test("launcher.sh list reads the logs under REMOTE_LAUNCHER_PROJECTS", () => {
   }
   writeFileSync(
     join(fake, "claude-agents.json"),
-    JSON.stringify([{ sessionId: "running", cwd: work, kind: "interactive" }, { id: "bg" }]),
+    JSON.stringify([
+      { sessionId: "elsewhere", pid: 101, cwd: `${work}x`, kind: "interactive" },
+      { sessionId: "running", pid: 202, kind: "interactive" },
+      { id: "bg" },
+    ]),
   );
   const ran = launcher(["list"]);
   assert.equal(ran.out["status"], "listed");
   assert.equal(ran.out["space"], "proj");
   assert.equal(ran.out["dir"], work);
   assert.deepEqual(ran.out["ended"], [
-    { session: "ended-new", title: "Login fix", cwd: work, at: new Date(300_000).toISOString() },
-    { session: "ended-old", title: null, cwd: work, at: new Date(100_000).toISOString() },
+    {
+      session: "ended-new",
+      title: "Login fix",
+      lastUserMessage: "fix the login page",
+      cwd: work,
+      at: new Date(300_000).toISOString(),
+    },
+    {
+      session: "ended-old",
+      title: null,
+      lastUserMessage: null,
+      cwd: work,
+      at: new Date(100_000).toISOString(),
+    },
   ]);
   assert.deepEqual(
     (ran.out["terminals"] as readonly Readonly<Record<string, unknown>>[]).map((entry) => [
@@ -805,15 +992,60 @@ test("launcher.sh list reads the logs under REMOTE_LAUNCHER_PROJECTS", () => {
       entry["state"],
       entry["launcher"],
       entry["ours"],
+      entry["lastUserMessage"],
     ]),
     [
-      ["t1", "main", "claude-code", "working", false, false],
-      ["t2", "launcher", "claude-code", "idle", true, true],
-      ["t3", "shell", "zsh", "none", false, false],
-      ["t4", "Login fix", "claude-code", "idle", false, true],
+      ["t1", "main", "claude-code", "working", false, false, "work elsewhere"],
+      ["t2", "launcher", "claude-code", "idle", true, true, null],
+      ["t3", "shell", "zsh", "none", false, false, null],
+      ["t4", "Login fix", "claude-code", "idle", false, true, "add a test"],
     ],
   );
+  assert.deepEqual(
+    ran.calls.filter((call) => call[1] === "get").map((call) => call.slice(0, 4)),
+    [
+      ["hc", "get", "t1", "--json"],
+      ["hc", "get", "t2", "--json"],
+      ["hc", "get", "t4", "--json"],
+    ],
+  );
+  assert.equal(ran.calls.filter((call) => call[0] === "claude").length, 1);
   assert.deepEqual(made(ran), []);
+});
+
+test("launcher.sh continue resumes an ended session in its cwd, and refuses a running one", () => {
+  setHerdr({ tabs: { main: ["t1"] } });
+  const own = join(projects, encodeProjectDir(work));
+  mkdirSync(own, { recursive: true });
+  writeFileSync(join(own, "to-resume.jsonl"), logText(work, { content: "resume me" }));
+  writeFileSync(join(own, "still-running.jsonl"), logText(work, { content: "busy" }));
+  writeFileSync(
+    join(fake, "claude-agents.json"),
+    JSON.stringify([{ sessionId: "still-running", pid: 303, cwd: work }]),
+  );
+  const ran = launcher(["continue", "--session", "to-resume", "--topic", "Resume"]);
+  assert.deepEqual(ran.out, {
+    status: "started",
+    terminal: "t9",
+    tab: "Resume",
+    session: "proj: Resume",
+    cwd: work,
+    resumed: "to-resume",
+  });
+  assert.deepEqual(tabNew(ran), {
+    space: "s1",
+    name: "Resume",
+    folder: work,
+    argv: continueArgv("proj", "Resume", "to-resume"),
+    focus: false,
+  });
+  assert.deepEqual(
+    ran.calls.filter((call) => call[1] === "get"),
+    [],
+  );
+  const refused = launcher(["continue", "--session", "still-running", "--topic", "Busy"]);
+  assert.equal(refused.out["reason"], "not-ended");
+  assert.deepEqual(made(refused), []);
 });
 
 test("launcher.sh new stops with not-ready when the session waits at a dialog, and passes Herdr.app errors on", () => {

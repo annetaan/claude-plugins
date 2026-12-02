@@ -20,6 +20,13 @@ export type CoreTerminal = {
   readonly status?: AgentState | null;
 };
 
+export type CoreTerminalDetail = {
+  readonly pid?: number | null;
+  readonly foreground?: {
+    readonly pid?: number | null;
+  } | null;
+};
+
 export type Mark = "launcher" | "session";
 
 export const MARK = "annetaan.remote-launcher";
@@ -191,6 +198,7 @@ export type TerminalEntry = {
   readonly state: AgentState | "none";
   readonly ours: boolean;
   readonly launcher: boolean;
+  readonly lastUserMessage: string | null;
 };
 
 export const terminalEntries = (
@@ -198,6 +206,7 @@ export const terminalEntries = (
   core: readonly CoreTerminal[],
   sessions: ReadonlySet<string>,
   launchers: ReadonlySet<string>,
+  lastUserMessages: ReadonlyMap<string, string | null>,
 ): readonly TerminalEntry[] =>
   core.map((found) => ({
     terminal: found.address,
@@ -206,4 +215,5 @@ export const terminalEntries = (
     state: found.status ?? "none",
     ours: sessions.has(found.address) || launchers.has(found.address),
     launcher: launchers.has(found.address),
+    lastUserMessage: lastUserMessages.get(found.address) ?? null,
   }));

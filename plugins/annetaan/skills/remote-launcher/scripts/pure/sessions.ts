@@ -1,3 +1,5 @@
+import type { CoreTerminalDetail } from "./herdr.ts";
+
 export const encodeProjectDir = (path: string): string => path.replace(/[^A-Za-z0-9]/gu, "-");
 
 export const holdsSessionsOf = (name: string, dir: string): boolean => {
@@ -35,7 +37,9 @@ const textOf = (content: unknown): string => {
   }
   return content
     .map((block: unknown) =>
-      isRecord(block) && typeof block["text"] === "string" ? block["text"] : "",
+      isRecord(block) && block["type"] === "text" && typeof block["text"] === "string"
+        ? block["text"]
+        : "",
     )
     .join("\n");
 };
@@ -84,6 +88,126 @@ export const lastTitle = (text: string): string | null => {
   }
   return title;
 };
+
+export const LAST_MESSAGE_LIMIT = 120;
+
+const SKIP_PREFIXES: readonly string[] = [
+  "Another Claude session sent a message",
+  "<task-notification>",
+  "<local-command-",
+  "Caveat: The messages below",
+  "This session is being continued from a previous conversation",
+  "[Request interrupted",
+];
+
+const REMINDER = /<system-reminder>.*?<\/system-reminder>/gsu;
+const COMMAND_NAME = /<command-name>(.*?)<\/command-name>/su;
+const COMMAND_ARGS = /<command-args>(.*?)<\/command-args>/su;
+const OPENING_TAG = /^<[a-z-]+>/u;
+const TAGGED = /<[^>]+>.*?<\/[^>]+>/gsu;
+const OUTSIDE_MARKUP = /[^\s<>]/u;
+
+const markupOnly = (text: string): boolean =>
+  text.startsWith("<") && OPENING_TAG.test(text) && !OUTSIDE_MARKUP.test(text.replace(TAGGED, ""));
+
+const oneLine = (text: string): string => {
+  const points = Array.from(text.replace(/\s+/gu, " ").trim());
+  return points.length > LAST_MESSAGE_LIMIT
+    ? `${points.slice(0, LAST_MESSAGE_LIMIT - 1).join("")}…`
+    : points.join("");
+};
+
+const humanQueued = (attachment: unknown): string => {
+  if (
+    !isRecord(attachment) ||
+    attachment["type"] !== "queued_command" ||
+    attachment["commandMode"] !== "prompt"
+  ) {
+    return "";
+  }
+  const origin = attachment["origin"];
+  const prompt = attachment["prompt"];
+  return isRecord(origin) && origin["kind"] === "human" ? textOf(prompt) : "";
+};
+
+const spoken = (record: Readonly<Record<string, unknown>>): string => {
+  if (Boolean(record["isSidechain"]) || Boolean(record["isMeta"])) {
+    return "";
+  }
+  if (record["type"] === "attachment") {
+    return humanQueued(record["attachment"]);
+  }
+  const message = record["message"];
+  return record["type"] === "user" && isRecord(message) ? textOf(message["content"]) : "";
+};
+
+const utterance = (record: Readonly<Record<string, unknown>>): string | null => {
+  const text = spoken(record).replace(REMINDER, "").trim();
+  if (text === "" || SKIP_PREFIXES.some((prefix) => text.startsWith(prefix))) {
+    return null;
+  }
+  const command = COMMAND_NAME.exec(text);
+  if (command !== null) {
+    const args = COMMAND_ARGS.exec(text)?.[1] ?? "";
+    const formatted = `${(command[1] ?? "").trim()} ${args.trim()}`.trim();
+    return formatted === "" ? null : oneLine(formatted);
+  }
+  return markupOnly(text) ? null : oneLine(text);
+};
+
+export const lastUserMessage = (text: string): string | null => {
+  const lines = text.split(/\r\n|\r|\n/u);
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i] ?? "";
+    if (!line.includes('"user"') && !line.includes('"queued_command"')) {
+      continue;
+    }
+    const record = parsedLine(line);
+    const found = record === null ? null : utterance(record);
+    if (found !== null) {
+      return found;
+    }
+  }
+  return null;
+};
+
+export type RunningAgent = {
+  readonly sessionId: string;
+  readonly pid: number | null;
+  readonly cwd: string | null;
+};
+
+export const parseRunningAgents = (raw: unknown): readonly RunningAgent[] =>
+  Array.isArray(raw)
+    ? raw.flatMap((item: unknown) => {
+        if (!isRecord(item) || typeof item["sessionId"] !== "string") {
+          return [];
+        }
+        const pid = item["pid"];
+        const cwd = item["cwd"];
+        return [
+          {
+            sessionId: item["sessionId"],
+            pid: typeof pid === "number" && Number.isFinite(pid) ? pid : null,
+            cwd: typeof cwd === "string" ? cwd : null,
+          },
+        ];
+      })
+    : [];
+
+const agentWithPid = (
+  pid: number | null | undefined,
+  agents: readonly RunningAgent[],
+): RunningAgent | null =>
+  typeof pid === "number" ? (agents.find((agent) => agent.pid === pid) ?? null) : null;
+
+export const matchAgent = (
+  detail: CoreTerminalDetail | null,
+  agents: readonly RunningAgent[],
+): RunningAgent | null =>
+  detail === null
+    ? null
+    : (agentWithPid(detail.foreground?.pid, agents) ?? agentWithPid(detail.pid, agents));
 
 export type Log = { readonly path: string; readonly session: string; readonly mtimeMs: number };
 
@@ -136,13 +260,19 @@ export const pickEnded = (
 export type EndedEntry = {
   readonly session: string;
   readonly title: string | null;
+  readonly lastUserMessage: string | null;
   readonly cwd: string;
   readonly at: string;
 };
 
-export const endedEntry = (ended: Ended, title: string | null): EndedEntry => ({
+export const endedEntry = (
+  ended: Ended,
+  title: string | null,
+  lastUserMessage: string | null,
+): EndedEntry => ({
   session: ended.log.session,
   title,
+  lastUserMessage,
   cwd: ended.cwd,
   at: new Date(ended.log.mtimeMs).toISOString(),
 });

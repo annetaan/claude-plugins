@@ -82,13 +82,16 @@ Then wait for the user. Map each message to one of these commands, and run it on
   session starts empty. The new session takes `<request>` as its first message.
 - **`--worktree`** only when the user asks for a worktree.
 - **`continue`** only with a `session` from the last `ended` list. Show that list to the user as numbered titles
-  (`title`, or the time `at` when the title is `null`) and let the user pick one. A session that still runs is not in
+  (`title`, or the time `at` when the title is `null`), each with its `lastUserMessage`, the last thing the user
+  said in that session, when it is not `null`, and let the user pick one. A session that still runs is not in
   the list. When the user wants one that runs without Remote Control, offer `remote` with that session's `terminal`
   from `list`.
+- **Showing `list`**: show the terminals with their `tab`, `agent` and `state`, and `lastUserMessage`, the last thing
+  the user said in that session, when it is not `null`.
 - **`close`** only when the user asks for it, with a `terminal` from the last `list` that the user picked. Show the
-  terminals with their `tab`, `agent` and `state`.
+  terminals as **Showing `list`** says.
 - **`remote`** only with a `terminal` from the last `list` whose `agent` is `claude-code`, that the user picked. Show
-  the terminals with their `tab`, `agent` and `state`.
+  the terminals as **Showing `list`** says.
 - **Report each result.** For `started`, the Remote Control name `session` to look for in the Claude app, which
   appears within seconds. After `--prompt`, say that the session is already working on the request. For `enabled`,
   the Remote Control name `session` and its `url`. For `active`, that Remote Control was already on, and its `url`.
