@@ -68,7 +68,15 @@ test("begin records the level and source it is given, unchanged, in run.json and
 });
 
 test("begin writes every field of each entry to run.json and prints them, and status reads them back", () => {
-  const none = { head: null, issue: null, parent: null, pr: null, from: null, tmp: null };
+  const none = {
+    head: null,
+    issue: null,
+    parent: null,
+    pr: null,
+    from: null,
+    tmp: null,
+    designSession: null,
+  };
   const cases: readonly (readonly [readonly string[], Readonly<Record<string, unknown>>])[] = [
     [["--entry", "standalone", "--base", "main"], { entry: "standalone", base: "main" }],
     [
@@ -225,6 +233,79 @@ test("status exits 1 on a run.json without entry", () => {
   assert.equal(result.status, 1, result.stdout);
   assert.ok(result.stderr.includes(path), result.stderr);
   assert.equal(result.stdout, "");
+});
+
+test("design-session records agy with its conversationId or claude in run.json, a later call replaces the earlier one, and status reads it back", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const path = join(workdir, "run.json");
+  const begunRecord = JSON.parse(read(path));
+  const agy = { runner: "agy", conversationId: "conv-1" };
+  assert.deepEqual(flowJson("design-session", wt, "agy", "conv-1"), {
+    status: "ok",
+    designSession: agy,
+  });
+  let runJson = JSON.parse(read(path));
+  assert.deepEqual(Object.keys(runJson), [...RECORD_KEYS]);
+  assert.deepEqual(runJson, { ...begunRecord, designSession: agy });
+  assert.deepEqual(flowJson("status", wt).designSession, agy);
+  const claude = { runner: "claude", conversationId: null };
+  assert.deepEqual(flowJson("design-session", wt, "claude"), {
+    status: "ok",
+    designSession: claude,
+  });
+  runJson = JSON.parse(read(path));
+  assert.deepEqual(Object.keys(runJson), [...RECORD_KEYS]);
+  assert.deepEqual(runJson, { ...begunRecord, designSession: claude });
+  const d = flowJson("status", wt);
+  assert.deepEqual(Object.fromEntries(RECORD_KEYS.map((key) => [key, d[key]])), {
+    ...begunRecord,
+    designSession: claude,
+  });
+});
+
+test("design-session stops with no-run without a run, and exits 1 on a bad runner, a missing or blank conversationId, an extra word or a relative path", () => {
+  setup();
+  assert.equal(flowJson("design-session", wt, "claude").reason, "no-run");
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const path = join(workdir, "run.json");
+  const before = read(path);
+  for (const words of [["agy"], ["agy", "  "], ["claude", "x"], ["other"]]) {
+    const result = flow("design-session", wt, ...words);
+    assert.equal(result.status, 1, `${words.join(" ")}: ${result.stdout}`);
+    assert.equal(
+      lines(result.stderr).at(-1),
+      "flow: design-session needs agy <conversationId> or claude",
+      words.join(" "),
+    );
+  }
+  for (const words of [["agy", "a", "b"], []]) {
+    const result = flow("design-session", wt, ...words);
+    assert.equal(result.status, 1, `${words.join(" ")}: ${result.stdout}`);
+  }
+  const relative = flow("design-session", "relative/wt", "claude");
+  assert.equal(relative.status, 1);
+  assert.match(relative.stderr, /must be absolute paths: relative\/wt/u);
+  assert.equal(read(path), before);
+});
+
+test("status exits 1 on a run.json whose designSession is not null, agy with an id, or claude with null", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const path = join(workdir, "run.json");
+  const { designSession: _dropped, ...without } = JSON.parse(read(path));
+  for (const runJson of [
+    without,
+    { ...without, designSession: { runner: "agy", conversationId: "" } },
+    { ...without, designSession: { runner: "claude", conversationId: "x" } },
+    { ...without, designSession: { runner: "other", conversationId: null } },
+  ]) {
+    write(path, `${JSON.stringify(runJson)}\n`);
+    const result = flow("status", wt);
+    assert.equal(result.status, 1, `${JSON.stringify(runJson)}: ${result.stdout}`);
+    assert.ok(result.stderr.includes(path), result.stderr);
+    assert.equal(result.stdout, "");
+  }
 });
 
 test("status prints branch, agents, seats, progress and files from git, the level and the work directory", () => {

@@ -16,9 +16,9 @@ marketplace in `/plugin`.
 The plugin needs `git`, `gh` 2.99.0 or later, and Bun or Node.js 24 or later. Without either runtime, a script
 stops with `annetaan: needs Bun, or Node.js 24 or later`.
 
-The Antigravity CLI `agy` is optional. With the [runner](#levels) `agy`, the default, `pj-plan` and
-`pj-auto`'s split step run their planner, and `pj-auto`'s doctor step its reviewer, on it when it is on `PATH` and
-signed in, and on Claude otherwise.
+The Antigravity CLI `agy` is optional. With the [runner](#levels) `agy`, the default, `workflow` and `pj-auto`'s
+issue step run their design session, `pj-plan` and `pj-auto`'s split step their planner, and `pj-auto`'s doctor step
+its reviewer, on it when it is on `PATH` and signed in, and on Claude otherwise.
 
 ## How the skills fit together
 
@@ -150,7 +150,9 @@ issue labelled `decision` for each design decision a person should read
 for a change a reviewer can judge as one pull request, and `pj-plan` for more. It asks for no approval, only what it
 cannot go on without. It works in `.claude/worktrees/run-<stamp>`, so your clone may be dirty, and it leaves a work
 report that `/annetaan:cleanup` moves into your clone
-([The worktree and cleaning up](skills/workflow/README.md#the-worktree-and-cleaning-up)).
+([The worktree and cleaning up](skills/workflow/README.md#the-worktree-and-cleaning-up)). The design session runs on
+`agy` when the repository's [runner](#levels) is `agy`, and on `annetaan:workflow-design` when `agy` cannot take its
+first turn. A later turn that fails on `agy` stops the run.
 
 Given one issue, the run labels it `doing`, assigns it to you and closes it from the pull request, which is assigned
 to you too.
@@ -228,7 +230,10 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
 - **Issues run and merged.** Each `ready` issue of the run order goes through workflow in a git worktree of its own
   under `.claude/worktrees/`, so you can keep working in your clone. On the first one it creates the project's branch
   and assigns you to the parent, and it stops when someone else is assigned. [workflow](skills/workflow/README.md#driven-from-an-issue)
-  first has a design session detail the issue against the code on the project's branch. It may redraw the issue's
+  first has a design session detail the issue against the code on the project's branch. The design session runs on
+  `agy` when the repository's runner is `agy`, and on `annetaan:workflow-design` when `agy` cannot take its first
+  turn. A later turn that fails on `agy` stops the issue step with nothing pushed and no pull request opened, and the
+  next issue step redoes the issue in a new worktree. It may redraw the issue's
   body and the order of the issues left, and when it finds a decision only you can make, the drive adds it to the
   issue and stops, so you tick it. Then the issue runs as one or more reviewed commits, a draft pull request, and the
   merge into the project's branch once every check on the pull request passes, required or not. `pj-auto` then closes
@@ -474,8 +479,9 @@ default level, `standard`, `workflow-reviewer`'s those of seat a, and `workflow`
 repository's level with each call. Every other agent runs as its frontmatter says. When a Fable agent cannot start, the skill spawns it again on
 opus at the same effort. At `standard` the review has one seat; at `high` it has two, on different models. A seat that returns no report is a
 dropout: the round goes on with the seats that reported.
-Two agents can run on `agy` when the runner is `agy` (see [Levels](#levels)): `annetaan:pj-planner`, in `pj-plan`
-and in `pj-auto`'s split step, and `annetaan:pj-reviewer`, in `pj-auto`'s doctor step. `agy` then uses the model of
+Three agents can run on `agy` when the runner is `agy` (see [Levels](#levels)): `annetaan:workflow-design`, in
+`workflow` and in `pj-auto`'s issue step, `annetaan:pj-planner`, in `pj-plan` and in `pj-auto`'s split step, and
+`annetaan:pj-reviewer`, in `pj-auto`'s doctor step. `agy` then uses the model of
 its own settings, not the level's.
 
 | Agent | Model | Effort | Role |

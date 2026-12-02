@@ -48,10 +48,11 @@ Run once, from `<WT>`:
 
 ## Design
 
-Create the design session's scratch directory first:
+Create the design session's scratch directory first, then read the tree and keep the output of `git status`:
 
 ```bash
 mkdir -p <WORKDIR>/scratch/design
+git status --porcelain
 ```
 
 Hand the user's request to the design session as it was written, with the work directory and a `Scratch:` line. This is
@@ -68,14 +69,37 @@ Agent(subagent_type: "annetaan:workflow-design", description: "design",
 When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.workflow-design.fallback` of the
 level JSON, or of `flow.sh status <WT>`.
 
+`runner` of the kept `level.sh show` JSON picks how the design session starts (**The level** in `SKILL.md`):
+
+- **`claude`**: make the `Agent` call above, with its fallback, then run
+  `<plugin>/scripts/flow.sh design-session <WT> claude`. Nothing of `agy` runs.
+- **`agy`**: Write the text of the `Agent` call's prompt, with `$FLOW`, the request, the `Work directory:` and
+  `Scratch:` lines and the worktree line filled in, to `<WORKDIR>/prompts/design.md`. Run this in place of the
+  `Agent` call, with `run_in_background: true`, and wait for its exit:
+
+  ```bash
+  <plugin>/scripts/agy-agent.sh start --cwd <WT> --prompt-file <WORKDIR>/prompts/design.md
+  ```
+
+  - `ok`: run `git status --porcelain` again. When it differs from the kept output, stop, name the paths and take
+    **Ending with nothing changed** in `worktree.md`. Otherwise run
+    `<plugin>/scripts/flow.sh design-session <WT> agy <conversationId>`. `text` is the design session's report.
+  - `unavailable` or `error`: print `workflow-design: agy <status>: <reason>`, make the `Agent` call above, with
+    `agents.workflow-design` and its fallback, then run `<plugin>/scripts/flow.sh design-session <WT> claude`.
+  - A non-zero exit: quote it and take **Ending with nothing changed** in `worktree.md`.
+
+A non-zero exit or a `stop` of `flow.sh design-session` is quoted and takes **Ending with nothing changed** in
+`worktree.md`. Keep the `designSession` it prints: every later turn to the design session goes through
+**Sending to the design session** in `SKILL.md`.
+
 When the design comes back:
 
 - **If feasibility is "no" or "conditional"**, hand that to the user and wait. Do not walk past it.
-- **An open question with no `Only you know:` line goes back.** `SendMessage` the design session to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`, and `<WORKDIR>/plan.md` when the plan changes.
-- **The plan is `<WORKDIR>/plan.md`**, an ordered list of tasks, each with the files it touches. When `<WORKDIR>/design.md`, `<WORKDIR>/plan.md` or `<WORKDIR>/detail/task-1.md` is missing, use `SendMessage` to make the design session write it.
+- **An open question with no `Only you know:` line goes back.** Ask the design session through **Sending to the design session** in `SKILL.md` to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`, and `<WORKDIR>/plan.md` when the plan changes.
+- **The plan is `<WORKDIR>/plan.md`**, an ordered list of tasks, each with the files it touches. When `<WORKDIR>/design.md`, `<WORKDIR>/plan.md` or `<WORKDIR>/detail/task-1.md` is missing, make the design session write it through **Sending to the design session** in `SKILL.md`.
 - **The round cap is five per scope, a task or the integration review, and it is fixed.** Mention it once in the start message. Do not negotiate the number (see **The round cap** in `loop.md`).
 
-**Keep the design session alive for the whole flow.** You go back to it twice. Before every task from task 2
+**Keep the design session alive for the whole flow**: the agent, or on `agy` its `conversationId`. You go back to it twice. Before every task from task 2
 onward, to have it detail that task against the tree the task before left, while that task is committed
 (**Commit** in `loop.md`). And whenever the plan breaks,
 to have it redraw the remaining tasks.
@@ -88,7 +112,7 @@ pull request on its own.
 
 **Ask the open questions**, when the design has any. They go to the user with `AskUserQuestion`. **One call holds
 four questions at most**, so ask in as many calls as it takes, in the order the design gives them. Send the answers
-back with `SendMessage` so the design session can settle them: it keeps each question in `<WORKDIR>/design.md` with the user's answer on an `Answered:` line,
+back through **Sending to the design session** in `SKILL.md` so the design session can settle them: it keeps each question in `<WORKDIR>/design.md` with the user's answer on an `Answered:` line,
 rewrites the design for that answer, and rewrites `<WORKDIR>/plan.md` when the plan changes. Each question carries its `Only you know:` line. With
 no open question, ask nothing.
 
@@ -99,7 +123,7 @@ message**, and go on to **The branch** in the same turn, without waiting for an 
 - the name of the new branch, and `base: <base>`
 - the worktree `<WT>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`. When **Sharing `.worktreeinclude`** in `worktree.md` opened or updated a pull request, its URL, and that it is the user's to merge
 - that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `ready` copied and the ones the Copy answers copied, and that the first worker prepares the rest the tests need, such as dependencies, and records the steps in the handover notes
-- `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it
+- `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it. When `designSession.runner` is `agy`, also that the design session runs on the Antigravity CLI and the level's model and effort do not apply to it
 - when **The issue** took one, its URL, that it carries `doing` and is assigned to you, and that `Closes #<n>` heads the pull request body, which closes it when the pull request merges into the default branch; when **The issue** ran and took nothing, the stop's or the failure's message
 - that everything after this runs on its own: per-task implementation and review rounds, the integration review when the plan has more than one task, the push and the pull request, and that saying stop ends the run
 
@@ -108,7 +132,7 @@ message**, and go on to **The branch** in the same turn, without waiting for an 
 ## The branch
 
 ```bash
-git -C <WT> checkout -b <branch name>
+git checkout -b <branch name>
 ```
 
 The name is the one you put in the start message. When git refuses because the name exists, pick another and say so in one line.

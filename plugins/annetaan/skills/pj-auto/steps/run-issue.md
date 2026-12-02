@@ -8,7 +8,8 @@ redraw its body, and stays for the whole run. This run has no approval and no qu
 of the issue is in `<plugin>/shared/format.md`, and the shape of its pull request in
 `<plugin>/shared/between-skills.md` under **Pull requests**.
 
-Read **Agents** in `workflow/SKILL.md`, **The prompts** in `workflow/SKILL.md`, **Begin** in `workflow/SKILL.md`,
+Read **Agents** in `workflow/SKILL.md`, **The prompts** in `workflow/SKILL.md`,
+**Sending to the design session** in `workflow/SKILL.md`, **Begin** in `workflow/SKILL.md`,
 **The run's files** in `workflow/SKILL.md` and **Rules for the whole flow** in `workflow/SKILL.md` before **Begin**
 runs.
 
@@ -68,13 +69,40 @@ Create `<WORKDIR>/scratch/design` with `mkdir -p`. Then write the prompt:
 <plugin>/scripts/flow.sh prompt <WT> design
 ```
 
-and start the design session with its line, `annetaan:workflow-design` with the `model` and `effort` the JSON prints
-(**The prompts** in `workflow/SKILL.md`). The prompt names the issue, the parent, where the parents it waits on are
-listed, the format of an issue, `project.sh`, the run's files and the scratch directory.
-When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with the same prompt file and the
-`fallback` `flow.sh prompt` printed.
+The prompt, `<WORKDIR>/prompts/design.md`, names the issue, the parent, where the parents it waits on are listed, the
+format of an issue, `project.sh`, the run's files and the scratch directory. Its `Work directory:` and `Scratch:`
+lines are the two directories the session may write under. Then read the tree and keep the output:
 
-By what comes back:
+```bash
+git status --porcelain
+```
+
+The `Agent` call is the line of `flow.sh prompt`, `annetaan:workflow-design` with the `model` and `effort` its JSON
+prints (**The prompts** in `workflow/SKILL.md`). When it cannot start, spawn it again as `<plugin>/shared/level.md`
+says, with the same prompt file and the `fallback` `flow.sh prompt` printed.
+
+`runner` of the `level.sh show` JSON that **The level** in `SKILL.md` keeps picks how the design session starts:
+
+- **`claude`**: make the `Agent` call, with its fallback, then run
+  `<plugin>/scripts/flow.sh design-session <WT> claude`. Nothing of `agy` runs.
+- **`agy`**: run this in place of the `Agent` call, with `run_in_background: true`, and wait for its exit:
+
+  ```bash
+  <plugin>/scripts/agy-agent.sh start --cwd <WT> --prompt-file <WORKDIR>/prompts/design.md
+  ```
+
+  - `ok`: run `git status --porcelain` again. When it differs from the kept output, take **The stop procedure** with
+    the reason `user`, naming the paths. Otherwise run
+    `<plugin>/scripts/flow.sh design-session <WT> agy <conversationId>`. `text` is the design session's report.
+  - `unavailable` or `error`: print `workflow-design: agy <status>: <reason>`, make the `Agent` call, with its
+    fallback, then run `<plugin>/scripts/flow.sh design-session <WT> claude`.
+  - A non-zero exit: quote the message and take **The stop procedure** with the reason `user`.
+
+A non-zero exit or a `stop` of `flow.sh design-session` is quoted and takes **The stop procedure** with the reason
+`user`. Keep the `designSession` it prints: every later turn to the design session goes through
+**Sending to the design session** in `workflow/SKILL.md`.
+
+By what comes back, the design session's report, the `Agent` result or `text` on `agy`:
 
 - **`Unplanned:` lines**: `later` goes to **Unplanned work** in `steps/issue.md` as soon as it arrives. `blocking` is the
   stop `blocking`.
@@ -102,7 +130,8 @@ By what comes back:
 - **`Unplanned:` with `later`**: hand it to **Unplanned work** in `steps/issue.md` as soon as it arrives. The task goes on.
 - **`Unplanned:` with `blocking`**: take the stop procedure, then hand the report to **When a run returns** in
   `steps/issue.md`.
-- **`Diverged:`**: send it to the design session with `SendMessage`, and tell the implementation session to wait. The
+- **`Diverged:`**: send it to the design session through **Sending to the design session** in `workflow/SKILL.md`,
+  and tell the implementation session to wait. The
   answer is a redraw of the plan, a new `Body:` for **A redrawn issue** in `steps/issue.md`, or `Stop: ask`. After a
   redraw, the implementation session goes on or a new one starts, as **When the plan breaks** in `workflow/loop.md`
   says.
@@ -114,7 +143,8 @@ By what comes back:
 The sections of `workflow/loop.md` run as written, **Detail and implement** in `workflow/loop.md` and **Commit** in
 `workflow/loop.md` included: from task 2 onward the design session details each task while the task before it is
 committed. Each task gets a new implementation session and new review seats, five rounds, one commit. **When the plan
-breaks** in `workflow/loop.md` and a `Diverged:` report go to the design session with `SendMessage`. A new `Body:`
+breaks** in `workflow/loop.md` and a `Diverged:` report go to the design session through
+**Sending to the design session** in `workflow/SKILL.md`. A new `Body:`
 and a `Stop: ask` from it both go through **A redrawn issue** in `steps/issue.md`, and a `Stop: ask` comes back as the stop
 `decision`, `user` or `detail`, as in **The detail pass**. Existing
 decisions stay byte for byte in every redraw. `flow.sh prompt` reads the issue from `run.json`, so the prompts carry
@@ -151,8 +181,10 @@ Keep the handover lines from **Commit** in `workflow/loop.md` for **When a run r
 It runs on the round cap, an `Unplanned:` with `blocking`, a `Stop: ask` or a redraw that did not pass
 (**The detail pass**, **The task loop**), a change to the design itself that **When the plan breaks** in
 `workflow/loop.md` hands to this file (the stop `decision`), a human edit that **A redrawn issue** in `steps/issue.md`
-found or a non-zero exit of `project.sh --design` (the stop `user`), `begin` stopping with `not-ignored`, or the user
-saying stop. The reasons it hands back are `round cap`, `blocking`, `decision`, `detail`, `work-reports`, `user` and
+found or a non-zero exit of `project.sh --design` (the stop `user`), a failed `agy` turn of the design session (a
+non-zero exit of `agy-agent.sh start`, a failed `resume` that **Sending to the design session** in `workflow/SKILL.md`
+sends here, a `stop` or non-zero exit of `flow.sh design-session`) or a working tree the design session changed (both
+the stop `user`), `begin` stopping with `not-ignored`, or the user saying stop. The reasons it hands back are `round cap`, `blocking`, `decision`, `detail`, `work-reports`, `user` and
 `finish`.
 
 The case is decided by whether every task of the plan is committed and the integration review, when it runs, has
