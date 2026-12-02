@@ -243,7 +243,9 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  counts, the head and that line written by flow.sh record
   changes.diff   the diff from the start commit to HEAD
   run.json       every value an entry hands on: the start commit, the entry, the base, the head, the level and its
-                 source, the issue, the parent, the pull request, from and tmp, written once by flow.sh begin
+                 source, the issue, the parent, the pull request, from and tmp, written once by flow.sh begin, and
+                 designSession, the design session's runner and on agy its conversation, written by
+                 flow.sh design-session
   design.md      the design: the design session's in a standalone run, project.sh --design on a run from an issue
   plan.md        the plan of tasks, the flows to walk and the forks settled, written by the design session
   detail/        task-1.md and up, the detail of each task, written by the design session
@@ -251,7 +253,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
   adaptations.md the adaptations of a run from an issue, written by the main session
   checks.md      the check wanted: lines of the commit reports, written by the main session
   merge.md       the design, plan and detail of a merge task, written by the main session
-  prompts/       the prompt of each sub-agent call, written by flow.sh prompt
+  prompts/       the prompt of each sub-agent call, written by flow.sh prompt, and on agy the design prompt and
+                 the design-reply-<n>.md turns, written by the main session
   decisions.md   the design decisions seat a judged at the finish, or `None.`
   decisions.json the decision issues flow.sh decisions filed, so that a second run files none twice
   review/        one file per review round, the reply to each, and the evidence files
@@ -343,8 +346,9 @@ Workflow runs these from the plugin's `scripts/`:
 - [level.ts](../../scripts/level.ts): the code `level.sh` runs
 - [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
 - [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
-- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, reports a scope's round, cap and open findings, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head and the `Level:` line into `log.md`, writes the prompt of each sub-agent call, and files the decision issues of `decisions.md`
+- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, reports a scope's round, cap and open findings, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head and the `Level:` line into `log.md`, writes the prompt of each sub-agent call, records the design session's runner, and files the decision issues of `decisions.md`
 - [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
+- [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O
 
 The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with a table that maps each
@@ -352,5 +356,7 @@ section to the roles that apply it, and what only a TypeScript change needs in
 [shared/typescript.md](../../shared/typescript.md). Both are shared with the pj skills.
 
 The design, implementation and review sessions run on agents that ship with the plugin (`../../agents/`). Design is
-`annetaan:workflow-design`. Implementation is `annetaan:workflow-worker`
+`annetaan:workflow-design`. The design session runs on `agy` when the repository's [runner](../../README.md#levels) is
+`agy`, and on `annetaan:workflow-design` when `agy` cannot take its first turn. A later turn that fails on `agy` stops
+the run. Implementation is `annetaan:workflow-worker`
 and review is `annetaan:workflow-reviewer`, one session per seat: seat a, joined at `high` by seat b on another model. The models and efforts are in the agent table of [the plugin README](../../README.md), and those of the design session, the implementation session and the review seats at each level of the repository in its level table.

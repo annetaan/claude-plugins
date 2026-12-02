@@ -116,4 +116,4 @@ When the run ends before it creates its branch (**The branch** in `standalone.md
    - `done`: go on.
    - `stop`, `discard` among them: quote `message`, name `<WT>`, and point to `/annetaan:cleanup`.
 
-The reasons: a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, and the user saying stop. Design sessions never change code, so the session never passes `--discard` here. The session never decides on `--force` from git's message text or from `git status`: `run` decides, from the submodules of `<WT>`.
+The reasons: a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, a design session on `agy` that failed (a non-zero exit of `agy-agent.sh`, a `resume` that did not answer) or changed the tree, and the user saying stop. Design sessions never change code, so the session never passes `--discard` here. The session never decides on `--force` from git's message text or from `git status`: `run` decides, from the submodules of `<WT>`.
