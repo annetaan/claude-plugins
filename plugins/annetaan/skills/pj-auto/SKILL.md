@@ -177,8 +177,9 @@ because `show` reads the file from origin's default branch with `git show`.
 <plugin>/scripts/level.sh show <main> [<level>]
 ```
 
-The split and doctor steps take `agents` from its JSON. The issue and project-pr steps keep `level` and `source`:
-each entry's `flow.sh begin` takes them.
+The split and doctor steps take `agents` and `runner` from its JSON: `pj-planner` in the split step and `pj-reviewer`
+in the doctor step can run on `agy`, as step 7 of `<plugin>/shared/level.md` says, with `<dir>` `<main>`. `pj-auto`
+takes no `runner=` argument. The issue and project-pr steps keep `level` and `source`: each entry's `flow.sh begin` takes them.
 
 ## The report
 
@@ -207,9 +208,9 @@ each entry's `flow.sh begin` takes them.
 
 Take `<P>` from the last `project #<P>` line, `$TMP` from the last `tmp` line, and the approval from the last `drive`
 line. Run `project.sh --start` again for `main`, and `level.sh show` again, with the level when the last `level` line
-says `override` and without one otherwise: the split and doctor steps need `agents`, which the line does not carry.
-The steps of this drive, and the doctor steps that count for `doctor-cap`, are the `step <i>` lines the conversation
-still shows.
+says `override` and without one otherwise: the steps need `agents` and `runner`, which the `level` line does not
+carry. The steps of this drive, and the doctor steps that count for `doctor-cap`, are the `step <i>` lines the
+conversation still shows.
 
 When the last `step <i>` line has its `ended` line, go on at step 5 of **The drive** with `--next`. Otherwise:
 
@@ -229,7 +230,8 @@ When the last `step <i>` line has its `ended` line, go on at step 5 of **The dri
   with no sub-issue of that title, and their bodies are in `$TMP/T<k>.md`. A writer whose handle is gone is started
   again. **The split** in `steps/split.md` goes on from its filing of the sub-issues, step 10, for those tasks.
 - **Every other split step and every doctor step** starts over from `--next`, because `--next` reads a write they
-  left half done.
+  left half done. A split step or a doctor step on `agy` starts a new conversation with `start`, and the old
+  `conversationId` of its planner or reviewer is not used again.
 
 ## Rules
 

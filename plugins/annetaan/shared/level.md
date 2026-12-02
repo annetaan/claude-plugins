@@ -23,7 +23,8 @@ files that names the directory `level.sh` runs in and whether `<level>` comes fr
    entry it was spawned from is not null, spawn it again with the same prompt and `fallback`'s `model` and `effort`.
    With a null `fallback`, the failure is handled as the skill says for that agent.
 7. **Running an agent on agy.**
-   - A skill names which of its agents can run on `agy`. In this project that is `pj-planner` in `pj-plan`.
+   - A skill names which of its agents can run on `agy`. In this project those are `pj-planner` in `pj-plan` and in
+     `pj-auto`'s split step, and `pj-reviewer` in `pj-auto`'s doctor step.
    - When `runner` is `agy`, the skill writes the prompt the `Agent` call would carry to a file and runs
      `<plugin>/scripts/agy-agent.sh start --cwd <dir> --prompt-file <file>` in place of the `Agent` call, with the
      `<dir>` the skill names. On `ok`, `text` is the agent's report, and the skill keeps `conversationId` for as long
