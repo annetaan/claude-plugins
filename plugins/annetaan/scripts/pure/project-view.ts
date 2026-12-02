@@ -749,10 +749,11 @@ export const nextStep = (view: Project): Next => {
     return out("user", "waits");
   }
   if (view.issues.length === 0) {
-    if (p.lint.reasons.includes("decisions-contradictory")) {
+    const codes = p.lint.reasons.map(({ code }) => code);
+    if (codes.includes("decisions-contradictory")) {
       return out("user", "contradictory", p.number);
     }
-    if (p.lint.reasons.includes("decisions-open")) {
+    if (codes.includes("decisions-open")) {
       return out("user", "decisions", p.number);
     }
     return out("split", "file");

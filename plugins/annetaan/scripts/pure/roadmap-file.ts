@@ -15,14 +15,47 @@ export type RoadmapEntry = {
   readonly end: number;
 };
 
+export type RoadmapCode =
+  | "duplicate-heading"
+  | "empty-heading"
+  | "title-after-entry"
+  | "several-titles"
+  | "setext-heading"
+  | "no-file"
+  | "several-files";
+
+const PATHS = ROADMAP_PATHS.map((path) => `\`${path}\``).join(", ");
+
+export const ROADMAP_FIXES: Readonly<Record<RoadmapCode, string>> = {
+  "duplicate-heading": "give each `## <heading>` entry a heading no other entry has",
+  "empty-heading": "write the heading's text after `##`, or remove the empty `##` line",
+  "title-after-entry":
+    "move the `# <title>` above the first `## ` entry, or make it a `## ` entry of its own",
+  "several-titles": "keep at most one `# <title>` heading above the first `## ` entry",
+  "setext-heading":
+    "write the heading underlined with `===` or `---` as an ATX heading, `# <title>` or `## <heading>`",
+  "no-file": `keep the roadmap in one file at one of ${PATHS}`,
+  "several-files": `keep one roadmap file among ${PATHS}, and fold the others into it`,
+};
+
 export type RoadmapReason =
-  | { readonly code: "duplicate-heading"; readonly line: number; readonly heading: string }
-  | { readonly code: "empty-heading"; readonly line: number }
-  | { readonly code: "title-after-entry"; readonly line: number }
-  | { readonly code: "several-titles"; readonly line: number }
-  | { readonly code: "setext-heading"; readonly line: number; readonly heading: string }
-  | { readonly code: "no-file" }
-  | { readonly code: "several-files" };
+  | {
+      readonly code: "duplicate-heading";
+      readonly fix: string;
+      readonly line: number;
+      readonly heading: string;
+    }
+  | { readonly code: "empty-heading"; readonly fix: string; readonly line: number }
+  | { readonly code: "title-after-entry"; readonly fix: string; readonly line: number }
+  | { readonly code: "several-titles"; readonly fix: string; readonly line: number }
+  | {
+      readonly code: "setext-heading";
+      readonly fix: string;
+      readonly line: number;
+      readonly heading: string;
+    }
+  | { readonly code: "no-file"; readonly fix: string }
+  | { readonly code: "several-files"; readonly fix: string };
 
 export type RoadmapParse = {
   readonly entries: readonly RoadmapEntry[];
@@ -73,18 +106,31 @@ export const roadmapParse = (text: string | null): RoadmapParse => {
       }
       entries.push({ heading, start: n + 1, end: lines.length });
       if (seen.has(heading)) {
-        reasons.push({ code: "duplicate-heading", line: n + 1, heading });
+        reasons.push({
+          code: "duplicate-heading",
+          fix: ROADMAP_FIXES["duplicate-heading"],
+          line: n + 1,
+          heading,
+        });
       }
       seen.add(heading);
     } else if (line.trim() === "##") {
-      reasons.push({ code: "empty-heading", line: n + 1 });
+      reasons.push({ code: "empty-heading", fix: ROADMAP_FIXES["empty-heading"], line: n + 1 });
     } else if (TITLE.test(line)) {
       if (entries.length > 0) {
-        reasons.push({ code: "title-after-entry", line: n + 1 });
+        reasons.push({
+          code: "title-after-entry",
+          fix: ROADMAP_FIXES["title-after-entry"],
+          line: n + 1,
+        });
       } else {
         titles += 1;
         if (titles === 2) {
-          reasons.push({ code: "several-titles", line: n + 1 });
+          reasons.push({
+            code: "several-titles",
+            fix: ROADMAP_FIXES["several-titles"],
+            line: n + 1,
+          });
         }
       }
     } else if (
@@ -94,7 +140,12 @@ export const roadmapParse = (text: string | null): RoadmapParse => {
       !NUMBERED.test(prev) &&
       !UNDERLINE.test(prev)
     ) {
-      reasons.push({ code: "setext-heading", line: n, heading: prev.trim() });
+      reasons.push({
+        code: "setext-heading",
+        fix: ROADMAP_FIXES["setext-heading"],
+        line: n,
+        heading: prev.trim(),
+      });
     }
     prev = line;
   }
@@ -110,10 +161,14 @@ export type RoadmapFiles = {
 export const roadmapFiles = (found: readonly string[]): RoadmapFiles => {
   const files = ROADMAP_PATHS.filter((path) => found.includes(path));
   if (files.length === 0) {
-    return { files, path: null, reasons: [{ code: "no-file" }] };
+    return { files, path: null, reasons: [{ code: "no-file", fix: ROADMAP_FIXES["no-file"] }] };
   }
   if (files.length > 1) {
-    return { files, path: null, reasons: [{ code: "several-files" }] };
+    return {
+      files,
+      path: null,
+      reasons: [{ code: "several-files", fix: ROADMAP_FIXES["several-files"] }],
+    };
   }
   return { files, path: files[0] ?? null, reasons: [] };
 };

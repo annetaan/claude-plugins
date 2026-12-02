@@ -1,10 +1,38 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  FIXES,
   lintReasons,
   scopeState,
+  sectionsFix,
   type ReviewDir,
 } from "../plugins/annetaan/scripts/pure/review-file.ts";
+
+const NAMED = { kind: null, reasons: [{ code: "name", fix: FIXES.name }] };
+
+test("every lint reason carries a fix that names the shape to write", () => {
+  for (const [code, fix] of Object.entries(FIXES)) {
+    assert.match(fix, /`[^`]+`/u, code);
+  }
+  assert.match(FIXES.name, /`decisions\.md`/u);
+  assert.match(
+    FIXES.command,
+    /e\.g\. ``Command: `\/\S+\/flow\.sh run \/\S+ a \/\S+\/work-reports\/\S+` ``/u,
+  );
+});
+
+test("sectionsFix names the sections of each kind", () => {
+  const seat = sectionsFix("seat", "task-1", 1);
+  assert.match(seat, /`## Findings`, `## Not run` in this order/u);
+  assert.doesNotMatch(seat, /Walk/u);
+  assert.doesNotMatch(sectionsFix("seat", "integration", 2), /Walk/u);
+  assert.match(sectionsFix("seat", "integration", 1), /`## Findings`, `## Not run` and `## Walk`/u);
+  assert.match(
+    sectionsFix("evidence", "task-1", null),
+    /`## Acceptance criteria`, then `## Flows` and `## Reproduced first`/u,
+  );
+  assert.match(sectionsFix("reply", "task-1", 1), /use no `## ` section/u);
+});
 
 const command = "`/x/flow.sh run /wt a /wt/work-reports/2026-01-01-0000-aaaaaaa/seats/a/p`";
 
@@ -65,9 +93,9 @@ test("lintReasons passes a seat file whose finding title is written in Japanese"
 });
 
 test("lintReasons names a file that is no review file, and a round file", () => {
-  assert.deepEqual(lintReasons({}, "review/notes.md"), { kind: null, reasons: ["name"] });
+  assert.deepEqual(lintReasons({}, "review/notes.md"), NAMED);
   const dir: ReviewDir = { "review/task-1-round-1.md": roundFile(1, [], "日本語のタイトル") };
-  assert.deepEqual(lintReasons(dir, "review/task-1-round-1.md"), { kind: null, reasons: ["name"] });
+  assert.deepEqual(lintReasons(dir, "review/task-1-round-1.md"), NAMED);
 });
 
 const evidenceFile = (...criteria: readonly string[]): ReviewDir => ({
@@ -82,7 +110,9 @@ const evidenceFile = (...criteria: readonly string[]): ReviewDir => ({
 });
 
 const evidenceReasons = (...criteria: readonly string[]): readonly string[] =>
-  lintReasons(evidenceFile(...criteria), "review/task-1-evidence.md").reasons;
+  lintReasons(evidenceFile(...criteria), "review/task-1-evidence.md").reasons.map(
+    ({ code }) => code,
+  );
 
 test("lintReasons passes labelled criteria with an optional before-run and an after-run", () => {
   assert.deepEqual(

@@ -7,11 +7,26 @@ import {
   fromOf,
   lint,
   orderOf,
+  FIXES,
+  PARENT_SECTIONS_FIX,
   parentLint,
   parseBody,
   rawSections,
+  SECTIONS_FIX,
   titled,
 } from "../plugins/annetaan/scripts/pure/issue-body.ts";
+import { codesOf } from "./lint-codes.ts";
+
+test("every lint reason of a body or a split carries a fix that names the shape to write", () => {
+  for (const [code, fix] of Object.entries(FIXES)) {
+    assert.match(fix, /`[^`]+`/u, code);
+  }
+  assert.match(
+    SECTIONS_FIX,
+    /`## Goal`, `## Design`, `## Acceptance criteria`, `## Decisions`, `## Out of scope`, in this order/u,
+  );
+  assert.match(FIXES.roadmap, /`docs\/ROADMAP\.md`/u);
+});
 
 const decision = (box: string): string =>
   `### D1. どちらの名前にするか\n\n呼び出し側が変わる。\n\nOnly you know: 呼び出し側の名前。\n\n- [${box}] \`bar\` (recommended)\n  - 公開名は \`bar\`\n- [ ] \`baz\`\n  - 公開名は \`baz\`\n`;
@@ -30,13 +45,15 @@ test("a body in the format passes the lint", () => {
 });
 
 test("a stub fails with stub alone", () => {
-  assert.deepEqual(lint(parseBody(body("To be drawn."))), { ok: false, reasons: ["stub"] });
+  const stub = lint(parseBody(body("To be drawn.")));
+  assert.deepEqual([stub.ok, codesOf(stub.reasons)], [false, ["stub"]]);
 });
 
 test("a pointer by line number fails line-number, a URL with a port does not", () => {
-  assert.deepEqual(lint(parseBody(body("- `src/app.ts` (changed): see src/app.ts:12"))).reasons, [
-    "line-number",
-  ]);
+  assert.deepEqual(
+    codesOf(lint(parseBody(body("- `src/app.ts` (changed): see src/app.ts:12"))).reasons),
+    ["line-number"],
+  );
   assert.deepEqual(
     lint(parseBody(body("- `src/app.ts` (changed): see http://localhost:8080/x"))).reasons,
     [],
@@ -45,7 +62,7 @@ test("a pointer by line number fails line-number, a URL with a port does not", (
 
 test("an open decision written in Japanese fails decisions-open and counts as open", () => {
   const parsed = parseBody(body("- `src/app.ts` (changed; has: foo): foo", decision(" ")));
-  assert.deepEqual(lint(parsed).reasons, ["decisions-open"]);
+  assert.deepEqual(codesOf(lint(parsed).reasons), ["decisions-open"]);
   assert.deepEqual(decisionCounts(parsed.decs), {
     total: 1,
     settled: 0,
@@ -58,14 +75,17 @@ test("an open decision written in Japanese fails decisions-open and counts as op
 test("1. #12です under ## Order is no order line", () => {
   assert.deepEqual(orderOf(parent("1. #12です")), []);
   assert.deepEqual(orderOf(parent("1. #12\n2. #3")), [12, 3]);
-  assert.deepEqual(parentLint(parseBody(parent("1. #12です"))).reasons, ["order"]);
+  assert.deepEqual(codesOf(parentLint(parseBody(parent("1. #12です"))).reasons), ["order"]);
   assert.deepEqual(parentLint(parseBody(parent("1. #12"))), { ok: true, reasons: [] });
 });
 
 test("a parent with no From: line and its Order after Goal fails from and sections", () => {
   const text =
     "## Goal\n\nx\n\n## Order\n\n1. #2\n\n## Design\n\ny\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nz\n";
-  assert.deepEqual(parentLint(parseBody(text)).reasons, ["from", "sections"]);
+  const { reasons } = parentLint(parseBody(text));
+  assert.deepEqual(codesOf(reasons), ["from", "sections"]);
+  assert.equal(reasons[1]?.fix, PARENT_SECTIONS_FIX);
+  assert.match(PARENT_SECTIONS_FIX, /optional `## Order` before `## Goal`/u);
 });
 
 test("a Base: line or an unquoted From: line fails from, and fromOf reads neither", () => {
@@ -73,7 +93,7 @@ test("a Base: line or an unquoted From: line fails from, and fromOf reads neithe
   for (const head of ["Base: `pj/1` from `main`", "From: main"]) {
     const text = parent("1. #12").replace("From: `main`", head);
     assert.equal(fromOf(text), null, head);
-    assert.deepEqual(parentLint(parseBody(text)).reasons, ["from"], head);
+    assert.deepEqual(codesOf(parentLint(parseBody(text)).reasons), ["from"], head);
   }
 });
 
@@ -94,11 +114,11 @@ test("has fails on a has: field the entry cannot take, and file-entry on other t
     "- `src/app.ts` (changed; has: 計算): x",
   ]) {
     const parsed = parseBody(body(entry));
-    assert.deepEqual(lint(parsed).reasons, ["has"], entry);
+    assert.deepEqual(codesOf(lint(parsed).reasons), ["has"], entry);
     assert.deepEqual(parsed.files[0]?.has, [], entry);
   }
   const other = body("- `src/app.ts` (changed; foo): x\n- `src/b.ts` (changed): y");
-  assert.deepEqual(lint(parseBody(other)).reasons, ["file-entry"]);
+  assert.deepEqual(codesOf(lint(parseBody(other)).reasons), ["file-entry"]);
 });
 
 test("a three-backtick line inside a four-backtick fence does not close it", () => {

@@ -58,13 +58,13 @@ repository, `no-origin` with no remote named origin, `gh` when `gh` is missing o
             "runOrder": [numbers], "stopAt": {"number", "why"} or null, "waiting": [numbers],
             "roadmap": {"path", "entry", "task": number or null, "tasks": [numbers], "onBase": bool or null} or null,
             "breakage": [{"issue", "check", "closedBy": [numbers], "state"}],
-            "lint": {"ok", "reasons": [codes]}},
+            "lint": {"ok", "reasons": [{"code", "fix"}]}},
  "issues": [{"number", "title", "url", "wantedTitle", "state", "stateReason", "updatedAt", "labels": [names],
              "blockedBy": [{"number", "state", "parent"}], "blocking": [numbers],
              "pr": {"number", "state", "isDraft", "url"} or null, "stub",
              "designPaths": [paths], "leftBroken": [checks],
              "decisions": {"total", "settled", "open", "contradictory"},
-             "lint": {"ok", "reasons": [codes]}, "workable"}]}
+             "lint": {"ok", "reasons": [{"code", "fix"}]}, "workable"}]}
 ```
 
 - `url` is the issue's GitHub URL, on the parent, on each issue and on each `waitsOn` entry. A skill reads a link
@@ -134,11 +134,11 @@ cannot read, and otherwise exits 0 whatever the result:
 ```
 {"ok", "files": [paths], "path": <path or null>,
  "entries": [{"heading", "start", "end"}],
- "reasons": [{"code", "line", "heading"}]}
+ "reasons": [{"code", "fix", "line", "heading"}]}
 ```
 
 `path` is set when exactly one roadmap file exists. `start` and `end` are the first and last line of an entry, 1-based.
-`line` and `heading` appear on a reason when one applies. The codes are in `format.md`, **The roadmap file**.
+`line` and `heading` appear on a reason when one applies. Each reason carries the `fix` to apply, and `project.sh --help` gives the shape of the file.
 
 `--check <n> [<n>...]` runs inside a work tree of a clone of the repository, from any directory in it. It takes one or more
 numbers after the parent, reads the project and fetches once per call, and prints one object per number, one per line, in
@@ -146,7 +146,7 @@ the order given. It fetches `<from>` from origin every time, and the base branch
 only once it exists, which moves local refs and nothing else. Each object has the shape:
 
 ```
-{"number", "base", "from", "baseExists", "ok", "lint": {"ok", "reasons"},
+{"number", "base", "from", "baseExists", "ok", "lint": {"ok", "reasons": [{"code", "fix"}]},
  "premises": {"mode": "full" | "early" | "none", "excusers": [numbers],
               "failures": [{"path", "symbol" (when one is missing), "why"}]},
  "breakage": {"unclosed": [{"issue", "check"}]},
@@ -288,8 +288,8 @@ on rows 4 and 5. `url` is filled for `conflict` and `merge-project-pr` (`project
 | 1 | the parent is `CLOSED` | `done` / `closed` | null | null |
 | 2 | the parent is `merged` and open | `user` / `cleanup` | null | null |
 | 3 | `baseExists` is false and an entry of `waitsOn` is `OPEN` and not `merged` | `user` / `waits` | null | null |
-| 4 | no sub-issue, and `parent.lint.reasons` holds `decisions-contradictory` | `user` / `contradictory` | `<P>` | null |
-| 5 | no sub-issue, and `parent.lint.reasons` holds `decisions-open` | `user` / `decisions` | `<P>` | null |
+| 4 | no sub-issue, and `parent.lint.reasons` holds the code `decisions-contradictory` | `user` / `contradictory` | `<P>` | null |
+| 5 | no sub-issue, and `parent.lint.reasons` holds the code `decisions-open` | `user` / `decisions` | `<P>` | null |
 | 6 | no sub-issue | `split` / `file` | null | null |
 | 7 | `baseExists` is false and an entry of `waitsOn` is `CLOSED` and not `merged` | `doctor` / `waits-closed` | null | null |
 | 8 | an open issue has a merged pull request | `issue` / `close-merged` | the smallest such number | null |

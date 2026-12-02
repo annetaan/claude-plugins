@@ -14,11 +14,11 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { codesOf, type Reason } from "./lint-codes.ts";
 
 export const script = join(import.meta.dirname, "../plugins/annetaan/scripts/flow.sh");
 export const scripts = dirname(script);
 export const levelSh = join(scripts, "level.sh");
-export const reviewFiles = join(scripts, "../skills/workflow/review-files.md");
 
 export const tmp = mkdtempSync(join(tmpdir(), "flow-"));
 after(() => {
@@ -194,9 +194,10 @@ export const passes = (path: string, kind: string): void => {
   assert.deepEqual([d.status, d.ok, d.kind, d.reasons], ["ok", true, kind, []], `lint ${path}`);
 };
 
-export const gives = (path: string, reasons: readonly string[]): void => {
+export const gives = (path: string, reasons: readonly string[]): readonly Reason[] => {
   const d = flowJson("lint", path);
-  assert.deepEqual([d.ok, d.reasons], [false, reasons], `lint ${path}`);
+  assert.deepEqual([d.ok, codesOf(d.reasons)], [false, reasons], `lint ${path}`);
+  return d.reasons;
 };
 
 export type Pair = readonly [string, string];
@@ -210,17 +211,18 @@ export const swap = (path: string, ...pairs: readonly Pair[]): void => {
   writeFileSync(path, text);
 };
 
-export const breaks = (file: string, reason: string, ...pairs: readonly Pair[]): void => {
+export const breaks = (file: string, reason: string, ...pairs: readonly Pair[]): string => {
   const good = captured(read(file));
   swap(file, ...pairs);
   const d = flowJson("lint", file);
   assert.deepEqual(
-    [d.ok, d.reasons],
+    [d.ok, codesOf(d.reasons)],
     [false, [reason]],
     `lint ${file} did not give only ${reason}`,
   );
   writeFileSync(file, `${good}\n`);
   passes(file, d.kind);
+  return d.reasons[0].fix;
 };
 
 export const evidenceFile = (path: string): void => {

@@ -41,11 +41,40 @@ export type Judgement = {
   readonly earlierLine: number;
 };
 
+export type JudgementWhy =
+  | "shape"
+  | "unknown-id"
+  | "twice"
+  | "not-disagree"
+  | "unjudged"
+  | "no-reason";
+
 export type JudgementFault = {
   readonly line: number;
-  readonly why: "shape" | "unknown-id" | "twice" | "not-disagree" | "unjudged" | "no-reason";
+  readonly why: JudgementWhy;
   readonly id: string | null;
+  readonly fix: string;
 };
+
+export const JUDGEMENT_FIXES: Readonly<Record<JudgementWhy, string>> = {
+  shape:
+    "write `Seats: <the model each seat ran on>` first, then `## Keep` (`- R<r>.<n>` or `- R<r>.<n>, R<r>.<m>` with indented `Required: <text>` and `Breaks: <text>` once each), `## Drop` (`- R<r>.<n>: <reason>`), `## Earlier` (`- R<i>.<j> stands: <reason>` or `- R<i>.<j> resolved: <reason>`) and `## Not run` (`- <entry>`) in this order, each `None.` alone when empty",
+  "unknown-id":
+    "name under `## Keep` and `## Drop` only the new ids of the draft, and under `## Earlier` only ids the draft leaves standing or marks `; reply: disagree`",
+  twice: "name each id once across `## Keep` and `## Drop`, and once within `## Earlier`",
+  "not-disagree":
+    "write `resolved` under `## Earlier` only for a draft line marked `; reply: disagree`, and `- R<i>.<j> stands: <reason>` for any other standing one",
+  unjudged: "name every new finding of the draft once, under `## Keep` or `## Drop`",
+  "no-reason":
+    "add `- R<i>.<j> stands: <reason>` under `## Earlier` for every draft line that says `stands` or `stands again`",
+};
+
+const fault = (line: number, why: JudgementWhy, id: string | null): JudgementFault => ({
+  line,
+  why,
+  id,
+  fix: JUDGEMENT_FIXES[why],
+});
 
 const HEADINGS = ["Keep", "Drop", "Earlier", "Not run"] as const;
 const SEATS_LINE = /^Seats: \S/u;
@@ -62,7 +91,7 @@ type OpenKeep = {
   readonly got: Map<string, string>;
 };
 
-const shape = (line: number): JudgementFault => ({ line, why: "shape", id: null });
+const shape = (line: number): JudgementFault => fault(line, "shape", null);
 
 export const parseJudgement = (text: string): Judgement | JudgementFault => {
   const lines = splitLines(text);
@@ -250,34 +279,34 @@ export const judgementFault = (
   for (const { id, line, word } of named) {
     if (word === "keep" || word === "drop") {
       if (!fresh.has(id)) {
-        return { line, why: "unknown-id", id };
+        return fault(line, "unknown-id", id);
       }
       if (seenNew.has(id)) {
-        return { line, why: "twice", id };
+        return fault(line, "twice", id);
       }
       seenNew.add(id);
       continue;
     }
     const was = earlier.get(id);
     if (was === undefined || (was.status === undefined && (word === "stands" || !was.disagree))) {
-      return { line, why: "unknown-id", id };
+      return fault(line, "unknown-id", id);
     }
     if (seenEarlier.has(id)) {
-      return { line, why: "twice", id };
+      return fault(line, "twice", id);
     }
     seenEarlier.add(id);
     if (word === "resolved" && !was.disagree) {
-      return { line, why: "not-disagree", id };
+      return fault(line, "not-disagree", id);
     }
   }
   for (const one of earlier.values()) {
     if (one.status !== undefined && !seenEarlier.has(one.id)) {
-      return { line: judgement.earlierLine, why: "no-reason", id: one.id };
+      return fault(judgement.earlierLine, "no-reason", one.id);
     }
   }
   for (const id of fresh.keys()) {
     if (!seenNew.has(id)) {
-      return { line: judgement.keepLine, why: "unjudged", id };
+      return fault(judgement.keepLine, "unjudged", id);
     }
   }
   return null;

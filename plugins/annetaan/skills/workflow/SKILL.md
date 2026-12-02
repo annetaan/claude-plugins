@@ -39,24 +39,14 @@ and stop. The standalone flow and From a pull request call it.
 `<plugin>/scripts/cleanup.sh run`.
 `<plugin>/scripts/include.sh`, written `include.sh`, has two subcommands, each printing one JSON object with a `status`. `remember` records the answers of **Files `.worktreeinclude` does not name** in `worktree.md`. `share` proposes `<MAIN>/.worktreeinclude` to the default branch (**Sharing `.worktreeinclude`** in `worktree.md`). The standalone flow, From a pull request, level and pj-roadmap call both, the last two through steps 3 and 4 of **The worktree** in `worktree.md`. pj-auto calls `share` alone.
 
-Every entry also uses `<plugin>/scripts/flow.sh`, written `flow.sh`, which owns the run's work directory and the
-review seats, one git worktree each beside `<WT>`. `flow.sh begin` makes the work directory (**Begin**), and
-`flow.sh status <WT>` reads it back. With a scope, `flow.sh status <WT> <scope>` also reports where that scope's
-review stands: the next round, whether the cap is reached, the last verdict and the open findings (**Review** in `loop.md`). A seat reaches its worktree only through `flow.sh run <WT> <seat> <probe dir>`,
-which runs a probe the seat wrote (see `$FLOW/review-files.md`, **A probe**), and `flow.sh close <WT>` removes the
-seats at the cleanup. `flow.sh verify <WT> <scope>` runs again every command of a review round and writes the draft
-of its round file, and `flow.sh round <WT> <scope> <judgement file>` writes the round file and its verdict from the draft
-and your judgement (**Review** in `loop.md`). `flow.sh lint <file>` checks a seat file, a reply, an evidence file or `decisions.md`
-against `$FLOW/review-files.md`, and each writer runs it on its own file before it reports. The finish runs `flow.sh record <WT>`, which writes the pull request
-head, the `Phase:` lines and the `Level:` line into `log.md` (`finish.md`, **The work report**). The finish runs `flow.sh decisions <WT> <m>`, which files the issues of `<WORKDIR>/decisions.md` (`finish.md`, **The decisions**). `flow.sh prompt <WT> <kind> [<scope>] [<seat>]`
-writes the prompt of one sub-agent call (**The prompts**). `flow.sh design-session <WT> <runner> [<conversationId>]`
-records in `run.json` which runner the design session is on, `agy` with its `conversationId` or `claude` (**Design** in
-`standalone.md`). `begin`, `design-session`, `prompt`, `round` and `record` also record in `run.json` when each phase of
-the run starts and ends: the design, each task, each review round and each answer to one, and the finish.
-`<WT>` is the absolute path, `lint` takes
-the absolute path of the file, and `round` the absolute path of the judgement file. All eleven print one JSON object with a `status`, as `worktree.sh` does. A non-zero exit is quoted and stops the run, the
-same way, except for `decisions`: the pull request already exists then, so its exit is quoted in the ending and the run
-goes on (`finish.md`, **The decisions**).
+Every entry also uses `<plugin>/scripts/flow.sh`, written `flow.sh`, which owns the run's work directory, the phases
+in its `run.json`, and the review seats, one git worktree each beside `<WT>`. A seat reaches its worktree only through
+`flow.sh run`, which runs a probe the seat wrote (see `$FLOW/review-files.md`, **A probe**).
+`<plugin>/scripts/flow.sh --help` lists its eleven subcommands with what each prints and where each stops, and the
+shape of each file a session writes for it. `<WT>` and every file it takes are absolute paths. All eleven print one
+JSON object with a `status`, as `worktree.sh` does. A non-zero exit is quoted and stops the run, the same way, except
+for `decisions`: the pull request already exists then, so its exit is quoted in the ending and the run goes on
+(`finish.md`, **The decisions**).
 
 ## The level
 
@@ -279,7 +269,7 @@ message of **The prompts**.
 
 - **You do not write code.** The implementation session implements and the seats review. Code you write yourself never passes through a review.
 - **A seat never changes the tree of `<WT>`.** It writes only its probes under `<WORKDIR>/seats/<seat>/` and its seat file, and executes only through `flow.sh run`. You write the judgement file of each round and no other file of the review, `flow.sh round` writes the round file, and the implementation session fixes what is found. The seats' worktrees stay beside `<WT>` until the cleanup removes them.
-- **A round file is final once `flow.sh round` wrote it, and every other review file once its writer has linted it and reported.** Each round and each reply is a new file under `<WORKDIR>/review/`, in the shape `$FLOW/review-files.md` gives, and so is each evidence file. The writer of a seat file, a reply or an evidence file fixes it until `flow.sh lint` passes, and nobody edits either kind afterwards.
+- **A round file is final once `flow.sh round` wrote it, and every other review file once its writer has linted it and reported.** Each round and each reply is a new file under `<WORKDIR>/review/`, in the shape `<plugin>/scripts/flow.sh --help` gives, and so is each evidence file. The writer of a seat file, a reply or an evidence file fixes it until `flow.sh lint` passes, and nobody edits either kind afterwards.
 - **The design session, the implementation session and the seat sessions live for the whole run**, the design session kept alive as the agent, or on `agy` as its `conversationId`. They continue through `SendMessage`, because throwing the context away repeats arguments that were already settled (**Agents**).
 - **Keep the reports from the sub-agents short.** The role instructions cap them. A report that pastes a diff or a log fills the one context that runs the whole flow, which is yours. When a long one arrives, say so, and ask for the gist next time.
 - **One task is one commit, and a commit happens only after the review approves.** A commit mid-round drops the diff out of the working-tree view the review reads.

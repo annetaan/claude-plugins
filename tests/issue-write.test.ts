@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { codesOf } from "./lint-codes.ts";
 import { MARKERS, markerProblem } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
 import { LABELS } from "../plugins/annetaan/scripts/issue.ts";
 
@@ -524,7 +525,7 @@ test("a parent body that fails the parent lint stops lint", () => {
   setup();
   const out = printed(issue("parent", "--title", "Retry", "--from", "main", "--body", nodesignMd));
   assert.equal(out["reason"], "lint");
-  assert.deepEqual(out["reasons"], ["sections"]);
+  assert.deepEqual(codesOf(out["reasons"]), ["sections"]);
   const edited = printed(
     issue("edit", "1", "--since", "2026-01-01T00:00:00Z", "--body", nodesignMd),
   );
@@ -553,7 +554,7 @@ test("edit stops lint on a parent body with an open decision once the parent has
   const out = printed(
     issue("edit", "1", "--since", "2026-01-01T00:00:00Z", "--body", parentOpenMd),
   );
-  assert.deepEqual([out["reason"], out["reasons"]], ["lint", ["decisions-open"]]);
+  assert.deepEqual([out["reason"], codesOf(out["reasons"])], ["lint", ["decisions-open"]]);
   assert.deepEqual(writes(), []);
 });
 
@@ -596,7 +597,7 @@ test("sub files a sub-issue and refuses a failing lint", () => {
   clearLog();
   const bad = printed(issue("sub", "1", "--title", "Bad", "--body", badMd));
   assert.equal(bad["reason"], "lint");
-  assert.deepEqual(bad["reasons"], ["criteria", "decisions-open"]);
+  assert.deepEqual(codesOf(bad["reasons"]), ["criteria", "decisions-open"]);
   assert.deepEqual(ghLog(), []);
 });
 

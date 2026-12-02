@@ -70,7 +70,7 @@ test $? -eq 1
 
 ## Writing the seat file
 
-The format and the file names are in `$FLOW/review-files.md`. Read it once. The main session names your seat file for each round, and the directory, under "Review files".
+The file names and the rules are in `$FLOW/review-files.md`, and the shape of each file in `<plugin>/scripts/flow.sh --help`. Read both once. The main session names your seat file for each round, and the directory, under "Review files".
 
 - One finding, one `### <n>. <title>` entry with `Command:`, `Printed:` and `Required:`. `Printed:` is the exit and the decisive lines, three lines at most.
 - Point with a path and a symbol. **Never a line number.**
@@ -79,7 +79,7 @@ The format and the file names are in `$FLOW/review-files.md`. Read it once. The 
 - A section with nothing in it reads `None.` alone. Add no other section and no prose under `None.`: what you checked without a finding goes into your report (see **Reporting**).
 - You write no verdict. The main session reads every seat file and decides.
 
-As the last step before you report, run `<plugin>/scripts/flow.sh lint <absolute path of your seat file>`, one command per Bash call, with `<plugin>` written out. It prints `ok`, `kind` and `reasons`, and the reasons are in `$FLOW/review-files.md`, **The lint**. While `ok` is false, rewrite the seat file with Write or Edit and lint it again. Once you have reported, never touch the file again.
+As the last step before you report, run `<plugin>/scripts/flow.sh lint <absolute path of your seat file>`, one command per Bash call, with `<plugin>` written out. It prints `ok`, `kind` and `reasons`, and each reason carries its `code` and the `fix` to apply. While `ok` is false, rewrite the seat file with Write or Edit and lint it again. Once you have reported, never touch the file again.
 
 ## Later rounds
 
@@ -113,7 +113,7 @@ Never report:
 - what the repository's conventions dictate, such as a version line a script writes
 - anything outside the four areas
 
-**One entry per decision.** A dependency that follows from a decision is part of that decision, not an entry of its own. The shape, the fixed English headings and the language of the text are in `$FLOW/review-files.md`, **The decisions file**. With nothing to report, write `None.` alone.
+**One entry per decision.** A dependency that follows from a decision is part of that decision, not an entry of its own. The shape and its fixed English headings are in `<plugin>/scripts/flow.sh --help`, and `flow.sh lint` names each fault with its `fix`. The language of the text and what goes under `### To overturn it` are in `$FLOW/review-files.md`, **The decisions file**. With nothing to report, write `None.` alone.
 
 **`### To overturn it` is one full `/annetaan:workflow` request that runs as written**, with no placeholder: it names what to change back, in which files, and what takes its place. A request such as `/annetaan:workflow revert the change above` is wrong, because the issue is read on its own, long after the pull request, and that request names nothing.
 
