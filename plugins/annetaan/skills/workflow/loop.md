@@ -28,7 +28,8 @@ never message it again, unless the entry's file keeps the last task's session al
 it wrote for task 1 cannot have gone stale.
 
 **From task 2 onward, the design session details the task first.** You asked for that detail in **Commit** of task k-1, in
-the same message as the commit, so it runs while the commit does. Wait until both have reported.
+the same message as the commit, so it runs while the commit does. Wait until both have reported. On `agy` the design
+session has reported when its `agy-agent.sh resume` has exited.
 
 **This is where a broken plan gets caught before anyone writes code against it.** An answer that says the boundary no
 longer holds goes to **When the plan breaks**.
@@ -39,7 +40,8 @@ Before the implementation session starts, check that `<WORKDIR>/detail/task-<k>.
 ls <WORKDIR>/detail
 ```
 
-When it is missing, ask the design session for it in one line by `SendMessage`, and wait for its report. A merge has no
+When it is missing, ask the design session for it in one line through **Sending to the design session** in
+`SKILL.md`, and wait for its report. A merge has no
 detail file: `<WORKDIR>/merge.md` takes the place of all three (`merge-task.md`).
 
 Then write the `work` prompt and start a new implementation session with it, as the start of this section says.
@@ -92,8 +94,9 @@ Run `<plugin>/scripts/flow.sh prompt <WT> commit task-<k>`. Its line goes to the
 `SendMessage`: one commit, the empty `git status --porcelain` checked, and the notes for the next session.
 
 **When tasks are left, ask the design session for the next detail in the same message**: run
-`<plugin>/scripts/flow.sh prompt <WT> detail task-<k+1>` as well, and send its line to the design session by a second
-`SendMessage` beside the first, so the detail runs while the commit does. The approved change is what the commit
+`<plugin>/scripts/flow.sh prompt <WT> detail task-<k+1>` as well, and send its line to the design session through
+**Sending to the design session** in `SKILL.md`, beside the first `SendMessage` in the same message, so the detail
+runs while the commit does. On `agy` the `path` it printed is the `--prompt-file`. The approved change is what the commit
 takes, so the working tree already holds the code task k+1 starts from.
 
 Check it yourself with `git log -1 --oneline`, `git status --porcelain`, and `git branch --show-current` to confirm the branch has not moved. Anything left in the working tree needs an explanation from the implementation session. Screenshots inside `<WORKDIR>` are ignored by git and can stay.
@@ -113,7 +116,7 @@ task starts new ones, and the seats' worktrees stay beside `<WT>`, re-pointed by
 
 ## When the plan breaks
 
-When the detail pass in **Detail and implement** says the boundary no longer holds, or the implementation session reports that the design will not work, stop that task and have the design session **redraw the remaining plan**: a one-line `SendMessage` that names `<WORKDIR>/plan.md` and what broke. The design session rewrites that file and reports the new task names. Tell the user what the new plan is in one message and go on without waiting. A redraw changes the task count that **The integration review** in `integration.md` goes by. A change to the design itself ends the loop as the entry's file says.
+When the detail pass in **Detail and implement** says the boundary no longer holds, or the implementation session reports that the design will not work, stop that task and have the design session **redraw the remaining plan**: one line through **Sending to the design session** in `SKILL.md` that names `<WORKDIR>/plan.md` and what broke. The design session rewrites that file and reports the new task names. Tell the user what the new plan is in one message and go on without waiting. A redraw changes the task count that **The integration review** in `integration.md` goes by. A change to the design itself ends the loop as the entry's file says.
 
 ## The round cap
 
