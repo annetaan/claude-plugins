@@ -157,6 +157,9 @@ first turn. A later turn that fails on `agy` stops the run.
 Given one issue, the run labels it `doing`, assigns it to you and closes it from the pull request, which is assigned
 to you too.
 
+A run whose session ended goes on in a new one: ask to resume the workflow run, and it reads where the run stands
+from its worktree, asks once whether to go on as planned or change the plan, and picks it up there.
+
 What it needs: a clone with an `origin` remote on GitHub, and `gh` 2.99.0 or later, logged in
 ([What you need](skills/workflow/README.md#what-you-need)).
 

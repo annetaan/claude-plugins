@@ -55,8 +55,9 @@ mkdir -p <WORKDIR>/scratch/design
 git status --porcelain
 ```
 
-Hand the user's request to the design session as it was written, with the work directory and a `Scratch:` line. This is
-the one sub-agent prompt you write by hand, because it carries the request verbatim. Write `$FLOW` out, and end it with
+Hand the user's request to the design session as it was written, with the work directory and a `Scratch:` line. You write
+this prompt by hand, because it carries the request verbatim, as **Changing the plan** in `from-resume.md` does with
+the user's change. Write `$FLOW` out, and end it with
 the text of `$FLOW/prompts/worktree-line.md`, the real paths written for `<WT>` and `<MAIN>`.
 
 ```

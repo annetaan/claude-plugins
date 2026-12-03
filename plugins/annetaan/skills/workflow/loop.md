@@ -55,7 +55,7 @@ The scope's values come from the script, not from counting files:
 <plugin>/scripts/flow.sh status <WT> <scope>
 ```
 
-It prints what `status <WT>` prints, with `scope`, `round`, `cap`, `verdict` and `open` added. `round` is the next round, and it is the `<r>` of every file name in this section. `flow.sh prompt` reads it the same way for the prompts of **Review** and **Respond**. `verdict` is the verdict of the last round file, null before round 1. `open` lists the findings the last round left open, each with its `id`, `stood` (how many round files marked it `stands` or `stands again`) and `reply` (`fixed` or `disagree` from the last round's reply, null when that reply or its line is missing). `cap` is read from what `flow.sh round` prints after step 4.
+It prints what `status <WT>` prints, among it `dirty`, `merging`, `tasks` and `next`, with `scope`, `round`, `cap`, `verdict`, `open`, `seatFiles` and `evidence` added. `round` is the next round, and it is the `<r>` of every file name in this section. `flow.sh prompt` reads it the same way for the prompts of **Review** and **Respond**. `verdict` is the verdict of the last round file, null before round 1. `open` lists the findings the last round left open, each with its `id`, `stood` (how many round files marked it `stands` or `stands again`) and `reply` (`fixed` or `disagree` from the last round's reply, null when that reply or its line is missing). `seatFiles` lists the seats whose file of round `round` is under `<WORKDIR>/review/`, and `evidence` says whether the evidence file round `round` reads is there: `<scope>-evidence.md` in round 1 of a task or a merge, `<scope>-round-<r-1>-evidence.md` from round 2 on, and false in round 1 of the integration review, which has none. `cap` is read from what `flow.sh round` prints after step 4.
 
 1. **Send to one seat per key of `seats` in one message.** `seats` is the one `flow.sh status <WT> <scope>` above prints, in a task, the integration review and the merge task alike, and every seat is an `annetaan:workflow-reviewer` session that lives for the run (**Agents** in `SKILL.md`). Each seat writes `<scope>-round-<r>-<seat>.md`, the seat file of round `round`. In round 1, run for each seat
 
@@ -75,7 +75,7 @@ It prints what `status <WT>` prints, with `scope`, `round`, `cap`, `verdict` and
 
 `approve` goes to **Commit**. Otherwise `cap`, as `flow.sh round` prints it, decides: true stops as **The round cap** says, false goes to **Respond**.
 
-**After a context summary in the middle of a review**, `<plugin>/scripts/flow.sh status <WT> <scope>` gives the scope's state back. Seat files of round `round` already under `<WORKDIR>/review/` mean the seats have reported, so the review goes on at step 2: run `flow.sh verify` again, which overwrites the draft, then write the judgement and run `flow.sh round`. A `verdict` of `approve` means **Commit**. `changes-requested` is read by `cap` as after step 4, and with `cap` false, a finding in `open` whose `reply` is null means the reply of the last round is not in yet, so ask the implementation session for it.
+**After a context summary in the middle of a review**, `<plugin>/scripts/flow.sh status <WT> <scope>` gives the scope's state back. Every key of `seats` in `seatFiles` means the seats have reported, so the review goes on at step 2: run `flow.sh verify` again, which overwrites the draft, then write the judgement and run `flow.sh round`. A `verdict` of `approve` means **Commit**. `changes-requested` is read by `cap` as after step 4, and with `cap` false, a finding in `open` whose `reply` is null means the reply of the last round is not in yet, so ask the implementation session for it.
 
 ## Respond
 
@@ -88,7 +88,8 @@ Go back to **Review**.
 ## Commit
 
 Run `<plugin>/scripts/flow.sh prompt <WT> commit task-<k>`. Its line goes to the implementation session by
-`SendMessage`: one commit, the empty `git status --porcelain` checked, and the handover notes.
+`SendMessage`, or by `Agent` with the `model`, `effort` and `fallback` it printed when no session is left: one
+commit, the empty `git status --porcelain` checked, and the handover notes.
 
 **When tasks are left, ask the design session for the next detail in the same message**: run
 `<plugin>/scripts/flow.sh prompt <WT> detail task-<k+1>` as well, and send its line to the design session through

@@ -78,7 +78,10 @@ the files.
 
    Once the answers come back, each answered question stays here with its `Only you know:` line and its options, followed by a line of its own, `Answered: <the user's answer>`, and the rest of the design is written as if that answer had been there from the start. An answered question is never dropped and never moved under **Model decisions**, because the user settled it, not you.
 6. **Model decisions**: the forks you settled that a reader would notice, as **Model decisions** in `<plugin>/shared/judgement.md` says: what you chose over what, why, and the evidence. A fork that turns on how something behaves is settled by running it in scratch (**Experiments**). The start message shows them, and the user overturns one by stopping the run and asking again. Write "none" when there are none.
-7. **The plan**: the design, split into an **ordered list of tasks**. Each task carries:
+7. **The plan**: the design, split into an **ordered list of tasks**. `<WORKDIR>/plan.md` lists them under one
+   `## Tasks` heading, each under a heading `### <k>. <name>`, numbered from 1 in order, followed by what it does.
+   `flow.sh status` reads the task names from these headings, so a plan without them leaves a resumed run with no
+   task list. Each task carries:
    - a name (a short line that becomes a commit subject)
    - what it does (which part of the design in 2.)
 
@@ -96,7 +99,8 @@ the files.
 
 Once the flow is running, the main session comes back before every task from task 2 onward and asks you to detail
 that one. It asks while the task before it is being committed: that task's approved change sits in the working tree,
-uncommitted, and the commit takes it unchanged. **Read the code as it stands in the working tree, untracked files
+uncommitted, and the commit takes it unchanged. In a run resumed in a new session it may ask after that commit, and
+the progress in the prompt then holds it. **Read the code as it stands in the working tree, untracked files
 included. Run no git command that takes the index lock, `git status` among them, while the commit runs. What the
 earlier tasks actually produced outranks what you predicted when you wrote the design.**
 
