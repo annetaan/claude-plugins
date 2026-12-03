@@ -373,6 +373,28 @@ export const scopeState = (dir: ReviewDir, scope: string): ScopeState => {
   };
 };
 
+export const raisedBlock = (dir: ReviewDir, scope: string, id: string): Block => {
+  const [j = 0, n = 0] = id.slice(1).split(".").map(Number);
+  const raiser = parseReview(dir, `review/${scope}-round-${j}.md`);
+  return section(raiser, "New findings").blocks[n - 1] ?? [];
+};
+
+const RAISED = /^### \S+ /u;
+
+export const openSummary = (dir: ReviewDir): string => {
+  const scopes = [...scopesIn(dir)].toSorted().flatMap((scope) => {
+    const { round, open } = scopeState(dir, scope);
+    if (open.length === 0) {
+      return [];
+    }
+    const titles = open.map(({ id }) =>
+      `${id} ${(raisedBlock(dir, scope, id)[0] ?? "").replace(RAISED, "")}`.trim(),
+    );
+    return [`${scope} round ${round - 1} left open ${titles.join(", ")}`];
+  });
+  return scopes.length === 0 ? "-" : scopes.join("; ");
+};
+
 export const runArgs = (line: string): RunArgs | null => {
   const parts = words(line);
   if (parts.length !== 5 || FORBIDDEN.some((c) => line.includes(c))) {

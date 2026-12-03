@@ -11,10 +11,21 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, normalize } from "node:path";
 import { environment, git, run, type RunOptions } from "./command.ts";
-import { realPath, worktreeList } from "./clone.ts";
+import { excludePaths, realPath, worktreeList } from "./clone.ts";
+import { withCloneLock } from "./fetch.ts";
 import { tryLock, unlock } from "./lock.ts";
-import { stampOf } from "./pure/reports.ts";
-import { DIGIT, splitLines } from "./pure/text.ts";
+import {
+  IMPOSSIBLE_FILE,
+  IMPOSSIBLE_REASONS,
+  expandMissing,
+  impossibleFlags,
+  modelSignature,
+  upsertImpossibleEntry,
+  type ImpossibleEntry,
+  type ImpossibleFlags,
+} from "./pure/impossible.ts";
+import { firstFree, stampOf } from "./pure/reports.ts";
+import { DIGIT, splitLines, squeeze } from "./pure/text.ts";
 import {
   entry,
   Failure,
@@ -61,8 +72,10 @@ import {
   fields,
   isScope,
   lintReasons,
+  openSummary,
   parseReview,
   printed,
+  raisedBlock,
   recordCounts,
   runArgs,
   scopeState,
@@ -108,7 +121,8 @@ flow.sh close <WT>
 flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source>
               [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--tmp <dir>]
   Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
-  write the start, every flag and the phases (a standalone run opens design) to run.json. standalone takes
+  name it <stamp>-<start>, with -2 and on when the work-reports/ of a worktree of the clone, the main one
+  included, already holds that name, under the clone lock. Write the start, every flag and the phases (a standalone run opens design) to run.json. standalone takes
   --issue, pr --pr and --head, issue --issue, --parent and --tmp, sync --parent, --from and --tmp.
   ok    {"status":"ok","start","workdir",<every flag>,"phases"}
   stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)
@@ -168,6 +182,15 @@ flow.sh decisions <WT> <pr>
   to decisions.json, and skip the entries decisions.json lists. None. files nothing.
   ok    {"status":"ok","filed":[{"title","number","url"}...]}, earlier runs included
   stop  no-run, no-decisions, malformed with "reasons":[{"code","fix"}...] before any gh call, gh
+flow.sh impossible <WT> --reason <reason> [--request <text>] [--check <text>] [--missing <text>]
+  Under the clone lock, add /IMPOSSIBLE.md to the clone's info/exclude, then append the run's entry to
+  IMPOSSIBLE.md in the main worktree, or replace the entry whose Report: names the same work directory.
+  <reason> is ${IMPOSSIBLE_REASONS.join(", ")}. --request defaults to #<issue> and the first
+  # heading of design.md, --check to the findings review/ leaves open, and --missing vague, check or model stands
+  for its sentence. Model: is the design runner and the models the run's level gives the worker and the seats.
+  ok    {"status":"ok","path","action","entry"}; action is appended or updated; entry has "date","request",
+        "level","source","runner","model","reason","check","missing","report"
+  stop  unknown, no-run
 
 Files. A section with nothing in it reads None. alone. Lines inside a code fence are no heading and no entry.
 seat file <scope>-round-<r>-<seat>.md
@@ -427,10 +450,17 @@ const begin = (wt: string, fields: Omit<RunRecord, "start" | "phases">): StatusO
     return stop("begun", `${join(root, earlier)} already holds the run of ${wt}`);
   }
   const start = git(wt, ["rev-parse", "HEAD"]).trim();
-  const workdir = join(root, `${stampOf(new Date())}-${start.slice(0, 7)}`);
-  for (const sub of ["review", "seats"]) {
-    mkdirSync(join(workdir, sub), { recursive: true });
-  }
+  const workdir = withCloneLock(wt, (): string => {
+    const taken = worktreeList(wt).flatMap((one) => {
+      const reports = join(one.path, "work-reports");
+      return isDirectory(reports) ? readdirSync(reports) : [];
+    });
+    const name = firstFree(`${stampOf(new Date())}-${start.slice(0, 7)}`, new Set(taken));
+    for (const sub of ["review", "seats"]) {
+      mkdirSync(join(root, name, sub), { recursive: true });
+    }
+    return join(root, name);
+  });
   const phases = transitionPhase(
     [],
     { kind: "begin", entry: fields.entry },
@@ -613,9 +643,7 @@ const verify = (wt: string, scope: string): StatusObject => {
   const droppedLines: string[] = [];
   for (const finding of state.open) {
     const id = finding.id;
-    const [j = 0, n = 0] = id.slice(1).split(".").map(Number);
-    const raiser = parseReview(dir, `review/${scope}-round-${j}.md`);
-    const { command, args } = commandOf(section(raiser, "New findings").blocks[n - 1] ?? []);
+    const { command, args } = commandOf(raisedBlock(dir, scope, id));
     if (args === null) {
       throw new Failure(`${id} could not be run again: its Command is not one flow.sh run line`);
     }
@@ -973,6 +1001,43 @@ const decisions = (wt: string, pr: number): StatusObject => {
   return { status: "ok", filed };
 };
 
+const firstHeading = (path: string | null): string | null => {
+  const line =
+    path === null
+      ? undefined
+      : splitLines(readFileSync(path, "utf8")).find((one) => one.startsWith("# "));
+  return line === undefined ? null : squeeze(line.slice(2)) || null;
+};
+
+const impossible = (wt: string, flags: ImpossibleFlags): StatusObject => {
+  requireLiveWt(wt);
+  const { workdir, record: runRecord } = currentRun(wt);
+  const main = worktreeList(wt)[0]?.path ?? wt;
+  const heading = firstHeading(runFiles(workdir).design);
+  const named =
+    runRecord.issue === null ? heading : squeeze(`#${runRecord.issue} ${heading ?? ""}`);
+  const runner = runRecord.designSession?.runner ?? "none";
+  const entry: ImpossibleEntry = {
+    date: stampOf(new Date()).slice(0, 10),
+    request: squeeze(flags.request ?? "") || named || "(no request)",
+    level: runRecord.level,
+    source: runRecord.source,
+    runner,
+    model: modelSignature(runRecord.level, runner),
+    reason: flags.reason,
+    check: squeeze(flags.check ?? "") || openSummary(workdirReview(workdir)),
+    missing: expandMissing(flags.missing),
+    report: `work-reports/${basename(workdir)}`,
+  };
+  return withCloneLock(main, (): StatusObject => {
+    excludePaths(main, [`/${IMPOSSIBLE_FILE}`]);
+    const path = join(main, IMPOSSIBLE_FILE);
+    const upserted = upsertImpossibleEntry(isFile(path) ? readFileSync(path, "utf8") : "", entry);
+    writeFileSync(path, upserted.text);
+    return { status: "ok", path, action: upserted.action, entry };
+  });
+};
+
 const PR_NUMBER = /^[1-9][0-9]*$/u;
 
 const checked = (args: readonly string[]): void => {
@@ -987,6 +1052,7 @@ const checked = (args: readonly string[]): void => {
       case "record":
         return count === 2;
       case "begin":
+      case "impossible":
         return count >= 2;
       case "status":
         return count === 2 || count === 3;
@@ -1066,6 +1132,13 @@ const dispatch = (args: readonly string[]): StatusObject => {
       return record(path);
     case "prompt":
       return prompt(path, third ?? "", fourth, fifth);
+    case "impossible": {
+      const flags = impossibleFlags(args.slice(2));
+      if (typeof flags === "string") {
+        throw new UsageError(flags);
+      }
+      return impossible(path, flags);
+    }
     default:
       return decisions(path, Number(third));
   }
