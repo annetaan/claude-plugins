@@ -11,7 +11,9 @@ with a `Level:` line that records the level it ran at and how its review went, a
 each phase started and ended. This skill reads those lines from the pull requests merged since the last evaluation,
 with which of those pull requests were reverted or fixed on the same lines within 14 days and how long pj-auto waited
 on a person's decision, has an evaluator read the code, and lets the user choose the level and the runner.
-The choice lands as a pull request that the user merges.
+The choice lands as a pull request that the user merges. It also lists the runs `<MAIN>/IMPOSSIBLE.md` holds, the
+ones that stopped with no pull request, that ran on other models than the chosen level and runner give, so the user
+can try them again.
 
 ## Paths: `$LEVEL`
 
@@ -87,6 +89,13 @@ pull request it read, `phases`, the time per phase from the `Phase:` lines, and 
 for a person to tick a decision. Each group, `reverts`, each phase and `decisionWaits` carry a `sampleNote` when ten or
 fewer runs or waits stand behind them, and `null` otherwise.
 
+`impossible` holds the runs that stopped with no pull request: `path`, the clone's `<MAIN>/IMPOSSIBLE.md` that
+`flow.sh impossible` writes and `.git/info/exclude` keeps out of git as `/IMPOSSIBLE.md`, `entries`, one per run with
+`date`, `request`, `level`, `source`, `runner`, `model`, `reason`, `check`, `missing` and `report`, empty when the file
+is missing, and `signatures`, the `model` a run would carry now, per level and per runner, as
+`signatures.<level>.<runner>`. An entry whose `model` differs from the signature of a level and runner ran on other
+models than that pair gives, and may go through now.
+
 A `stop` with `gh`: quote `message` and take **Ending with nothing changed** in `<skills>/workflow/worktree.md`.
 
 ## 5. The evaluator
@@ -125,6 +134,9 @@ Show, before you ask:
   waits still running, and its `sampleNote` when it is not null
 - the proposal and its three reasons
 - the `unread` entries of `history`, one line each as `#<pr>: <line>`, saying that no level reads them. Nothing when the list is empty
+- the entries of `impossible.entries` whose `model` differs from `impossible.signatures.<proposed level>.<current
+  runner>`, one line each with `date`, `request`, `reason`, `check`, `missing` and `report`, under a line saying that
+  these runs stopped on other models than the proposal gives. Nothing when there is none
 - the file `.claude/annetaan-level.md` as it will be written: the front matter with `level`, `runner: <answer>`,
   `evaluated: <today>` and `review-by: <today + 90 days>`, and the body
 - the branch `level/<stamp>`, where `<stamp>` is `<name>` without `propose-`, and `base: <base>`
@@ -202,6 +214,10 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
   `/annetaan:cleanup <PR number>`, which removes the worktree and the branch
 - the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second
   pull request for the user to merge, and `/annetaan:cleanup <its number>` removes its worktree
+- the entries of `impossible.entries` whose `model` differs from `impossible.signatures.<chosen level>.<chosen
+  runner>`, one line each with `date`, `request`, `reason`, `missing` and `report`, and that after the merge the user
+  can pick any of them to run again with `/annetaan:workflow`. Nothing when there is none. Nothing reruns on its own,
+  and no entry leaves `IMPOSSIBLE.md`
 
 ## Rules
 

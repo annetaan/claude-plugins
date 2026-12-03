@@ -1,5 +1,9 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { worktreeList } from "./clone.ts";
 import { run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
+import { currentSignatures, IMPOSSIBLE_FILE, parseImpossibleFile } from "./pure/impossible.ts";
 import { squeeze } from "./pure/text.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "./status.ts";
 import {
@@ -26,7 +30,10 @@ const USAGE = `usage: level.sh show <dir> [<level>]                the level of 
                                                     and source, the time per phase from their Phase: lines, the revert
                                                     rate, the rate of fix pull requests that change the same lines within
                                                     14 days, and the pj-auto decision waits from the project parents,
-                                                    each with a sample-size note at ten or fewer
+                                                    each with a sample-size note at ten or fewer, and
+                                                    impossible: {path, entries, signatures}, the entries of
+                                                    IMPOSSIBLE.md in the main worktree, [] when it is missing,
+                                                    and the Model: each level gives under agy and claude
 Every subcommand prints one JSON object with "status" and exits 0.
 Exit 1 means a usage error, or <dir> is not inside a git clone.
 `;
@@ -165,11 +172,17 @@ const history = (dir: string, sinceArg: string | null): string => {
     ],
     "gh issue list",
   );
+  const path = join(worktreeList(where)[0]?.path ?? where, IMPOSSIBLE_FILE);
   return statusLine({
     status: "ok",
     since,
     prs: prs.length,
     ...historyGroups(prs, signals, summarizeDecisionWaits(projects, since)),
+    impossible: {
+      path,
+      entries: existsSync(path) ? parseImpossibleFile(readFileSync(path, "utf8")) : [],
+      signatures: currentSignatures(),
+    },
   });
 };
 

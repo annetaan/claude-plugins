@@ -24,7 +24,7 @@ export const oldReports = (
 
 export type Landing = { readonly report: string; readonly dest: string };
 
-const firstFree = (name: string, taken: ReadonlySet<string>): string => {
+export const firstFree = (name: string, taken: ReadonlySet<string>): string => {
   if (!taken.has(name)) {
     return name;
   }

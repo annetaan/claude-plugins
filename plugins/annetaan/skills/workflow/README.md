@@ -289,7 +289,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
   after.png
 ```
 
-The directory name is the local time the run started, plus the short SHA of the commit it started from. One worktree
+The directory name is the local time the run started, plus the short SHA of the commit it started from, and `-2` and
+on when another worktree of your clone, or your clone's own `work-reports/`, already holds that name. One worktree
 holds one run: a second `flow.sh begin` there stops with `begun`, and `flow.sh status` reads that run.
 
 **These live inside the repository so that you see them.** A cleanup deletes the old ones in your clone's
@@ -313,6 +314,28 @@ integration rounds and the findings, as
 `Level: standard (file) · tasks 2 · task rounds 3 · integration rounds 1 · findings 4`. `flow.sh record` writes all three, the
 head from the issue (and the parent), the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json`.
 `/annetaan:level` reads these lines from the merged pull requests. `review/` holds how each finding was raised and answered.
+
+**A run that stops with no pull request also leaves one entry in `IMPOSSIBLE.md`** at the root of your clone, beside
+`work-reports/`: a stopped round cap, a design that did not hold, a merge or a finish that failed, your stop, and on
+pj-auto an issue that stopped. `flow.sh impossible` writes it, and adds `/IMPOSSIBLE.md` to `.git/info/exclude`, so it is
+never committed and no cleanup removes it. A standalone run first asks what was missing (the goal was vague, a check
+was missing, the model could not do it, or skip). A second stop of the same run replaces its entry.
+
+```markdown
+## 2026-12-03 · #390 Design: Keep an IMPOSSIBLE.md
+
+- Level: standard (file)
+- Runner: agy
+- Model: design=agy, worker=opus/medium, review=opus/high
+- Reason: round-cap
+- Check: task-1 round 5 left open R5.1 the cache keeps a stale value
+- Missing: a check was missing
+- Report: work-reports/2026-12-03-1202-4d67fa4
+```
+
+`Model:` names what the run ran on. When the level, the runner or the models change, `/annetaan:level` lists the
+entries whose `Model:` differs from what the new choice gives, and you pick which to run again. Notes you add to the
+file stay.
 
 ## Screenshots
 
@@ -338,7 +361,7 @@ before it touches anything**.
 | File | What it is |
 | --- | --- |
 | `SKILL.md` | the procedure for the orchestrator, which is the main session: which file each of the three entries reads, **Begin**, the run's files, the agents, the prompts and the rules every entry shares |
-| `standalone.md` | the standalone run: design, the open questions and the start message, the branch, bringing the base in and the report |
+| `standalone.md` | the standalone run: design, the open questions and the start message, the branch, bringing the base in, recording a stop in `IMPOSSIBLE.md` and the report |
 | `loop.md` | the task loop every entry and pj-auto's run of an issue runs: detail and implement, review, respond, commit, a broken plan and the round cap |
 | `integration.md` | the review of the whole diff once every task of a plan of two or more is committed |
 | `from-pr.md` | resolving the conflicts of a pull request that is already open |
@@ -365,7 +388,7 @@ Workflow runs these from the plugin's `scripts/`:
 - [level.ts](../../scripts/level.ts): the code `level.sh` runs
 - [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
 - [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
-- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the plan's tasks, the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, and files the decision issues of `decisions.md`
+- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the plan's tasks, the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md`, and records a run that stopped with no pull request in `IMPOSSIBLE.md`
 - [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
 - [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O
