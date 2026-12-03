@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { reasonsOf } from "../plugins/annetaan/scripts/pure/issue-body.ts";
 import {
   type IssueRecord,
   type IssueView,
@@ -85,8 +86,11 @@ const waited = (merged: boolean, state = "OPEN") => ({
   merged,
 });
 
-const OPEN = { ok: false, reasons: ["decisions-open"] };
-const CONTRADICTORY = { ok: false, reasons: ["decisions-open", "decisions-contradictory"] };
+const OPEN = { ok: false, reasons: reasonsOf(["decisions-open"], "") };
+const CONTRADICTORY = {
+  ok: false,
+  reasons: reasonsOf(["decisions-open", "decisions-contradictory"], ""),
+};
 
 const projectPr = (mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN") => ({
   url: "https://x/pull/1",

@@ -576,24 +576,110 @@ export const parseBody = (body: string | null): ParsedBody => {
   };
 };
 
-export type LintResult = { readonly ok: boolean; readonly reasons: readonly string[] };
+export type LintCode =
+  | "stub"
+  | "sections"
+  | "no-files"
+  | "file-entry"
+  | "has"
+  | "no-symbols"
+  | "criteria"
+  | "breakage-entry"
+  | "line-number"
+  | "option-shape"
+  | "decision-shape"
+  | "only-you-know"
+  | "decisions-open"
+  | "decisions-contradictory"
+  | "from"
+  | "roadmap"
+  | "order"
+  | "task"
+  | "parent"
+  | "edge"
+  | "outcome"
+  | "decision-ticked";
+
+export type LintReason = { readonly code: LintCode; readonly fix: string };
+
+export type LintResult = { readonly ok: boolean; readonly reasons: readonly LintReason[] };
+
+const listed = (items: readonly string[]): string => {
+  const quoted = items.map((item) => `\`${item}\``);
+  return `${quoted.slice(0, -1).join(", ")} or ${quoted.at(-1) ?? ""}`;
+};
+
+export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
+  stub: "replace `To be drawn.` under `## Design` with the drawn body: `## Goal`, `## Design` opening with the file list, `## Acceptance criteria`, `## Decisions` and `## Out of scope`",
+  "no-files":
+    "open `## Design` with the file list, one bullet per file, e.g. ``- `src/app.ts` (changed): <what changes>``",
+  "file-entry":
+    "write each bullet of the file list as ``- `<path>` (added): <text>``, with `added`, `changed`, `changed; has: <name>, <name>` or `deleted` in the parentheses",
+  has: "write `; has:` only on a `changed` file that is no document, as a comma-separated list of bare or dotted identifiers, e.g. ``- `src/app.ts` (changed; has: parseBody, Lint.result): <text>``",
+  "no-symbols":
+    "add `; has: <name>, <name>` to each `changed` file that holds named code at the base, naming the existing symbols the change rides on, e.g. ``- `src/app.ts` (changed; has: parseBody): <text>``",
+  criteria:
+    "give `## Acceptance criteria` one or more bullets, each with a backticked anchor: a command, a test name, a file or a symbol",
+  "breakage-entry":
+    "write one or more bullets under `### Left broken`, each with the backticked check that fails, e.g. ``- `npm test`: <why it fails until the project closes it>``",
+  "line-number":
+    "point with a path and a symbol name; write no `<path>:<n>` or `#L<n>` outside a code fence",
+  "option-shape": "put at least one indented line of explanation under every `- [ ]` option",
+  "decision-shape":
+    "write `None.` alone under `## Decisions`, or give each `### D<n>. <question>` 2 to 4 `- [ ]` options with exactly one marked `(recommended)`",
+  "only-you-know":
+    "add an `Only you know: <what only the human knows>` line to each decision, before its options",
+  "decisions-open":
+    "a human ticks one `- [x]` option of each open decision on GitHub; a model leaves the boxes as they are",
+  "decisions-contradictory": "leave exactly one `- [x]` option ticked in each decision",
+  from: "put ``From: `<branch>` `` on a line of its own above the first `## ` heading",
+  roadmap: `write the line as \`\`Roadmap: \`<path>\` <heading>\`\` with \`<path>\` one of ${listed(ROADMAP_PATHS)} and \`<heading>\` its \`## \` entry`,
+  order: "write only numbered issue lines under `## Order`, e.g. `1. #12`",
+  task: "write `None.` under `## Tasks`, or `### T1.`, `### T2.` and on in order, each with an `After: none` or `After: T<k>, T<m>` line naming tasks of this split and a `Reason:` line: `Reason: whole` or `Reason: whole: <why>` for the only task, `Reason: decision: <why>`, `Reason: risk: <why>` or `Reason: parallel: <why>` for each of two or more, and `parallel` only where two tasks wait on each other neither directly nor through others",
+  parent:
+    "write `unchanged` alone under `## Parent`, or one fence of four backticks (```` ```` ```` or ```` ````markdown ````) whose body starts at `## Goal` and passes `project.sh --parent-lint` apart from `From:` and `Roadmap:`",
+  edge: "write `None.` under `## Edges`, or lines `- add #<n>: <why>` and `- remove #<n>: <why>`",
+  outcome:
+    "make the split one outcome: tasks (tasks, `## Decisions` `None.`, no `- add` edge), decide (`## Tasks` `None.`, decisions, no `- add` edge), wait (`## Tasks` and `## Decisions` `None.`, an `- add` edge, `## Parent` `unchanged`) or no (`## Tasks`, `## Edges` and `## Decisions` `None.`, `## Parent` `unchanged`)",
+  "decision-ticked":
+    "leave every option of the split's decisions unticked, `- [ ]`; the human ticks them on GitHub",
+};
+
+export const SECTIONS_FIX = `use the sections ${SECTIONS.map((s) => `\`## ${s}\``).join(", ")}, in this order and no other \`## \` section`;
+export const PARENT_SECTIONS_FIX = `use the sections ${PARENT_SECTIONS.map((s) => `\`## ${s}\``).join(", ")}, in this order, with an optional \`## Order\` before \`## Goal\` and no other \`## \` section`;
+
+export const reasonsOf = (codes: readonly LintCode[], sections: string): readonly LintReason[] =>
+  codes.map((code) => ({ code, fix: code === "sections" ? sections : FIXES[code] }));
 
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((item, k) => item === b[k]);
 
-export const decisionReasons = (decs: readonly Decision[], text: string): readonly string[] => [
-  ...((decs.length === 0 && text !== "None.") ||
-  decs.some((d) => d.options < 2 || d.options > 4 || d.recommended !== 1)
-    ? ["decision-shape"]
-    : []),
-  ...(decs.some((d) => !d.onlyYouKnow) ? ["only-you-know"] : []),
-  ...(decs.some((d) => d.checked === 0) ? ["decisions-open"] : []),
-  ...(decs.some((d) => d.checked > 1) ? ["decisions-contradictory"] : []),
+export const when = (failed: boolean, code: LintCode): readonly LintCode[] =>
+  failed ? [code] : [];
+
+export const decisionReasons = (decs: readonly Decision[], text: string): readonly LintCode[] => [
+  ...when(
+    (decs.length === 0 && text !== "None.") ||
+      decs.some((d) => d.options < 2 || d.options > 4 || d.recommended !== 1),
+    "decision-shape",
+  ),
+  ...when(
+    decs.some((d) => !d.onlyYouKnow),
+    "only-you-know",
+  ),
+  ...when(
+    decs.some((d) => d.checked === 0),
+    "decisions-open",
+  ),
+  ...when(
+    decs.some((d) => d.checked > 1),
+    "decisions-contradictory",
+  ),
 ];
 
-const result = (reasons: readonly string[]): LintResult => ({
-  ok: reasons.length === 0,
-  reasons,
+const result = (codes: readonly LintCode[], sections: string): LintResult => ({
+  ok: codes.length === 0,
+  reasons: reasonsOf(codes, sections),
 });
 
 export const lint = (
@@ -601,50 +687,63 @@ export const lint = (
   holdingNames: ReadonlySet<string> = new Set(),
 ): LintResult => {
   if (parsed.stub) {
-    return { ok: false, reasons: ["stub"] };
+    return result(["stub"], SECTIONS_FIX);
   }
   const criteria = (parsed.sections.get("Acceptance criteria") ?? "")
     .split("\n")
     .filter((line) => BULLET_RE.test(line));
-  return result([
-    ...(sameList(parsed.order, SECTIONS) ? [] : ["sections"]),
-    ...(parsed.files.length === 0 ? ["no-files"] : []),
-    ...(parsed.badEntries > 0 ? ["file-entry"] : []),
-    ...(parsed.badHas > 0 ? ["has"] : []),
-    ...(parsed.files.some(
-      (f) => f.kind === "changed" && holdingNames.has(f.path) && f.has.length === 0,
-    )
-      ? ["no-symbols"]
-      : []),
-    ...(criteria.length === 0 || criteria.some((line) => !line.includes("`")) ? ["criteria"] : []),
-    ...(parsed.badBroken ? ["breakage-entry"] : []),
-    ...(parsed.lineNumber ? ["line-number"] : []),
-    ...(parsed.decs.some((d) => !d.optionLines) ? ["option-shape"] : []),
-    ...decisionReasons(parsed.decs, parsed.sections.get("Decisions") ?? ""),
-  ]);
+  return result(
+    [
+      ...when(!sameList(parsed.order, SECTIONS), "sections"),
+      ...when(parsed.files.length === 0, "no-files"),
+      ...when(parsed.badEntries > 0, "file-entry"),
+      ...when(parsed.badHas > 0, "has"),
+      ...when(
+        parsed.files.some(
+          (f) => f.kind === "changed" && holdingNames.has(f.path) && f.has.length === 0,
+        ),
+        "no-symbols",
+      ),
+      ...when(criteria.length === 0 || criteria.some((line) => !line.includes("`")), "criteria"),
+      ...when(parsed.badBroken, "breakage-entry"),
+      ...when(parsed.lineNumber, "line-number"),
+      ...when(
+        parsed.decs.some((d) => !d.optionLines),
+        "option-shape",
+      ),
+      ...decisionReasons(parsed.decs, parsed.sections.get("Decisions") ?? ""),
+    ],
+    SECTIONS_FIX,
+  );
 };
 
 export const parentLint = (parsed: ParsedBody): LintResult => {
   const heads = parsed.order;
   const goal = heads.indexOf("Goal");
-  return result([
-    ...(parsed.head.some((line) => FROM_RE.test(line)) ? [] : ["from"]),
-    ...(parsed.head.some((line) => line.startsWith("Roadmap:") && roadmapPath(line) === null)
-      ? ["roadmap"]
-      : []),
-    ...((parsed.sections.get("Order") ?? "")
-      .split("\n")
-      .some((line) => line.trim() !== "" && !ORDER_LINE_RE.test(line.trimEnd()))
-      ? ["order"]
-      : []),
-    ...(!sameList(
-      heads.filter((head) => head !== "Order"),
-      PARENT_SECTIONS,
-    ) || heads.some((head, k) => head === "Order" && k > goal)
-      ? ["sections"]
-      : []),
-    ...decisionReasons(parsed.decs, parsed.sections.get("Decisions") ?? ""),
-  ]);
+  return result(
+    [
+      ...when(!parsed.head.some((line) => FROM_RE.test(line)), "from"),
+      ...when(
+        parsed.head.some((line) => line.startsWith("Roadmap:") && roadmapPath(line) === null),
+        "roadmap",
+      ),
+      ...when(
+        (parsed.sections.get("Order") ?? "")
+          .split("\n")
+          .some((line) => line.trim() !== "" && !ORDER_LINE_RE.test(line.trimEnd())),
+        "order",
+      ),
+      ...when(
+        !sameList(
+          heads.filter((head) => head !== "Order"),
+          PARENT_SECTIONS,
+        ) || heads.some((head, k) => head === "Order" && k > goal),
+        "sections",
+      ),
+      ...decisionReasons(parsed.decs, parsed.sections.get("Decisions") ?? ""),
+    ],
+    PARENT_SECTIONS_FIX,
+  );
 };
 
 export const titled = (title: string, counts: DecisionCounts): string => {

@@ -1,7 +1,10 @@
 import {
+  type LintCode,
   type LintResult,
   type Sectioned,
   decisionReasons,
+  reasonsOf,
+  when,
   decisions,
   fencedLines,
   headings,
@@ -19,8 +22,9 @@ const REASON_RE = /^Reason: (?:(whole)(?:: \S.*)?|(decision|risk|parallel): \S.*
 const LONG_FENCE_RE = /^`{4,}$/u;
 const EDGE_RE = /^- (remove|add) #[0-9]+: \S/u;
 const NONE_OPEN_RE = /^None\.(?:\s|$)/u;
-const IGNORED_PARENT_REASONS: readonly string[] = ["from", "roadmap"];
-const HUMAN_REASONS: readonly string[] = ["decisions-open", "decisions-contradictory"];
+const IGNORED_PARENT_REASONS: readonly LintCode[] = ["from", "roadmap"];
+const HUMAN_REASONS: readonly LintCode[] = ["decisions-open", "decisions-contradictory"];
+export const SPLIT_SECTIONS_FIX = `use the sections ${SECTIONS.map((s) => `\`## ${s}\``).join(", ")}, in this order and no other \`## \` section`;
 
 export type SplitOutcome = "tasks" | "decide" | "wait" | "no";
 
@@ -166,7 +170,7 @@ const parentBroken = (parent: SplitParent): boolean => {
   return (
     first.trimEnd() !== "## Goal" ||
     parentLint(parseBody(parent.text)).reasons.some(
-      (reason) => !IGNORED_PARENT_REASONS.includes(reason),
+      ({ code }) => !IGNORED_PARENT_REASONS.includes(code),
     )
   );
 };
@@ -199,22 +203,29 @@ const outcomeOf = (s: Split): SplitOutcome | null => {
 export const splitLint = (text: string): LintResult & { readonly outcome: SplitOutcome | null } => {
   const s = parseSplit(text);
   const decs = decisions(s.decisions);
-  const shapeReasons = [
-    ...(sameList(s.order, SECTIONS) ? [] : ["sections"]),
-    ...(taskBroken(s) ? ["task"] : []),
+  const shapeCodes = [
+    ...when(!sameList(s.order, SECTIONS), "sections"),
+    ...when(taskBroken(s), "task"),
   ];
-  const reasons = [
-    ...shapeReasons,
-    ...(parentBroken(s.parent) ? ["parent"] : []),
-    ...(isNone(s.edges) || s.edges.every((line) => EDGE_RE.test(line)) ? [] : ["edge"]),
-    ...(shapeReasons.length === 0 && outcomeOf(s) === null ? ["outcome"] : []),
+  const codes = [
+    ...shapeCodes,
+    ...when(parentBroken(s.parent), "parent"),
+    ...when(!(isNone(s.edges) || s.edges.every((line) => EDGE_RE.test(line))), "edge"),
+    ...when(shapeCodes.length === 0 && outcomeOf(s) === null, "outcome"),
     ...decisionReasons(decs, decisionText(s.decisions)).filter(
-      (reason) => !HUMAN_REASONS.includes(reason),
+      (code) => !HUMAN_REASONS.includes(code),
     ),
-    ...(decs.some((d) => d.checked > 0) ? ["decision-ticked"] : []),
+    ...when(
+      decs.some((d) => d.checked > 0),
+      "decision-ticked",
+    ),
   ];
-  const ok = reasons.length === 0;
-  return { ok, reasons, outcome: ok ? outcomeOf(s) : null };
+  const ok = codes.length === 0;
+  return {
+    ok,
+    reasons: reasonsOf(codes, SPLIT_SECTIONS_FIX),
+    outcome: ok ? outcomeOf(s) : null,
+  };
 };
 
 export const splitParent = (parentBody: string | null, text: string): Sectioned => {

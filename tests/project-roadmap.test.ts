@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { codesOf } from "./lint-codes.ts";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh");
 
@@ -74,10 +75,7 @@ const json = (result: ReturnType<typeof run>) => {
 };
 
 const roadmap = (...args: readonly string[]) => json(run(["--roadmap", ...args]));
-const codes = (...args: readonly string[]): string =>
-  roadmap(...args)
-    .reasons.map((r: { code: string }) => r.code)
-    .join(",");
+const codes = (...args: readonly string[]): string => codesOf(roadmap(...args).reasons).join(",");
 const writeRoadmap = (text: string): void => {
   writeFileSync(join(work, "roadmap.md"), text);
 };

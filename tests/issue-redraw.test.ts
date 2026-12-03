@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { codesOf } from "./lint-codes.ts";
 import { unkept } from "../plugins/annetaan/scripts/pure/issue-body.ts";
 
 const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
@@ -292,14 +293,14 @@ test("redraw answers reordered when the issue has an open blocker", () => {
 
 test("redraw stops lint and writes nothing", () => {
   const open = setup(subBody("Rename foo.", `${decision(1, true)}\n${decision(2, false)}`));
-  assert.deepEqual(stopped(redraw(open), "lint")["reasons"], ["decisions-open"]);
+  assert.deepEqual(codesOf(stopped(redraw(open), "lint")["reasons"]), ["decisions-open"]);
   const other = setup(
     subBody("Rename foo.", `${decision(1, true)}\n${decision(2, false)}`).replace(
       "- `foo` is renamed.",
       "- foo is renamed.",
     ),
   );
-  assert.deepEqual(stopped(redraw(other, "--ask"), "lint")["reasons"], [
+  assert.deepEqual(codesOf(stopped(redraw(other, "--ask"), "lint")["reasons"]), [
     "criteria",
     "decisions-open",
   ]);

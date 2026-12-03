@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { splitLint, splitParent } from "../plugins/annetaan/scripts/pure/split-file.ts";
+import { codesOf } from "./lint-codes.ts";
 
 const decision = (n: number, box: string, other = " "): string =>
   `### D${n}. Which name?\n\nIt changes the export.\n\nOnly you know: the name the callers use.\n\n- [${box}] \`bar\` (recommended)\n  - the export is \`bar\`\n- [${other}] \`baz\`\n  - the export is \`baz\`\n`;
@@ -69,39 +70,38 @@ test("a split of one task passes with whole, with or without why", () => {
   );
 });
 
-test("the Reason: line of the split template in format.md, filled in, passes for one task and for two", () => {
-  const format = readFileSync(
-    join(import.meta.dirname, "../plugins/annetaan/shared/format.md"),
-    "utf8",
-  );
-  const template = format
-    .slice(format.indexOf("\n## The split\n"))
+test("each Reason: shape that project.sh --help gives for the split passes the lint", () => {
+  const help = spawnSync(
+    "bash",
+    [join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh"), "--help"],
+    { encoding: "utf8" },
+  ).stdout;
+  const block = help.slice(help.indexOf("split, for --split-lint"));
+  const shapes = block
+    .slice(0, block.indexOf("\nroadmap file"))
     .split("\n")
-    .find((line) => line.startsWith("Reason: "));
-  assert.ok(template !== undefined, "format.md, The split, has no Reason: line");
-  const filled = (word: string): string =>
-    template
-      .replace(/<[^>]*>/u, word)
-      .replace(/<[^>]*>/u, "the why")
-      .slice("Reason: ".length);
-  assert.deepEqual(splitLint(split({ tasks: task(1, "none", filled("whole")) })), passes("tasks"));
-  for (const word of ["decision", "risk"]) {
+    .filter((line) => line.trim().startsWith("Reason:"))
+    .flatMap((line) => [
+      ...line.matchAll(/\b((?:whole|decision|risk|parallel)(?:: <why>)?)(?![a-z])/gu),
+    ])
+    .map((found) => (found[1] ?? "").replace("<why>", "the why"));
+  assert.deepEqual([...new Set(shapes)].toSorted(), [
+    "decision: the why",
+    "parallel: the why",
+    "risk: the why",
+    "whole",
+    "whole: the why",
+  ]);
+  for (const shape of shapes.filter((s) => s.startsWith("whole"))) {
+    assert.deepEqual(splitLint(split({ tasks: task(1, "none", shape) })), passes("tasks"), shape);
+  }
+  for (const shape of shapes.filter((s) => !s.startsWith("whole"))) {
     assert.deepEqual(
-      splitLint(
-        split({ tasks: tasks(task(1, "none", filled(word)), task(2, "T1", filled(word))) }),
-      ),
+      splitLint(split({ tasks: tasks(task(1, "none", shape), task(2, "none", shape)) })),
       passes("tasks"),
-      word,
+      shape,
     );
   }
-  assert.deepEqual(
-    splitLint(
-      split({
-        tasks: tasks(task(1, "none", filled("parallel")), task(2, "none", filled("parallel"))),
-      }),
-    ),
-    passes("tasks"),
-  );
 });
 
 test("a split of two or more tasks passes with a decision, risk or parallel reason on each", () => {
@@ -149,9 +149,10 @@ test("a Reason: line that does not fit the number of tasks or their order fails 
     tasks(task(1, "T2", "parallel: the parser"), task(2, "T1", "parallel: the printer")),
   ];
   for (const text of rows) {
+    const found = splitLint(split({ tasks: text }));
     assert.deepEqual(
-      splitLint(split({ tasks: text })),
-      { ok: false, reasons: ["task"], outcome: null },
+      [found.ok, codesOf(found.reasons), found.outcome],
+      [false, ["task"], null],
       text,
     );
   }
@@ -210,11 +211,8 @@ test("a fenced parent holding a three-backtick block with a ## line passes the l
 
 test("a parent in a <details> block fails parent", () => {
   const details = `<details>\n<summary>Design gains the example</summary>\n\n${fenced(FENCED_TEXT)}\n\n</details>`;
-  assert.deepEqual(splitLint(split({ parent: details })), {
-    ok: false,
-    reasons: ["parent"],
-    outcome: null,
-  });
+  const found = splitLint(split({ parent: details }));
+  assert.deepEqual([found.ok, codesOf(found.reasons), found.outcome], [false, ["parent"], null]);
 });
 
 test("each broken rule fails with exactly its code", () => {
@@ -265,9 +263,10 @@ test("each broken rule fails with exactly its code", () => {
     ["decision-ticked", { tasks: NO_TASKS, decisions: decision(3, "x", "x") }],
   ];
   for (const [code, parts] of rows) {
+    const found = splitLint(split(parts));
     assert.deepEqual(
-      splitLint(split(parts)),
-      { ok: false, reasons: [code], outcome: null },
+      [found.ok, codesOf(found.reasons), found.outcome],
+      [false, [code], null],
       `${code}: ${JSON.stringify(parts)}`,
     );
   }

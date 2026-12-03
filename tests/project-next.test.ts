@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { codesOf } from "./lint-codes.ts";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh");
 
@@ -261,7 +262,7 @@ test("the parent carries its lint", () => {
   writeFileSync(parentFile, parentBody);
   const lint = view().parent.lint;
   assert.deepEqual(lint, json(run(["--parent-lint", parentFile])));
-  assert.deepEqual(lint.reasons, ["sections"]);
+  assert.deepEqual(codesOf(lint.reasons), ["sections"]);
 });
 
 test("the parent, each issue and each project it waits on carry a url", () => {

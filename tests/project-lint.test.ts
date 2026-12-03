@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { codesOf } from "./lint-codes.ts";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh");
 
@@ -24,6 +25,25 @@ const printed = (result: ReturnType<typeof run>): string => {
   assert.equal(result.status, 0, result.stderr);
   return result.stdout;
 };
+
+test("project.sh --help exits 0 and gives the output of each lint and the shape of each file", () => {
+  for (const flag of ["--help", "-h"]) {
+    const help = printed(run([flag]));
+    for (const shown of [
+      '--lint         {"ok","reasons":[{"code","fix"}...],"decisions":',
+      '--parent-lint  {"ok","reasons":[{"code","fix"}...]}',
+      '--split-lint   {"ok","reasons":[{"code","fix"}...],"outcome"}',
+      '"lint":{"ok","reasons":[{"code","fix"}...]}',
+      '"reasons":[{"code","fix","line",',
+      "sub-issue body, for --lint",
+      "parent body, for --parent-lint",
+      "split, for --split-lint",
+      "roadmap file, for --roadmap: one of roadmap.md,",
+    ]) {
+      assert.ok(help.includes(shown), shown);
+    }
+  }
+});
 
 const body = (first: string, second: string, third: string, extra = ""): string => `## Goal
 
@@ -86,10 +106,7 @@ const write = (name: string, text: string): string => {
 
 const lint = (path: string) => JSON.parse(printed(run(["--lint", path])));
 
-const reasons = (path: string): unknown => {
-  const found: readonly (string | { readonly code: string })[] = lint(path).reasons;
-  return found.map((reason) => (typeof reason === "string" ? reason : reason.code));
-};
+const reasons = (path: string): unknown => codesOf(lint(path).reasons);
 
 const ok = (path: string): unknown => lint(path).ok;
 
@@ -269,7 +286,7 @@ const decision = (
 
 const plint = (text: string): unknown => {
   const result = JSON.parse(printed(run(["--parent-lint", "-"], text)));
-  return [result.ok, result.reasons];
+  return [result.ok, codesOf(result.reasons)];
 };
 
 const B = "From: `main`";

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { parseText } from "../plugins/annetaan/scripts/pure/review-file.ts";
 import {
   evidenceWanted,
+  JUDGEMENT_FIXES,
   judgementFault,
   parseJudgement,
   roundText,
@@ -89,9 +90,19 @@ const judged = (text: string): Judgement => {
 const shapeAt = (text: string): number => {
   const parsed = parseJudgement(text);
   assert.ok("why" in parsed, JSON.stringify(parsed));
-  assert.deepEqual([parsed.why, parsed.id], ["shape", null]);
+  assert.deepEqual([parsed.why, parsed.id, parsed.fix], ["shape", null, JUDGEMENT_FIXES.shape]);
   return parsed.line;
 };
+
+test("every judgement fault carries a fix that names the shape to write", () => {
+  for (const [why, fix] of Object.entries(JUDGEMENT_FIXES)) {
+    assert.match(fix, /`## (?:Keep|Earlier)`/u, why);
+  }
+  assert.match(
+    JUDGEMENT_FIXES.shape,
+    /`Seats: .*`## Keep`.*`## Drop`.*`## Earlier`.*`## Not run`/u,
+  );
+});
 
 test("parseJudgement reads a judgement written in Japanese", () => {
   assert.deepEqual(judged(judgementText), {
@@ -150,7 +161,15 @@ test("parseJudgement gives shape at the first line out of the format", () => {
   assert.equal(shapeAt(""), 1);
 });
 
-const faultOf = (text: string): JudgementFault | null => judgementFault(judged(text), draft);
+const faultOf = (text: string): Omit<JudgementFault, "fix"> | null => {
+  const found = judgementFault(judged(text), draft);
+  if (found === null) {
+    return null;
+  }
+  const { fix, ...named } = found;
+  assert.equal(fix, JUDGEMENT_FIXES[found.why]);
+  return named;
+};
 
 test("judgementFault names each why", () => {
   assert.equal(faultOf(judgementText), null);
