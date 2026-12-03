@@ -192,3 +192,40 @@ test("scopeState sorts rounds as numbers", () => {
     ["R10.1"],
   );
 });
+
+test("scopeState lists the seats that wrote a file for the next round, in seat order", () => {
+  const before: ReviewDir = { "review/task-1-round-1-b.md": seatFile };
+  assert.deepEqual(scopeState(before, "task-1").seatFiles, ["b"]);
+  const both: ReviewDir = { ...before, "review/task-1-round-1-a.md": seatFile };
+  assert.deepEqual(scopeState(both, "task-1").seatFiles, ["a", "b"]);
+  const next: ReviewDir = { ...both, "review/task-1-round-1.md": roundFile(1, [], "指摘") };
+  assert.deepEqual(scopeState(next, "task-1").seatFiles, []);
+  const second: ReviewDir = { ...next, "review/task-1-round-2-a.md": seatFile };
+  assert.deepEqual(scopeState(second, "task-1").seatFiles, ["a"]);
+  assert.deepEqual(scopeState(second, "task-2").seatFiles, []);
+});
+
+test("scopeState reports the evidence file the next round reads", () => {
+  const evidence = "# Evidence\n";
+  assert.equal(scopeState({}, "task-1").evidence, false);
+  assert.equal(scopeState({ "review/task-1-evidence.md": evidence }, "task-1").evidence, true);
+  assert.equal(scopeState({ "review/merge-evidence.md": evidence }, "merge").evidence, true);
+  assert.equal(
+    scopeState({ "review/integration-evidence.md": evidence }, "integration").evidence,
+    false,
+  );
+  const round: ReviewDir = {
+    "review/task-1-evidence.md": evidence,
+    "review/task-1-round-1.md": roundFile(1, [], "指摘"),
+  };
+  assert.equal(scopeState(round, "task-1").evidence, false);
+  assert.equal(
+    scopeState({ ...round, "review/task-1-round-1-evidence.md": evidence }, "task-1").evidence,
+    true,
+  );
+  const integration: ReviewDir = {
+    "review/integration-round-1.md": roundFile(1, [], "指摘"),
+    "review/integration-round-1-evidence.md": evidence,
+  };
+  assert.equal(scopeState(integration, "integration").evidence, true);
+});

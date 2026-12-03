@@ -20,7 +20,7 @@ request. For larger work, pj-auto's issue step runs it once per sub-issue of a p
 
 ## Use it
 
-Name the skill, or invoke `/annetaan:workflow`. It never starts on its own. You name it, pj-auto's issue step runs its task loop for one sub-issue of a project, or you ask it to resolve the conflicts of a pull request (see [Conflicts](#conflicts)), because it spawns
+Name the skill, or invoke `/annetaan:workflow`. It never starts on its own. You name it, pj-auto's issue step runs its task loop for one sub-issue of a project, or you ask it to resolve the conflicts of a pull request (see [Conflicts](#conflicts)) or to resume a run whose session ended, because it spawns
 several sessions and adds commits.
 
 ```
@@ -110,6 +110,15 @@ The implementation session and the review seats **live for the whole run**, so w
 repository carries into the next. A new session starts only when a live one runs short of context or is lost, and it
 starts from **handover notes**: five lines from each commit, folded together into `<WORKDIR>/notes.md`, where
 `<WORKDIR>` is the run's work report directory, capped at fifteen.
+
+**A run outlives its session.** When Claude Code closes, or you come back in a new session, ask to resume the
+workflow run ("resume the workflow run", "ワークフローを再開して"). The run's worktree holds where it stands:
+`flow.sh status` reads the plan's tasks from the `### <k>. <name>` headings under `## Tasks` in `<WORKDIR>/plan.md`,
+the commits since the start, the review files and the working tree, and names what comes next (the design, a task,
+the integration review, the merge, or the finish). The run shows you that in one message and asks once whether to go
+on as planned or change the plan first. A change goes to the design session, resumed on `agy` or started fresh, which
+redraws the plan for the tasks no commit closes yet. Then every session starts fresh and picks the run up where it
+stopped, uncommitted changes and review rounds included. A run of pj-auto is handed to `/annetaan:pj-auto`.
 
 ## How a run goes
 
@@ -327,11 +336,12 @@ before it touches anything**.
 
 | File | What it is |
 | --- | --- |
-| `SKILL.md` | the procedure for the orchestrator, which is the main session: which file each entry reads, **Begin**, the run's files, the agents, the prompts and the rules every entry shares |
+| `SKILL.md` | the procedure for the orchestrator, which is the main session: which file each of the three entries reads, **Begin**, the run's files, the agents, the prompts and the rules every entry shares |
 | `standalone.md` | the standalone run: design, the open questions and the start message, the branch, bringing the base in and the report |
 | `loop.md` | the task loop every entry and pj-auto's run of an issue runs: detail and implement, review, respond, commit, a broken plan and the round cap |
 | `integration.md` | the review of the whole diff once every task of a plan of two or more is committed |
 | `from-pr.md` | resolving the conflicts of a pull request that is already open |
+| `from-resume.md` | resuming a standalone run or a run from a pull request in a new session: finding its worktree, the check-in, a change to the plan, and going on from where `flow.sh status` says it stands |
 | `merge-task.md` | the merge task, which resolves conflicts under review, for the standalone finish, from-pr and pj-auto's run of a sync |
 | `worktree.md` | the start check and the run's worktree, for the standalone run and from-pr |
 | `finish.md` | the work report, the pull request and the decision issues, for the standalone run and pj-auto's run of an issue |
@@ -354,7 +364,7 @@ Workflow runs these from the plugin's `scripts/`:
 - [level.ts](../../scripts/level.ts): the code `level.sh` runs
 - [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
 - [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
-- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, reports a scope's round, cap and open findings, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, and files the decision issues of `decisions.md`
+- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the plan's tasks, the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, and files the decision issues of `decisions.md`
 - [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
 - [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O

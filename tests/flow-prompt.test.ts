@@ -91,8 +91,8 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
     ["seat task-1 b", "seat-task-1-b", "workflow-reviewer", shown.seats.b],
     ["again task-1", "again-task-1", "", null],
     ["respond task-1", "respond-task-1", "", null],
-    ["commit task-1", "commit-task-1", "", null],
-    ["detail task-2", "detail-task-2", "", null],
+    ["commit task-1", "commit-task-1", "workflow-worker", shown.agents["workflow-worker"]],
+    ["detail task-2", "detail-task-2", "workflow-design", shown.agents["workflow-design"]],
     ["report", "report", "workflow-worker", shown.agents["workflow-worker"]],
     ["design", "design", "workflow-design", shown.agents["workflow-design"]],
     ["decisions", "decisions", "workflow-reviewer", shown.seats.a],
@@ -102,7 +102,7 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
     const { json, path, text } = prompted(...words);
     assert.equal(path, `${W}/prompts/${name}.md`);
     lacks(text, "../");
-    if (words[0] !== "commit" && words[0] !== "respond") {
+    if (words[0] !== "respond") {
       holds(text, `${skills}/workflow/`);
     }
     const want =
@@ -131,10 +131,27 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
     prompt("respond-task-1"),
     `**After two failed fixes** in \`${plugin}/shared/judgement.md\``,
   );
-  holds(prompt("commit-task-1"), "`# Issue #12: `");
+  text = prompt("commit-task-1");
+  holds(text, "`# Issue #12: `");
+  holds(text, `Read \`${skills}/workflow/roles/work.md\` first`);
+  holds(text, `Follow **Committing** in \`${skills}/workflow/roles/work.md\`.`);
+  holds(text, `Plan: ${W}/plan.md`);
+  holds(text, `Handover notes: ${W}/notes.md`);
   text = prompt("detail-task-2");
   holds(text, "Task 1 passed review");
   holds(text, `${W}/detail/task-2.md`);
+  holds(text, `Read \`${skills}/workflow/roles/design.md\` first`);
+  for (const line of [
+    `Design: ${W}/design.md`,
+    `Plan: ${W}/plan.md`,
+    `Existing details: ${W}/detail/`,
+    `Handover notes: ${W}/notes.md`,
+    `Scratch: ${W}/scratch/design`,
+    `Progress:\n${logLine}`,
+  ]) {
+    holds(text, line);
+  }
+  holds(text, "or the progress above already holds its commit");
   holds(prompt("report"), "List the adaptations");
   text = prompt("decisions");
   holds(text, "**Judging the decisions**");
@@ -237,6 +254,40 @@ test("prompt asks the detail for what has to hold without files or steps, and te
   holds(text, "`git diff <old snapshot> <new snapshot>`");
   holds(text, "A fresh seat reads `git diff ");
   holds(text, "under `## Walk`");
+});
+
+test("prompt tells a fresh worker about uncommitted changes in round 1 of a task, and appends the respond lines to work from round 2 on in every scope", () => {
+  setup();
+  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const leftOver = "already holds uncommitted changes from an earlier session of this task";
+  const gone = "If you did not take part in the earlier rounds, the session that did is gone";
+  let { text } = prompted("work", "task-1");
+  holds(text, "Implement task 1 of the plan");
+  lacks(text, leftOver);
+  lacks(text, gone);
+  lacks(text, "The review is");
+  write(join(wt, "a"), "half done\n");
+  ({ text } = prompted("work", "task-1"));
+  holds(text, `The working tree of \`${wt}\` ${leftOver}`);
+  holds(text, `Keep what fits ${W}/detail/task-1.md and finish what is left.`);
+  holds(text, "Write `task-1-evidence.md` under the review files.");
+  lacks(text, "The review is");
+  for (const scope of ["task-1", "integration", "merge"]) {
+    roundFile(
+      join(W, `review/${scope}-round-1.md`),
+      "None.",
+      captured(finding("R1.1")),
+      "changes-requested",
+    );
+    ({ text } = prompted("work", scope));
+    holds(text, gone);
+    holds(text, `The review is ${W}/review/${scope}-round-1.md.`);
+    holds(text, `\`${scope}-round-1-reply.md\``);
+    lacks(text, leftOver);
+    lacks(text, "Implement task 1 of the plan");
+    lacks(text, `Write \`${scope}-evidence.md\``);
+    lacks(text, "Resolve the conflicts");
+  }
 });
 
 test("prompt keeps the text of a placeholder inside a commit subject as it is, and a second call overwrites the file", () => {

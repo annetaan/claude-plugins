@@ -32,13 +32,27 @@ Progress:
 <progress>
 
 <if task>
+<if first>
+<if dirty>
+The working tree of `<WT>` already holds uncommitted changes from an earlier session of this task, and that session is gone. Keep what fits <WORKDIR>/detail/task-<k>.md and finish what is left.
+<end>
 Implement task <k> of the plan in <WORKDIR>/plan.md. **Do not commit yet.** Write `task-<k>-evidence.md` under the review files. Report back once the tests pass.
 <end>
+<if restart>
+Task <k> of the plan in <WORKDIR>/plan.md is under review. If you did not take part in the earlier rounds, the session that did is gone, and the uncommitted changes in `<WT>` are its work.
+<end>
+<end>
 <if integration>
-Every task of the plan is committed, and the integration review asked for changes. The progress above holds the commit that closed each task.
+Every task of the plan is committed, and the integration review asked for changes. The progress above holds the commit that closed each task. If you did not take part in the earlier rounds, the session that did is gone, and the uncommitted changes in `<WT>` are its work.
 <end>
 <if merge>
-This is a merge in progress. Resolve the conflicts, and `git add` each file you resolve. Write `merge-evidence.md` under the review files. The acceptance criteria in <WORKDIR>/merge.md are commands, so the evidence is those commands and their output, plus the flows the conflicted files take part in. Never run `git merge --abort`, `git reset` or `git commit`: the merge state is the task. Follow **Work outside the task** in `<skills>/workflow/roles/work.md`. Report back once the tests pass.
+This is a merge in progress. Never run `git merge --abort`, `git reset` or `git commit`: the merge state is the task. Follow **Work outside the task** in `<skills>/workflow/roles/work.md`.
+<if first>
+Resolve the conflicts, and `git add` each file you resolve. Write `merge-evidence.md` under the review files. The acceptance criteria in <WORKDIR>/merge.md are commands, so the evidence is those commands and their output, plus the flows the conflicted files take part in. Report back once the tests pass.
+<end>
+<if restart>
+The merge is under review. `git add` each file you change. If you did not take part in the earlier rounds, the session that did is gone, and the uncommitted changes in `<WT>` are its work.
+<end>
 <end>
 
 <if issue>

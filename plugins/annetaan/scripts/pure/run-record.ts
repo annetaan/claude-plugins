@@ -1,6 +1,8 @@
 import { LEVEL_SEATS } from "./agent-table.ts";
 import { showAgents, showSeats, type Runner } from "./level-file.ts";
 import type { PhaseEntry } from "./phases.ts";
+import { FENCE, scopesIn, scopeState, type ReviewDir } from "./review-file.ts";
+import { splitLines } from "./text.ts";
 
 const ENTRIES = ["standalone", "pr", "issue", "sync"] as const;
 
@@ -35,11 +37,27 @@ export type RunFiles = {
   readonly details: readonly string[];
 };
 
+export type NextStep = "design" | `task-${number}` | "integration" | "merge" | "finish";
+
 export type RunFacts = {
   readonly workdir: string;
   readonly branch: string | null;
   readonly progress: readonly string[];
+  readonly dirty: boolean;
+  readonly merging: boolean;
+  readonly tasks: readonly string[] | null;
+  readonly next: NextStep | null;
   readonly files: RunFiles;
+};
+
+export type RunState = {
+  readonly branch: string | null;
+  readonly progress: readonly string[];
+  readonly dirty: boolean;
+  readonly merging: boolean;
+  readonly files: Readonly<RunFiles>;
+  readonly tasks: readonly string[] | null;
+  readonly review: ReviewDir;
 };
 
 const SOURCES: readonly string[] = ["file", "override", "default"];
@@ -285,5 +303,73 @@ export const statusFields = (record: RunRecord, facts: RunFacts) => ({
   agents: showAgents(record.level),
   seats: showSeats(record.level),
   progress: [...facts.progress],
+  dirty: facts.dirty,
+  merging: facts.merging,
+  tasks: facts.tasks === null ? null : [...facts.tasks],
+  next: facts.next,
   files: { ...facts.files, details: [...facts.files.details] },
 });
+
+const TASK_HEADING = /^### ([1-9][0-9]*)\.\s+(\S.*)$/u;
+
+export const planTasks = (text: string): readonly string[] | null => {
+  const found: { readonly k: number; readonly name: string }[] = [];
+  let fenced = false;
+  let inTasks = false;
+  let seen = false;
+  for (const line of splitLines(text)) {
+    if (FENCE.test(line)) {
+      fenced = !fenced;
+    } else if (!fenced && line.startsWith("## ")) {
+      inTasks = !seen && line.slice(3).trim() === "Tasks";
+      seen ||= inTasks;
+    } else if (!fenced && inTasks) {
+      const heading = TASK_HEADING.exec(line);
+      if (heading !== null) {
+        found.push({ k: Number(heading[1]), name: (heading[2] ?? "").trim() });
+      }
+    }
+  }
+  return found.length > 0 && found.every((task, i) => task.k === i + 1)
+    ? found.map((task) => task.name)
+    : null;
+};
+
+const approves = (review: ReviewDir, scope: string): boolean =>
+  scopeState(review, scope).verdict === "approve";
+
+export const nextStep = (
+  record: Readonly<RunRecord>,
+  state: Readonly<RunState>,
+): NextStep | null => {
+  const { progress, dirty, merging, files, tasks, review } = state;
+  if (record.entry === "pr" || record.entry === "sync") {
+    return !merging && approves(review, "merge") ? "finish" : "merge";
+  }
+  if (
+    files.plan === null ||
+    (record.entry === "standalone" && (files.design === null || state.branch === null))
+  ) {
+    return "design";
+  }
+  if (merging) {
+    return "merge";
+  }
+  const scopes = scopesIn(review);
+  const approved = [...scopes].filter(
+    (scope) => scope.startsWith("task-") && approves(review, scope),
+  ).length;
+  const done = Math.min(approved, progress.length);
+  const following: NextStep = `task-${done + 1}`;
+  const integration = !approves(review, "integration") || dirty ? "integration" : "finish";
+  if (tasks !== null) {
+    if (done < tasks.length) {
+      return following;
+    }
+    return tasks.length >= 2 ? integration : "finish";
+  }
+  if (scopes.has("integration")) {
+    return integration;
+  }
+  return approved > progress.length || scopes.has(following) ? following : null;
+};

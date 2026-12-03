@@ -1,6 +1,6 @@
 ---
 name: workflow
-description: Runs one implementation as design, then per task (implement, review rounds, one commit), then an integration review when the plan has more than one task, then a finish step that merges the base in and resolves the conflicts under review when the branch conflicts with it, pushes and opens a pull request, then files each design decision in technology, infrastructure, database or delivery that review seat a finds as an issue labelled `decision`. Also resolves the conflicts of a pull request that is already open, with the same review rounds, and pushes the merge to its branch, and hands a conflict in a project's pull request from `pj/<n>` to pj-auto. The standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`, and leaves the main working tree alone, except for adding the user's answers to its `.worktreeinclude`, which it proposes to the default branch in a pull request of its own. The review rounds run through Markdown files in the run's work report directory. Use it only when the user names this skill or invokes /annetaan:workflow, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), because it spawns several sub-sessions, adds commits, opens a pull request assigned to the user, labels the one issue a standalone run is given `doing` and assigns it to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
+description: Runs one implementation as design, then per task (implement, review rounds, one commit), then an integration review when the plan has more than one task, then a finish step that merges the base in and resolves the conflicts under review when the branch conflicts with it, pushes and opens a pull request, then files each design decision in technology, infrastructure, database or delivery that review seat a finds as an issue labelled `decision`. Also resolves the conflicts of a pull request that is already open, with the same review rounds, and pushes the merge to its branch, and hands a conflict in a project's pull request from `pj/<n>` to pj-auto. Also resumes a run whose session ended, in a new session, from the state its worktree holds, after one check-in with the user. The standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`, and leaves the main working tree alone, except for adding the user's answers to its `.worktreeinclude`, which it proposes to the default branch in a pull request of its own. The review rounds run through Markdown files in the run's work report directory. Use it only when the user names this skill or invokes /annetaan:workflow, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), or to resume or finish a workflow run whose session ended ("resume the workflow run", "ワークフローを再開して"), because it spawns several sub-sessions, adds commits, opens a pull request assigned to the user, labels the one issue a standalone run is given `doing` and assigns it to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
 ---
 
 # workflow
@@ -19,6 +19,7 @@ You are the main session, and you are the **orchestrator. You do not write code.
 | --- | --- | --- |
 | Standalone | the user names this skill or invokes `/annetaan:workflow` for an implementation | `$FLOW/standalone.md` |
 | From a pull request | the user asks to resolve the conflicts of a pull request | `$FLOW/from-pr.md` |
+| Resume | the user asks to resume or finish a workflow run whose session ended | `$FLOW/from-resume.md` |
 
 The task loop is in `loop.md`: **Detail and implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md`, **Commit** in `loop.md`, **When the plan breaks** in `loop.md` and **The round cap** in `loop.md`. **The integration review** is in `integration.md`, **The merge task** in `merge-task.md`, and the work report, the pull request and the decisions in `finish.md`: **The work report** in `finish.md`, **The pull request** in `finish.md` and **The decisions** in `finish.md`. **Begin** and **The run's files** are below. Each entry's file says which of them it runs, in which order, and how each ends for it. Everything it does not mention runs as written. A request to resolve a conflict is a request to do it: never answer it with a refusal or a suggestion to run something else, unless **From a pull request** in `from-pr.md` says to stop.
 
@@ -26,11 +27,11 @@ The task loop is in `loop.md`: **Detail and implement** in `loop.md`, **Review**
 
 **`$FLOW` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory.
 
-`$FLOW` is not a shell variable. Write it out as the real absolute path in the commands you run. `flow.sh prompt` writes every path of a sub-agent prompt (**The prompts**), and the one prompt written by hand, **Design** in `standalone.md`, writes `$FLOW` out too. Sub-agents have not read this instruction, so a relative path or a literal `$FLOW` finds them nothing.
+`$FLOW` is not a shell variable. Write it out as the real absolute path in the commands you run. `flow.sh prompt` writes every path of a sub-agent prompt (**The prompts**), and the prompts written by hand (**Agents**) write `$FLOW` out too. Sub-agents have not read this instruction, so a relative path or a literal `$FLOW` finds them nothing.
 
 **`<plugin>` below means `$FLOW/../..`**, the plugin's directory. Write it as the real absolute path with the `..` collapsed.
 
-Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/standalone.md`, `$FLOW/loop.md`, `$FLOW/integration.md`.
+Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/from-resume.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/standalone.md`, `$FLOW/loop.md`, `$FLOW/integration.md`.
 
 The standalone flow also uses the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` in this skill's files. Every subcommand
 prints one JSON object with a `status`. A non-zero exit is a usage error or an unexpected failure: quote its message
@@ -72,19 +73,21 @@ The finish's `flow.sh record` writes the `level` and `source` that `begin` store
 **The work report**), and `/annetaan:level` reads them back from the merged pull requests.
 
 From **Begin** on, `<plugin>/scripts/flow.sh status <WT>` prints the run's `agents` and `seats` for the `level` of
-`run.json`, the same two `show` prints, so nothing reads the level again during a run. Every call but **Design** in
-`standalone.md` takes its model and effort from `flow.sh prompt` (**The prompts**).
+`run.json`, the same two `show` prints, so nothing reads the level again during a run. Every call but the ones whose prompt is
+written by hand (**Agents**) takes its model and effort from `flow.sh prompt` (**The prompts**).
 
 ## Before you start
 
 This skill spawns sub-sessions and adds commits. **Start it only when the user names it or invokes
-`/annetaan:workflow`, or asks to resolve the conflicts of a pull request.** `level=<level>` in the args, `standard` or `high`, sets the repository's level for this run (see **The level**).
+`/annetaan:workflow`, asks to resolve the conflicts of a pull request, or asks to resume a workflow run whose session
+ended.** `level=<level>` in the args, `standard` or `high`, sets the repository's level for this run (see **The level**).
 
 ## Agents
 
 **The implementation session and each review seat live for the whole run.** `Agent` starts them on the first turn of
 the run, and every later scope reaches them with `SendMessage`. A new one starts with `Agent` only when a live
-session's context runs short, it drops out or cannot go on, or you lost its handle in a context summary. It then reads
+session's context runs short, it drops out or cannot go on, you lost its handle in a context summary, or the run is
+resumed in a new session (`from-resume.md`). It then reads
 the run's files in `<WORKDIR>` (**The run's files**) and the handover notes (**Commit** in `loop.md`).
 
 **Every task, and the integration review when the plan has more than one task, run on the same agents**:
@@ -96,9 +99,9 @@ They ship with this plugin. The design session runs on `annetaan:workflow-design
 or on `agy` when `runner` is `agy` and `agy` takes the first turn. `agy` gets no `model` and `effort` of the level.
 **Every `Agent` call passes the `model` and `effort` that `flow.sh prompt` prints for it** (**The prompts**), at the
 `level` of `run.json`: a seat's from `seats.<seat>`, the decisions' from `seats.a`, and any other call's from its
-agent's `agents.<agent>`. The one call whose prompt is written by hand, **Design** in
-`standalone.md`, takes them from `agents.workflow-design` of the level JSON (**The level**), which `flow.sh status
-<WT>` prints too.
+agent's `agents.<agent>`. A call whose prompt is written by hand, **Design** in `standalone.md`, **Changing the plan**
+in `from-resume.md` or a fresh design session's turn under **Sending to the design session**, takes them from
+`agents.workflow-design` of the level JSON (**The level**), which `flow.sh status <WT>` prints too.
 
 **Seat `b` that cannot start**, at the level that runs it (a weekly limit, a rate limit, the model is unavailable), is
 spawned again as `<plugin>/shared/level.md` says, as `annetaan:workflow-reviewer` with the same prompt file and the
@@ -129,8 +132,8 @@ for `seat`, of `seats.a` for `decisions`, and of `agents.<agent>` for the other 
 | `seat` | any, with seat `a` or `b` | `workflow-reviewer` | `SendMessage`, or `Agent` when no session is left |
 | `again` | any | null | `SendMessage` |
 | `respond` | any | null | `SendMessage` |
-| `commit` | any | null | `SendMessage` |
-| `detail` | `task-<k>`, `k` of 2 or more | null | **Sending to the design session** |
+| `commit` | any | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
+| `detail` | `task-<k>`, `k` of 2 or more | `workflow-design` | **Sending to the design session** |
 | `report` | none | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
 | `design` | none | `workflow-design` | `Agent`, or `agy-agent.sh start` on `agy` |
 | `decisions` | none | `workflow-reviewer` | `SendMessage` to seat a, or `Agent` when no seat a is left |
@@ -168,7 +171,15 @@ the redraw of `<WORKDIR>/plan.md` and the `Diverged:` forward, go through **Send
 Every turn after the first reaches the design session this one way, in every entry. `designSession` is the one
 `flow.sh design-session` printed, or, after a context summary, the one `flow.sh status <WT>` prints.
 
-- When `designSession.runner` is `claude`, send the message with `SendMessage`.
+- When `designSession.runner` is `claude`, send the message with `SendMessage` to the live design session. When none
+  is left, because a context summary lost its handle or the run was resumed in a new session (`from-resume.md`),
+  start a fresh one with `Agent(subagent_type: "annetaan:workflow-design", ...)` and its `fallback`, as **The
+  prompts** above says. A turn that `flow.sh prompt <WT> detail task-<k+1>` wrote is self-contained, so its file goes
+  with the `model` and `effort` it printed. Any other turn is Written to `<WORKDIR>/prompts/design-reply-<n>.md`,
+  numbered as below, opening with `Read <the absolute path of $FLOW>/roles/design.md first and follow the role it
+  describes.` and naming `<WORKDIR>/design.md`, `<WORKDIR>/plan.md`, `<WORKDIR>/notes.md`, the `Work directory:` and
+  `Scratch: <WORKDIR>/scratch/design`, ending with the text of `$FLOW/prompts/worktree-line.md`, the real paths
+  written for `<WT>` and `<MAIN>`, and goes with `agents.workflow-design` of `flow.sh status <WT>`.
 - When it is `agy`:
   - A turn that `flow.sh prompt <WT> detail task-<k+1>` wrote passes its printed `path` as the prompt file. Any other
     turn is Written to `<WORKDIR>/prompts/design-reply-<n>.md`, `<n>` one past the highest `design-reply-` number
@@ -256,7 +267,9 @@ Each value comes back from one source:
 - `base`, `head`, `pr`, `issue` and `parent` come from `status`.
 - `start` and `workdir` come from `status`, written out in full as `<START>` and `<WORKDIR>`.
 - Each agent's model and effort come from `agents` and `seats` of `status`.
-- The plan and the details come from `files`, and the progress from `progress`.
+- The plan and the details come from `files`, the task names from `tasks`, and the progress from `progress`.
+- Where the run stands comes from `next`, with `dirty` and `merging` for the working tree. When `next` is a scope,
+  `flow.sh status <WT> <next>` adds its round, verdict, open findings, `seatFiles` and `evidence`.
 - `designSession` comes from `status`. While it is `null` before the design session started, `runner` comes as
   **Sending to the design session** says.
 
