@@ -4,6 +4,7 @@ import { reasonsOf } from "../plugins/annetaan/scripts/pure/issue-body.ts";
 import {
   type IssueRecord,
   type IssueView,
+  type ParentNode,
   type ParentView,
   type Project,
   type SubIssueNode,
@@ -12,10 +13,14 @@ import {
   issueRecords,
   nextStep,
   orderGraph,
+  projectView,
   runOrder,
   stopWhy,
   walkOrder,
 } from "../plugins/annetaan/scripts/pure/project-view.ts";
+import { codesOf } from "./lint-codes.ts";
+
+const NO_DECISIONS = { total: 0, settled: 0, open: 0, contradictory: 0, byModel: 0, overturned: 0 };
 
 const issue = (number: number, extra: Partial<IssueView> = {}): IssueView => ({
   number,
@@ -31,7 +36,7 @@ const issue = (number: number, extra: Partial<IssueView> = {}): IssueView => ({
   stub: false,
   leftBroken: [],
   designPaths: [],
-  decisions: { total: 0, settled: 0, open: 0, contradictory: 0 },
+  decisions: NO_DECISIONS,
   lint: { ok: true, reasons: [] },
   pr: null,
   workable: true,
@@ -62,6 +67,8 @@ const parent = (extra: Partial<ParentView> = {}): ParentView => ({
   roadmap: null,
   breakage: [],
   lint: { ok: true, reasons: [] },
+  decisions: NO_DECISIONS,
+  modelDecisions: [],
   ...extra,
 });
 
@@ -218,6 +225,113 @@ test("nextStep gives each why", () => {
   for (const [v, want] of cases) {
     assert.deepEqual(why(v), want);
   }
+});
+
+test("nextStep sends a parent decision a human ticked over the model's to doctor, and stops on an open or contradictory one, before the project's pull request merges", () => {
+  const changed = { decisions: { ...NO_DECISIONS, total: 1, settled: 1, overturned: 1 } };
+  const closed = [issue(2, { state: "CLOSED" })];
+  const cases: readonly (readonly [
+    Project,
+    readonly [string, string, readonly number[], string | null],
+  ])[] = [
+    [view(changed), ["doctor", "decision-changed", [1], null]],
+    [
+      view(changed, [issue(2), issue(3, { pr: pr("MERGED") })]),
+      ["doctor", "decision-changed", [1], null],
+    ],
+    [view(changed, closed), ["doctor", "decision-changed", [1], null]],
+    [
+      view({ ...changed, projectPr: projectPr("MERGEABLE") }, closed),
+      ["doctor", "decision-changed", [1], null],
+    ],
+    [
+      view({ ...changed, projectPr: projectPr("CONFLICTING") }, closed),
+      ["doctor", "decision-changed", [1], null],
+    ],
+    [view({ ...changed, merged: true }, closed), ["user", "cleanup", [], null]],
+    [view({ ...changed, state: "CLOSED" }, closed), ["done", "closed", [], null]],
+    [view({ ...changed }, []), ["split", "file", [], null]],
+    [view({ lint: OPEN }), ["user", "decisions", [1], null]],
+    [
+      view({ lint: OPEN, projectPr: projectPr("MERGEABLE") }, closed),
+      ["user", "decisions", [1], null],
+    ],
+    [view({ lint: CONTRADICTORY }), ["user", "contradictory", [1], null]],
+    [
+      view({ lint: CONTRADICTORY, projectPr: projectPr("MERGEABLE") }, closed),
+      ["user", "contradictory", [1], null],
+    ],
+    [view({ lint: OPEN, merged: true }, closed), ["user", "cleanup", [], null]],
+    [
+      view({ decisions: { ...NO_DECISIONS, total: 1, settled: 1, byModel: 1 } }),
+      ["issue", "workable", [2], null],
+    ],
+  ];
+  for (const [v, want] of cases) {
+    assert.deepEqual(why(v), want, JSON.stringify(v.parent.decisions));
+  }
+});
+
+const MODEL_PARENT = (first: string, second: string): string =>
+  `From: \`main\`\n\n## Goal\n\nG.\n\n## Design\n\nD.\n\n## Decisions\n\n### D1. Which store?\n\nOnly you know: x.\n\n- [x] Postgres (recommended)\n  a\n- [ ] SQLite\n  b\n\n### D2. Which name?\n\nOnly you know: y.\n\n- ${first}\n  a\n- ${second}\n  b\n\n## Out of scope\n\nNone.\n`;
+
+const parentNode = (body: string): ParentNode => ({
+  number: 1,
+  url: "https://github.com/o/r/issues/1",
+  title: "Project",
+  state: "OPEN",
+  stateReason: null,
+  updatedAt: "2000-01-01T00:00:00Z",
+  body,
+  labels: { nodes: [{ name: "project" }] },
+  blockedBy: { nodes: [] },
+  blocking: { nodes: [] },
+  subIssues: { totalCount: 1, nodes: [node(2)] },
+});
+
+const shownParent = (body: string): ParentView =>
+  projectView({
+    parent: parentNode(body),
+    from: "main",
+    roadmap: null,
+    graph: orderGraph(issueRecords([{ ...node(2), labels: names("ready") }]), [2]),
+    prs: new Map(),
+    own: { exists: true, reached: false, openPr: null, roadmapText: null },
+    waitsOn: [],
+  }).parent;
+
+test("projectView counts the parent's decisions and lists each it carries (by model), standing or overturned", () => {
+  const standing = shownParent(MODEL_PARENT("[x] `bar` (recommended) (by model)", "[ ] `baz`"));
+  assert.deepEqual(standing.decisions, {
+    total: 2,
+    settled: 2,
+    open: 0,
+    contradictory: 0,
+    byModel: 1,
+    overturned: 0,
+  });
+  assert.deepEqual(standing.modelDecisions, [
+    { number: 2, question: "Which name?", option: "`bar` (recommended)", overturned: false },
+  ]);
+  assert.deepEqual(nextStep({ parent: standing, issues: [] }).next, "split");
+  const overturned = shownParent(MODEL_PARENT("[ ] `bar` (recommended) (by model)", "[x] `baz`"));
+  assert.deepEqual([overturned.decisions.byModel, overturned.decisions.overturned], [0, 1]);
+  assert.deepEqual(overturned.modelDecisions, [
+    { number: 2, question: "Which name?", option: "`bar` (recommended)", overturned: true },
+  ]);
+  assert.deepEqual(overturned.lint, { ok: true, reasons: [] });
+  const settled = shownParent(MODEL_PARENT("[ ] `bar` (recommended)", "[x] `baz`"));
+  assert.deepEqual([settled.decisions.overturned, settled.modelDecisions], [0, []]);
+  const unticked = shownParent(MODEL_PARENT("[ ] `bar` (recommended) (by model)", "[ ] `baz`"));
+  assert.deepEqual(
+    [unticked.decisions.open, codesOf(unticked.lint.reasons), unticked.modelDecisions.length],
+    [1, ["decisions-open"], 1],
+  );
+  const both = shownParent(MODEL_PARENT("[x] `bar` (recommended) (by model)", "[x] `baz`"));
+  assert.deepEqual(
+    [both.decisions.contradictory, codesOf(both.lint.reasons)],
+    [1, ["decisions-contradictory"]],
+  );
 });
 
 test("the fingerprint is equal for equal views and differs when a label changes", () => {

@@ -88,7 +88,8 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
         a decision of <n> is open or contradictory.
 --lint, --parent-lint and --split-lint touch neither GitHub nor git and always exit 0. Fix the text by each
         reason's fix until ok is true.
-        --lint         {"ok","reasons":[{"code","fix"}...],"decisions":{"total","settled","open","contradictory"}}
+        --lint         {"ok","reasons":[{"code","fix"}...],"decisions":{"total","settled","open","contradictory",
+                       "byModel","overturned"}}
         --parent-lint  {"ok","reasons":[{"code","fix"}...]}
         --split-lint   {"ok","reasons":[{"code","fix"}...],"outcome"}, outcome tasks, decide, wait or no, null
                        while a reason stands
@@ -131,6 +132,8 @@ a decision, under ## Decisions
     <why>
   - [ ] <option>
     <why>
+  - [x] <option> (recommended) (by model)
+                                     instead, on a decision the model settles; a human overturns it by ticking another
 split, for --split-lint
   ## Tasks
   ### T1. <title>                    or None.
@@ -143,7 +146,7 @@ split, for --split-lint
   - add #<n>: <why>                  or - remove #<n>: <why>, or None.
   ## Roadmap
   ## Decisions
-  None.                              or decisions, every box unticked
+  None.                              or decisions, each unticked or ticked (by model)
 roadmap file, for --roadmap: one of ${ROADMAP_PATHS.join(", ")}
   # <title>                          optional, once, above the first entry
   ## <heading>                       one per entry, each heading once

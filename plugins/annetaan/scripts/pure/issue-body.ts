@@ -29,6 +29,8 @@ const BULLET_RE = /^\s*[-*]\s/u;
 const SPAN_RE = /`([^`\n]+)`/gu;
 const LEFT_BROKEN_RE = /^###\s+Left broken\s*$/u;
 const DOCUMENT_SUFFIXES: readonly string[] = [".md", ".mdx", ".markdown", ".rst", ".adoc"];
+const RECOMMENDED = "(recommended)";
+const BY_MODEL = "(by model)";
 
 const isSpace = (char: string): boolean => char !== "" && squeeze(char) === "";
 
@@ -471,36 +473,73 @@ export const criteriaSpans = (sections: ReadonlyMap<string, string>): readonly s
 
 export type Decision = {
   readonly number: number;
+  readonly question: string;
+  readonly option: string | null;
   readonly checked: number;
   readonly options: number;
   readonly recommended: number;
   readonly onlyYouKnow: boolean;
   readonly optionLines: boolean;
+  readonly byModel: number;
+  readonly byModelBad: boolean;
+  readonly modelPicked: boolean;
+  readonly overturned: boolean;
+};
+
+type DecisionTally = {
+  number: number;
+  question: string;
+  option: string | null;
+  checked: number;
+  checkedByModel: number;
+  options: number;
+  recommended: number;
+  onlyYouKnow: boolean;
+  optionLines: boolean;
+  byModel: number;
+  byModelBad: boolean;
+};
+
+const decided = (d: Readonly<DecisionTally>): Decision => {
+  const single = d.checked === 1 && d.byModel === 1 && !d.byModelBad;
+  return {
+    number: d.number,
+    question: d.question,
+    option: d.option,
+    checked: d.checked,
+    options: d.options,
+    recommended: d.recommended,
+    onlyYouKnow: d.onlyYouKnow,
+    optionLines: d.optionLines,
+    byModel: d.byModel,
+    byModelBad: d.byModelBad,
+    modelPicked: single && d.checkedByModel === 1,
+    overturned: single && d.checkedByModel === 0,
+  };
 };
 
 export const decisions = (text: string): readonly Decision[] => {
-  const out: {
-    number: number;
-    checked: number;
-    options: number;
-    recommended: number;
-    onlyYouKnow: boolean;
-    optionLines: boolean;
-  }[] = [];
+  const out: DecisionTally[] = [];
   const lines = text.split("\n");
   const fenced = fencedLines(lines);
   for (const [k, line] of lines.entries()) {
     if (fenced[k] !== false) {
       continue;
     }
-    if (DECISION_RE.test(line)) {
+    const head = DECISION_RE.exec(line);
+    if (head !== null) {
       out.push({
-        number: toNumber(DECISION_RE.exec(line)?.[1] ?? ""),
+        number: toNumber(head[1] ?? ""),
+        question: line.slice(head[0].length).trim(),
+        option: null,
         checked: 0,
+        checkedByModel: 0,
         options: 0,
         recommended: 0,
         onlyYouKnow: false,
         optionLines: true,
+        byModel: 0,
+        byModelBad: false,
       });
       continue;
     }
@@ -513,16 +552,24 @@ export const decisions = (text: string): readonly Decision[] => {
     }
     const found = OPTION_RE.exec(line);
     if (found !== null) {
+      const checked = isChecked(found[1]);
+      const recommended = line.includes(RECOMMENDED);
       d.options += 1;
-      d.checked += isChecked(found[1]) ? 1 : 0;
-      d.recommended += line.includes("(recommended)") ? 1 : 0;
+      d.checked += checked ? 1 : 0;
+      d.recommended += recommended ? 1 : 0;
+      if (line.includes(BY_MODEL)) {
+        d.byModel += 1;
+        d.byModelBad ||= d.byModel > 1 || !recommended;
+        d.checkedByModel += checked ? 1 : 0;
+        d.option = squeeze(line.slice(found[0].length).replace(BY_MODEL, " "));
+      }
       const under = lines.slice(k + 1).find((l) => l.trim() !== "") ?? "";
       if (!startsWithSpace(under) || OPTION_RE.test(under)) {
         d.optionLines = false;
       }
     }
   }
-  return out;
+  return out.map(decided);
 };
 
 export type DecisionCounts = {
@@ -530,6 +577,8 @@ export type DecisionCounts = {
   readonly settled: number;
   readonly open: number;
   readonly contradictory: number;
+  readonly byModel: number;
+  readonly overturned: number;
 };
 
 export const decisionCounts = (decs: readonly Decision[]): DecisionCounts => ({
@@ -537,7 +586,11 @@ export const decisionCounts = (decs: readonly Decision[]): DecisionCounts => ({
   settled: decs.filter((d) => d.checked === 1).length,
   open: decs.filter((d) => d.checked === 0).length,
   contradictory: decs.filter((d) => d.checked > 1).length,
+  byModel: decs.filter((d) => d.modelPicked).length,
+  overturned: decs.filter((d) => d.overturned).length,
 });
+
+export const isOpen = (d: Decision): boolean => d.checked === 0 && d.byModel === 0;
 
 export type ParsedBody = {
   readonly head: readonly string[];
@@ -626,7 +679,7 @@ export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
     "point with a path and a symbol name; write no `<path>:<n>` or `#L<n>` outside a code fence",
   "option-shape": "put at least one indented line of explanation under every `- [ ]` option",
   "decision-shape":
-    "write `None.` alone under `## Decisions`, or give each `### D<n>. <question>` 2 to 4 `- [ ]` options with exactly one marked `(recommended)`",
+    "write `None.` alone under `## Decisions`, or give each `### D<n>. <question>` 2 to 4 `- [ ]` options with exactly one marked `(recommended)`, and `(by model)` on no option or on that `(recommended)` one alone",
   "only-you-know":
     "add an `Only you know: <what only the human knows>` line to each decision, before its options",
   "decisions-open":
@@ -640,9 +693,9 @@ export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
     "write `unchanged` alone under `## Parent`, or one fence of four backticks (```` ```` ```` or ```` ````markdown ````) whose body starts at `## Goal` and passes `project.sh --parent-lint` apart from `From:` and `Roadmap:`",
   edge: "write `None.` under `## Edges`, or lines `- add #<n>: <why>` and `- remove #<n>: <why>`",
   outcome:
-    "make the split one outcome: tasks (tasks, `## Decisions` `None.`, no `- add` edge), decide (`## Tasks` `None.`, decisions, no `- add` edge), wait (`## Tasks` and `## Decisions` `None.`, an `- add` edge, `## Parent` `unchanged`) or no (`## Tasks`, `## Edges` and `## Decisions` `None.`, `## Parent` `unchanged`)",
+    "make the split one outcome: tasks (tasks, `## Decisions` `None.` or only `(by model)` decisions, no `- add` edge), decide (`## Tasks` `None.`, one or more open decisions, no `- add` edge), wait (`## Tasks` and `## Decisions` `None.`, an `- add` edge, `## Parent` `unchanged`) or no (`## Tasks`, `## Edges` and `## Decisions` `None.`, `## Parent` `unchanged`)",
   "decision-ticked":
-    "leave every option of the split's decisions unticked, `- [ ]`; the human ticks them on GitHub",
+    "leave every option of a decision a human settles unticked, `- [ ]`, and tick a decision the model settles on its `(recommended)` option alone, `- [x] <option> (recommended) (by model)`",
 };
 
 export const SECTIONS_FIX = `use the sections ${SECTIONS.map((s) => `\`## ${s}\``).join(", ")}, in this order and no other \`## \` section`;
@@ -660,7 +713,7 @@ export const when = (failed: boolean, code: LintCode): readonly LintCode[] =>
 export const decisionReasons = (decs: readonly Decision[], text: string): readonly LintCode[] => [
   ...when(
     (decs.length === 0 && text !== "None.") ||
-      decs.some((d) => d.options < 2 || d.options > 4 || d.recommended !== 1),
+      decs.some((d) => d.options < 2 || d.options > 4 || d.recommended !== 1 || d.byModelBad),
     "decision-shape",
   ),
   ...when(
@@ -744,6 +797,99 @@ export const parentLint = (parsed: ParsedBody): LintResult => {
     ],
     PARENT_SECTIONS_FIX,
   );
+};
+
+export const HUMAN_REASONS: readonly LintCode[] = ["decisions-open", "decisions-contradictory"];
+
+export const trimmedLines = (text: string): readonly string[] => {
+  const lines = text.split("\n");
+  const filled = [...lines.keys()].filter((k) => (lines[k] ?? "").trim() !== "");
+  const first = filled[0];
+  const last = filled.at(-1);
+  return first === undefined || last === undefined ? [] : lines.slice(first, last + 1);
+};
+
+export const decisionText = (raw: string): string => unfenced(raw).join("\n").trim();
+
+export const spliceDecisions = (body: string, blocks: string): Sectioned => {
+  const lines = body.split("\n");
+  const heads = headings(lines);
+  const at = heads.findIndex((head) => head.title === "Decisions");
+  const dec = heads[at]?.index;
+  if (dec === undefined) {
+    return { kind: "error", message: "the parent body has no ## Decisions heading" };
+  }
+  const end = heads[at + 1]?.index ?? lines.length;
+  const own = trimmedLines(lines.slice(dec + 1, end).join("\n")).join("\n");
+  const content = decisionText(own) === "None." ? blocks : `${own}\n\n${blocks}`;
+  return {
+    kind: "ok",
+    text: [...lines.slice(0, dec + 1), "", content, "", ...lines.slice(end)].join("\n"),
+  };
+};
+
+const renumbered = (lines: readonly string[], highest: number): readonly string[] => {
+  const fenced = fencedLines(lines);
+  let next = highest;
+  return lines.map((line, k) => {
+    const head = fenced[k] === false ? DECISION_RE.exec(line) : null;
+    if (head === null) {
+      return line;
+    }
+    next += 1;
+    return `### D${next}.${line.slice(head[0].length)}`;
+  });
+};
+
+export type AppendedDecisions =
+  | { readonly kind: "ok"; readonly text: string; readonly numbers: readonly number[] }
+  | { readonly kind: "lint"; readonly reasons: readonly LintReason[] }
+  | { readonly kind: "error"; readonly message: string };
+
+export const appendModelDecisions = (
+  parentBody: string | null,
+  decisionsText: string,
+): AppendedDecisions => {
+  const text = decisionsText.replaceAll("\r", "");
+  const decs = decisions(text);
+  const shape: readonly LintCode[] =
+    decs.length === 0
+      ? ["decision-shape"]
+      : decisionReasons(decs, decisionText(text)).filter((code) => !HUMAN_REASONS.includes(code));
+  const codes = [
+    ...when(
+      decs.some((d) => !d.optionLines),
+      "option-shape",
+    ),
+    ...shape,
+    ...when(
+      decs.some((d) => !d.byModelBad && !d.modelPicked),
+      "decision-ticked",
+    ),
+  ];
+  if (codes.length > 0) {
+    return { kind: "lint", reasons: reasonsOf(codes, PARENT_SECTIONS_FIX) };
+  }
+  const own = decisions(rawSections(parentBody).sections.get("Decisions") ?? "");
+  const highest = Math.max(0, ...own.map((d) => d.number));
+  const spliced = spliceDecisions(
+    (parentBody ?? "").replaceAll("\r", ""),
+    renumbered(trimmedLines(text), highest).join("\n"),
+  );
+  if (spliced.kind === "error") {
+    return spliced;
+  }
+  const body = `${spliced.text.replace(/\n+$/u, "")}\n`;
+  const kept = new Set(parentLint(parseBody(parentBody)).reasons.map(({ code }) => code));
+  const broken = parentLint(parseBody(body)).reasons.filter(({ code }) => !kept.has(code));
+  if (broken.length > 0) {
+    return { kind: "lint", reasons: broken };
+  }
+  return {
+    kind: "ok",
+    text: body,
+    numbers: decs.map((_, k) => highest + k + 1),
+  };
 };
 
 export const titled = (title: string, counts: DecisionCounts): string => {

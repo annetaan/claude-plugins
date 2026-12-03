@@ -8,6 +8,9 @@ import { codesOf } from "./lint-codes.ts";
 const decision = (n: number, box: string, other = " "): string =>
   `### D${n}. Which name?\n\nIt changes the export.\n\nOnly you know: the name the callers use.\n\n- [${box}] \`bar\` (recommended)\n  - the export is \`bar\`\n- [${other}] \`baz\`\n  - the export is \`baz\`\n`;
 
+const byModel = (n: number, first = "[x] `bar` (recommended) (by model)", second = "[ ] `baz`") =>
+  `### D${n}. Which name?\n\nIt changes the export.\n\nOnly you know: the name the callers use.\n\n- ${first}\n  - the export is \`bar\`\n- ${second}\n  - the export is \`baz\`\n`;
+
 const TASK = "### T1. Rename foo\n\nAfter: none\nReason: whole\n\nRename foo to bar.\n";
 
 const task = (k: number, after: string, reason: string): string =>
@@ -176,6 +179,20 @@ test("a split with decisions and no tasks passes the lint with outcome decide", 
   );
 });
 
+test("a decision the model ticked (recommended) (by model) rides along with tasks, and with an open decision in decide", () => {
+  assert.deepEqual(splitLint(split({ decisions: byModel(3) })), passes("tasks"));
+  assert.deepEqual(
+    splitLint(split({ decisions: `${byModel(3)}\n${byModel(4)}` })),
+    passes("tasks"),
+  );
+  assert.deepEqual(
+    splitLint(split({ tasks: NO_TASKS, decisions: `${byModel(3)}\n${decision(4, " ")}` })),
+    passes("decide"),
+  );
+  const alone = splitLint(split({ tasks: NO_TASKS, decisions: byModel(3) }));
+  assert.deepEqual([alone.ok, codesOf(alone.reasons), alone.outcome], [false, ["outcome"], null]);
+});
+
 test("a split with an add line alone passes the lint with outcome wait", () => {
   assert.deepEqual(
     splitLint(
@@ -261,6 +278,23 @@ test("each broken rule fails with exactly its code", () => {
     ],
     ["decision-ticked", { tasks: NO_TASKS, decisions: decision(3, "x") }],
     ["decision-ticked", { tasks: NO_TASKS, decisions: decision(3, "x", "x") }],
+    [
+      "decision-ticked",
+      { tasks: NO_TASKS, decisions: byModel(3, "[ ] `bar` (recommended) (by model)", "[x] `baz`") },
+    ],
+    [
+      "decision-ticked",
+      { tasks: NO_TASKS, decisions: byModel(3, "[ ] `bar` (recommended) (by model)") },
+    ],
+    ["decision-ticked", { tasks: NO_TASKS, decisions: byModel(3, undefined, "[x] `baz`") }],
+    [
+      "decision-shape",
+      { tasks: NO_TASKS, decisions: byModel(3, "[ ] `bar` (recommended)", "[x] `baz` (by model)") },
+    ],
+    [
+      "decision-shape",
+      { tasks: NO_TASKS, decisions: byModel(3, undefined, "[ ] `baz` (by model)") },
+    ],
   ];
   for (const [code, parts] of rows) {
     const found = splitLint(split(parts));
@@ -299,6 +333,19 @@ test("splitParent puts the decisions in place of None. and after the parent's ow
     splitParent("From: `main`\n\n## Goal\n\nx\n", split({ tasks: NO_TASKS, decisions: open })),
     { kind: "error", message: "the parent body has no ## Decisions heading" },
   );
+});
+
+test("splitParent puts the (by model) decisions of a split with tasks under the parent's ## Decisions", () => {
+  const own = decision(1, "x").trimEnd();
+  const withOwn = PARENT_BODY.replace("## Decisions\n\nNone.\n", `## Decisions\n\n${own}\n`);
+  const model = byModel(2);
+  assert.deepEqual(splitParent(withOwn, split({ decisions: model })), {
+    kind: "ok",
+    text: PARENT_BODY.replace(
+      "## Decisions\n\nNone.\n",
+      `## Decisions\n\n${own}\n\n${model.trimEnd()}\n`,
+    ),
+  });
 });
 
 test("splitParent leaves the sections alone when ## Parent is unchanged", () => {

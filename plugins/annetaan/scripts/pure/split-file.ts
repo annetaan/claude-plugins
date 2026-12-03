@@ -1,17 +1,20 @@
 import {
+  HUMAN_REASONS,
   type LintCode,
   type LintResult,
   type Sectioned,
   decisionReasons,
+  decisionText,
   reasonsOf,
   when,
   decisions,
   fencedLines,
-  headings,
+  isOpen,
   parentLint,
   parseBody,
   rawSections,
-  unfenced,
+  spliceDecisions,
+  trimmedLines,
   withSections,
 } from "./issue-body.ts";
 
@@ -23,7 +26,6 @@ const LONG_FENCE_RE = /^`{4,}$/u;
 const EDGE_RE = /^- (remove|add) #[0-9]+: \S/u;
 const NONE_OPEN_RE = /^None\.(?:\s|$)/u;
 const IGNORED_PARENT_REASONS: readonly LintCode[] = ["from", "roadmap"];
-const HUMAN_REASONS: readonly LintCode[] = ["decisions-open", "decisions-contradictory"];
 export const SPLIT_SECTIONS_FIX = `use the sections ${SECTIONS.map((s) => `\`## ${s}\``).join(", ")}, in this order and no other \`## \` section`;
 
 export type SplitOutcome = "tasks" | "decide" | "wait" | "no";
@@ -56,14 +58,6 @@ const isBlank = (line: string): boolean => line.trim() === "";
 
 const numbersIn = (line: string): readonly number[] =>
   [...line.matchAll(/[0-9]+/gu)].map((found) => Number(found[0]));
-
-const trimmedLines = (text: string): readonly string[] => {
-  const lines = text.split("\n");
-  const filled = [...lines.keys()].filter((k) => !isBlank(lines[k] ?? ""));
-  const first = filled[0];
-  const last = filled.at(-1);
-  return first === undefined || last === undefined ? [] : lines.slice(first, last + 1);
-};
 
 const reasonOf = (line: string | undefined): SplitReason | null => {
   const found = REASON_RE.exec(line ?? "");
@@ -175,20 +169,20 @@ const parentBroken = (parent: SplitParent): boolean => {
   );
 };
 
-const decisionText = (raw: string): string => unfenced(raw).join("\n").trim();
-
 const isNone = (lines: readonly string[]): boolean => sameList(lines, ["None."]);
 
 const outcomeOf = (s: Split): SplitOutcome | null => {
   const adds = s.edges.some((line) => EDGE_RE.exec(line)?.[1] === "add");
-  const decided = decisions(s.decisions).length > 0;
-  if (s.tasks.length > 0 && !decided && !adds) {
+  const decs = decisions(s.decisions);
+  const decided = decs.length > 0;
+  const forHuman = decs.some((d) => !d.modelPicked);
+  if (s.tasks.length > 0 && !forHuman && !adds) {
     return "tasks";
   }
   if (!s.noTasks) {
     return null;
   }
-  if (decided && !adds) {
+  if (forHuman && !adds) {
     return "decide";
   }
   if (!decided && adds && s.parent.kind === "unchanged") {
@@ -216,7 +210,7 @@ export const splitLint = (text: string): LintResult & { readonly outcome: SplitO
       (code) => !HUMAN_REASONS.includes(code),
     ),
     ...when(
-      decs.some((d) => d.checked > 0),
+      decs.some((d) => !d.byModelBad && !d.modelPicked && !isOpen(d)),
       "decision-ticked",
     ),
   ];
@@ -248,18 +242,11 @@ export const splitParent = (parentBody: string | null, text: string): Sectioned 
     body = spliced.text;
   }
   if (decisionText(s.decisions) !== "None.") {
-    const blocks = trimmedLines(s.decisions).join("\n");
-    const lines = body.split("\n");
-    const heads = headings(lines);
-    const at = heads.findIndex((head) => head.title === "Decisions");
-    const dec = heads[at]?.index;
-    if (dec === undefined) {
-      return { kind: "error", message: "the parent body has no ## Decisions heading" };
+    const spliced = spliceDecisions(body, trimmedLines(s.decisions).join("\n"));
+    if (spliced.kind === "error") {
+      return spliced;
     }
-    const end = heads[at + 1]?.index ?? lines.length;
-    const ownText = trimmedLines(lines.slice(dec + 1, end).join("\n")).join("\n");
-    const content = decisionText(ownText) === "None." ? blocks : `${ownText}\n\n${blocks}`;
-    body = [...lines.slice(0, dec + 1), "", content, "", ...lines.slice(end)].join("\n");
+    body = spliced.text;
   }
   return { kind: "ok", text: `${body.replace(/\n+$/u, "")}\n` };
 };

@@ -152,6 +152,13 @@ export type WaitsOnEntry = {
   readonly merged: boolean;
 };
 
+export type ModelDecisionView = {
+  readonly number: number;
+  readonly question: string;
+  readonly option: string;
+  readonly overturned: boolean;
+};
+
 export type ParentView = {
   readonly number: number;
   readonly title: string;
@@ -176,6 +183,8 @@ export type ParentView = {
   readonly roadmap: RoadmapView | null;
   readonly breakage: readonly Breakage[];
   readonly lint: LintResult;
+  readonly decisions: DecisionCounts;
+  readonly modelDecisions: readonly ModelDecisionView[];
 };
 
 export type Project = { readonly parent: ParentView; readonly issues: readonly IssueView[] };
@@ -626,6 +635,7 @@ export const projectView = (input: ViewInput): Project => {
   const { parent, graph } = input;
   const check = orderCheck(graph);
   const waits = !input.own.exists && input.waitsOn.some((d) => !d.merged);
+  const body = parseBody(parent.body);
   return {
     parent: {
       number: parent.number,
@@ -655,7 +665,20 @@ export const projectView = (input: ViewInput): Project => {
       ...walkOrder(graph, input.prs, check.ok, waits),
       roadmap: roadmapView(input.roadmap, graph, input.own),
       breakage: breakageView(graph),
-      lint: parentLint(parseBody(parent.body)),
+      lint: parentLint(body),
+      decisions: decisionCounts(body.decs),
+      modelDecisions: body.decs.flatMap((d) =>
+        d.option === null || d.byModel !== 1 || d.byModelBad
+          ? []
+          : [
+              {
+                number: d.number,
+                question: d.question,
+                option: d.option,
+                overturned: d.overturned,
+              },
+            ],
+      ),
     },
     issues: graph.issues.map((i) => ({
       ...shown(i, input.prs.get(i.number) ?? null),
@@ -748,15 +771,18 @@ export const nextStep = (view: Project): Next => {
   if (unmerged("OPEN")) {
     return out("user", "waits");
   }
+  const codes = p.lint.reasons.map(({ code }) => code);
+  if (codes.includes("decisions-contradictory")) {
+    return out("user", "contradictory", [p.number]);
+  }
+  if (codes.includes("decisions-open")) {
+    return out("user", "decisions", [p.number]);
+  }
   if (view.issues.length === 0) {
-    const codes = p.lint.reasons.map(({ code }) => code);
-    if (codes.includes("decisions-contradictory")) {
-      return out("user", "contradictory", [p.number]);
-    }
-    if (codes.includes("decisions-open")) {
-      return out("user", "decisions", [p.number]);
-    }
     return out("split", "file");
+  }
+  if (p.decisions.overturned > 0) {
+    return out("doctor", "decision-changed", [p.number]);
   }
   if (unmerged("CLOSED")) {
     return out("doctor", "waits-closed");

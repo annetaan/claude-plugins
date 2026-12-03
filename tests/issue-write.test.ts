@@ -818,6 +818,92 @@ test("a closed issue stops closed", () => {
   assert.ok(!ghLog().some((l) => l.startsWith("issue edit 5")));
 });
 
+const modelDecision = (n: number, first: string, second: string): string =>
+  openDecision
+    .replace("### D1.", `### D${n}.`)
+    .replace("- [ ] Show it (recommended)", `- ${first}`)
+    .replace("- [ ] Hide it", `- ${second}`);
+
+const projectParent = (decisionsText: string): string =>
+  `From: \`main\`\n\n${read(parentMd).replace("## Decisions\n\nNone.\n", `## Decisions\n\n${decisionsText}`)}`;
+
+const parentView = (n: number, state: string, label: string, body: string): void => {
+  writeFileSync(
+    join(fake, `view-${n}`),
+    `${JSON.stringify({
+      state,
+      updatedAt: "2026-01-01T00:00:00Z",
+      labels: [{ name: label }],
+      parent: null,
+      body,
+    })}\n`,
+  );
+};
+
+const ticked = "[x] Show it (recommended) (by model)";
+
+test("decisions appends the model-ticked decisions to the parent's ## Decisions after its highest D<n>, in one write", () => {
+  setup();
+  const own = tickedDecision.replace("### D1.", "### D2.");
+  parentView(1, "OPEN", "project", projectParent(own));
+  const added = `${modelDecision(1, ticked, "[ ] Hide it")}\n${modelDecision(4, ticked, "[ ] Hide it")}`;
+  const addedMd = file("decisions.md", added);
+  const out = printed(
+    issue("decisions", "1", "--since", "2026-01-01T00:00:00Z", "--body", addedMd),
+  );
+  assert.deepEqual(out, { status: "ok", numbers: [3, 4] });
+  assert.deepEqual(writes(), ["issue edit 1 --body-file -"]);
+  assert.equal(
+    read(join(fake, "body-1")),
+    projectParent(
+      `${own.trimEnd()}\n\n${modelDecision(3, ticked, "[ ] Hide it")}\n${modelDecision(4, ticked, "[ ] Hide it").trimEnd()}\n`,
+    ),
+  );
+  setup();
+  parentView(1, "OPEN", "project", read(parentMd));
+  const first = printed(
+    issue("decisions", "1", "--since", "2026-01-01T00:00:00Z", "--body", addedMd),
+  );
+  assert.deepEqual(first["numbers"], [1, 2]);
+  assert.match(read(join(fake, "body-1")), /## Decisions\n\n### D1\. Does/u);
+});
+
+test("decisions stops lint on a decision not ticked by model, closed on a closed parent and moved on a stale --since, and writes nothing", () => {
+  setup();
+  parentView(1, "OPEN", "project", projectParent("None.\n"));
+  parentView(6, "CLOSED", "project", projectParent("None.\n"));
+  const good = file("good-decisions.md", modelDecision(1, ticked, "[ ] Hide it"));
+  const rows: readonly (readonly [string, string])[] = [
+    [openDecision, "decision-ticked"],
+    [tickedDecision, "decision-ticked"],
+    [modelDecision(1, "[ ] Show it (recommended) (by model)", "[x] Hide it"), "decision-ticked"],
+    [modelDecision(1, "[ ] Show it (recommended)", "[x] Hide it (by model)"), "decision-shape"],
+  ];
+  for (const [text, code] of rows) {
+    const out = printed(
+      issue(
+        "decisions",
+        "1",
+        "--since",
+        "2026-01-01T00:00:00Z",
+        "--body",
+        file("bad-decisions.md", text),
+      ),
+    );
+    assert.deepEqual([out["reason"], codesOf(out["reasons"])], ["lint", [code]], text);
+  }
+  assert.equal(
+    printed(issue("decisions", "6", "--since", "2026-01-01T00:00:00Z", "--body", good))["reason"],
+    "closed",
+  );
+  const stale = printed(issue("decisions", "1", "--since", "2025-12-31T00:00:00Z", "--body", good));
+  assert.deepEqual([stale["reason"], stale["updatedAt"]], ["moved", "2026-01-01T00:00:00Z"]);
+  const notProject = issue("decisions", "2", "--since", "2026-01-01T00:00:00Z", "--body", good);
+  assert.equal(notProject.code, 1);
+  assert.match(notProject.stderr, /#2 is not labelled project/u);
+  assert.deepEqual(writes(), []);
+});
+
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
 
 const waitsJson = (id: number, body: string): string => `${JSON.stringify({ id, body })}\n`;
