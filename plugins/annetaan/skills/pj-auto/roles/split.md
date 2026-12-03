@@ -60,12 +60,14 @@ edges.
 
 The split ends in exactly one of four outcomes:
 
-- **`tasks`**: one or more tasks, `## Decisions` reads `None.`, and `## Edges` holds no `add` line. The main session
-  files it.
-- **`decide`**, when a fork passes **What a human is asked** in `shared/judgement.md`: `## Tasks` reads `None.` and
-  why, the parent is drawn for the recommended options, and `## Decisions` holds each such fork, numbered after the
-  highest `D<n>` of the parent's `## Decisions`, every box unticked. The main session writes the decisions into the
-  parent, and the next draw, once the user has ticked them, files the tasks.
+- **`tasks`**: one or more tasks, `## Decisions` reads `None.` or holds only reversible decisions ticked
+  `(recommended) (by model)`, and `## Edges` holds no `add` line. The main session files it, the decisions into the
+  parent's `## Decisions`, and the project goes on without waiting for a tick.
+- **`decide`**, when a fork passes **What a human is asked** in `shared/judgement.md` and cannot be taken back:
+  `## Tasks` reads `None.` and why, the parent is drawn for the recommended options, and `## Decisions` holds each
+  such fork, numbered after the highest `D<n>` of the parent's `## Decisions`, no box ticked, next to any
+  reversible ones ticked `(by model)`. The main session writes the decisions into the parent, and the next draw, once
+  the user has ticked the open ones, files the tasks.
 - **`wait`**, when the project needs work from a project that is not merged: `## Tasks` reads `None.` and why,
   `## Decisions` reads `None.`, `## Parent` reads `unchanged`, and `## Edges` holds `- add #<Q>: <what this project
   uses>`. `#<Q>` is a parent labelled `project` whose body starts with a `From:` line, and it is open. Work that an
@@ -92,6 +94,10 @@ What you find goes into the split's parts:
   `Only you know: <that thing>` line. A fork whose line cannot be written is settled by you and recorded under
   `### Model decisions` of the parent. Each one has **2 to 4 options** as they really are in this code, what each
   changes under its box, and your recommendation. A question that lives inside one task goes into that task's text.
+  - An irreversible one, as **What a human is asked** in `shared/judgement.md` draws the line, keeps every box
+    unticked. A reversible one you tick yourself on its recommended option, `- [x] <option> (recommended) (by model)`,
+    and draw the parent and the tasks for that option: the user can overturn it on the parent until the project's
+    pull request merges.
   - A decision already under the parent's `## Decisions` is settled there and is left out.
   - A new decision gets a number after the highest `D<n>` of the parent's `## Decisions`. `project.sh <P>
     --split-parent` fails on one that is not above it.
@@ -160,7 +166,8 @@ changed in your one line. A message is one of these:
   bodies, and the message carries what the writers found. Redraw the parent's `## Design` so that the kept branch
   names who it serves, or is dropped (`shared/format.md`, **Behaviour kept under a changed assumption**, and
   **Assumptions** in `shared/judgement.md`). Add or correct the `### Shared state` list when a reader is missing. When
-  only a human can settle it, add a decision with its `Only you know:` line, which makes the outcome `decide`.
+  only a human can settle it, add a decision with its `Only you know:` line: unticked when it cannot be taken back,
+  which makes the outcome `decide`, and ticked `(recommended) (by model)` otherwise.
   Otherwise carry the change into the tasks, and name every task whose body carried the workaround among the ones
   that changed.
 

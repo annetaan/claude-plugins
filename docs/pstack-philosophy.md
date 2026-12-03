@@ -454,7 +454,9 @@ share, shipping to production, destroying data, or writing to people outside the
   asked](../plugins/annetaan/shared/judgement.md#what-a-human-is-asked)). After the open questions, a standalone run asks
   for no approval
   ([`standalone.md`](../plugins/annetaan/skills/workflow/standalone.md#the-open-questions-and-the-start-message)). The
-  questions are asked before the build, and `pj-auto` waits for a person to tick a decision on GitHub.
+  questions are asked before the build. Inside a project, `pj-auto` waits for a person's tick on GitHub only for a
+  decision that cannot be taken back. Any other goes ahead on its recommendation, ticked `(by model)` in the parent
+  issue, where the person overturns it until the project's pull request merges and the next drive works the answer in.
 
 ### Say no when no is right
 

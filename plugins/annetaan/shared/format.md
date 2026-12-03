@@ -90,8 +90,9 @@ its `fix`. What goes in each part:
 - `## Design`: the boundaries this project defines and its tasks have to match: contracts, types, schemas, names, why
   a new abstraction is needed if one is added, and **Behaviour kept under a changed assumption** below. It may end
   with `### Shared state` and `### Model decisions` (**Shared state and model decisions**).
-- `## Decisions`: the answers the user gave to pj-plan, and the decisions the split step raised, open until the user
-  ticks them, which a parent holds only while it has no sub-issue (**Decisions**).
+- `## Decisions`: the answers the user gave to pj-plan, the irreversible decisions the split step raised, open until
+  the user ticks them, and every decision a model of the project settled, ticked `(by model)` until the user ticks
+  another option (**Decisions**).
 - `## Out of scope`: what the request might be read to include and this project leaves alone.
 
 The task list is the sub-issue list GitHub draws under the body. `## Order` is the one list of sub-issues a body
@@ -116,7 +117,7 @@ issue's title and whether it is open or closed, so the list shows the progress w
 
 - **The issue step works down it from the top** and stops at the first open issue that is not workable
   (`state.md`, **When an issue is workable**). Nothing is skipped. One step runs every workable issue above that
-  point that waits on no other open issue, side by side (`state.md`, **What comes next**, row 11).
+  point that waits on no other open issue, side by side (`state.md`, **What comes next**, row 12).
 - **A human may reorder it by hand.** It must not put an issue before an open blocker of the same project.
 - **The split step writes it when it files the sub-issues, and the doctor step rewrites it** from
   `project.sh <P> --order`, whose `list` keeps the human's order wherever the blockers allow it. The closed issues
@@ -161,7 +162,9 @@ What goes in each part:
 A body has to meet the bar for `ready` (`state.md`, **When an issue is ready**).
 
 The issue step's detail pass may redraw the body before the issue runs, against the code as it then stands. `## Goal` and
-every existing decision stay as they are, and it may append one decision when only the user can settle what it found.
+every existing decision stay as they are, and it may append one decision when only the user can settle what it found and the answer cannot be taken back. One
+that can be taken back goes to the parent's `## Decisions` ticked `(by model)` through `issue.sh decisions`, and the
+body is drawn for that option.
 
 ### The file list
 
@@ -250,14 +253,21 @@ reason.
 - **A decision is settled when exactly one of its boxes is checked.** No box checked means open. Two or more checked
   is a contradiction that the doctor step reports, and the user settles it by leaving one box ticked.
 - **A human settles a decision by ticking its box on GitHub.**
+- **A decision that can be taken back is ticked by the model** (**What a human is asked** in `judgement.md`): its
+  `(recommended)` option reads `- [x] <option> (recommended) (by model)`, and no other option carries `(by model)`.
+  Such a decision lives only in the parent's `## Decisions`, written by the split step or by `issue.sh decisions`,
+  never in a sub-issue. It is settled, so the project goes on. The human overturns it by unticking the `(by model)` box
+  and ticking another: `--next` then names the doctor step (`decision-changed`), which works the new answer into the
+  project and takes `(by model)` off the old option. Once the project's pull request merges, a change is a new request.
 - **An answer that is none of the options** is a new option line the human writes and ticks, or a comment on the
   issue. The doctor step has the writer work either into the body. For a decision of the parent, it is a new option
   line the human writes and ticks, because the split step draws again only once every decision of the parent is
   settled.
 - A line starting with `Decided:` may follow the options, with the reason in one or two sentences. A human may write
   it, and a writer that redraws the body keeps it.
-- A decision the issue step or the issue writer of the doctor step appends is numbered after the highest `D<n>`, with no
-  box checked.
+- A decision the issue step or the issue writer of the doctor step appends to a sub-issue is irreversible, numbered
+  after the highest `D<n>`, with no box checked. A reversible one they raise goes to the parent with `issue.sh
+  decisions`, which numbers it after the parent's highest `D<n>`.
 - **A ticked option the code rules out stays ticked.** The decision appended after it names that option, and the
   design follows that decision.
 - `D<n>` is never renumbered, even when a decision is dropped. Elsewhere a decision is referred to as `#<issue> D<n>`.
@@ -325,29 +335,31 @@ are none yet. The step keeps it as a file in `$TMP` and never posts it. Its shap
 - **`## Parent`** holds the parent's sections from `## Goal` on, as filing writes them, or `unchanged`.
 - **`## Roadmap`** is one line: the last task removes the entry `<heading>` from `<path>`, or why there is no roadmap
   task.
-- **Decisions** follow **Decisions** above, numbered after the parent's highest `D<n>`, every box unticked. What each
-  option changes is written under its box. A fork the planner settles goes under `### Model decisions` in the
+- **Decisions** follow **Decisions** above, numbered after the parent's highest `D<n>`: an irreversible one with
+  no box ticked, a reversible one ticked `(recommended) (by model)`. What each option changes is written under
+  its box. A fork the planner settles goes under `### Model decisions` in the
   `## Parent` fence instead.
 
 The split ends in exactly one of four **outcomes**:
 
 | Outcome | The split holds | The step writes |
 | --- | --- | --- |
-| `tasks` | one or more tasks, `## Decisions` `None.`, no `add` line | the parent body, the `remove` edges, the sub-issues, `doing`, `## Order` and the titles |
-| `decide` | `## Tasks` `None.` with why, one or more decisions, no `add` line | the parent body with the planner's revision and the new decisions appended open under `## Decisions`, then the `remove` edges |
+| `tasks` | one or more tasks, `## Decisions` `None.` or only `(by model)` decisions, no `add` line | the parent body with the `(by model)` decisions appended, the `remove` edges, the sub-issues, `doing`, `## Order` and the titles |
+| `decide` | `## Tasks` `None.` with why, one or more open decisions, maybe `(by model)` ones too, no `add` line | the parent body with the planner's revision and the new decisions appended under `## Decisions`, then the `remove` edges |
 | `wait` | `## Tasks` `None.` with why, `## Decisions` `None.`, one or more `add` lines, `## Parent` `unchanged` | the `remove` and `add` edges |
 | `no` | `## Tasks` `None.` with why, `## Decisions` `None.`, `## Edges` `None.`, `## Parent` `unchanged` | nothing |
 
 `project.sh --split-lint <file|->` prints the outcome, null while a reason stands, and each reason with the `fix` to
-apply. A split's decisions are open until the user ticks them in the parent, so the lint reports neither `decisions-open`
-nor `decisions-contradictory`.
+apply. A split's irreversible decisions are open until the user ticks them in the parent, so the lint reports neither
+`decisions-open` nor `decisions-contradictory`, and it reports `decision-ticked` on any tick but a `(recommended) (by
+model)` one.
 
 ## Fixed tokens
 
 These stay in English whatever language the repository uses, because the skills and `project.sh` match on them:
 
 - the section headings of both bodies, and `### D<n>.`
-- `(recommended)`, `Decided:`, `Only you know:`, `None.` and `To be drawn.`
+- `(recommended)`, `(by model)`, `Decided:`, `Only you know:`, `None.` and `To be drawn.`
 - `### Model decisions`, `### Shared state` and `### Left broken`
 - the kinds in the file list: `added`, `changed` and `deleted`, and `has:` after the kind
 - the decision count ` (<settled>/<total>)` at the end of a sub-issue title (see **The title**)

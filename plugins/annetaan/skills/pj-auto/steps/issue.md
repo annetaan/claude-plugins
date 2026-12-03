@@ -5,7 +5,7 @@
 One issue step takes the sub-issues of `--next`'s `issues`, the batch: it closes each one whose pull request merged
 earlier (why `close-merged`), or runs each one through workflow's task loop, side by side, each in a worktree of its
 own, and merges their pull requests into the base branch one at a time (why `workable`). No issue of a `workable`
-batch waits on another (`shared/state.md`, **What comes next**, row 11). **The start** runs first in both, once per
+batch waits on another (`shared/state.md`, **What comes next**, row 12). **The start** runs first in both, once per
 step.
 
 **The main session stays in `<MAIN>` for the whole step**, and never enters an issue's worktree. Every command for an
@@ -402,7 +402,7 @@ a marker.
 
   `--next` reads `doctor` / `blocked` on `#<k>`: `#<k>` keeps `ready` and is blocked by the open stub, which carries
   `blocker`.
-- **`decision`**: the design session found something only the user can settle, and **A redrawn issue** wrote the body
+- **`decision`**: the design session found something only the user can settle that cannot be taken back, and **A redrawn issue** wrote the body
   with the new decision `D<d>` to GitHub. The comment names `#<k> D<d>`, says what the design session found and that
   the issue is held until it is settled, and says to tick it and run `/annetaan:pj-auto <P>`. The call takes `ready`
   off, puts no `blocker` on, because the user comes first, and brings every open sub-issue's title to `wantedTitle`
@@ -518,7 +518,8 @@ Every ending not on this list is a stop, `round cap` among them.
 
 The step's line in the drive's report holds, per issue of the batch: the merged pull request's URL and the URLs of its decision issues, or why
 none were filed; or the stop and what it left on GitHub (a decision as `<issue URL> D<k>` with what the design session
-found); the issues the detail pass redrew, with what changed, set aside or closed with nothing left; the stubs filed,
+found); the decisions the detail pass appended to the parent ticked `(by model)` with `issue.sh decisions` (`steps/run-issue.md`),
+each as `<parent URL> D<n> <question>`; the issues the detail pass redrew, with what changed, set aside or closed with nothing left; the stubs filed,
 `later` and `blocker`; a worktree `run.sh end` kept, with its `name`, the number in `commits` and whether `changes` is
 empty, saying the next issue step redoes the issue in a new worktree and never uses it, and that
 `/annetaan:cleanup <P>` removes it once the project is merged, with `errors` when it is not empty; a worktree that

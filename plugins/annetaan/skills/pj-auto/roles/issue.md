@@ -75,6 +75,12 @@ step 2. Below, "the split" is your task's `### T<k>.` block in the split: its pa
    can write the line `Only you know: <that thing>`. Put that line on its own before the options. For each one, give
    **2 to 4 options** as they really are in this code, and your recommendation. Under each option's box, say what it
    changes: the behaviour, the names, and every file it adds to the file list or takes out. The user reads only this.
+   Then sort each one by **What a human is asked**: one that cannot be taken back stays in this body with every box
+   unticked, and the project waits for the tick. A reversible one leaves the body: tick its recommended option,
+   `- [x] <option> (recommended) (by model)`, draw `## Design` for that option, and return the decision under
+   `Parent decisions:` (see **What to return**). The main session appends it to the parent's `## Decisions` with
+   `issue.sh decisions`, which numbers it, so number yours from `D1` and name it in the body by its question, never
+   by a number.
 4. **Decide the rest.** A fork a reader would notice is settled by reading, by history or by an experiment, and
    recorded under `### Model decisions` at the end of `## Design`: what was chosen over what, why, and the evidence.
    What the repository's conventions settle, or what nobody would notice, gets nothing. A list of ten decisions gets
@@ -143,10 +149,13 @@ wrong, and the other writers patch it again.
   (`shared/format.md`, **The title**). Never end a title with ` (<n>/<m>)`.
 - **Body**, in the sub-issue shape from `shared/format.md`, in the language the repository uses. Write `None.` under
   `## Decisions` when there are none.
-- **One line to the main session**, in the language the user is using: how many decisions and how many model
-  decisions, and anything about the other tasks the main session should know.
+- **Parent decisions**, only when drafting step 3 sent one to the parent: the line `Parent decisions:`, then each
+  decision in the shape of **Decisions** in `shared/format.md`, ticked `(recommended) (by model)`. Check them with the
+  `project.sh` path from the prompt, `--parent-lint`, on a copy of the parent body with them under `## Decisions`.
+- **One line to the main session**, in the language the user is using: how many decisions, how many parent decisions
+  and how many model decisions, and anything about the other tasks the main session should know.
 
-Or, instead of all three, **the split does not hold** or **the parent does not hold**, with the reason.
+Or, instead of all of these, **the split does not hold** or **the parent does not hold**, with the reason.
 
 ## Revising an issue
 
@@ -211,7 +220,13 @@ Each finding says what is wrong. Fix all of them in one body.
   a ticked decision.
 - **A question only a human can answer**: add it as a new decision, numbered after the highest `D<n>` in the body, or
   under the `D<k>` the finding names, with its `Only you know:` line, passing the tests of drafting steps 3 and 4. It stays open. **Never ask it in your return.** The user ticks it on
-  GitHub.
+  GitHub. A reversible one goes to the parent instead, as drafting step 3 says, under `Parent decisions:`.
+- **`decision-changed`, a `(by model)` decision of the parent the user overturned**: on the parent, redraw
+  `## Design` for the option now ticked, take `(by model)` off the option the user unticked, and leave every box as
+  the user left it. For each closed sub-issue the finding names under `rework`, also return a stub under the parent,
+  a title and a body as **Stubs** in `shared/format.md` says, naming that issue and what in its merged code the new
+  answer changes. A closed issue is never rewritten. On a sub-issue, redraw the body for the parent's new answer, as
+  for a mismatch with a parent.
 - **`ruled-out`, a ticked option the code rules out**: leave the ticked box as it is. Append a decision numbered after
   the highest `D<n>` in the body, with no box checked. Its question names `D<k>` and the ticked option and asks what
   to do instead, with its `Only you know:` line. Its options are the 2 to 4 the code leaves, with one `(recommended)`
@@ -238,6 +253,9 @@ impossible, the `ruled-out` bullet above says what to do.
   title read from GitHub carries one. Lint the body as drafting step 5 says.
   `decisions-open` is allowed when a decision is still open, and `decisions-contradictory` when a human left two
   boxes ticked in one decision.
+- **Parent decisions**, when a reversible question went to the parent, as in drafting.
+- **Rework stubs**, for a `decision-changed` finding on the parent that names closed sub-issues: each one's title and
+  body.
 - **A split**, instead, only when the issue's split decision has `Split as proposed` ticked: each part's title, without the count, and body, part 1 keeping
   `n`'s number, and how the edges move. **Return a split only where a decision only a person can make sits between the parts, the parts carry different risk, or they can run in parallel** (**Where to split** in `shared/judgement.md`).
 - **Edges to add or remove**, one per line as `#a blocked by #b`, with `part k` for a new part, only between
