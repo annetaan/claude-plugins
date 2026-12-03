@@ -10,6 +10,10 @@ const ROOT = join(TESTS, "..");
 
 type Check = { readonly name: string; readonly command: string; readonly args: readonly string[] };
 
+const SCRIPT_ARGS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["role-words.sh", ["--check"]],
+]);
+
 const git = (args: readonly string[]): string | null => {
   const result = spawnSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: "pipe" });
   return result.status === 0 ? result.stdout : null;
@@ -98,7 +102,11 @@ const run = async (mode: Mode): Promise<number> => {
     { name: "oxfmt", command: "node_modules/.bin/oxfmt", args: ["--check"] },
     ...selection.files.map((file) =>
       file.endsWith(".sh")
-        ? { name: file, command: "bash", args: [join(TESTS, file)] }
+        ? {
+            name: file,
+            command: "bash",
+            args: [join(TESTS, file), ...(SCRIPT_ARGS.get(file) ?? [])],
+          }
         : {
             name: file,
             command: "plugins/annetaan/scripts/ts.sh",

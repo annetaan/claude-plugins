@@ -1,63 +1,344 @@
 import { posix } from "node:path";
 import { declaredName, openingOf, rootsOf, splitLines } from "./skill-roots.ts";
 
-export type RoleKind = "main" | "role";
+export type ReadTarget = {
+  readonly path: string;
+  readonly sections?: readonly string[];
+};
 
 export type RoleSpec = {
   readonly name: string;
   readonly entry: string;
-  readonly kind: RoleKind;
+  readonly always: readonly ReadTarget[];
+  readonly may: readonly ReadTarget[];
+  readonly notRead: readonly string[];
 };
 
-export type FileWords = {
+export type ReadWords = {
   readonly path: string;
+  readonly section?: string;
   readonly words: number;
 };
 
 export type RoleReport = {
   readonly role: string;
   readonly entry: string;
-  readonly totalWords: number;
-  readonly files: readonly FileWords[];
+  readonly alwaysWords: number;
+  readonly mayWords: number;
+  readonly always: readonly ReadWords[];
+  readonly may: readonly ReadWords[];
+};
+
+export type ClassificationFinding = {
+  readonly role: string;
+  readonly kind: "missing-file" | "missing-section" | "unclassified" | "stale" | "duplicate";
+  readonly path: string;
+  readonly from?: string;
+  readonly section?: string;
 };
 
 const PLUGIN = "plugins/annetaan";
 const SKILLS = `${PLUGIN}/skills`;
-const SHARED = `${PLUGIN}/shared/`;
+const SH = `${PLUGIN}/shared`;
+const WF = `${SKILLS}/workflow`;
+const PA = `${SKILLS}/pj-auto`;
+const PP = `${SKILLS}/pj-plan`;
+
+const JUDGEMENT_FOR_WORKFLOW: ReadTarget = {
+  path: `${SH}/judgement.md`,
+  sections: ["A refused command", "After two failed fixes"],
+};
 
 export const ROLES: readonly RoleSpec[] = [
-  { name: "workflow main", entry: `${SKILLS}/workflow/SKILL.md`, kind: "main" },
-  { name: "design", entry: `${SKILLS}/workflow/roles/design.md`, kind: "role" },
-  { name: "implementation", entry: `${SKILLS}/workflow/roles/work.md`, kind: "role" },
-  { name: "seat", entry: `${SKILLS}/workflow/roles/review.md`, kind: "role" },
-  { name: "pj planner", entry: `${SKILLS}/pj-plan/roles/plan.md`, kind: "role" },
-  { name: "issue writer", entry: `${SKILLS}/pj-auto/roles/issue.md`, kind: "role" },
-  { name: "project reviewer", entry: `${SKILLS}/pj-auto/roles/review.md`, kind: "role" },
+  {
+    name: "workflow standalone",
+    entry: `${WF}/SKILL.md`,
+    always: [
+      { path: `${WF}/standalone.md` },
+      { path: `${WF}/worktree.md` },
+      { path: `${WF}/loop.md` },
+      { path: `${WF}/finish.md` },
+      { path: `${WF}/review-files.md` },
+      { path: `${SH}/level.md` },
+    ],
+    may: [
+      { path: `${WF}/integration.md` },
+      { path: `${WF}/merge-task.md` },
+      JUDGEMENT_FOR_WORKFLOW,
+      {
+        path: `${SH}/between-skills.md`,
+        sections: ["Commands", "Issues in a report", "Labels"],
+      },
+    ],
+    notRead: [
+      `${WF}/from-pr.md`,
+      `${WF}/from-resume.md`,
+      `${WF}/roles/work.md`,
+      `${PA}/steps/run-issue.md`,
+      `${SH}/state.md`,
+    ],
+  },
+  {
+    name: "workflow from-pr",
+    entry: `${WF}/SKILL.md`,
+    always: [
+      { path: `${WF}/from-pr.md` },
+      { path: `${WF}/worktree.md` },
+      { path: `${SH}/level.md` },
+    ],
+    may: [
+      { path: `${WF}/merge-task.md` },
+      { path: `${WF}/loop.md` },
+      { path: `${WF}/review-files.md` },
+      JUDGEMENT_FOR_WORKFLOW,
+      { path: `${SH}/between-skills.md`, sections: ["Commands", "Issues in a report"] },
+    ],
+    notRead: [
+      `${WF}/standalone.md`,
+      `${WF}/from-resume.md`,
+      `${WF}/integration.md`,
+      `${WF}/finish.md`,
+      `${WF}/roles/work.md`,
+      `${PA}/steps/run-issue.md`,
+      `${SH}/state.md`,
+    ],
+  },
+  {
+    name: "workflow from-resume",
+    entry: `${WF}/SKILL.md`,
+    always: [{ path: `${WF}/from-resume.md` }, { path: `${WF}/worktree.md` }],
+    may: [
+      { path: `${WF}/standalone.md` },
+      { path: `${WF}/from-pr.md` },
+      { path: `${WF}/loop.md` },
+      { path: `${WF}/integration.md` },
+      { path: `${WF}/merge-task.md` },
+      { path: `${WF}/finish.md` },
+      { path: `${WF}/review-files.md` },
+      { path: `${SH}/level.md` },
+      JUDGEMENT_FOR_WORKFLOW,
+      {
+        path: `${SH}/between-skills.md`,
+        sections: ["Commands", "Issues in a report", "Labels"],
+      },
+    ],
+    notRead: [`${WF}/roles/work.md`, `${PA}/steps/run-issue.md`, `${SH}/state.md`],
+  },
+  {
+    name: "pj-auto main",
+    entry: `${PA}/SKILL.md`,
+    always: [
+      { path: `${SH}/between-skills.md` },
+      { path: `${SH}/state.md` },
+      { path: `${SH}/format.md` },
+      { path: `${SH}/level.md` },
+    ],
+    may: [
+      { path: `${PA}/steps/split.md` },
+      { path: `${PA}/steps/doctor.md` },
+      { path: `${PA}/steps/issue.md` },
+      { path: `${PA}/steps/project-pr.md` },
+      { path: `${PA}/steps/run-issue.md` },
+      { path: `${PA}/steps/run-sync.md` },
+      {
+        path: `${WF}/SKILL.md`,
+        sections: [
+          "Paths: $FLOW",
+          "The level",
+          "Agents",
+          "The prompts",
+          "Sending to the design session",
+          "Begin",
+          "The run's files",
+          "Rules for the whole flow",
+          "After a context summary",
+        ],
+      },
+      { path: `${WF}/loop.md` },
+      { path: `${WF}/integration.md` },
+      { path: `${WF}/finish.md` },
+      { path: `${WF}/merge-task.md` },
+      { path: `${WF}/review-files.md` },
+      {
+        path: `${WF}/worktree.md`,
+        sections: [
+          "The start check",
+          "The worktree",
+          "Files .worktreeinclude does not name",
+          "Sharing .worktreeinclude",
+          "Ending with nothing changed",
+        ],
+      },
+      {
+        path: `${SH}/judgement.md`,
+        sections: [
+          "A refused command",
+          "After two failed fixes",
+          "Assumptions",
+          "What a human is asked",
+          "Where to split",
+          "Why existing behaviour is there",
+          "No transitional code",
+        ],
+      },
+    ],
+    notRead: [
+      `${PA}/roles/split.md`,
+      `${PA}/roles/review.md`,
+      `${PA}/roles/issue.md`,
+      `${WF}/roles/design.md`,
+      `${WF}/roles/work.md`,
+      `${WF}/standalone.md`,
+      `${WF}/from-pr.md`,
+      `${WF}/from-resume.md`,
+    ],
+  },
+  {
+    name: "design",
+    entry: `${WF}/roles/design.md`,
+    always: [{ path: `${SH}/judgement.md` }],
+    may: [
+      { path: `${SH}/format.md` },
+      { path: `${SH}/typescript.md` },
+      { path: `${WF}/roles/work.md`, sections: ["Work outside the task"] },
+    ],
+    notRead: [`${SH}/between-skills.md`, `${SH}/state.md`, `${PA}/steps/project-pr.md`],
+  },
+  {
+    name: "implementation",
+    entry: `${WF}/roles/work.md`,
+    always: [{ path: `${SH}/judgement.md` }, { path: `${WF}/review-files.md` }],
+    may: [{ path: `${SH}/typescript.md` }],
+    notRead: [],
+  },
+  {
+    name: "seat",
+    entry: `${WF}/roles/review.md`,
+    always: [{ path: `${SH}/judgement.md` }, { path: `${WF}/review-files.md` }],
+    may: [{ path: `${SH}/typescript.md` }],
+    notRead: [],
+  },
+  {
+    name: "pj planner",
+    entry: `${PP}/roles/plan.md`,
+    always: [{ path: `${SH}/format.md` }, { path: `${SH}/judgement.md` }],
+    may: [{ path: `${SH}/typescript.md` }],
+    notRead: [`${SH}/between-skills.md`, `${SH}/state.md`, `${PA}/steps/project-pr.md`],
+  },
+  {
+    name: "issue writer",
+    entry: `${PA}/roles/issue.md`,
+    always: [{ path: `${SH}/format.md` }, { path: `${SH}/judgement.md` }],
+    may: [{ path: `${SH}/typescript.md` }],
+    notRead: [`${SH}/between-skills.md`, `${SH}/state.md`, `${PA}/steps/project-pr.md`],
+  },
+  {
+    name: "project reviewer",
+    entry: `${PA}/roles/review.md`,
+    always: [
+      { path: `${SH}/format.md` },
+      { path: `${SH}/state.md` },
+      { path: `${SH}/judgement.md` },
+    ],
+    may: [
+      {
+        path: `${SH}/between-skills.md`,
+        sections: [
+          "Blockers",
+          "Writing to GitHub",
+          "The base branch",
+          "Titles",
+          "Labels",
+          "Comments",
+          "Pull requests",
+          "Commands",
+        ],
+      },
+    ],
+    notRead: [
+      `${SH}/typescript.md`,
+      `${PA}/SKILL.md`,
+      `${PA}/steps/doctor.md`,
+      `${PA}/steps/issue.md`,
+      `${PA}/steps/project-pr.md`,
+    ],
+  },
 ];
 
 const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const PATH = "[A-Za-z0-9._/-]";
 const SPAN = /(`+)(.+?)\1/g;
 const LINK = /\]\(([^)\s#]+)/g;
+const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const PLACEHOLDER_PATH = new RegExp(`<(?:plugin|skills)>/${PATH}+\\.md`, "g");
 const SHORT = new RegExp(`^\\$(${NAME})/(.*)$`);
 const SKILL_FILE = new RegExp(`^${SKILLS}/([^/]+)/SKILL\\.md$`);
 const OWN = new RegExp(`^${SKILLS}/([^/]+)/`);
+const OWNED = /`([a-z][a-z0-9-]*)`'s `([^`\n]+\.md)`/g;
+const POINTER_IN = /\*\*([^*]+)\*\*\s+in\s+`([^`\n]+\.md)`/g;
+const POINTER_AFTER = /`([^`\n]+\.md)`,\s+\*\*([^*]+)\*\*/g;
 
 export const wordCount = (text: string): number =>
   text.trim() === "" ? 0 : text.trim().split(/\s+/).length;
+
+const norm = (s: string): string => s.replaceAll("`", "").replace(/\s+/g, " ").trim();
+
+export const sectionText = (text: string, heading: string): string | null => {
+  const lines = splitLines(text);
+  const levelOf = (index: number): number | null => {
+    const line = lines[index];
+    const match = line === undefined || line.fenced ? null : HEADING.exec(line.line);
+    return match === null ? null : (match[1] ?? "").length;
+  };
+  const start = lines.findIndex(({ line, fenced }) => {
+    const match = fenced ? null : HEADING.exec(line);
+    return match !== null && norm(match[2] ?? "") === norm(heading);
+  });
+  if (start === -1) {
+    return null;
+  }
+  const level = levelOf(start) ?? 0;
+  const next = lines.findIndex((_, index) => index > start && (levelOf(index) ?? 7) <= level);
+  return lines
+    .slice(start, next === -1 ? lines.length : next)
+    .map(({ line }) => line)
+    .join("\n");
+};
+
+type Skills = {
+  readonly skills: ReadonlySet<string>;
+  readonly declares: ReadonlyMap<string, string>;
+};
+
+const skillsOf = (files: ReadonlyMap<string, string>): Skills => {
+  const skills = new Set(
+    [...files.keys()].flatMap((path) => {
+      const name = SKILL_FILE.exec(path)?.[1];
+      return name === undefined ? [] : [name];
+    }),
+  );
+  const declares = new Map(
+    [...skills].flatMap((skill): (readonly [string, string])[] => {
+      const name = declaredName(files.get(`${SKILLS}/${skill}/SKILL.md`) ?? "");
+      return name === undefined ? [] : [[skill, name]];
+    }),
+  );
+  return { skills, declares };
+};
+
+type SectionRef = { readonly path: string; readonly section: string };
+
+type References = { readonly files: readonly string[]; readonly sections: readonly SectionRef[] };
 
 const referencesOf = (
   path: string,
   text: string,
   files: ReadonlyMap<string, string>,
-  skills: ReadonlySet<string>,
-  declares: ReadonlyMap<string, string>,
-): readonly string[] => {
+  { skills, declares }: Skills,
+): References => {
   const own = OWN.exec(path)?.[1] ?? null;
   const skill = own !== null && skills.has(own) ? own : null;
-  const lines = splitLines(text);
-  const roots = rootsOf(skill, openingOf(lines), declares);
+  const roots = rootsOf(skill, openingOf(splitLines(files.get(path) ?? text)), declares);
 
   const resolve = (target: string): string | null => {
     const short = SHORT.exec(target);
@@ -77,118 +358,287 @@ const referencesOf = (
     if (target.includes("/") && skills.has(target.split("/")[0] ?? "")) {
       return posix.join(SKILLS, target);
     }
-    if (skill === null || target.startsWith("<") || target.startsWith("/")) {
+    if (target.startsWith("<") || target.startsWith("/")) {
       return null;
     }
     const nearby = posix.join(posix.dirname(path), target);
-    const inSkill = posix.join(SKILLS, skill, target);
-    return [nearby, inSkill].find((candidate) => files.has(candidate)) ?? null;
+    const inSkill = skill === null ? [] : [posix.join(SKILLS, skill, target)];
+    return [nearby, ...inSkill].find((candidate) => files.has(candidate)) ?? null;
   };
 
   const shortPaths = [...roots.keys()].map((name) => new RegExp(`\\$${name}/${PATH}+\\.md`, "g"));
-  const targets = lines
+  const prose = splitLines(text)
     .filter(({ fenced }) => !fenced)
-    .flatMap(({ line }) => [
+    .map(({ line }) => line);
+  const targets = prose
+    .flatMap((line) => [
       ...[...line.matchAll(SPAN)].map((m) => (m[2] ?? "").trim()),
       ...[...line.matchAll(LINK)].map((m) => m[1] ?? ""),
       ...[...line.matchAll(PLACEHOLDER_PATH)].map((m) => m[0]),
+      ...[...line.matchAll(OWNED)].map((m) => `${m[1] ?? ""}/${m[2] ?? ""}`),
       ...shortPaths.flatMap((pattern) => [...line.matchAll(pattern)].map((m) => m[0])),
     ])
     .filter((target) => target.endsWith(".md"));
 
-  return [
-    ...new Set(
-      targets.flatMap((target) => {
-        const resolved = resolve(target);
-        return resolved !== null && files.has(resolved) ? [resolved] : [];
-      }),
-    ),
-  ];
+  const joined = prose.join("\n");
+  const pointers = [
+    ...[...joined.matchAll(POINTER_IN)].map((m) => ({ section: m[1] ?? "", target: m[2] ?? "" })),
+    ...[...joined.matchAll(POINTER_AFTER)].map((m) => ({
+      section: m[2] ?? "",
+      target: m[1] ?? "",
+    })),
+  ].flatMap(({ section, target }): SectionRef[] => {
+    const resolved = resolve(target);
+    const found = resolved === null ? undefined : files.get(resolved);
+    return resolved === null || found === undefined || sectionText(found, section) === null
+      ? []
+      : [{ path: resolved, section: norm(section) }];
+  });
+
+  return {
+    files: [
+      ...new Set(
+        targets.flatMap((target) => {
+          const resolved = resolve(target);
+          return resolved !== null &&
+            resolved !== path &&
+            !resolved.includes("/prompts/") &&
+            files.has(resolved)
+            ? [resolved]
+            : [];
+        }),
+      ),
+    ],
+    sections: pointers,
+  };
 };
+
+type ReadText = { readonly path: string; readonly text: string };
+
+const readTexts = (
+  files: ReadonlyMap<string, string>,
+  targets: readonly ReadTarget[],
+): readonly ReadText[] =>
+  targets.flatMap(({ path, sections }) => {
+    const text = files.get(path);
+    if (text === undefined) {
+      return [];
+    }
+    if (sections === undefined) {
+      return [{ path, text }];
+    }
+    return sections.flatMap((section) => {
+      const found = sectionText(text, section);
+      return found === null ? [] : [{ path, text: found }];
+    });
+  });
+
+const repeated = (values: readonly string[]): readonly string[] => [
+  ...new Set(values.filter((value, index) => values.indexOf(value) !== index)),
+];
+
+const checkRole = (
+  files: ReadonlyMap<string, string>,
+  context: Skills,
+  { name: role, entry, always, may, notRead }: RoleSpec,
+): readonly ClassificationFinding[] => {
+  const targets = [...always, ...may];
+  const classified = new Set([...targets.map(({ path }) => path), ...notRead]);
+
+  const missingFiles = [entry, ...classified]
+    .filter((path) => !files.has(path))
+    .map((path): ClassificationFinding => ({ role, kind: "missing-file", path }));
+
+  const missingSections = targets.flatMap(({ path, sections }): ClassificationFinding[] => {
+    const text = files.get(path);
+    if (sections === undefined || text === undefined) {
+      return [];
+    }
+    if (sections.length === 0) {
+      return [{ role, kind: "missing-section", path }];
+    }
+    return sections
+      .filter((section) => sectionText(text, section) === null)
+      .map((section) => ({ role, kind: "missing-section", path, section }));
+  });
+
+  const targetPaths = targets.map(({ path }) => path);
+  const wholePaths = targets
+    .filter(({ sections }) => sections === undefined)
+    .map(({ path }) => path);
+  const duplicatePaths = new Set([
+    ...(targetPaths.includes(entry) || notRead.includes(entry) ? [entry] : []),
+    ...notRead.filter((path) => targetPaths.includes(path)),
+    ...repeated(notRead),
+    ...wholePaths.filter((path) => targetPaths.filter((other) => other === path).length > 1),
+  ]);
+  const duplicateSections = [...new Set(targetPaths)].flatMap((path) =>
+    repeated(
+      targets.filter((target) => target.path === path).flatMap(({ sections }) => sections ?? []),
+    ).map((section): ClassificationFinding => ({ role, kind: "duplicate", path, section })),
+  );
+  const duplicates = [
+    ...[...duplicatePaths].map((path): ClassificationFinding => ({
+      role,
+      kind: "duplicate",
+      path,
+    })),
+    ...duplicateSections,
+  ];
+
+  const read = [...readTexts(files, [{ path: entry }]), ...readTexts(files, targets)];
+  const found = read.map(({ path, text }) => ({
+    from: path,
+    ...referencesOf(path, text, files, context),
+  }));
+  const references = found.flatMap(({ from, files: refs }) =>
+    refs.filter((ref) => ref !== entry).map((ref) => ({ ref, from })),
+  );
+  const bySections = new Map(
+    [...new Set(targetPaths)]
+      .filter((path) => path !== entry && !wholePaths.includes(path))
+      .map((path) => [
+        path,
+        new Set(
+          targets
+            .filter((target) => target.path === path)
+            .flatMap(({ sections }) => (sections ?? []).map(norm)),
+        ),
+      ]),
+  );
+  const unclassified = [
+    ...new Map(
+      [
+        ...references
+          .filter(({ ref }) => !classified.has(ref))
+          .map(({ ref, from }): ClassificationFinding => ({
+            role,
+            kind: "unclassified",
+            path: ref,
+            from,
+          })),
+        ...found.flatMap(({ from, sections }) =>
+          sections
+            .filter(({ path, section }) => bySections.get(path)?.has(section) === false)
+            .map(({ path, section }): ClassificationFinding => ({
+              role,
+              kind: "unclassified",
+              path,
+              section,
+              from,
+            })),
+        ),
+      ].map((finding): readonly [string, ClassificationFinding] => [
+        `${finding.path}\n${finding.section ?? ""}\n${finding.from ?? ""}`,
+        finding,
+      ]),
+    ).values(),
+  ];
+  const seen = new Set(references.map(({ ref }) => ref));
+  const stale = [...classified]
+    .filter((path) => path !== entry && files.has(path) && !seen.has(path))
+    .map((path): ClassificationFinding => ({ role, kind: "stale", path }));
+
+  return [...missingFiles, ...missingSections, ...duplicates, ...unclassified, ...stale];
+};
+
+export const checkRoles = (
+  files: ReadonlyMap<string, string>,
+  roles: readonly RoleSpec[] = ROLES,
+): readonly ClassificationFinding[] => {
+  const context = skillsOf(files);
+  return roles.flatMap((role) => checkRole(files, context, role));
+};
+
+const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+const measure = (
+  files: ReadonlyMap<string, string>,
+  targets: readonly ReadTarget[],
+): readonly ReadWords[] =>
+  targets
+    .flatMap(({ path, sections }): ReadWords[] => {
+      const text = files.get(path);
+      if (text === undefined) {
+        throw new Error(`${path} does not exist`);
+      }
+      if (sections === undefined) {
+        return [{ path, words: wordCount(text) }];
+      }
+      return sections.map((section) => {
+        const found = sectionText(text, section);
+        if (found === null) {
+          throw new Error(`${path} has no section ${section}`);
+        }
+        return { path, section, words: wordCount(found) };
+      });
+    })
+    .toSorted(
+      (a, b) =>
+        b.words - a.words ||
+        compareText(a.path, b.path) ||
+        compareText(a.section ?? "", b.section ?? ""),
+    );
+
+const sum = (reads: readonly ReadWords[]): number =>
+  reads.reduce((total, { words }) => total + words, 0);
 
 export const measureRoles = (
   files: ReadonlyMap<string, string>,
   roles: readonly RoleSpec[] = ROLES,
-): readonly RoleReport[] => {
-  const skills = new Set(
-    [...files.keys()].flatMap((path) => {
-      const name = SKILL_FILE.exec(path)?.[1];
-      return name === undefined ? [] : [name];
-    }),
-  );
-  const declares = new Map(
-    [...skills].flatMap((skill): (readonly [string, string])[] => {
-      const name = declaredName(files.get(`${SKILLS}/${skill}/SKILL.md`) ?? "");
-      return name === undefined ? [] : [[skill, name]];
-    }),
-  );
-  const textOf = (path: string): string => {
-    const text = files.get(path);
-    if (text === undefined) {
-      throw new Error(`${path} does not exist`);
-    }
-    return text;
-  };
-  const refs = (path: string): readonly string[] =>
-    referencesOf(path, textOf(path), files, skills, declares).filter(
-      (ref) => !ref.includes("/prompts/"),
-    );
-
-  return roles.map(({ name, entry, kind }) => {
-    const skillDir = `${SKILLS}/${OWN.exec(entry)?.[1] ?? ""}/`;
-    const found = new Set([entry]);
-    if (kind === "main") {
-      const queue = [entry];
-      for (let current = queue.shift(); current !== undefined; current = queue.shift()) {
-        for (const ref of refs(current)) {
-          if (found.has(ref) || ref.startsWith(`${skillDir}roles/`)) {
-            continue;
-          }
-          if (ref.startsWith(skillDir)) {
-            found.add(ref);
-            queue.push(ref);
-          } else if (ref.startsWith(SHARED)) {
-            found.add(ref);
-          }
-        }
-      }
-    } else {
-      for (const ref of refs(entry)) {
-        if (ref.startsWith(SHARED) || ref.startsWith(skillDir)) {
-          found.add(ref);
-        }
-      }
-    }
-    const counted = [...found]
-      .map((path) => ({ path, words: wordCount(textOf(path)) }))
-      .toSorted((a, b) => b.words - a.words || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+): readonly RoleReport[] =>
+  roles.map(({ name, entry, always, may }) => {
+    const alwaysRead = measure(files, [{ path: entry }, ...always]);
+    const mayRead = measure(files, may);
     return {
       role: name,
       entry,
-      totalWords: counted.reduce((sum, { words }) => sum + words, 0),
-      files: counted,
+      alwaysWords: sum(alwaysRead),
+      mayWords: sum(mayRead),
+      always: alwaysRead,
+      may: mayRead,
     };
   });
-};
+
+const labelOf = ({ path, section }: { readonly path: string; readonly section?: string }): string =>
+  section === undefined ? path : `${path} # ${section}`;
 
 export const formatTable = (reports: readonly RoleReport[]): string => {
-  const width = Math.max(1, ...reports.map(({ totalWords }) => String(totalWords).length));
-  const row = (words: number, path: string, suffix = ""): string =>
-    `  ${String(words).padStart(width)}  ${path}${suffix}\n`;
+  const width = Math.max(
+    1,
+    ...reports.flatMap(({ alwaysWords, mayWords }) => [
+      String(alwaysWords).length,
+      String(mayWords).length,
+    ]),
+  );
+  const row = (words: number, label: string, suffix = ""): string =>
+    `    ${String(words).padStart(width)}  ${label}${suffix}\n`;
+  const block = (title: string, reads: readonly ReadWords[]): string =>
+    `  ${title}:\n${reads.map((read) => row(read.words, labelOf(read))).join("")}`;
   const roles = reports.map(
-    ({ role, entry, totalWords, files }) =>
-      `${role}: ${totalWords} words in ${files.length} files (${entry})\n${files
-        .map(({ path, words }) => row(words, path))
-        .join("")}`,
+    ({ role, entry, alwaysWords, mayWords, always, may }) =>
+      `${role}: always ${alwaysWords} words (${always.length}), may ${mayWords} words (${may.length}) (${entry})\n${block("always", always)}${may.length === 0 ? "" : block("may", may)}`,
   );
   const readers = new Map<string, { readonly words: number; readonly roles: readonly string[] }>();
-  for (const { role, files } of reports) {
-    for (const { path, words } of files) {
-      readers.set(path, { words, roles: [...(readers.get(path)?.roles ?? []), role] });
+  for (const { role, always, may } of reports) {
+    for (const read of [...always, ...may]) {
+      const label = labelOf(read);
+      readers.set(label, {
+        words: read.words,
+        roles: [...(readers.get(label)?.roles ?? []), role],
+      });
     }
   }
   const heaviest = [...readers]
-    .toSorted(([a, x], [b, y]) => y.words - x.words || (a < b ? -1 : a > b ? 1 : 0))
-    .map(([path, { words, roles: by }]) => row(words, path, ` (${by.join(", ")})`));
-  return `${roles.join("\n")}\nFiles by words, with the roles that read each:\n${heaviest.join("")}`;
+    .toSorted(([a, x], [b, y]) => y.words - x.words || compareText(a, b))
+    .map(([label, { words, roles: by }]) => row(words, label, ` (${by.join(", ")})`));
+  return `${roles.join("\n")}\nTargets by words, with the roles that read each:\n${heaviest.join("")}`;
 };
+
+export const formatFindings = (findings: readonly ClassificationFinding[]): string =>
+  findings
+    .map(
+      (finding) =>
+        `FAIL: ${finding.role}: ${finding.kind} ${labelOf(finding)}${finding.from === undefined ? "" : ` (from ${finding.from})`}\n`,
+    )
+    .join("");
