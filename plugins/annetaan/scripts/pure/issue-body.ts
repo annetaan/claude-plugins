@@ -635,7 +635,7 @@ export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
   from: "put ``From: `<branch>` `` on a line of its own above the first `## ` heading",
   roadmap: `write the line as \`\`Roadmap: \`<path>\` <heading>\`\` with \`<path>\` one of ${listed(ROADMAP_PATHS)} and \`<heading>\` its \`## \` entry`,
   order: "write only numbered issue lines under `## Order`, e.g. `1. #12`",
-  task: "write `None.` under `## Tasks`, or `### T1.`, `### T2.` and on in order, each with an `After: none` or `After: T<k>, T<m>` line naming tasks of this split and a `Judged alone: <why a reviewer can judge it alone>` line",
+  task: "write `None.` under `## Tasks`, or `### T1.`, `### T2.` and on in order, each with an `After: none` or `After: T<k>, T<m>` line naming tasks of this split and a `Reason:` line: `Reason: whole` or `Reason: whole: <why>` for the only task, `Reason: decision: <why>`, `Reason: risk: <why>` or `Reason: parallel: <why>` for each of two or more, and `parallel` only where two tasks wait on each other neither directly nor through others",
   parent:
     "write `unchanged` alone under `## Parent`, or one fence of four backticks (```` ```` ```` or ```` ````markdown ````) whose body starts at `## Goal` and passes `project.sh --parent-lint` apart from `From:` and `Roadmap:`",
   edge: "write `None.` under `## Edges`, or lines `- add #<n>: <why>` and `- remove #<n>: <why>`",

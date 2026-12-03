@@ -37,7 +37,7 @@ skills carry a project. `pj-plan` cuts the work into projects, each a parent iss
 parents of the projects it waits on. `pj-auto` then carries one project to its pull request, one step at a time: it
 splits the project into sub-issues once every project it waits on is merged, stopping only for a decision only you
 can make; it reviews the project and labels the issues ready; its issue step runs `workflow`
-once per sub-issue, merges each pull request into the project's branch and closes the issue; and at the end it opens
+once per sub-issue, side by side for the ones that wait on no other, merges each pull request into the project's branch and closes the issue; and at the end it opens
 the pull request that takes the project's branch back. `cleanup` tidies up after a merged project. The pj skills pass
 one thing through the conversation, which project it is on, so a drive started without a number goes on with that
 project. Everything else each one reads from GitHub afresh.
@@ -199,8 +199,8 @@ the state lives. [format.md](shared/format.md) describes the issues and their bo
 [between-skills.md](shared/between-skills.md) how the pj skills work together.
 
 `/annetaan:pj-plan` ([details](skills/pj-plan/SKILL.md)) starts with a planner session. The planner runs on `agy` when the repository's runner is `agy`, and on `annetaan:pj-planner` when `agy` cannot take its first turn. A later turn that fails on `agy` stops the run, and before the approval nothing is filed. Its input is usually one initiative from your roadmap file, by heading or quoted. It draws the whole in
-broad strokes and cuts it into projects, with the dependencies between them. It cuts only where a reviewer can judge each project on its own, where the
-projects can run in parallel, or where a part is worth landing first, so a chain of work that can only go one way stays one project. Size alone is never a reason. The design is
+broad strokes and cuts it into projects, with the dependencies between them. It cuts for three reasons only: a decision only you can make sits between the
+parts, the parts carry different risk and one should reach users first, or the projects can run in parallel. So a chain of work that can only go one way stays one project unless a decision or a risk sits in it. Size alone is never a reason, and each project shows its reason when you approve, where you can still ask for one to be cut smaller. The design is
 drawn as if the request had always been required and moves existing code, contracts included, where that gives the
 better shape, and what moves is in the design you approve. You answer the plan-level questions and see the projects in stages, with the reason for each wait. You approve them and
 pick the branch the projects start from. Nothing reaches GitHub before that. Then one parent issue per project is
@@ -231,7 +231,8 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
   are listed for you to leave one. Then it rewrites the run order and labels `ready` every issue that came out clear.
   The drive stops while a decision is open, and you run `/annetaan:pj-auto <P>` again after ticking.
 - **Issues run and merged.** Each `ready` issue of the run order goes through workflow in a git worktree of its own
-  under `.claude/worktrees/`, so you can keep working in your clone. On the first one it creates the project's branch
+  under `.claude/worktrees/`, so you can keep working in your clone. The `ready` issues that wait on no other open
+  issue run side by side in one step, and their pull requests merge into the project's branch one at a time. On the first one it creates the project's branch
   and assigns you to the parent, and it stops when someone else is assigned. [workflow](skills/workflow/README.md#driven-from-an-issue)
   first has a design session check once that the issue's premises hold on the project's branch. The design session runs on
   `agy` when the repository's runner is `agy`, and on `annetaan:workflow-design` when `agy` cannot take its first
@@ -263,14 +264,14 @@ Run `/annetaan:pj-auto <P>` again after each thing you tick on GitHub. Each late
 
 ```mermaid
 flowchart TD
-    req(["your request"]) --> plan["pj-plan<br/>planner cuts the work into<br/>projects, each one<br/>a reviewer can judge,<br/>with the waits between them"]
+    req(["your request"]) --> plan["pj-plan<br/>planner cuts the work into<br/>projects, cut only for a decision,<br/>a risk or parallel work,<br/>with the waits between them"]
     plan --> approve(["you approve the projects and their stages"]) --> filed["a parent issue per project,<br/>labelled project,<br/>blocked-by between parents"]
     filed --> split["pj-auto split step, per project<br/>once what it waits on is merged"]
     split --> file["planner splits it,<br/>issue writers draw each task,<br/>sub-issues, run order"]
     split -.->|"a decision only you can make,<br/>in the parent"| you
     you -.->|"after ticking"| split
     file --> doctor["pj-auto doctor step<br/>reviewer reads the whole project,<br/>writers redraw what does not hold,<br/>run order rewritten, ready on what is clear"]
-    doctor --> run["pj-auto issue step, per issue<br/>makes the project's branch on the first one,<br/>brings the branch it came from in when it moved,<br/>then branch, premise check against the code, workflow,<br/>draft pull request, merge<br/>into the project's branch"]
+    doctor --> run["pj-auto issue step, independent issues side by side<br/>makes the project's branch on the first one,<br/>brings the branch it came from in when it moved,<br/>then branch, premise check against the code, workflow,<br/>draft pull request, merge<br/>into the project's branch"]
     run -->|"stub, blocker or detail failed"| doctor
     run -->|"all merged"| pr["pj-auto project-pr step merges the branch it came from<br/>into the project's branch, then opens<br/>the pull request back into it"]
     pr --> done(["you merge it"]) --> cleanup["cleanup<br/>closes the parent,<br/>removes the project's worktrees and branch,<br/>brings your branch up to date"]
@@ -552,8 +553,8 @@ repeated lesson into a check, design a requirement as if it was always there, an
 run their probes in worktrees of their own, and a finding that counts only when a command proves it. Four more
 shape how work is split and carried through. Three are in `Where to split` and `No transitional code`: finish work that
 is coupled in code as one task with one owner, however large; move the callers and delete the old path in the same
-task, with no compatibility layer kept between tasks; and cut work only into units that can each be reviewed and
-verified on their own. The fourth is in the detail pass of pj-auto's issue step: carry the work through to the outcome, so what
+task, with no compatibility layer kept between tasks; and cut the commits of one pull request only into units that
+can each be reviewed and verified on their own. The fourth is in the detail pass of pj-auto's issue step: carry the work through to the outcome, so what
 an earlier step learned reaches the steps after it. They are written here in our own words, and nothing of pstack is
 loaded at run time.
 

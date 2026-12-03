@@ -98,7 +98,7 @@ What you find goes into the split's parts:
 - **The tasks**: `## Tasks`, one `### T<k>. <title>` per task, `T1`, `T2`, ... in order. The title is a short line
   that will be the issue title. Each task carries:
   - `After:`, the tasks of this project it waits on, or `After: none`
-  - `Judged alone:`, what a reviewer can judge in it without the other tasks, in one line (**Where to split** in `shared/judgement.md`)
+  - `Reason:`, why it is a task of its own, in one line: `Reason: whole: <why>` for the only task, the why optional, or `Reason: decision: <why>`, `Reason: risk: <why>` or `Reason: parallel: <why>` for each of two or more (`shared/format.md`, **The split**)
   - what it does, which part of the design
   - **the paths it touches**, as repository paths, tests included. The issue writer turns this into the file list
     of the issue
@@ -110,9 +110,12 @@ What you find goes into the split's parts:
 
 ## How to split
 
-- **Split only where a reviewer can judge each task on its own** (**Where to split** in `shared/judgement.md`). Size is
-  never a reason, and no count of tasks or files is a limit or a target. Work coupled in code, a rename and every file
-  it reaches, is one task however large.
+- **Split for three reasons only** (**Where to split** in `shared/judgement.md`): a decision only a person can make sits
+  between the tasks (`decision`), the tasks carry different risk and one should reach users first (`risk`), or the
+  tasks can run in parallel, each in a worktree of its own (`parallel`). Anything else is one task, however large.
+  Size is never a reason, and no count of tasks or files is a limit or a target. Work coupled in code, a rename and
+  every file it reaches, is one task however large. `project.sh --split-lint` fails a `parallel` split in which every
+  task waits on the one before it.
 - **Every task can be implemented from its own body.** A task that cannot be drawn without designing a part of
   another task is cut in the wrong place.
 - **What one task makes and another uses is in the parent's `## Design` in full** (**Interfaces between tasks** in `shared/judgement.md`). For each task that uses a function, an output or a set of codes that another task makes, check that the parent writes it out, and write what is missing into the parent body (`## Parent`). The issue writers draw the tasks in parallel, so whatever the parent leaves open, each one finishes differently.
@@ -121,7 +124,7 @@ What you find goes into the split's parts:
   task declares. A pair that turns the suite red when separated (a schema change and the code that uses it) is one
   task (**No transitional code** in `shared/judgement.md`).
   - Never a shim so that both tasks pass.
-  - A cut that a reviewer can judge part by part, and that leaves a check failing between the parts, declares it: the
+  - A cut for one of the three reasons that leaves a check failing between the parts declares it: the
     earlier task leaves it broken and the later one closes it.
   - The check is one command run from the repository root.
   - The closer waits on the breaker and comes as soon as the dependencies allow, because every task between them
@@ -129,8 +132,6 @@ What you find goes into the split's parts:
   - A check that runs on the sub-issue's pull request cannot be left broken, required or not, such as a test that CI
     runs on every pull request (`shared/format.md`, **Declared breakage**).
 - **The code is in the language the repository settles or the one the parent's `### Model decisions` records.** `pj-plan` chose it and checked the runtime, so the split checks none, and the `wait` outcome only ever means a project that is not merged yet. The parent's `## Design` names where I/O, time and randomness enter (**Effects at the edges** in `shared/judgement.md`) and the readonly types of what one task passes to another (**Arguments stay as given** in `shared/judgement.md`). A parent that leaves them out gets them in `## Parent`.
-- **Parts a reviewer can judge alone stay apart.** A task that holds two such parts is split where the design gives
-  it a seam.
 - **Order follows the dependencies.** A task waits only on what it really uses. Two tasks that do not touch each
   other wait on nothing, so the later skills can reorder them.
 - **Two tasks that touch the same paths** either wait on each other or are one task. Unordered tasks in the same files

@@ -135,7 +135,8 @@ split, for --split-lint
   ## Tasks
   ### T1. <title>                    or None.
   After: none                        or After: T<k>, T<m>
-  Judged alone: <why a reviewer can judge it alone>
+  Reason: whole                      the only task; or Reason: whole: <why>
+  Reason: decision: <why>            each of two or more; or risk: <why>, parallel: <why>
   ## Parent
   unchanged                          or one \`\`\`\`markdown fence holding the parent from ## Goal
   ## Edges

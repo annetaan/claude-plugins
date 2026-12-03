@@ -70,9 +70,9 @@ const view = (p: Partial<ParentView>, issues: readonly IssueView[] = [issue(2)])
   issues,
 });
 
-const why = (v: Project): readonly [string, string, number | null, string | null] => {
+const why = (v: Project): readonly [string, string, readonly number[], string | null] => {
   const next = nextStep(v);
-  return [next.next, next.why, next.issue, next.url];
+  return [next.next, next.why, next.issues, next.url];
 };
 
 const pr = (state: string) => ({ number: 9, state, isDraft: false, url: "https://x/pull/9" });
@@ -109,93 +109,111 @@ const due = (onBase: boolean | null) => ({
 test("nextStep gives each why", () => {
   const cases: readonly (readonly [
     Project,
-    readonly [string, string, number | null, string | null],
+    readonly [string, string, readonly number[], string | null],
   ])[] = [
-    [view({ state: "CLOSED" }), ["done", "closed", null, null]],
-    [view({ merged: true }), ["user", "cleanup", null, null]],
-    [view({ baseExists: false, waitsOn: [waited(false)] }), ["user", "waits", null, null]],
-    [view({ baseExists: false, waitsOn: [waited(false)] }, []), ["user", "waits", null, null]],
+    [view({ state: "CLOSED" }), ["done", "closed", [], null]],
+    [view({ merged: true }), ["user", "cleanup", [], null]],
+    [view({ baseExists: false, waitsOn: [waited(false)] }), ["user", "waits", [], null]],
+    [view({ baseExists: false, waitsOn: [waited(false)] }, []), ["user", "waits", [], null]],
     [
       view({ baseExists: false, waitsOn: [waited(false)], lint: OPEN }, []),
-      ["user", "waits", null, null],
+      ["user", "waits", [], null],
     ],
     [
       view({ baseExists: false, waitsOn: [waited(false)], lint: CONTRADICTORY }, []),
-      ["user", "waits", null, null],
+      ["user", "waits", [], null],
     ],
-    [view({}, []), ["split", "file", null, null]],
-    [view({ lint: OPEN }, []), ["user", "decisions", 1, null]],
-    [view({ lint: CONTRADICTORY }, []), ["user", "contradictory", 1, null]],
+    [view({}, []), ["split", "file", [], null]],
+    [view({ lint: OPEN }, []), ["user", "decisions", [1], null]],
+    [view({ lint: CONTRADICTORY }, []), ["user", "contradictory", [1], null]],
     [
       view({ baseExists: false, waitsOn: [waited(false, "CLOSED")] }),
-      ["doctor", "waits-closed", null, null],
+      ["doctor", "waits-closed", [], null],
     ],
-    [view({}, [issue(2), issue(3, { pr: pr("MERGED") })]), ["issue", "close-merged", 3, null]],
+    [view({}, [issue(2), issue(3, { pr: pr("MERGED") })]), ["issue", "close-merged", [3], null]],
     [
       view({ projectPr: projectPr("MERGEABLE") }, [issue(2, { state: "CLOSED" })]),
-      ["user", "merge-project-pr", null, "https://x/pull/1"],
+      ["user", "merge-project-pr", [], "https://x/pull/1"],
     ],
     [
       view({ projectPr: projectPr("UNKNOWN") }, [issue(2, { state: "CLOSED" })]),
-      ["user", "merge-project-pr", null, "https://x/pull/1"],
+      ["user", "merge-project-pr", [], "https://x/pull/1"],
     ],
     [
       view({ projectPr: projectPr("CONFLICTING") }, [issue(2, { state: "CLOSED" })]),
-      ["project-pr", "conflict", null, "https://x/pull/1"],
+      ["project-pr", "conflict", [], "https://x/pull/1"],
     ],
-    [view({}, [issue(2, { state: "CLOSED" })]), ["project-pr", "open", null, null]],
-    [view({ runOrder: [] }), ["doctor", "order", null, null]],
-    [view({ runOrder: [], stopAt: { number: 2, why: "blocker" } }), ["doctor", "blocker", 2, null]],
-    [view({ runOrder: [], stopAt: { number: 2, why: "stub" } }), ["doctor", "stub", 2, null]],
+    [view({}, [issue(2, { state: "CLOSED" })]), ["project-pr", "open", [], null]],
+    [view({ runOrder: [] }), ["doctor", "order", [], null]],
+    [
+      view({ runOrder: [], stopAt: { number: 2, why: "blocker" } }),
+      ["doctor", "blocker", [2], null],
+    ],
+    [view({ runOrder: [], stopAt: { number: 2, why: "stub" } }), ["doctor", "stub", [2], null]],
     [
       view({ runOrder: [], stopAt: { number: 2, why: "contradictory" } }),
-      ["user", "contradictory", 2, null],
+      ["user", "contradictory", [2], null],
     ],
     [
       view({ runOrder: [], stopAt: { number: 2, why: "decisions" } }),
-      ["user", "decisions", 2, null],
+      ["user", "decisions", [2], null],
     ],
     [
       view({ runOrder: [], stopAt: { number: 2, why: "not-ready" } }),
-      ["doctor", "not-ready", 2, null],
+      ["doctor", "not-ready", [2], null],
     ],
-    [view({ runOrder: [], stopAt: { number: 2, why: "blocked" } }), ["doctor", "blocked", 2, null]],
-    [view({ runOrder: [3] }, [issue(2), issue(3)]), ["issue", "workable", 3, null]],
+    [
+      view({ runOrder: [], stopAt: { number: 2, why: "blocked" } }),
+      ["doctor", "blocked", [2], null],
+    ],
+    [view({ runOrder: [3] }, [issue(2), issue(3)]), ["issue", "workable", [3], null]],
     [
       view({ runOrder: [3], stopAt: { number: 4, why: "not-ready" } }, [
         issue(2),
         issue(3),
         issue(4),
       ]),
-      ["issue", "workable", 3, null],
+      ["issue", "workable", [3], null],
     ],
     [
       view({ roadmap: due(true) }, [issue(2, { state: "CLOSED" })]),
-      ["doctor", "roadmap-task", null, null],
+      ["doctor", "roadmap-task", [], null],
     ],
     [
       view({ roadmap: due(false) }, [issue(2, { state: "CLOSED" })]),
-      ["project-pr", "open", null, null],
+      ["project-pr", "open", [], null],
     ],
     [
       view({ roadmap: due(null) }, [issue(2, { state: "CLOSED" })]),
-      ["project-pr", "open", null, null],
+      ["project-pr", "open", [], null],
     ],
     [
       view({ roadmap: due(true) }, [
         issue(2, { state: "CLOSED" }),
         issue(3, { state: "CLOSED", stateReason: "NOT_PLANNED", designPaths: ["roadmap.md"] }),
       ]),
-      ["project-pr", "open", null, null],
+      ["project-pr", "open", [], null],
     ],
     [
       view({ roadmap: { ...due(true), tasks: [2, 3] } }, [
         issue(2, { state: "CLOSED", stateReason: "COMPLETED", designPaths: ["roadmap.md"] }),
         issue(3, { state: "CLOSED", stateReason: "COMPLETED", designPaths: ["roadmap.md"] }),
       ]),
-      ["project-pr", "open", null, null],
+      ["project-pr", "open", [], null],
     ],
-    [view({}), ["issue", "workable", 2, null]],
+    [view({}), ["issue", "workable", [2], null]],
+    [
+      view({}, [issue(2), issue(5, { pr: pr("MERGED") }), issue(3, { pr: pr("MERGED") })]),
+      ["issue", "close-merged", [3, 5], null],
+    ],
+    [
+      view({ runOrder: [4, 2, 3] }, [
+        issue(2),
+        issue(3, { workable: false, blockedBy: [{ number: 2, state: "OPEN", parent: 1 }] }),
+        issue(4),
+      ]),
+      ["issue", "workable", [4, 2], null],
+    ],
   ];
   for (const [v, want] of cases) {
     assert.deepEqual(why(v), want);

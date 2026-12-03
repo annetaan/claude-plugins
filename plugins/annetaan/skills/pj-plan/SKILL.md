@@ -145,7 +145,9 @@ Show:
 - the plan-level decisions the user settled in phase 1, one line each
 - the model decisions of every parent's `### Model decisions`, one line each with the project it belongs to, and one
   line saying that "Change something first" overturns any of them
-- each project as `PJ<j> <title>`, its goal in one line, and why it is a project of its own, in one line
+- each project as `PJ<j> <title>`, its goal in one line, and its cut reason as the planner returned it, in one line:
+  `whole`, or `decision`, `risk` or `parallel` with why. Then one line saying that "Change something first" can still
+  cut a project smaller
 - the stages, in this shape, each edge with the planner's reason:
 
   ```

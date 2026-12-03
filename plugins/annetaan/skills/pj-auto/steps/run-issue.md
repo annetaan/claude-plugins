@@ -2,7 +2,7 @@
 
 > This file is read by `pj-auto`'s main session in an issue step. The paths it uses are the ones **Paths: `$AUTO`** in `SKILL.md` gives.
 
-The issue step runs one sub-issue of a project from this file. The issue is the design in its goal, its
+The issue step runs each sub-issue of its batch from this file, one run per issue, side by side. The issue is the design in its goal, its
 boundary and its checked decisions. A design session first checks once that its premises hold on the base branch, may
 redraw its body, and stays for the whole run. This run has no approval and no questions. The shape
 of the issue is in `<plugin>/shared/format.md`, and the shape of its pull request in
@@ -15,7 +15,11 @@ runs.
 
 The issue step has already run its checks (`gh`) on `<WT>`, and its `run.sh start` has added `work-reports/` to the clone's
 `.git/info/exclude`.
-Every command below runs in `<WT>`. Never touch `<MAIN>`. The user works in it during the run.
+`<WT>` is the issue's worktree. The main session stays in `<MAIN>` and never enters `<WT>`, because the other issues
+of the batch run at the same time. Every command below, and every one this file runs from `workflow/`, names `<WT>`:
+a git command runs as `git -C <WT> ...`, such as `git -C <WT> status --porcelain` and
+`git -C <WT> log --oneline <START>..HEAD`, `flow.sh` takes `<WT>`, and `agy-agent.sh` takes `--cwd <WT>`. Never
+change anything in `<MAIN>`. The user works in it during the run.
 
 ## The handover notes
 
@@ -77,7 +81,7 @@ format of an issue, `project.sh`, the run's files and the scratch directory. Its
 lines are the two directories the session may write under. Then read the tree and keep the output:
 
 ```bash
-git status --porcelain
+git -C <WT> status --porcelain
 ```
 
 The `Agent` call is the line of `flow.sh prompt`, `annetaan:workflow-design` with the `model` and `effort` its JSON
@@ -94,7 +98,7 @@ says, with the same prompt file and the `fallback` `flow.sh prompt` printed.
   <plugin>/scripts/agy-agent.sh start --cwd <WT> --prompt-file <WORKDIR>/prompts/design.md
   ```
 
-  - `ok`: run `git status --porcelain` again. When it differs from the kept output, take **The stop procedure** with
+  - `ok`: run `git -C <WT> status --porcelain` again. When it differs from the kept output, take **The stop procedure** with
     the reason `user`, naming the paths. Otherwise run
     `<plugin>/scripts/flow.sh design-session <WT> agy <conversationId>`. `text` is the design session's report.
   - `unavailable` or `error`: print `workflow-design: agy <status>: <reason>`, make the `Agent` call, with its
@@ -165,16 +169,17 @@ Keep the handover lines from **Commit** in `workflow/loop.md` for **When a run r
 3. **Push, then open the pull request.**
 
    ```bash
-   git push -u origin <branch>
-   cd <WORKDIR>
+   git -C <WT> push -u origin <branch>
    ```
 
    ```bash
-   gh pr create --draft --base <base branch> --title "<issue title>" --body-file log.md
+   gh pr create --draft --base <base branch> --head <branch> --title "<issue title>" --body-file <WORKDIR>/log.md
    ```
 
    The `--attach` rules apply as in **The pull request** in `workflow/finish.md`. With screenshots, the `gh pr create`
-   line above takes the `--attach` flags and keeps `--draft --base <base branch>`. A screenshot still missing after
+   line above takes the `--attach` flags and keeps `--draft --base <base branch> --head <branch>`. `--attach` wants
+   the relative paths the report uses, so only then run `cd <WORKDIR>` before it, with `--body-file log.md`, and
+   `cd <MAIN>` right after it. A screenshot still missing after
    the reattach goes into what you hand back, with its path. Nothing waits on the user.
 4. **The decisions.** Run **The decisions** in `workflow/finish.md` with `<m>`.
 5. Return `finished`.
@@ -191,13 +196,13 @@ the stop `user`), `begin` stopping with `not-ignored`, or the user saying stop. 
 `finish`.
 
 The case is decided by whether every task of the plan is committed and the integration review, when it runs, has
-approved. Look for the commits in `git log --oneline <START>..HEAD`.
+approved. Look for the commits in `git -C <WT> log --oneline <START>..HEAD`.
 
 - **Every task is committed, and the integration review approved or did not run.** The stop came during **The finish from an issue**, and the
   working tree is clean. Run steps 1 to 4 of **The finish from an issue** to the end: the report, the push, the draft
   pull request and the decisions. Then return `finished`, with `stop requested: yes` when the user said stop.
 - **Anything less.** Leave the working tree as it is. Push nothing. Send nothing more to the sessions in flight. Return
-  `stopped`. The issue step leaves the worktree and ends it with `run.sh end`, which removes it when nothing changed
+  `stopped`. The issue step ends the worktree with `run.sh end`, which removes it when nothing changed
   since `<START>` and otherwise keeps it, its commits on a detached HEAD, for `/annetaan:cleanup`. The next issue step
   redoes the issue in a new worktree. The seats' worktrees stay beside `<WT>` until it is removed.
 - **A step of the finish fails before the pull request exists**, a step of **The finish from an issue**. Return `stopped` with the reason `finish`, the step

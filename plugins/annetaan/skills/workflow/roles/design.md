@@ -161,7 +161,7 @@ checked decisions. The language is the one the repository settles or the parent'
    for work outside the issue's goal.
 6. Under `Stop: none`: write `<WORKDIR>/plan.md` with the plan, the flows to walk and the forks you settled, and
    `<WORKDIR>/detail/task-1.md` as **Detailing a task** lists it. The plan is **one task**, because the split already
-   cut the issue where a reviewer can judge it alone. Two or more tasks carry the reason in `<WORKDIR>/plan.md`.
+   cut the project into issues for a decision, a risk or parallel work (**Where to split** in `<plugin>/shared/judgement.md`). Two or more tasks carry the reason in `<WORKDIR>/plan.md`.
    Report the task names. A fork you settled is also written into the body's `### Model decisions`
    when the body is redrawn.
 

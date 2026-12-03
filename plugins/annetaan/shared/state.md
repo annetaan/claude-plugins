@@ -276,35 +276,36 @@ is `merged`. It does not look at the issue's `state`: a reader checks `state` fi
 `project.sh <P> --next` prints one line, read from the same view as `project.sh <P>`, and writes nothing to GitHub:
 
 ```
-{"next": "split" | "doctor" | "issue" | "project-pr" | "user" | "done", "why": "<code>", "issue": <n> or null,
+{"next": "split" | "doctor" | "issue" | "project-pr" | "user" | "done", "why": "<code>", "issues": [<n>, ...],
  "url": <string> or null, "fingerprint": "<sha256 hex>"}
 ```
 
-The rules run top to bottom, and the first that matches decides. `issue` is filled where the table names it, `<P>`
+The rules run top to bottom, and the first that matches decides. `issues` holds the numbers the table names, `[<P>]`
 on rows 4 and 5. `url` is filled for `conflict` and `merge-project-pr` (`projectPr.url`).
 
-| # | When | next / why | issue | url |
+| # | When | next / why | issues | url |
 |---|------|------------|-------|-----|
-| 1 | the parent is `CLOSED` | `done` / `closed` | null | null |
-| 2 | the parent is `merged` and open | `user` / `cleanup` | null | null |
-| 3 | `baseExists` is false and an entry of `waitsOn` is `OPEN` and not `merged` | `user` / `waits` | null | null |
-| 4 | no sub-issue, and `parent.lint.reasons` holds the code `decisions-contradictory` | `user` / `contradictory` | `<P>` | null |
-| 5 | no sub-issue, and `parent.lint.reasons` holds the code `decisions-open` | `user` / `decisions` | `<P>` | null |
-| 6 | no sub-issue | `split` / `file` | null | null |
-| 7 | `baseExists` is false and an entry of `waitsOn` is `CLOSED` and not `merged` | `doctor` / `waits-closed` | null | null |
-| 8 | an open issue has a merged pull request | `issue` / `close-merged` | the smallest such number | null |
-| 9 | every sub-issue is closed and the roadmap task is due | `doctor` / `roadmap-task` | null | null |
-| 10 | every sub-issue is closed: `projectPr` is null / its `mergeable` is `CONFLICTING` / otherwise | `project-pr` / `open`, `project-pr` / `conflict`, `user` / `merge-project-pr` | null | null, `projectPr.url`, `projectPr.url` |
-| 11 | `runOrder` holds an issue | `issue` / `workable` | the first of `runOrder` | null |
-| 12 | `stopAt` is null: `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | null | null |
-| 13 | otherwise, `stopAt` by its `why`: `blocker`, `stub`, `not-ready`, `blocked` / `contradictory`, `decisions` | `doctor` / that `why`, `user` / that `why` | `stopAt.number` | null |
+| 1 | the parent is `CLOSED` | `done` / `closed` | `[]` | null |
+| 2 | the parent is `merged` and open | `user` / `cleanup` | `[]` | null |
+| 3 | `baseExists` is false and an entry of `waitsOn` is `OPEN` and not `merged` | `user` / `waits` | `[]` | null |
+| 4 | no sub-issue, and `parent.lint.reasons` holds the code `decisions-contradictory` | `user` / `contradictory` | `[<P>]` | null |
+| 5 | no sub-issue, and `parent.lint.reasons` holds the code `decisions-open` | `user` / `decisions` | `[<P>]` | null |
+| 6 | no sub-issue | `split` / `file` | `[]` | null |
+| 7 | `baseExists` is false and an entry of `waitsOn` is `CLOSED` and not `merged` | `doctor` / `waits-closed` | `[]` | null |
+| 8 | an open issue has a merged pull request | `issue` / `close-merged` | every such number, smallest first | null |
+| 9 | every sub-issue is closed and the roadmap task is due | `doctor` / `roadmap-task` | `[]` | null |
+| 10 | every sub-issue is closed: `projectPr` is null / its `mergeable` is `CONFLICTING` / otherwise | `project-pr` / `open`, `project-pr` / `conflict`, `user` / `merge-project-pr` | `[]` | null, `projectPr.url`, `projectPr.url` |
+| 11 | `runOrder` holds an issue that is `workable` | `issue` / `workable` | every issue of `runOrder` that is `workable`, in `runOrder` order | null |
+| 12 | `stopAt` is null: `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | `[]` | null |
+| 13 | otherwise, `stopAt` by its `why`: `blocker`, `stub`, `not-ready`, `blocked` / `contradictory`, `decisions` | `doctor` / that `why`, `user` / that `why` | `[stopAt.number]` | null |
 
 **The roadmap task is due** when `parent.roadmap` is set, no sub-issue in any state lists `path` in its `designPaths`,
 and `onBase` is true (`format.md`, **The roadmap task**). Row 9 reads it before row 10 reads `projectPr`. A roadmap
 task closed as not planned, or two sub-issues that list the file, count as filed, so the project goes on to its pull
 request.
 
-Rows 3 and 7 take a project that waits before row 11, so row 13 never meets `waits`. `--next` does not run `--check`.
+Row 11 leaves out an issue of `runOrder` that waits on another open one, so no issue it names waits on another, and
+the issue step runs them side by side (`pj-auto`'s `steps/issue.md`). Rows 3 and 7 take a project that waits before row 11, so row 13 never meets `waits`. `--next` does not run `--check`.
 A `detail` stop of the issue step leaves the `blocker` label, and a `decision` stop leaves an open decision and no
 `ready`, so `stopAt.why` sends the project to the doctor or to the user. A `blocking` stop leaves `ready` on the
 stopped issue and blocks it by an open stub labelled `blocker`, so its `stopAt.why` is `blocked` and it reads `doctor`

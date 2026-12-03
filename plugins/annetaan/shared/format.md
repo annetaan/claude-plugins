@@ -26,12 +26,14 @@ in `state.md`, and what the skills agree on between them is in `between-skills.m
 One request to `pj-plan`, usually one initiative, can become several projects, `PJ1, PJ2, …` while `pj-plan` plans them, each a parent issue of its own.
 `pj-auto`'s split step numbers the tasks of one project `T1…Tn`. Every project from one request is made from the same branch.
 
-**A request becomes several projects for three reasons only.** The split raises review accuracy (a reviewer can judge
-each project on its own, **Where to split** in `judgement.md`), the projects can run in parallel, or a part is worth
-landing in `<from>` first, because it is of value on its own or because another project waits on it. **Size alone is
-never a reason**, and no count of tasks is a limit. Work that can only go one way, each part waiting on the one before
-it, stays one project unless one of those reasons holds: a cut there runs nothing in parallel, and it costs a pull
-request into `<from>` and a merge to wait for before the next project can even be split into tasks.
+**A request becomes several projects for three reasons only** (**Where to split** in `judgement.md`): `decision`, a
+decision only a person can make sits between the projects; `risk`, the projects carry different risk and one should
+reach users first; `parallel`, the projects can run in parallel. **Size alone is never a reason**, and no count of
+tasks is a limit. Work that can only go one way, each part waiting on the one before it, stays one project unless
+`decision` or `risk` holds: a cut there runs nothing in parallel, and it costs a pull request into `<from>` and a merge
+to wait for before the next project can even be split into tasks. Each project carries its reason: `whole` when the
+request is one project, or `decision: <why>`, `risk: <why>` or `parallel: <why>` when it is cut into two or more. At
+`pj-plan`'s approval, a person can still ask for a project to be cut smaller.
 
 **A request that is a roadmap entry leaves the roadmap through one project, the last of its stages.** `pj-plan`
 picks it among the projects of the last stage: the one with the lowest PJ id. With several
@@ -112,8 +114,9 @@ human fork replaced reads `decided in #<n> D<k>`, which keeps the boundary in th
 `## Order` holds one numbered line per sub-issue and nothing else. GitHub draws each reference with the
 issue's title and whether it is open or closed, so the list shows the progress with nobody ticking anything.
 
-- **The issue step works down it from the top**, one issue per step, and stops at the first open issue that is not workable
-  (`state.md`, **When an issue is workable**). Nothing is skipped.
+- **The issue step works down it from the top** and stops at the first open issue that is not workable
+  (`state.md`, **When an issue is workable**). Nothing is skipped. One step runs every workable issue above that
+  point that waits on no other open issue, side by side (`state.md`, **What comes next**, row 11).
 - **A human may reorder it by hand.** It must not put an issue before an open blocker of the same project.
 - **The split step writes it when it files the sub-issues, and the doctor step rewrites it** from
   `project.sh <P> --order`, whose `list` keeps the human's order wherever the blockers allow it. The closed issues
@@ -196,7 +199,7 @@ Both are optional subsections at the end of `## Design`, after the file list and
 
 ### Declared breakage
 
-A task that a reviewer can judge alone may still leave a check of the repository failing on the project's base
+A task cut from the others for one of the three reasons (**Where to split** in `judgement.md`) may still leave a check of the repository failing on the project's base
 branch until a later task of the same project closes it (**No transitional code** in `judgement.md`). The task
 declares it as the last subsection of `## Design`, `### Left broken`, one bullet per check with what fails once this
 task is merged into the base branch, and why.
@@ -316,8 +319,9 @@ The split is what the split step's planner returns: the sub-issues of a project 
 are none yet. The step keeps it as a file in `$TMP` and never posts it. Its shape is under **Files.** in
 `project.sh --help`.
 
-- **A task** carries the planner's text under its `Judged alone:` line, which says what a reviewer can judge in it
-  without the other tasks.
+- **A task** carries the planner's text under its `Reason:` line, which says why it is a task of its own: `whole` for
+  the only task, or `decision`, `risk` or `parallel` with why for each of two or more (**Where to split** in
+  `judgement.md`).
 - **`## Parent`** holds the parent's sections from `## Goal` on, as filing writes them, or `unchanged`.
 - **`## Roadmap`** is one line: the last task removes the entry `<heading>` from `<path>`, or why there is no roadmap
   task.
@@ -348,7 +352,7 @@ These stay in English whatever language the repository uses, because the skills 
 - the kinds in the file list: `added`, `changed` and `deleted`, and `has:` after the kind
 - the decision count ` (<settled>/<total>)` at the end of a sub-issue title (see **The title**)
 - the markers (`between-skills.md`, **Comments**)
-- in the split (**The split**), `### T<k>.`, `After:`, `Judged alone:`, the headings `## Tasks`, `## Parent`,
+- in the split (**The split**), `### T<k>.`, `After:`, `Reason:` with `whole`, `decision:`, `risk:` and `parallel:`, the headings `## Tasks`, `## Parent`,
   `## Edges`, `## Roadmap` and `## Decisions`, `unchanged`, `- remove #` and `- add #`
 - `From:` in the parent body's first line, `Roadmap:` in its second line, and the parent's `## Order`
 - in a pull request body, `Implements` and `Part of` (`between-skills.md`, **Pull requests** and **The project's pull

@@ -161,13 +161,14 @@ worktree. A task that passes review becomes one commit, so the commit list reads
 
 ## Driven from an issue
 
-pj-auto's issue step takes a project's sub-issues one at a time and runs each one through this skill's task loop,
+pj-auto's issue step takes the sub-issues of a project that wait on no other open one side by side, each in a
+worktree of its own, and runs each one through this skill's task loop,
 review rounds and finish from its own `pj-auto/steps/run-issue.md`, without loading the skill. The issue's text
 is the design in its goal, its boundary and its decisions you ticked. A design session first **checks once that the
 issue's premises still hold on the project's base branch**, which earlier issues have changed since the issue was
 drawn, writes no second design, and may redraw the issue's body and the order of the issues left. It stays for the
-whole run. That run has no approval and no questions. The plan is one task, since the split already cut the issue
-where a reviewer can judge it alone, unless the design session writes why it needs more. When only you can settle what the detail found, the run
+whole run. That run has no approval and no questions. The plan is one task, since the split already cut the project into
+issues for a decision, a risk or parallel work, unless the design session writes why it needs more. When only you can settle what the detail found, the run
 adds that decision to the issue, stops, and leaves the box for you to tick.
 
 The pull request body is `log.md`, which begins with a head of `Implements` and `Part of`. The run pushes and opens

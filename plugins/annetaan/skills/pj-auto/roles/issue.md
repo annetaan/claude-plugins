@@ -31,7 +31,7 @@ time. Stay inside yours.
 Every decision of that parent body's `## Decisions` is settled. Draw the design for the ticked option of each and the
 lines under its box. Only your task's own new decisions follow "write the design for the recommended option" in
 step 2. Below, "the split" is your task's `### T<k>.` block in the split: its paths, its `After:`, its
-`Judged alone:` and its `leaves broken:` lines.
+`Reason:` and its `leaves broken:` lines.
 
 1. **Read the code your task touches**, and the callers and callees around it. The split named paths.
    You find the files, the functions and the patterns, by name. Read them where the prompt's "Read the code" line
@@ -219,7 +219,7 @@ Each finding says what is wrong. Fix all of them in one body.
 - **`two-tasks`, an issue that is two tasks**: append a decision numbered after the highest `D<n>` in the body, with no
   box checked, whose question asks whether to split `#<n>` into the parts the finding names, with its `Only you
   know:` line. Its options are `Split as proposed` (recommended) and `Keep one task`. Under `Split as proposed` go
-  each part's title, its paths, that part 1 keeps `#<n>`, and the edges between the parts, as `part k blocked by
+  the reason the finding names (`decision`, `risk` or `parallel`) and why, each part's title, its paths, that part 1 keeps `#<n>`, and the edges between the parts, as `part k blocked by
   #<n>` or the other way round. Under `Keep one task` goes that `#<n>` stays as drawn and nothing is filed.
   `## Design` stays as one task until the box is ticked.
 - **Several findings that append decisions** are numbered in the order the findings list them.
@@ -239,7 +239,7 @@ impossible, the `ruled-out` bullet above says what to do.
   `decisions-open` is allowed when a decision is still open, and `decisions-contradictory` when a human left two
   boxes ticked in one decision.
 - **A split**, instead, only when the issue's split decision has `Split as proposed` ticked: each part's title, without the count, and body, part 1 keeping
-  `n`'s number, and how the edges move. **Return a split only where a reviewer can judge each part on its own** (**Where to split** in `shared/judgement.md`).
+  `n`'s number, and how the edges move. **Return a split only where a decision only a person can make sits between the parts, the parts carry different risk, or they can run in parallel** (**Where to split** in `shared/judgement.md`).
 - **Edges to add or remove**, one per line as `#a blocked by #b`, with `part k` for a new part, only between
   sub-issues of this project. When the project needs another project's work and `baseExists` is false, return
   `#<P> blocked by #<Q>` instead, and never make the projects wait on each other (`shared/format.md`, **Projects**). Once

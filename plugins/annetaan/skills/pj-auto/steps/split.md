@@ -123,7 +123,7 @@ of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
      ```
 
      A `moved` stop ends the step `stop` with nothing written: say that the parent changed while the split was drawn.
-     The next `--next` reads `user` / `decisions` with `issue` `<P>`.
+     The next `--next` reads `user` / `decisions` with `issues` `[<P>]`.
    - **`tasks`**: go on with step 6.
 6. **The issue writers.** Start one per task of the split, **all in one message**, so they run at the same time.
    They read the code and write, and none of them touches GitHub.

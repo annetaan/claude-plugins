@@ -1,13 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { splitLint, splitParent } from "../plugins/annetaan/scripts/pure/split-file.ts";
 import { codesOf } from "./lint-codes.ts";
 
 const decision = (n: number, box: string, other = " "): string =>
   `### D${n}. Which name?\n\nIt changes the export.\n\nOnly you know: the name the callers use.\n\n- [${box}] \`bar\` (recommended)\n  - the export is \`bar\`\n- [${other}] \`baz\`\n  - the export is \`baz\`\n`;
 
-const TASK =
-  "### T1. Rename foo\n\nAfter: none\nJudged alone: the rename on its own.\n\nRename foo to bar.\n";
+const TASK = "### T1. Rename foo\n\nAfter: none\nReason: whole\n\nRename foo to bar.\n";
+
+const task = (k: number, after: string, reason: string): string =>
+  `### T${k}. Part ${k}\n\nAfter: ${after}\nReason: ${reason}\n\nPart ${k} of the work.\n`;
+
+const tasks = (...blocks: readonly string[]): string => blocks.join("\n");
 
 const NO_TASKS = "None.\n\nThe rename turns on which name the callers use.";
 
@@ -44,13 +50,112 @@ test("a split with tasks passes the lint with outcome tasks", () => {
   assert.deepEqual(
     splitLint(
       split({
-        tasks: `${TASK}\n### T2. Use bar\n\nAfter: T1\nJudged alone: the callers.\n`,
+        tasks: tasks(
+          task(1, "none", "risk: the rename reaches users first"),
+          task(2, "T1", "decision: the callers wait on the name D3 picks"),
+        ),
         parent: fenced(FENCED_TEXT),
         edges: "- remove #9: it no longer waits",
       }),
     ),
     passes("tasks"),
   );
+});
+
+test("a split of one task passes with whole, with or without why", () => {
+  assert.deepEqual(splitLint(split({ tasks: task(1, "none", "whole") })), passes("tasks"));
+  assert.deepEqual(
+    splitLint(split({ tasks: task(1, "none", "whole: the rename and its callers are coupled") })),
+    passes("tasks"),
+  );
+});
+
+test("each Reason: shape that project.sh --help gives for the split passes the lint", () => {
+  const help = spawnSync(
+    "bash",
+    [join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh"), "--help"],
+    { encoding: "utf8" },
+  ).stdout;
+  const block = help.slice(help.indexOf("split, for --split-lint"));
+  const shapes = block
+    .slice(0, block.indexOf("\nroadmap file"))
+    .split("\n")
+    .filter((line) => line.trim().startsWith("Reason:"))
+    .flatMap((line) => [
+      ...line.matchAll(/\b((?:whole|decision|risk|parallel)(?:: <why>)?)(?![a-z])/gu),
+    ])
+    .map((found) => (found[1] ?? "").replace("<why>", "the why"));
+  assert.deepEqual([...new Set(shapes)].toSorted(), [
+    "decision: the why",
+    "parallel: the why",
+    "risk: the why",
+    "whole",
+    "whole: the why",
+  ]);
+  for (const shape of shapes.filter((s) => s.startsWith("whole"))) {
+    assert.deepEqual(splitLint(split({ tasks: task(1, "none", shape) })), passes("tasks"), shape);
+  }
+  for (const shape of shapes.filter((s) => !s.startsWith("whole"))) {
+    assert.deepEqual(
+      splitLint(split({ tasks: tasks(task(1, "none", shape), task(2, "none", shape)) })),
+      passes("tasks"),
+      shape,
+    );
+  }
+});
+
+test("a split of two or more tasks passes with a decision, risk or parallel reason on each", () => {
+  const rows: readonly string[] = [
+    tasks(task(1, "none", "parallel: the parser"), task(2, "none", "parallel: the printer")),
+    tasks(
+      task(1, "none", "parallel: the parser"),
+      task(2, "none", "parallel: the printer"),
+      task(3, "T1, T2", "parallel: the command that joins them"),
+    ),
+    tasks(task(1, "none", "decision: D3 sits between"), task(2, "T1", "decision: D3 picks it")),
+    tasks(task(1, "none", "risk: the schema ships first"), task(2, "T1", "risk: the screen")),
+    tasks(
+      task(1, "none", "risk: the schema ships first"),
+      task(2, "T1", "parallel: the screen"),
+      task(3, "T1", "parallel: the export"),
+    ),
+  ];
+  for (const text of rows) {
+    assert.deepEqual(splitLint(split({ tasks: text })), passes("tasks"), text);
+  }
+});
+
+test("a Reason: line that does not fit the number of tasks or their order fails task", () => {
+  const rows: readonly string[] = [
+    task(1, "none", "decision: D3 sits between"),
+    task(1, "none", "risk: the schema ships first"),
+    task(1, "none", "parallel: the parser"),
+    task(1, "none", "whole because it is one"),
+    task(1, "none", "Whole"),
+    task(1, "none", "size: it is large"),
+    task(1, "none", "decision:"),
+    task(1, "none", "whole:"),
+    task(1, "none", "").replace("Reason: \n", ""),
+    tasks(task(1, "none", "whole"), task(2, "none", "whole")),
+    tasks(task(1, "none", "parallel: the parser"), task(2, "none", "whole")),
+    tasks(task(1, "none", "decision: D3"), task(2, "none", "decision:")),
+    tasks(task(1, "none", "risk: first"), task(2, "none", "risk")),
+    tasks(task(1, "none", "parallel: the parser"), task(2, "T1", "parallel: the printer")),
+    tasks(
+      task(1, "none", "risk: the schema ships first"),
+      task(2, "T1", "parallel: the screen"),
+      task(3, "T2", "parallel: the export"),
+    ),
+    tasks(task(1, "T2", "parallel: the parser"), task(2, "T1", "parallel: the printer")),
+  ];
+  for (const text of rows) {
+    const found = splitLint(split({ tasks: text }));
+    assert.deepEqual(
+      [found.ok, codesOf(found.reasons), found.outcome],
+      [false, ["task"], null],
+      text,
+    );
+  }
 });
 
 test("a split with decisions and no tasks passes the lint with outcome decide", () => {
@@ -113,7 +218,7 @@ test("a parent in a <details> block fails parent", () => {
 test("each broken rule fails with exactly its code", () => {
   const rows: readonly (readonly [string, Partial<Parts>])[] = [
     ["sections", { roadmap: "Road map" }],
-    ["task", { tasks: "### T1. Rename foo\n\nJudged alone: the rename.\n" }],
+    ["task", { tasks: "### T1. Rename foo\n\nReason: whole\n" }],
     ["task", { tasks: TASK.replace("T1.", "T2.") }],
     ["task", { tasks: TASK.replace("After: none", "After: T4") }],
     ["task", { tasks: "Rename foo." }],

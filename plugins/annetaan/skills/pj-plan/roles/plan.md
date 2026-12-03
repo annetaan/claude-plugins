@@ -25,7 +25,8 @@ Then read `shared/judgement.md` at the path the prompt gives. Its opening table 
 2. **The projects**, in stage order (`shared/format.md`, **Projects**). Each one carries:
    - an id, `PJ1`, `PJ2`, ...
    - a title, one line, which will be the parent issue's title
-   - why it is a project of its own: one of the three reasons in `shared/format.md`, **Projects**, or `the whole request`
+   - its cut reason, one line: `whole` when the request is one project, or `decision: <why>`, `risk: <why>` or
+     `parallel: <why>` when it is cut into two or more (`shared/format.md`, **Projects**)
    - its parent issue body, in the shape `shared/format.md` gives it: `## Goal`, `## Design`, `## Decisions`,
      `## Out of scope`. The body starts at `## Goal`. The lines above it, `From:` and `Roadmap:`, belong to the main
      session.
@@ -64,12 +65,12 @@ Then read `shared/judgement.md` at the path the prompt gives. Its opening table 
 ## How to cut into projects
 
 - **A project is merged into `<from>` as one piece**, so it has to leave `<from>` whole on its own.
-- **Cut into projects only where a reviewer can judge each project on its own** (**Where to split** in
-  `shared/judgement.md`), where the projects can run in parallel, or where a part is worth landing in `<from>` first, because
-  it is of value on its own or because another project waits on it (`shared/format.md`, **Projects**). Size alone is never a
-  reason, and no count of tasks is a limit. A request with none of the three is one project. A chain in which each
-  piece only waits on the one before it stays in one project, whichever kind of edge would join them, unless one of
-  the three holds at a point of the chain.
+- **Cut into projects for three reasons only** (**Where to split** in `shared/judgement.md`, and `shared/format.md`,
+  **Projects**): a decision only a person can make sits between the projects (`decision`), the projects carry
+  different risk and one should reach users first (`risk`), or the projects can run in parallel (`parallel`). Size
+  alone is never a reason, and no count of tasks is a limit. A request with none of the three is one project. A chain
+  in which each piece only waits on the one before it stays in one project, whichever kind of edge would join them,
+  unless `decision` or `risk` holds at a point of the chain.
 - **Draw an edge only in two cases.** `PJa` uses something `PJb` makes, or both touch the same area. Projects with no
   edge between them can go in any order.
 - **A project that waits is split into tasks only after everything it waits on is merged into `<from>`.** So put

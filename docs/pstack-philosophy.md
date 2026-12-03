@@ -232,7 +232,10 @@ an instruction to take turns is not concurrency control.
 - In pstack: `principle-separate-before-serializing-shared-state`
 - Here: Partly. The plugin's own runs follow it: each run works in a worktree of its own, and each review seat runs
   its probes in a worktree of its own through `flow.sh run`
-  ([`roles/review.md`](../plugins/annetaan/skills/workflow/roles/review.md)). For the code a change writes,
+  ([`roles/review.md`](../plugins/annetaan/skills/workflow/roles/review.md)). The sub-issues pj-auto runs side by
+  side each get a worktree and a branch of their own, and only what they truly share, the project's base branch and
+  its handover comment, takes one writer at a time: one merge and one fold after another
+  ([`steps/issue.md`](../plugins/annetaan/skills/pj-auto/steps/issue.md)). For the code a change writes,
   [Assumptions](../plugins/annetaan/shared/judgement.md#assumptions) handles shared state from the readers' side: list
   every reader of a write whose reach or meaning changes. No rule asks to remove the sharing first.
 
@@ -294,9 +297,13 @@ ahead of the change that makes it pass, a deletion ahead of the reshaping it all
 ahead of the new one.
 
 - In pstack: `principle-sequence-verifiable-units`
-- Here: Partly. Each task is reviewed and committed before the next starts, as one commit. But [Where to
-  split](../plugins/annetaan/shared/judgement.md#where-to-split) cuts work only where a reviewer can judge each part
-  alone and never by size, so work coupled in code is one task however large.
+- Here: Partly. Inside one workflow run, each task is reviewed and committed, as one commit, before the next
+  starts. The sub-issues of a pj project that wait on no other run side by side, each reviewed in its own pull
+  request, and merge into the project's branch one at a time. But [Where to
+  split](../plugins/annetaan/shared/judgement.md#where-to-split) cuts the commits of one pull request only where a reviewer can judge each part
+  alone, and cuts a pj plan into projects and a project into sub-issues only for a decision only a person can make, a
+  difference in risk or work that can run in parallel. Never by size, so work coupled in code is one task however
+  large.
 
 ### Test what callers can observe
 
