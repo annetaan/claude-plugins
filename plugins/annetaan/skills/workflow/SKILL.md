@@ -41,10 +41,11 @@ and stop. The standalone flow and From a pull request call it.
 `<plugin>/scripts/include.sh`, written `include.sh`, has two subcommands, each printing one JSON object with a `status`. `remember` records the answers of **Files `.worktreeinclude` does not name** in `worktree.md`. `share` proposes `<MAIN>/.worktreeinclude` to the default branch (**Sharing `.worktreeinclude`** in `worktree.md`). The standalone flow, From a pull request, level and pj-roadmap call both, the last two through steps 3 and 4 of **The worktree** in `worktree.md`. pj-auto calls `share` alone.
 
 Every entry also uses `<plugin>/scripts/flow.sh`, written `flow.sh`, which owns the run's work directory, the phases
-in its `run.json`, and the review seats, one git worktree each beside `<WT>`. A seat reaches its worktree only through
+in its `run.json`, and the review seats, one git worktree each beside `<WT>`, and records a run that stopped with no
+pull request in `<MAIN>/IMPOSSIBLE.md` (**Recording a stop** in `standalone.md`). A seat reaches its worktree only through
 `flow.sh run`, which runs a probe the seat wrote (see `$FLOW/review-files.md`, **A probe**).
-`<plugin>/scripts/flow.sh --help` lists its eleven subcommands with what each prints and where each stops, and the
-shape of each file a session writes for it. `<WT>` and every file it takes are absolute paths. All eleven print one
+`<plugin>/scripts/flow.sh --help` lists its twelve subcommands with what each prints and where each stops, and the
+shape of each file a session writes for it. `<WT>` and every file it takes are absolute paths. All twelve print one
 JSON object with a `status`, as `worktree.sh` does. A non-zero exit is quoted and stops the run, the same way, except
 for `decisions`: the pull request already exists then, so its exit is quoted in the ending and the run goes on
 (`finish.md`, **The decisions**).
@@ -197,7 +198,8 @@ Every turn after the first reaches the design session this one way, in every ent
     When it differs from the kept output, stop as the next bullet says and name the paths.
   - `unavailable`, `error` or a non-zero exit: quote `reason`, or the message, and stop. A standalone run before
     **The branch** in `standalone.md` takes **Ending with nothing changed** in `worktree.md`. A standalone run after
-    it stops the loop and goes to **Report to the user** in `standalone.md`. A run from `pj-auto`'s issue step takes
+    it stops the loop and goes to **Report to the user** in `standalone.md`. Both record the stop first with the
+    reason `agy-failed` (**Recording a stop** in `standalone.md`). A run from `pj-auto`'s issue step takes
     **The stop procedure** in `pj-auto/steps/run-issue.md` with the reason `user`.
 
 While `designSession` is `null` and **Design** in `standalone.md` has not started the design session, `runner` comes

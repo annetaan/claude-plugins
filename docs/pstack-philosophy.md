@@ -568,8 +568,12 @@ could enforce goes to a backlog rather than into prose.
 - In pstack: `reflect`, `automate-me`
 - Here: Partly. An implementation session ends each commit report with handover notes, five lines at most,
   and a trap the notes already carry becomes a `check wanted:` line instead
-  ([`roles/work.md`](../plugins/annetaan/skills/workflow/roles/work.md#handover-notes)). No skill edits
-  another skill from what a session learned.
+  ([`roles/work.md`](../plugins/annetaan/skills/workflow/roles/work.md#handover-notes)). A run that stops with no
+  pull request leaves an entry in the clone's `IMPOSSIBLE.md`, kept out of git through `/IMPOSSIBLE.md` in
+  `.git/info/exclude`, with what was missing and the models it ran on, and `/annetaan:level` lists the entries again
+  when the level, the runner or the models change
+  ([`standalone.md`](../plugins/annetaan/skills/workflow/standalone.md#recording-a-stop)). No skill edits another
+  skill from what a session learned.
 
 ### Leave a decision trail
 

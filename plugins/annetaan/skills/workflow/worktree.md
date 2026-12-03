@@ -105,6 +105,8 @@ A non-zero exit is quoted and the run goes on too. Unlike `worktree.sh`, nothing
 ### Ending with nothing changed
 
 When the run ends before it creates its branch (**The branch** in `standalone.md`), leave the worktree and remove it.
+In a standalone run whose `flow.sh begin` printed `ok`, take **Recording a stop** in `standalone.md` first, while
+`<WT>` and its `run.json` are still there.
 
 1. When you have entered `<WT>` (**The worktree** step 4), `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available.
 2. Remove it:

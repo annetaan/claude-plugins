@@ -157,6 +157,11 @@ first turn. A later turn that fails on `agy` stops the run.
 Given one issue, the run labels it `doing`, assigns it to you and closes it from the pull request, which is assigned
 to you too.
 
+A run that stops with no pull request leaves one entry in `IMPOSSIBLE.md` at the root of your clone, kept out of git
+through `/IMPOSSIBLE.md` in `.git/info/exclude`: what it tried, why it stopped, what was missing, and the models it ran
+on ([What it leaves behind](skills/workflow/README.md#what-it-leaves-behind)). `/annetaan:level` lists those entries
+again when the level, the runner or the models change.
+
 A run whose session ended goes on in a new one: ask to resume the workflow run, and it reads where the run stands
 from its worktree, asks once whether to go on as planned or change the plan, and picks it up there.
 
@@ -331,7 +336,8 @@ What it needs: push access to origin, and gh logged in.
 date, which of those pull requests were reverted or fixed on the same lines within 14 days, and how long pj-auto waited
 on your decisions, and an evaluator reads the code for how tidy the design is and how hard the problems are. Each
 number comes with a note when ten or fewer runs stand behind it, since ten runs is not enough to compare two designs. It shows the proposal with its
-reasons and asks, in one call, which level to use and which runner. Then it works in a
+reasons and asks, in one call, which level to use and which runner, and lists the runs in your clone's `IMPOSSIBLE.md`
+that stopped on other models than the choice gives, so you can pick some to run again. Then it works in a
 [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-level.md`,
 commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
 except for adding your answers to `.worktreeinclude`, which it proposes in a pull request of its own.
@@ -529,7 +535,9 @@ task rounds, integration rounds and findings it had, after one `Phase:` line per
 `level.sh history <dir> [--since <YYYY-MM-DD>]`, run from the plugin's `scripts/`, prints what it reads in one JSON
 object: the `Level:` lines grouped by level and source, the time per phase, the revert rate, the rate of fix pull
 requests that change the same lines within 14 days, and the time pj-auto waited on a decision from the
-`**[pj-auto]** Decision waits` comment of each project's parent issue, each with a sample-size note at ten or fewer.
+`**[pj-auto]** Decision waits` comment of each project's parent issue, each with a sample-size note at ten or fewer,
+and `impossible`: the entries of the clone's `IMPOSSIBLE.md`, the runs that stopped with no pull request, each with
+the `Model:` it ran on, beside the `Model:` each level gives under `agy` and under `claude` now.
 Without `--since` it starts at the level file's `evaluated` date.
 
 | Agent | standard | high |

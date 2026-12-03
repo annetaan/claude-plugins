@@ -171,9 +171,52 @@ under review, before anything is pushed.
 - **`stop`** with `fetch-failed`, `dirty` or `unfinished`: quote `message` and go to **Report to the user**. The
   task commits are on the branch, and nothing was pushed.
 
+## Recording a stop
+
+**A run that `flow.sh begin` began and that ends with no pull request leaves one entry in `<MAIN>/IMPOSSIBLE.md`**, so
+that `/annetaan:level` can offer it again once the level, the runner or the models change. Take this step before
+**Ending with nothing changed** in `worktree.md` or **Report to the user**, while `<WORKDIR>/run.json` is still there.
+A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet.
+
+1. **Ask what was missing**, unless the user already said it in this conversation. One `AskUserQuestion`:
+
+   ```
+   AskUserQuestion: The run stopped without a pull request. What was missing?
+     - The goal was vague
+     - A check was missing
+     - The model could not do it
+     - Skip
+   ```
+
+   The answers give `--missing vague`, `--missing check` and `--missing model`. `Skip` gives no `--missing`. An answer
+   under Other goes as `--missing "<the answer>"`, and what the user already said goes the same way.
+2. **Record it**, with the reason of the stop:
+
+   ```bash
+   <plugin>/scripts/flow.sh impossible <WT> --reason <reason> [--check "<what stopped it>"] [--missing <answer>]
+   ```
+
+   | The stop | `<reason>` | `--check` |
+   | --- | --- | --- |
+   | a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, a `stop` of `flow.sh design-session` | `design-failed` | the feasibility's condition, or the answer |
+   | a design session on `agy` that failed or changed the tree (**Design** above, **Sending to the design session** in `SKILL.md`) | `agy-failed` | the reason or the paths it quoted |
+   | the round cap, or no seat reporting again, and the user does not go on | `round-cap` | left out: the open findings of `review/` stand in |
+   | a change to the design itself (**When the plan breaks** in `loop.md`) the user does not go on with | `plan-broke` | what broke the plan |
+   | the user saying stop | `user-stop` | left out |
+   | **Bringing the base in** stopped (`stopped` from the merge task, or a `stop` of `worktree.sh sync`) | `merge-failed` | the message |
+   | a failed step of the finish before any pull request exists (`flow.sh record`, the push, `gh pr create`) | `finish-failed` | the error |
+
+3. `ok`: print `IMPOSSIBLE.md <action>: <path>` once and keep it for the report. `action` is `updated` when this run
+   stopped before and its entry is replaced. A `stop` or a non-zero exit is quoted, and the ending goes on: the record
+   never holds it back.
+
+`<MAIN>/IMPOSSIBLE.md` sits at the root of your clone, beside `work-reports/`, and `flow.sh impossible` adds
+`/IMPOSSIBLE.md` to the clone's `.git/info/exclude`, so it is never committed and no cleanup removes it.
+
 ## Report to the user
 
-**First leave the worktree**: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available.
+**First leave the worktree**: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available. A run
+that stopped with no pull request takes **Recording a stop** before it leaves.
 
 Every standalone run that got past the start message ends here, finished or stopped (round cap, user stop, a failed finish). Close with: `START`, the commits stacked on it matched against the tasks in the plan, the design summary, and what the review changed. Then:
 
@@ -189,4 +232,6 @@ Every standalone run that got past the start message ends here, finished or stop
 - the screenshot paths, when the change shows on screen
 - when **The integration review** did not run, one line saying the integration review did not run because the plan had one task
 - **the cleanup**: once the pull request is merged or closed, `/annetaan:cleanup <PR number>` moves the work report into `<MAIN>/work-reports/`, removes `<WT>` and the branch, fast-forwards the local `<base>` after a merge, and deletes the old reports in `<MAIN>/work-reports/`. A run that stopped with no pull request is cleaned up with `/annetaan:cleanup` and no number
-- for a stopped run, what is still uncommitted in `<WT>`
+- for a stopped run, what is still uncommitted in `<WT>`, and the `IMPOSSIBLE.md` line of **Recording a stop**: the
+  path of `<MAIN>/IMPOSSIBLE.md`, that the entry was appended or updated, and that `/annetaan:level` lists it once the
+  level, the runner or the models change

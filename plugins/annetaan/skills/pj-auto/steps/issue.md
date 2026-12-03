@@ -341,7 +341,21 @@ The issue's ending is `done`.
 report, the decision `#<k> D<d>`, the failing lint or `--check` JSON, or for `finish` the failed step. A stopped run has
 opened no pull request.
 
-Send nothing more to the issue's sessions. When the reason is not `finish`, end the worktree before any
+Send nothing more to the issue's sessions. When `<WORKDIR>` is not none and the reason is not `work-reports`, record
+the stop in `<MAIN>/IMPOSSIBLE.md` first, while the worktree still holds `run.json`, with `<worktree>` from `run.sh
+worktree`. This asks the user nothing.
+
+```bash
+<plugin>/scripts/flow.sh impossible <worktree> --reason <reason> [--check "<summary>"]
+```
+
+`<reason>` is `round-cap` for `round cap`, `blocking`, `decision` and `detail` as they are, `user-stop` for `user`
+and `finish-failed` for `finish`. `<summary>` is the text in one line: the `Unplanned:` title, `#<k> D<d>`, the
+failing check, or the failed step and its message. `round cap` leaves `--check` out, so the open findings of
+`review/` stand in. Print `IMPOSSIBLE.md <action>: <path>` once on `ok`. A `stop` or a non-zero exit is quoted, and
+the stop goes on.
+
+When the reason is not `finish`, end the worktree before any
 comment, with `<name>` from `run.sh worktree` and `<START>`.
 
 ```bash
