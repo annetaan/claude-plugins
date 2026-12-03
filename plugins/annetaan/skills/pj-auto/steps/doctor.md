@@ -10,7 +10,9 @@ and the main session carries their output onto GitHub. The level's `agents` and 
 
 ## The review
 
-For the whys `waits-closed`, `order`, `blocker`, `stub`, `not-ready` and `blocked`. The reviewer's `edge` finding
+For the whys `waits-closed`, `decision-changed`, `order`, `blocker`, `stub`, `not-ready` and `blocked`. On
+`decision-changed` the user ticked another option over a `(by model)` one on the parent (`shared/state.md`, **What
+comes next**), and the reviewer's `decision-changed` finding carries it through the project as phase 2 says. The reviewer's `edge` finding
 returns `remove #<P> blocked by #<Q>` for a `waitsOn` entry `CLOSED` and not `merged`, and phase 4 writes it while
 `parent.baseExists` is false, so `waits-closed` needs no section of its own.
 
@@ -112,7 +114,13 @@ new decision in the issue (`question` in `roles/review.md`). A question a model 
 - After the user ticks `Split as proposed`, the next doctor step's reviewer reports `ticked-not-held` on the issue. Its writer
   returns the split as `roles/issue.md` says under **What to return**, and phase 4 files parts 2 to N and
   their edges.
-- **`ruled-out` on a parent's decision** goes to no writer. A parent holds no open decision, so it is a finding left
+- **`decision-changed`** needs no user: the user already answered by ticking. It goes to the parent's writer, which
+  redraws `## Design` for the new option, takes `(by model)` off the old one, and returns a rework stub for each
+  closed sub-issue the finding names. The open sub-issues it reaches go to their writers with their findings. Once
+  phase 4 writes the parent, `parent.decisions.overturned` reads 0 again.
+- **A reversible question** a writer raises goes back as `Parent decisions:` (`roles/issue.md`), and phase 4 appends
+  it to the parent ticked `(by model)`. It needs no user either.
+- **`ruled-out` on a parent's decision** goes to no writer. A writer never appends a decision to a parent, so it is a finding left
   in the report, and the next step for it is the user's.
 - **A parent with a `two-ticked` finding** gets no writer at all, because a body with both boxes kept fails the parent
   lint and `issue.sh edit` refuses it. Every finding on that parent is a finding left in the report, and the next
@@ -225,13 +233,26 @@ with the numbers.
    - A `lint` stop on a parent: send its `reasons` to the writer of that parent, as the lint of phase 3 does, and
      write again with the body that comes back.
 
+   Then append the `Parent decisions:` each writer returned, one file per writer, `$TMP/<n>-decisions.md`, each
+   with the `parent.updatedAt` of a read just before it.
+
+   ```bash
+   <plugin>/scripts/project.sh <P>
+   <plugin>/scripts/issue.sh decisions <P> --since <parent.updatedAt> --body "$TMP/<n>-decisions.md"
+   ```
+
+   A `lint` stop goes back to that writer, as the lint of phase 3 does. A `moved` stop is handled as
+   `shared/between-skills.md` says for `decisions`.
+
 2. **File what is new.** For a split, file parts 2 to N and keep a map from each part to the `number` it prints. A
-   stub is filed blocking the issue it was found in. Both go under `<P>`, each with the title its writer returned.
-   Step 5 gives it its count.
+   stub is filed blocking the issue it was found in. A rework stub the parent's writer returned for a closed
+   sub-issue is filed with no `--blocking`, since a closed issue waits on nothing. All go under `<P>`, each with the
+   title its writer returned. Step 5 gives it its count.
 
    ```bash
    <plugin>/scripts/issue.sh sub <P> --title "<title>" --body "$TMP/part<k>.md"
    <plugin>/scripts/issue.sh sub <P> --title "<title>" --blocking <n> --body "$TMP/stub.md"
+   <plugin>/scripts/issue.sh sub <P> --title "<title>" --body "$TMP/rework<k>.md"
    ```
 
    A `lint` stop filed nothing: send its `reasons` to the writer of that part or stub, as the lint of phase 3 does,

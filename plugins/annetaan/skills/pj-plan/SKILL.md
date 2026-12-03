@@ -258,8 +258,9 @@ Then the stages again, with the parent issue URLs in place of the `PJ` ids.
 Then the next steps, in this order:
 
 1. `/annetaan:pj-auto <P>` for each project that can start. The projects of stage 1 can go in any order. The drive
-   splits the project and files its sub-issues, and stops for the user only on a decision only the user can settle,
-   ticked on the parent, then goes on until it needs the user.
+   splits the project and files its sub-issues, and stops for the user only on a decision only the user can settle
+   that cannot be taken back, ticked on the parent, going ahead on its recommendation for one that can, then goes on
+   until it needs the user.
 2. Once a project's pull request into `<from>` is merged, `/annetaan:cleanup <P>` closes the parent and names the
    projects that can start next, as `/annetaan:pj-auto <P>`.
 

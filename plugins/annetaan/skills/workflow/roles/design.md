@@ -143,7 +143,8 @@ checked decisions. The language is the one the repository settles or the parent'
    - `nothing left`: the code on the base branch already makes the goal true. Give `ran:` and `saw:` for each
      acceptance criterion. Nothing else follows.
    - `ask`: the run cannot go on without the user. It fires for a change to the parent's `## Design` or a waited
-     parent's, to the issue's `## Goal`, or to a checked decision, and for a fork that passes **What a human is asked**.
+     parent's, to the issue's `## Goal`, or to a checked decision, and for a fork that passes **What a human is asked**
+     and cannot be taken back.
      `Body:` then carries the issue's body with one decision appended, `### D<k>.` numbered after the highest `D<n>`, in
      the decision shape of `shared/format.md`: its `Only you know:` line, 2 to 4 options that each say what they change (the
      parent's sentence as it would read, included), one `(recommended)`, no box checked. Nothing else in the body
@@ -159,14 +160,19 @@ checked decisions. The language is the one the repository settles or the parent'
 4. `Notes:` one line per later open issue the redraw bears on, as `#<m>: <what changed for it>`, or `none`.
 5. `Unplanned:` lines in the shape **Work outside the task** in `$FLOW/roles/work.md` gives (`later` or `blocking`),
    for work outside the issue's goal.
-6. Under `Stop: none`: write `<WORKDIR>/plan.md` with the plan, the flows to walk and the forks you settled, and
+6. `Parent decisions:` `none`, or each fork that passes **What a human is asked** and can be taken back, in the
+   decision shape of `shared/format.md`, numbered from `D1`, its `(recommended)` option ticked
+   `- [x] <option> (recommended) (by model)`. The body and the plan are written for that option and name it by its
+   question, never by a number. The main session appends them to the parent with `issue.sh decisions`, which numbers
+   them, and the run goes on. The user overturns one there until the project's pull request merges.
+7. Under `Stop: none`: write `<WORKDIR>/plan.md` with the plan, the flows to walk and the forks you settled, and
    `<WORKDIR>/detail/task-1.md` as **Detailing a task** lists it. The plan is **one task**, because the split already
    cut the project into issues for a decision, a risk or parallel work (**Where to split** in `<plugin>/shared/judgement.md`). Two or more tasks carry the reason in `<WORKDIR>/plan.md`.
    Report the task names. A fork you settled is also written into the body's `### Model decisions`
    when the body is redrawn.
 
 **There is no approval and no open question.** A fork that passes **What a human is asked** is
-`Stop: ask`.
+`Stop: ask` when it cannot be taken back, and a `Parent decisions:` entry when it can.
 
 **Later messages in the same run**:
 

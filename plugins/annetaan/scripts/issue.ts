@@ -23,6 +23,7 @@ import {
   type DecisionWaitEntry,
 } from "./pure/decision-waits.ts";
 import {
+  appendModelDecisions,
   decisionCounts,
   lint,
   parentLint,
@@ -47,6 +48,9 @@ const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...
        issue.sh titles <P>         bring each open sub-issue's title to wantedTitle, and print the numbers retitled as changed
        issue.sh edit <n> --since <updatedAt> --body <file> [--title <t>]
                                    edit a body; a parent body has to pass the parent lint, except for an open decision while it has no sub-issue
+       issue.sh decisions <P> --since <updatedAt> --body <file>
+                                   append the decisions in <file>, each ticked on its (recommended) option with (by model), to the parent's
+                                   ## Decisions, renumbered after its highest D<n>, and print the new numbers
        issue.sh redraw <P> <k> --since <updatedAt> --body <file> [--edges <file>] [--ask]
                                    lint a redrawn body, keep its goal and every decision, write the body, the edges and the order, then run its --check
        issue.sh comment <n> --body <file>
@@ -458,6 +462,26 @@ const editWrite = (n: number, since: string, body: string, title: string | null)
     ...(title === null ? [] : ["--title", title]),
   ]);
   return { status: "ok" };
+};
+
+const decisionsWrite = (p: number, since: string, file: string): StatusObject => {
+  const v = view(p);
+  const appended = appendModelDecisions(v.body, textOf(file));
+  if (appended.kind === "lint") {
+    return stop("lint", `${file} fails the decisions lint`, { reasons: appended.reasons });
+  }
+  refuseClosed(v, p);
+  if (!v.labels.includes("project")) {
+    throw new Failure(`#${p} is not labelled project`);
+  }
+  if (appended.kind === "error") {
+    throw new Failure(`#${p}: ${appended.message}`);
+  }
+  if (v.updatedAt !== since) {
+    moved(`#${p} changed on GitHub since ${since}`, "updatedAt", v.updatedAt, null, null);
+  }
+  gh(["issue", "edit", String(p), "--body-file", "-"], appended.text);
+  return { status: "ok", numbers: appended.numbers };
 };
 
 type Edge = { readonly a: number; readonly action: "add" | "remove"; readonly b: number };
@@ -928,6 +952,7 @@ const COMMANDS = [
   "order",
   "titles",
   "edit",
+  "decisions",
   "redraw",
   "comment",
   "handover",
@@ -1010,6 +1035,14 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
         a.required("--since", text),
         a.required("--body", existingFile),
         a.optional("--title", text),
+      );
+    }
+    case "decisions": {
+      const a = args(["p"], { "--since": 1, "--body": 1 });
+      return decisionsWrite(
+        a.at("p", positiveNumber),
+        a.required("--since", text),
+        a.required("--body", existingFile),
       );
     }
     case "redraw": {

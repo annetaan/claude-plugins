@@ -1,6 +1,6 @@
 ---
 name: pj-auto
-description: Carries one project from its split to the project's pull request, one step at a time, each step picked by `project.sh --next`. Draws the split into sub-issues and files them in one step, stopping only on a decision only the user can settle, which waits in the parent for a tick on GitHub; the project review that labels issues ready; each ready sub-issue through workflow's task loop and its merge into the project's base branch; the project's pull request, and its conflicts under review. Stops when the user is needed, asks one approval question per drive, and `once` runs one step. Use it only when the user names this skill or invokes /annetaan:pj-auto, when the user asks to resolve the conflicts of a project's pull request (from `pj/<n>`), or when the workflow skill hands such a request over, because it files and edits issues, relationships, labels and comments, creates the base branch, pushes, and opens and merges pull requests into the project's base branch.
+description: Carries one project from its split to the project's pull request, one step at a time, each step picked by `project.sh --next`. Draws the split into sub-issues and files them in one step, stopping only on a decision only the user can settle that cannot be taken back, which waits in the parent for a tick on GitHub, while one that can goes ahead ticked (by model) for the user to overturn there; the project review that labels issues ready; each ready sub-issue through workflow's task loop and its merge into the project's base branch; the project's pull request, and its conflicts under review. Stops when the user is needed, asks one approval question per drive, and `once` runs one step. Use it only when the user names this skill or invokes /annetaan:pj-auto, when the user asks to resolve the conflicts of a project's pull request (from `pj/<n>`), or when the workflow skill hands such a request over, because it files and edits issues, relationships, labels and comments, creates the base branch, pushes, and opens and merges pull requests into the project's base branch.
 ---
 
 # pj-auto
@@ -117,8 +117,9 @@ hands one over.**
 4. **The approval.** Show the user:
    - the project, `#<P> <title>`
    - the steps that may run, and what each writes:
-     - split: the parent body, its edges, the sub-issues, `## Order`, the titles and `doing`; or the parent body with
-       a decision only the user can settle; or a wait on a project the split needs
+     - split: the parent body with the decisions a model ticked `(by model)`, its edges, the sub-issues, `## Order`,
+       the titles and `doing`; or the parent body with a decision only the user can settle that cannot be taken back;
+       or a wait on a project the split needs
      - doctor: bodies, stubs and the parts of a split, edges, closed blockers, titles, `ready` and `blocker`,
        `## Order`, marked comments
      - issue: `pj/<P>` cut from `<from>` on the first one, `#<P>` assigned to the user when nobody is, one worktree per
@@ -132,7 +133,10 @@ hands one over.**
    - that an issue step or a sync may open a pull request into the default branch for `.worktreeinclude`
      (**Sharing `.worktreeinclude`** in `workflow/worktree.md`)
    - that `<MAIN>` is not touched, so the user can keep working there
-   - when the drive stops: the user is needed, a step stops (a blocker, a decision only the user can make, a detail
+   - that a decision only the user can make that can be taken back goes ahead on its recommendation, ticked
+     `(by model)` on the parent, where the user overturns it by ticking another option until the project's pull
+     request merges
+   - when the drive stops: the user is needed, a step stops (a blocker, a decision only the user can make that cannot be taken back, a detail
      pass that cannot draw a body that passes the checks, the round cap, a merge or a push that does not go through),
      a step makes no progress, the doctor runs a third time on one key, or the user says stop
 
@@ -212,6 +216,10 @@ no `runner=` argument. The issue and project-pr steps keep `level` and `source`:
 - why the drive stopped
 - the decision waits of this drive (**The decision wait**): `wait started #<issue>` for each `started` true, and
   `wait closed #<issue> <seconds>s` for each entry of `closed`
+- the decisions a model ticked `(by model)`, from `parent.modelDecisions` of the last `project.sh <P>` read, each as
+  `<parent URL> D<n> <question>: <option>`, `overturned` ones marked so, and that ticking another option on the parent
+  overturns one until the project's pull request merges, the next drive taking it to the doctor step. Left out when
+  there is none.
 - the next action, by the `why` of the last `--next` read, or by how the drive stopped:
   - `decisions`: tick the decisions on GitHub, on the sub-issue or on the parent `issues` names, then
     `/annetaan:pj-auto <P>`

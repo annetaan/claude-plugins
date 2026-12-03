@@ -39,6 +39,8 @@ Design is the design session of workflow, the planners of pj-plan and of pj-auto
 
 These are never questions on their own: a name other code will depend on, a trade-off between speed and simplicity, two ways the repository already does one thing.
 
+**Inside a pj project, only a question that cannot be taken back stops the work.** A question is irreversible when building one answer leaves something that building another later cannot undo: data written or deleted, a contract people outside the work rely on, money, or a step people outside the work see. It stays open, no box ticked, and the project waits for the human's tick. Any other question goes ahead on its recommendation: the model ticks the `(recommended)` option, marks it `(by model)`, and records it in the parent issue, where the human overturns it by ticking another option until the project's pull request merges. Where a human answers at the start, as in `pj-plan` and a standalone `workflow` run, every question is asked.
+
 An approval before something that cannot be taken back is not a fork under this section. It is never dropped.
 
 ## Model decisions

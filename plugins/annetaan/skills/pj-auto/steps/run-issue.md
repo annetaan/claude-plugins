@@ -113,6 +113,19 @@ By what comes back, the design session's report, the `Agent` result or `text` on
 
 - **`Unplanned:` lines**: `later` goes to **Unplanned work** in `steps/issue.md` as soon as it arrives. `blocking` is the
   stop `blocking`.
+- **`Parent decisions:` that is not `none`**, before anything below: Write them to `$TMP/<k>-parent-decisions.md`,
+  read `project.sh <P>`, and append them to the parent with its `parent.updatedAt`
+  (`shared/between-skills.md`, **Writing to GitHub**).
+
+  ```bash
+  <plugin>/scripts/project.sh <P>
+  <plugin>/scripts/issue.sh decisions <P> --since <parent.updatedAt> --body "$TMP/<k>-parent-decisions.md"
+  ```
+
+  `ok` goes on with what else came back. A `moved` stop is handled as `shared/between-skills.md` says for
+  `decisions`, and a second one takes **The stop procedure** with the reason `user`. A `lint` stop goes back to the
+  design session once through **Sending to the design session** in `workflow/SKILL.md`, and a second one takes the
+  stop `detail`. `closed` and a non-zero exit take **The stop procedure** with the reason `user`.
 - **`Stop: nothing left`**: nothing was committed. Return `nothing-left` with the evidence.
 - **`Stop: ask`**: hand `Body:` to **A redrawn issue** in `steps/issue.md`. It comes back as the stop `decision`, or, as
   for any `Body:`, as the stop `user` (a human edited or closed the issue or the parent) or the stop `detail` (the body

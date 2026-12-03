@@ -41,6 +41,14 @@ and commits under the same login. **A login alone never shows that a person did 
   usually by pj-auto's doctor step working in an answer a person wrote on the issue, so the tick is an inference unless a session shows the
   answer.
 
+**A box whose option carries `(by model)` was ticked by a model, not a person.** pj-auto ticks a decision that can be
+taken back on its `(recommended)` option and writes it so, `- [x] <option> (recommended) (by model)`, in the parent
+issue's Decisions, where the person can overturn it until the project's pull request merges. A `(by model)` box that
+stands ticked is no decision of a person, and goes in no part. An `onlyBoxes: true` edit that unticks the `(by model)`
+box and ticks another option of the same decision is a person overturning the model: record it under **Decisions** as
+the option the person ticked over the model's. A later `onlyBoxes: false` edit that only takes `(by model)` off the
+unticked option is the doctor step working that answer in, and is no act of its own.
+
 A review or comment with `claude: true` is Claude's. One without it is probably a person's, but say so as an
 inference unless a session confirms it.
 

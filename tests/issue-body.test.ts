@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  appendModelDecisions,
   decisionCounts,
   decisions,
   fencedLines,
@@ -68,6 +69,8 @@ test("an open decision written in Japanese fails decisions-open and counts as op
     settled: 0,
     open: 1,
     contradictory: 0,
+    byModel: 0,
+    overturned: 0,
   });
   assert.equal(titled("名前を変える (0/2)", decisionCounts(parsed.decs)), "名前を変える (0/1)");
 });
@@ -168,4 +171,114 @@ test("decisions reads the number of each ### D<n>.", () => {
     decisions(text).map((d) => d.number),
     [2, 7],
   );
+});
+
+const picked = (n: number, first: string, second: string): string =>
+  `### D${n}. どちらの名前にするか\n\n呼び出し側が変わる。\n\nOnly you know: 呼び出し側の名前。\n\n- ${first}\n  - 公開名は \`bar\`\n- ${second}\n  - 公開名は \`baz\`\n`;
+
+const MODEL = picked(1, "[x] `bar` (recommended) (by model)", "[ ] `baz`");
+const OVERTURNED = picked(1, "[ ] `bar` (recommended) (by model)", "[x] `baz`");
+
+test("a decision ticked (by model) on its recommended option is model-picked, and one a human ticked over it is overturned", () => {
+  const [model] = decisions(MODEL);
+  assert.deepEqual(model, {
+    number: 1,
+    question: "どちらの名前にするか",
+    option: "`bar` (recommended)",
+    checked: 1,
+    options: 2,
+    recommended: 1,
+    onlyYouKnow: true,
+    optionLines: true,
+    byModel: 1,
+    byModelBad: false,
+    modelPicked: true,
+    overturned: false,
+  });
+  const [overturned] = decisions(OVERTURNED);
+  assert.deepEqual(
+    [overturned?.option, overturned?.modelPicked, overturned?.overturned],
+    ["`bar` (recommended)", false, true],
+  );
+  const [human] = decisions(decision("x"));
+  assert.deepEqual(
+    [human?.option, human?.byModel, human?.modelPicked, human?.overturned],
+    [null, 0, false, false],
+  );
+  for (const text of [MODEL, OVERTURNED]) {
+    assert.deepEqual(lint(parseBody(body("- `src/app.ts` (changed): foo", text))).reasons, []);
+    assert.deepEqual(parentLint(parseBody(parent("1. #8").replace("None.", text))).reasons, []);
+  }
+  assert.deepEqual(decisionCounts(decisions(`${MODEL}\n${OVERTURNED.replace("D1.", "D2.")}`)), {
+    total: 2,
+    settled: 2,
+    open: 0,
+    contradictory: 0,
+    byModel: 1,
+    overturned: 1,
+  });
+});
+
+test("(by model) off the recommended option or on two options fails decision-shape, and neither picks nor overturns", () => {
+  const rows = [
+    picked(1, "[ ] `bar` (recommended)", "[x] `baz` (by model)"),
+    picked(1, "[x] `bar` (recommended) (by model)", "[ ] `baz` (by model)"),
+  ];
+  for (const text of rows) {
+    const [d] = decisions(text);
+    assert.deepEqual([d?.byModelBad, d?.modelPicked, d?.overturned], [true, false, false], text);
+    assert.deepEqual(
+      codesOf(lint(parseBody(body("- `src/app.ts` (changed): foo", text))).reasons),
+      ["decision-shape"],
+      text,
+    );
+    assert.equal(decisionCounts(decisions(text)).byModel, 0, text);
+  }
+});
+
+const parentWith = (decisionsText: string): string =>
+  parent("1. #8").replace("## Decisions\n\nNone.\n", `## Decisions\n\n${decisionsText}`);
+
+test("appendModelDecisions numbers the decisions after the parent's highest and puts them in place of None. or after the parent's own", () => {
+  const second = picked(7, "[x] `qux` (recommended) (by model)", "[ ] `quux`");
+  const fencedHead = "```\n### D9. not a decision\n```\n";
+  const text = `${MODEL.replace("D1.", "D5.")}\n${fencedHead}\n${second}`;
+  const renumbered = `${MODEL}\n${fencedHead}\n${second.replace("D7.", "D2.").trimEnd()}`;
+  assert.deepEqual(appendModelDecisions(parent("1. #8"), text), {
+    kind: "ok",
+    text: parentWith(`${renumbered}\n`),
+    numbers: [1, 2],
+  });
+  const own = `${decision("x")}\n${OVERTURNED.replace("D1.", "D2.")}`;
+  const shifted = renumbered.replace("### D1.", "### D3.").replace("### D2.", "### D4.");
+  assert.deepEqual(appendModelDecisions(parentWith(own), text), {
+    kind: "ok",
+    text: parentWith(`${own.trimEnd()}\n\n${shifted}\n`),
+    numbers: [3, 4],
+  });
+});
+
+test("appendModelDecisions refuses an unticked, a human-ticked or a malformed (by model) decision, and a parent with no ## Decisions", () => {
+  const rows: readonly (readonly [string, readonly string[]])[] = [
+    [decision(" "), ["decision-ticked"]],
+    [decision("x"), ["decision-ticked"]],
+    [OVERTURNED, ["decision-ticked"]],
+    [picked(1, "[ ] `bar` (recommended) (by model)", "[ ] `baz`"), ["decision-ticked"]],
+    [picked(1, "[x] `bar` (recommended) (by model)", "[x] `baz`"), ["decision-ticked"]],
+    [picked(1, "[ ] `bar` (recommended)", "[x] `baz` (by model)"), ["decision-shape"]],
+    [MODEL.replace("Only you know: 呼び出し側の名前。\n\n", ""), ["only-you-know"]],
+    [MODEL.replace("\n  - 公開名は `baz`", ""), ["option-shape"]],
+    ["None.", ["decision-shape"]],
+    [`## Decisions\n\n${MODEL}`, ["sections"]],
+    [`${MODEL}\n## Notes\n\nmore\n`, ["sections"]],
+    [`${MODEL}\n\`\`\`ts\nconst bar = 1;\n`, ["sections"]],
+  ];
+  for (const [text, codes] of rows) {
+    const out = appendModelDecisions(parent("1. #8"), text);
+    assert.deepEqual(out.kind === "lint" ? codesOf(out.reasons) : out, codes, text);
+  }
+  assert.deepEqual(appendModelDecisions("From: `main`\n\n## Goal\n\nx\n", MODEL), {
+    kind: "error",
+    message: "the parent body has no ## Decisions heading",
+  });
 });

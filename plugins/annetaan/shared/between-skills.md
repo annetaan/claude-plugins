@@ -13,7 +13,7 @@ this file.
 | --- | --- |
 | `pj-plan` | designs one initiative or other large request in broad strokes, cuts it into projects, and files one parent issue per project, with blocked-by relationships between the parents, and, for a request that is a roadmap entry, the `Roadmap:` line on one parent of the last stage |
 | `pj-auto` | carries one project from its split to its pull request, one step at a time, each step the one `project.sh <P> --next` names |
-| `pj-auto`'s split step | draws the split of one project into tasks once every project it waits on is merged and files its sub-issues in the same step, with the decisions they need, the blocked-by relationships inside the project, the run order and the titles; or writes into the parent a decision only the user can settle, or a wait on a project the split needs |
+| `pj-auto`'s split step | draws the split of one project into tasks once every project it waits on is merged and files its sub-issues in the same step, with the decisions they need, the blocked-by relationships inside the project, the run order and the titles; or writes into the parent a decision only the user can settle that cannot be taken back, or a wait on a project the split needs |
 | `pj-auto`'s doctor step | reviews a whole project against the boxes the user ticked and the code, has the issue writers redraw what no longer holds, draws the stubs, resolves the blockers, rewrites the run order and the titles, labels an issue `ready`, and, under a parent with a `Roadmap:` line, files the roadmap task once every other sub-issue is closed |
 | `pj-auto`'s issue step | creates a project's base branch when it first starts on the project, merges the branch it was made from into the base branch when that branch has moved, then takes every workable sub-issue that waits on no other, side by side, each in a worktree of its own, checks once per issue that its premises hold on the base branch (redrawing its body and the order of the issues left when the code asks for it), runs each through workflow's task loop and merges them into the base branch one at a time |
 | `pj-auto`'s project-pr step | once every sub-issue is closed, merges the branch the base branch was made from into it again and opens the pull request from the base branch into that branch, and resolves the conflicts of that pull request |
@@ -24,10 +24,16 @@ The roadmap file, its line and its task are in `format.md` under **The roadmap f
 **The roadmap task**.
 
 **The user decides by ticking boxes on GitHub.** Every question a task raises that only the user can answer is a
-decision in its sub-issue (`format.md`, **Decisions**). What a model can settle, it settles and records under
+decision (`format.md`, **Decisions**), and **What a human is asked** in `judgement.md` sorts it by whether it can be
+taken back. An irreversible one is left open, in the parent from the split step or in its sub-issue otherwise, and
+the project waits for the tick. A reversible one goes ahead on its recommendation: the model ticks the `(recommended)`
+option with `(by model)` and writes it into the parent's `## Decisions`, from the split or with `issue.sh decisions`,
+so a project's model-ticked decisions stand on one page. The user overturns one by ticking another option there
+until the project's pull request merges, and the next `--next` names the doctor step (`state.md`, **What comes
+next**). What a model can settle that is no question, it settles and records under
 `### Model decisions` in `## Design`, and the user overturns one with a comment on the issue (on an issue that carries `ready`, also taking `ready` off,
 because the issue step never reads comments). No step asks a task's decision in the conversation. The issue step may add
-a decision to an issue and stop, when its detail pass finds one only the user can settle. `pj-plan` asks only the
+a decision to an issue and stop, when its detail pass finds one only the user can settle that cannot be taken back. `pj-plan` asks only the
 questions that change the cut into projects or a parent's `## Design`. `pj-auto` asks one approval per drive, and its
 steps ask nothing else but the one question **The start** in `pj-auto/steps/issue.md` raises before a merge with no
 review: the split's decisions are boxes in the parent's `## Decisions`, written by the split step before it files
@@ -297,7 +303,9 @@ closed and the base branch contains `<from>`, and never merges it.
 
 - Title: the parent's title.
 - Base: `<from>`. Head: the base branch.
-- The body's first line is `Part of #<P>`. Below it go the sub-issues closed as completed, each with its pull request.
+- The body's first line is `Part of #<P>`. Below it go the sub-issues closed as completed, each with its pull request,
+  then each standing entry of `parent.modelDecisions` as `#<P> D<n> <question>: <option>`, for the user to overturn on
+  the parent before merging (`state.md`, **Reading a project**).
 
 When it merges, the project is `merged` (`state.md`, **When a project is merged**).
 
@@ -361,20 +369,21 @@ written with Write, so a call is one command.
 | `order <P> --since <updatedAt>` | writes the parent body that `project.sh <P> --order-body` prints (`state.md`, **Reading a project**) |
 | `titles <P>` | brings each open sub-issue's title to `wantedTitle` and skips the closed ones (**Titles**) |
 | `edit <n> --since <updatedAt> --body <file> [--title <t>]` | writes a body, and the title when one is given; refuses a parent body that fails `project.sh --parent-lint`, except `decisions-open` while the parent has no sub-issue, and lints no sub-issue body |
+| `decisions <P> --since <updatedAt> --body <file>` | appends the decisions in `<file>` to the parent's `## Decisions`: each one a model settled, ticked on its `(recommended)` option with `(by model)` (`format.md`, **Decisions**), renumbered after the parent's highest `D<n>` and put in place of `None.` or after the parent's own; refuses a file with any other decision, and a result that fails `project.sh --parent-lint` on a code the parent did not fail before; exits 1 on an issue not labelled `project` |
 | `redraw <P> <k> --since <updatedAt> --body <file> [--edges <file>] [--ask]` | lints the redrawn body of `#<k>` (no reason allowed, and with `--ask` only `decisions-open`), keeps `## Goal` and every existing decision byte for byte (with `--ask`, exactly one open decision appended after the highest `D<n>`), writes the body, applies the `--edges` lines, `<a> add <b>` or `<a> remove <b>` for "`#<a>` blocked by `#<b>`" between open sub-issues of `#<P>`, checks for a cycle once and rewrites the parent's `## Order` with no `--since`, then runs `project.sh <P> --check <k>` |
 | `comment <n> --body <file>` | posts a marked comment (**Comments**) |
 | `handover <P> [--since <updated_at>] --body <file>` | rewrites the parent's handover comment; without `--since`, posts it only when the parent has none (**The handover comment**) |
 | `close <n> --reason completed\|not-planned --comment <file>` | posts the marked comment and closes `#<n>` in one write; on an issue already closed, writes nothing |
 | `decision-wait <P> start <issue>\|end` | `start` opens a wait for `#<issue>` in the parent's decision waits comment, posting the comment when there is none, and writes nothing when `#<issue>` already has an open wait; `end` closes each open wait whose issue has no open decision left, at the last edit on GitHub that ticked a box since the wait started, or at the issue's `updatedAt`, or now, and writes nothing when no wait closes (**Comments**) |
 
-**`--since` goes on the writes that replace text**: `edit`, `order`, `redraw` and `handover`. It is the `updatedAt` of the
+**`--since` goes on the writes that replace text**: `edit`, `order`, `decisions`, `redraw` and `handover`. It is the `updatedAt` of the
 issue, or the `updated_at` of the handover comment, from the read the text was drawn against. Labels, titles,
 relationships and new comments replace no text a human wrote, and take none.
 
 **The output** is one JSON object, and the exit is 0 on a write and on a refusal.
 
 - A write prints `status` `ok`. `parent`, `sub` and `take` add `number` and `url`, `titles` adds `changed`, the numbers
-  it retitled, and `redraw` adds `reordered`, true when `#<k>` has an open blocker after the edges. `decision-wait
+  it retitled, `decisions` adds `numbers`, the `D<n>` numbers it gave the decisions in order, and `redraw` adds `reordered`, true when `#<k>` has an open blocker after the edges. `decision-wait
   start` adds `started` and `issue`, and `decision-wait end` adds `closed`, one `parent`, `issue`, `start`, `end` and
   `seconds` per wait it closed.
 - A refusal prints `status` `stop`, with a `reason` and a `message`.
@@ -390,11 +399,11 @@ body is already written), and `check`.
   skill takes the stop `user`. A first `handover` stops `moved` when a handover comment already exists, and one with
   `--since` stops `moved` when the comment is gone.
 - `closed`: the issue written to is closed. For `label`, `relate`, `edit`, `comment` and `take` that is `#<n>`, for
-  `sub`, `order`, `handover` and `decision-wait` `#<P>`, and for `redraw` `#<k>` or `#<P>`. `close` and `titles` never stop
+  `sub`, `order`, `decisions`, `handover` and `decision-wait` `#<P>`, and for `redraw` `#<k>` or `#<P>`. `close` and `titles` never stop
   on it.
 - `no-marker`: the comment file does not start with a marker (**Comments**). The model fixes the file and runs the
   call again.
-- `lint`: `parent`, `sub`, `redraw`, or `edit` on a parent refused the body, and the stop adds `reasons`, each `{"code", "fix"}` `project.sh`
+- `lint`: `parent`, `sub`, `redraw`, `decisions`, or `edit` on a parent refused the body, and the stop adds `reasons`, each `{"code", "fix"}` `project.sh`
   printed. The body goes back to the writer that drew it, or to the planner, and the call runs again with the body that
   comes back.
 - `cycle`: an edge made a cycle and was taken back off. After `sub` the issue stays filed without its edges, and the
@@ -419,11 +428,12 @@ checks `cycle` between `closed` and `moved`, and the `cycle` of `sub` and `relat
 `redraw` checks `lint`, `closed`, `moved` and `kept` before its first write, so a human's edit on GitHub, the Goal or
 a decision included, reads as `moved`. Its `cycle` comes after its edges, and `check` last. `edit` on a parent body
 whose only lint failure is `decisions-open` reads the parent within `lint`, which exits 1 with nothing written when it
-fails. `take` checks
+fails. `decisions` reads the parent once, then checks `lint`, `closed`, the `project` label, which exits 1 with nothing
+written when it is missing, and `moved`. `take` checks
 usage, `other-repo`, `not-an-issue`, `closed` and `project`, all before its one write.
 
-**A `moved` stop from `order`** names no file. Read `project.sh <P>` again and run `order` again with its
-`parent.updatedAt`, once: `--order-body` builds the body from GitHub's current text, so the human's change is kept. A
+**A `moved` stop from `order` or `decisions`** names no file. Read `project.sh <P>` again and run the same call again
+with its `parent.updatedAt`, once: both build the body from GitHub's current text, so the human's change is kept. A
 second `moved` is reported, and the next doctor step rewrites the order.
 
 **A stop that a skill's step does not name is a failure of that step**, reported with what was written, as for a

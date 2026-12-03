@@ -41,6 +41,12 @@ the code. Then read the issues against each other.
   its lines change the file list or reach past this task, or the design says something the ticked option makes untrue.
   It also covers a ticked `Split as proposed` in a split decision a writer appended, recommended as it is: the body
   is still one task, and the writer returns the split.
+- **`decision-changed`: A `(by model)` decision of the parent the user overturned**, an entry of
+  `parent.modelDecisions` with `overturned` true. One finding on the parent that names `D<k>`, the option the user
+  ticked, and the sentence `## Design` will carry for it, and that `(by model)` comes off the unticked option. Then a
+  finding on every open sub-issue whose body the new answer changes, repeating that sentence, as `parent-mismatch`
+  does. A closed sub-issue built on the old answer gets a `rework` line on the parent: what in its merged code the new
+  answer changes, by path and symbol, for a stub the doctor step files.
 - **`two-ticked`: Two boxes ticked in one decision.** Name it. Only the user can settle it.
 - **`ruled-out`: A ticked option the code rules out.** No finding when a later decision of the same body names that
   ticked option as ruled out. That decision answers it, open or settled.
@@ -85,7 +91,8 @@ the code. Then read the issues against each other.
     their design or a stub in `P`. Report these only while `parent.baseExists` is false.
 - **`question`: A question only a human can answer**, raised by a ticked option or by the code, that is no decision
   yet. It passes **What a human is asked** in `shared/judgement.md`, and the finding gives the `Only you know:`
-  line. A question that does not pass is no finding, or a `settleable` finding when it already stands as an open
+  line and whether it can be taken back, which decides whether the writer leaves it open or ticks it `(by model)` on
+  the parent. A question that does not pass is no finding, or a `settleable` finding when it already stands as an open
   decision.
 - **`two-tasks`: An issue that is two tasks**: one of the three reasons to cut holds between two parts of it: a
   decision only a person can make sits between them (`decision`), they carry different risk and one should reach
@@ -99,7 +106,10 @@ the code. Then read the issues against each other.
   - **Report.** A finding in the parent's block that gives the sentence the parent's `## Design` will carry
     instead. Each issue that carries the workaround gets a `parent-mismatch` line that repeats that sentence and says
     to drop the workaround. The writers run in parallel, so each must see the target sentence, not the parent as it
-    reads on GitHub. When only a human can settle the fork, raise a `question` finding on the sub-issue that
+    reads on GitHub. When only a human can settle the fork and it can be taken back, the finding in the parent's
+    block names it as a reversible question: the parent's writer returns it under `Parent decisions:`, ticked
+    `(by model)` on its recommended option, and the parent's sentence is the one for that option, with no `decided
+    in` pointer. When it cannot be taken back, raise a `question` finding on the sub-issue that
     implements the branch. The `question` line gives the decision its number `D<k>`, the next after the highest
     `D<n>` in that body, counting every finding on the same issue that appends a decision, `question`, `ruled-out`
     and `two-tasks`, in the order the block lists them. The parent's
@@ -125,7 +135,7 @@ cannot act on is noise.
 
 One block per issue with a finding, the parents included, as `#<n>`, and in each block one line per finding:
 the name of its kind in backticks, what you saw, and what would fix it, naming paths and symbols, never line numbers.
-`reader-broken`, `settleable` and `transitional` need no user. The three that do take these shapes:
+`reader-broken`, `settleable`, `transitional` and `decision-changed` need no user. The three that do take these shapes:
 
 - `two-ticked` says that only the user settles it, names the decision and lists its ticked options. It goes to no
   writer. On a parent, the parent's other findings go to no writer either until the user leaves one box ticked.

@@ -58,12 +58,14 @@ repository, `no-origin` with no remote named origin, `gh` when `gh` is missing o
             "runOrder": [numbers], "stopAt": {"number", "why"} or null, "waiting": [numbers],
             "roadmap": {"path", "entry", "task": number or null, "tasks": [numbers], "onBase": bool or null} or null,
             "breakage": [{"issue", "check", "closedBy": [numbers], "state"}],
-            "lint": {"ok", "reasons": [{"code", "fix"}]}},
+            "lint": {"ok", "reasons": [{"code", "fix"}]},
+            "decisions": {"total", "settled", "open", "contradictory", "byModel", "overturned"},
+            "modelDecisions": [{"number", "question", "option", "overturned"}]},
  "issues": [{"number", "title", "url", "wantedTitle", "state", "stateReason", "updatedAt", "labels": [names],
              "blockedBy": [{"number", "state", "parent"}], "blocking": [numbers],
              "pr": {"number", "state", "isDraft", "url"} or null, "stub",
              "designPaths": [paths], "leftBroken": [checks],
-             "decisions": {"total", "settled", "open", "contradictory"},
+             "decisions": {"total", "settled", "open", "contradictory", "byModel", "overturned"},
              "lint": {"ok", "reasons": [{"code", "fix"}]}, "workable"}]}
 ```
 
@@ -100,6 +102,13 @@ repository, `no-origin` with no remote named origin, `gh` when `gh` is missing o
   `planned` while the breaker is open, else `closed` when a closer is closed, else `open`. `leftBroken` on an issue is
   the checks its `### Left broken` names.
 - `lint` on the parent is what `--parent-lint` prints for its body (`format.md`, **What the lint checks**).
+- `decisions` on the parent counts its `### D<n>.` entries as `decisions` on an issue does. `byModel` is the decisions
+  whose one ticked box is the `(recommended) (by model)` option, and `overturned` the decisions whose one ticked box is
+  another option while the `(by model)` one stands unticked (`format.md`, **Decisions**).
+- `modelDecisions` is each decision of the parent that carries `(by model)` on exactly one option, the `(recommended)`
+  one: its `number`, its `question` (the heading after `D<n>.`), its `option` (that option line without the box and
+  without `(by model)`, `(recommended)` kept) and whether it is `overturned`. It lists the model-ticked decisions
+  standing and overturned, for the drive's report and the project's pull request.
 - `wantedTitle` is the title with the decision count from `format.md` **The title**. Every sub-issue carries it, closed
   ones included. A skill edits an open issue's title when the two differ, and never retitles a closed one
   (`between-skills.md`, **Titles**).
@@ -108,7 +117,8 @@ repository, `no-origin` with no remote named origin, `gh` when `gh` is missing o
   is `OPEN` or `MERGED`.
 - `stub` is true when `## Design` reads `To be drawn.`.
 - `designPaths` is the paths of the file list that opens `## Design` (`format.md`, **The file list**).
-- `decisions` counts the `### D<n>.` entries by how many boxes each has checked (`format.md`, **Decisions**).
+- `decisions` counts the `### D<n>.` entries by how many boxes each has checked, and `byModel` and `overturned` as on
+  the parent (`format.md`, **Decisions**).
 - `lint` is the `ok` and `reasons` that `--lint` prints for the body (`format.md`, **What the lint checks**).
 - `workable` is whether the issue is workable (see **When an issue is workable**).
 
@@ -116,7 +126,7 @@ repository, `no-origin` with no remote named origin, `gh` when `gh` is missing o
 one wins over a merged one, and the lower number wins within the same state. One closed without a merge never counts.
 
 `--lint` needs no parent and touches neither GitHub nor git. It prints
-`{"ok", "reasons", "decisions": {"total", "settled", "open", "contradictory"}}` and exits 0 whatever the result.
+`{"ok", "reasons", "decisions": {"total", "settled", "open", "contradictory", "byModel", "overturned"}}` and exits 0 whatever the result.
 `--parent-lint` reads a parent body the same way and prints `{"ok", "reasons"}`, and `--split-lint` reads a split
 the same way and prints `{"ok", "reasons", "outcome"}` (`format.md`, **The split**). The issue writer runs `--lint` on a
 body before returning it:
@@ -281,31 +291,37 @@ is `merged`. It does not look at the issue's `state`: a reader checks `state` fi
 ```
 
 The rules run top to bottom, and the first that matches decides. `issues` holds the numbers the table names, `[<P>]`
-on rows 4 and 5. `url` is filled for `conflict` and `merge-project-pr` (`projectPr.url`).
+on rows 4, 5 and 7. `url` is filled for `conflict` and `merge-project-pr` (`projectPr.url`).
 
 | # | When | next / why | issues | url |
 |---|------|------------|-------|-----|
 | 1 | the parent is `CLOSED` | `done` / `closed` | `[]` | null |
 | 2 | the parent is `merged` and open | `user` / `cleanup` | `[]` | null |
 | 3 | `baseExists` is false and an entry of `waitsOn` is `OPEN` and not `merged` | `user` / `waits` | `[]` | null |
-| 4 | no sub-issue, and `parent.lint.reasons` holds the code `decisions-contradictory` | `user` / `contradictory` | `[<P>]` | null |
-| 5 | no sub-issue, and `parent.lint.reasons` holds the code `decisions-open` | `user` / `decisions` | `[<P>]` | null |
+| 4 | `parent.lint.reasons` holds the code `decisions-contradictory` | `user` / `contradictory` | `[<P>]` | null |
+| 5 | `parent.lint.reasons` holds the code `decisions-open` | `user` / `decisions` | `[<P>]` | null |
 | 6 | no sub-issue | `split` / `file` | `[]` | null |
-| 7 | `baseExists` is false and an entry of `waitsOn` is `CLOSED` and not `merged` | `doctor` / `waits-closed` | `[]` | null |
-| 8 | an open issue has a merged pull request | `issue` / `close-merged` | every such number, smallest first | null |
-| 9 | every sub-issue is closed and the roadmap task is due | `doctor` / `roadmap-task` | `[]` | null |
-| 10 | every sub-issue is closed: `projectPr` is null / its `mergeable` is `CONFLICTING` / otherwise | `project-pr` / `open`, `project-pr` / `conflict`, `user` / `merge-project-pr` | `[]` | null, `projectPr.url`, `projectPr.url` |
-| 11 | `runOrder` holds an issue that is `workable` | `issue` / `workable` | every issue of `runOrder` that is `workable`, in `runOrder` order | null |
-| 12 | `stopAt` is null: `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | `[]` | null |
-| 13 | otherwise, `stopAt` by its `why`: `blocker`, `stub`, `not-ready`, `blocked` / `contradictory`, `decisions` | `doctor` / that `why`, `user` / that `why` | `[stopAt.number]` | null |
+| 7 | `parent.decisions.overturned` is above 0 | `doctor` / `decision-changed` | `[<P>]` | null |
+| 8 | `baseExists` is false and an entry of `waitsOn` is `CLOSED` and not `merged` | `doctor` / `waits-closed` | `[]` | null |
+| 9 | an open issue has a merged pull request | `issue` / `close-merged` | every such number, smallest first | null |
+| 10 | every sub-issue is closed and the roadmap task is due | `doctor` / `roadmap-task` | `[]` | null |
+| 11 | every sub-issue is closed: `projectPr` is null / its `mergeable` is `CONFLICTING` / otherwise | `project-pr` / `open`, `project-pr` / `conflict`, `user` / `merge-project-pr` | `[]` | null, `projectPr.url`, `projectPr.url` |
+| 12 | `runOrder` holds an issue that is `workable` | `issue` / `workable` | every issue of `runOrder` that is `workable`, in `runOrder` order | null |
+| 13 | `stopAt` is null: `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | `[]` | null |
+| 14 | otherwise, `stopAt` by its `why`: `blocker`, `stub`, `not-ready`, `blocked` / `contradictory`, `decisions` | `doctor` / that `why`, `user` / that `why` | `[stopAt.number]` | null |
+
+Rows 4, 5 and 7 read the parent's `## Decisions` with or without sub-issues, so a person who changes a ticked box on
+the parent stops the project at the next `--next`, up to the merge of its pull request (row 2). A box ticked over a
+`(by model)` one (`format.md`, **Decisions**) reads `doctor` / `decision-changed`, a box unticked with none ticked
+reads `user` / `decisions`, and a second box ticked reads `user` / `contradictory`.
 
 **The roadmap task is due** when `parent.roadmap` is set, no sub-issue in any state lists `path` in its `designPaths`,
-and `onBase` is true (`format.md`, **The roadmap task**). Row 9 reads it before row 10 reads `projectPr`. A roadmap
+and `onBase` is true (`format.md`, **The roadmap task**). Row 10 reads it before row 11 reads `projectPr`. A roadmap
 task closed as not planned, or two sub-issues that list the file, count as filed, so the project goes on to its pull
 request.
 
-Row 11 leaves out an issue of `runOrder` that waits on another open one, so no issue it names waits on another, and
-the issue step runs them side by side (`pj-auto`'s `steps/issue.md`). Rows 3 and 7 take a project that waits before row 11, so row 13 never meets `waits`. `--next` does not run `--check`.
+Row 12 leaves out an issue of `runOrder` that waits on another open one, so no issue it names waits on another, and
+the issue step runs them side by side (`pj-auto`'s `steps/issue.md`). Rows 3 and 8 take a project that waits before row 12, so row 14 never meets `waits`. `--next` does not run `--check`.
 A `detail` stop of the issue step leaves the `blocker` label, and a `decision` stop leaves an open decision and no
 `ready`, so `stopAt.why` sends the project to the doctor or to the user. A `blocking` stop leaves `ready` on the
 stopped issue and blocks it by an open stub labelled `blocker`, so its `stopAt.why` is `blocked` and it reads `doctor`

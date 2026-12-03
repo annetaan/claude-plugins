@@ -5,8 +5,9 @@
 The split step splits one project that `pj-plan` filed into sub-issues, once every project it waits on is merged. It
 designs nothing and writes no issue body: a planner draws the split, one issue writer per task draws that task, and the
 main session carries their output onto GitHub in the same step. The user reaches the split only through the parent: a
-decision only the user can settle is written into the parent's `## Decisions` and ticked there on GitHub, and a
-comment on the parent asks for a change.
+decision only the user can settle is written into the parent's `## Decisions`, open when it cannot be taken back and
+ticked `(by model)` on its recommendation otherwise, and ticked there on GitHub, and a comment on the parent asks for
+a change.
 
 At the start of the step, run `git status --porcelain` once and keep its output. Steps 3 and 7 compare against it.
 `currentBranch` and `main` come from **The drive** in `SKILL.md`, and the level's `agents` and `runner` from
@@ -115,7 +116,7 @@ of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
      that starts `took #<P> blocked by #<Q> back off` came after the write and took the edge back off. Say which, and
      end the step `stop`. Otherwise end the step `done`: the next `--next` reads `user` / `waits`.
    - **`decide`**: read again before the first write, as step 7 does. Then write the parent body with its open
-     decisions, then one call per `- remove #<Q>:` line, and end the step `done`.
+     decisions and any `(by model)` ones, then one call per `- remove #<Q>:` line, and end the step `done`.
 
      ```bash
      <plugin>/scripts/issue.sh edit <P> --since <since> --body "$TMP/<P>.md"
@@ -146,6 +147,10 @@ of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
    ```bash
    <plugin>/scripts/project.sh --lint "$TMP/T<k>.md"
    ```
+
+   A writer may also send back `Parent decisions:`, the reversible decisions its task raised, ticked
+   `(recommended) (by model)` (`roles/issue.md`). Write them to `$TMP/T<k>-decisions.md`. Step 9 writes them into the
+   parent.
 
    Accept a body only when the lint reports no reason, or `decisions-open` alone. Then read it for what the lint
    cannot see: no line number in a form the lint does not catch, such as `line 42`, no checkbox outside
@@ -183,13 +188,20 @@ of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
    A `moved` stop ends the step `stop` with nothing filed: say that the parent changed while the split was filed. The next drive
    draws the split again from GitHub's text. A `lint` stop is a failure of this step, since `--split-parent` builds
    the body from a linted split.
-9. **The parent's edges.** One call per `- remove #<Q>:` line of `## Edges`, then read the project, and end the step `stop` when
-   `parent.startable` is not true.
+9. **The parent's edges and the writers' decisions.** One call per `- remove #<Q>:` line of `## Edges`, then read the
+   project, and end the step `stop` when `parent.startable` is not true. Then, for each `$TMP/T<k>-decisions.md` in
+   task order, append its decisions to the parent with the `parent.updatedAt` of the latest read, and read the
+   project again after each.
 
    ```bash
    <plugin>/scripts/issue.sh relate <P> remove <Q>
    <plugin>/scripts/project.sh <P>
+   <plugin>/scripts/issue.sh decisions <P> --since <parent.updatedAt> --body "$TMP/T<k>-decisions.md"
    ```
+
+   A `lint` stop goes back to the writer of `T<k>` with `SendMessage`, and its answer is written over the same file
+   and appended again. A `moved` stop is handled as `shared/between-skills.md` says for `decisions`. Anything else ends
+   the step `stop` with what was written.
 
 10. **The sub-issues, `doing`, `## Order` and the titles.**
 
@@ -274,8 +286,11 @@ The step's line in the drive's report holds:
   off, because the issue step never reads comments. Then one line per model decision the planner added or changed
   under the parent's `### Model decisions`, with the parent's URL, and that a comment on the parent overturns one at
   the next doctor step; once the issues are labelled `ready`, the user also takes `ready` off one of them so that the
-  doctor step runs.
-- after `decide`: the parent's URL, and one line per new decision as `<parent URL> D<k> <question>`.
+  doctor step runs. Then one line per entry of `parent.modelDecisions` the step wrote, as `<parent URL> D<k>
+  <question>: <option>`, and that ticking another option on the parent overturns it until the project's pull request
+  merges.
+- after `decide`: the parent's URL, and one line per new open decision as `<parent URL> D<k> <question>`, then the
+  `(by model)` ones as after `tasks`.
 - after `wait`: that the project now waits on `#<Q>`.
 - after `no`: the planner's why, and that the answer goes on the parent, as an edit or a comment, before
   `/annetaan:pj-auto <P>` runs again.

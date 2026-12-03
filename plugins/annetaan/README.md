@@ -36,7 +36,7 @@ The pj skills are for work a reviewer cannot judge as one pull request, and they
 skills carry a project. `pj-plan` cuts the work into projects, each a parent issue. A parent is blocked by the
 parents of the projects it waits on. `pj-auto` then carries one project to its pull request, one step at a time: it
 splits the project into sub-issues once every project it waits on is merged, stopping only for a decision only you
-can make; it reviews the project and labels the issues ready; its issue step runs `workflow`
+can make that cannot be taken back, and going ahead on its recommendation for one that can; it reviews the project and labels the issues ready; its issue step runs `workflow`
 once per sub-issue, side by side for the ones that wait on no other, merges each pull request into the project's branch and closes the issue; and at the end it opens
 the pull request that takes the project's branch back. `cleanup` tidies up after a merged project. The pj skills pass
 one thing through the conversation, which project it is on, so a drive started without a number goes on with that
@@ -182,8 +182,14 @@ between them run in parallel, and `pj-plan` shows them as stages. The run order 
 `1. #12`, `2. #13`, and GitHub shows each line with the issue's title and whether it is closed, so the list doubles as
 the progress. You may reorder it by hand.
 
-You decide by ticking boxes on GitHub. Every question only you can answer is a decision in its sub-issue, a few options
-as checkboxes with one recommended, and each option says what it changes. Each decision says what only you know. What a
+You decide by ticking boxes on GitHub. Every question only you can answer is a decision, a few options as checkboxes
+with one recommended, and each option says what it changes. Each decision says what only you know. A decision that
+cannot be taken back, because it touches data, a contract or money, or people outside the work, waits unticked in its
+sub-issue or in the parent until you tick it. Any other decision goes ahead on its recommendation: the model ticks it
+and marks it `(by model)`, and every such decision of a project stands in the parent's Decisions. You overturn one by
+ticking another option there until the project's pull request merges, and the next drive's doctor step works your
+answer into the project, filing rework issues for what is already merged. The drive's report and the project's pull
+request list them. What a
 model can settle from the code, the history or an experiment is recorded under `### Model decisions` in the issue's
 design instead. You overturn one with a comment, and on an issue already labelled `ready` you also take `ready` off,
 because `pj-auto`'s issue step does not read comments. No step asks you a task's decision in the
@@ -221,8 +227,9 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
   out what you have to decide and records what it decided itself, then the parent body, its blocked-by, the
   sub-issues and the run order are written. The planner runs on `agy` when the repository's runner is `agy`, and on
   `annetaan:pj-planner` when `agy` cannot take its first turn. A later turn that fails on `agy` stops the step with
-  nothing filed. A decision only you can make goes into the parent's `## Decisions` instead, nothing is filed, and
-  the drive stops until you tick it on GitHub; the next drive draws the split again from your answer. What the
+  nothing filed. A decision only you can make that can be taken back goes into the parent's `## Decisions` ticked
+  `(by model)` and the split is filed. One that cannot goes there unticked instead, nothing is filed, and the drive
+  stops until you tick it on GitHub; the next drive draws the split again from your answer. What the
   planner settled itself, the cut included, is under the parent's `### Model decisions`, and a comment on the parent
   overturns one. When a writer finds that the split or the parent's design does not hold, the planner redraws once in
   the same step. A wait on a project closed without a merge is removed, and a project the
@@ -232,7 +239,8 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
   issue in it, and one issue writer per issue with a finding redraws it. The reviewer runs on `agy` when the
   repository's runner is `agy`, and on `annetaan:pj-reviewer` when `agy` cannot take its first turn. A later turn
   that fails on `agy` stops the step with nothing written. A question only you can answer, a split it
-  proposes and a ticked option the code rules out become new decisions to tick, and two boxes ticked in one decision
+  proposes and a ticked option the code rules out become new decisions to tick, a question that can be taken back
+  going to the parent ticked `(by model)` instead, and two boxes ticked in one decision
   are listed for you to leave one. Then it rewrites the run order and labels `ready` every issue that came out clear.
   The drive stops while a decision is open, and you run `/annetaan:pj-auto <P>` again after ticking.
 - **Issues run and merged.** Each `ready` issue of the run order goes through workflow in a git worktree of its own
@@ -243,8 +251,9 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
   `agy` when the repository's runner is `agy`, and on `annetaan:workflow-design` when `agy` cannot take its first
   turn. A later turn that fails on `agy` stops the issue step with nothing pushed and no pull request opened, and the
   next issue step redoes the issue in a new worktree. It may redraw the issue's
-  body and the order of the issues left, and when it finds a decision only you can make, the drive adds it to the
-  issue and stops, so you tick it. Then the issue runs as one reviewed commit by default, a draft pull request, and the
+  body and the order of the issues left, and when it finds a decision only you can make that cannot be taken back,
+  the drive adds it to the issue and stops, so you tick it. One that can goes to the parent ticked `(by model)`, and
+  the issue runs on. Then the issue runs as one reviewed commit by default, a draft pull request, and the
   merge into the project's branch once every check on the pull request passes, required or not. `pj-auto` then closes
   the issue itself, because GitHub closes nothing on a merge into a branch other than the default. Work nobody
   planned becomes a new issue, and work that has to come first stops the drive with the `blocker` label.
@@ -273,7 +282,7 @@ flowchart TD
     plan --> approve(["you approve the projects and their stages"]) --> filed["a parent issue per project,<br/>labelled project,<br/>blocked-by between parents"]
     filed --> split["pj-auto split step, per project<br/>once what it waits on is merged"]
     split --> file["planner splits it,<br/>issue writers draw each task,<br/>sub-issues, run order"]
-    split -.->|"a decision only you can make,<br/>in the parent"| you
+    split -.->|"a decision only you can make<br/>that cannot be taken back,<br/>in the parent"| you
     you -.->|"after ticking"| split
     file --> doctor["pj-auto doctor step<br/>reviewer reads the whole project,<br/>writers redraw what does not hold,<br/>run order rewritten, ready on what is clear"]
     doctor --> run["pj-auto issue step, independent issues side by side<br/>makes the project's branch on the first one,<br/>brings the branch it came from in when it moved,<br/>then branch, premise check against the code, workflow,<br/>draft pull request, merge<br/>into the project's branch"]
@@ -282,8 +291,8 @@ flowchart TD
     pr --> done(["you merge it"]) --> cleanup["cleanup<br/>closes the parent,<br/>removes the project's worktrees and branch,<br/>brings your branch up to date"]
     cleanup -.->|"a project that waits on it"| split
 
-    you(["you, on GitHub"]) -.->|"tick a box,<br/>reorder the run order"| file
-    run -->|"a decision only you can make"| you
+    you(["you, on GitHub"]) -.->|"tick a box, overturn a (by model) one,<br/>reorder the run order"| file
+    run -->|"a decision only you can make<br/>that cannot be taken back"| you
     file -.->|"after ticking"| doctor
 
     classDef human fill:#fff,stroke:#888,stroke-dasharray: 5 5

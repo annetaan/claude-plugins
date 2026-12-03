@@ -48,7 +48,10 @@ it as **Ending the sync worktree** in `steps/run-sync.md` says, with the `<sha>`
 
 Write `$TMP/<P>-pr.md`. Its first line is `Part of #<P>`. Below it, in the repository's language, it says that the
 pull request brings project `#<P>` into `<from>`, lists each sub-issue closed as completed as `#<k> <title>` with its
-pull request `#<m>` from `project.sh <P>`, or "no pull request, it already held" for one closed after `nothing-left`, names the stubs and the issues closed as not planned, lists each declared check with the issue that left it, its `closedBy` and its `ran:` and `saw:`, and lists the `not run:` ones under a heading of their own, and says that the
+pull request `#<m>` from `project.sh <P>`, or "no pull request, it already held" for one closed after `nothing-left`, names the stubs and the issues closed as not planned, lists each declared check with the issue that left it, its `closedBy` and its `ran:` and `saw:`, and lists the `not run:` ones under a heading of their own, lists each entry of
+`parent.modelDecisions` that is not `overturned` under a heading of its own as `#<P> D<n> <question>: <option>`, the
+decisions a model ticked `(by model)` that the user can still overturn on the parent before merging (a change routes
+the next drive to the doctor step), and says that the
 parent closes as completed when the user runs `/annetaan:cleanup <P>` after merging, or closes it by hand.
 
 ```bash

@@ -241,6 +241,8 @@ test("--lint prints the decision counts", () => {
     open: 1,
     settled: 1,
     total: 2,
+    byModel: 0,
+    overturned: 0,
   });
 });
 
