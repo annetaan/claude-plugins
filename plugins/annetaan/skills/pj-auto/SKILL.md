@@ -46,19 +46,11 @@ the real absolute path with the `..` collapsed, in the prompts for sub-agents to
 `$FLOW` in the workflow files that `steps/run-issue.md` and `steps/run-sync.md` read means `<skills>/workflow`, the
 collapsed `$AUTO/../workflow`. pj-auto never loads workflow, so nothing replaces `${CLAUDE_SKILL_DIR}` there.
 
-**Read `<plugin>/shared/between-skills.md`, `<plugin>/shared/state.md` and `<plugin>/shared/format.md` before
-anything else.** `shared/between-skills.md` holds the labels, the base branch, the handover comment, the blockers,
-the comments, the pull requests and picking the project. `shared/state.md` is how `project.sh` reads a project, when
-an issue is ready and workable, and what `--next` says comes next. `shared/format.md` is the only description of the
-parent issue, the run order, the sub-issue body, the decisions, the relationships and the split. The split
-and doctor steps read it whole. The issue step reads it only at **The run order**, **Stubs**, **Fixed tokens** and
-**Writing bodies**.
-
 This skill uses these files:
 
 - the script `<plugin>/scripts/project.sh`, written `project.sh` below
 - the script `<plugin>/scripts/issue.sh`, written `issue.sh` below, the writer of the issues, the relationships, the
-  labels and the comments. Its subcommands and stops are in `shared/between-skills.md` under **Writing to GitHub**
+  labels and the comments. Its subcommands and stops are in **Writing to GitHub** in `shared/between-skills.md`
 - the script `<plugin>/scripts/level.sh`, written `level.sh` below (see **The level**)
 - the script `<plugin>/scripts/flow.sh`, written `flow.sh` below
 - the script `<plugin>/scripts/include.sh`, written `include.sh` below. The issue step and the sync call `share`,
@@ -81,6 +73,18 @@ This skill uses these files:
 **Language**: talk to the user in the user's language. Write issue, comment and pull request text in the repository's
 language (`shared/format.md`, **Writing bodies**). The tokens in (`shared/format.md`, **Fixed tokens**) stay in English.
 
+## Read first
+
+Read these sections before anything else:
+
+- **Commands** in `<plugin>/shared/between-skills.md`
+- **Picking the project** in `<plugin>/shared/between-skills.md`
+- **Comments** in `<plugin>/shared/between-skills.md`
+- **Issues in a report** in `<plugin>/shared/between-skills.md`
+
+Each step file names the other sections of `shared/between-skills.md`, `shared/state.md` and `shared/format.md` it
+uses, and the step reads them when it runs.
+
 ## Before you start
 
 This skill files and edits issues, relationships, labels and comments, creates the base branch, pushes, and opens and
@@ -101,7 +105,7 @@ hands one over.**
    for **The level** and `currentBranch` for step 1 of **The split** in `steps/split.md`. `currentBranch` is null on
    a detached HEAD. A dirty working tree does not matter.
 
-   Pick the project as `shared/between-skills.md` says under **Picking the project**. The project picked is `<P>`.
+   Pick the project as **Picking the project** in `shared/between-skills.md` says. The project picked is `<P>`.
    Print `project #<P>` once. A number given picks the project, a sub-issue's number its parent.
 2. **The level and `$TMP`.** Take **The level**. Then run `mktemp -d` once and use the directory it printed as `$TMP`.
    Print `tmp <dir>` once, so that a context summary can find it again. A shell variable does not outlive one command,

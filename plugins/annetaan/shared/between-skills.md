@@ -2,8 +2,8 @@
 
 This file holds what `pj-plan`, `pj-auto`, `cleanup` and `pj-roadmap` agree on between them: who creates
 the base branch, the labels, the comments, the pull requests, how they name an issue to the user, the commands
-and how they write to GitHub. Each of them reads it first.
-The project reviewer looks up **Blockers**, and `pj-auto/steps/run-issue.md` looks up **Pull requests**.
+and how they write to GitHub. `pj-plan` reads it first. The other skills and the project
+reviewer read the sections their files name.
 The issues and their bodies are in `format.md`, and how `project.sh` judges a project is in `state.md`, both next to
 this file.
 
@@ -20,8 +20,8 @@ this file.
 | `cleanup` | runs once the user has merged a project's pull request: it closes the parent, removes every worktree of the project after moving its work reports into the main working tree, deletes the base branch on origin and locally, fast-forwards the local `<from>`, and deletes the old work reports in the main working tree |
 | `pj-roadmap` | brings the repository's roadmap file into the format (`format.md`, **The roadmap file**) on a branch of its own and opens a pull request that the user merges. `cleanup` tidies up after it |
 
-The roadmap file, its line and its task are in `format.md` under **The roadmap file**, **The parent issue body** and
-**The roadmap task**.
+The roadmap file, its line and its task are in **The roadmap file** in `format.md`, **The parent issue body** in
+`format.md` and **The roadmap task** in `format.md`.
 
 **The user decides by ticking boxes on GitHub.** Every question a task raises that only the user can answer is a
 decision (`format.md`, **Decisions**), and **What a human is asked** in `judgement.md` sorts it by whether it can be

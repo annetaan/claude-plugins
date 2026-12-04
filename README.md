@@ -9,12 +9,16 @@ If something breaks for you, please open an issue. Pull requests are welcome too
 
 ## Install
 
+Add the marketplace once, then install the plugins you want:
+
 ```
 /plugin marketplace add annetaan/claude-plugins
 /plugin install annetaan@annetaan
+/plugin install remote-launcher@annetaan
 ```
 
-The plugin needs `git`, `gh` 2.99.0 or later, and Bun or Node.js 24 or later.
+annetaan needs `git`, `gh` 2.99.0 or later, and Bun or Node.js 24 or later. remote-launcher needs Bun or Node.js 24
+or later, and Herdr.app with herdr-core ([what it needs](plugins/remote-launcher/README.md#what-it-needs)).
 
 Installed plugins stay at their version until you update them. To pick up later changes, run this in a shell,
 then `/reload-plugins` in any session that is already open:
@@ -22,6 +26,7 @@ then `/reload-plugins` in any session that is already open:
 ```
 claude plugin marketplace update annetaan
 claude plugin update annetaan@annetaan
+claude plugin update remote-launcher@annetaan
 ```
 
 Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` and choose Enable auto-update.
@@ -30,7 +35,8 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 
 | Plugin | Install | Skills |
 | --- | --- | --- |
-| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [9 skills](plugins/annetaan/README.md#skills) |
+| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [8 skills](plugins/annetaan/README.md#skills) |
+| [remote-launcher](plugins/remote-launcher) | `/plugin install remote-launcher@annetaan` | [1 skill](plugins/remote-launcher/README.md#skills) |
 
 - [workflow](plugins/annetaan/skills/workflow) runs one implementation, from design to pull request, in a worktree of its own, and
   [cleanup](plugins/annetaan/README.md#cleanup) tidies up after it.
@@ -44,11 +50,16 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
   renders a video of under one minute from it.
 - [pr-humans](plugins/annetaan/README.md#pr-humans) records on a pull request, open or closed, how people took part
   in it: where it came from, what they decided and what they edited by hand.
-- [remote-launcher](plugins/annetaan/README.md#remote-launcher) opens Claude Code sessions in a Herdr.app space from
-  the Claude app on your phone, and the same sessions show in Herdr.app when you are back.
+- [start](plugins/remote-launcher/README.md#start), the skill of the remote-launcher plugin, opens Claude Code
+  sessions in a Herdr.app space from the Claude app on your phone, and the same sessions show in Herdr.app when you
+  are back.
 
 [How the skills fit together](plugins/annetaan/README.md#how-the-skills-fit-together) explains how workflow and the
 pj skills relate.
+
+remote-launcher used to be a skill of the annetaan plugin. Install it with `/plugin install remote-launcher@annetaan`
+and run `/remote-launcher:start` where you ran `/annetaan:remote-launcher`. A launcher the old skill started keeps
+running the old skill: close its `launcher` tab in Herdr.app, then run `/remote-launcher:start`.
 
 ## License
 

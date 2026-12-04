@@ -72,7 +72,7 @@ export const launcherArgv = (space: string, plugin: string, script: string): rea
   "--allowedTools",
   `Bash(${script} *)`,
   "--",
-  "/annetaan:remote-launcher serve",
+  "/remote-launcher:start serve",
 ];
 
 export const newArgv = (

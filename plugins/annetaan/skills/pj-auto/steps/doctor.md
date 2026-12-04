@@ -28,7 +28,7 @@ it after every reviewer return.
    <plugin>/scripts/project.sh <P> --order
    ```
 
-   Read `project.sh`'s output whole, as `shared/between-skills.md` says under **Commands**.
+   Read `project.sh`'s output whole, as **Commands** in `shared/between-skills.md` says.
 
    When `project.sh` fails, for instance with `has no From: line` or `is blocked by #<X>, which is no project`, quote
    its message and end the step `stop`. On `is blocked by #<X>, which is no project`, a human has to remove that relationship on
@@ -112,7 +112,7 @@ new decision in the issue (`question` in `roles/review.md`). A question a model 
   6 says.
   The report lists the new decision among the decisions left for the user.
 - After the user ticks `Split as proposed`, the next doctor step's reviewer reports `ticked-not-held` on the issue. Its writer
-  returns the split as `roles/issue.md` says under **What to return**, and phase 4 files parts 2 to N and
+  returns the split as **What to return** in `roles/issue.md` says, and phase 4 files parts 2 to N and
   their edges.
 - **`decision-changed`** needs no user: the user already answered by ticking. It goes to the parent's writer, which
   redraws `## Design` for the new option, takes `(by model)` off the old one, and returns a rework stub for each
@@ -156,8 +156,9 @@ parent lint.
 Accept a sub-issue body on a clear lint, `decisions-open`, `decisions-contradictory`, or both of those two.
 `decisions-open` holds while a decision is still open, and `decisions-contradictory` while a decision the user left
 with two boxes ticked is still so. Accept a parent body on a clear parent lint, and read it for what that lint has no
-code for: no line numbers, and its `From:` line, its `Roadmap:` line and its `## Order` reading as they do on GitHub. Send a body that fails back to its writer with
-`SendMessage` and say what to fix.
+code for: no line numbers, its `From:` line, its `Roadmap:` line and its `## Order` reading as they do on GitHub
+(**The run order** in `shared/format.md`), and its text in the repository's language (**Writing bodies** in
+`shared/format.md`). Send a body that fails back to its writer with `SendMessage` and say what to fix.
 
 **When a writer could not fix something**, it goes into the report as a finding left, and that issue gets no `ready`.
 
@@ -215,7 +216,7 @@ without a merge and never merges. Drop that edge too, and say so. Keep `parent.m
 
 Write in this order. The bodies come first because every later write to an issue, a comment, an edge or a stub
 filed blocking it, moves its `updatedAt`, and the guard of `issue.sh edit` would then stop on the step's own work. The
-stops of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**. **When a command fails halfway**,
+stops of `issue.sh` are in **Writing to GitHub** in `shared/between-skills.md`. **When a command fails halfway**,
 or `issue.sh` stops on a reason these steps do not name, end the step `stop` and tell the user what was written and what was not,
 with the numbers.
 
@@ -242,7 +243,7 @@ with the numbers.
    ```
 
    A `lint` stop goes back to that writer, as the lint of phase 3 does. A `moved` stop is handled as
-   `shared/between-skills.md` says for `decisions`.
+   **Writing to GitHub** in `shared/between-skills.md` says for `decisions`.
 
 2. **File what is new.** For a split, file parts 2 to N and keep a map from each part to the `number` it prints. A
    stub is filed blocking the issue it was found in. A rework stub the parent's writer returned for a closed
@@ -322,8 +323,8 @@ with the numbers.
    ```
 
 7. **The run order.** Read it again, now that the edges and the issues have changed. `issue.sh order` writes `list`
-   under the parent's `## Order`, one line per number as `1. #<n>`, through `--order-body`, and `shared/state.md`
-   says what it keeps.
+   under the parent's `## Order`, one line per number as `1. #<n>`, through `--order-body`, and **Reading a project**
+   in `shared/state.md` says what it keeps.
 
    ```bash
    <plugin>/scripts/project.sh <P>

@@ -11,6 +11,11 @@ Install it once. As skills get added, run `claude plugin marketplace update anne
 `claude plugin update annetaan@annetaan` in a shell to keep up, or turn on auto-update for the `annetaan`
 marketplace in `/plugin`.
 
+remote-launcher left this plugin and is now a plugin of its own, [remote-launcher](../remote-launcher/README.md).
+Install it with `/plugin install remote-launcher@annetaan` and run `/remote-launcher:start` where you ran
+`/annetaan:remote-launcher`. A launcher the old skill started keeps running the old skill: close its `launcher` tab in
+Herdr.app, then run `/remote-launcher:start`.
+
 ## What it needs
 
 The plugin needs `git`, `gh` 2.99.0 or later, and Bun or Node.js 24 or later. Without either runtime, a script
@@ -137,8 +142,7 @@ your decisions there too.
 ## Skills
 
 A skill whose `description` matches a request normally starts without being named. The ones here do not. Each one
-writes to your clone, git or GitHub, or opens tabs and starts sessions on your machine, as its own section says, so
-each skill here starts only when you name it or invoke its slash form. One request is the exception: asking to resolve the conflicts of a pull request, in any words, starts
+writes to your clone, git or GitHub, as its own section says, so each skill here starts only when you name it or invoke its slash form. One request is the exception: asking to resolve the conflicts of a pull request, in any words, starts
 `workflow`, or `pj-auto` for a project's pull request, because the request itself says what to do
 ([Conflicts](skills/workflow/README.md#conflicts)).
 
@@ -461,46 +465,6 @@ What it needs: gh logged in, with access to comment on the pull requests.
 /annetaan:pr-humans every PR of project #17 that is not recorded yet
 ```
 
-### remote-launcher
-
-`/annetaan:remote-launcher` ([details](skills/remote-launcher/SKILL.md)) lets you start Claude Code sessions on your
-Mac from the Claude app on your phone, in a [Herdr.app](https://herdr.dev) space, and find them in Herdr.app when you
-are back. It builds no server. It drives Herdr.app, herdr-core and Claude Code's Remote Control.
-
-1. At home, run it in a session inside a Herdr.app space. It opens a tab named `launcher` and starts a session with
-   Remote Control in it, named `<space>: launcher`. Run it again and it keeps the launcher that runs, or ends the old
-   one and opens a new `launcher` tab when its Claude Code has ended.
-2. Away from home, open that session in the Claude app and say what you want: start work on something, pick up a
-   session that ended, turn on Remote Control in a session that already runs in the space, such as one started at
-   home without it, under the name `<space>-<topic>` in ASCII, see what runs, or close a tab. The launcher does none
-   of the work itself. It can run only the skill's script.
-3. Each session it starts runs in a new tab of the space, named by the topic, with Remote Control under the name
-   `<space>: <topic>`, so you go on with it in the app. A new session starts with your request already sent, so it is
-   working on it by the time it shows in the app. A session it picks up resumes in its own directory.
-4. Back home, the sessions are in their tabs in Herdr.app, with the same conversation the app shows.
-
-It closes only a terminal it started whose session is idle, and never the launcher. Other panes of the tab stay.
-It types into a session it did not start only to turn on Remote Control, when that session is idle and its prompt
-line is empty.
-
-```
-/annetaan:remote-launcher
-```
-
-What it needs:
-
-- Herdr.app with herdr-core, and the skill run from a session inside a Herdr.app space.
-- Remote Control, which needs a claude.ai subscription. On Team and Enterprise, an Owner turns it on first.
-- A Mac that does not sleep on power: System Settings > Battery > Options, or `caffeinate -s` in a terminal.
-- Herdr.app left open while away. With Herdr.app quit, the launcher can open no tab, and every command stops and says
-  so.
-- After a long network drop, a restart of the Mac, or a closed `launcher` tab, the launcher has ended. Run
-  `/annetaan:remote-launcher` again at home. Herdr.app keeps the tabs after a restart, but each holds a shell, not
-  Claude Code.
-
-The launcher session runs in Claude Code's restricted mode. It can run only the skill's script, and it reads none of
-your settings files.
-
 ## Agents
 
 These are the sub-agents the skills spawn. Anything under `agents/` becomes callable as `annetaan:<name>`.
@@ -531,7 +495,7 @@ review, `annetaan:pj-planner`, in `pj-plan` and in `pj-auto`'s split step, and `
 
 `pj-auto` runs the three pj agents and workflow's.
 
-`pj-roadmap`, `cleanup` and `remote-launcher` have no agents of their own.
+`pj-roadmap` and `cleanup` have no agents of their own.
 
 The agent definitions are thin. The substance of each role lives in the skill's `roles/*.md`, and an agent reads
 that path out of the prompt the main session hands it.
@@ -609,10 +573,11 @@ loaded at run time.
 
 Create `skills/<name>/SKILL.md`. Everything under `skills/` is picked up on its own.
 
-Users get a change only through a new `version` in `plugin.json`, and without one they keep the cached copy, so every
-change under `plugins/annetaan/` needs one. `bash tests/plugin-version.sh` fails until the version is above the default
-branch's, and `bash tests/plugin-version.sh --bump`, run from the repository root, writes it. Nobody edits the version
-by hand.
+Users get a change only through a new `version` in the plugin's `plugin.json`, and without one they keep the cached
+copy, so every change under `plugins/<name>/` needs one in `plugins/<name>/.claude-plugin/plugin.json`.
+`bash tests/plugin-version.sh` checks every plugin and fails until each changed plugin's version is above the default
+branch's, and `bash tests/plugin-version.sh --bump`, run from the repository root, writes every version that needs
+it. A plugin new on the branch passes with the version it was created with. Nobody edits a version by hand.
 
 `bash tests/run.sh` installs the dev dependencies when `node_modules` lacks them, then runs the type check, oxlint,
 oxfmt and the tests in parallel. With no argument it runs the `ci` and `full` tiers, plus the race tests

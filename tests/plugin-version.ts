@@ -1,8 +1,10 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
 type Version = readonly [number, number, number];
+
+type Outcome = { readonly ok: boolean; readonly line: string };
 
 const THREE_INTEGERS = /^(\d+)\.(\d+)\.(\d+)$/;
 const VERSION_FIELD = /("version"\s*:\s*")[^"]*(")/;
@@ -35,8 +37,6 @@ const withVersion = (text: string, next: string): string =>
   text.replace(VERSION_FIELD, (_, before: string, after: string) => `${before}${next}${after}`);
 
 const root = join(import.meta.dirname, "..");
-const PLUGIN = "plugins/annetaan";
-const MANIFEST = `${PLUGIN}/.claude-plugin/plugin.json`;
 
 const fail = (message: string): never => {
   process.stderr.write(`FAIL: ${message}\n`);
@@ -52,6 +52,8 @@ const git = (args: readonly string[]): string | null => {
   return result.status === 0 ? result.stdout : null;
 };
 
+const gitOrExit = (args: readonly string[]): string => git(args) ?? process.exit(1);
+
 const args = process.argv.slice(2);
 if (!(args.length === 0 || (args.length === 1 && args[0] === "--bump"))) {
   fail("usage: bash tests/plugin-version.sh [--bump]");
@@ -63,49 +65,83 @@ const defaultBranch =
 if (git(["rev-parse", "-q", "--verify", `${defaultBranch}^{commit}`]) === null) {
   fail(`${defaultBranch} does not name a commit`);
 }
+const merging = git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]) !== null;
 const base =
-  git(["merge-base", "HEAD", defaultBranch])?.trim() ??
+  git(["merge-base", defaultBranch, "HEAD", ...(merging ? ["MERGE_HEAD"] : [])])?.trim() ??
   fail(`HEAD has no merge base with ${defaultBranch}`);
 
-const changed = git(["diff", "--name-only", base, "--", PLUGIN]);
-const untracked = git(["ls-files", "--others", "--exclude-standard", "--", PLUGIN]);
-if (changed === null || untracked === null) {
-  process.exit(1);
-}
-if (changed === "" && untracked === "") {
-  process.stdout.write(`ok: nothing under ${PLUGIN} differs from ${defaultBranch}\n`);
-  process.exit(0);
-}
-
-const versionAt = (ref: string, where: string): Version =>
-  parseVersion(git(["show", `${ref}:${MANIFEST}`]) ?? "") ??
-  fail(`${MANIFEST} ${where} has no usable version`);
-const baseVersion = versionAt(base, "at the merge base");
-const defaultVersion = versionAt(defaultBranch, `on ${defaultBranch}`);
-
-const manifestPath = join(root, MANIFEST);
-const readManifest = (): string | null => {
+const readText = (path: string): string | null => {
   try {
-    return readFileSync(manifestPath, "utf8");
+    return readFileSync(path, "utf8");
   } catch {
     return null;
   }
 };
-const text = readManifest() ?? "";
-const current = parseVersion(text) ?? fail(`${MANIFEST} in the working tree has no usable version`);
-const currentText = (JSON.parse(text) as { readonly version: string }).version;
 
-const floor = compareVersions(baseVersion, defaultVersion) >= 0 ? baseVersion : defaultVersion;
-const floorText = floor.join(".");
-if (compareVersions(current, floor) > 0) {
-  process.stdout.write(`ok: ${MANIFEST} is ${currentText}, above ${floorText}\n`);
-  process.exit(0);
-}
-if (!bump) {
-  fail(
-    `${MANIFEST} is ${currentText}, not above ${floorText}; run bash tests/plugin-version.sh --bump`,
+const checkPlugin = (plugin: string): Outcome => {
+  const manifest = `${plugin}/.claude-plugin/plugin.json`;
+  const changed = gitOrExit(["diff", "--name-only", base, "--", plugin]);
+  const untracked = gitOrExit(["ls-files", "--others", "--exclude-standard", "--", plugin]);
+  if (changed === "" && untracked === "") {
+    return { ok: true, line: `ok: nothing under ${plugin} differs from ${defaultBranch}` };
+  }
+
+  const refs = [
+    { ref: base, where: "at the merge base" },
+    { ref: defaultBranch, where: `on ${defaultBranch}` },
+  ].filter(({ ref }) => gitOrExit(["ls-tree", "--name-only", ref, "--", manifest]) !== "");
+  const floors: Version[] = [];
+  for (const { ref, where } of refs) {
+    const version = parseVersion(git(["show", `${ref}:${manifest}`]) ?? "");
+    if (version === null) {
+      return { ok: false, line: `FAIL: ${manifest} ${where} has no usable version` };
+    }
+    floors.push(version);
+  }
+
+  const manifestPath = join(root, manifest);
+  const text = readText(manifestPath) ?? "";
+  const current = parseVersion(text);
+  if (current === null) {
+    return { ok: false, line: `FAIL: ${manifest} in the working tree has no usable version` };
+  }
+  const currentText = (JSON.parse(text) as { readonly version: string }).version;
+
+  const floor = floors.reduce<Version | null>(
+    (high, version) => (high === null || compareVersions(version, high) > 0 ? version : high),
+    null,
   );
+  if (floor === null) {
+    return { ok: true, line: `ok: ${manifest} is ${currentText}, new on this branch` };
+  }
+  const floorText = floor.join(".");
+  if (compareVersions(current, floor) > 0) {
+    return { ok: true, line: `ok: ${manifest} is ${currentText}, above ${floorText}` };
+  }
+  if (!bump) {
+    return {
+      ok: false,
+      line: `FAIL: ${manifest} is ${currentText}, not above ${floorText}; run bash tests/plugin-version.sh --bump`,
+    };
+  }
+  const next = `${floor[0]}.${floor[1] + 1}.0`;
+  writeFileSync(manifestPath, withVersion(text, next));
+  return { ok: true, line: `bumped: ${manifest} is ${next}` };
+};
+
+const plugins = readdirSync(join(root, "plugins"))
+  .toSorted()
+  .map((name) => `plugins/${name}`)
+  .filter((plugin) => statSync(join(root, plugin)).isDirectory());
+
+let failed = false;
+for (const plugin of plugins) {
+  const outcome = checkPlugin(plugin);
+  if (outcome.ok) {
+    process.stdout.write(`${outcome.line}\n`);
+  } else {
+    process.stderr.write(`${outcome.line}\n`);
+    failed = true;
+  }
 }
-const next = `${floor[0]}.${floor[1] + 1}.0`;
-writeFileSync(manifestPath, withVersion(text, next));
-process.stdout.write(`bumped: ${MANIFEST} is ${next}\n`);
+process.exitCode = failed ? 1 : 0;

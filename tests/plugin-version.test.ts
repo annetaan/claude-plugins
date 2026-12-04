@@ -157,3 +157,92 @@ test("fails when the working tree's version is not three integers", () => {
     stderr: `FAIL: ${MANIFEST} in the working tree has no usable version\n`,
   });
 });
+
+const OTHER = "plugins/other/.claude-plugin/plugin.json";
+const FRESH = "plugins/fresh/.claude-plugin/plugin.json";
+
+const addPlugin = (work: string, path: string, version: string): void => {
+  mkdirSync(join(work, path, ".."), { recursive: true });
+  writeFileSync(join(work, path), manifest(version));
+};
+
+const twoPlugins = (name: string): string => {
+  const work = fixture(name, "0.9.0");
+  git(work, "checkout", "-q", "main");
+  addPlugin(work, OTHER, "0.9.0");
+  git(work, "add", "-A");
+  git(work, "commit", "-q", "-m", "other");
+  git(work, "push", "-q", "origin", "main");
+  git(work, "fetch", "-q", "origin");
+  git(work, "checkout", "-q", "-B", "feat", "main");
+  return work;
+};
+
+test("checks every plugin, and fails only the one that changed", () => {
+  const work = twoPlugins("two");
+  writeFileSync(join(work, "plugins/other/x.md"), "x\n");
+  assert.deepEqual(check(work), {
+    code: 1,
+    stdout: "ok: nothing under plugins/annetaan differs from origin/main\n",
+    stderr: `FAIL: ${OTHER} is 0.9.0, not above 0.9.0; run bash tests/plugin-version.sh --bump\n`,
+  });
+});
+
+test("passes a plugin new on the branch with the version it was created with", () => {
+  const work = fixture("fresh", "0.9.0");
+  addPlugin(work, FRESH, "0.1.0");
+  assert.deepEqual(check(work), {
+    code: 0,
+    stdout: `ok: nothing under plugins/annetaan differs from origin/main\nok: ${FRESH} is 0.1.0, new on this branch\n`,
+    stderr: "",
+  });
+});
+
+test("fails a plugin new on the branch with no usable version", () => {
+  const work = fixture("fresh-malformed", "0.9.0");
+  addPlugin(work, FRESH, "x");
+  assert.deepEqual(check(work), {
+    code: 1,
+    stdout: "ok: nothing under plugins/annetaan differs from origin/main\n",
+    stderr: `FAIL: ${FRESH} in the working tree has no usable version\n`,
+  });
+});
+
+test("--bump writes only the plugins that fail and leaves the others byte for byte", () => {
+  const work = twoPlugins("bump-some");
+  change(work);
+  writeFileSync(join(work, MANIFEST), manifest("0.10.0"));
+  writeFileSync(join(work, "plugins/other/x.md"), "x\n");
+  addPlugin(work, FRESH, "0.1.0");
+  const annetaan = readFileSync(join(work, MANIFEST), "utf8");
+  const fresh = readFileSync(join(work, FRESH), "utf8");
+  assert.deepEqual(check(work, "--bump"), {
+    code: 0,
+    stdout: `ok: ${MANIFEST} is 0.10.0, above 0.9.0\nok: ${FRESH} is 0.1.0, new on this branch\nbumped: ${OTHER} is 0.10.0\n`,
+    stderr: "",
+  });
+  assert.equal(readFileSync(join(work, MANIFEST), "utf8"), annetaan);
+  assert.equal(readFileSync(join(work, FRESH), "utf8"), fresh);
+  assert.equal(readFileSync(join(work, OTHER), "utf8"), manifest("0.10.0"));
+});
+
+test("takes what a merge in progress brings in from the default branch as already there", () => {
+  const work = fixture("merging", "0.9.0");
+  change(work);
+  writeFileSync(join(work, MANIFEST), manifest("0.10.0"));
+  git(work, "add", "-A");
+  git(work, "commit", "-q", "-m", "feat at 0.10.0");
+  git(work, "checkout", "-q", "main");
+  addPlugin(work, OTHER, "0.1.0");
+  git(work, "add", "-A");
+  git(work, "commit", "-q", "-m", "other on main");
+  git(work, "push", "-q", "origin", "main");
+  git(work, "fetch", "-q", "origin");
+  git(work, "checkout", "-q", "feat");
+  git(work, "merge", "-q", "--no-commit", "--no-ff", "origin/main");
+  assert.deepEqual(check(work), {
+    code: 0,
+    stdout: `ok: ${MANIFEST} is 0.10.0, above 0.9.0\nok: nothing under plugins/other differs from origin/main\n`,
+    stderr: "",
+  });
+});

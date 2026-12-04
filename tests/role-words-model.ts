@@ -92,7 +92,7 @@ const JUDGEMENT_DESIGN: ReadTarget = {
 export const ROLES: readonly RoleSpec[] = [
   {
     name: "workflow standalone",
-    alwaysCeiling: 14852,
+    alwaysCeiling: 14850,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/standalone.md` },
@@ -166,15 +166,50 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj-auto main",
-    alwaysCeiling: 19033,
+    alwaysCeiling: 5147,
     entry: `${PA}/SKILL.md`,
     always: [
-      { path: `${SH}/between-skills.md` },
-      { path: `${SH}/state.md` },
-      { path: `${SH}/format.md` },
       { path: `${SH}/level.md` },
+      {
+        path: `${SH}/between-skills.md`,
+        sections: ["Commands", "Picking the project", "Comments", "Issues in a report"],
+      },
     ],
     may: [
+      {
+        path: `${SH}/between-skills.md`,
+        sections: [
+          "The base branch",
+          "Labels",
+          "Titles",
+          "The handover comment",
+          "Pull requests",
+          "Writing to GitHub",
+        ],
+      },
+      {
+        path: `${SH}/state.md`,
+        sections: [
+          "Reading a project",
+          "When a project is merged",
+          "When an issue is ready",
+          "When an issue is workable",
+          "What comes next",
+          "Is the body still current?",
+        ],
+      },
+      {
+        path: `${SH}/format.md`,
+        sections: [
+          "Projects",
+          "Relationships",
+          "The parent issue body",
+          "The sub-issue body",
+          "The split",
+          "Fixed tokens",
+          "Writing bodies",
+        ],
+      },
       { path: `${PA}/steps/split.md` },
       { path: `${PA}/steps/doctor.md` },
       { path: `${PA}/steps/issue.md` },
@@ -318,7 +353,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj planner",
-    alwaysCeiling: 11952,
+    alwaysCeiling: 11946,
     entry: `${PP}/roles/plan.md`,
     always: [{ path: `${SH}/format.md` }, JUDGEMENT_DESIGN],
     may: [{ path: `${SH}/typescript.md` }],
@@ -326,7 +361,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "issue writer",
-    alwaysCeiling: 14565,
+    alwaysCeiling: 14559,
     entry: `${PA}/roles/issue.md`,
     always: [{ path: `${SH}/format.md` }, JUDGEMENT_DESIGN],
     may: [{ path: `${SH}/typescript.md` }],
@@ -334,7 +369,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "project reviewer",
-    alwaysCeiling: 14753,
+    alwaysCeiling: 14750,
     entry: `${PA}/roles/review.md`,
     always: [
       { path: `${SH}/format.md` },

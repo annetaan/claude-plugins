@@ -16,7 +16,7 @@ At the start of the step, run `git status --porcelain` once and keep its output.
 ## The split
 
 This section runs on `split` / `file`: the project has no sub-issue and its parent holds no open decision. The stops
-of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
+of `issue.sh` are in **Writing to GitHub** in `shared/between-skills.md`.
 
 1. **Read the project and where the code is read.** Read the project, keep its JSON for the planner, and keep
    `parent.updatedAt` as `<since>`. When it fails, quote its message and end the step `stop`.
@@ -101,7 +101,7 @@ of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
    Send each lint reason, each failed edge check and each numbering failure back to the planner, as **Sending to the
    planner** in step 2 says, and write the split it returns over the same file. Check again until the lint gives
    `ok` and every check holds.
-5. **By `outcome`.** The lint names one of four.
+5. **By `outcome`.** The lint names one of four (**The split** in `shared/format.md`).
    - **`no`**: end the step `stop` with the planner's why. Nothing is written.
    - **`wait`**: read again before the first write, as step 7 does. Then one call per `- remove #<Q>:` line, then
      one per `- add #<Q>:` line. `relate add` checks the order itself.
@@ -140,9 +140,9 @@ of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
    instruction. When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with
    `agents.pj-issue-writer.fallback`.
 
-   Each writer sends back a title and a body in the shape `shared/format.md` gives a sub-issue, or a statement that
-   the split or the parent does not hold. **Check every body.** Write each one to `$TMP/T<k>.md` as it comes back, and
-   lint it.
+   Each writer sends back a title and a body in the shape of **The sub-issue body** in `shared/format.md`, or a
+   statement that the split or the parent does not hold. **Check every body.** Write each one to `$TMP/T<k>.md` as it
+   comes back, and lint it.
 
    ```bash
    <plugin>/scripts/project.sh --lint "$TMP/T<k>.md"
@@ -200,8 +200,8 @@ of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
    ```
 
    A `lint` stop goes back to the writer of `T<k>` with `SendMessage`, and its answer is written over the same file
-   and appended again. A `moved` stop is handled as `shared/between-skills.md` says for `decisions`. Anything else ends
-   the step `stop` with what was written.
+   and appended again. A `moved` stop is handled as **Writing to GitHub** in `shared/between-skills.md` says for
+   `decisions`. Anything else ends the step `stop` with what was written.
 
 10. **The sub-issues, `doing`, `## Order` and the titles.**
 
@@ -258,7 +258,7 @@ Then check the result against the split:
 <plugin>/scripts/project.sh <P> --order
 ```
 
-The fields are in `shared/state.md` under **Reading a project**. Every task of the split is there, and its
+The fields are in **Reading a project** in `shared/state.md`. Every task of the split is there, and its
 `blockedBy` matches its `After:` line, with `<P>` as the `parent` of every blocker. The decision counts and the lint
 match the bodies. Every sub-issue's `title` equals its `wantedTitle`. `parent.orderCheck.ok` is true with `missing`
 empty, and `parent.baseExists` is false. `parent.labels` holds `doing`. `--order` finds no cycle. Anything that does

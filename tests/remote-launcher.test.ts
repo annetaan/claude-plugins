@@ -30,7 +30,7 @@ import {
   type AppSpace,
   type CoreTerminal,
   type CoreTerminalDetail,
-} from "../plugins/annetaan/skills/remote-launcher/scripts/pure/herdr.ts";
+} from "../plugins/remote-launcher/skills/start/scripts/pure/herdr.ts";
 import {
   encodeProjectDir,
   headOf,
@@ -43,16 +43,16 @@ import {
   pickEnded,
   type Candidate,
   type Head,
-} from "../plugins/annetaan/skills/remote-launcher/scripts/pure/sessions.ts";
+} from "../plugins/remote-launcher/skills/start/scripts/pure/sessions.ts";
 import {
   promptText,
   remoteOutcome,
-} from "../plugins/annetaan/skills/remote-launcher/scripts/pure/screen.ts";
+} from "../plugins/remote-launcher/skills/start/scripts/pure/screen.ts";
 
 const root = join(import.meta.dirname, "..");
-const skill = join(root, "plugins/annetaan/skills/remote-launcher");
+const skill = join(root, "plugins/remote-launcher/skills/start");
 const script = join(skill, "scripts/launcher.sh");
-const plugin = join(root, "plugins/annetaan");
+const plugin = join(root, "plugins/remote-launcher");
 
 const terminal = (
   address: string,
@@ -101,7 +101,7 @@ test("launcher argv: restricted, plugin dir, Bash only, dontAsk, the script rule
     "--allowedTools",
     "Bash(/plug/s/launcher.sh *)",
     "--",
-    "/annetaan:remote-launcher serve",
+    "/remote-launcher:start serve",
   ]);
 });
 
@@ -466,7 +466,7 @@ const userLine = (fields: Readonly<Record<string, unknown>>, content: string): s
   JSON.stringify({ type: "user", message: { role: "user", content }, ...fields });
 
 const serveContent =
-  "<command-message>annetaan:remote-launcher</command-message>\n<command-name>/annetaan:remote-launcher</command-name>\n<command-args>serve</command-args>";
+  "<command-message>remote-launcher:start</command-message>\n<command-name>/remote-launcher:start</command-name>\n<command-args>serve</command-args>";
 
 const logText = (
   cwd: string,

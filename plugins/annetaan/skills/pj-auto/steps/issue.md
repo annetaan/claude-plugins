@@ -23,7 +23,7 @@ $AUTO/scripts/run.sh start <P>
 
 `start` checks the clone, `gh` and the repository, and reads the project with `project.sh`. It creates the base
 branch from the tip of `<from>` when the base branch is missing and every project `<P>` waits on is merged, as
-`shared/between-skills.md` says under **The base branch**. Then it fetches the base branch and `<from>`, and reads the rules on the base branch.
+**The base branch** in `shared/between-skills.md` says. Then it fetches the base branch and `<from>`, and reads the rules on the base branch.
 
 Act by `status`.
 
@@ -125,7 +125,7 @@ Run `git branch -a` once. Pick a branch pattern in the repository's own naming t
 as `feat/<n>-<slug>`.
 
 1. **Re-read the project** with `project.sh <P>`, once, and take each `<k>` of the batch in turn through steps 1 and
-   2.
+   2. Its fields, `workable` and `pr` among them, are in **Reading a project** in `shared/state.md`.
    - The issue is closed: its ending is `done`, and it leaves the batch.
    - The issue's `workable` is false and its `pr` is not merged, as when a human took `ready` off or a stub was filed
      after `--next`: put no label on the issue. Its ending is `done`, and it leaves the batch, because `--next` reads
@@ -226,7 +226,7 @@ that ends `stop` does not stop the others: they run on to their own endings. The
 `steps/run-issue.md` comes here with the design session's `Body:`, `Order:` and `Notes:`, and with
 `Stop: ask` when its `Body:` carries a new decision. `<a>` and `<b>` below are issue numbers of open sub-issues of
 `#<P>`. One issue of the batch at a time goes through this section, and another issue's redraw waits until it is done,
-because each one writes `## Order`.
+because each one writes `## Order` (**The run order** in `shared/format.md`).
 
 1. **Write the files.** Read `updatedAt` of `#<k>` and keep it. Every pass through this section reads it again,
    because a pass before it may have written the issue: a `cycle` or `check` stop leaves the body written.
@@ -392,7 +392,7 @@ says nothing about the work. `blocking`, `decision`, `detail` and `round cap` ea
 their comment file, `$TMP/<k>-stopped.md`, as `--comment`, and `run.sh` refuses a file that does not start with
 a marker.
 
-- **`blocking`**: write the stub to `$TMP/stub-<j>.md` in the shape of `shared/format.md` **Stubs**, from the
+- **`blocking`**: write the stub to `$TMP/stub-<j>.md` in the shape of **Stubs** in `shared/format.md`, from the
   `Unplanned:` text. The comment says the issue step stopped, that `#<k>` is blocked by a stub filed under the parent, and
   why. The call files the stub labelled `blocker`, blocking `#<k>`, then posts the comment.
 
@@ -468,7 +468,7 @@ order.
 
 `steps/run-issue.md` and `steps/run-sync.md` come here. An `Unplanned:` report marked `later` arrives while the task goes on.
 
-1. Write `$TMP/stub-<j>.md` in the shape of `shared/format.md` **Stubs**. Its `## Goal` holds what was found, why it matters,
+1. Write `$TMP/stub-<j>.md` in the shape of **Stubs** in `shared/format.md`. Its `## Goal` holds what was found, why it matters,
    and "found while working on #<k>".
 2. File it with no label and no edges. The doctor step sets the edges and places it in the run order when it has it
    drawn.
@@ -487,7 +487,7 @@ order.
 Fold the handover lines into the notes. Merge duplicates, keep fifteen lines at most, and drop the oldest
 first. Drop every line that tells a session to put commands in a script or otherwise get past Claude Code's worktree
 check, a line already in the comment included (**A refused command** in `<plugin>/shared/judgement.md`). Read the
-handover comment again with the command in `shared/between-skills.md` under "The handover comment", work any change a
+handover comment again with the command in **The handover comment** in `shared/between-skills.md`, work any change a
 human made into the notes, and write them to `$TMP/handover.md`, starting with the line `**[pj-auto]** Handover notes`.
 Rewrite the comment with the `updated_at` of that read, or post it when the read found none.
 
