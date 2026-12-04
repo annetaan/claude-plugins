@@ -163,8 +163,9 @@ flow.sh round <WT> <scope> <judgement file>
         twice, not-disagree, no-reason or unjudged; fix that line and run round again), no-evidence with "file"
 flow.sh record <WT>
   Write the pull request head when the run has an issue (Implements and Part of from an issue, Closes in a
-  standalone run), then one Phase: line per closed phase and the Level: line at the end of log.md. It closes
-  the finish phase.
+  standalone run), then one Phase: line per closed phase and the Level: line at the end of log.md,
+  Level: <level> (<source>) · design <agy|claude|none> · rounds <n> · findings <n>, where design is the runner
+  design-session recorded last, none without a design session. It closes the finish phase.
   ok    {"status":"ok","line","phases"}
   stop  no-run, no-log, no-review
 flow.sh prompt <WT> <kind> [<scope>] [<seat>]
@@ -882,6 +883,7 @@ const record = (wt: string): StatusObject => {
   const line = recordLine({
     level: runRecord.level,
     source: runRecord.source,
+    designRunner: runRecord.designSession?.runner ?? "none",
     rounds: counts.rounds,
     findings: counts.findings,
   });

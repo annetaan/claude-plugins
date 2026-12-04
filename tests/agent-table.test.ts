@@ -11,11 +11,12 @@ test("recordLine and parseRecordLine round trip", () => {
   const fields = {
     level: "high",
     source: "override",
+    designRunner: "agy",
     rounds: 12,
     findings: 107,
-  };
+  } as const;
   const line = recordLine(fields);
-  assert.equal(line, "Level: high (override) · rounds 12 · findings 107");
+  assert.equal(line, "Level: high (override) · design agy · rounds 12 · findings 107");
   assert.deepEqual(parseRecordLine(line), fields);
 });
 
@@ -23,18 +24,32 @@ test("parseRecordLine refuses an unknown level, an unknown source and a trailing
   const line = recordLine({
     level: "standard",
     source: "file",
+    designRunner: "claude",
     rounds: 1,
     findings: 0,
   });
   assert.notEqual(parseRecordLine(line), null);
   assert.equal(parseRecordLine(line.split("standard").join("low")), null);
   assert.equal(parseRecordLine(line.split("(file)").join("(guess)")), null);
+  assert.equal(parseRecordLine(line.split("design claude").join("design codex")), null);
   assert.equal(parseRecordLine(`${line} more`), null);
   assert.equal(
     parseRecordLine(
       "Level: standard (file) · tasks 1 · task rounds 1 · integration rounds 0 · findings 0",
     ),
     null,
+  );
+});
+
+test("parseRecordLine refuses the line without a design runner", () => {
+  assert.equal(parseRecordLine("Level: standard (file) · rounds 1 · findings 0"), null);
+});
+
+test("parseRecordLine reads design none", () => {
+  assert.equal(
+    parseRecordLine("Level: standard (default) · design none · rounds 2 · findings 3")
+      ?.designRunner,
+    "none",
   );
 });
 

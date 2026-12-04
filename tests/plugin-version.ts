@@ -65,8 +65,9 @@ const defaultBranch =
 if (git(["rev-parse", "-q", "--verify", `${defaultBranch}^{commit}`]) === null) {
   fail(`${defaultBranch} does not name a commit`);
 }
+const merging = git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]) !== null;
 const base =
-  git(["merge-base", "HEAD", defaultBranch])?.trim() ??
+  git(["merge-base", defaultBranch, "HEAD", ...(merging ? ["MERGE_HEAD"] : [])])?.trim() ??
   fail(`HEAD has no merge base with ${defaultBranch}`);
 
 const readText = (path: string): string | null => {

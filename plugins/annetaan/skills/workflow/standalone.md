@@ -177,7 +177,9 @@ no open question, ask nothing.
 ```
 
 It posts the issue's one design comment, or rewrites it in place. A `no-marker` stop is fixed in the file and run
-once more. Any other `stop` or exit 1 is quoted, and the run goes on.
+once more. On a `malformed` stop, send its `lines` to the design session through **Sending to the design session** in
+`SKILL.md` to rewrite the `## Design review` section of `<WORKDIR>/design.md`, then write the comment file again and
+run `issue.sh design` once more. Any other `stop`, a second `malformed` or exit 1 is quoted, and the run goes on.
 
 Then present the design summary, the three lines of it in the design session's report, in one **start message**, and
 go on to **The branch** in the same turn, without waiting for an answer. The start message states:

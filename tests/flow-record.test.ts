@@ -67,7 +67,7 @@ const reviewed = (R: string): void => {
   replyFile(join(R, "work-round-1-reply.md"), "- R1.1 disagree: meant", "- R1.2 disagree: meant");
 };
 
-const LINE = "Level: standard (file) · rounds 2 · findings 2";
+const LINE = "Level: standard (file) · design none · rounds 2 · findings 2";
 const logWant = `Implements #3\nPart of #1\n\n## What changed\n\nthe body\n\n${LINE}\n`;
 let recordW = "";
 let logBefore = "";
@@ -111,7 +111,7 @@ test("record: level.sh history reads the recorded log.md back", () => {
   mkdirSync(bin, { recursive: true });
   writeFileSync(
     join(bin, "gh"),
-    '#!/usr/bin/env bash\nif [ "$1 $2" = "issue list" ]; then echo "[]"; exit 0; fi\nprintf "%s\\n" "$FX_GH_JSON"\n',
+    '#!/usr/bin/env bash\nif [ "$1 $2" = "issue list" ]; then echo "[]"; exit 0; fi\nif [ "$1" = "api" ]; then exit 0; fi\nprintf "%s\\n" "$FX_GH_JSON"\n',
     { mode: 0o755 },
   );
   const d = historyOf(read(join(recordW, "log.md")));
@@ -164,13 +164,34 @@ test("record: on a pr or a sync run the top of log.md is left alone", () => {
     const W = begun(...flags, "--level", "high", "--source", "default");
     write(
       join(W, "log.md"),
-      "Implements #7\r\n\r\nbody\r\nLevel: high (file) · rounds 1 · findings 0\r\n",
+      "Implements #7\r\n\r\nbody\r\nLevel: high (file) · design claude · rounds 1 · findings 0\r\n",
     );
-    const line = "Level: high (default) · rounds 0 · findings 0";
+    const line = "Level: high (default) · design none · rounds 0 · findings 0";
     assert.equal(recorded().line, line);
     assert.deepEqual(
       readFileSync(join(W, "log.md")),
       Buffer.from(`Implements #7\r\n\r\nbody\n\n${line}\n`),
+    );
+  }
+});
+
+test("record: the Level: line names the runner design-session recorded last", () => {
+  for (const [calls, runner] of [
+    [[["claude"]], "claude"],
+    [[["agy", "conv-1"]], "agy"],
+    [[["agy", "conv-1"], ["claude"]], "claude"],
+  ] as const) {
+    setup();
+    const W = begun(...STANDALONE, "--level", "standard", "--source", "file");
+    reviewed(join(W, "review"));
+    for (const args of calls) {
+      assert.equal(flowJson("design-session", wt, ...args).status, "ok", args.join(" "));
+    }
+    write(join(W, "log.md"), "## What changed\n\nthe body\n");
+    assert.equal(
+      recorded().line,
+      `Level: standard (file) · design ${runner} · rounds 2 · findings 2`,
+      calls.join(" then "),
     );
   }
 });
@@ -307,7 +328,7 @@ test("record: phase times from begin to record land in run.json and as Phase: li
   }
   const want = phases.map((entry) => `Phase: ${entry.phase} ${entry.start}..${entry.end}`);
   assert.deepEqual(d.phases, want);
-  const line = "Level: high (default) · rounds 1 · findings 0";
+  const line = "Level: high (default) · design claude · rounds 1 · findings 0";
   assert.equal(d.line, line);
   assert.equal(
     read(join(W, "log.md")),
@@ -354,6 +375,14 @@ test("record: level.sh history reads the Level: line and the Phase: lines back",
   assert.deepEqual(
     d.runs.map((r: { pr: number; level: string; rounds: number }) => [r.pr, r.level, r.rounds]),
     [[9, "high", 1]],
+  );
+  assert.deepEqual(
+    [d.runs[0].designRunner, d.runs[0].issue, d.runs[0].designReview],
+    ["claude", 5, null],
+  );
+  assert.deepEqual(
+    d.designRunners.map((g: { designRunner: string; runs: number }) => [g.designRunner, g.runs]),
+    [["claude", 1]],
   );
   assert.deepEqual(d.unread, []);
   const phases = phasesIn(W);

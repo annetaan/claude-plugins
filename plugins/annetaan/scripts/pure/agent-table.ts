@@ -20,15 +20,23 @@ export const AGENTS: Readonly<Record<string, Readonly<Record<string, ModelEffort
   "pj-issue-writer": { standard: ["opus", "medium"], high: ["opus", "high"] },
 };
 
+export const DESIGN_RUNNERS = ["agy", "claude", "none"] as const;
+
+export type DesignRunner = (typeof DESIGN_RUNNERS)[number];
+
+export const isDesignRunner = (word: string): word is DesignRunner =>
+  (DESIGN_RUNNERS as readonly string[]).includes(word);
+
 export type RecordFields = {
   readonly level: string;
   readonly source: string;
+  readonly designRunner: DesignRunner;
   readonly rounds: number;
   readonly findings: number;
 };
 
 const RECORD = new RegExp(
-  `^Level: (${Object.keys(LEVEL_SEATS).join("|")}) \\((file|override|default)\\) · rounds (${DIGIT}+) · findings (${DIGIT}+)$`,
+  `^Level: (${Object.keys(LEVEL_SEATS).join("|")}) \\((file|override|default)\\) · design (${DESIGN_RUNNERS.join("|")}) · rounds (${DIGIT}+) · findings (${DIGIT}+)$`,
   "u",
 );
 
@@ -37,9 +45,12 @@ export const parseRecordLine = (line: string): RecordFields | null => {
   if (found === null) {
     return null;
   }
-  const [, level = "", source = "", rounds, findings] = found;
-  return { level, source, rounds: Number(rounds), findings: Number(findings) };
+  const [, level = "", source = "", designRunner = "", rounds, findings] = found;
+  if (!isDesignRunner(designRunner)) {
+    return null;
+  }
+  return { level, source, designRunner, rounds: Number(rounds), findings: Number(findings) };
 };
 
 export const recordLine = (fields: RecordFields): string =>
-  `Level: ${fields.level} (${fields.source}) · rounds ${fields.rounds} · findings ${fields.findings}`;
+  `Level: ${fields.level} (${fields.source}) · design ${fields.designRunner} · rounds ${fields.rounds} · findings ${fields.findings}`;

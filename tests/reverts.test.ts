@@ -298,12 +298,14 @@ test("detectPrSignals finds a revert and does not count it as a fix as well", ()
     revertedBy: 2,
     fixWithin14d: false,
     fixedBy: null,
+    laterFixes: [],
   });
   assert.deepEqual(signals.get(2), {
     reverted: false,
     revertedBy: null,
     fixWithin14d: false,
     fixedBy: null,
+    laterFixes: [],
   });
 });
 
@@ -318,6 +320,7 @@ test("detectPrSignals finds a fix pull request on the same lines within 14 days"
     revertedBy: null,
     fixWithin14d: true,
     fixedBy: 2,
+    laterFixes: [{ pr: 2, files: ["w.txt"] }],
   });
   assert.equal(fixFor(fix(2, FIX_WINDOW_MS, [[3, 3]]))?.fixWithin14d, true);
   assert.equal(fixFor(fix(2, FIX_WINDOW_MS + 1000, [[3, 3]]))?.fixWithin14d, false);
@@ -351,9 +354,46 @@ test("detectPrSignals names the first revert and the first fix in merge order", 
     revertedBy: 8,
     fixWithin14d: true,
     fixedBy: 9,
+    laterFixes: [
+      { pr: 9, files: ["w.txt"] },
+      { pr: 7, files: ["w.txt"] },
+    ],
   });
   assert.deepEqual(
     [...signals.keys()].toSorted((a, b) => a - b),
     [5, 6, 7, 8, 9],
   );
+});
+
+test("detectPrSignals lists every later fix within 14 days, whatever file it changed", () => {
+  const at = "2026-11-01T00:00:00Z";
+  const base = pr({ number: 1, mergedAt: at, title: "Add w", diff: touched([], [[1, 5]]) });
+  const other = pr({
+    number: 2,
+    mergedAt: shift(at, 86_400_000),
+    title: "Fix v",
+    diff: { "v.txt": { old: [[1, 1]], new: [[1, 1]] } },
+  });
+  const revert = pr({
+    number: 3,
+    mergedAt: shift(at, 2 * 86_400_000),
+    title: 'Revert "Add w"',
+    headRefName: "fix/revert-w",
+    diff: touched([[1, 5]], []),
+  });
+  const plain = pr({
+    number: 4,
+    mergedAt: shift(at, 3 * 86_400_000),
+    title: "Tidy v",
+    diff: { "v.txt": { old: [[2, 2]], new: [[2, 2]] } },
+  });
+  const late = pr({
+    number: 5,
+    mergedAt: shift(at, FIX_WINDOW_MS + 1000),
+    title: "Fix v again",
+    diff: { "v.txt": { old: [[3, 3]], new: [[3, 3]] } },
+  });
+  const signal = detectPrSignals([late, plain, revert, other, base]).get(1);
+  assert.deepEqual(signal?.laterFixes, [{ pr: 2, files: ["v.txt"] }]);
+  assert.equal(signal?.fixWithin14d, false);
 });

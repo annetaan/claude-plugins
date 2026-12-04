@@ -225,3 +225,24 @@ test("--bump writes only the plugins that fail and leaves the others byte for by
   assert.equal(readFileSync(join(work, FRESH), "utf8"), fresh);
   assert.equal(readFileSync(join(work, OTHER), "utf8"), manifest("0.10.0"));
 });
+
+test("takes what a merge in progress brings in from the default branch as already there", () => {
+  const work = fixture("merging", "0.9.0");
+  change(work);
+  writeFileSync(join(work, MANIFEST), manifest("0.10.0"));
+  git(work, "add", "-A");
+  git(work, "commit", "-q", "-m", "feat at 0.10.0");
+  git(work, "checkout", "-q", "main");
+  addPlugin(work, OTHER, "0.1.0");
+  git(work, "add", "-A");
+  git(work, "commit", "-q", "-m", "other on main");
+  git(work, "push", "-q", "origin", "main");
+  git(work, "fetch", "-q", "origin");
+  git(work, "checkout", "-q", "feat");
+  git(work, "merge", "-q", "--no-commit", "--no-ff", "origin/main");
+  assert.deepEqual(check(work), {
+    code: 0,
+    stdout: `ok: ${MANIFEST} is 0.10.0, above 0.9.0\nok: nothing under plugins/other differs from origin/main\n`,
+    stderr: "",
+  });
+});

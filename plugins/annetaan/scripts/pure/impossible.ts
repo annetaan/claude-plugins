@@ -1,4 +1,11 @@
-import { AGENTS, LEVEL_SEATS, SEATS, type ModelEffort } from "./agent-table.ts";
+import {
+  AGENTS,
+  isDesignRunner,
+  LEVEL_SEATS,
+  SEATS,
+  type DesignRunner,
+  type ModelEffort,
+} from "./agent-table.ts";
 import type { Runner } from "./level-file.ts";
 import { squeeze } from "./text.ts";
 
@@ -17,8 +24,6 @@ export const IMPOSSIBLE_REASONS = [
 ] as const;
 
 export type ImpossibleReason = (typeof IMPOSSIBLE_REASONS)[number];
-
-export type DesignRunner = Runner | "none";
 
 export type ImpossibleEntry = {
   readonly date: string;
@@ -44,9 +49,6 @@ export type ModelSignatures = Readonly<Record<string, Readonly<Record<Runner, st
 
 const isReason = (word: string): word is ImpossibleReason =>
   (IMPOSSIBLE_REASONS as readonly string[]).includes(word);
-
-const isDesignRunner = (word: string): word is DesignRunner =>
-  word === "agy" || word === "claude" || word === "none";
 
 const pairText = ([model, effort]: ModelEffort): string => `${model}/${effort}`;
 

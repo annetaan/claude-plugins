@@ -559,7 +559,9 @@ test("a section pointer in a form the checks do not read is a finding", () => {
       "",
     ].join("\n"),
   );
-  const findings = check(copy).filter((f) => f.includes("form the checks do not read"));
+  const findings = check(copy, "plugins/annetaan").filter((f) =>
+    f.includes("form the checks do not read"),
+  );
   const at = "plugins/annetaan/skills/one/SKILL.md";
   const message = "section pointer in a form the checks do not read: write";
   assert.deepEqual(findings, [

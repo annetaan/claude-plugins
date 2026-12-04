@@ -2,12 +2,15 @@ import { splitLines } from "./text.ts";
 import { sampleNote } from "./samples.ts";
 import { parsePhaseLine, summarizePhases, type ClosedPhase, type PhaseSummary } from "./phases.ts";
 import { summarizeDecisionWaits, type DecisionWaitsSummary } from "./decision-waits.ts";
-import type { PrSignal } from "./reverts.ts";
+import type { LaterFix, PrSignal } from "./reverts.ts";
+import { readDesignReview } from "./design-review.ts";
 import {
   AGENTS,
+  DESIGN_RUNNERS,
   LEVEL_SEATS,
   parseRecordLine,
   SEATS,
+  type DesignRunner,
   type RecordFields,
   type Seat,
 } from "./agent-table.ts";
@@ -238,6 +241,15 @@ export type MergedPr = {
   readonly labels: readonly { readonly name: string }[];
 };
 
+export type Missed = { readonly finding: number; readonly fixedBy: number };
+
+export type DesignReviewCounts = {
+  readonly taken: number;
+  readonly rejected: number;
+  readonly missed: readonly Missed[];
+  readonly unread: readonly string[];
+};
+
 export type Run = RecordFields & {
   readonly pr: number;
   readonly url: string;
@@ -245,6 +257,22 @@ export type Run = RecordFields & {
   readonly reverted: boolean;
   readonly fixWithin14d: boolean;
   readonly phases: readonly ClosedPhase[];
+  readonly issue: number | null;
+  readonly designReview: DesignReviewCounts | null;
+};
+
+export type DesignRunnerGroup = {
+  readonly designRunner: DesignRunner;
+  readonly runs: number;
+  readonly reverted: number;
+  readonly revertRate: number | null;
+  readonly fixWithin14d: number;
+  readonly fixRate: number | null;
+  readonly reviewed: number;
+  readonly taken: number;
+  readonly rejected: number;
+  readonly missed: number;
+  readonly sampleNote: string | null;
 };
 
 export type Group = {
@@ -277,6 +305,7 @@ export type Unread = { readonly pr: number; readonly line: string };
 export type History = {
   readonly runs: readonly Run[];
   readonly groups: readonly Group[];
+  readonly designRunners: readonly DesignRunnerGroup[];
   readonly reverts: RevertSummary;
   readonly phases: readonly PhaseSummary[];
   readonly decisionWaits: DecisionWaitsSummary;
@@ -293,10 +322,92 @@ type Totals = Omit<
   "sendBacks" | "sendBacksPerRun" | "findingsPerRun" | "revertRate" | "fixRate" | "sampleNote"
 >;
 
+const bodyLines = (body: string): readonly string[] =>
+  body.split("\n").map((raw) => raw.replace(/\r+$/u, ""));
+
+const CLOSES = /^Closes #([1-9][0-9]*)$/u;
+
+const closesIssue = (body: string): number | null => {
+  for (const line of bodyLines(body)) {
+    const found = CLOSES.exec(line);
+    if (found !== null) {
+      return Number(found[1]);
+    }
+  }
+  return null;
+};
+
+export const runIssues = (prs: readonly MergedPr[]): readonly number[] => [
+  ...new Set(
+    prs.flatMap((pr) => {
+      const issue = closesIssue(pr.body);
+      return issue !== null && bodyLines(pr.body).some((line) => parseRecordLine(line) !== null)
+        ? [issue]
+        : [];
+    }),
+  ),
+];
+
+const underPath = (file: string, path: string): boolean =>
+  file === path || file.startsWith(`${path.replace(/\/+$/u, "")}/`);
+
+const countDesignReview = (
+  comment: string | undefined,
+  laterFixes: readonly LaterFix[],
+): DesignReviewCounts | null => {
+  if (comment === undefined) {
+    return null;
+  }
+  const read = readDesignReview(comment);
+  if (!read.section) {
+    return null;
+  }
+  const rejected = read.answers.filter((answer) => answer.verdict === "rejected");
+  const missed = rejected.flatMap((answer) => {
+    const fix = laterFixes.find((one) =>
+      one.files.some((file) => answer.paths.some((path) => underPath(file, path))),
+    );
+    return fix === undefined ? [] : [{ finding: answer.finding, fixedBy: fix.pr }];
+  });
+  return {
+    taken: read.answers.length - rejected.length,
+    rejected: rejected.length,
+    missed,
+    unread: read.malformed,
+  };
+};
+
+const byDesignRunner = (runs: readonly Run[]): readonly DesignRunnerGroup[] =>
+  DESIGN_RUNNERS.flatMap((designRunner) => {
+    const mine = runs.filter((run) => run.designRunner === designRunner);
+    if (mine.length === 0) {
+      return [];
+    }
+    const reviews = mine.flatMap((run) => (run.designReview === null ? [] : [run.designReview]));
+    const reverted = mine.filter((run) => run.reverted).length;
+    const fixWithin14d = mine.filter((run) => run.fixWithin14d).length;
+    return [
+      {
+        designRunner,
+        runs: mine.length,
+        reverted,
+        revertRate: perRun(reverted, mine.length),
+        fixWithin14d,
+        fixRate: perRun(fixWithin14d, mine.length),
+        reviewed: reviews.length,
+        taken: reviews.reduce((sum, one) => sum + one.taken, 0),
+        rejected: reviews.reduce((sum, one) => sum + one.rejected, 0),
+        missed: reviews.reduce((sum, one) => sum + one.missed.length, 0),
+        sampleNote: sampleNote(mine.length, "run"),
+      },
+    ];
+  });
+
 export const historyGroups = (
   prs: readonly MergedPr[],
   signals: ReadonlyMap<number, PrSignal> = new Map(),
   decisionWaits: DecisionWaitsSummary = summarizeDecisionWaits([], null),
+  designComments: ReadonlyMap<number, string> = new Map(),
 ): History => {
   const runs: Run[] = [];
   const unread: Unread[] = [];
@@ -304,8 +415,7 @@ export const historyGroups = (
   for (const pr of prs) {
     let last: RecordFields | null = null;
     const phases: ClosedPhase[] = [];
-    for (const raw of pr.body.split("\n")) {
-      const line = raw.replace(/\r+$/, "");
+    for (const line of bodyLines(pr.body)) {
       const found = parseRecordLine(line);
       const phase = parsePhaseLine(line);
       if (found !== null) {
@@ -321,6 +431,7 @@ export const historyGroups = (
     }
     if (last !== null) {
       const signal = signals.get(pr.number);
+      const issue = closesIssue(pr.body);
       runs.push({
         pr: pr.number,
         url: pr.url,
@@ -329,6 +440,11 @@ export const historyGroups = (
         reverted: signal?.reverted ?? false,
         fixWithin14d: signal?.fixWithin14d ?? false,
         phases,
+        issue,
+        designReview:
+          issue === null
+            ? null
+            : countDesignReview(designComments.get(issue), signal?.laterFixes ?? []),
       });
     }
   }
@@ -387,6 +503,7 @@ export const historyGroups = (
   return {
     runs: sorted,
     groups,
+    designRunners: byDesignRunner(sorted),
     reverts,
     phases: summarizePhases(phaseRuns),
     decisionWaits,

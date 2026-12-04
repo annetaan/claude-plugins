@@ -11,11 +11,13 @@ import {
   isDate,
   parseLevelFile,
   PATH_IN_REPO,
+  runIssues,
   showFields,
   type LevelRead,
   type MergedPr,
 } from "./pure/level-file.ts";
 import { summarizeDecisionWaits, type ProjectComments } from "./pure/decision-waits.ts";
+import { DESIGN_COMMENT } from "./pure/comment-markers.ts";
 import { detectPrSignals, parseUnifiedZeroDiff, type PrSignalInput } from "./pure/reverts.ts";
 
 const USAGE = `usage: level.sh show <dir> [<level>]                the level of the clone at <dir>, read from .claude/annetaan-level.md on
@@ -30,7 +32,12 @@ const USAGE = `usage: level.sh show <dir> [<level>]                the level of 
        level.sh history <dir> [--since <YYYY-MM-DD>]
                                                     the pull requests merged after <YYYY-MM-DD>, or after the level file's
                                                     evaluated date without --since: their Level: lines grouped by level
-                                                    and source, the time per phase from their Phase: lines, the revert
+                                                    and source, and in designRunners by the runner of the design
+                                                    session (agy, claude, none) with the revert and 14-day fix rates
+                                                    and the design review counts; per run, the issue its Closes #<n>
+                                                    line names and designReview, the taken and rejected answers of
+                                                    that issue's design comment and the rejected ones a fix pull
+                                                    request changed a path of within 14 days (missed); the time per phase from their Phase: lines, the revert
                                                     rate, the rate of fix pull requests that change the same lines within
                                                     14 days, and the pj-auto decision waits from the project parents,
                                                     each with a sample-size note at ten or fewer, and
@@ -100,6 +107,42 @@ const ghList = <T>(where: string, cmd: readonly string[], what: string): T => {
   } catch {
     return stop("gh", `${what} printed no JSON: ${oneLine(listed.stdout, "empty output")}`);
   }
+};
+
+const designComment = (where: string, issue: number): string | null => {
+  const listed = run(
+    [
+      "gh",
+      "api",
+      `repos/{owner}/{repo}/issues/${issue}/comments`,
+      "--paginate",
+      "--jq",
+      `.[] | select(.body | startswith("${DESIGN_COMMENT}")) | {body}`,
+    ],
+    { cwd: where },
+  );
+  if (listed.code !== 0) {
+    stop("gh", oneLine(listed.stderr, `gh api comments of #${issue} failed`));
+  }
+  const first = listed.stdout.split("\n").find((line) => line.trim() !== "");
+  if (first === undefined) {
+    return null;
+  }
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(first);
+  } catch {
+    parsed = null;
+  }
+  const body: unknown =
+    typeof parsed === "object" && parsed !== null && "body" in parsed ? parsed.body : null;
+  if (typeof body !== "string") {
+    return stop(
+      "gh",
+      `gh api comments of #${issue} printed no comment body: ${oneLine(first, "")}`,
+    );
+  }
+  return body;
 };
 
 const DIFF_MARK = "---ANNETAAN-DIFF---";
@@ -175,12 +218,18 @@ const history = (dir: string, sinceArg: string | null): string => {
     ],
     "gh issue list",
   );
+  const designComments = new Map(
+    runIssues(prs).flatMap((issue) => {
+      const body = designComment(where, issue);
+      return body === null ? [] : [[issue, body] as const];
+    }),
+  );
   const path = join(worktreeList(where)[0]?.path ?? where, IMPOSSIBLE_FILE);
   return statusLine({
     status: "ok",
     since,
     prs: prs.length,
-    ...historyGroups(prs, signals, summarizeDecisionWaits(projects, since)),
+    ...historyGroups(prs, signals, summarizeDecisionWaits(projects, since), designComments),
     impossible: {
       path,
       entries: existsSync(path) ? parseImpossibleFile(readFileSync(path, "utf8")) : [],

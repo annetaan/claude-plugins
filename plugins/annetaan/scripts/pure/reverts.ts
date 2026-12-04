@@ -23,7 +23,10 @@ export type PrSignal = {
   readonly revertedBy: number | null;
   readonly fixWithin14d: boolean;
   readonly fixedBy: number | null;
+  readonly laterFixes: readonly LaterFix[];
 };
+
+export type LaterFix = { readonly pr: number; readonly files: readonly string[] };
 
 export const FIX_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -164,10 +167,13 @@ export const isFixPr = (pr: PrSignalInput): boolean =>
 const mergedOrder = (a: PrSignalInput, b: PrSignalInput): number =>
   Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number;
 
-const fixes = (later: PrSignalInput, earlier: PrSignalInput): boolean =>
+const fixWithinWindow = (later: PrSignalInput, earlier: PrSignalInput): boolean =>
   Date.parse(later.mergedAt) - Date.parse(earlier.mergedAt) <= FIX_WINDOW_MS &&
   !isRevertOf(later, earlier) &&
-  isFixPr(later) &&
+  isFixPr(later);
+
+const fixes = (later: PrSignalInput, earlier: PrSignalInput): boolean =>
+  fixWithinWindow(later, earlier) &&
   earlier.diff !== null &&
   later.diff !== null &&
   diffTouchesSameLines(earlier.diff, later.diff);
@@ -179,11 +185,17 @@ export const detectPrSignals = (prs: readonly PrSignalInput[]): ReadonlyMap<numb
     const later = sorted.filter((pr) => Date.parse(pr.mergedAt) > Date.parse(earlier.mergedAt));
     const revertedBy = later.find((pr) => isRevertOf(pr, earlier))?.number ?? null;
     const fixedBy = later.find((pr) => fixes(pr, earlier))?.number ?? null;
+    const laterFixes = later.flatMap((pr) =>
+      pr.diff !== null && fixWithinWindow(pr, earlier)
+        ? [{ pr: pr.number, files: Object.keys(pr.diff) }]
+        : [],
+    );
     signals.set(earlier.number, {
       reverted: revertedBy !== null,
       revertedBy,
       fixWithin14d: fixedBy !== null,
       fixedBy,
+      laterFixes,
     });
   }
   return signals;
