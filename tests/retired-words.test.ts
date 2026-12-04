@@ -87,7 +87,7 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["one issue per step", anywhere],
 ]);
 
-const SCOPE = ["plugins/annetaan", "README.md", ".claude-plugin/marketplace.json"];
+const SCOPE = ["plugins", "README.md", ".claude-plugin/marketplace.json"];
 const GAP = "(?:[\\s>*`-]|<br\\s*/?>)+";
 const GAP_JOIN = new RegExp(GAP, "g");
 

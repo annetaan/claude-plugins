@@ -5,6 +5,7 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -28,9 +29,6 @@ const git = (cwd: string, ...args: readonly string[]): string => {
   return result.stdout;
 };
 
-const PLUGIN = "plugins/annetaan";
-const SKILLS = `${PLUGIN}/skills`;
-const SHARED = `${PLUGIN}/shared`;
 const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const PATH = "[A-Za-z0-9._/-]";
 const W = "\\p{L}\\p{N}_";
@@ -39,8 +37,6 @@ const RUN_FILE_BODY = `(?<![/.<$${W}-])(?:design|notes|adaptations|checks|restar
 const RUN_FILE = new RegExp(RUN_FILE_BODY, "gu");
 const RUN_SKILLS: ReadonlySet<string> = new Set(["workflow", "pj-auto"]);
 const RUN_FILE_WHOLE = new RegExp(`^(?:${RUN_FILE_BODY})$`, "u");
-const SKILL_FILE = new RegExp(`^${SKILLS}/[^/]+/SKILL\\.md$`);
-const OWN = new RegExp(`^${SKILLS}/([^/]+)/`);
 const SHORT_TARGET = new RegExp(`^\\$(${NAME})/(.*)$`);
 const SKILLS_PATH = new RegExp(`<skills>/(${PATH}+)`, "g");
 const PLUGIN_PATH = new RegExp(`<plugin>/(${PATH}+)`, "g");
@@ -72,15 +68,28 @@ const slug = (heading: string): string =>
     .replace(SLUG_DROP, "")
     .replaceAll(" ", "-");
 
-const check = (tree: string): readonly string[] => {
-  const listed = git(tree, "ls-files", "--cached", "--others", "--exclude-standard", "--", PLUGIN)
+const check = (tree: string, plugin: string): readonly string[] => {
+  const SKILLS = `${plugin}/skills`;
+  const SHARED = `${plugin}/shared`;
+  const SKILL_FILE = new RegExp(`^${SKILLS}/[^/]+/SKILL\\.md$`);
+  const OWN = new RegExp(`^${SKILLS}/([^/]+)/`);
+  const tracked = git(
+    tree,
+    "ls-files",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "--",
+    "plugins",
+  )
     .split("\n")
     .filter(
       (p) => p !== "" && statSync(join(tree, p), { throwIfNoEntry: false })?.isFile() === true,
     );
-  const files = new Set(listed);
-  const present = new Set(listed);
-  for (const p of listed) {
+  const listed = tracked.filter((p) => p.startsWith(`${plugin}/`));
+  const files = new Set(tracked);
+  const present = new Set(tracked);
+  for (const p of tracked) {
     for (let d = posix.dirname(p); d !== "."; d = posix.dirname(d)) {
       present.add(d);
     }
@@ -143,10 +152,10 @@ const check = (tree: string): readonly string[] => {
       return root === undefined ? null : normpath(posix.join(SKILLS, root, group(short, 2)));
     }
     if (target.startsWith("<plugin>/")) {
-      return normpath(posix.join(PLUGIN, target.slice("<plugin>/".length)));
+      return normpath(posix.join(plugin, target.slice("<plugin>/".length)));
     }
     if (target.startsWith("shared/")) {
-      return normpath(posix.join(PLUGIN, target));
+      return normpath(posix.join(plugin, target));
     }
     if (target.startsWith("<skills>/")) {
       return normpath(posix.join(SKILLS, target.slice("<skills>/".length)));
@@ -204,7 +213,7 @@ const check = (tree: string): readonly string[] => {
       }
       for (const m of line.matchAll(PLUGIN_PATH)) {
         const target = group(m, 1).replace(/\.+$/, "");
-        if (!exists(posix.join(PLUGIN, target))) {
+        if (!exists(posix.join(plugin, target))) {
           find(i, `<plugin>/${target} does not exist`);
         }
       }
@@ -223,7 +232,7 @@ const check = (tree: string): readonly string[] => {
           continue;
         }
         if (s.startsWith("shared/")) {
-          if (!exists(posix.join(PLUGIN, s))) {
+          if (!exists(posix.join(plugin, s))) {
             find(i, `${s} does not exist`);
           }
         } else if (s.includes("/") && skills.has(s.split("/")[0] ?? "")) {
@@ -330,7 +339,11 @@ const check = (tree: string): readonly string[] => {
 };
 
 test("the plugin's references", () => {
-  const findings = check(root);
+  const findings = readdirSync(join(root, "plugins"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .toSorted()
+    .flatMap((name) => check(root, `plugins/${name}`));
   assert.deepEqual(findings, [], findings.join("\n"));
 });
 
@@ -408,7 +421,7 @@ write(join(S, "one/build/notes.md"), ["See `missing.md`, **Nope** in `gone.md`."
 git(good, "init", "-q");
 
 test("good", () => {
-  const findings = check(good);
+  const findings = check(good, "plugins/annetaan");
   assert.deepEqual(findings, [], findings.join("\n"));
 });
 
@@ -419,7 +432,7 @@ const broken = (name: string, file: string, line: string, expect: string): void 
     const path = join(copy, "plugins/annetaan/skills", file);
     const n = readFileSync(path, "utf8").split("\n").length;
     appendFileSync(path, `${line}\n`);
-    const findings = check(copy);
+    const findings = check(copy, "plugins/annetaan");
     const want = `plugins/annetaan/skills/${file}:${n}: ${expect}`;
     assert.ok(
       findings.some((f) => f.includes(want)),
@@ -562,7 +575,7 @@ test("deleted", () => {
   cpSync(good, copy, { recursive: true });
   git(copy, "add", "-A");
   rmSync(join(copy, "plugins/annetaan/skills/two/guide.md"));
-  const findings = check(copy);
+  const findings = check(copy, "plugins/annetaan");
   const want = "plugins/annetaan/skills/one/SKILL.md:10: two/guide.md does not exist";
   assert.ok(
     findings.some((f) => f.includes(want)),

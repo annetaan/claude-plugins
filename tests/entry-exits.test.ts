@@ -13,11 +13,11 @@ const git = (cwd: string, ...args: readonly string[]): string => {
   return result.stdout;
 };
 
-const scripts = git(root, "ls-files", "--", "plugins/annetaan")
+const scripts = git(root, "ls-files", "--", "plugins")
   .split("\n")
   .filter((path) => path.endsWith(".sh"));
 const entries = scripts.filter(
-  (path) => path !== "plugins/annetaan/scripts/ts.sh" && basename(path) !== "comments.sh",
+  (path) => !/^plugins\/[^/]+\/scripts\/ts\.sh$/u.test(path) && basename(path) !== "comments.sh",
 );
 const checks = scripts.filter((path) => basename(path) === "comments.sh");
 
@@ -45,7 +45,7 @@ const assertOutsideClone = (): void => {
 
 test("every entry exits 1 with text on stderr and nothing on stdout when run with no arguments", () => {
   assertOutsideClone();
-  assert.ok(entries.length > 0, "no entry found under plugins/annetaan");
+  assert.ok(entries.length > 0, "no entry found under plugins");
   for (const path of entries) {
     const result = ran(path, []);
     assert.equal(result.status, 1, `${path}: exit code, stderr: ${result.stderr}`);

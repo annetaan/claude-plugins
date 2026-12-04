@@ -10,5 +10,5 @@
     "exactOptionalPropertyTypes": true,
     "types": ["node"]
   },
-  "include": ["plugins/annetaan/**/*.ts", "tests/**/*.ts"]
+  "include": ["plugins/**/*.ts", "tests/**/*.ts"]
 }

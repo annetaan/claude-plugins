@@ -51,7 +51,7 @@ const isServe = (record: Readonly<Record<string, unknown>>): boolean => {
   const message = record["message"];
   const text = isRecord(message) ? textOf(message["content"]) : "";
   return (
-    text.includes("<command-name>/annetaan:remote-launcher</command-name>") &&
+    text.includes("<command-name>/remote-launcher:start</command-name>") &&
     text.includes("<command-args>serve</command-args>")
   );
 };

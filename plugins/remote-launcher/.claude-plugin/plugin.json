@@ -1,0 +1,16 @@
+{
+  "name": "remote-launcher",
+  "version": "0.1.0",
+  "description": "Opens Claude Code sessions in a Herdr.app space from the Claude app on your phone.",
+  "author": {
+    "name": "Annetaan Inc."
+  },
+  "repository": "https://github.com/annetaan/claude-plugins",
+  "keywords": [
+    "annetaan",
+    "herdr",
+    "remote-control",
+    "skills"
+  ],
+  "license": "MIT"
+}
