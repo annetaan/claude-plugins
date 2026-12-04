@@ -57,10 +57,6 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 [How the skills fit together](plugins/annetaan/README.md#how-the-skills-fit-together) explains how workflow and the
 pj skills relate.
 
-remote-launcher used to be a skill of the annetaan plugin. Install it with `/plugin install remote-launcher@annetaan`
-and run `/remote-launcher:start` where you ran `/annetaan:remote-launcher`. A launcher the old skill started keeps
-running the old skill: close its `launcher` tab in Herdr.app, then run `/remote-launcher:start`.
-
 ## License
 
 MIT. See [LICENSE](LICENSE).
