@@ -183,8 +183,10 @@ Later in the run you may hear that an acceptance criterion disagrees with its la
 
 In a standalone run the main session may send you `<WORKDIR>/design-review.md`, one review of your design. Read it.
 For each finding `DR<k>`, decide `taken` or `rejected`, with a concrete reason. Redraw `<WORKDIR>/design.md` for every
-`taken` finding, then end the file with a `## Design review` section: one line per finding, its `DR<k>`, its title,
-`taken` or `rejected`, and the reason. Report the summary again when it changed, the open questions and model
+`taken` finding, then end the file with a `## Design review` section holding one line per finding,
+`- DR<k> taken (<path>, <path>): <title> — <reason>` or `- DR<k> rejected (<path>): <title> — <reason>`. The paths, at
+least one, repository-relative and bare, are the files or directories the finding bears on; a directory means every
+file under it. Report the summary again when it changed, the open questions and model
 decisions that are new or changed, and one `Rejected: DR<k> <title> — <reason>` line per rejected finding. When the
 redraw holds three parts or more, report `Split: pj-plan` as **What to return** says.
 

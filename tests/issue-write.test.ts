@@ -848,7 +848,10 @@ test("handover posts once and rewrites under since", () => {
 
 test("design posts the design comment, then rewrites that one comment in place, and stops no-marker and closed with nothing written", () => {
   setup();
-  const designMd = file("design.md", "**[workflow]** Design\n\n# Design: retry\n");
+  const designMd = file(
+    "design.md",
+    "**[workflow]** Design\n\n# Design: retry\n\n## Design review\n\nNone.\n",
+  );
   const lookup =
     'api repos/{owner}/{repo}/issues/9/comments --paginate --jq .[] | select(.body | startswith("**[workflow]** Design")) | {id, body}';
   assert.deepEqual(printed(issue("design", "9", "--body", designMd)), {
@@ -879,6 +882,39 @@ test("design posts the design comment, then rewrites that one comment in place, 
   }
   assert.equal(printed(issue("design", "5", "--body", designMd))["reason"], "closed");
   assert.deepEqual(writes(), []);
+});
+
+test("design stops malformed with the lines, writing nothing, and posts a well-formed review", () => {
+  setup();
+  const pathless = "- DR2 rejected: the title — the reason";
+  const cases: readonly (readonly [string, readonly string[]])[] = [
+    [
+      `**[workflow]** Design\n\n# Design: retry\n\n## Design review\n\n- DR1 taken (a.ts): t — r\n${pathless}\n`,
+      [pathless],
+    ],
+    ["**[workflow]** Design\n\n# Design: retry\n", []],
+  ];
+  for (const [text, want] of cases) {
+    const body = file("malformed.md", text);
+    clearLog();
+    const out = printed(issue("design", "9", "--body", body));
+    assert.deepEqual([out["status"], out["reason"], out["lines"]], ["stop", "malformed", want]);
+    assert.match(
+      String(out["message"]),
+      /- DR<k> taken\|rejected \(<path>, <path>\): <title> — <reason>/u,
+    );
+    assert.deepEqual(ghLog(), []);
+  }
+  const wellFormed = file(
+    "well-formed.md",
+    "**[workflow]** Design\n\n# Design: retry\n\n## Design review\n\n- DR1 taken (plugins/a.ts, tests/): t: u — r\n- DR2 rejected (b.ts): t — r (why)\n",
+  );
+  clearLog();
+  assert.deepEqual(printed(issue("design", "9", "--body", wellFormed)), {
+    status: "ok",
+    action: "created",
+  });
+  assert.deepEqual(writesNoRead(), [`issue comment 9 --body-file ${wellFormed}`]);
 });
 
 test("a file with no marker stops no-marker", () => {

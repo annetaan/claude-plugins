@@ -32,6 +32,7 @@ import {
   type LintReason,
 } from "./pure/issue-body.ts";
 import { isoSeconds } from "./pure/phases.ts";
+import { ANSWER_SHAPE, DESIGN_REVIEW_HEADING, readDesignReview } from "./pure/design-review.ts";
 import { readCheck, readOrder, readParent, readProject } from "./project.ts";
 
 const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...]
@@ -61,7 +62,9 @@ const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...
                                    rewrite the parent's handover comment; without --since, post it only when there is none
        issue.sh design <n> --body <file>
                                    post the design comment of #<n>, which starts with **[workflow]** Design, or rewrite the one already
-                                   there in place; action is created or updated
+                                   there in place; action is created or updated. Its last ## Design review section holds None. alone or
+                                   lines - DR<k> taken|rejected (<path>, <path>): <title> — <reason>; otherwise stop malformed with
+                                   "lines", the lines that are neither, and write nothing
        issue.sh close <n> --reason completed|not-planned --comment <file>
                                    post the marked comment and close #<n> in one write; on a closed issue, write nothing
        issue.sh decision-wait <P> start <issue>
@@ -69,7 +72,7 @@ const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...
        issue.sh decision-wait <P> end
                                    close each open wait whose issue has no open decision left, at the edit that ticked its last box
 Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message":
-moved, closed, no-marker, lint, cycle, kept, check, other-repo, not-an-issue or project. Exit 1 means a usage error or an unexpected failure.
+moved, closed, no-marker, malformed, lint, cycle, kept, check, other-repo, not-an-issue or project. Exit 1 means a usage error or an unexpected failure.
 `;
 
 export const LABELS = {
@@ -678,8 +681,19 @@ const markedComment = (n: number, marker: string): MarkedComment | null => {
 };
 
 const designWrite = (n: number, body: string): StatusObject => {
-  if (!textOf(body).startsWith(DESIGN_COMMENT)) {
+  const text = textOf(body);
+  if (!text.startsWith(DESIGN_COMMENT)) {
     stop("no-marker", `${body} does not start with ${DESIGN_COMMENT}`);
+  }
+  const review = readDesignReview(text);
+  if (!review.section) {
+    stop("malformed", `${body} has no ${DESIGN_REVIEW_HEADING} section; ${ANSWER_SHAPE}`, {
+      lines: [],
+    });
+  } else if (review.malformed.length > 0) {
+    stop("malformed", `${body}: each line under ${DESIGN_REVIEW_HEADING} is ${ANSWER_SHAPE}`, {
+      lines: review.malformed,
+    });
   }
   refuseClosed(view(n), n);
   const found = markedComment(n, DESIGN_COMMENT);

@@ -261,7 +261,8 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 
 `issue.sh comment`, `close` and `handover` refuse a file that does not start with one of these markers, with the stop
 `no-marker`. `handover` takes only a file that starts with `**[pj-auto]** Handover notes`, and `design` only one that
-starts with `**[workflow]** Design`.
+starts with `**[workflow]** Design` and whose last `## Design review` section holds `None.` alone or one
+`- DR<k> taken|rejected (<path>, <path>): <title> — <reason>` line per finding.
 
 The parent carries a second comment of `pj-auto`'s next to **The handover comment**, one that starts with
 `**[pj-auto]** Decision waits`. `issue.sh decision-wait` writes it and nothing else does. Each line below the marker
@@ -395,7 +396,7 @@ relationships and new comments replace no text a human wrote, and take none.
 - Exit 1 is a usage error or an unexpected failure, with `issue: <message>` on stderr. It is handled as a command that
   failed.
 
-**The ten stops.** Each changes nothing on GitHub, except `cycle`, which undoes its own edges (after `redraw` the
+**The eleven stops.** Each changes nothing on GitHub, except `cycle`, which undoes its own edges (after `redraw` the
 body is already written), and `check`.
 
 - `moved`: the issue's `updatedAt`, or the handover comment's `updated_at`, changed since the `--since` given. The
@@ -408,6 +409,8 @@ body is already written), and `check`.
   on it.
 - `no-marker`: the comment file does not start with a marker (**Comments**). The model fixes the file and runs the
   call again.
+- `malformed`: `design` found no `## Design review` section, or a line in it that is not an answer line or `None.`
+  alone. The stop adds `lines`, those lines. The section goes back to the design session, and the call runs again.
 - `lint`: `parent`, `sub`, `redraw`, `decisions`, or `edit` on a parent refused the body, and the stop adds `reasons`, each `{"code", "fix"}` `project.sh`
   printed. The body goes back to the writer that drew it, or to the planner, and the call runs again with the body that
   comes back.
@@ -428,7 +431,7 @@ body is already written), and `check`.
 - `project`: `take` was given an issue labelled `project`, or a sub-issue whose parent is. The pj skills own the labels
   and the closing of those issues.
 
-**The checks run in this order**, all before the first write: usage, `no-marker`, `lint`, `closed`, then for `sub` with edges and `relate add` the read of the project, which exits 1 with nothing written when it fails, then `moved`. `order`
+**The checks run in this order**, all before the first write: usage, `no-marker`, `malformed`, `lint`, `closed`, then for `sub` with edges and `relate add` the read of the project, which exits 1 with nothing written when it fails, then `moved`. `order`
 checks `cycle` between `closed` and `moved`, and the `cycle` of `sub` and `relate` comes after the write it takes back.
 `redraw` checks `lint`, `closed`, `moved` and `kept` before its first write, so a human's edit on GitHub, the Goal or
 a decision included, reads as `moved`. Its `cycle` comes after its edges, and `check` last. `edit` on a parent body

@@ -74,6 +74,12 @@ if [ "$1 $2" = "issue list" ]; then
   printf '%s\\n' "\${FX_GH_ISSUES:-[]}"
   exit 0
 fi
+if [ "$1" = "api" ]; then
+  printf '%s\\n' "$*" >> "$FX_GH_ARGS"
+  if [ -n "\${FX_GH_COMMENTS_FAIL:-}" ]; then echo "gh: comments unreachable" >&2; exit 1; fi
+  printf '%s' "\${FX_GH_COMMENTS:-}"
+  exit 0
+fi
 printf '%s\\n' "$*" > "$FX_GH_ARGS"
 if [ -n "\${FX_GH_FAIL:-}" ]; then echo "gh: not logged in" >&2; exit 1; fi
 printf '%s\\n' "$FX_GH_JSON"
@@ -142,6 +148,8 @@ type Fixture = {
   fail?: boolean;
   issues?: string;
   issuesFail?: boolean;
+  comments?: string;
+  commentsFail?: boolean;
   args?: readonly string[];
 };
 
@@ -156,6 +164,8 @@ const history = (dir: string, fx: Fixture) =>
       ...(fx.fail === true ? { FX_GH_FAIL: "1" } : {}),
       ...(fx.issues === undefined ? {} : { FX_GH_ISSUES: fx.issues }),
       ...(fx.issuesFail === true ? { FX_GH_ISSUES_FAIL: "1" } : {}),
+      ...(fx.comments === undefined ? {} : { FX_GH_COMMENTS: fx.comments }),
+      ...(fx.commentsFail === true ? { FX_GH_COMMENTS_FAIL: "1" } : {}),
     },
     encoding: "utf8",
   });
@@ -178,8 +188,8 @@ const merged = (number: number, mergedAt: string, body: string) => ({
 const listHistory = (fx: Fixture) => JSON.parse(printed(history(clone, fx)));
 
 const dot = "·";
-const line = (level: string, source: string, r: number, f: number): string =>
-  `Level: ${level} (${source}) ${dot} rounds ${r} ${dot} findings ${f}`;
+const line = (level: string, source: string, r: number, f: number, runner = "claude"): string =>
+  `Level: ${level} (${source}) ${dot} design ${runner} ${dot} rounds ${r} ${dot} findings ${f}`;
 
 const prs = JSON.stringify([
   merged(
@@ -450,11 +460,14 @@ test("history: runs and groups split by level and source, standard before high, 
     mergedAt: "2026-11-10T00:00:00Z",
     level: "standard",
     source: "file",
+    designRunner: "claude",
     rounds: 3,
     findings: 4,
     reverted: false,
     fixWithin14d: false,
     phases: [],
+    issue: null,
+    designReview: null,
   });
   const quiet = { reverted: 0, revertRate: 0, fixWithin14d: 0, fixRate: 0 };
   const note = (n: number): string =>
@@ -674,6 +687,80 @@ test("history: one run reports phases, decision waits, reverts and 14-day same-l
     [[20, 21]],
   );
   assert.ok(lines(readFileSync(ghArgs, "utf8")).includes(ISSUE_LIST));
+});
+
+test("history: design runners, and a rejected design review finding a fix pull request changed within 14 days", () => {
+  mkdirSync(join(clone, "lib"), { recursive: true });
+  const base = commitFile("lib/core.txt", "1\n2\n3\n", "Add the core");
+  const fix = commitFile("lib/other.txt", "x\n", "Fix the other part");
+  const json = JSON.stringify([
+    pull(
+      30,
+      "2026-11-20T00:00:00Z",
+      "Add the core",
+      base,
+      `Closes #40\n\nbody\n\n${line("standard", "file", 2, 3, "agy")}`,
+    ),
+    pull(31, "2026-11-22T00:00:00Z", "Fix the other part", fix, "fix"),
+    pull(32, "2026-11-23T00:00:00Z", "Something", null, line("standard", "file", 1, 0, "claude")),
+  ]);
+  const comment = [
+    "**[workflow]** Design",
+    "",
+    "# Design",
+    "",
+    "## Design review",
+    "",
+    "- DR1 taken (lib/core.txt): t — r",
+    "- DR2 rejected (lib/): t — r",
+    "",
+  ].join("\n");
+  const d = listHistory({
+    json,
+    comments: `${JSON.stringify({ body: comment })}\n`,
+    args: ["--since", "2026-11-01"],
+  });
+  assert.equal(d.status, "ok", JSON.stringify(d));
+  assert.deepEqual(
+    d.runs.map(
+      (r: { pr: number; designRunner: string; issue: number | null; designReview: unknown }) => [
+        r.pr,
+        r.designRunner,
+        r.issue,
+        r.designReview,
+      ],
+    ),
+    [
+      [30, "agy", 40, { taken: 1, rejected: 1, missed: [{ finding: 2, fixedBy: 31 }], unread: [] }],
+      [32, "claude", null, null],
+    ],
+  );
+  assert.deepEqual(
+    d.designRunners.map(
+      (g: {
+        designRunner: string;
+        runs: number;
+        reviewed: number;
+        taken: number;
+        rejected: number;
+        missed: number;
+        sampleNote: string;
+      }) => [g.designRunner, g.runs, g.reviewed, g.taken, g.rejected, g.missed, g.sampleNote],
+    ),
+    [
+      ["agy", 1, 1, 1, 1, 1, ran(1)],
+      ["claude", 1, 0, 0, 0, 0, ran(1)],
+    ],
+  );
+  assert.ok(
+    lines(readFileSync(ghArgs, "utf8")).includes(
+      'api repos/{owner}/{repo}/issues/40/comments --paginate --jq .[] | select(.body | startswith("**[workflow]** Design")) | {body}',
+    ),
+    readFileSync(ghArgs, "utf8"),
+  );
+  const failing = listHistory({ json, commentsFail: true, args: ["--since", "2026-11-01"] });
+  assert.equal(`${failing.status} ${failing.reason}`, "stop gh");
+  assert.ok(String(failing.message).includes("gh: comments unreachable"), JSON.stringify(failing));
 });
 
 test("history: no <dir>, a directory outside a clone or a missing one exits 1 without running gh", () => {

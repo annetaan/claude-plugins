@@ -262,8 +262,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
   log.md         on a run from an issue first the `Implements` and `Part of` head, or, on a standalone run,
                  `Closes #<n>`, then what changed, how it was verified, the checks wanted, what the review
                  changed, the screenshots, then one `Phase:` line per phase with its start and end, and last one
-                 `Level:` line with the level, its source and the review counts, the head and those lines written by
-                 flow.sh record
+                 `Level:` line with the level, its source, the design session's runner and the review counts, the
+                 head and those lines written by flow.sh record
   changes.diff   the diff from the start commit to HEAD
   run.json       every value an entry hands on: the start commit, the entry, the base, the head, the level and its
                  source, the issue, the parent, the pull request, from and tmp, written once by flow.sh begin, and
@@ -272,7 +272,9 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  flow.sh begin, design-session, prompt, round and record
   design.md      the design: the design session's in a standalone run, project.sh --design on a run from an issue
   design-review.md the design reviewer's review of a standalone run's design, written by the main session
-  design-comment.md the design comment posted on the issue of a standalone run, written by the main session
+  design-comment.md the design comment posted on the issue of a standalone run, written by the main session, which
+                 ends with a `## Design review` section, one `- DR<k> taken|rejected (<path>, ...): <title> — <reason>`
+                 line per finding or `None.`; issue.sh design refuses any other line
   notes.md       the handover notes of a pj project on a run from an issue or a sync, written by the main session
   adaptations.md the adaptations of a run from an issue, written by the main session
   checks.md      the check wanted: lines of the commit reports, written by the main session
@@ -317,9 +319,9 @@ that were actually run, and what the review changed.
 
 `log.md` becomes the pull request body. On a run from an issue it starts with the head `Implements #<n>` and
 `Part of #<P>`, and on a standalone run with `Closes #<n>`. Before its last line come the `Phase:` lines,
-one per phase of the run that ended, as `Phase: work-round-1 2026-12-03T01:20:00Z..2026-12-03T01:31:00Z`. It ends with one `Level:` line: the level the run used, its source, the review rounds and the findings, as
-`Level: standard (file) · rounds 3 · findings 4`. `flow.sh record` writes all three, the
-head from the issue (and the parent), the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json`.
+one per phase of the run that ended, as `Phase: work-round-1 2026-12-03T01:20:00Z..2026-12-03T01:31:00Z`. It ends with one `Level:` line: the level the run used, its source, the runner of the design session (`agy`, `claude`, or `none` for a run without one), the review rounds and the findings, as
+`Level: standard (file) · design claude · rounds 3 · findings 4`. `flow.sh record` writes all three, the
+head from the issue (and the parent), the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json` and the runner `flow.sh design-session` stored there last.
 `/annetaan:level` reads these lines from the merged pull requests. `review/` holds how each finding was raised and answered.
 
 **A run that stops with no pull request also leaves one entry in `IMPOSSIBLE.md`** at the root of your clone, beside

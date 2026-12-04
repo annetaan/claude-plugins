@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_RUNNERS,
   historyGroups,
+  runIssues,
   parseLevelFile,
   RUNNER_ROLES,
   perRun,
@@ -217,8 +218,14 @@ test("perRun rounds half to even on the binary value, as Python's round does", (
   assert.equal(perRun(1, 0), null);
 });
 
-const record = (level: string, source: string, rounds: number, findings: number) =>
-  `Level: ${level} (${source}) · rounds ${rounds} · findings ${findings}`;
+const record = (
+  level: string,
+  source: string,
+  rounds: number,
+  findings: number,
+  designRunner = "claude",
+) =>
+  `Level: ${level} (${source}) · design ${designRunner} · rounds ${rounds} · findings ${findings}`;
 
 const merged = (number: number, mergedAt: string, body: string): MergedPr => ({
   number,
@@ -231,11 +238,16 @@ const merged = (number: number, mergedAt: string, body: string): MergedPr => ({
   labels: [],
 });
 
-const signal = (reverted: boolean, fixWithin14d: boolean): PrSignal => ({
+const signal = (
+  reverted: boolean,
+  fixWithin14d: boolean,
+  laterFixes: PrSignal["laterFixes"] = [],
+): PrSignal => ({
   reverted,
   revertedBy: reverted ? 99 : null,
   fixWithin14d,
   fixedBy: fixWithin14d ? 98 : null,
+  laterFixes,
 });
 
 test("historyGroups keeps the last Level: line of each pull request and groups by level and source", () => {
@@ -248,12 +260,16 @@ test("historyGroups keeps the last Level: line of each pull request and groups b
     ),
     merged(2, "2026-01-02T00:00:00Z", `Level: odd\n${record("standard", "file", 2, 0)}`),
     merged(4, "2026-01-04T00:00:00Z", "no record"),
+    merged(5, "2026-01-05T00:00:00Z", "Level: standard (file) · rounds 1 · findings 0"),
   ]);
   assert.deepEqual(
     history.runs.map((r) => r.pr),
     [1, 2, 3],
   );
-  assert.deepEqual(history.unread, [{ pr: 2, line: "Level: odd" }]);
+  assert.deepEqual(history.unread, [
+    { pr: 2, line: "Level: odd" },
+    { pr: 5, line: "Level: standard (file) · rounds 1 · findings 0" },
+  ]);
   const note = (n: number): string =>
     `only ${n} run${n === 1 ? "" : "s"}; ten runs is not enough to compare two designs`;
   assert.deepEqual(history.groups, [
@@ -414,4 +430,148 @@ test("historyGroups passes the decision waits through", () => {
   assert.equal(history.decisionWaits, waits);
   assert.equal(history.decisionWaits.count, 1);
   assert.equal(history.decisionWaits.totalSeconds, 3600);
+});
+
+const DESIGN = "**[workflow]** Design";
+
+const designComment = (...answers: readonly string[]): string =>
+  [DESIGN, "", "# Design", "", "body", "", "## Design review", "", ...answers, ""].join("\n");
+
+test("historyGroups gives each run its design runner, its issue and its design review", () => {
+  const prs = [
+    merged(
+      1,
+      "2026-01-01T00:00:00Z",
+      `Closes #11\n\nbody\n${record("standard", "file", 1, 0, "agy")}`,
+    ),
+    merged(2, "2026-01-02T00:00:00Z", `Closes #12\n\n${record("standard", "file", 1, 0)}`),
+    merged(
+      3,
+      "2026-01-03T00:00:00Z",
+      `Implements #13\n\n${record("standard", "file", 1, 0, "none")}`,
+    ),
+    merged(4, "2026-01-04T00:00:00Z", `Closes #14\n\n${record("standard", "file", 1, 0)}`),
+  ];
+  const comments = new Map([
+    [
+      11,
+      designComment(
+        "- DR1 taken (plugins/a.ts): t — r",
+        "- DR2 rejected (plugins/b.ts): t — r",
+        "- DR3 rejected (plugins/c/): t — r",
+        "- DR4 rejected (plugins/d.ts): t — r",
+        "a stray line",
+      ),
+    ],
+    [12, `${DESIGN}\n\nno review section\n`],
+  ]);
+  const signals = new Map([
+    [
+      1,
+      signal(false, false, [
+        { pr: 20, files: ["plugins/c/deep/e.ts"] },
+        { pr: 21, files: ["plugins/b.ts", "plugins/c/f.ts"] },
+        { pr: 22, files: ["plugins/d.tsx", "plugins/dd.ts"] },
+      ]),
+    ],
+  ]);
+  const history = historyGroups(prs, signals, undefined, comments);
+  assert.deepEqual(
+    history.runs.map((r) => [r.pr, r.designRunner, r.issue, r.designReview]),
+    [
+      [
+        1,
+        "agy",
+        11,
+        {
+          taken: 1,
+          rejected: 3,
+          missed: [
+            { finding: 2, fixedBy: 21 },
+            { finding: 3, fixedBy: 20 },
+          ],
+          unread: ["a stray line"],
+        },
+      ],
+      [2, "claude", 12, null],
+      [3, "none", null, null],
+      [4, "claude", 14, null],
+    ],
+  );
+});
+
+test("historyGroups lists designRunners in the order agy, claude, none with rates and a note", () => {
+  const prs = [
+    merged(1, "2026-01-01T00:00:00Z", record("standard", "file", 1, 0, "none")),
+    merged(2, "2026-01-02T00:00:00Z", `Closes #12\n${record("standard", "file", 1, 0, "claude")}`),
+    merged(3, "2026-01-03T00:00:00Z", record("high", "file", 1, 0, "claude")),
+    merged(4, "2026-01-04T00:00:00Z", record("standard", "default", 1, 0, "claude")),
+    merged(5, "2026-01-05T00:00:00Z", `Closes #15\n${record("standard", "file", 1, 0, "agy")}`),
+  ];
+  const signals = new Map([
+    [2, signal(true, false, [{ pr: 9, files: ["x.ts"] }])],
+    [3, signal(false, true)],
+    [5, signal(false, true)],
+  ]);
+  const comments = new Map([
+    [12, designComment("- DR1 rejected (x.ts): t — r", "- DR2 taken (y.ts): t — r")],
+    [15, designComment("None.")],
+  ]);
+  const history = historyGroups(prs, signals, undefined, comments);
+  const note = (n: number): string =>
+    `only ${n} run${n === 1 ? "" : "s"}; ten runs is not enough to compare two designs`;
+  assert.deepEqual(history.designRunners, [
+    {
+      designRunner: "agy",
+      runs: 1,
+      reverted: 0,
+      revertRate: 0,
+      fixWithin14d: 1,
+      fixRate: 1,
+      reviewed: 1,
+      taken: 0,
+      rejected: 0,
+      missed: 0,
+      sampleNote: note(1),
+    },
+    {
+      designRunner: "claude",
+      runs: 3,
+      reverted: 1,
+      revertRate: 0.33,
+      fixWithin14d: 1,
+      fixRate: 0.33,
+      reviewed: 1,
+      taken: 1,
+      rejected: 1,
+      missed: 1,
+      sampleNote: note(3),
+    },
+    {
+      designRunner: "none",
+      runs: 1,
+      reverted: 0,
+      revertRate: 0,
+      fixWithin14d: 0,
+      fixRate: 0,
+      reviewed: 0,
+      taken: 0,
+      rejected: 0,
+      missed: 0,
+      sampleNote: note(1),
+    },
+  ]);
+  assert.deepEqual(historyGroups([]).designRunners, []);
+});
+
+test("runIssues lists the Closes issue of each run once", () => {
+  assert.deepEqual(
+    runIssues([
+      merged(1, "2026-01-01T00:00:00Z", `Closes #7\n${record("standard", "file", 1, 0)}`),
+      merged(2, "2026-01-02T00:00:00Z", "Closes #8\nno record"),
+      merged(3, "2026-01-03T00:00:00Z", `Closes #7\n${record("standard", "file", 1, 0)}`),
+      merged(4, "2026-01-04T00:00:00Z", `Implements #9\n${record("standard", "file", 1, 0)}`),
+    ]),
+    [7],
+  );
 });

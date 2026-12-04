@@ -86,7 +86,11 @@ It reads the pull requests merged after the level file's `evaluated` date. When 
 add `--since <YYYY-MM-DD>`, and that date takes the place of `evaluated`. Beside `groups` and `unread`, the JSON holds
 `reverts`, the revert rate and the rate of fix pull requests that change the same lines within 14 days across every
 pull request it read, `phases`, the time per phase from the `Phase:` lines, and `decisionWaits`, the time pj-auto waited
-for a person to tick a decision. Each group, `reverts`, each phase and `decisionWaits` carry a `sampleNote` when ten or
+for a person to tick a decision. `designRunners` gives the same two rates per runner of the design session (`agy`,
+`claude`, `none`), with `reviewed`, the runs whose issue holds a design comment with a `## Design review` section, and
+the `taken`, `rejected` and `missed` answers of those reviews; each run carries `designRunner`, `issue` and
+`designReview`, where `missed` lists each rejected finding a fix pull request changed a named path of within 14 days.
+Each group, `reverts`, each entry of `designRunners`, each phase and `decisionWaits` carry a `sampleNote` when ten or
 fewer runs or waits stand behind them, and `null` otherwise.
 
 `impossible` holds the runs that stopped with no pull request: `path`, the clone's `<MAIN>/IMPOSSIBLE.md` that
@@ -128,6 +132,11 @@ Show, before you ask:
   not null
 - one line for `reverts`: the pull requests, `reverted` with `revertRate`, `fixWithin14d` with `fixRate`, and its
   `sampleNote` when it is not null
+- one line per entry of `designRunners`: the runner, the runs, `reverted` with `revertRate`, `fixWithin14d` with
+  `fixRate`, `reviewed`, `taken`, `rejected` and `missed`, and its `sampleNote` when it is not null. Nothing when the
+  list is empty
+- one line per run whose `designReview` is not null: `#<pr>`, its `taken` and `rejected`, and each `missed` entry as
+  `DR<finding> fixed by #<fixedBy>`
 - one line per entry of `phases`: the phase, the runs, the median and the mean in minutes, and its `sampleNote` when it
   is not null. Nothing when the list is empty
 - one line for `decisionWaits`: `count` waits over `projects` projects, the median and the mean in hours, `open`
@@ -188,7 +197,7 @@ Claude Code asks before it writes under `.claude/`. That is expected. Then show 
 
 Write the body to `$TMP/pr.md`, in the repository's language: the chosen level and the proposed one, the chosen
 runners and the current ones when they differ, the three reasons, the groups of `history` as a table with the columns
-step 6 shows, the lines of step 6 for `reverts`, `phases` and `decisionWaits`, each `sampleNote` that is not null, and
+step 6 shows, the lines of step 6 for `reverts`, `designRunners`, the runs' design reviews, `phases` and `decisionWaits`, each `sampleNote` that is not null, and
 `since`. No line of it starts with `Level: ` or `Phase: `, because those prefixes
 mark a workflow run's record. Write the subject in the repository's commit style, as `git log` shows it.
 
