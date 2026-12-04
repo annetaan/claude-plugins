@@ -275,6 +275,31 @@ test("checkRoles names a section pointer into a file read by sections whose sect
   assert.deepEqual(findingsOf(tree, { ...spec, always: [{ path: `${SH}/book.md` }] }), []);
 });
 
+test("checkRoles takes a pointer to a subsection of a listed section as read, and counts its words once", () => {
+  const tree = new Map([
+    [`${SH}/entry.md`, "Read **Deeper** in `book.md`."],
+    [`${SH}/book.md`, "## Part\n\npart\n\n### Deeper\n\ndeeper\n\n## Other\n\nother"],
+  ]);
+  const spec: RoleSpec = {
+    name: "r",
+    entry: `${SH}/entry.md`,
+    always: [{ path: `${SH}/book.md`, sections: ["Part"] }],
+    may: [],
+    notRead: [],
+    alwaysCeiling: 100,
+  };
+  assert.deepEqual(findingsOf(tree, spec), []);
+  assert.deepEqual(
+    findingsOf(tree, { ...spec, always: [{ path: `${SH}/book.md`, sections: ["Other"] }] }),
+    [`unclassified | ${SH}/book.md | Deeper | ${SH}/entry.md`],
+  );
+  const [report] = measureRoles(tree, [spec]);
+  assert.deepEqual(report?.always, [
+    { path: `${SH}/book.md`, section: "Part", words: 6 },
+    { path: `${SH}/entry.md`, words: 4 },
+  ]);
+});
+
 test("measureRoles counts the entry and always apart from may, per section", () => {
   const [report] = measureRoles(TREE, [WORKER]);
   assert.deepEqual(report, {
@@ -408,6 +433,42 @@ test("the script measures the ten roles of the repository", () => {
     "shared/judgement.md # A refused command (workflow standalone,",
   ]) {
     assert.ok(result.stdout.includes(`  ${PLUGIN}/${pointer}`), pointer);
+  }
+});
+
+test("each role with a column in judgement.md always reads the table and the sections its column marks", () => {
+  const rows = readFileSync(join(ROOT, SH, "judgement.md"), "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("|"))
+    .map((line) =>
+      line
+        .split("|")
+        .slice(1, -1)
+        .map((cell) => cell.trim()),
+    );
+  const [header = [], , ...body] = rows;
+  const marked = (column: string): readonly string[] => {
+    const index = header.indexOf(column);
+    assert.ok(index > 0, column);
+    return body.flatMap((row) => (row[index] === "-" ? [] : [row[0] ?? ""]));
+  };
+  const columns = new Map([
+    ["design", "Design"],
+    ["implementation", "Implementation"],
+    ["seat", "Review"],
+    ["pj planner", "Design"],
+    ["issue writer", "Design"],
+    ["project reviewer", "Project review"],
+  ]);
+  for (const [role, column] of columns) {
+    const spec = ROLES.find(({ name }) => name === role);
+    assert.deepEqual(
+      spec?.always
+        .filter(({ path }) => path === `${SH}/judgement.md`)
+        .map(({ sections }) => sections),
+      [["Where each section applies", ...marked(column)]],
+      role,
+    );
   }
 });
 

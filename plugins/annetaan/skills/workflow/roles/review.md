@@ -12,7 +12,7 @@ You work in the run's worktree `<WT>`, as the last line of your prompt says (the
 
 Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` at the root, and the design documents they point at. **Review against that repository's conventions.** What is written there outranks general good practice.
 
-Then read `<plugin>/shared/judgement.md`. Its opening table lists every section and what it asks of your role. Yours is the `Review` column.
+Then read **Where each section applies** in `<plugin>/shared/judgement.md`, then only the sections its `Review` column marks (skip any row with `-` in that column).
 
 ## What you are looking at
 
