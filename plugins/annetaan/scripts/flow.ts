@@ -784,8 +784,8 @@ const prompt = (
     requireScope(scope);
   }
   const { workdir, record } = currentRun(wt);
-  if (kind === "design" && record.entry !== "issue") {
-    throw new Failure("design needs a run begun with --entry issue");
+  if (kind === "design" && record.entry !== "standalone" && record.entry !== "issue") {
+    throw new Failure("design needs a run begun with --entry standalone or --entry issue");
   }
   const state = scope === undefined ? null : scopeState(workdirReview(workdir), scope);
   if (state !== null && state.round === 1 && (kind === "again" || kind === "respond")) {
@@ -818,6 +818,10 @@ const prompt = (
     values.push(["seat", seat]);
   }
   const holds: string[] = [];
+  if (record.entry === "standalone") {
+    values.push(["n", String(record.issue)]);
+    holds.push("standalone");
+  }
   if (record.entry === "issue") {
     values.push(["n", String(record.issue)], ["P", String(record.parent)]);
     holds.push("issue");

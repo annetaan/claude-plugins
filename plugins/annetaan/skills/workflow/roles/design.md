@@ -22,8 +22,8 @@ for each command Claude Code's worktree check refused that no plain command repl
 the file.
 
 **Three parts or more stop the design** (part 7). Write no `<WORKDIR>/design.md` then. The report carries only
-`Split: pj-plan`, the numbered parts, and the handover text for `/annetaan:pj-plan`: the request as the user wrote it,
-followed by the parts.
+`Split: pj-plan`, the numbered parts, and the handover text for `/annetaan:pj-plan`: the URL of the issue that holds
+the request, followed by the parts. The main session posts the parts on that issue and leaves it open.
 
 1. **Feasibility**: `yes`, `conditional` or `no`. For `conditional` or `no`, write what is missing, concretely. When nothing settles the language and neither Bun nor Node.js is installed, `conditional` names the install (**Language and runtime** in `<plugin>/shared/judgement.md`).
 2. **The design**, in two layers.

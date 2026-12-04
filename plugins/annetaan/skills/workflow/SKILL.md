@@ -1,6 +1,6 @@
 ---
 name: workflow
-description: Runs one implementation as design, then one implementation session with review rounds and the commit once the review approves, then a finish step that merges the base in and resolves the conflicts under review when the branch conflicts with it, pushes and opens a pull request, then files each design decision in technology, infrastructure, database or delivery that review seat a finds as an issue labelled `decision`. Also resolves the conflicts of a pull request that is already open, with the same review rounds, and pushes the merge to its branch, and hands a conflict in a project's pull request from `pj/<n>` to pj-auto. Also resumes a run whose session ended, in a new session, from the state its worktree holds, after one check-in with the user. The standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`, and leaves the main working tree alone, except for adding the user's answers to its `.worktreeinclude`, which it proposes to the default branch in a pull request of its own. The review rounds run through Markdown files in the run's work report directory. Use it only when the user names this skill or invokes /annetaan:workflow, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), or to resume or finish a workflow run whose session ended ("resume the workflow run", "ワークフローを再開して"), because it spawns several sub-sessions, adds commits, opens a pull request assigned to the user, labels the one issue a standalone run is given `doing` and assigns it to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
+description: Runs one implementation as design, then one implementation session with review rounds and the commit once the review approves, then a finish step that merges the base in and resolves the conflicts under review when the branch conflicts with it, pushes and opens a pull request, then files each design decision in technology, infrastructure, database or delivery that review seat a finds as an issue labelled `decision`. Also resolves the conflicts of a pull request that is already open, with the same review rounds, and pushes the merge to its branch, and hands a conflict in a project's pull request from `pj/<n>` to pj-auto. Also resumes a run whose session ended, in a new session, from the state its worktree holds, after one check-in with the user. The standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`, and leaves the main working tree alone, except for adding the user's answers to its `.worktreeinclude`, which it proposes to the default branch in a pull request of its own. The review rounds run through Markdown files in the run's work report directory. Use it only when the user names this skill or invokes /annetaan:workflow, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), or to resume or finish a workflow run whose session ended ("resume the workflow run", "ワークフローを再開して"), because it spawns several sub-sessions, adds commits, opens a pull request assigned to the user, files the request of a standalone run as an issue, or takes the one issue the request names, labelled `doing` and assigned to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
 ---
 
 # workflow
@@ -102,8 +102,8 @@ They ship with this plugin. The design session runs on `annetaan:workflow-design
 or on `agy` when `runner` is `agy` and `agy` takes the first turn. `agy` gets no `model` and `effort` of the level.
 **Every `Agent` call passes the `model` and `effort` that `flow.sh prompt` prints for it** (**The prompts**), at the
 `level` of `run.json`: a seat's from `seats.<seat>`, the decisions' from `seats.a`, and any other call's from its
-agent's `agents.<agent>`. A call whose prompt is written by hand, **Design** in `standalone.md`, **Changing the design**
-in `from-resume.md` or a fresh design session's turn under **Sending to the design session**, takes them from
+agent's `agents.<agent>`. A call whose prompt is written by hand, **Changing the design** in `from-resume.md` or a fresh design
+session's turn under **Sending to the design session**, takes them from
 `agents.workflow-design` of the level JSON (**The level**), which `flow.sh status <WT>` prints too.
 
 **Seat `b` that cannot start**, at the level that runs it (a weekly limit, a rate limit, the model is unavailable), is
@@ -114,7 +114,7 @@ When no seat reported, step 1 of **Review** in `loop.md` starts them again.
 
 ## The prompts
 
-**You write no prompt of the loop, the finish, the merge task or the detail pass from an issue.** One command writes
+**You write no prompt of the loop, the finish, the merge task, the standalone design or the detail pass from an issue.** One command writes
 each one, and the call that sends it is one line naming that file.
 
 ```bash
@@ -122,8 +122,8 @@ each one, and the call that sends it is one line naming that file.
 ```
 
 It fills the template `$FLOW/prompts/<kind>.md` with the run's paths, the start point, the branch, the progress
-(`git log --oneline <START>..HEAD`, or `none`), the scope's round from `flow.sh status`, the issue lines of a run from
-an issue, and the worktree line last, which keeps every session in `<WT>` and away from `<MAIN>`. It writes the result
+(`git log --oneline <START>..HEAD`, or `none`), the scope's round from `flow.sh status`, the issue lines of a standalone
+run and of a run from an issue, and the worktree line last, which keeps every session in `<WT>` and away from `<MAIN>`. It writes the result
 to `<WORKDIR>/prompts/<kind>[-<scope>][-<seat>].md`, overwriting an earlier one, and prints
 `{"status": "ok", "path": ..., "agent": ..., "model": ..., "effort": ..., "fallback": ...}`. `agent`, `model`,
 `effort` and `fallback` are null where the table says so. `model`, `effort` and `fallback` are those of `seats.<seat>`
@@ -177,7 +177,9 @@ Every turn after the first reaches the design session this one way, in every ent
   start a fresh one with `Agent(subagent_type: "annetaan:workflow-design", ...)` and its `fallback`, as **The
   prompts** above says. The turn is Written to `<WORKDIR>/prompts/design-reply-<n>.md`,
   numbered as below, opening with `Read <the absolute path of $FLOW>/roles/design.md first and follow the role it
-  describes.` and naming `<WORKDIR>/design.md`, `<WORKDIR>/notes.md` in a run from an issue, the `Work directory:` and
+  describes.` and naming `<WORKDIR>/design.md`, `<WORKDIR>/notes.md` in a run from an issue, on a standalone run the issue that holds
+  the request, `#<n>` with `<n>` the `issue` of `flow.sh status <WT>`, and its read,
+  `gh issue view <n> --json title,body,comments`, the `Work directory:` and
   `Scratch: <WORKDIR>/scratch/design`, ending with the text of `$FLOW/prompts/worktree-line.md`, the real paths
   written for `<WT>` and `<MAIN>`, and goes with `agents.workflow-design` of `flow.sh status <WT>`.
 - When it is `agy`:
@@ -214,7 +216,7 @@ hands on to `run.json` there. A worktree holds one run.
 ```
 
 - `<entry>` is `standalone`, `pr`, `issue` or `sync`, and `--base` the branch the run's pull request or merge goes
-  into. The other flags each entry takes: `standalone` `--issue` when **The issue** in `standalone.md` took one; `pr`
+  into. The other flags each entry takes: `standalone` `--issue`, the issue **The issue** in `standalone.md` filed or took; `pr`
   `--pr` and `--head`; `issue` `--issue`, `--parent` and `--tmp`; `sync` `--parent`, `--from` and `--tmp`. Any other
   combination is a usage error, exit 1, whose last line names the entry's flags.
 - `<level>` and `<source>` are `level` and `source` of the `level.sh show` JSON the entry holds (**The level**), so
@@ -270,8 +272,9 @@ Each value comes back from one source:
   **Sending to the design session** says.
 
 A `stop` with `no-run` means the summary came before **Begin**. Go on at **Begin**, with `level` and `source` from the
-last `level <level> (<source>)` line, and `--issue` from the last `issue #<n> taken` line, when there is one;
-`issue.sh take` does not run again. A reply of the last round that is not in is asked for with the one-line
+last `level <level> (<source>)` line, and `--issue` from the last `issue #<n> taken` line; **The issue** in
+`standalone.md` does not run again. With no such line, the summary came before **The issue** finished: run it, then
+**Begin**. A reply of the last round that is not in is asked for with the one-line
 message of **The prompts**.
 
 ## Rules for the whole flow

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { MARKERS } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/skills/pj-auto/scripts/run.sh");
 const projectSh = join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh");
@@ -228,7 +229,7 @@ test("close and stop refuse an unmarked comment before any write", () => {
 
 test("close takes the marker of every skill", () => {
   const marked = join(tmp, "marked.md");
-  for (const marker of ["**[pj-auto]**", "**[cleanup]**"]) {
+  for (const marker of MARKERS) {
     setup();
     writeFileSync(marked, `${marker} closed\n`);
     const out = printed(runSh("close", "1", "2", "--comment", marked));

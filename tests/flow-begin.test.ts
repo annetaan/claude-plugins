@@ -68,7 +68,7 @@ test("begin makes the work directory with review/, seats/ and run.json, and stat
   const d = flowJson("status", wt);
   assert.deepEqual(
     [d.status, d.start, d.workdir, d.level, d.source, d.issue, d.parent],
-    ["ok", start, workdir, "high", "default", null, null],
+    ["ok", start, workdir, "high", "default", 5, null],
   );
 });
 
@@ -98,7 +98,6 @@ test("begin writes every field of each entry to run.json and prints them, and st
     designSession: null,
   };
   const cases: readonly (readonly [readonly string[], Readonly<Record<string, unknown>>])[] = [
-    [["--entry", "standalone", "--base", "main"], { entry: "standalone", base: "main" }],
     [
       ["--entry", "standalone", "--base", "main", "--issue", "5"],
       { entry: "standalone", base: "main", issue: 5 },
@@ -159,15 +158,19 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
       [...STANDALONE, "--level", "high", "--source", "other"],
       "begin needs --source file, override or default",
     ],
-    [[...STANDALONE, ...common, "--issue", "0"], "begin needs --issue a positive integer"],
+    [
+      ["--entry", "standalone", "--base", "main", ...common, "--issue", "0"],
+      "begin needs --issue a positive integer",
+    ],
     [
       ["--entry", "pr", "--base", "main", "--pr", "7", ...common],
       "begin --entry pr takes --pr and --head",
     ],
     [
-      [...STANDALONE, ...common, "--parent", "3"],
-      "begin --entry standalone takes optionally --issue",
+      ["--entry", "standalone", "--base", "main", ...common],
+      "begin --entry standalone takes --issue",
     ],
+    [[...STANDALONE, ...common, "--parent", "3"], "begin --entry standalone takes --issue"],
     [[...issue, ...common], "begin --entry issue takes --issue, --parent and --tmp"],
     [[...STANDALONE, "--base", "y", ...common], "begin: --base given twice"],
     [[...STANDALONE, ...common, "--bogus"], "begin: --bogus is not a flag"],

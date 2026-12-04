@@ -74,13 +74,11 @@ const VALUE_FLAGS = [
 
 const NUMBER_FLAGS = ["--issue", "--parent", "--pr"] as const;
 
-const ENTRY_FLAGS: Readonly<
-  Record<Entry, { readonly needs: readonly string[]; readonly may: readonly string[] }>
-> = {
-  standalone: { needs: [], may: ["--issue"] },
-  pr: { needs: ["--pr", "--head"], may: [] },
-  issue: { needs: ["--issue", "--parent", "--tmp"], may: [] },
-  sync: { needs: ["--parent", "--from", "--tmp"], may: [] },
+const ENTRY_FLAGS: Readonly<Record<Entry, readonly string[]>> = {
+  standalone: ["--issue"],
+  pr: ["--pr", "--head"],
+  issue: ["--issue", "--parent", "--tmp"],
+  sync: ["--parent", "--from", "--tmp"],
 };
 
 const COMMON: readonly string[] = ["--entry", "--base", "--level", "--source"];
@@ -90,11 +88,8 @@ const listed = (words: readonly string[]): string =>
     ? words.join("")
     : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1] ?? ""}`;
 
-const takes = (entry: Entry): string => {
-  const { needs, may } = ENTRY_FLAGS[entry];
-  const words = [...needs, ...may.map((flag) => `optionally ${flag}`)];
-  return `begin --entry ${entry} takes ${listed(words)}`;
-};
+const takes = (entry: Entry): string =>
+  `begin --entry ${entry} takes ${listed(ENTRY_FLAGS[entry])}`;
 
 const isEntry = (word: string): word is Entry => (ENTRIES as readonly string[]).includes(word);
 
@@ -141,8 +136,8 @@ export const beginFlags = (
       return `begin needs ${flag} a positive integer`;
     }
   }
-  const { needs, may } = ENTRY_FLAGS[entry];
-  const allowed = new Set([...COMMON, ...needs, ...may]);
+  const needs = ENTRY_FLAGS[entry];
+  const allowed = new Set([...COMMON, ...needs]);
   if (needs.some((flag) => !given.has(flag)) || [...given.keys()].some((f) => !allowed.has(f))) {
     return takes(entry);
   }
@@ -181,7 +176,7 @@ export const prHead = (record: Readonly<RunRecord>): readonly string[] => {
   if (record.entry === "issue") {
     return [`Implements #${record.issue}`, `Part of #${record.parent}`];
   }
-  if (record.entry === "standalone" && record.issue !== null) {
+  if (record.entry === "standalone") {
     return [`Closes #${record.issue}`];
   }
   return [];

@@ -8,11 +8,11 @@ The run goes in this order:
 2. **The level** in `SKILL.md`. When `level.sh show` exits non-zero, the worktree already exists: quote the message and
    take **Ending with nothing changed** in `worktree.md`.
 3. **The issue** below.
-4. **Begin** in `SKILL.md`, with `<base>` from **The worktree** in `worktree.md`, and `<level>` and `<source>` from
-   the `level.sh show` JSON, and `--issue <number>` only when **The issue** printed an `issue #<number> taken` line:
+4. **Begin** in `SKILL.md`, with `<base>` from **The worktree** in `worktree.md`, `<level>` and `<source>` from
+   the `level.sh show` JSON, and `<number>` from the `issue #<number> taken` line of **The issue**:
 
    ```bash
-   <plugin>/scripts/flow.sh begin <WT> --entry standalone --base <base> --level <level> --source <source> [--issue <number>]
+   <plugin>/scripts/flow.sh begin <WT> --entry standalone --base <base> --level <level> --source <source> --issue <number>
    ```
 
    On a `stop` with `not-ignored`, stop and report, because **The worktree** step 3 in `worktree.md` should have
@@ -27,55 +27,57 @@ The run goes in this order:
 
 ## The issue
 
-This step applies when the request names exactly one issue as what to implement: by `#<n>`, by a number the request
-calls an issue, or by its URL. A request that names several issues, or names one only as background, takes none, and
-the run goes on to Begin without `--issue`.
+Every standalone run works from one issue, and the issue is the request from then on. Ask the user nothing here.
+Run one of these once, from `<WT>`:
 
-Run once, from `<WT>`:
+- **The request names exactly one issue as what to implement**, by `#<n>`, by a number the request calls an issue, or
+  by its URL:
 
-```bash
-<plugin>/scripts/issue.sh take <n or URL>
-```
+  ```bash
+  <plugin>/scripts/issue.sh take <n or URL>
+  ```
 
-- `ok`: print `issue #<number> taken <url>` once, and pass `--issue <number>` to Begin.
-- `stop`: print its `message` in one line, add that the run goes on without labelling the issue and without
-  `Closes`, and run Begin without `--issue`.
-- exit 1: quote the message, and go on the same way as a `stop`. Nothing in the run depends on the mark.
+- **The request names no issue, names several, or names one only as background**: Write the request as the user
+  wrote it, translated into the repository's language, to `<WT>/work-reports/request.md`, with a link to each issue
+  it names. Keep no copy of the text in another language. Pick a short title in the repository's language, then:
+
+  ```bash
+  <plugin>/scripts/issue.sh open --title "<title>" --body <WT>/work-reports/request.md
+  ```
+
+By what either command prints:
+
+- `ok`: print `issue #<number> taken <url>` once, so that the user sees the issue before the design starts, and pass
+  `<number>` to Begin.
+- `stop` or exit 1: quote the message and take **Ending with nothing changed** in `worktree.md`. No run began, so
+  nothing goes to `IMPOSSIBLE.md`.
 
 `doing` and the assignee stay on the issue whatever the run's end, also after **Ending with nothing changed** in
 `worktree.md`. **Labels** in `<plugin>/shared/between-skills.md` says what `doing` means.
 
 ## Design
 
-Create the design session's scratch directory first, then read the tree and keep the output of `git status`:
+Create the design session's scratch directory first, write the prompt, then read the tree and keep the output of
+`git status`:
 
 ```bash
 mkdir -p <WORKDIR>/scratch/design
+<plugin>/scripts/flow.sh prompt <WT> design
 git status --porcelain
 ```
 
-Hand the user's request to the design session as it was written, with the work directory and a `Scratch:` line. You write
-this prompt by hand, because it carries the request verbatim, as **Changing the design** in `from-resume.md` does with
-the user's change. Write `$FLOW` out, and end it with
-the text of `$FLOW/prompts/worktree-line.md`, the real paths written for `<WT>` and `<MAIN>`.
-
-```
-Agent(subagent_type: "annetaan:workflow-design", description: "design",
-      model: "<agents.workflow-design.model>", effort: "<agents.workflow-design.effort>",
-      prompt: "Read $FLOW/roles/design.md first and follow the role it describes.\n\nThe request:\n<the user's request, verbatim>\n\nWork directory: <absolute path of WORKDIR>\n\nScratch: <absolute path of WORKDIR>/scratch/design\n\n<the text of $FLOW/prompts/worktree-line.md>")
-```
-
-`annetaan:workflow-design` ships with this plugin and takes its model and effort from the level, `agents.workflow-design` of the level JSON, or of `flow.sh status <WT>` once the JSON is gone from your context. It is told never to change the repository, and to write only the run's files under its `Work directory:` and experiments under its `Scratch:` directory, by instruction.
-When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.workflow-design.fallback` of the
-level JSON, or of `flow.sh status <WT>`.
+The prompt, `<WORKDIR>/prompts/design.md`, names the issue the design session reads the request from, the work
+directory and the scratch directory. The `Agent` call is the line of `flow.sh prompt`, `annetaan:workflow-design`
+with the `model` and `effort` its JSON prints (**The prompts** in `SKILL.md`). It is told never to change the
+repository, and to write only the run's files under its `Work directory:` and experiments under its `Scratch:`
+directory, by instruction. When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with the same
+prompt file and the `fallback` `flow.sh prompt` printed.
 
 `runner` of the kept `level.sh show` JSON picks how the design session starts (**The level** in `SKILL.md`):
 
 - **`claude`**: make the `Agent` call above, with its fallback, then run
   `<plugin>/scripts/flow.sh design-session <WT> claude`. Nothing of `agy` runs.
-- **`agy`**: Write the text of the `Agent` call's prompt, with `$FLOW`, the request, the `Work directory:` and
-  `Scratch:` lines and the worktree line filled in, to `<WORKDIR>/prompts/design.md`. Run this in place of the
-  `Agent` call, with `run_in_background: true`, and wait for its exit:
+- **`agy`**: run this in place of the `Agent` call, with `run_in_background: true`, and wait for its exit:
 
   ```bash
   <plugin>/scripts/agy-agent.sh start --cwd <WT> --prompt-file <WORKDIR>/prompts/design.md
@@ -85,7 +87,7 @@ level JSON, or of `flow.sh status <WT>`.
     **Ending with nothing changed** in `worktree.md`. Otherwise run
     `<plugin>/scripts/flow.sh design-session <WT> agy <conversationId>`. `text` is the design session's report.
   - `unavailable` or `error`: print `workflow-design: agy <status>: <reason>`, make the `Agent` call above, with
-    `agents.workflow-design` and its fallback, then run `<plugin>/scripts/flow.sh design-session <WT> claude`.
+    the `model`, `effort` and `fallback` `flow.sh prompt` printed, then run `<plugin>/scripts/flow.sh design-session <WT> claude`.
   - A non-zero exit: quote it and take **Ending with nothing changed** in `worktree.md`.
 
 A non-zero exit or a `stop` of `flow.sh design-session` is quoted and takes **Ending with nothing changed** in
@@ -95,10 +97,19 @@ A non-zero exit or a `stop` of `flow.sh design-session` is quoted and takes **En
 When the design comes back:
 
 - **`Split: pj-plan`**: the request holds three parts or more that a reviewer can judge each on its own, and no code
-  was written. Show the user the numbered parts, and recommend `/annetaan:pj-plan` with the handover text the report
-  carries, the request and the parts, in a fenced block the user can paste as it is. Then take **Ending with nothing
-  changed** in `worktree.md`: no branch, no pull request, and no entry in `IMPOSSIBLE.md`, because the request is not
-  one a level or a model failed, it is one for pj-plan. The run ends there.
+  was written. Write `<WORKDIR>/split-comment.md` in the repository's language, starting with `**[workflow]**`, with
+  the numbered parts and the recommendation to run `/annetaan:pj-plan` on them, and post it on the issue:
+
+  ```bash
+  <plugin>/scripts/issue.sh comment <issue> --body <WORKDIR>/split-comment.md
+  ```
+
+  A `no-marker` stop is fixed in the file and posted once more. Any other `stop` or exit 1 is quoted, and the run
+  goes on. The issue stays open. Show the user the issue URL, the numbered parts, and the handover text the report
+  carries, the issue's URL and the parts, in a fenced block the user can paste into `/annetaan:pj-plan` as it is. Then
+  take **Ending with nothing changed** in `worktree.md`: no branch, no pull request, and no entry in
+  `IMPOSSIBLE.md`, because the request is not one a level or a model failed, it is one for pj-plan. The run ends
+  there.
 - **If feasibility is "no" or "conditional"**, hand that to the user and wait. Do not walk past it.
 - **An open question with no `Only you know:` line goes back.** Ask the design session through **Sending to the design session** in `SKILL.md` to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`.
 - **The design is `<WORKDIR>/design.md`.** When it is missing, make the design session write it through **Sending to the design session** in `SKILL.md`.
@@ -129,7 +140,7 @@ go on to **The branch** in the same turn, without waiting for an answer. The sta
 - the worktree `<WT>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`. When **Sharing `.worktreeinclude`** in `worktree.md` opened or updated a pull request, its URL, and that it is the user's to merge
 - that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `ready` copied and the ones the Copy answers copied, and that the worker prepares the rest the tests need, such as dependencies, and records the steps in its evidence file
 - `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it. When `designSession.runner` is `agy`, also that the design session runs on the Antigravity CLI and the level's model and effort do not apply to it
-- when **The issue** took one, its URL, that it carries `doing` and is assigned to you, and that `Closes #<n>` heads the pull request body, which closes it when the pull request merges into the default branch; when **The issue** ran and took nothing, the stop's or the failure's message
+- the issue's URL, that it carries `doing` and is assigned to you, and that `Closes #<n>` heads the pull request body, which closes it when the pull request merges into the default branch
 - that everything after this runs on its own: the implementation and the review rounds, the push and the pull request, and that saying stop ends the run
 
 **You pick the branch name yourself.** Match the naming the repository already uses (`git branch -a`), choose one that `git branch -a` does not list yet, and write it into the start message. Do not spend a question on it.
@@ -229,7 +240,7 @@ Every standalone run that got past the start message ends here, finished or stop
 - **how the base came in**: already in, merging cleanly, or merged after the merge task resolved the files it names, or why it did not
 
 - **the pull request URL**, when one was opened, and that it is assigned to you
-- **the issue URL** on a line of its own, when **The issue** took one
+- **the issue URL** on a line of its own
 - **the `.worktreeinclude` pull request URL**, when **Sharing `.worktreeinclude`** opened or updated one, and that `/annetaan:cleanup <its number>` removes its worktree once it is merged or closed
 - **the decision issues**, when **The decisions** in `finish.md` ran: the URL of each issue in `filed`, each on a line of its own, or that no decision fell in the four areas, or the stop message it kept
 - **the worktree `<WT>`**, and that the work report lives under it until cleanup, and the review seat worktrees beside it, `review-<name of WT>-<seat>`, which the same cleanup removes. The probes of the seats are under `<WORKDIR>/seats/`

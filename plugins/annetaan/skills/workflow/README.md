@@ -27,9 +27,13 @@ several sessions and adds commits.
 /annetaan:workflow add filter conditions to the search form
 ```
 
-Name one issue of the repository as what to implement, by its number or its URL, and the run labels it `doing`,
-assigns it to you, and starts the pull request body with `Closes #<n>`, so the merge into the default branch closes
-it. An issue of a pj project is left as it is. The run's pull request is assigned to you, with or without an issue.
+Every run works from one issue. Name one issue of the repository as what to implement, by its number or its URL, and
+the run takes it. Otherwise the run files your request as a new issue, in the repository's language, without asking,
+and shows you its URL before the design starts. Either way the issue is labelled `doing`, assigned to you, and is the
+request from then on: the design session and the review read it there. The pull request body starts with
+`Closes #<n>`, so the merge into the default branch closes it. The run stops before anything else when the issue you
+name is closed, a pull request, of another repository or part of a pj project. The run's pull request is assigned to
+you.
 
 The design is drawn as if the request had always been required and moves existing code, contracts included, where
 that gives the better shape, and what moves is in the start message the run shows you.
@@ -45,8 +49,8 @@ approved change becomes one commit, or several when that helps a reader. When th
 reach 20, the design looks again at whether the change is one unit, such as a fold or a removal that reaches every
 caller, or parts that a reviewer can judge each on its own. With two such parts the run goes on, and the start message
 names both so that you can say stop. With three or more the design stops before any code, the run removes its
-worktree, makes no branch and no pull request, and recommends `/annetaan:pj-plan` with your request and the parts to
-paste.
+worktree, makes no branch and no pull request, posts the parts on the issue and leaves it open, and recommends
+`/annetaan:pj-plan` with the issue and the parts to paste.
 
 The design writes each acceptance criterion before any code as a runnable check, a command, a test name or a script
 path, with the output that means pass, and labels it `changes` for behaviour the change makes new or different or
@@ -124,8 +128,8 @@ uncommitted changes and review rounds included. A run of pj-auto is handed to `/
 
 ```mermaid
 flowchart TD
-    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from and tmp"] --> design["design session<br/>boundaries, acceptance criteria,<br/>files and parts, in design.md"]
-    design -->|"three parts or more"| pjplan(["pj-plan recommended<br/>worktree removed, no branch"])
+    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from and tmp"] --> design["design session<br/>boundaries, acceptance criteria,<br/>files and parts, in design.md"]
+    design -->|"three parts or more"| pjplan(["parts posted on the issue, pj-plan recommended<br/>worktree removed, no branch"])
     design --> ask["open questions, only when there are any<br/>start message, no approval<br/>branch and base named, two parts named"]
     ask --> setup["branch in the worktree"]
     setup --> impl
@@ -247,8 +251,8 @@ Every run writes a work report. It lives under the worktree's `work-reports/` un
 
 ```
 work-reports/2026-09-19-1346-a1b2c3d/
-  log.md         on a run from an issue first the `Implements` and `Part of` head, or, on a standalone run given
-                 an issue, `Closes #<n>`, then what changed, how it was verified, the checks wanted, what the review
+  log.md         on a run from an issue first the `Implements` and `Part of` head, or, on a standalone run,
+                 `Closes #<n>`, then what changed, how it was verified, the checks wanted, what the review
                  changed, the screenshots, then one `Phase:` line per phase with its start and end, and last one
                  `Level:` line with the level, its source and the review counts, the head and those lines written by
                  flow.sh record
@@ -264,8 +268,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
   checks.md      the check wanted: lines of the commit reports, written by the main session
   restarts.md    one line each time the implementation session's context ran out, written by the main session
   merge.md       the design of a merge task, written by the main session
-  prompts/       the prompt of each sub-agent call, written by flow.sh prompt, and on agy the design prompt and
-                 the design-reply-<n>.md turns, written by the main session
+  prompts/       the prompt of each sub-agent call, written by flow.sh prompt, and the design-reply-<n>.md
+                 turns, written by the main session
   decisions.md   the design decisions seat a judged at the finish, or `None.`
   decisions.json the decision issues flow.sh decisions filed, so that a second run files none twice
   review/        one file per review round, the reply to each, and the evidence files
@@ -302,7 +306,7 @@ picks a structure. Whatever it picks, the report has to answer what changed, how
 that were actually run, and what the review changed.
 
 `log.md` becomes the pull request body. On a run from an issue it starts with the head `Implements #<n>` and
-`Part of #<P>`, and on a standalone run given an issue with `Closes #<n>`. Before its last line come the `Phase:` lines,
+`Part of #<P>`, and on a standalone run with `Closes #<n>`. Before its last line come the `Phase:` lines,
 one per phase of the run that ended, as `Phase: work-round-1 2026-12-03T01:20:00Z..2026-12-03T01:31:00Z`. It ends with one `Level:` line: the level the run used, its source, the review rounds and the findings, as
 `Level: standard (file) · rounds 3 · findings 4`. `flow.sh record` writes all three, the
 head from the issue (and the parent), the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json`.

@@ -68,7 +68,7 @@ const history = () => {
 
 const stoppedAtCap = (): string => {
   setup();
-  const workdir = begun(...STANDALONE, ...LEVEL, "--issue", "390");
+  const workdir = begun("--entry", "standalone", "--base", "main", "--issue", "390", ...LEVEL);
   flowJson("design-session", wt, "agy", "conv-1");
   write(join(workdir, "design.md"), "# Design: Keep an IMPOSSIBLE.md\n\n## 2. The design\n");
   const R = join(workdir, "review");
@@ -204,9 +204,19 @@ test("impossible: the exclude line reaches only the root, so a docs/IMPOSSIBLE.m
   assert.equal(git(main, "status", "--porcelain"), "");
 });
 
-test("impossible: the request falls back to the design heading, then to (no request), and the runner to none or claude", () => {
+test("impossible: on a run with no issue the request falls back to the design heading, then to (no request), and the runner to none or claude", () => {
   setup();
-  const workdir = begun(...STANDALONE, ...LEVEL);
+  const workdir = begun(
+    "--entry",
+    "pr",
+    "--base",
+    "main",
+    "--pr",
+    "7",
+    "--head",
+    "feat/x",
+    ...LEVEL,
+  );
   const bare = flowJson("impossible", wt, "--reason", "design-failed");
   assert.deepEqual(
     [bare.entry.request, bare.entry.runner, bare.entry.model, bare.entry.check, bare.entry.missing],
@@ -222,6 +232,17 @@ test("impossible: the request falls back to the design heading, then to (no requ
   const given = flowJson("impossible", wt, "--reason", "agy-failed", "--request", "my words");
   assert.equal(given.entry.request, "my words");
   assert.equal(parseImpossibleFile(read(FILE)).length, 1);
+});
+
+test("impossible: a standalone run puts its issue before the design heading, and names the issue alone before a design", () => {
+  setup();
+  const workdir = begun(...STANDALONE, ...LEVEL);
+  assert.equal(flowJson("impossible", wt, "--reason", "design-failed").entry.request, "#5");
+  write(join(workdir, "design.md"), "# Design: add a cache\n");
+  assert.equal(
+    flowJson("impossible", wt, "--reason", "design-failed").entry.request,
+    "#5 Design: add a cache",
+  );
 });
 
 test("impossible: a worktree with no run stops no-run and one outside a clone stops unknown", () => {
