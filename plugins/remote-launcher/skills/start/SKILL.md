@@ -1,9 +1,9 @@
 ---
-name: remote-launcher
-description: Opens Claude Code sessions in a Herdr.app space from the Claude app on your phone. Run at home inside a Herdr.app space, it starts one launcher session with Remote Control in a tab of its own. Away from home, you ask the launcher in the Claude app to start a new session, continue one that ended, turn on Remote Control in a session already running in the space (for example one started at home without it), list what runs, or close an idle tab it made, and each session runs with Remote Control in its own Herdr.app tab, so it is there in Herdr.app when you are back. Builds no server; it drives Herdr.app, herdr-core and `claude --remote-control`. Use it only when the user names this skill or invokes /annetaan:remote-launcher, because it opens Herdr.app tabs and starts Claude Code sessions.
+name: start
+description: Opens Claude Code sessions in a Herdr.app space from the Claude app on your phone. Run at home inside a Herdr.app space, it starts one launcher session with Remote Control in a tab of its own. Away from home, you ask the launcher in the Claude app to start a new session, continue one that ended, turn on Remote Control in a session already running in the space (for example one started at home without it), list what runs, or close an idle tab it made, and each session runs with Remote Control in its own Herdr.app tab, so it is there in Herdr.app when you are back. Builds no server; it drives Herdr.app, herdr-core and `claude --remote-control`. Use it only when the user names this skill or invokes /remote-launcher:start, because it opens Herdr.app tabs and starts Claude Code sessions.
 ---
 
-# remote-launcher
+# start
 
 Opens Claude Code sessions with Remote Control in tabs of the Herdr.app space it runs in, so that work started from
 the Claude app on the phone runs on this machine and is waiting in Herdr.app at home. It builds no server: one script
@@ -31,7 +31,7 @@ table under **Stop reasons**, and change nothing else.
 ## Before you start
 
 This skill opens Herdr.app tabs and starts Claude Code sessions. **Start it only when the user names it or invokes
-`/annetaan:remote-launcher`.** The argument `serve` is for the launcher session the skill starts itself.
+`/remote-launcher:start`.** The argument `serve` is for the launcher session the skill starts itself.
 
 ## No argument
 
@@ -50,7 +50,7 @@ Report by `status`:
 - `stop` with `not-in-herdr`: say that the skill runs only in a session inside a Herdr.app space, and stop.
 
 Then say in one line that the machine has to stay awake and online, and Herdr.app open, while away, as the plugin
-README's `remote-launcher` section says.
+README's `start` section says.
 
 ## serve
 

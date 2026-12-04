@@ -28,8 +28,8 @@
   "overrides": [
     {
       "files": [
-        "plugins/annetaan/scripts/*.ts",
-        "plugins/annetaan/skills/*/scripts/*.ts",
+        "plugins/*/scripts/*.ts",
+        "plugins/*/skills/*/scripts/*.ts",
         "tests/**/*.ts"
       ],
       "rules": {

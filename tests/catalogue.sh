@@ -2,10 +2,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SKILLS="plugins/annetaan/skills"
 README="README.md"
 MARKETPLACE=".claude-plugin/marketplace.json"
-PLUGIN_README="plugins/annetaan/README.md"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
@@ -14,25 +12,38 @@ front() { awk -v k="$2" '/^---$/{n++; next} n==1 && index($0,k": ")==1 {print su
 entries() { sed -e 's/, /,/g' -e 's/ and /,/g' | tr ',' '\n'; }
 
 cd "$ROOT"
-skills="$(git ls-files --cached --others --exclude-standard -- "$SKILLS" \
-  | grep -E "^$SKILLS/[^/]+/SKILL\.md\$" | sort -u \
-  | while read -r f; do if [ -f "$f" ]; then basename "$(dirname "$f")"; fi; done)"
-count="$(printf '%s' "$skills" | grep -c .)" || fail "no skill under $SKILLS"
-
 links="$(grep -oE '\[[^]]*\]\([^)]*\)' "$README" | sed -E 's/^\[([^]]*)\].*/\1/' | entries)"
-description="$(jq -r '.plugins[] | select(.name == "annetaan") | .description' "$MARKETPLACE")"
-listed="$(sed -nE 's/.*(^|[.] )Skills: ([^.]*)[.]$/\2/p' <<<"$description" | entries)"
-[ -n "$listed" ] || fail "$MARKETPLACE: the description of annetaan does not end with the sentence Skills: <name>, <name>."
-headings="$(awk '/^```/{fence=!fence; next} fence{next} /^## /{inside=($0=="## Skills"); next} inside && /^### / {print substr($0,5)}' "$PLUGIN_README" | entries)"
+sources="$(jq -r '.plugins[] | .source' "$MARKETPLACE")"
 
-grep -qF "[$count skills]" "$README" || fail "$README does not give the count as [$count skills]"
-
-for skill in $skills; do
-  file="$SKILLS/$skill/SKILL.md"
-  [ "$(front "$file" name)" = "$skill" ] || fail "$file has name '$(front "$file" name)', not $skill"
-  grep -qF 'Use it only when' <<<"$(front "$file" description)" || fail "$file has a description without 'Use it only when'"
-  grep -qxF "$skill" <<<"$links" || fail "$README links no text naming $skill"
-  grep -qxF "$skill" <<<"$listed" || fail "$MARKETPLACE: the Skills: sentence of the annetaan description does not name $skill"
-  grep -qxF "$skill" <<<"$headings" || fail "$PLUGIN_README has no ### heading under ## Skills naming $skill"
+for dir in plugins/*/; do
+  dir="${dir%/}"
+  grep -qxF "./$dir" <<<"$sources" || fail "$MARKETPLACE has no entry whose source is ./$dir"
 done
-echo "ok: $count skills listed everywhere"
+
+while IFS=$'\t' read -r name source; do
+  dir="${source#./}"
+  [ -d "$dir" ] || fail "$MARKETPLACE: the source $source of $name does not exist"
+  skills_dir="$dir/skills"
+  plugin_readme="$dir/README.md"
+  skills="$(git ls-files --cached --others --exclude-standard -- "$skills_dir" \
+    | grep -E "^$skills_dir/[^/]+/SKILL\.md\$" | sort -u \
+    | while read -r f; do if [ -f "$f" ]; then basename "$(dirname "$f")"; fi; done)"
+  count="$(printf '%s' "$skills" | grep -c .)" || fail "no skill under $skills_dir"
+  description="$(jq -r --arg name "$name" '.plugins[] | select(.name == $name) | .description' "$MARKETPLACE")"
+  listed="$(sed -nE 's/.*(^|[.] )Skills: ([^.]*)[.]$/\2/p' <<<"$description" | entries)"
+  [ -n "$listed" ] || fail "$MARKETPLACE: the description of $name does not end with the sentence Skills: <name>, <name>."
+  headings="$(awk '/^```/{fence=!fence; next} fence{next} /^## /{inside=($0=="## Skills"); next} inside && /^### / {print substr($0,5)}' "$plugin_readme" | entries)"
+  if [ "$count" -eq 1 ]; then counted="1 skill"; else counted="$count skills"; fi
+
+  grep -qF "[$counted]($dir/README.md#skills)" "$README" || fail "$README does not give the count of $name as [$counted]($dir/README.md#skills)"
+
+  for skill in $skills; do
+    file="$skills_dir/$skill/SKILL.md"
+    [ "$(front "$file" name)" = "$skill" ] || fail "$file has name '$(front "$file" name)', not $skill"
+    grep -qF 'Use it only when' <<<"$(front "$file" description)" || fail "$file has a description without 'Use it only when'"
+    grep -qxF "$skill" <<<"$links" || fail "$README links no text naming $skill"
+    grep -qxF "$skill" <<<"$listed" || fail "$MARKETPLACE: the Skills: sentence of the $name description does not name $skill"
+    grep -qxF "$skill" <<<"$headings" || fail "$plugin_readme has no ### heading under ## Skills naming $skill"
+  done
+  echo "ok: $name: $counted listed everywhere"
+done < <(jq -r '.plugins[] | "\(.name)\t\(.source)"' "$MARKETPLACE")
