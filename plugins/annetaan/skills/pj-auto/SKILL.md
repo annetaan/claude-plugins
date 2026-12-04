@@ -204,9 +204,10 @@ because `show` reads the file from origin's default branch with `git show`.
 <plugin>/scripts/level.sh show <main> [<level>]
 ```
 
-The split and doctor steps take `agents` and `runner` from its JSON: `pj-planner` in the split step and `pj-reviewer`
-in the doctor step can run on `agy`, as step 7 of `<plugin>/shared/level.md` says, with `<dir>` `<main>`. The issue
-step takes `runner` too: `workflow-design` in its detail pass can run on `agy`, as step 7 of
+The split and doctor steps take `agents` and `runners` from its JSON: `pj-planner` in the split step, by
+`runners.pj-planner`, and `pj-reviewer` in the doctor step, by `runners.pj-reviewer`, can run on `agy`, as step 7 of
+`<plugin>/shared/level.md` says, with `<dir>` `<main>`. The issue step takes `runners` too: `workflow-design` in its
+detail pass can run on `agy`, by `runners.workflow-design`, as step 7 of
 `<plugin>/shared/level.md` says, with `<dir>` `<WT>` (**The detail pass** in `steps/run-issue.md`). `pj-auto` takes
 no `runner=` argument. The issue and project-pr steps keep `level` and `source`: each entry's `flow.sh begin` takes them.
 
@@ -243,7 +244,7 @@ no `runner=` argument. The issue and project-pr steps keep `level` and `source`:
 
 Take `<P>` from the last `project #<P>` line, `$TMP` from the last `tmp` line, and the approval from the last `drive`
 line. Run `project.sh --start` again for `main`, and `level.sh show` again, with the level when the last `level` line
-says `override` and without one otherwise: the steps need `agents` and `runner`, which the `level` line does not
+says `override` and without one otherwise: the steps need `agents` and `runners`, which the `level` line does not
 carry. The steps of this drive, and the doctor steps that count for `doctor-cap`, are the `step <i>` lines the
 conversation still shows.
 
@@ -262,7 +263,7 @@ When the last `step <i>` line has its `ended` line, go on at step 5 of **The dri
   **Rules for the whole flow**). Inside an entry, `level`, `agents` and `seats` come from `status`, and so do `<P>` (`parent`) and
   `$TMP` (`tmp`). pj-auto passed its own values to `begin`, so they agree with its lines. In an issue step the
   design session's runner and `conversationId` are `designSession` of `flow.sh status <WT>`. A `designSession` of
-  `null` means the design session has not started yet, and its `runner` is the one of the `level.sh show` run again
+  `null` means the design session has not started yet, and its runner is `runners.workflow-design` of the `level.sh show` run again
   above. A `stop` with `no-run` means the summary came before
   **Begin**: go on at **Begin** with the values above. Between entries, the step comes back from its progress lines
   and `project.sh <P>`, and `steps/issue.md` or `steps/project-pr.md` is read again. A sync's caller is read from

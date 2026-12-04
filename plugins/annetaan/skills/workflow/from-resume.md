@@ -116,6 +116,10 @@ Reach the design session with the user's change, as they wrote it:
   Then run `<plugin>/scripts/flow.sh design-session <WT> claude`. Every later turn to it goes through **Sending to
   the design session** in `SKILL.md`.
 
+Once `<WORKDIR>/design.md` is rewritten on a standalone run, write `<WORKDIR>/design-comment.md` again and run
+`issue.sh design <issue> --body <WORKDIR>/design-comment.md`, as **The open questions and the start message** in
+`standalone.md` says.
+
 Run `<plugin>/scripts/flow.sh status <WT>` again, tell the user what changed in one message, and go on from the new
 `next` without waiting.
 
@@ -133,6 +137,8 @@ session** in `SKILL.md` says.
   names, so run **Design** in `standalone.md`.
 - **`<WORKDIR>/design.md` is missing**: ask the design session for it in one line, as **Changing the design** above
   reaches it, with "finish the design: write `<WORKDIR>/design.md`" in place of the user's change.
+- **The design is there, `<WORKDIR>/design-review.md` is not, and neither is the branch**: run **Design review** in
+  `standalone.md`, then go on as the next bullet says.
 - **The design is there and the branch is not**: ask the open questions of `<WORKDIR>/design.md` that carry no
   `Answered:` line, as **The open questions and the start message** in `standalone.md` says, then the start message and
   **The branch** in `standalone.md`.

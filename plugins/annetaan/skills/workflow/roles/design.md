@@ -179,6 +179,15 @@ Send one report to the main session. Extra questions can follow once a human has
 
 Later in the run you may hear that an acceptance criterion disagrees with its label before any code changed. Fix the criterion in `<WORKDIR>/design.md` and report what changed. You may also hear that the design will not survive contact with the code. Say what in the design has to change: that goes back to the user.
 
+### Answering a design review
+
+In a standalone run the main session may send you `<WORKDIR>/design-review.md`, one review of your design. Read it.
+For each finding `DR<k>`, decide `taken` or `rejected`, with a concrete reason. Redraw `<WORKDIR>/design.md` for every
+`taken` finding, then end the file with a `## Design review` section: one line per finding, its `DR<k>`, its title,
+`taken` or `rejected`, and the reason. Report the summary again when it changed, the open questions and model
+decisions that are new or changed, and one `Rejected: DR<k> <title> — <reason>` line per rejected finding. When the
+redraw holds three parts or more, report `Split: pj-plan` as **What to return** says.
+
 ## Output language
 
 Write in the language the repository uses. Where the repository gives nothing to go on, write in the language the user is using.

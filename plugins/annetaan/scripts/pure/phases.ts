@@ -80,6 +80,10 @@ const promptPhase = (
   switch (kind) {
     case "design":
       return openPhase(phases, "design", now);
+    case "design-review":
+      return phases.some((entry) => isOpen(entry, "design-review"))
+        ? phases
+        : openPhase(closeOpenPhases(phases, now), "design-review", now);
     case "work":
       return scope === null ? phases : openPhase(closeOpenPhases(phases, now), scope, now);
     case "seat":
@@ -147,7 +151,7 @@ export const parsePhaseLine = (line: string): ClosedPhase | null => {
 };
 
 const BUCKET_OF: readonly (readonly [RegExp, PhaseBucket])[] = [
-  [/^design$/u, "design"],
+  [/^design(?:-review)?$/u, "design"],
   [/^work(?:-respond-[1-9][0-9]*)?$/u, "implement"],
   [/^work-round-[1-9][0-9]*$/u, "review"],
   [/^merge(?:-(?:round|respond)-[1-9][0-9]*)?$/u, "merge"],

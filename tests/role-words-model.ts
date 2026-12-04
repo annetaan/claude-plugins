@@ -92,7 +92,7 @@ const JUDGEMENT_DESIGN: ReadTarget = {
 export const ROLES: readonly RoleSpec[] = [
   {
     name: "workflow standalone",
-    alwaysCeiling: 14134,
+    alwaysCeiling: 14801,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/standalone.md` },
@@ -120,7 +120,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "workflow from-pr",
-    alwaysCeiling: 7679,
+    alwaysCeiling: 7864,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/from-pr.md` },
@@ -145,7 +145,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "workflow from-resume",
-    alwaysCeiling: 7853,
+    alwaysCeiling: 8052,
     entry: `${WF}/SKILL.md`,
     always: [{ path: `${WF}/from-resume.md` }, { path: `${WF}/worktree.md` }],
     may: [
@@ -166,7 +166,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj-auto main",
-    alwaysCeiling: 18847,
+    alwaysCeiling: 18967,
     entry: `${PA}/SKILL.md`,
     always: [
       { path: `${SH}/between-skills.md` },
@@ -235,7 +235,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "design",
-    alwaysCeiling: 8559,
+    alwaysCeiling: 8669,
     entry: `${WF}/roles/design.md`,
     always: [JUDGEMENT_DESIGN],
     may: [
@@ -244,6 +244,14 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${WF}/roles/work.md`, sections: ["Work outside the task"] },
     ],
     notRead: [`${SH}/between-skills.md`, `${SH}/state.md`, `${PA}/steps/project-pr.md`],
+  },
+  {
+    name: "design review",
+    alwaysCeiling: 880,
+    entry: `${WF}/roles/design-review.md`,
+    always: [{ path: `${SH}/judgement.md`, sections: ["A refused command"] }],
+    may: [],
+    notRead: [],
   },
   {
     name: "implementation",

@@ -73,7 +73,8 @@ repository, and to write only the run's files under its `Work directory:` and ex
 directory, by instruction. When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with the same
 prompt file and the `fallback` `flow.sh prompt` printed.
 
-`runner` of the kept `level.sh show` JSON picks how the design session starts (**The level** in `SKILL.md`):
+`runners.workflow-design` of the kept `level.sh show` JSON picks how the design session starts (**The level** in
+`SKILL.md`):
 
 - **`claude`**: make the `Agent` call above, with its fallback, then run
   `<plugin>/scripts/flow.sh design-session <WT> claude`. Nothing of `agy` runs.
@@ -115,9 +116,45 @@ When the design comes back:
 - **The design is `<WORKDIR>/design.md`.** When it is missing, make the design session write it through **Sending to the design session** in `SKILL.md`.
 - **The round cap is five per scope, and it is fixed.** Mention it once in the start message. Do not negotiate the number (see **The round cap** in `loop.md`).
 
+Once `<WORKDIR>/design.md` is there, and the report is neither `Split: pj-plan` nor a feasibility of "no" or
+"conditional", run **Design review** below before the open questions.
+
 **Keep the design session alive for the whole flow**: the agent, or on `agy` its `conversationId`. You go back to it
 when an acceptance criterion disagrees with its label before any code changed, and when the design breaks
 (**When the design breaks** in `loop.md`).
+
+### Design review
+
+One reviewer reads the issue, then the design, and the design session answers it once. No second round runs: a
+finding the design session rejects stays a disagreement, which the start message and the issue show the user.
+
+1. Write the prompt and keep the tree's state:
+
+   ```bash
+   <plugin>/scripts/flow.sh prompt <WT> design-review
+   git status --porcelain
+   ```
+
+2. `runners.workflow-design-reviewer` of the kept `level.sh show` JSON picks how the reviewer starts:
+   - **`claude`**: the `Agent` call is the line of `flow.sh prompt`, `annetaan:workflow-design-reviewer` with the
+     `model`, `effort` and `fallback` its JSON prints (**The prompts** in `SKILL.md`). Nothing of `agy` runs.
+   - **`agy`**: run this in place of the `Agent` call, with `run_in_background: true`, and wait for its exit:
+
+     ```bash
+     <plugin>/scripts/agy-agent.sh start --cwd <WT> --prompt-file <WORKDIR>/prompts/design-review.md
+     ```
+
+     - `ok`: run `git status --porcelain` again. When it differs from the kept output, stop, name the paths and take
+       **Ending with nothing changed** in `worktree.md`. Otherwise `text` is the review.
+     - `unavailable` or `error`: print `workflow-design-reviewer: agy <status>: <reason>`, and make the `Agent` call
+       above.
+     - A non-zero exit: quote it and take **Ending with nothing changed** in `worktree.md`.
+3. Write the review the reviewer returned, as it is, to `<WORKDIR>/design-review.md`.
+4. When its `## Findings` is not `None.`, send the design session one line naming `<WORKDIR>/design-review.md`
+   through **Sending to the design session** in `SKILL.md`. It answers each finding in `<WORKDIR>/design.md` and
+   reports one `Rejected:` line per finding it rejects; keep those lines for the start message. Its report is read as
+   the first one is, under **When the design comes back** above: `Split: pj-plan`, a feasibility of "no" or
+   "conditional", and an open question with no `Only you know:` line are handled the same way.
 
 ### The open questions and the start message
 
@@ -131,15 +168,27 @@ back through **Sending to the design session** in `SKILL.md` so the design sessi
 and rewrites the design for that answer. Each question carries its `Only you know:` line. With
 no open question, ask nothing.
 
+**Post the design on the issue** once it is settled. Write `<WORKDIR>/design-comment.md`: the line
+`**[workflow]** Design`, an empty line, then `<WORKDIR>/design.md` as it is, followed by an empty line,
+`## Design review`, an empty line and `None.` when `<WORKDIR>/design.md` holds no `## Design review` section. Then:
+
+```bash
+<plugin>/scripts/issue.sh design <issue> --body <WORKDIR>/design-comment.md
+```
+
+It posts the issue's one design comment, or rewrites it in place. A `no-marker` stop is fixed in the file and run
+once more. Any other `stop` or exit 1 is quoted, and the run goes on.
+
 Then present the design summary, the three lines of it in the design session's report, in one **start message**, and
 go on to **The branch** in the same turn, without waiting for an answer. The start message states:
 
 - the Model decisions, one line each
+- each design review finding the design session rejected, as `DR<k> <title>: <reason>`, when it rejected any, and that the design and how it answered the review are posted on the issue
 - when the design found two parts, the two lines of the report, each saying what a reviewer can judge in it on its own, and that the run goes on with both as one change unless the user says stop
 - the name of the new branch, and `base: <base>`
 - the worktree `<WT>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`. When **Sharing `.worktreeinclude`** in `worktree.md` opened or updated a pull request, its URL, and that it is the user's to merge
 - that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `ready` copied and the ones the Copy answers copied, and that the worker prepares the rest the tests need, such as dependencies, and records the steps in its evidence file
-- `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it. When `designSession.runner` is `agy`, also that the design session runs on the Antigravity CLI and the level's model and effort do not apply to it
+- `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it. When `designSession.runner` is `agy`, also that the design session runs on the Antigravity CLI, and when the design reviewer ran on `agy`, that it did, and that the level's model and effort do not apply to either on `agy`
 - the issue's URL, that it carries `doing` and is assigned to you, and that `Closes #<n>` heads the pull request body, which closes it when the pull request merges into the default branch
 - that everything after this runs on its own: the implementation and the review rounds, the push and the pull request, and that saying stop ends the run
 
@@ -215,7 +264,7 @@ A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet. N
    | The stop | `<reason>` | `--check` |
    | --- | --- | --- |
    | a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, a `stop` of `flow.sh design-session`, a change to the design itself (**When the design breaks** in `loop.md`) the user does not go on with | `design-failed` | the feasibility's condition, the answer, or what broke the design |
-   | a design session on `agy` that failed or changed the tree (**Design** above, **Sending to the design session** in `SKILL.md`) | `agy-failed` | the reason or the paths it quoted |
+   | a design session or a design reviewer on `agy` that failed or changed the tree (**Design** and **Design review** above, **Sending to the design session** in `SKILL.md`) | `agy-failed` | the reason or the paths it quoted |
    | the round cap, or no seat reporting again, and the user does not go on | `round-cap` | left out: the open findings of `review/` stand in |
    | the user saying stop | `user-stop` | left out |
    | **Bringing the base in** stopped (`stopped` from the merge task, or a `stop` of `worktree.sh sync`) | `merge-failed` | the message |

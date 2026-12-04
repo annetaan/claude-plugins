@@ -846,6 +846,41 @@ test("handover posts once and rewrites under since", () => {
   );
 });
 
+test("design posts the design comment, then rewrites that one comment in place, and stops no-marker and closed with nothing written", () => {
+  setup();
+  const designMd = file("design.md", "**[workflow]** Design\n\n# Design: retry\n");
+  const lookup =
+    'api repos/{owner}/{repo}/issues/9/comments --paginate --jq .[] | select(.body | startswith("**[workflow]** Design")) | {id, body}';
+  assert.deepEqual(printed(issue("design", "9", "--body", designMd)), {
+    status: "ok",
+    action: "created",
+  });
+  assert.ok(logged(lookup));
+  assert.deepEqual(writesNoRead(), [`issue comment 9 --body-file ${designMd}`]);
+  writeFileSync(
+    join(fake, "comments"),
+    `${handoverJson}${waitsJson(21, "**[workflow]** Design\n\n# Design: retry\n")}`,
+  );
+  clearLog();
+  assert.deepEqual(printed(issue("design", "9", "--body", designMd)), {
+    status: "ok",
+    action: "updated",
+  });
+  assert.deepEqual(writesNoRead(), [
+    `api -X PATCH repos/{owner}/{repo}/issues/comments/21 -F body=@${designMd}`,
+  ]);
+  clearLog();
+  for (const body of [markedMd, plainMd]) {
+    const out = printed(issue("design", "9", "--body", body));
+    assert.deepEqual(
+      [out["reason"], out["message"]],
+      ["no-marker", `${body} does not start with **[workflow]** Design`],
+    );
+  }
+  assert.equal(printed(issue("design", "5", "--body", designMd))["reason"], "closed");
+  assert.deepEqual(writes(), []);
+});
+
 test("a file with no marker stops no-marker", () => {
   setup();
   const out = printed(issue("comment", "2", "--body", plainMd));

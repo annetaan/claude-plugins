@@ -10,7 +10,7 @@ import {
   type StatusObject,
 } from "./status.ts";
 import { splitLines } from "./pure/text.ts";
-import { DECISION_WAITS, HANDOVER, markerProblem } from "./pure/comment-markers.ts";
+import { DECISION_WAITS, DESIGN_COMMENT, HANDOVER, markerProblem } from "./pure/comment-markers.ts";
 import {
   endDecisionWait,
   parseDecisionWaitsComment,
@@ -59,6 +59,9 @@ const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...
                                    post a marked comment
        issue.sh handover <P> [--since <updated_at>] --body <file>
                                    rewrite the parent's handover comment; without --since, post it only when there is none
+       issue.sh design <n> --body <file>
+                                   post the design comment of #<n>, which starts with **[workflow]** Design, or rewrite the one already
+                                   there in place; action is created or updated
        issue.sh close <n> --reason completed|not-planned --comment <file>
                                    post the marked comment and close #<n> in one write; on a closed issue, write nothing
        issue.sh decision-wait <P> start <issue>
@@ -660,23 +663,44 @@ const handoverWrite = (p: number, since: string | null, body: string): StatusObj
   return { status: "ok" };
 };
 
-type WaitsComment = { readonly id: number; readonly body: string };
+type MarkedComment = { readonly id: number; readonly body: string };
 
-const waitsComment = (p: number): WaitsComment | null => {
+const markedComment = (n: number, marker: string): MarkedComment | null => {
   const out = gh([
     "api",
-    `repos/{owner}/{repo}/issues/${p}/comments`,
+    `repos/{owner}/{repo}/issues/${n}/comments`,
     "--paginate",
     "--jq",
-    `.[] | select(.body | startswith("${DECISION_WAITS}")) | {id, body}`,
+    `.[] | select(.body | startswith("${marker}")) | {id, body}`,
   ]);
   const first = splitLines(out).find((line) => line.trim() !== "");
-  return first === undefined ? null : (JSON.parse(first) as WaitsComment);
+  return first === undefined ? null : (JSON.parse(first) as MarkedComment);
+};
+
+const designWrite = (n: number, body: string): StatusObject => {
+  if (!textOf(body).startsWith(DESIGN_COMMENT)) {
+    stop("no-marker", `${body} does not start with ${DESIGN_COMMENT}`);
+  }
+  refuseClosed(view(n), n);
+  const found = markedComment(n, DESIGN_COMMENT);
+  if (found === null) {
+    gh(["issue", "comment", String(n), "--body-file", body]);
+    return { status: "ok", action: "created" };
+  }
+  gh([
+    "api",
+    "-X",
+    "PATCH",
+    `repos/{owner}/{repo}/issues/comments/${found.id}`,
+    "-F",
+    `body=@${body}`,
+  ]);
+  return { status: "ok", action: "updated" };
 };
 
 const writeWaits = (
   p: number,
-  found: WaitsComment | null,
+  found: MarkedComment | null,
   entries: readonly DecisionWaitEntry[],
 ): void => {
   const body = renderDecisionWaitsComment(entries);
@@ -692,7 +716,7 @@ const writeWaits = (
 
 const decisionWaitStart = (p: number, issue: number): StatusObject => {
   refuseClosed(view(p), p);
-  const found = waitsComment(p);
+  const found = markedComment(p, DECISION_WAITS);
   const current = found === null ? [] : parseDecisionWaitsComment(found.body);
   const next = startDecisionWait(current, issue, isoSeconds(new Date()));
   if (next === current) {
@@ -732,7 +756,7 @@ const editedIssue = (repo: string, n: number): EditedIssue => {
 
 const decisionWaitEnd = (p: number): StatusObject => {
   refuseClosed(view(p), p);
-  const found = waitsComment(p);
+  const found = markedComment(p, DECISION_WAITS);
   if (found === null) {
     return { status: "ok", closed: [] };
   }
@@ -985,6 +1009,7 @@ const COMMANDS = [
   "redraw",
   "comment",
   "handover",
+  "design",
   "close",
   "decision-wait",
 ] as const;
@@ -1098,6 +1123,10 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
         a.optional("--since", text),
         a.required("--body", existingFile),
       );
+    }
+    case "design": {
+      const a = args(["n"], { "--body": 1 });
+      return designWrite(a.at("n", positiveNumber), a.required("--body", existingFile));
     }
     case "close": {
       const a = args(["n"], { "--reason": 1, "--comment": 1 });

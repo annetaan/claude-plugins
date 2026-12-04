@@ -169,7 +169,8 @@ flow.sh record <WT>
   stop  no-run, no-log, no-review
 flow.sh prompt <WT> <kind> [<scope>] [<seat>]
   Write the prompt of one sub-agent call from prompts/<kind>.md to prompts/ of the work directory. report,
-  design and decisions take no scope; work, seat, again, respond and commit take one; seat also a seat.
+  design, design-review and decisions take no scope; work, seat, again, respond and commit take one; seat
+  also a seat. design-review needs a standalone run.
   It opens and closes the phases the kind starts and ends.
   ok    {"status":"ok","path","agent","model","effort","fallback"}; agent, model, effort and fallback are
         null for again and respond, which only a live session takes
@@ -744,6 +745,8 @@ const agentOf = (kind: string): string | null => {
       return "workflow-worker";
     case "design":
       return "workflow-design";
+    case "design-review":
+      return "workflow-design-reviewer";
     case "seat":
     case "decisions":
       return "workflow-reviewer";
@@ -786,6 +789,9 @@ const prompt = (
   const { workdir, record } = currentRun(wt);
   if (kind === "design" && record.entry !== "standalone" && record.entry !== "issue") {
     throw new Failure("design needs a run begun with --entry standalone or --entry issue");
+  }
+  if (kind === "design-review" && record.entry !== "standalone") {
+    throw new Failure("design-review needs a run begun with --entry standalone");
   }
   const state = scope === undefined ? null : scopeState(workdirReview(workdir), scope);
   if (state !== null && state.round === 1 && (kind === "again" || kind === "respond")) {
@@ -1038,6 +1044,7 @@ const checked = (args: readonly string[]): void => {
         switch (third) {
           case "report":
           case "design":
+          case "design-review":
           case "decisions":
             return count === 3;
           case "work":

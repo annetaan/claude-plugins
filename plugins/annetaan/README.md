@@ -16,9 +16,10 @@ marketplace in `/plugin`.
 The plugin needs `git`, `gh` 2.99.0 or later, and Bun or Node.js 24 or later. Without either runtime, a script
 stops with `annetaan: needs Bun, or Node.js 24 or later`.
 
-The Antigravity CLI `agy` is optional. With the [runner](#levels) `agy`, the default, `workflow` and `pj-auto`'s
-issue step run their design session, `pj-plan` and `pj-auto`'s split step their planner, and `pj-auto`'s doctor step
-its reviewer, on it when it is on `PATH` and signed in, and on Claude otherwise.
+The Antigravity CLI `agy` is optional. Each agent that can run on it has a [runner](#levels), `agy` or `claude`. By
+default `workflow`'s design review, `pj-plan` and `pj-auto`'s split step their planner, and `pj-auto`'s doctor step
+its reviewer run on `agy` when it is on `PATH` and signed in, and on Claude otherwise. The design session of
+`workflow` and of `pj-auto`'s issue step runs on Claude by default, and on `agy` when its runner says so.
 
 ## How the skills fit together
 
@@ -152,8 +153,12 @@ for a change a reviewer can judge as one pull request, and `pj-plan` for more. I
 cannot go on without. It works in `.claude/worktrees/run-<stamp>`, so your clone may be dirty, and it leaves a work
 report that `/annetaan:cleanup` moves into your clone
 ([The worktree and cleaning up](skills/workflow/README.md#the-worktree-and-cleaning-up)). The design session runs on
-`agy` when the repository's [runner](#levels) is `agy`, and on `annetaan:workflow-design` when `agy` cannot take its
-first turn. A later turn that fails on `agy` stops the run.
+`annetaan:workflow-design`, or on `agy` when its [runner](#levels) is `agy` and `agy` can take its first turn. A later
+turn that fails on `agy` stops the run. Once the design is written, one design reviewer reads the issue, then the
+design and the code, and the design session answers each finding once, taking it or rejecting it with a reason. The
+reviewer runs on `agy` by default, and on `annetaan:workflow-design-reviewer` when its runner is `claude` or `agy`
+cannot take the turn. The settled design, with how it answered the review, is posted on the issue as one comment,
+rewritten in place when the design changes later, and the start message lists the findings it rejected.
 
 Every run works from one issue. Given one, the run takes it. Otherwise it files your request as a new issue, in the
 repository's language, without asking. The run labels the issue `doing`, assigns it to you and closes it from the pull
@@ -163,7 +168,7 @@ it open for `pj-plan`.
 A run that stops with no pull request leaves one entry in `IMPOSSIBLE.md` at the root of your clone, kept out of git
 through `/IMPOSSIBLE.md` in `.git/info/exclude`: what it tried, why it stopped, what was missing, and the models it ran
 on ([What it leaves behind](skills/workflow/README.md#what-it-leaves-behind)). `/annetaan:level` lists those entries
-again when the level, the runner or the models change.
+again when the level, the runners or the models change.
 
 A run whose session ended goes on in a new one: ask to resume the workflow run, and it reads where the run stands
 from its worktree, asks once whether to go on as planned or change the plan, and picks it up there.
@@ -212,7 +217,7 @@ the state lives. [format.md](shared/format.md) describes the issues and their bo
 [state.md](shared/state.md) how the state of a project is read, and
 [between-skills.md](shared/between-skills.md) how the pj skills work together.
 
-`/annetaan:pj-plan` ([details](skills/pj-plan/SKILL.md)) starts with a planner session. The planner runs on `agy` when the repository's runner is `agy`, and on `annetaan:pj-planner` when `agy` cannot take its first turn. A later turn that fails on `agy` stops the run, and before the approval nothing is filed. Its input is usually one initiative from your roadmap file, by heading or quoted. It draws the whole in
+`/annetaan:pj-plan` ([details](skills/pj-plan/SKILL.md)) starts with a planner session. The planner runs on `agy` when its [runner](#levels) is `agy`, the default, and on `annetaan:pj-planner` when `agy` cannot take its first turn. A later turn that fails on `agy` stops the run, and before the approval nothing is filed. Its input is usually one initiative from your roadmap file, by heading or quoted. It draws the whole in
 broad strokes and cuts it into projects, with the dependencies between them. It cuts for three reasons only: a decision only you can make sits between the
 parts, the parts carry different risk and one should reach users first, or the projects can run in parallel. So a chain of work that can only go one way stays one project unless a decision or a risk sits in it. Size alone is never a reason, and each project shows its reason when you approve, where you can still ask for one to be cut smaller. The design is
 drawn as if the request had always been required and moves existing code, contracts included, where that gives the
@@ -228,7 +233,7 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
 - **The split.** On a project with no sub-issue, whose waited-on projects are all merged, a planner splits it against
   the code, and the same step files it: one issue writer per task, in parallel, draws its task against the code, picks
   out what you have to decide and records what it decided itself, then the parent body, its blocked-by, the
-  sub-issues and the run order are written. The planner runs on `agy` when the repository's runner is `agy`, and on
+  sub-issues and the run order are written. The planner runs on `agy` when its runner is `agy`, the default, and on
   `annetaan:pj-planner` when `agy` cannot take its first turn. A later turn that fails on `agy` stops the step with
   nothing filed. A decision only you can make that can be taken back goes into the parent's `## Decisions` ticked
   `(by model)` and the split is filed. One that cannot goes there unticked instead, nothing is filed, and the drive
@@ -239,8 +244,8 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
   split needs that is not merged yet is added as a wait, with nothing else filed. A planner that cannot split the
   project stops the drive with why, and your answer goes on the parent.
 - **Decisions to tick.** A reviewer session reads the whole project against the boxes you ticked, the code, and each
-  issue in it, and one issue writer per issue with a finding redraws it. The reviewer runs on `agy` when the
-  repository's runner is `agy`, and on `annetaan:pj-reviewer` when `agy` cannot take its first turn. A later turn
+  issue in it, and one issue writer per issue with a finding redraws it. The reviewer runs on `agy` when its
+  runner is `agy`, the default, and on `annetaan:pj-reviewer` when `agy` cannot take its first turn. A later turn
   that fails on `agy` stops the step with nothing written. A question only you can answer, a split it
   proposes and a ticked option the code rules out become new decisions to tick, a question that can be taken back
   going to the parent ticked `(by model)` instead, and two boxes ticked in one decision
@@ -251,8 +256,8 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
   issue run side by side in one step, and their pull requests merge into the project's branch one at a time. On the first one it creates the project's branch
   and assigns you to the parent, and it stops when someone else is assigned. [workflow](skills/workflow/README.md#driven-from-an-issue)
   first has a design session check once that the issue's premises hold on the project's branch. The design session runs on
-  `agy` when the repository's runner is `agy`, and on `annetaan:workflow-design` when `agy` cannot take its first
-  turn. A later turn that fails on `agy` stops the issue step with nothing pushed and no pull request opened, and the
+  `annetaan:workflow-design`, or on `agy` when its runner is `agy` and `agy` can take its first turn. There is no
+  design review here: the issue was already reviewed in the doctor step. A later turn that fails on `agy` stops the issue step with nothing pushed and no pull request opened, and the
   next issue step redoes the issue in a new worktree. It may redraw the issue's
   body and the order of the issues left, and when it finds a decision only you can make that cannot be taken back,
   the drive adds it to the issue and stops, so you tick it. One that can goes to the parent ticked `(by model)`, and
@@ -348,7 +353,7 @@ What it needs: push access to origin, and gh logged in.
 date, which of those pull requests were reverted or fixed on the same lines within 14 days, and how long pj-auto waited
 on your decisions, and an evaluator reads the code for how tidy the design is and how hard the problems are. Each
 number comes with a note when ten or fewer runs stand behind it, since ten runs is not enough to compare two designs. It shows the proposal with its
-reasons and asks, in one call, which level to use and which runner, and lists the runs in your clone's `IMPOSSIBLE.md`
+reasons and asks, in one call, which level to use and which agents run on `agy`, and lists the runs in your clone's `IMPOSSIBLE.md`
 that stopped on other models than the choice gives, so you can pick some to run again. Then it works in a
 [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-level.md`,
 commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
@@ -498,19 +503,20 @@ your settings files.
 ## Agents
 
 These are the sub-agents the skills spawn. Anything under `agents/` becomes callable as `annetaan:<name>`.
-The frontmatter holds the model and the effort. For the six agents of **Levels** below, those are the values at the
+The frontmatter holds the model and the effort. For the seven agents of **Levels** below, those are the values at the
 default level, `standard`, `workflow-reviewer`'s those of seat a, and `workflow`, `pj-plan` and `pj-auto` pass the values of the
 repository's level with each call. Every other agent runs as its frontmatter says. When a Fable agent cannot start, the skill spawns it again on
 opus at the same effort. At `standard` the review has one seat; at `high` it has two, on different models. A seat that returns no report is a
 dropout: the round goes on with the seats that reported.
-Three agents can run on `agy` when the runner is `agy` (see [Levels](#levels)): `annetaan:workflow-design`, in
-`workflow` and in `pj-auto`'s issue step, `annetaan:pj-planner`, in `pj-plan` and in `pj-auto`'s split step, and
-`annetaan:pj-reviewer`, in `pj-auto`'s doctor step. `agy` then uses the model of
-its own settings, not the level's.
+Four agents can run on `agy` when their runner is `agy` (see [Levels](#levels)): `annetaan:workflow-design`, in
+`workflow` and in `pj-auto`'s issue step, `annetaan:workflow-design-reviewer`, in `workflow`'s standalone design
+review, `annetaan:pj-planner`, in `pj-plan` and in `pj-auto`'s split step, and `annetaan:pj-reviewer`, in
+`pj-auto`'s doctor step. `agy` then uses the model of its own settings, not the level's.
 
 | Agent | Model | Effort | Role |
 | --- | --- | --- | --- |
 | `annetaan:workflow-design` | opus | medium | design. writes the design, its acceptance criteria and the files it plans to touch into the run's work directory, stops with a `pj-plan` recommendation at three parts a reviewer can judge each on its own, and tries a doubtful point in a throwaway experiment. In a pj run it checks once that a sub-issue's premises hold and may return its body redrawn |
+| `annetaan:workflow-design-reviewer` | opus | medium | design review of a standalone run. reads the issue before the design, then the design and the code, and returns what the design misreads and which of its premises about the code a command shows false. writes no file |
 | `annetaan:workflow-worker` | opus | medium | implementation, one session for the whole run. picks the files and steps of the change, shows each acceptance criterion by running it and writes the evidence file |
 | `annetaan:workflow-reviewer` | opus | high | review, one session per seat the level runs, for the whole run: the change, a merge, and for seat a the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
 | `annetaan:pj-planner` | opus | medium | planning for `pj-plan` and `pj-auto`. the projects, their designs and the waits between them, then one project's split into tasks. tries a doubtful point in a throwaway experiment |
@@ -536,11 +542,27 @@ and the issue writing get. It lives in
 `.claude/annetaan-level.md` on the default branch of `origin`, and only there: a copy in the working tree or on another
 branch is never read. With no file, the level is `standard`. A file whose level is not `standard` or `high` is ignored with a warning, and the run goes on at `standard`. `level=<level>`, `standard` or `high`, in the args of `workflow` or
 `pj-auto` sets it for one run. A file past its `review-by` date still counts, with a warning.
-The file may also carry `runner: agy` or `runner: claude`. `agy` runs the agents that can run on the Antigravity CLI
-`agy` there when `agy` can take the run, and on the Claude agent of the level otherwise. `claude` never uses `agy`.
-With no file or no `runner` line, the runner is `agy`. A file whose runner is neither is ignored with a warning, as a
-bad level is, and the run goes on at `standard` with `agy`. `level=<level>` does not change the runner, and
-`/annetaan:level` sets it.
+The file may also carry a `runners:` block, one indented `<role>: agy` or `<role>: claude` line for each of
+`workflow-design`, `workflow-design-reviewer`, `pj-planner` and `pj-reviewer`. `agy` runs that agent on the
+Antigravity CLI `agy` when `agy` can take the run, and on the Claude agent of the level otherwise. `claude` never uses
+`agy`. A role the block leaves out, or every role when there is no file, gets its default: `claude` for
+`workflow-design` and `agy` for the other three. A file with a top-level `runner:` line, an unknown role, a role
+named twice or a value other than `agy` or `claude` is ignored with a warning, as a bad level is, and the run goes on
+at `standard` with the default runners. `level=<level>` does not change the runners, and `/annetaan:level` sets them.
+
+```yaml
+---
+level: standard
+runners:
+  workflow-design: claude
+  workflow-design-reviewer: agy
+  pj-planner: agy
+  pj-reviewer: agy
+evaluated: 2026-11-23
+review-by: 2027-02-21
+---
+```
+
 Each workflow run ends its pull request body with a `Level:` line: the level it ran at, its source, and how many review
 rounds and findings it had, after one `Phase:` line per phase with its start and end.
 `/annetaan:level` proposes a new level from those lines and the code.
@@ -555,6 +577,7 @@ Without `--since` it starts at the level file's `evaluated` date.
 | Agent | standard | high |
 | --- | --- | --- |
 | `workflow-design` | opus / medium | fable / medium |
+| `workflow-design-reviewer` | opus / medium | fable / medium |
 | `pj-planner` | opus / medium | fable / medium |
 | `pj-reviewer` | opus / medium | fable / medium |
 | `workflow-worker` | opus / medium | opus / high |

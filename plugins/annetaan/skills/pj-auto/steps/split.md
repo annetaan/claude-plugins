@@ -10,7 +10,7 @@ ticked `(by model)` on its recommendation otherwise, and ticked there on GitHub,
 a change.
 
 At the start of the step, run `git status --porcelain` once and keep its output. Steps 3 and 7 compare against it.
-`currentBranch` and `main` come from **The drive** in `SKILL.md`, and the level's `agents` and `runner` from
+`currentBranch` and `main` come from **The drive** in `SKILL.md`, and the level's `agents` and `runners` from
 **The level** in `SKILL.md`.
 
 ## The split
@@ -48,7 +48,7 @@ of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
    `annetaan:pj-planner` ships with this plugin and takes its model and effort from the level, `agents.pj-planner` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
    When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.pj-planner.fallback`.
 
-   **The planner on agy.** With `runner` `agy`, Write the prompt of the `Agent` block above, the same text with
+   **The planner on agy.** With `runners.pj-planner` `agy`, Write the prompt of the `Agent` block above, the same text with
    `$AUTO`, `<plugin>`, `$TMP`, `<P>`, the `project.sh <P>` JSON and the "Read the code" line filled in, to
    `$TMP/split-prompt.md`, and run this in place of the `Agent` call:
 
@@ -58,7 +58,7 @@ of `issue.sh` are in `shared/between-skills.md` under **Writing to GitHub**.
 
    On `ok`, `text` is the split, and keep `conversationId` for the whole step. On `unavailable` or `error`, print
    `pj-planner: agy <status>: <reason>`, run the `Agent` call as written, with its fallback, and the rest of the step
-   talks to that agent with `SendMessage`. A non-zero exit is quoted and ends the step `stop`. With `runner` `claude`,
+   talks to that agent with `SendMessage`. A non-zero exit is quoted and ends the step `stop`. With `runners.pj-planner` `claude`,
    the `Agent` call runs and nothing of `agy` does.
 
    **Sending to the planner.** Every later turn of the step reaches the planner this one way. When the planner runs as

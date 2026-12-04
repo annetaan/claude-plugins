@@ -414,10 +414,10 @@ const overCeiling = (role: string, added: string): string => {
   return `FAIL: ${role}: over-ceiling ${ceiling + wordCount(added)} words (ceiling ${ceiling})\n`;
 };
 
-test("the script measures the ten roles of the repository", () => {
+test("the script measures the eleven roles of the repository", () => {
   const result = run();
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(ROLES.length, 10);
+  assert.equal(ROLES.length, 11);
   for (const { name, entry } of ROLES) {
     assert.match(
       result.stdout,
@@ -503,7 +503,7 @@ test("--json prints every role with its always and may reads", () => {
 test("--check passes on the repository", () => {
   const result = run("--check");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "ok: 10 roles checked\n");
+  assert.equal(result.stdout, "ok: 11 roles checked\n");
   assert.equal(result.stderr, "");
 });
 
@@ -524,7 +524,7 @@ test("--check passes when only a role's may words grow", () => {
   });
   const result = run("--check", root);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "ok: 10 roles checked\n");
+  assert.equal(result.stdout, "ok: 11 roles checked\n");
 });
 
 test("--check fails on an unclassified reference in a role file, and measuring reads the root given", () => {
