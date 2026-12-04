@@ -12,6 +12,7 @@ export type RoleSpec = {
   readonly always: readonly ReadTarget[];
   readonly may: readonly ReadTarget[];
   readonly notRead: readonly string[];
+  readonly alwaysCeiling: number;
 };
 
 export type ReadWords = {
@@ -29,13 +30,22 @@ export type RoleReport = {
   readonly may: readonly ReadWords[];
 };
 
-export type ClassificationFinding = {
-  readonly role: string;
-  readonly kind: "missing-file" | "missing-section" | "unclassified" | "stale" | "duplicate";
-  readonly path: string;
-  readonly from?: string;
-  readonly section?: string;
-};
+export type Finding =
+  | {
+      readonly role: string;
+      readonly kind: "missing-file" | "missing-section" | "unclassified" | "stale" | "duplicate";
+      readonly path: string;
+      readonly from?: string;
+      readonly section?: string;
+    }
+  | {
+      readonly role: string;
+      readonly kind: "over-ceiling";
+      readonly words: number;
+      readonly ceiling: number;
+    };
+
+type PathFinding = Exclude<Finding, { readonly kind: "over-ceiling" }>;
 
 const PLUGIN = "plugins/annetaan";
 const SKILLS = `${PLUGIN}/skills`;
@@ -52,6 +62,7 @@ const JUDGEMENT_FOR_WORKFLOW: ReadTarget = {
 export const ROLES: readonly RoleSpec[] = [
   {
     name: "workflow standalone",
+    alwaysCeiling: 14134,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/standalone.md` },
@@ -79,6 +90,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "workflow from-pr",
+    alwaysCeiling: 7679,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/from-pr.md` },
@@ -103,6 +115,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "workflow from-resume",
+    alwaysCeiling: 7853,
     entry: `${WF}/SKILL.md`,
     always: [{ path: `${WF}/from-resume.md` }, { path: `${WF}/worktree.md` }],
     may: [
@@ -123,6 +136,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj-auto main",
+    alwaysCeiling: 18847,
     entry: `${PA}/SKILL.md`,
     always: [
       { path: `${SH}/between-skills.md` },
@@ -191,6 +205,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "design",
+    alwaysCeiling: 8604,
     entry: `${WF}/roles/design.md`,
     always: [{ path: `${SH}/judgement.md` }],
     may: [
@@ -202,6 +217,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "implementation",
+    alwaysCeiling: 10003,
     entry: `${WF}/roles/work.md`,
     always: [{ path: `${SH}/judgement.md` }, { path: `${WF}/review-files.md` }],
     may: [{ path: `${SH}/typescript.md` }],
@@ -209,6 +225,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "seat",
+    alwaysCeiling: 10213,
     entry: `${WF}/roles/review.md`,
     always: [{ path: `${SH}/judgement.md` }, { path: `${WF}/review-files.md` }],
     may: [{ path: `${SH}/typescript.md` }],
@@ -216,6 +233,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj planner",
+    alwaysCeiling: 11997,
     entry: `${PP}/roles/plan.md`,
     always: [{ path: `${SH}/format.md` }, { path: `${SH}/judgement.md` }],
     may: [{ path: `${SH}/typescript.md` }],
@@ -223,6 +241,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "issue writer",
+    alwaysCeiling: 14610,
     entry: `${PA}/roles/issue.md`,
     always: [{ path: `${SH}/format.md` }, { path: `${SH}/judgement.md` }],
     may: [{ path: `${SH}/typescript.md` }],
@@ -230,6 +249,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "project reviewer",
+    alwaysCeiling: 17355,
     entry: `${PA}/roles/review.md`,
     always: [
       { path: `${SH}/format.md` },
@@ -433,119 +453,6 @@ const repeated = (values: readonly string[]): readonly string[] => [
   ...new Set(values.filter((value, index) => values.indexOf(value) !== index)),
 ];
 
-const checkRole = (
-  files: ReadonlyMap<string, string>,
-  context: Skills,
-  { name: role, entry, always, may, notRead }: RoleSpec,
-): readonly ClassificationFinding[] => {
-  const targets = [...always, ...may];
-  const classified = new Set([...targets.map(({ path }) => path), ...notRead]);
-
-  const missingFiles = [entry, ...classified]
-    .filter((path) => !files.has(path))
-    .map((path): ClassificationFinding => ({ role, kind: "missing-file", path }));
-
-  const missingSections = targets.flatMap(({ path, sections }): ClassificationFinding[] => {
-    const text = files.get(path);
-    if (sections === undefined || text === undefined) {
-      return [];
-    }
-    if (sections.length === 0) {
-      return [{ role, kind: "missing-section", path }];
-    }
-    return sections
-      .filter((section) => sectionText(text, section) === null)
-      .map((section) => ({ role, kind: "missing-section", path, section }));
-  });
-
-  const targetPaths = targets.map(({ path }) => path);
-  const wholePaths = targets
-    .filter(({ sections }) => sections === undefined)
-    .map(({ path }) => path);
-  const duplicatePaths = new Set([
-    ...(targetPaths.includes(entry) || notRead.includes(entry) ? [entry] : []),
-    ...notRead.filter((path) => targetPaths.includes(path)),
-    ...repeated(notRead),
-    ...wholePaths.filter((path) => targetPaths.filter((other) => other === path).length > 1),
-  ]);
-  const duplicateSections = [...new Set(targetPaths)].flatMap((path) =>
-    repeated(
-      targets.filter((target) => target.path === path).flatMap(({ sections }) => sections ?? []),
-    ).map((section): ClassificationFinding => ({ role, kind: "duplicate", path, section })),
-  );
-  const duplicates = [
-    ...[...duplicatePaths].map((path): ClassificationFinding => ({
-      role,
-      kind: "duplicate",
-      path,
-    })),
-    ...duplicateSections,
-  ];
-
-  const read = [...readTexts(files, [{ path: entry }]), ...readTexts(files, targets)];
-  const found = read.map(({ path, text }) => ({
-    from: path,
-    ...referencesOf(path, text, files, context),
-  }));
-  const references = found.flatMap(({ from, files: refs }) =>
-    refs.filter((ref) => ref !== entry).map((ref) => ({ ref, from })),
-  );
-  const bySections = new Map(
-    [...new Set(targetPaths)]
-      .filter((path) => path !== entry && !wholePaths.includes(path))
-      .map((path) => [
-        path,
-        new Set(
-          targets
-            .filter((target) => target.path === path)
-            .flatMap(({ sections }) => (sections ?? []).map(norm)),
-        ),
-      ]),
-  );
-  const unclassified = [
-    ...new Map(
-      [
-        ...references
-          .filter(({ ref }) => !classified.has(ref))
-          .map(({ ref, from }): ClassificationFinding => ({
-            role,
-            kind: "unclassified",
-            path: ref,
-            from,
-          })),
-        ...found.flatMap(({ from, sections }) =>
-          sections
-            .filter(({ path, section }) => bySections.get(path)?.has(section) === false)
-            .map(({ path, section }): ClassificationFinding => ({
-              role,
-              kind: "unclassified",
-              path,
-              section,
-              from,
-            })),
-        ),
-      ].map((finding): readonly [string, ClassificationFinding] => [
-        `${finding.path}\n${finding.section ?? ""}\n${finding.from ?? ""}`,
-        finding,
-      ]),
-    ).values(),
-  ];
-  const seen = new Set(references.map(({ ref }) => ref));
-  const stale = [...classified]
-    .filter((path) => path !== entry && files.has(path) && !seen.has(path))
-    .map((path): ClassificationFinding => ({ role, kind: "stale", path }));
-
-  return [...missingFiles, ...missingSections, ...duplicates, ...unclassified, ...stale];
-};
-
-export const checkRoles = (
-  files: ReadonlyMap<string, string>,
-  roles: readonly RoleSpec[] = ROLES,
-): readonly ClassificationFinding[] => {
-  const context = skillsOf(files);
-  return roles.flatMap((role) => checkRole(files, context, role));
-};
-
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const measure = (
@@ -578,6 +485,138 @@ const measure = (
 
 const sum = (reads: readonly ReadWords[]): number =>
   reads.reduce((total, { words }) => total + words, 0);
+
+const checkRole = (
+  files: ReadonlyMap<string, string>,
+  context: Skills,
+  { name: role, entry, always, may, notRead, alwaysCeiling }: RoleSpec,
+): readonly Finding[] => {
+  const targets = [...always, ...may];
+  const classified = new Set([...targets.map(({ path }) => path), ...notRead]);
+
+  const missingFiles = [entry, ...classified]
+    .filter((path) => !files.has(path))
+    .map((path): PathFinding => ({ role, kind: "missing-file", path }));
+
+  const missingSectionsOf = (reads: readonly ReadTarget[]): readonly PathFinding[] =>
+    reads.flatMap(({ path, sections }): PathFinding[] => {
+      const text = files.get(path);
+      if (sections === undefined || text === undefined) {
+        return [];
+      }
+      if (sections.length === 0) {
+        return [{ role, kind: "missing-section", path }];
+      }
+      return sections
+        .filter((section) => sectionText(text, section) === null)
+        .map((section) => ({ role, kind: "missing-section", path, section }));
+    });
+  const missingAlwaysSections = missingSectionsOf(always);
+  const missingSections = [...missingAlwaysSections, ...missingSectionsOf(may)];
+
+  const targetPaths = targets.map(({ path }) => path);
+  const wholePaths = targets
+    .filter(({ sections }) => sections === undefined)
+    .map(({ path }) => path);
+  const duplicatePaths = new Set([
+    ...(targetPaths.includes(entry) || notRead.includes(entry) ? [entry] : []),
+    ...notRead.filter((path) => targetPaths.includes(path)),
+    ...repeated(notRead),
+    ...wholePaths.filter((path) => targetPaths.filter((other) => other === path).length > 1),
+  ]);
+  const duplicateSections = [...new Set(targetPaths)].flatMap((path) =>
+    repeated(
+      targets.filter((target) => target.path === path).flatMap(({ sections }) => sections ?? []),
+    ).map((section): PathFinding => ({ role, kind: "duplicate", path, section })),
+  );
+  const duplicates = [
+    ...[...duplicatePaths].map((path): PathFinding => ({
+      role,
+      kind: "duplicate",
+      path,
+    })),
+    ...duplicateSections,
+  ];
+
+  const read = [...readTexts(files, [{ path: entry }]), ...readTexts(files, targets)];
+  const found = read.map(({ path, text }) => ({
+    from: path,
+    ...referencesOf(path, text, files, context),
+  }));
+  const references = found.flatMap(({ from, files: refs }) =>
+    refs.filter((ref) => ref !== entry).map((ref) => ({ ref, from })),
+  );
+  const bySections = new Map(
+    [...new Set(targetPaths)]
+      .filter((path) => path !== entry && !wholePaths.includes(path))
+      .map((path) => [
+        path,
+        new Set(
+          targets
+            .filter((target) => target.path === path)
+            .flatMap(({ sections }) => (sections ?? []).map(norm)),
+        ),
+      ]),
+  );
+  const unclassified = [
+    ...new Map(
+      [
+        ...references
+          .filter(({ ref }) => !classified.has(ref))
+          .map(({ ref, from }): PathFinding => ({
+            role,
+            kind: "unclassified",
+            path: ref,
+            from,
+          })),
+        ...found.flatMap(({ from, sections }) =>
+          sections
+            .filter(({ path, section }) => bySections.get(path)?.has(section) === false)
+            .map(({ path, section }): PathFinding => ({
+              role,
+              kind: "unclassified",
+              path,
+              section,
+              from,
+            })),
+        ),
+      ].map((finding): readonly [string, PathFinding] => [
+        `${finding.path}\n${finding.section ?? ""}\n${finding.from ?? ""}`,
+        finding,
+      ]),
+    ).values(),
+  ];
+  const seen = new Set(references.map(({ ref }) => ref));
+  const stale = [...classified]
+    .filter((path) => path !== entry && files.has(path) && !seen.has(path))
+    .map((path): PathFinding => ({ role, kind: "stale", path }));
+
+  const classifications = [
+    ...missingFiles,
+    ...missingSections,
+    ...duplicates,
+    ...unclassified,
+    ...stale,
+  ];
+  const alwaysMissing =
+    [entry, ...always.map(({ path }) => path)].some((path) => !files.has(path)) ||
+    missingAlwaysSections.length > 0;
+  if (alwaysMissing) {
+    return classifications;
+  }
+  const words = sum(measure(files, [{ path: entry }, ...always]));
+  return words > alwaysCeiling
+    ? [...classifications, { role, kind: "over-ceiling", words, ceiling: alwaysCeiling }]
+    : classifications;
+};
+
+export const checkRoles = (
+  files: ReadonlyMap<string, string>,
+  roles: readonly RoleSpec[] = ROLES,
+): readonly Finding[] => {
+  const context = skillsOf(files);
+  return roles.flatMap((role) => checkRole(files, context, role));
+};
 
 export const measureRoles = (
   files: ReadonlyMap<string, string>,
@@ -631,10 +670,11 @@ export const formatTable = (reports: readonly RoleReport[]): string => {
   return `${roles.join("\n")}\nTargets by words, with the roles that read each:\n${heaviest.join("")}`;
 };
 
-export const formatFindings = (findings: readonly ClassificationFinding[]): string =>
+export const formatFindings = (findings: readonly Finding[]): string =>
   findings
-    .map(
-      (finding) =>
-        `FAIL: ${finding.role}: ${finding.kind} ${labelOf(finding)}${finding.from === undefined ? "" : ` (from ${finding.from})`}\n`,
+    .map((finding) =>
+      finding.kind === "over-ceiling"
+        ? `FAIL: ${finding.role}: over-ceiling ${finding.words} words (ceiling ${finding.ceiling})\n`
+        : `FAIL: ${finding.role}: ${finding.kind} ${labelOf(finding)}${finding.from === undefined ? "" : ` (from ${finding.from})`}\n`,
     )
     .join("");
