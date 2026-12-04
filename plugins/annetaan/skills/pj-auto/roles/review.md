@@ -67,8 +67,8 @@ the code. Then read the issues against each other.
   an `edge` finding.
   A `roadmap entry not found` premise failure means the entry left the roadmap by another hand. Report it as needing
   the user: a human closes the task as not planned (`shared/format.md`, **The roadmap task**). No redraw fixes it.
-- **`stub-or-blocker`: A stub**, and **an issue labelled `blocker`**, with which case of `shared/between-skills.md`
-  **Blockers** it is.
+- **`stub-or-blocker`: A stub**, and **an issue labelled `blocker`**, with which case of **Blockers** in
+  `shared/between-skills.md` it is.
 - **`issue-mismatch`: A mismatch between issues.** A name, a type, a file or a behaviour that one issue adds and
   another uses differently. Say which side should change, and why.
   - The roadmap task does not fix a name that another issue of the project renames or removes and another roadmap

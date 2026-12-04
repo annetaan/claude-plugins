@@ -236,7 +236,7 @@ Then check the result once per parent, against the plan the user approved:
 <plugin>/scripts/project.sh <P> --order
 ```
 
-The fields are in `<plugin>/shared/state.md` under **Reading a project**. `parent.base` is `pj/<P>`, `parent.from` is
+The fields are in **Reading a project** in `<plugin>/shared/state.md`. `parent.base` is `pj/<P>`, `parent.from` is
 `<from>`, `parent.baseExists` is false, and `issues` is `[]`. The numbers in `parent.waitsOn` are the parents of the
 projects this one waits on in the plan. `parent.startable` is true exactly for the projects of stage 1. `--order`
 succeeds and prints empty lists. `parent.roadmap` has that `path` and `entry` on the carrier, with `tasks` empty,

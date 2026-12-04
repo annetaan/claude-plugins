@@ -1,8 +1,8 @@
 # The state of a project
 
 This file holds how `project.sh` reads a project, and how it judges when a project is merged, when an issue is ready
-and when it is workable, and whether a body still holds against the code. The steps of `pj-auto` and its project
-reviewer read it first. The issues and their bodies are in `format.md`, and what the skills
+and when it is workable, and whether a body still holds against the code. `pj-auto`'s project reviewer reads it first,
+its steps the sections they name. The issues and their bodies are in `format.md`, and what the skills
 agree on between them is in `between-skills.md`, both next to this file.
 
 ## Reading a project
@@ -109,8 +109,8 @@ repository, `no-origin` with no remote named origin, `gh` when `gh` is missing o
   one: its `number`, its `question` (the heading after `D<n>.`), its `option` (that option line without the box and
   without `(by model)`, `(recommended)` kept) and whether it is `overturned`. It lists the model-ticked decisions
   standing and overturned, for the drive's report and the project's pull request.
-- `wantedTitle` is the title with the decision count from `format.md` **The title**. Every sub-issue carries it, closed
-  ones included. A skill edits an open issue's title when the two differ, and never retitles a closed one
+- `wantedTitle` is the title with the decision count from **The title** in `format.md`. Every sub-issue carries it,
+  closed ones included. A skill edits an open issue's title when the two differ, and never retitles a closed one
   (`between-skills.md`, **Titles**).
 - `parent` in `blockedBy` is the number of the blocker's parent issue, or null.
 - `pr` is the issue's pull request, open or merged (see **The pull request of an issue** below), or null. Its `state`

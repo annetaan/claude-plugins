@@ -472,6 +472,36 @@ test("each role with a column in judgement.md always reads the table and the sec
   }
 });
 
+const PJ_AUTO_MAIN = ROLES.find(({ name }) => name === "pj-auto main");
+
+test("pj-auto main always reads the between-skills.md sections SKILL.md's Read first names", () => {
+  const readFirst = sectionText(
+    readFileSync(join(ROOT, S, "pj-auto/SKILL.md"), "utf8"),
+    "Read first",
+  );
+  assert.ok(readFirst !== null);
+  const named = [
+    ...readFirst.matchAll(/\*\*([^*]+)\*\*\s+in\s+`<plugin>\/shared\/between-skills\.md`/g),
+  ].map((m) => m[1]);
+  assert.deepEqual(
+    PJ_AUTO_MAIN?.always
+      .filter(({ path }) => path === `${SH}/between-skills.md`)
+      .map(({ sections }) => sections),
+    [named],
+  );
+});
+
+test("pj-auto main reads between-skills.md, state.md and format.md only by section", () => {
+  const shared = new Set([`${SH}/between-skills.md`, `${SH}/state.md`, `${SH}/format.md`]);
+  assert.ok(PJ_AUTO_MAIN !== undefined);
+  assert.deepEqual(
+    [...PJ_AUTO_MAIN.always, ...PJ_AUTO_MAIN.may].filter(
+      ({ path, sections }) => shared.has(path) && sections === undefined,
+    ),
+    [],
+  );
+});
+
 test("--json prints every role with its always and may reads", () => {
   const result = run("--json");
   assert.equal(result.status, 0, result.stderr);

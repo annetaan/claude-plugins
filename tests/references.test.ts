@@ -46,6 +46,8 @@ const SKILLS_PATH = new RegExp(`<skills>/(${PATH}+)`, "g");
 const PLUGIN_PATH = new RegExp(`<plugin>/(${PATH}+)`, "g");
 const PATH_ONLY = new RegExp(`^${PATH}+$`);
 const SLUG_DROP = new RegExp(`[^${W}\\- ]`, "gu");
+const UNCHECKED_POINTER =
+  /`([^`\n]+\.md)`(?:[ \n]+(?:says|are))?[ \n]+under[ \n]+(\*\*[^*]+\*\*|"[^"]+")|`([^`\n]+\.md)`[ \n]+(\*\*[^*]+\*\*)/g;
 
 type Ref = { readonly at: number; readonly section: string; readonly file: string };
 
@@ -296,6 +298,17 @@ const check = (tree: string): readonly string[] => {
           refs.push({ at, section, file: group(m, 1) });
         }
       }
+      for (const m of text.matchAll(UNCHECKED_POINTER)) {
+        const file = m[1] ?? group(m, 3);
+        const section = (m[2] ?? group(m, 4)).replace(/^(\*\*|")|(\*\*|")$/g, "");
+        const k = starts.findLastIndex((start) => start <= m.index);
+        const entry = paragraph[k];
+        assert.ok(entry !== undefined, `${p}: no line holds offset ${m.index}`);
+        find(
+          entry.i,
+          `section pointer in a form the checks do not read: write **${norm(section)}** in \`${file}\``,
+        );
+      }
       for (const { at, section, file } of refs) {
         const rel = resolve(p, file, roots);
         if (rel === null) {
@@ -510,6 +523,39 @@ broken(
   "Read `common.md`.",
   "common.md is a file of shared/: write it shared/common.md",
 );
+
+test("a section pointer in a form the checks do not read is a finding", () => {
+  const copy = join(tmp, "unchecked-pointer");
+  cpSync(good, copy, { recursive: true });
+  const path = join(copy, "plugins/annetaan/skills/one/SKILL.md");
+  const n = readFileSync(path, "utf8").split("\n").length;
+  appendFileSync(
+    path,
+    [
+      "Read `two/guide.md` says under **Steps**.",
+      "",
+      'Read `notes.md` under "A".',
+      "",
+      "Read the rule in `shared/common.md`",
+      "  **Rules**.",
+      "",
+      'Read `notes.md` under "The `run`',
+      '  step".',
+      "",
+      "Read **Steps** in `two/guide.md` and `notes.md`, **A**.",
+      "",
+    ].join("\n"),
+  );
+  const findings = check(copy).filter((f) => f.includes("form the checks do not read"));
+  const at = "plugins/annetaan/skills/one/SKILL.md";
+  const message = "section pointer in a form the checks do not read: write";
+  assert.deepEqual(findings, [
+    `${at}:${n}: ${message} **Steps** in \`two/guide.md\``,
+    `${at}:${n + 2}: ${message} **A** in \`notes.md\``,
+    `${at}:${n + 4}: ${message} **Rules** in \`shared/common.md\``,
+    `${at}:${n + 7}: ${message} **The run step** in \`notes.md\``,
+  ]);
+});
 
 test("deleted", () => {
   const copy = join(tmp, "deleted");

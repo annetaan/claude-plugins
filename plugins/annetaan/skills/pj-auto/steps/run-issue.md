@@ -5,8 +5,8 @@
 The issue step runs each sub-issue of its batch from this file, one run per issue, side by side. The issue is the design in its goal, its
 boundary and its checked decisions. A design session first checks once that its premises hold on the base branch, may
 redraw its body, and stays for the whole run. This run has no approval and no questions. The shape
-of the issue is in `<plugin>/shared/format.md`, and the shape of its pull request in
-`<plugin>/shared/between-skills.md` under **Pull requests**.
+of the issue is in **The sub-issue body** in `<plugin>/shared/format.md`, and the shape of its pull request in
+**Pull requests** in `<plugin>/shared/between-skills.md`.
 
 Read **Agents** in `workflow/SKILL.md`, **The prompts** in `workflow/SKILL.md`,
 **Sending to the design session** in `workflow/SKILL.md`, **Begin** in `workflow/SKILL.md`,
@@ -23,7 +23,7 @@ change anything in `<MAIN>`. The user works in it during the run.
 
 ## The handover notes
 
-Read the handover comment with the command in `shared/between-skills.md` under "The handover comment". Keep its
+Read the handover comment with the command in **The handover comment** in `shared/between-skills.md`. Keep its
 lines as the handover notes. With no comment, the notes are empty. Take it every time, never only when the notes are
 empty. Every fold writes the notes back to the comment, so reading it again loses nothing and picks up a human's edit.
 
@@ -119,9 +119,9 @@ By what comes back, the design session's report, the `Agent` result or `text` on
   <plugin>/scripts/issue.sh decisions <P> --since <parent.updatedAt> --body "$TMP/<k>-parent-decisions.md"
   ```
 
-  `ok` goes on with what else came back. A `moved` stop is handled as `shared/between-skills.md` says for
-  `decisions`, and a second one takes **The stop procedure** with the reason `user`. A `lint` stop goes back to the
-  design session once through **Sending to the design session** in `workflow/SKILL.md`, and a second one takes the
+  `ok` goes on with what else came back. A `moved` stop is handled as **Writing to GitHub** in
+  `shared/between-skills.md` says for `decisions`, and a second one takes **The stop procedure** with the reason
+  `user`. A `lint` stop goes back to the design session once through **Sending to the design session** in `workflow/SKILL.md`, and a second one takes the
   stop `detail`. `closed` and a non-zero exit take **The stop procedure** with the reason `user`.
 - **`Stop: nothing left`**: nothing was committed. Return `nothing-left` with the evidence.
 - **`Stop: split`**: the issue holds three parts or more that a reviewer can judge each on its own, and nothing was
@@ -175,7 +175,7 @@ Keep the handover lines from **Commit** in `workflow/loop.md` for **When a run r
 1. **The work report.** Read `workflow/finish.md` and run **The work report** there. Its `report` prompt also asks for
    the adaptations in `<WORKDIR>/adaptations.md` and what the detail pass redrew in the issue.
 2. **`changes.diff`, then `flow.sh record`**, as written in `workflow/finish.md`. It writes the head of
-   `shared/between-skills.md` **Pull requests** from the `--issue` and `--parent` that `begin` got.
+   **Pull requests** in `shared/between-skills.md` from the `--issue` and `--parent` that `begin` got.
 3. **Push, then open the pull request.**
 
    ```bash
