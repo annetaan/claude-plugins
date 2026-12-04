@@ -57,18 +57,15 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
 
   A non-zero exit is quoted and takes **The stop procedure** with the reason `user`. Then write the handover notes
   from **The handover notes** to `<WORKDIR>/notes.md` with Write, and nothing when they are empty.
-- **The detail pass** and the task loop run as **The detail pass** and **The task loop** below say.
-- **The integration review** in `workflow/integration.md` runs after the last task when the plan has two or more
-  tasks, with its round cap ending in **The stop procedure** below, then **The finish from an issue**. With one task it
-  does not run.
+- **The detail pass** and the loop run as **The detail pass** and **The loop** below say.
 - **The round cap** in `workflow/loop.md`, the user saying stop, and a change to the design itself under **When the
-  plan breaks** in `workflow/loop.md` end in **The stop procedure**, with no question to the user.
+  design breaks** in `workflow/loop.md` end in **The stop procedure**, with no question to the user.
 
 ## The detail pass
 
 `<WORKDIR>/design.md` already holds the issue. The design session reads the code once on the base branch to check
-that the issue's premises still hold, writes no second design, and plans one task unless it writes the reason for
-more (**Detailing an issue** in `workflow/roles/design.md`).
+that the issue's premises still hold, writes no second design, and counts the issue's parts as a standalone design
+does (**Detailing an issue** in `workflow/roles/design.md`).
 
 Create `<WORKDIR>/scratch/design` with `mkdir -p`. Then write the prompt:
 
@@ -127,6 +124,10 @@ By what comes back, the design session's report, the `Agent` result or `text` on
   design session once through **Sending to the design session** in `workflow/SKILL.md`, and a second one takes the
   stop `detail`. `closed` and a non-zero exit take **The stop procedure** with the reason `user`.
 - **`Stop: nothing left`**: nothing was committed. Return `nothing-left` with the evidence.
+- **`Stop: split`**: the issue holds three parts or more that a reviewer can judge each on its own, and nothing was
+  written. Take **The stop procedure** with the reason `detail`, handing back the numbered parts as what the
+  comment of `run.sh stop` lists. The doctor step reads them there, and its project review asks the issue writer for
+  the split (`two-tasks` in `roles/review.md`).
 - **`Stop: ask`**: hand `Body:` to **A redrawn issue** in `steps/issue.md`. It comes back as the stop `decision`, or, as
   for any `Body:`, as the stop `user` (a human edited or closed the issue or the parent) or the stop `detail` (the body
   did not pass twice). **A redrawn issue** says when each happens.
@@ -135,16 +136,13 @@ By what comes back, the design session's report, the `Agent` result or `text` on
   human edited the issue during the pass).
 - **Otherwise** go on.
 
-## The design, the plan and the detail
+## The design
 
-- **The design**, for every prompt of the task loop and the integration review, is `<WORKDIR>/design.md`. Write it again with the same
+- **The design**, for every prompt of the loop, is `<WORKDIR>/design.md`. Write it again with the same
   `project.sh <P> --design <n>` command as right after `begin` after every pass of **A redrawn issue** in `steps/issue.md`
   that answers go on, so that it holds the issue as it now reads on GitHub.
-- **The plan and the detail**: the design session's `<WORKDIR>/plan.md`, one task by default, and
-  `<WORKDIR>/detail/task-<k>.md`, what has to hold when the task is done.
-- **The commit**: the `commit` prompt of **Commit** in `workflow/loop.md` asks for a subject that follows the
-  repository's style and names the task, and for a plan of one task the issue title, the first line of
-  `<WORKDIR>/design.md`.
+- **The commit**: the `commit` prompt of **Commit** in `workflow/loop.md` asks for subjects that follow the
+  repository's style, the last of them naming the issue title, the first line of `<WORKDIR>/design.md`.
 
 ## Reports from the implementation session
 
@@ -153,20 +151,19 @@ By what comes back, the design session's report, the `Agent` result or `text` on
   `steps/issue.md`.
 - **`Diverged:`**: send it to the design session through **Sending to the design session** in `workflow/SKILL.md`,
   and tell the implementation session to wait. The
-  answer is a redraw of the plan, a new `Body:` for **A redrawn issue** in `steps/issue.md`, or `Stop: ask`. After a
-  redraw, the implementation session goes on, as **When the plan breaks** in `workflow/loop.md` says.
+  answer is a new `Body:` for **A redrawn issue** in `steps/issue.md`, `Stop: ask` or `Stop: split`, each handled as in
+  **The detail pass**. After a new body that answers go on, the implementation session goes on from the design written
+  again.
 - **Adaptations** the implementation session lists: append each to `<WORKDIR>/adaptations.md`, a Read of it when it
   exists, then Write with the earlier lines kept. The review requests and `log.md` read them there.
 
-## The task loop
+## The loop
 
-The sections of `workflow/loop.md` run as written, **Detail and implement** in `workflow/loop.md` and **Commit** in
-`workflow/loop.md` included: from task 2 onward the design session details each task while the task before it is
-committed. The implementation session and the review seats live for the run, five rounds a task, one commit. **When the plan
-breaks** in `workflow/loop.md` and a `Diverged:` report go to the design session through
-**Sending to the design session** in `workflow/SKILL.md`. A new `Body:`
-and a `Stop: ask` from it both go through **A redrawn issue** in `steps/issue.md`, and a `Stop: ask` comes back as the stop
-`decision`, `user` or `detail`, as in **The detail pass**. Existing
+The sections of `workflow/loop.md` run as written with the scope `work`. The implementation session and the review
+seats live for the run, five rounds, then the commit. **When the design breaks** in `workflow/loop.md` and a
+`Diverged:` report go to the design session through **Sending to the design session** in `workflow/SKILL.md`. A new
+`Body:` and a `Stop: ask` from it both go through **A redrawn issue** in `steps/issue.md`, and a `Stop: ask` comes back
+as the stop `decision`, `user` or `detail`, as in **The detail pass**. Existing
 decisions stay byte for byte in every redraw. `flow.sh prompt` reads the issue from `run.json`, so the prompts carry
 the issue's lines on their own: the implementation session follows **Work outside the task**, each seat is told that
 the issue's checked decisions bind, and every review request names `<WORKDIR>/adaptations.md`.
@@ -199,8 +196,8 @@ Keep the handover lines from **Commit** in `workflow/loop.md` for **When a run r
 
 ## The stop procedure
 
-It runs on the round cap, an `Unplanned:` with `blocking`, a `Stop: ask` or a redraw that did not pass
-(**The detail pass**, **The task loop**), a change to the design itself that **When the plan breaks** in
+It runs on the round cap, an `Unplanned:` with `blocking`, a `Stop: ask`, a `Stop: split` or a redraw that did not
+pass (**The detail pass**, **The loop**), a change to the design itself that **When the design breaks** in
 `workflow/loop.md` hands to this file (the stop `decision`), a human edit that **A redrawn issue** in `steps/issue.md`
 found or a non-zero exit of `project.sh --design` (the stop `user`), a failed `agy` turn of the design session (a
 non-zero exit of `agy-agent.sh start`, a failed `resume` that **Sending to the design session** in `workflow/SKILL.md`
@@ -208,10 +205,10 @@ sends here, a `stop` or non-zero exit of `flow.sh design-session`) or a working 
 the stop `user`), `begin` stopping with `not-ignored`, or the user saying stop. The reasons it hands back are `round cap`, `blocking`, `decision`, `detail`, `work-reports`, `user` and
 `finish`.
 
-The case is decided by whether every task of the plan is committed and the integration review, when it runs, has
-approved. Look for the commits in `git -C <WT> log --oneline <START>..HEAD`.
+The case is decided by whether the approved change is committed. Look for the commits in
+`git -C <WT> log --oneline <START>..HEAD`.
 
-- **Every task is committed, and the integration review approved or did not run.** The stop came during **The finish from an issue**, and the
+- **The change is committed.** The stop came during **The finish from an issue**, and the
   working tree is clean. Run steps 1 to 4 of **The finish from an issue** to the end: the report, the push, the draft
   pull request and the decisions. Then return `finished`, with `stop requested: yes` when the user said stop.
 - **Anything less.** Leave the working tree as it is. Push nothing. Send nothing more to the sessions in flight. Return

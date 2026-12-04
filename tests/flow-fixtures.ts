@@ -192,7 +192,6 @@ export const FACT_KEYS = [
   "progress",
   "dirty",
   "merging",
-  "tasks",
   "next",
   "files",
 ] as const;
@@ -267,22 +266,13 @@ export const evidenceFile = (path: string): void => {
   );
 };
 
-export const seatFile = (path: string, findings?: "none" | "one", extra = ""): void => {
+export const seatFile = (path: string, findings?: "none" | "one"): void => {
   const body =
     findings === "none"
       ? "None."
       : `### 1. the cache keeps a stale value\n\nCommand: ${CMD}\nPrinted: exit 1, stale\nRequired: the value is fresh`;
-  write(path, `# Seat\n\n## Findings\n\n${body}\n\n## Not run\n\nNone.\n${extra}\n`);
+  write(path, `# Seat\n\n## Findings\n\n${body}\n\n## Not run\n\nNone.\n`);
 };
-
-export const WALK = `
-## Walk
-
-- the tests pass
-  - ran: bash tests/run.sh
-  - saw: ok
-- the browser flow works
-  - not run: no browser here`;
 
 export const finding = (id: string): string =>
   `### ${id} the cache keeps a stale value\n\nFound by: a, b\nCommand: ${CMD}\nPrinted: exit 1, stale\nRequired: the value is fresh\nBreaks: the second sign-in shows the old value\n`;

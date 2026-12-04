@@ -171,31 +171,20 @@ const merged = (number: number, mergedAt: string, body: string) => ({
 const listHistory = (fx: Fixture) => JSON.parse(printed(history(clone, fx)));
 
 const dot = "·";
-const line = (
-  level: string,
-  source: string,
-  t: number,
-  tr: number,
-  ir: number,
-  f: number,
-): string =>
-  `Level: ${level} (${source}) ${dot} tasks ${t} ${dot} task rounds ${tr} ${dot} integration rounds ${ir} ${dot} findings ${f}`;
+const line = (level: string, source: string, r: number, f: number): string =>
+  `Level: ${level} (${source}) ${dot} rounds ${r} ${dot} findings ${f}`;
 
 const prs = JSON.stringify([
   merged(
     1,
     "2026-11-10T00:00:00Z",
-    `Implements #3\nPart of #1\n\n${line("high", "default", 9, 9, 9, 9)}\n\nbody\n\n${line("standard", "file", 2, 3, 2, 4)}\n`,
+    `Implements #3\nPart of #1\n\n${line("high", "default", 9, 9)}\n\nbody\n\n${line("standard", "file", 3, 4)}\n`,
   ),
-  merged(2, "2026-11-05T00:00:00Z", `x\n\n${line("high", "override", 1, 2, 0, 3)}`),
+  merged(2, "2026-11-05T00:00:00Z", `x\n\n${line("high", "override", 2, 3)}`),
   merged(3, "2026-11-06T00:00:00Z", "no line here"),
-  merged(4, "2026-11-08T00:00:00Z", `a\r\n\r\n${line("standard", "file", 3, 4, 1, 1)}\r\n`),
-  merged(5, "2026-11-09T00:00:00Z", line("standard", "override", 0, 0, 1, 0)),
-  merged(
-    6,
-    "2026-11-11T00:00:00Z",
-    `x\n\nLevel: 2 (file) ${dot} tasks 1 ${dot} task rounds 1 ${dot} integration rounds 0 ${dot} findings 0\n`,
-  ),
+  merged(4, "2026-11-08T00:00:00Z", `a\r\n\r\n${line("standard", "file", 4, 1)}\r\n`),
+  merged(5, "2026-11-09T00:00:00Z", line("standard", "override", 1, 0)),
+  merged(6, "2026-11-11T00:00:00Z", `x\n\nLevel: 2 (file) ${dot} rounds 1 ${dot} findings 0\n`),
 ]);
 
 test("show: no file on origin gives standard from default with no warning", () => {
@@ -411,7 +400,7 @@ test("history: a bad runner ignores the file and gives since null and no --searc
   assert.ok(lines(args).includes(`pr list --state merged --limit 1000 --json ${PR_FIELDS}`), args);
 });
 
-test("history: runs and groups split by level and source, standard before high, sendBacks = taskRounds - tasks", () => {
+test("history: runs and groups split by level and source, standard before high, sendBacks = rounds - runs", () => {
   const d = listHistory({ json: prs });
   assert.equal(d.prs, 6);
   assert.deepEqual(
@@ -424,9 +413,7 @@ test("history: runs and groups split by level and source, standard before high, 
     mergedAt: "2026-11-10T00:00:00Z",
     level: "standard",
     source: "file",
-    tasks: 2,
-    taskRounds: 3,
-    integrationRounds: 2,
+    rounds: 3,
     findings: 4,
     reverted: false,
     fixWithin14d: false,
@@ -440,13 +427,11 @@ test("history: runs and groups split by level and source, standard before high, 
       level: "standard",
       source: "file",
       runs: 2,
-      tasks: 5,
-      taskRounds: 7,
-      integrationRounds: 3,
+      rounds: 7,
       findings: 5,
-      sendBacks: 2,
-      sendBacksPerTask: 0.4,
-      findingsPerTask: 1,
+      sendBacks: 5,
+      sendBacksPerRun: 2.5,
+      findingsPerRun: 2.5,
       ...quiet,
       sampleNote: note(2),
     },
@@ -454,13 +439,11 @@ test("history: runs and groups split by level and source, standard before high, 
       level: "standard",
       source: "override",
       runs: 1,
-      tasks: 0,
-      taskRounds: 0,
-      integrationRounds: 1,
+      rounds: 1,
       findings: 0,
       sendBacks: 0,
-      sendBacksPerTask: null,
-      findingsPerTask: null,
+      sendBacksPerRun: 0,
+      findingsPerRun: 0,
       ...quiet,
       sampleNote: note(1),
     },
@@ -468,13 +451,11 @@ test("history: runs and groups split by level and source, standard before high, 
       level: "high",
       source: "override",
       runs: 1,
-      tasks: 1,
-      taskRounds: 2,
-      integrationRounds: 0,
+      rounds: 2,
       findings: 3,
       sendBacks: 1,
-      sendBacksPerTask: 1,
-      findingsPerTask: 3,
+      sendBacksPerRun: 1,
+      findingsPerRun: 3,
       ...quiet,
       sampleNote: note(1),
     },
@@ -488,7 +469,7 @@ test("history: a numeric Level: line is in unread and in no run", () => {
   assert.deepEqual(listHistory({ json: prs }).unread, [
     {
       pr: 6,
-      line: "Level: 2 (file) · tasks 1 · task rounds 1 · integration rounds 0 · findings 0",
+      line: "Level: 2 (file) · rounds 1 · findings 0",
     },
   ]);
 });
@@ -560,7 +541,7 @@ test("history: one run reports phases, decision waits, reverts and 14-day same-l
   const gadget = commitFile("gadget.txt", "g\nh\ni\n", "Add the gadget");
   git(clone, "revert", "--no-edit", gadget);
   const revert = captured(git(clone, "rev-parse", "HEAD"));
-  const level = line("standard", "file", 1, 1, 0, 0);
+  const level = line("standard", "file", 1, 0);
   const json = JSON.stringify([
     pull(
       10,
@@ -570,7 +551,7 @@ test("history: one run reports phases, decision waits, reverts and 14-day same-l
       [
         "body",
         "Phase: design 2026-11-09T00:00:00Z..2026-11-09T00:30:00Z",
-        "Phase: task-1 2026-11-09T00:30:00Z..2026-11-09T01:30:00Z",
+        "Phase: work 2026-11-09T00:30:00Z..2026-11-09T01:30:00Z",
         level,
       ].join("\n"),
     ),

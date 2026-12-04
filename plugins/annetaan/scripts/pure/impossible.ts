@@ -7,7 +7,6 @@ export const IMPOSSIBLE_FILE = "IMPOSSIBLE.md";
 export const IMPOSSIBLE_REASONS = [
   "round-cap",
   "design-failed",
-  "plan-broke",
   "decision",
   "blocking",
   "detail",

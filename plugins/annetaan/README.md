@@ -24,7 +24,7 @@ its reviewer, on it when it is on `PATH` and signed in, and on Claude otherwise.
 
 ### workflow is the core
 
-`workflow` runs one implementation for one request: a design, then each task implemented, reviewed
+`workflow` runs one implementation for one request: a design, then the change implemented, reviewed
 and committed, and at the end a pull request. Everything in this plugin that writes code goes through it.
 While it runs, its state lives in the session and in its work report under `work-reports/` on disk. Nothing reaches
 GitHub until the finish step pushes and opens a pull request, apart from the `doing` label and the assignee on the one
@@ -57,11 +57,12 @@ The pj skills split work at three levels, from fine to coarse.
 
 | Level | What it is | Where it lives |
 | --- | --- | --- |
-| task | one implement, review and commit unit, which becomes one commit | a sub-issue, which becomes one pull request into the project's branch |
+| task | one implement, review and commit unit | a sub-issue, which becomes one pull request into the project's branch |
 | project | tasks on the base branch `pj/<n>`, which reaches the branch it was made from in one pull request | a parent issue labelled `project` |
 | initiative | the input of one `pj-plan` run, which cuts it into one or more projects | an entry in the roadmap file, a `## ` section. On GitHub only as the `Roadmap:` line of one of its projects |
 
-A standalone `workflow` run has tasks too: each item of its plan is one, and the whole run becomes one pull request.
+A standalone `workflow` run is one task, and it becomes one pull request. A request of three parts or more that a
+reviewer can judge each on its own goes to `pj-plan` instead: the run's design stops before any code and says so.
 
 An issue is the GitHub container, not a level: a parent issue holds a project, and a sub-issue holds a task. Stages
 and the run order are orders, not levels. A stage groups the projects of one `pj-plan` run that can run in
@@ -107,7 +108,7 @@ drive asks for again, and the work a stopped run leaves in its own worktree unde
 `/annetaan:cleanup <P>`, while the next run redoes the issue in a new worktree.
 Because of this, a project can stop anywhere and resume in another session or on another machine.
 
-The work report of each task is a record, not state. It stays local and no later run reads it. Only its `log.md`
+The work report of each run is a record, not state. It stays local and no later run reads it. Only its `log.md`
 reaches GitHub, as the pull request's body.
 
 ```mermaid
@@ -144,7 +145,7 @@ each skill here starts only when you name it or invoke its slash form. One reque
 
 `/annetaan:workflow` ([details](skills/workflow/README.md))
 
-Runs one implementation: a design, then each task implemented, reviewed and committed, then a pull request, and an
+Runs one implementation: a design, then the change implemented, reviewed and committed, then a pull request, and an
 issue labelled `decision` for each design decision a person should read
 ([How a run goes](skills/workflow/README.md#how-a-run-goes), [Decisions](skills/workflow/README.md#decisions)). Use it
 for a change a reviewer can judge as one pull request, and `pj-plan` for more. It asks for no approval, only what it
@@ -507,9 +508,9 @@ its own settings, not the level's.
 
 | Agent | Model | Effort | Role |
 | --- | --- | --- | --- |
-| `annetaan:workflow-design` | opus | medium | design. writes the design, the plan and what has to hold when each task is done into the run's work directory, and tries a doubtful point in a throwaway experiment. In a pj run it checks once that a sub-issue's premises hold and may return its body redrawn |
-| `annetaan:workflow-worker` | opus | medium | implementation, one session for the whole run. picks the files and steps of each task, shows each acceptance criterion by running it and writes the evidence file |
-| `annetaan:workflow-reviewer` | opus | high | review, one session per seat the level runs, for the whole run: every task, the integration review when the plan has more than one task, and for seat a the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
+| `annetaan:workflow-design` | opus | medium | design. writes the design, its acceptance criteria and the files it plans to touch into the run's work directory, stops with a `pj-plan` recommendation at three parts a reviewer can judge each on its own, and tries a doubtful point in a throwaway experiment. In a pj run it checks once that a sub-issue's premises hold and may return its body redrawn |
+| `annetaan:workflow-worker` | opus | medium | implementation, one session for the whole run. picks the files and steps of the change, shows each acceptance criterion by running it and writes the evidence file |
+| `annetaan:workflow-reviewer` | opus | high | review, one session per seat the level runs, for the whole run: the change, a merge, and for seat a the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
 | `annetaan:pj-planner` | opus | medium | planning for `pj-plan` and `pj-auto`. the projects, their designs and the waits between them, then one project's split into tasks. tries a doubtful point in a throwaway experiment |
 | `annetaan:pj-issue-writer` | opus | medium | one sub-issue, drawn against the code. drafts it for `pj-auto`'s split step, revises it for its doctor step, and tries a doubtful point in a throwaway experiment |
 | `annetaan:pj-reviewer` | opus | medium | project review for `pj-auto`'s doctor step. reads the whole project against the ticked boxes, the code and each issue |
@@ -538,8 +539,8 @@ The file may also carry `runner: agy` or `runner: claude`. `agy` runs the agents
 With no file or no `runner` line, the runner is `agy`. A file whose runner is neither is ignored with a warning, as a
 bad level is, and the run goes on at `standard` with `agy`. `level=<level>` does not change the runner, and
 `/annetaan:level` sets it.
-Each workflow run ends its pull request body with a `Level:` line: the level it ran at, its source, and how many tasks,
-task rounds, integration rounds and findings it had, after one `Phase:` line per phase with its start and end.
+Each workflow run ends its pull request body with a `Level:` line: the level it ran at, its source, and how many review
+rounds and findings it had, after one `Phase:` line per phase with its start and end.
 `/annetaan:level` proposes a new level from those lines and the code.
 `level.sh history <dir> [--since <YYYY-MM-DD>]`, run from the plugin's `scripts/`, prints what it reads in one JSON
 object: the `Level:` lines grouped by level and source, the time per phase, the revert rate, the rate of fix pull
@@ -570,8 +571,8 @@ repeated lesson into a check, design a requirement as if it was always there, an
 run their probes in worktrees of their own, and a finding that counts only when a command proves it. Four more
 shape how work is split and carried through. Three are in `Where to split` and `No transitional code`: finish work that
 is coupled in code as one task with one owner, however large; move the callers and delete the old path in the same
-task, with no compatibility layer kept between tasks; and cut the commits of one pull request only into units that
-can each be reviewed and verified on their own. The fourth is in the detail pass of pj-auto's issue step: carry the work through to the outcome, so what
+task, with no compatibility layer kept between tasks; and cut work into parts only where a reviewer can judge each
+on its own. The fourth is in the detail pass of pj-auto's issue step: carry the work through to the outcome, so what
 an earlier step learned reaches the steps after it. They are written here in our own words, and nothing of pstack is
 loaded at run time.
 

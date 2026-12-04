@@ -6,7 +6,6 @@ import {
   FINDING_ID,
   has,
   MARK,
-  NO_SECTION,
   parseReview,
   section,
   fields,
@@ -322,13 +321,6 @@ export const evidenceWanted = (dir: ReviewDir, scope: string, r: number): string
       const evidence = `review/${scope}-round-${j}-evidence.md`;
       return has(dir, evidence) ? null : evidence;
     }
-  }
-  if (scope === "integration") {
-    const walked = SEATS.some((seat) => {
-      const key = `review/integration-round-1-${seat}.md`;
-      return has(dir, key) && section(parseReview(dir, key), "Walk") !== NO_SECTION;
-    });
-    return walked ? null : "review/integration-round-1-a.md";
   }
   const evidence = `review/${scope}-evidence.md`;
   return has(dir, evidence) ? null : evidence;

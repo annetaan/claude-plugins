@@ -74,7 +74,7 @@ This skill uses these files:
   `$AUTO/roles/issue.md` (the issue writer)
 - the judgement rules `<plugin>/shared/judgement.md`, which the planner, the reviewer and the writers read
 - workflow's files, read by path and never loaded as a skill: `$AUTO/../workflow/loop.md`,
-  `$AUTO/../workflow/integration.md`, `$AUTO/../workflow/finish.md`, `$AUTO/../workflow/merge-task.md`, and
+  `$AUTO/../workflow/finish.md`, `$AUTO/../workflow/merge-task.md`, and
   the sections **The level**, **Agents**, **The prompts**, **Begin**, **The run's files** and **Rules for the whole
   flow** of `$AUTO/../workflow/SKILL.md`
 

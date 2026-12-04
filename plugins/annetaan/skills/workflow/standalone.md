@@ -19,12 +19,11 @@ The run goes in this order:
    settled it, and take **Ending with nothing changed** in `worktree.md`, since no branch exists yet.
 5. **Design** below.
 6. **The branch** below, right after the start message.
-7. For each task, **Detail and implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md` and
-   **Commit** in `loop.md`, as **The shared steps in the standalone flow** below settles them.
-8. **The integration review** in `integration.md`, when the plan has two or more tasks.
-9. **Bringing the base in** below.
-10. **The work report** in `finish.md`, **The pull request** in `finish.md` and **The decisions** in `finish.md`.
-11. **Report to the user** below.
+7. **Implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md` and **Commit** in `loop.md`, with the
+   scope `work`, as **The shared steps in the standalone flow** below settles them.
+8. **Bringing the base in** below.
+9. **The work report** in `finish.md`, **The pull request** in `finish.md` and **The decisions** in `finish.md`.
+10. **Report to the user** below.
 
 ## The issue
 
@@ -56,7 +55,7 @@ git status --porcelain
 ```
 
 Hand the user's request to the design session as it was written, with the work directory and a `Scratch:` line. You write
-this prompt by hand, because it carries the request verbatim, as **Changing the plan** in `from-resume.md` does with
+this prompt by hand, because it carries the request verbatim, as **Changing the design** in `from-resume.md` does with
 the user's change. Write `$FLOW` out, and end it with
 the text of `$FLOW/prompts/worktree-line.md`, the real paths written for `<WT>` and `<MAIN>`.
 
@@ -95,15 +94,19 @@ A non-zero exit or a `stop` of `flow.sh design-session` is quoted and takes **En
 
 When the design comes back:
 
+- **`Split: pj-plan`**: the request holds three parts or more that a reviewer can judge each on its own, and no code
+  was written. Show the user the numbered parts, and recommend `/annetaan:pj-plan` with the handover text the report
+  carries, the request and the parts, in a fenced block the user can paste as it is. Then take **Ending with nothing
+  changed** in `worktree.md`: no branch, no pull request, and no entry in `IMPOSSIBLE.md`, because the request is not
+  one a level or a model failed, it is one for pj-plan. The run ends there.
 - **If feasibility is "no" or "conditional"**, hand that to the user and wait. Do not walk past it.
-- **An open question with no `Only you know:` line goes back.** Ask the design session through **Sending to the design session** in `SKILL.md` to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`, and `<WORKDIR>/plan.md` when the plan changes.
-- **The plan is `<WORKDIR>/plan.md`**, an ordered list of tasks. When `<WORKDIR>/design.md`, `<WORKDIR>/plan.md` or `<WORKDIR>/detail/task-1.md` is missing, make the design session write it through **Sending to the design session** in `SKILL.md`.
-- **The round cap is five per scope, a task or the integration review, and it is fixed.** Mention it once in the start message. Do not negotiate the number (see **The round cap** in `loop.md`).
+- **An open question with no `Only you know:` line goes back.** Ask the design session through **Sending to the design session** in `SKILL.md` to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`.
+- **The design is `<WORKDIR>/design.md`.** When it is missing, make the design session write it through **Sending to the design session** in `SKILL.md`.
+- **The round cap is five per scope, and it is fixed.** Mention it once in the start message. Do not negotiate the number (see **The round cap** in `loop.md`).
 
-**Keep the design session alive for the whole flow**: the agent, or on `agy` its `conversationId`. You go back to it twice. Before every task from task 2
-onward, to have it detail that task against the tree the task before left, while that task is committed
-(**Commit** in `loop.md`). And whenever the plan breaks,
-to have it redraw the remaining tasks.
+**Keep the design session alive for the whole flow**: the agent, or on `agy` its `conversationId`. You go back to it
+when an acceptance criterion disagrees with its label before any code changed, and when the design breaks
+(**When the design breaks** in `loop.md`).
 
 ### The open questions and the start message
 
@@ -114,19 +117,20 @@ pull request on its own.
 **Ask the open questions**, when the design has any. They go to the user with `AskUserQuestion`. **One call holds
 four questions at most**, so ask in as many calls as it takes, in the order the design gives them. Send the answers
 back through **Sending to the design session** in `SKILL.md` so the design session can settle them: it keeps each question in `<WORKDIR>/design.md` with the user's answer on an `Answered:` line,
-rewrites the design for that answer, and rewrites `<WORKDIR>/plan.md` when the plan changes. Each question carries its `Only you know:` line. With
+and rewrites the design for that answer. Each question carries its `Only you know:` line. With
 no open question, ask nothing.
 
-Then present the design summary, the three lines of it in the design session's report, and the plan in one **start
-message**, and go on to **The branch** in the same turn, without waiting for an answer. The start message states:
+Then present the design summary, the three lines of it in the design session's report, in one **start message**, and
+go on to **The branch** in the same turn, without waiting for an answer. The start message states:
 
 - the Model decisions, one line each
+- when the design found two parts, the two lines of the report, each saying what a reviewer can judge in it on its own, and that the run goes on with both as one change unless the user says stop
 - the name of the new branch, and `base: <base>`
 - the worktree `<WT>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`. When **Sharing `.worktreeinclude`** in `worktree.md` opened or updated a pull request, its URL, and that it is the user's to merge
-- that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `ready` copied and the ones the Copy answers copied, and that the first worker prepares the rest the tests need, such as dependencies, and records the steps in the handover notes
+- that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `ready` copied and the ones the Copy answers copied, and that the worker prepares the rest the tests need, such as dependencies, and records the steps in its evidence file
 - `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it. When `designSession.runner` is `agy`, also that the design session runs on the Antigravity CLI and the level's model and effort do not apply to it
 - when **The issue** took one, its URL, that it carries `doing` and is assigned to you, and that `Closes #<n>` heads the pull request body, which closes it when the pull request merges into the default branch; when **The issue** ran and took nothing, the stop's or the failure's message
-- that everything after this runs on its own: per-task implementation and review rounds, the integration review when the plan has more than one task, the push and the pull request, and that saying stop ends the run
+- that everything after this runs on its own: the implementation and the review rounds, the push and the pull request, and that saying stop ends the run
 
 **You pick the branch name yourself.** Match the naming the repository already uses (`git branch -a`), choose one that `git branch -a` does not list yet, and write it into the start message. Do not spend a question on it.
 
@@ -143,14 +147,14 @@ The name is the one you put in the start message. When git refuses because the n
 The shared steps run as written, with these settled here.
 
 - **The branch** runs right after the start message. **Begin** in `SKILL.md` already ran before **Design**.
-- **After the last task's commit** (**Commit** in `loop.md`), go to **The integration review** in `integration.md`, or to **Bringing the base in** when it does not run (the plan has one task). The implementation session and the seats go on to it alive.
-- **The round cap** of any scope, `integration` included, and **When no seat reports** under **Review** in `loop.md` when none reports again: when `cap` of `<plugin>/scripts/flow.sh status <WT> <scope>` is true, stop and report to the user. Lay out what is still open and what each side said, and ask for a decision. **That task's changes are sitting uncommitted in `<WT>`.** Say that, say that the worktree stays as it is, and say that `/annetaan:cleanup` removes it, discarding the work, once the user decides. If the user says keep going after the cap, keep going: `cap` stays true from then on, and no longer stops the run.
-- **A change to the design itself** under **When the plan breaks** in `loop.md` goes back to the user the same way a "no" or "conditional" in **Design** does.
+- **After the commit** (**Commit** in `loop.md`), go to **Bringing the base in**. The implementation session and the seats go on to it alive.
+- **The round cap** of any scope, and **When no seat reports** under **Review** in `loop.md` when none reports again: when `cap` of `<plugin>/scripts/flow.sh status <WT> <scope>` is true, stop and report to the user. Lay out what is still open and what each side said, and ask for a decision. **The changes are sitting uncommitted in `<WT>`.** Say that, say that the worktree stays as it is, and say that `/annetaan:cleanup` removes it, discarding the work, once the user decides. If the user says keep going after the cap, keep going: `cap` stays true from then on, and no longer stops the run.
+- **A change to the design itself** under **When the design breaks** in `loop.md` goes back to the user the same way a "no" or "conditional" in **Design** does.
 - **When the user says stop** at any point, stop and report.
 
 ## Bringing the base in
 
-The base may have moved while the tasks ran. A pull request that would conflict from the start is settled here,
+The base may have moved while the run went on. A pull request that would conflict from the start is settled here,
 under review, before anything is pushed.
 
 ```bash
@@ -166,17 +170,18 @@ under review, before anything is pushed.
   `<WORKDIR>/design.md`, as the commits since `<START>` implement it".
   - **`finished`**: go on. The implementation session writes the work report. Keep the `later`
     reports for **Report to the user**.
-  - **`stopped`**: push nothing. Go to **Report to the user**, and say that the task commits are on the branch and
+  - **`stopped`**: push nothing. Go to **Report to the user**, and say that the run's commits are on the branch and
     that the merge stays in progress in `<WT>`.
 - **`stop`** with `fetch-failed`, `dirty` or `unfinished`: quote `message` and go to **Report to the user**. The
-  task commits are on the branch, and nothing was pushed.
+  run's commits are on the branch, and nothing was pushed.
 
 ## Recording a stop
 
 **A run that `flow.sh begin` began and that ends with no pull request leaves one entry in `<MAIN>/IMPOSSIBLE.md`**, so
 that `/annetaan:level` can offer it again once the level, the runner or the models change. Take this step before
 **Ending with nothing changed** in `worktree.md` or **Report to the user**, while `<WORKDIR>/run.json` is still there.
-A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet.
+A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet. Neither does `Split: pj-plan` in
+**Design**: the request goes to pj-plan, and no level or model failed it.
 
 1. **Ask what was missing**, unless the user already said it in this conversation. One `AskUserQuestion`:
 
@@ -198,10 +203,9 @@ A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet.
 
    | The stop | `<reason>` | `--check` |
    | --- | --- | --- |
-   | a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, a `stop` of `flow.sh design-session` | `design-failed` | the feasibility's condition, or the answer |
+   | a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, a `stop` of `flow.sh design-session`, a change to the design itself (**When the design breaks** in `loop.md`) the user does not go on with | `design-failed` | the feasibility's condition, the answer, or what broke the design |
    | a design session on `agy` that failed or changed the tree (**Design** above, **Sending to the design session** in `SKILL.md`) | `agy-failed` | the reason or the paths it quoted |
    | the round cap, or no seat reporting again, and the user does not go on | `round-cap` | left out: the open findings of `review/` stand in |
-   | a change to the design itself (**When the plan breaks** in `loop.md`) the user does not go on with | `plan-broke` | what broke the plan |
    | the user saying stop | `user-stop` | left out |
    | **Bringing the base in** stopped (`stopped` from the merge task, or a `stop` of `worktree.sh sync`) | `merge-failed` | the message |
    | a failed step of the finish before any pull request exists (`flow.sh record`, the push, `gh pr create`) | `finish-failed` | the error |
@@ -218,7 +222,9 @@ A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet.
 **First leave the worktree**: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available. A run
 that stopped with no pull request takes **Recording a stop** before it leaves.
 
-Every standalone run that got past the start message ends here, finished or stopped (round cap, user stop, a failed finish). Close with: `START`, the commits stacked on it matched against the tasks in the plan, the design summary, and what the review changed. Then:
+Every standalone run that got past the start message ends here, finished or stopped (round cap, user stop, a failed finish). Close with: `START`, the commits stacked on it, the design summary, and what the review changed. Then:
+
+- **that the implementation session's context ran out**, and in which round a new one took over, when `<WORKDIR>/restarts.md` exists
 
 - **how the base came in**: already in, merging cleanly, or merged after the merge task resolved the files it names, or why it did not
 
@@ -230,7 +236,6 @@ Every standalone run that got past the start message ends here, finished or stop
 - **the path of the work report** (`<WORKDIR>/log.md`), which opens in an editor with the screenshots inline
 - the review files, under `<WORKDIR>/review/`
 - the screenshot paths, when the change shows on screen
-- when **The integration review** did not run, one line saying the integration review did not run because the plan had one task
 - **the cleanup**: once the pull request is merged or closed, `/annetaan:cleanup <PR number>` moves the work report into `<MAIN>/work-reports/`, removes `<WT>` and the branch, fast-forwards the local `<base>` after a merge, and deletes the old reports in `<MAIN>/work-reports/`. A run that stopped with no pull request is cleaned up with `/annetaan:cleanup` and no number
 - for a stopped run, what is still uncommitted in `<WT>`, and the `IMPOSSIBLE.md` line of **Recording a stop**: the
   path of `<MAIN>/IMPOSSIBLE.md`, that the entry was appended or updated, and that `/annetaan:level` lists it once the

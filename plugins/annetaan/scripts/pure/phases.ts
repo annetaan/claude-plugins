@@ -13,7 +13,7 @@ export type ClosedPhase = {
   readonly end: string;
 };
 
-export type PhaseBucket = "design" | "implement" | "review" | "integration" | "merge" | "finish";
+export type PhaseBucket = "design" | "implement" | "review" | "merge" | "finish";
 
 export type PhaseEvent =
   | { readonly kind: "begin"; readonly entry: Entry }
@@ -37,14 +37,7 @@ export type PhaseSummary = {
   readonly sampleNote: string | null;
 };
 
-const BUCKETS: readonly PhaseBucket[] = [
-  "design",
-  "implement",
-  "review",
-  "integration",
-  "merge",
-  "finish",
-];
+const BUCKETS: readonly PhaseBucket[] = ["design", "implement", "review", "merge", "finish"];
 
 export const isoSeconds = (date: Date): string => date.toISOString().replace(/\.\d{3}Z$/u, "Z");
 
@@ -88,9 +81,6 @@ const promptPhase = (
     case "design":
       return openPhase(phases, "design", now);
     case "work":
-      if (scope === "integration" && round !== null) {
-        return openPhase(closeOpenPhases(phases, now), `integration-respond-${round - 1}`, now);
-      }
       return scope === null ? phases : openPhase(closeOpenPhases(phases, now), scope, now);
     case "seat":
       return scope === null || round === null
@@ -158,9 +148,8 @@ export const parsePhaseLine = (line: string): ClosedPhase | null => {
 
 const BUCKET_OF: readonly (readonly [RegExp, PhaseBucket])[] = [
   [/^design$/u, "design"],
-  [/^task-[1-9][0-9]*(?:-respond-[1-9][0-9]*)?$/u, "implement"],
-  [/^task-[1-9][0-9]*-round-[1-9][0-9]*$/u, "review"],
-  [/^integration(?:-(?:round|respond)-[1-9][0-9]*)?$/u, "integration"],
+  [/^work(?:-respond-[1-9][0-9]*)?$/u, "implement"],
+  [/^work-round-[1-9][0-9]*$/u, "review"],
   [/^merge(?:-(?:round|respond)-[1-9][0-9]*)?$/u, "merge"],
   [/^finish$/u, "finish"],
 ];

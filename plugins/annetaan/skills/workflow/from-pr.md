@@ -13,7 +13,7 @@ It asks nothing beyond the questions below.
 
 - It makes no branch. The branch is `<head>`.
 - **Begin** in `SKILL.md` runs at the end of **The worktree** below. On a `stop` with `not-ignored`, stop and report, because **The worktree** step 3 in `worktree.md` should have settled it.
-- The task loop runs as **The merge task** in `merge-task.md` says. **The push** and **Cleaning up and the report** below are its ending. No other part of the finish runs, and the report below replaces any other report to the user.
+- The loop runs as **The merge task** in `merge-task.md` says. **The push** and **Cleaning up and the report** below are its ending. No other part of the finish runs, and the report below replaces any other report to the user.
 
 ## Which pull request
 

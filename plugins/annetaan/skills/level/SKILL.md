@@ -123,8 +123,8 @@ whole skill. Keep the session alive until step 7.
 Show, before you ask:
 
 - the current level, its source, `evaluated` and the current `runner` of step 1's JSON
-- `since`, and one line per group of `history`: the level, the source, the runs, the tasks, the send-backs per task,
-  the findings per task, `reverted` with `revertRate`, `fixWithin14d` with `fixRate`, and its `sampleNote` when it is
+- `since`, and one line per group of `history`: the level, the source, the runs, the send-backs per run,
+  the findings per run, `reverted` with `revertRate`, `fixWithin14d` with `fixRate`, and its `sampleNote` when it is
   not null
 - one line for `reverts`: the pull requests, `reverted` with `revertRate`, `fixWithin14d` with `fixRate`, and its
   `sampleNote` when it is not null

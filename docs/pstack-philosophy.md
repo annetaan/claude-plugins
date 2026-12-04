@@ -34,7 +34,7 @@ checks its own work well enough to be trusted, several can run side by side with
 - In pstack: the README, `poteto-mode`
 - Here: Partly. The plugin shares the aim of verified work over volume, but it reaches it through a fixed process
   rather than through one agent's discipline: a design session, one implementation session for the run, a review panel
-  that proves each finding by a run, and an evidence file per task. See
+  that proves each finding by a run, and an evidence file for the change. See
   [`plugins/annetaan/skills/workflow/SKILL.md`](../plugins/annetaan/skills/workflow/SKILL.md).
 
 ### One command that routes the work
@@ -51,7 +51,7 @@ the work.
 - In pstack: `poteto-mode`, its `playbooks/`, `figure-it-out`, `poteto-help`, `docs/guide/10-recipes-and-pitfalls.md`
 - Here: Not adopted. The plugin has no router. Each skill starts only when the user names it or invokes it, and
   `workflow` and `pj-auto` also take a request to resolve a pull request's conflicts. `workflow` runs one fixed flow
-  (design, then per task implementation and review, then the finish) rather than a choice among playbooks. See the
+  (design, then the change implemented with review rounds, then the finish) rather than a choice among playbooks. See the
   descriptions in [`plugins/annetaan/skills/workflow/SKILL.md`](../plugins/annetaan/skills/workflow/SKILL.md).
 
 ### Make it your own
@@ -140,9 +140,10 @@ dangers.
 
 - In pstack: the README (`why are there no planning skills?`), `docs/guide/04-design.md`,
   `skills/poteto-mode/playbooks/multi-phase-plan.md`
-- Here: Partly. Every `workflow` run starts with a design session that writes the boundaries, the acceptance criteria
-  and the plan before any code, but no task's interior: what must hold per task, never which files to edit, which the
-  implementation session picks from the code
+- Here: Partly. Every `workflow` run starts with a design session that writes the boundaries and the acceptance
+  criteria before any code: what must hold when the change is done, never which files to edit, which the
+  implementation session picks from the code. A request of three parts or more that a reviewer can judge each on its
+  own goes to `pj-plan` instead
   ([`roles/design.md`](../plugins/annetaan/skills/workflow/roles/design.md)). `pj-plan` and `pj-auto` plan whole
   projects on GitHub. What is shared is the habit of settling a fork by running something
   ([Experiments](../plugins/annetaan/shared/judgement.md#experiments)).
@@ -297,13 +298,13 @@ ahead of the change that makes it pass, a deletion ahead of the reshaping it all
 ahead of the new one.
 
 - In pstack: `principle-sequence-verifiable-units`
-- Here: Partly. Inside one workflow run, each task is reviewed and committed, as one commit, before the next
-  starts. The sub-issues of a pj project that wait on no other run side by side, each reviewed in its own pull
-  request, and merge into the project's branch one at a time. But [Where to
-  split](../plugins/annetaan/shared/judgement.md#where-to-split) cuts the commits of one pull request only where a reviewer can judge each part
-  alone, and cuts a pj plan into projects and a project into sub-issues only for a decision only a person can make, a
-  difference in risk or work that can run in parallel. Never by size, so work coupled in code is one task however
-  large.
+- Here: Partly. One workflow run is one change, reviewed as a whole and committed once the review approves. A run
+  whose design finds three parts or more that a reviewer can judge each on its own stops and recommends `pj-plan`.
+  The sub-issues of a pj project that wait on no other run side by side, each reviewed in its own pull request, and
+  merge into the project's branch one at a time. But [Where to
+  split](../plugins/annetaan/shared/judgement.md#where-to-split) cuts a pj plan into projects and a project into
+  sub-issues only for a decision only a person can make, a difference in risk or work that can run in parallel. Never
+  by size, so work coupled in code is one task however large.
 
 ### Test what callers can observe
 
@@ -423,10 +424,10 @@ reviews it.
 
 - In pstack: `poteto-agent`, `skills/poteto-mode/worker.md`, `poteto-mode` (`Subagents`)
 - Here: Partly. Each session reads its role file first, and the intent a review measures against is the design, its
-  acceptance criteria, the plan and the task detail ([`roles/review.md`](../plugins/annetaan/skills/workflow/roles/review.md)).
+  acceptance criteria ([`roles/review.md`](../plugins/annetaan/skills/workflow/roles/review.md)).
   Unlike pstack, the implementation session and the seats live for the whole run, keeping the code they wrote and
   reviewed in mind, and a new one starts only when a context runs short
-  ([`roles/work.md`](../plugins/annetaan/skills/workflow/roles/work.md#how-a-task-runs)).
+  ([`roles/work.md`](../plugins/annetaan/skills/workflow/roles/work.md#how-the-run-goes)).
 
 ### A model for each role
 
@@ -490,7 +491,7 @@ waiting on them with a pick, the evidence and the risk, so each can be decided f
 does the same as a short subtitled video. `bro` restates the last message without jargon.
 
 - In pstack: `ketchup`, `ketchup-video`, `bro`
-- Here: Not adopted. A standalone run ends with a report that lists the commits per task, the design summary, what
+- Here: Not adopted. A standalone run ends with a report that lists its commits, the design summary, what
   the review changed and the links to the pull request and issues
   ([`standalone.md`](../plugins/annetaan/skills/workflow/standalone.md#report-to-the-user)). No skill writes a
   catch-up on request.
@@ -568,8 +569,9 @@ existing skill, after the user approves. `automate-me` turns a user's habits int
 could enforce goes to a backlog rather than into prose.
 
 - In pstack: `reflect`, `automate-me`
-- Here: Partly. An implementation session ends each commit report with handover notes, five lines at most,
-  and a trap the notes already carry becomes a `check wanted:` line instead
+- Here: Partly. In a run from a pj issue or a sync, an implementation session ends its commit report with handover
+  notes for the next issue, five lines at most, and a trap the notes already carry is reported as `Unplanned:` with
+  `later`, naming the check that would catch it, instead
   ([`roles/work.md`](../plugins/annetaan/skills/workflow/roles/work.md#handover-notes)). A run that stops with no
   pull request leaves an entry in the clone's `IMPOSSIBLE.md`, kept out of git through `/IMPOSSIBLE.md` in
   `.git/info/exclude`, with what was missing and the models it ran on, and `/annetaan:level` lists the entries again

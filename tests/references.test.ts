@@ -35,7 +35,7 @@ const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const PATH = "[A-Za-z0-9._/-]";
 const W = "\\p{L}\\p{N}_";
 const SPAN = /(`+)(.+?)\1/g;
-const RUN_FILE_BODY = `(?<![/.<$${W}-])(?:(?:design|plan|notes|adaptations|checks|merge)\\.md|detail/task-\\S*?\\.md)(?![${W}-])`;
+const RUN_FILE_BODY = `(?<![/.<$${W}-])(?:design|notes|adaptations|checks|restarts|merge)\\.md(?![${W}-])`;
 const RUN_FILE = new RegExp(RUN_FILE_BODY, "gu");
 const RUN_SKILLS: ReadonlySet<string> = new Set(["workflow", "pj-auto"]);
 const RUN_FILE_WHOLE = new RegExp(`^(?:${RUN_FILE_BODY})$`, "u");
@@ -379,12 +379,12 @@ write(join(S, "workflow/SKILL.md"), [
   "---",
   "# Workflow",
   "",
-  "Write `<WORKDIR>/design.md`, then <WORKDIR>/detail/task-<k>.md, `task-<k>-evidence.md` and `log.md`.",
+  "Write `<WORKDIR>/design.md`, then <WORKDIR>/restarts.md, `work-evidence.md` and `log.md`.",
   "",
   "Read `roles/design.md`.",
   "",
   "```",
-  "plan.md",
+  "checks.md",
   "```",
   "Keep the user's 旧design.md.",
 ]);
@@ -428,10 +428,10 @@ broken(
   "notes.md is a file of the run: write it <WORKDIR>/notes.md",
 );
 broken(
-  "run-detail",
+  "run-restarts",
   "workflow/SKILL.md",
-  "Read detail/task-<k>.md.",
-  "detail/task-<k>.md is a file of the run: write it <WORKDIR>/detail/task-<k>.md",
+  "Read restarts.md.",
+  "restarts.md is a file of the run: write it <WORKDIR>/restarts.md",
 );
 broken(
   "run-prompt",
@@ -442,8 +442,8 @@ broken(
 broken(
   "run-role",
   "workflow/roles/design.md",
-  "Read `plan.md`.",
-  "plan.md is a file of the run: write it <WORKDIR>/plan.md",
+  "Read `checks.md`.",
+  "checks.md is a file of the run: write it <WORKDIR>/checks.md",
 );
 broken("qualified", "one/SKILL.md", "Read `two/none.md`.", "two/none.md does not exist");
 broken(

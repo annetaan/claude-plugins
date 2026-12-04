@@ -62,7 +62,6 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${SH}/level.md` },
     ],
     may: [
-      { path: `${WF}/integration.md` },
       { path: `${WF}/merge-task.md` },
       JUDGEMENT_FOR_WORKFLOW,
       {
@@ -96,7 +95,6 @@ export const ROLES: readonly RoleSpec[] = [
     notRead: [
       `${WF}/standalone.md`,
       `${WF}/from-resume.md`,
-      `${WF}/integration.md`,
       `${WF}/finish.md`,
       `${WF}/roles/work.md`,
       `${PA}/steps/run-issue.md`,
@@ -111,7 +109,6 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${WF}/standalone.md` },
       { path: `${WF}/from-pr.md` },
       { path: `${WF}/loop.md` },
-      { path: `${WF}/integration.md` },
       { path: `${WF}/merge-task.md` },
       { path: `${WF}/finish.md` },
       { path: `${WF}/review-files.md` },
@@ -155,7 +152,6 @@ export const ROLES: readonly RoleSpec[] = [
         ],
       },
       { path: `${WF}/loop.md` },
-      { path: `${WF}/integration.md` },
       { path: `${WF}/finish.md` },
       { path: `${WF}/merge-task.md` },
       { path: `${WF}/review-files.md` },

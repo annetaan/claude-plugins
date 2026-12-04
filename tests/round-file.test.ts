@@ -12,7 +12,7 @@ import {
 } from "../plugins/annetaan/scripts/pure/round-file.ts";
 
 const draftText = [
-  "# task-1, round 2, draft",
+  "# work, round 2, draft",
   "",
   "## Earlier findings",
   "",
@@ -48,7 +48,7 @@ const draftText = [
   "",
 ].join("\n");
 
-const draft = parseText("task-1-round-2.md", draftText);
+const draft = parseText("work-round-2.md", draftText);
 
 const judgementText = [
   "Seats: a on opus, b on fable",
@@ -231,9 +231,9 @@ test("judgementFault names each why", () => {
 
 test("roundText writes merged findings, earlier reasons and drop lines", () => {
   assert.equal(
-    roundText("task-1", 2, draft, judged(judgementText), "changes-requested"),
+    roundText("work", 2, draft, judged(judgementText), "changes-requested"),
     [
-      "# task-1, round 2",
+      "# work, round 2",
       "",
       "Seats: a on opus, b on fable",
       "",
@@ -271,45 +271,29 @@ test("roundText writes merged findings, earlier reasons and drop lines", () => {
     ].join("\n"),
   );
   const first = parseText(
-    "task-1-round-1.md",
-    "# task-1, round 1, draft\n\n## Earlier findings\n\nNone.\n\n## New findings\n\nNone.\n\n## Dropped\n\n- a: none\n",
+    "work-round-1.md",
+    "# work, round 1, draft\n\n## Earlier findings\n\nNone.\n\n## New findings\n\nNone.\n\n## Dropped\n\n- a: none\n",
   );
   const none = judged(
     "Seats: a on opus\n\n## Keep\n\nNone.\n\n## Drop\n\nNone.\n\n## Earlier\n\nNone.\n\n## Not run\n\nNone.\n",
   );
   assert.equal(
-    roundText("task-1", 1, first, none, "approve"),
-    "# task-1, round 1\n\nSeats: a on opus\n\n## Earlier findings\n\nNone.\n\n## New findings\n\nNone.\n\n## Dropped\n\n- a: none\n\n## Not run\n\nNone.\n\n## Verdict\n\napprove\n",
+    roundText("work", 1, first, none, "approve"),
+    "# work, round 1\n\nSeats: a on opus\n\n## Earlier findings\n\nNone.\n\n## New findings\n\nNone.\n\n## Dropped\n\n- a: none\n\n## Not run\n\nNone.\n\n## Verdict\n\napprove\n",
   );
 });
 
 test("evidenceWanted names the evidence of the latest code change", () => {
-  assert.equal(evidenceWanted({}, "task-1", 1), "review/task-1-evidence.md");
-  assert.equal(evidenceWanted({ "review/task-1-evidence.md": "x" }, "task-1", 1), null);
+  assert.equal(evidenceWanted({}, "work", 1), "review/work-evidence.md");
+  assert.equal(evidenceWanted({ "review/work-evidence.md": "x" }, "work", 1), null);
   const fixed = {
-    "review/task-1-evidence.md": "x",
-    "review/task-1-round-1-reply.md": "# 返信\n\n- R1.1 fixed: 直した。ran: `t.sh`; saw: exit 0\n",
-    "review/task-1-round-2-reply.md": "# 返信\n\n- R1.1 disagree: 設計どおり\n",
+    "review/work-evidence.md": "x",
+    "review/work-round-1-reply.md": "# 返信\n\n- R1.1 fixed: 直した。ran: `t.sh`; saw: exit 0\n",
+    "review/work-round-2-reply.md": "# 返信\n\n- R1.1 disagree: 設計どおり\n",
   };
-  assert.equal(evidenceWanted(fixed, "task-1", 3), "review/task-1-round-1-evidence.md");
+  assert.equal(evidenceWanted(fixed, "work", 3), "review/work-round-1-evidence.md");
   assert.equal(
-    evidenceWanted({ ...fixed, "review/task-1-round-1-evidence.md": "x" }, "task-1", 3),
-    null,
-  );
-  assert.equal(evidenceWanted({}, "integration", 1), "review/integration-round-1-a.md");
-  const seat = "# Seat\n\n## Findings\n\nNone.\n\n## Not run\n\nNone.\n";
-  assert.equal(
-    evidenceWanted({ "review/integration-round-1-a.md": seat }, "integration", 1),
-    "review/integration-round-1-a.md",
-  );
-  assert.equal(
-    evidenceWanted(
-      {
-        "review/integration-round-1-b.md": `${seat}\n## Walk\n\n- 通した\n  - ran: t.sh\n  - saw: ok\n`,
-      },
-      "integration",
-      1,
-    ),
+    evidenceWanted({ ...fixed, "review/work-round-1-evidence.md": "x" }, "work", 3),
     null,
   );
   assert.equal(evidenceWanted({}, "merge", 1), "review/merge-evidence.md");

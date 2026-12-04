@@ -60,23 +60,18 @@ export type ProbeResult = { readonly exit: number; readonly output: string };
 
 const D = DIGIT;
 const POSITIVE = `[1-9]${D}*`;
-export const SCOPE = `task-${POSITIVE}|integration|merge`;
+export const SCOPE = "work|merge";
 const SCOPE_NAME = new RegExp(`^(?:${SCOPE})$`, "u");
 const ROUND_NAME = new RegExp(
   `^(${SCOPE})-round-(${POSITIVE})(?:-(a|b|reply|evidence))?\\.md$`,
   "u",
 );
-const FIRST_EVIDENCE_NAME = new RegExp(`^(task-${POSITIVE}|merge)-evidence\\.md$`, "u");
+const FIRST_EVIDENCE_NAME = new RegExp(`^(${SCOPE})-evidence\\.md$`, "u");
 const CAP = 5;
 export const FENCE = /^\s*```/u;
 const FINDING_SECTIONS: readonly string[] = ["Findings", "New findings"];
 const FREE_SECTIONS: readonly string[] = ["Not run"];
-const ENTRY_SECTIONS: readonly string[] = [
-  "Acceptance criteria",
-  "Flows",
-  "Reproduced first",
-  "Walk",
-];
+const ENTRY_SECTIONS: readonly string[] = ["Acceptance criteria", "Flows", "Reproduced first"];
 export const NO_SECTION: Section = { heading: null, lines: [], blocks: [], loose: [] };
 export const FINDING_ID = `R${POSITIVE}\\.${POSITIVE}`;
 export const MARK = new RegExp(
@@ -115,13 +110,13 @@ export type LintResult = { readonly kind: string | null; readonly reasons: reado
 const NONE_ALONE = "write `None.` alone in a section with nothing in it";
 
 export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
-  name: "name the file `<scope>-round-<r>-a.md` or `<scope>-round-<r>-b.md` (seat), `<scope>-round-<r>-reply.md`, `task-<k>-evidence.md`, `merge-evidence.md` or `<scope>-round-<r>-evidence.md`, or `decisions.md`, with `<scope>` one of `task-<k>`, `integration` or `merge`; a round file `<scope>-round-<r>.md` is written by `flow.sh round` and never linted",
+  name: "name the file `<scope>-round-<r>-a.md` or `<scope>-round-<r>-b.md` (seat), `<scope>-round-<r>-reply.md`, `<scope>-evidence.md` or `<scope>-round-<r>-evidence.md`, or `decisions.md`, with `<scope>` one of `work` or `merge`; a round file `<scope>-round-<r>.md` is written by `flow.sh round` and never linted",
   id: "number the findings `### 1. <title>`, `### 2. <title>` and on, counting from 1 in order",
   finding: "give each finding exactly one `Command:`, one `Printed:` and one `Required:` line",
   command:
     "write `Command:` as one backticked `flow.sh run` line of five words with absolute paths, the probe under `<WT>/work-reports/`, and no `$`, quote, `;`, `&`, `|`, `<`, `>` or parenthesis, e.g. ``Command: `/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-01-01-0000-abc1234/seats/a/stale-cache` ``",
   entry:
-    "give each bullet of `## Acceptance criteria`, `## Flows` and `## Walk` indented `- ran: <command>` and `- saw: <output>` sub-bullets, or `- not run: <why>` (a `- before:` alone is no after-run); write each bullet of `## Reproduced first` as `- ran: <command>` with an indented `- saw: <output>`",
+    "give each bullet of `## Acceptance criteria` and `## Flows` indented `- ran: <command>` and `- saw: <output>` sub-bullets, or `- not run: <why>` (a `- before:` alone is no after-run); write each bullet of `## Reproduced first` as `- ran: <command>` with an indented `- saw: <output>`",
   label:
     "start each bullet of `## Acceptance criteria` with `- changes: <criterion>` or `- keeps: <criterion>`, as the design wrote it",
   "no-round":
@@ -143,10 +138,9 @@ export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
     "put under `### To overturn it` one fenced block alone whose first line is `/annetaan:workflow <the full request>`, with no placeholder",
 };
 
-export const sectionsFix = (kind: string, scope: string | null, round: number | null): string => {
+export const sectionsFix = (kind: string): string => {
   if (kind === "seat") {
-    const walk = scope === "integration" && round === 1;
-    return `start with \`# <title>\`, then \`## Findings\`, \`## Not run\`${walk ? " and `## Walk`" : ""} in this order and no other \`## \` section; ${NONE_ALONE}`;
+    return `start with \`# <title>\`, then \`## Findings\` and \`## Not run\` in this order and no other \`## \` section; ${NONE_ALONE}`;
   }
   if (kind === "evidence") {
     return `start with \`# <title>\`, then \`## Acceptance criteria\`, then \`## Flows\` and \`## Reproduced first\` when they hold entries, in this order and no other \`## \` section; ${NONE_ALONE}`;
@@ -368,7 +362,7 @@ export const scopeState = (dir: ReviewDir, scope: string): ScopeState => {
     ),
     evidence:
       last === 0
-        ? scope !== "integration" && has(dir, `review/${scope}-evidence.md`)
+        ? has(dir, `review/${scope}-evidence.md`)
         : has(dir, `review/${scope}-round-${last}-evidence.md`),
   };
 };
@@ -466,14 +460,9 @@ export const holds = (s: Section): boolean => {
   return s.blocks.length > 0 || (s.lines.length === 1 && s.lines[0] === "None.");
 };
 
-const wantedSections = (
-  kind: string,
-  scope: string | null,
-  r: number | null,
-  headings: readonly string[],
-): readonly string[] => {
+const wantedSections = (kind: string, headings: readonly string[]): readonly string[] => {
   if (kind === "seat") {
-    return ["Findings", "Not run", ...(scope === "integration" && r === 1 ? ["Walk"] : [])];
+    return ["Findings", "Not run"];
   }
   if (kind === "evidence") {
     return [
@@ -497,7 +486,7 @@ export const lintReasons = (dir: ReviewDir, key: string): LintResult => {
   const scope = parsed.scope ?? "";
   const r = parsed.round ?? 0;
   const headings = parsed.sections.map((s) => s.heading ?? "");
-  const want = wantedSections(kind, parsed.scope, parsed.round, headings);
+  const want = wantedSections(kind, headings);
   const found = new Set<LintCode>();
   if (parsed.title === null || !sameList(headings, want) || !parsed.sections.every(holds)) {
     found.add("sections");
@@ -559,7 +548,7 @@ export const lintReasons = (dir: ReviewDir, key: string): LintResult => {
       found.add("no-evidence");
     }
   }
-  return { kind, reasons: ordered(found, sectionsFix(kind, parsed.scope, parsed.round)) };
+  return { kind, reasons: ordered(found, sectionsFix(kind)) };
 };
 
 export const codeSpan = (text: string): string => {
@@ -594,35 +583,19 @@ export const draftText = (
 ): string =>
   `# ${scope}, round ${r}, draft\n\n## Earlier findings\n\n${earlierLines.join("\n") || "None."}\n\n## New findings\n\n${newBlocks.join("\n\n") || "None."}\n\n## Dropped\n\n${droppedLines.join("\n")}\n`;
 
-export type RecordCounts = {
-  readonly tasks: number;
-  readonly taskRounds: number;
-  readonly integrationRounds: number;
-  readonly findings: number;
-};
-
-type RoundName = { readonly scope: string; readonly name: string };
+export type RecordCounts = { readonly rounds: number; readonly findings: number };
 
 export const recordCounts = (dir: ReviewDir): RecordCounts => {
-  const counted = reviewNames(dir).flatMap((name): readonly RoundName[] => {
+  const counted = reviewNames(dir).filter((name) => {
     const kind = reviewKind(name);
-    return kind !== null && kind.kind === "round" && kind.scope !== "merge"
-      ? [{ scope: kind.scope, name }]
-      : [];
+    return kind !== null && kind.kind === "round" && kind.scope === "work";
   });
-  const tasks = new Set(
-    counted.filter(({ scope }) => scope !== "integration").map(({ scope }) => scope),
-  );
-  const integrationRounds = counted.filter(({ scope }) => scope === "integration").length;
-  const findings = counted.reduce(
-    (sum, { name }) =>
-      sum + section(parseReview(dir, `review/${name}`), "New findings").blocks.length,
-    0,
-  );
   return {
-    tasks: tasks.size,
-    taskRounds: counted.length - integrationRounds,
-    integrationRounds,
-    findings,
+    rounds: counted.length,
+    findings: counted.reduce(
+      (sum, name) =>
+        sum + section(parseReview(dir, `review/${name}`), "New findings").blocks.length,
+      0,
+    ),
   };
 };

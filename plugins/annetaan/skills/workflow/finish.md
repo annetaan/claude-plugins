@@ -15,7 +15,7 @@ First write the request:
 It asks for `<WORKDIR>/log.md`: what changed, how it was verified per acceptance criterion and flow from the newest
 evidence files, what neither the implementation nor the review could run, the `check wanted:` lines of
 `<WORKDIR>/checks.md`, the model decisions, what the review changed, the files a merge resolved, the screenshots, and
-which commit answers which task. `SendMessage` its line to the live implementation session. When no session is left,
+that the implementation session's context ran out, when `<WORKDIR>/restarts.md` says so. `SendMessage` its line to the live implementation session. When no session is left,
 start `annetaan:workflow-worker` with the line and the `model` and `effort` the JSON prints (**The prompts** in
 `SKILL.md`). The prompt names the role, the run's files and the progress, so it serves a session started for the
 report alone.
@@ -54,7 +54,7 @@ git push -u origin <branch>
 - **A change visible on an existing screen**: **before and after, both of them.** One on its own leaves a reviewer unable to tell what moved.
 - **A change that never reaches a screen** (internals, CI, documentation): none.
 
-Use the shots the implementation sessions took while they worked the tasks. If they are missing, `SendMessage` the session that wrote the report and have it take them before the pull request goes up. **Do not start the app and take them yourself.**
+Use the shots the implementation session took while it worked. If they are missing, `SendMessage` the session that wrote the report and have it take them before the pull request goes up. **Do not start the app and take them yourself.**
 
 ```bash
 cd <WORKDIR>
@@ -88,7 +88,7 @@ Seat a of the review is still alive, at every level, and this is its last turn.
    <plugin>/scripts/flow.sh prompt <WT> decisions
    ```
 
-   It names `<WORKDIR>/design.md`, `<WORKDIR>/plan.md`, what the user settled, `<WORKDIR>/changes.diff`, `<WORKDIR>/log.md` and `Write: <WORKDIR>/decisions.md`. `SendMessage` its line to seat a. When no seat a is left, start `annetaan:workflow-reviewer`, as seat a, with the line and the `model` and `effort` the JSON prints (**The prompts** in `SKILL.md`). When the seat returns and `<WORKDIR>/decisions.md` does not exist, send the same line once more.
+   It names `<WORKDIR>/design.md`, what the user settled, `<WORKDIR>/changes.diff`, `<WORKDIR>/log.md` and `Write: <WORKDIR>/decisions.md`. `SendMessage` its line to seat a. When no seat a is left, start `annetaan:workflow-reviewer`, as seat a, with the line and the `model` and `effort` the JSON prints (**The prompts** in `SKILL.md`). When the seat returns and `<WORKDIR>/decisions.md` does not exist, send the same line once more.
 2. **File the issues.**
 
    ```bash

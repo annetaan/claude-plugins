@@ -22,14 +22,12 @@ export const AGENTS: Readonly<Record<string, Readonly<Record<string, ModelEffort
 export type RecordFields = {
   readonly level: string;
   readonly source: string;
-  readonly tasks: number;
-  readonly taskRounds: number;
-  readonly integrationRounds: number;
+  readonly rounds: number;
   readonly findings: number;
 };
 
 const RECORD = new RegExp(
-  `^Level: (${Object.keys(LEVEL_SEATS).join("|")}) \\((file|override|default)\\) · tasks (${DIGIT}+) · task rounds (${DIGIT}+) · integration rounds (${DIGIT}+) · findings (${DIGIT}+)$`,
+  `^Level: (${Object.keys(LEVEL_SEATS).join("|")}) \\((file|override|default)\\) · rounds (${DIGIT}+) · findings (${DIGIT}+)$`,
   "u",
 );
 
@@ -38,16 +36,9 @@ export const parseRecordLine = (line: string): RecordFields | null => {
   if (found === null) {
     return null;
   }
-  const [, level = "", source = "", tasks, taskRounds, integrationRounds, findings] = found;
-  return {
-    level,
-    source,
-    tasks: Number(tasks),
-    taskRounds: Number(taskRounds),
-    integrationRounds: Number(integrationRounds),
-    findings: Number(findings),
-  };
+  const [, level = "", source = "", rounds, findings] = found;
+  return { level, source, rounds: Number(rounds), findings: Number(findings) };
 };
 
 export const recordLine = (fields: RecordFields): string =>
-  `Level: ${fields.level} (${fields.source}) · tasks ${fields.tasks} · task rounds ${fields.taskRounds} · integration rounds ${fields.integrationRounds} · findings ${fields.findings}`;
+  `Level: ${fields.level} (${fields.source}) · rounds ${fields.rounds} · findings ${fields.findings}`;

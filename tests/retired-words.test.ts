@@ -77,7 +77,14 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["throws away almost nothing", anywhere],
   ["interior of task", anywhere],
   ["Judged alone:", anywhere],
-  ["one task at a time", new Set(["plugins/annetaan/skills/workflow/loop.md"])],
+  ["one task at a time", anywhere],
+  ["integration review", anywhere],
+  ["integration.md", anywhere],
+  ["detail/task-", anywhere],
+  [
+    "plan.md",
+    new Set(["plugins/annetaan/skills/pj-plan/SKILL.md", "plugins/annetaan/agents/pj-planner.md"]),
+  ],
   ["one issue per step", anywhere],
 ]);
 

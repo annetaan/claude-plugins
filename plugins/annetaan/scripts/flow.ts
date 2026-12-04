@@ -96,7 +96,6 @@ import {
   designSessionArgs,
   nextStep,
   parseRecord,
-  planTasks,
   prHead,
   statusFields,
   type DesignSession,
@@ -105,7 +104,7 @@ import {
 } from "./pure/run-record.ts";
 
 const USAGE = `usage: flow.sh <subcommand> ...      <WT>, <file>, <probe dir> and <judgement file> are absolute paths;
-                                      <scope> is task-<k>, integration or merge; <seat> is a or b
+                                      <scope> is work or merge; <seat> is a or b
 Every subcommand prints one JSON object with "status" and exits 0. A "stop" carries "reason" and "message".
 Exit 1 means a usage error or an unexpected failure.
 
@@ -128,11 +127,9 @@ flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <sou
   stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)
 flow.sh status <WT> [<scope>]
   ok    {"status":"ok","start","entry","base","head","level","source","issue","parent","pr","from","tmp",
-        "designSession","phases","workdir","branch","agents","seats","progress","dirty","merging","tasks",
+        "designSession","phases","workdir","branch","agents","seats","progress","dirty","merging",
         "next","files"}; progress is the commits since the start; dirty is true when git status shows a
-        change, merging when MERGE_HEAD exists; tasks is the names of the ### <k>. headings under ## Tasks
-        in plan.md, null when there is none or they do not count 1, 2 and on; next is design, task-<k>,
-        integration, merge, finish, or null when the run gives nothing to go on; with a scope also "scope",
+        change, merging when MERGE_HEAD exists; next is design, work, merge or finish; with a scope also "scope",
         "round" (the next round),"cap","verdict" (the last one),"open":[{"id","stood","reply"}],
         "seatFiles" (the seats whose file of the next round exists) and "evidence" (whether the evidence
         file the next round reads exists)
@@ -172,7 +169,7 @@ flow.sh record <WT>
   stop  no-run, no-log, no-review
 flow.sh prompt <WT> <kind> [<scope>] [<seat>]
   Write the prompt of one sub-agent call from prompts/<kind>.md to prompts/ of the work directory. report,
-  design and decisions take no scope; work, seat, again, respond, commit and detail take one; seat also a seat.
+  design and decisions take no scope; work, seat, again, respond and commit take one; seat also a seat.
   It opens and closes the phases the kind starts and ends.
   ok    {"status":"ok","path","agent","model","effort","fallback"}; agent, model, effort and fallback are
         null for again and respond, which only a live session takes
@@ -199,11 +196,10 @@ seat file <scope>-round-<r>-<seat>.md
   ### 1. <title>
   Command: \`<plugin>/scripts/flow.sh run <WT> <seat> <probe dir>\`
   Printed: exit <n>, <the decisive lines>
-  Required: <what the design, its criteria, the plan or the task detail requires>
+  Required: <what the design or its criteria require>
   ## Not run
   - <entry>: <why>
-  ## Walk                         integration-round-1 only, entries as under ## Acceptance criteria
-evidence file task-<k>-evidence.md, merge-evidence.md or <scope>-round-<r>-evidence.md
+evidence file <scope>-evidence.md or <scope>-round-<r>-evidence.md
   # <title>
   ## Acceptance criteria
   - changes: <criterion>         or keeps:
@@ -521,32 +517,16 @@ const gitFacts = (
   };
 };
 
-const DETAIL = /^task-([1-9][0-9]*)\.md$/u;
-
 const runFiles = (workdir: string): RunFiles => {
   const present = (name: string): string | null => {
     const file = join(workdir, name);
     return isFile(file) ? file : null;
   };
-  const detail = join(workdir, "detail");
-  const details = isDirectory(detail)
-    ? readdirSync(detail)
-        .flatMap((name) => {
-          const k = DETAIL.exec(name)?.[1];
-          return k !== undefined && isFile(join(detail, name))
-            ? [{ k: Number(k), path: join(detail, name) }]
-            : [];
-        })
-        .toSorted((a, b) => a.k - b.k)
-        .map((one) => one.path)
-    : [];
   return {
     design: present("design.md"),
-    plan: present("plan.md"),
     notes: present("notes.md"),
     adaptations: present("adaptations.md"),
     merge: present("merge.md"),
-    details,
   };
 };
 
@@ -578,11 +558,10 @@ const status = (wt: string, scope: string | undefined): StatusObject => {
   const state = scope === undefined ? {} : scopeState(review, scope);
   const { branch, progress, dirty, merging } = gitFacts(wt, record.start);
   const files = runFiles(workdir);
-  const tasks = files.plan === null ? null : planTasks(readFileSync(files.plan, "utf8"));
-  const next = nextStep(record, { branch, progress, dirty, merging, files, tasks, review });
+  const next = nextStep(record, { branch, progress, dirty, merging, files, review });
   return {
     status: "ok",
-    ...statusFields(record, { workdir, branch, progress, dirty, merging, tasks, next, files }),
+    ...statusFields(record, { workdir, branch, progress, dirty, merging, next, files }),
     ...state,
   };
 };
@@ -764,7 +743,6 @@ const agentOf = (kind: string): string | null => {
     case "commit":
       return "workflow-worker";
     case "design":
-    case "detail":
       return "workflow-design";
     case "seat":
     case "decisions":
@@ -806,19 +784,11 @@ const prompt = (
     requireScope(scope);
   }
   const { workdir, record } = currentRun(wt);
-  const k = scope !== undefined && scope.startsWith("task-") ? Number(scope.slice(5)) : null;
-  if (kind === "detail" && (k === null || k < 2)) {
-    throw new Failure(`detail needs task-<k> with k of 2 or more: ${scope ?? "None"}`);
-  }
   if (kind === "design" && record.entry !== "issue") {
     throw new Failure("design needs a run begun with --entry issue");
   }
   const state = scope === undefined ? null : scopeState(workdirReview(workdir), scope);
-  if (
-    state !== null &&
-    state.round === 1 &&
-    (kind === "again" || kind === "respond" || (kind === "work" && scope === "integration"))
-  ) {
+  if (state !== null && state.round === 1 && (kind === "again" || kind === "respond")) {
     throw new Failure(`${kind} ${scope ?? ""} has no round file to name before round 1`);
   }
   const agent = agentOf(kind);
@@ -844,9 +814,6 @@ const prompt = (
       ["last", String(state.round - 1)],
     );
   }
-  if (k !== null) {
-    values.push(["k", String(k)], ["prev", String(k - 1)]);
-  }
   if (seat !== undefined) {
     values.push(["seat", seat]);
   }
@@ -855,8 +822,11 @@ const prompt = (
     values.push(["n", String(record.issue)], ["P", String(record.parent)]);
     holds.push("issue");
   }
+  if (record.entry === "issue" || record.entry === "sync") {
+    holds.push("notes");
+  }
   if (scope !== undefined && state !== null) {
-    holds.push(k !== null ? "task" : scope, state.round === 1 ? "first" : "restart");
+    holds.push(scope, state.round === 1 ? "first" : "restart");
   }
   if (dirty) {
     holds.push("dirty");
@@ -902,9 +872,7 @@ const record = (wt: string): StatusObject => {
   const line = recordLine({
     level: runRecord.level,
     source: runRecord.source,
-    tasks: counts.tasks,
-    taskRounds: counts.taskRounds,
-    integrationRounds: counts.integrationRounds,
+    rounds: counts.rounds,
     findings: counts.findings,
   });
   const phases = runRecord.phases
@@ -1072,7 +1040,6 @@ const checked = (args: readonly string[]): void => {
           case "again":
           case "respond":
           case "commit":
-          case "detail":
             return count === 4;
           case "seat":
             return count === 5 && (fifth === "a" || fifth === "b");
