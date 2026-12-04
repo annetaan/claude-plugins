@@ -59,6 +59,36 @@ const JUDGEMENT_FOR_WORKFLOW: ReadTarget = {
   sections: ["A refused command", "After two failed fixes"],
 };
 
+const JUDGEMENT_DESIGN: ReadTarget = {
+  path: `${SH}/judgement.md`,
+  sections: [
+    "Where each section applies",
+    "What a human is asked",
+    "Model decisions",
+    "Experiments",
+    "Assumptions",
+    "Why existing behaviour is there",
+    "Remove before adding",
+    "As if it was always required",
+    "Reader load",
+    "Language and runtime",
+    "Effects at the edges",
+    "Arguments stay as given",
+    "Comments",
+    "Documents",
+    "Every call has a row",
+    "Where to split",
+    "Interfaces between tasks",
+    "No transitional code",
+    "Existing workarounds",
+    "Root cause",
+    "A refused command",
+    "After two failed fixes",
+    "A lesson becomes a check",
+    "Done means shown",
+  ],
+};
+
 export const ROLES: readonly RoleSpec[] = [
   {
     name: "workflow standalone",
@@ -205,9 +235,9 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "design",
-    alwaysCeiling: 8714,
+    alwaysCeiling: 8669,
     entry: `${WF}/roles/design.md`,
-    always: [{ path: `${SH}/judgement.md` }],
+    always: [JUDGEMENT_DESIGN],
     may: [
       { path: `${SH}/format.md` },
       { path: `${SH}/typescript.md` },
@@ -225,44 +255,106 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "implementation",
-    alwaysCeiling: 10003,
+    alwaysCeiling: 9000,
     entry: `${WF}/roles/work.md`,
-    always: [{ path: `${SH}/judgement.md` }, { path: `${WF}/review-files.md` }],
+    always: [
+      {
+        path: `${SH}/judgement.md`,
+        sections: [
+          "Where each section applies",
+          "Model decisions",
+          "Assumptions",
+          "Why existing behaviour is there",
+          "Remove before adding",
+          "As if it was always required",
+          "Reader load",
+          "Language and runtime",
+          "Effects at the edges",
+          "Arguments stay as given",
+          "Comments",
+          "No transitional code",
+          "Existing workarounds",
+          "Root cause",
+          "A refused command",
+          "After two failed fixes",
+          "A lesson becomes a check",
+          "Done means shown",
+          "Proven by a run",
+        ],
+      },
+      { path: `${WF}/review-files.md` },
+    ],
     may: [{ path: `${SH}/typescript.md` }],
     notRead: [],
   },
   {
     name: "seat",
-    alwaysCeiling: 10213,
+    alwaysCeiling: 8387,
     entry: `${WF}/roles/review.md`,
-    always: [{ path: `${SH}/judgement.md` }, { path: `${WF}/review-files.md` }],
+    always: [
+      {
+        path: `${SH}/judgement.md`,
+        sections: [
+          "Where each section applies",
+          "Assumptions",
+          "Why existing behaviour is there",
+          "As if it was always required",
+          "Effects at the edges",
+          "Arguments stay as given",
+          "Comments",
+          "No transitional code",
+          "Existing workarounds",
+          "Root cause",
+          "A refused command",
+          "A lesson becomes a check",
+          "Done means shown",
+          "Proven by a run",
+        ],
+      },
+      { path: `${WF}/review-files.md` },
+    ],
     may: [{ path: `${SH}/typescript.md` }],
     notRead: [],
   },
   {
     name: "pj planner",
-    alwaysCeiling: 11997,
+    alwaysCeiling: 11952,
     entry: `${PP}/roles/plan.md`,
-    always: [{ path: `${SH}/format.md` }, { path: `${SH}/judgement.md` }],
+    always: [{ path: `${SH}/format.md` }, JUDGEMENT_DESIGN],
     may: [{ path: `${SH}/typescript.md` }],
     notRead: [`${SH}/between-skills.md`, `${SH}/state.md`, `${PA}/steps/project-pr.md`],
   },
   {
     name: "issue writer",
-    alwaysCeiling: 14610,
+    alwaysCeiling: 14565,
     entry: `${PA}/roles/issue.md`,
-    always: [{ path: `${SH}/format.md` }, { path: `${SH}/judgement.md` }],
+    always: [{ path: `${SH}/format.md` }, JUDGEMENT_DESIGN],
     may: [{ path: `${SH}/typescript.md` }],
     notRead: [`${SH}/between-skills.md`, `${SH}/state.md`, `${PA}/steps/project-pr.md`],
   },
   {
     name: "project reviewer",
-    alwaysCeiling: 17355,
+    alwaysCeiling: 14753,
     entry: `${PA}/roles/review.md`,
     always: [
       { path: `${SH}/format.md` },
       { path: `${SH}/state.md` },
-      { path: `${SH}/judgement.md` },
+      {
+        path: `${SH}/judgement.md`,
+        sections: [
+          "Where each section applies",
+          "What a human is asked",
+          "Model decisions",
+          "Assumptions",
+          "Why existing behaviour is there",
+          "As if it was always required",
+          "Comments",
+          "Where to split",
+          "No transitional code",
+          "Root cause",
+          "A lesson becomes a check",
+        ],
+      },
     ],
     may: [
       {
@@ -328,6 +420,12 @@ export const sectionText = (text: string, heading: string): string | null => {
     .map(({ line }) => line)
     .join("\n");
 };
+
+const headingsOf = (text: string): readonly string[] =>
+  splitLines(text).flatMap(({ line, fenced }) => {
+    const match = fenced ? null : HEADING.exec(line);
+    return match === null ? [] : [norm(match[2] ?? "")];
+  });
 
 type Skills = {
   readonly skills: ReadonlySet<string>;
@@ -560,9 +658,10 @@ const checkRole = (
       .map((path) => [
         path,
         new Set(
-          targets
-            .filter((target) => target.path === path)
-            .flatMap(({ sections }) => (sections ?? []).map(norm)),
+          readTexts(
+            files,
+            targets.filter((target) => target.path === path),
+          ).flatMap(({ text }) => headingsOf(text)),
         ),
       ]),
   );
