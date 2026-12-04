@@ -414,6 +414,136 @@ const overCeiling = (role: string, added: string): string => {
   return `FAIL: ${role}: over-ceiling ${ceiling + wordCount(added)} words (ceiling ${ceiling})\n`;
 };
 
+const FORMAT_COLUMNS: ReadonlyMap<string, string> = new Map([
+  ["pj planner", "pj planner"],
+  ["issue writer", "Issue writer"],
+  ["project reviewer", "Project reviewer"],
+]);
+
+const TABLE = "Where each section applies";
+
+const squash = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+const formatTableFindings = (text: string, roles: readonly RoleSpec[]): readonly string[] => {
+  const headings = text
+    .split("\n")
+    .filter((line) => line.startsWith("## "))
+    .map((line) => squash(line.slice(3)))
+    .filter((heading) => heading !== TABLE);
+  const [header = [], , ...body] = (sectionText(text, TABLE) ?? "")
+    .split("\n")
+    .filter((line) => line.startsWith("|"))
+    .map((line) =>
+      line
+        .split("|")
+        .slice(1, -1)
+        .map((cell) => cell.trim()),
+    );
+  const named = body.map((row) => row[0] ?? "");
+  const unmatched = [
+    ...headings
+      .filter((heading) => !named.includes(heading))
+      .map((h) => `${h}: a section with no row`),
+    ...named.filter((row) => !headings.includes(row)).map((row) => `${row}: a row with no section`),
+  ];
+  const rowFindings =
+    unmatched.length > 0 || named.join("\n") === headings.join("\n")
+      ? unmatched
+      : ["the rows are not in the order of the sections"];
+  const columnFindings = [...FORMAT_COLUMNS].flatMap(([role, column]) => {
+    const index = header.indexOf(column);
+    if (index < 1) {
+      return [`${column}: no such column`];
+    }
+    const marked = body.flatMap((row) => (row[index] === "-" ? [] : [row[0] ?? ""]));
+    const pointers = marked.flatMap((section) =>
+      [
+        ...(sectionText(text, section) ?? "").matchAll(
+          /(`[^`\n]+\.md`,\s+)?\*\*([^*]+)\*\*(\s+in\s+`[^`\n]+`)?/g,
+        ),
+      ]
+        .filter((m) => m[1] === undefined && m[3] === undefined)
+        .map((m) => squash(m[2] ?? ""))
+        .filter((target) => headings.includes(target) && !marked.includes(target))
+        .map((target) => `${column}: ${section} points at ${target}, which the column leaves out`),
+    );
+    const wanted = [TABLE, ...marked];
+    const read = roles
+      .find(({ name }) => name === role)
+      ?.always.filter(({ path }) => path === `${SH}/format.md`)
+      .map(({ sections }) => sections);
+    const model =
+      JSON.stringify(read) === JSON.stringify([wanted])
+        ? []
+        : [
+            `${column}: ${role} in role-words-model.ts reads ${JSON.stringify(read)}, the column marks ${JSON.stringify(wanted)}`,
+          ];
+    return [...pointers, ...model];
+  });
+  return [...rowFindings, ...columnFindings];
+};
+
+const formatOf = (root: string): string => readFileSync(join(root, SH, "format.md"), "utf8");
+
+test("format.md's table has a row per section, each column closed under its pointers and matching the model", () => {
+  assert.deepEqual(formatTableFindings(formatOf(ROOT), ROLES), []);
+});
+
+test("each role with a column in format.md names that column in its role file", () => {
+  for (const [role, column] of FORMAT_COLUMNS) {
+    const entry = ROLES.find(({ name }) => name === role)?.entry ?? "";
+    const text = squash(readFileSync(join(ROOT, entry), "utf8"));
+    assert.ok(
+      text.includes(
+        `**Where each section applies** in \`shared/format.md\` at the path the prompt gives, then only the sections its \`${column}\` column marks`,
+      ),
+      `${entry} names no \`${column}\` column of format.md`,
+    );
+  }
+});
+
+test("format.md's check names a section with no row", () => {
+  const root = copy("format-row", (plugin) => {
+    replaceIn(join(plugin, "shared/format.md"), "| The roadmap file | - | - | - |\n", "");
+  });
+  assert.deepEqual(formatTableFindings(formatOf(root), ROLES), [
+    "The roadmap file: a section with no row",
+  ]);
+});
+
+test("format.md's check names a pointer from a marked section to one the column leaves out", () => {
+  const root = copy("format-pointer", (plugin) => {
+    replaceIn(
+      join(plugin, "shared/format.md"),
+      "through the `## Edges`\nof the split, and",
+      "through the `## Edges`\nof the split (**The\nsplit**), and",
+    );
+  });
+  assert.deepEqual(formatTableFindings(formatOf(root), ROLES), [
+    "pj planner: Projects points at The split, which the column leaves out",
+  ]);
+});
+
+test("format.md's check names a role whose format.md sections in the model differ from its column", () => {
+  const planner = ROLES.find(({ name }) => name === "pj planner");
+  const sections = planner?.always.find(({ path }) => path === `${SH}/format.md`)?.sections ?? [];
+  const roles = ROLES.map((spec) =>
+    spec === planner
+      ? {
+          ...spec,
+          always: spec.always.map((target) =>
+            target.path === `${SH}/format.md`
+              ? { ...target, sections: [...sections, "The title"] }
+              : target,
+          ),
+        }
+      : spec,
+  );
+  assert.deepEqual(formatTableFindings(formatOf(ROOT), roles), [
+    `pj planner: pj planner in role-words-model.ts reads ${JSON.stringify([[...sections, "The title"]])}, the column marks ${JSON.stringify(sections)}`,
+  ]);
+});
+
 test("the script measures the eleven roles of the repository", () => {
   const result = run();
   assert.equal(result.status, 0, result.stderr);

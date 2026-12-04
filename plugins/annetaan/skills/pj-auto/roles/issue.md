@@ -13,7 +13,7 @@ step for the roadmap task. `Mode: revise` comes from the doctor step. Follow the
 Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` at the
 root. **The repository's conventions outrank this file.**
 
-Read the project format at the path the prompt gives (`shared/format.md`). **Your body follows the sub-issue shape in it
+Read **Where each section applies** in `shared/format.md` at the path the prompt gives, then only the sections its `Issue writer` column marks (skip any row with `-` in that column). **Your body follows **The sub-issue body** there
 exactly**, the file list and the decisions included. The prompt also gives the path of `project.sh`, which lints a
 body.
 
