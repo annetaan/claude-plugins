@@ -72,14 +72,9 @@ const stoppedAtCap = (): string => {
   flowJson("design-session", wt, "agy", "conv-1");
   write(join(workdir, "design.md"), "# Design: Keep an IMPOSSIBLE.md\n\n## 2. The design\n");
   const R = join(workdir, "review");
+  roundFile(join(R, "work-round-1.md"), "None.", twoFindings("R1.1", "R1.2"), "changes-requested");
   roundFile(
-    join(R, "task-1-round-1.md"),
-    "None.",
-    twoFindings("R1.1", "R1.2"),
-    "changes-requested",
-  );
-  roundFile(
-    join(R, "task-1-round-2.md"),
+    join(R, "work-round-2.md"),
     "- R1.1 resolved\n- R1.2 stands: still stale",
     captured(finding("R2.1")),
     "changes-requested",
@@ -102,7 +97,7 @@ test("impossible: a run stopped at the cap appends its entry, excludes the file 
     model: STANDARD_AGY,
     reason: "round-cap",
     check:
-      "task-1 round 2 left open R1.2 the cache keeps a stale value, R2.1 the cache keeps a stale value",
+      "work round 2 left open R1.2 the cache keeps a stale value, R2.1 the cache keeps a stale value",
     missing: "a check was missing",
     report: `work-reports/${basename(workdir)}`,
   };

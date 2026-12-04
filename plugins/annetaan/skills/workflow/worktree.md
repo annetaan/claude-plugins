@@ -55,8 +55,8 @@ The standalone flow works in a git worktree of its own, `.claude/worktrees/run-<
    the end of the run runs in `<WT>`.** After a context summary, the resume rule of the skill running this step
    brings `<WT>` back from that line: **After a context summary** in `SKILL.md` for workflow, and for `level` and
    `pj-roadmap` the rule their own files give.
-5. **Every sub-agent stays in `<WT>`.** A sub-session does not start there by itself. From here on, `flow.sh prompt` ends every prompt it writes with `$FLOW/prompts/worktree-line.md`, which sends the session into `<WT>` and keeps it out of `<MAIN>`, and each prompt written by hand, **Design** in `standalone.md`, **Changing the plan** in `from-resume.md` and the turn that starts a fresh design session under **Sending to the design session** in `SKILL.md`, ends with that text too.
-6. `<WT>` has the ignored files `<MAIN>/.worktreeinclude` names, copied at step 3 and by the Copy answers of **Files `.worktreeinclude` does not name**, and none of the others, such as installed dependencies. The first worker prepares what the tests still need and leaves the steps in the handover notes, so a new session finds them there. The submodules of `<WT>` are not initialized either. When the build or the tests need one, the first worker runs `git submodule update --init` in `<WT>` and leaves that in the handover notes too.
+5. **Every sub-agent stays in `<WT>`.** A sub-session does not start there by itself. From here on, `flow.sh prompt` ends every prompt it writes with `$FLOW/prompts/worktree-line.md`, which sends the session into `<WT>` and keeps it out of `<MAIN>`, and each prompt written by hand, **Design** in `standalone.md`, **Changing the design** in `from-resume.md` and the turn that starts a fresh design session under **Sending to the design session** in `SKILL.md`, ends with that text too.
+6. `<WT>` has the ignored files `<MAIN>/.worktreeinclude` names, copied at step 3 and by the Copy answers of **Files `.worktreeinclude` does not name**, and none of the others, such as installed dependencies. The worker prepares what the tests still need and records the steps in its evidence file, so a new session finds them there. The submodules of `<WT>` are not initialized either. When the build or the tests need one, the worker runs `git submodule update --init` in `<WT>` and records that in its evidence file too.
 
 ### Files `.worktreeinclude` does not name
 
@@ -106,7 +106,7 @@ A non-zero exit is quoted and the run goes on too. Unlike `worktree.sh`, nothing
 
 When the run ends before it creates its branch (**The branch** in `standalone.md`), leave the worktree and remove it.
 In a standalone run whose `flow.sh begin` printed `ok`, take **Recording a stop** in `standalone.md` first, while
-`<WT>` and its `run.json` are still there.
+`<WT>` and its `run.json` are still there, except after `Split: pj-plan` (**Design** in `standalone.md`).
 
 1. When you have entered `<WT>` (**The worktree** step 4), `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available.
 2. Remove it:

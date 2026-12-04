@@ -27,7 +27,6 @@ import {
   swap,
   tmp,
   twoFindings,
-  WALK,
   write,
   wt,
 } from "./flow-fixtures.ts";
@@ -61,28 +60,14 @@ const historyOf = (body: string) =>
   );
 
 const reviewed = (R: string): void => {
-  roundFile(
-    join(R, "task-1-round-1.md"),
-    "None.",
-    twoFindings("R1.1", "R1.2"),
-    "changes-requested",
-  );
-  roundFile(join(R, "task-1-round-2.md"), "- R1.1 resolved\n- R1.2 resolved", "None.", "approve");
-  roundFile(join(R, "task-2-round-1.md"), "None.", captured(finding("R1.1")), "changes-requested");
-  seatFile(join(R, "integration-round-1-a.md"), "none", WALK);
-  roundFile(
-    join(R, "integration-round-1.md"),
-    "None.",
-    captured(finding("R1.1")),
-    "changes-requested",
-  );
-  roundFile(join(R, "integration-round-2.md"), "- R1.1 resolved", "None.", "approve");
+  roundFile(join(R, "work-round-1.md"), "None.", twoFindings("R1.1", "R1.2"), "changes-requested");
+  roundFile(join(R, "work-round-2.md"), "- R1.1 resolved\n- R1.2 resolved", "None.", "approve");
   roundFile(join(R, "merge-round-1.md"), "None.", captured(finding("R1.1")), "changes-requested");
-  seatFile(join(R, "task-1-round-1-a.md"));
-  replyFile(join(R, "task-1-round-1-reply.md"), "- R1.1 disagree: meant", "- R1.2 disagree: meant");
+  seatFile(join(R, "work-round-1-a.md"));
+  replyFile(join(R, "work-round-1-reply.md"), "- R1.1 disagree: meant", "- R1.2 disagree: meant");
 };
 
-const LINE = "Level: standard (file) · tasks 2 · task rounds 3 · integration rounds 2 · findings 4";
+const LINE = "Level: standard (file) · rounds 2 · findings 2";
 const logWant = `Implements #3\nPart of #1\n\n## What changed\n\nthe body\n\n${LINE}\n`;
 let recordW = "";
 let logBefore = "";
@@ -134,25 +119,23 @@ test("record: level.sh history reads the recorded log.md back", () => {
     [
       d.since,
       ...d.runs.map(
-        (r: {
-          pr: number;
-          level: string;
-          source: string;
-          tasks: number;
-          taskRounds: number;
-          integrationRounds: number;
-          findings: number;
-        }) => [r.pr, r.level, r.source, r.tasks, r.taskRounds, r.integrationRounds, r.findings],
+        (r: { pr: number; level: string; source: string; rounds: number; findings: number }) => [
+          r.pr,
+          r.level,
+          r.source,
+          r.rounds,
+          r.findings,
+        ],
       ),
     ],
-    [null, [9, "standard", "file", 2, 3, 2, 4]],
+    [null, [9, "standard", "file", 2, 2]],
   );
 });
 
 test("record counts round files it cannot lint", () => {
   const R = join(recordW, "review");
   logBefore = read(join(recordW, "log.md"));
-  swap(join(R, "task-2-round-1.md"), ["### R1.1 the", "### F1. the"]);
+  swap(join(R, "work-round-1.md"), ["### R1.1 the", "### F1. the"]);
   swap(join(R, "merge-round-1.md"), ["changes-requested", "changes requested: R1.1"]);
   assert.ok(!existsSync(join(recordW, "drafts")), "the round files have drafts");
   const d = recorded();
@@ -180,10 +163,9 @@ test("record: outside an issue run the top of log.md is left alone", () => {
     const W = begun(...flags, "--level", "high", "--source", "default");
     write(
       join(W, "log.md"),
-      "Implements #7\r\n\r\nbody\r\nLevel: high (file) · tasks 1 · task rounds 1 · integration rounds 0 · findings 0\r\n",
+      "Implements #7\r\n\r\nbody\r\nLevel: high (file) · rounds 1 · findings 0\r\n",
     );
-    const line =
-      "Level: high (default) · tasks 0 · task rounds 0 · integration rounds 0 · findings 0";
+    const line = "Level: high (default) · rounds 0 · findings 0";
     assert.equal(recorded().line, line);
     assert.deepEqual(
       readFileSync(join(W, "log.md")),
@@ -249,26 +231,26 @@ const lifecycle = (): string => {
     [
       [["design-session", wt, "claude"], [["design", true]]],
       [
-        ["prompt", wt, "work", "task-1"],
+        ["prompt", wt, "work", "work"],
         [
           ["design", true],
-          ["task-1", false],
+          ["work", false],
         ],
       ],
       [
-        ["prompt", wt, "seat", "task-1", "a"],
+        ["prompt", wt, "seat", "work", "a"],
         [
           ["design", true],
-          ["task-1", true],
-          ["task-1-round-1", false],
+          ["work", true],
+          ["work-round-1", false],
         ],
       ],
       [
-        ["prompt", wt, "seat", "task-1", "b"],
+        ["prompt", wt, "seat", "work", "b"],
         [
           ["design", true],
-          ["task-1", true],
-          ["task-1-round-1", false],
+          ["work", true],
+          ["work-round-1", false],
         ],
       ],
     ];
@@ -281,16 +263,16 @@ const lifecycle = (): string => {
     );
   }
   write(
-    join(W, "drafts/task-1-round-1.md"),
-    "# task-1, round 1, draft\n\n## Earlier findings\n\nNone.\n\n## New findings\n\nNone.\n\n## Dropped\n\n- a: none\n- b: none\n",
+    join(W, "drafts/work-round-1.md"),
+    "# work, round 1, draft\n\n## Earlier findings\n\nNone.\n\n## New findings\n\nNone.\n\n## Dropped\n\n- a: none\n- b: none\n",
   );
   write(
-    join(W, "review/task-1-evidence.md"),
+    join(W, "review/work-evidence.md"),
     "# Evidence\n\n## Acceptance criteria\n\n- keeps: the tests pass\n  - ran: bash tests/run.sh\n  - saw: ok\n",
   );
-  const judgement = join(W, "drafts/task-1-round-1-judgement.md");
+  const judgement = join(W, "drafts/work-round-1-judgement.md");
   write(judgement, NONE_JUDGED);
-  assert.equal(flowJson("round", wt, "task-1", judgement).verdict, "approve");
+  assert.equal(flowJson("round", wt, "work", judgement).verdict, "approve");
   assert.ok(
     phasesIn(W).every((entry) => entry.end !== null),
     JSON.stringify(phasesIn(W)),
@@ -300,8 +282,8 @@ const lifecycle = (): string => {
     phasesIn(W).map((entry) => [entry.phase, entry.end !== null]),
     [
       ["design", true],
-      ["task-1", true],
-      ["task-1-round-1", true],
+      ["work", true],
+      ["work-round-1", true],
       ["finish", false],
     ],
   );
@@ -315,7 +297,7 @@ test("record: phase times from begin to record land in run.json and as Phase: li
   const phases = phasesIn(W);
   assert.deepEqual(
     phases.map((entry) => entry.phase),
-    ["design", "task-1", "task-1-round-1", "finish"],
+    ["design", "work", "work-round-1", "finish"],
   );
   for (const entry of phases) {
     assert.match(entry.start, ISO_SECONDS);
@@ -324,8 +306,7 @@ test("record: phase times from begin to record land in run.json and as Phase: li
   }
   const want = phases.map((entry) => `Phase: ${entry.phase} ${entry.start}..${entry.end}`);
   assert.deepEqual(d.phases, want);
-  const line =
-    "Level: high (default) · tasks 1 · task rounds 1 · integration rounds 0 · findings 0";
+  const line = "Level: high (default) · rounds 1 · findings 0";
   assert.equal(d.line, line);
   assert.equal(
     read(join(W, "log.md")),
@@ -348,18 +329,21 @@ test("record: run twice leaves one set of Phase: lines and keeps the finish end"
 test("record: an abandoned phase stays open and out of log.md", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
-  assert.equal(flowJson("prompt", wt, "work", "task-1").status, "ok");
-  write(join(W, "log.md"), "body\nPhase: task-9 2026-01-01T00:00:00Z..2026-01-01T00:01:00Z\n");
+  assert.equal(flowJson("prompt", wt, "work", "work").status, "ok");
+  write(
+    join(W, "log.md"),
+    "body\nPhase: work-round-9 2026-01-01T00:00:00Z..2026-01-01T00:01:00Z\n",
+  );
   const d = recorded();
   assert.deepEqual(d.phases, [`Phase: design ${phasesIn(W)[0]?.start}..${phasesIn(W)[0]?.end}`]);
   assert.deepEqual(
     phasesIn(W).map((entry) => [entry.phase, entry.end !== null]),
     [
       ["design", true],
-      ["task-1", false],
+      ["work", false],
     ],
   );
-  assert.ok(!read(join(W, "log.md")).includes("task-9"), read(join(W, "log.md")));
+  assert.ok(!read(join(W, "log.md")).includes("work-round-9"), read(join(W, "log.md")));
 });
 
 test("record: level.sh history reads the Level: line and the Phase: lines back", () => {
@@ -367,7 +351,7 @@ test("record: level.sh history reads the Level: line and the Phase: lines back",
   recorded();
   const d = historyOf(read(join(W, "log.md")));
   assert.deepEqual(
-    d.runs.map((r: { pr: number; level: string; tasks: number }) => [r.pr, r.level, r.tasks]),
+    d.runs.map((r: { pr: number; level: string; rounds: number }) => [r.pr, r.level, r.rounds]),
     [[9, "high", 1]],
   );
   assert.deepEqual(d.unread, []);

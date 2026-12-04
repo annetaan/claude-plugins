@@ -4,9 +4,9 @@
 
 The user asks to resume or finish a workflow run whose session ended: Claude Code was closed, the session was lost, or
 the user starts again in a new one. The run's worktree holds everything the run needs: `run.json`, the design, the
-plan, the details, the notes, the review files, the commits since the start, and the change of the scope in flight,
-uncommitted in the working tree. **No sub-agent of the earlier session is alive.** A design session on `agy` is the one
-exception, because its conversation outlives Claude Code.
+review files, the commits since the start, and the change in flight, uncommitted in the working tree. **No sub-agent
+of the earlier session is alive.** A design session on `agy` is the one exception, because its conversation outlives
+Claude Code.
 
 ## What it runs of the shared steps
 
@@ -54,30 +54,26 @@ Where that tool is not available, `cd <WT>`.
 - **`entry` is `issue` or `sync`**: pj-auto drives this run. Leave the worktree as above, say so in one line, then
   load `Skill(skill: "annetaan:pj-auto", args: "<parent>")` and follow it.
 - **`entry` is `standalone` or `pr`**: keep each value as **After a context summary** in `SKILL.md` lists it. When
-  `next` is `task-<k>`, `integration` or `merge`, also run `<plugin>/scripts/flow.sh status <WT> <next>` and keep
-  `round`, `cap`, `verdict`, `open`, `seatFiles` and `evidence`.
+  `next` is `work` or `merge`, also run `<plugin>/scripts/flow.sh status <WT> <next>` and keep `round`, `cap`,
+  `verdict`, `open`, `seatFiles` and `evidence`.
 
 Print `worktree <WT> base <base>` and `level <level> (<source>)` once each, with `level` and `source` of the status.
 **After a context summary** in `SKILL.md` reads these lines back.
 
 `next` says where the run stands, read from the files and from git:
 
-- `design`: the design is not done, or in a standalone run no branch exists yet.
-- `task-<k>`: task k is the first task the review has not approved and a commit has not closed. `dirty` says whether
-  the working tree holds a change.
-- `integration`: every task is committed, and the integration review has not approved, or its approved fixes are not
-  committed.
+- `design`: the design is not done, the design session never started, or in a standalone run no branch exists yet.
+- `work`: the change is not committed, either because the review has not approved it, or because the approved change
+  still sits in the working tree. `dirty` says whether the working tree holds a change.
 - `merge`: a merge is in progress (`merging`), or, from a pull request, its merge has not passed review.
-- `finish`: every scope is through, and what is left is the push and the pull request.
-- null: `<WORKDIR>/plan.md` names no task the status can read (`tasks` is null), and no review file says what is in
-  flight.
+- `finish`: the change is committed, and what is left is bringing the base in, the push and the pull request.
 
 ## The check-in
 
 Tell the user in one message where the run stands:
 
 - the worktree `<WT>`, the branch, `base: <base>` and `START`, short
-- the plan: the names in `tasks`, numbered, or `<WORKDIR>/plan.md` when `tasks` is null
+- the design: the first heading of `<WORKDIR>/design.md`
 - the commits since the start, from `progress`
 - what is in flight: `next`, whether the working tree holds uncommitted changes, whether a merge is in progress, and
   for a scope its round, its last verdict, the open findings and the seats whose file of the round is in
@@ -85,17 +81,14 @@ Tell the user in one message where the run stands:
 
 Then ask one `AskUserQuestion`:
 
-- **A standalone run with `next` set**: `Go on as planned (Recommended)` and `Change the plan first`. An answer
-  typed under Other is a change to the plan.
-- **A run from a pull request**: `Go on as planned (Recommended)` and `Stop here`.
-- **`next` is null**: show `<WORKDIR>/plan.md` and the commits since the start, and ask `The plan is done
-  (Recommended)` and `Change the plan first`. The plan being done goes on as `finish` does, after **The integration
-  review** in `integration.md` when the commits since the start close two or more tasks.
+- **A standalone run**: `Go on as designed (Recommended)` and `Change the design first`. An answer typed under Other
+  is a change to the design.
+- **A run from a pull request**: `Go on as designed (Recommended)` and `Stop here`.
 
 `Stop here`, or a stop said at any point, leaves `<WT>` as it is: say that `/annetaan:cleanup`, picking `<name>`,
 removes it, and that anything uncommitted in `<WT>` goes with it.
 
-## Changing the plan
+## Changing the design
 
 Reach the design session with the user's change, as they wrote it:
 
@@ -116,13 +109,13 @@ Reach the design session with the user's change, as they wrote it:
   ```
   Agent(subagent_type: "annetaan:workflow-design", description: "design",
         model: "<agents.workflow-design.model>", effort: "<agents.workflow-design.effort>",
-        prompt: "Read $FLOW/roles/design.md first and follow the role it describes.\n\nThis run is resumed in a new session, and the design session that wrote its files is gone.\n\nDesign: <WORKDIR>/design.md\nPlan: <WORKDIR>/plan.md\nExisting details: <WORKDIR>/detail/\nHandover notes: <WORKDIR>/notes.md\n\nProgress:\n<progress, one commit a line, or none>\n\nThe change the user asks for:\n<the user's change, verbatim>\n\nRewrite <WORKDIR>/design.md where the change touches the design, and <WORKDIR>/plan.md for the tasks no commit closes yet, keeping the committed tasks first and their numbers. Write <WORKDIR>/detail/task-<k>.md for the first task no commit closes, against the code as it stands in the working tree, untracked files included. Report the new task names.\n\nWork directory: <WORKDIR>\n\nScratch: <WORKDIR>/scratch/design\n\n<the text of $FLOW/prompts/worktree-line.md>")
+        prompt: "Read $FLOW/roles/design.md first and follow the role it describes.\n\nThis run is resumed in a new session, and the design session that wrote its files is gone.\n\nDesign: <WORKDIR>/design.md\n\nProgress:\n<progress, one commit a line, or none>\n\nThe change the user asks for:\n<the user's change, verbatim>\n\nRewrite <WORKDIR>/design.md where the change touches the design, against the code as it stands in the working tree, untracked files included. Report what changed.\n\nWork directory: <WORKDIR>\n\nScratch: <WORKDIR>/scratch/design\n\n<the text of $FLOW/prompts/worktree-line.md>")
   ```
 
   Then run `<plugin>/scripts/flow.sh design-session <WT> claude`. Every later turn to it goes through **Sending to
   the design session** in `SKILL.md`.
 
-Run `<plugin>/scripts/flow.sh status <WT>` again, tell the user the new plan in one message, and go on from the new
+Run `<plugin>/scripts/flow.sh status <WT>` again, tell the user what changed in one message, and go on from the new
 `next` without waiting.
 
 ## Going on from `next`
@@ -137,16 +130,15 @@ session** in `SKILL.md` says.
 
 - **`designSession` is null**: the design session never started, and the request is in no file. Ask the user for it
   in the check-in's message, then run **Design** in `standalone.md`.
-- **A file of the design is missing**, `<WORKDIR>/design.md`, `<WORKDIR>/plan.md` or `<WORKDIR>/detail/task-1.md`:
-  ask the design session for it in one line, as **Changing the plan** above reaches it, with "finish the design: write
-  the files that are missing" in place of the user's change.
-- **The files are all there and the branch is not**: ask the open questions of `<WORKDIR>/design.md` that carry no
+- **`<WORKDIR>/design.md` is missing**: ask the design session for it in one line, as **Changing the design** above
+  reaches it, with "finish the design: write `<WORKDIR>/design.md`" in place of the user's change.
+- **The design is there and the branch is not**: ask the open questions of `<WORKDIR>/design.md` that carry no
   `Answered:` line, as **The open questions and the start message** in `standalone.md` says, then the start message and
   **The branch** in `standalone.md`.
 
 Then go on at step 7 of `standalone.md`.
 
-### `task-<k>`, `integration` and `merge`
+### `work` and `merge`
 
 The scope is `next`. **A run from a pull request whose merge has not started**, `next` `merge` with `merging` false
 and a null `verdict`, stopped before `worktree.sh sync` ran: go on at **The merge** in `from-pr.md`, which merges the
@@ -154,8 +146,7 @@ base in or finds nothing to resolve. Otherwise act on the first of these that ho
 status <WT> <next>`:
 
 1. **`verdict` is `approve`, and the tree holds a change or a merge is in progress**: the commit did not happen. Run
-   `<plugin>/scripts/flow.sh prompt <WT> commit <next>` and make the `Agent` call for it. For a task with tasks left,
-   ask for the next detail in the same message, as **Commit** in `loop.md` says. Then go on with **Commit** in
+   `<plugin>/scripts/flow.sh prompt <WT> commit <next>` and make the `Agent` call for it. Then go on with **Commit** in
    `loop.md`.
 2. **`verdict` is `changes-requested` and `cap` is true**: stop as **The round cap** in `loop.md` and the entry's file
    say. When the user says keep going, go on with the next point that holds.
@@ -168,20 +159,16 @@ status <WT> <next>`:
    `Agent` calls in one message. Then step 2 of **Review** in `loop.md`.
 5. **`verdict` is null**, before the first round file:
    - `seatFiles` holds every key of `seats`: go to step 2 of **Review** in `loop.md`.
-   - `seatFiles` holds a seat, the scope is `integration`, or `evidence` is true: start each seat not in `seatFiles`
-     as in point 4, then step 2 of **Review** in `loop.md`.
-   - Otherwise the implementation had not reported. For a task, check that `<WORKDIR>/detail/task-<k>.md` is in
-     `files.details`. When it is missing, ask the design session for it, with `<plugin>/scripts/flow.sh prompt <WT>
-     detail task-<k>` for k of 2 or more, or one line for task 1. For a merge, check that `files.merge` is set, and
-     write `<WORKDIR>/merge.md` as **The design, the plan and the detail** in `merge-task.md` says when it is not.
-     Then run `<plugin>/scripts/flow.sh prompt <WT> work <next>` and make the `Agent` call for it. On a task whose tree
-     holds a change, the prompt tells the worker to keep what fits the detail and finish the rest. Then **Review** in
-     `loop.md`.
+   - `seatFiles` holds a seat, or `evidence` is true: start each seat not in `seatFiles` as in point 4, then step 2 of
+     **Review** in `loop.md`.
+   - Otherwise the implementation had not reported. For a merge, check that `files.merge` is set, and write
+     `<WORKDIR>/merge.md` as **The design** in `merge-task.md` says when it is not. Then run
+     `<plugin>/scripts/flow.sh prompt <WT> work <next>` and make the `Agent` call for it. When the tree holds a change,
+     the prompt tells the worker to keep what fits the design and finish the rest. Then **Review** in `loop.md`.
 
-When the scope is through, the entry's flow goes on: after a task, the next task or the steps after it in
-`standalone.md`; after the integration review, **Bringing the base in** in `standalone.md`; after a merge, what
-**The merge task** in `merge-task.md` hands back to the standalone run, or **The push** in `from-pr.md` for a run
-from a pull request.
+When the scope is through, the entry's flow goes on: after the change, **Bringing the base in** in `standalone.md`;
+after a merge, what **The merge task** in `merge-task.md` hands back to the standalone run, or **The push** in
+`from-pr.md` for a run from a pull request.
 
 ### `finish`
 
@@ -192,5 +179,5 @@ from a pull request.
   gh pr view <branch> --json number,url,state
   ```
 
-  No pull request, or none whose `state` is `OPEN`: go on at step 9 of `standalone.md`. An open one: the push and the
+  No pull request, or none whose `state` is `OPEN`: go on at step 8 of `standalone.md`. An open one: the push and the
   pull request are done, so run **The decisions** in `finish.md` and **Report to the user** in `standalone.md`.

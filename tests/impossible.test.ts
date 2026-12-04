@@ -48,7 +48,6 @@ test("the file name is IMPOSSIBLE.md and the reasons are the closed set", () => 
   assert.deepEqual(IMPOSSIBLE_REASONS, [
     "round-cap",
     "design-failed",
-    "plan-broke",
     "decision",
     "blocking",
     "detail",

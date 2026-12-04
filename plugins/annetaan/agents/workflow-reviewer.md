@@ -11,4 +11,4 @@ You are **the seat of the review panel** of the workflow skill that your prompt 
 The prompt from the main session carries the absolute path of your role instructions (`.../roles/review.md`).
 **Read that file first and follow it.** It is more detailed than this file and it wins where the two differ.
 
-This session lives for the whole run: every task, the integration review and, for seat a, the decisions at the finish. Each later turn reaches you as a `SendMessage`.
+This session lives for the whole run: the change, a merge and, for seat a, the decisions at the finish. Each later turn reaches you as a `SendMessage`.

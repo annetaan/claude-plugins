@@ -2,19 +2,15 @@ Read `<skills>/workflow/roles/review.md` first and follow the role it describes.
 
 You are seat <seat>.
 
-<if task>
+<if work>
 Design: <WORKDIR>/design.md
-Plan: <WORKDIR>/plan.md
-Detail for this task: <WORKDIR>/detail/task-<k>.md
-<end>
-<if integration>
-Design: <WORKDIR>/design.md
-Plan: <WORKDIR>/plan.md
 <end>
 <if merge>
-Design, plan and detail: <WORKDIR>/merge.md
+Design: <WORKDIR>/merge.md
 <end>
+<if notes>
 Handover notes: <WORKDIR>/notes.md
+<end>
 <if issue>
 Adaptations: <WORKDIR>/adaptations.md
 <end>
@@ -26,16 +22,10 @@ Review files: <WORKDIR>/review
 Probes: <WORKDIR>/seats/<seat>
 Run a probe with: <plugin>/scripts/flow.sh run <WT> <seat> <probe dir>
 
-<if task>
-Under review: task <k> of the plan in <WORKDIR>/plan.md. The diff sits between the working tree and HEAD (`git diff HEAD` plus untracked files).
+<if work>
+Under review: the change of <WORKDIR>/design.md. The diff sits between the working tree and HEAD (`git diff HEAD` plus untracked files).
 <if first>
-The evidence is `task-<k>-evidence.md`.
-<end>
-<end>
-<if integration>
-Under review: every task is committed. This is the integration review. In `<WT>`, a seat that reviewed the tasks diffs the snapshot it reviewed last against the tree now (`git diff <old snapshot> <new snapshot>`). A fresh seat reads `git diff <START>` plus untracked files. The tasks were reviewed one at a time, so look at **the boundaries**: types and contracts between functions that call each other across tasks, names that do not match, duplicated implementations, and acceptance criteria for the whole design that are still unmet.
-<if first>
-No evidence file exists before round 1, because the tree is clean. Record the walk of every acceptance criterion and every flow of the whole design under `## Walk`, each run as a probe, with `ran:` and `saw:`, or `not run:`.
+The evidence is `work-evidence.md`.
 <end>
 <end>
 <if merge>

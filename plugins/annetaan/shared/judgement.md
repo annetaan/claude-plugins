@@ -28,7 +28,7 @@
 | A refused command | experiments as plain commands; one refused with no plain form is `not run` | - | plain commands; a refused one with no plain form is `not run:` and `Refused:`, never a wrapper | reads as plain commands; a refused one with no plain form goes under `## Not run` and `Refused:` |
 | After two failed fixes | a symptom fixed twice before, a lint failing after two fixes | - | a test failing after two fixes, `stands again` | - |
 | A lesson becomes a check | a repeated fix, a rule in the request, the strongest check that holds it | - | a second finding of one kind, a repeated note | - |
-| Done means shown | the criteria and the flows | - | the evidence file | reads it, tries each `not run:`, walks the whole design in integration round 1 |
+| Done means shown | the criteria and the flows | - | the evidence file | reads it, tries each `not run:` |
 | Proven by a run | - | - | answers with the finding's command | every finding |
 
 Design is the design session of workflow, the planners of pj-plan and of pj-auto's split step, and the issue writer. Project review is the project reviewer of pj-auto's doctor step. Implementation and Review are the workflow sessions. `-` means the section asks nothing of that role.
@@ -105,7 +105,7 @@ A layer the change itself adds is measured under **Reader load**, not here.
 
 **Existing code never limits the shape.** Breaking changes are always accepted: the design moves a contract that other code relies on, and its callers with it. A contract that code outside the repository relies on (a published API, a file format, a command line) is named in the design with what breaks for its users. In a pj project that is the parent's `## Design`, the one place a person reads it.
 
-Two things do limit how far the change reaches. A request that itself asks for the smallest change, such as a hotfix or "just make it work", is designed to that size. A role working under a given design (a parent's `## Design`, an issue body, a task detail) moves what that design moves and no more.
+Two things do limit how far the change reaches. A request that itself asks for the smallest change, such as a hotfix or "just make it work", is designed to that size. A role working under a given design (a parent's `## Design`, an issue body, a run's design) moves what that design moves and no more.
 
 Getting it wrong: a design keeps a flag parameter and adds an optional one beside it, because three callers outside the change pass the flag. From a blank slate the flag would not exist, so the design drops it and moves the three callers.
 
@@ -211,19 +211,19 @@ Getting it wrong: a task adds `docs/decisions/0007-cache-keys.md` to record why 
 
 **Size is never a reason.** No count of tasks or files is a limit or a target. **Work coupled in code is one task with one owner, however large**: a schema and its readers, a type and its callers, an API and every caller that moves to it.
 
-- **The tasks of one workflow run**, commits inside one pull request, are split only where the split is expected to make the review more accurate: a reviewer can judge each part on its own, without reading the others. Parts that a reviewer can judge alone stay apart, each with its own check that it holds. A split is shown by one line per part: what a reviewer can judge in it without the others. A part with no such line is not a part.
-- **The projects of a pj plan and the sub-issues of a pj project are cut for three reasons only**:
-  - `decision`: a decision only a person can make sits between the parts.
-  - `risk`: the parts carry different risk, and one should reach users first.
-  - `parallel`: the parts can run in parallel, each in a worktree or a project of its own. Parts that each wait on the one before them cannot.
+**The projects of a pj plan and the sub-issues of a pj project are cut for three reasons only**:
 
-  Everything else stays one project or one sub-issue, however large. Every part carries its reason: `whole` when nothing was cut, or the reason and why. A part with no such reason is not a part.
+- `decision`: a decision only a person can make sits between the parts.
+- `risk`: the parts carry different risk, and one should reach users first.
+- `parallel`: the parts can run in parallel, each in a worktree or a project of its own. Parts that each wait on the one before them cannot.
+
+Everything else stays one project or one sub-issue, however large. Every part carries its reason: `whole` when nothing was cut, or the reason and why. A part with no such reason is not a part.
 
 Getting it wrong: a rename that reaches 80 files, cut into four tasks "to keep the diffs small". Each diff passes on its own, and no reviewer sees that the callers in task 3 no longer match the name task 1 chose. It is one task, because the callers cannot be judged without the name.
 
 ## Interfaces between tasks
 
-**What one task makes and another task uses is written out in full where every task is drawn from**: the parent's `## Design` in a project of the pj skills, the boundaries of the design in a workflow run. The tasks include those drawn at the same time by other writers and the tasks of a later project.
+**What one task makes and another task uses is written out in full where every task is drawn from**: the parent's `## Design` in a project of the pj skills. The tasks include those drawn at the same time by other writers and the tasks of a later project.
 
 - a function another task calls: its name, each argument, and what it returns in each case
 - an output another task reads: every field, with its type
@@ -239,9 +239,7 @@ Getting it wrong: the parent says the stop path "uses the shared marker check". 
 
 - **A split that stays green only with such code is one task.**
 - **A contract that code outside the change relies on is not transitional.** It stays or goes as the design decides under **As if it was always required**.
-- **In a project of the pj skills, the base branch holds planned breakage.** A task merged into it may leave a check failing when its issue declares the check under `### Left broken` and a later task of the same project closes it. Nothing undeclared may fail, and every declared check is run again before the project's pull request opens. A standalone workflow run has no such container: every task passes.
-
-Getting it wrong: task 1 adds `fetchUserV2` and keeps `fetchUser` forwarding to it, so that task 2 can move the callers. The forwarder serves the plan and no user.
+- **In a project of the pj skills, the base branch holds planned breakage.** A task merged into it may leave a check failing when its issue declares the check under `### Left broken` and a later task of the same project closes it. Nothing undeclared may fail, and every declared check is run again before the project's pull request opens.
 
 ## Existing workarounds
 
@@ -306,11 +304,11 @@ A check outside the task's files is not built on the side. The role file says ho
 
 ## Done means shown
 
-**In workflow, each acceptance criterion of the design, a task's detail and a merge is written before any code as a runnable check with the output that means pass**, labelled `changes` for behaviour the change makes new or different, or `keeps` for behaviour that has to survive it. A criterion no run can check says so, and why. A check run before the code changes that disagrees with its label, a `changes` check that already passes or a `keeps` check that already fails, goes back to the design before any code is written. **For each acceptance criterion, state the command that was run and what it printed**, on the tree that is about to be reviewed. Passing tests are necessary and not enough.
+**In workflow, each acceptance criterion of the design and of a merge is written before any code as a runnable check with the output that means pass**, labelled `changes` for behaviour the change makes new or different, or `keeps` for behaviour that has to survive it. A criterion no run can check says so, and why. A check run before the code changes that disagrees with its label, a `changes` check that already passes or a `keeps` check that already fails, goes back to the design before any code is written. **For each acceptance criterion, state the command that was run and what it printed**, on the tree that is about to be reviewed. Passing tests are necessary and not enough.
 
 Walk each user flow the change touches: the changed step and the operations around it (sign out then sign in again, switch tenant, reload). Walk the flow of each reader in `### Shared state` too.
 
-`not run: <what is missing here>` is allowed only for the environment, never for effort. The task goes on. Each review seat tries each `not run:` itself, and only what neither side could run is listed in `log.md` under its own heading. In integration round 1, where no evidence file exists, a seat walks every acceptance criterion and flow of the whole design.
+`not run: <what is missing here>` is allowed only for the environment, never for effort. The work goes on. Each review seat tries each `not run:` itself, and only what neither side could run is listed in `log.md` under its own heading.
 
 A bug fix with a cheap test path (an existing test file or harness for that module that runs in seconds) gets the failing test first.
 
@@ -318,6 +316,6 @@ A bug fix with a cheap test path (an existing test file or harness for that modu
 
 **A review finding is a command, what it printed, and what the intent requires.** The command runs against the real code: a failing test, a repro script, a command whose output shows the wrong behaviour. What was not run is not a finding.
 
-The main session runs each command again and keeps a finding only when the failure shows and breaks the intent. The intent is the design, its acceptance criteria, the plan and the task detail. A command that cannot be run again is dropped.
+The main session runs each command again and keeps a finding only when the failure shows and breaks the intent. The intent is the design and its acceptance criteria. A command that cannot be run again is dropped.
 
 The worker answers a finding with the same command, which runs on its tree as it is at that moment: `fixed` always carries `ran:` and `saw:` from it, and a `disagree` gives the reason, which the main session judges against the intent.

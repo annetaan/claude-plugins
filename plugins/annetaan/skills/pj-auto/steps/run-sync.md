@@ -124,7 +124,7 @@ any part of the finish.
 
   Then write the handover notes from **The handover notes** to `<WORKDIR>/notes.md` with Write, and nothing when they
   are empty.
-- The task loop runs as **The merge task** in `workflow/merge-task.md` says, below.
+- The loop runs as **The merge task** in `workflow/merge-task.md` says, below.
 
 ### The merge task
 

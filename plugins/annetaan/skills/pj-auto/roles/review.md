@@ -99,6 +99,9 @@ the code. Then read the issues against each other.
   users first (`risk`), or they can run in parallel (`parallel`) (**Where to split** in `shared/judgement.md`). Size alone is no finding, and neither is a long file list. No
   finding when the body already holds a decision on that split, while it is open and while `Keep one task` is ticked.
   Once `Split as proposed` is ticked, it is `ticked-not-held` instead.
+  An issue labelled `blocker` whose `**[pj-auto]**` comment says that its run found three parts or more that a
+  reviewer can judge each on its own is a `two-tasks` finding too: name the parts the comment lists, and the reason to
+  cut between them, or say that none of the three holds and the parts stay one issue.
 - **`parent-assumption`: A parent assumption that no longer holds.**
   - **Triggers.** The parent's `## Design` keeps a branch whose assumption the project changes and names no one it
     serves (**Assumptions** in `shared/judgement.md`). Or two or more issues carry the same

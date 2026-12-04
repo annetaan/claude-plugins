@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   historyGroups,
   parseLevelFile,
-  perTask,
+  perRun,
   showFields,
   withFallback,
   type MergedPr,
@@ -123,16 +123,16 @@ test("withFallback gives opus at the same effort for fable and null for any othe
   assert.equal(withFallback("sonnet", "low").fallback, null);
 });
 
-test("perTask rounds half to even on the binary value, as Python's round does", () => {
-  assert.equal(perTask(1, 8), 0.12);
-  assert.equal(perTask(3, 8), 0.38);
-  assert.equal(perTask(1, 3), 0.33);
-  assert.equal(perTask(2, 1), 2);
-  assert.equal(perTask(1, 0), null);
+test("perRun rounds half to even on the binary value, as Python's round does", () => {
+  assert.equal(perRun(1, 8), 0.12);
+  assert.equal(perRun(3, 8), 0.38);
+  assert.equal(perRun(1, 3), 0.33);
+  assert.equal(perRun(2, 1), 2);
+  assert.equal(perRun(1, 0), null);
 });
 
-const record = (level: string, source: string, tasks: number, rounds: number, findings: number) =>
-  `Level: ${level} (${source}) · tasks ${tasks} · task rounds ${rounds} · integration rounds 1 · findings ${findings}`;
+const record = (level: string, source: string, rounds: number, findings: number) =>
+  `Level: ${level} (${source}) · rounds ${rounds} · findings ${findings}`;
 
 const merged = (number: number, mergedAt: string, body: string): MergedPr => ({
   number,
@@ -154,13 +154,13 @@ const signal = (reverted: boolean, fixWithin14d: boolean): PrSignal => ({
 
 test("historyGroups keeps the last Level: line of each pull request and groups by level and source", () => {
   const history = historyGroups([
-    merged(3, "2026-01-03T00:00:00Z", `${record("high", "file", 1, 3, 2)}\r\n`),
+    merged(3, "2026-01-03T00:00:00Z", `${record("high", "file", 3, 2)}\r\n`),
     merged(
       1,
       "2026-01-01T00:00:00Z",
-      `${record("standard", "default", 9, 9, 9)}\n${record("standard", "file", 2, 3, 1)}`,
+      `${record("standard", "default", 9, 9)}\n${record("standard", "file", 3, 1)}`,
     ),
-    merged(2, "2026-01-02T00:00:00Z", `Level: odd\n${record("standard", "file", 2, 2, 0)}`),
+    merged(2, "2026-01-02T00:00:00Z", `Level: odd\n${record("standard", "file", 2, 0)}`),
     merged(4, "2026-01-04T00:00:00Z", "no record"),
   ]);
   assert.deepEqual(
@@ -175,15 +175,13 @@ test("historyGroups keeps the last Level: line of each pull request and groups b
       level: "standard",
       source: "file",
       runs: 2,
-      tasks: 4,
-      taskRounds: 5,
-      integrationRounds: 2,
+      rounds: 5,
       findings: 1,
       reverted: 0,
       fixWithin14d: 0,
-      sendBacks: 1,
-      sendBacksPerTask: 0.25,
-      findingsPerTask: 0.25,
+      sendBacks: 3,
+      sendBacksPerRun: 1.5,
+      findingsPerRun: 0.5,
       revertRate: 0,
       fixRate: 0,
       sampleNote: note(2),
@@ -192,15 +190,13 @@ test("historyGroups keeps the last Level: line of each pull request and groups b
       level: "high",
       source: "file",
       runs: 1,
-      tasks: 1,
-      taskRounds: 3,
-      integrationRounds: 1,
+      rounds: 3,
       findings: 2,
       reverted: 0,
       fixWithin14d: 0,
       sendBacks: 2,
-      sendBacksPerTask: 2,
-      findingsPerTask: 2,
+      sendBacksPerRun: 2,
+      findingsPerRun: 2,
       revertRate: 0,
       fixRate: 0,
       sampleNote: note(1),
@@ -212,10 +208,10 @@ test("historyGroups keeps the last Level: line of each pull request and groups b
 
 test("historyGroups puts the revert and 14-day fix signals on runs, groups and reverts", () => {
   const prs = [
-    merged(1, "2026-01-01T00:00:00Z", record("standard", "file", 1, 1, 0)),
-    merged(2, "2026-01-02T00:00:00Z", record("standard", "file", 1, 2, 1)),
-    merged(3, "2026-01-03T00:00:00Z", record("standard", "file", 1, 1, 0)),
-    merged(4, "2026-01-04T00:00:00Z", record("high", "file", 1, 1, 0)),
+    merged(1, "2026-01-01T00:00:00Z", record("standard", "file", 1, 0)),
+    merged(2, "2026-01-02T00:00:00Z", record("standard", "file", 2, 1)),
+    merged(3, "2026-01-03T00:00:00Z", record("standard", "file", 1, 0)),
+    merged(4, "2026-01-04T00:00:00Z", record("high", "file", 1, 0)),
     merged(5, "2026-01-05T00:00:00Z", "no record, reverted"),
   ];
   const signals = new Map([
@@ -257,7 +253,7 @@ test("historyGroups drops the sample-size note above ten pull requests and with 
     merged(
       i + 1,
       `2026-01-${String(i + 1).padStart(2, "0")}T00:00:00Z`,
-      record("high", "file", 1, 1, 0),
+      record("high", "file", 1, 0),
     ),
   );
   const history = historyGroups(prs);
@@ -282,9 +278,9 @@ test("historyGroups reads Phase: lines into runs and phases, a pull request with
       [
         "body",
         "Phase: design 2026-01-01T00:00:00Z..2026-01-01T00:10:00Z",
-        "Phase: task-1 2026-01-01T00:10:00Z..2026-01-01T00:40:00Z",
-        "Phase: task-1-round-1 2026-01-01T00:40:00Z..2026-01-01T00:50:00Z",
-        record("standard", "file", 1, 1, 0),
+        "Phase: work 2026-01-01T00:10:00Z..2026-01-01T00:40:00Z",
+        "Phase: work-round-1 2026-01-01T00:40:00Z..2026-01-01T00:50:00Z",
+        record("standard", "file", 1, 0),
       ].join("\n"),
     ),
     merged(
@@ -300,8 +296,8 @@ test("historyGroups reads Phase: lines into runs and phases, a pull request with
   ]);
   assert.deepEqual(history.runs[0]?.phases, [
     { phase: "design", start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:10:00Z" },
-    { phase: "task-1", start: "2026-01-01T00:10:00Z", end: "2026-01-01T00:40:00Z" },
-    { phase: "task-1-round-1", start: "2026-01-01T00:40:00Z", end: "2026-01-01T00:50:00Z" },
+    { phase: "work", start: "2026-01-01T00:10:00Z", end: "2026-01-01T00:40:00Z" },
+    { phase: "work-round-1", start: "2026-01-01T00:40:00Z", end: "2026-01-01T00:50:00Z" },
   ]);
   assert.deepEqual(
     history.phases.map((p) => [p.phase, p.runs, p.totalSeconds, p.sampleNote]),

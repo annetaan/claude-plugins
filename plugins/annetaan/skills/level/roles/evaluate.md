@@ -34,16 +34,16 @@ hold no `b` reviews with one seat.
 2. **Problem difficulty.** The domain, concurrency, external services, data migrations, and what recent merged work
    touched. `git log --oneline -50` in `<WT>` is reading, not writing.
 3. **The numbers.** The `groups` of `history`. They show a direction only, with no threshold: few send-backs and
-   findings per task at a level make it a candidate to go lower, and many make it a candidate to go higher. An
+   findings per run at a level make it a candidate to go lower, and many make it a candidate to go higher. An
    `override` group shows how a level other than the file's did, and it weighs as evidence for that level. A group of
-   a handful of runs is weak evidence, and you say so. Findings per task are counted over a different number of seats
+   a handful of runs is weak evidence, and you say so. Findings per run are counted over a different number of seats
    at `standard` and at `high`, so they do not compare across the two.
-   Send-backs per task is the number that compares across levels.
+   Send-backs per run is the number that compares across levels.
    Beside the review counts sit what happened after the merge: each group's `reverted` and `revertRate`, the pull
    requests a later one reverted, and `fixWithin14d` and `fixRate`, the pull requests a fix pull request changed on the
    same lines within 14 days. A level whose review counts look low but whose pull requests come back reverted or fixed
    is not a candidate to go lower. `reverts` gives the same two rates over every pull request read, `Level:` line or not.
-   `phases` gives the time per phase (design, implement, review, integration, merge, finish) and `decisionWaits` the
+   `phases` gives the time per phase (design, implement, review, merge, finish) and `decisionWaits` the
    time pj-auto waited for a person's decision. Read them as where the time goes, not as a verdict on a level.
    Each group, `reverts`, each phase and `decisionWaits` carry a `sampleNote` when ten or fewer runs or waits stand
    behind them: ten runs is not enough to compare two designs, so name that note wherever you lean on the number.

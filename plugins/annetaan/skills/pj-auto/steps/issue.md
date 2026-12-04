@@ -413,8 +413,10 @@ a marker.
   ```
 
   `--next` reads `user` / `decisions`, and after the tick `doctor` / `not-ready`.
-- **`detail`**: the redrawn body or its edges did not get past the checks twice. The comment holds the failing lint
-  or `--check` JSON and says the doctor step settles it on the next `/annetaan:pj-auto <P>`. The call puts `blocker` on and takes `ready`
+- **`detail`**: the redrawn body or its edges did not get past the checks twice, or the design session returned
+  `Stop: split` (`steps/run-issue.md`). The comment holds the failing lint or `--check` JSON, or says that the issue
+  holds three parts or more that a reviewer can judge each on its own and lists the numbered parts, and says the doctor
+  step settles it on the next `/annetaan:pj-auto <P>`. The call puts `blocker` on and takes `ready`
   off.
 
   ```bash

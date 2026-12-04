@@ -160,11 +160,11 @@ export const showFields = (
 
 const SCALE = 100;
 
-export const perTask = (value: number, tasks: number): number | null => {
-  if (tasks === 0) {
+export const perRun = (value: number, runs: number): number | null => {
+  if (runs === 0) {
     return null;
   }
-  const x = value / tasks;
+  const x = value / runs;
   const eighths = x * 8;
   if (Number.isInteger(eighths) && eighths % 2 !== 0) {
     const low = Math.floor(x * SCALE);
@@ -197,13 +197,11 @@ export type Group = {
   readonly level: string;
   readonly source: string;
   readonly runs: number;
-  readonly tasks: number;
-  readonly taskRounds: number;
-  readonly integrationRounds: number;
+  readonly rounds: number;
   readonly findings: number;
   readonly sendBacks: number;
-  readonly sendBacksPerTask: number | null;
-  readonly findingsPerTask: number | null;
+  readonly sendBacksPerRun: number | null;
+  readonly findingsPerRun: number | null;
   readonly reverted: number;
   readonly revertRate: number | null;
   readonly fixWithin14d: number;
@@ -238,7 +236,7 @@ const rank = (group: Pick<Group, "level" | "source">): readonly [number, number]
 
 type Totals = Omit<
   Group,
-  "sendBacks" | "sendBacksPerTask" | "findingsPerTask" | "revertRate" | "fixRate" | "sampleNote"
+  "sendBacks" | "sendBacksPerRun" | "findingsPerRun" | "revertRate" | "fixRate" | "sampleNote"
 >;
 
 export const historyGroups = (
@@ -290,9 +288,7 @@ export const historyGroups = (
       level: run.level,
       source: run.source,
       runs: 0,
-      tasks: 0,
-      taskRounds: 0,
-      integrationRounds: 0,
+      rounds: 0,
       findings: 0,
       reverted: 0,
       fixWithin14d: 0,
@@ -300,9 +296,7 @@ export const historyGroups = (
     totals.set(key, {
       ...g,
       runs: g.runs + 1,
-      tasks: g.tasks + run.tasks,
-      taskRounds: g.taskRounds + run.taskRounds,
-      integrationRounds: g.integrationRounds + run.integrationRounds,
+      rounds: g.rounds + run.rounds,
       findings: g.findings + run.findings,
       reverted: g.reverted + (run.reverted ? 1 : 0),
       fixWithin14d: g.fixWithin14d + (run.fixWithin14d ? 1 : 0),
@@ -315,14 +309,14 @@ export const historyGroups = (
       return al - bl || as - bs;
     })
     .map((g) => {
-      const sendBacks = g.taskRounds - g.tasks;
+      const sendBacks = g.rounds - g.runs;
       return {
         ...g,
         sendBacks,
-        sendBacksPerTask: perTask(sendBacks, g.tasks),
-        findingsPerTask: perTask(g.findings, g.tasks),
-        revertRate: perTask(g.reverted, g.runs),
-        fixRate: perTask(g.fixWithin14d, g.runs),
+        sendBacksPerRun: perRun(sendBacks, g.runs),
+        findingsPerRun: perRun(g.findings, g.runs),
+        revertRate: perRun(g.reverted, g.runs),
+        fixRate: perRun(g.fixWithin14d, g.runs),
         sampleNote: sampleNote(g.runs, "run"),
       };
     });
@@ -331,9 +325,9 @@ export const historyGroups = (
   const reverts = {
     prs: prs.length,
     reverted,
-    revertRate: perTask(reverted, prs.length),
+    revertRate: perRun(reverted, prs.length),
     fixWithin14d,
-    fixRate: perTask(fixWithin14d, prs.length),
+    fixRate: perRun(fixWithin14d, prs.length),
     sampleNote: sampleNote(prs.length, "run"),
   };
   return {
