@@ -5,7 +5,7 @@
 The doctor step reviews a filed project after the user has ticked its boxes, fixes what no longer holds, rewrites the
 run order, and labels the issues `ready`. It decides nothing and never writes an issue body: the user decides by
 ticking boxes on GitHub, the reviewer reads the whole project, an issue writer reads the code and redraws one issue,
-and the main session carries their output onto GitHub. The level's `agents` and `runner` come from **The level** in
+and the main session carries their output onto GitHub. The level's `agents` and `runners` come from **The level** in
 `SKILL.md`.
 
 ## The review
@@ -58,7 +58,7 @@ it after every reviewer return.
    **Keep it alive until phase 4 ends**: the agent, or on `agy` its `conversationId`. Phase 3 reaches it through
    **Sending to the reviewer** below.
 
-   **The reviewer on agy.** With `runner` `agy`, Write the prompt of the `Agent` block above, the same text with
+   **The reviewer on agy.** With `runners.pj-reviewer` `agy`, Write the prompt of the `Agent` block above, the same text with
    `$AUTO`, `<plugin>`, `<P>`, the `project.sh <P>` JSON and each `--check` JSON filled in, to
    `$TMP/review-prompt.md`, and run this in place of the `Agent` call:
 
@@ -68,7 +68,7 @@ it after every reviewer return.
 
    On `ok`, `text` is review 1, and keep `conversationId` until phase 4 ends. On `unavailable` or `error`, print
    `pj-reviewer: agy <status>: <reason>`, run the `Agent` call as written, with its fallback, and the rest of the step
-   talks to that agent with `SendMessage`. A non-zero exit is quoted and ends the step `stop`. With `runner` `claude`,
+   talks to that agent with `SendMessage`. A non-zero exit is quoted and ends the step `stop`. With `runners.pj-reviewer` `claude`,
    the `Agent` call runs and nothing of `agy` does.
 
    **Sending to the reviewer.** Review 2 to review 5 reach the reviewer this one way. When the reviewer runs as the

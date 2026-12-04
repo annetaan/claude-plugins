@@ -67,8 +67,9 @@ review seats. The script `<plugin>/scripts/level.sh` is written `level.sh` in th
 
 Read and print the level as `<plugin>/shared/level.md` says.
 
-`workflow-design` can run on `agy`, as step 7 of `<plugin>/shared/level.md` says, with `<dir>` `<WT>`. In a standalone
-run, `runner` of the kept `level.sh show` JSON decides it (**Design** in `standalone.md`).
+`workflow-design` and `workflow-design-reviewer` can run on `agy`, as step 7 of `<plugin>/shared/level.md` says, with
+`<dir>` `<WT>`. In a standalone run, `runners.workflow-design` and `runners.workflow-design-reviewer` of the kept
+`level.sh show` JSON decide it (**Design** and **Design review** in `standalone.md`).
 
 The finish's `flow.sh record` writes the `level` and `source` that `begin` stored into `log.md` (`finish.md`,
 **The work report**), and `/annetaan:level` reads them back from the merged pull requests.
@@ -99,7 +100,9 @@ review panel, each `Agent` call's `description` naming its seat. `seats` comes f
 step 1, in every entry. There is no choice to make. Seat a runs once more at the finish, to judge the decisions
 (`finish.md`, **The decisions**).
 They ship with this plugin. The design session runs on `annetaan:workflow-design`, which ships with this plugin too,
-or on `agy` when `runner` is `agy` and `agy` takes the first turn. `agy` gets no `model` and `effort` of the level.
+or on `agy` when `runners.workflow-design` is `agy` and `agy` takes the first turn. The design reviewer of a
+standalone run runs on `annetaan:workflow-design-reviewer`, or on `agy` when `runners.workflow-design-reviewer` is
+`agy` and `agy` takes its turn. `agy` gets no `model` and `effort` of the level.
 **Every `Agent` call passes the `model` and `effort` that `flow.sh prompt` prints for it** (**The prompts**), at the
 `level` of `run.json`: a seat's from `seats.<seat>`, the decisions' from `seats.a`, and any other call's from its
 agent's `agents.<agent>`. A call whose prompt is written by hand, **Changing the design** in `from-resume.md` or a fresh design
@@ -114,7 +117,7 @@ When no seat reported, step 1 of **Review** in `loop.md` starts them again.
 
 ## The prompts
 
-**You write no prompt of the loop, the finish, the merge task, the standalone design or the detail pass from an issue.** One command writes
+**You write no prompt of the loop, the finish, the merge task, the standalone design, its design review or the detail pass from an issue.** One command writes
 each one, and the call that sends it is one line naming that file.
 
 ```bash
@@ -138,6 +141,7 @@ for `seat`, of `seats.a` for `decisions`, and of `agents.<agent>` for the other 
 | `commit` | any | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
 | `report` | none | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
 | `design` | none | `workflow-design` | `Agent`, or `agy-agent.sh start` on `agy` |
+| `design-review` | none, standalone only | `workflow-design-reviewer` | `Agent`, or `agy-agent.sh start` on `agy` |
 | `decisions` | none | `workflow-reviewer` | `SendMessage` to seat a, or `Agent` when no seat a is left |
 
 The scope is `work`, the run's change, or `merge`. Send each file with one line:
@@ -163,9 +167,10 @@ session goes through **Sending to the design session** below.
 inputs is no kind. You write it as one line naming the file it asks about: the evidence file the `work` prompt named,
 when it is missing (**Implement** in `loop.md`, and `no-evidence` of `flow.sh round` in step 4 of **Review** there); the reply of the last round, when it is not in after a context summary (**Review** in `loop.md`); the before-run
 that disagrees with its label (**When the design breaks** in `loop.md`); the `Diverged:` forward and the wait (`pj-auto/steps/run-issue.md`); the
+design review, naming `<WORKDIR>/design-review.md` (**Design review** in `standalone.md`); the
 screenshots, when they are missing, and the `malformed` forward of `flow.sh decisions` to seat a, naming
-`<WORKDIR>/decisions.md` (`finish.md`). The ones to the design session, the before-run and the `Diverged:` forward, go
-through **Sending to the design session** below.
+`<WORKDIR>/decisions.md` (`finish.md`). The ones to the design session, the before-run, the design review and the
+`Diverged:` forward, go through **Sending to the design session** below.
 
 ## Sending to the design session
 
@@ -200,9 +205,10 @@ Every turn after the first reaches the design session this one way, in every ent
     reason `agy-failed` (**Recording a stop** in `standalone.md`). A run from `pj-auto`'s issue step takes
     **The stop procedure** in `pj-auto/steps/run-issue.md` with the reason `user`.
 
-While `designSession` is `null` and **Design** in `standalone.md` has not started the design session, `runner` comes
-from `<plugin>/scripts/level.sh show <WT>` run again after a context summary, its `level` and `source` left unused,
-because `run.json` holds them.
+While `designSession` is `null` and **Design** in `standalone.md` has not started the design session,
+`runners.workflow-design` comes from `<plugin>/scripts/level.sh show <WT>` run again after a context summary, its
+`level` and `source` left unused, because `run.json` holds them. `runners.workflow-design-reviewer` comes from that
+same run of `level.sh show` whenever **Design review** in `standalone.md` starts after a context summary.
 
 ## Begin
 
@@ -239,6 +245,8 @@ files of `<WORKDIR>`, each with one writer.
 | --- | --- | --- |
 | `<WORKDIR>/run.json` | `flow.sh begin`, `flow.sh design-session` for its `designSession`, and `begin`, `design-session`, `prompt`, `round` and `record` for its `phases` | once, at **Begin**, its `designSession` when the design session starts, and its `phases` when a phase starts or ends |
 | `<WORKDIR>/design.md` | standalone: the design session; from an issue: the main session | standalone: **Design** in `standalone.md`, and again when the answers come back; from an issue: right after `begin`, with `project.sh --design`, and after each redraw that goes on |
+| `<WORKDIR>/design-review.md` | the main session, from the design reviewer's answer | standalone: once, in **Design review** in `standalone.md` |
+| `<WORKDIR>/design-comment.md` | the main session, from `<WORKDIR>/design.md` | standalone: right before each `issue.sh design` |
 | `<WORKDIR>/notes.md` | the main session | from an issue and a sync, right after `begin` |
 | `<WORKDIR>/adaptations.md` | the main session, from an issue | on each adaptation the implementation session reports |
 | `<WORKDIR>/checks.md` | the main session | on each `check wanted:` line of a commit report |
@@ -268,8 +276,11 @@ Each value comes back from one source:
 - The design comes from `files`, and the progress from `progress`.
 - Where the run stands comes from `next`, with `dirty` and `merging` for the working tree. When `next` is a scope,
   `flow.sh status <WT> <next>` adds its round, verdict, open findings, `seatFiles` and `evidence`.
-- `designSession` comes from `status`. While it is `null` before the design session started, `runner` comes as
-  **Sending to the design session** says.
+- `designSession` comes from `status`. While it is `null` before the design session started,
+  `runners.workflow-design` comes as **Sending to the design session** says, and so does
+  `runners.workflow-design-reviewer`.
+- Whether the design review ran comes from `<WORKDIR>/design-review.md`: a standalone run on `next` `design` with
+  `<WORKDIR>/design.md` and no `<WORKDIR>/design-review.md` runs **Design review** in `standalone.md`.
 
 A `stop` with `no-run` means the summary came before **Begin**. Go on at **Begin**, with `level` and `source` from the
 last `level <level> (<source>)` line, and `--issue` from the last `issue #<n> taken` line; **The issue** in

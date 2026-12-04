@@ -38,6 +38,13 @@ you.
 The design is drawn as if the request had always been required and moves existing code, contracts included, where
 that gives the better shape, and what moves is in the start message the run shows you.
 
+Once the design is written, a design reviewer reads the issue first, then the design and the code, and reports where
+the design misreads the issue or rests on a premise about the code that a command shows false. The design session
+answers each finding once, taking it into the design or rejecting it with a reason; no second review round runs. The
+settled design, ending with how it answered the review, is posted on the issue as one `**[workflow]** Design` comment,
+rewritten in place whenever the design changes later in the run, and the start message lists each finding it
+rejected.
+
 **It asks for no approval.** It asks you only what it cannot go on without: the design's open questions, each
 saying what only you know, a design that says the request cannot be done as asked, and a change that does not settle
 in five review rounds. With no open question, it asks nothing and runs to the pull request. Before any code it shows
@@ -130,7 +137,8 @@ uncommitted changes and review rounds included. A run of pj-auto is handed to `/
 flowchart TD
     req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from and tmp"] --> design["design session<br/>boundaries, acceptance criteria,<br/>files and parts, in design.md"]
     design -->|"three parts or more"| pjplan(["parts posted on the issue, pj-plan recommended<br/>worktree removed, no branch"])
-    design --> ask["open questions, only when there are any<br/>start message, no approval<br/>branch and base named, two parts named"]
+    design --> dreview["design review<br/>the issue read first, then the design and the code<br/>the design session takes or rejects each finding once"]
+    dreview --> ask["open questions, only when there are any<br/>the design posted on the issue<br/>start message, no approval<br/>branch and base named, two parts named, rejected findings named"]
     ask --> setup["branch in the worktree"]
     setup --> impl
 
@@ -263,6 +271,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  flow.sh design-session, and phases, when each phase of the run started and ended, written by
                  flow.sh begin, design-session, prompt, round and record
   design.md      the design: the design session's in a standalone run, project.sh --design on a run from an issue
+  design-review.md the design reviewer's review of a standalone run's design, written by the main session
+  design-comment.md the design comment posted on the issue of a standalone run, written by the main session
   notes.md       the handover notes of a pj project on a run from an issue or a sync, written by the main session
   adaptations.md the adaptations of a run from an issue, written by the main session
   checks.md      the check wanted: lines of the commit reports, written by the main session
@@ -367,6 +377,7 @@ before it touches anything**.
 | `finish.md` | the work report, the pull request and the decision issues, for the standalone run and pj-auto's run of an issue |
 | `prompts/` | the templates `flow.sh prompt` fills into the prompt of each sub-agent call, one per kind, and `worktree-line.md`, the line every prompt ends with |
 | `roles/design.md` | the role for the design session, which writes the design into the work directory |
+| `roles/design-review.md` | the role for the design reviewer of a standalone run, which returns its review and writes no file |
 | `roles/work.md` | the role for the implementation session |
 | `roles/review.md` | the role for a review seat |
 | `review-files.md` | the names of the review files and the evidence files and the rules that take judgement, read by the seats, the main session and the implementation session; `flow.sh --help` gives their shape |
@@ -380,13 +391,13 @@ Workflow runs these from the plugin's `scripts/`:
 - [include.ts](../../scripts/include.ts): the code `include.sh` runs
 - [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts`, pj-auto's `run.ts` and `include.ts` import it
 - [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share`
-- [level.sh](../../scripts/level.sh): reads the repository's level from origin's default branch and prints the line a skill prints, and the model and effort it gives the design session, the implementation session, the review seats and pj's planner, project reviewer and issue writer, each with the model and effort to fall back to when that agent cannot start
+- [level.sh](../../scripts/level.sh): reads the repository's level from origin's default branch and prints the line a skill prints, and the model and effort it gives the design session, the design reviewer, the implementation session, the review seats and pj's planner, project reviewer and issue writer, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
 - [level.ts](../../scripts/level.ts): the code `level.sh` runs
 - [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
 - [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
 - [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md`, and records a run that stopped with no pull request in `IMPOSSIBLE.md`
 - [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
-- [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns on the Antigravity CLI
+- [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns and the design review on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O
 
 The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with a table that maps each
@@ -394,7 +405,8 @@ section to the roles that apply it, and what only a TypeScript change needs in
 [shared/typescript.md](../../shared/typescript.md). Both are shared with the pj skills.
 
 The design, implementation and review sessions run on agents that ship with the plugin (`../../agents/`). Design is
-`annetaan:workflow-design`. The design session runs on `agy` when the repository's [runner](../../README.md#levels) is
-`agy`, and on `annetaan:workflow-design` when `agy` cannot take its first turn. A later turn that fails on `agy` stops
-the run. Implementation is `annetaan:workflow-worker`
+`annetaan:workflow-design`. The design session runs on `agy` when its [runner](../../README.md#levels) is `agy` and
+`agy` can take its first turn, and on `annetaan:workflow-design` otherwise. A later turn that fails on `agy` stops
+the run. The design review of a standalone run is `annetaan:workflow-design-reviewer`, run on `agy` when its runner is
+`agy`, the default, and `agy` can take the turn. Implementation is `annetaan:workflow-worker`
 and review is `annetaan:workflow-reviewer`, one session per seat: seat a, joined at `high` by seat b on another model. The models and efforts are in the agent table of [the plugin README](../../README.md), and those of the design session, the implementation session and the review seats at each level of the repository in its level table.

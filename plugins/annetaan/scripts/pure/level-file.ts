@@ -18,9 +18,28 @@ export const DEFAULT_LEVEL = "standard";
 
 export type Runner = "agy" | "claude";
 
-export const DEFAULT_RUNNER: Runner = "agy";
+export const RUNNER_ROLES = [
+  "workflow-design",
+  "workflow-design-reviewer",
+  "pj-planner",
+  "pj-reviewer",
+] as const;
+
+export type RunnerRole = (typeof RUNNER_ROLES)[number];
+
+export type Runners = Readonly<Record<RunnerRole, Runner>>;
+
+export const DEFAULT_RUNNERS: Runners = {
+  "workflow-design": "claude",
+  "workflow-design-reviewer": "agy",
+  "pj-planner": "agy",
+  "pj-reviewer": "agy",
+};
 
 const isRunner = (value: string): value is Runner => value === "agy" || value === "claude";
+
+const isRunnerRole = (value: string): value is RunnerRole =>
+  (RUNNER_ROLES as readonly string[]).includes(value);
 
 const SOURCE_ORDER = ["file", "default", "override"];
 
@@ -30,7 +49,7 @@ export type LevelFile =
       readonly level: string;
       readonly evaluated: string;
       readonly reviewBy: string;
-      readonly runner: Runner;
+      readonly runners: Runners;
     }
   | { readonly invalid: string };
 
@@ -49,6 +68,32 @@ export const isDate = (text: string): boolean => {
   return year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= days;
 };
 
+const parseRunners = (
+  fields: ReadonlyMap<string, string>,
+  entries: readonly (readonly [string, string])[],
+): Runners | string => {
+  if (fields.has("runner")) {
+    return "runner is replaced by runners";
+  }
+  if ((fields.get("runners") ?? "") !== "") {
+    return "runners must be a role mapping";
+  }
+  const given = new Map<RunnerRole, Runner>();
+  for (const [role, value] of entries) {
+    if (!isRunnerRole(role)) {
+      return `unknown runner role: ${role}`;
+    }
+    if (given.has(role)) {
+      return `duplicate runner role: ${role}`;
+    }
+    if (!isRunner(value)) {
+      return `runner for ${role} is not agy or claude`;
+    }
+    given.set(role, value);
+  }
+  return { ...DEFAULT_RUNNERS, ...Object.fromEntries(given) };
+};
+
 export const parseLevelFile = (text: string): LevelFile => {
   const lines = splitLines(text);
   const close = lines.indexOf("---", 1);
@@ -56,10 +101,19 @@ export const parseLevelFile = (text: string): LevelFile => {
     return { invalid: "no front matter between two --- lines" };
   }
   const fields = new Map<string, string>();
+  const runnerEntries: (readonly [string, string])[] = [];
+  let block: string | null = null;
   for (const line of lines.slice(1, close)) {
     const at = line.indexOf(":");
-    if (at !== -1) {
-      fields.set(line.slice(0, at).trim(), line.slice(at + 1).trim());
+    const key = at === -1 ? null : line.slice(0, at).trim();
+    const value = line.slice(at + 1).trim();
+    if (!/^\s/u.test(line)) {
+      block = key;
+      if (key !== null) {
+        fields.set(key, value);
+      }
+    } else if (block === "runners" && key !== null) {
+      runnerEntries.push([key, value]);
     }
   }
   const level = fields.get("level") ?? "";
@@ -71,11 +125,11 @@ export const parseLevelFile = (text: string): LevelFile => {
   if (!isDate(evaluated) || !isDate(reviewBy)) {
     return { invalid: "evaluated and review-by are not both dates as YYYY-MM-DD" };
   }
-  const runner = fields.get("runner") ?? DEFAULT_RUNNER;
-  if (!isRunner(runner)) {
-    return { invalid: "runner is not agy or claude" };
+  const runners = parseRunners(fields, runnerEntries);
+  if (typeof runners === "string") {
+    return { invalid: runners };
   }
-  return { invalid: null, level, evaluated, reviewBy, runner };
+  return { invalid: null, level, evaluated, reviewBy, runners };
 };
 
 export type Fallback = { readonly model: string; readonly effort: string };
@@ -121,7 +175,7 @@ export const showFields = (
   let source = "default";
   let evaluated: string | null = null;
   let reviewBy: string | null = null;
-  let runner: Runner = DEFAULT_RUNNER;
+  let runners: Runners = { ...DEFAULT_RUNNERS };
   let warning: string | null = null;
   if (read.problem !== null) {
     warning = `cannot read origin's default branch: ${read.problem}; level ${DEFAULT_LEVEL} unless overridden`;
@@ -134,7 +188,7 @@ export const showFields = (
       source = "file";
       evaluated = file.evaluated;
       reviewBy = file.reviewBy;
-      runner = file.runner;
+      runners = file.runners;
       if (file.reviewBy < today) {
         warning = `${read.ref}:${PATH_IN_REPO}: review-by ${file.reviewBy} has passed; /annetaan:level re-evaluates it`;
       }
@@ -150,7 +204,7 @@ export const showFields = (
     ref: read.problem === null ? read.ref : null,
     evaluated,
     reviewBy,
-    runner,
+    runners,
     warning,
     line: `level ${level} (${source})`,
     agents: showAgents(level),

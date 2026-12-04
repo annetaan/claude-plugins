@@ -30,7 +30,6 @@ const git = (cwd: string, ...args: readonly string[]): string => {
 const anywhere: ReadonlySet<string> = new Set();
 
 const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ["design review", anywhere],
   ["Breaking changes:", anywhere],
   ["breaking changes are welcome", anywhere],
   ["breaking-changes.md", anywhere],
@@ -195,11 +194,11 @@ const broken = (name: string, file: string, text: string, joined: string): void 
   });
 };
 
-broken("wrapped", W, "That run has no design\nreview, no approval.", "design review");
+broken("wrapped", W, "That run has no integration\nreview, no approval.", "integration review");
 broken("indented", P, "Those last\n  three are new for every task.", "Those last three");
-broken("hyphen", P, "Read `design-review.md`.", "design review");
-broken("br", P, "seats<br/>Design<br/>review", "Design review");
-broken("quote", W, "> no design\n> review", "design review");
+broken("hyphen", P, "Read `integration-review.md`.", "integration review");
+broken("br", P, "seats<br/>Integration<br/>review", "Integration review");
+broken("quote", W, "> no integration\n> review", "integration review");
 broken(
   "prompt",
   W,
@@ -207,7 +206,7 @@ broken(
   "<the full design ",
 );
 broken("prompt-quote", W, "> <the worktree\n> line>", "<the worktree line ");
-broken("ideographic", P, "design\u3000review", "design review");
+broken("ideographic", P, "integration\u3000review", "integration review");
 broken("claude-p", P, "Run `claude -p` here.", "claude p");
 
 test("install lines", () => {
@@ -233,8 +232,8 @@ test("json", () => {
 
 test("untracked", () => {
   const copy = copyOf("untracked");
-  write(join(copy, "plugins/annetaan/new.md"), ["No design", "review here."]);
-  holds(check(copy, RETIRED), 'plugins/annetaan/new.md:1: "design review" is retired');
+  write(join(copy, "plugins/annetaan/new.md"), ["No integration", "review here."]);
+  holds(check(copy, RETIRED), 'plugins/annetaan/new.md:1: "integration review" is retired');
 });
 
 test("allowed", () => {
@@ -252,7 +251,7 @@ test("allowed", () => {
 test("outside", () => {
   const copy = copyOf("outside");
   for (const file of ["tests/x.md", ".claude/annetaan-level.md", "CLAUDE.md"]) {
-    write(join(copy, file), ["Both seats, design", "review."]);
+    write(join(copy, file), ["Both seats, integration", "review."]);
   }
   const findings = check(copy, RETIRED);
   assert.deepEqual(findings, [], findings.join("\n"));

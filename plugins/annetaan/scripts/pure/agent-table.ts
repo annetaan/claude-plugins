@@ -13,6 +13,7 @@ export const LEVEL_SEATS: Readonly<Record<string, Readonly<Partial<Record<Seat, 
 
 export const AGENTS: Readonly<Record<string, Readonly<Record<string, ModelEffort>>>> = {
   "workflow-design": { standard: ["opus", "medium"], high: ["fable", "medium"] },
+  "workflow-design-reviewer": { standard: ["opus", "medium"], high: ["fable", "medium"] },
   "pj-planner": { standard: ["opus", "medium"], high: ["fable", "medium"] },
   "pj-reviewer": { standard: ["opus", "medium"], high: ["fable", "medium"] },
   "workflow-worker": { standard: ["opus", "medium"], high: ["opus", "high"] },

@@ -20,10 +20,13 @@ import { detectPrSignals, parseUnifiedZeroDiff, type PrSignalInput } from "./pur
 
 const USAGE = `usage: level.sh show <dir> [<level>]                the level of the clone at <dir>, read from .claude/annetaan-level.md on
                                                     origin's default branch, the line to print, and the model, effort and
-                                                    fallback it gives each levelled agent and each review seat, and the
-                                                    runner, agy or claude, read from the same file: agy when the file has
-                                                    no runner line or is missing or ignored. <level>, standard or high,
-                                                    overrides the level only
+                                                    fallback it gives each levelled agent and each review seat, and
+                                                    runners, agy or claude per role (workflow-design,
+                                                    workflow-design-reviewer, pj-planner, pj-reviewer), read from the
+                                                    runners: block of the same file: a role the block leaves out, or
+                                                    every role when the file is missing or ignored, gets its default,
+                                                    claude for workflow-design and agy for the others. <level>,
+                                                    standard or high, overrides the level only
        level.sh history <dir> [--since <YYYY-MM-DD>]
                                                     the pull requests merged after <YYYY-MM-DD>, or after the level file's
                                                     evaluated date without --since: their Level: lines grouped by level

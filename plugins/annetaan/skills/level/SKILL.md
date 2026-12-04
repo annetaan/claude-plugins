@@ -1,6 +1,6 @@
 ---
 name: level
-description: Proposes the repository's level, which sets the model and effort that workflow's design, implementation and review and the pj planner, project reviewer and issue writer get. Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks two questions in one call, the level (`standard` or `high`) and the runner (`agy` or `claude`), then writes both into `.claude/annetaan-level.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:level, because it pushes a branch and opens a pull request on GitHub.
+description: Proposes the repository's level, which sets the model and effort that workflow's design, implementation and review and the pj planner, project reviewer and issue writer get. Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks two questions in one call, the level (`standard` or `high`) and which of the agents that can run on `agy` run there (the runners), then writes both into `.claude/annetaan-level.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:level, because it pushes a branch and opens a pull request on GitHub.
 ---
 
 # level
@@ -10,9 +10,9 @@ description: Proposes the repository's level, which sets the model and effort th
 with a `Level:` line that records the level it ran at and how its review went, after `Phase:` lines that record when
 each phase started and ended. This skill reads those lines from the pull requests merged since the last evaluation,
 with which of those pull requests were reverted or fixed on the same lines within 14 days and how long pj-auto waited
-on a person's decision, has an evaluator read the code, and lets the user choose the level and the runner.
+on a person's decision, has an evaluator read the code, and lets the user choose the level and the runners.
 The choice lands as a pull request that the user merges. It also lists the runs `<MAIN>/IMPOSSIBLE.md` holds, the
-ones that stopped with no pull request, that ran on other models than the chosen level and runner give, so the user
+ones that stopped with no pull request, that ran on other models than the chosen level and runners give, so the user
 can try them again.
 
 ## Paths: `$LEVEL`
@@ -93,8 +93,8 @@ fewer runs or waits stand behind them, and `null` otherwise.
 `flow.sh impossible` writes and `.git/info/exclude` keeps out of git as `/IMPOSSIBLE.md`, `entries`, one per run with
 `date`, `request`, `level`, `source`, `runner`, `model`, `reason`, `check`, `missing` and `report`, empty when the file
 is missing, and `signatures`, the `model` a run would carry now, per level and per runner, as
-`signatures.<level>.<runner>`. An entry whose `model` differs from the signature of a level and runner ran on other
-models than that pair gives, and may go through now.
+`signatures.<level>.<runner>`, where `<runner>` is that of `workflow-design`. An entry whose `model` differs from
+the signature of a level and runner ran on other models than that pair gives, and may go through now.
 
 A `stop` with `gh`: quote `message` and take **Ending with nothing changed** in `<skills>/workflow/worktree.md`.
 
@@ -122,7 +122,7 @@ whole skill. Keep the session alive until step 7.
 
 Show, before you ask:
 
-- the current level, its source, `evaluated` and the current `runner` of step 1's JSON
+- the current level, its source, `evaluated` and the current `runners` of step 1's JSON, one line per role
 - `since`, and one line per group of `history`: the level, the source, the runs, the send-backs per run,
   the findings per run, `reverted` with `revertRate`, `fixWithin14d` with `fixRate`, and its `sampleNote` when it is
   not null
@@ -135,10 +135,10 @@ Show, before you ask:
 - the proposal and its three reasons
 - the `unread` entries of `history`, one line each as `#<pr>: <line>`, saying that no level reads them. Nothing when the list is empty
 - the entries of `impossible.entries` whose `model` differs from `impossible.signatures.<proposed level>.<current
-  runner>`, one line each with `date`, `request`, `reason`, `check`, `missing` and `report`, under a line saying that
+  runners.workflow-design>`, one line each with `date`, `request`, `reason`, `check`, `missing` and `report`, under a line saying that
   these runs stopped on other models than the proposal gives. Nothing when there is none
-- the file `.claude/annetaan-level.md` as it will be written: the front matter with `level`, `runner: <answer>`,
-  `evaluated: <today>` and `review-by: <today + 90 days>`, and the body
+- the file `.claude/annetaan-level.md` as it will be written: the front matter with `level`, the `runners:` block
+  with one line per role from the answer, `evaluated: <today>` and `review-by: <today + 90 days>`, and the body
 - the branch `level/<stamp>`, where `<stamp>` is `<name>` without `propose-`, and `base: <base>`
 - when `git -C <WT> check-ignore -q .claude/annetaan-level.md` exits 0, that the path is ignored in this repository and
   that the commit adds it all the same
@@ -148,13 +148,17 @@ AskUserQuestion:
   1. Which level should this repository run at?
      - standard
      - high
-  2. Where should the agents that can run on agy run?
-     - agy - on the Antigravity CLI when it can take the run, on Claude otherwise
-     - claude - always on Claude
+  2. Which agents should run on agy? (multiSelect)
+     - workflow-design - the design session of workflow
+     - workflow-design-reviewer - the design review of a standalone workflow run
+     - pj-planner - the planner of pj-plan and pj-auto's split step
+     - pj-reviewer - the project reviewer of pj-auto's doctor step
 ```
 
-The proposed level carries `(Recommended)`, and so does the current `runner` of step 1's JSON. Other on either question
-means stop: take **Ending with nothing changed**. These are the only questions.
+The proposed level carries `(Recommended)`, and so does each role whose current `runners.<role>` of step 1's JSON is
+`agy`. A role picked in the second question runs on `agy`, on the Antigravity CLI when it can take the run and on
+Claude otherwise, and a role left out runs on `claude`, always on Claude. Other on either question means stop: take
+**Ending with nothing changed**. These are the only questions.
 
 ## 7. Write
 
@@ -166,7 +170,11 @@ Write `<WT>/.claude/annetaan-level.md`:
 ```markdown
 ---
 level: <level>
-runner: <runner>
+runners:
+  workflow-design: <agy or claude>
+  workflow-design-reviewer: <agy or claude>
+  pj-planner: <agy or claude>
+  pj-reviewer: <agy or claude>
 evaluated: <today>
 review-by: <today + 90 days>
 ---
@@ -179,7 +187,7 @@ Claude Code asks before it writes under `.claude/`. That is expected. Then show 
 ## 8. The pull request
 
 Write the body to `$TMP/pr.md`, in the repository's language: the chosen level and the proposed one, the chosen
-runner and the current one when they differ, the three reasons, the groups of `history` as a table with the columns
+runners and the current ones when they differ, the three reasons, the groups of `history` as a table with the columns
 step 6 shows, the lines of step 6 for `reverts`, `phases` and `decisionWaits`, each `sampleNote` that is not null, and
 `since`. No line of it starts with `Level: ` or `Phase: `, because those prefixes
 mark a workflow run's record. Write the subject in the repository's commit style, as `git log` shows it.
@@ -208,14 +216,14 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
 
 - the pull request URL, standing between spaces as **Issues in a report** says
 - the chosen level, and the proposed one when they differ
-- the chosen runner
+- the chosen runners, one line per role
 - the next steps, in order: merge the pull request, after which the next run of `workflow`, `pj-plan`
-  or `pj-auto` reads the new level and runner from the default branch; then
+  or `pj-auto` reads the new level and runners from the default branch; then
   `/annetaan:cleanup <PR number>`, which removes the worktree and the branch
 - the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second
   pull request for the user to merge, and `/annetaan:cleanup <its number>` removes its worktree
 - the entries of `impossible.entries` whose `model` differs from `impossible.signatures.<chosen level>.<chosen
-  runner>`, one line each with `date`, `request`, `reason`, `missing` and `report`, and that after the merge the user
+  runners.workflow-design>`, one line each with `date`, `request`, `reason`, `missing` and `report`, and that after the merge the user
   can pick any of them to run again with `/annetaan:workflow`. Nothing when there is none. Nothing reruns on its own,
   and no entry leaves `IMPOSSIBLE.md`
 

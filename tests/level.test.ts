@@ -89,8 +89,15 @@ const publish = (text: string | Buffer): void => {
   git(seed, "push", "-q", "origin", "trunk");
 };
 
-const levelFile = (level: string, evaluated: string, reviewBy: string, runner?: string): string =>
-  `---\nlevel: ${level}\n${runner === undefined ? "" : `runner: ${runner}\n`}evaluated: ${evaluated}\nreview-by: ${reviewBy}\n---\nrationale`;
+const levelFile = (level: string, evaluated: string, reviewBy: string, runners = ""): string =>
+  `---\nlevel: ${level}\n${runners}evaluated: ${evaluated}\nreview-by: ${reviewBy}\n---\nrationale`;
+
+const DEFAULT_RUNNERS = {
+  "workflow-design": "claude",
+  "workflow-design-reviewer": "agy",
+  "pj-planner": "agy",
+  "pj-reviewer": "agy",
+};
 
 type Setting = {
   model: string;
@@ -105,7 +112,7 @@ type Shown = {
   ref: string;
   evaluated: string;
   reviewBy: string;
-  runner: string;
+  runners: Record<string, string>;
   line: string;
   agents: Record<string, Setting>;
   seats: Record<string, Setting>;
@@ -193,7 +200,7 @@ test("show: no file on origin gives standard from default with no warning", () =
   assert.equal(d.source, "default");
   assert.equal(d.warning, null);
   assert.equal(d.ref, "origin/trunk");
-  assert.equal(d.runner, "agy");
+  assert.deepEqual(d.runners, DEFAULT_RUNNERS);
 });
 
 test("show: the file on origin's default branch gives its level from file", () => {
@@ -247,18 +254,46 @@ test("show: an invalid file, a numeric level included, falls back to standard wi
   oneLineWarning(latin);
 });
 
-test("show: runner comes from the file, stays under a level override, and an invalid runner ignores the file", () => {
-  publish(levelFile("high", "2026-11-20", "2099-02-18", "claude"));
-  assert.equal(show().runner, "claude");
-  assert.equal(show("standard").runner, "claude");
-  publish(levelFile("high", "2026-11-20", "2099-02-18", "codex"));
-  const codex = show();
-  assert.equal(levelSource(codex), "standard default");
-  assert.equal(codex.runner, "agy");
-  assert.ok(
-    codex.warning?.includes(`origin/trunk:${FILE}: runner is not agy or claude; ignored`),
-    JSON.stringify(codex),
+test("show: runners come per role from the file, the rest from the defaults, and stay under a level override", () => {
+  publish(
+    levelFile(
+      "high",
+      "2026-11-20",
+      "2099-02-18",
+      "runners:\n  workflow-design: agy\n  workflow-design-reviewer: claude\n  pj-planner: claude\n  pj-reviewer: claude\n",
+    ),
   );
+  const full = {
+    "workflow-design": "agy",
+    "workflow-design-reviewer": "claude",
+    "pj-planner": "claude",
+    "pj-reviewer": "claude",
+  };
+  assert.deepEqual(show().runners, full);
+  assert.deepEqual(show("standard").runners, full);
+  assert.equal(levelSource(show()), "high file");
+  publish(levelFile("high", "2026-11-20", "2099-02-18", "runners:\n  pj-reviewer: claude\n"));
+  const partial = show();
+  assert.equal(levelSource(partial), "high file");
+  assert.deepEqual(partial.runners, { ...DEFAULT_RUNNERS, "pj-reviewer": "claude" });
+  assert.equal("runner" in partial, false);
+});
+
+test("show: a legacy runner line, an unknown role or a bad value ignores the file with a warning", () => {
+  const cases = [
+    ["runner: claude\n", "runner is replaced by runners"],
+    ["runners: agy\n", "runners must be a role mapping"],
+    ["runners:\n  workflow-worker: agy\n", "unknown runner role: workflow-worker"],
+    ["runners:\n  pj-planner: codex\n", "runner for pj-planner is not agy or claude"],
+    ["runners:\n  pj-planner: agy\n  pj-planner: agy\n", "duplicate runner role: pj-planner"],
+  ] as const;
+  for (const [block, why] of cases) {
+    publish(levelFile("high", "2026-11-20", "2099-02-18", block));
+    const d = show();
+    assert.equal(levelSource(d), "standard default", block);
+    assert.deepEqual(d.runners, DEFAULT_RUNNERS, block);
+    assert.ok(d.warning?.includes(`origin/trunk:${FILE}: ${why}; ignored`), JSON.stringify(d));
+  }
 });
 
 test("show: a byte that is not UTF-8 in the rationale keeps the file's level", () => {
@@ -278,7 +313,7 @@ test("show: an unreachable origin falls back to standard with a one-line warning
   assert.equal(levelSource(d), "standard default");
   assert.ok(d.warning?.includes("cannot read origin's default branch"), JSON.stringify(d));
   assert.ok(d.warning?.includes("; level standard unless overridden"), JSON.stringify(d));
-  assert.equal(d.runner, "agy");
+  assert.deepEqual(d.runners, DEFAULT_RUNNERS);
   oneLineWarning(d);
   assert.equal(levelSource(show("standard")), "standard override");
   git(clone, "remote", "set-url", "origin", origin);
@@ -312,6 +347,7 @@ test("show: agents holds the levelled agents with the table's values at standard
   const want = {
     standard: {
       "workflow-design": ["opus", "medium"],
+      "workflow-design-reviewer": ["opus", "medium"],
       "pj-planner": ["opus", "medium"],
       "pj-reviewer": ["opus", "medium"],
       "workflow-worker": ["opus", "medium"],
@@ -319,6 +355,7 @@ test("show: agents holds the levelled agents with the table's values at standard
     },
     high: {
       "workflow-design": ["fable", "medium"],
+      "workflow-design-reviewer": ["fable", "medium"],
       "pj-planner": ["fable", "medium"],
       "pj-reviewer": ["fable", "medium"],
       "workflow-worker": ["opus", "high"],
@@ -391,7 +428,7 @@ test("history: evaluated on origin gives --search merged:>2026-11-01 and since",
 });
 
 test("history: a bad runner ignores the file and gives since null and no --search", () => {
-  publish(levelFile("standard", "2026-11-01", "2099-02-18", "codex"));
+  publish(levelFile("standard", "2026-11-01", "2099-02-18", "runners:\n  pj-planner: codex\n"));
   const d = listHistory({ json: "[]" });
   assert.equal(d.status, "ok");
   assert.equal(d.since, null);
