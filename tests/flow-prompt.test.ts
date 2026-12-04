@@ -217,6 +217,78 @@ test("prompt design on a standalone run names the request's issue, the work dire
   lacks(text, "project.sh");
 });
 
+test("prompt design-review on a standalone run names its role, the request's issue to read before the design, the design and the work directory, for workflow-design-reviewer at the run's level", () => {
+  setup();
+  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const shown = JSON.parse(
+    printed(spawnSync("bash", [levelSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" })),
+  );
+  const reviewer = shown.agents["workflow-design-reviewer"];
+  const { json, path, text } = prompted("design-review");
+  assert.equal(path, `${W}/prompts/design-review.md`);
+  assert.deepEqual(
+    [json.agent, json.model, json.effort, json.fallback],
+    ["workflow-design-reviewer", reviewer.model, reviewer.effort, reviewer.fallback],
+  );
+  holds(
+    text,
+    `Read \`${skills}/workflow/roles/design-review.md\` first and follow the role it describes.\n`,
+  );
+  holds(
+    text,
+    "The request is issue #5. Read it with `gh issue view 5 --json title,body,comments` before you open the design.",
+  );
+  holds(text, `Design: ${W}/design.md\n`);
+  holds(text, `Work directory: ${W}\n`);
+  lacks(text, "Scratch:");
+  lacks(text, "The parent:");
+});
+
+test("a standalone run records design, then design-review from its prompt to the work prompt, in run.json", () => {
+  setup();
+  const W = begun(...STANDALONE, "--level", "standard", "--source", "default");
+  prompted("design");
+  printed(flow("design-session", wt, "claude"));
+  prompted("design-review");
+  prompted("work", "work");
+  const { phases } = JSON.parse(read(join(W, "run.json"))) as {
+    readonly phases: readonly { phase: string; start: string; end: string | null }[];
+  };
+  assert.deepEqual(
+    phases.map(({ phase, end }) => [phase, end === null ? "open" : "closed"]),
+    [
+      ["design", "closed"],
+      ["design-review", "closed"],
+      ["work", "open"],
+    ],
+  );
+  const [design, review, work] = phases;
+  assert.ok(design !== undefined && review !== undefined && work !== undefined);
+  assert.ok((design.end ?? "") <= review.start, JSON.stringify(phases));
+  assert.equal(review.end, work.start);
+});
+
+test("prompt design-review exits 1 with nothing written on a run that is not standalone", () => {
+  for (const flags of [
+    [...issueFlags("12", "88")],
+    ["--entry", "sync", "--base", "pj/88", "--parent", "88", "--from", "main", "--tmp", tmp],
+    ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "feat/x"],
+  ]) {
+    setup();
+    printed(flow("begin", wt, ...flags, "--level", "standard", "--source", "default"));
+    const result = flow("prompt", wt, "design-review");
+    assert.equal(result.status, 1, flags.join(" "));
+    assert.equal(
+      lines(result.stderr).at(-1),
+      "flow: design-review needs a run begun with --entry standalone",
+    );
+    assert.ok(!existsSync(join(flowJson("status", wt).workdir, "prompts")), flags.join(" "));
+  }
+  setup();
+  printed(flow("begin", wt, ...STANDALONE, "--level", "standard", "--source", "default"));
+  refused("prompt", wt, "design-review", "work");
+});
+
 test("prompt gives a seat the round 1 wording in round 1 and the restart wording from round 2 on", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");

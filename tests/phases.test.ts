@@ -79,6 +79,32 @@ test("a standalone run walks design, the work, its rounds, a respond and the fin
   ]);
 });
 
+test("a standalone run with a design review opens design-review on its prompt and closes it on the work prompt", () => {
+  const phases = walk(
+    [
+      prompt("design"),
+      { kind: "design-session" },
+      prompt("design-review"),
+      prompt("design-review"),
+      prompt("work", "work"),
+    ],
+    transitionPhase([], { kind: "begin", entry: "standalone" }, at(0)),
+  );
+  assert.deepEqual(shape(phases), [
+    `design ${at(0)}..${at(2)}`,
+    `design-review ${at(3)}..${at(5)}`,
+    `work ${at(5)}..`,
+  ]);
+});
+
+test("prompt design-review closes any phase still open before it opens", () => {
+  const given: readonly PhaseEntry[] = [{ phase: "design", start: at(0), end: null }];
+  assert.deepEqual(shape(transitionPhase(given, prompt("design-review"), at(1))), [
+    `design ${at(0)}..${at(1)}`,
+    `design-review ${at(1)}..`,
+  ]);
+});
+
 test("a run from an issue opens design only on its design prompt", () => {
   for (const entry of ["issue", "pr", "sync"] as const) {
     assert.deepEqual(transitionPhase([], { kind: "begin", entry }, at(0)), [], entry);
@@ -159,6 +185,7 @@ test("phaseLine and parsePhaseLine read each other back, and parsePhaseLine refu
 test("phaseBucket sorts each phase name into its bucket, and an unknown name into none", () => {
   const cases: readonly (readonly [string, string | null])[] = [
     ["design", "design"],
+    ["design-review", "design"],
     ["work", "implement"],
     ["work-respond-3", "implement"],
     ["work-round-1", "review"],
@@ -173,6 +200,8 @@ test("phaseBucket sorts each phase name into its bucket, and an unknown name int
     ["work-round", null],
     ["work-round-0", null],
     ["designs", null],
+    ["design-reviews", null],
+    ["design-review-1", null],
     ["other", null],
   ];
   for (const [phase, bucket] of cases) {

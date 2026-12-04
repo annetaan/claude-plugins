@@ -85,7 +85,7 @@ The `Agent` call is the line of `flow.sh prompt`, `annetaan:workflow-design` wit
 prints (**The prompts** in `workflow/SKILL.md`). When it cannot start, spawn it again as `<plugin>/shared/level.md`
 says, with the same prompt file and the `fallback` `flow.sh prompt` printed.
 
-`runner` of the `level.sh show` JSON that **The level** in `SKILL.md` keeps picks how the design session starts:
+`runners.workflow-design` of the `level.sh show` JSON that **The level** in `SKILL.md` keeps picks how the design session starts:
 
 - **`claude`**: make the `Agent` call, with its fallback, then run
   `<plugin>/scripts/flow.sh design-session <WT> claude`. Nothing of `agy` runs.

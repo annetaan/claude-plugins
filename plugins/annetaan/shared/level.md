@@ -6,12 +6,14 @@ files that names the directory `level.sh` runs in and whether `<level>` comes fr
 
 1. Run `<plugin>/scripts/level.sh show <dir> [<level>]` with the `<dir>` the skill names. `<level>` is the value of
    `level=<level>` in the args, `standard` or `high`, and is left out when the args carry none. The level and the
-   runner are read from `.claude/annetaan-level.md` on origin's default branch, and from nowhere else.
+   runners are read from `.claude/annetaan-level.md` on origin's default branch, and from nowhere else.
 2. It prints `status: ok` with `level`, `source` (`file`, `override` or `default`), `ref`, `evaluated`, `reviewBy`,
-   `runner`, `warning`, `line`, `agents` and `seats`. `runner` is `agy` or `claude`: `claude` only when the file is
-   valid and says so, and `agy` otherwise. `<level>` overrides the level only, and nothing overrides the runner for
-   one run. `agents.<name>` is `{model, effort, fallback}` for each of
-   `workflow-design`, `workflow-worker`, `pj-planner`, `pj-reviewer` and `pj-issue-writer` the level runs.
+   `runners`, `warning`, `line`, `agents` and `seats`. `runners.<role>` is `agy` or `claude` for each of
+   `workflow-design`, `workflow-design-reviewer`, `pj-planner` and `pj-reviewer`: what the file's `runners:` block
+   says for the role, and otherwise its default, `claude` for `workflow-design` and `agy` for the other three. A
+   missing or ignored file gives every role its default. `<level>` overrides the level only, and nothing overrides
+   the runners for one run. `agents.<name>` is `{model, effort, fallback}` for each of `workflow-design`,
+   `workflow-design-reviewer`, `workflow-worker`, `pj-planner`, `pj-reviewer` and `pj-issue-writer` the level runs.
    `seats.<seat>` is `{model, effort, fallback}` for each review seat the level runs. `fallback` is `{model, effort}`
    or null. Keep the JSON.
 3. Print `line` once, and `warning` on a line of its own when it is set. A warning never stops the skill.
@@ -24,12 +26,12 @@ files that names the directory `level.sh` runs in and whether `<level>` comes fr
    With a null `fallback`, the failure is handled as the skill says for that agent.
 7. **Running an agent on agy.**
    - A skill names which of its agents can run on `agy`. In this project those are `workflow-design` in `workflow`
-     and in `pj-auto`'s issue step, `pj-planner` in `pj-plan` and in `pj-auto`'s split step, and `pj-reviewer` in
-     `pj-auto`'s doctor step.
-   - When `runner` is `agy`, the skill writes the prompt the `Agent` call would carry to a file and runs
+     and in `pj-auto`'s issue step, `workflow-design-reviewer` in `workflow`'s standalone design review,
+     `pj-planner` in `pj-plan` and in `pj-auto`'s split step, and `pj-reviewer` in `pj-auto`'s doctor step.
+   - When `runners.<role>` of the agent is `agy`, the skill writes the prompt the `Agent` call would carry to a file and runs
      `<plugin>/scripts/agy-agent.sh start --cwd <dir> --prompt-file <file>` in place of the `Agent` call, with the
      `<dir>` the skill names. On `ok`, `text` is the agent's report, and the skill keeps `conversationId` for as long
-     as it would keep the agent alive. `workflow` also records it, or that the agent runs on Claude, in its
+     as it would keep the agent alive. `workflow` also records the design session's, or that it runs on Claude, in its
      `run.json` with `flow.sh design-session`, so a context summary does not lose it. Each later turn it would send with `SendMessage` goes to a file of its own and
      through `<plugin>/scripts/agy-agent.sh resume --id <conversationId> --cwd <dir> --prompt-file <file>`.
    - On `unavailable` or `error` from `start`, the skill prints one line, `<agent>: agy <status>: <reason>`, then
@@ -39,6 +41,6 @@ files that names the directory `level.sh` runs in and whether `<level>` comes fr
      quoting `reason`.
    - A non-zero exit of `agy-agent.sh` is a usage error or an unexpected failure: quote its message and stop, as
      step 4 says for `level.sh`.
-   - When `runner` is `claude`, the skill spawns the agent with `Agent` as steps 5 and 6 say and runs nothing of
+   - When `runners.<role>` of the agent is `claude`, the skill spawns the agent with `Agent` as steps 5 and 6 say and runs nothing of
      `agy`.
    - The level's `model` and `effort` are not passed to `agy`.

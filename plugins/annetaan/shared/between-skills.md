@@ -255,12 +255,13 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | --- | --- |
 | `**[pj-auto]**` | every step of `pj-auto` |
 | `**[cleanup]**` | `cleanup` |
-| `**[workflow]**` | `workflow`, on the issue of a standalone run whose design stopped with `Split: pj-plan` |
+| `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place, and the parts of a design that stopped with `Split: pj-plan` |
 
 **A comment with no marker is from a human.** A skill reads it as one.
 
 `issue.sh comment`, `close` and `handover` refuse a file that does not start with one of these markers, with the stop
-`no-marker`. `handover` takes only a file that starts with `**[pj-auto]** Handover notes`.
+`no-marker`. `handover` takes only a file that starts with `**[pj-auto]** Handover notes`, and `design` only one that
+starts with `**[workflow]** Design`.
 
 The parent carries a second comment of `pj-auto`'s next to **The handover comment**, one that starts with
 `**[pj-auto]** Decision waits`. `issue.sh decision-wait` writes it and nothing else does. Each line below the marker
@@ -376,6 +377,7 @@ written with Write, so a call is one command.
 | `redraw <P> <k> --since <updatedAt> --body <file> [--edges <file>] [--ask]` | lints the redrawn body of `#<k>` (no reason allowed, and with `--ask` only `decisions-open`), keeps `## Goal` and every existing decision byte for byte (with `--ask`, exactly one open decision appended after the highest `D<n>`), writes the body, applies the `--edges` lines, `<a> add <b>` or `<a> remove <b>` for "`#<a>` blocked by `#<b>`" between open sub-issues of `#<P>`, checks for a cycle once and rewrites the parent's `## Order` with no `--since`, then runs `project.sh <P> --check <k>` |
 | `comment <n> --body <file>` | posts a marked comment (**Comments**) |
 | `handover <P> [--since <updated_at>] --body <file>` | rewrites the parent's handover comment; without `--since`, posts it only when the parent has none (**The handover comment**) |
+| `design <n> --body <file>` | posts the issue's design comment, the one that starts with `**[workflow]** Design`, or rewrites it in place when `#<n>` already has one, and adds `action`, `created` or `updated` (**Comments**) |
 | `close <n> --reason completed\|not-planned --comment <file>` | posts the marked comment and closes `#<n>` in one write; on an issue already closed, writes nothing |
 | `decision-wait <P> start <issue>\|end` | `start` opens a wait for `#<issue>` in the parent's decision waits comment, posting the comment when there is none, and writes nothing when `#<issue>` already has an open wait; `end` closes each open wait whose issue has no open decision left, at the last edit on GitHub that ticked a box since the wait started, or at the issue's `updatedAt`, or now, and writes nothing when no wait closes (**Comments**) |
 
@@ -386,7 +388,7 @@ relationships and new comments replace no text a human wrote, and take none.
 **The output** is one JSON object, and the exit is 0 on a write and on a refusal.
 
 - A write prints `status` `ok`. `take`, `open`, `parent` and `sub` add `number` and `url`, `titles` adds `changed`, the numbers
-  it retitled, `decisions` adds `numbers`, the `D<n>` numbers it gave the decisions in order, and `redraw` adds `reordered`, true when `#<k>` has an open blocker after the edges. `decision-wait
+  it retitled, `decisions` adds `numbers`, the `D<n>` numbers it gave the decisions in order, `redraw` adds `reordered`, true when `#<k>` has an open blocker after the edges, and `design` adds `action`, `created` or `updated`. `decision-wait
   start` adds `started` and `issue`, and `decision-wait end` adds `closed`, one `parent`, `issue`, `start`, `end` and
   `seconds` per wait it closed.
 - A refusal prints `status` `stop`, with a `reason` and a `message`.
@@ -401,7 +403,7 @@ body is already written), and `check`.
   which holds GitHub's text. The model merges the human's change and writes again with the new value, except where a
   skill takes the stop `user`. A first `handover` stops `moved` when a handover comment already exists, and one with
   `--since` stops `moved` when the comment is gone.
-- `closed`: the issue written to is closed. For `label`, `relate`, `edit`, `comment` and `take` that is `#<n>`, for
+- `closed`: the issue written to is closed. For `label`, `relate`, `edit`, `comment`, `design` and `take` that is `#<n>`, for
   `sub`, `order`, `decisions`, `handover` and `decision-wait` `#<P>`, and for `redraw` `#<k>` or `#<P>`. `close` and `titles` never stop
   on it.
 - `no-marker`: the comment file does not start with a marker (**Comments**). The model fixes the file and runs the

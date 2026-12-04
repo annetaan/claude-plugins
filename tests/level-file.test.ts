@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEFAULT_RUNNERS,
   historyGroups,
   parseLevelFile,
+  RUNNER_ROLES,
   perRun,
   showFields,
   withFallback,
@@ -11,8 +13,20 @@ import {
 import { summarizeDecisionWaits } from "../plugins/annetaan/scripts/pure/decision-waits.ts";
 import type { PrSignal } from "../plugins/annetaan/scripts/pure/reverts.ts";
 
-const file = (level: string, evaluated: string, reviewBy: string, runner?: string): string =>
-  `---\nlevel: ${level}\n${runner === undefined ? "" : `runner: ${runner}\n`}evaluated: ${evaluated}\nreview-by: ${reviewBy}\n---\n\n# Level\n`;
+const file = (level: string, evaluated: string, reviewBy: string, runners = ""): string =>
+  `---\nlevel: ${level}\n${runners}evaluated: ${evaluated}\nreview-by: ${reviewBy}\n---\n\n# Level\n`;
+
+const DEFAULTS = {
+  "workflow-design": "claude",
+  "workflow-design-reviewer": "agy",
+  "pj-planner": "agy",
+  "pj-reviewer": "agy",
+};
+
+test("DEFAULT_RUNNERS puts workflow-design on claude and the other three roles on agy", () => {
+  assert.deepEqual(DEFAULT_RUNNERS, DEFAULTS);
+  assert.deepEqual(Object.keys(DEFAULT_RUNNERS), [...RUNNER_ROLES]);
+});
 
 test("parseLevelFile reads the level and the two dates from the front matter", () => {
   assert.deepEqual(parseLevelFile(file("high", "2026-01-01", "2026-04-01")), {
@@ -20,18 +34,42 @@ test("parseLevelFile reads the level and the two dates from the front matter", (
     level: "high",
     evaluated: "2026-01-01",
     reviewBy: "2026-04-01",
-    runner: "agy",
+    runners: DEFAULTS,
   });
 });
 
-test("parseLevelFile reads runner and gives agy without the line", () => {
-  const runnerOf = (text: string): string | null => {
+test("parseLevelFile reads the runners block and fills the roles it leaves out from the defaults", () => {
+  const runnersOf = (text: string): unknown => {
     const parsed = parseLevelFile(text);
-    return parsed.invalid === null ? parsed.runner : null;
+    return parsed.invalid === null ? parsed.runners : parsed.invalid;
   };
-  assert.equal(runnerOf(file("high", "2026-01-01", "2026-04-01", "claude")), "claude");
-  assert.equal(runnerOf(file("high", "2026-01-01", "2026-04-01", "agy")), "agy");
-  assert.equal(runnerOf(file("high", "2026-01-01", "2026-04-01")), "agy");
+  assert.deepEqual(
+    runnersOf(
+      file(
+        "high",
+        "2026-01-01",
+        "2026-04-01",
+        "runners:\n  workflow-design: agy\n  workflow-design-reviewer: claude\n  pj-planner: claude\n  pj-reviewer: claude\n",
+      ),
+    ),
+    {
+      "workflow-design": "agy",
+      "workflow-design-reviewer": "claude",
+      "pj-planner": "claude",
+      "pj-reviewer": "claude",
+    },
+  );
+  assert.deepEqual(
+    runnersOf(file("high", "2026-01-01", "2026-04-01", "runners:\n  pj-planner: claude\n")),
+    { ...DEFAULTS, "pj-planner": "claude" },
+  );
+  assert.deepEqual(runnersOf(file("high", "2026-01-01", "2026-04-01", "runners:\n")), DEFAULTS);
+  assert.deepEqual(
+    runnersOf(
+      "---\nlevel: high\nevaluated: 2026-01-01\nrunners:\n\tpj-reviewer: claude\nreview-by: 2026-04-01\n---\n",
+    ),
+    { ...DEFAULTS, "pj-reviewer": "claude" },
+  );
 });
 
 test("parseLevelFile names what is wrong", () => {
@@ -44,12 +82,45 @@ test("parseLevelFile names what is wrong", () => {
   assert.deepEqual(parseLevelFile(file("high", "2026-02-30", "2026-04-01")), {
     invalid: "evaluated and review-by are not both dates as YYYY-MM-DD",
   });
-  assert.deepEqual(parseLevelFile(file("high", "2026-01-01", "2026-04-01", "codex")), {
-    invalid: "runner is not agy or claude",
+  assert.deepEqual(parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runner: claude\n")), {
+    invalid: "runner is replaced by runners",
   });
-  assert.deepEqual(parseLevelFile(file("high", "2026-01-01", "2026-04-01", "")), {
-    invalid: "runner is not agy or claude",
+  assert.deepEqual(parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runner:\n")), {
+    invalid: "runner is replaced by runners",
   });
+  assert.deepEqual(parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners: agy\n")), {
+    invalid: "runners must be a role mapping",
+  });
+  assert.deepEqual(
+    parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  workflow-worker: agy\n")),
+    { invalid: "unknown runner role: workflow-worker" },
+  );
+  assert.deepEqual(
+    parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  pj-planner: codex\n")),
+    { invalid: "runner for pj-planner is not agy or claude" },
+  );
+  assert.deepEqual(
+    parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  pj-planner:\n")),
+    { invalid: "runner for pj-planner is not agy or claude" },
+  );
+  assert.deepEqual(
+    parseLevelFile(
+      file(
+        "high",
+        "2026-01-01",
+        "2026-04-01",
+        "runners:\n  pj-planner: agy\n  pj-planner: claude\n",
+      ),
+    ),
+    { invalid: "duplicate runner role: pj-planner" },
+  );
+});
+
+test("parseLevelFile reads indented lines as runners only under runners:", () => {
+  const parsed = parseLevelFile(
+    "---\nlevel: high\n  pj-planner: claude\nevaluated: 2026-01-01\nreview-by: 2026-04-01\n---\n",
+  );
+  assert.deepEqual(parsed.invalid === null ? parsed.runners : parsed.invalid, DEFAULTS);
 });
 
 test("showFields warns when review-by has passed and an override wins", () => {
@@ -87,28 +158,43 @@ test("showFields gives line from the level and source it settles, override inclu
   );
 });
 
-test("showFields gives the file's runner, and agy when there is no file, the file is ignored or the branch cannot be read", () => {
+test("showFields gives the file's runners, and the defaults when there is no file, the file is ignored or the branch cannot be read", () => {
   const today = "2026-02-01";
-  const claude = {
+  const block = "runners:\n  workflow-design: agy\n  pj-reviewer: claude\n";
+  const given = { ...DEFAULTS, "workflow-design": "agy", "pj-reviewer": "claude" };
+  const read = {
     problem: null,
     ref: "origin/main",
-    text: file("high", "2026-01-01", "2026-04-01", "claude"),
+    text: file("high", "2026-01-01", "2026-04-01", block),
   };
-  assert.equal(showFields(claude, null, today)["runner"], "claude");
-  assert.equal(showFields(claude, "standard", today)["runner"], "claude");
-  assert.equal(
-    showFields({ problem: null, ref: "origin/main", text: null }, null, today)["runner"],
-    "agy",
+  assert.deepEqual(showFields(read, null, today)["runners"], given);
+  assert.deepEqual(showFields(read, "standard", today)["runners"], given);
+  assert.equal(showFields(read, null, today)["runner"], undefined);
+  assert.deepEqual(
+    showFields({ problem: null, ref: "origin/main", text: null }, null, today)["runners"],
+    DEFAULTS,
   );
   const ignored = {
     problem: null,
     ref: "origin/main",
-    text: file("low", "2026-01-01", "2026-04-01", "claude"),
+    text: file("low", "2026-01-01", "2026-04-01", block),
   };
-  assert.equal(showFields(ignored, null, today)["runner"], "agy");
+  assert.deepEqual(showFields(ignored, null, today)["runners"], DEFAULTS);
+  const legacy = {
+    problem: null,
+    ref: "origin/main",
+    text: file("high", "2026-01-01", "2026-04-01", "runner: claude\n"),
+  };
+  const shown = showFields(legacy, null, today);
+  assert.deepEqual(shown["runners"], DEFAULTS);
+  assert.equal(shown["level"], "standard");
   assert.equal(
-    showFields({ problem: "origin names no default branch" }, null, today)["runner"],
-    "agy",
+    shown["warning"],
+    "origin/main:.claude/annetaan-level.md: runner is replaced by runners; ignored",
+  );
+  assert.deepEqual(
+    showFields({ problem: "origin names no default branch" }, null, today)["runners"],
+    DEFAULTS,
   );
 });
 
