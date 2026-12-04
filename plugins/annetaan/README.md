@@ -27,8 +27,8 @@ its reviewer, on it when it is on `PATH` and signed in, and on Claude otherwise.
 `workflow` runs one implementation for one request: a design, then the change implemented, reviewed
 and committed, and at the end a pull request. Everything in this plugin that writes code goes through it.
 While it runs, its state lives in the session and in its work report under `work-reports/` on disk. Nothing reaches
-GitHub until the finish step pushes and opens a pull request, apart from the `doing` label and the assignee on the one
-issue a request names. It works in a worktree of its own.
+GitHub until the finish step pushes and opens a pull request, apart from the run's one issue: the one the request
+names, or the request filed as a new one, labelled `doing` and assigned to you. It works in a worktree of its own.
 
 ### The pj skills drive workflow
 
@@ -155,8 +155,10 @@ report that `/annetaan:cleanup` moves into your clone
 `agy` when the repository's [runner](#levels) is `agy`, and on `annetaan:workflow-design` when `agy` cannot take its
 first turn. A later turn that fails on `agy` stops the run.
 
-Given one issue, the run labels it `doing`, assigns it to you and closes it from the pull request, which is assigned
-to you too.
+Every run works from one issue. Given one, the run takes it. Otherwise it files your request as a new issue, in the
+repository's language, without asking. The run labels the issue `doing`, assigns it to you and closes it from the pull
+request, which is assigned to you too. A design that stops at three parts or more posts them on the issue and leaves
+it open for `pj-plan`.
 
 A run that stops with no pull request leaves one entry in `IMPOSSIBLE.md` at the root of your clone, kept out of git
 through `/IMPOSSIBLE.md` in `.git/info/exclude`: what it tried, why it stopped, what was missing, and the models it ran

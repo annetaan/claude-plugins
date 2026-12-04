@@ -72,6 +72,7 @@ case "$1 $2" in
       exit 1
     fi ;;
   "issue create")
+    if [ -e "$FAKE/create-fail" ]; then echo "the repository has disabled issues" >&2; exit 1; fi
     case " $* " in *" --body-file - "*) cat > "$FAKE/body-$(cat "$FAKE/next")" ;; esac
     echo "https://github.com/o/r/issues/$(cat "$FAKE/next")" ;;
   "issue edit")
@@ -333,7 +334,7 @@ const parentOpenMd = file(
 
 test("comment-markers.ts and issue.ts import MARKERS, markerProblem and LABELS, run no command, keep every label description within 100 characters, and match the Labels table", () => {
   setup();
-  assert.deepEqual(MARKERS, ["**[pj-auto]**", "**[cleanup]**"]);
+  assert.deepEqual(MARKERS, ["**[pj-auto]**", "**[cleanup]**", "**[workflow]**"]);
   assert.equal(markerProblem(markedMd, read(markedMd)), null);
   assert.equal(markerProblem(plainMd, read(plainMd)), `${plainMd} does not start with a marker`);
   const long = Object.entries(LABELS).filter(([, [, text]]) => text.length > 100);
@@ -487,6 +488,67 @@ test("take refuses a malformed argument as a usage error", () => {
     assert.match(result.stderr, /^issue: argument ref: not /m, arg);
   }
   assert.deepEqual(ghLog(), []);
+});
+
+test("open files the issue labelled doing and assigned to @me in one write, creating the label when missing", () => {
+  setup();
+  const out = printed(issue("open", "--title", "Retry failed jobs", "--body", bodyMd));
+  assert.deepEqual(
+    [out["status"], out["number"], out["url"]],
+    ["ok", 7, "https://github.com/o/r/issues/7"],
+  );
+  assert.deepEqual(writes(), [
+    `label create doing --color 1D76DB --description ${doingDescription}`,
+    `issue create --title Retry failed jobs --label doing --assignee @me --body-file ${bodyMd}`,
+  ]);
+});
+
+test("open reuses an existing doing label", () => {
+  setup();
+  writeFileSync(join(fake, "labels"), "doing\n");
+  assert.equal(printed(issue("open", "--title", "T", "--body", bodyMd))["status"], "ok");
+  assert.ok(!ghLog().some((l) => l.includes("--force")));
+  assert.equal(ghLog().filter((l) => l.startsWith("issue create")).length, 1);
+});
+
+test("open refuses an empty title or a missing body as a usage error and writes nothing", () => {
+  setup();
+  const cases: readonly (readonly [readonly string[], RegExp])[] = [
+    [["--title", "", "--body", bodyMd], /^issue: argument --title: the title is empty$/m],
+    [["--title", "  ", "--body", bodyMd], /^issue: argument --title: the title is empty$/m],
+    [["--body", bodyMd], /^issue: the following arguments are required: --title$/m],
+    [["--title", "T"], /^issue: the following arguments are required: --body$/m],
+    [
+      ["--title", "T", "--body", join(tmp, "missing.md")],
+      /^issue: argument --body: no such file: /m,
+    ],
+  ];
+  for (const [args, message] of cases) {
+    const result = issue("open", ...args);
+    assert.equal(result.code, 1, args.join(" "));
+    assert.equal(result.stdout, "", args.join(" "));
+    assert.match(result.stderr, message, args.join(" "));
+  }
+  assert.deepEqual(ghLog(), []);
+});
+
+test("open exits 1 with gh's message when the issue cannot be filed", () => {
+  setup();
+  writeFileSync(join(fake, "create-fail"), "");
+  const result = issue("open", "--title", "T", "--body", bodyMd);
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, "");
+  assert.match(
+    result.stderr,
+    /^issue: gh issue create --title T --label doing --assignee @me --body-file \S+ failed: the repository has disabled issues$/m,
+  );
+});
+
+test("comment posts a file that starts with the workflow marker", () => {
+  setup();
+  const split = file("split.md", "**[workflow]** This request holds three parts.\n");
+  assert.equal(printed(issue("comment", "2", "--body", split))["status"], "ok");
+  assert.deepEqual(writes(), [`issue comment 2 --body-file ${split}`]);
 });
 
 test("parent files the project with From and Roadmap above the body in one write", () => {

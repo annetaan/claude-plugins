@@ -37,6 +37,8 @@ import { readCheck, readOrder, readParent, readProject } from "./project.ts";
 const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...]
                                    add and remove labels on #<n> in one call, at least one of the two; make sure each added label exists
        issue.sh take <n>|<url>     label #<n> doing and assign it to @me in one write; stop on another repository, a pull request, a closed issue or a pj issue
+       issue.sh open --title <t> --body <file>
+                                   file an issue labelled doing and assigned to @me in one write, making sure doing exists
        issue.sh parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>
                                    lint the parent body with its From: and Roadmap: lines and file it labelled project in one write
        issue.sh sub <P> --title <t> [--blocked-by <n>,<m>] [--blocking <k>] [--label <name>] --body <file>
@@ -276,6 +278,25 @@ const takeWrite = (ref: IssueRef): StatusObject => {
   ensureLabel("doing");
   gh(["issue", "edit", String(n), "--add-label", "doing", "--add-assignee", "@me"]);
   return { status: "ok", number: n, url: raw.url };
+};
+
+const openWrite = (title: string, body: string): StatusObject => {
+  ensureLabel("doing");
+  const { number, url } = filed(
+    gh([
+      "issue",
+      "create",
+      "--title",
+      title,
+      "--label",
+      "doing",
+      "--assignee",
+      "@me",
+      "--body-file",
+      body,
+    ]),
+  );
+  return { status: "ok", number, url };
 };
 
 type ParentArgs = {
@@ -943,9 +964,17 @@ class Args {
 
 const text = (s: string): string => s;
 
+const title = (s: string): string => {
+  if (s.trim() === "") {
+    throw new TypeError("the title is empty");
+  }
+  return s;
+};
+
 const COMMANDS = [
   "label",
   "take",
+  "open",
   "parent",
   "sub",
   "relate",
@@ -977,6 +1006,10 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
     case "take": {
       const a = args(["ref"], {});
       return takeWrite(a.at("ref", issueRef));
+    }
+    case "open": {
+      const a = args([], { "--title": 1, "--body": 1 });
+      return openWrite(a.required("--title", title), a.required("--body", existingFile));
     }
     case "parent": {
       const a = args([], {

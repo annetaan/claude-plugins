@@ -152,7 +152,7 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   holds(text, `The format of an issue: ${plugin}/shared/format.md`);
 });
 
-test("prompt picks the merge lines for the merge scope, the work lines for work, and no issue line or handover notes outside an issue run", () => {
+test("prompt picks the merge lines for the merge scope, the work lines for work, the request's issue for a standalone work seat alone, and no handover notes outside an issue run", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   let { text } = prompted("work", "merge");
@@ -166,6 +166,7 @@ test("prompt picks the merge lines for the merge scope, the work lines for work,
   holds(text, "The evidence is `merge-evidence.md`.");
   holds(text, "Write your seat file as `merge-round-1-a.md`");
   lacks(text, `Design: ${W}/design.md`);
+  lacks(text, "issue #");
   ({ text } = prompted("commit", "merge"));
   holds(text, "git commit --no-edit");
   lacks(text, "The change passed review");
@@ -173,6 +174,10 @@ test("prompt picks the merge lines for the merge scope, the work lines for work,
   holds(text, `Design: ${W}/design.md`);
   holds(text, `Under review: the change of ${W}/design.md.`);
   holds(text, "Write your seat file as `work-round-1-b.md`");
+  holds(
+    text,
+    "The request is issue #5. Read it with `gh issue view 5 --json title,body,comments`.",
+  );
   lacks(text, "MERGE_HEAD");
   ({ text } = prompted("work", "work"));
   holds(text, "Branch: none");
@@ -181,11 +186,35 @@ test("prompt picks the merge lines for the merge scope, the work lines for work,
   holds(text, "or into several when that helps a reader");
   for (const name of readdirSync(join(W, "prompts")).filter((file) => file.endsWith(".md"))) {
     const each = read(join(W, "prompts", name));
-    lacks(each, "issue #");
+    if (name !== "seat-work-b.md") {
+      lacks(each, "issue #");
+    }
     lacks(each, "Adaptations");
     lacks(each, "Handover notes");
     lacks(each, "notes for the next issue");
   }
+});
+
+test("prompt design on a standalone run names the request's issue, the work directory and the scratch directory, and none of an issue run's lines", () => {
+  setup();
+  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const { json, path, text } = prompted("design");
+  assert.equal(path, `${W}/prompts/design.md`);
+  assert.equal(json.agent, "workflow-design");
+  holds(
+    text,
+    `Read \`${skills}/workflow/roles/design.md\` first and follow the role it describes.\n`,
+  );
+  holds(
+    text,
+    "The request is issue #5. Read it with `gh issue view 5 --json title,body,comments`.",
+  );
+  holds(text, `Work directory: ${W}\n`);
+  holds(text, `Scratch: ${W}/scratch/design`);
+  lacks(text, "Detailing an issue");
+  lacks(text, "The parent:");
+  lacks(text, "Handover notes");
+  lacks(text, "project.sh");
 });
 
 test("prompt gives a seat the round 1 wording in round 1 and the restart wording from round 2 on", () => {
@@ -268,7 +297,7 @@ test("prompt keeps the text of a placeholder inside a commit subject as it is, a
   assert.equal(read(path), text);
 });
 
-test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argument count, on detail, on a task or integration scope, on seat b at standard, on design outside an issue run, and on again and respond before the scope's first round file", () => {
+test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argument count, on detail, on a task or integration scope, on seat b at standard, on design in a pr or a sync run, and on again and respond before the scope's first round file", () => {
   setup();
   const d = flowJson("prompt", wt, "work", "work");
   assert.deepEqual([d.status, d.reason], ["stop", "no-run"]);
@@ -292,7 +321,6 @@ test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argume
   const seatB = flow("prompt", wt, "seat", "work", "b");
   assert.equal(seatB.status, 1, seatB.stderr);
   assert.equal(lines(seatB.stderr).at(-1), "flow: level standard runs no seat b");
-  refused("prompt", wt, "design");
   refused("prompt", wt, "again", "work");
   refused("prompt", wt, "respond", "work");
   refused("prompt", wt, "work", "integration");
@@ -310,6 +338,10 @@ test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argume
     printed(flow("begin", wt, ...flags, "--level", "standard", "--source", "default"));
     const result = flow("prompt", wt, "design");
     assert.equal(result.status, 1, flags.join(" "));
-    assert.equal(lines(result.stderr).at(-1), "flow: design needs a run begun with --entry issue");
+    assert.equal(
+      lines(result.stderr).at(-1),
+      "flow: design needs a run begun with --entry standalone or --entry issue",
+    );
+    assert.ok(!existsSync(join(flowJson("status", wt).workdir, "prompts")), flags.join(" "));
   }
 });

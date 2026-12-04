@@ -25,7 +25,7 @@ A diff on its own is not enough. Read the callers and the callees of every symbo
 
 ## The intent
 
-A finding is measured against the intent: the design and its acceptance criteria, read from the file your prompt names (`<WORKDIR>/merge.md` in a merge), and the repository's instructions. Whether the change follows the design, and whether it stays inside it, are part of the review. When the design is an issue, its checked decisions bind, and so do the issue's `### Left broken`, the `# Left broken on the base branch` part of `<WORKDIR>/design.md` and the adaptations in `<WORKDIR>/adaptations.md`. A change against a checked option is a break even when it works. A change to a file outside the issue's file list is one too, unless the adaptations list it and it touches nothing another issue relies on.
+A finding is measured against the intent: the design and its acceptance criteria, read from the file your prompt names (`<WORKDIR>/merge.md` in a merge), and the repository's instructions. On a standalone run the request lives in the issue your prompt names, which you read beside `<WORKDIR>/design.md`. Whether the change follows the design, and whether it stays inside it, are part of the review. When the design is an issue, its checked decisions bind, and so do the issue's `### Left broken`, the `# Left broken on the base branch` part of `<WORKDIR>/design.md` and the adaptations in `<WORKDIR>/adaptations.md`. A change against a checked option is a break even when it works. A change to a file outside the issue's file list is one too, unless the adaptations list it and it touches nothing another issue relies on.
 
 ## What a run can show
 

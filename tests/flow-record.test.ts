@@ -156,9 +156,10 @@ test("record: no log.md gives stop no-log, no review/ gives stop no-review", () 
   assert.ok(!existsSync(join(recordW, "log.md")), "record without log.md wrote one");
 });
 
-test("record: outside an issue run the top of log.md is left alone", () => {
+test("record: on a pr or a sync run the top of log.md is left alone", () => {
+  const pr = ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "feat/x"];
   const sync = ["--entry", "sync", "--base", "pj/88", "--parent", "88", "--from", "main"];
-  for (const flags of [STANDALONE, [...sync, "--tmp", tmp]]) {
+  for (const flags of [pr, [...sync, "--tmp", tmp]]) {
     setup();
     const W = begun(...flags, "--level", "high", "--source", "default");
     write(
@@ -178,12 +179,12 @@ const standaloneWant = `Closes #5\n\n## What changed\n\nthe body\n\n${LINE}\n`;
 
 const standaloneTaken = (): string => {
   setup();
-  const W = begun(...STANDALONE, "--issue", "5", "--level", "standard", "--source", "file");
+  const W = begun(...STANDALONE, "--level", "standard", "--source", "file");
   reviewed(join(W, "review"));
   return W;
 };
 
-test("record: a standalone run with an issue writes Closes #<n> as the head", () => {
+test("record: a standalone run writes Closes #<n> as the head", () => {
   const W = standaloneTaken();
   write(join(W, "log.md"), "## What changed\n\nthe body\n");
   const d = recorded();
@@ -191,7 +192,7 @@ test("record: a standalone run with an issue writes Closes #<n> as the head", ()
   assert.equal(read(join(W, "log.md")), standaloneWant);
 });
 
-test("record: a standalone run with an issue run twice leaves one Closes head", () => {
+test("record: a standalone run recorded twice leaves one Closes head", () => {
   const W = standaloneTaken();
   write(join(W, "log.md"), "## What changed\n\nthe body\n");
   assert.equal(recorded().status, "ok");
@@ -201,7 +202,7 @@ test("record: a standalone run with an issue run twice leaves one Closes head", 
   assert.equal(lines(log).filter((line) => line.startsWith("Closes ")).length, 1);
 });
 
-test("record: a standalone run with an issue replaces a head already there", () => {
+test("record: a standalone run replaces a head already there", () => {
   const W = standaloneTaken();
   write(join(W, "log.md"), "Implements #7\n\nCloses #9\n\n## What changed\n\nthe body\n");
   assert.equal(recorded().status, "ok");
@@ -310,7 +311,7 @@ test("record: phase times from begin to record land in run.json and as Phase: li
   assert.equal(d.line, line);
   assert.equal(
     read(join(W, "log.md")),
-    `## What changed\n\nthe body\n\n${want.join("\n")}\n${line}\n`,
+    `Closes #5\n\n## What changed\n\nthe body\n\n${want.join("\n")}\n${line}\n`,
   );
 });
 

@@ -1,3 +1,13 @@
+<if standalone>
+Read `<skills>/workflow/roles/design.md` first and follow the role it describes.
+
+The request is issue #<n>. Read it with `gh issue view <n> --json title,body,comments`.
+
+Work directory: <WORKDIR>
+
+Scratch: <WORKDIR>/scratch/design
+<end>
+<if issue>
 Read `<skills>/workflow/roles/design.md` first and follow the role it describes, and within it **Detailing an issue** in `<skills>/workflow/roles/design.md`.
 
 The issue: #<n>
@@ -11,3 +21,4 @@ Design: <WORKDIR>/design.md
 Handover notes: <WORKDIR>/notes.md
 
 Scratch: <WORKDIR>/scratch/design
+<end>

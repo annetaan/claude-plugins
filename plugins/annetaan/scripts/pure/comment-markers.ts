@@ -1,4 +1,4 @@
-export const MARKERS: readonly string[] = ["**[pj-auto]**", "**[cleanup]**"];
+export const MARKERS: readonly string[] = ["**[pj-auto]**", "**[cleanup]**", "**[workflow]**"];
 
 export const HANDOVER = "**[pj-auto]** Handover notes";
 

@@ -108,7 +108,7 @@ open merged parent as `user` / `cleanup`, and `startable` and the base branch of
 | `project` | The parent issue of a pj project. Its sub-issues are the project's tasks. |
 | `doing` | Work has started: a pj parent whose sub-issues are filed, or an issue a workflow run took up. |
 
-**`issue.sh label`, `take`, `sub --label` and `parent` make sure a label exists before they first add it**, with the color
+**`issue.sh label`, `take`, `open`, `sub --label` and `parent` make sure a label exists before they first add it**, with the color
 and the description `issue.ts` holds. A label the repository already has is reused as it is and never overwritten.
 
 Only the doctor step adds `ready`, after its project review, to an issue that meets the bar
@@ -117,9 +117,10 @@ alone, so the user runs `/annetaan:pj-auto <P>` after ticking, and `--next` name
 
 The parent never gets `ready` and is never worked on.
 
-The split step adds `doing` to the parent once its sub-issues are filed. A standalone `workflow` run adds it to the one
-issue its request gives it, with `issue.sh take`, which also assigns that issue to the person running it and refuses a
-parent or a sub-issue of one (`project`), because the pj skills own those. Nothing else adds it. Nothing takes it
+The split step adds `doing` to the parent once its sub-issues are filed. A standalone `workflow` run adds it to its one
+issue: with `issue.sh take` on the issue its request names, which also assigns that issue to the person running it and
+refuses a parent or a sub-issue of one (`project`), because the pj skills own those, or with `issue.sh open`, which
+files the request as a new issue labelled `doing` and assigned to that person. Nothing else adds it. Nothing takes it
 off, and it stays on a closed issue. Nothing reads it to decide anything: a project counts as split when it has a
 sub-issue (**Picking the project**), and `doing` is there for a human to filter by. No comment goes with it.
 
@@ -254,6 +255,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | --- | --- |
 | `**[pj-auto]**` | every step of `pj-auto` |
 | `**[cleanup]**` | `cleanup` |
+| `**[workflow]**` | `workflow`, on the issue of a standalone run whose design stopped with `Split: pj-plan` |
 
 **A comment with no marker is from a human.** A skill reads it as one.
 
@@ -363,6 +365,7 @@ written with Write, so a call is one command.
 | --- | --- |
 | `label <n> [--add <name>,...] [--remove <name>,...]` | adds and removes labels on `#<n>` in one call, at least one of the two, and makes sure each label it adds exists (**Labels**) |
 | `take <n>\|<url>` | labels `#<n>` `doing` and assigns it to `@me` in one write, after making sure `doing` exists; refuses an issue of another repository, a pull request, a closed issue, and an issue labelled `project` or whose parent is |
+| `open --title <t> --body <file>` | files an issue labelled `doing` and assigned to `@me` in one write, after making sure `doing` exists, and prints its `number` and `url`; refuses an empty title |
 | `parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>` | lints the body with its `From:` line and, given `--roadmap`, its `Roadmap:` line, and files the parent labelled `project`, blocked by the parents named, with those lines above the body, in one write |
 | `sub <P> --title <t> [--blocked-by <n>,<m>] [--blocking <k>] [--label <name>] --body <file>` | files a sub-issue of `#<P>` with its edges and label, refuses a body whose lint fails on anything but `decisions-open` and `stub`, and, with edges, reads `project.sh <P> --order` before it writes anything, writes nothing when that read fails, and runs the cycle check again after its edges |
 | `relate <n> add\|remove <m>` | adds or removes "`#<n>` blocked by `#<m>`", between two sub-issues or two parents; on an add it reads `project.sh --order` of the project of `#<n>` before it writes, writes nothing when that read fails, runs the cycle check again after the edge, and takes the edge back off when it made a cycle |
@@ -382,7 +385,7 @@ relationships and new comments replace no text a human wrote, and take none.
 
 **The output** is one JSON object, and the exit is 0 on a write and on a refusal.
 
-- A write prints `status` `ok`. `parent`, `sub` and `take` add `number` and `url`, `titles` adds `changed`, the numbers
+- A write prints `status` `ok`. `take`, `open`, `parent` and `sub` add `number` and `url`, `titles` adds `changed`, the numbers
   it retitled, `decisions` adds `numbers`, the `D<n>` numbers it gave the decisions in order, and `redraw` adds `reordered`, true when `#<k>` has an open blocker after the edges. `decision-wait
   start` adds `started` and `issue`, and `decision-wait end` adds `closed`, one `parent`, `issue`, `start`, `end` and
   `seconds` per wait it closed.

@@ -4,6 +4,9 @@ You are seat <seat>.
 
 <if work>
 Design: <WORKDIR>/design.md
+<if standalone>
+The request is issue #<n>. Read it with `gh issue view <n> --json title,body,comments`.
+<end>
 <end>
 <if merge>
 Design: <WORKDIR>/merge.md

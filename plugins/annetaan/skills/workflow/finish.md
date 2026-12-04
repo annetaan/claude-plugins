@@ -38,7 +38,7 @@ Then write the head, the `Phase:` lines and the `Level:` line into `log.md`:
 <plugin>/scripts/flow.sh record <WT>
 ```
 
-It reads the `run.json` that `flow.sh begin` wrote. It writes the head at the top of `log.md`, in place of any head already there: `Implements #<issue>` and `Part of #<parent>` for a run from an issue, `Closes #<issue>` for a standalone run that took an issue (**The issue** in `standalone.md`), and none otherwise. It closes the `finish` phase in `run.json`, then appends one `Phase: <name> <start>..<end>` line per closed phase of `run.json` and one `Level:` line, with what `begin` stored and the review counts, to the end, in place of any such lines already there, so the pull request body carries them all. A `stop` (`no-log`, `no-review`) is a failed step of the finish: quote `message` and go to the entry's ending, as for a failed push.
+It reads the `run.json` that `flow.sh begin` wrote. It writes the head at the top of `log.md`, in place of any head already there: `Implements #<issue>` and `Part of #<parent>` for a run from an issue, and `Closes #<issue>` for a standalone run, whose issue **The issue** in `standalone.md` filed or took. It closes the `finish` phase in `run.json`, then appends one `Phase: <name> <start>..<end>` line per closed phase of `run.json` and one `Level:` line, with what `begin` stored and the review counts, to the end, in place of any such lines already there, so the pull request body carries them all. A `stop` (`no-log`, `no-review`) is a failed step of the finish: quote `message` and go to the entry's ending, as for a failed push.
 
 Then open the pull request.
 
@@ -66,7 +66,7 @@ gh pr create --base <base> --title "..." --body-file log.md --assignee @me \
   --attach './after.png#After: a filter bar sits above the list'
 ```
 
-- **`--assignee @me` makes the person running the run the assignee of the run's pull request**, with or without an issue taken, with or without screenshots. The `.worktreeinclude` pull request of `include.sh share` gets no assignee.
+- **`--assignee @me` makes the person running the run the assignee of the run's pull request**, with or without screenshots. The `.worktreeinclude` pull request of `include.sh share` gets no assignee.
 - **`--attach` needs gh 2.99.0 or later**, which **The start check** in `worktree.md` has confirmed, and it works on GitHub.com and GitHub Enterprise Cloud.
 - **Run it from `<WORKDIR>` and pass the same relative paths the report uses.** gh replaces a path the body already references with the uploaded URL, and appends the attachment when it finds no reference. `./before.png` in the body and an absolute path on the flag do not match, so the images land at the bottom in the wrong order.
 - Alt text follows the path after `#`. Left out, the filename becomes the alt text. Write what the picture shows.

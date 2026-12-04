@@ -102,14 +102,15 @@ Reach the design session with the user's change, as they wrote it:
   mkdir -p <WORKDIR>/scratch/design
   ```
 
-  Then make this call, with `agents.workflow-design` of the status, `$FLOW` and the paths written out, and the text of
+  Then make this call, with `agents.workflow-design` of the status, `$FLOW`, the paths and `issue` of the status
+  written out, and the text of
   `$FLOW/prompts/worktree-line.md` last, the real paths written for `<WT>` and `<MAIN>`. When it cannot start, spawn it
   again with `agents.workflow-design.fallback`, as `<plugin>/shared/level.md` says.
 
   ```
   Agent(subagent_type: "annetaan:workflow-design", description: "design",
         model: "<agents.workflow-design.model>", effort: "<agents.workflow-design.effort>",
-        prompt: "Read $FLOW/roles/design.md first and follow the role it describes.\n\nThis run is resumed in a new session, and the design session that wrote its files is gone.\n\nDesign: <WORKDIR>/design.md\n\nProgress:\n<progress, one commit a line, or none>\n\nThe change the user asks for:\n<the user's change, verbatim>\n\nRewrite <WORKDIR>/design.md where the change touches the design, against the code as it stands in the working tree, untracked files included. Report what changed.\n\nWork directory: <WORKDIR>\n\nScratch: <WORKDIR>/scratch/design\n\n<the text of $FLOW/prompts/worktree-line.md>")
+        prompt: "Read $FLOW/roles/design.md first and follow the role it describes.\n\nThis run is resumed in a new session, and the design session that wrote its files is gone.\n\nThe request is issue #<issue>. Read it with `gh issue view <issue> --json title,body,comments`.\n\nDesign: <WORKDIR>/design.md\n\nProgress:\n<progress, one commit a line, or none>\n\nThe change the user asks for:\n<the user's change, verbatim>\n\nRewrite <WORKDIR>/design.md where the change touches the design, against the code as it stands in the working tree, untracked files included. Report what changed.\n\nWork directory: <WORKDIR>\n\nScratch: <WORKDIR>/scratch/design\n\n<the text of $FLOW/prompts/worktree-line.md>")
   ```
 
   Then run `<plugin>/scripts/flow.sh design-session <WT> claude`. Every later turn to it goes through **Sending to
@@ -128,8 +129,8 @@ session** in `SKILL.md` says.
 
 ### `design`
 
-- **`designSession` is null**: the design session never started, and the request is in no file. Ask the user for it
-  in the check-in's message, then run **Design** in `standalone.md`.
+- **`designSession` is null**: the design session never started. The request is the issue `issue` of the status
+  names, so run **Design** in `standalone.md`.
 - **`<WORKDIR>/design.md` is missing**: ask the design session for it in one line, as **Changing the design** above
   reaches it, with "finish the design: write `<WORKDIR>/design.md`" in place of the user's change.
 - **The design is there and the branch is not**: ask the open questions of `<WORKDIR>/design.md` that carry no
