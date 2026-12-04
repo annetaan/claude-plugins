@@ -12,12 +12,6 @@ To pick up later changes, run `claude plugin marketplace update annetaan` and
 `claude plugin update remote-launcher@annetaan` in a shell, or turn on auto-update for the `annetaan` marketplace in
 `/plugin`.
 
-## Moving from the annetaan plugin
-
-remote-launcher used to be a skill of the annetaan plugin. Install it with `/plugin install remote-launcher@annetaan`
-and run `/remote-launcher:start` where you ran `/annetaan:remote-launcher`. A launcher the old skill started keeps
-running the old skill: close its `launcher` tab in Herdr.app, then run `/remote-launcher:start`.
-
 ## What it needs
 
 - Bun, or Node.js 24 or later. Without either, the script stops with

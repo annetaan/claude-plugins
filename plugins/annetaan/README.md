@@ -11,11 +11,6 @@ Install it once. As skills get added, run `claude plugin marketplace update anne
 `claude plugin update annetaan@annetaan` in a shell to keep up, or turn on auto-update for the `annetaan`
 marketplace in `/plugin`.
 
-remote-launcher left this plugin and is now a plugin of its own, [remote-launcher](../remote-launcher/README.md).
-Install it with `/plugin install remote-launcher@annetaan` and run `/remote-launcher:start` where you ran
-`/annetaan:remote-launcher`. A launcher the old skill started keeps running the old skill: close its `launcher` tab in
-Herdr.app, then run `/remote-launcher:start`.
-
 ## What it needs
 
 The plugin needs `git`, `gh` 2.99.0 or later, and Bun or Node.js 24 or later. Without either runtime, a script

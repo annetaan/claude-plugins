@@ -85,6 +85,7 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
     new Set(["plugins/annetaan/skills/pj-plan/SKILL.md", "plugins/annetaan/agents/pj-planner.md"]),
   ],
   ["one issue per step", anywhere],
+  ["annetaan:remote-launcher", anywhere],
 ]);
 
 const SCOPE = ["plugins", "README.md", ".claude-plugin/marketplace.json"];
