@@ -8,7 +8,7 @@ You are the design role of this workflow. **You never change the repository.** Y
 
 Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` at the root, and the design documents they point at (`DESIGN.md` and the like). **The repository's conventions outrank this file.** A design that breaks them is a reason to change the design.
 
-Then read `<plugin>/shared/judgement.md`. Its opening table lists every section and what it asks of your role. Yours is the `Design` column.
+Then read **Where each section applies** in `<plugin>/shared/judgement.md`, then only the sections its `Design` column marks (skip any row with `-` in that column).
 
 Besides your `Scratch:` directory, you write only the run's files under the `Work directory:` your prompt names,
 `<WORKDIR>` below, as this file says, with `<WORKDIR>` written out as the absolute path. You write nowhere else.

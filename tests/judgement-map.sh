@@ -35,27 +35,66 @@ if [ "$HEADINGS" != "$ROWS" ]; then
   fail "the sections of judgement.md and the first column of its table differ"
 fi
 
+field() { printf '%s\n' "$1" | awk -F'|' -v n="$2" '{print $n}' | trim; }
+
+marked_in() {
+  printf '%s\n' "$TABLE" | awk -F'|' -v n="$1" '{
+    s = $2; c = $n
+    gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
+    gsub(/^[[:space:]]+|[[:space:]]+$/, "", c)
+    if (c != "-") print s
+  }'
+}
+
+pointers_in() {
+  awk -v s="## $1" '$0 == s { on = 1; next } on && /^## / { exit } on { print }' "$JUDGEMENT" |
+    { grep -o '\*\*[^*]*\*\*' || true; } | sed -e 's/^\*\*//' -e 's/\*\*$//' | sort -u
+}
+
+NCOLS="$(printf '%s\n' "$HEADER" | awk -F'|' '{print NF - 2}')"
+
 COUNT=0
 while IFS= read -r row; do
-  section="$(printf '%s\n' "$row" | awk -F'|' '{print $2}' | trim)"
+  section="$(field "$row" 2)"
   COUNT=$((COUNT + 1))
-  ncols="$(printf '%s\n' "$HEADER" | awk -F'|' '{print NF - 2}')"
   i=2
-  while [ "$i" -le "$ncols" ]; do
-    column="$(printf '%s\n' "$HEADER" | awk -F'|' -v n=$((i + 1)) '{print $n}' | trim)"
-    cell="$(printf '%s\n' "$row" | awk -F'|' -v n=$((i + 1)) '{print $n}' | trim)"
-    i=$((i + 1))
+  while [ "$i" -le "$NCOLS" ]; do
+    column="$(field "$HEADER" $((i + 1)))"
+    cell="$(field "$row" $((i + 1)))"
     [ -n "$cell" ] || fail "the row \"$section\" has an empty cell under $column"
-    [ "$cell" != "-" ] || continue
-    found=0
-    for f in $(column_files "$column"); do
-      [ -f "$SKILLS/$f" ] || fail "missing role file $f"
-      if grep -qF "**$section**" "$SKILLS/$f"; then found=1; break; fi
-    done
-    [ "$found" -eq 1 ] || fail "\"$section\" applies to $column, but no role file of that column cites **$section**"
+    if [ "$cell" != "-" ]; then
+      found=0
+      for f in $(column_files "$column"); do
+        [ -f "$SKILLS/$f" ] || fail "missing role file $f"
+        if grep -qF "**$section**" "$SKILLS/$f"; then found=1; break; fi
+      done
+      if [ "$found" -eq 0 ]; then
+        while IFS= read -r other; do
+          [ "$other" != "$section" ] || continue
+          if pointers_in "$other" | grep -qxF "$section"; then found=1; break; fi
+        done <<<"$(marked_in $((i + 1)))"
+      fi
+      [ "$found" -eq 1 ] || fail "\"$section\" applies to $column, but neither a role file of that column nor a section marked in it cites **$section**"
+    fi
+    i=$((i + 1))
   done
 done <<EOF
 $TABLE
 EOF
+
+i=2
+while [ "$i" -le "$NCOLS" ]; do
+  column="$(field "$HEADER" $((i + 1)))"
+  marked="$(marked_in $((i + 1)))"
+  while IFS= read -r section; do
+    while IFS= read -r target; do
+      [ -n "$target" ] && [ "$target" != "$section" ] || continue
+      printf '%s\n' "$HEADINGS" | grep -qxF "$target" || continue
+      printf '%s\n' "$marked" | grep -qxF "$target" ||
+        fail "\"$section\" applies to $column and points at **$target**, which $column leaves out"
+    done <<<"$(pointers_in "$section")"
+  done <<<"$marked"
+  i=$((i + 1))
+done
 
 echo "ok: $COUNT sections mapped"

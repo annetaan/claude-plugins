@@ -17,7 +17,7 @@ root, and the design documents they point at. **The repository's conventions out
 
 Read the project format at the path the prompt gives (`shared/format.md`). The parent issue bodies you return follow it.
 
-Then read `shared/judgement.md` at the path the prompt gives. Its opening table lists every section and what it asks of your role. Yours is the `Design` column.
+Then read **Where each section applies** in `shared/judgement.md` at the path the prompt gives, then only the sections its `Design` column marks (skip any row with `-` in that column).
 
 ## What to return
 

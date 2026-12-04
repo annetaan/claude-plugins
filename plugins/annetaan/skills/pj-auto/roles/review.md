@@ -14,7 +14,7 @@ and the run order. `shared/state.md` describes how `project.sh` reads the projec
 The prompt also gives the path of `shared/between-skills.md`, what the skills agree on between them. Look up only its
 **Blockers**.
 
-Then read `shared/judgement.md` at the path the prompt gives. Its opening table lists every section and what it asks of your role. Yours is the `Project review` column.
+Then read **Where each section applies** in `shared/judgement.md` at the path the prompt gives, then only the sections its `Project review` column marks (skip any row with `-` in that column).
 
 ## What you get
 

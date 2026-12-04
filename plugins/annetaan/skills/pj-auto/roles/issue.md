@@ -17,7 +17,7 @@ Read the project format at the path the prompt gives (`shared/format.md`). **You
 exactly**, the file list and the decisions included. The prompt also gives the path of `project.sh`, which lints a
 body.
 
-Then read `shared/judgement.md` at the path the prompt gives. Its opening table lists every section and what it asks of your role. Yours is the `Design` column. An experiment runs the code
+Then read **Where each section applies** in `shared/judgement.md` at the path the prompt gives, then only the sections its `Design` column marks (skip any row with `-` in that column). An experiment runs the code
 the "Read the code" line names. At a ref, copy the files you need with `git show <ref>:<path>` into your scratch
 directory, or record `not run`.
 
