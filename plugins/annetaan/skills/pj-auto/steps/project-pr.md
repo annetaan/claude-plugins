@@ -26,7 +26,7 @@ Both run the same way, and on `conflict` `run.sh pr` finds the pull request `exi
 ## The declared checks
 
 Enter the sync worktree, with `EnterWorktree(path: "<worktree>")` or `cd "<worktree>"`. Read the handover comment with
-the command in `shared/between-skills.md` under "The handover comment", and run each preparation step its notes name,
+the command in **The handover comment** in `shared/between-skills.md`, and run each preparation step its notes name,
 such as installing the dependencies or `git submodule update --init`, one command per Bash call. The sync worktree
 holds only the files `.worktreeinclude` names, so a check may need them.
 

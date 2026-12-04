@@ -1,8 +1,8 @@
 # The issues of a project
 
 This file holds how a project is laid out as issues: the parent body, the sub-issue body, the decisions and the run
-order, and the format of the roadmap file. The planners and the issue writer read this file and `judgement.md`, whose path their prompt gives. The project reviewer, `pj-plan` and the split
-and doctor steps of `pj-auto` read this file first too, and its issue step and the `workflow` skill look up sections of it. How `project.sh` judges a project is
+order, and the format of the roadmap file. The planners and the issue writer read this file and `judgement.md`, whose path their prompt gives. The project reviewer and `pj-plan` also read it
+first, and the steps of `pj-auto` and the `workflow` skill look up the sections they name. How `project.sh` judges a project is
 in `state.md`, and what the skills agree on between them is in `between-skills.md`. Both sit next to this file, as
 `judgement.md` does.
 

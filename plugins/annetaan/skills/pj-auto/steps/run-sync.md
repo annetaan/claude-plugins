@@ -98,7 +98,7 @@ Never touch `<MAIN>`.
 
 ### The handover notes
 
-Read the handover comment with the command in `shared/between-skills.md` under "The handover comment". Keep its
+Read the handover comment with the command in **The handover comment** in `shared/between-skills.md`. Keep its
 lines as the handover notes. With no comment, the notes are empty. Take it every time, never only when the notes are
 empty. Every fold writes the notes back to the comment, so reading it again loses nothing and picks up a human's edit.
 
