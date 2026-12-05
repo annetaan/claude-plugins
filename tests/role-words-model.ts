@@ -12,8 +12,9 @@ export type RoleSpec = {
   readonly always: readonly ReadTarget[];
   readonly may: readonly ReadTarget[];
   readonly notRead: readonly string[];
-  readonly alwaysCeiling: number;
 };
+
+export type Ceilings = Readonly<Record<string, number>>;
 
 export type ReadWords = {
   readonly path: string;
@@ -43,9 +44,13 @@ export type Finding =
       readonly kind: "over-ceiling";
       readonly words: number;
       readonly ceiling: number;
+    }
+  | {
+      readonly role: string;
+      readonly kind: "missing-ceiling" | "unknown-ceiling";
     };
 
-type PathFinding = Exclude<Finding, { readonly kind: "over-ceiling" }>;
+type PathFinding = Extract<Finding, { readonly path: string }>;
 
 const PLUGIN = "plugins/annetaan";
 const SKILLS = `${PLUGIN}/skills`;
@@ -94,7 +99,6 @@ const JUDGEMENT_DESIGN: ReadTarget = {
 export const ROLES: readonly RoleSpec[] = [
   {
     name: "workflow standalone",
-    alwaysCeiling: 12034,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/standalone.md` },
@@ -122,7 +126,6 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "workflow from-pr",
-    alwaysCeiling: 6763,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/from-pr.md` },
@@ -146,7 +149,6 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "workflow from-resume",
-    alwaysCeiling: 7193,
     entry: `${WF}/SKILL.md`,
     always: [{ path: `${WF}/from-resume.md` }, { path: `${WF}/worktree.md` }],
     may: [
@@ -167,7 +169,6 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj-auto main",
-    alwaysCeiling: 4883,
     entry: `${PA}/SKILL.md`,
     always: [
       { path: `${SH}/level.md` },
@@ -279,7 +280,6 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj-plan main",
-    alwaysCeiling: 4516,
     entry: `${PP}/SKILL.md`,
     always: [
       {
@@ -310,7 +310,6 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj-roadmap main",
-    alwaysCeiling: 3784,
     entry: `${PR}/SKILL.md`,
     always: [
       {
@@ -334,7 +333,6 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "design",
-    alwaysCeiling: 8168,
     entry: `${WF}/roles/design.md`,
     always: [JUDGEMENT_DESIGN],
     may: [
@@ -346,7 +344,6 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "design review",
-    alwaysCeiling: 880,
     entry: `${WF}/roles/design-review.md`,
     always: [{ path: `${SH}/judgement.md`, sections: ["A refused command"] }],
     may: [],
@@ -354,7 +351,6 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "implementation",
-    alwaysCeiling: 7220,
     entry: `${WF}/roles/work.md`,
     always: [
       {
@@ -392,7 +388,6 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "seat",
-    alwaysCeiling: 6839,
     entry: `${WF}/roles/review.md`,
     always: [
       {
@@ -428,7 +423,6 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj planner",
-    alwaysCeiling: 9007,
     entry: `${PP}/roles/plan.md`,
     always: [
       {
@@ -451,7 +445,6 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "split planner",
-    alwaysCeiling: 10924,
     entry: `${PA}/roles/split.md`,
     always: [
       {
@@ -483,7 +476,6 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "issue writer",
-    alwaysCeiling: 13469,
     entry: `${PA}/roles/issue.md`,
     always: [
       {
@@ -514,7 +506,6 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "project reviewer",
-    alwaysCeiling: 11240,
     entry: `${PA}/roles/review.md`,
     always: [
       {
@@ -798,7 +789,8 @@ const sum = (reads: readonly ReadWords[]): number =>
 const checkRole = (
   files: ReadonlyMap<string, string>,
   context: Skills,
-  { name: role, entry, always, may, notRead, alwaysCeiling }: RoleSpec,
+  { name: role, entry, always, may, notRead }: RoleSpec,
+  ceiling: number | undefined,
 ): readonly Finding[] => {
   const targets = [...always, ...may];
   const classified = new Set([...targets.map(({ path }) => path), ...notRead]);
@@ -908,6 +900,9 @@ const checkRole = (
     ...unclassified,
     ...stale,
   ];
+  if (ceiling === undefined) {
+    return [...classifications, { role, kind: "missing-ceiling" }];
+  }
   const alwaysMissing =
     [entry, ...always.map(({ path }) => path)].some((path) => !files.has(path)) ||
     missingAlwaysSections.length > 0;
@@ -915,17 +910,31 @@ const checkRole = (
     return classifications;
   }
   const words = sum(measure(files, [{ path: entry }, ...always]));
-  return words > alwaysCeiling
-    ? [...classifications, { role, kind: "over-ceiling", words, ceiling: alwaysCeiling }]
+  return words > ceiling
+    ? [...classifications, { role, kind: "over-ceiling", words, ceiling }]
     : classifications;
 };
 
 export const checkRoles = (
   files: ReadonlyMap<string, string>,
+  ceilings: Ceilings,
   roles: readonly RoleSpec[] = ROLES,
 ): readonly Finding[] => {
   const context = skillsOf(files);
-  return roles.flatMap((role) => checkRole(files, context, role));
+  const names = new Set(roles.map(({ name }) => name));
+  return [
+    ...roles.flatMap((role) =>
+      checkRole(
+        files,
+        context,
+        role,
+        Object.hasOwn(ceilings, role.name) ? ceilings[role.name] : undefined,
+      ),
+    ),
+    ...Object.keys(ceilings)
+      .filter((name) => !names.has(name))
+      .map((role): Finding => ({ role, kind: "unknown-ceiling" })),
+  ];
 };
 
 export const measureRoles = (
@@ -980,11 +989,23 @@ export const formatTable = (reports: readonly RoleReport[]): string => {
   return `${roles.join("\n")}\nTargets by words, with the roles that read each:\n${heaviest.join("")}`;
 };
 
+const CEILINGS_RUN = "run bash tests/role-words.sh --ceilings";
+
+const findingLine = (finding: Finding): string => {
+  switch (finding.kind) {
+    case "over-ceiling":
+      return `over-ceiling ${finding.words} words (ceiling ${finding.ceiling}); ${CEILINGS_RUN}`;
+    case "missing-ceiling":
+      return `missing-ceiling in tests/role-ceilings.json; ${CEILINGS_RUN}`;
+    case "unknown-ceiling":
+      return `unknown-ceiling in tests/role-ceilings.json; ${CEILINGS_RUN}`;
+    default:
+      return `${finding.kind} ${labelOf(finding)}${finding.from === undefined ? "" : ` (from ${finding.from})`}`;
+  }
+};
+
 export const formatFindings = (findings: readonly Finding[]): string =>
-  findings
-    .map((finding) =>
-      finding.kind === "over-ceiling"
-        ? `FAIL: ${finding.role}: over-ceiling ${finding.words} words (ceiling ${finding.ceiling})\n`
-        : `FAIL: ${finding.role}: ${finding.kind} ${labelOf(finding)}${finding.from === undefined ? "" : ` (from ${finding.from})`}\n`,
-    )
-    .join("");
+  findings.map((finding) => `FAIL: ${finding.role}: ${findingLine(finding)}\n`).join("");
+
+export const formatCeilings = (reports: readonly RoleReport[]): string =>
+  `${JSON.stringify(Object.fromEntries(reports.map(({ role, alwaysWords }) => [role, alwaysWords])), null, 2)}\n`;
