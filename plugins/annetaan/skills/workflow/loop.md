@@ -22,8 +22,8 @@ screenshots when the change shows on screen, the before shot first, saved in `<W
 
 Check that the tests pass before you send anything to review, and that the evidence file the `work` prompt named exists under `<WORKDIR>/review/` (`work-evidence.md`, or `merge-evidence.md` in a merge). When it is missing, `SendMessage` the implementation session for it. `git status --porcelain` shows the change sitting in the working tree, and `git log -1` shows HEAD has not moved.
 
-**When the implementation session's context runs out** and a new session takes over (**Agents** in `SKILL.md`), add
-one line to `<WORKDIR>/restarts.md` (Read it when it exists, then Write it with the earlier lines kept): the scope, the
+**When the implementation session's context runs out** and a new session takes over (**Agents** in `SKILL.md`), append
+one line to `<WORKDIR>/restarts.md`: the scope, the
 round, and that the context ran out. The work report says so (`finish.md`), and so does the report to the user.
 
 ## Review
@@ -75,7 +75,7 @@ checked. In a run from an issue or a sync the report ends with the handover note
 
 Check it yourself with `git log --oneline <START>..HEAD`, `git status --porcelain`, and `git branch --show-current` to confirm the branch has not moved. Anything left in the working tree needs an explanation from the implementation session. Screenshots inside `<WORKDIR>` are ignored by git and can stay.
 
-**When the commit report has a `check wanted:` line**, append each one word for word to `<WORKDIR>/checks.md`: Read it when it exists, then Write it with the earlier lines kept. The work report gathers them from there (`finish.md`).
+**When the commit report has a `check wanted:` line**, append each one word for word to `<WORKDIR>/checks.md`. The work report gathers them from there (`finish.md`).
 
 **Give the user a one-line progress report**: `committed: <short SHA> <commit subject>`, one line per commit since `<START>`. A long context can be summarised away.
 
@@ -89,8 +89,6 @@ When the implementation session reports that the design will not work, the chang
 
 ## The round cap
 
-**Five round files of one scope without `approve`, counted by `cap`, for `work` and `merge` alike.** **Fixed.** Nobody negotiates it.
+**Five round files of one scope without `approve`, counted by `cap`, for `work` and `merge` alike.** The cap is a brake with a fixed number, and it is not a promise. When `cap`, as `flow.sh round` prints it, is true after a round that is not `approve`, stop as the entry's file says.
 
-When `cap`, as `flow.sh round` prints it, is true after a round that is not `approve`, stop as the entry's file says. Do not keep the rounds going forever.
-
-**If the user says stop at any point, stop** as the entry's file says. The cap is a brake, and it is not a promise.
+**If the user says stop at any point, stop** as the entry's file says.

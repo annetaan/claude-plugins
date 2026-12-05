@@ -146,8 +146,7 @@ By what comes back, the design session's report, the `Agent` result or `text` on
   answer is a new `Body:` for **A redrawn issue** in `steps/issue.md`, `Stop: ask` or `Stop: split`, each handled as in
   **The detail pass**. After a new body that answers go on, the implementation session goes on from the design written
   again.
-- **Adaptations** the implementation session lists: append each to `<WORKDIR>/adaptations.md`, a Read of it when it
-  exists, then Write with the earlier lines kept. The review requests and `log.md` read them there.
+- **Adaptations** the implementation session lists: append each to `<WORKDIR>/adaptations.md`. The review requests and `log.md` read them there.
 
 ## The loop
 

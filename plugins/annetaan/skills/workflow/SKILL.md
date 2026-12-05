@@ -5,13 +5,9 @@ description: Runs one implementation end to end: design, an implementation sessi
 
 # workflow
 
-One implementation, run as **design, then implementation with review rounds, the commit once the review approves, then a finish step that pushes and opens a pull request, then files each design decision in technology, infrastructure, database or delivery that review seat a finds as an issue labelled `decision`**, with each role in its own session.
-The review rounds run through Markdown files under the run's work report directory, described in
-`$FLOW/review-files.md`.
-
 **A run is one change.** The design session writes the design into the run's work directory. One implementation session implements all of it, the review rounds read the whole change, and the approved change becomes one commit, or several when that helps a reader. A request of three parts or more that a reviewer can judge each on its own is no run: the design stops before any code and recommends `/annetaan:pj-plan` (**Design** in `standalone.md`).
 
-You are the main session, and you are the **orchestrator. You do not write code.** Sub-agents design, implement and review. You pass work between them and you are the only window onto the human.
+You are the main session, and you are the **orchestrator.** Sub-agents design, implement and review. You pass work between them and you are the only window onto the human.
 
 **Each entry has a file of its own next to this one. Read it before anything else, follow it, and read it again after a context summary.** **After a context summary** below says how the run comes back.
 
@@ -21,7 +17,7 @@ You are the main session, and you are the **orchestrator. You do not write code.
 | From a pull request | the user asks to resolve the conflicts of a pull request | `$FLOW/from-pr.md` |
 | Resume | the user asks to resume or finish a workflow run whose session ended | `$FLOW/from-resume.md` |
 
-The loop is in `loop.md`: **Implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md`, **Commit** in `loop.md`, **When the design breaks** in `loop.md` and **The round cap** in `loop.md`. **The merge task** is in `merge-task.md`, and the work report, the pull request and the decisions in `finish.md`: **The work report** in `finish.md`, **The pull request** in `finish.md` and **The decisions** in `finish.md`. **Begin** and **The run's files** are below. Each entry's file says which of them it runs, in which order, and how each ends for it. Everything it does not mention runs as written. A request to resolve a conflict is a request to do it: never answer it with a refusal or a suggestion to run something else, unless **From a pull request** in `from-pr.md` says to stop.
+A request to resolve a conflict is a request to do it: never answer it with a refusal or a suggestion to run something else, unless **From a pull request** in `from-pr.md` says to stop.
 
 ## Paths: `$FLOW`
 
@@ -33,27 +29,17 @@ The loop is in `loop.md`: **Implement** in `loop.md`, **Review** in `loop.md`, *
 
 Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/from-resume.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/standalone.md`, `$FLOW/loop.md`.
 
-The standalone flow also uses the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` in this skill's files. Every subcommand
-prints one JSON object with a `status`. A non-zero exit is a usage error or an unexpected failure: quote its message
-and stop. The standalone flow and From a pull request call it.
-**Ending with nothing changed** in `worktree.md` and the end of From a pull request remove the run's worktree with
-`<plugin>/scripts/cleanup.sh run`.
-`<plugin>/scripts/include.sh`, written `include.sh`, has two subcommands, each printing one JSON object with a `status`. `remember` records the answers of **Files `.worktreeinclude` does not name** in `worktree.md`. `share` proposes `<MAIN>/.worktreeinclude` to the default branch (**Sharing `.worktreeinclude`** in `worktree.md`). The standalone flow, From a pull request, level and pj-roadmap call both, the last two through steps 3 and 4 of **The worktree** in `worktree.md`. pj-auto calls `share` alone.
-
-Every entry also uses `<plugin>/scripts/flow.sh`, written `flow.sh`, which owns the run's work directory, the phases
-in its `run.json`, and the review seats, one git worktree each beside `<WT>`, and records a run that stopped with no
-pull request in `<MAIN>/IMPOSSIBLE.md` (**Recording a stop** in `standalone.md`). A seat reaches its worktree only through
-`flow.sh run`, which runs a probe the seat wrote.
-`<plugin>/scripts/flow.sh --help` lists its twelve subcommands with what each prints and where each stops, and the
-shape of each file a session writes for it. `<WT>` and every file it takes are absolute paths. All twelve print one
-JSON object with a `status`, as `worktree.sh` does. A non-zero exit is quoted and stops the run, the same way, except
-for `decisions`: the pull request already exists then, so its exit is quoted in the ending and the run goes on
-(`finish.md`, **The decisions**).
+The scripts are `<plugin>/scripts/<name>.sh`, written by their bare name in this skill's files (`flow.sh`,
+`worktree.sh`, `level.sh`, `include.sh`, `issue.sh`, `cleanup.sh`, `agy-agent.sh`), with `<WT>` and every file they
+take as absolute paths. Each prints one JSON object: act on its `status`. A non-zero exit is a usage error or an
+unexpected failure: quote its message and stop, unless the step that runs it says otherwise, as **The decisions** in
+`finish.md` does. `<plugin>/scripts/flow.sh --help` gives what each subcommand prints and where each stops, and the
+shape of each file a session writes for it.
 
 ## The level
 
 The repository's level picks the model and the effort of the design session, the implementation session and the
-review seats. The script `<plugin>/scripts/level.sh` is written `level.sh` in this skill's files.
+review seats.
 
 ```bash
 <plugin>/scripts/level.sh show <WT> [<level>]
@@ -86,8 +72,10 @@ ended.** `level=<level>` in the args, `standard` or `high`, sets the repository'
 
 ## Agents
 
-**The implementation session and each review seat live for the whole run.** `Agent` starts them on the first turn of
-the run, and every later scope reaches them with `SendMessage`. A new one starts with `Agent` only when a live
+**The design session, the implementation session and each review seat live for the whole run**, because a new
+session repeats arguments that were already settled. The design session is kept as its agent, or on `agy` as its
+`conversationId`, and reached through **Sending to the design session**. `Agent` starts the other two on their first
+turn of the run, and every later scope reaches them with `SendMessage`. A new one starts with `Agent` only when a live
 session's context runs short, it drops out or cannot go on, you lost its handle in a context summary, or the run is
 resumed in a new session (`from-resume.md`). It then reads
 the run's files in `<WORKDIR>` (**The run's files**) and the evidence files under `<WORKDIR>/review/`. A new
@@ -163,13 +151,7 @@ session goes through **Sending to the design session** below.
   quote it and stop, as for any `flow.sh` exit. A `stop` with `no-run` is a failure too: quote it and stop.
 
 **The messages that stay.** A short follow-up that asks a live session for one thing and carries none of the run's
-inputs is no kind. You write it as one line naming the file it asks about: the evidence file the `work` prompt named,
-when it is missing (**Implement** in `loop.md`, and `no-evidence` of `flow.sh round` in step 4 of **Review** there); the reply of the last round, when it is not in after a context summary (**Review** in `loop.md`); the before-run
-that disagrees with its label (**When the design breaks** in `loop.md`); the `Diverged:` forward and the wait (`pj-auto/steps/run-issue.md`); the
-design review, naming `<WORKDIR>/design-review.md` (**Design review** in `standalone.md`); the
-screenshots, when they are missing, and the `malformed` forward of `flow.sh decisions` to seat a, naming
-`<WORKDIR>/decisions.md` (`finish.md`). The ones to the design session, the before-run, the design review and the
-`Diverged:` forward, go through **Sending to the design session** below.
+inputs is no kind. You write it as one line naming the file it asks about.
 
 ## Sending to the design session
 
@@ -194,11 +176,6 @@ Every turn after the first reaches the design session this one way, in every ent
   `agy-failed` (**Recording a stop** in `standalone.md`). A run from `pj-auto`'s issue step takes **The stop
   procedure** in `pj-auto/steps/run-issue.md` with the reason `user`.
 
-While `designSession` is `null` and **Design** in `standalone.md` has not started the design session,
-`runners.workflow-design` comes from `<plugin>/scripts/level.sh show <WT>` run again after a context summary, its
-`level` and `source` left unused, because `run.json` holds them. `runners.workflow-design-reviewer` comes from that
-same run of `level.sh show` whenever **Design review** in `standalone.md` starts after a context summary.
-
 ## Begin
 
 Screenshots, the review files and the work report go to the run's work directory under **`work-reports/` inside the
@@ -219,8 +196,7 @@ hands on to `run.json` there. A worktree holds one run.
 - **`ok`**: `start`, `workdir` and every field written to `run.json`. Keep `start` as `<START>` and `workdir` as
   `<WORKDIR>`, written out in full in every command, the way `$FLOW` is. **`<START>` runs through the whole flow.**
   The report and the final message start from `<START>`.
-- **`stop`** with `not-ignored`: nothing was written under `work-reports/`. Stop as the entry's file says. Never add
-  the path to `.gitignore`.
+- **`stop`** with `not-ignored`: nothing was written under `work-reports/`. Stop as the entry's file says.
 - **`stop`** with `begun`: a work directory under `<WT>/work-reports/` already holds a `run.json`, and nothing was
   written. Quote it and stop, as for any other stop.
 - Any other **`stop`**, or a non-zero exit: quote it and stop.
@@ -243,8 +219,8 @@ files of `<WORKDIR>`, each with one writer.
 | `<WORKDIR>/merge.md` | the main session | when **The merge task** starts |
 
 **A prompt names a file and never carries its content**, with `<WORKDIR>` written out as an absolute path. A file that
-does not exist means none: no notes yet, no adaptation, no `check wanted:` line. A file the main session adds to is
-read with Read first and written whole with Write, the earlier lines kept, because Write overwrites.
+does not exist means none: no notes yet, no adaptation, no `check wanted:` line. To append to a file of the run is to
+Read it when it exists and Write it whole with the earlier lines kept, because Write overwrites.
 
 ## After a context summary
 
@@ -265,37 +241,32 @@ Each value comes back from one source:
 - The design comes from `files`, and the progress from `progress`.
 - Where the run stands comes from `next`, with `dirty` and `merging` for the working tree. When `next` is a scope,
   `flow.sh status <WT> <next>` adds its round, verdict, open findings, `seatFiles` and `evidence`.
-- `designSession` comes from `status`. While it is `null` before the design session started,
-  `runners.workflow-design` comes as **Sending to the design session** says, and so does
-  `runners.workflow-design-reviewer`.
+- `designSession` comes from `status`. While `designSession` is `null` and **Design** in `standalone.md` has not
+  started the design session, `runners.workflow-design` comes from `<plugin>/scripts/level.sh show <WT>` run again,
+  its `level` and `source` left unused, because `run.json` holds them. `runners.workflow-design-reviewer` comes from
+  that same run whenever **Design review** in `standalone.md` starts after a context summary.
 - Whether the design review ran comes from `<WORKDIR>/design-review.md`: a standalone run on `next` `design` with
   `<WORKDIR>/design.md` and no `<WORKDIR>/design-review.md` runs **Design review** in `standalone.md`.
 
 A `stop` with `no-run` means the summary came before **Begin**. Go on at **Begin**, with `level` and `source` from the
 last `level <level> (<source>)` line, and `--issue` from the last `issue #<n> taken` line; **The issue** in
 `standalone.md` does not run again. With no such line, the summary came before **The issue** finished: run it, then
-**Begin**. A reply of the last round that is not in is asked for with the one-line
-message of **The prompts**.
+**Begin**.
 
 ## Rules for the whole flow
 
 - **You do not write code.** The implementation session implements and the seats review. Code you write yourself never passes through a review.
 - **A seat never changes the tree of `<WT>`.** It writes only its probes under `<WORKDIR>/seats/<seat>/` and its seat file, and executes only through `flow.sh run`. You write the judgement file of each round and no other file of the review, `flow.sh round` writes the round file, and the implementation session fixes what is found. The seats' worktrees stay beside `<WT>` until the cleanup removes them.
 - **A round file is final once `flow.sh round` wrote it, and every other review file once its writer has linted it and reported.** Each round and each reply is a new file under `<WORKDIR>/review/`, in the shape `<plugin>/scripts/flow.sh --help` gives, and so is each evidence file. The writer of a seat file, a reply or an evidence file fixes it until `flow.sh lint` passes, and nobody edits either kind afterwards.
-- **The design session, the implementation session and the seat sessions live for the whole run**, the design session kept alive as the agent, or on `agy` as its `conversationId`. They continue through `SendMessage`, because throwing the context away repeats arguments that were already settled (**Agents**).
 - **Keep the reports from the sub-agents short.** The role instructions cap them. A report that pastes a diff or a log fills the one context that runs the whole flow, which is yours. When a long one arrives, say so, and ask for the gist next time.
 - **A commit happens only after the review approves.** A commit mid-round drops the diff out of the working-tree view the review reads.
 - **No branches, no history rewriting from the sub-sessions.** The main session owns `git checkout -b`, run in `<WT>`. `git rebase`, `git reset --hard` and `--amend` break the `START` comparison. The role instructions say the same.
 - **Each Bash call runs one command with its values written out.** No shell variables, no `$(...)`, no chaining. A command's own redirect into a file, `> <path>`, is part of that one command, as **Commands** in `shared/between-skills.md` allows. Read the output whole. Claude Code asks before it runs a command no rule matches, and the run waits on the user.
 - **A session never wraps a command Claude Code refused** (**A refused command** in `<plugin>/shared/judgement.md`). A `Refused:` line in a report is answered with the plain commands when the session missed a plain form the refusal's remedy gives: through **Sending to the design session** when the report came from the design session, and by `SendMessage` when it came from any other session. Otherwise its `not run:` stands and the work report carries it. A report that says a command ran through a script the session wrote for it, a shell string (`bash -c`) or a pipe into an interpreter is a finding: send it back to that session, which runs those steps again as plain commands or records them `not run:`.
 - **A URL in a message to the user stands between spaces.** Only a plain ASCII space or a line break touches either end: no bracket, punctuation or quote, and no particle or full-width punctuation in a language written without spaces. Write it bare, outside backticks and Markdown links. A terminal such as Ghostty ends a link at the first space, so anything touching the URL becomes part of the link and opens the wrong page (`<plugin>/shared/between-skills.md`, **Issues in a report**).
-- **Never write into `work-reports/` without checking it is ignored.** Unchecked, the report and the screenshots ride into the next commit. `worktree.sh create` (standalone, From a pull request) and `run.sh start` of pj-auto (a run from an issue, a sync) add it to `.git/info/exclude` before anything is written there, and `flow.sh begin` checks it again. Never edit `.gitignore`.
 - **The standalone flow never touches `<MAIN>`, except for the lines `include.sh` adds to `<MAIN>/.worktreeinclude`.** Never switch, stash, commit or clean there. Everything runs in `<WT>`. `include.sh share` only reads `<MAIN>`: the file reaches the default branch through a pull request of its own.
-- **`worktree.sh` is for the standalone flow and From a pull request.** pj-auto's runs never call it. **`flow.sh` is called by every entry**, with the absolute `<WT>`, and `lint` with the absolute path of a review file.
 - **Do not move anything under `<WORKDIR>` into version control.** The report, the screenshots and the diff are worth more untracked. Move them only when the user asks.
 - Report a failure when it happens: a failing test, a design that falls apart. **The change in flight is uncommitted in the working tree.** Say so.
 - Standalone, the main session pushes and opens the pull request. A run from an issue, the main session also pushes and opens the draft pull request. Nothing is merged here. pj-auto
   merges. From a pull request, the main session pushes the merge commit to the pull request's branch, as a
   fast-forward. A sync pushes nothing. pj-auto pushes the merge commit.
-- **A merge of another branch into the run's branch happens only in The merge task**, and only after `worktree.sh
-  sync` or pj-auto's `run.sh sync` found a conflict. A clean merge is left to GitHub.

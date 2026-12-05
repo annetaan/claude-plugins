@@ -106,14 +106,9 @@ When the design comes back:
 - **If feasibility is "no" or "conditional"**, hand that to the user and wait. Do not walk past it.
 - **An open question with no `Only you know:` line goes back.** Ask the design session through **Sending to the design session** in `SKILL.md` to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`.
 - **The design is `<WORKDIR>/design.md`.** When it is missing, make the design session write it through **Sending to the design session** in `SKILL.md`.
-- **The round cap is five per scope, and it is fixed.** Mention it once in the start message. Do not negotiate the number (see **The round cap** in `loop.md`).
 
 Once `<WORKDIR>/design.md` is there, and the report is neither `Split: pj-plan` nor a feasibility of "no" or
 "conditional", run **Design review** below before the open questions.
-
-**Keep the design session alive for the whole flow**: the agent, or on `agy` its `conversationId`. You go back to it
-when an acceptance criterion disagrees with its label before any code changed, and when the design breaks
-(**When the design breaks** in `loop.md`).
 
 ### Design review
 
@@ -176,6 +171,7 @@ go on to **The branch** in the same turn, without waiting for an answer. The sta
 - that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `ready` copied and the ones the Copy answers copied, and that the worker prepares the rest the tests need, such as dependencies, and records the steps in its evidence file
 - `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it. When `designSession.runner` is `agy`, also that the design session runs on the Antigravity CLI, and when the design reviewer ran on `agy`, that it did, and that the level's model and effort do not apply to either on `agy`
 - the issue's URL, that it carries `doing` and is assigned to you, and that `Closes #<n>` heads the pull request body, which closes it when the pull request merges into the default branch
+- the round cap: five rounds per scope, fixed
 - that everything after this runs on its own: the implementation and the review rounds, the push and the pull request, and that saying stop ends the run
 
 **You pick the branch name yourself.** Match the naming the repository already uses (`git branch -a`), choose one that `git branch -a` does not list yet, and write it into the start message. Do not spend a question on it.
