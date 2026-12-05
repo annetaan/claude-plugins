@@ -382,7 +382,7 @@ before it touches anything**.
 | `roles/design-review.md` | the role for the design reviewer of a standalone run, which returns its review and writes no file |
 | `roles/work.md` | the role for the implementation session |
 | `roles/review.md` | the role for a review seat |
-| `review-files.md` | the names of the review files and the evidence files and the rules that take judgement, read by the seats, the main session and the implementation session; `flow.sh --help` gives their shape |
+| `review-files.md` | the names of the review files and the evidence files and the rules that take judgement, each section read by the role that writes or judges that file; `flow.sh --help` gives their shape |
 
 Workflow runs these from the plugin's `scripts/`:
 

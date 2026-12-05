@@ -93,18 +93,18 @@ const JUDGEMENT_DESIGN: ReadTarget = {
 export const ROLES: readonly RoleSpec[] = [
   {
     name: "workflow standalone",
-    alwaysCeiling: 14850,
+    alwaysCeiling: 13330,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/standalone.md` },
       { path: `${WF}/worktree.md` },
       { path: `${WF}/loop.md` },
       { path: `${WF}/finish.md` },
-      { path: `${WF}/review-files.md` },
       { path: `${SH}/level.md` },
     ],
     may: [
       { path: `${WF}/merge-task.md` },
+      { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
       JUDGEMENT_FOR_WORKFLOW,
       {
         path: `${SH}/between-skills.md`,
@@ -121,7 +121,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "workflow from-pr",
-    alwaysCeiling: 7864,
+    alwaysCeiling: 7860,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/from-pr.md` },
@@ -131,7 +131,7 @@ export const ROLES: readonly RoleSpec[] = [
     may: [
       { path: `${WF}/merge-task.md` },
       { path: `${WF}/loop.md` },
-      { path: `${WF}/review-files.md` },
+      { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
       JUDGEMENT_FOR_WORKFLOW,
       { path: `${SH}/between-skills.md`, sections: ["Commands", "Issues in a report"] },
     ],
@@ -146,7 +146,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "workflow from-resume",
-    alwaysCeiling: 8052,
+    alwaysCeiling: 8048,
     entry: `${WF}/SKILL.md`,
     always: [{ path: `${WF}/from-resume.md` }, { path: `${WF}/worktree.md` }],
     may: [
@@ -155,7 +155,7 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${WF}/loop.md` },
       { path: `${WF}/merge-task.md` },
       { path: `${WF}/finish.md` },
-      { path: `${WF}/review-files.md` },
+      { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
       { path: `${SH}/level.md` },
       JUDGEMENT_FOR_WORKFLOW,
       {
@@ -242,7 +242,7 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${WF}/loop.md` },
       { path: `${WF}/finish.md` },
       { path: `${WF}/merge-task.md` },
-      { path: `${WF}/review-files.md` },
+      { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
       {
         path: `${WF}/worktree.md`,
         sections: [
@@ -299,7 +299,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "implementation",
-    alwaysCeiling: 8311,
+    alwaysCeiling: 7312,
     entry: `${WF}/roles/work.md`,
     always: [
       {
@@ -327,14 +327,17 @@ export const ROLES: readonly RoleSpec[] = [
           "Proven by a run",
         ],
       },
-      { path: `${WF}/review-files.md` },
+      {
+        path: `${WF}/review-files.md`,
+        sections: ["Names", "An evidence file", "A reply", "The lint"],
+      },
     ],
     may: [{ path: `${SH}/typescript.md` }],
     notRead: [],
   },
   {
     name: "seat",
-    alwaysCeiling: 7692,
+    alwaysCeiling: 6839,
     entry: `${WF}/roles/review.md`,
     always: [
       {
@@ -357,9 +360,15 @@ export const ROLES: readonly RoleSpec[] = [
           "Proven by a run",
         ],
       },
-      { path: `${WF}/review-files.md` },
+      {
+        path: `${WF}/review-files.md`,
+        sections: ["Names", "A probe", "A seat file", "The decisions file", "The lint"],
+      },
     ],
-    may: [{ path: `${SH}/typescript.md` }],
+    may: [
+      { path: `${WF}/review-files.md`, sections: ["A review round"] },
+      { path: `${SH}/typescript.md` },
+    ],
     notRead: [],
   },
   {

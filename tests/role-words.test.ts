@@ -817,3 +817,32 @@ test("an unknown or repeated argument prints the usage", () => {
     );
   }
 });
+
+test("review-files.md is read by section, each reader the sections it writes or judges by", () => {
+  const path = `${S}/workflow/review-files.md`;
+  const reads = (name: string) => {
+    const role = ROLES.find((spec) => spec.name === name);
+    assert.ok(role !== undefined, name);
+    return {
+      always: role.always.filter((t) => t.path === path).map(({ sections }) => sections),
+      may: role.may.filter((t) => t.path === path).map(({ sections }) => sections),
+    };
+  };
+  const main = { always: [], may: [["A draft", "A review round"]] };
+  for (const name of [
+    "workflow standalone",
+    "workflow from-pr",
+    "workflow from-resume",
+    "pj-auto main",
+  ]) {
+    assert.deepEqual(reads(name), main, name);
+  }
+  assert.deepEqual(reads("implementation"), {
+    always: [["Names", "An evidence file", "A reply", "The lint"]],
+    may: [],
+  });
+  assert.deepEqual(reads("seat"), {
+    always: [["Names", "A probe", "A seat file", "The decisions file", "The lint"]],
+    may: [["A review round"]],
+  });
+});

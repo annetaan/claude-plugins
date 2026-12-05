@@ -69,7 +69,7 @@ test $? -eq 1
 
 ## Writing the seat file
 
-The file names and the rules are in `$FLOW/review-files.md`, and the shape of each file in `<plugin>/scripts/flow.sh --help`. Read both once. The main session names your seat file for each round, and the directory, under "Review files".
+Read **Names**, **A seat file**, **The decisions file** and **The lint** in `$FLOW/review-files.md` once, and the shape of each file in `<plugin>/scripts/flow.sh --help`. The main session names your seat file for each round, and the directory, under "Review files".
 
 - One finding, one `### <n>. <title>` entry with `Command:`, `Printed:` and `Required:`. `Printed:` is the exit and the decisive lines, three lines at most.
 - Point with a path and a symbol. **Never a line number.**
