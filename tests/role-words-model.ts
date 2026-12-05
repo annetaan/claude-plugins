@@ -53,6 +53,7 @@ const SH = `${PLUGIN}/shared`;
 const WF = `${SKILLS}/workflow`;
 const PA = `${SKILLS}/pj-auto`;
 const PP = `${SKILLS}/pj-plan`;
+const PR = `${SKILLS}/pj-roadmap`;
 
 const JUDGEMENT_FOR_WORKFLOW: ReadTarget = {
   path: `${SH}/judgement.md`,
@@ -277,6 +278,59 @@ export const ROLES: readonly RoleSpec[] = [
     ],
   },
   {
+    name: "pj-plan main",
+    alwaysCeiling: 12014,
+    entry: `${PP}/SKILL.md`,
+    always: [
+      { path: `${SH}/format.md` },
+      { path: `${SH}/between-skills.md` },
+      { path: `${SH}/level.md` },
+    ],
+    may: [
+      {
+        path: `${SH}/judgement.md`,
+        sections: [
+          "What a human is asked",
+          "Assumptions",
+          "Why existing behaviour is there",
+          "Where to split",
+          "No transitional code",
+        ],
+      },
+    ],
+    notRead: [
+      `${PP}/roles/plan.md`,
+      `${SH}/state.md`,
+      `${PA}/SKILL.md`,
+      `${PA}/steps/issue.md`,
+      `${PA}/steps/project-pr.md`,
+    ],
+  },
+  {
+    name: "pj-roadmap main",
+    alwaysCeiling: 3788,
+    entry: `${PR}/SKILL.md`,
+    always: [
+      {
+        path: `${WF}/worktree.md`,
+        sections: ["The start check", "The worktree"],
+      },
+      { path: `${SH}/format.md`, sections: ["The roadmap file", "Writing bodies"] },
+      { path: `${SH}/between-skills.md`, sections: ["Issues in a report"] },
+    ],
+    may: [
+      {
+        path: `${WF}/worktree.md`,
+        sections: [
+          "Files .worktreeinclude does not name",
+          "Sharing .worktreeinclude",
+          "Ending with nothing changed",
+        ],
+      },
+    ],
+    notRead: [`${WF}/SKILL.md`, `${WF}/standalone.md`, `${WF}/from-resume.md`, `${SH}/state.md`],
+  },
+  {
     name: "design",
     alwaysCeiling: 8110,
     entry: `${WF}/roles/design.md`,
@@ -392,6 +446,32 @@ export const ROLES: readonly RoleSpec[] = [
     ],
     may: [{ path: `${SH}/typescript.md` }],
     notRead: [`${SH}/between-skills.md`, `${SH}/state.md`],
+  },
+  {
+    name: "split planner",
+    alwaysCeiling: 12505,
+    entry: `${PA}/roles/split.md`,
+    always: [{ path: `${SH}/format.md` }, JUDGEMENT_DESIGN],
+    may: [
+      {
+        path: `${SH}/between-skills.md`,
+        sections: [
+          "Comments",
+          "Titles",
+          "Labels",
+          "The base branch",
+          "Pull requests",
+          "Writing to GitHub",
+        ],
+      },
+      { path: `${SH}/typescript.md` },
+    ],
+    notRead: [
+      `${SH}/state.md`,
+      `${PA}/SKILL.md`,
+      `${PA}/steps/issue.md`,
+      `${PA}/steps/project-pr.md`,
+    ],
   },
   {
     name: "issue writer",

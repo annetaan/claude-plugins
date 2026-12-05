@@ -544,10 +544,28 @@ test("format.md's check names a role whose format.md sections in the model diffe
   ]);
 });
 
-test("the script measures the eleven roles of the repository", () => {
+test("the script measures the fourteen roles of the repository", () => {
   const result = run();
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(ROLES.length, 11);
+  assert.deepEqual(
+    ROLES.map(({ name }) => name),
+    [
+      "workflow standalone",
+      "workflow from-pr",
+      "workflow from-resume",
+      "pj-auto main",
+      "pj-plan main",
+      "pj-roadmap main",
+      "design",
+      "design review",
+      "implementation",
+      "seat",
+      "pj planner",
+      "split planner",
+      "issue writer",
+      "project reviewer",
+    ],
+  );
   for (const { name, entry } of ROLES) {
     assert.match(
       result.stdout,
@@ -669,7 +687,7 @@ test("--json prints every role with its always and may reads", () => {
 test("--check passes on the repository", () => {
   const result = run("--check");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "ok: 11 roles checked\n");
+  assert.equal(result.stdout, "ok: 14 roles checked\n");
   assert.equal(result.stderr, "");
 });
 
@@ -690,7 +708,7 @@ test("--check passes when only a role's may words grow", () => {
   });
   const result = run("--check", root);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "ok: 11 roles checked\n");
+  assert.equal(result.stdout, "ok: 14 roles checked\n");
 });
 
 test("--check fails on an unclassified reference in a role file, and measuring reads the root given", () => {
@@ -723,7 +741,7 @@ test("--check fails on an unclassified reference one level deeper in a shared fi
   assert.equal(result.status, 1);
   assert.equal(
     result.stderr,
-    ["design", "implementation", "seat", "pj planner", "issue writer"]
+    ["design", "implementation", "seat", "pj planner", "split planner", "issue writer"]
       .map((role) => `FAIL: ${role}: unclassified ${SH}/deeper.md (from ${SH}/typescript.md)\n`)
       .join(""),
   );
