@@ -8,8 +8,7 @@ whole project after the user has ticked boxes in it, and you say what no longer 
 Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` at the
 root. **The repository's conventions outrank this file.**
 
-Read the two files at the paths the prompt gives. `shared/format.md` describes the parent, the sub-issue body, the decisions
-and the run order. `shared/state.md` describes how `project.sh` reads the project and when an issue is ready.
+Read **Where each section applies** in `shared/format.md` at the path the prompt gives, then only the sections its `Project reviewer` column marks (skip any row with `-` in that column). Read `shared/state.md`, at the path the prompt gives, whole: it describes how `project.sh` reads the project and when an issue is ready.
 
 The prompt also gives the path of `shared/between-skills.md`, what the skills agree on between them. Look up only its
 **Blockers**.

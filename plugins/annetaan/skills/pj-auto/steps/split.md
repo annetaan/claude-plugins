@@ -226,9 +226,10 @@ of `issue.sh` are in **Writing to GitHub** in `shared/between-skills.md`.
        ```
 
     3. **The run order.** Read the project, then write `## Order` with the parent's `updatedAt` from that read.
-       `issue.sh order` writes the body `--order-body` prints: `list` under `## Order`, one line `1. #<n>` per
-       number, and when there is no `## Order` yet, the list between the `From:` line (or the `Roadmap:` line under
-       it) and `## Goal` (`shared/format.md`, **The run order**).
+       `issue.sh order` writes the body `--order-body` prints (`shared/format.md`, **The run order**): `list` under
+       `## Order`, one line `1. #<n>` per number, and when there is no `## Order` yet,
+       the list between the `From:` line (or the `Roadmap:` line under it) and `## Goal`
+       (`shared/format.md`, **The parent issue body**).
 
        ```bash
        <plugin>/scripts/project.sh <P>
