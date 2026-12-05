@@ -32,6 +32,7 @@ Keep these names. Claude Code refuses a Write from a sub-agent when the name of 
 - Every entry of `## Acceptance criteria` carries the criterion and its label as the design wrote it, and the after-run. A `- before:` line holds the run before the code changed, when the implementation session ran one, and never stands in for the after-run. `not run:` is for a missing environment only.
 - `## Flows` holds every flow the design names and the flows of each reader in the design's `### Shared state`.
 - `## Reproduced first` is for a bug fix only. `saw:` holds three lines at most.
+- `## Mentions` judges each path and name in the `mentions.json` of `flow.sh mentions`, as the lint's fix says.
 - The newest evidence file of a scope is the one for the latest round. The seats read it first, and `log.md` reads only that one of each scope.
 
 ## A probe
@@ -83,7 +84,7 @@ At the finish, seat a writes `<WORKDIR>/decisions.md`, next to `log.md` and outs
 
 ## The lint
 
-Each writer lints its own file as the last step before it reports, and fixes the file until `ok` is true: the seat its seat file, seat a its `decisions.md`, the implementation session its evidence file and its reply. Each reason of `flow.sh lint <file>` carries its `code` and the `fix` to apply. The lint reads the file and its siblings in the same directory, and nothing else: no draft, no `run.json`, no git, no probe.
+Each writer lints its own file as the last step before it reports, and fixes the file until `ok` is true: the seat its seat file, seat a its `decisions.md`, the implementation session its evidence file and its reply. Each reason of `flow.sh lint <file>` carries its `code` and the `fix` to apply. The lint reads the file, its siblings and the work directory's `mentions.json`, and nothing else: no draft, no `run.json`, no git, no probe.
 
 A round leaves open the ids of its `## New findings` and the earlier entries it marks `stands` or `stands again`. `missing` and `assumed` of a reply read that one list, and so does `open` of `flow.sh status`.
 

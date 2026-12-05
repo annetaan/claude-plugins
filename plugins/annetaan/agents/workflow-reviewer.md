@@ -1,6 +1,6 @@
 ---
 name: workflow-reviewer
-description: A seat of the review panel of the workflow skill (standard: opus / effort high, per seat). Tries to break the change in the run's worktree, proves each finding through flow.sh and writes the findings to its seat file; seat a also judges at the finish which design decisions go to issues. Never changes the code under review. Spawned by the main session that runs the workflow skill. Do not use it on its own.
+description: A seat of the review panel of the workflow skill (standard: opus / effort high, per seat; the repository's level picks the model and effort). Tries to break the change in the run's worktree, proves each finding through flow.sh and writes the findings to its seat file; seat a also judges at the finish which design decisions go to issues. Never changes the code under review. Spawned by the main session that runs the workflow skill. Do not use it on its own.
 model: opus
 effort: high
 disallowedTools: NotebookEdit, Agent, Artifact, ArtifactComments, ArtifactData
