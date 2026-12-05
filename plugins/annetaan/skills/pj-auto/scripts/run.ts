@@ -983,6 +983,7 @@ const sync = (ctx: Context): string => {
   const given = ctx.args[1];
   let path: string;
   let made: Readonly<Record<string, unknown>>;
+  let settled: readonly string[] = [];
   if (given !== undefined) {
     path = syncWorktree(main, ctx.p, given);
     made = { worktree: path, name: given };
@@ -1018,6 +1019,7 @@ const sync = (ctx: Context): string => {
     if (merged.kind === "conflict") {
       return statusLine({ status: "conflict", start: tip, files: merged.files, ...out, ...made });
     }
+    settled = merged.settled;
   }
   const sha = revParse(path, "HEAD");
   const pushed = run(["git", "-C", path, "push", "--quiet", "origin", `HEAD:refs/heads/${base}`]);
@@ -1031,7 +1033,7 @@ const sync = (ctx: Context): string => {
     });
   }
   fetchBranch(main, base);
-  return statusLine({ status: "merged", sha, ...out, ...made });
+  return statusLine({ status: "merged", sha, settled, ...out, ...made });
 };
 
 const PULL_NUMBER = new RegExp(`/pull/(${DIGIT}+)$`, "u");

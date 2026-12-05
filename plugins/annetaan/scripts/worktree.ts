@@ -23,7 +23,8 @@ const USAGE = `usage: worktree.sh start                          check the clone
                                                   add .claude/worktrees/ and work-reports/ to info/exclude when it lacks them,
                                                   copy into it the ignored files <MAIN>/.worktreeinclude lists, and print
                                                   ignored, copied, notIgnored and the unlisted ignored files
-       worktree.sh sync <name> <base>             whether HEAD of the run-* worktree <name> conflicts with origin/<base>; on a conflict, start the merge
+       worktree.sh sync <name> <base>             whether HEAD of the run-* worktree <name> conflicts with origin/<base>; on a conflict, start the merge,
+                                                  and print merged when the repository's .claude/annetaan-merge.sh settles every conflict
        worktree.sh pr [<number>]                  the open pull request <number>, or the open pull requests of the user that conflict
        worktree.sh proposal <prefix> <base>       the newest open pull request into <base> from a branch <prefix>/*, or null
        worktree.sh propose <name> <base> --prefix <prefix> --path <path> --subject <subject> --title <title> --body <file>
@@ -150,12 +151,22 @@ const sync = (name: string, base: string): string => {
     return statusLine({ status: "clean", sha: head, behind, ...out });
   }
   const merged = mergeIn(wt, `origin/${base}`, null);
-  if (merged.kind === "merged") {
+  if (merged.kind === "conflict") {
+    return statusLine({ status: "conflict", start: head, files: merged.files, behind, ...out });
+  }
+  if (merged.settled.length === 0) {
     throw new Failure(
       `git merge origin/${base} did not stop on the conflicts merge-tree found: it committed ${merged.sha}`,
     );
   }
-  return statusLine({ status: "conflict", start: head, files: merged.files, behind, ...out });
+  return statusLine({
+    status: "merged",
+    sha: merged.sha,
+    start: head,
+    settled: merged.settled,
+    behind,
+    ...out,
+  });
 };
 
 const prInfo = (main: string, number: number): Readonly<Record<string, unknown>> => {
