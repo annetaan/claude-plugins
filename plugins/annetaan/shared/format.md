@@ -163,7 +163,7 @@ issue's title and whether it is open or closed, so the list shows the progress w
   `project.sh <P> --order-body` prints.
 
 `project.sh <P>` reads the list as `parent.order` and checks it as `parent.orderCheck`
-(`state.md`, **Reading a project**). An issue missing from the list, such as a stub filed during a run, waits for
+(`project.sh --help`). An issue missing from the list, such as a stub filed during a run, waits for
 the doctor step to place it.
 
 ## The sub-issue body
@@ -233,7 +233,7 @@ task is merged into the base branch, and why.
 - **The closer** is a sub-issue of the same project whose transitive `blockedBy` holds the breaker, that is open or
   closed as completed, and whose `## Acceptance criteria` has a bullet carrying the same backticked span.
 - **`project.sh`** reports each entry in `parent.breakage` with its closers and its state, and `--check` fails with
-  `breakage.unclosed` for an entry no closer carries (`state.md`, **Reading a project**).
+  `breakage.unclosed` for an entry no closer carries (`project.sh --help`).
 - **A check that runs on the sub-issue's pull request cannot be declared**, required or not, such as a test that CI
   runs on every pull request. `run.sh merge` stops on any failing check and never uses `--admin`, so the
   tasks are one task.
@@ -253,7 +253,7 @@ read `Add retry settings (0/2)`, then `Add retry settings (1/2)`, then `Add retr
 - **A trailing ` (<n>/<m>)` belongs to this count.** A title never ends with one for any other reason, such as
   numbering the parts of a split.
 - **Nobody writes the count by hand.** A writer returns a title without it. `project.sh` derives the title an issue
-  should carry as `wantedTitle` (`state.md`, **Reading a project**), and the skills bring the titles in line with it
+  should carry as `wantedTitle` (`project.sh --help`), and the skills bring the titles in line with it
   with `issue.sh titles` (`between-skills.md`, **Titles**).
 - Ticking a box on GitHub leaves the title as it was until the next doctor step. The issue step also writes the
   count, when it appends a decision to an issue and stops.
@@ -313,8 +313,7 @@ The labels a stub may carry are in (`between-skills.md`, **Labels**).
 ## The roadmap task
 
 A parent with a `Roadmap:` line has one **roadmap task**: the one sub-issue whose file list names the roadmap file.
-No other task lists that file. `project.sh` identifies it as `parent.roadmap.task` (`state.md`, **Reading a
-project**). It reads more than one such issue as no task, and `--check` fails each of them with
+No other task lists that file. `project.sh` identifies it as `parent.roadmap.task` (`project.sh --help`). It reads more than one such issue as no task, and `--check` fails each of them with
 `roadmap.several-tasks`.
 
 - **The doctor step files it once every other sub-issue is closed** and the entry still stands in the roadmap file on the

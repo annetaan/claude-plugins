@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import type { IssueView, ParentView } from "../plugins/annetaan/scripts/pure/project-view.ts";
 import { codesOf } from "./lint-codes.ts";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh");
@@ -42,6 +43,98 @@ test("project.sh --help exits 0 and gives the output of each lint and the shape 
     ]) {
       assert.ok(help.includes(shown), shown);
     }
+  }
+});
+
+const PARENT_FIELDS: Record<keyof ParentView, true> = {
+  number: true,
+  title: true,
+  url: true,
+  state: true,
+  stateReason: true,
+  updatedAt: true,
+  labels: true,
+  base: true,
+  from: true,
+  baseExists: true,
+  merged: true,
+  projectPr: true,
+  waitsOn: true,
+  waitedOnBy: true,
+  startable: true,
+  order: true,
+  orderCheck: true,
+  runOrder: true,
+  stopAt: true,
+  waiting: true,
+  roadmap: true,
+  breakage: true,
+  lint: true,
+  decisions: true,
+  modelDecisions: true,
+};
+
+const ISSUE_FIELDS: Record<keyof IssueView, true> = {
+  number: true,
+  title: true,
+  url: true,
+  wantedTitle: true,
+  state: true,
+  stateReason: true,
+  updatedAt: true,
+  labels: true,
+  blockedBy: true,
+  blocking: true,
+  stub: true,
+  leftBroken: true,
+  designPaths: true,
+  decisions: true,
+  lint: true,
+  pr: true,
+  workable: true,
+};
+
+const explained = (help: string, heading: string): Set<string> => {
+  const start = help.indexOf(`\n${heading}\n`);
+  assert.notEqual(start, -1, heading);
+  const names = new Set<string>();
+  for (const row of help.slice(start + heading.length + 2).split("\n")) {
+    if (!row.startsWith("  ")) {
+      break;
+    }
+    const first = /^  ([A-Za-z][A-Za-z, ]*?)(?:  |$)/.exec(row);
+    for (const name of first?.[1]?.split(", ") ?? []) {
+      names.add(name);
+    }
+  }
+  return names;
+};
+
+test("project.sh --help explains every field project.sh <parent> prints, on the parent and on each issue", () => {
+  const help = printed(run(["--help"]));
+  const parentNames = explained(help, "parent fields, in project.sh <parent>");
+  const issueNames = explained(help, "issue fields, in project.sh <parent>");
+  for (const name of Object.keys(PARENT_FIELDS)) {
+    assert.ok(parentNames.has(name), `parent.${name}`);
+  }
+  for (const name of Object.keys(ISSUE_FIELDS)) {
+    assert.ok(issueNames.has(name), `issues[].${name}`);
+  }
+});
+
+test("project.sh --help gives what the shared state of a project needs a model to look up", () => {
+  const help = printed(run(["--help"]));
+  for (const shown of [
+    "has no From: line",
+    "which is no project",
+    "the projects have a cycle",
+    "# Waited-on project #<Q>: <title>",
+    "# Left broken on the base branch",
+    "Implements #<n>",
+    "premises.mode",
+    "several-tasks",
+  ]) {
+    assert.ok(help.includes(shown), shown);
   }
 });
 
