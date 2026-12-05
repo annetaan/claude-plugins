@@ -259,7 +259,7 @@ Then check the result against the split:
 <plugin>/scripts/project.sh <P> --order
 ```
 
-The fields are in **Reading a project** in `shared/state.md`. Every task of the split is there, and its
+`project.sh --help` gives the fields. Every task of the split is there, and its
 `blockedBy` matches its `After:` line, with `<P>` as the `parent` of every blocker. The decision counts and the lint
 match the bodies. Every sub-issue's `title` equals its `wantedTitle`. `parent.orderCheck.ok` is true with `missing`
 empty, and `parent.baseExists` is false. `parent.labels` holds `doing`. `--order` finds no cycle. Anything that does

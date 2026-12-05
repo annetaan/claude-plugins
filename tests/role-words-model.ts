@@ -140,7 +140,6 @@ export const ROLES: readonly RoleSpec[] = [
       `${WF}/finish.md`,
       `${WF}/roles/work.md`,
       `${PA}/steps/run-issue.md`,
-      `${SH}/state.md`,
     ],
   },
   {
@@ -415,7 +414,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "project reviewer",
-    alwaysCeiling: 14700,
+    alwaysCeiling: 11951,
     entry: `${PA}/roles/review.md`,
     always: [
       {

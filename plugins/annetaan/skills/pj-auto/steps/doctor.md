@@ -323,8 +323,8 @@ with the numbers.
    ```
 
 7. **The run order.** Read it again, now that the edges and the issues have changed. `issue.sh order` writes `list`
-   under the parent's `## Order`, one line per number as `1. #<n>`, through `--order-body`, and **Reading a project**
-   in `shared/state.md` says what it keeps.
+   under the parent's `## Order`, one line per number as `1. #<n>`, through `--order-body`, and `project.sh --help` says
+   what it keeps.
 
    ```bash
    <plugin>/scripts/project.sh <P>

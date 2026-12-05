@@ -70,7 +70,7 @@ The worktree itself is a place to work, not state. Each run makes its own.
 - `gh` logged in. Stop reason `gh-auth`.
 - Issues turned on in the repository. Stop reason `issues-off`.
 
-`project.sh --start` checks all three and the clone (`state.md`, **Reading a project**):
+`project.sh --start` checks all three and the clone (`project.sh --help`):
 
 ```bash
 project.sh --start
@@ -280,7 +280,7 @@ of its work report (the `workflow` skill), so a pull request carries no review-t
   syncs the title before it adds `ready` (see **Titles**).
 - Base: the base branch.
 - Branch: follows the repository's naming and contains the issue number.
-- **The pull request of an issue** is the one `project.sh` reports as `pr` (`state.md`, **Reading a project**).
+- **The pull request of an issue** is the one `project.sh` reports as `pr` (`project.sh --help`).
 - A pull request exists only once every commit of the issue's plan has passed review, so an open one has only the merge left. The next
   issue step merges it. It stays a draft until just before the merge.
 - Merge with squash, else a merge commit, else rebase, the first one the repository allows. After the merge, delete
@@ -309,7 +309,7 @@ closed and the base branch contains `<from>`, and never merges it.
 - Base: `<from>`. Head: the base branch.
 - The body's first line is `Part of #<P>`. Below it go the sub-issues closed as completed, each with its pull request,
   then each standing entry of `parent.modelDecisions` as `#<P> D<n> <question>: <option>`, for the user to overturn on
-  the parent before merging (`state.md`, **Reading a project**).
+  the parent before merging (`project.sh --help`).
 
 When it merges, the project is `merged` (`state.md`, **When a project is merged**).
 
@@ -332,8 +332,7 @@ space between them, as in `(waits on https://github.com/<owner>/<repo>/issues/7 
 
 Every URL comes from `project.sh` or from the command that names the issue, never from one put together by hand:
 
-- `url` on the parent, on each issue and on each entry of `parent.waitsOn` in `project.sh <P>` (`state.md`,
-  **Reading a project**)
+- `url` on the parent, on each issue and on each entry of `parent.waitsOn` in `project.sh <P>` (`project.sh --help`)
 - `pr.url` on an issue's pull request, and `projectPr.url` on the parent
 - the `url` that `issue.sh parent` and `issue.sh sub` print
 - for a candidate whose `project.sh <P>` failed, the `url` of the `gh issue list` in **Picking the project**
@@ -371,7 +370,7 @@ written with Write, so a call is one command.
 | `parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>` | lints the body with its `From:` line and, given `--roadmap`, its `Roadmap:` line, and files the parent labelled `project`, blocked by the parents named, with those lines above the body, in one write |
 | `sub <P> --title <t> [--blocked-by <n>,<m>] [--blocking <k>] [--label <name>] --body <file>` | files a sub-issue of `#<P>` with its edges and label, refuses a body whose lint fails on anything but `decisions-open` and `stub`, and, with edges, reads `project.sh <P> --order` before it writes anything, writes nothing when that read fails, and runs the cycle check again after its edges |
 | `relate <n> add\|remove <m>` | adds or removes "`#<n>` blocked by `#<m>`", between two sub-issues or two parents; on an add it reads `project.sh --order` of the project of `#<n>` before it writes, writes nothing when that read fails, runs the cycle check again after the edge, and takes the edge back off when it made a cycle |
-| `order <P> --since <updatedAt>` | writes the parent body that `project.sh <P> --order-body` prints (`state.md`, **Reading a project**) |
+| `order <P> --since <updatedAt>` | writes the parent body that `project.sh <P> --order-body` prints (`project.sh --help`) |
 | `titles <P>` | brings each open sub-issue's title to `wantedTitle` and skips the closed ones (**Titles**) |
 | `edit <n> --since <updatedAt> --body <file> [--title <t>]` | writes a body, and the title when one is given; refuses a parent body that fails `project.sh --parent-lint`, except `decisions-open` while the parent has no sub-issue, and lints no sub-issue body |
 | `decisions <P> --since <updatedAt> --body <file>` | appends the decisions in `<file>` to the parent's `## Decisions`: each one a model settled, ticked on its `(recommended)` option with `(by model)` (`format.md`, **Decisions**), renumbered after the parent's highest `D<n>` and put in place of `None.` or after the parent's own; refuses a file with any other decision, and a result that fails `project.sh --parent-lint` on a code the parent did not fail before; exits 1 on an issue not labelled `project` |

@@ -125,7 +125,7 @@ Run `git branch -a` once. Pick a branch pattern in the repository's own naming t
 as `feat/<n>-<slug>`.
 
 1. **Re-read the project** with `project.sh <P>`, once, and take each `<k>` of the batch in turn through steps 1 and
-   2. Its fields, `workable` and `pr` among them, are in **Reading a project** in `shared/state.md`.
+   2. `project.sh --help` gives its fields, `workable` and `pr` among them.
    - The issue is closed: its ending is `done`, and it leaves the batch.
    - The issue's `workable` is false and its `pr` is not merged, as when a human took `ready` off or a stub was filed
      after `--next`: put no label on the issue. Its ending is `done`, and it leaves the batch, because `--next` reads
