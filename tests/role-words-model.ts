@@ -279,7 +279,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "design",
-    alwaysCeiling: 8111,
+    alwaysCeiling: 8110,
     entry: `${WF}/roles/design.md`,
     always: [JUDGEMENT_DESIGN],
     may: [
@@ -299,7 +299,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "implementation",
-    alwaysCeiling: 7300,
+    alwaysCeiling: 7290,
     entry: `${WF}/roles/work.md`,
     always: [
       {
@@ -373,7 +373,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj planner",
-    alwaysCeiling: 8952,
+    alwaysCeiling: 8951,
     entry: `${PP}/roles/plan.md`,
     always: [
       {
@@ -396,7 +396,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "issue writer",
-    alwaysCeiling: 13420,
+    alwaysCeiling: 13419,
     entry: `${PA}/roles/issue.md`,
     always: [
       {
@@ -427,7 +427,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "project reviewer",
-    alwaysCeiling: 13935,
+    alwaysCeiling: 13934,
     entry: `${PA}/roles/review.md`,
     always: [
       {
