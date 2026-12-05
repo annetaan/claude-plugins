@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { hasSubmodules, listed, mainWorktree, realPath, revParse, worktreeList } from "./clone.ts";
 import { git, run } from "./command.ts";
@@ -54,31 +54,43 @@ export const addWorktree = (
     return { name, path };
   });
 
-export const mergeIn = (
-  wt: string,
-  ref: string,
-  message: string | null,
-):
-  | { readonly kind: "merged"; readonly sha: string }
-  | { readonly kind: "conflict"; readonly files: readonly string[] } => {
-  const merged = run([
-    "git",
-    "-C",
-    wt,
-    "merge",
-    "--no-ff",
-    ...(message === null ? [] : ["-m", message]),
-    ref,
-  ]);
+const MERGE_COMMAND = ".claude/annetaan-merge.sh";
+
+type MergeResult =
+  | { readonly kind: "merged"; readonly sha: string; readonly settled: readonly string[] }
+  | { readonly kind: "conflict"; readonly files: readonly string[] };
+
+const unmergedIn = (wt: string): readonly string[] =>
+  splitLines(git(wt, ["diff", "--name-only", "--diff-filter=U"]));
+
+const settledByCommand = (wt: string, files: readonly string[]): boolean =>
+  run(["bash", MERGE_COMMAND, ...files], { cwd: wt }).code === 0 &&
+  unmergedIn(wt).length === 0 &&
+  run(["git", "-C", wt, "commit", "--no-edit", "--cleanup=strip"]).code === 0;
+
+export const mergeIn = (wt: string, ref: string, message: string | null): MergeResult => {
+  const start = revParse(wt, "HEAD");
+  const merge = () =>
+    run(["git", "-C", wt, "merge", "--no-ff", ...(message === null ? [] : ["-m", message]), ref]);
+  const merged = merge();
   if (merged.code === 0) {
-    return { kind: "merged", sha: revParse(wt, "HEAD") };
+    return { kind: "merged", sha: revParse(wt, "HEAD"), settled: [] };
   }
-  const files = splitLines(git(wt, ["diff", "--name-only", "--diff-filter=U"]));
-  if (files.length > 0) {
+  const files = unmergedIn(wt);
+  if (files.length === 0) {
+    run(["git", "-C", wt, "merge", "--abort"]);
+    throw new Failure(`git merge ${ref} failed: ${(merged.stderr || merged.stdout).trim()}`);
+  }
+  if (!existsSync(join(wt, MERGE_COMMAND)) || files.includes(MERGE_COMMAND)) {
     return { kind: "conflict", files };
   }
-  run(["git", "-C", wt, "merge", "--abort"]);
-  throw new Failure(`git merge ${ref} failed: ${(merged.stderr || merged.stdout).trim()}`);
+  if (settledByCommand(wt, files)) {
+    return { kind: "merged", sha: revParse(wt, "HEAD"), settled: files };
+  }
+  git(wt, ["reset", "--quiet", "--hard", start]);
+  git(wt, ["clean", "--quiet", "-fd"]);
+  merge();
+  return { kind: "conflict", files: unmergedIn(wt) };
 };
 
 const seatsOf = (

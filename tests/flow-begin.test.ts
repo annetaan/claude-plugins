@@ -506,6 +506,28 @@ test("status gives merge then finish for a pr and a sync run once the merge roun
   assert.deepEqual(stepOf(), ["finish", false, false]);
 });
 
+test("status gives finish for a pr run whose merge the repository's merge command settled, with no merge round", () => {
+  setup();
+  begun(
+    "--entry",
+    "pr",
+    "--base",
+    "main",
+    "--pr",
+    "7",
+    "--head",
+    "feat/x",
+    "--level",
+    "high",
+    "--source",
+    "default",
+  );
+  mergeInProgress();
+  assert.deepEqual(stepOf(), ["merge", true, true]);
+  commit("the merge the command settled");
+  assert.deepEqual(stepOf(), ["finish", false, false]);
+});
+
 test("status stops with no-run when no directory holds a run.json, and begin stops with unknown outside a worktree", () => {
   setup();
   assert.equal(flowJson("status", wt).reason, "no-run");
