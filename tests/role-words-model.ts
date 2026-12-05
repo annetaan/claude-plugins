@@ -279,14 +279,22 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj-plan main",
-    alwaysCeiling: 12014,
+    alwaysCeiling: 4499,
     entry: `${PP}/SKILL.md`,
     always: [
-      { path: `${SH}/format.md` },
-      { path: `${SH}/between-skills.md` },
+      {
+        path: `${SH}/format.md`,
+        sections: ["Projects", "Relationships", "The parent issue body", "Writing bodies"],
+      },
+      { path: `${SH}/between-skills.md`, sections: ["Commands", "Issues in a report"] },
       { path: `${SH}/level.md` },
     ],
     may: [
+      { path: `${SH}/format.md`, sections: ["The roadmap file"] },
+      {
+        path: `${SH}/between-skills.md`,
+        sections: ["The base branch", "Labels", "Writing to GitHub"],
+      },
       {
         path: `${SH}/judgement.md`,
         sections: [
@@ -298,13 +306,7 @@ export const ROLES: readonly RoleSpec[] = [
         ],
       },
     ],
-    notRead: [
-      `${PP}/roles/plan.md`,
-      `${SH}/state.md`,
-      `${PA}/SKILL.md`,
-      `${PA}/steps/issue.md`,
-      `${PA}/steps/project-pr.md`,
-    ],
+    notRead: [`${PP}/roles/plan.md`, `${SH}/state.md`, `${PA}/steps/issue.md`],
   },
   {
     name: "pj-roadmap main",
@@ -426,7 +428,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj planner",
-    alwaysCeiling: 8951,
+    alwaysCeiling: 8947,
     entry: `${PP}/roles/plan.md`,
     always: [
       {
@@ -449,33 +451,39 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "split planner",
-    alwaysCeiling: 12505,
+    alwaysCeiling: 10864,
     entry: `${PA}/roles/split.md`,
-    always: [{ path: `${SH}/format.md` }, JUDGEMENT_DESIGN],
+    always: [
+      {
+        path: `${SH}/format.md`,
+        sections: [
+          "Where each section applies",
+          "Projects",
+          "The parent issue body",
+          "Behaviour kept under a changed assumption",
+          "Shared state and model decisions",
+          "Declared breakage",
+          "Decisions",
+          "The roadmap task",
+          "The split",
+          "Fixed tokens",
+          "Writing bodies",
+        ],
+      },
+      JUDGEMENT_DESIGN,
+    ],
     may: [
       {
         path: `${SH}/between-skills.md`,
-        sections: [
-          "Comments",
-          "Titles",
-          "Labels",
-          "The base branch",
-          "Pull requests",
-          "Writing to GitHub",
-        ],
+        sections: ["Comments", "The base branch", "Pull requests"],
       },
       { path: `${SH}/typescript.md` },
     ],
-    notRead: [
-      `${SH}/state.md`,
-      `${PA}/SKILL.md`,
-      `${PA}/steps/issue.md`,
-      `${PA}/steps/project-pr.md`,
-    ],
+    notRead: [`${SH}/state.md`, `${PA}/SKILL.md`, `${PA}/steps/project-pr.md`],
   },
   {
     name: "issue writer",
-    alwaysCeiling: 13413,
+    alwaysCeiling: 13409,
     entry: `${PA}/roles/issue.md`,
     always: [
       {
@@ -506,7 +514,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "project reviewer",
-    alwaysCeiling: 11185,
+    alwaysCeiling: 11181,
     entry: `${PA}/roles/review.md`,
     always: [
       {

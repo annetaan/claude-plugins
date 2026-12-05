@@ -24,12 +24,21 @@ never literally, in the prompts for sub-agents too. Collapse its `..`, so that t
 `<plugin>/scripts/level.sh` and not `$PLAN/../../scripts/level.sh`. A permission rule matches the text of the command.
 The script `<plugin>/scripts/level.sh` is written `level.sh` below.
 
-**Read `<plugin>/shared/format.md` and `<plugin>/shared/between-skills.md` before anything else.** `shared/format.md` is the only description
-of the parent issue, the sub-issue body, the decisions and the relationships. `shared/between-skills.md` holds the labels,
-the base branch and picking the project. Everything below refers to them.
+## Read first
 
-**Language**: talk to the user in the user's language. Write issue text in the repository's language, as `shared/format.md`
-says.
+Read these sections before anything else:
+
+- **Projects** in `<plugin>/shared/format.md`
+- **Relationships** in `<plugin>/shared/format.md`
+- **The parent issue body** in `<plugin>/shared/format.md`
+- **Writing bodies** in `<plugin>/shared/format.md`
+- **Commands** in `<plugin>/shared/between-skills.md`
+- **Issues in a report** in `<plugin>/shared/between-skills.md`
+
+Read any other section of those files where this file names it.
+
+**Language**: talk to the user in the user's language. Write issue text in the repository's language (**Writing
+bodies** in `shared/format.md`).
 
 ## Before you start
 
@@ -150,8 +159,8 @@ Show:
   the pull request that takes its base branch back, and merging it is the user's job
 - one line on the roadmap: `PJ<j>` carries the roadmap entry `<heading>` of `<path>`, and its last task removes the
   entry; or that the request is no roadmap entry
-- the label this run will create from `shared/between-skills.md`, `project`, or that the repository already has it and it
-  will be reused
+- the label this run will create, `project` (**Labels** in `shared/between-skills.md`), or that the repository already
+  has it and it will be reused
 
 Ask both questions in one call.
 
@@ -260,7 +269,7 @@ Then the next steps, in this order:
 - **You file no sub-issue.** `pj-auto` splits each project.
 - **Only you write to GitHub, and only through `issue.sh`.** The planner only reads it, so the order and the numbers stay in one
   place.
-- **Dependencies between projects go into blocked-by between the parents only**, never into a body. See
-  `shared/format.md`.
+- **Dependencies between projects go into blocked-by between the parents only**, never into a body
+  (**Relationships** in `shared/format.md`).
 - After a context summary, run `<plugin>/scripts/project.sh --start` again for `main`, then `level.sh show <root>`.
   When the planner runs on `agy`, take `conversationId` from the conversation.

@@ -416,6 +416,7 @@ const overCeiling = (role: string, added: string): string => {
 
 const FORMAT_COLUMNS: ReadonlyMap<string, string> = new Map([
   ["pj planner", "pj planner"],
+  ["split planner", "Split planner"],
   ["issue writer", "Issue writer"],
   ["project reviewer", "Project reviewer"],
 ]);
@@ -504,7 +505,7 @@ test("each role with a column in format.md names that column in its role file", 
 
 test("format.md's check names a section with no row", () => {
   const root = copy("format-row", (plugin) => {
-    replaceIn(join(plugin, "shared/format.md"), "| The roadmap file | - | - | - |\n", "");
+    replaceIn(join(plugin, "shared/format.md"), "| The roadmap file | - | - | - | - |\n", "");
   });
   assert.deepEqual(formatTableFindings(formatOf(root), ROLES), [
     "The roadmap file: a section with no row",
@@ -650,6 +651,42 @@ test("pj-auto main reads between-skills.md, state.md and format.md only by secti
   assert.ok(PJ_AUTO_MAIN !== undefined);
   assert.deepEqual(
     [...PJ_AUTO_MAIN.always, ...PJ_AUTO_MAIN.may].filter(
+      ({ path, sections }) => shared.has(path) && sections === undefined,
+    ),
+    [],
+  );
+});
+
+test("pj-plan main always reads the format.md and between-skills.md sections SKILL.md's Read first names", () => {
+  const readFirst = sectionText(
+    readFileSync(join(ROOT, S, "pj-plan/SKILL.md"), "utf8"),
+    "Read first",
+  );
+  assert.ok(readFirst !== null);
+  const spec = ROLES.find(({ name }) => name === "pj-plan main");
+  for (const file of ["format.md", "between-skills.md"]) {
+    const named: readonly (string | undefined)[] = [
+      ...readFirst.matchAll(
+        new RegExp(
+          `\\*\\*([^*]+)\\*\\*\\s+in\\s+\`<plugin>/shared/${file.replace(".", "\\.")}\``,
+          "g",
+        ),
+      ),
+    ].map((m) => m[1]);
+    assert.deepEqual(
+      spec?.always.filter(({ path }) => path === `${SH}/${file}`).map(({ sections }) => sections),
+      [named],
+      file,
+    );
+  }
+});
+
+test("pj-plan main reads format.md and between-skills.md only by section", () => {
+  const shared = new Set([`${SH}/between-skills.md`, `${SH}/format.md`]);
+  const spec = ROLES.find(({ name }) => name === "pj-plan main");
+  assert.ok(spec !== undefined);
+  assert.deepEqual(
+    [...spec.always, ...spec.may].filter(
       ({ path, sections }) => shared.has(path) && sections === undefined,
     ),
     [],

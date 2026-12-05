@@ -2,8 +2,7 @@
 
 This file holds what `pj-plan`, `pj-auto`, `cleanup` and `pj-roadmap` agree on between them: who creates
 the base branch, the labels, the comments, the pull requests, how they name an issue to the user, the commands
-and how they write to GitHub. `pj-plan` reads it first. The other skills and the project
-reviewer read the sections their files name.
+and how they write to GitHub. The skills and the project reviewer read the sections their files name.
 The issues and their bodies are in `format.md`, and how `project.sh` judges a project is in `state.md`, both next to
 this file.
 
