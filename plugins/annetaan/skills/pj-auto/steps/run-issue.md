@@ -88,19 +88,11 @@ says, with the same prompt file and the `fallback` `flow.sh prompt` printed.
 `runners.workflow-design` of the `level.sh show` JSON that **The level** in `SKILL.md` keeps picks how the design session starts:
 
 - **`claude`**: make the `Agent` call, with its fallback, then run
-  `<plugin>/scripts/flow.sh design-session <WT> claude`. Nothing of `agy` runs.
-- **`agy`**: run this in place of the `Agent` call, with `run_in_background: true`, and wait for its exit:
-
-  ```bash
-  <plugin>/scripts/agy-agent.sh start --cwd <WT> --prompt-file <WORKDIR>/prompts/design.md
-  ```
-
-  - `ok`: run `git -C <WT> status --porcelain` again. When it differs from the kept output, take **The stop procedure** with
-    the reason `user`, naming the paths. Otherwise run
-    `<plugin>/scripts/flow.sh design-session <WT> agy <conversationId>`. `text` is the design session's report.
-  - `unavailable` or `error`: print `workflow-design: agy <status>: <reason>`, make the `Agent` call, with its
-    fallback, then run `<plugin>/scripts/flow.sh design-session <WT> claude`.
-  - A non-zero exit: quote the message and take **The stop procedure** with the reason `user`.
+  `<plugin>/scripts/flow.sh design-session <WT> claude`.
+- **`agy`**: start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <WT>` and the prompt file, then run
+  `<plugin>/scripts/flow.sh design-session <WT> agy <conversationId>` on `ok`, or
+  `<plugin>/scripts/flow.sh design-session <WT> claude` after the fallback to the `Agent` call. A changed tree or a
+  non-zero exit takes **The stop procedure** with the reason `user`, naming the paths or quoting the message.
 
 A non-zero exit or a `stop` of `flow.sh design-session` is quoted and takes **The stop procedure** with the reason
 `user`. Keep the `designSession` it prints: every later turn to the design session goes through

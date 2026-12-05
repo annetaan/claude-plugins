@@ -99,10 +99,9 @@ implementation session whose predecessor ran out of context is noted in `<WORKDI
 review panel, each `Agent` call's `description` naming its seat. `seats` comes from `flow.sh status <WT> <scope>`, which **Review** in `loop.md` runs before its
 step 1, in every entry. There is no choice to make. Seat a runs once more at the finish, to judge the decisions
 (`finish.md`, **The decisions**).
-They ship with this plugin. The design session runs on `annetaan:workflow-design`, which ships with this plugin too,
-or on `agy` when `runners.workflow-design` is `agy` and `agy` takes the first turn. The design reviewer of a
-standalone run runs on `annetaan:workflow-design-reviewer`, or on `agy` when `runners.workflow-design-reviewer` is
-`agy` and `agy` takes its turn. `agy` gets no `model` and `effort` of the level.
+They ship with this plugin, as do `annetaan:workflow-design` for the design session and
+`annetaan:workflow-design-reviewer` for a standalone run's design review, each of the two on `agy` by its runner
+(**The level**).
 **Every `Agent` call passes the `model` and `effort` that `flow.sh prompt` prints for it** (**The prompts**), at the
 `level` of `run.json`: a seat's from `seats.<seat>`, the decisions' from `seats.a`, and any other call's from its
 agent's `agents.<agent>`. A call whose prompt is written by hand, **Changing the design** in `from-resume.md` or a fresh design
@@ -187,23 +186,13 @@ Every turn after the first reaches the design session this one way, in every ent
   `gh issue view <n> --json title,body,comments`, the `Work directory:` and
   `Scratch: <WORKDIR>/scratch/design`, ending with the text of `$FLOW/prompts/worktree-line.md`, the real paths
   written for `<WT>` and `<MAIN>`, and goes with `agents.workflow-design` of `flow.sh status <WT>`.
-- When it is `agy`:
-  - The turn is Written to `<WORKDIR>/prompts/design-reply-<n>.md`, `<n>` one past the highest `design-reply-`
-    number under `<WORKDIR>/prompts/`, starting at 1.
-  - Run `git status --porcelain` first and keep its output.
-  - Run this with `run_in_background: true`, and wait for its exit:
-
-    ```bash
-    <plugin>/scripts/agy-agent.sh resume --id <conversationId> --cwd <WT> --prompt-file <file>
-    ```
-
-  - `ok`: `text` is the design session's answer. Run `git status --porcelain` again.
-    When it differs from the kept output, stop as the next bullet says and name the paths.
-  - `unavailable`, `error` or a non-zero exit: quote `reason`, or the message, and stop. A standalone run before
-    **The branch** in `standalone.md` takes **Ending with nothing changed** in `worktree.md`. A standalone run after
-    it stops the loop and goes to **Report to the user** in `standalone.md`. Both record the stop first with the
-    reason `agy-failed` (**Recording a stop** in `standalone.md`). A run from `pj-auto`'s issue step takes
-    **The stop procedure** in `pj-auto/steps/run-issue.md` with the reason `user`.
+- When it is `agy`, Write the turn to `<WORKDIR>/prompts/design-reply-<n>.md`, `<n>` one past the highest
+  `design-reply-` number under `<WORKDIR>/prompts/`, starting at 1, and send it through `resume` as
+  `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <WT>`. A failed turn or a changed tree stops: a standalone
+  run before **The branch** in `standalone.md` takes **Ending with nothing changed** in `worktree.md`, and after it
+  stops the loop and goes to **Report to the user** in `standalone.md`, both recording the stop first with the reason
+  `agy-failed` (**Recording a stop** in `standalone.md`). A run from `pj-auto`'s issue step takes **The stop
+  procedure** in `pj-auto/steps/run-issue.md` with the reason `user`.
 
 While `designSession` is `null` and **Design** in `standalone.md` has not started the design session,
 `runners.workflow-design` comes from `<plugin>/scripts/level.sh show <WT>` run again after a context summary, its
