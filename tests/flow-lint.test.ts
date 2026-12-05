@@ -10,6 +10,7 @@ import {
   evidenceFile,
   finding,
   FIXED,
+  SIBLINGS,
   flow,
   flowJson,
   gives,
@@ -154,7 +155,7 @@ changes-requested
 
 const REPLY = `# Task 2, round 2, reply
 
-- R1.2 fixed: \`retryJob\` returns before the first call when \`maxAttempts\` is 0. ran: \`${RUN} a ${SEATS}/a/retry-zero\`; saw: exit 0
+- R1.2 fixed: \`retryJob\` returns before the first call when \`maxAttempts\` is 0. ran: \`${RUN} a ${SEATS}/a/retry-zero\`; saw: exit 0; ${SIBLINGS}
 - R2.1 disagree: the cache is meant to be empty after sign-out
 `;
 
@@ -266,7 +267,7 @@ test("lint names each reason of a reply", () => {
   );
   replyFile(
     second,
-    `- R1.2 fixed: assumed: both fixes took the value to come from the cache; ran: ${CMD}; saw: exit 0; the store is cleared too`,
+    `- R1.2 fixed: assumed: both fixes took the value to come from the cache; ran: ${CMD}; saw: exit 0; the store is cleared too; ${SIBLINGS}`,
   );
   passes(first, "reply");
   passes(second, "reply");
@@ -287,6 +288,9 @@ test("lint names each reason of a reply", () => {
   breaks(second, "missing", ["- R1.2 fixed:", "- R1.1 fixed:"]);
   breaks(first, "ran", [`ran: ${CMD}; saw: exit 0`, "checked it"]);
   breaks(first, "ran", ["; saw: exit 0", ""]);
+  breaks(first, "siblings", [`; ${SIBLINGS}`, ""]);
+  breaks(first, "siblings", ["; saw: 2 lines, both clear the cache", ""]);
+  breaks(second, "siblings", ["siblings: `git grep -n clearCache`", "siblings:"]);
   breaks(
     first,
     "ran",

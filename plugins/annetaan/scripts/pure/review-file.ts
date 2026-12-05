@@ -96,6 +96,7 @@ export type LintCode =
   | "line"
   | "missing"
   | "ran"
+  | "siblings"
   | "assumed"
   | "no-evidence"
   | "mentions"
@@ -126,6 +127,8 @@ export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
   missing:
     "add a `- R<r>.<n> fixed: ...` or `- R<r>.<n> disagree: ...` line for each id the round file leaves open: its `## New findings` and the earlier findings it marks `stands` or `stands again`",
   ran: "put `ran: <the finding's Command>` and `saw: <what it printed>` on every `fixed` line, run after the fix",
+  siblings:
+    "end every `fixed` line with `siblings: <command>; saw: <what it printed>`, a search or test for the other places of the finding's kind, run after the fix",
   assumed:
     "put `assumed: <what both earlier answers took for granted>` on the line of each finding the round marks `stands again`",
   "no-evidence":
@@ -162,6 +165,7 @@ const REASONS: readonly Exclude<LintCode, "name">[] = [
   "line",
   "missing",
   "ran",
+  "siblings",
   "assumed",
   "no-evidence",
   "mentions",
@@ -502,6 +506,8 @@ const mentioned = (dir: ReviewDir): readonly string[] => {
     : [];
 };
 
+const SIBLINGS = /siblings: \S.*; saw: \S/su;
+
 const VERDICT = /^(?:unchanged|fixed): \S/u;
 
 const mentionsJudged = (dir: ReviewDir, judged: Section): boolean => {
@@ -562,8 +568,12 @@ export const lintReasons = (dir: ReviewDir, key: string): LintResult => {
     if (parsed.loose.length > 0 || got.length !== parsed.answers.length) {
       found.add("line");
     }
-    if (fixed.some((text) => !(text.includes("ran:") && text.includes("saw:")))) {
+    const heads = fixed.map((text) => text.split("siblings:")[0] ?? "");
+    if (heads.some((head) => !(head.includes("ran:") && head.includes("saw:")))) {
       found.add("ran");
+    }
+    if (fixed.some((text) => !SIBLINGS.test(text))) {
+      found.add("siblings");
     }
     const round = `review/${scope}-round-${r}.md`;
     if (has(dir, round)) {

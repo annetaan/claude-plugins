@@ -75,7 +75,7 @@ The round file numbers the kept findings `R<round>.<n>` from 1 again, and an id 
 
 ## A reply
 
-One line per finding the round left open: `fixed` with what changed, or `disagree` with the reason. A `fixed` line carries `ran:` and `saw:` of the finding's command, run after the fix, and a reply that changed code has a new evidence file beside it. A finding with `disagree` stays open, and the main session decides in the next round against the design. The line for a `stands again` finding also carries `assumed:`, what both earlier answers took for granted.
+One line per finding the round left open: `fixed` with what changed, or `disagree` with the reason. A `fixed` line carries `ran:` and `saw:` of the finding's command, run after the fix, then `siblings:` and `saw:` of the search for the finding's kind elsewhere, and a reply that changed code has a new evidence file beside it. A finding with `disagree` stays open, and the main session decides in the next round against the design. The line for a `stands again` finding also carries `assumed:`, what both earlier answers took for granted.
 
 ## The decisions file
 

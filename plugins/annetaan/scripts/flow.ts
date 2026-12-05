@@ -229,7 +229,7 @@ evidence file <scope>-evidence.md or <scope>-round-<r>-evidence.md
   - \`<path>\` \`<name>\`: unchanged: <why it still holds>    or fixed: <what changed>
 reply <scope>-round-<r>-reply.md, beside its round file
   # <title>
-  - R<r>.<n> fixed: <what changed>. ran: <command>; saw: <output>
+  - R<r>.<n> fixed: <what changed>. ran: <command>; saw: <output>; siblings: <command>; saw: <output>
   - R<r>.<n> disagree: <reason>
   A stands again finding's line also carries assumed: <what both answers took for granted>.
 decisions.md

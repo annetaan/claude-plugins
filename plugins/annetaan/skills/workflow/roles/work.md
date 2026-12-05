@@ -29,7 +29,7 @@ the main session instead of improvising.
    - **You may run the acceptance criteria before you change any code.** Each is labelled `changes` or `keeps` and carries its check and the output that means pass. Record each run you make on a `- before:` sub-bullet under that criterion in the evidence file. **A `changes` check that already passes, or a `keeps` check that already fails, stops the run before any code is written**: the check does not test the change, the behaviour is already there or already broken, or the check is wrong. Report the criterion, the command and what it printed to the main session, which takes it back to the design session, or report it as `Diverged:` in a run from an issue. In a merge in progress, run none before you resolve: the conflict markers fail every `keeps` check by construction.
    - **Write no validation, fallback or option for an input nobody is shown to send** (**Remove before adding**). Remove what your change leaves dead in the files you touch.
    - **Write no shim, adapter or second path to keep a test green** (**No transitional code**). When the change cannot pass without one, report to the main session, or `Diverged:` in a run from an issue or a merge.
-   - **Take along what states the old shape inside the change's files.** What you find outside the design's goal, or an issue's file list, is reported to the main session, or in a run from an issue or a merge as `Unplanned:` (see **Work outside the task**). Move only as far as the design moves (**As if it was always required**).
+   - **Fix every sentence your change makes false, in any file.** Anything else outside the design's goal, or an issue's file list, is reported to the main session, or as `Unplanned:` in a run from an issue or a merge (see **Work outside the task**). Move only as far as the design moves (**As if it was always required**).
    - **Before you add a wrapper, an interface, an adapter or a field, name its second caller or implementation** in the code or the design. Without one, write it into its caller. A value you introduce stays a return value or a local unless a second writer is named, and an input is checked once where it enters (**Reader load**).
    - **Keep the logic in pure functions** (**Effects at the edges**). Read I/O, time and randomness in the edge files the design names, and pass them in as values.
    - **Mutate no argument** (**Arguments stay as given**). Give parameters readonly types, and return a new value instead of changing one you were given.
@@ -60,17 +60,16 @@ When the main session says the change passed review and asks for a commit, commi
 
 This section applies when your prompt says the run comes from an issue, or that it is a merge in progress. The
 issue's body, or for a merge the merge's design in your prompt, is the design, and an issue's checked
-decisions bind. An issue run has a design session that checked the issue's premises against the code, and the main session
-takes a `Diverged:` to it and passes you its answer. A merge has no design session. Three things apply here.
+decisions bind. Three things apply here.
 
-- **Small adaptations.** A renamed symbol or a moved file is yours to absorb when it changes no name, contract or
-  file that another issue, the parent's design or an acceptance criterion relies on, and needs no human choice. List
-  each one in your report under "Adaptations".
+- **Small adaptations.** Yours to absorb: a sentence this change made false, in any file, and a renamed symbol or
+  moved file that changes nothing another issue, the parent's design or an acceptance criterion relies on and needs no
+  human choice. List each in your report under "Adaptations".
 - **`Diverged:`** The code matches neither the issue's design nor a small adaptation, or carrying out the design
   would go against a checked decision. Stop and do not commit. Report `Diverged:` with what you found in the code, and
   the decision as `#<issue> D<n>` when there is one. In an issue run the main session takes it to the design session
   and you wait for the answer. In a merge it stops the run.
-- **`Unplanned:`** Work outside this issue's file list and goal. Do not do it. Report a title, what you found, why it
+- **`Unplanned:`** Other work outside this issue's file list and goal. Do not do it. Report a title, what you found, why it
   matters, and `later` when the change can be finished without it, or `blocking` when it cannot. After `later`, carry
   on with the change. After `blocking`, stop and report.
 
@@ -81,12 +80,12 @@ The main session names the review file of the round. Read **Names**, **An eviden
 
 **Answer every open finding** in the reply file next to the round file, one line each, as that file shows.
 
-- **`fixed`** with what you changed, once the fix is in the working tree. Each finding of the round file has a `Command:`, a `flow.sh run` line with the seat's probe. Read the probe's `run.sh` and its `tree/` to see what fails, and after the fix **run that line as it is**: the line also carries `ran:` and `saw:` of that run (**Proven by a run**). The run snapshots your working tree, so the fix has to be in it. After the fix the line exits 0, and that exit is what makes the next `flow.sh verify` mark the finding `resolved`.
+- **`fixed`** with what you changed, once the fix is in the working tree. Each finding of the round file has a `Command:`, a `flow.sh run` line with the seat's probe. Read the probe's `run.sh` and its `tree/` to see what fails, and after the fix **run that line as it is**: the line also carries `ran:` and `saw:` of that run (**Proven by a run**). The run snapshots your working tree, so the fix has to be in it. After the fix the line exits 0, and that exit is what makes the next `flow.sh verify` mark the finding `resolved`. Then search for the finding's kind everywhere else, with a search or a test, fix what it finds, and end the line with `siblings: <command>; saw: <output>`.
 - **`disagree`** with your reasoning, when you think the finding is wrong. Change nothing for it. The main session
   decides next round, against the design.
 - A reply that changed code comes with a new evidence file, `<scope>-round-<r>-evidence.md`, as `$FLOW/review-files.md` names it. It is a full pass, not only the fixed finding. Write it after the fixes and before the reply file.
 - **A finding marked `stands again` in the round file** (**After two failed fixes**) is answered with `fixed` or `disagree`, then `assumed: <what both answers took for granted>; ran: <command>; saw: <output>`, then what changed or the reason. When what was false is the design, change nothing and report it to the main session. In a run from an issue or a merge, report `Diverged:`.
-- **When you fix a finding of the same kind as one from an earlier round of this run**, also add, inside the change's files, the strongest check that catches that kind, beside the fix for the one place (**A lesson becomes a check**). When it can be added, no prose is added for it. A check that would sit outside the change's files is written as a `check wanted: <the check>` line in the commit report, or as `Unplanned:` with `later` in a run from an issue or a merge.
+- **When a finding is of the same kind as one from an earlier round of this run**, also add the strongest check that catches that kind inside the change's files, and no prose for it (**A lesson becomes a check**). A check that would sit outside the change's files is written as a `check wanted: <the check>` line in the commit report, or as `Unplanned:` with `later` in a run from an issue or a merge.
 - Write the reply file after the fixes and the new evidence file. Run `<plugin>/scripts/flow.sh lint <absolute path>` on the new evidence file, when there is one, and on the reply, one command per Bash call, and fix your own file until `ok` is true, before you report. Never edit a file after you reported it, and never a file another session wrote.
 - **A fix is still not a commit.** The main session sends the reply back for review. Commits happen after the review approves,
   on the main session's word.
