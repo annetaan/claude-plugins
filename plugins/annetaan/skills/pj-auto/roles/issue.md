@@ -17,7 +17,7 @@ Read **Where each section applies** in `shared/format.md` at the path the prompt
 exactly**, the file list and the decisions included. The prompt also gives the path of `project.sh`, which lints a
 body.
 
-Then read **Where each section applies** in `shared/judgement.md` at the path the prompt gives, then only the sections its `Design` column marks (skip any row with `-` in that column). An experiment runs the code
+Then read **Reading this file** and **For design** in `shared/judgement.md` at the path the prompt gives, then only the sections that list names. An experiment runs the code
 the "Read the code" line names. At a ref, copy the files you need with `git show <ref>:<path>` into your scratch
 directory, or record `not run`.
 

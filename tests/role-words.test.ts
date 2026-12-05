@@ -566,38 +566,44 @@ test("the script measures the eleven roles of the repository", () => {
   }
 });
 
-test("each role with a column in judgement.md always reads the table and the sections its column marks", () => {
-  const rows = readFileSync(join(ROOT, SH, "judgement.md"), "utf8")
-    .split("\n")
-    .filter((line) => line.startsWith("|"))
-    .map((line) =>
-      line
-        .split("|")
-        .slice(1, -1)
-        .map((cell) => cell.trim()),
-    );
-  const [header = [], , ...body] = rows;
-  const marked = (column: string): readonly string[] => {
-    const index = header.indexOf(column);
-    assert.ok(index > 0, column);
-    return body.flatMap((row) => (row[index] === "-" ? [] : [row[0] ?? ""]));
-  };
-  const columns = new Map([
-    ["design", "Design"],
-    ["implementation", "Implementation"],
-    ["seat", "Review"],
-    ["pj planner", "Design"],
-    ["issue writer", "Design"],
-    ["project reviewer", "Project review"],
-  ]);
-  for (const [role, column] of columns) {
+const JUDGEMENT_LISTS: ReadonlyMap<string, string> = new Map([
+  ["design", "For design"],
+  ["implementation", "For implementation"],
+  ["seat", "For review"],
+  ["pj planner", "For design"],
+  ["issue writer", "For design"],
+  ["project reviewer", "For project review"],
+]);
+
+const listed = (list: string): readonly string[] => {
+  const text = sectionText(readFileSync(join(ROOT, SH, "judgement.md"), "utf8"), list);
+  assert.ok(text !== null, list);
+  return [...text.matchAll(/^- \*\*([^*]+)\*\*:/gm)].map((m) => squash(m[1] ?? ""));
+};
+
+test("each role with a list in judgement.md always reads only that list and the sections it names", () => {
+  for (const [role, list] of JUDGEMENT_LISTS) {
     const spec = ROLES.find(({ name }) => name === role);
     assert.deepEqual(
       spec?.always
         .filter(({ path }) => path === `${SH}/judgement.md`)
         .map(({ sections }) => sections),
-      [["Where each section applies", ...marked(column)]],
+      [["Reading this file", list, ...listed(list)]],
       role,
+    );
+  }
+});
+
+test("each role with a list in judgement.md names that list in its role file", () => {
+  for (const [role, list] of JUDGEMENT_LISTS) {
+    const entry = ROLES.find(({ name }) => name === role)?.entry ?? "";
+    const text = squash(readFileSync(join(ROOT, entry), "utf8"));
+    assert.match(
+      text,
+      new RegExp(
+        `read \\*\\*Reading this file\\*\\* and \\*\\*${list}\\*\\* in \`[^\`]*shared/judgement\\.md\``,
+      ),
+      `${entry} names no ${list} list of judgement.md`,
     );
   }
 });
