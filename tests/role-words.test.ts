@@ -805,6 +805,9 @@ test("an unknown or repeated argument prints the usage", () => {
     const result = run(...args);
     assert.equal(result.status, 1);
     assert.equal(result.stdout, "");
-    assert.equal(result.stderr, "usage: bash tests/role-words.sh [--json|--check] [<root>]\n");
+    assert.equal(
+      result.stderr,
+      "usage: bash tests/role-words.sh [--json|--check] [<root>] | --reads <session.jsonl>...\n",
+    );
   }
 });
