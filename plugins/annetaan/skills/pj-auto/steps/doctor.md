@@ -156,8 +156,8 @@ parent lint.
 Accept a sub-issue body on a clear lint, `decisions-open`, `decisions-contradictory`, or both of those two.
 `decisions-open` holds while a decision is still open, and `decisions-contradictory` while a decision the user left
 with two boxes ticked is still so. Accept a parent body on a clear parent lint, and read it for what that lint has no
-code for: no line numbers, its `From:` line, its `Roadmap:` line and its `## Order` reading as they do on GitHub
-(**The run order** in `shared/format.md`), and its text in the repository's language (**Writing bodies** in
+code for: no line numbers, its `From:` line and its `Roadmap:` line reading as they do on GitHub
+(**The parent issue body** in `shared/format.md`), its `## Order` too (**The run order** in `shared/format.md`), and its text in the repository's language (**Writing bodies** in
 `shared/format.md`). Send a body that fails back to its writer with `SendMessage` and say what to fix.
 
 **When a writer could not fix something**, it goes into the report as a finding left, and that issue gets no `ready`.

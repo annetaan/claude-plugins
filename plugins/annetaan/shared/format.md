@@ -1,10 +1,32 @@
 # The issues of a project
 
-This file holds how a project is laid out as issues: the parent body, the sub-issue body, the decisions and the run
-order, and the format of the roadmap file. The planners and the issue writer read this file and `judgement.md`, whose path their prompt gives. The project reviewer and `pj-plan` also read it
-first, and the steps of `pj-auto` and the `workflow` skill look up the sections they name. How `project.sh` judges a project is
-in `state.md`, and what the skills agree on between them is in `between-skills.md`. Both sit next to this file, as
-`judgement.md` does.
+## Where each section applies
+
+> This file holds how a project is laid out as issues. The pj planner, the issue writer and the project reviewer read this table, then only the sections their column marks. `pj-plan`'s main session, the split step's planner and the `workflow` skill's design session in a run from an issue read the whole file, and the steps of `pj-auto` look up the sections they name. How `project.sh` judges a project is in `state.md`, and what the skills agree on between them is in `between-skills.md`. Both sit next to this file, as `judgement.md` does.
+
+| Section | pj planner | Issue writer | Project reviewer |
+| --- | --- | --- | --- |
+| The parts | - | - | - |
+| Projects | writes | follows | checks |
+| Relationships | - | - | checks |
+| The roadmap file | - | - | - |
+| The parent issue body | writes | keeps | checks |
+| Behaviour kept under a changed assumption | writes | writes | checks |
+| The run order | - | - | checks |
+| The sub-issue body | - | writes | checks |
+| The file list | - | writes | checks |
+| Shared state and model decisions | writes | writes | checks |
+| Declared breakage | - | writes | checks |
+| The title | - | writes | checks |
+| Decisions | writes | writes | checks |
+| Stubs | - | writes | checks |
+| The roadmap task | - | writes | checks |
+| What the lint checks | - | lints | reads |
+| The split | - | reads | reads |
+| Fixed tokens | keeps | keeps | checks |
+| Writing bodies | follows | follows | checks |
+
+`-` means the section asks nothing of that role.
 
 ## The parts
 
@@ -21,7 +43,7 @@ in `state.md`, and what the skills agree on between them is in `between-skills.m
 | A task whose body is drawn and whose decisions are settled | the **`ready`** label |
 | Something `pj-auto` stopped on | the **`blocker`** label |
 
-### Projects
+## Projects
 
 One request to `pj-plan`, usually one initiative, can become several projects, `PJ1, PJ2, …` while `pj-plan` plans them, each a parent issue of its own.
 `pj-auto`'s split step numbers the tasks of one project `T1…Tn`. Every project from one request is made from the same branch.
@@ -51,10 +73,10 @@ waits on. Projects in the same stage can run in parallel.
 **The split step splits a project only once every project it waits on is merged**, so the split reads their code.
 
 **A parent edge changes only while the waiting project has no base branch**: in the split step through the `## Edges`
-of the split (**The split**), and in the doctor step, both under the drive's approval. The base branch is cut from `<from>` once, and has no way to take in another project's work
+of the split, and in the doctor step, both under the drive's approval. The base branch is cut from `<from>` once, and has no way to take in another project's work
 later. Once it exists, work the project needs from elsewhere becomes a stub in the project itself.
 
-### Relationships
+## Relationships
 
 Dependencies live in GitHub's own relationships, so the issue page shows them and a command can read them. **Never
 also list them in a body.** Two copies drift apart. The skills write the edges with `issue.sh relate`, `issue.sh sub
@@ -102,7 +124,19 @@ holds, and it says the order, not what the tasks are. It appears once the split 
 project's parent. Whoever reads the parent's `## Design`, the issue writer and the `workflow` skill alike, also reads
 the `## Design` of every parent in `waitsOn`.
 
-### Behaviour kept under a changed assumption
+`From:` names the branch the base branch is made from, and the one the user merges the base branch into at the end.
+The base branch is always `pj/<P>`, the parent's number. `issue.sh parent` files the parent with its lines above the
+body in one call. The line is written before the branch exists, and the issue step creates the branch later
+(`between-skills.md`, **The base branch**). Nobody changes the line after that. A skill that rewrites the parent body
+keeps the line as it is.
+
+The `Roadmap:` line is on one parent only, the one that carries the initiative's roadmap entry, and every other parent
+has `From:` alone. It names the `path` and the `heading` of one entry from `project.sh --roadmap`. `issue.sh
+parent` writes the `Roadmap:` line on the carrier in the same call as `From:`, and nobody changes it afterwards. A skill that rewrites the
+parent body keeps it too. The lines above `## Goal` belong to the main session, and every planner body starts at
+`## Goal`.
+
+## Behaviour kept under a changed assumption
 
 For each kept branch whose assumption the project changes, `## Design`
 names the assumption and says who the branch still serves. For a change to shared state it holds the `### Shared state`
@@ -110,7 +144,7 @@ list. The rules are **Assumptions** and **Why existing behaviour is there** in `
 named for goes through the history lookup first, and becomes a decision only when history is silent. A line that a
 human fork replaced reads `decided in #<n> D<k>`, which keeps the boundary in the parent.
 
-### The run order
+## The run order
 
 `## Order` holds one numbered line per sub-issue and nothing else. GitHub draws each reference with the
 issue's title and whether it is open or closed, so the list shows the progress with nobody ticking anything.
@@ -132,18 +166,6 @@ issue's title and whether it is open or closed, so the list shows the progress w
 (`state.md`, **Reading a project**). An issue missing from the list, such as a stub filed during a run, waits for
 the doctor step to place it.
 
-`From:` names the branch the base branch is made from, and the one the user merges the base branch into at the end.
-The base branch is always `pj/<P>`, the parent's number. `issue.sh parent` files the parent with its lines above the
-body in one call. The line is written before the branch exists, and the issue step creates the branch later
-(`between-skills.md`, **The base branch**). Nobody changes the line after that. A skill that rewrites the parent body
-keeps the line as it is.
-
-The `Roadmap:` line is on one parent only, the one that carries the initiative's roadmap entry, and every other parent
-has `From:` alone. It names the `path` and the `heading` of one entry from `project.sh --roadmap`. `issue.sh
-parent` writes the `Roadmap:` line on the carrier in the same call as `From:`, and nobody changes it afterwards. A skill that rewrites the
-parent body keeps it too. The lines above `## Goal` belong to the main session, and every planner body starts at
-`## Goal`.
-
 ## The sub-issue body
 
 The shape is under **Files.** in `project.sh --help`, and `project.sh --lint` names each broken rule with its `fix`.
@@ -152,7 +174,7 @@ What goes in each part:
 - `## Goal`: what this task makes true, in one or two sentences.
 - `## Design`: **The file list**, then optional prose on how the pieces fit, written as if every decision were
   already made the way it is checked, then the optional `### Shared state`, `### Model decisions` and
-  `### Left broken`.
+  `### Left broken` (**Declared breakage**).
 - `## Acceptance criteria`: what has to hold for this task to be done, each with a backticked anchor. One criterion
   per user flow the task touches and per reader in `### Shared state`. A bug fix with a cheap test path names the
   test that fails first. A task that closes a declared breakage carries its check.
@@ -166,7 +188,7 @@ every existing decision stay as they are, and it may append one decision when on
 that can be taken back goes to the parent's `## Decisions` ticked `(by model)` through `issue.sh decisions`, and the
 body is drawn for that option.
 
-### The file list
+## The file list
 
 `## Design` opens with one bullet per file the task touches, tests included, in the shape `project.sh --help` gives.
 `has:` lists the existing names the change rides on. The description after the colon is free text, and nothing in
@@ -186,7 +208,7 @@ it is looked up.
 **The list is not bounded by size.** A task holds what is coupled in code (**Where to split** in `judgement.md`), so a
 rename that reaches many files stays one task.
 
-### Shared state and model decisions
+## Shared state and model decisions
 
 Both are optional subsections at the end of `## Design`, after the file list and the prose.
 
@@ -198,9 +220,8 @@ Both are optional subsections at the end of `## Design`, after the file list and
 - **A human overturns an entry** with a comment on the issue. The doctor step has the writer work the comment in and
   remove the entry. On an issue that carries `ready`, the user also takes `ready` off, so that the next step is
   the doctor step and not the issue step, which reads the body and never the comments.
-- `### Left broken` is the third optional subsection (see **Declared breakage**).
 
-### Declared breakage
+## Declared breakage
 
 A task cut from the others for one of the three reasons (**Where to split** in `judgement.md`) may still leave a check of the repository failing on the project's base
 branch until a later task of the same project closes it (**No transitional code** in `judgement.md`). The task
@@ -220,7 +241,7 @@ task is merged into the base branch, and why.
   `<from>` is brought in and the preparation steps of the handover notes ran (`pj-auto/steps/project-pr.md`, **The
   declared checks**).
 
-### The title
+## The title
 
 A sub-issue title is one short line in the repository's language. While any of its decisions is not settled, it ends
 with ` (<settled>/<total>)`. A decision is settled when exactly one of its boxes is checked, as **Decisions** below
@@ -238,7 +259,7 @@ read `Add retry settings (0/2)`, then `Add retry settings (1/2)`, then `Add retr
   count, when it appends a decision to an issue and stops.
 - A parent's title carries no count.
 
-### Decisions
+## Decisions
 
 **The checkboxes in `## Decisions` are the only checkboxes in the body.** GitHub counts the boxes in an issue list
 ("1 of 3 tasks"), so that count reads as how many decisions are settled. Acceptance criteria are a plain list for that
@@ -282,14 +303,14 @@ the doctor step filing the parts, not by a worker.
 
 **A sub-issue with no decisions** writes `None.` under `## Decisions`.
 
-### Stubs
+## Stubs
 
 A stub is a sub-issue filed for work found along the way, before anyone has drawn it. `## Goal` says what was found,
 why it matters, and that it was found while working on `#<n>`. Every other section reads `To be drawn.`.
 
 The labels a stub may carry are in (`between-skills.md`, **Labels**).
 
-### The roadmap task
+## The roadmap task
 
 A parent with a `Roadmap:` line has one **roadmap task**: the one sub-issue whose file list names the roadmap file.
 No other task lists that file. `project.sh` identifies it as `parent.roadmap.task` (`state.md`, **Reading a
@@ -314,7 +335,7 @@ project**). It reads more than one such issue as no task, and `--check` fails ea
   never filed again, and the project's pull request opens without it. Two sub-issues that list the roadmap file count
   as filed too, and `roadmap.several-tasks` of `--check` reports them.
 
-### What the lint checks
+## What the lint checks
 
 `project.sh --lint` checks the part of the bar a script can see (`state.md`, **When an issue is ready**), and
 `--parent-lint` checks a parent body, which `project.sh <P>` prints as `parent.lint`. Each reason carries its `code`
@@ -362,9 +383,9 @@ These stay in English whatever language the repository uses, because the skills 
 - `(recommended)`, `(by model)`, `Decided:`, `Only you know:`, `Try it:`, `None.` and `To be drawn.`
 - `### Model decisions`, `### Shared state` and `### Left broken`
 - the kinds in the file list: `added`, `changed` and `deleted`, and `has:` after the kind
-- the decision count ` (<settled>/<total>)` at the end of a sub-issue title (see **The title**)
+- the decision count ` (<settled>/<total>)` at the end of a sub-issue title
 - the markers (`between-skills.md`, **Comments**)
-- in the split (**The split**), `### T<k>.`, `After:`, `Reason:` with `whole`, `decision:`, `risk:` and `parallel:`, the headings `## Tasks`, `## Parent`,
+- in the split, `### T<k>.`, `After:`, `Reason:` with `whole`, `decision:`, `risk:` and `parallel:`, the headings `## Tasks`, `## Parent`,
   `## Edges`, `## Roadmap` and `## Decisions`, `unchanged`, `- remove #` and `- add #`
 - `From:` in the parent body's first line, `Roadmap:` in its second line, and the parent's `## Order`
 - in a pull request body, `Implements` and `Part of` (`between-skills.md`, **Pull requests** and **The project's pull

@@ -15,7 +15,7 @@ against the code as it stands then, so stop at the boundaries.
 Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` at the
 root, and the design documents they point at. **The repository's conventions outrank this file.**
 
-Read the project format at the path the prompt gives (`shared/format.md`). The parent issue bodies you return follow it.
+Read **Where each section applies** in `shared/format.md` at the path the prompt gives, then only the sections its `pj planner` column marks (skip any row with `-` in that column). The parent issue bodies you return follow them.
 
 Then read **Where each section applies** in `shared/judgement.md` at the path the prompt gives, then only the sections its `Design` column marks (skip any row with `-` in that column).
 
@@ -77,8 +77,7 @@ Then read **Where each section applies** in `shared/judgement.md` at the path th
   what others use in early projects, keep the edges few, and keep the projects of one stage out of the same area.
 - **A boundary is written only in the project that defines it.** A later project reads it from that parent.
 - **With a roadmap entry, one project of the last stage carries it**, and the main session picks which.
-  `pj-auto`'s doctor step files that project's roadmap task once every other sub-issue of it is closed (`shared/format.md`, **The
-  roadmap task**), so the split never draws it.
+  `pj-auto`'s doctor step files that project's roadmap task once every other sub-issue of it is closed, so the split never draws it.
 - **No cycles between projects.** A cycle means a piece of work is in the wrong project.
 
 ## Answering later messages
