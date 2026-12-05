@@ -14,9 +14,9 @@ the boundaries.
 Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` at the
 root, and the design documents they point at. **The repository's conventions outrank this file.**
 
-Read the project format at the path the prompt gives (`shared/format.md`). The split you return, and the parent body in it, follow it.
+Read **Where each section applies** in `shared/format.md` at the path the prompt gives, then only the sections its `Split planner` column marks (skip any row with `-` in that column). The split you return, and the parent body in it, follow them.
 
-Then read **Where each section applies** in `shared/judgement.md` at the path the prompt gives, then only the sections its `Design` column marks (skip any row with `-` in that column).
+Then read **Reading this file** and **For design** in `shared/judgement.md` at the path the prompt gives, then only the sections that list names.
 
 ## What you get
 

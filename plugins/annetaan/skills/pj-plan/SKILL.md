@@ -1,6 +1,6 @@
 ---
 name: pj-plan
-description: Starts a project on GitHub. Has a planner design a large request, usually one initiative from the repository's roadmap file, in broad strokes and cut it into projects, asks the plan-level questions, and shows the projects in stages, where the projects of one stage can run in parallel. Per project files a parent issue labelled `project` that holds its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships between the parents. Each parent's `From:` line names the branch the user picks, its base branch is `pj/<parent number>`, and pj-auto creates the base branch later. Files no sub-issue. pj-auto splits a project into tasks once every project it waits on is merged. Use it only when the user names this skill or invokes /annetaan:pj-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
+description: Starts a project on GitHub. Has a planner cut a large request, usually one initiative from the repository's roadmap file, into projects shown in stages that can run in parallel, asks the plan-level questions, and files one parent issue labelled `project` per project, holding its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships. Files no sub-issue; pj-auto splits each project later. Use it only when the user names this skill or invokes /annetaan:pj-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
 ---
 
 # pj-plan
@@ -24,12 +24,21 @@ never literally, in the prompts for sub-agents too. Collapse its `..`, so that t
 `<plugin>/scripts/level.sh` and not `$PLAN/../../scripts/level.sh`. A permission rule matches the text of the command.
 The script `<plugin>/scripts/level.sh` is written `level.sh` below.
 
-**Read `<plugin>/shared/format.md` and `<plugin>/shared/between-skills.md` before anything else.** `shared/format.md` is the only description
-of the parent issue, the sub-issue body, the decisions and the relationships. `shared/between-skills.md` holds the labels,
-the base branch and picking the project. Everything below refers to them.
+## Read first
 
-**Language**: talk to the user in the user's language. Write issue text in the repository's language, as `shared/format.md`
-says.
+Read these sections before anything else:
+
+- **Projects** in `<plugin>/shared/format.md`
+- **Relationships** in `<plugin>/shared/format.md`
+- **The parent issue body** in `<plugin>/shared/format.md`
+- **Writing bodies** in `<plugin>/shared/format.md`
+- **Commands** in `<plugin>/shared/between-skills.md`
+- **Issues in a report** in `<plugin>/shared/between-skills.md`
+
+Read any other section of those files where this file names it.
+
+**Language**: talk to the user in the user's language. Write issue text in the repository's language (**Writing
+bodies** in `shared/format.md`).
 
 ## Before you start
 
@@ -85,28 +94,14 @@ Agent(subagent_type: "annetaan:pj-planner", description: "project plan",
 `annetaan:pj-planner` ships with this plugin and takes its model and effort from the level, `agents.pj-planner` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
 When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.pj-planner.fallback`.
 
-**The planner on agy.** With `runners.pj-planner` `agy`, write the prompt of the block above, the same text with `$PLAN`,
-`<plugin>`, `$TMP` and the request filled in, to `$TMP/plan-prompt.md`, and run this in place of the `Agent` call:
+**The planner on agy.** With `runners.pj-planner` `agy`, write the prompt of the block above, filled in, to
+`$TMP/plan-prompt.md`, and start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <root>`. On `ok`,
+`text` is the plan. A non-zero exit stops the skill.
 
-```bash
-<plugin>/scripts/agy-agent.sh start --cwd <root> --prompt-file $TMP/plan-prompt.md
-```
-
-On `ok`, `text` is the plan, and keep `conversationId` until phase 3 ends. On `unavailable` or `error`, print
-`pj-planner: agy <status>: <reason>` and run the `Agent` call as written, with its fallback. A non-zero exit is quoted
-and stops the skill. With `runners.pj-planner` `claude`, the `Agent` call runs and nothing of `agy` does.
-
-**Sending to the planner.** Every later turn reaches the planner this one way. When the planner runs as the
-`annetaan:pj-planner` agent, send it with `SendMessage`. Otherwise write the message to `$TMP/plan-reply-<n>.md`, `<n>`
-counting from 1 over the whole run, and run:
-
-```bash
-<plugin>/scripts/agy-agent.sh resume --id <conversationId> --cwd <root> --prompt-file $TMP/plan-reply-<n>.md
-```
-
-On `ok`, `text` is the planner's answer. On `unavailable` or `error`, stop as **When a command fails halfway** in phase
-3 says, quoting `reason`. Before phase 3, that means saying nothing was filed. A non-zero exit is quoted and stops the
-skill.
+**Sending to the planner.** Every later turn reaches the planner this one way: `SendMessage` to the
+`annetaan:pj-planner` agent, or on `agy` `resume` with the turn in `$TMP/plan-reply-<n>.md`, `<n>` counting from 1
+over the whole run. A failed turn on `agy` stops as **When a command fails halfway** in phase 3 says. Before phase 3,
+that means saying nothing was filed.
 
 When the plan comes back:
 
@@ -165,8 +160,8 @@ Show:
   the pull request that takes its base branch back, and merging it is the user's job
 - one line on the roadmap: `PJ<j>` carries the roadmap entry `<heading>` of `<path>`, and its last task removes the
   entry; or that the request is no roadmap entry
-- the label this run will create from `shared/between-skills.md`, `project`, or that the repository already has it and it
-  will be reused
+- the label this run will create, `project` (**Labels** in `shared/between-skills.md`), or that the repository already
+  has it and it will be reused
 
 Ask both questions in one call.
 
@@ -237,7 +232,7 @@ Then check the result once per parent, against the plan the user approved:
 <plugin>/scripts/project.sh <P> --order
 ```
 
-The fields are in **Reading a project** in `<plugin>/shared/state.md`. `parent.base` is `pj/<P>`, `parent.from` is
+`project.sh --help` gives the fields. `parent.base` is `pj/<P>`, `parent.from` is
 `<from>`, `parent.baseExists` is false, and `issues` is `[]`. The numbers in `parent.waitsOn` are the parents of the
 projects this one waits on in the plan. `parent.startable` is true exactly for the projects of stage 1. `--order`
 succeeds and prints empty lists. `parent.roadmap` has that `path` and `entry` on the carrier, with `tasks` empty,
@@ -275,7 +270,7 @@ Then the next steps, in this order:
 - **You file no sub-issue.** `pj-auto` splits each project.
 - **Only you write to GitHub, and only through `issue.sh`.** The planner only reads it, so the order and the numbers stay in one
   place.
-- **Dependencies between projects go into blocked-by between the parents only**, never into a body. See
-  `shared/format.md`.
+- **Dependencies between projects go into blocked-by between the parents only**, never into a body
+  (**Relationships** in `shared/format.md`).
 - After a context summary, run `<plugin>/scripts/project.sh --start` again for `main`, then `level.sh show <root>`.
   When the planner runs on `agy`, take `conversationId` from the conversation.

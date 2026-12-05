@@ -347,6 +347,67 @@ test("the plugin's references", () => {
   assert.deepEqual(findings, [], findings.join("\n"));
 });
 
+const anchorsOf = (text: string): ReadonlySet<string> => {
+  const seen = new Map<string, number>();
+  const out = new Set<string>();
+  for (const { line, fenced } of splitLines(text)) {
+    const match = fenced ? null : /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
+    if (match !== null) {
+      const s = slug(group(match, 1));
+      const n = (seen.get(s) ?? -1) + 1;
+      seen.set(s, n);
+      out.add(n === 0 ? s : `${s}-${n}`);
+    }
+  }
+  return out;
+};
+
+const linkFindings = (tree: string, rel: string): readonly string[] =>
+  splitLines(readFileSync(join(tree, rel), "utf8")).flatMap(({ i, line, fenced }) =>
+    fenced
+      ? []
+      : [...line.replace(SPAN, (span) => " ".repeat(span.length)).matchAll(/\]\(([^)\s]+)\)/g)]
+          .map((m) => group(m, 1))
+          .filter((target) => !/^[a-z]+:/.test(target))
+          .flatMap((target) => {
+            const [path = "", anchor = ""] = target.split("#");
+            const to = path === "" ? rel : normpath(posix.join(posix.dirname(rel), path));
+            const found = statSync(join(tree, to), { throwIfNoEntry: false });
+            if (found === undefined) {
+              return [`${rel}:${i}: link to ${target}: no such file`];
+            }
+            return anchor !== "" &&
+              (!to.endsWith(".md") || !anchorsOf(readFileSync(join(tree, to), "utf8")).has(anchor))
+              ? [`${rel}:${i}: link to ${target}: no such anchor`]
+              : [];
+          }),
+  );
+
+test("the links of the root README and of docs/", () => {
+  const files = [
+    "README.md",
+    ...readdirSync(join(root, "docs"))
+      .filter((name) => name.endsWith(".md"))
+      .map((name) => `docs/${name}`),
+  ];
+  const findings = files.flatMap((rel) => linkFindings(root, rel));
+  assert.deepEqual(findings, [], findings.join("\n"));
+});
+
+test("a broken link in a top-level document is a finding", () => {
+  const copy = join(tmp, "top");
+  mkdirSync(join(copy, "docs"), { recursive: true });
+  writeFileSync(join(copy, "README.md"), "# Top\n\n## Our part\n");
+  writeFileSync(
+    join(copy, "docs/a.md"),
+    "[x](../README.md#our-part) [y](../README.md#gone) [z](none.md) `[w](none.md)`\n",
+  );
+  assert.deepEqual(linkFindings(copy, "docs/a.md"), [
+    "docs/a.md:1: link to ../README.md#gone: no such anchor",
+    "docs/a.md:1: link to none.md: no such file",
+  ]);
+});
+
 const good = join(tmp, "good");
 const S = join(good, "plugins/annetaan/skills");
 const write = (file: string, lines: readonly string[]): void => {

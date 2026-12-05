@@ -53,6 +53,7 @@ const SH = `${PLUGIN}/shared`;
 const WF = `${SKILLS}/workflow`;
 const PA = `${SKILLS}/pj-auto`;
 const PP = `${SKILLS}/pj-plan`;
+const PR = `${SKILLS}/pj-roadmap`;
 
 const JUDGEMENT_FOR_WORKFLOW: ReadTarget = {
   path: `${SH}/judgement.md`,
@@ -62,7 +63,8 @@ const JUDGEMENT_FOR_WORKFLOW: ReadTarget = {
 const JUDGEMENT_DESIGN: ReadTarget = {
   path: `${SH}/judgement.md`,
   sections: [
-    "Where each section applies",
+    "Reading this file",
+    "For design",
     "What a human is asked",
     "Model decisions",
     "Experiments",
@@ -92,18 +94,18 @@ const JUDGEMENT_DESIGN: ReadTarget = {
 export const ROLES: readonly RoleSpec[] = [
   {
     name: "workflow standalone",
-    alwaysCeiling: 14872,
+    alwaysCeiling: 12811,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/standalone.md` },
       { path: `${WF}/worktree.md` },
       { path: `${WF}/loop.md` },
       { path: `${WF}/finish.md` },
-      { path: `${WF}/review-files.md` },
       { path: `${SH}/level.md` },
     ],
     may: [
       { path: `${WF}/merge-task.md` },
+      { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
       JUDGEMENT_FOR_WORKFLOW,
       {
         path: `${SH}/between-skills.md`,
@@ -120,7 +122,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "workflow from-pr",
-    alwaysCeiling: 7864,
+    alwaysCeiling: 7442,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/from-pr.md` },
@@ -130,7 +132,7 @@ export const ROLES: readonly RoleSpec[] = [
     may: [
       { path: `${WF}/merge-task.md` },
       { path: `${WF}/loop.md` },
-      { path: `${WF}/review-files.md` },
+      { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
       JUDGEMENT_FOR_WORKFLOW,
       { path: `${SH}/between-skills.md`, sections: ["Commands", "Issues in a report"] },
     ],
@@ -140,12 +142,11 @@ export const ROLES: readonly RoleSpec[] = [
       `${WF}/finish.md`,
       `${WF}/roles/work.md`,
       `${PA}/steps/run-issue.md`,
-      `${SH}/state.md`,
     ],
   },
   {
     name: "workflow from-resume",
-    alwaysCeiling: 8052,
+    alwaysCeiling: 7872,
     entry: `${WF}/SKILL.md`,
     always: [{ path: `${WF}/from-resume.md` }, { path: `${WF}/worktree.md` }],
     may: [
@@ -154,7 +155,7 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${WF}/loop.md` },
       { path: `${WF}/merge-task.md` },
       { path: `${WF}/finish.md` },
-      { path: `${WF}/review-files.md` },
+      { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
       { path: `${SH}/level.md` },
       JUDGEMENT_FOR_WORKFLOW,
       {
@@ -166,7 +167,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj-auto main",
-    alwaysCeiling: 5163,
+    alwaysCeiling: 4883,
     entry: `${PA}/SKILL.md`,
     always: [
       { path: `${SH}/level.md` },
@@ -241,7 +242,7 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${WF}/loop.md` },
       { path: `${WF}/finish.md` },
       { path: `${WF}/merge-task.md` },
-      { path: `${WF}/review-files.md` },
+      { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
       {
         path: `${WF}/worktree.md`,
         sections: [
@@ -277,8 +278,63 @@ export const ROLES: readonly RoleSpec[] = [
     ],
   },
   {
+    name: "pj-plan main",
+    alwaysCeiling: 4516,
+    entry: `${PP}/SKILL.md`,
+    always: [
+      {
+        path: `${SH}/format.md`,
+        sections: ["Projects", "Relationships", "The parent issue body", "Writing bodies"],
+      },
+      { path: `${SH}/between-skills.md`, sections: ["Commands", "Issues in a report"] },
+      { path: `${SH}/level.md` },
+    ],
+    may: [
+      { path: `${SH}/format.md`, sections: ["The roadmap file"] },
+      {
+        path: `${SH}/between-skills.md`,
+        sections: ["The base branch", "Labels", "Writing to GitHub", "A question to try"],
+      },
+      {
+        path: `${SH}/judgement.md`,
+        sections: [
+          "What a human is asked",
+          "Assumptions",
+          "Why existing behaviour is there",
+          "Where to split",
+          "No transitional code",
+        ],
+      },
+    ],
+    notRead: [`${PP}/roles/plan.md`, `${SH}/state.md`, `${PA}/steps/issue.md`],
+  },
+  {
+    name: "pj-roadmap main",
+    alwaysCeiling: 3788,
+    entry: `${PR}/SKILL.md`,
+    always: [
+      {
+        path: `${WF}/worktree.md`,
+        sections: ["The start check", "The worktree"],
+      },
+      { path: `${SH}/format.md`, sections: ["The roadmap file", "Writing bodies"] },
+      { path: `${SH}/between-skills.md`, sections: ["Issues in a report"] },
+    ],
+    may: [
+      {
+        path: `${WF}/worktree.md`,
+        sections: [
+          "Files .worktreeinclude does not name",
+          "Sharing .worktreeinclude",
+          "Ending with nothing changed",
+        ],
+      },
+    ],
+    notRead: [`${WF}/SKILL.md`, `${WF}/standalone.md`, `${WF}/from-resume.md`, `${SH}/state.md`],
+  },
+  {
     name: "design",
-    alwaysCeiling: 8758,
+    alwaysCeiling: 8168,
     entry: `${WF}/roles/design.md`,
     always: [JUDGEMENT_DESIGN],
     may: [
@@ -298,13 +354,14 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "implementation",
-    alwaysCeiling: 9000,
+    alwaysCeiling: 7220,
     entry: `${WF}/roles/work.md`,
     always: [
       {
         path: `${SH}/judgement.md`,
         sections: [
-          "Where each section applies",
+          "Reading this file",
+          "For implementation",
           "Model decisions",
           "Assumptions",
           "Why existing behaviour is there",
@@ -325,20 +382,24 @@ export const ROLES: readonly RoleSpec[] = [
           "Proven by a run",
         ],
       },
-      { path: `${WF}/review-files.md` },
+      {
+        path: `${WF}/review-files.md`,
+        sections: ["Names", "An evidence file", "A reply", "The lint"],
+      },
     ],
     may: [{ path: `${SH}/typescript.md` }],
     notRead: [],
   },
   {
     name: "seat",
-    alwaysCeiling: 8387,
+    alwaysCeiling: 6839,
     entry: `${WF}/roles/review.md`,
     always: [
       {
         path: `${SH}/judgement.md`,
         sections: [
-          "Where each section applies",
+          "Reading this file",
+          "For review",
           "Assumptions",
           "Why existing behaviour is there",
           "As if it was always required",
@@ -354,14 +415,20 @@ export const ROLES: readonly RoleSpec[] = [
           "Proven by a run",
         ],
       },
-      { path: `${WF}/review-files.md` },
+      {
+        path: `${WF}/review-files.md`,
+        sections: ["Names", "A probe", "A seat file", "The decisions file", "The lint"],
+      },
     ],
-    may: [{ path: `${SH}/typescript.md` }],
+    may: [
+      { path: `${WF}/review-files.md`, sections: ["A review round"] },
+      { path: `${SH}/typescript.md` },
+    ],
     notRead: [],
   },
   {
     name: "pj planner",
-    alwaysCeiling: 9601,
+    alwaysCeiling: 9007,
     entry: `${PP}/roles/plan.md`,
     always: [
       {
@@ -383,8 +450,40 @@ export const ROLES: readonly RoleSpec[] = [
     notRead: [`${SH}/between-skills.md`, `${SH}/state.md`],
   },
   {
+    name: "split planner",
+    alwaysCeiling: 10924,
+    entry: `${PA}/roles/split.md`,
+    always: [
+      {
+        path: `${SH}/format.md`,
+        sections: [
+          "Where each section applies",
+          "Projects",
+          "The parent issue body",
+          "Behaviour kept under a changed assumption",
+          "Shared state and model decisions",
+          "Declared breakage",
+          "Decisions",
+          "The roadmap task",
+          "The split",
+          "Fixed tokens",
+          "Writing bodies",
+        ],
+      },
+      JUDGEMENT_DESIGN,
+    ],
+    may: [
+      {
+        path: `${SH}/between-skills.md`,
+        sections: ["Comments", "The base branch", "Pull requests"],
+      },
+      { path: `${SH}/typescript.md` },
+    ],
+    notRead: [`${SH}/state.md`, `${PA}/SKILL.md`, `${PA}/steps/project-pr.md`],
+  },
+  {
     name: "issue writer",
-    alwaysCeiling: 14069,
+    alwaysCeiling: 13469,
     entry: `${PA}/roles/issue.md`,
     always: [
       {
@@ -415,7 +514,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "project reviewer",
-    alwaysCeiling: 14760,
+    alwaysCeiling: 11240,
     entry: `${PA}/roles/review.md`,
     always: [
       {
@@ -445,7 +544,8 @@ export const ROLES: readonly RoleSpec[] = [
       {
         path: `${SH}/judgement.md`,
         sections: [
-          "Where each section applies",
+          "Reading this file",
+          "For project review",
           "What a human is asked",
           "Model decisions",
           "Assumptions",

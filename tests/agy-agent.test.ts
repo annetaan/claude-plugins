@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -318,4 +319,43 @@ test("usage errors exit 1 with usage on stderr and run no agy", () => {
     assert.ok(ran.stderr.includes(problem), ran.stderr);
     assert.equal(recordedArgs(), null);
   }
+});
+
+test("--help exits 0 and gives how a skill runs an agent on agy, and runs no agy", () => {
+  for (const flag of ["--help", "-h"]) {
+    const ran = agyAgent([flag], PONG);
+    assert.equal(ran.code, 0, ran.stderr);
+    assert.equal(ran.stderr, "");
+    assert.equal(recordedArgs(), null);
+    for (const shown of [
+      "usage: agy-agent.sh start --cwd <dir> --prompt-file <file>",
+      "agy-agent.sh resume --id <id> --cwd <dir> --prompt-file <file>",
+      "runners.<role>",
+      "run_in_background: true",
+      "conversationId",
+      "<role>: agy <status>: <reason>",
+      "fallback",
+      "SendMessage",
+      "When the skill names a stop for a changed tree, keep the output of git status --porcelain",
+      "model and effort",
+    ]) {
+      assert.ok(ran.stdout.includes(shown), shown);
+    }
+  }
+});
+
+const markdown = (dir: string): readonly string[] =>
+  readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".md"))
+    .map((file) => join(dir, file));
+
+test("the agy launch steps live only in agy-agent.sh --help", () => {
+  const plugin = join(import.meta.dirname, "../plugins/annetaan");
+  const copies = markdown(plugin).flatMap((file) => {
+    const text = readFileSync(file, "utf8").replace(/\s+/gu, " ");
+    return ["agy-agent.sh start --cwd", "agy-agent.sh resume --id", "agy <status>: <reason>"]
+      .filter((step) => text.includes(step))
+      .map((step) => `${file}: ${step}`);
+  });
+  assert.deepEqual(copies, []);
 });

@@ -48,29 +48,14 @@ of `issue.sh` are in **Writing to GitHub** in `shared/between-skills.md`.
    `annetaan:pj-planner` ships with this plugin and takes its model and effort from the level, `agents.pj-planner` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
    When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.pj-planner.fallback`.
 
-   **The planner on agy.** With `runners.pj-planner` `agy`, Write the prompt of the `Agent` block above, the same text with
-   `$AUTO`, `<plugin>`, `$TMP`, `<P>`, the `project.sh <P>` JSON and the "Read the code" line filled in, to
-   `$TMP/split-prompt.md`, and run this in place of the `Agent` call:
+   **The planner on agy.** With `runners.pj-planner` `agy`, Write the prompt of the `Agent` block above, filled in,
+   to `$TMP/split-prompt.md`, and start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <main>`. On
+   `ok`, `text` is the split. A non-zero exit ends the step `stop`.
 
-   ```bash
-   <plugin>/scripts/agy-agent.sh start --cwd <main> --prompt-file $TMP/split-prompt.md
-   ```
-
-   On `ok`, `text` is the split, and keep `conversationId` for the whole step. On `unavailable` or `error`, print
-   `pj-planner: agy <status>: <reason>`, run the `Agent` call as written, with its fallback, and the rest of the step
-   talks to that agent with `SendMessage`. A non-zero exit is quoted and ends the step `stop`. With `runners.pj-planner` `claude`,
-   the `Agent` call runs and nothing of `agy` does.
-
-   **Sending to the planner.** Every later turn of the step reaches the planner this one way. When the planner runs as
-   the `annetaan:pj-planner` agent, send it with `SendMessage`. Otherwise Write the message to
-   `$TMP/split-reply-<n>.md`, `<n>` counting from 1 within the step, and run:
-
-   ```bash
-   <plugin>/scripts/agy-agent.sh resume --id <conversationId> --cwd <main> --prompt-file $TMP/split-reply-<n>.md
-   ```
-
-   On `ok`, `text` is the planner's answer, the whole split again. On `unavailable` or `error`, end the step `stop`,
-   quoting `reason`, and say nothing was written. A non-zero exit is quoted and ends the step `stop`.
+   **Sending to the planner.** Every later turn of the step reaches the planner this one way: `SendMessage` to the
+   `annetaan:pj-planner` agent, or on `agy` `resume` with the turn in `$TMP/split-reply-<n>.md`, `<n>` counting from
+   1 within the step, whose `text` is the whole split again. A failed turn on `agy` ends the step `stop`, saying
+   nothing was written.
 3. **Run `git status --porcelain` again** when the planner returns. When it differs from the output kept at the start of the
    step, end the step `stop` and name the paths. A planner that changed the repository broke its role.
 4. **Check the split.** Write the split the planner returned with Write to `$TMP/split.md`, and lint it.
@@ -259,7 +244,7 @@ Then check the result against the split:
 <plugin>/scripts/project.sh <P> --order
 ```
 
-The fields are in **Reading a project** in `shared/state.md`. Every task of the split is there, and its
+`project.sh --help` gives the fields. Every task of the split is there, and its
 `blockedBy` matches its `After:` line, with `<P>` as the `parent` of every blocker. The decision counts and the lint
 match the bodies. Every sub-issue's `title` equals its `wantedTitle`. `parent.orderCheck.ok` is true with `missing`
 empty, and `parent.baseExists` is false. `parent.labels` holds `doing`. `--order` finds no cycle. Anything that does

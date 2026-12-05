@@ -12,7 +12,7 @@ You work in the run's worktree `<WT>`, as the last line of your prompt says (the
 
 Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` at the root, and the design documents they point at. **Review against that repository's conventions.** What is written there outranks general good practice.
 
-Then read **Where each section applies** in `<plugin>/shared/judgement.md`, then only the sections its `Review` column marks (skip any row with `-` in that column).
+Then read **Reading this file** and **For review** in `<plugin>/shared/judgement.md`, then only the sections that list names.
 
 ## What you are looking at
 
@@ -69,7 +69,7 @@ test $? -eq 1
 
 ## Writing the seat file
 
-The file names and the rules are in `$FLOW/review-files.md`, and the shape of each file in `<plugin>/scripts/flow.sh --help`. Read both once. The main session names your seat file for each round, and the directory, under "Review files".
+Read **Names**, **A seat file**, **The decisions file** and **The lint** in `$FLOW/review-files.md` once, and the shape of each file in `<plugin>/scripts/flow.sh --help`. The main session names your seat file for each round, and the directory, under "Review files".
 
 - One finding, one `### <n>. <title>` entry with `Command:`, `Printed:` and `Required:`. `Printed:` is the exit and the decisive lines, three lines at most.
 - Point with a path and a symbol. **Never a line number.**

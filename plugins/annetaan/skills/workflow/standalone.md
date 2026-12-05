@@ -77,19 +77,11 @@ prompt file and the `fallback` `flow.sh prompt` printed.
 `SKILL.md`):
 
 - **`claude`**: make the `Agent` call above, with its fallback, then run
-  `<plugin>/scripts/flow.sh design-session <WT> claude`. Nothing of `agy` runs.
-- **`agy`**: run this in place of the `Agent` call, with `run_in_background: true`, and wait for its exit:
-
-  ```bash
-  <plugin>/scripts/agy-agent.sh start --cwd <WT> --prompt-file <WORKDIR>/prompts/design.md
-  ```
-
-  - `ok`: run `git status --porcelain` again. When it differs from the kept output, stop, name the paths and take
-    **Ending with nothing changed** in `worktree.md`. Otherwise run
-    `<plugin>/scripts/flow.sh design-session <WT> agy <conversationId>`. `text` is the design session's report.
-  - `unavailable` or `error`: print `workflow-design: agy <status>: <reason>`, make the `Agent` call above, with
-    the `model`, `effort` and `fallback` `flow.sh prompt` printed, then run `<plugin>/scripts/flow.sh design-session <WT> claude`.
-  - A non-zero exit: quote it and take **Ending with nothing changed** in `worktree.md`.
+  `<plugin>/scripts/flow.sh design-session <WT> claude`.
+- **`agy`**: start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <WT>` and the prompt file, then run
+  `<plugin>/scripts/flow.sh design-session <WT> agy <conversationId>` on `ok`, or
+  `<plugin>/scripts/flow.sh design-session <WT> claude` after the fallback to the `Agent` call. A changed tree or a
+  non-zero exit takes **Ending with nothing changed** in `worktree.md`.
 
 A non-zero exit or a `stop` of `flow.sh design-session` is quoted and takes **Ending with nothing changed** in
 `worktree.md`. Keep the `designSession` it prints: every later turn to the design session goes through
@@ -137,18 +129,9 @@ finding the design session rejects stays a disagreement, which the start message
 
 2. `runners.workflow-design-reviewer` of the kept `level.sh show` JSON picks how the reviewer starts:
    - **`claude`**: the `Agent` call is the line of `flow.sh prompt`, `annetaan:workflow-design-reviewer` with the
-     `model`, `effort` and `fallback` its JSON prints (**The prompts** in `SKILL.md`). Nothing of `agy` runs.
-   - **`agy`**: run this in place of the `Agent` call, with `run_in_background: true`, and wait for its exit:
-
-     ```bash
-     <plugin>/scripts/agy-agent.sh start --cwd <WT> --prompt-file <WORKDIR>/prompts/design-review.md
-     ```
-
-     - `ok`: run `git status --porcelain` again. When it differs from the kept output, stop, name the paths and take
-       **Ending with nothing changed** in `worktree.md`. Otherwise `text` is the review.
-     - `unavailable` or `error`: print `workflow-design-reviewer: agy <status>: <reason>`, and make the `Agent` call
-       above.
-     - A non-zero exit: quote it and take **Ending with nothing changed** in `worktree.md`.
+     `model`, `effort` and `fallback` its JSON prints (**The prompts** in `SKILL.md`).
+   - **`agy`**: start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <WT>` and the prompt file.
+     A changed tree or a non-zero exit takes **Ending with nothing changed** in `worktree.md`.
 3. Write the review the reviewer returned, as it is, to `<WORKDIR>/design-review.md`.
 4. When its `## Findings` is not `None.`, send the design session one line naming `<WORKDIR>/design-review.md`
    through **Sending to the design session** in `SKILL.md`. It answers each finding in `<WORKDIR>/design.md` and

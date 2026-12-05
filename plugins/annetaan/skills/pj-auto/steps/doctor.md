@@ -58,29 +58,14 @@ it after every reviewer return.
    **Keep it alive until phase 4 ends**: the agent, or on `agy` its `conversationId`. Phase 3 reaches it through
    **Sending to the reviewer** below.
 
-   **The reviewer on agy.** With `runners.pj-reviewer` `agy`, Write the prompt of the `Agent` block above, the same text with
-   `$AUTO`, `<plugin>`, `<P>`, the `project.sh <P>` JSON and each `--check` JSON filled in, to
-   `$TMP/review-prompt.md`, and run this in place of the `Agent` call:
+   **The reviewer on agy.** With `runners.pj-reviewer` `agy`, Write the prompt of the `Agent` block above, filled in,
+   to `$TMP/review-prompt.md`, and start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <main>`. On
+   `ok`, `text` is review 1. A non-zero exit ends the step `stop`.
 
-   ```bash
-   <plugin>/scripts/agy-agent.sh start --cwd <main> --prompt-file $TMP/review-prompt.md
-   ```
-
-   On `ok`, `text` is review 1, and keep `conversationId` until phase 4 ends. On `unavailable` or `error`, print
-   `pj-reviewer: agy <status>: <reason>`, run the `Agent` call as written, with its fallback, and the rest of the step
-   talks to that agent with `SendMessage`. A non-zero exit is quoted and ends the step `stop`. With `runners.pj-reviewer` `claude`,
-   the `Agent` call runs and nothing of `agy` does.
-
-   **Sending to the reviewer.** Review 2 to review 5 reach the reviewer this one way. When the reviewer runs as the
-   `annetaan:pj-reviewer` agent, send the turn with `SendMessage`. Otherwise Write the turn to `$TMP/review-<k>.md`,
-   `<k>` the number of the review it asks for, and run:
-
-   ```bash
-   <plugin>/scripts/agy-agent.sh resume --id <conversationId> --cwd <main> --prompt-file $TMP/review-<k>.md
-   ```
-
-   On `ok`, `text` is review k. On `unavailable` or `error`, end the step `stop`, quoting `reason`, and say nothing
-   was written: every review comes before phase 4. A non-zero exit is quoted and ends the step `stop`.
+   **Sending to the reviewer.** Review 2 to review 5 reach the reviewer this one way: `SendMessage` to the
+   `annetaan:pj-reviewer` agent, or on `agy` `resume` with the turn in `$TMP/review-<k>.md`, `<k>` the number of the
+   review it asks for, whose `text` is review k. A failed turn on `agy` ends the step `stop`, saying nothing was
+   written: every review comes before phase 4.
 4. **Run `git status --porcelain` again** when the reviewer returns. When it differs from the output kept at the start
    of **The review**, end the step `stop`, name the paths, and say nothing was written. A reviewer that changed the
    repository broke its role.
@@ -323,8 +308,8 @@ with the numbers.
    ```
 
 7. **The run order.** Read it again, now that the edges and the issues have changed. `issue.sh order` writes `list`
-   under the parent's `## Order`, one line per number as `1. #<n>`, through `--order-body`, and **Reading a project**
-   in `shared/state.md` says what it keeps.
+   under the parent's `## Order`, one line per number as `1. #<n>`, through `--order-body`, and `project.sh --help` says
+   what it keeps.
 
    ```bash
    <plugin>/scripts/project.sh <P>

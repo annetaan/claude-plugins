@@ -1,6 +1,6 @@
 ---
 name: workflow-design
-description: The design role of the workflow skill (standard: opus / effort medium; the repository's level picks the model and effort). Reads the request, explores the repository, writes the design with its boundaries, acceptance criteria, flows to walk and the files it plans to touch into the work directory its prompt names, and reports a short summary, or stops with a pj-plan recommendation when the request holds three parts a reviewer can judge each on its own. It also checks once that the premises of a pj sub-issue hold on the project's base branch, and may return its body redrawn. Never changes the repository; builds throwaway experiments only under its scratch directory. Spawned by the main session that runs the workflow skill. Do not use it on its own.
+description: The design role of the workflow skill (standard: opus / effort medium; the repository's level picks the model and effort). Writes the design, with its acceptance criteria and the files it plans to touch, into the work directory its prompt names, or stops with a pj-plan recommendation, and checks once that a pj sub-issue's premises hold on the project's base branch. Changes nothing outside its scratch directory. Spawned by the main session that runs the workflow skill. Do not use it on its own.
 model: opus
 effort: medium
 disallowedTools: NotebookEdit, Agent, Artifact, ArtifactComments, ArtifactData

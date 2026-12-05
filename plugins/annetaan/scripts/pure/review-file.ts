@@ -1,5 +1,6 @@
 import { DIGIT, splitLines, squeeze } from "./text.ts";
 import { SEATS } from "./agent-table.ts";
+import type { Mention } from "./mentions.ts";
 
 export type ReviewDir = Readonly<Record<string, string>>;
 
@@ -96,8 +97,10 @@ export type LintCode =
   | "line"
   | "missing"
   | "ran"
+  | "siblings"
   | "assumed"
   | "no-evidence"
+  | "mentions"
   | "area"
   | "parts"
   | "landed"
@@ -125,10 +128,14 @@ export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
   missing:
     "add a `- R<r>.<n> fixed: ...` or `- R<r>.<n> disagree: ...` line for each id the round file leaves open: its `## New findings` and the earlier findings it marks `stands` or `stands again`",
   ran: "put `ran: <the finding's Command>` and `saw: <what it printed>` on every `fixed` line, run after the fix",
+  siblings:
+    "end every `fixed` line with `siblings: <command>; saw: <what it printed>`, a search or test for the other places of the finding's kind, run after the fix",
   assumed:
     "put `assumed: <what both earlier answers took for granted>` on the line of each finding the round marks `stands again`",
   "no-evidence":
     "write `<scope>-round-<r>-evidence.md`, a full pass after the fixes, beside a reply that holds a `fixed` line",
+  mentions:
+    "under `## Mentions`, write one bullet per path and name in `mentions.json`: ``- `<path>` `<name>`: unchanged: <why it still holds>`` or ``- `<path>` `<name>`: fixed: <what changed>``",
   area: "open each entry with `Area: technology`, `Area: infrastructure`, `Area: database` or `Area: delivery`",
   parts:
     "follow `Area:` with `### What was decided`, `### Other options and why this one`, `### Where it landed` and `### To overturn it` in this order, with nothing between `Area:` and the first and the first two not empty",
@@ -143,7 +150,7 @@ export const sectionsFix = (kind: string): string => {
     return `start with \`# <title>\`, then \`## Findings\` and \`## Not run\` in this order and no other \`## \` section; ${NONE_ALONE}`;
   }
   if (kind === "evidence") {
-    return `start with \`# <title>\`, then \`## Acceptance criteria\`, then \`## Flows\` and \`## Reproduced first\` when they hold entries, in this order and no other \`## \` section; ${NONE_ALONE}`;
+    return `start with \`# <title>\`, then \`## Acceptance criteria\`, then \`## Flows\`, \`## Reproduced first\` and \`## Mentions\` when they hold entries, in this order and no other \`## \` section; ${NONE_ALONE}`;
   }
   return "start with `# <title>` on the first line and use no `## ` section";
 };
@@ -159,8 +166,10 @@ const REASONS: readonly Exclude<LintCode, "name">[] = [
   "line",
   "missing",
   "ran",
+  "siblings",
   "assumed",
   "no-evidence",
+  "mentions",
   "area",
   "parts",
   "landed",
@@ -467,7 +476,7 @@ const wantedSections = (kind: string, headings: readonly string[]): readonly str
   if (kind === "evidence") {
     return [
       "Acceptance criteria",
-      ...["Flows", "Reproduced first"].filter((h) => headings.includes(h)),
+      ...["Flows", "Reproduced first", "Mentions"].filter((h) => headings.includes(h)),
     ];
   }
   return [];
@@ -475,6 +484,25 @@ const wantedSections = (kind: string, headings: readonly string[]): readonly str
 
 const sameList = (x: readonly string[], y: readonly string[]): boolean =>
   x.length === y.length && x.every((item, i) => item === y[i]);
+
+export const MENTIONS_FILE = "mentions.json";
+
+const mentioned = (dir: ReviewDir): readonly string[] => {
+  const text = dir[MENTIONS_FILE];
+  const hits = text === undefined ? [] : (JSON.parse(text) as readonly Mention[]);
+  return hits.map((hit) => `- ${codeSpan(hit.path)} ${codeSpan(hit.name)}: `);
+};
+
+const SIBLINGS = /siblings: \S.*; saw: \S/su;
+
+const VERDICT = /^(?:unchanged|fixed): \S/u;
+
+const mentionsJudged = (dir: ReviewDir, judged: Section): boolean => {
+  const firsts = judged.blocks.map((block) => block[0] ?? "");
+  return mentioned(dir).every((start) =>
+    firsts.some((line) => line.startsWith(start) && VERDICT.test(line.slice(start.length))),
+  );
+};
 
 export const lintReasons = (dir: ReviewDir, key: string): LintResult => {
   const named = reviewKind(baseName(key));
@@ -508,6 +536,9 @@ export const lintReasons = (dir: ReviewDir, key: string): LintResult => {
   ) {
     found.add("label");
   }
+  if (kind === "evidence" && !mentionsJudged(dir, section(parsed, "Mentions"))) {
+    found.add("mentions");
+  }
   if (kind === "seat") {
     section(parsed, "Findings").blocks.forEach((block, i) => {
       if (!new RegExp(`^### ${i + 1}\\. \\S`, "u").test(block[0] ?? "")) {
@@ -524,8 +555,12 @@ export const lintReasons = (dir: ReviewDir, key: string): LintResult => {
     if (parsed.loose.length > 0 || got.length !== parsed.answers.length) {
       found.add("line");
     }
-    if (fixed.some((text) => !(text.includes("ran:") && text.includes("saw:")))) {
+    const heads = fixed.map((text) => text.split("siblings:")[0] ?? "");
+    if (heads.some((head) => !(head.includes("ran:") && head.includes("saw:")))) {
       found.add("ran");
+    }
+    if (fixed.some((text) => !SIBLINGS.test(text))) {
+      found.add("siblings");
     }
     const round = `review/${scope}-round-${r}.md`;
     if (has(dir, round)) {

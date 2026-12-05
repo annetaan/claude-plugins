@@ -10,6 +10,7 @@ import {
   FACT_KEYS,
   finding,
   FIXED,
+  SIBLINGS,
   flow,
   flowJson,
   git,
@@ -466,7 +467,7 @@ test("verify marks earlier findings resolved, stands and stands again", () => {
   evidenceFile(join(R, "work-round-2-evidence.md"));
   replyFile(
     join(R, "work-round-2-reply.md"),
-    `- R1.2 fixed: assumed: the value came from the cache; ran: ${CMD}; saw: exit 0`,
+    `- R1.2 fixed: assumed: the value came from the cache; ran: ${CMD}; saw: exit 0; ${SIBLINGS}`,
     "- R1.3 disagree: the value is meant to stay",
   );
   findingsFile(join(R, "work-round-3-a.md"));

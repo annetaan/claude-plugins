@@ -1,49 +1,106 @@
 # How to judge a fork, a change and a fix
 
-## Where each section applies
+## Reading this file
 
-> This file is read by every role of the workflow skill and of the pj skills, after the repository's own instructions. The role file says where each record goes and how a human overturns it. **The repository's conventions outrank this file.** Roles of the workflow skill find it as `<plugin>/shared/judgement.md`, with `<plugin>` read as their own opening line says. The pj roles get its absolute path in their prompt. A file this one names by its bare name, such as `typescript.md`, sits next to it.
+> This file is read by every role of the workflow skill and of the pj skills, after the repository's own instructions. Each role reads this section, its own list below, and only the sections that list names. The role file says where each record goes and how a human overturns it. **The repository's conventions outrank this file.** Roles of the workflow skill find it as `<plugin>/shared/judgement.md`, with `<plugin>` read as their own opening line says. The pj roles get its absolute path in their prompt. A file this one names by its bare name, such as `typescript.md`, sits next to it.
 
-| Section | Design | Project review | Implementation | Review |
-| --- | --- | --- | --- | --- |
-| What a human is asked | every open question | a question it raises, an open decision a model can settle | - | - |
-| Model decisions | every fork it settles | an open decision it settles, with its evidence | the language choice it works under | - |
-| Experiments | a fork that turns on behaviour | - | - | - |
-| Assumptions | kept branches, shared state | a parent's kept branch, an issue's missing reader | a write the design did not cover | a reader the diff breaks, shown by a run |
-| Why existing behaviour is there | a branch nobody is named for | a parent's kept branch nobody is named for | a branch or a workaround in its files, before it leaves | a branch the diff keeps or drops with no reason cited |
-| Remove before adding | what leaves, and in which task | - | nothing for an input nobody is shown to send, dead code out | - |
-| As if it was always required | the shape, and what moves with it | an outside contract a body keeps or drops against the parent's design | everything in the task that states the old shape | what a search still finds stating the old shape |
-| Reader load | each new layer, each home of state | - | the code it writes | - |
-| Language and runtime | the language when none is settled, the runtime found, a new project's checks | - | the type check, run apart from the code | - |
-| Effects at the edges | where I/O, time and randomness enter | - | logic in pure functions | an effect inside the logic, shown by a lint run or a test |
-| Arguments stay as given | the readonly types of each boundary | - | no argument mutated | a mutated argument, shown by a lint run, the type check or a test on a frozen input |
-| Comments | a design that needs one is redrawn; the comments in a task's files leave with it | a body that rewrites a comment stating the old shape instead of removing it | writes none outside the four kinds, removes those in the files it changes, runs the check | a comment outside the four kinds, shown by `comments.sh`; a `@ts-expect-error` outside a type test, shown by a run without it |
-| Documents | no explaining document the request did not ask for | - | - | - |
-| Every call has a row | a design that replaces or routes every X: the search, and each X found with its row | - | - | - |
-| Where to split | the plan, the split into tasks, the cut into projects | an issue that is two tasks | - | - |
-| Interfaces between tasks | what one task makes and another uses, written out in full where both are drawn from | - | - | - |
-| No transitional code | a split that stays green only with it is one task; breakage a project declares | a shim in a body, a breakage nobody closes | no shim to stay green | an old path a search still finds, a check failing undeclared |
-| Existing workarounds | never a pattern to ride on; one in the task's files leaves | - | copies none, reports one outside the task | an `existing` entry of `comments.sh` the design does not account for |
-| Root cause | the fix sits at the cause | a fix drawn as a guard | no guard in place of the cause, no silenced check | the bad state reached past a guard, a silenced check shown by `comments.sh` |
-| A refused command | experiments as plain commands; one refused with no plain form is `not run` | - | plain commands; a refused one with no plain form is `not run:` and `Refused:`, never a wrapper | reads as plain commands; a refused one with no plain form goes under `## Not run` and `Refused:` |
-| After two failed fixes | a symptom fixed twice before, a lint failing after two fixes | - | a test failing after two fixes, `stands again` | - |
-| A lesson becomes a check | a repeated fix, a rule in the request, the strongest check that holds it | a "keep in sync" rule a body leaves as prose where a check holds it | a second finding of one kind, a repeated note | a "do not remove" rule the diff leaves as prose where a check holds it |
-| Done means shown | the criteria and the flows | - | the evidence file | reads it, tries each `not run:` |
-| Proven by a run | - | - | answers with the finding's command | every finding |
+## For design
 
-Design is the design session of workflow, the planners of pj-plan and of pj-auto's split step, and the issue writer. Project review is the project reviewer of pj-auto's doctor step. Implementation and Review are the workflow sessions. `-` means the section asks nothing of that role.
+The design session of workflow, the planners of pj-plan and of pj-auto's split step, and the issue writer. Each section asks this of them:
+
+- **What a human is asked**: every open question
+- **Model decisions**: every fork it settles
+- **Experiments**: a fork that turns on behaviour
+- **Assumptions**: kept branches, shared state
+- **Why existing behaviour is there**: a branch nobody is named for
+- **Remove before adding**: what leaves, and in which task
+- **As if it was always required**: the shape, and what moves with it
+- **Reader load**: each new layer, each home of state
+- **Language and runtime**: the language when none is settled, the runtime found, a new project's checks
+- **Effects at the edges**: where I/O, time and randomness enter
+- **Arguments stay as given**: the readonly types of each boundary
+- **Comments**: a design that needs one is redrawn; the comments in a task's files leave with it
+- **Documents**: no explaining document the request did not ask for
+- **Every call has a row**: a design that replaces or routes every X: the search, and each X found with its row
+- **Where to split**: the plan, the split into tasks, the cut into projects
+- **Interfaces between tasks**: what one task makes and another uses, written out in full where both are drawn from
+- **No transitional code**: a split that stays green only with it is one task; breakage a project declares
+- **Existing workarounds**: never a pattern to ride on; one in the task's files leaves
+- **Root cause**: the fix sits at the cause
+- **A refused command**: experiments as plain commands; one refused with no plain form is `not run`
+- **After two failed fixes**: a symptom fixed twice before, a lint failing after two fixes
+- **A lesson becomes a check**: a repeated fix, a rule in the request, the strongest check that holds it
+- **Done means shown**: the criteria and the flows
+
+## For project review
+
+The project reviewer of pj-auto's doctor step. Each section asks this of it:
+
+- **What a human is asked**: a question it raises, an open decision a model can settle
+- **Model decisions**: an open decision it settles, with its evidence
+- **Assumptions**: a parent's kept branch, an issue's missing reader
+- **Why existing behaviour is there**: a parent's kept branch nobody is named for
+- **As if it was always required**: an outside contract a body keeps or drops against the parent's design
+- **Comments**: a body that rewrites a comment stating the old shape instead of removing it
+- **Where to split**: an issue that is two tasks
+- **No transitional code**: a shim in a body, a breakage nobody closes
+- **Root cause**: a fix drawn as a guard
+- **A lesson becomes a check**: a "keep in sync" rule a body leaves as prose where a check holds it
+
+## For implementation
+
+The implementation session of workflow. Each section asks this of it:
+
+- **Model decisions**: the language choice it works under
+- **Assumptions**: a write the design did not cover
+- **Why existing behaviour is there**: a branch or a workaround in its files, before it leaves
+- **Remove before adding**: nothing for an input nobody is shown to send, dead code out
+- **As if it was always required**: everything in the task that states the old shape
+- **Reader load**: the code it writes
+- **Language and runtime**: the type check, run apart from the code
+- **Effects at the edges**: logic in pure functions
+- **Arguments stay as given**: no argument mutated
+- **Comments**: writes none outside the four kinds, removes those in the files it changes, runs the check
+- **No transitional code**: no shim to stay green
+- **Existing workarounds**: copies none, reports one outside the task
+- **Root cause**: no guard in place of the cause, no silenced check
+- **A refused command**: plain commands; a refused one with no plain form is `not run:` and `Refused:`, never a wrapper
+- **After two failed fixes**: a test failing after two fixes, `stands again`
+- **A lesson becomes a check**: a second finding of one kind, a repeated note
+- **Done means shown**: the evidence file
+- **Proven by a run**: answers with the finding's command
+
+## For review
+
+A review seat of workflow. Each section asks this of it:
+
+- **Assumptions**: a reader the diff breaks, shown by a run
+- **Why existing behaviour is there**: a branch the diff keeps or drops with no reason cited
+- **As if it was always required**: what a search still finds stating the old shape
+- **Effects at the edges**: an effect inside the logic, shown by a lint run or a test
+- **Arguments stay as given**: a mutated argument, shown by a lint run, the type check or a test on a frozen input
+- **Comments**: a comment outside the four kinds, shown by `comments.sh`; a `@ts-expect-error` outside a type test, shown by a run without it
+- **No transitional code**: an old path a search still finds, a check failing undeclared
+- **Existing workarounds**: an `existing` entry of `comments.sh` the design does not account for
+- **Root cause**: the bad state reached past a guard, a silenced check shown by `comments.sh`
+- **A refused command**: reads as plain commands; a refused one with no plain form goes under `## Not run` and `Refused:`
+- **A lesson becomes a check**: a "do not remove" rule the diff leaves as prose where a check holds it
+- **Done means shown**: reads it, tries each `not run:`
+- **Proven by a run**: every finding
 
 ## What a human is asked
 
-**A fork becomes a question only when its answer turns on something only a human knows**: the business, the users, a priority, a preference. The question carries one line, `Only you know: <that thing>`. When that line cannot be written, the fork is not a question. The model settles it and records it (see **Model decisions**).
+**A fork becomes a question only when its answer turns on something only a human knows**: the business, the users, a priority, a preference. The question carries one line, `Only you know: <that thing>`. When that line cannot be written, the model settles the fork and records it (**Model decisions**).
 
 A question about how something looks or feels may carry `Try it: <what would be built for each option>` after its `Only you know:` line, such as a small HTML page per option with the draft screen, and then holds three options at most: the human may try each option before choosing, and the `try-it` skill builds them.
 
-These are never questions on their own: a name other code will depend on, a trade-off between speed and simplicity, two ways the repository already does one thing.
+Never questions on their own: a name other code will depend on, a trade-off between speed and simplicity, two ways the repository already does one thing.
 
-**Inside a pj project, only a question that cannot be taken back stops the work.** A question is irreversible when building one answer leaves something that building another later cannot undo: data written or deleted, a contract people outside the work rely on, money, or a step people outside the work see. It stays open, no box ticked, and the project waits for the human's tick. Any other question goes ahead on its recommendation: the model ticks the `(recommended)` option, marks it `(by model)`, and records it in the parent issue, where the human overturns it by ticking another option until the project's pull request merges. Where a human answers at the start, as in `pj-plan` and a standalone `workflow` run, every question is asked.
+**A choice that touches the user's machine or habits is still a preference**: the package manager, the lowest runtime version, git hooks, a new feature's default, a human approval step. Bad: picking npm for a pnpm user because a `package-lock.json` is there.
 
-An approval before something that cannot be taken back is not a fork under this section. It is never dropped.
+**Inside a pj project, only a question that cannot be taken back stops the work**: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see. It waits for the human's tick. Any other goes ahead: the model ticks the `(recommended)` option, marks it `(by model)` in the parent issue, and the human may tick another until the project's pull request merges. In `pj-plan` and a standalone `workflow` run every question is asked.
+
+An approval before a step that cannot be taken back is no fork here: it is never dropped.
 
 ## Model decisions
 

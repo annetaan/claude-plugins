@@ -416,6 +416,7 @@ const overCeiling = (role: string, added: string): string => {
 
 const FORMAT_COLUMNS: ReadonlyMap<string, string> = new Map([
   ["pj planner", "pj planner"],
+  ["split planner", "Split planner"],
   ["issue writer", "Issue writer"],
   ["project reviewer", "Project reviewer"],
 ]);
@@ -504,7 +505,7 @@ test("each role with a column in format.md names that column in its role file", 
 
 test("format.md's check names a section with no row", () => {
   const root = copy("format-row", (plugin) => {
-    replaceIn(join(plugin, "shared/format.md"), "| The roadmap file | - | - | - |\n", "");
+    replaceIn(join(plugin, "shared/format.md"), "| The roadmap file | - | - | - | - |\n", "");
   });
   assert.deepEqual(formatTableFindings(formatOf(root), ROLES), [
     "The roadmap file: a section with no row",
@@ -544,10 +545,28 @@ test("format.md's check names a role whose format.md sections in the model diffe
   ]);
 });
 
-test("the script measures the eleven roles of the repository", () => {
+test("the script measures the fourteen roles of the repository", () => {
   const result = run();
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(ROLES.length, 11);
+  assert.deepEqual(
+    ROLES.map(({ name }) => name),
+    [
+      "workflow standalone",
+      "workflow from-pr",
+      "workflow from-resume",
+      "pj-auto main",
+      "pj-plan main",
+      "pj-roadmap main",
+      "design",
+      "design review",
+      "implementation",
+      "seat",
+      "pj planner",
+      "split planner",
+      "issue writer",
+      "project reviewer",
+    ],
+  );
   for (const { name, entry } of ROLES) {
     assert.match(
       result.stdout,
@@ -566,38 +585,44 @@ test("the script measures the eleven roles of the repository", () => {
   }
 });
 
-test("each role with a column in judgement.md always reads the table and the sections its column marks", () => {
-  const rows = readFileSync(join(ROOT, SH, "judgement.md"), "utf8")
-    .split("\n")
-    .filter((line) => line.startsWith("|"))
-    .map((line) =>
-      line
-        .split("|")
-        .slice(1, -1)
-        .map((cell) => cell.trim()),
-    );
-  const [header = [], , ...body] = rows;
-  const marked = (column: string): readonly string[] => {
-    const index = header.indexOf(column);
-    assert.ok(index > 0, column);
-    return body.flatMap((row) => (row[index] === "-" ? [] : [row[0] ?? ""]));
-  };
-  const columns = new Map([
-    ["design", "Design"],
-    ["implementation", "Implementation"],
-    ["seat", "Review"],
-    ["pj planner", "Design"],
-    ["issue writer", "Design"],
-    ["project reviewer", "Project review"],
-  ]);
-  for (const [role, column] of columns) {
+const JUDGEMENT_LISTS: ReadonlyMap<string, string> = new Map([
+  ["design", "For design"],
+  ["implementation", "For implementation"],
+  ["seat", "For review"],
+  ["pj planner", "For design"],
+  ["issue writer", "For design"],
+  ["project reviewer", "For project review"],
+]);
+
+const listed = (list: string): readonly string[] => {
+  const text = sectionText(readFileSync(join(ROOT, SH, "judgement.md"), "utf8"), list);
+  assert.ok(text !== null, list);
+  return [...text.matchAll(/^- \*\*([^*]+)\*\*:/gm)].map((m) => squash(m[1] ?? ""));
+};
+
+test("each role with a list in judgement.md always reads only that list and the sections it names", () => {
+  for (const [role, list] of JUDGEMENT_LISTS) {
     const spec = ROLES.find(({ name }) => name === role);
     assert.deepEqual(
       spec?.always
         .filter(({ path }) => path === `${SH}/judgement.md`)
         .map(({ sections }) => sections),
-      [["Where each section applies", ...marked(column)]],
+      [["Reading this file", list, ...listed(list)]],
       role,
+    );
+  }
+});
+
+test("each role with a list in judgement.md names that list in its role file", () => {
+  for (const [role, list] of JUDGEMENT_LISTS) {
+    const entry = ROLES.find(({ name }) => name === role)?.entry ?? "";
+    const text = squash(readFileSync(join(ROOT, entry), "utf8"));
+    assert.match(
+      text,
+      new RegExp(
+        `read \\*\\*Reading this file\\*\\* and \\*\\*${list}\\*\\* in \`[^\`]*shared/judgement\\.md\``,
+      ),
+      `${entry} names no ${list} list of judgement.md`,
     );
   }
 });
@@ -626,6 +651,42 @@ test("pj-auto main reads between-skills.md, state.md and format.md only by secti
   assert.ok(PJ_AUTO_MAIN !== undefined);
   assert.deepEqual(
     [...PJ_AUTO_MAIN.always, ...PJ_AUTO_MAIN.may].filter(
+      ({ path, sections }) => shared.has(path) && sections === undefined,
+    ),
+    [],
+  );
+});
+
+test("pj-plan main always reads the format.md and between-skills.md sections SKILL.md's Read first names", () => {
+  const readFirst = sectionText(
+    readFileSync(join(ROOT, S, "pj-plan/SKILL.md"), "utf8"),
+    "Read first",
+  );
+  assert.ok(readFirst !== null);
+  const spec = ROLES.find(({ name }) => name === "pj-plan main");
+  for (const file of ["format.md", "between-skills.md"]) {
+    const named: readonly (string | undefined)[] = [
+      ...readFirst.matchAll(
+        new RegExp(
+          `\\*\\*([^*]+)\\*\\*\\s+in\\s+\`<plugin>/shared/${file.replace(".", "\\.")}\``,
+          "g",
+        ),
+      ),
+    ].map((m) => m[1]);
+    assert.deepEqual(
+      spec?.always.filter(({ path }) => path === `${SH}/${file}`).map(({ sections }) => sections),
+      [named],
+      file,
+    );
+  }
+});
+
+test("pj-plan main reads format.md and between-skills.md only by section", () => {
+  const shared = new Set([`${SH}/between-skills.md`, `${SH}/format.md`]);
+  const spec = ROLES.find(({ name }) => name === "pj-plan main");
+  assert.ok(spec !== undefined);
+  assert.deepEqual(
+    [...spec.always, ...spec.may].filter(
       ({ path, sections }) => shared.has(path) && sections === undefined,
     ),
     [],
@@ -663,7 +724,7 @@ test("--json prints every role with its always and may reads", () => {
 test("--check passes on the repository", () => {
   const result = run("--check");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "ok: 11 roles checked\n");
+  assert.equal(result.stdout, "ok: 14 roles checked\n");
   assert.equal(result.stderr, "");
 });
 
@@ -684,7 +745,7 @@ test("--check passes when only a role's may words grow", () => {
   });
   const result = run("--check", root);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "ok: 11 roles checked\n");
+  assert.equal(result.stdout, "ok: 14 roles checked\n");
 });
 
 test("--check fails on an unclassified reference in a role file, and measuring reads the root given", () => {
@@ -717,7 +778,7 @@ test("--check fails on an unclassified reference one level deeper in a shared fi
   assert.equal(result.status, 1);
   assert.equal(
     result.stderr,
-    ["design", "implementation", "seat", "pj planner", "issue writer"]
+    ["design", "implementation", "seat", "pj planner", "split planner", "issue writer"]
       .map((role) => `FAIL: ${role}: unclassified ${SH}/deeper.md (from ${SH}/typescript.md)\n`)
       .join(""),
   );
@@ -810,4 +871,33 @@ test("an unknown or repeated argument prints the usage", () => {
       "usage: bash tests/role-words.sh [--json|--check] [<root>] | --reads <session.jsonl>...\n",
     );
   }
+});
+
+test("review-files.md is read by section, each reader the sections it writes or judges by", () => {
+  const path = `${S}/workflow/review-files.md`;
+  const reads = (name: string) => {
+    const role = ROLES.find((spec) => spec.name === name);
+    assert.ok(role !== undefined, name);
+    return {
+      always: role.always.filter((t) => t.path === path).map(({ sections }) => sections),
+      may: role.may.filter((t) => t.path === path).map(({ sections }) => sections),
+    };
+  };
+  const main = { always: [], may: [["A draft", "A review round"]] };
+  for (const name of [
+    "workflow standalone",
+    "workflow from-pr",
+    "workflow from-resume",
+    "pj-auto main",
+  ]) {
+    assert.deepEqual(reads(name), main, name);
+  }
+  assert.deepEqual(reads("implementation"), {
+    always: [["Names", "An evidence file", "A reply", "The lint"]],
+    may: [],
+  });
+  assert.deepEqual(reads("seat"), {
+    always: [["Names", "A probe", "A seat file", "The decisions file", "The lint"]],
+    may: [["A review round"]],
+  });
 });

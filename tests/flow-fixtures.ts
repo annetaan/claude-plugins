@@ -291,7 +291,9 @@ export const replyFile = (path: string, ...answers: readonly string[]): void => 
   write(path, `# Reply\n\n${answers.map((line) => `${line}\n`).join("")}`);
 };
 
-export const FIXED = `fixed: the cache is cleared on sign-out. ran: ${CMD}; saw: exit 0`;
+export const SIBLINGS = "siblings: `git grep -n clearCache`; saw: 2 lines, both clear the cache";
+
+export const FIXED = `fixed: the cache is cleared on sign-out. ran: ${CMD}; saw: exit 0; ${SIBLINGS}`;
 
 export const scoped = (scope: string) => flowJson("status", wt, scope);
 
