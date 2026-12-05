@@ -2,31 +2,29 @@
 
 ## Where each section applies
 
-> This file holds how a project is laid out as issues. The pj planner, the issue writer and the project reviewer read this table, then only the sections their column marks. `pj-plan`'s main session, the split step's planner and the `workflow` skill's design session in a run from an issue read the whole file, and the steps of `pj-auto` look up the sections they name. How `project.sh` judges a project is in `state.md`, and what the skills agree on between them is in `between-skills.md`. Both sit next to this file, as `judgement.md` does.
+> A role with a column below reads only the sections it marks. `pj-plan`'s main session and `pj-auto`'s steps read the sections they name, and `workflow`'s design session in a run from an issue reads the whole file. `state.md` (how `project.sh` judges a project) and `between-skills.md` (what the skills agree on) sit next to this file.
 
-| Section | pj planner | Issue writer | Project reviewer |
-| --- | --- | --- | --- |
-| The parts | - | - | - |
-| Projects | writes | follows | checks |
-| Relationships | - | - | checks |
-| The roadmap file | - | - | - |
-| The parent issue body | writes | keeps | checks |
-| Behaviour kept under a changed assumption | writes | writes | checks |
-| The run order | - | - | checks |
-| The sub-issue body | - | writes | checks |
-| The file list | - | writes | checks |
-| Shared state and model decisions | writes | writes | checks |
-| Declared breakage | - | writes | checks |
-| The title | - | writes | checks |
-| Decisions | writes | writes | checks |
-| Stubs | - | writes | checks |
-| The roadmap task | - | writes | checks |
-| What the lint checks | - | lints | reads |
-| The split | - | reads | reads |
-| Fixed tokens | keeps | keeps | checks |
-| Writing bodies | follows | follows | checks |
-
-`-` means the section asks nothing of that role.
+| Section | pj planner | Split planner | Issue writer | Project reviewer |
+| --- | --- | --- | --- | --- |
+| The parts | - | - | - | - |
+| Projects | writes | follows | follows | checks |
+| Relationships | - | - | - | checks |
+| The roadmap file | - | - | - | - |
+| The parent issue body | writes | writes | keeps | checks |
+| Behaviour kept under a changed assumption | writes | writes | writes | checks |
+| The run order | - | - | - | checks |
+| The sub-issue body | - | - | writes | checks |
+| The file list | - | - | writes | checks |
+| Shared state and model decisions | writes | writes | writes | checks |
+| Declared breakage | - | writes | writes | checks |
+| The title | - | - | writes | checks |
+| Decisions | writes | writes | writes | checks |
+| Stubs | - | - | writes | checks |
+| The roadmap task | - | follows | writes | checks |
+| What the lint checks | - | - | lints | reads |
+| The split | - | writes | reads | reads |
+| Fixed tokens | keeps | keeps | keeps | checks |
+| Writing bodies | follows | follows | follows | checks |
 
 ## The parts
 
