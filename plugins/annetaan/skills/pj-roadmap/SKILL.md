@@ -1,6 +1,6 @@
 ---
 name: pj-roadmap
-description: Brings the repository's roadmap file under the pj skills. Checks it against the roadmap format with project.sh --roadmap on the branch the user picks, and rewrites it so that each initiative is one `## ` section with a unique heading, changing the structure and keeping every sentence, when it does not match, or when it matches but holds no `## ` section per initiative and the user asks for a regroup. It does nothing when the file is in the format and the user confirms its sections are the initiatives. Works in a git worktree of its own, asks one approval question, then commits the rewrite on a new branch, pushes it and opens a pull request into that branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:pj-roadmap, because it pushes a branch and opens a pull request on GitHub.
+description: Brings the repository's roadmap file under the pj skills. Checks it with project.sh --roadmap on the branch the user picks and, when it does not match or the user asks for a regroup, rewrites its structure so that each initiative is one `## ` section with a unique heading, keeping every sentence. Works in a git worktree of its own, asks one approval question, commits the rewrite on a new branch, pushes it, opens a pull request and leaves its merge to the user. Use it only when the user names this skill or invokes /annetaan:pj-roadmap, because it pushes a branch and opens a pull request on GitHub.
 ---
 
 # pj-roadmap
