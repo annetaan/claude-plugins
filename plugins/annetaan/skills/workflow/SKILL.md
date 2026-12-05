@@ -43,7 +43,7 @@ and stop. The standalone flow and From a pull request call it.
 Every entry also uses `<plugin>/scripts/flow.sh`, written `flow.sh`, which owns the run's work directory, the phases
 in its `run.json`, and the review seats, one git worktree each beside `<WT>`, and records a run that stopped with no
 pull request in `<MAIN>/IMPOSSIBLE.md` (**Recording a stop** in `standalone.md`). A seat reaches its worktree only through
-`flow.sh run`, which runs a probe the seat wrote (see `$FLOW/review-files.md`, **A probe**).
+`flow.sh run`, which runs a probe the seat wrote.
 `<plugin>/scripts/flow.sh --help` lists its twelve subcommands with what each prints and where each stops, and the
 shape of each file a session writes for it. `<WT>` and every file it takes are absolute paths. All twelve print one
 JSON object with a `status`, as `worktree.sh` does. A non-zero exit is quoted and stops the run, the same way, except
