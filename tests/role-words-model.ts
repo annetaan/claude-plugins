@@ -94,7 +94,7 @@ const JUDGEMENT_DESIGN: ReadTarget = {
 export const ROLES: readonly RoleSpec[] = [
   {
     name: "workflow standalone",
-    alwaysCeiling: 12811,
+    alwaysCeiling: 12034,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/standalone.md` },
@@ -122,7 +122,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "workflow from-pr",
-    alwaysCeiling: 7442,
+    alwaysCeiling: 6763,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/from-pr.md` },
@@ -146,7 +146,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "workflow from-resume",
-    alwaysCeiling: 7872,
+    alwaysCeiling: 7193,
     entry: `${WF}/SKILL.md`,
     always: [{ path: `${WF}/from-resume.md` }, { path: `${WF}/worktree.md` }],
     may: [
@@ -310,7 +310,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj-roadmap main",
-    alwaysCeiling: 3788,
+    alwaysCeiling: 3784,
     entry: `${PR}/SKILL.md`,
     always: [
       {

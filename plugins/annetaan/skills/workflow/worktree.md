@@ -33,18 +33,20 @@ The standalone flow works in a git worktree of its own, `.claude/worktrees/run-<
 
    `level` and `pj-roadmap` pass `--kind propose` in place of `--kind run`, which names the worktree `propose-<stamp>`.
 
+   **`.git/info/exclude` carries the ignore; `.gitignore` is never edited.**
+
    - `ready`: keep `worktree` as `<WT>`, `name` as `<name>` and `base` as `<base>`. Then act on the four lists it carries.
      - `ignored` not empty: `create` added these paths to `.git/info/exclude`, because that file had no line for them. Print `ignored <paths>` once, adding that `.git/info/exclude` stays in the clone and commits nothing.
      - `copied` not empty: print `copied <paths>` once.
-     - `notIgnored` not empty: say once that `<MAIN>/.worktreeinclude` lists these files but `<WT>` does not ignore them, so they were not copied. A `.gitignore` rule that only `<MAIN>`'s working tree has is the usual cause. **Never edit `.gitignore`.**
+     - `notIgnored` not empty: say once that `<MAIN>/.worktreeinclude` lists these files but `<WT>` does not ignore them, so they were not copied. A `.gitignore` rule that only `<MAIN>`'s working tree has is the usual cause.
      - `unlisted` not empty: take **Files `.worktreeinclude` does not name**.
 
      Then take **Sharing `.worktreeinclude`**, whatever the lists held.
    - `stop` with `base-missing`: say that origin has no branch `<base>`, and stop the flow.
    - `stop` with `fetch-failed`: quote `message` and stop the flow.
-   - `stop` with `still-not-ignored`: a `.gitignore` rule, such as `!work-reports/`, keeps the paths in `notIgnored` visible, and `.git/info/exclude` cannot override it. Say so, name them, and stop the flow. **Never edit `.gitignore`.**
+   - `stop` with `still-not-ignored`: a `.gitignore` rule, such as `!work-reports/`, keeps the paths in `notIgnored` visible, and `.git/info/exclude` cannot override it. Say so, name them, and stop the flow.
 
-   No stop leaves a worktree behind: the first two come before one exists, and on `still-not-ignored` `create` has removed it again. So there is nothing to remove.
+   No stop leaves a worktree behind: the first two come before one exists, and on `still-not-ignored` `create` has removed it again.
 4. **Enter it, once.**
 
    ```
