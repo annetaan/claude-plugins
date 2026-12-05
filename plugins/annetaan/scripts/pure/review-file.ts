@@ -98,6 +98,7 @@ export type LintCode =
   | "ran"
   | "assumed"
   | "no-evidence"
+  | "mentions"
   | "area"
   | "parts"
   | "landed"
@@ -129,6 +130,8 @@ export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
     "put `assumed: <what both earlier answers took for granted>` on the line of each finding the round marks `stands again`",
   "no-evidence":
     "write `<scope>-round-<r>-evidence.md`, a full pass after the fixes, beside a reply that holds a `fixed` line",
+  mentions:
+    "under `## Mentions`, write one bullet per path and name in `mentions.json`: ``- `<path>` `<name>`: unchanged: <why it still holds>`` or ``- `<path>` `<name>`: fixed: <what changed>``",
   area: "open each entry with `Area: technology`, `Area: infrastructure`, `Area: database` or `Area: delivery`",
   parts:
     "follow `Area:` with `### What was decided`, `### Other options and why this one`, `### Where it landed` and `### To overturn it` in this order, with nothing between `Area:` and the first and the first two not empty",
@@ -143,7 +146,7 @@ export const sectionsFix = (kind: string): string => {
     return `start with \`# <title>\`, then \`## Findings\` and \`## Not run\` in this order and no other \`## \` section; ${NONE_ALONE}`;
   }
   if (kind === "evidence") {
-    return `start with \`# <title>\`, then \`## Acceptance criteria\`, then \`## Flows\` and \`## Reproduced first\` when they hold entries, in this order and no other \`## \` section; ${NONE_ALONE}`;
+    return `start with \`# <title>\`, then \`## Acceptance criteria\`, then \`## Flows\`, \`## Reproduced first\` and \`## Mentions\` when they hold entries, in this order and no other \`## \` section; ${NONE_ALONE}`;
   }
   return "start with `# <title>` on the first line and use no `## ` section";
 };
@@ -161,6 +164,7 @@ const REASONS: readonly Exclude<LintCode, "name">[] = [
   "ran",
   "assumed",
   "no-evidence",
+  "mentions",
   "area",
   "parts",
   "landed",
@@ -467,7 +471,7 @@ const wantedSections = (kind: string, headings: readonly string[]): readonly str
   if (kind === "evidence") {
     return [
       "Acceptance criteria",
-      ...["Flows", "Reproduced first"].filter((h) => headings.includes(h)),
+      ...["Flows", "Reproduced first", "Mentions"].filter((h) => headings.includes(h)),
     ];
   }
   return [];
@@ -475,6 +479,37 @@ const wantedSections = (kind: string, headings: readonly string[]): readonly str
 
 const sameList = (x: readonly string[], y: readonly string[]): boolean =>
   x.length === y.length && x.every((item, i) => item === y[i]);
+
+export const MENTIONS_FILE = "mentions.json";
+
+const mentioned = (dir: ReviewDir): readonly string[] => {
+  const text = dir[MENTIONS_FILE];
+  if (text === undefined) {
+    return [];
+  }
+  const hits: unknown = JSON.parse(text);
+  return Array.isArray(hits)
+    ? hits.flatMap((hit: unknown) =>
+        typeof hit === "object" &&
+        hit !== null &&
+        "path" in hit &&
+        "name" in hit &&
+        typeof hit.path === "string" &&
+        typeof hit.name === "string"
+          ? [`- ${codeSpan(hit.path)} ${codeSpan(hit.name)}: `]
+          : [],
+      )
+    : [];
+};
+
+const VERDICT = /^(?:unchanged|fixed): \S/u;
+
+const mentionsJudged = (dir: ReviewDir, judged: Section): boolean => {
+  const firsts = judged.blocks.map((block) => block[0] ?? "");
+  return mentioned(dir).every((start) =>
+    firsts.some((line) => line.startsWith(start) && VERDICT.test(line.slice(start.length))),
+  );
+};
 
 export const lintReasons = (dir: ReviewDir, key: string): LintResult => {
   const named = reviewKind(baseName(key));
@@ -507,6 +542,9 @@ export const lintReasons = (dir: ReviewDir, key: string): LintResult => {
     !section(parsed, "Acceptance criteria").blocks.every((block) => LABEL.test(block[0] ?? ""))
   ) {
     found.add("label");
+  }
+  if (kind === "evidence" && !mentionsJudged(dir, section(parsed, "Mentions"))) {
+    found.add("mentions");
   }
   if (kind === "seat") {
     section(parsed, "Findings").blocks.forEach((block, i) => {
