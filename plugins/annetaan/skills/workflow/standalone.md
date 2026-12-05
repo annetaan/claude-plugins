@@ -165,8 +165,9 @@ pull request on its own.
 **Ask the open questions**, when the design has any. They go to the user with `AskUserQuestion`. **One call holds
 four questions at most**, so ask in as many calls as it takes, in the order the design gives them. Send the answers
 back through **Sending to the design session** in `SKILL.md` so the design session can settle them: it keeps each question in `<WORKDIR>/design.md` with the user's answer on an `Answered:` line,
-and rewrites the design for that answer. Each question carries its `Only you know:` line. With
-no open question, ask nothing.
+and rewrites the design for that answer. Each question carries its `Only you know:` line. A question that also
+carries a `Try it:` line is asked as **A question to try** in `<plugin>/shared/between-skills.md` says, read only then.
+With no open question, ask nothing.
 
 **Post the design on the issue** once it is settled. Write `<WORKDIR>/design-comment.md`: the line
 `**[workflow]** Design`, an empty line, then `<WORKDIR>/design.md` as it is, followed by an empty line,

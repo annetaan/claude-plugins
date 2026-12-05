@@ -35,7 +35,7 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 
 | Plugin | Install | Skills |
 | --- | --- | --- |
-| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [8 skills](plugins/annetaan/README.md#skills) |
+| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [9 skills](plugins/annetaan/README.md#skills) |
 | [remote-launcher](plugins/remote-launcher) | `/plugin install remote-launcher@annetaan` | [1 skill](plugins/remote-launcher/README.md#skills) |
 
 - [workflow](plugins/annetaan/skills/workflow) runs one implementation, from design to pull request, in a worktree of its own, and
@@ -50,6 +50,8 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
   renders a video of under one minute from it.
 - [pr-humans](plugins/annetaan/README.md#pr-humans) records on a pull request, open or closed, how people took part
   in it: where it came from, what they decided and what they edited by hand.
+- [try-it](plugins/annetaan/README.md#try-it) builds each option of a question about how something looks or feels,
+  as a small page or command, so you can try them before you choose.
 - [start](plugins/remote-launcher/README.md#start), the skill of the remote-launcher plugin, opens Claude Code
   sessions in a Herdr.app space from the Claude app on your phone, and the same sessions show in Herdr.app when you
   are back.

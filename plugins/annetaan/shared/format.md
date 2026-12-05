@@ -380,7 +380,7 @@ model)` one.
 These stay in English whatever language the repository uses, because the skills and `project.sh` match on them:
 
 - the section headings of both bodies, and `### D<n>.`
-- `(recommended)`, `(by model)`, `Decided:`, `Only you know:`, `None.` and `To be drawn.`
+- `(recommended)`, `(by model)`, `Decided:`, `Only you know:`, `Try it:`, `None.` and `To be drawn.`
 - `### Model decisions`, `### Shared state` and `### Left broken`
 - the kinds in the file list: `added`, `changed` and `deleted`, and `has:` after the kind
 - the decision count ` (<settled>/<total>)` at the end of a sub-issue title

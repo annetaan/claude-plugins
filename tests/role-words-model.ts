@@ -92,7 +92,7 @@ const JUDGEMENT_DESIGN: ReadTarget = {
 export const ROLES: readonly RoleSpec[] = [
   {
     name: "workflow standalone",
-    alwaysCeiling: 14850,
+    alwaysCeiling: 14872,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/standalone.md` },
@@ -107,7 +107,7 @@ export const ROLES: readonly RoleSpec[] = [
       JUDGEMENT_FOR_WORKFLOW,
       {
         path: `${SH}/between-skills.md`,
-        sections: ["Commands", "Issues in a report", "Labels"],
+        sections: ["Commands", "Issues in a report", "Labels", "A question to try"],
       },
     ],
     notRead: [
@@ -159,14 +159,14 @@ export const ROLES: readonly RoleSpec[] = [
       JUDGEMENT_FOR_WORKFLOW,
       {
         path: `${SH}/between-skills.md`,
-        sections: ["Commands", "Issues in a report", "Labels"],
+        sections: ["Commands", "Issues in a report", "Labels", "A question to try"],
       },
     ],
     notRead: [`${WF}/roles/work.md`, `${PA}/steps/run-issue.md`, `${SH}/state.md`],
   },
   {
     name: "pj-auto main",
-    alwaysCeiling: 5147,
+    alwaysCeiling: 5163,
     entry: `${PA}/SKILL.md`,
     always: [
       { path: `${SH}/level.md` },
@@ -278,7 +278,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "design",
-    alwaysCeiling: 8700,
+    alwaysCeiling: 8758,
     entry: `${WF}/roles/design.md`,
     always: [JUDGEMENT_DESIGN],
     may: [
@@ -361,7 +361,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj planner",
-    alwaysCeiling: 9541,
+    alwaysCeiling: 9601,
     entry: `${PP}/roles/plan.md`,
     always: [
       {
@@ -384,7 +384,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "issue writer",
-    alwaysCeiling: 14009,
+    alwaysCeiling: 14069,
     entry: `${PA}/roles/issue.md`,
     always: [
       {
@@ -415,7 +415,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "project reviewer",
-    alwaysCeiling: 14700,
+    alwaysCeiling: 14760,
     entry: `${PA}/roles/review.md`,
     always: [
       {

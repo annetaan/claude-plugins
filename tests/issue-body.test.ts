@@ -75,6 +75,42 @@ test("an open decision written in Japanese fails decisions-open and counts as op
   assert.equal(titled("名前を変える (0/2)", decisionCounts(parsed.decs)), "名前を変える (0/1)");
 });
 
+const TRY_IT = `## Goal
+
+Show the settings screen.
+
+## Design
+
+- \`src/settings.ts\` (added): the settings screen
+
+## Acceptance criteria
+
+- \`npm test -- settings\` exits 0
+
+## Decisions
+
+### D1. How should the settings screen be laid out?
+
+Only you know: how your users expect the settings to feel
+Try it: a small HTML page per option with the draft settings screen
+
+- [ ] One long page (recommended)
+  Everything on one scrolling page.
+- [ ] Tabs
+  One tab per group.
+- [ ] A wizard
+  One step per group.
+
+## Out of scope
+
+None.
+`;
+
+test("a decision with a Try it line lints as one without it", () => {
+  assert.deepEqual(codesOf(lint(parseBody(TRY_IT)).reasons), ["decisions-open"]);
+  assert.equal(decisions(TRY_IT)[0]?.options, 3);
+});
+
 test("1. #12です under ## Order is no order line", () => {
   assert.deepEqual(orderOf(parent("1. #12です")), []);
   assert.deepEqual(orderOf(parent("1. #12\n2. #3")), [12, 3]);

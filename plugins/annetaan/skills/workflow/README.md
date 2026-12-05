@@ -47,7 +47,9 @@ rejected.
 
 **It asks for no approval.** It asks you only what it cannot go on without: the design's open questions, each
 saying what only you know, a design that says the request cannot be done as asked, and a change that does not settle
-in five review rounds. With no open question, it asks nothing and runs to the pull request. Before any code it shows
+in five review rounds. A question about how something looks or feels can carry the option `Try it before deciding`,
+which has [try-it](../../README.md#try-it) build each option for you to try, and your pick is the answer. With no
+open question, it asks nothing and runs to the pull request. Before any code it shows
 a start message with the design summary and the model decisions, and goes on without waiting. Say "stop" to end the
 run, and ask again to overturn a decision.
 
