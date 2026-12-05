@@ -24,7 +24,7 @@ import {
   type ImpossibleEntry,
   type ImpossibleFlags,
 } from "./pure/impossible.ts";
-import { diffLines, headingsOf, phraseHits, retiredNames } from "./pure/mentions.ts";
+import { diffLines, headingsOf, type Mention, phraseHits, retiredNames } from "./pure/mentions.ts";
 import { firstFree, stampOf } from "./pure/reports.ts";
 import { DIGIT, splitLines, squeeze } from "./pure/text.ts";
 import {
@@ -575,6 +575,7 @@ const mentions = (wt: string): StatusObject => {
   const { workdir, record: runRecord } = currentRun(wt);
   const diff = diffLines(
     git(wt, ["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", runRecord.start, "--"]),
+    (path) => git(wt, ["show", `${runRecord.start}:${path}`]),
   );
   const files = trackedMd(wt);
   const inCode = (name: string): boolean =>
@@ -582,7 +583,7 @@ const mentions = (wt: string): StatusObject => {
     0;
   const names = retiredNames(diff, new Set(files.flatMap(([, text]) => headingsOf(text))), inCode);
   const hits = names.flatMap((name) =>
-    phraseHits(name, files).map(({ path, line, text }) => ({ name, path, line, text })),
+    phraseHits(name, files).map(({ path, line, text }): Mention => ({ name, path, line, text })),
   );
   const file = join(workdir, MENTIONS_FILE);
   writeFileSync(file, `${JSON.stringify(hits, null, 2)}\n`);

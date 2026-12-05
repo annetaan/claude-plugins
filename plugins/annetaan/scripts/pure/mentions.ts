@@ -32,25 +32,68 @@ export const phraseHits = (
         });
       });
 
+export type Removed = {
+  readonly path: string;
+  readonly text: string;
+  readonly fenced: boolean;
+};
+
 export type DiffLines = {
-  readonly removed: readonly (readonly [string, string])[];
+  readonly removed: readonly Removed[];
   readonly added: readonly string[];
+};
+
+export type Mention = {
+  readonly name: string;
+  readonly path: string;
+  readonly line: number;
+  readonly text: string;
 };
 
 const HEADING = /^#{1,6}\s+(.*?)\s*#*\s*$/u;
 const SPAN = /(`+)([^`\n]+?)\1/gu;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
+const OLD_START = /^@@ -(\d+)/u;
 const SHORTEST = 3;
 
-export const headingsOf = (text: string): readonly string[] =>
-  text.split("\n").flatMap((line) => {
-    const match = HEADING.exec(line);
+const fencedLines = (lines: readonly string[]): ReadonlySet<number> => {
+  const fenced = new Set<number>();
+  let open = "";
+  lines.forEach((line, i) => {
+    const marker = FENCE.exec(line)?.[1] ?? "";
+    if (open !== "") {
+      fenced.add(i + 1);
+      if (marker.startsWith(open) && line.trim() === marker) {
+        open = "";
+      }
+    } else if (marker !== "") {
+      fenced.add(i + 1);
+      open = marker;
+    }
+  });
+  return fenced;
+};
+
+export const headingsOf = (text: string): readonly string[] => {
+  const lines = text.split("\n");
+  const fenced = fencedLines(lines);
+  return lines.flatMap((line, i) => {
+    const match = fenced.has(i + 1) ? null : HEADING.exec(line);
     return match === null ? [] : [squeeze(match[1] ?? "")];
   });
+};
 
-export const diffLines = (diff: string): DiffLines => {
-  const removed: (readonly [string, string])[] = [];
+export const diffLines = (diff: string, before: (path: string) => string): DiffLines => {
+  const removed: Removed[] = [];
   const added: string[] = [];
+  const fences = new Map<string, ReadonlySet<number>>();
+  const fencedIn = (path: string): ReadonlySet<number> => {
+    const known = fences.get(path) ?? fencedLines(before(path).split("\n"));
+    fences.set(path, known);
+    return known;
+  };
   let path = "";
+  let oldLine = 0;
   let inHunk = false;
   for (const line of diff.split("\n")) {
     if (line.startsWith("diff --git ")) {
@@ -59,8 +102,10 @@ export const diffLines = (diff: string): DiffLines => {
       path = line.startsWith("--- a/") ? line.slice("--- a/".length) : "";
     } else if (line.startsWith("@@")) {
       inHunk = true;
+      oldLine = Number(OLD_START.exec(line)?.[1] ?? "0");
     } else if (inHunk && line.startsWith("-")) {
-      removed.push([path, line.slice(1)]);
+      removed.push({ path, text: line.slice(1), fenced: fencedIn(path).has(oldLine) });
+      oldLine += 1;
     } else if (inHunk && line.startsWith("+")) {
       added.push(line.slice(1));
     }
@@ -74,11 +119,11 @@ export const retiredNames = (
   inCode: (name: string) => boolean,
 ): readonly string[] => {
   const added = squeeze(diff.added.join(" "));
-  const names = diff.removed.flatMap(([path, line]): readonly string[] => {
+  const names = diff.removed.flatMap(({ path, text: line, fenced }): readonly string[] => {
     if (!path.endsWith(".md")) {
       return [];
     }
-    const heading = HEADING.exec(line);
+    const heading = fenced ? null : HEADING.exec(line);
     if (heading !== null) {
       const text = squeeze(heading[1] ?? "");
       return text === "" || headingsNow.has(text) ? [] : [text];

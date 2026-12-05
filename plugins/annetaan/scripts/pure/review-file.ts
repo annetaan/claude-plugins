@@ -1,5 +1,6 @@
 import { DIGIT, splitLines, squeeze } from "./text.ts";
 import { SEATS } from "./agent-table.ts";
+import type { Mention } from "./mentions.ts";
 
 export type ReviewDir = Readonly<Record<string, string>>;
 
@@ -488,22 +489,8 @@ export const MENTIONS_FILE = "mentions.json";
 
 const mentioned = (dir: ReviewDir): readonly string[] => {
   const text = dir[MENTIONS_FILE];
-  if (text === undefined) {
-    return [];
-  }
-  const hits: unknown = JSON.parse(text);
-  return Array.isArray(hits)
-    ? hits.flatMap((hit: unknown) =>
-        typeof hit === "object" &&
-        hit !== null &&
-        "path" in hit &&
-        "name" in hit &&
-        typeof hit.path === "string" &&
-        typeof hit.name === "string"
-          ? [`- ${codeSpan(hit.path)} ${codeSpan(hit.name)}: `]
-          : [],
-      )
-    : [];
+  const hits = text === undefined ? [] : (JSON.parse(text) as readonly Mention[]);
+  return hits.map((hit) => `- ${codeSpan(hit.path)} ${codeSpan(hit.name)}: `);
 };
 
 const SIBLINGS = /siblings: \S.*; saw: \S/su;

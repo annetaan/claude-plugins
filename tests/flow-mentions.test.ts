@@ -103,3 +103,15 @@ test("an evidence file judges each path and name mentions found", () => {
   );
   passes(evidence, "evidence");
 });
+
+test("mentions reads no line inside a code fence as a heading", () => {
+  before();
+  write(join(wt, "setup.md"), "# Setup\n\n```sh\n# install the deps\npnpm install\n```\n");
+  write(join(wt, "notes.md"), "Do not install the deps twice.\n");
+  git(wt, "add", "-A");
+  git(wt, "commit", "-q", "-m", "setup");
+  begun(...STANDALONE, "--level", "high", "--source", "default");
+  write(join(wt, "setup.md"), "# Setup\n\n```sh\npnpm install\n```\n");
+  const d = flowJson("mentions", wt);
+  assert.deepEqual([d.names, d.hits], [[], []]);
+});
