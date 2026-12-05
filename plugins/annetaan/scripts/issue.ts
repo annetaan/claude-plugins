@@ -71,8 +71,50 @@ const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...
                                    open a wait for #<issue> in the parent's decision waits comment; an open wait for it stays as it is
        issue.sh decision-wait <P> end
                                    close each open wait whose issue has no open decision left, at the edit that ticked its last box
-Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message":
-moved, closed, no-marker, malformed, lint, cycle, kept, check, other-repo, not-an-issue or project. Exit 1 means a usage error or an unexpected failure.
+A body or a comment is read from a file written with Write. Reads stay with gh and project.sh.
+--since goes on edit, order, decisions, redraw and handover, the writes that replace text: the updatedAt of the issue,
+or the updated_at of the handover comment, from the read the text was drawn against. Labels, titles, relationships
+and new comments take none.
+
+Every subcommand prints one JSON object and exits 0, on a write and on a stop. Exit 1 means a usage error or an
+unexpected failure, with "issue: <message>" on stderr.
+A write prints {"status":"ok"}, and adds:
+  take, open, parent, sub  "number","url"
+  titles                   "changed", the numbers retitled
+  decisions                "numbers", the D<n> given to the decisions, in order
+  redraw                   "reordered", true when #<k> has an open blocker after the edges
+  design                   "action", created or updated
+  decision-wait start      "started","issue"
+  decision-wait end        "closed":[{"parent","issue","start","end","seconds"}...], one per wait it closed
+A stop prints {"status":"stop","reason","message"} and changes nothing on GitHub, except cycle, which takes its own
+edges back off (after redraw the body is already written), and check. Each reason, with what it adds:
+  moved         "updatedAt" or "updated_at", and "github" when the call names a file: <file>.github, GitHub's text.
+                The --since value is out of date. A first handover stops moved when a handover comment exists, and
+                one with --since when the comment is gone
+  closed        the issue written to is closed: #<n> for label, relate, edit, comment, design and take; #<P> for sub,
+                order, decisions, handover and decision-wait; #<k> or #<P> for redraw. close and titles never stop on it
+  no-marker     the comment file does not start with a marker
+  malformed     "lines": design found no ## Design review section, or these lines in it that are neither an answer
+                line nor None. alone
+  lint          "reasons":[{"code","fix"}...] from project.sh: parent, sub, redraw, decisions, or edit on a parent
+                refused the body
+  cycle         "number","url" after sub; "cycle" after redraw, the message of project.sh --order. An edge made a
+                cycle and was taken back off: after sub the issue stays filed without its edges; after redraw every
+                edge of the call comes off in reverse order
+  kept          "changed": goal, D<n>, append. redraw found ## Goal or an existing decision changed, or under --ask
+                not exactly one open decision appended after the highest D<n>
+  check         "check", the whole --check object of #<k>. redraw wrote the body, the edges and the order, and the
+                --check fails: its lint beyond what redraw allows, a premise, or breakage.unclosed
+  other-repo    take was given the URL of an issue of another repository than gh repo view reads here
+  not-an-issue  take was given the number of a pull request
+  project       take was given an issue labelled project, or a sub-issue whose parent is
+Checks, all before the first write: usage, no-marker, malformed, lint, closed, then for sub with edges and relate add
+the read of the project (exit 1, nothing written, when it fails), then moved. order checks cycle between closed and
+moved; sub and relate check cycle after the write they take back. redraw checks lint, closed, moved and kept before
+its first write, so a human's edit reads as moved, then cycle after its edges and check last. edit on a parent whose
+only lint failure is decisions-open reads the parent within lint. decisions reads the parent once, then checks lint,
+closed, the project label (exit 1 when missing) and moved. take checks usage, other-repo, not-an-issue, closed and
+project.
 `;
 
 export const LABELS = {
@@ -1169,6 +1211,9 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
 };
 
 const main = (argv: readonly string[]): string => {
+  if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) {
+    return USAGE;
+  }
   const [name, ...rest] = argv;
   if (name === undefined) {
     throw new UsageError("the following arguments are required: command");
