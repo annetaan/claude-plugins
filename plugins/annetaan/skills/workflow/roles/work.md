@@ -76,8 +76,8 @@ takes a `Diverged:` to it and passes you its answer. A merge has no design sessi
 
 ## Review rounds
 
-The main session names the review file of the round. The file names and the rules are in
-`$FLOW/review-files.md`, and the shape of each file in `<plugin>/scripts/flow.sh --help`. Read both once.
+The main session names the review file of the round. Read **Names**, **An evidence file**, **A reply** and **The lint** in
+`$FLOW/review-files.md` once, and the shape of each file in `<plugin>/scripts/flow.sh --help`.
 
 **Answer every open finding** in the reply file next to the round file, one line each, as that file shows.
 
