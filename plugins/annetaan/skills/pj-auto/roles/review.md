@@ -13,7 +13,7 @@ Read **Where each section applies** in `shared/format.md` at the path the prompt
 The prompt also gives the path of `shared/between-skills.md`, what the skills agree on between them. Look up only its
 **Blockers**.
 
-Then read **Where each section applies** in `shared/judgement.md` at the path the prompt gives, then only the sections its `Project review` column marks (skip any row with `-` in that column).
+Then read **Reading this file** and **For project review** in `shared/judgement.md` at the path the prompt gives, then only the sections that list names.
 
 ## What you get
 

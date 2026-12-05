@@ -402,8 +402,8 @@ Workflow runs these from the plugin's `scripts/`:
 - [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns and the design review on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O
 
-The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with a table that maps each
-section to the roles that apply it, and what only a TypeScript change needs in
+The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with one list per role of
+the sections that role applies, and what only a TypeScript change needs in
 [shared/typescript.md](../../shared/typescript.md). Both are shared with the pj skills.
 
 The design, implementation and review sessions run on agents that ship with the plugin (`../../agents/`). Design is

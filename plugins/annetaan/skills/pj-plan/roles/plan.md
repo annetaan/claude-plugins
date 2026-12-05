@@ -17,7 +17,7 @@ root, and the design documents they point at. **The repository's conventions out
 
 Read **Where each section applies** in `shared/format.md` at the path the prompt gives, then only the sections its `pj planner` column marks (skip any row with `-` in that column). The parent issue bodies you return follow them.
 
-Then read **Where each section applies** in `shared/judgement.md` at the path the prompt gives, then only the sections its `Design` column marks (skip any row with `-` in that column).
+Then read **Reading this file** and **For design** in `shared/judgement.md` at the path the prompt gives, then only the sections that list names.
 
 ## What to return
 

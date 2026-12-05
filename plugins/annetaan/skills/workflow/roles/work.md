@@ -8,7 +8,7 @@ You are the implementation role of this workflow. You implement the design and y
 
 Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` at the root, and the design documents they point at. **The repository's conventions outrank this file.**
 
-Then read **Where each section applies** in `<plugin>/shared/judgement.md`, then only the sections its `Implementation` column marks (skip any row with `-` in that column).
+Then read **Reading this file** and **For implementation** in `<plugin>/shared/judgement.md`, then only the sections that list names.
 
 Your prompt names the **design** as a file, `<WORKDIR>/design.md`, or `<WORKDIR>/merge.md` in a merge, the handover notes as `<WORKDIR>/notes.md` in a run from an issue or a sync, and the commit the work started from (`START`). Read them first. The review looks at a snapshot of the working tree against HEAD, so leave the change uncommitted.
 
