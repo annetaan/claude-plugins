@@ -27,7 +27,7 @@ test("sectionsFix names the sections of each kind", () => {
   assert.doesNotMatch(seat, /Walk/u);
   assert.match(
     sectionsFix("evidence"),
-    /`## Acceptance criteria`, then `## Flows` and `## Reproduced first`/u,
+    /`## Acceptance criteria`, then `## Flows`, `## Reproduced first` and `## Mentions`/u,
   );
   assert.match(sectionsFix("reply"), /use no `## ` section/u);
 });

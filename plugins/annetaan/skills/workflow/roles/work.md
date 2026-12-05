@@ -37,7 +37,8 @@ the main session instead of improvising.
    - **Silence no check** (**Root cause**): no `eslint-disable`, `@ts-ignore`, `# noqa` or `.skip`. Fix the code the check objects to, or report a cause out of reach.
    - **Copy no workaround from the code around you** (**Existing workarounds**). One in the files you change leaves. One outside them is reported to the main session, or as `Unplanned:` with `later` in a run from an issue or a merge.
 2. Run the repository's tests, type checks and linters, and **confirm they pass before you say you are done**. A TypeScript run checks no type, so the type check runs as a command of its own (**Language and runtime**). Then run `<plugin>/scripts/comments.sh` and fix until it exits 0. `existing` lists the silenced checks that were already in the files you changed: handle each as the design says. In a repository that publishes a library, pass `--library`. In a merge in progress, do not run it. Report a failure as a failure. One exception, in a run from an issue: the checks the issue's `### Left broken` names, and the ones the `# Left broken on the base branch` part of `<WORKDIR>/design.md` lists, fail for the declared reason, which the issue's own `### Left broken` gives, and for the listed ones `#<j>`'s `### Left broken` (`gh issue view <j> --json body`). A check the issue's acceptance criteria carry passes. Each goes into the evidence file with `ran:` and `saw:`. Any other failure is a failure.
-   Then write the evidence file (**Done means shown**) the main session names (`work-evidence.md`, or `merge-evidence.md` in a merge), in the shape `<plugin>/scripts/flow.sh --help` gives, with the rules of `$FLOW/review-files.md`, **An evidence file**. It holds every acceptance criterion of the design under `## Acceptance criteria`, each starting with its `- changes: ` or `- keeps: ` label as the design wrote it, with the `- before:` run when you made one, and every flow the design names and the flow of each reader in `### Shared state` under `## Flows`. Every entry carries its run on the tree after the change, `ran:` and `saw:`, or `not run:`, which is for a missing environment only. A `before:` line never stands in for it. Three decisive lines per entry at most. Then run `<plugin>/scripts/flow.sh lint <absolute path of the evidence file>` and fix the file until `ok` is true, before you report. Each reason carries its `code` and the `fix` to apply.
+   Then run `<plugin>/scripts/flow.sh mentions <WT>`, which lists the Markdown lines that still name what your diff removed, and judge each hit under the evidence file's `## Mentions`. Search a phrase with `flow.sh find <WT> <phrase>`, not a line-wise grep, which misses wrapped prose.
+   Then write the evidence file (**Done means shown**) the main session names (`work-evidence.md`, or `merge-evidence.md` in a merge), in the shape `<plugin>/scripts/flow.sh --help` gives, with the rules of `$FLOW/review-files.md`, **An evidence file**. It holds every acceptance criterion of the design under `## Acceptance criteria`, each starting with its `- changes: ` or `- keeps: ` label as the design wrote it, with the `- before:` run when you made one, and every flow the design names and the flow of each reader in `### Shared state` under `## Flows`. Every entry carries its run on the tree after the change, `ran:` and `saw:`, or `not run:`, which is for a missing environment only. A `before:` line never stands in for it. Three decisive lines per entry at most. Then run `<plugin>/scripts/flow.sh lint <absolute path of the evidence file>` and fix the file until `ok` is true, before you report.
    - **A bug fix with a cheap test path**: write the test, run it, see it fail for the bug's reason, then fix it, and record both runs under `## Reproduced first`.
    - **A shared-state write the design did not cover**: before you write it, list its readers as **Assumptions** says. When a reader's assumption breaks, report to the main session instead of guarding. In a run from an issue or a merge that is `Diverged:`.
    - **A cause out of reach of the change** (**Root cause**) is reported the same way, never guarded.
@@ -101,15 +102,13 @@ commit there, end the report with **handover notes, five lines at most**.
 - the commands that run the tests, the type check and the linter, the ones that actually passed
 - the conventions you kept in this repository, and the traps you hit
 
-No explanation of the code. That is in git. No design either. It is a file of the run.
+No explanation of the code or the design: git and the run hold them.
 
 **When a trap you would write is already in `<WORKDIR>/notes.md`**, do not write it into the notes again (**A lesson becomes a check**). Report it as `Unplanned:` with `later` (see **Work outside the task**), naming the check that would catch it.
 
 ## Report length
 
-**Report the gist.** After implementing, that is the files you changed and what the change amounts to, the commands
-you ran and what they printed. After a review round, it is how many findings you fixed, which ones you disagreed with
-and why, and what the tests printed. The decisive lines of a run go in the evidence file, not in the report. **Do not paste a diff or a log.** The main session takes a report from every session
+**Report the gist**, as each step above says. The decisive lines of a run go in the evidence file, not in the report. **Do not paste a diff or a log.** The main session takes a report from every session
 in the flow, and its context is the one context that runs the whole flow.
 
 ## Rules

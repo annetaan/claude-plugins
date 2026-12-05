@@ -24,6 +24,7 @@ import {
   type ImpossibleEntry,
   type ImpossibleFlags,
 } from "./pure/impossible.ts";
+import { diffLines, headingsOf, phraseHits, retiredNames } from "./pure/mentions.ts";
 import { firstFree, stampOf } from "./pure/reports.ts";
 import { DIGIT, splitLines, squeeze } from "./pure/text.ts";
 import {
@@ -72,6 +73,7 @@ import {
   fields,
   isScope,
   lintReasons,
+  MENTIONS_FILE,
   openSummary,
   parseReview,
   printed,
@@ -140,11 +142,22 @@ flow.sh design-session <WT> <runner> [<conversationId>]
   ok    {"status":"ok","designSession"}
   stop  no-run
 flow.sh lint <file>
-  Check a seat file, a reply, an evidence file or a decisions.md (see Files below). It reads the file and the
-  files beside it, nothing else. Fix the file by each reason's fix until ok is true.
+  Check a seat file, a reply, an evidence file or a decisions.md (see Files below). It reads the file, the
+  files beside it and the work directory's mentions.json, nothing else. Fix the file by each reason's fix until ok is true.
   ok    {"status":"ok","ok","kind","reasons":[{"code","fix"}...]}; kind is seat, reply, evidence, decisions,
         or null with the code name for any other file name, a round file among them
   stop  no-file
+flow.sh find <WT> <phrase>...
+  Search the Markdown files git tracks or does not ignore in <WT> for each phrase, any run of spaces and line
+  breaks matching any other. line is where the match starts, text the lines it spans.
+  ok    {"status":"ok","hits":[{"phrase","path","line","text"}...]}
+flow.sh mentions <WT>
+  Take the names git diff <start> removed from Markdown: a backticked name of a removed line that no added line
+  and no file other than Markdown holds, and a removed heading no Markdown file has any more. Find each as flow.sh find
+  does, and write the hits to mentions.json in the work directory. An evidence file linted beside it judges
+  each path and name of the hits under ## Mentions.
+  ok    {"status":"ok","names":[<name>...],"hits":[{"name","path","line","text"}...],"file"}
+  stop  no-run
 flow.sh verify <WT> <scope>
   Run again the command of every finding the last round left open and of every finding in the seat files of
   the next round of each seat the level runs, seat a's first, and write drafts/<scope>-round-<r>.md. Exit 0 is
@@ -212,6 +225,8 @@ evidence file <scope>-evidence.md or <scope>-round-<r>-evidence.md
   ## Reproduced first            optional
   - ran: <command>
     - saw: <output>
+  ## Mentions                    optional, one bullet per path and name of mentions.json
+  - \`<path>\` \`<name>\`: unchanged: <why it still holds>    or fixed: <what changed>
 reply <scope>-round-<r>-reply.md, beside its round file
   # <title>
   - R<r>.<n> fixed: <what changed>. ran: <command>; saw: <output>
@@ -539,6 +554,41 @@ const mdFiles = (dir: string, prefix: string): readonly (readonly [string, strin
         .map((name) => [`${prefix}/${name}`, readFileSync(join(dir, name), "utf8")] as const)
     : [];
 
+const trackedMd = (wt: string): readonly (readonly [string, string])[] =>
+  git(wt, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md"])
+    .split("\0")
+    .filter((rel) => rel !== "" && isFile(join(wt, rel)))
+    .toSorted()
+    .map((rel) => [rel, readFileSync(join(wt, rel), "utf8")] as const);
+
+const find = (wt: string, phrases: readonly string[]): StatusObject => {
+  const files = trackedMd(wt);
+  return { status: "ok", hits: phrases.flatMap((phrase) => phraseHits(phrase, files)) };
+};
+
+const mentionsFile = (workdir: string): readonly (readonly [string, string])[] =>
+  isFile(join(workdir, MENTIONS_FILE))
+    ? [[MENTIONS_FILE, readFileSync(join(workdir, MENTIONS_FILE), "utf8")]]
+    : [];
+
+const mentions = (wt: string): StatusObject => {
+  const { workdir, record: runRecord } = currentRun(wt);
+  const diff = diffLines(
+    git(wt, ["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", runRecord.start, "--"]),
+  );
+  const files = trackedMd(wt);
+  const inCode = (name: string): boolean =>
+    run(["git", "-C", wt, "grep", "-q", "--untracked", "-F", "-e", name, "--", ":!*.md"]).code ===
+    0;
+  const names = retiredNames(diff, new Set(files.flatMap(([, text]) => headingsOf(text))), inCode);
+  const hits = names.flatMap((name) =>
+    phraseHits(name, files).map(({ path, line, text }) => ({ name, path, line, text })),
+  );
+  const file = join(workdir, MENTIONS_FILE);
+  writeFileSync(file, `${JSON.stringify(hits, null, 2)}\n`);
+  return { status: "ok", names, hits, file };
+};
+
 const workdirReview = (workdir: string): ReviewDir =>
   Object.fromEntries([
     ...mdFiles(join(workdir, "review"), "review"),
@@ -590,7 +640,10 @@ const lint = (path: string): StatusObject => {
     basename(path) === DECISIONS
       ? { kind: "decisions", reasons: decisionEntries(readFileSync(path, "utf8")).reasons }
       : lintReasons(
-          Object.fromEntries(mdFiles(dirname(path), "review")),
+          Object.fromEntries([
+            ...mdFiles(dirname(path), "review"),
+            ...mentionsFile(dirname(dirname(path))),
+          ]),
           `review/${basename(path)}`,
         );
   return { status: "ok", ok: found.reasons.length === 0, kind: found.kind, reasons: found.reasons };
@@ -1030,10 +1083,13 @@ const checked = (args: readonly string[]): void => {
       case "close":
       case "lint":
       case "record":
+      case "mentions":
         return count === 2;
       case "begin":
       case "impossible":
         return count >= 2;
+      case "find":
+        return count >= 3;
       case "status":
         return count === 2 || count === 3;
       case "design-session":
@@ -1104,6 +1160,10 @@ const dispatch = (args: readonly string[]): StatusObject => {
     }
     case "lint":
       return lint(path);
+    case "find":
+      return find(path, args.slice(2));
+    case "mentions":
+      return mentions(path);
     case "verify":
       return verify(path, third ?? "");
     case "round":
