@@ -250,8 +250,10 @@ observes, not from descriptions.
 
 - In pstack: `principle-exhaust-the-design-space`, `arena`, `skills/poteto-mode/playbooks/prototype.md`
 - Here: Partly. A fork that turns on behaviour is settled by the smallest throwaway run in a scratch directory
-  ([Experiments](../plugins/annetaan/shared/judgement.md#experiments)). Nothing builds competing versions of the whole
-  change or merges the best parts of several attempts.
+  ([Experiments](../plugins/annetaan/shared/judgement.md#experiments)). For a question about how something looks or
+  feels, `try-it` builds one small page or command per option for the person to try before choosing
+  ([try-it](../plugins/annetaan/README.md#try-it)). Nothing builds competing versions of the whole change or merges
+  the best parts of several attempts.
 
 ## What counts as proof
 

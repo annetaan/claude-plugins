@@ -50,6 +50,8 @@ Which skill to start with:
 - A change a reviewer can judge as one pull request: `/annetaan:workflow`.
 - Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, project, initiative](#task-project-initiative)): `/annetaan:pj-plan`.
 
+`try-it` serves the questions of workflow and the pj skills: when a question is about how something looks or feels,
+it builds each option as a small page or command you try before you choose.
 `experience-video` stands apart from workflow and the pj skills. It touches neither GitHub nor your code. `pr-humans` looks back at pull requests that workflow or the pj skills opened, or any other, and records on each how people took part.
 
 ### Task, project, initiative
@@ -190,7 +192,9 @@ between them run in parallel, and `pj-plan` shows them as stages. The run order 
 the progress. You may reorder it by hand.
 
 You decide by ticking boxes on GitHub. Every question only you can answer is a decision, a few options as checkboxes
-with one recommended, and each option says what it changes. Each decision says what only you know. A decision that
+with one recommended, and each option says what it changes. Each decision says what only you know. A decision about
+how something looks or feels may also say what would be built to try each option, on a `Try it:` line, and
+`/annetaan:try-it <issue URL> D<n>` builds them on your machine before you tick ([try-it](#try-it)). A decision that
 cannot be taken back, because it touches data, a contract or money, or people outside the work, waits unticked in its
 sub-issue or in the parent until you tick it. Any other decision goes ahead on its recommendation: the model ticks it
 and marks it `(by model)`, and every such decision of a project stands in the parent's Decisions. You overturn one by
@@ -460,6 +464,23 @@ What it needs: gh logged in, with access to comment on the pull requests.
 /annetaan:pr-humans every PR of project #17 that is not recorded yet
 ```
 
+### try-it
+
+`/annetaan:try-it` ([details](skills/try-it/SKILL.md)) lets you try the options of a question about how something
+looks or feels before you choose one. One builder agent per option builds the smallest thing that shows it, such as
+an HTML page with the draft screen that opens from a file, or a command to run, and the skill lists where each one
+is.
+
+A question that can be tried carries a `Try it:` line, which says what would be built for each option. When a
+`workflow` run or `pj-plan` asks you such a question, it adds the option `Try it before deciding`, and your pick after
+trying is the answer. For a decision of a pj project that waits on GitHub, run it yourself with the issue and the
+decision, as in `/annetaan:try-it 42 D1` for D1 of issue #42, try the options, and tick the box there. It writes nothing to GitHub, and nothing it builds is committed:
+it stays in the run's work report, or in a temporary directory.
+
+```
+/annetaan:try-it 42 D1
+```
+
 ## Agents
 
 These are the sub-agents the skills spawn. Anything under `agents/` becomes callable as `annetaan:<name>`.
@@ -484,11 +505,13 @@ review, `annetaan:pj-planner`, in `pj-plan` and in `pj-auto`'s split step, and `
 | `annetaan:pj-reviewer` | opus | medium | project review for `pj-auto`'s doctor step. reads the whole project against the ticked boxes, the code and each issue |
 | `annetaan:experience-video-producer` | fable | medium | production for `experience-video`. fills in the cuts, fragments and music of a story, renders it, and checks its frames |
 | `annetaan:pr-humans-writer` | sonnet | medium | one comment for `pr-humans`. reads only the gathered files. drafts how people took part in one pull request |
+| `annetaan:try-it-builder` | opus | medium | one option for `try-it`. builds the smallest page or command that shows it, and changes nothing in the repository |
 | `annetaan:level-evaluator` | opus | high | evaluation for `level`. reads the code and the review counts and proposes a level |
 
 `annetaan:workflow-design`, `annetaan:pj-planner` and `annetaan:pj-issue-writer` can write files, and their roles confine that to a scratch directory, and for `annetaan:workflow-design` also to the run's files in the work directory. The reviewers write only their probes and their seat file, and run code only through `flow.sh`.
 
-`pj-auto` runs the three pj agents and workflow's.
+`pj-auto` runs the three pj agents and workflow's. `try-it` runs one `annetaan:try-it-builder` per option, and its
+role confines the files it writes to that option's directory.
 
 `pj-roadmap` and `cleanup` have no agents of their own.
 

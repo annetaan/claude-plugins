@@ -227,7 +227,8 @@ no `runner=` argument. The issue and project-pr steps keep `level` and `source`:
   there is none.
 - the next action, by the `why` of the last `--next` read, or by how the drive stopped:
   - `decisions`: tick the decisions on GitHub, on the sub-issue or on the parent `issues` names, then
-    `/annetaan:pj-auto <P>`
+    `/annetaan:pj-auto <P>`; a decision with a `Try it:` line can be tried first with
+    `/annetaan:try-it <issue URL> D<n>`
   - `contradictory`: leave one box ticked, on the sub-issue or on the parent `issues` names, then
     `/annetaan:pj-auto <P>`
   - `waits`: merge the projects it waits on

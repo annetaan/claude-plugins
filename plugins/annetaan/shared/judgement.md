@@ -92,6 +92,8 @@ A review seat of workflow. Each section asks this of it:
 
 **A fork becomes a question only when its answer turns on something only a human knows**: the business, the users, a priority, a preference. The question carries one line, `Only you know: <that thing>`. When that line cannot be written, the model settles the fork and records it (**Model decisions**).
 
+A question about how something looks or feels may carry `Try it: <what would be built for each option>` after its `Only you know:` line, such as a small HTML page per option with the draft screen, and then holds three options at most: the human may try each option before choosing, and the `try-it` skill builds them.
+
 Never questions on their own: a name other code will depend on, a trade-off between speed and simplicity, two ways the repository already does one thing.
 
 **A choice that touches the user's machine or habits is still a preference**: the package manager, the lowest runtime version, git hooks, a new feature's default, a human approval step. Bad: picking npm for a pnpm user because a `package-lock.json` is there.

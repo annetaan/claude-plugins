@@ -94,7 +94,7 @@ const JUDGEMENT_DESIGN: ReadTarget = {
 export const ROLES: readonly RoleSpec[] = [
   {
     name: "workflow standalone",
-    alwaysCeiling: 12789,
+    alwaysCeiling: 12811,
     entry: `${WF}/SKILL.md`,
     always: [
       { path: `${WF}/standalone.md` },
@@ -109,7 +109,7 @@ export const ROLES: readonly RoleSpec[] = [
       JUDGEMENT_FOR_WORKFLOW,
       {
         path: `${SH}/between-skills.md`,
-        sections: ["Commands", "Issues in a report", "Labels"],
+        sections: ["Commands", "Issues in a report", "Labels", "A question to try"],
       },
     ],
     notRead: [
@@ -160,14 +160,14 @@ export const ROLES: readonly RoleSpec[] = [
       JUDGEMENT_FOR_WORKFLOW,
       {
         path: `${SH}/between-skills.md`,
-        sections: ["Commands", "Issues in a report", "Labels"],
+        sections: ["Commands", "Issues in a report", "Labels", "A question to try"],
       },
     ],
     notRead: [`${WF}/roles/work.md`, `${PA}/steps/run-issue.md`, `${SH}/state.md`],
   },
   {
     name: "pj-auto main",
-    alwaysCeiling: 4867,
+    alwaysCeiling: 4883,
     entry: `${PA}/SKILL.md`,
     always: [
       { path: `${SH}/level.md` },
@@ -279,7 +279,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj-plan main",
-    alwaysCeiling: 4499,
+    alwaysCeiling: 4516,
     entry: `${PP}/SKILL.md`,
     always: [
       {
@@ -293,7 +293,7 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${SH}/format.md`, sections: ["The roadmap file"] },
       {
         path: `${SH}/between-skills.md`,
-        sections: ["The base branch", "Labels", "Writing to GitHub"],
+        sections: ["The base branch", "Labels", "Writing to GitHub", "A question to try"],
       },
       {
         path: `${SH}/judgement.md`,
@@ -334,7 +334,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "design",
-    alwaysCeiling: 8110,
+    alwaysCeiling: 8168,
     entry: `${WF}/roles/design.md`,
     always: [JUDGEMENT_DESIGN],
     may: [
@@ -428,7 +428,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "pj planner",
-    alwaysCeiling: 8947,
+    alwaysCeiling: 9007,
     entry: `${PP}/roles/plan.md`,
     always: [
       {
@@ -451,7 +451,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "split planner",
-    alwaysCeiling: 10864,
+    alwaysCeiling: 10924,
     entry: `${PA}/roles/split.md`,
     always: [
       {
@@ -483,7 +483,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "issue writer",
-    alwaysCeiling: 13409,
+    alwaysCeiling: 13469,
     entry: `${PA}/roles/issue.md`,
     always: [
       {
@@ -514,7 +514,7 @@ export const ROLES: readonly RoleSpec[] = [
   },
   {
     name: "project reviewer",
-    alwaysCeiling: 11180,
+    alwaysCeiling: 11240,
     entry: `${PA}/roles/review.md`,
     always: [
       {

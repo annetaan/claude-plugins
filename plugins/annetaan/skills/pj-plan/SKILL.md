@@ -113,7 +113,8 @@ When the plan comes back:
 - **An open question with no `Only you know:` line** goes back to the planner, to be decided and recorded under
   `### Model decisions` (`shared/judgement.md`, **What a human is asked**).
 - **Ask the open questions now**, with `AskUserQuestion`, **four to a call**, in as many calls as it takes, in the
-  order the planner gives them. These are the plan-level questions, the ones that change the cut into projects, an
+  order the planner gives them, and a question that carries a `Try it:` line as **A question to try** in
+  `<plugin>/shared/between-skills.md` says. These are the plan-level questions, the ones that change the cut into projects, an
   edge between projects, or a parent's `## Design`. The questions that split a project into tasks wait for `pj-auto`'s split step. Send the answers to the
   planner. The revised report carries each answer as a settled decision in the `## Decisions` of the parent of
   the project it belongs to, as `roles/plan.md` assigns it.
