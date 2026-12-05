@@ -336,7 +336,7 @@ test("--help exits 0 and gives how a skill runs an agent on agy, and runs no agy
       "<role>: agy <status>: <reason>",
       "fallback",
       "SendMessage",
-      "git status --porcelain",
+      "When the skill names a stop for a changed tree, keep the output of git status --porcelain",
       "model and effort",
     ]) {
       assert.ok(ran.stdout.includes(shown), shown);
