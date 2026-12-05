@@ -2,7 +2,8 @@
 
 This file holds what `pj-plan`, `pj-auto`, `cleanup` and `pj-roadmap` agree on between them: who creates
 the base branch, the labels, the comments, the pull requests, how they name an issue to the user, the commands
-and how they write to GitHub. `pj-plan` reads it first. The other skills and the project
+and how they write to GitHub. It also holds how `pj-plan`, `workflow` and `try-it` agree to ask a question the user
+can try before deciding. `pj-plan` reads it first. The other skills and the project
 reviewer read the sections their files name.
 The issues and their bodies are in `format.md`, and how `project.sh` judges a project is in `state.md`, both next to
 this file.
@@ -340,6 +341,22 @@ Every URL comes from `project.sh` or from the command that names the issue, neve
 
 The progress lines a run prints, such as `project #<P>` or `#<k> rewritten`, the headers of
 `AskUserQuestion` and everything written to GitHub keep `#<n>`. GitHub draws a link from `#<n>` on its own pages.
+
+## A question to try
+
+`workflow`'s standalone flow and `pj-plan`'s phase 1 ask their open questions in the conversation. A question that
+carries a `Try it: <what would be built for each option>` line is asked as any other, with one more option,
+`Try it before deciding`, whose description is the `Try it:` text.
+
+- **A question with a `Try it:` line and four options** goes back to its writer, the design session or the planner,
+  to drop one, the way a question with no `Only you know:` line goes back. With the added option it would not fit
+  one `AskUserQuestion`, which holds four options at most.
+- **When the user picks `Try it before deciding`**, Write the question, as the writer gave it, to
+  `<dir>/question.md`, then load `Skill(skill: "annetaan:try-it", args: "<dir>")` and follow it. `<dir>` is
+  `<WORKDIR>/scratch/try-it/<n>` in `workflow` and `$TMP/scratch/try-it/<n>` in `pj-plan`, `<n>` the question's place
+  in the order the writer gave, from 1.
+- **The `Picked: <answer>` line the skill prints is that question's answer.** It goes back to the writer with the
+  answers to the other questions, the way those are sent. The run does not stop and starts nothing new.
 
 ## Commands
 

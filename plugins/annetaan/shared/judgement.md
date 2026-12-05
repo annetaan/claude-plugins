@@ -37,6 +37,8 @@ Design is the design session of workflow, the planners of pj-plan and of pj-auto
 
 **A fork becomes a question only when its answer turns on something only a human knows**: the business, the users, a priority, a preference. The question carries one line, `Only you know: <that thing>`. When that line cannot be written, the fork is not a question. The model settles it and records it (see **Model decisions**).
 
+A question about how something looks or feels may carry `Try it: <what would be built for each option>` after its `Only you know:` line, such as a small HTML page per option with the draft screen, and then holds three options at most: the human may try each option before choosing, and the `try-it` skill builds them.
+
 These are never questions on their own: a name other code will depend on, a trade-off between speed and simplicity, two ways the repository already does one thing.
 
 **Inside a pj project, only a question that cannot be taken back stops the work.** A question is irreversible when building one answer leaves something that building another later cannot undo: data written or deleted, a contract people outside the work rely on, money, or a step people outside the work see. It stays open, no box ticked, and the project waits for the human's tick. Any other question goes ahead on its recommendation: the model ticks the `(recommended)` option, marks it `(by model)`, and records it in the parent issue, where the human overturns it by ticking another option until the project's pull request merges. Where a human answers at the start, as in `pj-plan` and a standalone `workflow` run, every question is asked.

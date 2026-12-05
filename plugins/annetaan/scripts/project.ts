@@ -128,6 +128,7 @@ parent body, for --parent-lint
 a decision, under ## Decisions
   ### D<n>. <question>
   Only you know: <what only the human knows>
+  Try it: <what would be built for each option>   optional, on a question about how something looks or feels; 3 options at most then
   - [ ] <option> (recommended)       2 to 4 options, one recommended, a human ticks one
     <why>
   - [ ] <option>
