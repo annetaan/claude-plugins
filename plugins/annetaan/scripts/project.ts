@@ -71,21 +71,107 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
        project.sh --start                                  check the clone, gh and the repository, and print the facts
                                                            the pj skills keep, as JSON
   -R <owner/repo>   read another repository (default: the repository of the current directory)
---order exits non-zero and names the cycle when the blocked-by relationships have one,
-        or when the projects wait on each other.
+Nothing writes to GitHub. Every mode that reads a parent dies with "project: #<P> has no From: line" when its body
+        has none, and every one but --parent-body and --split-parent dies with "project: #<P> is blocked by #<X>,
+        which is no project" when an open issue the parent is blocked by has no project label or no From: line. A
+        closed one is read by its state and stateReason only. --order checks the same of every open project its walk
+        reaches.
+<parent> reads the parent and its sub-issues in one GraphQL query, the pull requests into the base branch in one
+        gh pr list, and the branches of this project and the projects it waits on in one more query, and prints
+        {"parent": {...}, "issues": [{...}...]}.
+parent fields, in project.sh <parent>
+  number, title, state, stateReason, updatedAt   as GitHub gives them
+  url             the issue's GitHub URL, here, on each issue and on each waitsOn entry: read a link from it, never
+                  build one
+  labels          the names of its labels
+  base            pj/<number>, the base branch
+  from            the branch the From: line names
+  baseExists      true once the base branch is on origin
+  merged          whether the project is merged (state.md, When a project is merged)
+  projectPr       {"url","number","mergeable"}, the open pull request from base into from, or null. mergeable is
+                  MERGEABLE, CONFLICTING or UNKNOWN, as GitHub gives it. Read for this project only
+  waitsOn         [{"number","title","url","state","stateReason","base","merged"}...], the issues the parent is
+                  blocked by. An open one is a project; a closed one is any issue, merged read from its stateReason
+  waitedOnBy      the numbers of the issues the parent blocks that carry the project label
+  startable       true when the parent is OPEN, has no sub-issue, and every project in waitsOn is merged
+  order           the numbers under ## Order, as written
+  orderCheck      {"ok","unknown","duplicate","early":[{"number","blocker"}...],"missing"}. ok is false when the list
+                  names a number that is no sub-issue (unknown), one twice (duplicate), or an open issue before an
+                  open blocker of the same project (early). missing, the open sub-issues it leaves out, does not
+                  make it false
+  runOrder        the issues to run, in the order to run them (state.md, When an issue is workable)
+  stopAt          {"number","why"}, the issue runOrder stops at and why, or null
+  waiting         the open issues of order after stopAt
+  roadmap         {"path","entry","task","tasks","onBase"}, from the Roadmap: line, or null when there is none or it
+                  holds no backticked roadmap path. tasks: the sub-issues, open or closed as completed, whose
+                  designPaths hold path. task: that number when tasks holds exactly one, else null. onBase: null
+                  until the base branch exists, then whether an entry with the line's heading stands in path on
+                  origin/<base>
+  breakage        [{"issue","check","closedBy","state"}...], one per ### Left broken check of an issue open or closed
+                  as completed. closedBy: the other such issues that hold the breaker in their transitive blockedBy
+                  and the check in their acceptance criteria. state: unclosed with no closer, else planned while
+                  the breaker is open, else closed when a closer is closed, else open
+  lint            what --parent-lint prints for its body
+  decisions       {"total","settled","open","contradictory","byModel","overturned"}, its ### D<n>. entries by the
+                  boxes checked. byModel: the one ticked box is the (recommended) (by model) option. overturned: the
+                  one ticked box is another option while the (by model) one stands unticked
+  modelDecisions  [{"number","question","option","overturned"}...], each decision with (by model) on its
+                  (recommended) option, standing or overturned. question: the heading after D<n>. option: that
+                  option line without its box and without (by model)
+issue fields, in project.sh <parent>
+  number, title, url, state, stateReason, updatedAt, labels   as on the parent
+  wantedTitle     the title with its decision count, closed issues included
+  blockedBy       [{"number","state","parent"}...], parent the blocker's parent issue number or null
+  blocking        the numbers of the issues it blocks
+  pr              {"number","state","isDraft","url"} or null, state OPEN or MERGED: the pull request into the base
+                  branch whose head reads Implements #<n>. An open one wins over a merged one, the lower number
+                  within a state, and one closed without a merge never counts
+  stub            true when ## Design reads To be drawn.
+  designPaths     the paths of the file list that opens ## Design
+  leftBroken      the checks its ### Left broken names
+  decisions       as on the parent
+  lint            {"ok","reasons"}, what --lint prints for its body
+  workable        whether the issue is workable (state.md, When an issue is workable)
+--order prints {"order": [issue objects without workable], "list": [numbers]}. order is the open sub-issues, each
+        open blocker of the same parent before what it blocks; among the issues free to go next, the one written
+        earlier under ## Order, then the one more open issues wait on, directly or not, then the lower number. list is
+        what to write under ## Order: the sub-issues closed as completed, where the list has them and then by number,
+        then order. It follows waitsOn from project to project and dies with
+        "project: the projects have a cycle: #12 waits on #15 waits on #12" when they wait on each other.
 --next reads only. It prints the step to run (split, doctor, issue, project-pr, user or done), why, and a fingerprint
         of the state.
---check runs inside a work tree of a clone of the repository, from any directory in it. It fetches the branch the base was made from,
-        and the base branch once it exists. The parent comes before --check. It reads GitHub and fetches once whatever
-        the count, and dies before printing anything when a number is no sub-issue.
---order-body prints the parent body as GitHub has it now, with the lines under ## Order replaced by the list --order
-        writes. It fails like --order when the blocked-by relationships have a cycle.
+--check runs inside a work tree of a clone of the repository, from any directory in it. The parent comes before
+        --check. It reads GitHub and fetches once whatever the count: the branch the base was made from, and the base
+        branch once it exists, moving local refs and nothing else. It dies before printing anything when a number is
+        no sub-issue. It prints one object per number, one per line, in the order given:
+        {"number","base","from","baseExists","ok","lint":{"ok","reasons":[{"code","fix"}...]},
+        "premises":{"mode","excusers","failures"},"breakage":{"unclosed"},"roadmap":{"several-tasks"}}.
+        lint is issues[].lint plus no-symbols. premises.mode is full, early or none: none while the base branch does
+        not exist and a project in waitsOn is not merged, while an open blocker is outside the project, or while an
+        open issue in the transitive blockedBy is a stub. excusers: the open blockers the check read. failures:
+        [{"path","symbol","why"}...], symbol only when one is missing, why "symbol not found" for a has: name missing
+        at the ref. breakage.unclosed: the unclosed [{"issue","check"}...] of the whole project. roadmap.several-tasks:
+        parent.roadmap.tasks when it holds more than one and this issue is among them, else empty. ok: the lint is
+        clear, no premise failed, nothing is unclosed and several-tasks is empty.
+--order-body prints the parent body as GitHub has it now, with the CR removed and the lines under ## Order replaced
+        by the list --order writes, one 1. #<n> per line framed by blank lines. A body with no ## Order gets the
+        heading and the list before its first ## heading outside a code fence, or at the end. It dies like --order on
+        a cycle.
 --parent-body reads the parent only. It prints the lines above the parent's first ## Goal outside a code fence, then
-        <file>, which has to start at ## Goal.
---split-parent reads the parent only and writes nothing. It dies on a missing file or a split decision not above
-        the parent's highest.
---design reads the parent's query only and writes nothing. It dies when <n> is no sub-issue of the parent, or when
-        a decision of <n> is open or contradictory.
+        <file> without its leading and trailing blank lines. It dies with "project: the parent body has no ## Goal
+        heading" or "project: <file> does not start at ## Goal".
+--split-parent reads the parent only and writes nothing. It puts the split's ## Parent fence in place of the sections
+        from ## Goal on, or keeps them when it reads unchanged, and adds the split's decisions, boxes kept, under
+        ## Decisions: in place of None., or after the parent's own. It dies with "project: no such file: <file>" or
+        "project: the split's D<n> is not above the parent's highest, D<m>" (D0 when the parent has none).
+--design reads the parent's query only and writes nothing. It prints, one blank line between the parts:
+        1. # Issue #<n>: <title> without its decision count, then the body from ## Goal on, each decision cut to its
+           ### D<k>. line, its checked option with the lines under it, and its Decided: line
+        2. # Parent #<P>: <title>, then the parent's ## Design section
+        3. per project in waitsOn, by number, # Waited-on project #<Q>: <title>, then its ## Design
+        4. # Left broken on the base branch, then - <check> (left by #<j>) per breakage entry open and not closed by
+           <n>, or None.
+        It dies when <n> is no sub-issue of the parent, or when a decision of <n> is open or contradictory.
 --lint, --parent-lint and --split-lint touch neither GitHub nor git and always exit 0. Fix the text by each
         reason's fix until ok is true.
         --lint         {"ok","reasons":[{"code","fix"}...],"decisions":{"total","settled","open","contradictory",
@@ -93,15 +179,16 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
         --parent-lint  {"ok","reasons":[{"code","fix"}...]}
         --split-lint   {"ok","reasons":[{"code","fix"}...],"outcome"}, outcome tasks, decide, wait or no, null
                        while a reason stands
---check prints per sub-issue {"number","base","from","baseExists","ok","lint":{"ok","reasons":[{"code","fix"}...]},
-        "premises":{"mode","excusers","failures"},"breakage":{"unclosed"},"roadmap":{"several-tasks"}}.
 --roadmap runs inside a work tree, reads no parent and touches no GitHub, and always exits 0 on a readable roadmap,
         printing {"ok","files","path","entries":[{"heading","start","end"}...],"reasons":[{"code","fix","line",
-        "heading"}...]}, line and heading where the code has them. It dies outside a work tree and on a ref git
-        cannot read.
---start reads no parent. It prints {"status": "ok", "main", "repo", "url", "defaultBranch", "currentBranch", "gh"},
-        currentBranch null on a detached HEAD, or {"status": "stop", "reason", "message"} with reason not-a-repo,
-        no-origin, gh, gh-auth or issues-off, and exits 0 on both. It exits 1 when gh repo view fails.
+        "heading"}...]}, line and heading where the code has them. path is set when exactly one roadmap file exists;
+        start and end are 1-based lines. Without <ref> it reads the work tree, with one git ls-tree and git show. It
+        dies outside a work tree and on a ref git cannot read.
+--start runs anywhere in the clone and reads no parent. It prints {"status": "ok", "main", "repo", "url",
+        "defaultBranch", "currentBranch", "gh"}: main the first worktree of git worktree list, repo owner/name,
+        currentBranch null on a detached HEAD, gh the version of gh. Or {"status": "stop", "reason", "message"} at the
+        first check that fails, reason not-a-repo, no-origin (no remote origin), gh (missing or older than 2.99.0),
+        gh-auth or issues-off. It exits 0 on both, and 1 when gh repo view fails.
 
 Files. Lines inside a code fence are no heading and no entry.
 sub-issue body, for --lint
