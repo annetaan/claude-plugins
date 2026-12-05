@@ -1,6 +1,6 @@
 ---
 name: pj-plan
-description: Starts a project on GitHub. Has a planner design a large request, usually one initiative from the repository's roadmap file, in broad strokes and cut it into projects, asks the plan-level questions, and shows the projects in stages, where the projects of one stage can run in parallel. Per project files a parent issue labelled `project` that holds its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships between the parents. Each parent's `From:` line names the branch the user picks, its base branch is `pj/<parent number>`, and pj-auto creates the base branch later. Files no sub-issue. pj-auto splits a project into tasks once every project it waits on is merged. Use it only when the user names this skill or invokes /annetaan:pj-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
+description: Starts a project on GitHub. Has a planner cut a large request, usually one initiative from the repository's roadmap file, into projects shown in stages that can run in parallel, asks the plan-level questions, and files one parent issue labelled `project` per project, holding its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships. Files no sub-issue; pj-auto splits each project later. Use it only when the user names this skill or invokes /annetaan:pj-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
 ---
 
 # pj-plan
@@ -85,28 +85,14 @@ Agent(subagent_type: "annetaan:pj-planner", description: "project plan",
 `annetaan:pj-planner` ships with this plugin and takes its model and effort from the level, `agents.pj-planner` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
 When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.pj-planner.fallback`.
 
-**The planner on agy.** With `runners.pj-planner` `agy`, write the prompt of the block above, the same text with `$PLAN`,
-`<plugin>`, `$TMP` and the request filled in, to `$TMP/plan-prompt.md`, and run this in place of the `Agent` call:
+**The planner on agy.** With `runners.pj-planner` `agy`, write the prompt of the block above, filled in, to
+`$TMP/plan-prompt.md`, and start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <root>`. On `ok`,
+`text` is the plan. A non-zero exit stops the skill.
 
-```bash
-<plugin>/scripts/agy-agent.sh start --cwd <root> --prompt-file $TMP/plan-prompt.md
-```
-
-On `ok`, `text` is the plan, and keep `conversationId` until phase 3 ends. On `unavailable` or `error`, print
-`pj-planner: agy <status>: <reason>` and run the `Agent` call as written, with its fallback. A non-zero exit is quoted
-and stops the skill. With `runners.pj-planner` `claude`, the `Agent` call runs and nothing of `agy` does.
-
-**Sending to the planner.** Every later turn reaches the planner this one way. When the planner runs as the
-`annetaan:pj-planner` agent, send it with `SendMessage`. Otherwise write the message to `$TMP/plan-reply-<n>.md`, `<n>`
-counting from 1 over the whole run, and run:
-
-```bash
-<plugin>/scripts/agy-agent.sh resume --id <conversationId> --cwd <root> --prompt-file $TMP/plan-reply-<n>.md
-```
-
-On `ok`, `text` is the planner's answer. On `unavailable` or `error`, stop as **When a command fails halfway** in phase
-3 says, quoting `reason`. Before phase 3, that means saying nothing was filed. A non-zero exit is quoted and stops the
-skill.
+**Sending to the planner.** Every later turn reaches the planner this one way: `SendMessage` to the
+`annetaan:pj-planner` agent, or on `agy` `resume` with the turn in `$TMP/plan-reply-<n>.md`, `<n>` counting from 1
+over the whole run. A failed turn on `agy` stops as **When a command fails halfway** in phase 3 says. Before phase 3,
+that means saying nothing was filed.
 
 When the plan comes back:
 

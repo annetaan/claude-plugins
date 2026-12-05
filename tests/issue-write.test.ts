@@ -1275,3 +1275,35 @@ test("usage errors exit 1 and refusals exit 0", () => {
   assert.equal(refused.code, 0);
   assert.equal((JSON.parse(refused.stdout) as Record<string, unknown>)["status"], "stop");
 });
+
+test("issue.sh --help exits 0 and gives --since, the output of each write, each stop and the order of the checks", () => {
+  for (const flag of ["--help", "-h"]) {
+    const result = spawnSync("bash", [script, flag], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    const help = result.stdout;
+    for (const shown of [
+      "--since goes on edit, order, decisions, redraw and handover",
+      'take, open, parent, sub  "number","url"',
+      'titles                   "changed"',
+      'decisions                "numbers"',
+      'redraw                   "reordered"',
+      'design                   "action"',
+      'decision-wait start      "started","issue"',
+      'decision-wait end        "closed":[{"parent","issue","start","end","seconds"}...]',
+      'moved         "updatedAt" or "updated_at", and "github"',
+      "closed        ",
+      "no-marker     ",
+      'malformed     "lines"',
+      'lint          "reasons":[{"code","fix"}...]',
+      'cycle         "number","url" after sub; "cycle" after redraw',
+      'kept          "changed": goal, D<n>, append',
+      'check         "check"',
+      "other-repo    ",
+      "not-an-issue  ",
+      "project       ",
+      "Checks, all before the first write:",
+    ]) {
+      assert.ok(help.includes(shown), shown);
+    }
+  }
+});

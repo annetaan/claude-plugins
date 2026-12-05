@@ -1,6 +1,6 @@
 ---
 name: pj-reviewer
-description: The project reviewer of pj-auto's doctor step (standard: opus / effort medium; the repository's level picks the model and effort). Reads a whole project after the user ticked its decisions, against the code and against each issue in it, and returns what no longer holds, per issue, including assumptions an issue breaks elsewhere and open decisions a model can settle. Never changes code and never writes to GitHub. Spawned by pj-auto's main session. Do not use it on its own.
+description: The project reviewer of pj-auto's doctor step (standard: opus / effort medium). Reads a whole project after the user ticked its decisions and returns, per issue, what no longer holds against the code and the other issues, and the open decisions a model can settle. Never changes code and never writes to GitHub. Spawned by pj-auto's main session. Do not use it on its own.
 model: opus
 effort: medium
 disallowedTools: Edit, Write, NotebookEdit, Agent, Artifact, ArtifactComments, ArtifactData

@@ -1,6 +1,6 @@
 ---
 name: pj-issue-writer
-description: The issue writer of the pj skills (standard: opus / effort medium; the repository's level picks the model and effort). Draws one sub-issue in detail against the code and returns its title and body, with the decisions a human has to make, or says that the split or the parent does not hold. Never changes the repository and never writes to GitHub; builds throwaway experiments only under its scratch directory. Spawned by the main session that runs pj-auto, drafting in its split step and revising in its doctor step. Do not use it on its own.
+description: The issue writer of the pj skills (standard: opus / effort medium). Draws one sub-issue against the code and returns its title and body with the decisions a human has to make, or says that the split or the parent does not hold. Changes nothing outside its scratch directory and never writes to GitHub. Spawned by pj-auto's main session in its split and doctor steps. Do not use it on its own.
 model: opus
 effort: medium
 disallowedTools: NotebookEdit, Agent, Artifact, ArtifactComments, ArtifactData

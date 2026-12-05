@@ -359,85 +359,22 @@ single commands, which a rule can match.
 ## Writing to GitHub
 
 **Every write to an issue, a relationship, a label or a comment goes through `issue.sh`**, which is
-`<plugin>/scripts/issue.sh`, next to `project.sh`. Reads stay with `gh` and `project.sh`. Each subcommand reads a body or a comment from a file
-written with Write, so a call is one command.
+`<plugin>/scripts/issue.sh`, next to `project.sh`. Reads stay with `gh` and `project.sh`. `issue.sh --help` gives each
+subcommand, the `--since` rule, the output of each write, each stop with what it adds, and the order of the checks.
 
-| Subcommand | What it does |
-| --- | --- |
-| `label <n> [--add <name>,...] [--remove <name>,...]` | adds and removes labels on `#<n>` in one call, at least one of the two, and makes sure each label it adds exists (**Labels**) |
-| `take <n>\|<url>` | labels `#<n>` `doing` and assigns it to `@me` in one write, after making sure `doing` exists; refuses an issue of another repository, a pull request, a closed issue, and an issue labelled `project` or whose parent is |
-| `open --title <t> --body <file>` | files an issue labelled `doing` and assigned to `@me` in one write, after making sure `doing` exists, and prints its `number` and `url`; refuses an empty title |
-| `parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>` | lints the body with its `From:` line and, given `--roadmap`, its `Roadmap:` line, and files the parent labelled `project`, blocked by the parents named, with those lines above the body, in one write |
-| `sub <P> --title <t> [--blocked-by <n>,<m>] [--blocking <k>] [--label <name>] --body <file>` | files a sub-issue of `#<P>` with its edges and label, refuses a body whose lint fails on anything but `decisions-open` and `stub`, and, with edges, reads `project.sh <P> --order` before it writes anything, writes nothing when that read fails, and runs the cycle check again after its edges |
-| `relate <n> add\|remove <m>` | adds or removes "`#<n>` blocked by `#<m>`", between two sub-issues or two parents; on an add it reads `project.sh --order` of the project of `#<n>` before it writes, writes nothing when that read fails, runs the cycle check again after the edge, and takes the edge back off when it made a cycle |
-| `order <P> --since <updatedAt>` | writes the parent body that `project.sh <P> --order-body` prints (`project.sh --help`) |
-| `titles <P>` | brings each open sub-issue's title to `wantedTitle` and skips the closed ones (**Titles**) |
-| `edit <n> --since <updatedAt> --body <file> [--title <t>]` | writes a body, and the title when one is given; refuses a parent body that fails `project.sh --parent-lint`, except `decisions-open` while the parent has no sub-issue, and lints no sub-issue body |
-| `decisions <P> --since <updatedAt> --body <file>` | appends the decisions in `<file>` to the parent's `## Decisions`: each one a model settled, ticked on its `(recommended)` option with `(by model)` (`format.md`, **Decisions**), renumbered after the parent's highest `D<n>` and put in place of `None.` or after the parent's own; refuses a file with any other decision, and a result that fails `project.sh --parent-lint` on a code the parent did not fail before; exits 1 on an issue not labelled `project` |
-| `redraw <P> <k> --since <updatedAt> --body <file> [--edges <file>] [--ask]` | lints the redrawn body of `#<k>` (no reason allowed, and with `--ask` only `decisions-open`), keeps `## Goal` and every existing decision byte for byte (with `--ask`, exactly one open decision appended after the highest `D<n>`), writes the body, applies the `--edges` lines, `<a> add <b>` or `<a> remove <b>` for "`#<a>` blocked by `#<b>`" between open sub-issues of `#<P>`, checks for a cycle once and rewrites the parent's `## Order` with no `--since`, then runs `project.sh <P> --check <k>` |
-| `comment <n> --body <file>` | posts a marked comment (**Comments**) |
-| `handover <P> [--since <updated_at>] --body <file>` | rewrites the parent's handover comment; without `--since`, posts it only when the parent has none (**The handover comment**) |
-| `design <n> --body <file>` | posts the issue's design comment, the one that starts with `**[workflow]** Design`, or rewrites it in place when `#<n>` already has one, and adds `action`, `created` or `updated` (**Comments**) |
-| `close <n> --reason completed\|not-planned --comment <file>` | posts the marked comment and closes `#<n>` in one write; on an issue already closed, writes nothing |
-| `decision-wait <P> start <issue>\|end` | `start` opens a wait for `#<issue>` in the parent's decision waits comment, posting the comment when there is none, and writes nothing when `#<issue>` already has an open wait; `end` closes each open wait whose issue has no open decision left, at the last edit on GitHub that ticked a box since the wait started, or at the issue's `updatedAt`, or now, and writes nothing when no wait closes (**Comments**) |
+**What a stop asks of the model.** A stop prints `status` `stop` with a `reason`; exit 1 is handled as a command that
+failed.
 
-**`--since` goes on the writes that replace text**: `edit`, `order`, `decisions`, `redraw` and `handover`. It is the `updatedAt` of the
-issue, or the `updated_at` of the handover comment, from the read the text was drawn against. Labels, titles,
-relationships and new comments replace no text a human wrote, and take none.
-
-**The output** is one JSON object, and the exit is 0 on a write and on a refusal.
-
-- A write prints `status` `ok`. `take`, `open`, `parent` and `sub` add `number` and `url`, `titles` adds `changed`, the numbers
-  it retitled, `decisions` adds `numbers`, the `D<n>` numbers it gave the decisions in order, `redraw` adds `reordered`, true when `#<k>` has an open blocker after the edges, and `design` adds `action`, `created` or `updated`. `decision-wait
-  start` adds `started` and `issue`, and `decision-wait end` adds `closed`, one `parent`, `issue`, `start`, `end` and
-  `seconds` per wait it closed.
-- A refusal prints `status` `stop`, with a `reason` and a `message`.
-- Exit 1 is a usage error or an unexpected failure, with `issue: <message>` on stderr. It is handled as a command that
-  failed.
-
-**The eleven stops.** Each changes nothing on GitHub, except `cycle`, which undoes its own edges (after `redraw` the
-body is already written), and `check`.
-
-- `moved`: the issue's `updatedAt`, or the handover comment's `updated_at`, changed since the `--since` given. The
-  stop adds the new value under that name and, when the call names a file, `github`, the path of `<file>.github`,
-  which holds GitHub's text. The model merges the human's change and writes again with the new value, except where a
-  skill takes the stop `user`. A first `handover` stops `moved` when a handover comment already exists, and one with
-  `--since` stops `moved` when the comment is gone.
-- `closed`: the issue written to is closed. For `label`, `relate`, `edit`, `comment`, `design` and `take` that is `#<n>`, for
-  `sub`, `order`, `decisions`, `handover` and `decision-wait` `#<P>`, and for `redraw` `#<k>` or `#<P>`. `close` and `titles` never stop
-  on it.
-- `no-marker`: the comment file does not start with a marker (**Comments**). The model fixes the file and runs the
-  call again.
-- `malformed`: `design` found no `## Design review` section, or a line in it that is not an answer line or `None.`
-  alone. The stop adds `lines`, those lines. The section goes back to the design session, and the call runs again.
-- `lint`: `parent`, `sub`, `redraw`, `decisions`, or `edit` on a parent refused the body, and the stop adds `reasons`, each `{"code", "fix"}` `project.sh`
-  printed. The body goes back to the writer that drew it, or to the planner, and the call runs again with the body that
+- `moved`: merge the human's change from the `github` file and write again with the new value, except where a skill
+  takes the stop `user`.
+- `no-marker`: fix the file (**Comments**) and run the call again.
+- `malformed`: the `## Design review` section goes back to the design session, and the call runs again.
+- `lint`: the body goes back to the writer that drew it, or to the planner, and the call runs again with the body that
   comes back.
-- `cycle`: an edge made a cycle and was taken back off. After `sub` the issue stays filed without its edges, and the
-  stop adds its `number` and `url`. After `redraw` every edge of the call is taken back off in reverse order, and the
-  stop adds `cycle`, the message of `project.sh --order`. After `sub`, `relate` and `order` the step reports the edge as
-  a split error, says what was written, and stops. After `redraw` the issue step sends the stop back to the design session
-  once, as **A redrawn issue** in `pj-auto/steps/issue.md` says.
-- `kept`: `redraw` found `## Goal` or an existing decision changed, or under `--ask` not exactly one open decision
-  appended after the highest `D<n>`. The stop adds `changed`, a list of `goal`, `D<n>` and `append`. The body goes back
-  to whoever drew it.
-- `check`: `redraw` wrote the body, the edges and the order, and the `--check` of `#<k>` fails: its lint beyond what
-  `redraw`'s own lint allows, a premise, or `breakage.unclosed`. The stop adds `check`, the whole `--check` object. It
-  leaves the body, the edges and the order on GitHub.
-- `other-repo`: `take` was given the URL of an issue of another repository than the one `gh repo view` reads in the
-  current directory, compared case-insensitively. No issue is read.
-- `not-an-issue`: `take` was given the number of a pull request. `gh issue view` answers one with a `/pull/` URL.
-- `project`: `take` was given an issue labelled `project`, or a sub-issue whose parent is. The pj skills own the labels
-  and the closing of those issues.
-
-**The checks run in this order**, all before the first write: usage, `no-marker`, `malformed`, `lint`, `closed`, then for `sub` with edges and `relate add` the read of the project, which exits 1 with nothing written when it fails, then `moved`. `order`
-checks `cycle` between `closed` and `moved`, and the `cycle` of `sub` and `relate` comes after the write it takes back.
-`redraw` checks `lint`, `closed`, `moved` and `kept` before its first write, so a human's edit on GitHub, the Goal or
-a decision included, reads as `moved`. Its `cycle` comes after its edges, and `check` last. `edit` on a parent body
-whose only lint failure is `decisions-open` reads the parent within `lint`, which exits 1 with nothing written when it
-fails. `decisions` reads the parent once, then checks `lint`, `closed`, the `project` label, which exits 1 with nothing
-written when it is missing, and `moved`. `take` checks
-usage, `other-repo`, `not-an-issue`, `closed` and `project`, all before its one write.
+- `cycle`: after `sub`, `relate` and `order` the step reports the edge as a split error, says what was written, and
+  stops. After `redraw` the issue step sends the stop back to the design session once, as **A redrawn issue** in
+  `pj-auto/steps/issue.md` says.
+- `kept`: the body goes back to whoever drew it.
 
 **A `moved` stop from `order` or `decisions`** names no file. Read `project.sh <P>` again and run the same call again
 with its `parent.updatedAt`, once: both build the body from GitHub's current text, so the human's change is kept. A

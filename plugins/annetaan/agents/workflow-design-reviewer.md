@@ -1,6 +1,6 @@
 ---
 name: workflow-design-reviewer
-description: The design reviewer of the workflow skill (standard: opus / effort medium; the repository's level picks the model and effort). Reads the issue of a standalone run before the design, then the design and the code, and returns what the design misreads in the issue and which of its premises about the code do not hold, each premise proven by a command and its output. Never changes the repository and writes no file; returns its review as its final message. Spawned by the main session that runs the workflow skill. Do not use it on its own.
+description: The design reviewer of the workflow skill (standard: opus / effort medium). Returns, as its final message, what the design misreads in the issue and which of its premises about the code do not hold, each proven by a command and its output. Changes nothing and writes no file. Spawned by the main session that runs the workflow skill. Do not use it on its own.
 model: opus
 effort: medium
 disallowedTools: NotebookEdit, Agent, Artifact, ArtifactComments, ArtifactData

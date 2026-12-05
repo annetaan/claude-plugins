@@ -15,6 +15,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "comment-markers.test.ts": "ci",
   "comments.test.ts": "full",
   "decision-waits.test.ts": "ci",
+  "descriptions.test.ts": "ci",
   "decisions-file.test.ts": "ci",
   "design-review.test.ts": "ci",
   "entry-exits.test.ts": "ci",
