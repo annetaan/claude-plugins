@@ -305,7 +305,7 @@ const approves = (review: ReviewDir, scope: string): boolean =>
 export const nextStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): NextStep => {
   const { progress, dirty, merging, files, review } = state;
   if (record.entry === "pr" || record.entry === "sync") {
-    return !merging && approves(review, "merge") ? "finish" : "merge";
+    return !merging && (approves(review, "merge") || progress.length > 0) ? "finish" : "merge";
   }
   if (
     files.design === null ||

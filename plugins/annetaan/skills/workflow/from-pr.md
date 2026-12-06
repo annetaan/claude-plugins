@@ -4,8 +4,8 @@
 
 The user asks to resolve the conflicts of a pull request that is already open, often one this skill or pj-auto
 opened, long after the run that opened it. The request covers the whole of it: **ask no approval**. A new worktree
-takes the branch, the merge task resolves the conflicts under review, the merge is pushed to the branch, and the
-worktree is cleaned up.
+takes the branch, the repository's merge command settles the conflicts or the merge task resolves them under
+review, the merge is pushed to the branch, and the worktree is cleaned up.
 
 ## What it runs of the shared steps
 
@@ -62,6 +62,8 @@ from the JSON **The level** read, before **The merge**, so that `start` is the p
 
 - **`current`** or **`clean`**: `<head>` does not conflict with `origin/<base>`, so nothing is resolved. Say so, and
   that GitHub may take a moment to see it. Clean up as below.
+- **`merged`**: the repository's `.claude/annetaan-merge.sh` settled every conflict, in the files `settled` names,
+  and the merge commit `sha` passed the repository's commit hooks. No merge task runs. Go to **The push**.
 - **`conflict`**: print `<base> conflicts with <head> in <k> file(s)`. Read `merge-task.md` and run
   **The merge task** with `<incoming>` as `origin/<base>`, `<into>` as `<head>`, `<M>` as `start`, and as `<intent>`:
   "the change pull request #<n> makes, as `gh pr view <n> --json title,body` prints it", and, when its body begins
@@ -71,7 +73,7 @@ from the JSON **The level** read, before **The merge**, so that `start` is the p
 
 ## The push
 
-On `finished`, with `<head>` as `head` of `flow.sh status <WT>`:
+On `merged` from `sync`, or `finished` from the merge task, with `<head>` as `head` of `flow.sh status <WT>`:
 
 ```bash
 git push origin HEAD:refs/heads/<head>
@@ -96,6 +98,7 @@ The worktree holds a detached HEAD whose commit is on origin, so nothing is lost
 deleted. On `stopped` from the merge task, leave `<WT>` as it is instead,
 and say that `/annetaan:cleanup`, picking `<name>`, removes it.
 
-Tell the user: the pull request URL, the files resolved and how each was settled, in a line each, the merge commit,
-what the review rounds changed, the `later` reports, the work reports the cleanup deleted from `<MAIN>/work-reports/` (`oldReports.deleted`) when there are any, and where the review files now are. For a pull request
+Tell the user: the pull request URL, the files resolved and how each was settled, in a line each, or after `merged`
+the files `settled` names and that `.claude/annetaan-merge.sh` settled them, the merge commit, what the review rounds
+changed, the `later` reports, the work reports the cleanup deleted from `<MAIN>/work-reports/` (`oldReports.deleted`) when there are any, and where the review files now are. For a pull request
 pj-auto opened for a sub-issue, add that the next `/annetaan:pj-auto` merges it.

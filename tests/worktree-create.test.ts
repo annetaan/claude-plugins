@@ -179,3 +179,176 @@ test("sync on a run worktree that conflicts with origin/main prints conflict and
   assert.equal(s.base, "main");
   assert.equal(gitResult(d.worktree, "rev-parse", "-q", "--verify", "MERGE_HEAD").status, 0);
 });
+
+type Synced = {
+  readonly status: string;
+  readonly sha?: string;
+  readonly start?: string;
+  readonly settled?: readonly string[];
+  readonly files?: readonly string[];
+  readonly behind?: number;
+  readonly base?: string;
+};
+
+const SETTLES = `#!/usr/bin/env bash
+for file in "$@"; do
+  printf 'settled\\n' > "$file"
+  git add -- "$file"
+done
+`;
+
+const repository = (name: string, command: string) => {
+  const bare = join(tmp, `${name}.git`);
+  git(tmp, "init", "-q", "--bare", "-b", "main", bare);
+  git(tmp, "init", "-q", "-b", "main", join(tmp, name));
+  const root = realpathSync(join(tmp, name));
+  writeFileSync(join(root, ".gitignore"), ".claude/worktrees/\n");
+  for (const file of ["a.txt", "b.txt", "c.txt"]) {
+    writeFileSync(join(root, file), `${file}\n`);
+  }
+  mkdirSync(join(root, ".claude"));
+  writeFileSync(join(root, ".claude/annetaan-merge.sh"), command);
+  git(root, "add", ".");
+  git(root, "commit", "-q", "-m", "init");
+  git(root, "remote", "add", "origin", bare);
+  git(root, "push", "-q", "origin", "main");
+  const theirs = join(tmp, `${name}-theirs`);
+  git(tmp, "clone", "-q", bare, theirs);
+  const created = createIn(root, "main", "--kind", "run");
+  assert.equal(created.code, 0, created.stderr);
+  const run = JSON.parse(created.stdout) as Created;
+  writeFileSync(join(run.worktree, "a.txt"), "mine\n");
+  git(run.worktree, "commit", "-q", "-am", "mine");
+  writeFileSync(join(theirs, "a.txt"), "theirs\n");
+  writeFileSync(join(theirs, "b.txt"), "b.txt from theirs\n");
+  git(theirs, "commit", "-q", "-am", "theirs");
+  git(theirs, "push", "-q", "origin", "main");
+  return {
+    root,
+    bare,
+    run,
+    start: git(run.worktree, "rev-parse", "HEAD").trim(),
+    pushed: git(theirs, "rev-parse", "HEAD").trim(),
+  };
+};
+
+const syncOf = (root: string, name: string): Synced => {
+  const synced = spawnSync("bash", [script, "sync", name, "main"], {
+    cwd: root,
+    env,
+    encoding: "utf8",
+  });
+  assert.equal(synced.status, 0, synced.stderr);
+  return JSON.parse(synced.stdout) as Synced;
+};
+
+const mergeState = (wt: string) => ({
+  unmerged: git(wt, "diff", "--name-only", "--diff-filter=U"),
+  status: git(wt, "status", "--porcelain"),
+  merging: gitResult(wt, "rev-parse", "-q", "--verify", "MERGE_HEAD").status,
+  files: Object.fromEntries(
+    ["a.txt", "b.txt", "c.txt", ".claude/annetaan-merge.sh"].map((file) => [
+      file,
+      readFileSync(join(wt, file), "utf8"),
+    ]),
+  ),
+});
+
+const plainMerge = (root: string, start: string) => {
+  const plain = join(tmp, `${basename(root)}-plain`);
+  git(root, "worktree", "add", "-q", "--detach", plain, start);
+  assert.notEqual(gitResult(plain, "merge", "--no-ff", "origin/main").status, 0);
+  return mergeState(plain);
+};
+
+test("sync prints merged when the repository's merge command settles every conflict", () => {
+  const { root, bare, run, start, pushed } = repository("settles", SETTLES);
+  const s = syncOf(root, run.name);
+  assert.deepEqual(
+    [s.status, s.start, s.settled, s.behind, s.base],
+    ["merged", start, ["a.txt"], 1, "main"],
+    JSON.stringify(s),
+  );
+  assert.equal(s.sha, git(run.worktree, "rev-parse", "HEAD").trim());
+  assert.deepEqual(lines(git(run.worktree, "rev-list", "--parents", "-n", "1", "HEAD")), [
+    `${s.sha} ${start} ${pushed}`,
+  ]);
+  assert.equal(
+    gitResult(run.worktree, "merge-base", "--is-ancestor", "origin/main", "HEAD").status,
+    0,
+  );
+  assert.notEqual(gitResult(run.worktree, "rev-parse", "-q", "--verify", "MERGE_HEAD").status, 0);
+  assert.equal(git(run.worktree, "status", "--porcelain"), "");
+  assert.equal(
+    git(run.worktree, "log", "-1", "--format=%B"),
+    "Merge remote-tracking branch 'origin/main' into HEAD\n\n",
+  );
+  assert.equal(readFileSync(join(run.worktree, "a.txt"), "utf8"), "settled\n");
+  assert.equal(readFileSync(join(run.worktree, "b.txt"), "utf8"), "b.txt from theirs\n");
+  assert.equal(
+    git(bare, "for-each-ref", "--format=%(refname) %(objectname)"),
+    `refs/heads/main ${pushed}\n`,
+  );
+});
+
+test("sync prints conflict and leaves the plain merge when the merge command fails", () => {
+  const { root, run, start } = repository(
+    "fails",
+    `#!/usr/bin/env bash
+for file in "$@"; do
+  printf 'half\\n' > "$file"
+  git add -- "$file"
+done
+printf 'staged\\n' > c.txt
+git add c.txt
+exit 1
+`,
+  );
+  const s = syncOf(root, run.name);
+  assert.deepEqual([s.status, s.start, s.files], ["conflict", start, ["a.txt"]], JSON.stringify(s));
+  const state = mergeState(run.worktree);
+  assert.equal(state.merging, 0);
+  assert.deepEqual(state, plainMerge(root, start));
+});
+
+test("sync prints conflict when the commit hook refuses the settled merge", () => {
+  const { root, run, start } = repository("hook", SETTLES);
+  writeFileSync(join(root, ".git/hooks/pre-commit"), "#!/usr/bin/env bash\nexit 1\n", {
+    mode: 0o755,
+  });
+  const s = syncOf(root, run.name);
+  assert.deepEqual([s.status, s.start, s.files], ["conflict", start, ["a.txt"]], JSON.stringify(s));
+  assert.equal(git(run.worktree, "rev-parse", "HEAD").trim(), start);
+  const state = mergeState(run.worktree);
+  assert.equal(state.merging, 0);
+  assert.deepEqual(state, plainMerge(root, start));
+});
+
+test("sync prints conflict and leaves the plain merge when the merge command leaves unstaged edits", () => {
+  const { root, run, start } = repository(
+    "unstaged",
+    `#!/usr/bin/env bash
+printf 'unstaged\\n' > b.txt
+printf 'unstaged\\n' > c.txt
+printf 'new\\n' > d.txt
+exit 1
+`,
+  );
+  const s = syncOf(root, run.name);
+  assert.deepEqual([s.status, s.start, s.files], ["conflict", start, ["a.txt"]], JSON.stringify(s));
+  const state = mergeState(run.worktree);
+  assert.equal(state.merging, 0);
+  assert.deepEqual(state, plainMerge(root, start));
+  assert.deepEqual(lines(state.status), ["UU a.txt", "M  b.txt"]);
+});
+
+test("sync with no merge command leaves an untracked file the status check did not list", () => {
+  const { root, run } = repository("plain", SETTLES);
+  git(run.worktree, "rm", "-q", ".claude/annetaan-merge.sh");
+  git(run.worktree, "commit", "-q", "-m", "no merge command");
+  git(root, "config", "status.showUntrackedFiles", "no");
+  writeFileSync(join(run.worktree, "notes.txt"), "my notes\n");
+  const s = syncOf(root, run.name);
+  assert.deepEqual([s.status, s.files], ["conflict", ["a.txt"]], JSON.stringify(s));
+  assert.equal(readFileSync(join(run.worktree, "notes.txt"), "utf8"), "my notes\n");
+});

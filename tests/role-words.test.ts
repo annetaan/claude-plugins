@@ -20,11 +20,16 @@ import {
   measureRoles,
   sectionText,
   wordCount,
+  type Ceilings,
+  type Finding,
   type RoleReport,
   type RoleSpec,
 } from "./role-words-model.ts";
 
 const ROOT = join(import.meta.dirname, "..");
+const CEILINGS = JSON.parse(
+  readFileSync(join(import.meta.dirname, "role-ceilings.json"), "utf8"),
+) as Ceilings;
 const SCRIPT = join(import.meta.dirname, "role-words.sh");
 const PLUGIN = "plugins/annetaan";
 const S = `${PLUGIN}/skills`;
@@ -79,18 +84,29 @@ const WORKER: RoleSpec = {
   always: [{ path: `${SH}/rules.md` }, { path: `${S}/one/guide.md`, sections: ["Part one"] }],
   may: [{ path: `${SH}/notes.md` }, { path: `${SH}/deep.md` }, { path: `${SH}/part.md` }],
   notRead: [`${SH}/other.md`],
-  alwaysCeiling: 27,
 };
 
-const findingsOf = (tree: ReadonlyMap<string, string>, spec: RoleSpec): readonly string[] =>
-  checkRoles(tree, [spec]).map((finding) =>
-    finding.kind === "over-ceiling"
-      ? [finding.kind, finding.words, finding.ceiling].join(" | ")
-      : [finding.kind, finding.path, finding.section ?? "", finding.from ?? ""].join(" | "),
-  );
+const linesOf = (findings: readonly Finding[]): readonly string[] =>
+  findings.map((finding) => {
+    switch (finding.kind) {
+      case "over-ceiling":
+        return [finding.kind, finding.words, finding.ceiling].join(" | ");
+      case "missing-ceiling":
+      case "unknown-ceiling":
+        return [finding.kind, finding.role].join(" | ");
+      default:
+        return [finding.kind, finding.path, finding.section ?? "", finding.from ?? ""].join(" | ");
+    }
+  });
 
-const check = (spec: Partial<RoleSpec>): readonly string[] =>
-  findingsOf(TREE, { ...WORKER, ...spec });
+const findingsOf = (
+  tree: ReadonlyMap<string, string>,
+  spec: RoleSpec,
+  ceiling = 100,
+): readonly string[] => linesOf(checkRoles(tree, { [spec.name]: ceiling }, [spec]));
+
+const check = (spec: Partial<RoleSpec>, ceiling = 27): readonly string[] =>
+  findingsOf(TREE, { ...WORKER, ...spec }, ceiling);
 
 test("wordCount counts whitespace-separated tokens as wc -w does", () => {
   assert.equal(wordCount(""), 0);
@@ -186,41 +202,50 @@ test("checkRoles names every kind of duplicate", () => {
 });
 
 test("checkRoles names a role whose entry and always words exceed its ceiling", () => {
-  assert.deepEqual(check({ alwaysCeiling: 26 }), ["over-ceiling | 27 | 26"]);
+  assert.deepEqual(check({}, 26), ["over-ceiling | 27 | 26"]);
 });
 
 test("checkRoles passes a role whose always words are at or under its ceiling", () => {
-  assert.deepEqual(check({ alwaysCeiling: 27 }), []);
-  assert.deepEqual(check({ alwaysCeiling: 28 }), []);
+  assert.deepEqual(check({}, 27), []);
+  assert.deepEqual(check({}, 28), []);
 });
 
 test("checkRoles leaves may words out of the ceiling", () => {
   const tree = new Map([...TREE, [`${SH}/notes.md`, "notes ".repeat(100)]]);
-  assert.deepEqual(findingsOf(tree, WORKER), []);
+  assert.deepEqual(findingsOf(tree, WORKER, 27), []);
 });
 
 test("checkRoles names no ceiling when the entry or an always target is missing", () => {
-  assert.deepEqual(check({ entry: `${S}/one/roles/gone.md`, alwaysCeiling: 0 }), [
+  assert.deepEqual(check({ entry: `${S}/one/roles/gone.md` }, 0), [
     `missing-file | ${S}/one/roles/gone.md |  | `,
     `stale | ${SH}/rules.md |  | `,
     `stale | ${S}/one/guide.md |  | `,
     `stale | ${SH}/notes.md |  | `,
     `stale | ${SH}/other.md |  | `,
   ]);
+  assert.deepEqual(check({ always: [...WORKER.always, { path: `${SH}/gone.md` }] }, 0), [
+    `missing-file | ${SH}/gone.md |  | `,
+  ]);
   assert.deepEqual(
-    check({ always: [...WORKER.always, { path: `${SH}/gone.md` }], alwaysCeiling: 0 }),
-    [`missing-file | ${SH}/gone.md |  | `],
-  );
-  assert.deepEqual(
-    check({
-      always: [
-        { path: `${SH}/rules.md` },
-        { path: `${S}/one/guide.md`, sections: ["Part one", "Fenced"] },
-      ],
-      alwaysCeiling: 0,
-    }),
+    check(
+      {
+        always: [
+          { path: `${SH}/rules.md` },
+          { path: `${S}/one/guide.md`, sections: ["Part one", "Fenced"] },
+        ],
+      },
+      0,
+    ),
     [`missing-section | ${S}/one/guide.md | Fenced | `],
   );
+});
+
+test("checkRoles names a role with no ceiling and a ceiling for a role it does not have", () => {
+  assert.deepEqual(linesOf(checkRoles(TREE, { gone: 5 }, [WORKER])), [
+    "missing-ceiling | worker",
+    "unknown-ceiling | gone",
+  ]);
+  assert.deepEqual(linesOf(checkRoles(TREE, { worker: 27 }, [WORKER])), []);
 });
 
 test("checkRoles resolves a file named as another skill's", () => {
@@ -235,7 +260,6 @@ test("checkRoles resolves a file named as another skill's", () => {
     always: [],
     may: [],
     notRead: [],
-    alwaysCeiling: 100,
   };
   assert.deepEqual(findingsOf(tree, spec), [
     `unclassified | ${S}/two/steps/issue.md |  | ${SH}/entry.md`,
@@ -263,7 +287,6 @@ test("checkRoles names a section pointer into a file read by sections whose sect
     always: [{ path: `${SH}/book.md`, sections: ["Part"] }],
     may: [],
     notRead: [],
-    alwaysCeiling: 100,
   };
   assert.deepEqual(findingsOf(tree, spec), [
     `unclassified | ${SH}/book.md | Other half | ${SH}/entry.md`,
@@ -286,7 +309,6 @@ test("checkRoles takes a pointer to a subsection of a listed section as read, an
     always: [{ path: `${SH}/book.md`, sections: ["Part"] }],
     may: [],
     notRead: [],
-    alwaysCeiling: 100,
   };
   assert.deepEqual(findingsOf(tree, spec), []);
   assert.deepEqual(
@@ -334,7 +356,6 @@ test("measureRoles sorts sections of one file by name when their words tie", () 
         always: [],
         may: [{ path: `${SH}/two.md`, sections: ["B", "A"] }],
         notRead: [],
-        alwaysCeiling: 100,
       },
     ],
   );
@@ -388,8 +409,18 @@ test("formatFindings prints one FAIL line per finding", () => {
       { role: "r", kind: "missing-section", path: "c.md", section: "Gone" },
       { role: "q", kind: "stale", path: "d.md" },
       { role: "q", kind: "over-ceiling", words: 12, ceiling: 10 },
+      { role: "q", kind: "missing-ceiling" },
+      { role: "p", kind: "unknown-ceiling" },
     ]),
-    "FAIL: r: unclassified a.md (from b.md)\nFAIL: r: missing-section c.md # Gone\nFAIL: q: stale d.md\nFAIL: q: over-ceiling 12 words (ceiling 10)\n",
+    [
+      "FAIL: r: unclassified a.md (from b.md)",
+      "FAIL: r: missing-section c.md # Gone",
+      "FAIL: q: stale d.md",
+      "FAIL: q: over-ceiling 12 words (ceiling 10); run bash tests/role-words.sh --ceilings",
+      "FAIL: q: missing-ceiling in tests/role-ceilings.json; run bash tests/role-words.sh --ceilings",
+      "FAIL: p: unknown-ceiling in tests/role-ceilings.json; run bash tests/role-words.sh --ceilings",
+      "",
+    ].join("\n"),
   );
 });
 
@@ -410,8 +441,8 @@ const replaceIn = (path: string, from: string, to: string): void => {
 };
 
 const overCeiling = (role: string, added: string): string => {
-  const ceiling = ROLES.find(({ name }) => name === role)?.alwaysCeiling ?? 0;
-  return `FAIL: ${role}: over-ceiling ${ceiling + wordCount(added)} words (ceiling ${ceiling})\n`;
+  const ceiling = CEILINGS[role] ?? 0;
+  return `FAIL: ${role}: over-ceiling ${ceiling + wordCount(added)} words (ceiling ${ceiling}); run bash tests/role-words.sh --ceilings\n`;
 };
 
 const FORMAT_COLUMNS: ReadonlyMap<string, string> = new Map([
@@ -861,6 +892,8 @@ test("an unknown or repeated argument prints the usage", () => {
     ["--json", "--json"],
     ["--check", "--check"],
     ["--json", "--check"],
+    ["--ceilings", "a"],
+    ["--ceilings", "--check"],
     ["a", "b"],
   ]) {
     const result = run(...args);
@@ -868,7 +901,7 @@ test("an unknown or repeated argument prints the usage", () => {
     assert.equal(result.stdout, "");
     assert.equal(
       result.stderr,
-      "usage: bash tests/role-words.sh [--json|--check] [<root>] | --reads <session.jsonl>...\n",
+      "usage: bash tests/role-words.sh [--json|--check] [<root>] | --ceilings | --reads <session.jsonl>...\n",
     );
   }
 });

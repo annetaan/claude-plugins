@@ -44,6 +44,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "level-file.test.ts": "ci",
   "level.test.ts": "full",
   "locks.test.ts": "full",
+  "merge-resolve.test.ts": "full",
   "mise-node.test.ts": "ci",
   "old-reports.test.ts": "full",
   "phases.test.ts": "ci",

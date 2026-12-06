@@ -111,7 +111,7 @@ const commit = (seed: string, file: string, text: string, ...refs: readonly stri
 };
 
 const setup = (
-  main: "same" | "ahead" | "conflict",
+  main: "same" | "ahead" | "conflict" | "settled",
   subState: "OPEN" | "CLOSED" = "CLOSED",
 ): string => {
   writeGraph(subState);
@@ -125,7 +125,17 @@ const setup = (
   if (main === "ahead") {
     commit(seed, "b", "main\n", "main");
   }
-  if (main === "conflict") {
+  if (main === "settled") {
+    mkdirSync(join(seed, ".claude"));
+    commit(
+      seed,
+      ".claude/annetaan-merge.sh",
+      '#!/usr/bin/env bash\nprintf \'settled\\n\' > "$1"\ngit add -- "$1"\n',
+      "main",
+      "pj/1",
+    );
+  }
+  if (main === "conflict" || main === "settled") {
     commit(seed, "a", "main\n", "main");
     git(seed, "reset", "-q", "--hard", "HEAD~1");
     commit(seed, "a", "base\n", "pj/1");
@@ -141,6 +151,7 @@ type Synced = {
   readonly sha?: string;
   readonly start?: string;
   readonly files?: readonly string[];
+  readonly settled?: readonly string[];
   readonly worktree?: string;
   readonly name?: string;
   readonly copied?: readonly string[];
@@ -212,6 +223,19 @@ test("sync conflict leaves the merge in progress in the sync worktree", () => {
     0,
   );
   assert.equal(originTip(), tip);
+});
+
+test("sync merged with settled pushes the merge the repository's merge command settled", () => {
+  const tip = setup("settled");
+  const out = sync();
+  assert.deepEqual([out.status, out.settled], ["merged", ["a"]], JSON.stringify(out));
+  assert.equal(git(out.worktree ?? "", "rev-parse", "HEAD").trim(), out.sha);
+  assert.equal(originTip(), out.sha);
+  const parents = git(out.worktree ?? "", "rev-list", "--parents", "-n", "1", "HEAD").trim();
+  assert.equal(parents.split(" ")[1], tip);
+  assert.equal(git(out.worktree ?? "", "log", "-1", "--format=%B").trim(), "Merge main into pj/1");
+  assert.equal(readFileSync(join(out.worktree ?? "", "a"), "utf8"), "settled\n");
+  assert.equal(git(out.worktree ?? "", "status", "--porcelain"), "");
 });
 
 test("sync --push pushes the merge committed in the named worktree", () => {
