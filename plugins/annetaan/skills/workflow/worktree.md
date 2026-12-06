@@ -55,9 +55,9 @@ The standalone flow works in a git worktree of its own, `.claude/worktrees/run-<
 
    Where that tool is not available, `cd <WT>`. Print `worktree <WT> base <base>` once. **Every command from here to
    the end of the run runs in `<WT>`.** After a context summary, the resume rule of the skill running this step
-   brings `<WT>` back from that line: **After a context summary** in `SKILL.md` for workflow, and for `level` and
+   brings `<WT>` back from that line: **The values** in `recover.md` for workflow, and for `level` and
    `pj-roadmap` the rule their own files give.
-5. **Every sub-agent stays in `<WT>`.** A sub-session does not start there by itself. From here on, `flow.sh prompt` ends every prompt it writes with `$FLOW/prompts/worktree-line.md`, which sends the session into `<WT>` and keeps it out of `<MAIN>`, and each prompt written by hand, **Changing the design** in `from-resume.md` and the turn that starts a fresh design session under **Sending to the design session** in `SKILL.md`, ends with that text too.
+5. **Every sub-agent stays in `<WT>`.** A sub-session does not start there by itself. From here on, `flow.sh prompt` ends every prompt it writes with `$FLOW/prompts/worktree-line.md`, which sends the session into `<WT>` and keeps it out of `<MAIN>`, and the one prompt written by hand, the turn that starts a fresh design session under **Sending to the design session** in `SKILL.md`, ends with that text too.
 6. `<WT>` has the ignored files `<MAIN>/.worktreeinclude` names, copied at step 3 and by the Copy answers of **Files `.worktreeinclude` does not name**, and none of the others, such as installed dependencies. The worker prepares what the tests still need and records the steps in its evidence file, so a new session finds them there. The submodules of `<WT>` are not initialized either. When the build or the tests need one, the worker runs `git submodule update --init` in `<WT>` and records that in its evidence file too.
 
 ### Files `.worktreeinclude` does not name

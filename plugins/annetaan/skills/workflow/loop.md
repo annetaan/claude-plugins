@@ -33,12 +33,12 @@ The same steps run for the change and for the merge task. `<scope>` is `work` or
 The scope's values come from the script, not from counting files:
 
 ```bash
-<plugin>/scripts/flow.sh status <WT> <scope>
+<plugin>/scripts/flow.sh status <WT>
 ```
 
-It prints what `status <WT>` prints, among it `dirty`, `merging` and `next`, with `scope`, `round`, `cap`, `verdict`, `open`, `seatFiles` and `evidence` added. `round` is the next round, and it is the `<r>` of every file name in this section. `flow.sh prompt` reads it the same way for the prompts of **Review** and **Respond**. `verdict` is the verdict of the last round file, null before round 1. `open` lists the findings the last round left open, each with its `id`, `stood` (how many round files marked it `stands` or `stands again`) and `reply` (`fixed` or `disagree` from the last round's reply, null when that reply or its line is missing). `seatFiles` lists the seats whose file of round `round` is under `<WORKDIR>/review/`, and `evidence` says whether the evidence file round `round` reads is there: `<scope>-evidence.md` in round 1, `<scope>-round-<r-1>-evidence.md` from round 2 on. `cap` is read from what `flow.sh round` prints after step 4.
+Inside the loop its `scope` is the loop's scope, `merge` while a merge is in progress and `work` otherwise, and it adds the scope's `round`, `cap`, `verdict`, `open`, `seatFiles` and `evidence`. `round` is the next round, and it is the `<r>` of every file name in this section. `flow.sh prompt` reads it the same way for the prompts of **Review** and **Respond**. `verdict` is the verdict of the last round file, null before round 1. `open` lists the findings the last round left open, each with its `id`, `stood` (how many round files marked it `stands` or `stands again`) and `reply` (`fixed` or `disagree` from the last round's reply, null when that reply or its line is missing). `seatFiles` lists the seats whose file of round `round` is under `<WORKDIR>/review/`, and `evidence` says whether the evidence file round `round` reads is there: `<scope>-evidence.md` in round 1, `<scope>-round-<r-1>-evidence.md` from round 2 on. `cap` is read from what `flow.sh round` prints after step 4.
 
-1. **Send to one seat per key of `seats` in one message.** `seats` is the one `flow.sh status <WT> <scope>` above prints, and every seat is an `annetaan:workflow-reviewer` session that lives for the run (**Agents** in `SKILL.md`). Each seat writes `<scope>-round-<r>-<seat>.md`, the seat file of round `round`. In round 1, run for each seat
+1. **Send to one seat per key of `seats` in one message.** `seats` is the one `flow.sh status <WT>` above prints, and every seat is an `annetaan:workflow-reviewer` session that lives for the run (**Agents** in `SKILL.md`). Each seat writes `<scope>-round-<r>-<seat>.md`, the seat file of round `round`. In round 1, run for each seat
 
    ```bash
    <plugin>/scripts/flow.sh prompt <WT> seat <scope> <seat>
@@ -55,8 +55,6 @@ It prints what `status <WT>` prints, among it `dirty`, `merging` and `next`, wit
 4. **Write the judgement file** `<WORKDIR>/drafts/<scope>-round-<r>-judgement.md` with Write, in the shape `<plugin>/scripts/flow.sh --help` gives and by **A review round** in `$FLOW/review-files.md`: `Seats:` (the model each seat ran on, a fallback and a dropout said here), `## Keep`, `## Drop`, `## Earlier` and `## Not run`. Then run `<plugin>/scripts/flow.sh round <WT> <scope> <absolute path of the judgement file>`. It writes the round file and its verdict, and you act on `verdict` and `cap`. `no-draft` means there is no draft of round `round`: run step 2, then `round` again. `judgement` names a `line` of the judgement file, a `why` and the `fix`: fix that line as `fix` says and run `round` again. `no-evidence` means the judgement keeps nothing and leaves nothing standing, but the evidence of the latest code change is missing: `SendMessage` the implementation session for the file named in `file`, as **Implement** does for a missing evidence file, and run `round` again once the file is there.
 
 `approve` goes to **Commit**. Otherwise `cap`, as `flow.sh round` prints it, decides: true stops as **The round cap** says, false goes to **Respond**.
-
-**After a context summary in the middle of a review**, `<plugin>/scripts/flow.sh status <WT> <scope>` gives the scope's state back. Every key of `seats` in `seatFiles` means the seats have reported, so the review goes on at step 2: run `flow.sh verify` again, which overwrites the draft, then write the judgement and run `flow.sh round`. A `verdict` of `approve` means **Commit**. `changes-requested` is read by `cap` as after step 4, and with `cap` false, a finding in `open` whose `reply` is null means the reply of the last round is not in yet, so ask the implementation session for it.
 
 ## Respond
 
