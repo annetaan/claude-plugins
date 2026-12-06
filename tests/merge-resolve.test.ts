@@ -78,9 +78,13 @@ const cloneOf = (origin: string, name: string): string => {
 };
 
 const addWords = (cwd: string, words: string, where: "top" | "bottom"): void => {
-  edit(cwd, WORK, (text) =>
-    where === "bottom" ? `${text}\n${words}\n` : text.replace("\n", `\n\n${words}\n`),
-  );
+  edit(cwd, WORK, (text) => {
+    if (where === "bottom") {
+      return `${text}\n${words}\n`;
+    }
+    const firstLine = text.indexOf("\n") + 1;
+    return `${text.slice(0, firstLine)}\n${words}\n${text.slice(firstLine)}`;
+  });
 };
 
 const commitAll = (cwd: string, message: string): void => {
