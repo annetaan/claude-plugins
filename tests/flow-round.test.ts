@@ -11,7 +11,9 @@ import {
   FIXED,
   flow,
   flowJson,
+  inWork,
   judgementFile,
+  mergeInProgress,
   orNone,
   read,
   refused,
@@ -51,6 +53,7 @@ test("round writes the round file from the draft and the judgement", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const R = join(W, "review");
+  inWork(W);
   roundFile(
     join(R, "work-round-1.md"),
     "None.",
@@ -163,6 +166,7 @@ test("round stops with no-evidence naming the file, and gives approve once the f
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const R = join(W, "review");
+  inWork(W);
   const approves = (scope: string, wanted: string, provide: () => void): void => {
     const judgement = judgementFile(scope, NONE_JUDGED);
     const r = scoped(scope).round;
@@ -186,6 +190,7 @@ test("round stops with no-evidence naming the file, and gives approve once the f
   draftFile(W, "work", 1, [], []);
   approves("work", "review/work-evidence.md", () => evidenceFile(join(R, "work-evidence.md")));
 
+  mergeInProgress();
   evidenceFile(join(R, "merge-evidence.md"));
   roundFile(join(R, "merge-round-1.md"), "None.", captured(finding("R1.1")), "changes-requested");
   replyFile(join(R, "merge-round-1-reply.md"), `- R1.1 ${FIXED}`);
@@ -199,6 +204,7 @@ test("round stops with no-draft and judgement, with each why", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const R = join(W, "review");
+  inWork(W);
   roundFile(join(R, "work-round-1.md"), "None.", twoFindings("R1.1", "R1.2"), "changes-requested");
   const good = [
     "Seats: a on opus, b on fable",
@@ -261,6 +267,7 @@ test("round stops with no-draft and judgement, with each why", () => {
 test("round prints cap after the fifth round without approve", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  inWork(W);
   for (let r = 1; r <= 5; r += 1) {
     draftFile(W, "work", r, r === 1 ? [] : [`- R${r - 1}.1 resolved: ran: ${CMD}; saw: exit 0`], [
       draftFinding(`R${r}.1`, "a", "the value is stale"),
@@ -278,6 +285,7 @@ test("round prints cap after the fifth round without approve", () => {
 test("round refuses a wrong argument count and a relative or missing judgement path", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  inWork(W);
   const judgement = judgementFile("work", NONE_JUDGED);
   refused("round", wt, "work");
   refused("round", wt, "work", judgement, "x");

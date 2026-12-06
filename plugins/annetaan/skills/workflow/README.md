@@ -127,11 +127,13 @@ final message say so.
 
 **A run outlives its session.** When Claude Code closes, or you come back in a new session, ask to resume the
 workflow run ("resume the workflow run", "ワークフローを再開して"). The run's worktree holds where it stands:
-`flow.sh status` reads the design, the commits since the start, the review files and the working tree, and names
-what comes next (the design, the change, the merge, or the finish). The run shows you that in one message and asks
-once whether to go on as designed or change the design first. A change goes to the design session, resumed on `agy`
-or started fresh, which rewrites the design. Then every session starts fresh and picks the run up where it stopped,
-uncommitted changes and review rounds included. A run of pj-auto is handed to `/annetaan:pj-auto`.
+`flow.sh status` reads the design, the commits since the start, the review files, the work report, the push and
+the working tree, and names the exact step that comes next, such as the design review, the seats of a review round,
+the commit, the push or the decision issues. The run shows you that in one message and asks once whether to go on as
+designed or change the design first. A change goes to the design session, resumed on `agy` or started fresh, which
+rewrites the design. Then every session starts fresh and picks the run up at that step, uncommitted changes and
+review rounds included. A context summary in the middle of a run comes back the same way. A run of pj-auto is handed
+to `/annetaan:pj-auto`.
 
 ## How a run goes
 
@@ -393,7 +395,8 @@ before it touches anything**.
 | `standalone.md` | the standalone run: design, the open questions and the start message, the branch, bringing the base in, recording a stop in `IMPOSSIBLE.md` and the report |
 | `loop.md` | the loop every entry and pj-auto's run of an issue runs: implement, review, respond, commit, a broken design and the round cap |
 | `from-pr.md` | resolving the conflicts of a pull request that is already open |
-| `from-resume.md` | resuming a standalone run or a run from a pull request in a new session: finding its worktree, the check-in, a change to the design, and going on from where `flow.sh status` says it stands |
+| `from-resume.md` | resuming a standalone run or a run from a pull request in a new session: finding its worktree, the check-in and a change to the design |
+| `recover.md` | bringing a run back after a context summary or on a resume: the values `flow.sh status` gives, which sessions are alive, and the section each step `flow.sh status` names runs |
 | `merge-task.md` | the merge task, which resolves conflicts under review, for the standalone finish, from-pr and pj-auto's run of a sync |
 | `worktree.md` | the start check and the run's worktree, for the standalone run and from-pr |
 | `finish.md` | the work report, the pull request and the decision issues, for the standalone run and pj-auto's run of an issue |

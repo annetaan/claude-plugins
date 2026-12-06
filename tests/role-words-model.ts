@@ -109,6 +109,7 @@ export const ROLES: readonly RoleSpec[] = [
     ],
     may: [
       { path: `${WF}/merge-task.md` },
+      { path: `${WF}/recover.md` },
       { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
       JUDGEMENT_FOR_WORKFLOW,
       {
@@ -121,6 +122,7 @@ export const ROLES: readonly RoleSpec[] = [
       `${WF}/from-resume.md`,
       `${WF}/roles/work.md`,
       `${PA}/steps/run-issue.md`,
+      `${PA}/steps/run-sync.md`,
       `${SH}/state.md`,
     ],
   },
@@ -135,6 +137,7 @@ export const ROLES: readonly RoleSpec[] = [
     may: [
       { path: `${WF}/merge-task.md` },
       { path: `${WF}/loop.md` },
+      { path: `${WF}/recover.md` },
       { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
       JUDGEMENT_FOR_WORKFLOW,
       { path: `${SH}/between-skills.md`, sections: ["Commands", "Issues in a report"] },
@@ -145,12 +148,17 @@ export const ROLES: readonly RoleSpec[] = [
       `${WF}/finish.md`,
       `${WF}/roles/work.md`,
       `${PA}/steps/run-issue.md`,
+      `${PA}/steps/run-sync.md`,
     ],
   },
   {
     name: "workflow from-resume",
     entry: `${WF}/SKILL.md`,
-    always: [{ path: `${WF}/from-resume.md` }, { path: `${WF}/worktree.md` }],
+    always: [
+      { path: `${WF}/from-resume.md` },
+      { path: `${WF}/recover.md` },
+      { path: `${WF}/worktree.md` },
+    ],
     may: [
       { path: `${WF}/standalone.md` },
       { path: `${WF}/from-pr.md` },
@@ -165,7 +173,12 @@ export const ROLES: readonly RoleSpec[] = [
         sections: ["Commands", "Issues in a report", "Labels", "A question to try"],
       },
     ],
-    notRead: [`${WF}/roles/work.md`, `${PA}/steps/run-issue.md`, `${SH}/state.md`],
+    notRead: [
+      `${WF}/roles/work.md`,
+      `${PA}/steps/run-issue.md`,
+      `${PA}/steps/run-sync.md`,
+      `${SH}/state.md`,
+    ],
   },
   {
     name: "pj-auto main",
@@ -237,9 +250,9 @@ export const ROLES: readonly RoleSpec[] = [
           "Begin",
           "The run's files",
           "Rules for the whole flow",
-          "After a context summary",
         ],
       },
+      { path: `${WF}/recover.md` },
       { path: `${WF}/loop.md` },
       { path: `${WF}/finish.md` },
       { path: `${WF}/merge-task.md` },
@@ -329,7 +342,7 @@ export const ROLES: readonly RoleSpec[] = [
         ],
       },
     ],
-    notRead: [`${WF}/SKILL.md`, `${WF}/standalone.md`, `${WF}/from-resume.md`, `${SH}/state.md`],
+    notRead: [`${WF}/SKILL.md`, `${WF}/standalone.md`, `${WF}/recover.md`, `${SH}/state.md`],
   },
   {
     name: "design",
