@@ -40,6 +40,10 @@ export type BlockerNode = {
   readonly stateReason?: string | null;
   readonly body: string | null;
   readonly labels: Nodes<{ readonly name: string }>;
+  readonly parent?: {
+    readonly number: number;
+    readonly labels?: Nodes<{ readonly name: string }>;
+  } | null;
 };
 
 export type ParentNode = {
@@ -148,7 +152,8 @@ export type WaitsOnEntry = {
   readonly url: string | null;
   readonly state: string;
   readonly stateReason: string | null;
-  readonly base: string;
+  readonly project: boolean;
+  readonly base: string | null;
   readonly merged: boolean;
 };
 
@@ -621,15 +626,19 @@ export const waitsOnEntry = (
   dep: BlockerNode,
   states: readonly string[],
   reached: boolean,
-): WaitsOnEntry => ({
-  number: dep.number,
-  title: dep.title,
-  url: dep.url ?? null,
-  state: dep.state,
-  stateReason: dep.stateReason ?? null,
-  base: baseBranch(dep.number),
-  merged: merged(dep, states, reached),
-});
+): WaitsOnEntry => {
+  const project = isProjectNode(dep);
+  return {
+    number: dep.number,
+    title: dep.title,
+    url: dep.url ?? null,
+    state: dep.state,
+    stateReason: dep.stateReason ?? null,
+    project,
+    base: project ? baseBranch(dep.number) : null,
+    merged: merged(dep, states, reached),
+  };
+};
 
 export const projectView = (input: ViewInput): Project => {
   const { parent, graph } = input;

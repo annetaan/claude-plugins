@@ -72,9 +72,11 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
                                                            the pj skills keep, as JSON
   -R <owner/repo>   read another repository (default: the repository of the current directory)
 Nothing writes to GitHub. Every mode that reads a parent dies with "project: #<P> has no From: line" when its body
-        has none, and every one but --parent-body and --split-parent dies with "project: #<P> is blocked by #<X>,
-        which is no project" when an open issue the parent is blocked by has no project label or no From: line. A
-        closed one is read by its state and stateReason only. --order checks the same of every open project its walk
+        has none. Every one but --parent-body and --split-parent reads an open issue the parent is blocked by as a
+        wait, and dies with "project: #<P> is blocked by #<X>, a sub-issue of #<Y>" when that issue is a sub-issue
+        of a project, and
+        with "project: #<P> is blocked by #<X>, which is no project" when it carries the project label but no From: line.
+        A closed one is read by its state and stateReason only. --order checks the same of every open project its walk
         reaches.
 <parent> reads the parent and its sub-issues in one GraphQL query, the pull requests into the base branch in one
         gh pr list, and the branches of this project and the projects it waits on in one more query, and prints
@@ -90,10 +92,12 @@ parent fields, in project.sh <parent>
   merged          whether the project is merged (state.md, When a project is merged)
   projectPr       {"url","number","mergeable"}, the open pull request from base into from, or null. mergeable is
                   MERGEABLE, CONFLICTING or UNKNOWN, as GitHub gives it. Read for this project only
-  waitsOn         [{"number","title","url","state","stateReason","base","merged"}...], the issues the parent is
-                  blocked by. An open one is a project; a closed one is any issue, merged read from its stateReason
+  waitsOn         [{"number","title","url","state","stateReason","project","base","merged"}...], the issues the
+                  parent is blocked by. project: it carries the project label. base: pj/<number> for a project, else
+                  null. merged: for an open project as for the parent, for any other issue whether it is closed as
+                  completed
   waitedOnBy      the numbers of the issues the parent blocks that carry the project label
-  startable       true when the parent is OPEN, has no sub-issue, and every project in waitsOn is merged
+  startable       true when the parent is OPEN, has no sub-issue, and every entry of waitsOn is merged
   order           the numbers under ## Order, as written
   orderCheck      {"ok","unknown","duplicate","early":[{"number","blocker"}...],"missing"}. ok is false when the list
                   names a number that is no sub-issue (unknown), one twice (duplicate), or an open issue before an
@@ -136,7 +140,7 @@ issue fields, in project.sh <parent>
         open blocker of the same parent before what it blocks; among the issues free to go next, the one written
         earlier under ## Order, then the one more open issues wait on, directly or not, then the lower number. list is
         what to write under ## Order: the sub-issues closed as completed, where the list has them and then by number,
-        then order. It follows waitsOn from project to project and dies with
+        then order. It follows the open projects of waitsOn from project to project and dies with
         "project: the projects have a cycle: #12 waits on #15 waits on #12" when they wait on each other.
 --next reads only. It prints the step to run (split, doctor, issue, project-pr, user or done), why, and a fingerprint
         of the state.
@@ -147,7 +151,7 @@ issue fields, in project.sh <parent>
         {"number","base","from","baseExists","ok","lint":{"ok","reasons":[{"code","fix"}...]},
         "premises":{"mode","excusers","failures"},"breakage":{"unclosed"},"roadmap":{"several-tasks"}}.
         lint is issues[].lint plus no-symbols. premises.mode is full, early or none: none while the base branch does
-        not exist and a project in waitsOn is not merged, while an open blocker is outside the project, or while an
+        not exist and an entry of waitsOn is not merged, while an open blocker is outside the project, or while an
         open issue in the transitive blockedBy is a stub. excusers: the open blockers the check read. failures:
         [{"path","symbol","why"}...], symbol only when one is missing, why "symbol not found" for a has: name missing
         at the ref. breakage.unclosed: the unclosed [{"issue","check"}...] of the whole project. roadmap.several-tasks:
@@ -246,7 +250,7 @@ query($owner: String!, $name: String!, $n: Int!) {
     issue(number: $n) {
       number url title state stateReason updatedAt body
       labels(first: 50) { nodes { name } }
-      blockedBy(first: 50) { nodes { number url title state stateReason body labels(first: 50) { nodes { name } } } }
+      blockedBy(first: 50) { nodes { number url title state stateReason body labels(first: 50) { nodes { name } } parent { number labels(first: 50) { nodes { name } } } } }
       blocking(first: 50) { nodes { number labels(first: 50) { nodes { name } } } }
       subIssues(first: 100) {
         totalCount
@@ -398,7 +402,7 @@ const graphql = (
   return parsed<Data<Graphql>>(result.stdout)?.data?.repository ?? {};
 };
 
-const waitsOnParents = (
+const waitsOnOf = (
   number: number,
   blockers: readonly BlockerNode[],
 ): ReadonlyMap<number, BlockerNode> => {
@@ -407,8 +411,16 @@ const waitsOnParents = (
     if (blocker.number === number) {
       continue;
     }
-    if (blocker.state !== "CLOSED" && (!isProjectNode(blocker) || fromOf(blocker.body) === null)) {
-      throw new Failure(`#${number} is blocked by #${blocker.number}, which is no project`);
+    if (blocker.state !== "CLOSED") {
+      const parent = blocker.parent ?? null;
+      if (parent?.labels !== undefined && isProjectNode({ labels: parent.labels })) {
+        throw new Failure(
+          `#${number} is blocked by #${blocker.number}, a sub-issue of #${parent.number}`,
+        );
+      }
+      if (isProjectNode(blocker) && fromOf(blocker.body) === null) {
+        throw new Failure(`#${number} is blocked by #${blocker.number}, which is no project`);
+      }
     }
     out.set(blocker.number, blocker);
   }
@@ -534,10 +546,10 @@ type Viewed = {
 
 const viewOf = (loaded: Loaded): Viewed => {
   const graph = graphOf(loaded);
-  const depList = sortedDeps(waitsOnParents(loaded.parent.number, loaded.parent.blockedBy.nodes));
+  const depList = sortedDeps(waitsOnOf(loaded.parent.number, loaded.parent.blockedBy.nodes));
   const prs = pullRequests(loaded);
   const openDeps = depList.flatMap((d) => {
-    const from = d.state === "OPEN" ? fromOf(d.body) : null;
+    const from = d.state === "OPEN" && isProjectNode(d) ? fromOf(d.body) : null;
     return from === null ? [] : [{ number: d.number, base: baseBranch(d.number), from }];
   });
   const stood = branches(loaded, openDeps);
@@ -575,9 +587,13 @@ const projectDeps = (loaded: Loaded): ReadonlyMap<number, readonly number[]> => 
   const deps = new Map<number, readonly number[]>();
   const todo: number[] = [];
   const record = (n: number, blockers: readonly BlockerNode[]): void => {
-    const found = waitsOnParents(n, blockers);
+    const found = waitsOnOf(n, blockers);
     deps.set(n, [...found.keys()]);
-    todo.push(...[...found.values()].filter((b) => b.state === "OPEN").map((b) => b.number));
+    todo.push(
+      ...[...found.values()]
+        .filter((b) => b.state === "OPEN" && isProjectNode(b))
+        .map((b) => b.number),
+    );
   };
   record(loaded.parent.number, loaded.parent.blockedBy.nodes);
   for (let n = todo.shift(); n !== undefined; n = todo.shift()) {
@@ -586,7 +602,7 @@ const projectDeps = (loaded: Loaded): ReadonlyMap<number, readonly number[]> => 
     }
     const r = graphql(
       loaded,
-      "p: issue(number: $n) { blockedBy(first: 50) { nodes { number title state stateReason body labels(first: 50) { nodes { name } } } } }",
+      "p: issue(number: $n) { blockedBy(first: 50) { nodes { number title state stateReason body labels(first: 50) { nodes { name } } parent { number labels(first: 50) { nodes { name } } } } } }",
       new Map([["n", n]]),
       new Map(),
       `read project #${n}`,
@@ -599,7 +615,7 @@ const projectDeps = (loaded: Loaded): ReadonlyMap<number, readonly number[]> => 
 
 const orderFor = (loaded: Loaded): OrderResult => {
   const graph = graphOf(loaded);
-  waitsOnParents(loaded.parent.number, loaded.parent.blockedBy.nodes);
+  waitsOnOf(loaded.parent.number, loaded.parent.blockedBy.nodes);
   const prs = pullRequests(loaded);
   const { result, cycle } = runOrder(graph);
   if (cycle.length > 0) {
@@ -629,7 +645,9 @@ const orderFor = (loaded: Loaded): OrderResult => {
 
 const designFor = (loaded: Loaded, n: number): string => {
   const graph = graphOf(loaded);
-  const deps = sortedDeps(waitsOnParents(loaded.parent.number, loaded.parent.blockedBy.nodes));
+  const deps = sortedDeps(waitsOnOf(loaded.parent.number, loaded.parent.blockedBy.nodes)).filter(
+    isProjectNode,
+  );
   const record = graph.byNumber.get(n);
   if (record === undefined) {
     throw new Failure(`#${n} is not a sub-issue of #${loaded.parent.number}`);

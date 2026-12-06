@@ -23,8 +23,8 @@ directory, or record `not run`.
 
 ## Drafting an issue
 
-`Mode: draft`. From the split step, the prompt carries the parent's number, a `Waits on:` line naming the parents of the projects this
-one waits on, the parent body that filing writes (`project.sh <P> --split-parent <file>`, in a file), the split (a
+`Mode: draft`. From the split step, the prompt carries the parent's number, a `Waits on:` line naming the issues this
+project waits on, the parent body that filing writes (`project.sh <P> --split-parent <file>`, in a file), the split (a
 file, `shared/format.md`, **The split**), and the id of your task. Other writers draw the other tasks at the same
 time. Stay inside yours.
 
@@ -49,13 +49,13 @@ step 2. Below, "the split" is your task's `### T<k>.` block in the split: its pa
    check (`shared/format.md`, **Declared breakage**). When the split says another task leaves a check for yours to close, an
    acceptance criterion carries that check in backticks, written exactly as the split gives it.
    "Exist" means at the tip of the base branch once every task of this project your task is blocked by has merged.
-   The base branch is cut from `<from>` later, so the code step 1 reads is where it starts. The projects in
+   The base branch is cut from `<from>` later, so the code step 1 reads is where it starts. The issues in
    `Waits on:` are already merged into `<from>`, so their code is in what step 1 reads. A file a blocker lists as
    `added` is `changed` in your task, never `added`. A file a blocker lists as `deleted` is not in your file list.
    A symbol a blocker adds counts as existing only when that blocker lists the file and names the symbol somewhere
    in its body. The other side is yours: when your task adds a symbol that a later task of this project uses, name
    it in that file's entry in your own body, so the later task's `--check` can count it. A new symbol is named in the
-   description of its file's entry and stays out of `has:`. An `added` entry names the file or symbol it follows. The boundaries to match are in the parent's `## Design` and in the `## Design` of each parent in
+   description of its file's entry and stays out of `has:`. An `added` entry names the file or symbol it follows. The boundaries to match are in the parent's `## Design` and in the `## Design` of each project in
    `Waits on:`, read with `gh issue view <Q> --json body`. Prose after the list says how the pieces fit. The code is in the language the repository settles or the parent's `### Model decisions` records, and you check no runtime. The prose names the edge files where I/O, time and randomness enter (**Effects at the edges** in `shared/judgement.md`) and the readonly types of each boundary the task makes or uses (**Arguments stay as given** in `shared/judgement.md`). A branch
    your own task keeps from existing code follows `shared/format.md`, **Behaviour kept under a changed assumption**, and
    **Assumptions** and **Why existing behaviour is there** in `shared/judgement.md`: name who it serves in that prose, or
@@ -110,7 +110,7 @@ body`, holds the `Roadmap:` line with the path and the heading.
 - `## Design` says which entry is deleted, by its heading, and gives each fix in the other entries as the old name and
   what replaces it, or the sentence to reword when the thing was removed.
 - The names come from what this parent's `## Design` and the closed sub-issues rename or remove, each read with
-  `gh issue view <k> --json title,body`, and from what the `## Design` of each parent in `Waits on:` renamed or
+  `gh issue view <k> --json title,body`, and from what the `## Design` of each project in `Waits on:` renamed or
   removed. For a name another entry mentions that the code no longer has, run `git log -S<name> origin/<base>`. A name
   that left the code through a project of this initiative counts. A name the roadmap plans to add is not stale, and
   neither is one that left by other work.
@@ -172,8 +172,8 @@ gh issue view <P> --json title,body,labels,comments,updatedAt
 gh issue view <Q> --json title,body,labels,comments,updatedAt
 ```
 
-`<Q>` is each parent in `parent.waitsOn` of the `project.sh <P>` JSON. Their `## Design` holds the boundaries those
-projects define, which this project matches (`shared/format.md`, **The parent issue body**). Read the sibling issues the
+`<Q>` is each issue in `parent.waitsOn` of the `project.sh <P>` JSON. A project's `## Design` holds the boundaries
+it defines, which this project matches (`shared/format.md`, **The parent issue body**). Read the sibling issues the
 findings name the same way. A marked comment says why `ready` came off. **A comment with no marker is a human speaking.** An answer written there, or an option line a human added and ticked, is worked into the body.
 
 **Read the code where `--check` read it.** It fetched both branches it needs. When `baseExists` in the JSON is true,
