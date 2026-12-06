@@ -54,7 +54,7 @@ A seat writes this file under `<WORKDIR>/review/`, once per round. It holds what
 
 ## A draft
 
-`flow.sh verify <WT> <scope>` writes `<WORKDIR>/drafts/<scope>-round-<r>.md` for the round `flow.sh status <WT> <scope>` prints, and overwrites a draft that is already there. The main session judges from it:
+`flow.sh verify <WT> <scope>` writes `<WORKDIR>/drafts/<scope>-round-<r>.md` for the round `flow.sh status <WT>` prints, and overwrites a draft that is already there. The main session judges from it:
 
 - `## Earlier findings` holds one line per finding the last round left open, run again with the `Command:` of the round file that raised it: `resolved` on exit 0, otherwise `stands`, and `stands again` when the finding stood in an earlier round. A finding whose reply is `disagree` ends with `; reply: disagree`.
 - `## New findings` holds each finding of the seat files whose run exits non-zero, with the next id `R<r>.<n>`, `Found by:` its seat, and `Printed:` from the run.
@@ -62,7 +62,7 @@ A seat writes this file under `<WORKDIR>/review/`, once per round. It holds what
 
 ## A review round
 
-The main session writes the judgement file `<WORKDIR>/drafts/<scope>-round-<r>-judgement.md` with Write, `<r>` being the round `flow.sh status <WT> <scope>` prints. From the draft and the judgement, `flow.sh round` writes the round file and its verdict. The main session writes nothing else of the round.
+The main session writes the judgement file `<WORKDIR>/drafts/<scope>-round-<r>-judgement.md` with Write, `<r>` being the round `flow.sh status <WT>` prints. From the draft and the judgement, `flow.sh round` writes the round file and its verdict. The main session writes nothing else of the round.
 
 - `Seats:` names the model each seat ran on. A fallback (seat `b` on opus) and a dropout (a seat that returned no report) are said here.
 - A `## Keep` entry is one finding of the round. `Required:` is what the design or its criteria require, and `Breaks:` what the failure breaks in the intent. Findings with one root cause are one entry. Its first id gives the title, `Command:` and `Printed:`, and `Found by:` is the union of the seats of every id named.
