@@ -215,14 +215,16 @@ const FILED = [
   ["Add the date library", 42, "https://github.com/o/r/issues/42"],
 ];
 
-test("decisions: None. files nothing and creates no label", () => {
+test("decisions: None. files nothing, creates no label and writes [] to decisions.json", () => {
   const W = decided();
   write(join(W, "decisions.md"), "# Decisions\n\nNone.\n");
+  assert.ok(!existsSync(join(W, "decisions.json")), "decisions.json before the first run");
   const d = filing();
   assert.deepEqual([d.status, d.filed, d.body], ["ok", [], "none"]);
   assert.equal(ghLog(), "", "decisions on None. called gh");
   assert.equal(read(join(fake, "pr-body")), PR_BODY);
   assert.equal(read(join(fake, "labels")), "", "decisions on None. created a label");
+  assert.equal(read(join(W, "decisions.json")), "[]\n");
 });
 
 test("decisions: one issue per entry labelled decision, Pull request: #<m> under Where it landed, label made sure first, already-exists tolerated", () => {

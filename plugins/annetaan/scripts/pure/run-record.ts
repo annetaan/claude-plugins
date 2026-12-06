@@ -1,7 +1,7 @@
 import { LEVEL_SEATS } from "./agent-table.ts";
 import { showAgents, showSeats, type Runner } from "./level-file.ts";
 import type { PhaseEntry } from "./phases.ts";
-import { scopeState, type ReviewDir } from "./review-file.ts";
+import { scopeState, type ReviewDir, type ScopeState } from "./review-file.ts";
 import { DIGIT } from "./text.ts";
 
 const ENTRIES = ["standalone", "pr", "issue", "sync"] as const;
@@ -35,9 +35,32 @@ export type RunFiles = {
   readonly adaptations: string | null;
   readonly merge: string | null;
   readonly notApproved: string | null;
+  readonly designReview: string | null;
+  readonly log: string | null;
+  readonly decisionsRecord: string | null;
 };
 
-export type NextStep = "design" | "work" | "merge" | "finish";
+export type NextStep =
+  | "design"
+  | "design-file"
+  | "design-review"
+  | "open-questions"
+  | "bring-base-in"
+  | "merge-task"
+  | "implement"
+  | "seats"
+  | "verify"
+  | "respond"
+  | "round-cap"
+  | "commit"
+  | "report"
+  | "push"
+  | "decisions"
+  | "done";
+
+export type RunScope = "work" | "merge";
+
+export type Step = { readonly next: NextStep; readonly scope: RunScope | null };
 
 export type RunFacts = {
   readonly workdir: string;
@@ -45,7 +68,7 @@ export type RunFacts = {
   readonly progress: readonly string[];
   readonly dirty: boolean;
   readonly merging: boolean;
-  readonly next: NextStep;
+  readonly step: Step;
   readonly files: RunFiles;
 };
 
@@ -54,6 +77,7 @@ export type RunState = {
   readonly progress: readonly string[];
   readonly dirty: boolean;
   readonly merging: boolean;
+  readonly pushed: boolean;
   readonly files: Readonly<RunFiles>;
   readonly review: ReviewDir;
 };
@@ -320,29 +344,97 @@ export const statusFields = (record: RunRecord, facts: RunFacts) => ({
   progress: [...facts.progress],
   dirty: facts.dirty,
   merging: facts.merging,
-  next: facts.next,
+  next: facts.step.next,
   files: { ...facts.files },
+  scope: facts.step.scope,
 });
 
-const approves = (review: ReviewDir, scope: string): boolean =>
+const approves = (review: ReviewDir, scope: RunScope): boolean =>
   scopeState(review, scope).verdict === "approve";
 
-export const nextStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): NextStep => {
-  const { progress, dirty, merging, files, review } = state;
-  if (record.entry === "pr" || record.entry === "sync") {
-    return !merging && (approves(review, "merge") || progress.length > 0) ? "finish" : "merge";
+const roundStep = (state: Readonly<ScopeState>, seats: readonly string[]): NextStep => {
+  const { verdict, open, cap, seatFiles, evidence } = state;
+  if (verdict === "approve") {
+    return "commit";
   }
-  if (
-    files.design === null ||
-    record.designSession === null ||
-    (record.entry === "standalone" && state.branch === null)
-  ) {
+  const unanswered = open.some((finding) => finding.reply === null);
+  if (verdict !== null && unanswered) {
+    return cap ? "round-cap" : "respond";
+  }
+  if (seats.every((seat) => seatFiles.includes(seat))) {
+    return "verify";
+  }
+  return verdict === null && seatFiles.length === 0 && !evidence ? "implement" : "seats";
+};
+
+const inScope = (
+  record: Readonly<RunRecord>,
+  state: Readonly<RunState>,
+  scope: RunScope,
+): Step => ({
+  next:
+    scope === "merge" && state.files.merge === null
+      ? "merge-task"
+      : roundStep(scopeState(state.review, scope), Object.keys(showSeats(record.level))),
+  scope,
+});
+
+const outside = (next: NextStep): Step => ({ next, scope: null });
+
+const designStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): NextStep | null => {
+  const { files, branch } = state;
+  if (record.entry === "issue") {
+    if (files.design === null) {
+      return "design-file";
+    }
+    return record.designSession === null ? "design" : null;
+  }
+  if (record.designSession === null) {
     return "design";
   }
-  if (merging) {
-    return "merge";
+  if (files.design === null) {
+    return "design-file";
   }
-  return (approves(review, "work") || files.notApproved !== null) && !dirty && progress.length > 0
-    ? "finish"
-    : "work";
+  if (branch === null) {
+    return files.designReview === null ? "design-review" : "open-questions";
+  }
+  return null;
+};
+
+const finishStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): NextStep => {
+  const { files, pushed } = state;
+  if (files.decisionsRecord !== null) {
+    return "done";
+  }
+  if (files.log === null) {
+    return record.entry === "issue" ? "report" : "bring-base-in";
+  }
+  return pushed ? "decisions" : "push";
+};
+
+export const nextStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): Step => {
+  const { progress, dirty, merging, review, pushed, files } = state;
+  if (record.entry === "pr" || record.entry === "sync") {
+    if (merging) {
+      return inScope(record, state, "merge");
+    }
+    if (!approves(review, "merge") && progress.length === 0) {
+      return outside("bring-base-in");
+    }
+    return outside(record.entry === "sync" || pushed ? "done" : "push");
+  }
+  const design = designStep(record, state);
+  if (design !== null) {
+    return outside(design);
+  }
+  if (merging) {
+    return inScope(record, state, "merge");
+  }
+  const settled = approves(review, "work") || files.notApproved !== null;
+  if (settled && !dirty && progress.length > 0) {
+    return outside(finishStep(record, state));
+  }
+  return files.notApproved === null
+    ? inScope(record, state, "work")
+    : { next: "commit", scope: "work" };
 };

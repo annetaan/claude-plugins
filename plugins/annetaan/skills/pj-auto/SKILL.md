@@ -263,7 +263,7 @@ When the last `step <i>` line has its `ended` line, go on at step 5 of **The dri
   the last `sync worktree <path>` line names, when `git rev-parse --show-toplevel` prints
   anything else. Then run `<plugin>/scripts/flow.sh status <WT>`.
 - In either, read `steps/run-issue.md` or
-  `steps/run-sync.md`, the workflow file the run was in, and the sections of `workflow/SKILL.md` those files read
+  `steps/run-sync.md`, `workflow/recover.md`, and the sections of `workflow/SKILL.md` those files read
   (**Agents**, **The prompts**, **Sending to the design session**, **Begin**, **The run's files**,
   **Rules for the whole flow**). Inside an entry, `level`, `agents` and `seats` come from `status`, and so do `<P>` (`parent`) and
   `$TMP` (`tmp`). pj-auto passed its own values to `begin`, so they agree with its lines. In an issue step the

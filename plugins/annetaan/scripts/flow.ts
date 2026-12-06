@@ -134,15 +134,16 @@ flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <sou
   and --tmp. express is true with --express and false without.
   ok    {"status":"ok","start","workdir",<every flag>,"express","phases"}
   stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)
-flow.sh status <WT> [<scope>]
+flow.sh status <WT>
   ok    {"status":"ok","start","entry","base","head","level","source","issue","parent","pr","from","tmp",
         "express","designSession","phases","workdir","branch","agents","seats","progress","dirty","merging",
-        "next","files"}; progress is the commits since the start; dirty is true when git status shows a
-        change, merging when MERGE_HEAD exists; next is design, work, merge or finish, and finish once the work
-        is committed and either approved or not-approved.md exists; files holds the path or null of design.md,
-        notes.md, adaptations.md, merge.md and not-approved.md as design, notes, adaptations, merge and
-        notApproved; with a scope also "scope",
-        "round" (the next round),"cap","verdict" (the last one),"open":[{"id","stood","reply"}],
+        "next","files","scope"}; progress is the commits since the start; dirty is true when git status
+        shows a change, merging when MERGE_HEAD exists; next is the step to run, one of design, design-file,
+        design-review, open-questions, bring-base-in, merge-task, implement, seats, verify, respond,
+        round-cap, commit, report, push, decisions and done; once not-approved.md exists the work scope goes
+        to commit, and to the finish steps once committed, without an approve; files.notApproved is its path
+        or null; scope is work or merge while the run is in one,
+        and then also "round" (the next round),"cap","verdict" (the last one),"open":[{"id","stood","reply"}],
         "seatFiles" (the seats whose file of the next round exists) and "evidence" (whether the evidence
         file the next round reads exists)
   stop  no-run
@@ -201,7 +202,8 @@ flow.sh prompt <WT> <kind> [<scope>] [<seat>]
   stop  no-run
 flow.sh decisions <WT> <pr>
   File one issue labelled decision per entry of decisions.md, each pointing at pull request #<pr>, write each
-  to decisions.json, and skip the entries decisions.json lists. None. files nothing. Then put the section
+  to decisions.json, and skip the entries decisions.json lists. None. files nothing. Every ok writes
+  decisions.json, [] when nothing was filed. Then put the section
   ## Decision issues, one line - #<number> <title> per issue of decisions.json, into the body of #<pr> right
   after its head lines (Closes, Implements, Part of), or in place of the section it already holds.
   ok    {"status":"ok","filed":[{"title","number","url"}...],"body"}, earlier runs included; body is written,
@@ -569,7 +571,20 @@ const runFiles = (workdir: string): RunFiles => {
     adaptations: present("adaptations.md"),
     merge: present("merge.md"),
     notApproved: present("not-approved.md"),
+    designReview: present("design-review.md"),
+    log: present("log.md"),
+    decisionsRecord: present(DECISIONS_RECORD),
   };
+};
+
+const pushedTo = (wt: string, name: string | null): boolean => {
+  if (name === null) {
+    return false;
+  }
+  return (
+    run(["git", "-C", wt, "merge-base", "--is-ancestor", "HEAD", `refs/remotes/origin/${name}`])
+      .code === 0
+  );
 };
 
 const mdFiles = (dir: string, prefix: string): readonly (readonly [string, string])[] =>
@@ -627,20 +642,17 @@ const requireScope = (scope: string): void => {
   }
 };
 
-const status = (wt: string, scope: string | undefined): StatusObject => {
-  if (scope !== undefined) {
-    requireScope(scope);
-  }
+const status = (wt: string): StatusObject => {
   const { workdir, record } = currentRun(wt);
   const review = workdirReview(workdir);
-  const state = scope === undefined ? {} : scopeState(review, scope);
   const { branch, progress, dirty, merging } = gitFacts(wt, record.start);
   const files = runFiles(workdir);
-  const next = nextStep(record, { branch, progress, dirty, merging, files, review });
+  const pushed = pushedTo(wt, branch ?? record.head);
+  const step = nextStep(record, { branch, progress, dirty, merging, pushed, files, review });
   return {
     status: "ok",
-    ...statusFields(record, { workdir, branch, progress, dirty, merging, next, files }),
-    ...state,
+    ...statusFields(record, { workdir, branch, progress, dirty, merging, step, files }),
+    ...(step.scope === null ? {} : scopeState(review, step.scope)),
   };
 };
 
@@ -1067,6 +1079,7 @@ const decisions = (wt: string, pr: number): StatusObject => {
     filed = [...filed, filedIssue(one, result.stdout)];
     writeFileSync(kept, `${JSON.stringify(filed)}\n`);
   }
+  writeFileSync(kept, `${JSON.stringify(filed)}\n`);
   return { status: "ok", filed, body: filed.length === 0 ? "none" : linkDecisions(wt, pr, filed) };
 };
 
@@ -1190,7 +1203,7 @@ const checked = (args: readonly string[]): void => {
       case "find":
         return count >= 3;
       case "status":
-        return count === 2 || count === 3;
+        return count === 2;
       case "design-session":
         return count === 3 || count === 4;
       case "verify":
@@ -1251,7 +1264,7 @@ const dispatch = (args: readonly string[]): StatusObject => {
       return begin(path, fields);
     }
     case "status":
-      return status(path, third);
+      return status(path);
     case "design-session": {
       const session = designSessionArgs(args.slice(2));
       if (typeof session === "string") {

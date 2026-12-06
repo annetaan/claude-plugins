@@ -195,7 +195,10 @@ export const FACT_KEYS = [
   "merging",
   "next",
   "files",
+  "scope",
 ] as const;
+
+export const SCOPE_KEYS = ["round", "cap", "verdict", "open", "seatFiles", "evidence"] as const;
 
 export const CMD =
   "`/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/probe`";
@@ -296,7 +299,25 @@ export const SIBLINGS = "siblings: `git grep -n clearCache`; saw: 2 lines, both 
 
 export const FIXED = `fixed: the cache is cleared on sign-out. ran: ${CMD}; saw: exit 0; ${SIBLINGS}`;
 
-export const scoped = (scope: string) => flowJson("status", wt, scope);
+export const scoped = (scope: string) => {
+  const d = flowJson("status", wt);
+  assert.equal(d.scope, scope, `the run is in ${d.scope}, not ${scope}: next ${d.next}`);
+  return d;
+};
+
+export const inWork = (workdir: string): void => {
+  write(join(workdir, "design.md"), "# Design\n");
+  assert.equal(flowJson("design-session", wt, "claude").status, "ok");
+  git(wt, "switch", "-q", "-c", "feat");
+};
+
+export const withOrigin = (): void => {
+  const origin = join(tmp, "origin.git");
+  rmSync(origin, { recursive: true, force: true });
+  git(tmp, "init", "-q", "--bare", origin);
+  git(main, "remote", "add", "origin", origin);
+  git(main, "push", "-q", "origin", "main");
+};
 
 export const orNone = (entries: readonly string[]): readonly string[] =>
   entries.length > 0 ? entries : ["None."];

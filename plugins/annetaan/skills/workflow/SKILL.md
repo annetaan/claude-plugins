@@ -9,7 +9,7 @@ description: Runs one implementation end to end: design, an implementation sessi
 
 You are the main session, and you are the **orchestrator.** Sub-agents design, implement and review. You pass work between them and you are the only window onto the human.
 
-**Each entry has a file of its own next to this one. Read it before anything else, follow it, and read it again after a context summary.** **After a context summary** below says how the run comes back.
+**Each entry has a file of its own next to this one. Read it before anything else, follow it, and read it again after a context summary.** After a context summary, `recover.md` says how the run comes back.
 
 | Entry | When | Read |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ A request to resolve a conflict is a request to do it: never answer it with a re
 
 **`<plugin>` below means `$FLOW/../..`**, the plugin's directory. Write it as the real absolute path with the `..` collapsed.
 
-Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/from-resume.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/standalone.md`, `$FLOW/loop.md`.
+Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/from-resume.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/standalone.md`, `$FLOW/loop.md`, `$FLOW/recover.md`.
 
 The scripts are `<plugin>/scripts/<name>.sh`, written by their bare name in this skill's files (`flow.sh`,
 `worktree.sh`, `level.sh`, `include.sh`, `issue.sh`, `cleanup.sh`, `agy-agent.sh`), with `<WT>` and every file they
@@ -84,7 +84,7 @@ implementation session whose predecessor ran out of context is noted in `<WORKDI
 
 **The change and the merge task run on the same agents**:
 `annetaan:workflow-worker` for implementation, and one `annetaan:workflow-reviewer` session per key of `seats`, the
-review panel, each `Agent` call's `description` naming its seat. `seats` comes from `flow.sh status <WT> <scope>`, which **Review** in `loop.md` runs before its
+review panel, each `Agent` call's `description` naming its seat. `seats` comes from `flow.sh status <WT>`, which **Review** in `loop.md` runs before its
 step 1, in every entry. There is no choice to make. Seat a runs once more at the finish, to judge the decisions
 (`finish.md`, **The decisions**).
 They ship with this plugin, as do `annetaan:workflow-design` for the design session and
@@ -92,8 +92,8 @@ They ship with this plugin, as do `annetaan:workflow-design` for the design sess
 (**The level**).
 **Every `Agent` call passes the `model` and `effort` that `flow.sh prompt` prints for it** (**The prompts**), at the
 `level` of `run.json`: a seat's from `seats.<seat>`, the decisions' from `seats.a`, and any other call's from its
-agent's `agents.<agent>`. A call whose prompt is written by hand, **Changing the design** in `from-resume.md` or a fresh design
-session's turn under **Sending to the design session**, takes them from
+agent's `agents.<agent>`. A call whose prompt is written by hand, a fresh design session's turn under **Sending to
+the design session**, takes them from
 `agents.workflow-design` of the level JSON (**The level**), which `flow.sh status <WT>` prints too.
 
 **Seat `b` that cannot start**, at the level that runs it (a weekly limit, a rate limit, the model is unavailable), is
@@ -222,37 +222,6 @@ files of `<WORKDIR>`, each with one writer.
 **A prompt names a file and never carries its content**, with `<WORKDIR>` written out as an absolute path. A file that
 does not exist means none: no notes yet, no adaptation, no `check wanted:` line. To append to a file of the run is to
 Read it when it exists and Write it whole with the earlier lines kept, because Write overwrites.
-
-## After a context summary
-
-A summary keeps none of the run's values. One rule brings them back, in every entry:
-
-1. Run `git rev-parse --show-toplevel`. When it prints anything other than the worktree the last `worktree` line
-   named, enter that worktree again.
-2. Run `<plugin>/scripts/flow.sh status <WT>`.
-3. Read the files it names, the entry's file, and the shared file the run was in (`loop.md`, `merge-task.md` or
-   `finish.md`). Where a review stands comes from `flow.sh status <WT> <scope>`, as **Review** in
-   `loop.md` says.
-
-Each value comes back from one source:
-
-- `base`, `head`, `pr`, `issue`, `parent` and `express` come from `status`, and `express` true reads `express.md` again.
-- `start` and `workdir` come from `status`, written out in full as `<START>` and `<WORKDIR>`.
-- Each agent's model and effort come from `agents` and `seats` of `status`.
-- The design comes from `files`, and the progress from `progress`.
-- Where the run stands comes from `next`, with `dirty` and `merging` for the working tree. When `next` is a scope,
-  `flow.sh status <WT> <next>` adds its round, verdict, open findings, `seatFiles` and `evidence`.
-- `designSession` comes from `status`. While `designSession` is `null` and **Design** in `standalone.md` has not
-  started the design session, `runners.workflow-design` comes from `<plugin>/scripts/level.sh show <WT>` run again,
-  its `level` and `source` left unused, because `run.json` holds them. `runners.workflow-design-reviewer` comes from
-  that same run whenever **Design review** in `standalone.md` starts after a context summary.
-- Whether the design review ran comes from `<WORKDIR>/design-review.md`: a standalone run on `next` `design` with
-  `<WORKDIR>/design.md` and no `<WORKDIR>/design-review.md` runs **Design review** in `standalone.md`.
-
-A `stop` with `no-run` means the summary came before **Begin**. Go on at **Begin**, with `level` and `source` from the
-last `level <level> (<source>)` line, and `--issue` from the last `issue #<n> taken` line; **The issue** in
-`standalone.md` does not run again. With no such line, the summary came before **The issue** finished: run it, then
-**Begin**.
 
 ## Rules for the whole flow
 

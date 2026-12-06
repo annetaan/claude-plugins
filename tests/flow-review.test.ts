@@ -15,7 +15,9 @@ import {
   flowJson,
   git,
   gives,
+  inWork,
   lines,
+  mergeInProgress,
   type Pair,
   passes,
   probe,
@@ -27,6 +29,7 @@ import {
   roundFile,
   roundFromJudgement,
   scoped,
+  SCOPE_KEYS,
   script,
   seatFile,
   setup,
@@ -56,23 +59,16 @@ const noSuchScope = (...args: readonly string[]): void => {
   );
 };
 
-test("status reports round, cap, verdict and open for a scope", () => {
+test("status prints scope and the scope's round, cap, verdict and open while the run is in one", () => {
   setup();
-  const R = join(begun(...STANDALONE, "--level", "high", "--source", "default"), "review");
-  assert.deepEqual(Object.keys(flowJson("status", wt)), ["status", ...RECORD_KEYS, ...FACT_KEYS]);
-  let d = scoped("work");
-  assert.deepEqual(Object.keys(d), [
-    "status",
-    ...RECORD_KEYS,
-    ...FACT_KEYS,
-    "scope",
-    "round",
-    "cap",
-    "verdict",
-    "open",
-    "seatFiles",
-    "evidence",
-  ]);
+  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const R = join(W, "review");
+  let d = flowJson("status", wt);
+  assert.deepEqual(Object.keys(d), ["status", ...RECORD_KEYS, ...FACT_KEYS]);
+  assert.deepEqual([d.next, d.scope], ["design", null]);
+  inWork(W);
+  d = scoped("work");
+  assert.deepEqual(Object.keys(d), ["status", ...RECORD_KEYS, ...FACT_KEYS, ...SCOPE_KEYS]);
   assert.deepEqual(
     [d.scope, d.round, d.cap, d.verdict, d.open, d.seatFiles, d.evidence],
     ["work", 1, false, null, [], [], false],
@@ -129,16 +125,25 @@ test("status reports round, cap, verdict and open for a scope", () => {
   );
   d = scoped("work");
   assert.deepEqual([d.round, d.cap, d.open], [4, false, [{ id: "R1.2", stood: 2, reply: null }]]);
-  for (const bad of ["task-1", "integration", "work-1", "review"]) {
-    noSuchScope("status", wt, bad);
+  refused("status", "relative/wt");
+});
+
+test("status takes no scope: status <WT> work exits 1 with the usage", () => {
+  setup();
+  inWork(begun(...STANDALONE, "--level", "high", "--source", "default"));
+  for (const extra of [["work"], ["merge"], ["work", "merge"]]) {
+    const result = flow("status", wt, ...extra);
+    assert.equal(result.status, 1, `status ${extra.join(" ")}: ${result.stdout}`);
+    assert.ok(result.stderr.startsWith("usage: flow.sh"), result.stderr);
+    assert.ok(result.stderr.includes("\nflow.sh status <WT>\n"), result.stderr);
   }
-  refused("status", wt, "work", "merge");
-  refused("status", "relative/wt", "work");
 });
 
 test("status reports seatFiles and evidence of the next round for a scope", () => {
   setup();
-  const R = join(begun(...STANDALONE, "--level", "high", "--source", "default"), "review");
+  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const R = join(W, "review");
+  inWork(W);
   const progressOf = (scope: string) => {
     const d = scoped(scope);
     return [d.round, d.seatFiles, d.evidence];
@@ -156,6 +161,7 @@ test("status reports seatFiles and evidence of the next round for a scope", () =
   assert.deepEqual(progressOf("work"), [2, [], true]);
   seatFile(join(R, "work-round-2-a.md"), "none");
   assert.deepEqual(progressOf("work"), [2, ["a"], true]);
+  mergeInProgress();
   assert.deepEqual(progressOf("merge"), [1, [], false]);
   evidenceFile(join(R, "merge-evidence.md"));
   assert.deepEqual(progressOf("merge"), [1, [], true]);
@@ -174,8 +180,13 @@ const rounds = (R: string, scope: string, from: number, to: number): void => {
 
 test("status counts the cap the same for work and merge", () => {
   setup();
-  const R = join(begun(...STANDALONE, "--level", "high", "--source", "default"), "review");
+  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const R = join(W, "review");
+  inWork(W);
   for (const scope of ["work", "merge"]) {
+    if (scope === "merge") {
+      mergeInProgress();
+    }
     rounds(R, scope, 1, 4);
     let d = scoped(scope);
     assert.deepEqual([d.round, d.cap], [5, false], `${scope} cap after four rounds`);
@@ -200,12 +211,6 @@ test("status counts the cap the same for work and merge", () => {
   }
 });
 
-test("status refuses a bad scope before begin, and stops with no-run on a good one", () => {
-  setup();
-  assert.equal(flowJson("status", wt, "work").reason, "no-run");
-  noSuchScope("status", wt, "task-1");
-});
-
 const ranLine = (seat: string, dir: string): string => `\`${script} run ${wt} ${seat} ${dir}\``;
 
 const findingsFile = (path: string, ...pairs: readonly Pair[]): void => {
@@ -224,6 +229,7 @@ test("verify sorts the findings of both seats by the probe's exit", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const R = join(W, "review");
+  inWork(W);
   const fails = probe(
     "a",
     "fails",
@@ -322,6 +328,7 @@ test("verify lists a seat with no file as a dropout", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const R = join(W, "review");
+  inWork(W);
   findingsFile(join(R, "work-round-1-a.md"), [
     "the value is two",
     ranLine("a", probe("a", "fails", "echo two; exit 1")),
@@ -349,6 +356,7 @@ test("verify at standard reads seat a alone", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "standard", "--source", "default");
   const R = join(W, "review");
+  inWork(W);
   findingsFile(join(R, "work-round-1-a.md"), [
     "the value is two",
     ranLine("a", probe("a", "fails", "echo two; exit 1")),
@@ -371,6 +379,7 @@ test("verify drops a command that cannot be run again", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const R = join(W, "review");
+  inWork(W);
   const empty = join(report, "seats/a/empty");
   mkdirSync(empty, { recursive: true });
   const bare = `${script} run ${wt} a ${probe("a", "bare", "exit 1")}`;
@@ -409,6 +418,7 @@ test("verify marks earlier findings resolved, stands and stands again", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const R = join(W, "review");
+  inWork(W);
   const fixme = probe("a", "fixme", 'test "$(cat a)" = fixed || { echo "a is $(cat a)"; exit 1; }');
   const still = probe("a", "still", "echo still broken; exit 1");
   const meant = probe("a", "meant", "echo meant to be; exit 1");
@@ -515,6 +525,7 @@ test("verify exits 1 when an earlier finding's probe is gone", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const R = join(W, "review");
+  inWork(W);
   const gone = probe("a", "gone", "echo two; exit 1");
   findingsFile(join(R, "work-round-1-a.md"), ["the value is two", ranLine("a", gone)]);
   verified("work");
