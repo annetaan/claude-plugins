@@ -1,4 +1,4 @@
-import { escapeRegExp, splitLines, wordBoundary } from "../../../../scripts/pure/text.ts";
+import { escapeRegExp, splitLines, wordBoundary } from "./text.ts";
 
 const TRIGGER = /^(\s*)(?:-\s*)?["']?(pull_request(?:_target)?)["']?\s*(:|$)/u;
 const ON = /^["']?on["']?\s*:(.*)$/u;
