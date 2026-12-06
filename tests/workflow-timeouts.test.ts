@@ -6,7 +6,7 @@ import {
   ceilingSeconds,
   jobTimeouts,
   type JobTimeout,
-} from "../plugins/annetaan/skills/pj-auto/scripts/pure/workflow-timeouts.ts";
+} from "../plugins/annetaan/scripts/pure/workflow-timeouts.ts";
 
 const WORKFLOWS = join(import.meta.dirname, "..", ".github/workflows");
 

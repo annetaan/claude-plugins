@@ -1,0 +1,41 @@
+# Express mode
+
+> This file is read by the main session of a standalone run invoked with `mode=express` in its args, as `/annetaan:ex-workflow` invokes it, and again after a context summary while `express` of `flow.sh status <WT>` is true. The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
+
+The `mode=express` token sets the mode of this run only, and it is not part of the request, as `level=<level>` is not: **The issue** in `standalone.md` leaves it out. An express run asks the user only a question that cannot be taken back, and takes the recommended answer of every other. **The opt-in** comes before every step, and each later section replaces the step of the same name in `standalone.md` or `worktree.md`. Every other step runs as written: a feasibility of "no" or "conditional", a change to the design itself, `Split: pj-plan`, the design review and the resume check-in question stay as they are.
+
+## The opt-in
+
+Before **The start check** in `worktree.md`, run `<plugin>/scripts/level.sh show <MAIN> [<level>]` once. When it exits non-zero, quote the message and stop. When `express` of its JSON is `false`, say `express mode is off in this repository; /annetaan:level turns it on` and stop. No worktree, no `.worktreeinclude` line and no `run.json` exists yet, so nothing is removed and nothing goes to `IMPOSSIBLE.md`. Otherwise go on with step 1 of `standalone.md`, and **The level** in `SKILL.md` runs as written.
+
+## Begin
+
+Add `--express` to the `flow.sh begin` command of step 4 of `standalone.md`. `flow.sh status <WT>` prints `express: true` from then on.
+
+## The base
+
+This replaces steps 1 and 2 of **The worktree** in `worktree.md`. The base is always `defaultBranch`, even when the request names another branch, and the base question is never asked. A null `defaultBranch` stops the flow, even when the request names a branch.
+
+## Files `.worktreeinclude` does not name
+
+Ask no question. Each path in `unlisted` takes the option the question would mark `(Recommended)`: `--copy <path>` for a file the build, the tests or a tool of the repository reads, `--never <path>` for one nothing reads. Record them with the same `include.sh remember` call, and print the `copied <paths>` and `never copied <paths>` lines. **Sharing `.worktreeinclude`** runs as written, and its pull request stays the user's to merge.
+
+## The open questions and the start message
+
+The design session writes `Answered: <option> (by model)` under each open question that can be taken back, and `Cannot be taken back: <what>` under each that cannot. Ask with `AskUserQuestion`, as `standalone.md` says, only the questions with no `Answered:` line. A question with neither line goes back to the design session, as a question with no `Only you know:` line does.
+
+The start message also lists each answer the run took, as `<question>: <option> (by model)`, and says that each one becomes a `decision` issue linked from the pull request.
+
+## The round cap
+
+At the cap of scope `work`, or when no seat reports again in `work`, in any round, the run asks nothing.
+
+1. Write `<WORKDIR>/not-approved.md`: one line `- <id>: <title>` per finding in `open` of `flow.sh status <WT>`, its title from the round file that raised it, or `- No seat reported in round <r>.` when no seat reported, and nothing else.
+2. Go to **Commit** in `loop.md`. The commit prompt now says that the change did not pass review.
+3. **Bringing the base in**, **The work report**, **The pull request** and **The decisions** run as for an approved change. `gh pr create` gets `--draft`, and the work report opens with `## Not approved`.
+
+`ex-workflow` merges no draft. At the cap of scope `merge` the run stops as `standalone.md` says: a half merge cannot be committed.
+
+## Recording a stop
+
+Ask no "What was missing?" question. Run `flow.sh impossible` with no `--missing`.

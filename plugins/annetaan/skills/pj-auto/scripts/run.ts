@@ -1,7 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { git, run } from "../../../scripts/command.ts";
-import { pause } from "../../../scripts/clock.ts";
 import {
   checkedOutIn,
   ensureIgnored,
@@ -45,19 +44,15 @@ import {
 import { readProject, startFacts } from "../../../scripts/project.ts";
 import { markerProblem } from "../../../scripts/pure/comment-markers.ts";
 import { type Project, roadmapTaskDue } from "../../../scripts/pure/project-view.ts";
+import { due } from "./pure/run-steps.ts";
+import { field, mergeFlags, parseJson } from "../../../scripts/pure/pr-checks.ts";
 import {
-  checkList,
-  due,
-  mergeRules,
-  settleDeadline,
-  verdict,
-  type Check,
-  type JsonObject,
-  type MergeRules,
-  type Verdict,
-} from "./pure/run-steps.ts";
-import { ceilingSeconds, jobTimeouts, type JobTimeout } from "./pure/workflow-timeouts.ts";
-import { triggers } from "./pure/workflow-triggers.ts";
+  apiJson,
+  mergeAfterChecks,
+  readMerge,
+  repoView,
+  rules,
+} from "../../../scripts/pr-merge.ts";
 
 const USAGE = `usage: run.sh start <P>                       check the clone, gh and the repository, read the project, create its base branch when due, fetch it, read the merge rules, add the ignore paths; on the way to run, fetch <from>, print behind, the count of commits origin/<from> has that origin/<base> lacks, assign you to the parent, and stop when someone else is assigned
        run.sh close <P> <n> --comment <file>  comment on and close the sub-issue #<n> as completed, when it is due; stops with parent when <n> is <P> or a project <P> waits on
@@ -89,123 +84,6 @@ const project = (p: number, extra: Readonly<Record<string, unknown>> = {}): Proj
   }
 };
 
-const parseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
-
-const isObject = (value: unknown): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const field = (value: unknown, key: string): unknown => (isObject(value) ? value[key] : undefined);
-
-const repoView = (): JsonObject => {
-  const result = run([
-    "gh",
-    "repo",
-    "view",
-    "--json",
-    "nameWithOwner,viewerPermission,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
-  ]);
-  if (result.code !== 0) {
-    throw new Failure(`cannot read the repository: ${result.stderr.trim()}`);
-  }
-  const view = parseJson(result.stdout);
-  if (!isObject(view)) {
-    throw new Failure("cannot read the repository: unreadable output from gh repo view");
-  }
-  return view;
-};
-
-const nameWithOwner = (view: JsonObject): string => String(view["nameWithOwner"]);
-
-const apiJson = (args: readonly string[]): unknown => {
-  const result = run(["gh", "api", ...args]);
-  return result.code === 0 ? (parseJson(result.stdout) ?? null) : null;
-};
-
-const CLASSIC_QUERY =
-  "query($owner: String!, $name: String!, $q: String!) { repository(owner: $owner, name: $name) { " +
-  "ref(qualifiedName: $q) { branchProtectionRule { requiredApprovingReviewCount " +
-  "requiresCodeOwnerReviews requiresStatusChecks } } } }";
-
-const rules = (repo: string, base: string, view: JsonObject, main: string): MergeRules => {
-  const owner = repo.slice(0, repo.indexOf("/"));
-  const name = repo.slice(repo.indexOf("/") + 1);
-  const ruleset = apiJson([`repos/${repo}/rules/branches/${base}`]);
-  const branch = apiJson([`repos/${repo}/branches/${base}`]);
-  const q = apiJson([
-    "graphql",
-    "-f",
-    `owner=${owner}`,
-    "-f",
-    `name=${name}`,
-    "-f",
-    `q=refs/heads/${base}`,
-    "-f",
-    `query=${CLASSIC_QUERY}`,
-  ]);
-  const classic = isObject(q)
-    ? field(field(field(q["data"], "repository"), "ref"), "branchProtectionRule")
-    : undefined;
-  const owners = run([
-    "git",
-    "-C",
-    main,
-    "ls-tree",
-    "--name-only",
-    `origin/${base}`,
-    "--",
-    "CODEOWNERS",
-    ".github/CODEOWNERS",
-    "docs/CODEOWNERS",
-  ]);
-  return mergeRules({
-    ruleset: Array.isArray(ruleset) ? ruleset : null,
-    protected: isObject(branch) ? branch["protected"] : undefined,
-    classic: isObject(classic) ? classic : null,
-    codeowners: owners.code === 0 && owners.stdout.trim() !== "",
-    view,
-  });
-};
-
-const pullRequestWorkflows = (
-  main: string,
-  ref: string,
-  base: string,
-): readonly (readonly JobTimeout[])[] | null => {
-  const listing = run([
-    "git",
-    "-C",
-    main,
-    "ls-tree",
-    "--name-only",
-    ref,
-    "--",
-    ".github/workflows/",
-  ]);
-  if (listing.code !== 0) {
-    return null;
-  }
-  const workflows: (readonly JobTimeout[])[] = [];
-  for (const path of splitLines(listing.stdout)) {
-    if (!path.endsWith(".yml") && !path.endsWith(".yaml")) {
-      continue;
-    }
-    const shown = run(["git", "-C", main, "show", `${ref}:${path}`]);
-    if (shown.code !== 0) {
-      return null;
-    }
-    if (triggers(shown.stdout, base)) {
-      workflows.push(jobTimeouts(shown.stdout));
-    }
-  }
-  return workflows;
-};
-
 const issueWrite = (write: () => StatusObject): StatusObject => {
   try {
     return write();
@@ -229,55 +107,14 @@ const closeFailure = (n: number, commentFile: string): string | null => {
   return out.status === "stop" ? String(out["message"]) : null;
 };
 
-const NO_CHECKS = "no checks reported on the";
-
-type Registered = { readonly n: number | null; readonly error: string | null };
-
-type CheckRows = { readonly rows: readonly unknown[] | null; readonly error: string | null };
-
-const readChecks = (m: number, fields: string): CheckRows => {
-  const result = run(["gh", "pr", "checks", String(m), "--json", fields]);
-  const found = parseJson(result.stdout);
-  if (Array.isArray(found)) {
-    return { rows: found, error: null };
-  }
-  if ((result.stdout + result.stderr).includes(NO_CHECKS)) {
-    return { rows: [], error: null };
-  }
-  if (result.code === 0) {
-    return { rows: null, error: "unreadable output from gh pr checks" };
-  }
-  return {
-    rows: null,
-    error: result.stderr.trim() || result.stdout.trim() || `gh pr checks exited ${result.code}`,
-  };
-};
-
-const registered = (m: number): Registered => {
-  const { rows, error } = readChecks(m, "name");
-  return { n: rows === null ? null : rows.length, error };
-};
-
-type Settled =
-  | { readonly kind: "unreadable"; readonly error: string }
-  | { readonly kind: Verdict; readonly checks: readonly Check[] };
-
-const checksOn = (m: number): Settled => {
-  const { rows, error } = readChecks(m, "name,bucket,link");
-  const checks = checkList(rows);
-  if (checks === null) {
-    return { kind: "unreadable", error: error ?? "unreadable output from gh pr checks" };
-  }
-  return { kind: verdict(checks), checks };
-};
-
 const claim = (
+  main: string,
   p: number,
   repo: string,
   out: Readonly<Record<string, unknown>>,
 ): { readonly login: string; readonly added: boolean } => {
   const assignees = (me: string | null = null): readonly string[] => {
-    const r = apiJson([`repos/${repo}/issues/${p}`]);
+    const r = apiJson(main, [`repos/${repo}/issues/${p}`]);
     if (r === null) {
       stop("assign-failed", `cannot read the assignees of #${p}`, {
         step: "read",
@@ -299,7 +136,7 @@ const claim = (
       });
     }
   };
-  const login = field(apiJson(["user"]), "login");
+  const login = field(apiJson(main, ["user"]), "login");
   if (typeof login !== "string" || login === "") {
     return stop("assign-failed", "cannot read the user's login from GitHub", {
       step: "login",
@@ -335,7 +172,7 @@ const start = (ctx: Context): string => {
   };
   const main = facts.main;
   const repo = facts.repo;
-  const view = repoView();
+  const view = repoView(main);
   const permission = view["viewerPermission"];
   if (permission !== "WRITE" && permission !== "MAINTAIN" && permission !== "ADMIN") {
     stop(
@@ -394,7 +231,7 @@ const start = (ctx: Context): string => {
         ...out,
       });
     }
-    const ref = apiJson([`repos/${repo}/git/ref/heads/${parent.from}`]);
+    const ref = apiJson(main, [`repos/${repo}/git/ref/heads/${parent.from}`]);
     const sha = field(field(ref, "object"), "sha");
     if (typeof sha !== "string" || sha === "") {
       stop("create-failed", `cannot read the tip of ${parent.from}`, out);
@@ -437,7 +274,7 @@ const start = (ctx: Context): string => {
       ...out,
     });
   }
-  const assignee = claim(ctx.p, repo, out);
+  const assignee = claim(main, ctx.p, repo, out);
   return statusLine({
     status: "run",
     rules: { selfMerge: found.selfMerge, mergeMethod: found.mergeMethod },
@@ -689,58 +526,20 @@ const leaveRun = (
   }
 };
 
-const POLL_MS = Number(process.env["ANNETAAN_POLL_MS"] ?? 10_000);
-
-const waitForChecks = (m: number, wait: number): Registered => {
-  const deadline = performance.now() + wait * 1000;
-  for (;;) {
-    const found = registered(m);
-    const left = deadline - performance.now();
-    if ((found.n !== null && found.n > 0) || left <= 0) {
-      return found;
-    }
-    pause(Math.min(POLL_MS, left));
-  }
-};
-
-const settle = (m: number, deadline: number): Settled => {
-  for (;;) {
-    const found = checksOn(m);
-    const left = deadline - performance.now();
-    if (found.kind !== "pending" || left <= 0) {
-      return found;
-    }
-    pause(Math.min(POLL_MS, left));
-  }
-};
-
-const MERGE_FLAGS: readonly string[] = ["--wait", "--ceiling"];
-
-const mergeFlags = (rest: readonly string[]): Readonly<Record<string, string>> => {
-  const flags: Record<string, string> = {};
-  for (let i = 0; i < rest.length; i += 2) {
-    const flag = rest[i] ?? "";
-    const value = rest[i + 1];
-    if (value === undefined || !MERGE_FLAGS.includes(flag) || flag in flags) {
-      throw new UsageError("");
-    }
-    flags[flag] = value;
+const flagsOf = (rest: readonly string[]): Readonly<Record<string, string>> => {
+  const flags = mergeFlags(rest);
+  if (flags === null) {
+    throw new UsageError("");
   }
   return flags;
 };
-
-const checkNames = (checks: readonly Check[], buckets: readonly string[]): string =>
-  checks
-    .filter((c) => buckets.includes(c.bucket))
-    .map((c) => `${c.name} ${c.link}`.trim())
-    .join(", ");
 
 const merge = (ctx: Context): string => {
   const start = performance.now();
   const k = Number(ctx.args[0]);
   const m = Number(ctx.args[1]);
   const comment = ctx.args[3] ?? "";
-  const flags = mergeFlags(ctx.args.slice(4));
+  const flags = flagsOf(ctx.args.slice(4));
   const wait = Number(flags["--wait"] ?? 300);
   const given = flags["--ceiling"];
   requireMarker(comment);
@@ -757,97 +556,20 @@ const merge = (ctx: Context): string => {
   }
   const main = located();
   const base = proj.parent.base;
-  const view = repoView();
-  const found = rules(nameWithOwner(view), base, view, main);
-  const read = run([
-    "gh",
-    "pr",
-    "view",
-    String(m),
-    "--json",
-    "reviewDecision,mergeStateStatus,isDraft,headRefName,state",
-  ]);
-  if (read.code !== 0) {
-    throw new Failure(`cannot read #${m}: ${read.stderr.trim()}`);
-  }
-  const pv = parseJson(read.stdout);
-  const b = String(field(pv, "headRefName"));
-
+  const read = readMerge(main, m, base);
+  const b = String(field(read.pr, "headRefName"));
   const mergedEarlier = pr?.state === "MERGED";
-  if (!mergedEarlier) {
-    const decision = field(pv, "reviewDecision");
-    if (decision === "REVIEW_REQUIRED" || decision === "CHANGES_REQUESTED") {
-      stop("review", `#${m} has review decision ${decision}`, { pr: m });
-    }
-    if (field(pv, "mergeStateStatus") === "DIRTY") {
-      stop("conflict", `#${m} conflicts with ${base}`, { pr: m });
-    }
-    const method = found.mergeMethod;
-    if (method === null) {
-      return stop(
-        "no-merge-method",
-        `the rules on ${base} leave no merge method that ${nameWithOwner(view)} allows`,
-        { pr: m },
-      );
-    }
-    if (fetchBranch(main, b).code !== 0) {
-      stop("checks-unreadable", `cannot fetch ${b} from origin to read its workflows`, { pr: m });
-    }
-    const workflows = pullRequestWorkflows(main, `origin/${b}`, base);
-    if (workflows === null) {
-      return stop("checks-unreadable", `cannot read the workflows on origin/${b}`, { pr: m });
-    }
-    if (found.requiredChecks !== "no" || workflows.length > 0) {
-      const checks = waitForChecks(m, wait);
-      if (checks.n === null) {
-        stop("checks-unreadable", `cannot read the checks on #${m}: ${checks.error ?? ""}`, {
-          pr: m,
-        });
-      }
-      if (checks.n === 0 && found.requiredChecks === "yes") {
-        stop(
-          "no-checks",
-          `${base} requires a check, and none registered on #${m} within ${wait} seconds`,
-          { pr: m },
-        );
-      }
-    }
-    const settleStart = performance.now();
-    const settled = settle(
-      m,
-      settleDeadline({
+  const method = mergedEarlier
+    ? null
+    : mergeAfterChecks({
+        main,
+        m,
+        base,
+        read,
+        wait,
+        ceiling: given === undefined ? null : Number(given),
         start,
-        settleStart,
-        ceilingSeconds: given === undefined ? ceilingSeconds(workflows) : Number(given),
-        driverMs: process.env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"],
-      }),
-    );
-    if (settled.kind === "unreadable") {
-      stop("checks-unreadable", `cannot read the checks on #${m}: ${settled.error}`, { pr: m });
-    } else if (settled.kind === "fail") {
-      stop(
-        "checks-failed",
-        `checks failed on #${m}: ${checkNames(settled.checks, ["fail", "cancel"])}`,
-        { pr: m },
-      );
-    } else if (settled.kind === "pending") {
-      stop(
-        "checks-timeout",
-        `checks on #${m} still pending after ${Math.round((performance.now() - settleStart) / 60_000)} minutes: ${checkNames(settled.checks, ["pending"])}`,
-        { pr: m },
-      );
-    }
-    if (field(pv, "isDraft") === true) {
-      const ready = run(["gh", "pr", "ready", String(m)]);
-      if (ready.code !== 0) {
-        stop("merge-failed", `cannot mark #${m} ready: ${ready.stderr.trim()}`, { pr: m });
-      }
-    }
-    const merged = run(["gh", "pr", "merge", String(m), `--${method}`]);
-    if (merged.code !== 0) {
-      stop("merge-failed", `cannot merge #${m}: ${merged.stderr.trim()}`, { pr: m });
-    }
-  }
+      });
 
   const errors: StepError[] = [];
   let closed: string;
@@ -894,7 +616,7 @@ const merge = (ctx: Context): string => {
     status: "merged",
     pr: m,
     branch: { name: b, local, remote },
-    method: mergedEarlier ? null : found.mergeMethod,
+    method,
     mergedEarlier,
     issue: closed,
     worktree: left?.worktree ?? null,
@@ -1147,7 +869,7 @@ const usage = (ok: boolean): void => {
 };
 
 const checkedMergeFlags = (rest: readonly string[]): void => {
-  const flags = mergeFlags(rest);
+  const flags = flagsOf(rest);
   if (flags["--wait"] !== undefined) {
     number("the wait in seconds", flags["--wait"]);
   }

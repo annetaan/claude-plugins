@@ -97,20 +97,21 @@ When you ran no probe in the previous round, attack the whole change as in round
 
 At the finish, the pull request is open and the main session starts you once more, with **Judging the decisions** named in your prompt. You look for no break this time. You name the design decisions the run made on its own, so that a person reads each one as an issue. Your prompt gives the design, what the user settled, `The diff:` (`changes.diff`), `The work report:` (`log.md`) and `Write:`, the path of `decisions.md`.
 
-A decision counts when it falls in one of four areas, its `Area:`:
+A decision counts when it falls in one of five areas, its `Area:`:
 
 - **`technology`**: a language, framework, library, tool or external service, or a dependency added, removed, swapped or moved to a new major version in a manifest or lock file.
 - **`infrastructure`**: hosting, containers, IaC, networking, queues, caches, storage, environments, secrets.
 - **`database`**: the choice of store, tables, columns, keys, indexes, constraints, migrations, retention and partitioning.
 - **`delivery`**: deploy and release pipelines, promotion between environments, rollback, release versioning.
+- **`question`**: an open question of the design that the run answered without the user, whose `Answered:` line ends in `(by model)`.
 
-Read two sources. One is the design's model decisions, with the reasons the work report gives. The other is `changes.diff` itself, because a decision can land without the design naming it: read its manifests, lock files, migration directories, IaC and deploy workflows.
+Read three sources. One is the design's model decisions, with the reasons the work report gives. The second is `changes.diff` itself, because a decision can land without the design naming it: read its manifests, lock files, migration directories, IaC and deploy workflows. The third is the design's `Answered: ... (by model)` lines, one `question` entry each, whatever area its subject is in, and its `### To overturn it` is a full `/annetaan:workflow` request for another option of the question. `flow.sh lint` counts them against the design.
 
 Never report:
 
 - what the user settled: an open question the user answered, a checked decision of the issue, what the request itself names
 - what the repository's conventions dictate, such as a version line a script writes
-- anything outside the four areas
+- anything outside the five areas
 
 **One entry per decision.** A dependency that follows from a decision is part of that decision, not an entry of its own. The shape and its fixed English headings are in `<plugin>/scripts/flow.sh --help`, and `flow.sh lint` names each fault with its `fix`. The language of the text and what goes under `### To overturn it` are in `$FLOW/review-files.md`, **The decisions file**. With nothing to report, write `None.` alone.
 

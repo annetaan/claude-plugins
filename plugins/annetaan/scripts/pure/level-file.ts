@@ -53,6 +53,7 @@ export type LevelFile =
       readonly evaluated: string;
       readonly reviewBy: string;
       readonly runners: Runners;
+      readonly express: boolean;
     }
   | { readonly invalid: string };
 
@@ -132,7 +133,11 @@ export const parseLevelFile = (text: string): LevelFile => {
   if (typeof runners === "string") {
     return { invalid: runners };
   }
-  return { invalid: null, level, evaluated, reviewBy, runners };
+  const express = fields.get("express") ?? "false";
+  if (express !== "true" && express !== "false") {
+    return { invalid: "express is not true or false" };
+  }
+  return { invalid: null, level, evaluated, reviewBy, runners, express: express === "true" };
 };
 
 export type Fallback = { readonly model: string; readonly effort: string };
@@ -179,6 +184,7 @@ export const showFields = (
   let evaluated: string | null = null;
   let reviewBy: string | null = null;
   let runners: Runners = { ...DEFAULT_RUNNERS };
+  let express = false;
   let warning: string | null = null;
   if (read.problem !== null) {
     warning = `cannot read origin's default branch: ${read.problem}; level ${DEFAULT_LEVEL} unless overridden`;
@@ -192,6 +198,7 @@ export const showFields = (
       evaluated = file.evaluated;
       reviewBy = file.reviewBy;
       runners = file.runners;
+      express = file.express;
       if (file.reviewBy < today) {
         warning = `${read.ref}:${PATH_IN_REPO}: review-by ${file.reviewBy} has passed; /annetaan:level re-evaluates it`;
       }
@@ -208,6 +215,7 @@ export const showFields = (
     evaluated,
     reviewBy,
     runners,
+    express,
     warning,
     line: `level ${level} (${source})`,
     agents: showAgents(level),

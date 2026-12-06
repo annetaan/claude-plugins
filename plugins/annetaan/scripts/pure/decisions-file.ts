@@ -1,9 +1,13 @@
-import { splitLines } from "./text.ts";
+import { DIGIT, splitLines } from "./text.ts";
 import { FENCE, ordered, type LintCode, type LintReason } from "./review-file.ts";
+import { HEAD_LINE } from "./run-record.ts";
 
 export const DECISIONS = "decisions.md";
 export const DECISIONS_RECORD = "decisions.json";
-const AREAS: readonly string[] = ["technology", "infrastructure", "database", "delivery"];
+const QUESTION = "question";
+const AREAS: readonly string[] = ["technology", "infrastructure", "database", "delivery", QUESTION];
+const ANSWERED = "Answered: ";
+const BY_MODEL = " (by model)";
 const PARTS = [
   "What was decided",
   "Other options and why this one",
@@ -116,8 +120,12 @@ export const decisionEntry = (
   return { reasons: found, entry: { title, area, parts: texts } };
 };
 
+export const byModelAnswers = (design: string): number =>
+  splitLines(design).filter((line) => line.startsWith(ANSWERED) && line.endsWith(BY_MODEL)).length;
+
 export const decisionEntries = (
   text: string,
+  byModel: number,
 ): { readonly reasons: readonly LintReason[]; readonly entries: readonly DecisionEntry[] } => {
   const lines = splitLines(text);
   const split = splitHeadings(lines.slice(1), "## ");
@@ -141,6 +149,9 @@ export const decisionEntries = (
     }
     return entry;
   });
+  if (entries.filter((one) => one.area === QUESTION).length !== byModel) {
+    found.add("questions");
+  }
   return { reasons: ordered(found, DECISIONS_SECTIONS_FIX), entries };
 };
 
@@ -153,6 +164,45 @@ export const decisionBody = (entry: DecisionEntry, pr: number): string => {
     ["To overturn it", part("To overturn it")],
   ];
   return `${sections.map(([name, body]) => `## ${name}\n\n${body.join("\n")}`).join("\n\n")}\n`;
+};
+
+const SECTION = "## Decision issues";
+
+const ISSUE_LINE = new RegExp(`^- #${DIGIT}+ `, "u");
+
+const blank = (line: string | undefined): boolean => (line ?? "").trim() === "";
+
+const sectionEnd = (lines: readonly string[], from: number): number => {
+  let end = from + 1;
+  while (end < lines.length && blank(lines[end])) {
+    end += 1;
+  }
+  while (end < lines.length && ISSUE_LINE.test(lines[end] ?? "")) {
+    end += 1;
+  }
+  return end < lines.length && blank(lines[end]) ? end + 1 : end;
+};
+
+export const withDecisionSection = (body: string, filed: readonly FiledIssue[]): string => {
+  const lines = body.split("\n");
+  const block = [SECTION, "", ...filed.map((issue) => `- #${issue.number} ${issue.title}`), ""];
+  const at = lines.findIndex((line) => line.trimEnd() === SECTION);
+  if (at !== -1) {
+    const rest = lines.slice(sectionEnd(lines, at));
+    return [...lines.slice(0, at), ...(filed.length === 0 ? [] : block), ...rest].join("\n");
+  }
+  if (filed.length === 0) {
+    return body;
+  }
+  let first = 0;
+  while (
+    first < lines.length &&
+    ((lines[first] ?? "").trim() === "" || HEAD_LINE.test(lines[first] ?? ""))
+  ) {
+    first += 1;
+  }
+  const head = trimmed(lines.slice(0, first));
+  return [...head, ...(head.length === 0 ? [] : [""]), ...block, ...lines.slice(first)].join("\n");
 };
 
 export const filedIssue = (entry: DecisionEntry, out: string): FiledIssue => {

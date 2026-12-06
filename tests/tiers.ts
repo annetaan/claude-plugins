@@ -30,6 +30,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "flow-impossible.test.ts": "full",
   "flow-lint.test.ts": "full",
   "flow-mentions.test.ts": "full",
+  "flow-merge.test.ts": "full",
   "flow-prompt.test.ts": "full",
   "flow-record.test.ts": "full",
   "flow-review.test.ts": "full",

@@ -217,6 +217,46 @@ test("prompt design on a standalone run names the request's issue, the work dire
   lacks(text, "project.sh");
 });
 
+const EXPRESS_LINE = "Express: this run asks the user only a question that cannot be taken back.";
+
+test("prompt: design of an express run carries the Express line", () => {
+  setup();
+  const W = begun(...STANDALONE, "--express", "--level", "high", "--source", "default");
+  const { text } = prompted("design");
+  holds(text, `${EXPRESS_LINE}\n\nWork directory: ${W}\n`);
+});
+
+test("prompt: design of an ordinary run carries no Express line", () => {
+  setup();
+  begun(...STANDALONE, "--level", "high", "--source", "default");
+  lacks(prompted("design").text, "Express:");
+  lacks(prompted("decisions").text, "Express:");
+  holds(
+    prompted("decisions").text,
+    "Answered by the run: the open questions whose Answered: line ends in (by model)",
+  );
+});
+
+test("prompt: commit and report carry the capped paragraphs when not-approved.md exists, also in round 1", () => {
+  setup();
+  const W = begun(...STANDALONE, "--express", "--level", "high", "--source", "default");
+  const capped = `The change did not pass review: the run left review without approve, and ${W}/not-approved.md lists what it left open.`;
+  const notApproved = `Open the work report with a heading \`## Not approved\` that copies ${W}/not-approved.md as it is`;
+  holds(prompted("commit", "work").text, "The change passed review.");
+  lacks(prompted("commit", "work").text, capped);
+  lacks(prompted("report").text, notApproved);
+  write(join(W, "not-approved.md"), "- No seat reported in round 1.\n");
+  const commit = prompted("commit", "work").text;
+  holds(commit, capped);
+  lacks(commit, "The change passed review.");
+  holds(prompted("report").text, notApproved);
+  roundFile(join(W, "review", "work-round-1.md"), "None.", "None.", "changes-requested");
+  holds(prompted("commit", "work").text, capped);
+  const merge = prompted("commit", "merge").text;
+  lacks(merge, capped);
+  holds(merge, "The merge passed review.");
+});
+
 test("prompt design-review on a standalone run names its role, the request's issue to read before the design, the design and the work directory, for workflow-design-reviewer at the run's level", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");

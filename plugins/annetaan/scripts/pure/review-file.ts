@@ -104,7 +104,8 @@ export type LintCode =
   | "area"
   | "parts"
   | "landed"
-  | "overturn";
+  | "overturn"
+  | "questions";
 
 export type LintReason = { readonly code: LintCode; readonly fix: string };
 
@@ -136,13 +137,15 @@ export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
     "write `<scope>-round-<r>-evidence.md`, a full pass after the fixes, beside a reply that holds a `fixed` line",
   mentions:
     "under `## Mentions`, write one bullet per path and name in `mentions.json`: ``- `<path>` `<name>`: unchanged: <why it still holds>`` or ``- `<path>` `<name>`: fixed: <what changed>``",
-  area: "open each entry with `Area: technology`, `Area: infrastructure`, `Area: database` or `Area: delivery`",
+  area: "open each entry with `Area: technology`, `Area: infrastructure`, `Area: database`, `Area: delivery` or `Area: question`",
   parts:
     "follow `Area:` with `### What was decided`, `### Other options and why this one`, `### Where it landed` and `### To overturn it` in this order, with nothing between `Area:` and the first and the first two not empty",
   landed:
     "list under `### Where it landed` one or more bullets that open with a backticked path, e.g. ``- `src/session/store.ts` ``",
   overturn:
     "put under `### To overturn it` one fenced block alone whose first line is `/annetaan:workflow <the full request>`, with no placeholder",
+  questions:
+    "write one `Area: question` entry per `Answered: ... (by model)` line of `design.md`, and no other",
 };
 
 export const sectionsFix = (kind: string): string => {
@@ -174,6 +177,7 @@ const REASONS: readonly Exclude<LintCode, "name">[] = [
   "parts",
   "landed",
   "overturn",
+  "questions",
 ];
 const SEAT_NAMES: readonly string[] = SEATS;
 

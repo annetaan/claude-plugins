@@ -51,9 +51,11 @@ import {
   DECISIONS,
   DECISIONS_RECORD,
   decisionBody,
+  byModelAnswers,
   decisionEntries,
   filedIssue,
   filedNames,
+  withDecisionSection,
   type FiledIssue,
 } from "./pure/decisions-file.ts";
 import { render } from "./pure/prompt-template.ts";
@@ -66,6 +68,8 @@ import {
   type PhaseEvent,
 } from "./pure/phases.ts";
 import { withFallback } from "./pure/level-file.ts";
+import { mergeAfterChecks, readMerge } from "./pr-merge.ts";
+import { field, mergeFlags } from "./pure/pr-checks.ts";
 import {
   DISAGREE,
   draftText,
@@ -98,6 +102,7 @@ import {
   designSessionArgs,
   nextStep,
   parseRecord,
+  HEAD_LINE,
   prHead,
   statusFields,
   type DesignSession,
@@ -121,19 +126,23 @@ flow.sh close <WT>
   ok    {"status":"closed","removed":[<path>...]}
 flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source>
               [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--tmp <dir>]
+              [--express]
   Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
   name it <stamp>-<start>, with -2 and on when the work-reports/ of a worktree of the clone, the main one
   included, already holds that name, under the clone lock. Write the start, every flag and the phases (a standalone run opens design) to run.json. standalone takes
-  --issue, pr --pr and --head, issue --issue, --parent and --tmp, sync --parent, --from and --tmp.
-  ok    {"status":"ok","start","workdir",<every flag>,"phases"}
+  --issue and may take --express, pr --pr and --head, issue --issue, --parent and --tmp, sync --parent, --from
+  and --tmp. express is true with --express and false without.
+  ok    {"status":"ok","start","workdir",<every flag>,"express","phases"}
   stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)
 flow.sh status <WT>
   ok    {"status":"ok","start","entry","base","head","level","source","issue","parent","pr","from","tmp",
-        "designSession","phases","workdir","branch","agents","seats","progress","dirty","merging",
+        "express","designSession","phases","workdir","branch","agents","seats","progress","dirty","merging",
         "next","files","scope"}; progress is the commits since the start; dirty is true when git status
         shows a change, merging when MERGE_HEAD exists; next is the step to run, one of design, design-file,
         design-review, open-questions, bring-base-in, merge-task, implement, seats, verify, respond,
-        round-cap, commit, report, push, decisions and done; scope is work or merge while the run is in one,
+        round-cap, commit, report, push, decisions and done; once not-approved.md exists the work scope goes
+        to commit, and to the finish steps once committed, without an approve; files.notApproved is its path
+        or null; scope is work or merge while the run is in one,
         and then also "round" (the next round),"cap","verdict" (the last one),"open":[{"id","stood","reply"}],
         "seatFiles" (the seats whose file of the next round exists) and "evidence" (whether the evidence
         file the next round reads exists)
@@ -145,7 +154,7 @@ flow.sh design-session <WT> <runner> [<conversationId>]
   stop  no-run
 flow.sh lint <file>
   Check a seat file, a reply, an evidence file or a decisions.md (see Files below). It reads the file, the
-  files beside it and the work directory's mentions.json, nothing else. Fix the file by each reason's fix until ok is true.
+  files beside it (design.md beside a decisions.md) and the work directory's mentions.json, nothing else. Fix the file by each reason's fix until ok is true.
   ok    {"status":"ok","ok","kind","reasons":[{"code","fix"}...]}; kind is seat, reply, evidence, decisions,
         or null with the code name for any other file name, a round file among them
   stop  no-file
@@ -194,9 +203,22 @@ flow.sh prompt <WT> <kind> [<scope>] [<seat>]
 flow.sh decisions <WT> <pr>
   File one issue labelled decision per entry of decisions.md, each pointing at pull request #<pr>, write each
   to decisions.json, and skip the entries decisions.json lists. None. files nothing. Every ok writes
-  decisions.json, [] when nothing was filed.
-  ok    {"status":"ok","filed":[{"title","number","url"}...]}, earlier runs included
-  stop  no-run, no-decisions, malformed with "reasons":[{"code","fix"}...] before any gh call, gh
+  decisions.json, [] when nothing was filed. Then put the section
+  ## Decision issues, one line - #<number> <title> per issue of decisions.json, into the body of #<pr> right
+  after its head lines (Closes, Implements, Part of), or in place of the section it already holds.
+  ok    {"status":"ok","filed":[{"title","number","url"}...],"body"}, earlier runs included; body is written,
+        unchanged, or none when decisions.json lists nothing and gh is not called
+  stop  no-run, no-decisions, malformed with "reasons":[{"code","fix"}...] before any gh call, gh (with
+        "filed" when gh pr view or gh pr edit failed after the filing)
+flow.sh merge <WT> <pr> [--wait <seconds>] [--ceiling <seconds>]
+  Merge pull request #<pr> of a standalone run into its base once every check on it passes, as run.sh merge
+  of pj-auto does: --wait is how long to wait for a first check to register, --ceiling how long to wait for
+  every check to finish, by default the job timeouts of the workflows that run on the pull request plus 30
+  minutes, both capped by CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS. It leaves the issue, the worktree and the
+  branches alone. A run that is not standalone exits 1.
+  ok    {"status":"merged","pr","method"}
+  stop  no-run, not-the-pr (the head is not the branch of <WT> or the base is not the run's), draft, review,
+        conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, merge-failed
 flow.sh impossible <WT> --reason <reason> [--request <text>] [--check <text>] [--missing <text>]
   Under the clone lock, add /IMPOSSIBLE.md to the clone's info/exclude, then append the run's entry to
   IMPOSSIBLE.md in the main worktree, or replace the entry whose Report: names the same work directory.
@@ -238,7 +260,8 @@ reply <scope>-round-<r>-reply.md, beside its round file
 decisions.md
   # Decisions
   ## <title>
-  Area: technology, infrastructure, database or delivery
+  Area: technology, infrastructure, database, delivery or question, one question entry per line of
+  design.md that starts with Answered: and ends with (by model)
   ### What was decided
   ### Other options and why this one
   ### Where it landed
@@ -547,6 +570,7 @@ const runFiles = (workdir: string): RunFiles => {
     notes: present("notes.md"),
     adaptations: present("adaptations.md"),
     merge: present("merge.md"),
+    notApproved: present("not-approved.md"),
     designReview: present("design-review.md"),
     log: present("log.md"),
     decisionsRecord: present(DECISIONS_RECORD),
@@ -646,13 +670,21 @@ const designSession = (wt: string, session: DesignSession): StatusObject => {
   return { status: "ok", designSession: session };
 };
 
+const decisionsIn = (path: string): ReturnType<typeof decisionEntries> => {
+  const design = join(dirname(path), "design.md");
+  return decisionEntries(
+    readFileSync(path, "utf8"),
+    isFile(design) ? byModelAnswers(readFileSync(design, "utf8")) : 0,
+  );
+};
+
 const lint = (path: string): StatusObject => {
   if (!isFile(path)) {
     stop("no-file", `${path} is no file`);
   }
   const found =
     basename(path) === DECISIONS
-      ? { kind: "decisions", reasons: decisionEntries(readFileSync(path, "utf8")).reasons }
+      ? { kind: "decisions", reasons: decisionsIn(path).reasons }
       : lintReasons(
           Object.fromEntries([
             ...mdFiles(dirname(path), "review"),
@@ -903,6 +935,10 @@ const prompt = (
   if (record.entry === "issue" || record.entry === "sync") {
     holds.push("notes");
   }
+  if (record.express) {
+    holds.push("express");
+  }
+  holds.push(runFiles(workdir).notApproved === null ? "approved" : "capped");
   if (scope !== undefined && state !== null) {
     holds.push(scope, state.round === 1 ? "first" : "restart");
   }
@@ -932,8 +968,6 @@ const prompt = (
   });
   return { status: "ok", path, agent, model, effort, fallback };
 };
-
-const HEAD_LINE = new RegExp(`^(?:Implements|Part of|Closes) #${DIGIT}+\\s*$`, "u");
 
 const record = (wt: string): StatusObject => {
   const { workdir, record: begunRecord } = currentRun(wt);
@@ -987,7 +1021,7 @@ const decisions = (wt: string, pr: number): StatusObject => {
   if (!isFile(path)) {
     stop("no-decisions", `no ${DECISIONS} in ${workdir}`);
   }
-  const { reasons, entries } = decisionEntries(readFileSync(path, "utf8"));
+  const { reasons, entries } = decisionsIn(path);
   if (reasons.length > 0) {
     stop(
       "malformed",
@@ -1046,7 +1080,68 @@ const decisions = (wt: string, pr: number): StatusObject => {
     writeFileSync(kept, `${JSON.stringify(filed)}\n`);
   }
   writeFileSync(kept, `${JSON.stringify(filed)}\n`);
-  return { status: "ok", filed };
+  return { status: "ok", filed, body: filed.length === 0 ? "none" : linkDecisions(wt, pr, filed) };
+};
+
+const linkDecisions = (wt: string, pr: number, filed: readonly FiledIssue[]): string => {
+  const failed = (what: string, stderr: string): never =>
+    stop(
+      "gh",
+      `cannot ${what} pull request #${pr}: ${stderr.trim()}; filed: ${filedNames(filed)}`,
+      {
+        filed,
+      },
+    );
+  const viewed = run(["gh", "pr", "view", String(pr), "--json", "body"], { cwd: wt });
+  if (viewed.code !== 0) {
+    return failed("read", viewed.stderr);
+  }
+  const { body } = JSON.parse(viewed.stdout) as { readonly body: string };
+  const linked = withDecisionSection(body, filed);
+  if (linked === body) {
+    return "unchanged";
+  }
+  const edited = run(["gh", "pr", "edit", String(pr), "--body-file", "-"], {
+    cwd: wt,
+    input: linked,
+  });
+  if (edited.code !== 0) {
+    return failed("edit", edited.stderr);
+  }
+  return "written";
+};
+
+const mergeRun = (wt: string, m: number, flags: Readonly<Record<string, string>>): StatusObject => {
+  const start = performance.now();
+  const { record } = currentRun(wt);
+  if (record.entry !== "standalone") {
+    throw new Failure("merge needs a run begun with --entry standalone");
+  }
+  const { main, branch } = gitFacts(wt, record.start);
+  const read = readMerge(main, m, record.base);
+  const head = field(read.pr, "headRefName");
+  const base = field(read.pr, "baseRefName");
+  if (head !== branch || base !== record.base) {
+    stop(
+      "not-the-pr",
+      `#${m} goes from ${String(head)} into ${String(base)}, and the run is ${branch ?? "no branch"} into ${record.base}`,
+      { pr: m },
+    );
+  }
+  if (field(read.pr, "isDraft") === true) {
+    stop("draft", `#${m} is a draft: review did not approve it, and it is not merged`, { pr: m });
+  }
+  const given = flags["--ceiling"];
+  const method = mergeAfterChecks({
+    main,
+    m,
+    base: record.base,
+    read,
+    wait: Number(flags["--wait"] ?? 300),
+    ceiling: given === undefined ? null : Number(given),
+    start,
+  });
+  return { status: "merged", pr: m, method };
 };
 
 const firstHeading = (path: string | null): string | null => {
@@ -1087,6 +1182,8 @@ const impossible = (wt: string, flags: ImpossibleFlags): StatusObject => {
 };
 
 const PR_NUMBER = /^[1-9][0-9]*$/u;
+
+const SECONDS = /^[0-9]+$/u;
 
 const checked = (args: readonly string[]): void => {
   const [sub, , third, , fifth] = args;
@@ -1132,6 +1229,8 @@ const checked = (args: readonly string[]): void => {
         }
       case "decisions":
         return count === 3 && PR_NUMBER.test(third ?? "");
+      case "merge":
+        return PR_NUMBER.test(third ?? "");
       default:
         return false;
     }
@@ -1193,6 +1292,13 @@ const dispatch = (args: readonly string[]): StatusObject => {
         throw new UsageError(flags);
       }
       return impossible(path, flags);
+    }
+    case "merge": {
+      const flags = mergeFlags(args.slice(3));
+      if (flags === null || !Object.values(flags).every((value) => SECONDS.test(value))) {
+        throw new UsageError("merge takes --wait <seconds> and --ceiling <seconds>, each once");
+      }
+      return mergeRun(path, Number(third), flags);
     }
     default:
       return decisions(path, Number(third));

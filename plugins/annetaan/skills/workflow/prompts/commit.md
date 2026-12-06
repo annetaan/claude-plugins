@@ -5,7 +5,13 @@ Handover notes: <WORKDIR>/notes.md
 <end>
 
 <if work>
-The change passed review. Follow **Committing** in `<skills>/workflow/roles/work.md`. Turn it into one commit, or into several when that helps a reader, each message in the style this repository already uses. Check that `git status --porcelain` is empty afterwards and report back.
+<if approved>
+The change passed review.
+<end>
+<if capped>
+The change did not pass review: the run left review without approve, and <WORKDIR>/not-approved.md lists what it left open. Commit it as it stands all the same, for a draft pull request, and say in the message that review did not approve it.
+<end>
+Follow **Committing** in `<skills>/workflow/roles/work.md`. Turn it into one commit, or into several when that helps a reader, each message in the style this repository already uses. Check that `git status --porcelain` is empty afterwards and report back.
 <if issue>
 The subject of the commit, or of the last one when there are several, names the issue's title, which the first line of <WORKDIR>/design.md holds after `# Issue #<n>: `.
 <end>

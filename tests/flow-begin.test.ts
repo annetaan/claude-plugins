@@ -101,6 +101,7 @@ test("begin writes every field of each entry to run.json and prints them, and st
     pr: null,
     from: null,
     tmp: null,
+    express: false,
     designSession: null,
   };
   const cases: readonly (readonly [readonly string[], Readonly<Record<string, unknown>>])[] = [
@@ -174,9 +175,12 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
     ],
     [
       ["--entry", "standalone", "--base", "main", ...common],
-      "begin --entry standalone takes --issue",
+      "begin --entry standalone takes --issue [--express]",
     ],
-    [[...STANDALONE, ...common, "--parent", "3"], "begin --entry standalone takes --issue"],
+    [
+      [...STANDALONE, ...common, "--parent", "3"],
+      "begin --entry standalone takes --issue [--express]",
+    ],
     [[...issue, ...common], "begin --entry issue takes --issue, --parent and --tmp"],
     [[...STANDALONE, "--base", "y", ...common], "begin: --base given twice"],
     [[...STANDALONE, ...common, "--bogus"], "begin: --bogus is not a flag"],
@@ -191,6 +195,116 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
   assert.equal(relative.status, 1);
   assert.match(relative.stderr, /must be absolute paths: relative\/wt/u);
   assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
+});
+
+test("begin: --express on a standalone run writes express true and status prints it", () => {
+  setup();
+  const out = flowJson(
+    "begin",
+    wt,
+    ...STANDALONE,
+    "--express",
+    "--level",
+    "high",
+    "--source",
+    "file",
+  );
+  assert.deepEqual([out.status, out.express], ["ok", true]);
+  assert.equal(JSON.parse(read(join(out.workdir, "run.json"))).express, true);
+  assert.equal(flowJson("status", wt).express, true);
+});
+
+test("begin: without --express run.json holds express false", () => {
+  setup();
+  const out = flowJson("begin", wt, ...STANDALONE, "--level", "high", "--source", "file");
+  assert.equal(JSON.parse(read(join(out.workdir, "run.json"))).express, false);
+  assert.equal(flowJson("status", wt).express, false);
+});
+
+test("begin: --express with another entry exits 1 naming the entry's flags", () => {
+  setup();
+  const common = ["--level", "high", "--source", "default", "--express"] as const;
+  const cases: readonly (readonly [readonly string[], string])[] = [
+    [
+      ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "f", ...common],
+      "begin --entry pr takes --pr and --head",
+    ],
+    [
+      [
+        "--entry",
+        "issue",
+        "--base",
+        "pj/88",
+        "--issue",
+        "12",
+        "--parent",
+        "88",
+        "--tmp",
+        tmp,
+        ...common,
+      ],
+      "begin --entry issue takes --issue, --parent and --tmp",
+    ],
+    [
+      [
+        "--entry",
+        "sync",
+        "--base",
+        "pj/88",
+        "--parent",
+        "88",
+        "--from",
+        "main",
+        "--tmp",
+        tmp,
+        ...common,
+      ],
+      "begin --entry sync takes --parent, --from and --tmp",
+    ],
+    [[...STANDALONE, ...common, "--express"], "begin: --express given twice"],
+  ];
+  for (const [flags, reason] of cases) {
+    const result = flow("begin", wt, ...flags);
+    assert.equal(result.status, 1, `begin ${flags.join(" ")}: ${result.stdout}`);
+    assert.equal(lines(result.stderr).at(-1), `flow: ${reason}`, flags.join(" "));
+  }
+  assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
+});
+
+test("status exits 1 on a run.json without express", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const runJson = JSON.parse(read(join(workdir, "run.json")));
+  delete runJson.express;
+  write(join(workdir, "run.json"), `${JSON.stringify(runJson)}\n`);
+  const result = flow("status", wt);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /holds no run\.json of this plugin version/u);
+});
+
+test("status: a committed run with not-approved.md and no approve gives next finish", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--express", "--level", "high", "--source", "default");
+  write(join(workdir, "design.md"), "# Design\n");
+  assert.equal(flowJson("design-session", wt, "claude").status, "ok");
+  git(wt, "switch", "-q", "-c", "feat");
+  write(join(wt, "a"), "the change\n");
+  write(join(workdir, "not-approved.md"), "- No seat reported in round 1.\n");
+  assert.deepEqual(stepOf(), ["commit", "work"]);
+  commit("the capped commit");
+  assert.deepEqual(stepOf(), ["bring-base-in", null]);
+  mergeInProgress();
+  assert.deepEqual(stepOf(), ["merge-task", "merge"]);
+});
+
+test("status: a committed run with neither approve nor not-approved.md gives next work", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  write(join(workdir, "design.md"), "# Design\n");
+  assert.equal(flowJson("design-session", wt, "claude").status, "ok");
+  git(wt, "switch", "-q", "-c", "feat");
+  commit("a commit before any approve");
+  assert.deepEqual(stepOf(), ["implement", "work"]);
 });
 
 test("begin stops with not-ignored and writes nothing when work-reports/ is not ignored", () => {
@@ -394,6 +508,7 @@ test("status prints branch, agents, seats, progress and files from git, the leve
     notes: null,
     adaptations: null,
     merge: null,
+    notApproved: null,
     designReview: null,
     log: null,
     decisionsRecord: null,
@@ -406,6 +521,7 @@ test("status prints branch, agents, seats, progress and files from git, the leve
     "notes.md",
     "adaptations.md",
     "merge.md",
+    "not-approved.md",
     "design-review.md",
     "log.md",
     "decisions.json",
@@ -423,6 +539,7 @@ test("status prints branch, agents, seats, progress and files from git, the leve
     notes: join(workdir, "notes.md"),
     adaptations: join(workdir, "adaptations.md"),
     merge: join(workdir, "merge.md"),
+    notApproved: join(workdir, "not-approved.md"),
     designReview: join(workdir, "design-review.md"),
     log: join(workdir, "log.md"),
     decisionsRecord: join(workdir, "decisions.json"),

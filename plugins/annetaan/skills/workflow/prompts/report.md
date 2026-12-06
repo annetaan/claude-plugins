@@ -11,6 +11,10 @@ Progress:
 
 Write a work report at <WORKDIR>/log.md. If this repository has `.github/PULL_REQUEST_TEMPLATE.md`, use it as the skeleton. Otherwise read a few recent merged pull requests (`gh pr list --state merged --limit 5`) and follow how they are written. With nothing to go on, choose a structure yourself. Whatever structure you choose, a reader has to come away with: what changed, how it was verified, per acceptance criterion and flow, read from the newest work evidence file under <WORKDIR>/review/ (`work-evidence.md`, or `work-round-` with its round and `-evidence.md`) and the newest merge evidence file (`merge-evidence.md`, or `merge-round-` with its round and `-evidence.md`) when it exists, the newest one of each kind being what holds for the final tree, a heading of its own for what neither the implementation nor the review could run and what a person has to run by hand (left out when there is nothing), a heading of its own gathering the `check wanted:` lines of the commit reports, read from <WORKDIR>/checks.md (left out when that file does not exist), the model decisions with their reasons and evidence, read from <WORKDIR>/design.md, so that a reader can overturn one, what the review changed, the review's `## Not run` entries and the test and type check results, read from the files under <WORKDIR>/review/, the files a merge resolved, read from <WORKDIR>/merge.md when it exists, the screenshots if the change shows on screen, and a heading of its own saying that the implementation session's context ran out and a new session took over, when <WORKDIR>/restarts.md exists (left out otherwise). Screenshots sit in the same directory, so link them relatively, as `![before](./before.png)`. Write it in the language this repository uses. **Do not create files outside <WORKDIR>.**
 
+<if capped>
+The change did not pass review. Open the work report with a heading `## Not approved` that copies <WORKDIR>/not-approved.md as it is, before anything else.
+
+<end>
 <if issue>
 List the adaptations the implementation session made to the issue's design, in <WORKDIR>/adaptations.md, under what changed, and what the detail pass redrew in the issue.
 <end>

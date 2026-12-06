@@ -2,6 +2,10 @@
 Read `<skills>/workflow/roles/design.md` first and follow the role it describes.
 
 The request is issue #<n>. Read it with `gh issue view <n> --json title,body,comments`.
+<if express>
+
+Express: this run asks the user only a question that cannot be taken back.
+<end>
 
 Work directory: <WORKDIR>
 

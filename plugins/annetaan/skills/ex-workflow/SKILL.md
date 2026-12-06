@@ -1,0 +1,57 @@
+---
+name: ex-workflow
+description: Runs workflow in express mode, merges its pull request into the default branch once its checks pass, and cleans up. Express mode asks only a question that cannot be taken back, takes the recommended answer of every other and files each such answer as an issue labelled `decision`, and opens a draft pull request, merged by nobody, when the review does not approve within its round cap. The repository opts in with `express: true` in `.claude/annetaan-level.md`, which /annetaan:level writes. Use it only when the user names this skill or invokes /annetaan:ex-workflow, because it merges a pull request into the default branch, deletes branches and removes worktrees.
+---
+
+# ex-workflow
+
+`ex-workflow` is `workflow` in express mode, followed by the merge and the cleanup a person would otherwise run. It
+has no agent and no script of its own, and it asks nothing of its own.
+
+**`<plugin>` below means `${CLAUDE_SKILL_DIR}/../..`**, the plugin's directory. Write it as the real absolute path
+with the `..` collapsed whenever you run a command.
+
+**A URL you give the user stands between spaces**, as **Issues in a report** in `<plugin>/shared/between-skills.md`
+says.
+
+## Before you start
+
+This skill merges a pull request into the default branch, deletes branches and removes worktrees. **Start it only
+when the user names it or invokes `/annetaan:ex-workflow`.** The args are a request, as for `/annetaan:workflow`,
+with `level=<level>` among them when the user gives one.
+
+## The steps
+
+1. **Run workflow in express mode.** Load `Skill(skill: "annetaan:workflow", args: "mode=express <the args as given>")`
+   and follow it to its **Report to the user** in `<plugin>/skills/workflow/standalone.md`. Keep the pull request URL, its number `<m>`, the
+   worktree `<WT>` and its name `<name>`.
+2. **No pull request, or a draft one**: end with workflow's report, and say why nothing was merged: workflow stopped
+   before a pull request, or the review did not approve the change and its draft waits for you. `Split: pj-plan` and
+   every other stop of workflow end here too.
+3. **Merge it.** Run this with `run_in_background`, because waiting on the checks can outlast a foreground command,
+   and wait for it to exit:
+
+   ```bash
+   <plugin>/scripts/flow.sh merge <WT> <m>
+   ```
+
+   Any `stop`, or a non-zero exit: quote its message, say that the pull request stays open and that `<WT>` stays, and
+   end. `/annetaan:cleanup <m>` removes `<WT>` once the pull request is merged or closed.
+4. **`merged`: clean up.**
+
+   ```bash
+   <plugin>/scripts/cleanup.sh check "<name>"
+   ```
+
+   A `stop`, or an `ok` whose `loses` is not empty, ends here with its message and a pointer to `/annetaan:cleanup`.
+   Otherwise:
+
+   ```bash
+   <plugin>/scripts/cleanup.sh run "<name>"
+   ```
+
+   Never pass `--discard`: after a merge nothing should be lost, and anything `loses` names is yours to judge. A
+   `stop` ends with its message and a pointer to `/annetaan:cleanup`.
+5. **Report**: the merged pull request URL, the issue URL, closed by the `Closes #<n>` line the pull request carries,
+   the URL of each decision issue workflow filed, each on a line of its own, and the cleanup in the shape
+   **Report to the user** in `<plugin>/skills/cleanup/SKILL.md` gives.

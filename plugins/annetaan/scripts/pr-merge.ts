@@ -1,0 +1,316 @@
+import { pause } from "./clock.ts";
+import { run } from "./command.ts";
+import { fetchBranch } from "./fetch.ts";
+import {
+  checkList,
+  field,
+  isObject,
+  mergeRules,
+  parseJson,
+  settleDeadline,
+  verdict,
+  type Check,
+  type JsonObject,
+  type MergeRules,
+  type Verdict,
+} from "./pure/pr-checks.ts";
+import { splitLines } from "./pure/text.ts";
+import { ceilingSeconds, jobTimeouts, type JobTimeout } from "./pure/workflow-timeouts.ts";
+import { triggers } from "./pure/workflow-triggers.ts";
+import { Failure, stop } from "./status.ts";
+
+export const repoView = (where: string): JsonObject => {
+  const result = run(
+    [
+      "gh",
+      "repo",
+      "view",
+      "--json",
+      "nameWithOwner,viewerPermission,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
+    ],
+    { cwd: where },
+  );
+  if (result.code !== 0) {
+    throw new Failure(`cannot read the repository: ${result.stderr.trim()}`);
+  }
+  const view = parseJson(result.stdout);
+  if (!isObject(view)) {
+    throw new Failure("cannot read the repository: unreadable output from gh repo view");
+  }
+  return view;
+};
+
+export const nameWithOwner = (view: JsonObject): string => String(view["nameWithOwner"]);
+
+export const apiJson = (where: string, args: readonly string[]): unknown => {
+  const result = run(["gh", "api", ...args], { cwd: where });
+  return result.code === 0 ? (parseJson(result.stdout) ?? null) : null;
+};
+
+const CLASSIC_QUERY =
+  "query($owner: String!, $name: String!, $q: String!) { repository(owner: $owner, name: $name) { " +
+  "ref(qualifiedName: $q) { branchProtectionRule { requiredApprovingReviewCount " +
+  "requiresCodeOwnerReviews requiresStatusChecks } } } }";
+
+export const rules = (repo: string, base: string, view: JsonObject, main: string): MergeRules => {
+  const owner = repo.slice(0, repo.indexOf("/"));
+  const name = repo.slice(repo.indexOf("/") + 1);
+  const ruleset = apiJson(main, [`repos/${repo}/rules/branches/${base}`]);
+  const branch = apiJson(main, [`repos/${repo}/branches/${base}`]);
+  const q = apiJson(main, [
+    "graphql",
+    "-f",
+    `owner=${owner}`,
+    "-f",
+    `name=${name}`,
+    "-f",
+    `q=refs/heads/${base}`,
+    "-f",
+    `query=${CLASSIC_QUERY}`,
+  ]);
+  const classic = isObject(q)
+    ? field(field(field(q["data"], "repository"), "ref"), "branchProtectionRule")
+    : undefined;
+  const owners = run([
+    "git",
+    "-C",
+    main,
+    "ls-tree",
+    "--name-only",
+    `origin/${base}`,
+    "--",
+    "CODEOWNERS",
+    ".github/CODEOWNERS",
+    "docs/CODEOWNERS",
+  ]);
+  return mergeRules({
+    ruleset: Array.isArray(ruleset) ? ruleset : null,
+    protected: isObject(branch) ? branch["protected"] : undefined,
+    classic: isObject(classic) ? classic : null,
+    codeowners: owners.code === 0 && owners.stdout.trim() !== "",
+    view,
+  });
+};
+
+const pullRequestWorkflows = (
+  main: string,
+  ref: string,
+  base: string,
+): readonly (readonly JobTimeout[])[] | null => {
+  const listing = run([
+    "git",
+    "-C",
+    main,
+    "ls-tree",
+    "--name-only",
+    ref,
+    "--",
+    ".github/workflows/",
+  ]);
+  if (listing.code !== 0) {
+    return null;
+  }
+  const workflows: (readonly JobTimeout[])[] = [];
+  for (const path of splitLines(listing.stdout)) {
+    if (!path.endsWith(".yml") && !path.endsWith(".yaml")) {
+      continue;
+    }
+    const shown = run(["git", "-C", main, "show", `${ref}:${path}`]);
+    if (shown.code !== 0) {
+      return null;
+    }
+    if (triggers(shown.stdout, base)) {
+      workflows.push(jobTimeouts(shown.stdout));
+    }
+  }
+  return workflows;
+};
+
+const NO_CHECKS = "no checks reported on the";
+
+type Registered = { readonly n: number | null; readonly error: string | null };
+
+type CheckRows = { readonly rows: readonly unknown[] | null; readonly error: string | null };
+
+const readChecks = (where: string, m: number, fields: string): CheckRows => {
+  const result = run(["gh", "pr", "checks", String(m), "--json", fields], { cwd: where });
+  const found = parseJson(result.stdout);
+  if (Array.isArray(found)) {
+    return { rows: found, error: null };
+  }
+  if ((result.stdout + result.stderr).includes(NO_CHECKS)) {
+    return { rows: [], error: null };
+  }
+  if (result.code === 0) {
+    return { rows: null, error: "unreadable output from gh pr checks" };
+  }
+  return {
+    rows: null,
+    error: result.stderr.trim() || result.stdout.trim() || `gh pr checks exited ${result.code}`,
+  };
+};
+
+const registered = (where: string, m: number): Registered => {
+  const { rows, error } = readChecks(where, m, "name");
+  return { n: rows === null ? null : rows.length, error };
+};
+
+type Settled =
+  | { readonly kind: "unreadable"; readonly error: string }
+  | { readonly kind: Verdict; readonly checks: readonly Check[] };
+
+const checksOn = (where: string, m: number): Settled => {
+  const { rows, error } = readChecks(where, m, "name,bucket,link");
+  const checks = checkList(rows);
+  if (checks === null) {
+    return { kind: "unreadable", error: error ?? "unreadable output from gh pr checks" };
+  }
+  return { kind: verdict(checks), checks };
+};
+
+const POLL_MS = Number(process.env["ANNETAAN_POLL_MS"] ?? 10_000);
+
+const waitForChecks = (where: string, m: number, wait: number): Registered => {
+  const deadline = performance.now() + wait * 1000;
+  for (;;) {
+    const found = registered(where, m);
+    const left = deadline - performance.now();
+    if ((found.n !== null && found.n > 0) || left <= 0) {
+      return found;
+    }
+    pause(Math.min(POLL_MS, left));
+  }
+};
+
+const settle = (where: string, m: number, deadline: number): Settled => {
+  for (;;) {
+    const found = checksOn(where, m);
+    const left = deadline - performance.now();
+    if (found.kind !== "pending" || left <= 0) {
+      return found;
+    }
+    pause(Math.min(POLL_MS, left));
+  }
+};
+
+const checkNames = (checks: readonly Check[], buckets: readonly string[]): string =>
+  checks
+    .filter((c) => buckets.includes(c.bucket))
+    .map((c) => `${c.name} ${c.link}`.trim())
+    .join(", ");
+
+export type MergeRead = {
+  readonly view: JsonObject;
+  readonly rules: MergeRules;
+  readonly pr: unknown;
+};
+
+export const readMerge = (main: string, m: number, base: string): MergeRead => {
+  const view = repoView(main);
+  const found = rules(nameWithOwner(view), base, view, main);
+  const read = run(
+    [
+      "gh",
+      "pr",
+      "view",
+      String(m),
+      "--json",
+      "reviewDecision,mergeStateStatus,isDraft,headRefName,baseRefName,state",
+    ],
+    { cwd: main },
+  );
+  if (read.code !== 0) {
+    throw new Failure(`cannot read #${m}: ${read.stderr.trim()}`);
+  }
+  return { view, rules: found, pr: parseJson(read.stdout) };
+};
+
+export type MergeTarget = {
+  readonly main: string;
+  readonly m: number;
+  readonly base: string;
+  readonly read: MergeRead;
+  readonly wait: number;
+  readonly ceiling: number | null;
+  readonly start: number;
+};
+
+export const mergeAfterChecks = (target: MergeTarget): string => {
+  const { main, m, base, read, wait, ceiling, start } = target;
+  const { view, rules: found, pr } = read;
+  const head = String(field(pr, "headRefName"));
+  const decision = field(pr, "reviewDecision");
+  if (decision === "REVIEW_REQUIRED" || decision === "CHANGES_REQUESTED") {
+    stop("review", `#${m} has review decision ${decision}`, { pr: m });
+  }
+  if (field(pr, "mergeStateStatus") === "DIRTY") {
+    stop("conflict", `#${m} conflicts with ${base}`, { pr: m });
+  }
+  const method = found.mergeMethod;
+  if (method === null) {
+    return stop(
+      "no-merge-method",
+      `the rules on ${base} leave no merge method that ${nameWithOwner(view)} allows`,
+      { pr: m },
+    );
+  }
+  if (fetchBranch(main, head).code !== 0) {
+    stop("checks-unreadable", `cannot fetch ${head} from origin to read its workflows`, { pr: m });
+  }
+  const workflows = pullRequestWorkflows(main, `origin/${head}`, base);
+  if (workflows === null) {
+    return stop("checks-unreadable", `cannot read the workflows on origin/${head}`, { pr: m });
+  }
+  if (found.requiredChecks !== "no" || workflows.length > 0) {
+    const checks = waitForChecks(main, m, wait);
+    if (checks.n === null) {
+      stop("checks-unreadable", `cannot read the checks on #${m}: ${checks.error ?? ""}`, {
+        pr: m,
+      });
+    }
+    if (checks.n === 0 && found.requiredChecks === "yes") {
+      stop(
+        "no-checks",
+        `${base} requires a check, and none registered on #${m} within ${wait} seconds`,
+        { pr: m },
+      );
+    }
+  }
+  const settleStart = performance.now();
+  const settled = settle(
+    main,
+    m,
+    settleDeadline({
+      start,
+      settleStart,
+      ceilingSeconds: ceiling ?? ceilingSeconds(workflows),
+      driverMs: process.env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"],
+    }),
+  );
+  if (settled.kind === "unreadable") {
+    stop("checks-unreadable", `cannot read the checks on #${m}: ${settled.error}`, { pr: m });
+  } else if (settled.kind === "fail") {
+    stop(
+      "checks-failed",
+      `checks failed on #${m}: ${checkNames(settled.checks, ["fail", "cancel"])}`,
+      { pr: m },
+    );
+  } else if (settled.kind === "pending") {
+    stop(
+      "checks-timeout",
+      `checks on #${m} still pending after ${Math.round((performance.now() - settleStart) / 60_000)} minutes: ${checkNames(settled.checks, ["pending"])}`,
+      { pr: m },
+    );
+  }
+  if (field(pr, "isDraft") === true) {
+    const ready = run(["gh", "pr", "ready", String(m)], { cwd: main });
+    if (ready.code !== 0) {
+      stop("merge-failed", `cannot mark #${m} ready: ${ready.stderr.trim()}`, { pr: m });
+    }
+  }
+  const merged = run(["gh", "pr", "merge", String(m), `--${method}`], { cwd: main });
+  if (merged.code !== 0) {
+    stop("merge-failed", `cannot merge #${m}: ${merged.stderr.trim()}`, { pr: m });
+  }
+  return method;
+};

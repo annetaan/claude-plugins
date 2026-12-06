@@ -1,4 +1,4 @@
-import { splitLines } from "../../../../scripts/pure/text.ts";
+import { splitLines } from "./text.ts";
 
 export type JobTimeout = { readonly job: string; readonly minutes: number | null };
 

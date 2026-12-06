@@ -8,7 +8,8 @@ files that names the directory `level.sh` runs in and whether `<level>` comes fr
    `level=<level>` in the args, `standard` or `high`, and is left out when the args carry none. The level and the
    runners are read from `.claude/annetaan-level.md` on origin's default branch, and from nowhere else.
 2. It prints `status: ok` with `level`, `source` (`file`, `override` or `default`), `ref`, `evaluated`, `reviewBy`,
-   `runners`, `warning`, `line`, `agents` and `seats`. `runners.<role>` is `agy` or `claude` for each of
+   `runners`, `express`, `warning`, `line`, `agents` and `seats`. `express` is `false` unless the file says `true`.
+   `runners.<role>` is `agy` or `claude` for each of
    `workflow-design`, `workflow-design-reviewer`, `pj-planner` and `pj-reviewer`: what the file's `runners:` block
    says for the role, and otherwise its default, `claude` for `workflow-design` and `agy` for the other three. A
    missing or ignored file gives every role its default. `<level>` overrides the level only, and nothing overrides
