@@ -13,7 +13,8 @@ Claude Code.
 - It makes no worktree and runs no **Begin** in `SKILL.md`: the worktree is the earlier run's, and it already holds
   a run.
 - It asks one question, at **The check-in** below, and asks nothing else beyond what the entry's own flow asks.
-- Once the check-in is answered, the run is its entry's again: read `standalone.md` or `from-pr.md`, and go on as
+- Once the check-in is answered, the run is its entry's again: read `standalone.md` or `from-pr.md`, and
+  `express.md` too when `express` of the status is true, and go on as
   **Going on from `next`** below says. **After a context summary** in `SKILL.md` brings the run back as for any run,
   with that entry's file.
 

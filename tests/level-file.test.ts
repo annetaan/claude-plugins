@@ -36,7 +36,43 @@ test("parseLevelFile reads the level and the two dates from the front matter", (
     evaluated: "2026-01-01",
     reviewBy: "2026-04-01",
     runners: DEFAULTS,
+    express: false,
   });
+});
+
+test("parse: express other than true or false makes the file invalid", () => {
+  assert.deepEqual(parseLevelFile(file("high", "2026-01-01", "2026-04-01", "express: yes\n")), {
+    invalid: "express is not true or false",
+  });
+  assert.deepEqual(parseLevelFile(file("high", "2026-01-01", "2026-04-01", "express:\n")), {
+    invalid: "express is not true or false",
+  });
+});
+
+test("show: express true in the front matter prints express true", () => {
+  const read = {
+    problem: null,
+    ref: "origin/main",
+    text: file("high", "2026-01-01", "2026-04-01", "express: true\n"),
+  };
+  assert.equal(showFields(read, null, "2026-02-01")["express"], true);
+  assert.equal(showFields(read, "standard", "2026-02-01")["express"], true);
+});
+
+test("show: no express key prints express false", () => {
+  const read = {
+    problem: null,
+    ref: "origin/main",
+    text: file("high", "2026-01-01", "2026-04-01"),
+  };
+  assert.equal(showFields(read, null, "2026-02-01")["express"], false);
+  assert.equal(showFields({ problem: "offline" }, null, "2026-02-01")["express"], false);
+  const invalid = {
+    problem: null,
+    ref: "origin/main",
+    text: file("high", "2026-01-01", "2026-04-01", "express: on\n"),
+  };
+  assert.equal(showFields(invalid, null, "2026-02-01")["express"], false);
 });
 
 test("parseLevelFile reads the runners block and fills the roles it leaves out from the defaults", () => {

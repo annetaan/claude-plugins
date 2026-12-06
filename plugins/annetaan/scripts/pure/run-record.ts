@@ -2,6 +2,7 @@ import { LEVEL_SEATS } from "./agent-table.ts";
 import { showAgents, showSeats, type Runner } from "./level-file.ts";
 import type { PhaseEntry } from "./phases.ts";
 import { scopeState, type ReviewDir } from "./review-file.ts";
+import { DIGIT } from "./text.ts";
 
 const ENTRIES = ["standalone", "pr", "issue", "sync"] as const;
 
@@ -23,6 +24,7 @@ export type RunRecord = {
   readonly pr: number | null;
   readonly from: string | null;
   readonly tmp: string | null;
+  readonly express: boolean;
   readonly designSession: DesignSession | null;
   readonly phases: readonly PhaseEntry[];
 };
@@ -32,6 +34,7 @@ export type RunFiles = {
   readonly notes: string | null;
   readonly adaptations: string | null;
   readonly merge: string | null;
+  readonly notApproved: string | null;
 };
 
 export type NextStep = "design" | "work" | "merge" | "finish";
@@ -81,6 +84,15 @@ const ENTRY_FLAGS: Readonly<Record<Entry, readonly string[]>> = {
   sync: ["--parent", "--from", "--tmp"],
 };
 
+const EXPRESS = "--express";
+
+const ENTRY_SWITCHES: Readonly<Record<Entry, readonly string[]>> = {
+  standalone: [EXPRESS],
+  pr: [],
+  issue: [],
+  sync: [],
+};
+
 const COMMON: readonly string[] = ["--entry", "--base", "--level", "--source"];
 
 const listed = (words: readonly string[]): string =>
@@ -89,7 +101,10 @@ const listed = (words: readonly string[]): string =>
     : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1] ?? ""}`;
 
 const takes = (entry: Entry): string =>
-  `begin --entry ${entry} takes ${listed(ENTRY_FLAGS[entry])}`;
+  [
+    `begin --entry ${entry} takes ${listed(ENTRY_FLAGS[entry])}`,
+    ...ENTRY_SWITCHES[entry].map((flag) => `[${flag}]`),
+  ].join(" ");
 
 const isEntry = (word: string): word is Entry => (ENTRIES as readonly string[]).includes(word);
 
@@ -101,11 +116,15 @@ export const beginFlags = (
   const given = new Map<string, string>();
   for (let i = 0; i < args.length; i += 1) {
     const word = args[i] ?? "";
-    if (!isValueFlag(word)) {
+    if (word !== EXPRESS && !isValueFlag(word)) {
       return `begin: ${word} is not a flag`;
     }
     if (given.has(word)) {
       return `begin: ${word} given twice`;
+    }
+    if (word === EXPRESS) {
+      given.set(word, "");
+      continue;
     }
     const value = args[i + 1];
     if (value === undefined) {
@@ -137,7 +156,7 @@ export const beginFlags = (
     }
   }
   const needs = ENTRY_FLAGS[entry];
-  const allowed = new Set([...COMMON, ...needs]);
+  const allowed = new Set([...COMMON, ...needs, ...ENTRY_SWITCHES[entry]]);
   if (needs.some((flag) => !given.has(flag)) || [...given.keys()].some((f) => !allowed.has(f))) {
     return takes(entry);
   }
@@ -157,6 +176,7 @@ export const beginFlags = (
     pr: number("--pr"),
     from: text("--from"),
     tmp: text("--tmp"),
+    express: given.has(EXPRESS),
     designSession: null,
   };
 };
@@ -171,6 +191,8 @@ export const designSessionArgs = (args: readonly string[]): DesignSession | stri
   }
   return "design-session needs agy <conversationId> or claude";
 };
+
+export const HEAD_LINE = new RegExp(`^(?:Implements|Part of|Closes) #${DIGIT}+\\s*$`, "u");
 
 export const prHead = (record: Readonly<RunRecord>): readonly string[] => {
   if (record.entry === "issue") {
@@ -247,6 +269,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     pr,
     from,
     tmp,
+    express,
     designSession,
     phases,
   } = found;
@@ -263,6 +286,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     !numberOrNull(pr) ||
     !textOrNull(from) ||
     !textOrNull(tmp) ||
+    typeof express !== "boolean" ||
     !designSessionOrNull(designSession) ||
     !phasesOf(phases)
   ) {
@@ -280,6 +304,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     pr,
     from,
     tmp,
+    express,
     designSession,
     phases,
   };
@@ -317,5 +342,7 @@ export const nextStep = (record: Readonly<RunRecord>, state: Readonly<RunState>)
   if (merging) {
     return "merge";
   }
-  return approves(review, "work") && !dirty && progress.length > 0 ? "finish" : "work";
+  return (approves(review, "work") || files.notApproved !== null) && !dirty && progress.length > 0
+    ? "finish"
+    : "work";
 };

@@ -35,11 +35,13 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 
 | Plugin | Install | Skills |
 | --- | --- | --- |
-| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [9 skills](plugins/annetaan/README.md#skills) |
+| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [10 skills](plugins/annetaan/README.md#skills) |
 | [remote-launcher](plugins/remote-launcher) | `/plugin install remote-launcher@annetaan` | [1 skill](plugins/remote-launcher/README.md#skills) |
 
 - [workflow](plugins/annetaan/skills/workflow) runs one implementation, from design to pull request, in a worktree of its own, and
   [cleanup](plugins/annetaan/README.md#cleanup) tidies up after it.
+  [ex-workflow](plugins/annetaan/README.md#ex-workflow) runs it in express mode, asking only what cannot be taken
+  back, and merges and cleans up once the checks pass, in a repository that turned express mode on.
 - [pj-plan and pj-auto](plugins/annetaan/README.md#pj-plan-and-pj-auto)
   run larger work as projects on GitHub, each task implemented through workflow, and
   [cleanup](plugins/annetaan/README.md#cleanup) tidies up once you have merged it.

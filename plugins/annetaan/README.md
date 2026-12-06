@@ -47,7 +47,8 @@ project. Everything else each one reads from GitHub afresh.
 
 Which skill to start with:
 
-- A change a reviewer can judge as one pull request: `/annetaan:workflow`.
+- A change a reviewer can judge as one pull request: `/annetaan:workflow`, or `/annetaan:ex-workflow` to have it
+  merged once its checks pass, in a repository that turned [express mode](#ex-workflow) on.
 - Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, project, initiative](#task-project-initiative)): `/annetaan:pj-plan`.
 
 `try-it` serves the questions of workflow and the pj skills: when a question is about how something looks or feels,
@@ -179,6 +180,24 @@ What it needs: a clone with an `origin` remote on GitHub, and `gh` 2.99.0 or lat
 
 ```
 /annetaan:workflow add filter conditions to the search form
+```
+
+### ex-workflow
+
+`/annetaan:ex-workflow` ([details](skills/ex-workflow/SKILL.md)) runs `workflow` in express mode, then merges its pull
+request into the default branch once every check on it passes, and cleans up as `/annetaan:cleanup` would. Express
+mode asks you only a question that cannot be taken back, such as one about data, money or a contract. Every other
+question takes its recommended answer, marked `(by model)` in the design, and each one becomes an issue labelled
+`decision`, linked from the pull request under `## Decision issues`, so you read them afterwards. An express run
+always starts from the default branch. When the review does not approve within its round cap, the change goes up as
+a draft pull request headed `## Not approved`, and nothing merges it. A repository turns express mode on with
+`express: true` in its [level file](#levels), which `/annetaan:level` asks about. Without it, `ex-workflow` stops
+before it makes a worktree. `mode=express` in the args of `/annetaan:workflow` runs express mode without the merge.
+
+What it needs: what `workflow` needs, and push access to the default branch.
+
+```
+/annetaan:ex-workflow add filter conditions to the search form
 ```
 
 ### pj-plan and pj-auto
@@ -357,7 +376,7 @@ date, which of those pull requests were reverted or fixed on the same lines with
 design session, how each standalone run's design answered its design review and which rejected findings a fix pull
 request proved right within 14 days, and how long pj-auto waited on your decisions, and an evaluator reads the code for how tidy the design is and how hard the problems are. Each
 number comes with a note when ten or fewer runs stand behind it, since ten runs is not enough to compare two designs. It shows the proposal with its
-reasons and asks, in one call, which level to use and which agents run on `agy`, and lists the runs in your clone's `IMPOSSIBLE.md`
+reasons and asks, in one call, which level to use, which agents run on `agy` and whether express mode is on, and lists the runs in your clone's `IMPOSSIBLE.md`
 that stopped on other models than the choice gives, so you can pick some to run again. Then it works in a
 [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-level.md`,
 commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
@@ -532,6 +551,8 @@ Antigravity CLI `agy` when `agy` can take the run, and on the Claude agent of th
 `workflow-design` and `agy` for the other three. A file with a top-level `runner:` line, an unknown role, a role
 named twice or a value other than `agy` or `claude` is ignored with a warning, as a bad level is, and the run goes on
 at `standard` with the default runners. `level=<level>` does not change the runners, and `/annetaan:level` sets them.
+The file may also carry `express: true`, which lets [ex-workflow](#ex-workflow) and `mode=express` run, or
+`express: false`, the same as no line. Any other value is ignored with a warning, as a bad level is.
 
 ```yaml
 ---
@@ -541,6 +562,7 @@ runners:
   workflow-design-reviewer: agy
   pj-planner: agy
   pj-reviewer: agy
+express: false
 evaluated: 2026-11-23
 review-by: 2027-02-21
 ---

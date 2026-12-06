@@ -236,13 +236,26 @@ open, review seat a reads the whole change once more, the design and the diff, a
 technology, infrastructure, database or delivery: a library, service or major version added or swapped, hosting,
 queues, caches or secrets, a store, a table or a migration, a deploy or release pipeline. The implementation session
 does not judge its own decisions. Decisions you settled yourself, an answered question, a ticked box in an issue or
-what your request named, are not filed.
+what your request named, are not filed. An open question the run answered for you, in [express mode](#express-mode),
+is filed whatever its subject.
 
 Each decision becomes one issue labelled `decision`, with four parts: what was decided, the other options and why this
 one, where it landed (the pull request and the files), and how to overturn it. The label is created when the
 repository lacks it. Close the issue once you have read it. To overturn the decision, run the request under "To
-overturn it" as it stands: it is a full `/annetaan:workflow` request. Filing never holds the pull request back, and a
+overturn it" as it stands: it is a full `/annetaan:workflow` request. The pull request body lists every issue filed
+for it under `## Decision issues`, right after its first line. Filing never holds the pull request back, and a
 run that could not file says why in its final message.
+
+## Express mode
+
+`mode=express` in the args, which `/annetaan:ex-workflow` passes, runs the same flow with fewer stops, in a
+repository whose level file says `express: true` ([Levels](../../README.md#levels)); elsewhere the run stops before
+it makes a worktree. The design session answers each open question you could take back with its recommended option, marked
+`(by model)`, and only a question that cannot be taken back, such as one about data, money or a contract, is asked.
+Each answer it took is filed as a decision. The base is always the default branch, and ignored files
+`.worktreeinclude` does not name take the recommended answer without a question. At the round cap of the change, the
+run asks nothing: it commits the change as it stands and opens a draft pull request headed `## Not approved` with
+the findings still open. `ex-workflow` merges no draft.
 
 ## The worktree and cleaning up
 
@@ -391,6 +404,7 @@ before it touches anything**.
 | --- | --- |
 | `SKILL.md` | the procedure for the orchestrator, which is the main session: which file each of the three entries reads, **Begin**, the run's files, the agents, the prompts and the rules every entry shares |
 | `standalone.md` | the standalone run: design, the open questions and the start message, the branch, bringing the base in, recording a stop in `IMPOSSIBLE.md` and the report |
+| `express.md` | what an express run does in place of the base question, the `.worktreeinclude` questions, the open questions, the round cap and the question after a stop |
 | `loop.md` | the loop every entry and pj-auto's run of an issue runs: implement, review, respond, commit, a broken design and the round cap |
 | `from-pr.md` | resolving the conflicts of a pull request that is already open |
 | `from-resume.md` | resuming a standalone run or a run from a pull request in a new session: finding its worktree, the check-in, a change to the design, and going on from where `flow.sh status` says it stands |
@@ -417,7 +431,8 @@ Workflow runs these from the plugin's `scripts/`:
 - [level.ts](../../scripts/level.ts): the code `level.sh` runs
 - [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
 - [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
-- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md`, and records a run that stopped with no pull request in `IMPOSSIBLE.md`
+- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md` and lists them in the pull request body, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
+- [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge` and pj-auto's `run.sh merge`
 - [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
 - [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns and the design review on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O

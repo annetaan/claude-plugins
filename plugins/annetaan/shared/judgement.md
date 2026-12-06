@@ -98,7 +98,7 @@ Never questions on their own: a name other code will depend on, a trade-off betw
 
 **A choice that touches the user's machine or habits is still a preference**: the package manager, the lowest runtime version, git hooks, a new feature's default, a human approval step. Bad: picking npm for a pnpm user because a `package-lock.json` is there.
 
-**Inside a pj project, only a question that cannot be taken back stops the work**: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see. It waits for the human's tick. Any other goes ahead: the model ticks the `(recommended)` option, marks it `(by model)` in the parent issue, and the human may tick another until the project's pull request merges. In `pj-plan` and a standalone `workflow` run every question is asked.
+**Inside a pj project, only a question that cannot be taken back stops the work**: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see. It waits for the human's tick. Any other goes ahead: the model ticks the `(recommended)` option, marks it `(by model)` in the parent issue, and the human may tick another until the project's pull request merges. In `pj-plan` and a standalone `workflow` run every question is asked, except in an express run of `workflow`, which asks only one that cannot be taken back.
 
 An approval before a step that cannot be taken back is no fork here: it is never dropped.
 

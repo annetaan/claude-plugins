@@ -178,6 +178,7 @@ export const RECORD_KEYS = [
   "pr",
   "from",
   "tmp",
+  "express",
   "designSession",
   "phases",
 ] as const;

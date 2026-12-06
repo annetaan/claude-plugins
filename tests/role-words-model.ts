@@ -59,6 +59,7 @@ const WF = `${SKILLS}/workflow`;
 const PA = `${SKILLS}/pj-auto`;
 const PP = `${SKILLS}/pj-plan`;
 const PR = `${SKILLS}/pj-roadmap`;
+const EX = `${SKILLS}/ex-workflow`;
 
 const JUDGEMENT_FOR_WORKFLOW: ReadTarget = {
   path: `${SH}/judgement.md`,
@@ -108,6 +109,7 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${SH}/level.md` },
     ],
     may: [
+      { path: `${WF}/express.md` },
       { path: `${WF}/merge-task.md` },
       { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
       JUDGEMENT_FOR_WORKFLOW,
@@ -115,6 +117,36 @@ export const ROLES: readonly RoleSpec[] = [
         path: `${SH}/between-skills.md`,
         sections: ["Commands", "Issues in a report", "Labels", "A question to try"],
       },
+    ],
+    notRead: [
+      `${WF}/from-pr.md`,
+      `${WF}/from-resume.md`,
+      `${WF}/roles/work.md`,
+      `${PA}/steps/run-issue.md`,
+      `${SH}/state.md`,
+    ],
+  },
+  {
+    name: "ex-workflow main",
+    entry: `${EX}/SKILL.md`,
+    always: [
+      { path: `${WF}/SKILL.md` },
+      { path: `${WF}/standalone.md` },
+      { path: `${WF}/express.md` },
+      { path: `${WF}/worktree.md` },
+      { path: `${WF}/loop.md` },
+      { path: `${WF}/finish.md` },
+      { path: `${SH}/level.md` },
+    ],
+    may: [
+      { path: `${WF}/merge-task.md` },
+      { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
+      JUDGEMENT_FOR_WORKFLOW,
+      {
+        path: `${SH}/between-skills.md`,
+        sections: ["Commands", "Issues in a report", "Labels", "A question to try"],
+      },
+      { path: `${SKILLS}/cleanup/SKILL.md`, sections: ["Report to the user"] },
     ],
     notRead: [
       `${WF}/from-pr.md`,
@@ -141,6 +173,7 @@ export const ROLES: readonly RoleSpec[] = [
     ],
     notRead: [
       `${WF}/standalone.md`,
+      `${WF}/express.md`,
       `${WF}/from-resume.md`,
       `${WF}/finish.md`,
       `${WF}/roles/work.md`,
@@ -153,6 +186,7 @@ export const ROLES: readonly RoleSpec[] = [
     always: [{ path: `${WF}/from-resume.md` }, { path: `${WF}/worktree.md` }],
     may: [
       { path: `${WF}/standalone.md` },
+      { path: `${WF}/express.md` },
       { path: `${WF}/from-pr.md` },
       { path: `${WF}/loop.md` },
       { path: `${WF}/merge-task.md` },
@@ -274,6 +308,7 @@ export const ROLES: readonly RoleSpec[] = [
       `${WF}/roles/design.md`,
       `${WF}/roles/work.md`,
       `${WF}/standalone.md`,
+      `${WF}/express.md`,
       `${WF}/from-pr.md`,
       `${WF}/from-resume.md`,
     ],

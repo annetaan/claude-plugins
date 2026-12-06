@@ -70,7 +70,7 @@ Go back to **Review**.
 
 Run `<plugin>/scripts/flow.sh prompt <WT> commit <scope>`. Its line goes to the implementation session by
 `SendMessage`, or by `Agent` with the `model`, `effort` and `fallback` it printed when no session is left. The
-approved change becomes one commit, or several when that helps a reader, and the empty `git status --porcelain` is
+change becomes one commit, or several when that helps a reader, and the empty `git status --porcelain` is
 checked. In a run from an issue or a sync the report ends with the handover notes.
 
 Check it yourself with `git log --oneline <START>..HEAD`, `git status --porcelain`, and `git branch --show-current` to confirm the branch has not moved. Anything left in the working tree needs an explanation from the implementation session. Screenshots inside `<WORKDIR>` are ignored by git and can stay.
