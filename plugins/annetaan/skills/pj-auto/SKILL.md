@@ -231,7 +231,7 @@ no `runner=` argument. The issue and project-pr steps keep `level` and `source`:
     `/annetaan:try-it <issue URL> D<n>`
   - `contradictory`: leave one box ticked, on the sub-issue or on the parent `issues` names, then
     `/annetaan:pj-auto <P>`
-  - `waits`: merge the projects it waits on
+  - `waits`: merge the projects and close the other issues it waits on
   - `merge-project-pr`: merge the project's pull request at `url`, then `/annetaan:cleanup <P>`, which closes the
     parent, names the projects that can be split now, removes the project's worktrees and its base branch, and brings
     the local `<from>` up to date

@@ -109,7 +109,7 @@ for the whole run. The issue is the design in its goal, its boundary and its che
 still hold**, and write no second design. It rides on part 7 of **What to return** and
 `<plugin>/shared/judgement.md`.
 
-**What the prompt carries**: the issue `#<n>`, the parent `#<P>`, the parents it `Waits on:`, the absolute paths of
+**What the prompt carries**: the issue `#<n>`, the parent `#<P>`, the issues it `Waits on:`, the absolute paths of
 `shared/format.md` and `project.sh`, the `Work directory:`, `Design: <WORKDIR>/design.md`,
 `Handover notes: <WORKDIR>/notes.md`, a `Scratch:` line, and last the text of `$FLOW/prompts/worktree-line.md`, which
 `flow.sh prompt` appends to every prompt it writes, with the real paths for `<WT>` and `<MAIN>`.

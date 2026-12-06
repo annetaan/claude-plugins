@@ -2,7 +2,7 @@
 
 > This file is read by `pj-auto`'s main session for a `split` step that `project.sh <P> --next` names. The paths it uses are the ones **Paths: `$AUTO`** in `SKILL.md` gives, and `$TMP` is the one from **The drive** in `SKILL.md`.
 
-The split step splits one project that `pj-plan` filed into sub-issues, once every project it waits on is merged. It
+The split step splits one project that `pj-plan` filed into sub-issues, once every issue it waits on is merged. It
 designs nothing and writes no issue body: a planner draws the split, one issue writer per task draws that task, and the
 main session carries their output onto GitHub in the same step. The user reaches the split only through the parent: a
 decision only the user can settle is written into the parent's `## Decisions`, open when it cannot be taken back and
@@ -71,7 +71,7 @@ of `issue.sh` are in **Writing to GitHub** in `shared/between-skills.md`.
    ```
 
    It has to succeed, with `parent.state` `OPEN` and `parent.merged` false. When it fails, for instance with `has no
-   From: line`, `#<Q>` is no project and gets no edge (`shared/format.md`, **Relationships**). A `#<Q>` that is
+   From: line`, `#<Q>` is no project and gets no edge: the split orders projects only. A `#<Q>` that is
    merged needs no edge, and one closed without a merge never merges.
 
    For the outcomes `tasks` and `decide`, build the parent body that the step writes:

@@ -13,7 +13,7 @@ this file.
 | --- | --- |
 | `pj-plan` | designs one initiative or other large request in broad strokes, cuts it into projects, and files one parent issue per project, with blocked-by relationships between the parents, and, for a request that is a roadmap entry, the `Roadmap:` line on one parent of the last stage |
 | `pj-auto` | carries one project from its split to its pull request, one step at a time, each step the one `project.sh <P> --next` names |
-| `pj-auto`'s split step | draws the split of one project into tasks once every project it waits on is merged and files its sub-issues in the same step, with the decisions they need, the blocked-by relationships inside the project, the run order and the titles; or writes into the parent a decision only the user can settle that cannot be taken back, or a wait on a project the split needs |
+| `pj-auto`'s split step | draws the split of one project into tasks once every issue it waits on is merged and files its sub-issues in the same step, with the decisions they need, the blocked-by relationships inside the project, the run order and the titles; or writes into the parent a decision only the user can settle that cannot be taken back, or a wait on a project the split needs |
 | `pj-auto`'s doctor step | reviews a whole project against the boxes the user ticked and the code, has the issue writers redraw what no longer holds, draws the stubs, resolves the blockers, rewrites the run order and the titles, labels an issue `ready`, and, under a parent with a `Roadmap:` line, files the roadmap task once every other sub-issue is closed |
 | `pj-auto`'s issue step | creates a project's base branch when it first starts on the project, merges the branch it was made from into the base branch when that branch has moved, then takes every workable sub-issue that waits on no other, side by side, each in a worktree of its own, checks once per issue that its premises hold on the base branch (redrawing its body and the order of the issues left when the code asks for it), runs each through workflow's task loop and merges them into the base branch one at a time |
 | `pj-auto`'s project-pr step | once every sub-issue is closed, merges the branch the base branch was made from into it again and opens the pull request from the base branch into that branch, and resolves the conflicts of that pull request |
@@ -79,7 +79,7 @@ project.sh --start
 ## The base branch
 
 Only `pj-auto`'s issue step creates `pj/<P>`. It does so when it starts on the project, the base branch does not exist yet,
-and every project in `waitsOn` is `merged` (`state.md`, **When a project is merged**), which always holds for a
+and every entry of `waitsOn` is `merged` (`state.md`, **When a project is merged**), which always holds for a
 project that waits on none. It cuts the base branch from the tip of `<from>`, the branch the parent's `From:` line
 names (`format.md`, **The parent issue body**), through the GitHub API, in `run.sh start`
 (`pj-auto/scripts/run.sh`).
@@ -256,6 +256,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | `**[pj-auto]**` | every step of `pj-auto` |
 | `**[cleanup]**` | `cleanup` |
 | `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place, and the parts of a design that stopped with `Split: pj-plan` |
+| `**[ex-deps]**` | `ex-deps`, one `**[ex-deps]** Dependencies` comment per issue it orders, a parent included |
 
 **A comment with no marker is from a human.** A skill reads it as one.
 

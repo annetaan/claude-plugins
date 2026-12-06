@@ -273,6 +273,7 @@ test("the parent, each issue and each project it waits on carry a url", () => {
     state: "CLOSED",
     stateReason: "COMPLETED",
     body: "From: `main`\n\n## Goal\n\nx\n",
+    labels: { nodes: [{ name: "project" }] },
   };
   setGraph(project(2, 3), [issue(2, "ready", "none"), issue(3, "ready", "none", 2)], [earlier]);
   const d = view();
@@ -319,15 +320,91 @@ test("an open blocker with no From: line is no project", () => {
   assert.match(result.stderr, /#1 is blocked by #9, which is no project/u);
 });
 
-test("an open blocker without the project label is no project", () => {
+const unsplit =
+  "From: `main`\n\n## Goal\n\nx\n\n## Design\n\ny\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nz\n";
+
+test("an open blocker without the project label is a wait", () => {
+  setGraph(unsplit, [], [blocker(9, "OPEN", "Fix the parser.\n", [])]);
+  writeFileSync(
+    branchesJson,
+    `${JSON.stringify({ data: { repository: { ro: null, mo: { totalCount: 0 }, po: { nodes: [] } } } })}\n`,
+  );
+  try {
+    const { parent } = view();
+    assert.deepEqual(
+      [parent.waitsOn[0].project, parent.waitsOn[0].base, parent.waitsOn[0].merged],
+      [false, null, false],
+    );
+    assert.equal(parent.startable, false);
+    const result = run(["-R", "test/repo", "1", "--next"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /"next":"user"/u);
+    assert.match(result.stdout, /"why":"waits"/u);
+  } finally {
+    setBranches("IDENTICAL", []);
+  }
+});
+
+test("a plain blocker closed as completed lets the project split", () => {
+  setGraph(unsplit, [], [blocker(9, "CLOSED", "Fix the parser.\n", [], "COMPLETED")]);
+  writeFileSync(
+    branchesJson,
+    `${JSON.stringify({ data: { repository: { ro: null, mo: { totalCount: 0 }, po: { nodes: [] } } } })}\n`,
+  );
+  try {
+    const result = run(["-R", "test/repo", "1", "--next"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /"next":"split"/u);
+  } finally {
+    setBranches("IDENTICAL", []);
+  }
+});
+
+test("--order takes an open plain blocker as a leaf and reads no query for it", () => {
+  setGraph(project(2), [issue(2, "ready", "none")], [blocker(9, "OPEN", "Fix the parser.\n", [])]);
+  const result = run(["-R", "test/repo", "1", "--order"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).list, [2]);
+});
+
+test("an open blocker that is a sub-issue of a project fails with is blocked by #9, a sub-issue of #8", () => {
   setGraph(
     project(2),
     [issue(2, "ready", "none")],
-    [blocker(9, "OPEN", "From: `develop`\n\n## Goal\n\nx\n", [])],
+    [
+      {
+        ...blocker(9, "OPEN", "## Goal\n\nx\n", []),
+        parent: { number: 8, labels: { nodes: [{ name: "project" }] } },
+      },
+    ],
   );
   const result = run(["-R", "test/repo", "1"]);
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /#1 is blocked by #9, which is no project/u);
+  assert.match(result.stderr, /#1 is blocked by #9, a sub-issue of #8/u);
+});
+
+test("an open blocker that is a sub-issue of a plain issue is a wait", () => {
+  setGraph(
+    unsplit,
+    [],
+    [
+      {
+        ...blocker(9, "OPEN", "Fix the parser.\n", []),
+        parent: { number: 8, labels: { nodes: [] } },
+      },
+    ],
+  );
+  writeFileSync(
+    branchesJson,
+    `${JSON.stringify({ data: { repository: { ro: null, mo: { totalCount: 0 }, po: { nodes: [] } } } })}\n`,
+  );
+  try {
+    const result = run(["-R", "test/repo", "1", "--next"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /"why":"waits"/u);
+  } finally {
+    setBranches("IDENTICAL", []);
+  }
 });
 
 test("a closed blocker is taken as it is", () => {

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEPS_RECORD,
   DESIGN_COMMENT,
   HANDOVER,
   MARKERS,
@@ -10,6 +11,12 @@ import {
 test("DESIGN_COMMENT is the workflow marker followed by Design, so markerProblem passes it", () => {
   assert.equal(DESIGN_COMMENT, "**[workflow]** Design");
   assert.equal(markerProblem("c.md", `${DESIGN_COMMENT}\n\n# Design\n`), null);
+});
+
+test("MARKERS holds the ex-deps marker, and DEPS_RECORD starts with it", () => {
+  assert.ok(MARKERS.includes("**[ex-deps]**"));
+  assert.ok(DEPS_RECORD.startsWith("**[ex-deps]** "));
+  assert.equal(markerProblem("c.md", `${DEPS_RECORD}\n\nJudged: x\n`), null);
 });
 
 test("markerProblem passes a text that starts with each marker", () => {

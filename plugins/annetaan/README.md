@@ -36,7 +36,7 @@ names, or the request filed as a new one, labelled `doing` and assigned to you. 
 The pj skills are for work a reviewer cannot judge as one pull request, and they write no code themselves. Three
 skills carry a project. `pj-plan` cuts the work into projects, each a parent issue. A parent is blocked by the
 parents of the projects it waits on. `pj-auto` then carries one project to its pull request, one step at a time: it
-splits the project into sub-issues once every project it waits on is merged, stopping only for a decision only you
+splits the project into sub-issues once every issue it waits on is merged, stopping only for a decision only you
 can make that cannot be taken back, and going ahead on its recommendation for one that can; it reviews the project and labels the issues ready; its issue step runs `workflow`
 once per sub-issue, side by side for the ones that wait on no other, merges each pull request into the project's branch and closes the issue; and at the end it opens
 the pull request that takes the project's branch back. `cleanup` tidies up after a merged project. The pj skills pass
@@ -97,7 +97,7 @@ In short, from [format.md](shared/format.md)'s The parts:
 | split into tasks | `doing` label on the parent |
 | a task | a sub-issue |
 | your decisions | ticked checkboxes |
-| an order between projects | blocked-by between the parents |
+| an order between projects, or a project waiting on an issue outside projects | blocked-by on the parent |
 | an order between tasks | blocked-by inside one project |
 | the run order | the parent's `## Order` |
 | can run | `ready` label |
@@ -233,7 +233,7 @@ naming its parent, the project this conversation is on or the only open project,
 comes next from the project on GitHub, asks you once whether to start the drive, then runs one step at a time until
 it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves through these states:
 
-- **The split.** On a project with no sub-issue, whose waited-on projects are all merged, a planner splits it against
+- **The split.** On a project with no sub-issue, whose waited-on issues are all merged, a planner splits it against
   the code, and the same step files it: one issue writer per task, in parallel, draws its task against the code, picks
   out what you have to decide and records what it decided itself, then the parent body, its blocked-by, the
   sub-issues and the run order are written. The planner runs on `agy` when its runner is `agy`, the default, and on
@@ -285,7 +285,7 @@ you say stop, and its report gives the next thing to do.
 ```
 
 Run `/annetaan:pj-auto <P>` again after each thing you tick on GitHub. Each later project starts with
-`/annetaan:pj-auto <P>` once the projects it waits on are merged, and `/annetaan:cleanup <P>` names those projects.
+`/annetaan:pj-auto <P>` once the issues it waits on are merged, and `/annetaan:cleanup <P>` names those projects.
 
 ```mermaid
 flowchart TD
@@ -481,6 +481,36 @@ it stays in the run's work report, or in a temporary directory.
 /annetaan:try-it 42 D1
 ```
 
+### ex-deps
+
+`/annetaan:ex-deps` ([details](skills/ex-deps/SKILL.md)) keeps the blocked-by relationships between your open issues
+true to what each one needs and to the files each one changes, so that two issues free to start at once never change
+the same file. A judge agent reads each issue whose text changed since its last judgement, and the code at origin's
+default branch. The skill records what it found in one `**[ex-deps]** Dependencies` comment per issue, draws the
+edges that follow, and lists what it added and removed, the pairs it could not order, and the issues that wait on you.
+Run again with nothing changed, it spawns no agent and writes nothing.
+
+It orders every open issue except those labelled `decision` or `ask` and the sub-issues of a pj project, which
+`pj-auto` orders. A project's parent counts as one issue. To hold an issue back, block it by an issue labelled `ask`,
+which the skill creates when the repository lacks it, and close that issue once you have answered it. It removes only
+the edges it drew itself, keeps off an edge you removed until either issue changes, and never changes an edge on a
+parent whose base branch exists.
+
+To leave issues out by label, merge `.claude/annetaan-ex.md` into the default branch. It is read only there, and a
+file that does not parse stops the run before anything is written:
+
+```markdown
+---
+exclude-labels: [wontfix, idea]
+---
+```
+
+What it needs: gh logged in, with access to edit the repository's issues and labels.
+
+```
+/annetaan:ex-deps
+```
+
 ## Agents
 
 These are the sub-agents the skills spawn. Anything under `agents/` becomes callable as `annetaan:<name>`.
@@ -507,11 +537,13 @@ review, `annetaan:pj-planner`, in `pj-plan` and in `pj-auto`'s split step, and `
 | `annetaan:pr-humans-writer` | sonnet | medium | one comment for `pr-humans`. reads only the gathered files. drafts how people took part in one pull request |
 | `annetaan:try-it-builder` | opus | medium | one option for `try-it`. builds the smallest page or command that shows it, and changes nothing in the repository |
 | `annetaan:level-evaluator` | opus | high | evaluation for `level`. reads the code and the review counts and proposes a level |
+| `annetaan:ex-deps-judge` | opus | medium | the judgement for `ex-deps`. reads the issues whose text changed and the code, and returns the files each one changes and the issues it needs first |
 
 `annetaan:workflow-design`, `annetaan:pj-planner` and `annetaan:pj-issue-writer` can write files, and their roles confine that to a scratch directory, and for `annetaan:workflow-design` also to the run's files in the work directory. The reviewers write only their probes and their seat file, and run code only through `flow.sh`.
 
 `pj-auto` runs the three pj agents and workflow's. `try-it` runs one `annetaan:try-it-builder` per option, and its
-role confines the files it writes to that option's directory.
+role confines the files it writes to that option's directory. `ex-deps` runs one `annetaan:ex-deps-judge` when an issue's text
+changed, and its role confines what it writes to the judgement file.
 
 `pj-roadmap` and `cleanup` have no agents of their own.
 

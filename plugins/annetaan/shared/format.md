@@ -36,7 +36,7 @@
 | Where the work lands | the **base branch** `pj/<P>`, named after the parent's number (see **The parent issue body**) |
 | An order between tasks | a native **blocked by** relationship between two sub-issues of one project. Never written into a body. |
 | The run order | the numbered list under the parent's **`## Order`** (see **The run order**). |
-| An order between projects | a native **blocked by** relationship between the two parents (see **Projects**). |
+| An order between projects | a native **blocked by** relationship on the waiting parent (see **Projects**). |
 | The initiative's roadmap entry | the **`Roadmap:`** line of one parent, and that project's **roadmap task** (see **The parent issue body** and **The roadmap task**) |
 | A task whose body is drawn and whose decisions are settled | the **`ready`** label |
 | Something `pj-auto` stopped on | the **`blocker`** label |
@@ -59,16 +59,15 @@ request is one project, or `decision: <why>`, `risk: <why>` or `parallel: <why>`
 picks it among the projects of the last stage: the one with the lowest PJ id. With several
 projects in the last stage, the entry may leave `<from>` before a sibling merges. That is accepted.
 
-**Project P waits on project Q when parent P is blocked by parent Q.** That relationship is the only record of it.
-`project.sh` reads it as `parent.waitsOn`. `pj-plan` draws an edge in two cases only: P uses something Q makes, or
-both touch the same area. The reason stays in the conversation, and no parent body names another project. **No
-cycles between projects.** A closed project waits on nothing, so `project.sh` follows only open projects when it looks
-for a cycle between them.
+**Project P waits on Q when parent P is blocked by Q**, a parent or an issue `ex-deps` orders. That relationship is the only record of it. `project.sh` reads it as `parent.waitsOn`. `pj-plan` draws an
+edge in two cases only: P uses something Q makes, or both touch the same area. The reason stays in the conversation,
+and no parent body names another project. **No cycles between projects.** A closed project waits on nothing, so
+`project.sh` follows only open projects when it looks for a cycle between them.
 
 **Stages.** A project that waits on nothing is in stage 1. Every other project is one stage after the latest stage it
 waits on. Projects in the same stage can run in parallel.
 
-**The split step splits a project only once every project it waits on is merged**, so the split reads their code.
+**The split step splits a project only once every issue it waits on is merged**, so the split reads their code.
 
 **A parent edge changes only while the waiting project has no base branch**: in the split step through the `## Edges`
 of the split, and in the doctor step, both under the drive's approval. The base branch is cut from `<from>` once, and has no way to take in another project's work
@@ -81,10 +80,10 @@ also list them in a body.** Two copies drift apart. The skills write the edges w
 --blocked-by`, `issue.sh parent --blocked-by` and `issue.sh redraw --edges` (`between-skills.md`, **Writing to
 GitHub**).
 
-A sub-issue edge runs between two sub-issues of the same parent. A parent edge runs between two parents. An edge never
-runs between a parent and a sub-issue, between sub-issues of different projects, or from a parent to an open issue that is
-no project, one without the `project` label or without a `From:` line. `project.sh` fails on the last one, and takes a
-closed issue a parent is blocked by as it is.
+A sub-issue edge runs between two sub-issues of the same parent. A parent edge runs from a parent to another parent
+or to an issue that is no sub-issue of a project. An edge never runs between a parent and a sub-issue, or between sub-issues of
+different projects. `project.sh` fails on a parent blocked by an open sub-issue of a project, or by an open `project` issue without
+a `From:` line, and takes a closed issue a parent is blocked by as it is.
 
 **No cycles**, within a project or between projects. `project.sh <P> --order` fails and names the cycle when there is
 one, of either kind. `issue.sh relate` and `issue.sh sub` read that project before they add an edge and write
@@ -120,7 +119,7 @@ holds, and it says the order, not what the tasks are. It appears once the split 
 
 `## Design` holds only the boundaries this project defines. A boundary another project defines stays in that
 project's parent. Whoever reads the parent's `## Design`, the issue writer and the `workflow` skill alike, also reads
-the `## Design` of every parent in `waitsOn`.
+the `## Design` of every project in `waitsOn`.
 
 `From:` names the branch the base branch is made from, and the one the user merges the base branch into at the end.
 The base branch is always `pj/<P>`, the parent's number. `issue.sh parent` files the parent with its lines above the
@@ -197,7 +196,7 @@ it is looked up.
   blocker lists as `added` counts as existing, so it is `changed` here, never `added`. A file a blocker lists as
   `deleted` is never `changed` or `deleted` here. A name a blocker adds counts as existing only when that blocker
   lists the file and names the symbol somewhere in its body. `--check` reads the open blockers' bodies for this while
-  they are open. The projects this one waits on are merged into `<from>` before the split step splits it, so their code
+  they are open. The issues this one waits on are merged into `<from>` before the split step splits it, so their code
   is already there. A new name, or a name from another file, stays out of `has:`, or goes into the `has:` of its own
   file's entry.
 - **A document entry, or an entry on a file of re-exports alone, never carries `has:`.** It says what the file says

@@ -12,7 +12,7 @@ Read `<skills>/workflow/roles/design.md` first and follow the role it describes,
 
 The issue: #<n>
 The parent: #<P>
-Waits on: the parents in `parent.waitsOn` of `project.sh <P>`, or none
+Waits on: the issues in `parent.waitsOn` of `project.sh <P>`, or none
 The format of an issue: <plugin>/shared/format.md
 The script that reads a project: <plugin>/scripts/project.sh, which you run as `project.sh <P>` and `project.sh <P> --check <n>` with that path
 

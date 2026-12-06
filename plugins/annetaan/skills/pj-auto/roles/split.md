@@ -23,7 +23,7 @@ Then read **Reading this file** and **For design** in `shared/judgement.md` at t
 The prompt carries the parent's number `<P>`, the `project.sh <P>` JSON, the command that lints a split, and a
 "Read the code" line. Read the code where that line says: in the working tree, or at `origin/<from>` through `git show`, `git grep` and `git ls-tree`.
 
-Read the parent and every parent `<Q>` in `parent.waitsOn` through `gh`, and never write to it.
+Read the parent and every issue `<Q>` in `parent.waitsOn` through `gh`, and never write to it.
 
 ```bash
 gh issue view <P> --json title,body,comments
@@ -33,7 +33,7 @@ gh issue view <Q> --json title,body,comments
 An entry of `parent.waitsOn` that is `CLOSED` and not `merged` was closed without a merge. It never merges, so it gets
 a `- remove #<Q>:` line under `## Edges`, never an `add`, and what this project needed from it becomes part of this
 split, or you say that it needs a request of its own. Every other `<Q>` is merged, so its code is already in what you
-read. Its `## Design` holds the boundaries it defines, which this project matches (`shared/format.md`, **The parent
+read. A project's `## Design` holds the boundaries it defines, which this project matches (`shared/format.md`, **The parent
 issue body**).
 
 **Human comments.** Every comment the `gh issue view <P>` above prints whose first line starts with no marker

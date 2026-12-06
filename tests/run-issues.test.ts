@@ -130,6 +130,7 @@ const earlier = {
   state: "CLOSED",
   stateReason: "COMPLETED",
   body: "From: `main`\n\n## Goal\n\nx\n",
+  labels: { nodes: [{ name: "project" }] },
 };
 
 const comment = join(tmp, "comment.md");
