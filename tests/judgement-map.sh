@@ -40,7 +40,7 @@ pointers_in() {
 ALL_HEADINGS="$(grep '^## ' "$JUDGEMENT" | sed 's/^## //')"
 FOUND_LISTS="$(printf '%s\n' "$ALL_HEADINGS" | grep '^For ' || true)"
 [ "$FOUND_LISTS" = "$LISTS" ] || fail "the lists of judgement.md are not: $(printf '%s' "$LISTS" | tr '\n' ',')"
-printf '%s\n' "$ALL_HEADINGS" | grep -qxF "$PREAMBLE" || fail "judgement.md has no \"$PREAMBLE\" section"
+grep -qxF "$PREAMBLE" <<<"$ALL_HEADINGS" || fail "judgement.md has no \"$PREAMBLE\" section"
 
 HEADINGS="$(printf '%s\n' "$ALL_HEADINGS" | grep -vxF "$PREAMBLE" | grep -v '^For ' | sort)"
 ENTRIES="$(while IFS= read -r list; do listed "$list"; done <<<"$LISTS" | sort -u)"
@@ -64,14 +64,14 @@ while IFS= read -r list; do
     if [ "$found" -eq 0 ]; then
       while IFS= read -r other; do
         [ "$other" != "$entry" ] || continue
-        if pointers_in "$other" | grep -qxF "$entry"; then found=1; break; fi
+        if grep -qxF "$entry" <<<"$(pointers_in "$other")"; then found=1; break; fi
       done <<<"$marked"
     fi
     [ "$found" -eq 1 ] || fail "\"$list\" names \"$entry\", but neither a role file of that list nor a section it names cites **$entry**"
     while IFS= read -r target; do
       [ -n "$target" ] && [ "$target" != "$entry" ] || continue
-      printf '%s\n' "$HEADINGS" | grep -qxF "$target" || continue
-      printf '%s\n' "$marked" | grep -qxF "$target" ||
+      grep -qxF "$target" <<<"$HEADINGS" || continue
+      grep -qxF "$target" <<<"$marked" ||
         fail "\"$list\" names \"$entry\", which points at **$target**, which \"$list\" leaves out"
     done <<<"$(pointers_in "$entry")"
   done <<<"$marked"
