@@ -73,7 +73,7 @@ Create `<WORKDIR>/scratch/design` with `mkdir -p`. Then write the prompt:
 <plugin>/scripts/flow.sh prompt <WT> design
 ```
 
-The prompt, `<WORKDIR>/prompts/design.md`, names the issue, the parent, where the parents it waits on are listed, the
+The prompt, `<WORKDIR>/prompts/design.md`, names the issue, the parent, where the issues it waits on are listed, the
 format of an issue, `project.sh`, the run's files and the scratch directory. Its `Work directory:` and `Scratch:`
 lines are the two directories the session may write under. Then read the tree and keep the output:
 

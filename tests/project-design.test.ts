@@ -65,7 +65,19 @@ const project = (n: number, design: string) => ({
   state: "CLOSED",
   stateReason: "COMPLETED",
   body: `From: \`main\`\n\n## Goal\n\ng\n\n## Design\n\n${design}\n\n## Decisions\n\nNone.\n`,
+  labels: { nodes: [{ name: "project" }] },
 });
+
+const plain = {
+  number: 25,
+  url: "https://example.com/25",
+  title: "Plain 25",
+  state: "OPEN",
+  stateReason: null,
+  body: "## Design\n\nDesign twenty-five.\n",
+  labels: { nodes: [] },
+  parent: null,
+};
 
 const target = [
   "## Goal",
@@ -139,7 +151,7 @@ const parent = {
     "```\n## not a heading\n```\n\n### Model decisions\n\n- A model decision.\n\n## Decisions\n\nNone.\n\n" +
     "## Out of scope\n\n- None.\n",
   labels: { nodes: [] },
-  blockedBy: { nodes: [project(30, "Design thirty."), project(20, "Design twenty.")] },
+  blockedBy: { nodes: [project(30, "Design thirty."), plain, project(20, "Design twenty.")] },
   blocking: { nodes: [] },
   subIssues: {
     totalCount: 7,
@@ -272,6 +284,12 @@ test("the target's approved design, with decisions cut, the parents' designs and
 
 test("--design reads the one query and lists no pull request", () => {
   assert.equal(readFileSync(log, "utf8"), "api graphql\n");
+});
+
+test("a plain issue in waitsOn gets no Waited-on project section", () => {
+  const out = printed(design("3"));
+  assert.ok(!out.includes("#25"), out);
+  assert.ok(!out.includes("Design twenty-five."), out);
 });
 
 test("the closer of every check reads None., and an open breaker's check never appears", () => {

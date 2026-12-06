@@ -31,7 +31,7 @@ it after every reviewer return.
    Read `project.sh`'s output whole, as **Commands** in `shared/between-skills.md` says.
 
    When `project.sh` fails, for instance with `has no From: line` or `is blocked by #<X>, which is no project`, quote
-   its message and end the step `stop`. On `is blocked by #<X>, which is no project`, a human has to remove that relationship on
+   its message and end the step `stop`. On `is blocked by #<X>`, a human has to remove that relationship on
    GitHub. **When `--order`
    fails on a cycle**, within the project or between projects, show the user the cycle it names and end the step `stop`. Nothing
    can be ordered until a human removes an edge.
@@ -339,7 +339,7 @@ roadmap task**) against the base branch, and this section files it.
    A failure ends the step `stop`: quote it, with nothing written.
 
    **Start one issue writer** in draft mode. `<closed>` is every sub-issue of `<P>`, one line each as `#<k> <title>`,
-   from that read, and `Waits on:` names the parents in `parent.waitsOn`.
+   from that read, and `Waits on:` names the issues in `parent.waitsOn`.
 
    ```
    Agent(subagent_type: "annetaan:pj-issue-writer", description: "draft roadmap task",
@@ -413,7 +413,7 @@ The step's line in the drive's report holds:
 - **Each writer writes its own issue only.** Only the main session writes to GitHub, and only in phase 4 or **The
   roadmap task**.
 - The roadmap task is filed only in **The roadmap task**, and it gets no edge.
-- **Sub-issue edges stay inside the project.** A parent edge runs only between two parents, only while
+- **Sub-issue edges stay inside the project.** A parent edge this step writes runs only between two parents, only while
   `parent.baseExists` is false, and only in phase 4. Never an edge between a parent and a sub-issue.
 - **Every write goes through `issue.sh`, and every body edit carries `--since`.** `issue.sh` refuses to post a comment
   without a marker (`shared/between-skills.md`, **Comments**).

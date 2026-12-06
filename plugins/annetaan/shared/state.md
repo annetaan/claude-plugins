@@ -42,7 +42,7 @@ not planned is a project given up on, and is not merged.
 ## When an issue is workable
 
 An issue is **workable**, `issues[].workable`, when it carries `ready`, is no stub, has no open or contradictory
-decision, every issue in its `blockedBy` is `CLOSED`, and its project has `baseExists`, or every project in `waitsOn`
+decision, every issue in its `blockedBy` is `CLOSED`, and its project has `baseExists`, or every entry of `waitsOn`
 is `merged`. It does not look at the issue's `state`: a reader checks `state` first. An issue that carries both
 `ready` and `blocker` is workable. `--check` is no part of it.
 
@@ -69,7 +69,7 @@ is `merged`. It does not look at the issue's `state`: a reader checks `state` fi
 | `decisions` | it has an open decision |
 | `not-ready` | it does not carry `ready` |
 | `blocked` | an issue in its `blockedBy` is neither `CLOSED` nor taken |
-| `waits` | `baseExists` is false and a project in `waitsOn` is not `merged` |
+| `waits` | `baseExists` is false and an entry of `waitsOn` is not `merged` |
 
 ## What comes next
 
@@ -136,7 +136,7 @@ an issue runs.
   `deleted` counts as gone. A name in `has:` missing at the ref counts as present when it is named in the body of an
   excuser that lists the file as `added` or `changed`. Two failures come from a contradiction with an excuser's file list: `added, but an open
   blocker adds it too`, and `changed, but an open blocker deletes it` (or `deleted`). `none`: nothing is checked,
-  while the project has no `baseExists` and a project in `waitsOn` is not `merged`, while an open blocker is outside
+  while the project has no `baseExists` and an entry of `waitsOn` is not `merged`, while an open blocker is outside
   the project, or while an open issue in the transitive `blockedBy` is a stub, because there is no body to read.
   A `changed` entry on the parent's roadmap path also needs the entry of the `Roadmap:` line to stand in that file at
   the ref, and fails with `roadmap entry not found` otherwise. Under mode `none` nothing is checked.

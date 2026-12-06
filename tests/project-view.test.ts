@@ -89,6 +89,7 @@ const waited = (merged: boolean, state = "OPEN") => ({
   url: null,
   state,
   stateReason: null,
+  project: true,
   base: "pj/5",
   merged,
 });
