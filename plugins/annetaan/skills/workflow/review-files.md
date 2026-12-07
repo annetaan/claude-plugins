@@ -5,7 +5,7 @@ implementation session each write their own files. A round file is final once `f
 review file is final once its writer has linted it (see **The lint**) and reported, and nobody edits either after that.
 The directory is the whole conversation of the review, in order, and it stays next to the work report. The seats'
 probes sit beside it, under `<WORKDIR>/seats/` (see **A probe**), and so do the drafts `flow.sh verify` writes and the
-judgement files the main session writes, `<scope>-round-<r>-judgement.md`, under `<WORKDIR>/drafts/` (see **A draft**
+judgement files, `<scope>-round-<r>-judgement.md`, under `<WORKDIR>/drafts/` (see **A draft**
 and **A review round**).
 
 **`<plugin>/scripts/flow.sh --help` gives the shape of every file below that a session writes, and what each
@@ -19,7 +19,7 @@ to write. This file holds what takes judgement.
 | File | Written by |
 | --- | --- |
 | `<scope>-round-<r>-<seat>.md` | a seat, what it found in round `r` |
-| `<scope>-round-<r>.md` | `flow.sh round`, round `r`, from the draft and the main session's judgement |
+| `<scope>-round-<r>.md` | `flow.sh round`, round `r`, from the draft and the judgement |
 | `<scope>-round-<r>-reply.md` | the implementation session, its answer to that round |
 | `<scope>-evidence.md` | the implementation session, what it ran before the first review |
 | `<scope>-round-<r>-evidence.md` | the implementation session, a full pass after fixes to round `r` |
@@ -62,7 +62,7 @@ A seat writes this file under `<WORKDIR>/review/`, once per round. It holds what
 
 ## A review round
 
-The main session writes the judgement file `<WORKDIR>/drafts/<scope>-round-<r>-judgement.md` with Write, `<r>` being the round `flow.sh status <WT>` prints. From the draft and the judgement, `flow.sh round` writes the round file and its verdict. The main session writes nothing else of the round.
+The main session writes the judgement file `<WORKDIR>/drafts/<scope>-round-<r>-judgement.md` with Write, `<r>` being the round `flow.sh verify` prints, unless `verify` judged a round with nothing to judge and wrote it itself. From the draft and the judgement, `flow.sh round` writes the round file and its verdict. The main session writes nothing else of the round.
 
 - `Seats:` names the model each seat ran on. A fallback (seat `b` on opus) and a dropout (a seat that returned no report) are said here.
 - A `## Keep` entry is one finding of the round. `Required:` is what the design or its criteria require, and `Breaks:` what the failure breaks in the intent. Findings with one root cause are one entry. Its first id gives the title, `Command:` and `Printed:`, and `Found by:` is the union of the seats of every id named.

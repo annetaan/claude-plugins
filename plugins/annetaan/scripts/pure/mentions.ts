@@ -56,7 +56,7 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
 const OLD_START = /^@@ -(\d+)/u;
 const SHORTEST = 3;
 
-const fencedLines = (lines: readonly string[]): ReadonlySet<number> => {
+export const fencedLines = (lines: readonly string[]): ReadonlySet<number> => {
   const fenced = new Set<number>();
   let open = "";
   lines.forEach((line, i) => {

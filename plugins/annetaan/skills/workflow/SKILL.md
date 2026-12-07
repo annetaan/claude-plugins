@@ -84,8 +84,8 @@ implementation session whose predecessor ran out of context is noted in `<WORKDI
 
 **The change and the merge task run on the same agents**:
 `annetaan:workflow-worker` for implementation, and one `annetaan:workflow-reviewer` session per key of `seats`, the
-review panel, each `Agent` call's `description` naming its seat. `seats` comes from `flow.sh status <WT>`, which **Review** in `loop.md` runs before its
-step 1, in every entry. There is no choice to make. Seat a runs once more at the finish, to judge the decisions
+review panel, each `Agent` call's `description` naming its seat. `flow.sh seats` writes their prompts (**Review** in
+`loop.md`), in every entry. There is no choice to make. Seat a runs once more at the finish, to judge the decisions
 (`finish.md`, **The decisions**).
 They ship with this plugin, as do `annetaan:workflow-design` for the design session and
 `annetaan:workflow-design-reviewer` for a standalone run's design review, each of the two on `agy` by its runner
@@ -98,7 +98,7 @@ the design session**, takes them from
 
 **Seat `b` that cannot start**, at the level that runs it (a weekly limit, a rate limit, the model is unavailable), is
 spawned again as `<plugin>/shared/level.md` says, as `annetaan:workflow-reviewer` with the same prompt file and the
-`fallback` that `flow.sh prompt` printed for it. **A seat that returns no
+`fallback` that `flow.sh seats` printed for it. **A seat that returns no
 report is a dropout**: the round goes on with the seats that reported, and the `Seats:` line of the round file says so.
 When no seat reported, step 1 of **Review** in `loop.md` starts them again.
 
@@ -108,21 +108,23 @@ When no seat reported, step 1 of **Review** in `loop.md` starts them again.
 each one, and the call that sends it is one line naming that file.
 
 ```bash
-<plugin>/scripts/flow.sh prompt <WT> <kind> [<scope>] [<seat>]
+<plugin>/scripts/flow.sh prompt <WT> <kind> [<scope>]
 ```
 
 It fills the template `$FLOW/prompts/<kind>.md` with the run's paths, the start point, the branch, the progress
 (`git log --oneline <START>..HEAD`, or `none`), the scope's round from `flow.sh status`, the issue lines of a standalone
 run and of a run from an issue, and the worktree line last, which keeps every session in `<WT>` and away from `<MAIN>`. It writes the result
-to `<WORKDIR>/prompts/<kind>[-<scope>][-<seat>].md`, overwriting an earlier one, and prints
+to `<WORKDIR>/prompts/<kind>[-<scope>].md`, overwriting an earlier one, makes the `Scratch:` directory it names, and prints
 `{"status": "ok", "path": ..., "agent": ..., "model": ..., "effort": ..., "fallback": ...}`. `agent`, `model`,
 `effort` and `fallback` are null where the table says so. `model`, `effort` and `fallback` are those of `seats.<seat>`
-for `seat`, of `seats.a` for `decisions`, and of `agents.<agent>` for the other kinds.
+for `seat`, of `seats.a` for `decisions`, and of `agents.<agent>` for the other kinds. `flow.sh seats` writes the
+`seat` prompts (**Review** in `loop.md`), and `flow.sh round` the `respond` or `commit` prompt after it, each printed
+as the same object with its `kind`.
 
 | Kind | Scope | Agent | Sent by |
 | --- | --- | --- | --- |
 | `work` | any | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
-| `seat` | any, with seat `a` or `b` | `workflow-reviewer` | `SendMessage`, or `Agent` when no session is left |
+| `seat` | any, one per seat, by `flow.sh seats` | `workflow-reviewer` | `SendMessage`, or `Agent` when no session is left |
 | `again` | any | null | `SendMessage` |
 | `respond` | any | null | `SendMessage` |
 | `commit` | any | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
@@ -141,13 +143,11 @@ Agent(subagent_type: "annetaan:<agent>", description: "...", model: "<model>", e
 and `SendMessage` with the same `Read <path> first and follow it.` to the session that is alive. A turn to the design
 session goes through **Sending to the design session** below.
 
-- Run `flow.sh prompt` once per call, one Bash call each, right before the call, because it reads the round and the
-  progress as they stand then.
-- The seats of one round each get a `seat` prompt, and their calls go in one message. `again` is one file, sent to
-  every seat.
+- Write each prompt right before its call, because it reads the round and the progress as they stand then.
+- The calls of one round's `seat` prompts go in one message. `again` is one file, sent to every seat.
 - A call that cannot start and whose `fallback` is not null starts the same file again with `fallback`'s `model`
   and `effort` (`<plugin>/shared/level.md`).
-- A non-zero exit names a call the procedure never makes, such as `again` before round 1 or seat `b` at `standard`:
+- A non-zero exit names a call the procedure never makes, such as `again` before round 1:
   quote it and stop, as for any `flow.sh` exit. A `stop` with `no-run` is a failure too: quote it and stop.
 
 **The messages that stay.** A short follow-up that asks a live session for one thing and carries none of the run's
@@ -208,10 +208,9 @@ files of `<WORKDIR>`, each with one writer.
 
 | File | Writer | Written |
 | --- | --- | --- |
-| `<WORKDIR>/run.json` | `flow.sh begin`, `flow.sh design-session` for its `designSession`, and `begin`, `design-session`, `prompt`, `round` and `record` for its `phases` | once, at **Begin**, its `designSession` when the design session starts, and its `phases` when a phase starts or ends |
+| `<WORKDIR>/run.json` | `flow.sh begin`, `flow.sh design-session` for its `designSession`, and `begin`, `design-session`, `prompt`, `seats`, `round` and `record` for its `phases` | once, at **Begin**, its `designSession` when the design session starts, and its `phases` when a phase starts or ends |
 | `<WORKDIR>/design.md` | standalone: the design session; from an issue: the main session | standalone: **Design** in `standalone.md`, and again when the answers come back; from an issue: right after `begin`, with `project.sh --design`, and after each redraw that goes on |
 | `<WORKDIR>/design-review.md` | the main session, from the design reviewer's answer | standalone: once, in **Design review** in `standalone.md` |
-| `<WORKDIR>/design-comment.md` | the main session, from `<WORKDIR>/design.md` | standalone: right before each `issue.sh design` |
 | `<WORKDIR>/notes.md` | the main session | from an issue and a sync, right after `begin` |
 | `<WORKDIR>/adaptations.md` | the main session, from an issue | on each adaptation the implementation session reports |
 | `<WORKDIR>/checks.md` | the main session | on each `check wanted:` line of a commit report |
@@ -226,7 +225,7 @@ Read it when it exists and Write it whole with the earlier lines kept, because W
 ## Rules for the whole flow
 
 - **You do not write code.** The implementation session implements and the seats review. Code you write yourself never passes through a review.
-- **A seat never changes the tree of `<WT>`.** It writes only its probes under `<WORKDIR>/seats/<seat>/` and its seat file, and executes only through `flow.sh run`. You write the judgement file of each round and no other file of the review, `flow.sh round` writes the round file, and the implementation session fixes what is found. The seats' worktrees stay beside `<WT>` until the cleanup removes them.
+- **A seat never changes the tree of `<WT>`.** It writes only its probes under `<WORKDIR>/seats/<seat>/` and its seat file, and executes only through `flow.sh run`. You write the judgement file of each round that `flow.sh verify` does not judge, and no other file of the review, `flow.sh round` writes the round file, and the implementation session fixes what is found. The seats' worktrees stay beside `<WT>` until the cleanup removes them.
 - **A round file is final once `flow.sh round` wrote it, and every other review file once its writer has linted it and reported.** Each round and each reply is a new file under `<WORKDIR>/review/`, in the shape `<plugin>/scripts/flow.sh --help` gives, and so is each evidence file. The writer of a seat file, a reply or an evidence file fixes it until `flow.sh lint` passes, and nobody edits either kind afterwards.
 - **Keep the reports from the sub-agents short.** The role instructions cap them. A report that pastes a diff or a log fills the one context that runs the whole flow, which is yours. When a long one arrives, say so, and ask for the gist next time.
 - **A commit happens only after the review approves**, except at an express round cap. A commit mid-round drops the diff out of the working-tree view the review reads.

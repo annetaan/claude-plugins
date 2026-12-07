@@ -67,19 +67,16 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
 that the issue's premises still hold, writes no second design, and counts the issue's parts as a standalone design
 does (**Detailing an issue** in `workflow/roles/design.md`).
 
-Create `<WORKDIR>/scratch/design` with `mkdir -p`. Then write the prompt:
+Write the prompt:
 
 ```bash
 <plugin>/scripts/flow.sh prompt <WT> design
 ```
 
 The prompt, `<WORKDIR>/prompts/design.md`, names the issue, the parent, where the issues it waits on are listed, the
-format of an issue, `project.sh`, the run's files and the scratch directory. Its `Work directory:` and `Scratch:`
-lines are the two directories the session may write under. Then read the tree and keep the output:
-
-```bash
-git -C <WT> status --porcelain
-```
+format of an issue, `project.sh`, the run's files and the scratch directory, which the command makes. Its `Work
+directory:` and `Scratch:` lines are the two directories the session may write under. Keep its `tree`, the lines of
+`git status --porcelain` in `<WT>`.
 
 The `Agent` call is the line of `flow.sh prompt`, `annetaan:workflow-design` with the `model` and `effort` its JSON
 prints (**The prompts** in `workflow/SKILL.md`). When it cannot start, spawn it again as `<plugin>/shared/level.md`
@@ -165,7 +162,7 @@ Keep the handover lines from **Commit** in `workflow/loop.md` for **When a run r
 
 1. **The work report.** Read `workflow/finish.md` and run **The work report** there. Its `report` prompt also asks for
    the adaptations in `<WORKDIR>/adaptations.md` and what the detail pass redrew in the issue.
-2. **`changes.diff`, then `flow.sh record`**, as written in `workflow/finish.md`. It writes the head of
+2. **`flow.sh record`**, as written in `workflow/finish.md`. It writes `changes.diff` and the head of
    **Pull requests** in `shared/between-skills.md` from the `--issue` and `--parent` that `begin` got.
 3. **Push, then open the pull request.**
 

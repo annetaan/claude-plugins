@@ -87,9 +87,8 @@ on `claude` instead of stopping; record it with `<plugin>/scripts/flow.sh design
 `designSession` null no design exists yet: go on at **The step** in `recover.md`, and send the change once the design
 comes back.
 
-Once `<WORKDIR>/design.md` is rewritten, write `<WORKDIR>/design-comment.md` again and run
-`issue.sh design <issue> --body <WORKDIR>/design-comment.md`, as **The open questions and the start message** in
-`standalone.md` says.
+Once `<WORKDIR>/design.md` is rewritten, run `issue.sh design <issue> --design <WORKDIR>/design.md` again, as **The
+open questions and the start message** in `standalone.md` says.
 
 Run `<plugin>/scripts/flow.sh status <WT>` again, tell the user what changed in one message, and go on at **The
 step** in `recover.md` for the new `next`, without waiting.

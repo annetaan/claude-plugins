@@ -71,7 +71,8 @@ test path starts with a failing test. Review seats judge the change against thos
 and prove every finding by a run of a probe they wrote: a command, what it printed, and what the design requires. A repository has one seat or two, by its
 [level](../../README.md#levels). `flow.sh verify` reruns each command, the open findings of earlier rounds included, sorts the findings by the
 probe's exit and writes the draft of the round. The main session judges the verified findings and keeps only a
-failure that breaks the design, and `flow.sh round` writes the round and its verdict from the draft and that judgement. From round 2 on, each seat attacks
+failure that breaks the design, and `flow.sh round` writes the round and its verdict from the draft and that judgement.
+A round with nothing to judge, no new finding and no earlier one standing, `flow.sh verify` judges itself. From round 2 on, each seat attacks
 only what changed since the tree it reviewed last. What no seat could run is listed in the pull
 request under its own heading. Each session lints the seat file, reply or evidence file it writes with `flow.sh lint` before it
 reports, so one that drifts from the format is fixed where it is written, and nobody edits a file after its writer
@@ -299,23 +300,22 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  changed, the screenshots, then one `Phase:` line per phase with its start and end, and last one
                  `Level:` line with the level, its source, the design session's runner and the review counts, the
                  head and those lines written by flow.sh record
-  changes.diff   the diff from the start commit to HEAD
+  changes.diff   the diff the pull request shows, git diff origin/<base>...HEAD, written by flow.sh record
   run.json       every value an entry hands on: the start commit, the entry, the base, the head, the level and its
                  source, the issue, the parent, the pull request, from and tmp, written once by flow.sh begin, and
                  designSession, the design session's runner and on agy its conversation, written by
                  flow.sh design-session, and phases, when each phase of the run started and ended, written by
-                 flow.sh begin, design-session, prompt, round and record
-  design.md      the design: the design session's in a standalone run, project.sh --design on a run from an issue
+                 flow.sh begin, design-session, prompt, seats, round and record
+  design.md      the design: the design session's in a standalone run, project.sh --design on a run from an issue;
+                 issue.sh design posts it on a standalone run's issue, and refuses a `## Design review` line other
+                 than `- DR<k> taken|rejected (<path>, ...): <title> — <reason>` or `None.`
   design-review.md the design reviewer's review of a standalone run's design, written by the main session
-  design-comment.md the design comment posted on the issue of a standalone run, written by the main session, which
-                 ends with a `## Design review` section, one `- DR<k> taken|rejected (<path>, ...): <title> — <reason>`
-                 line per finding or `None.`; issue.sh design refuses any other line
   notes.md       the handover notes of a pj project on a run from an issue or a sync, written by the main session
   adaptations.md the adaptations of a run from an issue, written by the main session
   checks.md      the check wanted: lines of the commit reports, written by the main session
   restarts.md    one line each time the implementation session's context ran out, written by the main session
   merge.md       the design of a merge task, written by the main session
-  prompts/       the prompt of each sub-agent call, written by flow.sh prompt, and the design-reply-<n>.md
+  prompts/       the prompt of each sub-agent call, written by flow.sh prompt, seats and round, and the design-reply-<n>.md
                  turns, written by the main session
   decisions.md   the design decisions seat a judged at the finish, or `None.`
   decisions.json the decision issues flow.sh decisions filed, so that a second run files none twice
@@ -328,7 +328,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
     merge-round-1.md            the rounds of a merge, the same names under `merge`
   seats/         the probes of the review seats, `a/<name>/run.sh` and its `tree/`
   drafts/        the draft of each round file, under the round file's name, written by flow.sh verify from the reruns,
-                 and the judgement of each round, `<scope>-round-<r>-judgement.md`, written by the main session
+                 and the judgement of each round, `<scope>-round-<r>-judgement.md`, written by the main session, or by
+                 flow.sh verify when the round holds nothing to judge
   scratch/       throwaway files: design/ of the design session, work/ of the implementation session
   before.png     before and after, when the change shows on screen
   after.png
@@ -434,7 +435,7 @@ Workflow runs these from the plugin's `scripts/`:
 - [level.ts](../../scripts/level.ts): the code `level.sh` runs
 - [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
 - [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
-- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, removes the seats at cleanup, lints a review file, writes the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md` and lists them in the pull request body, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
+- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, removes the seats at cleanup, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md` and lists them in the pull request body, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
 - [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge` and pj-auto's `run.sh merge`
 - [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
 - [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns and the design review on the Antigravity CLI

@@ -46,6 +46,13 @@ const draftFile = (
   );
 };
 
+const samePrompt = (entry: { readonly path: string }, ...args: readonly string[]): void => {
+  const written = read(entry.path);
+  const again = flowJson("prompt", wt, ...args);
+  assert.equal(again.path, entry.path);
+  assert.equal(read(entry.path), written, `prompt ${args.join(" ")} wrote another text`);
+};
+
 const NONE_JUDGED =
   "Seats: a on opus\n\n## Keep\n\nNone.\n\n## Drop\n\nNone.\n\n## Earlier\n\nNone.\n\n## Not run\n\nNone.\n";
 
@@ -110,7 +117,16 @@ test("round writes the round file from the draft and the judgement", () => {
     verdict: "changes-requested",
     open: ["R1.2", "R2.1"],
     cap: false,
+    prompt: {
+      kind: "respond",
+      path: join(W, "prompts/respond-work.md"),
+      agent: null,
+      model: null,
+      effort: null,
+      fallback: null,
+    },
   });
+  samePrompt(d.prompt, "respond", "work");
   assert.equal(
     read(path),
     `# work, round 2
@@ -177,13 +193,16 @@ test("round stops with no-evidence naming the file, and gives approve once the f
       scope,
     );
     assert.equal(scoped(scope).round, r, `${scope} wrote a round file on no-evidence`);
+    assert.ok(!existsSync(join(W, `prompts/commit-${scope}.md`)), `${scope} wrote a prompt`);
     provide();
     const again = flowJson("round", wt, scope, judgement);
     assert.deepEqual(
-      [again.status, again.verdict, again.open, again.cap],
-      ["ok", "approve", [], false],
+      [again.status, again.verdict, again.open, again.cap, again.prompt.kind, again.prompt.path],
+      ["ok", "approve", [], false, "commit", join(W, `prompts/commit-${scope}.md`)],
       scope,
     );
+    assert.equal(again.prompt.agent, "workflow-worker", scope);
+    samePrompt(again.prompt, "commit", scope);
     assert.equal(scoped(scope).verdict, "approve", scope);
   };
 
@@ -274,8 +293,8 @@ test("round prints cap after the fifth round without approve", () => {
     ]);
     const d = roundFromJudgement("work");
     assert.deepEqual(
-      [d.verdict, d.open, d.cap],
-      ["changes-requested", [`R${r}.1`], r === 5],
+      [d.verdict, d.open, d.cap, d.prompt?.kind ?? null],
+      ["changes-requested", [`R${r}.1`], r === 5, r === 5 ? null : "respond"],
       `round ${r}`,
     );
   }

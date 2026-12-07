@@ -57,17 +57,14 @@ By what either command prints:
 
 ## Design
 
-Create the design session's scratch directory first, write the prompt, then read the tree and keep the output of
-`git status`:
+Write the prompt:
 
 ```bash
-mkdir -p <WORKDIR>/scratch/design
 <plugin>/scripts/flow.sh prompt <WT> design
-git status --porcelain
 ```
 
 The prompt, `<WORKDIR>/prompts/design.md`, names the issue the design session reads the request from, the work
-directory and the scratch directory. The `Agent` call is the line of `flow.sh prompt`, `annetaan:workflow-design`
+directory and the scratch directory, which the command makes. Keep its `tree`, the lines of `git status --porcelain`. The `Agent` call is the line of `flow.sh prompt`, `annetaan:workflow-design`
 with the `model` and `effort` its JSON prints (**The prompts** in `SKILL.md`). It is told never to change the
 repository, and to write only the run's files under its `Work directory:` and experiments under its `Scratch:`
 directory, by instruction. When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with the same
@@ -115,11 +112,10 @@ Once `<WORKDIR>/design.md` is there, and the report is neither `Split: pj-plan` 
 One reviewer reads the issue, then the design, and the design session answers it once. No second round runs: a
 finding the design session rejects stays a disagreement, which the start message and the issue show the user.
 
-1. Write the prompt and keep the tree's state:
+1. Write the prompt, and keep its `tree`:
 
    ```bash
    <plugin>/scripts/flow.sh prompt <WT> design-review
-   git status --porcelain
    ```
 
 2. `runners.workflow-design-reviewer` of the kept `level.sh show` JSON picks how the reviewer starts:
@@ -147,18 +143,15 @@ and rewrites the design for that answer. Each question carries its `Only you kno
 carries a `Try it:` line is asked as **A question to try** in `<plugin>/shared/between-skills.md` says, read only then.
 With no open question, ask nothing.
 
-**Post the design on the issue** once it is settled. Write `<WORKDIR>/design-comment.md`: the line
-`**[workflow]** Design`, an empty line, then `<WORKDIR>/design.md` as it is, followed by an empty line,
-`## Design review`, an empty line and `None.` when `<WORKDIR>/design.md` holds no `## Design review` section. Then:
+**Post the design on the issue** once it is settled:
 
 ```bash
-<plugin>/scripts/issue.sh design <issue> --body <WORKDIR>/design-comment.md
+<plugin>/scripts/issue.sh design <issue> --design <WORKDIR>/design.md
 ```
 
-It posts the issue's one design comment, or rewrites it in place. A `no-marker` stop is fixed in the file and run
-once more. On a `malformed` stop, send its `lines` to the design session through **Sending to the design session** in
-`SKILL.md` to rewrite the `## Design review` section of `<WORKDIR>/design.md`, then write the comment file again and
-run `issue.sh design` once more. Any other `stop`, a second `malformed` or exit 1 is quoted, and the run goes on.
+It posts the issue's one design comment, `**[workflow]** Design` and the design, or rewrites it in place. On a
+`malformed` stop, send its `lines` to the design session through **Sending to the design session** in `SKILL.md` to
+rewrite the `## Design review` section of `<WORKDIR>/design.md`, then run `issue.sh design` once more. Any other `stop`, a second `malformed` or exit 1 is quoted, and the run goes on.
 
 Then present the design summary, the three lines of it in the design session's report, in one **start message**, and
 go on to **The branch** in the same turn, without waiting for an answer. The start message states:
@@ -190,7 +183,7 @@ The shared steps run as written, with these settled here.
 
 - **The branch** runs right after the start message. **Begin** in `SKILL.md` already ran before **Design**.
 - **After the commit** (**Commit** in `loop.md`), go to **Bringing the base in**. The implementation session and the seats go on to it alive.
-- **The round cap** of any scope, and **When no seat reports** under **Review** in `loop.md` when none reports again: when `cap` of `<plugin>/scripts/flow.sh status <WT>` is true, stop and report to the user. Lay out what is still open and what each side said, and ask for a decision. **The changes are sitting uncommitted in `<WT>`.** Say that, say that the worktree stays as it is, and say that `/annetaan:cleanup` removes it, discarding the work, once the user decides. If the user says keep going after the cap, keep going: `cap` stays true from then on, and no longer stops the run.
+- **The round cap** of any scope, and **When no seat reports** under **Review** in `loop.md` when none reports again: when `cap` of `<plugin>/scripts/flow.sh status <WT>` is true, stop and report to the user. Lay out what is still open and what each side said, and ask for a decision. **The changes are sitting uncommitted in `<WT>`.** Say that, say that the worktree stays as it is, and say that `/annetaan:cleanup` removes it, discarding the work, once the user decides. If the user says keep going after the cap, run `<plugin>/scripts/flow.sh prompt <WT> respond <scope>` and go to **Respond** in `loop.md`: `cap` stays true from then on, and no longer stops the run.
 - **A change to the design itself** under **When the design breaks** in `loop.md` goes back to the user the same way a "no" or "conditional" in **Design** does.
 - **When the user says stop** at any point, stop and report.
 

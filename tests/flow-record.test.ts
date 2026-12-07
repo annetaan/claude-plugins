@@ -11,6 +11,8 @@ import {
   fakePath,
   finding,
   flowJson,
+  git,
+  gitResult,
   issueFlags,
   ISO_SECONDS,
   levelSh,
@@ -31,7 +33,20 @@ import {
   wt,
 } from "./flow-fixtures.ts";
 
-const recorded = () => flowJson("record", wt);
+const origin = join(tmp, "record-origin.git");
+
+const recorded = () => {
+  const run = flowJson("status", wt);
+  if (run.status === "ok") {
+    if (gitResult(main, "remote", "get-url", "origin").status !== 0) {
+      rmSync(origin, { recursive: true, force: true });
+      git(tmp, "init", "-q", "--bare", origin);
+      git(main, "remote", "add", "origin", origin);
+    }
+    git(wt, "push", "-q", "-f", "origin", `${run.start}:refs/heads/${run.base}`);
+  }
+  return flowJson("record", wt);
+};
 
 const historyOf = (body: string) =>
   JSON.parse(
@@ -260,15 +275,7 @@ const lifecycle = (): string => {
         ],
       ],
       [
-        ["prompt", wt, "seat", "work", "a"],
-        [
-          ["design", true],
-          ["work", true],
-          ["work-round-1", false],
-        ],
-      ],
-      [
-        ["prompt", wt, "seat", "work", "b"],
+        ["seats", wt, "work"],
         [
           ["design", true],
           ["work", true],
@@ -276,6 +283,11 @@ const lifecycle = (): string => {
         ],
       ],
     ];
+  write(join(wt, "a"), "changed\n");
+  write(
+    join(W, "review/work-evidence.md"),
+    "# Evidence\n\n## Acceptance criteria\n\n- keeps: the tests pass\n  - ran: bash tests/run.sh\n  - saw: ok\n",
+  );
   for (const [args, want] of steps) {
     assert.equal(flowJson(...args).status, "ok", args.join(" "));
     assert.deepEqual(
@@ -287,10 +299,6 @@ const lifecycle = (): string => {
   write(
     join(W, "drafts/work-round-1.md"),
     "# work, round 1, draft\n\n## Earlier findings\n\nNone.\n\n## New findings\n\nNone.\n\n## Dropped\n\n- a: none\n- b: none\n",
-  );
-  write(
-    join(W, "review/work-evidence.md"),
-    "# Evidence\n\n## Acceptance criteria\n\n- keeps: the tests pass\n  - ran: bash tests/run.sh\n  - saw: ok\n",
   );
   const judgement = join(W, "drafts/work-round-1-judgement.md");
   write(judgement, NONE_JUDGED);
@@ -312,6 +320,20 @@ const lifecycle = (): string => {
   write(join(W, "log.md"), "## What changed\n\nthe body\n");
   return W;
 };
+
+test("record: writes changes.diff, git diff origin/<base>...HEAD, and prints its path as diff", () => {
+  const W = lifecycle();
+  git(wt, "commit", "-q", "-am", "the change");
+  const d = recorded();
+  assert.equal(d.diff, join(W, "changes.diff"));
+  const want = git(wt, "diff", "origin/main...HEAD");
+  assert.match(want, /^\+changed$/mu);
+  assert.equal(read(d.diff), want);
+  write(join(wt, "c"), "more\n");
+  git(wt, "commit", "-q", "-am", "more");
+  assert.equal(read(recorded().diff), git(wt, "diff", "origin/main...HEAD"));
+  assert.match(read(d.diff), /^\+more$/mu);
+});
 
 test("record: phase times from begin to record land in run.json and as Phase: lines before Level:", () => {
   const W = lifecycle();

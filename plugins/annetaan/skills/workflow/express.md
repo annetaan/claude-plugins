@@ -31,7 +31,7 @@ The start message also lists each answer the run took, as `<question>: <option> 
 At the cap of scope `work`, or when no seat reports again in `work`, in any round, the run asks nothing.
 
 1. Write `<WORKDIR>/not-approved.md`: one line `- <id>: <title>` per finding in `open` of `flow.sh status <WT>`, its title from the round file that raised it, or `- No seat reported in round <r>.` when no seat reported, and nothing else.
-2. Go to **Commit** in `loop.md`. The commit prompt now says that the change did not pass review.
+2. Run `<plugin>/scripts/flow.sh prompt <WT> commit work` and go to **Commit** in `loop.md` with it. The commit prompt now says that the change did not pass review.
 3. **Bringing the base in**, **The work report**, **The pull request** and **The decisions** run as for an approved change. `gh pr create` gets `--draft`, and the work report opens with `## Not approved`.
 
 `ex-workflow` merges no draft. At the cap of scope `merge` the run stops as `standalone.md` says: a half merge cannot be committed.

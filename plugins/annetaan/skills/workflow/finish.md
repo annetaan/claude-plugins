@@ -24,21 +24,13 @@ report alone.
 starts with `report`, `summary`, `findings` or `analysis`, in any case ("Subagents should return findings as text,
 not write report files."). Nothing in settings, the environment, CLAUDE.md or agent frontmatter turns that off.
 
-Drop the diff next to it, so the report and the review files can be read against it. The three dots take the diff
-from where the branch meets `origin/<base>`, which is what the pull request shows, with or without a merge of the
-base.
-
-```bash
-git diff --output=<WORKDIR>/changes.diff origin/<base>...HEAD
-```
-
-Then write the head, the `Phase:` lines and the `Level:` line into `log.md`:
+Then write the diff, the head, the `Phase:` lines and the `Level:` line:
 
 ```bash
 <plugin>/scripts/flow.sh record <WT>
 ```
 
-It reads the `run.json` that `flow.sh begin` wrote. It writes the head at the top of `log.md`, in place of any head already there: `Implements #<issue>` and `Part of #<parent>` for a run from an issue, and `Closes #<issue>` for a standalone run, whose issue **The issue** in `standalone.md` filed or took. It closes the `finish` phase in `run.json`, then appends one `Phase: <name> <start>..<end>` line per closed phase of `run.json` and one `Level:` line, with what `begin` stored, the runner `design-session` stored last (`none` without one) and the review counts, to the end, in place of any such lines already there, so the pull request body carries them all. A `stop` (`no-log`, `no-review`) is a failed step of the finish: quote `message` and go to the entry's ending, as for a failed push.
+It reads the `run.json` that `flow.sh begin` wrote. It drops the diff next to `log.md` as `<WORKDIR>/changes.diff`, `git diff origin/<base>...HEAD`, so the report and the review files can be read against it: the three dots take the diff from where the branch meets `origin/<base>`, which is what the pull request shows. It writes the head at the top of `log.md`, in place of any head already there: `Implements #<issue>` and `Part of #<parent>` for a run from an issue, and `Closes #<issue>` for a standalone run, whose issue **The issue** in `standalone.md` filed or took. It closes the `finish` phase in `run.json`, then appends one `Phase: <name> <start>..<end>` line per closed phase of `run.json` and one `Level:` line, with what `begin` stored, the runner `design-session` stored last (`none` without one) and the review counts, to the end, in place of any such lines already there, so the pull request body carries them all. A `stop` (`no-log`, `no-review`) is a failed step of the finish: quote `message` and go to the entry's ending, as for a failed push.
 
 Then open the pull request.
 
@@ -55,6 +47,14 @@ git push -u origin <branch>
 - **A change that never reaches a screen** (internals, CI, documentation): none.
 
 Use the shots the implementation session took while it worked. If they are missing, `SendMessage` the session that wrote the report and have it take them before the pull request goes up. **Do not start the app and take them yourself.**
+
+Without screenshots:
+
+```bash
+gh pr create --base <base> --title "..." --body-file <WORKDIR>/log.md --assignee @me
+```
+
+With them, from `<WORKDIR>`:
 
 ```bash
 cd <WORKDIR>

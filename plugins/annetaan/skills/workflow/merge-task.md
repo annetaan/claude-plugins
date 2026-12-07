@@ -40,8 +40,8 @@ git diff --name-only --diff-filter=U
 **Implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md` and **Commit** in
 `loop.md` run as written, with the live implementation session and review seats, or new ones when the
 entry has none, five rounds, and
-every prompt written by `flow.sh prompt` with the scope `merge`: `flow.sh prompt <WT> work merge`,
-`seat merge <seat>`, `again merge`, `respond merge` and `commit merge`. They differ from the change's in these.
+every prompt written with the scope `merge`: `flow.sh prompt <WT> work merge`, `flow.sh seats <WT> merge`,
+`again merge`, and the `respond` and `commit` prompts `flow.sh round` writes. They differ from the change's in these.
 
 - Every prompt names `Design: <WORKDIR>/merge.md` in place of `<WORKDIR>/design.md`.
 - The `work` prompt gives HEAD, `<M>`, as the start point and no branch, says that the merge is in progress, that each
@@ -55,8 +55,8 @@ every prompt written by `flow.sh prompt` with the scope `merge`: `flow.sh prompt
   records the merge with both parents and the message git prepared, then the checks that `git status --porcelain`
   prints nothing and that `MERGE_HEAD` is gone, with the handover notes in a sync.
 
-Check it yourself with `git log -1 --oneline` and `git rev-parse --verify --quiet MERGE_HEAD`. Print
-`merge done: <short SHA>`.
+Check it yourself with `<plugin>/scripts/flow.sh status <WT>`: `merging` is false, and the first line of `progress`
+is the merge commit. Print `merge done: <short SHA>`.
 
 After the commit, the implementation session and the seats stay alive for the caller. The round cap and the user saying stop end in **Stopping** below.
 
