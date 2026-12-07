@@ -23,6 +23,8 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "ex-deps-record.test.ts": "ci",
   "ex-deps-settings.test.ts": "ci",
   "ex-deps.test.ts": "full",
+  "ex-drive-pick.test.ts": "ci",
+  "ex-drive.test.ts": "full",
   "exclude.test.ts": "full",
   "flow-begin.test.ts": "full",
   "flow-decisions.test.ts": "full",

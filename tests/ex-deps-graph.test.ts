@@ -6,8 +6,8 @@ import {
   type GraphIssue,
   mergeJudgement,
   type Plan,
-} from "../plugins/annetaan/skills/ex-deps/scripts/pure/graph.ts";
-import type { DepsRecord, Need } from "../plugins/annetaan/skills/ex-deps/scripts/pure/record.ts";
+} from "../plugins/annetaan/scripts/pure/deps-graph.ts";
+import type { DepsRecord, Need } from "../plugins/annetaan/scripts/pure/deps-record.ts";
 
 type Spec = {
   readonly files?: readonly string[];

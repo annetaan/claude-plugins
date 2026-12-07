@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { DEPS_RECORD } from "../../../../scripts/pure/comment-markers.ts";
-import { splitLines, squeeze } from "../../../../scripts/pure/text.ts";
+import { DEPS_RECORD } from "./comment-markers.ts";
+import { splitLines, squeeze } from "./text.ts";
 
 export type Need = { readonly number: number; readonly why: string };
 

@@ -173,7 +173,8 @@ The proposed level carries `(Recommended)`, and so does each role whose current 
 Claude otherwise, and a role left out runs on `claude`, always on Claude. In the third, the option that keeps
 `express` of step 1's JSON carries `(Recommended)`: `Turn on` lets `/annetaan:ex-workflow` run here, which asks only
 a question that cannot be taken back and merges its pull request once the checks pass, and `/annetaan:ex-pj-auto`,
-which drives a project asking nothing and merges the project's pull request once its checks pass. Other on any question means
+which drives a project asking nothing and merges the project's pull request once its checks pass, and
+`/annetaan:ex-drive`, which keeps starting those in Herdr.app tabs until nothing can start. Other on any question means
 stop: take **Ending with nothing changed**. These are the only questions.
 
 ## 7. Write

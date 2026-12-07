@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSettings } from "../plugins/annetaan/skills/ex-deps/scripts/pure/settings.ts";
+import { parseSettings } from "../plugins/annetaan/scripts/pure/ex-settings.ts";
 
 test("no file gives an empty list", () => {
   assert.deepEqual(parseSettings(null), { excludeLabels: [] });

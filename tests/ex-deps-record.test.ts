@@ -5,7 +5,7 @@ import {
   fingerprintOf,
   parseRecord,
   renderRecord,
-} from "../plugins/annetaan/skills/ex-deps/scripts/pure/record.ts";
+} from "../plugins/annetaan/scripts/pure/deps-record.ts";
 
 const full: DepsRecord = {
   fingerprint: "a".repeat(64),

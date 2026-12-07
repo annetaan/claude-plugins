@@ -21,6 +21,9 @@ default `workflow`'s design review, `pj-plan` and `pj-auto`'s split step their p
 its reviewer run on `agy` when it is on `PATH` and signed in, and on Claude otherwise. The design session of
 `workflow` and of `pj-auto`'s issue step runs on Claude by default, and on `agy` when its runner says so.
 
+[ex-drive](#ex-drive) also needs Herdr.app, with its command `herdr-app` and herdr-core's `hc` on `PATH`. No other
+skill uses them.
+
 ## How the skills fit together
 
 ### workflow is the core
@@ -52,6 +55,9 @@ Which skill to start with:
 - Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, project, initiative](#task-project-initiative)): `/annetaan:pj-plan`,
   then `/annetaan:pj-auto` per project, or `/annetaan:ex-pj-auto` to have it run without questions and the project
   merged once its checks pass, in a repository that turned [express mode](#ex-pj-auto) on.
+- Everything open on GitHub, run without you, in a repository that turned express mode on: `/annetaan:ex-drive`
+  from a session in Herdr.app. It starts `ex-deps`, then `ex-workflow` or `ex-pj-auto` on each issue that nothing
+  blocks, round after round, until nothing can start.
 
 `try-it` serves the questions of workflow and the pj skills: when a question is about how something looks or feels,
 it builds each option as a small page or command you try before you choose.
@@ -552,6 +558,39 @@ What it needs: gh logged in, with access to edit the repository's issues and lab
 /annetaan:ex-deps
 ```
 
+### ex-drive
+
+`/annetaan:ex-drive [runs=<n>]` ([details](skills/ex-drive/SKILL.md)) keeps express runs going until nothing can
+start. Run it from a Claude Code session inside a Herdr.app space of the clone, at home or one that
+[remote-launcher](../remote-launcher/README.md) started from your phone. It opens the drive, a Claude Code session
+with Remote Control, in a tab of its own, `ex-drive`, so the session you ran it from stays free.
+
+Each round the drive first starts `/annetaan:ex-deps` in a tab, so that the blocked-by relationships are current.
+Once that has ended, the drive closes its tab and leaves out any issue that changed after ex-deps read it, for the
+next round's ex-deps to judge; when nothing else runs, it starts that ex-deps at once, once per set of such issues.
+It never starts two issues at once whose ex-deps records name the same file. An ex-deps run that asks a question or stops on an error keeps its tab, and nothing
+starts until you answer it or close the tab. Then the drive starts up to `runs` runs at once, two by default, each in a tab of its own with Remote
+Control named `<space>: #<n>`: `/annetaan:ex-workflow` for a plain issue and `/annetaan:ex-pj-auto` for a project
+parent. It picks only issues that no open issue blocks, lowest number first. It leaves a plain issue labelled `doing`
+alone, and a project parent whose next step waits on you. Each run starts with your own settings and permissions.
+
+When a run's turn ends, Herdr.app tells the drive, which takes the next step. A run whose issue closed after its last
+report has merged and cleaned up: the drive closes its tab and starts the next round. A run that asks a question,
+stops on an error, or ends with its issue open, such as with a draft pull request, keeps its tab and holds its issue.
+Answer it there, or read its report and close the tab to give the issue back. When nothing works and nothing can
+start, the drive prints a digest: the pull requests merged since it started, the decision issues filed since then,
+and what waits on you. Say anything to the drive, in its tab or in the Claude app, and it looks again.
+
+The drive runs only in a repository with `express: true` in its [level file](#levels), and stops starting runs when
+that is turned off. One drive runs per clone. Run the skill again to see it, or with `runs=<n>` to change how many
+runs go at once. Runs go on when you close the drive's tab, and a drive started again counts them as its own.
+
+What it needs: Herdr.app with `herdr-app` and `hc`, gh logged in, and the machine awake and online while it runs.
+
+```
+/annetaan:ex-drive runs=2
+```
+
 ## Agents
 
 These are the sub-agents the skills spawn. Anything under `agents/` becomes callable as `annetaan:<name>`.
@@ -605,8 +644,8 @@ Antigravity CLI `agy` when `agy` can take the run, and on the Claude agent of th
 `workflow-design` and `agy` for the other three. A file with a top-level `runner:` line, an unknown role, a role
 named twice or a value other than `agy` or `claude` is ignored with a warning, as a bad level is, and the run goes on
 at `standard` with the default runners. `level=<level>` does not change the runners, and `/annetaan:level` sets them.
-The file may also carry `express: true`, which lets [ex-workflow](#ex-workflow), [ex-pj-auto](#ex-pj-auto) and
-`mode=express` run, or
+The file may also carry `express: true`, which lets [ex-workflow](#ex-workflow), [ex-pj-auto](#ex-pj-auto),
+[ex-drive](#ex-drive) and `mode=express` run, or
 `express: false`, the same as no line. Any other value is ignored with a warning, as a bad level is.
 
 ```yaml
