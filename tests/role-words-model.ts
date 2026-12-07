@@ -60,6 +60,7 @@ const PA = `${SKILLS}/pj-auto`;
 const PP = `${SKILLS}/pj-plan`;
 const PR = `${SKILLS}/pj-roadmap`;
 const EX = `${SKILLS}/ex-workflow`;
+const EPA = `${SKILLS}/ex-pj-auto`;
 
 const JUDGEMENT_FOR_WORKFLOW: ReadTarget = {
   path: `${SH}/judgement.md`,
@@ -97,7 +98,7 @@ const JUDGEMENT_DESIGN: ReadTarget = {
   ],
 };
 
-export const ROLES: readonly RoleSpec[] = [
+const ROLE_LIST: readonly RoleSpec[] = [
   {
     name: "workflow standalone",
     entry: `${WF}/SKILL.md`,
@@ -269,6 +270,7 @@ export const ROLES: readonly RoleSpec[] = [
           "Writing bodies",
         ],
       },
+      { path: `${PA}/express.md` },
       { path: `${PA}/steps/split.md` },
       { path: `${PA}/steps/doctor.md` },
       { path: `${PA}/steps/issue.md` },
@@ -522,7 +524,7 @@ export const ROLES: readonly RoleSpec[] = [
       },
       { path: `${SH}/typescript.md` },
     ],
-    notRead: [`${SH}/state.md`, `${PA}/SKILL.md`, `${PA}/steps/project-pr.md`],
+    notRead: [`${SH}/state.md`, `${PA}/SKILL.md`, `${PA}/steps/project-pr.md`, `${PA}/express.md`],
   },
   {
     name: "issue writer",
@@ -621,9 +623,25 @@ export const ROLES: readonly RoleSpec[] = [
       `${PA}/steps/doctor.md`,
       `${PA}/steps/issue.md`,
       `${PA}/steps/project-pr.md`,
+      `${PA}/express.md`,
     ],
   },
 ];
+
+const exPjAuto = (pjAuto: RoleSpec): RoleSpec => ({
+  name: "ex-pj-auto main",
+  entry: `${EPA}/SKILL.md`,
+  always: [{ path: `${PA}/SKILL.md` }, { path: `${PA}/express.md` }, ...pjAuto.always],
+  may: [
+    ...pjAuto.may.filter(({ path }) => path !== `${PA}/express.md`),
+    { path: `${SKILLS}/cleanup/SKILL.md`, sections: ["The cleanup", "Report to the user"] },
+  ],
+  notRead: pjAuto.notRead,
+});
+
+export const ROLES: readonly RoleSpec[] = ROLE_LIST.flatMap((role) =>
+  role.name === "pj-auto main" ? [role, exPjAuto(role)] : [role],
+);
 
 const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const PATH = "[A-Za-z0-9._/-]";

@@ -121,7 +121,7 @@ holds, and it says the order, not what the tasks are. It appears once the split 
 project's parent. Whoever reads the parent's `## Design`, the issue writer and the `workflow` skill alike, also reads
 the `## Design` of every project in `waitsOn`.
 
-`From:` names the branch the base branch is made from, and the one the user merges the base branch into at the end.
+`From:` names the branch the base branch is made from, and the one the base branch is merged into at the end.
 The base branch is always `pj/<P>`, the parent's number. `issue.sh parent` files the parent with its lines above the
 body in one call. The line is written before the branch exists, and the issue step creates the branch later
 (`between-skills.md`, **The base branch**). Nobody changes the line after that. A skill that rewrites the parent body
@@ -147,8 +147,10 @@ human fork replaced reads `decided in #<n> D<k>`, which keeps the boundary in th
 issue's title and whether it is open or closed, so the list shows the progress with nobody ticking anything.
 
 - **The issue step works down it from the top** and stops at the first open issue that is not workable
-  (`state.md`, **When an issue is workable**). Nothing is skipped. One step runs every workable issue above that
-  point that waits on no other open issue, side by side (`state.md`, **What comes next**, row 12).
+  (`state.md`, **When an issue is workable**). Nothing is skipped, except in an express drive (`pj-auto`'s
+  `express.md`): there an issue on an open or contradictory decision, and every issue that waits on it, is held
+  and passed over, and the walk goes on. One step runs every workable issue above that point that waits on no other
+  open issue, side by side (`state.md`, **What comes next**, row 12).
 - **A human may reorder it by hand.** It must not put an issue before an open blocker of the same project.
 - **The split step writes it when it files the sub-issues, and the doctor step rewrites it** from
   `project.sh <P> --order`, whose `list` keeps the human's order wherever the blockers allow it. The closed issues

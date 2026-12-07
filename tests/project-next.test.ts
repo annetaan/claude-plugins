@@ -102,11 +102,12 @@ const project = (...numbers: readonly number[]): string =>
   `From: \`main\`\n\n## Goal\n\nx\n\n## Order\n\n${numbers.map((n, i) => `${i + 1}. #${n}\n`).join("")}`;
 
 const decisionsOf = (decision: string): string => {
-  const box = decision === "open" ? " " : decision === "ticked" ? "x" : null;
+  const box = decision === "open" ? " " : decision === "none" ? null : "x";
   if (box === null) {
     return "None.\n";
   }
-  return `### D1. Which name?\n\nIt changes the export.\n\nOnly you know: the name the callers use.\n\n- [${box}] \`bar\` (recommended)\n  - the export is \`bar\`\n- [ ] \`baz\`\n  - the export is \`baz\`\n`;
+  const second = decision === "contradictory" ? "x" : " ";
+  return `### D1. Which name?\n\nIt changes the export.\n\nOnly you know: the name the callers use.\n\n- [${box}] \`bar\` (recommended)\n  - the export is \`bar\`\n- [${second}] \`baz\`\n  - the export is \`baz\`\n`;
 };
 
 const issue = (
@@ -209,6 +210,60 @@ test("a parent with no sub-issue and an open decision reads user / decisions", (
   assert.deepEqual([d.next, d.why, d.issues, d.url], ["user", "decisions", [1], null]);
   setGraph(parentBody("ticked"), []);
   assert.deepEqual(verdict(next()), ["split", "file", []]);
+});
+
+const nextExpress = () => json(run(["-R", "test/repo", "1", "--next", "--express"]));
+
+test("with --express, an open decision holds back only its issue and the issues that wait on it", () => {
+  setGraph(project(2, 3, 4), [
+    issue(2, "ready", "open"),
+    issue(3, "ready", "none", 2),
+    issue(4, "ready", "none"),
+  ]);
+  const d = nextExpress();
+  assert.deepEqual(verdict(d), ["issue", "workable", [4]]);
+  assert.deepEqual(d.held, [
+    { number: 2, why: "decisions", on: [] },
+    { number: 3, why: "behind", on: [2] },
+  ]);
+  assert.deepEqual(json(run(["-R", "test/repo", "1", "--express"])).parent.held, d.held);
+  const plain = next();
+  assert.deepEqual(verdict(plain), ["user", "decisions", [2]]);
+  assert.deepEqual(plain.held, []);
+});
+
+test("with --express, a project whose open issues all wait on the user reads user / held", () => {
+  setGraph(project(2, 3), [issue(2, "ready", "open"), issue(3, "ready", "none", 2)]);
+  assert.deepEqual(verdict(nextExpress()), ["user", "held", [2]]);
+});
+
+test("with --express, a contradictory decision is held too", () => {
+  setGraph(project(2, 3), [issue(2, "ready", "contradictory"), issue(3, "ready", "none")]);
+  const d = nextExpress();
+  assert.deepEqual(verdict(d), ["issue", "workable", [3]]);
+  assert.deepEqual(d.held, [{ number: 2, why: "contradictory", on: [] }]);
+});
+
+test("with --express, a held issue does not hide a stub later in the order", () => {
+  setGraph(project(2, 3), [
+    issue(2, "ready", "open"),
+    { ...issue(3, "ready", "none"), body: "## Goal\n\nx\n\n## Design\n\nTo be drawn.\n" },
+  ]);
+  assert.deepEqual(verdict(nextExpress()), ["doctor", "stub", [3]]);
+});
+
+test("with --express, a parent's open decision still reads user / decisions", () => {
+  setGraph(
+    `From: \`main\`\n\n## Goal\n\nx\n\n## Design\n\ny\n\n## Decisions\n\n${decisionsOf("open")}\n## Out of scope\n\nz\n`,
+    [],
+  );
+  assert.deepEqual(verdict(nextExpress()), ["user", "decisions", [1]]);
+});
+
+test("--express goes only with the parent and --next", () => {
+  const result = run(["-R", "test/repo", "1", "--order", "--express"]);
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr, "project: --express goes only with <parent> and --next\n");
 });
 
 test("an issue stopped on a detail goes to the doctor", () => {

@@ -50,9 +50,10 @@ import { type Premises, holdsName, premises, symbolKey } from "./pure/premises.t
 import { ROADMAP_PATHS, roadmapFiles, roadmapParse } from "./pure/roadmap-file.ts";
 import { splitLint, splitParent } from "./pure/split-file.ts";
 
-const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the whole project, as JSON
+const USAGE = `usage: project.sh [-R <owner/repo>] <parent> [--express]   the whole project, as JSON
        project.sh [-R <owner/repo>] <parent> --order       the run order, and the ## Order list to write, as JSON
-       project.sh [-R <owner/repo>] <parent> --next        what to run next on the project, as JSON
+       project.sh [-R <owner/repo>] <parent> --next [--express]
+                                                           what to run next on the project, as JSON
        project.sh [-R <owner/repo>] <parent> --check <n> [<n>...]
                                                            whether each sub-issue can be implemented from its body now,
                                                            one JSON object per line
@@ -71,6 +72,10 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <parent>               the wh
        project.sh --start                                  check the clone, gh and the repository, and print the facts
                                                            the pj skills keep, as JSON
   -R <owner/repo>   read another repository (default: the repository of the current directory)
+  --express         walk the run order in express mode (state.md, When an issue is workable): an issue on an open
+                    or contradictory decision, and every issue that waits on one, is held instead of stopping the
+                    walk. It goes only with <parent> and --next, and dies with "project: --express goes only with
+                    <parent> and --next" beside any other mode
 Nothing writes to GitHub. Every mode that reads a parent dies with "project: #<P> has no From: line" when its body
         has none. Every one but --parent-body and --split-parent reads an open issue the parent is blocked by as a
         wait, and dies with "project: #<P> is blocked by #<X>, a sub-issue of #<Y>" when that issue is a sub-issue
@@ -106,7 +111,10 @@ parent fields, in project.sh <parent>
   runOrder        the issues to run, in the order to run them (state.md, When an issue is workable)
   stopAt          {"number","why"}, the issue runOrder stops at and why, or null
   waiting         the open issues of order after stopAt
-  roadmap         {"path","entry","task","tasks","onBase"}, from the Roadmap: line, or null when there is none or it
+  held            [{"number","why","on"}...], with --express the issues the walk passed over, in order: why is
+                  decisions or contradictory for an issue on its own decision, else behind; on: its open blockers
+                  already held. [] without --express
+  roadmap        {"path","entry","task","tasks","onBase"}, from the Roadmap: line, or null when there is none or it
                   holds no backticked roadmap path. tasks: the sub-issues, open or closed as completed, whose
                   designPaths hold path. task: that number when tasks holds exactly one, else null. onBase: null
                   until the base branch exists, then whether an entry with the line's heading stands in path on
@@ -142,8 +150,9 @@ issue fields, in project.sh <parent>
         what to write under ## Order: the sub-issues closed as completed, where the list has them and then by number,
         then order. It follows the open projects of waitsOn from project to project and dies with
         "project: the projects have a cycle: #12 waits on #15 waits on #12" when they wait on each other.
---next reads only. It prints the step to run (split, doctor, issue, project-pr, user or done), why, and a fingerprint
-        of the state.
+--next reads only. It prints {"next","why","issues","url","fingerprint","held"}: the step to run (split, doctor,
+        issue, project-pr, user or done), why, the issues it names, a fingerprint of the state, and held as on the
+        parent.
 --check runs inside a work tree of a clone of the repository, from any directory in it. The parent comes before
         --check. It reads GitHub and fetches once whatever the count: the branch the base was made from, and the base
         branch once it exists, moving local refs and nothing else. It dies before printing anything when a number is
@@ -544,7 +553,7 @@ type Viewed = {
   readonly waitsOnMerged: boolean;
 };
 
-const viewOf = (loaded: Loaded): Viewed => {
+const viewOf = (loaded: Loaded, express: boolean): Viewed => {
   const graph = graphOf(loaded);
   const depList = sortedDeps(waitsOnOf(loaded.parent.number, loaded.parent.blockedBy.nodes));
   const prs = pullRequests(loaded);
@@ -565,6 +574,7 @@ const viewOf = (loaded: Loaded): Viewed => {
     prs,
     own: stood.own,
     waitsOn,
+    express,
   });
   return {
     view,
@@ -690,7 +700,7 @@ const checkFor = (loaded: Loaded, numbers: readonly number[]): readonly IssueChe
       `--check runs inside a work tree of a clone of ${loaded.repo.owner}/${loaded.repo.name}`,
     );
   }
-  const viewed = viewOf(loaded);
+  const viewed = viewOf(loaded, false);
   const where = top.stdout.trim();
   const { graph } = viewed;
   for (const n of numbers) {
@@ -854,7 +864,7 @@ export const readParent = (parent: number, where: string): ParentNode =>
   loadIn(parent, where).parent;
 
 export const readProject = (parent: number, where: string): Project =>
-  viewOf(loadIn(parent, where)).view;
+  viewOf(loadIn(parent, where), false).view;
 
 export const startableAfter = (
   proj: Project,
@@ -975,6 +985,7 @@ type Mode =
 type Options = {
   repo: string;
   mode: Mode;
+  express: boolean;
   parent: string;
   targets: number[];
   file: string;
@@ -986,6 +997,7 @@ const parseArgs = (args: readonly string[]): Options => {
   const o: Options = {
     repo: "",
     mode: "project",
+    express: false,
     parent: "",
     targets: [],
     file: "",
@@ -1045,6 +1057,9 @@ const parseArgs = (args: readonly string[]): Options => {
     } else if (arg === "--start") {
       o.mode = "start";
       i += 1;
+    } else if (arg === "--express") {
+      o.express = true;
+      i += 1;
     } else if (arg === "-h" || arg === "--help") {
       throw new UsageError("");
     } else if (arg.length > 1 && arg.startsWith("-")) {
@@ -1068,6 +1083,9 @@ const main = (args: readonly string[]): string => {
     return USAGE;
   }
   const o = parseArgs(args);
+  if (o.express && o.mode !== "project" && o.mode !== "next") {
+    throw new Failure("--express goes only with <parent> and --next");
+  }
   if (o.mode === "lint" || o.mode === "parent-lint" || o.mode === "split-lint") {
     if (o.parent !== "") {
       throw new Failure(`--${o.mode} takes no parent`);
@@ -1128,9 +1146,9 @@ const main = (args: readonly string[]): string => {
     case "check":
       return checkFor(loaded, o.targets).map(line).join("");
     case "project":
-      return line(viewOf(loaded).view);
+      return line(viewOf(loaded, o.express).view);
     case "next":
-      return line(nextStep(viewOf(loaded).view));
+      return line(nextStep(viewOf(loaded, o.express).view));
     case "order":
     case "order-body": {
       const order = orderFor(loaded);

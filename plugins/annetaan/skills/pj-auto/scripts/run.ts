@@ -60,7 +60,9 @@ const USAGE = `usage: run.sh start <P>                       check the clone, gh
        run.sh end <P> <name> --since <sha>    move the work reports of the worktree <name> into <MAIN>/work-reports/; remove it and delete its branch when nothing changed since <sha>, otherwise detach its HEAD, delete its branch and keep it for the cleanup
        run.sh merge <P> <k> <m> --comment <file> [--wait <seconds>] [--ceiling <seconds>]
                                               wait for every check on #<m>, merge it into the base branch, close #<k>, remove the run's worktree when it holds no work, delete the head branch; --wait is how long to wait for a first check to register when one is expected; --ceiling is how long to wait for every check to finish, by default the job timeouts of the workflows that run on the pull request plus 30 minutes; a check still pending then stops with checks-timeout. When CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS is set above 0, the whole merge ends 5 minutes before it
-       run.sh sync <P> [--push <name>]        make the worktree pj-<P>-sync-<stamp> on the tip of origin/<base>, merge origin/<from> there and push it; --push <name> pushes a merge committed in that worktree after a conflict
+       run.sh merge-project <P> [--wait <seconds>] [--ceiling <seconds>]
+                                              wait for every check on the project's pull request and merge it into <from>, once every sub-issue is closed and the roadmap task is not due; stops with merged, not-due, roadmap-task, no-pr, or a stop of merge's checks (review, conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, merge-failed); deletes no branch and closes nothing. --wait and --ceiling as for merge
+       run.sh sync <P> [--push <name>]      make the worktree pj-<P>-sync-<stamp> on the tip of origin/<base>, merge origin/<from> there and push it; --push <name> pushes a merge committed in that worktree after a conflict
        run.sh pr <P> --body <file>            open the pull request from the base branch into <from>, once every sub-issue is closed, the base contains <from> and the roadmap task is not due
        run.sh stop <P> <k> <blocking|decision|detail|round-cap> --comment <file> [--stub <file> --title <t>]
                                               make the writes of issue.sh that the stop asks of GitHub, the comment on #<k> last: blocking files the stub under <P>, labelled blocker and blocking #<k>; decision takes ready off #<k> and syncs the titles; detail puts blocker on #<k> and takes ready off; round-cap only comments. --stub and --title go with blocking alone
@@ -624,6 +626,45 @@ const merge = (ctx: Context): string => {
   });
 };
 
+const mergeProject = (ctx: Context): string => {
+  const start = performance.now();
+  const flags = flagsOf(ctx.args);
+  const given = flags["--ceiling"];
+  const proj = project(ctx.p);
+  const { parent, issues } = proj;
+  const base = parent.base;
+  const frm = parent.from;
+  const out = { base, from: frm };
+  if (parent.merged) {
+    stop("merged", `#${ctx.p} is merged into ${frm}`, out);
+  }
+  if (issues.length === 0 || issues.some((i) => i.state === "OPEN")) {
+    stop("not-due", `#${ctx.p} has open sub-issues, or none at all`, out);
+  }
+  if (roadmapTaskDue(proj)) {
+    stop(
+      "roadmap-task",
+      `#${ctx.p}'s roadmap task is due: /annetaan:pj-auto ${ctx.p} files it`,
+      out,
+    );
+  }
+  const pr = parent.projectPr;
+  if (pr === null) {
+    return stop("no-pr", `#${ctx.p} has no open pull request from ${base} into ${frm}`, out);
+  }
+  const main = located();
+  const method = mergeAfterChecks({
+    main,
+    m: pr.number,
+    base: frm,
+    read: readMerge(main, pr.number, frm),
+    wait: Number(flags["--wait"] ?? 300),
+    ceiling: given === undefined ? null : Number(given),
+    start,
+  });
+  return statusLine({ status: "merged", pr: pr.number, url: pr.url, method, ...out });
+};
+
 type Write = { readonly step: string; readonly write: () => StatusObject };
 
 const stopIssue = (ctx: Context): string => {
@@ -905,6 +946,10 @@ const checked = (argv: readonly string[]): void => {
       existing(argv[5]);
       checkedMergeFlags(argv.slice(6));
       return;
+    case "merge-project":
+      usage(n === 2 || n === 4 || n === 6);
+      checkedMergeFlags(argv.slice(2));
+      return;
     case "sync":
       usage(n === 2 || (n === 4 && argv[2] === "--push"));
       return;
@@ -936,6 +981,7 @@ const SUBCOMMANDS: Readonly<Record<string, (ctx: Context) => string>> = {
   worktree,
   end,
   merge,
+  "merge-project": mergeProject,
   sync,
   pr: projectPr,
   stop: stopIssue,

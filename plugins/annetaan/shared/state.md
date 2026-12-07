@@ -46,18 +46,26 @@ decision, every issue in its `blockedBy` is `CLOSED`, and its project has `baseE
 is `merged`. It does not look at the issue's `state`: a reader checks `state` first. An issue that carries both
 `ready` and `blocker` is workable. `--check` is no part of it.
 
-`runOrder`, `stopAt` and `waiting` on the parent come from one walk of the run order:
+`runOrder`, `stopAt`, `waiting` and `held` on the parent come from one walk of the run order:
 
 1. The open issues whose `pr` is `MERGED` go first, in their `order` position, then the ones `order` does not name,
    by number. They count as taken.
 2. When `orderCheck.ok` is false or `order` is empty, the walk ends there: `runOrder` is those issues, `stopAt` is
-   null and `waiting` is empty.
+   null and `waiting` and `held` are empty.
 3. Otherwise it walks `order` from the top. It passes over a closed issue and one already taken, and takes each other
    issue while it is workable, counting an issue in its `blockedBy` that was taken as closed. At the first issue that
    is not, `stopAt` is its number and `why`, and the walk stops. Nothing after the stop is taken, because the order
    is the user's (`format.md`, **The run order**).
 4. `waiting` is the open issues `order` names after `stopAt`, in `order` position, leaving out the ones taken in
    step 1. It is empty when `stopAt` is null.
+
+**With `--express`** (`project.sh <P> --express`, `project.sh <P> --next --express`), step 3 changes for an issue that
+waits on the user. Its `on` is the numbers of its `blockedBy` that are open and already held. An issue whose `why`
+is `contradictory` or `decisions`, or whose `on` is not empty, is no stop: it goes into `held` as
+`{"number","why","on"}`, `why` its own `contradictory` or `decisions`, or `behind` otherwise, and the walk goes on.
+So an open decision holds back its own issue and every issue that waits on it, directly or through other held
+issues, and the walk still takes every other workable issue in the user's order and stops at any other `why`. Without
+`--express`, `held` is empty.
 
 `why` is the first of these that applies:
 
@@ -77,8 +85,10 @@ is `merged`. It does not look at the issue's `state`: a reader checks `state` fi
 
 ```
 {"next": "split" | "doctor" | "issue" | "project-pr" | "user" | "done", "why": "<code>", "issues": [<n>, ...],
- "url": <string> or null, "fingerprint": "<sha256 hex>"}
+ "url": <string> or null, "fingerprint": "<sha256 hex>", "held": [{"number", "why", "on"}, ...]}
 ```
+
+`held` is `parent.held` (**When an issue is workable**), `[]` without `--express`.
 
 The rules run top to bottom, and the first that matches decides. `issues` holds the numbers the table names, `[<P>]`
 on rows 4, 5 and 7. `url` is filled for `conflict` and `merge-project-pr` (`projectPr.url`).
@@ -97,7 +107,8 @@ on rows 4, 5 and 7. `url` is filled for `conflict` and `merge-project-pr` (`proj
 | 10 | every sub-issue is closed and the roadmap task is due | `doctor` / `roadmap-task` | `[]` | null |
 | 11 | every sub-issue is closed: `projectPr` is null / its `mergeable` is `CONFLICTING` / otherwise | `project-pr` / `open`, `project-pr` / `conflict`, `user` / `merge-project-pr` | `[]` | null, `projectPr.url`, `projectPr.url` |
 | 12 | `runOrder` holds an issue that is `workable` | `issue` / `workable` | every issue of `runOrder` that is `workable`, in `runOrder` order | null |
-| 13 | `stopAt` is null: `orderCheck.ok` is false, or `order` names no open issue | `doctor` / `order` | `[]` | null |
+| 13 | `stopAt` is null, and `held` is empty or `orderCheck.missing` is not empty: `orderCheck.ok` is false, or `order` names no open issue it can take | `doctor` / `order` | `[]` | null |
+| 13a | `stopAt` is null and `held` is not empty | `user` / `held` | the numbers of `held` whose `why` is `decisions` or `contradictory`, in walk order | null |
 | 14 | otherwise, `stopAt` by its `why`: `blocker`, `stub`, `not-ready`, `blocked` / `contradictory`, `decisions` | `doctor` / that `why`, `user` / that `why` | `[stopAt.number]` | null |
 
 Rows 4, 5 and 7 read the parent's `## Decisions` with or without sub-issues, so a person who changes a ticked box on
@@ -112,8 +123,12 @@ request.
 
 Row 12 leaves out an issue of `runOrder` that waits on another open one, so no issue it names waits on another, and
 the issue step runs them side by side (`pj-auto`'s `steps/issue.md`). Rows 3 and 8 take a project that waits before row 12, so row 14 never meets `waits`. `--next` does not run `--check`.
+Row 13a is reached only with `--express`, because without it the walk stops at the first issue it would hold, and
+row 14's `user` branch only without it. Rows 4 and 5 hold the whole project in both modes: every sub-issue is drawn
+from the parent's `## Design`, which the parent's decisions bear on.
 A `detail` stop of the issue step leaves the `blocker` label, and a `decision` stop leaves an open decision and no
-`ready`, so `stopAt.why` sends the project to the doctor or to the user. A `blocking` stop leaves `ready` on the
+`ready`, so `stopAt.why` sends the project to the doctor or to the user, or, with `--express`, the decision's issue
+goes into `held`. A `blocking` stop leaves `ready` on the
 stopped issue and blocks it by an open stub labelled `blocker`, so its `stopAt.why` is `blocked` and it reads `doctor`
 / `blocked`. A `round cap` stop changes no label, so the issue reads `issue` / `workable` and the next issue step redoes it.
 

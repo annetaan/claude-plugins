@@ -64,6 +64,7 @@ const parent = (extra: Partial<ParentView> = {}): ParentView => ({
   runOrder: [2],
   stopAt: null,
   waiting: [],
+  held: [],
   roadmap: null,
   breakage: [],
   lint: { ok: true, reasons: [] },
@@ -222,6 +223,35 @@ test("nextStep gives each why", () => {
       ]),
       ["issue", "workable", [4, 2], null],
     ],
+    [
+      view(
+        {
+          runOrder: [],
+          held: [
+            { number: 2, why: "decisions", on: [] },
+            { number: 3, why: "behind", on: [2] },
+            { number: 4, why: "contradictory", on: [] },
+          ],
+        },
+        [
+          issue(2, { workable: false }),
+          issue(3, { workable: false }),
+          issue(4, { workable: false }),
+        ],
+      ),
+      ["user", "held", [2, 4], null],
+    ],
+    [
+      view(
+        {
+          runOrder: [],
+          held: [{ number: 2, why: "decisions", on: [] }],
+          orderCheck: { ok: true, unknown: [], duplicate: [], early: [], missing: [5] },
+        },
+        [issue(2, { workable: false }), issue(5, { workable: false })],
+      ),
+      ["doctor", "order", [], null],
+    ],
   ];
   for (const [v, want] of cases) {
     assert.deepEqual(why(v), want);
@@ -299,6 +329,7 @@ const shownParent = (body: string): ParentView =>
     prs: new Map(),
     own: { exists: true, reached: false, openPr: null, roadmapText: null },
     waitsOn: [],
+    express: false,
   }).parent;
 
 test("projectView counts the parent's decisions and lists each it carries (by model), standing or overturned", () => {
@@ -413,30 +444,66 @@ test("walkOrder takes the workable issues from the top and stops at the first th
     [8, pr("MERGED")],
   ]);
   const graph = orderGraph(issues, [2, 5, 3, 6, 4, 7]);
-  assert.deepEqual(walkOrder(graph, prs, true, false), {
+  assert.deepEqual(walkOrder(graph, prs, true, false, false), {
     runOrder: [4, 8, 2, 3],
     stopAt: { number: 6, why: "not-ready" },
     waiting: [7],
+    held: [],
   });
-  assert.deepEqual(walkOrder(graph, prs, false, false), {
+  assert.deepEqual(walkOrder(graph, prs, false, false, false), {
     runOrder: [4, 8],
     stopAt: null,
     waiting: [],
+    held: [],
   });
-  assert.deepEqual(walkOrder(orderGraph(issues, []), prs, true, false), {
+  assert.deepEqual(walkOrder(orderGraph(issues, []), prs, true, false, false), {
     runOrder: [4, 8],
     stopAt: null,
     waiting: [],
+    held: [],
   });
-  assert.deepEqual(walkOrder(orderGraph(issues, [2, 7]), new Map(), true, false), {
+  assert.deepEqual(walkOrder(orderGraph(issues, [2, 7]), new Map(), true, false, false), {
     runOrder: [2, 7],
     stopAt: null,
     waiting: [],
+    held: [],
   });
-  assert.deepEqual(walkOrder(orderGraph(issues, [2, 7]), new Map(), true, true), {
+  assert.deepEqual(walkOrder(orderGraph(issues, [2, 7]), new Map(), true, true, false), {
     runOrder: [],
     stopAt: { number: 2, why: "waits" },
     waiting: [7],
+    held: [],
+  });
+});
+
+test("walkOrder with express holds an issue on a decision and what waits on it, and takes the rest", () => {
+  const ready = names("ready");
+  const issues = issueRecords([
+    { ...node(2), labels: ready, body: OPEN_DECISION },
+    { ...node(3, 2), labels: ready },
+    { ...node(4), labels: ready, body: BOTH_TICKED },
+    { ...node(5, 3), labels: ready },
+    { ...node(6), labels: ready },
+    node(7),
+    { ...node(8), labels: ready },
+  ]);
+  const graph = orderGraph(issues, [2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(walkOrder(graph, new Map(), true, false, true), {
+    runOrder: [6],
+    stopAt: { number: 7, why: "not-ready" },
+    waiting: [8],
+    held: [
+      { number: 2, why: "decisions", on: [] },
+      { number: 3, why: "behind", on: [2] },
+      { number: 4, why: "contradictory", on: [] },
+      { number: 5, why: "behind", on: [3] },
+    ],
+  });
+  assert.deepEqual(walkOrder(graph, new Map(), true, false, false), {
+    runOrder: [],
+    stopAt: { number: 2, why: "decisions" },
+    waiting: [3, 4, 5, 6, 7, 8],
+    held: [],
   });
 });
 

@@ -49,7 +49,9 @@ Which skill to start with:
 
 - A change a reviewer can judge as one pull request: `/annetaan:workflow`, or `/annetaan:ex-workflow` to have it
   merged once its checks pass, in a repository that turned [express mode](#ex-workflow) on.
-- Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, project, initiative](#task-project-initiative)): `/annetaan:pj-plan`.
+- Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, project, initiative](#task-project-initiative)): `/annetaan:pj-plan`,
+  then `/annetaan:pj-auto` per project, or `/annetaan:ex-pj-auto` to have it run without questions and the project
+  merged once its checks pass, in a repository that turned [express mode](#ex-pj-auto) on.
 
 `try-it` serves the questions of workflow and the pj skills: when a question is about how something looks or feels,
 it builds each option as a small page or command you try before you choose.
@@ -294,7 +296,7 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
   and it asks nothing.
 
 The one approval covers every step of the drive, the merges into the project's branch included, and it never merges
-the project's pull request. It stops when you are needed, when a step stops, when a step makes no progress, or when
+the project's pull request; [ex-pj-auto](#ex-pj-auto) asks no approval and merges it. It stops when you are needed, when a step stops, when a step makes no progress, or when
 you say stop, and its report gives the next thing to do.
 
 ```
@@ -347,6 +349,26 @@ it is.
 `pj-auto` runs each issue in a worktree of its own, and the merge of the branch the project came from in another,
 made as [the workflow README](skills/workflow/README.md#the-worktree-and-cleaning-up) says. A stopped issue's worktree is kept, with its work, for the cleanup, and the next issue step redoes the issue
 in a new one. Run one drive per project, because two drives would merge into the same branch.
+
+### ex-pj-auto
+
+`/annetaan:ex-pj-auto [<P>]` ([details](skills/ex-pj-auto/SKILL.md)) runs `pj-auto` in express mode, then merges the
+project's pull request into the branch the project came from once every check on it passes, closes the parent and
+cleans up as `/annetaan:cleanup` would. Express mode asks nothing, not even the drive's approval: with no number it
+takes the lowest-numbered project. A decision only you can make that cannot be taken back still waits for your tick,
+but it holds back only its own issue and the issues that wait on it, and the drive goes on with every other ready
+one. Each drive posts one `**[pj-auto]** Drive digest` comment on the parent: what merged, the decisions a model
+ticked `(by model)`, which you can still overturn on the parent, and what waits on you. When something waits on you,
+nothing is merged: tick it on GitHub and run `/annetaan:ex-pj-auto <P>` again. A parent's open decision, the round
+cap and a stopped step still stop the drive. A repository turns express mode on with `express: true` in its
+[level file](#levels), as for [ex-workflow](#ex-workflow). `mode=express` in the args of `/annetaan:pj-auto` runs
+express mode without the merge.
+
+What it needs: what `pj-auto` needs, and push access to the branch the project came from.
+
+```
+/annetaan:ex-pj-auto <P>
+```
 
 ### pj-roadmap
 
@@ -583,7 +605,8 @@ Antigravity CLI `agy` when `agy` can take the run, and on the Claude agent of th
 `workflow-design` and `agy` for the other three. A file with a top-level `runner:` line, an unknown role, a role
 named twice or a value other than `agy` or `claude` is ignored with a warning, as a bad level is, and the run goes on
 at `standard` with the default runners. `level=<level>` does not change the runners, and `/annetaan:level` sets them.
-The file may also carry `express: true`, which lets [ex-workflow](#ex-workflow) and `mode=express` run, or
+The file may also carry `express: true`, which lets [ex-workflow](#ex-workflow), [ex-pj-auto](#ex-pj-auto) and
+`mode=express` run, or
 `express: false`, the same as no line. Any other value is ignored with a warning, as a bad level is.
 
 ```yaml

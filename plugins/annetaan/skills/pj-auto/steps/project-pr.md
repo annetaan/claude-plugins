@@ -3,7 +3,7 @@
 > This file is read by `pj-auto`'s main session for a `project-pr` step that `project.sh <P> --next` names. The paths it uses are the ones **Paths: `$AUTO`** in `SKILL.md` gives, and `$TMP` is the one from **The drive** in `SKILL.md`.
 
 The project's pull request takes the whole project from `<base>` into `<from>`. pj-auto opens it, and never
-merges it. Merging it is the user's job.
+merges it. Merging it is the user's job, or `/annetaan:ex-pj-auto`'s after an express drive.
 
 Before it opens it, pj-auto merges `origin/<from>` into `<base>`, so that the pull request shows the project as it
 lands on `<from>` today, and a conflict with what `<from>` gained since `<base>` was last brought up to date is settled
@@ -52,7 +52,8 @@ pull request `#<m>` from `project.sh <P>`, or "no pull request, it already held"
 `parent.modelDecisions` that is not `overturned` under a heading of its own as `#<P> D<n> <question>: <option>`, the
 decisions a model ticked `(by model)` that the user can still overturn on the parent before merging (a change routes
 the next drive to the doctor step), and says that the
-parent closes as completed when the user runs `/annetaan:cleanup <P>` after merging, or closes it by hand.
+parent is closed as completed by `/annetaan:cleanup <P>` after the merge, or by hand. In an express drive it says
+instead that `/annetaan:ex-pj-auto` merges the pull request once its checks pass and closes the parent.
 
 ```bash
 $AUTO/scripts/run.sh pr <P> --body "$TMP/<P>-pr.md"
@@ -89,7 +90,7 @@ The step ends `done` when:
 Every ending not on this list is a stop.
 
 The step's line in the drive's report holds: the project's pull request with its URL, when there is one, and that
-merging it is the user's job; how `<from>` came into `<base>`: already in, merged as `<sha>`, or merged as `<sha>`
+merging it is the user's job, or `/annetaan:ex-pj-auto`'s in an express drive; how `<from>` came into `<base>`: already in, merged as `<sha>`, or merged as `<sha>`
 after workflow resolved the conflicts in the files it names, or why it did not, with a sync worktree `run.sh end`
 kept; the declared checks with `ran:` and `saw:`, and the stub when one was filed; the `.worktreeinclude` pull
 request URL, when **Sharing `.worktreeinclude`** opened or updated one.

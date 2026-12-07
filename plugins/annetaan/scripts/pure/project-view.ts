@@ -185,6 +185,7 @@ export type ParentView = {
   readonly runOrder: readonly number[];
   readonly stopAt: { readonly number: number; readonly why: StopWhy } | null;
   readonly waiting: readonly number[];
+  readonly held: readonly Held[];
   readonly roadmap: RoadmapView | null;
   readonly breakage: readonly Breakage[];
   readonly lint: LintResult;
@@ -203,12 +204,19 @@ export type StopWhy =
   | "blocked"
   | "waits";
 
+export type Held = {
+  readonly number: number;
+  readonly why: "decisions" | "contradictory" | "behind";
+  readonly on: readonly number[];
+};
+
 export type Next = {
   readonly next: "split" | "doctor" | "issue" | "project-pr" | "user" | "done";
   readonly why: string;
   readonly issues: readonly number[];
   readonly url: string | null;
   readonly fingerprint: string;
+  readonly held: readonly Held[];
 };
 
 const byNumber = (a: number, b: number): number => a - b;
@@ -522,12 +530,20 @@ export const stopWhy = (
   return reasons.find(([, holds]) => holds)?.[0] ?? null;
 };
 
+const heldWhy = (why: StopWhy | null, on: readonly number[]): Held["why"] | null => {
+  if (why === "decisions" || why === "contradictory") {
+    return why;
+  }
+  return on.length > 0 ? "behind" : null;
+};
+
 export const walkOrder = (
   graph: Graph,
   prs: ReadonlyMap<number, PullRequest>,
   orderOk: boolean,
   waits: boolean,
-): Pick<ParentView, "runOrder" | "stopAt" | "waiting"> => {
+  express: boolean,
+): Pick<ParentView, "runOrder" | "stopAt" | "waiting" | "held"> => {
   const merged = graph.open
     .filter((n) => prs.get(n)?.state === "MERGED")
     .toSorted(
@@ -536,29 +552,38 @@ export const walkOrder = (
         (graph.position.get(b) ?? graph.written.length),
     );
   if (!orderOk || graph.written.length === 0) {
-    return { runOrder: merged, stopAt: null, waiting: [] };
+    return { runOrder: merged, stopAt: null, waiting: [], held: [] };
   }
   const taken = new Set(merged);
   const run = [...merged];
+  const held: Held[] = [];
   for (const [at, n] of graph.written.entries()) {
     const issue = graph.byNumber.get(n);
     if (issue === undefined || issue.state === "CLOSED" || taken.has(n)) {
       continue;
     }
     const why = stopWhy(issue, taken, waits);
-    if (why !== null) {
+    const on = issue.blockedBy
+      .filter((b) => b.state !== "CLOSED" && held.some((h) => h.number === b.number))
+      .map((b) => b.number);
+    const holding = express ? heldWhy(why, on) : null;
+    if (holding !== null) {
+      held.push({ number: n, why: holding, on });
+    } else if (why !== null) {
       return {
         runOrder: run,
         stopAt: { number: n, why },
         waiting: graph.written
           .slice(at + 1)
           .filter((m) => graph.byNumber.get(m)?.state === "OPEN" && !taken.has(m)),
+        held,
       };
+    } else {
+      taken.add(n);
+      run.push(n);
     }
-    taken.add(n);
-    run.push(n);
   }
-  return { runOrder: run, stopAt: null, waiting: [] };
+  return { runOrder: run, stopAt: null, waiting: [], held };
 };
 
 export const roadmapView = (
@@ -614,6 +639,7 @@ export type ViewInput = {
   readonly prs: ReadonlyMap<number, PullRequest>;
   readonly own: Stand & { readonly openPr: ProjectPr | null; readonly roadmapText: string | null };
   readonly waitsOn: readonly WaitsOnEntry[];
+  readonly express: boolean;
 };
 
 export const isProjectNode = (node: {
@@ -671,7 +697,7 @@ export const projectView = (input: ViewInput): Project => {
         input.waitsOn.every((d) => d.merged),
       order: graph.written,
       orderCheck: check,
-      ...walkOrder(graph, input.prs, check.ok, waits),
+      ...walkOrder(graph, input.prs, check.ok, waits, input.express),
       roadmap: roadmapView(input.roadmap, graph, input.own),
       breakage: breakageView(graph),
       lint: parentLint(body),
@@ -768,7 +794,7 @@ export const nextStep = (view: Project): Next => {
     why: string,
     issues: readonly number[] = [],
     url: string | null = null,
-  ): Next => ({ next, why, issues, url, fingerprint: fingerprint(view) });
+  ): Next => ({ next, why, issues, url, fingerprint: fingerprint(view), held: p.held });
   if (p.state === "CLOSED") {
     return out("done", "closed");
   }
@@ -821,7 +847,13 @@ export const nextStep = (view: Project): Next => {
     return out("issue", "workable", batch);
   }
   if (p.stopAt === null) {
-    return out("doctor", "order");
+    return p.held.length === 0 || p.orderCheck.missing.length > 0
+      ? out("doctor", "order")
+      : out(
+          "user",
+          "held",
+          p.held.filter((h) => h.why !== "behind").map((h) => h.number),
+        );
   }
   return out(NEXT_OF[p.stopAt.why], p.stopAt.why, [p.stopAt.number]);
 };
