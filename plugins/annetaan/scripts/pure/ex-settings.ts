@@ -1,4 +1,4 @@
-import { splitLines } from "../../../../scripts/pure/text.ts";
+import { splitLines } from "./text.ts";
 
 export const SETTINGS_PATH = ".claude/annetaan-ex.md";
 

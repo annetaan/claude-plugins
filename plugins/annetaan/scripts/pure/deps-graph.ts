@@ -1,4 +1,4 @@
-import type { DepsRecord, Need } from "./record.ts";
+import type { DepsRecord, Need } from "./deps-record.ts";
 
 export type Edge = { readonly blocked: number; readonly by: number };
 
@@ -62,7 +62,7 @@ const unique = (numbers: readonly number[]): readonly number[] =>
 
 const covers = (dir: string, path: string): boolean => dir.endsWith("/") && path.startsWith(dir);
 
-const sharedFiles = (a: readonly string[], b: readonly string[]): readonly string[] =>
+export const sharedFiles = (a: readonly string[], b: readonly string[]): readonly string[] =>
   [
     ...new Set([
       ...a.filter((x) => b.some((y) => x === y || covers(x, y) || covers(y, x))),
@@ -70,7 +70,7 @@ const sharedFiles = (a: readonly string[], b: readonly string[]): readonly strin
     ]),
   ].toSorted();
 
-const blockersOf = (edges: readonly Edge[]): ReadonlyMap<number, readonly number[]> => {
+export const blockersOf = (edges: readonly Edge[]): ReadonlyMap<number, readonly number[]> => {
   const out = new Map<number, number[]>();
   for (const edge of edges) {
     out.set(edge.blocked, [...(out.get(edge.blocked) ?? []), edge.by]);
@@ -129,7 +129,7 @@ export const findCycle = (edges: readonly Edge[]): readonly number[] => {
   return [];
 };
 
-const holdsOf = (
+export const holdsOf = (
   blockers: ReadonlyMap<number, readonly number[]>,
   holds: ReadonlySet<number>,
   from: number,

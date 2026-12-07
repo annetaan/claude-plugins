@@ -17,6 +17,7 @@ after(() => {
 
 const home = join(tmp, "home");
 mkdirSync(home);
+writeFileSync(join(home, ".gitconfig"), "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n");
 const env = {
   ...process.env,
   HOME: home,

@@ -615,7 +615,9 @@ to merge-ready, and pausing and resuming cleanly.
   ([`pj-auto/SKILL.md`](../plugins/annetaan/skills/pj-auto/SKILL.md#rules)). In a repository that turned express mode
   on, `ex-pj-auto` drives a project without questions, holding back only the issues that wait on a person's decision,
   and merges the project's pull request once its checks pass
-  ([`ex-pj-auto/SKILL.md`](../plugins/annetaan/skills/ex-pj-auto/SKILL.md)).
+  ([`ex-pj-auto/SKILL.md`](../plugins/annetaan/skills/ex-pj-auto/SKILL.md)). `ex-drive` keeps starting such runs
+  until nothing can start, and stops with a digest of what waits on a person
+  ([`ex-drive/SKILL.md`](../plugins/annetaan/skills/ex-drive/SKILL.md)).
 
 ### Loops that start themselves
 
@@ -624,7 +626,9 @@ automation pack that triages issue reports from Slack and reproduces and fixes c
 the line and each handing over evidence. `make-bot-ui` builds a page whose buttons wake a bot through a webhook.
 
 - In pstack: `automations/benny/`, `make-bot-ui`
-- Here: Not adopted. Every skill of the plugin starts when a person invokes it.
+- Here: Partly. Every skill of the plugin starts when a person invokes it. Once started, `ex-drive` starts the next
+  runs itself: the end of one run wakes the drive, which starts ex-deps and then the issues it leaves free
+  ([`ex-drive/SKILL.md`](../plugins/annetaan/skills/ex-drive/SKILL.md)).
 
 ## Refreshing this document
 
