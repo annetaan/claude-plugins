@@ -80,7 +80,8 @@ AskUserQuestion: Can a pull request be merged here with no approving review?
   - Stop
 ```
 
-On Stop, end the step `stop`.
+On Stop, end the step `stop`. In an express drive, the one whose last `drive` line says `express`, ask nothing, print
+`rules unknown: going on`, and go on: a rule that does want a review stops the merge with `review`.
 
 `rules.mergeMethod` is the merge method, the first of squash, merge and rebase that the repository and the rules on
 the base branch allow.
@@ -412,7 +413,9 @@ a marker.
   $AUTO/scripts/run.sh stop <P> <k> decision --comment "$TMP/<k>-stopped.md"
   ```
 
-  `--next` reads `user` / `decisions`, and after the tick `doctor` / `not-ready`.
+  Without `--express`, `--next` then reads `user` / `decisions`. In an express drive the issue goes into `held`, the
+  issues that wait on it with it, and `--next --express` goes on with every other workable issue, reading `user` /
+  `held` once nothing else can run. After the tick, either reads `doctor` / `not-ready`.
 - **`detail`**: the redrawn body or its edges did not get past the checks twice, or the design session returned
   `Stop: split` (`steps/run-issue.md`). The comment holds the failing lint or `--check` JSON, or says that the issue
   holds three parts or more that a reviewer can judge each on its own and lists the numbered parts, and says the doctor

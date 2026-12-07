@@ -1,13 +1,17 @@
 ---
 name: pj-auto
-description: Carries one project from its split to the project's pull request, one step at a time, each step picked by `project.sh --next`: files the split as sub-issues, waits on GitHub for the user to tick the decisions only the user can settle, reviews the project and labels its issues ready, takes each ready sub-issue through workflow's task loop into the project's base branch, then opens the project's pull request and resolves its conflicts under review. Asks one approval question per drive; `once` runs one step. Use it only when the user names this skill or invokes /annetaan:pj-auto, when the user asks to resolve the conflicts of a project's pull request (from `pj/<n>`), or when the workflow skill hands such a request over, because it files and edits issues, relationships, labels and comments, creates the base branch, pushes, and opens and merges pull requests into the project's base branch.
+description: Carries one project from its split to the project's pull request, one step at a time, each step picked by `project.sh --next`: files the split as sub-issues, waits on GitHub for the user to tick the decisions only the user can settle, reviews the project and labels its issues ready, takes each ready sub-issue through workflow's task loop into the project's base branch, then opens the project's pull request and resolves its conflicts under review. Asks one approval question per drive; `once` runs one step; `mode=express`, which /annetaan:ex-pj-auto passes, asks nothing and holds back only the issues that wait on an open decision. Use it only when the user names this skill or invokes /annetaan:pj-auto, when the user asks to resolve the conflicts of a project's pull request (from `pj/<n>`), or when the workflow skill hands such a request over, because it files and edits issues, relationships, labels and comments, creates the base branch, pushes, and opens and merges pull requests into the project's base branch.
 ---
 
 # pj-auto
 
-`/annetaan:pj-auto [<P>] [level=<level>] [once]` carries a project that `pj-plan` filed from its split to its pull
-request. It asks one approval, then runs one step at a time, `steps/<next>.md` for the `next` that
+`/annetaan:pj-auto [<P>] [level=<level>] [once] [mode=express]` carries a project that `pj-plan` filed from its split
+to its pull request. It asks one approval, then runs one step at a time, `steps/<next>.md` for the `next` that
 `project.sh <P> --next` names, until the user is needed.
+
+**`mode=express`** in the args, which `/annetaan:ex-pj-auto` passes, makes the drive an express drive: read
+`$AUTO/express.md` before step 1 of **The drive**, and take each of its sections in place of the step or section of
+the same name here.
 
 You are the main session. **You design nothing, write no code and write no issue body.** The planner, the project
 reviewer, the issue writers and workflow's sessions do. You own the drive, the base branch, the merges, the issues,
@@ -62,6 +66,7 @@ This skill uses these files:
 - the step files `$AUTO/steps/split.md`, `$AUTO/steps/doctor.md`, `$AUTO/steps/issue.md`, `$AUTO/steps/project-pr.md`,
   `$AUTO/steps/run-issue.md` (a sub-issue's run) and `$AUTO/steps/run-sync.md` (**Bringing `<from>` in**, **Ending
   the sync worktree** and **A conflicted merge**)
+- `$AUTO/express.md`, read in an express drive only
 - the role files `$AUTO/roles/split.md` (the planner), `$AUTO/roles/review.md` (the project reviewer) and
   `$AUTO/roles/issue.md` (the issue writer)
 - the judgement rules `<plugin>/shared/judgement.md`, which the planner, the reviewer and the writers read
@@ -105,9 +110,11 @@ hands one over.**
    for **The level** and `currentBranch` for step 1 of **The split** in `steps/split.md`. `currentBranch` is null on
    a detached HEAD. A dirty working tree does not matter.
 
-   Pick the project as **Picking the project** in `shared/between-skills.md` says. The project picked is `<P>`.
+   Pick the project as **Picking the project** in `shared/between-skills.md` says, or, in an express drive, as
+   **The project** in `express.md` says. The project picked is `<P>`.
    Print `project #<P>` once. A number given picks the project, a sub-issue's number its parent.
-2. **The level and `$TMP`.** Take **The level**. Then run `mktemp -d` once and use the directory it printed as `$TMP`.
+2. **The level and `$TMP`.** Take **The level**, and in an express drive **The opt-in** of `express.md`. Then run
+   `mktemp -d` once and use the directory it printed as `$TMP`.
    Print `tmp <dir>` once, so that a context summary can find it again. A shell variable does not outlive one command,
    so write the path in full each time.
 3. **What comes next.**
@@ -116,8 +123,9 @@ hands one over.**
    <plugin>/scripts/project.sh <P> --next
    ```
 
-   Then take **The decision wait**. `next` `user` or `done` ends the skill with **The report**, and asks nothing. A
-   non-zero exit is quoted and ends the skill.
+   An express drive adds `--express` (**What comes next** in `express.md`). Then take **The decision wait**. `next`
+   `user` or `done` ends the skill with **The report**, and asks nothing. A non-zero exit is quoted and ends the
+   skill.
 4. **The approval.** Show the user:
    - the project, `#<P> <title>`
    - the steps that may run, and what each writes:
@@ -155,7 +163,8 @@ hands one over.**
    With `once`, the question is `Run one step on #<P>?` with `Run one step` and `Do not start`. `Do not start` ends
    the skill with **The report**. **A request to resolve the conflicts of the project's pull request, and workflow's
    hand-over of one, is the approval**: print the summary and ask nothing. Then print `drive #<P>`, or
-   `drive #<P> once`.
+   `drive #<P> once`. An express drive takes **The approval** of `express.md` instead, which asks nothing and prints
+   `drive #<P> express` or `drive #<P> express once`.
 5. **The loop.** Keep the `fingerprint` of the `--next` read before the step. Number the steps of this drive from 1
    as `<i>`, and print `step <i> <next> <why> <issues>`, with `<issues>` the numbers of `issues` as `#<a>,#<b>`, or
    `-` when `issues` is empty. An issue step takes every issue of `issues` in one step, `once` included.
@@ -175,11 +184,13 @@ hands one over.**
    - `once`, after one step
 
    Otherwise go on with the next step.
-6. **The report.** Take **The report**.
+6. **The report.** Take **The report**. An express drive first posts **The digest** of `express.md`, then takes its
+   **The report**.
 
 ## The decision wait
 
-After each `--next` read, record how long the project waits on the user's ticks, in the parent's
+An express drive takes **The decision wait** of `express.md` instead. After each `--next` read, record how long the
+project waits on the user's ticks, in the parent's
 `**[pj-auto]** Decision waits` comment (**Comments** in `shared/between-skills.md`). When `next` is `user` and `why`
 is `decisions`, open a wait for the issue that holds the open decision, the one number of `issues`:
 
@@ -248,7 +259,8 @@ no `runner=` argument. The issue and project-pr steps keep `level` and `source`:
 ## After a context summary
 
 Take `<P>` from the last `project #<P>` line, `$TMP` from the last `tmp` line, and the approval from the last `drive`
-line. Run `project.sh --start` again for `main`, and `level.sh show` again, with the level when the last `level` line
+line. When that line says `express`, the drive is an express drive: read `$AUTO/express.md` again, and every
+`--next` carries `--express`. Run `project.sh --start` again for `main`, and `level.sh show` again, with the level when the last `level` line
 says `override` and without one otherwise: the steps need `agents` and `runners`, which the `level` line does not
 carry. The steps of this drive, and the doctor steps that count for `doctor-cap`, are the `step <i>` lines the
 conversation still shows.
@@ -293,10 +305,12 @@ When the last `step <i>` line has its `ended` line, go on at step 5 of **The dri
   `issue.sh` and `run.sh`.** `steps/run-issue.md` pushes and opens the draft pull request in this same session, and
   `include.sh share` opens or updates the `.worktreeinclude` pull request into the default branch. Every comment
   starts with `**[pj-auto]**`.
-- **A step asks nothing** but the `rules.selfMerge` `unknown` question of **The start** in `steps/issue.md`, and never
-  a task decision. Every other point where a step needs the user ends it `stop`.
+- **A step asks nothing** but the `rules.selfMerge` `unknown` question of **The start** in `steps/issue.md`, which
+  an express drive does not ask either, and never a task decision. Every other point where a step needs the user
+  ends it `stop`.
 - **Never `--admin`.**
-- **Never merge the project's pull request.** It goes into `<from>`, and the user merges it.
+- **Never merge the project's pull request**, in an express drive too. It goes into `<from>`, and the user merges it,
+  or `/annetaan:ex-pj-auto` does after the drive.
 - **Never push to `<from>` or to the default branch, push to the base branch only through `run.sh sync`, and never
   rewrite their history.** The one branch this skill creates outside a pull request is the project's base branch,
   through the API, in `run.sh start`. The commits that reach it outside a pull request are merges of `<from>`, each

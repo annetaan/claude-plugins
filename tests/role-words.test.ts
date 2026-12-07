@@ -576,7 +576,7 @@ test("format.md's check names a role whose format.md sections in the model diffe
   ]);
 });
 
-test("the script measures the fifteen roles of the repository", () => {
+test("the script measures the sixteen roles of the repository", () => {
   const result = run();
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(
@@ -587,6 +587,7 @@ test("the script measures the fifteen roles of the repository", () => {
       "workflow from-pr",
       "workflow from-resume",
       "pj-auto main",
+      "ex-pj-auto main",
       "pj-plan main",
       "pj-roadmap main",
       "design",
@@ -689,6 +690,16 @@ test("pj-auto main reads between-skills.md, state.md and format.md only by secti
   );
 });
 
+test("pj-auto main may read express.md, and ex-pj-auto main always reads it with pj-auto's SKILL.md", () => {
+  const express = `${S}/pj-auto/express.md`;
+  assert.ok(PJ_AUTO_MAIN?.may.some(({ path }) => path === express));
+  const ex = ROLES.find(({ name }) => name === "ex-pj-auto main");
+  assert.deepEqual(
+    ex?.always.slice(0, 2).map(({ path }) => path),
+    [`${S}/pj-auto/SKILL.md`, express],
+  );
+});
+
 test("pj-plan main always reads the format.md and between-skills.md sections SKILL.md's Read first names", () => {
   const readFirst = sectionText(
     readFileSync(join(ROOT, S, "pj-plan/SKILL.md"), "utf8"),
@@ -756,7 +767,7 @@ test("--json prints every role with its always and may reads", () => {
 test("--check passes on the repository", () => {
   const result = run("--check");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "ok: 15 roles checked\n");
+  assert.equal(result.stdout, "ok: 16 roles checked\n");
   assert.equal(result.stderr, "");
 });
 
@@ -777,7 +788,7 @@ test("--check passes when only a role's may words grow", () => {
   });
   const result = run("--check", root);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "ok: 15 roles checked\n");
+  assert.equal(result.stdout, "ok: 16 roles checked\n");
 });
 
 test("--check fails on an unclassified reference in a role file, and measuring reads the root given", () => {
@@ -923,6 +934,7 @@ test("review-files.md is read by section, each reader the sections it writes or 
     "workflow from-pr",
     "workflow from-resume",
     "pj-auto main",
+    "ex-pj-auto main",
   ]) {
     assert.deepEqual(reads(name), main, name);
   }

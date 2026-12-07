@@ -611,8 +611,11 @@ to merge-ready, and pausing and resuming cleanly.
   `skills/poteto-mode/playbooks/shipping.md`, `skills/poteto-mode/playbooks/babysit.md`,
   `skills/poteto-mode/playbooks/pause-safely.md`, `skills/poteto-mode/playbooks/session-pickup.md`
 - Here: Partly. A run's acceptance criteria are its finish condition, and a review round cap stops it. `pj-auto`
-  carries a project step by step and stops when a person is needed. Merging a project's pull request is a person's job,
-  and no skill merges it ([`pj-auto/SKILL.md`](../plugins/annetaan/skills/pj-auto/SKILL.md#rules)).
+  carries a project step by step and stops when a person is needed, and never merges the project's pull request
+  ([`pj-auto/SKILL.md`](../plugins/annetaan/skills/pj-auto/SKILL.md#rules)). In a repository that turned express mode
+  on, `ex-pj-auto` drives a project without questions, holding back only the issues that wait on a person's decision,
+  and merges the project's pull request once its checks pass
+  ([`ex-pj-auto/SKILL.md`](../plugins/annetaan/skills/ex-pj-auto/SKILL.md)).
 
 ### Loops that start themselves
 

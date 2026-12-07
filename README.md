@@ -35,7 +35,7 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 
 | Plugin | Install | Skills |
 | --- | --- | --- |
-| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [11 skills](plugins/annetaan/README.md#skills) |
+| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [12 skills](plugins/annetaan/README.md#skills) |
 | [remote-launcher](plugins/remote-launcher) | `/plugin install remote-launcher@annetaan` | [1 skill](plugins/remote-launcher/README.md#skills) |
 
 - [workflow](plugins/annetaan/skills/workflow) runs one implementation, from design to pull request, in a worktree of its own, and
@@ -45,6 +45,9 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 - [pj-plan and pj-auto](plugins/annetaan/README.md#pj-plan-and-pj-auto)
   run larger work as projects on GitHub, each task implemented through workflow, and
   [cleanup](plugins/annetaan/README.md#cleanup) tidies up once you have merged it.
+  [ex-pj-auto](plugins/annetaan/README.md#ex-pj-auto) runs pj-auto in express mode, holding back only the tasks that
+  wait on your decision, then merges the project and cleans up once the checks pass, in a repository that turned
+  express mode on.
   [pj-roadmap](plugins/annetaan/README.md#pj-roadmap) brings your roadmap file into the format they read, through a pull request.
 - [level](plugins/annetaan/README.md#level) proposes the repository's level, which sets how much model the
   design, the implementation and the review get, through a pull request.

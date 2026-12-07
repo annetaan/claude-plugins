@@ -67,6 +67,7 @@ const PARENT_FIELDS: Record<keyof ParentView, true> = {
   runOrder: true,
   stopAt: true,
   waiting: true,
+  held: true,
   roadmap: true,
   breakage: true,
   lint: true,

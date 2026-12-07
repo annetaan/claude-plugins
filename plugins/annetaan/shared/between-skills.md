@@ -17,6 +17,7 @@ this file.
 | `pj-auto`'s doctor step | reviews a whole project against the boxes the user ticked and the code, has the issue writers redraw what no longer holds, draws the stubs, resolves the blockers, rewrites the run order and the titles, labels an issue `ready`, and, under a parent with a `Roadmap:` line, files the roadmap task once every other sub-issue is closed |
 | `pj-auto`'s issue step | creates a project's base branch when it first starts on the project, merges the branch it was made from into the base branch when that branch has moved, then takes every workable sub-issue that waits on no other, side by side, each in a worktree of its own, checks once per issue that its premises hold on the base branch (redrawing its body and the order of the issues left when the code asks for it), runs each through workflow's task loop and merges them into the base branch one at a time |
 | `pj-auto`'s project-pr step | once every sub-issue is closed, merges the branch the base branch was made from into it again and opens the pull request from the base branch into that branch, and resolves the conflicts of that pull request |
+| `ex-pj-auto` | runs `pj-auto` in express mode (`pj-auto/express.md`), which asks nothing and holds back only the issues that wait on an open decision, then, once every sub-issue is closed and the project's pull request is open, merges that pull request into `<from>` when its checks pass and runs `cleanup`'s steps for the project |
 | `cleanup` | runs once the user has merged a project's pull request: it closes the parent, removes every worktree of the project after moving its work reports into the main working tree, deletes the base branch on origin and locally, fast-forwards the local `<from>`, and deletes the old work reports in the main working tree |
 | `pj-roadmap` | brings the repository's roadmap file into the format (`format.md`, **The roadmap file**) on a branch of its own and opens a pull request that the user merges. `cleanup` tidies up after it |
 
@@ -36,7 +37,7 @@ because the issue step never reads comments). No step asks a task's decision in 
 a decision to an issue and stop, when its detail pass finds one only the user can settle that cannot be taken back. `pj-plan` asks only the
 questions that change the cut into projects or a parent's `## Design`. `pj-auto` asks one approval per drive, and its
 steps ask nothing else but the one question **The start** in `pj-auto/steps/issue.md` raises before a merge with no
-review: the split's decisions are boxes in the parent's `## Decisions`, written by the split step before it files
+review; an express drive (`pj-auto/express.md`) asks neither, nor which project to take: the split's decisions are boxes in the parent's `## Decisions`, written by the split step before it files
 anything (`format.md`, **The split**), and a split the doctor step finds and a ticked option the code rules out become decisions appended to the issue, while
 two boxes ticked in one decision are reported for the user to leave one.
 
@@ -91,13 +92,15 @@ issue, so that a fix that lands on `<from>` reaches the project's work. Once eve
 project-pr step merges `<from>` into the base branch again, then opens the pull request from the base branch into `<from>`
 (see **Pull requests**). These merges of `<from>` are the only commits that reach the base branch outside a pull
 request. Each is pushed to the base branch directly, as a fast-forward, and a conflict is resolved by the `workflow`
-skill, under review, before that push. Merging the pull request is a human's job. No skill merges it.
+skill, under review, before that push. Merging the pull request is a human's job, or `ex-pj-auto`'s once its checks
+pass. No other skill merges it.
 
 **Closing a parent** as completed means its project is merged. Only `cleanup` closes a merged project's parent, with
 `**[cleanup]**` and `--reason completed`, through `cleanup.sh close`, which refuses a project `project.sh` does not read
 as `merged`. `run.sh close` refuses a parent. A human may also close it after merging. Until then `--next` reads the
 open merged parent as `user` / `cleanup`, and `startable` and the base branch of a project that waits on it read
-`merged`, which the open parent already is. The merge itself is the human's job.
+`merged`, which the open parent already is. A human merges it, or, after an express drive, `ex-pj-auto`
+does, and then closes the parent through `cleanup.sh close` as `cleanup` does.
 
 ## Labels
 
@@ -270,6 +273,11 @@ The parent carries a second comment of `pj-auto`'s next to **The handover commen
 is one wait on the user's ticks, `- #<issue> <start>..<end>`, with `<end>` empty while the wait is open and both times
 in UTC as `YYYY-MM-DDTHH:MM:SSZ` (**The decision wait** in `pj-auto/SKILL.md`).
 
+An express drive adds one comment per drive to the parent, starting with `**[pj-auto]** Drive digest`, posted with
+`issue.sh comment` (**The digest** in `pj-auto/express.md`). It is for the user to read: what merged in the drive,
+the decisions a model ticked `(by model)`, and what waits on the user. No skill reads it back, and its first line
+differs from the markers `issue.sh handover` and `issue.sh decision-wait` look for.
+
 `pj-plan` files issues and posts no comments. The review of a pull request lives in the review files
 of its work report (the `workflow` skill), so a pull request carries no review-thread markers.
 
@@ -304,7 +312,8 @@ closes it.
 ### The project's pull request
 
 **One pull request per project**, from the base branch into `<from>`. The project-pr step opens it once every sub-issue is
-closed and the base branch contains `<from>`, and never merges it.
+closed and the base branch contains `<from>`, and never merges it. The user merges it, or `ex-pj-auto` does, through
+`run.sh merge-project` once its checks pass.
 
 - Title: the parent's title.
 - Base: `<from>`. Head: the base branch.

@@ -3,15 +3,16 @@
   "ex-workflow main": 12778,
   "workflow from-pr": 6545,
   "workflow from-resume": 6845,
-  "pj-auto main": 4907,
-  "pj-plan main": 4540,
+  "pj-auto main": 5156,
+  "ex-pj-auto main": 6668,
+  "pj-plan main": 4549,
   "pj-roadmap main": 3777,
   "design": 8269,
   "design review": 880,
   "implementation": 7218,
   "seat": 6927,
-  "pj planner": 9028,
-  "split planner": 10946,
-  "issue writer": 13487,
-  "project reviewer": 11271
+  "pj planner": 9027,
+  "split planner": 10945,
+  "issue writer": 13486,
+  "project reviewer": 11546
 }

@@ -91,6 +91,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "run-merge-checks.test.ts": "full",
   "run-merge-cleanup.test.ts": "full",
   "run-merge-flags.test.ts": "full",
+  "run-merge-project.test.ts": "full",
   "run-pr.test.ts": "full",
   "run-start.test.ts": "full",
   "run-steps.test.ts": "ci",

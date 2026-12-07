@@ -157,7 +157,8 @@ Show:
 - one line saying that each project's base branch `pj/<P>` is created by `pj-auto` on its first start on that
   project, from the tip of the branch picked below, and that `pj-auto` splits a project into tasks only once every
   project it waits on is merged into that branch. Once every sub-issue of a project is closed, `pj-auto` opens
-  the pull request that takes its base branch back, and merging it is the user's job
+  the pull request that takes its base branch back, and merging it is the user's job, or `/annetaan:ex-pj-auto`'s
+  in a repository that turned express mode on
 - one line on the roadmap: `PJ<j>` carries the roadmap entry `<heading>` of `<path>`, and its last task removes the
   entry; or that the request is no roadmap entry
 - the label this run will create, `project` (**Labels** in `shared/between-skills.md`), or that the repository already
