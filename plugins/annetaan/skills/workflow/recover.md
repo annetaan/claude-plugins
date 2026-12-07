@@ -20,8 +20,7 @@ them back from the run's files and from git, and names the one step to run next.
      `runners` come from `<plugin>/scripts/level.sh show <WT>` run again, its `level` and `source` left unused,
      because `run.json` holds them.
    - `next` is the step to run, and `scope` the scope it runs in, `work` or `merge`, null outside the loop. In a
-     scope, `round`, `cap`, `verdict`, `open`, `seatFiles` and `evidence` are the scope's state, as **Review** in
-     `loop.md` reads them.
+     scope, `round`, `cap`, `verdict`, `open`, `seatFiles` and `evidence` are the scope's state.
 3. **Which sessions are alive**: after a context summary, each session whose handle the conversation still shows; on
    a resume none, except a design session on `agy`. The first call to a session that is not alive is an `Agent` call
    with the line of `flow.sh prompt` and the `model`, `effort` and `fallback` it prints (**Agents** and **The
@@ -52,18 +51,18 @@ entry that prints the code.
   **The merge task** in `pj-auto/steps/run-sync.md`.
 - `implement`: **Implement** in `loop.md`. When the tree holds a change, the `work` prompt tells the worker to keep
   what fits the design and finish the rest.
-- `seats`: step 1 of **Review** in `loop.md`, for each seat not in `seatFiles`.
+- `seats`: step 1 of **Review** in `loop.md`.
 - `verify`: step 2 of **Review** in `loop.md`.
-- `respond`: **Respond** in `loop.md`. With no implementation session alive, run `flow.sh prompt <WT> work <scope>`
+- `respond`: `flow.sh prompt <WT> respond <scope>`, then **Respond** in `loop.md`. With no implementation session alive, run `flow.sh prompt <WT> work <scope>`
   instead and make its `Agent` call: that prompt names the round file to answer.
 - `round-cap`: **The round cap** in `loop.md`, as the entry's file says, or in `express.md` in an express run. When the user already said keep going in
   this run, `respond`.
-- `commit`: **Commit** in `loop.md`; with `files.notApproved` set, step 2 of **The round cap** in `express.md`.
+- `commit`: `flow.sh prompt <WT> commit <scope>`, then **Commit** in `loop.md`; with `files.notApproved` set, step 2 of **The round cap** in `express.md`.
 - `bring-base-in`: standalone, **Bringing the base in** in `standalone.md`, then the finish from **The work report**
   in `finish.md`; from a pull request, **The merge** in `from-pr.md`; a sync, **Bringing `<from>` in** in
   `pj-auto/steps/run-sync.md`.
 - `report`: step 1 of **The finish from an issue** in `pj-auto/steps/run-issue.md`.
-- `push`: standalone, `changes.diff` and `flow.sh record` of **The work report** in `finish.md`, then **The pull
+- `push`: standalone, `flow.sh record` of **The work report** in `finish.md`, then **The pull
   request** and **The decisions** there; from an issue, **The finish from an issue** from step 2; from a pull
   request, **The push** in `from-pr.md`.
 - `decisions`: look the pull request up with `gh pr view <branch> --json number,url,state`. An open one goes to **The

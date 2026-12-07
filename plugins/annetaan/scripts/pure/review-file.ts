@@ -380,6 +380,28 @@ export const scopeState = (dir: ReviewDir, scope: string): ScopeState => {
   };
 };
 
+export const nothingToJudge = (
+  dir: ReviewDir,
+  scope: string,
+  r: number,
+  seats: readonly string[],
+): boolean => {
+  const draft = parseReview(dir, `drafts/${scope}-round-${r}.md`);
+  const seatFiles = seats.map((seat) => `review/${scope}-round-${r}-${seat}.md`);
+  return (
+    section(draft, "Earlier findings").blocks.every((block) => {
+      const found = MARK.exec(block[0] ?? "");
+      return found !== null && found[2] === undefined;
+    }) &&
+    section(draft, "New findings").blocks.length === 0 &&
+    seatFiles.every(
+      (key) =>
+        has(dir, key) &&
+        section(parseReview(dir, key), "Not run").lines.every((line) => line === "None."),
+    )
+  );
+};
+
 export const raisedBlock = (dir: ReviewDir, scope: string, id: string): Block => {
   const [j = 0, n = 0] = id.slice(1).split(".").map(Number);
   const raiser = parseReview(dir, `review/${scope}-round-${j}.md`);

@@ -846,58 +846,84 @@ test("handover posts once and rewrites under since", () => {
   );
 });
 
-test("design posts the design comment, then rewrites that one comment in place, and stops no-marker and closed with nothing written", () => {
+test("design --design posts the marker, an empty line, the design and an empty Design review section when it has none, then rewrites that one comment in place, and stops closed with nothing written", () => {
   setup();
-  const designMd = file(
-    "design.md",
-    "**[workflow]** Design\n\n# Design: retry\n\n## Design review\n\nNone.\n",
-  );
+  const designMd = file("design.md", "# Design: retry\n\nRetry failed jobs.\n");
   const lookup =
     'api repos/{owner}/{repo}/issues/9/comments --paginate --jq .[] | select(.body | startswith("**[workflow]** Design")) | {id, body}';
-  assert.deepEqual(printed(issue("design", "9", "--body", designMd)), {
+  assert.deepEqual(printed(issue("design", "9", "--design", designMd)), {
     status: "ok",
     action: "created",
   });
   assert.ok(logged(lookup));
-  assert.deepEqual(writesNoRead(), [`issue comment 9 --body-file ${designMd}`]);
+  assert.deepEqual(writesNoRead(), ["issue comment 9 --body-file -"]);
+  assert.equal(
+    read(join(fake, "posted-9")),
+    "**[workflow]** Design\n\n# Design: retry\n\nRetry failed jobs.\n\n## Design review\n\nNone.\n",
+  );
   writeFileSync(
     join(fake, "comments"),
     `${handoverJson}${waitsJson(21, "**[workflow]** Design\n\n# Design: retry\n")}`,
   );
   clearLog();
-  assert.deepEqual(printed(issue("design", "9", "--body", designMd)), {
+  const reviewed = file(
+    "reviewed.md",
+    "# Design: retry\n\n## Design review\n\n- DR1 taken (plugins/a.ts, tests/): t: u — r\n- DR2 rejected (b.ts): t — r (why)\n",
+  );
+  assert.deepEqual(printed(issue("design", "9", "--design", reviewed)), {
     status: "ok",
     action: "updated",
   });
   assert.deepEqual(writesNoRead(), [
-    `api -X PATCH repos/{owner}/{repo}/issues/comments/21 -F body=@${designMd}`,
+    "api -X PATCH repos/{owner}/{repo}/issues/comments/21 -F body=@-",
   ]);
+  assert.equal(read(join(fake, "patched")), `**[workflow]** Design\n\n${read(reviewed)}`);
+  rmSync(join(fake, "comments"));
   clearLog();
-  for (const body of [markedMd, plainMd]) {
-    const out = printed(issue("design", "9", "--body", body));
+  for (const fence of [
+    "```markdown\n## Design review\n\nNone.\n```",
+    "~~~\n## Design review\n\nNone.\n~~~",
+    "````\n```\n## Design review\n\n- not an answer\n```\n````",
+    "  ~~~~\n## Design review\n~~~\n- not an answer\n  ~~~~~",
+  ]) {
+    const fenced = file("fenced.md", `# Design: retry\n\nThe comment reads:\n\n${fence}\n`);
     assert.deepEqual(
-      [out["reason"], out["message"]],
-      ["no-marker", `${body} does not start with **[workflow]** Design`],
+      printed(issue("design", "9", "--design", fenced)),
+      {
+        status: "ok",
+        action: "created",
+      },
+      fence,
+    );
+    assert.equal(
+      read(join(fake, "posted-9")),
+      `**[workflow]** Design\n\n${read(fenced)}\n## Design review\n\nNone.\n`,
+      fence,
     );
   }
-  assert.equal(printed(issue("design", "5", "--body", designMd))["reason"], "closed");
+  clearLog();
+  assert.equal(printed(issue("design", "5", "--design", designMd))["reason"], "closed");
+  assert.deepEqual(writes(), []);
+  for (const gone of [
+    ["design", "9", "--body", designMd],
+    ["design", "9"],
+  ]) {
+    assert.equal(issue(...gone).code, 1, gone.join(" "));
+  }
   assert.deepEqual(writes(), []);
 });
 
-test("design stops malformed with the lines, writing nothing, and posts a well-formed review", () => {
+test("design --design stops malformed with the lines of a bad Design review section, writing nothing", () => {
   setup();
   const pathless = "- DR2 rejected: the title — the reason";
   const cases: readonly (readonly [string, readonly string[]])[] = [
-    [
-      `**[workflow]** Design\n\n# Design: retry\n\n## Design review\n\n- DR1 taken (a.ts): t — r\n${pathless}\n`,
-      [pathless],
-    ],
-    ["**[workflow]** Design\n\n# Design: retry\n", []],
+    [`# Design: retry\n\n## Design review\n\n- DR1 taken (a.ts): t — r\n${pathless}\n`, [pathless]],
+    ["# Design: retry\n\n## Design review\n", ["## Design review"]],
   ];
   for (const [text, want] of cases) {
     const body = file("malformed.md", text);
     clearLog();
-    const out = printed(issue("design", "9", "--body", body));
+    const out = printed(issue("design", "9", "--design", body));
     assert.deepEqual([out["status"], out["reason"], out["lines"]], ["stop", "malformed", want]);
     assert.match(
       String(out["message"]),
@@ -905,16 +931,6 @@ test("design stops malformed with the lines, writing nothing, and posts a well-f
     );
     assert.deepEqual(ghLog(), []);
   }
-  const wellFormed = file(
-    "well-formed.md",
-    "**[workflow]** Design\n\n# Design: retry\n\n## Design review\n\n- DR1 taken (plugins/a.ts, tests/): t: u — r\n- DR2 rejected (b.ts): t — r (why)\n",
-  );
-  clearLog();
-  assert.deepEqual(printed(issue("design", "9", "--body", wellFormed)), {
-    status: "ok",
-    action: "created",
-  });
-  assert.deepEqual(writesNoRead(), [`issue comment 9 --body-file ${wellFormed}`]);
 });
 
 test("a file with no marker stops no-marker", () => {

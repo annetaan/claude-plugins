@@ -1,3 +1,5 @@
+import { DESIGN_COMMENT } from "./comment-markers.ts";
+import { fencedLines } from "./mentions.ts";
 import { splitLines } from "./text.ts";
 
 export const DESIGN_REVIEW_HEADING = "## Design review";
@@ -38,8 +40,16 @@ const parseAnswer = (line: string): DesignReviewAnswer | null => {
   return { finding: Number(finding), verdict: verdict === "taken" ? "taken" : "rejected", paths };
 };
 
+export const designComment = (design: string): string => {
+  const body = design.replace(/\s+$/u, "");
+  const section = readDesignReview(body).section ? "" : `\n\n${DESIGN_REVIEW_HEADING}\n\n${NONE}`;
+  return `${DESIGN_COMMENT}\n\n${body}${section}\n`;
+};
+
 export const readDesignReview = (text: string): DesignReviewRead => {
-  const lines = splitLines(text).map((line) => line.replace(/\r+$/u, ""));
+  const all = splitLines(text).map((line) => line.replace(/\r+$/u, ""));
+  const fenced = fencedLines(all);
+  const lines = all.filter((_, i) => !fenced.has(i + 1));
   const start = lines.lastIndexOf(DESIGN_REVIEW_HEADING);
   if (start === -1) {
     return { section: false };

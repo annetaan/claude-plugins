@@ -1,25 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
   begun,
   captured,
+  dirty,
   env,
+  evidenceFile,
   finding,
   flow,
   flowJson,
   git,
+  isDir,
   issueFlags,
   levelSh,
   lines,
   main,
+  mergeInProgress,
   printed,
   read,
   refused,
   roundFile,
   scripts,
+  seatFile,
   setup,
   STANDALONE,
   tmp,
@@ -69,6 +74,31 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   git(wt, "checkout", "-q", "-b", "feat");
   const W = begun(...issueFlags("12", "88"), "--level", "high", "--source", "default");
   write(join(wt, "a"), "more\n");
+  evidenceFile(join(W, "review/work-evidence.md"));
+  const shown = JSON.parse(
+    printed(spawnSync("bash", [levelSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" })),
+  );
+  const seated = flowJson("seats", wt, "work");
+  assert.deepEqual(
+    seated.prompts.map((one: Record<string, unknown>) => [
+      one["seat"],
+      one["kind"],
+      one["path"],
+      one["agent"],
+      one["model"],
+      one["effort"],
+      one["fallback"],
+    ]),
+    ["a", "b"].map((seat) => [
+      seat,
+      "seat",
+      `${W}/prompts/seat-work-${seat}.md`,
+      "workflow-reviewer",
+      shown.seats[seat].model,
+      shown.seats[seat].effort,
+      shown.seats[seat].fallback,
+    ]),
+  );
   git(wt, "commit", "-q", "-am", "the first commit");
   const logLine = captured(git(wt, "log", "--oneline", "-1"));
   roundFile(
@@ -77,9 +107,6 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
     captured(finding("R1.1")),
     "changes-requested",
   );
-  const shown = JSON.parse(
-    printed(spawnSync("bash", [levelSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" })),
-  );
   type Setting = {
     model: string;
     effort: string;
@@ -87,8 +114,6 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   } | null;
   const calls: readonly (readonly [string, string, string, Setting])[] = [
     ["work work", "work-work", "workflow-worker", shown.agents["workflow-worker"]],
-    ["seat work a", "seat-work-a", "workflow-reviewer", shown.seats.a],
-    ["seat work b", "seat-work-b", "workflow-reviewer", shown.seats.b],
     ["again work", "again-work", "", null],
     ["respond work", "respond-work", "", null],
     ["commit work", "commit-work", "workflow-worker", shown.agents["workflow-worker"]],
@@ -109,11 +134,13 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
         ? [null, null, null, null]
         : [agent, setting.model, setting.effort, setting.fallback];
     assert.deepEqual([json.agent, json.model, json.effort, json.fallback], want, `prompt ${args}`);
+    assert.equal(json.tree === undefined, words[0] !== "design", `prompt ${args}`);
   }
   const prompt = (name: string) => read(join(W, `prompts/${name}.md`));
-  for (const name of ["work-work", "seat-work-a", "report"]) {
+  for (const name of ["work-work", "report"]) {
     holds(prompt(name), logLine);
   }
+  assert.ok(isDir(join(W, "scratch/work")), "prompt work made no scratch/work");
   let text = prompt("work-work");
   holds(text, `Design: ${W}/design.md`);
   holds(text, `Handover notes: ${W}/notes.md`);
@@ -161,16 +188,13 @@ test("prompt picks the merge lines for the merge scope, the work lines for work,
   holds(text, "`merge-evidence.md`");
   lacks(text, "Branch:");
   lacks(text, `Design: ${W}/design.md`);
-  ({ text } = prompted("seat", "merge", "a"));
-  holds(text, "MERGE_HEAD");
-  holds(text, "The evidence is `merge-evidence.md`.");
-  holds(text, "Write your seat file as `merge-round-1-a.md`");
-  lacks(text, `Design: ${W}/design.md`);
-  lacks(text, "issue #");
   ({ text } = prompted("commit", "merge"));
   holds(text, "git commit --no-edit");
   lacks(text, "The change passed review");
-  ({ text } = prompted("seat", "work", "b"));
+  write(join(wt, "a"), "changed\n");
+  evidenceFile(join(W, "review/work-evidence.md"));
+  printed(flow("seats", wt, "work"));
+  text = read(join(W, "prompts/seat-work-b.md"));
   holds(text, `Design: ${W}/design.md`);
   holds(text, `Under review: the change of ${W}/design.md.`);
   holds(text, "Write your seat file as `work-round-1-b.md`");
@@ -184,9 +208,18 @@ test("prompt picks the merge lines for the merge scope, the work lines for work,
   ({ text } = prompted("commit", "work"));
   holds(text, "The change passed review");
   holds(text, "or into several when that helps a reader");
+  mergeInProgress();
+  evidenceFile(join(W, "review/merge-evidence.md"));
+  printed(flow("seats", wt, "merge"));
+  text = read(join(W, "prompts/seat-merge-a.md"));
+  holds(text, "MERGE_HEAD");
+  holds(text, "The evidence is `merge-evidence.md`.");
+  holds(text, "Write your seat file as `merge-round-1-a.md`");
+  lacks(text, `Design: ${W}/design.md`);
+  lacks(text, "issue #");
   for (const name of readdirSync(join(W, "prompts")).filter((file) => file.endsWith(".md"))) {
     const each = read(join(W, "prompts", name));
-    if (name !== "seat-work-b.md") {
+    if (!name.startsWith("seat-work-")) {
       lacks(each, "issue #");
     }
     lacks(each, "Adaptations");
@@ -198,9 +231,14 @@ test("prompt picks the merge lines for the merge scope, the work lines for work,
 test("prompt design on a standalone run names the request's issue, the work directory and the scratch directory, and none of an issue run's lines", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  assert.deepEqual(prompted("design").json.tree, []);
+  dirty();
   const { json, path, text } = prompted("design");
   assert.equal(path, `${W}/prompts/design.md`);
   assert.equal(json.agent, "workflow-design");
+  assert.deepEqual(json.tree, lines(git(wt, "status", "--porcelain")));
+  assert.equal(json.tree.length, 3);
+  assert.ok(isDir(join(W, "scratch/design")), "prompt design made no scratch/design");
   holds(
     text,
     `Read \`${skills}/workflow/roles/design.md\` first and follow the role it describes.\n`,
@@ -264,7 +302,10 @@ test("prompt design-review on a standalone run names its role, the request's iss
     printed(spawnSync("bash", [levelSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" })),
   );
   const reviewer = shown.agents["workflow-design-reviewer"];
+  write(join(wt, "b"), "new\n");
   const { json, path, text } = prompted("design-review");
+  assert.deepEqual(json.tree, ["?? b"]);
+  assert.ok(!isDir(join(W, "scratch")), "prompt design-review made a scratch directory");
   assert.equal(path, `${W}/prompts/design-review.md`);
   assert.deepEqual(
     [json.agent, json.model, json.effort, json.fallback],
@@ -329,10 +370,16 @@ test("prompt design-review exits 1 with nothing written on a run that is not sta
   refused("prompt", wt, "design-review", "work");
 });
 
-test("prompt gives a seat the round 1 wording in round 1 and the restart wording from round 2 on", () => {
+test("seats gives a seat the round 1 wording in round 1 and the restart wording from round 2 on", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
-  let { text } = prompted("seat", "work", "a");
+  const seatA = (scope: string): string => {
+    printed(flow("seats", wt, scope));
+    return read(join(W, `prompts/seat-${scope}-a.md`));
+  };
+  write(join(wt, "a"), "changed\n");
+  evidenceFile(join(W, "review/work-evidence.md"));
+  let text = seatA("work");
   holds(text, "The evidence is `work-evidence.md`.");
   holds(text, "Write your seat file as `work-round-1-a.md`");
   lacks(text, "You start in round");
@@ -342,7 +389,7 @@ test("prompt gives a seat the round 1 wording in round 1 and the restart wording
     captured(finding("R1.1")),
     "changes-requested",
   );
-  ({ text } = prompted("seat", "work", "a"));
+  text = seatA("work");
   holds(
     text,
     "The reply of the last round is `work-round-1-reply.md`, and the round file of the last round is `work-round-1.md`.",
@@ -350,13 +397,14 @@ test("prompt gives a seat the round 1 wording in round 1 and the restart wording
   holds(text, "You start in round 2.");
   holds(text, "Write your seat file as `work-round-2-a.md`");
   lacks(text, "`work-evidence.md`");
+  mergeInProgress();
   roundFile(
     join(W, "review/merge-round-1.md"),
     "None.",
     captured(finding("R1.1")),
     "changes-requested",
   );
-  ({ text } = prompted("seat", "merge", "a"));
+  text = seatA("merge");
   holds(text, "You start in round 2.");
   holds(text, "Write your seat file as `merge-round-2-a.md`");
   lacks(text, "## Walk");
@@ -422,25 +470,17 @@ test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argume
   refused("prompt", wt, "design", "work");
   refused("prompt", wt, "decisions", "work");
   refused("prompt", wt, "seat", "work");
-  refused("prompt", wt, "seat", "work", "c");
+  refused("prompt", wt, "seat", "work", "a");
+  refused("prompt", wt, "seat", "work", "b");
   refused("prompt", "relative/wt", "work", "work");
   refused("prompt", wt, "work", "task-1");
-  refused("prompt", wt, "seat", "task-1", "a");
   refused("prompt", wt, "work", "review");
   refused("prompt", wt, "detail", "work");
   refused("prompt", wt, "detail", "task-2");
-  refused("prompt", wt, "seat", "integration", "a");
-  const seatB = flow("prompt", wt, "seat", "work", "b");
-  assert.equal(seatB.status, 1, seatB.stderr);
-  assert.equal(lines(seatB.stderr).at(-1), "flow: level standard runs no seat b");
   refused("prompt", wt, "again", "work");
   refused("prompt", wt, "respond", "work");
   refused("prompt", wt, "work", "integration");
   const { workdir } = flowJson("status", wt);
-  assert.ok(
-    !existsSync(join(workdir, "prompts/seat-work-b.md")),
-    "seat b at standard wrote a prompt",
-  );
   assert.ok(!existsSync(join(workdir, "prompts")), "a refused prompt wrote prompts/");
   for (const flags of [
     ["--entry", "sync", "--base", "pj/88", "--parent", "88", "--from", "main", "--tmp", tmp],
@@ -456,4 +496,69 @@ test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argume
     );
     assert.ok(!existsSync(join(flowJson("status", wt).workdir, "prompts")), flags.join(" "));
   }
+});
+
+test("seats stops no-change on a clean tree, no-evidence with file in round 1, committed after a commit or with no merge in progress, writing no prompt, then writes the seat prompt of each seat of the level without a seat file", () => {
+  setup();
+  const none = flowJson("seats", wt, "work");
+  assert.deepEqual([none.status, none.reason], ["stop", "no-run"]);
+  const W = begun(...STANDALONE, "--level", "standard", "--source", "default");
+  const stops = (scope: string, reason: string) => {
+    const d = flowJson("seats", wt, scope);
+    assert.deepEqual([d.status, d.reason], ["stop", reason], JSON.stringify(d));
+    assert.ok(
+      !existsSync(join(W, "prompts")),
+      `seats ${scope} stopped ${reason} and wrote a prompt`,
+    );
+    return d;
+  };
+  stops("work", "no-change");
+  stops("merge", "committed");
+  write(join(wt, "a"), "changed\n");
+  assert.equal(stops("work", "no-evidence").file, `${W}/review/work-evidence.md`);
+  evidenceFile(join(W, "review/work-evidence.md"));
+  const shown = JSON.parse(
+    printed(
+      spawnSync("bash", [levelSh, "show", wt, "standard"], { cwd: main, env, encoding: "utf8" }),
+    ),
+  );
+  const d = flowJson("seats", wt, "work");
+  assert.deepEqual(d, {
+    status: "ok",
+    scope: "work",
+    round: 1,
+    prompts: [
+      {
+        kind: "seat",
+        path: `${W}/prompts/seat-work-a.md`,
+        agent: "workflow-reviewer",
+        model: shown.seats.a.model,
+        effort: shown.seats.a.effort,
+        fallback: shown.seats.a.fallback,
+        seat: "a",
+      },
+    ],
+  });
+  holds(read(`${W}/prompts/seat-work-a.md`), "Write your seat file as `work-round-1-a.md`");
+  seatFile(join(W, "review/work-round-1-a.md"), "none");
+  assert.deepEqual(flowJson("seats", wt, "work").prompts, []);
+  git(wt, "commit", "-q", "-am", "too early");
+  rmSync(join(W, "prompts"), { recursive: true });
+  stops("work", "committed");
+  setup();
+  const H = begun(...STANDALONE, "--level", "high", "--source", "default");
+  write(join(wt, "a"), "changed\n");
+  evidenceFile(join(H, "review/work-evidence.md"));
+  assert.deepEqual(
+    flowJson("seats", wt, "work").prompts.map((one: Record<string, unknown>) => one["seat"]),
+    ["a", "b"],
+  );
+  seatFile(join(H, "review/work-round-1-a.md"), "none");
+  assert.deepEqual(
+    flowJson("seats", wt, "work").prompts.map((one: Record<string, unknown>) => one["path"]),
+    [`${H}/prompts/seat-work-b.md`],
+  );
+  refused("seats", wt);
+  refused("seats", wt, "work", "a");
+  refused("seats", wt, "task-1");
 });

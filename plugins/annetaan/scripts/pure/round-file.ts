@@ -1,5 +1,6 @@
 import { splitLines } from "./text.ts";
-import { SEATS } from "./agent-table.ts";
+import { SEATS, type ModelEffort, type Seat } from "./agent-table.ts";
+import { withFallback } from "./level-file.ts";
 import {
   answered,
   DISAGREE,
@@ -310,6 +311,26 @@ export const judgementFault = (
   }
   return null;
 };
+
+export const seatsLine = (
+  pairs: Readonly<Partial<Record<Seat, ModelEffort>>>,
+  fallbacks: ReadonlySet<Seat>,
+): string =>
+  `Seats: ${SEATS.flatMap((seat) => {
+    const pair = pairs[seat];
+    if (pair === undefined) {
+      return [];
+    }
+    const fallback = fallbacks.has(seat) ? withFallback(pair[0], pair[1]).fallback : null;
+    return [
+      fallback === null
+        ? `${seat} ${pair[0]}/${pair[1]}`
+        : `${seat} ${fallback.model}/${fallback.effort} (fallback)`,
+    ];
+  }).join(", ")}`;
+
+export const emptyJudgement = (seats: string): string =>
+  `${seats}\n\n${HEADINGS.map((heading) => `## ${heading}\n\nNone.\n`).join("\n")}`;
 
 export const evidenceWanted = (dir: ReviewDir, scope: string, r: number): string | null => {
   for (let j = r - 1; j > 0; j -= 1) {

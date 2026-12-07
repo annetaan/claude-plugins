@@ -32,7 +32,12 @@ import {
   type LintReason,
 } from "./pure/issue-body.ts";
 import { isoSeconds } from "./pure/phases.ts";
-import { ANSWER_SHAPE, DESIGN_REVIEW_HEADING, readDesignReview } from "./pure/design-review.ts";
+import {
+  ANSWER_SHAPE,
+  DESIGN_REVIEW_HEADING,
+  designComment,
+  readDesignReview,
+} from "./pure/design-review.ts";
 import { readCheck, readOrder, readParent, readProject } from "./project.ts";
 
 const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...]
@@ -60,11 +65,12 @@ const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...
                                    post a marked comment
        issue.sh handover <P> [--since <updated_at>] --body <file>
                                    rewrite the parent's handover comment; without --since, post it only when there is none
-       issue.sh design <n> --body <file>
-                                   post the design comment of #<n>, which starts with **[workflow]** Design, or rewrite the one already
-                                   there in place; action is created or updated. Its last ## Design review section holds None. alone or
-                                   lines - DR<k> taken|rejected (<path>, <path>): <title> — <reason>; otherwise stop malformed with
-                                   "lines", the lines that are neither, and write nothing
+       issue.sh design <n> --design <file>
+                                   post the design comment of #<n>: **[workflow]** Design, an empty line and <file> as it is, then an empty
+                                   line, ## Design review, an empty line and None. when <file> holds no such section; or rewrite the one
+                                   already there in place; action is created or updated. Its last ## Design review section holds None.
+                                   alone or lines - DR<k> taken|rejected (<path>, <path>): <title> — <reason>; otherwise stop malformed
+                                   with "lines", the lines that are neither, and write nothing
        issue.sh close <n> --reason completed|not-planned --comment <file>
                                    post the marked comment and close #<n> in one write; on a closed issue, write nothing
        issue.sh decision-wait <P> start <issue>
@@ -94,8 +100,8 @@ edges back off (after redraw the body is already written), and check. Each reaso
   closed        the issue written to is closed: #<n> for label, relate, edit, comment, design and take; #<P> for sub,
                 order, decisions, handover and decision-wait; #<k> or #<P> for redraw. close and titles never stop on it
   no-marker     the comment file does not start with a marker
-  malformed     "lines": design found no ## Design review section, or these lines in it that are neither an answer
-                line nor None. alone
+  malformed     "lines": design found these lines in the ## Design review section that are neither an answer line nor
+                None. alone
   lint          "reasons":[{"code","fix"}...] from project.sh: parent, sub, redraw, decisions, or edit on a parent
                 refused the body
   cycle         "number","url" after sub; "cycle" after redraw, the message of project.sh --order. An edge made a
@@ -722,35 +728,24 @@ const markedComment = (n: number, marker: string): MarkedComment | null => {
   return first === undefined ? null : (JSON.parse(first) as MarkedComment);
 };
 
-const designWrite = (n: number, body: string): StatusObject => {
-  const text = textOf(body);
-  if (!text.startsWith(DESIGN_COMMENT)) {
-    stop("no-marker", `${body} does not start with ${DESIGN_COMMENT}`);
-  }
+const designWrite = (n: number, design: string): StatusObject => {
+  const text = designComment(textOf(design));
   const review = readDesignReview(text);
-  if (!review.section) {
-    stop("malformed", `${body} has no ${DESIGN_REVIEW_HEADING} section; ${ANSWER_SHAPE}`, {
-      lines: [],
-    });
-  } else if (review.malformed.length > 0) {
-    stop("malformed", `${body}: each line under ${DESIGN_REVIEW_HEADING} is ${ANSWER_SHAPE}`, {
+  if (review.section && review.malformed.length > 0) {
+    stop("malformed", `${design}: each line under ${DESIGN_REVIEW_HEADING} is ${ANSWER_SHAPE}`, {
       lines: review.malformed,
     });
   }
   refuseClosed(view(n), n);
   const found = markedComment(n, DESIGN_COMMENT);
   if (found === null) {
-    gh(["issue", "comment", String(n), "--body-file", body]);
+    gh(["issue", "comment", String(n), "--body-file", "-"], text);
     return { status: "ok", action: "created" };
   }
-  gh([
-    "api",
-    "-X",
-    "PATCH",
-    `repos/{owner}/{repo}/issues/comments/${found.id}`,
-    "-F",
-    `body=@${body}`,
-  ]);
+  gh(
+    ["api", "-X", "PATCH", `repos/{owner}/{repo}/issues/comments/${found.id}`, "-F", "body=@-"],
+    text,
+  );
   return { status: "ok", action: "updated" };
 };
 
@@ -1181,8 +1176,8 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
       );
     }
     case "design": {
-      const a = args(["n"], { "--body": 1 });
-      return designWrite(a.at("n", positiveNumber), a.required("--body", existingFile));
+      const a = args(["n"], { "--design": 1 });
+      return designWrite(a.at("n", positiveNumber), a.required("--design", existingFile));
     }
     case "close": {
       const a = args(["n"], { "--reason": 1, "--comment": 1 });
