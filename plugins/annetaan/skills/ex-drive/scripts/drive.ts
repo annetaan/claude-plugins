@@ -137,7 +137,7 @@ const expressOn = (main: string): boolean =>
     }
   ).express === true;
 
-const EXPRESS_OFF = "express mode is off in this repository; /annetaan:level turns it on";
+const EXPRESS_OFF = "express mode is off in this repository; /annetaan:settings turns it on";
 
 const runsOf = (args: readonly string[]): number | null => {
   if (args.length === 0) {

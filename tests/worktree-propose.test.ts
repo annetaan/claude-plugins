@@ -132,7 +132,7 @@ const proposeArgs = (
   name: string,
   path: string,
   body: string,
-  prefix = "level",
+  prefix = "settings",
 ): readonly string[] => [
   "propose",
   name,
@@ -178,13 +178,13 @@ test("proposal finds the newest open pull request from <prefix>/*", () => {
   writeFileSync(
     join(answers, "list.json"),
     JSON.stringify([
-      { number: 3, url: pullUrl(3), headRefName: "level/a" },
-      { number: 5, url: pullUrl(5), headRefName: "level/b" },
-      { number: 9, url: pullUrl(9), headRefName: "level-2026-01-01-0000" },
+      { number: 3, url: pullUrl(3), headRefName: "settings/a" },
+      { number: 5, url: pullUrl(5), headRefName: "settings/b" },
+      { number: 9, url: pullUrl(9), headRefName: "settings-2026-01-01-0000" },
       { number: 7, url: pullUrl(7), headRefName: "pj-roadmap/c" },
     ]),
   );
-  assert.deepEqual(printed(main, "proposal", "level", "main"), {
+  assert.deepEqual(printed(main, "proposal", "settings", "main"), {
     status: "ok",
     pr: { number: 5, url: pullUrl(5) },
   });
@@ -204,13 +204,13 @@ test("proposal prints a null pr when none matches", () => {
     join(answers, "list.json"),
     JSON.stringify([{ number: 2, url: pullUrl(2), headRefName: "feat/x" }]),
   );
-  assert.deepEqual(printed(main, "proposal", "level", "main"), { status: "ok", pr: null });
+  assert.deepEqual(printed(main, "proposal", "settings", "main"), { status: "ok", pr: null });
 });
 
 test("proposal exits 1 when gh prints no JSON", () => {
   const { main } = setup("proposal-broken");
   writeFileSync(join(answers, "list.json"), "not json");
-  const result = ran(main, "proposal", "level", "main");
+  const result = ran(main, "proposal", "settings", "main");
   assert.equal(result.code, 1);
   assert.match(result.stderr, /gh pr list printed what is not JSON/);
 });
@@ -223,7 +223,7 @@ test("propose opens a pull request from <prefix>/<stamp>", () => {
   git(wt.worktree, "add", "other.txt");
   writeFileSync(join(answers, "create-url"), `${pullUrl(42)}\n`);
   const body = bodyFile(root);
-  const branch = `level/${stampOf(wt.name)}`;
+  const branch = `settings/${stampOf(wt.name)}`;
   assert.deepEqual(printed(main, ...proposeArgs(wt.name, "ROADMAP.md", body)), {
     status: "opened",
     branch,
@@ -262,7 +262,7 @@ test("propose commits an ignored new file", () => {
   writeFileSync(join(answers, "create-url"), `${pullUrl(8)}\n`);
   const out = printed(main, ...proposeArgs(wt.name, path, bodyFile(root)));
   assert.equal(out.status, "opened", JSON.stringify(out));
-  const branch = `level/${stampOf(wt.name)}`;
+  const branch = `settings/${stampOf(wt.name)}`;
   assert.equal(git(origin, "show", `${branch}:${path}`), "---\nlevel: high\n---\n");
   assert.equal(git(origin, "diff", "--name-only", `main..${branch}`).trim(), path);
 });
@@ -273,7 +273,7 @@ test("propose stops unchanged when the file equals origin", () => {
   const out = printed(main, ...proposeArgs(wt.name, "ROADMAP.md", bodyFile(root)));
   assert.equal(out.status, "stop", JSON.stringify(out));
   assert.equal(out.reason, "unchanged");
-  assert.equal(git(wt.worktree, "branch", "--list", "level/*"), "");
+  assert.equal(git(wt.worktree, "branch", "--list", "settings/*"), "");
   assert.equal(git(wt.worktree, "status", "--porcelain"), "");
   assert.deepEqual(ghCalls(), []);
   assert.equal(cleanup(main, "run", wt.name).status, "done");
@@ -285,16 +285,16 @@ test("propose stops exists when a proposal is open", () => {
   writeFileSync(join(wt.worktree, "ROADMAP.md"), "# Roadmap\n\nchanged\n");
   writeFileSync(
     join(answers, "list.json"),
-    JSON.stringify([{ number: 12, url: pullUrl(12), headRefName: "level/x" }]),
+    JSON.stringify([{ number: 12, url: pullUrl(12), headRefName: "settings/x" }]),
   );
   const out = printed(main, ...proposeArgs(wt.name, "ROADMAP.md", bodyFile(root)));
-  const branch = `level/${stampOf(wt.name)}`;
+  const branch = `settings/${stampOf(wt.name)}`;
   assert.equal(out.status, "stop", JSON.stringify(out));
   assert.equal(out.reason, "exists");
   assert.equal(out.number, 12);
   assert.equal(out.url, pullUrl(12));
   assert.equal(out.branch, branch);
-  assert.equal(remoteBranches(origin, "level/*"), "");
+  assert.equal(remoteBranches(origin, "settings/*"), "");
   assert.equal(git(wt.worktree, "branch", "--show-current").trim(), branch);
   const check = cleanup(main, "check", wt.name);
   assert.deepEqual(check.loses, ["commits"]);
@@ -311,13 +311,13 @@ test("propose stops push-failed when origin rejects the push", () => {
   const out = printed(main, ...proposeArgs(wt.name, "ROADMAP.md", bodyFile(root)));
   assert.equal(out.status, "stop", JSON.stringify(out));
   assert.equal(out.reason, "push-failed");
-  assert.equal(out.branch, `level/${stampOf(wt.name)}`);
+  assert.equal(out.branch, `settings/${stampOf(wt.name)}`);
   assert.match(out.message ?? "", /rejected/);
-  assert.equal(remoteBranches(origin, "level/*"), "");
+  assert.equal(remoteBranches(origin, "settings/*"), "");
   assert.ok(!ghCalls().some((c) => c.startsWith("pr create")));
   const check = cleanup(main, "check", wt.name);
   assert.deepEqual(check.loses, ["commits"]);
-  assert.deepEqual(branchesOf(check), [[`level/${stampOf(wt.name)}`, "absent"]]);
+  assert.deepEqual(branchesOf(check), [[`settings/${stampOf(wt.name)}`, "absent"]]);
 });
 
 test("propose stops create-failed when no pull request exists after a failed create", () => {
@@ -325,7 +325,7 @@ test("propose stops create-failed when no pull request exists after a failed cre
   const wt = create(main, "propose");
   writeFileSync(join(wt.worktree, "ROADMAP.md"), "# Roadmap\n\nfailed\n");
   writeFileSync(join(answers, "create-code"), "1");
-  const branch = `level/${stampOf(wt.name)}`;
+  const branch = `settings/${stampOf(wt.name)}`;
   const out = printed(main, ...proposeArgs(wt.name, "ROADMAP.md", bodyFile(root)));
   assert.deepEqual(out, {
     status: "stop",
@@ -333,7 +333,7 @@ test("propose stops create-failed when no pull request exists after a failed cre
     message: "pull request create failed",
     branch,
   });
-  assert.equal(remoteBranches(origin, "level/*"), branch);
+  assert.equal(remoteBranches(origin, "settings/*"), branch);
   assert.equal(ghCalls().at(-1), `pr view ${branch} --json number,url`);
   assert.deepEqual(branchesOf(cleanup(main, "check", wt.name)), [[branch, "present"]]);
 });

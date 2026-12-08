@@ -58,7 +58,7 @@ Read and print the level as `<plugin>/shared/level.md` says.
 `level.sh show` JSON decide it (**Design** and **Design review** in `standalone.md`).
 
 The finish's `flow.sh record` writes the `level` and `source` that `begin` stored into `log.md` (`finish.md`,
-**The work report**), and `/annetaan:level` reads them back from the merged pull requests.
+**The work report**), and `/annetaan:settings` reads them back from the merged pull requests.
 
 From **Begin** on, `<plugin>/scripts/flow.sh status <WT>` prints the run's `agents` and `seats` for the `level` of
 `run.json`, the same two `show` prints, so nothing reads the level again during a run. Every call but the ones whose prompt is

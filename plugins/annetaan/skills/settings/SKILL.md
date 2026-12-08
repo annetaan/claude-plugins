@@ -1,11 +1,12 @@
 ---
-name: level
-description: Proposes the repository's level, which sets the model and effort that workflow's design, implementation and review and the pj planner, project reviewer and issue writer get. Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks three questions in one call, the level (`standard` or `high`), which of the agents that can run on `agy` run there (the runners) and whether express mode is on, then writes them into `.claude/annetaan-level.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:level, because it pushes a branch and opens a pull request on GitHub.
+name: settings
+description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the pj planner, project reviewer and issue writer get, the runners and whether express mode is on. Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks three questions in one call, the level (`standard` or `high`), which of the agents that can run on `agy` run there (the runners) and whether express mode is on, then writes them into `.claude/annetaan-level.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
 ---
 
-# level
+# settings
 
-`level` re-evaluates the repository's level, the one `.claude/annetaan-level.md` on origin's default branch holds.
+`settings` proposes the repository's settings, the level, the runners and whether express mode is on, which
+`.claude/annetaan-level.md` on origin's default branch holds, and re-evaluates the level.
 **The level** in `<skills>/workflow/SKILL.md` says what the level picks. Every workflow run ends its pull request body
 with a `Level:` line that records the level it ran at and how its review went, after `Phase:` lines that record when
 each phase started and ended. This skill reads those lines from the pull requests merged since the last evaluation,
@@ -15,15 +16,15 @@ The choice lands as a pull request that the user merges. It also lists the runs 
 ones that stopped with no pull request, that ran on other models than the chosen level and runners give, so the user
 can try them again.
 
-## Paths: `$LEVEL`
+## Paths: `$SETTINGS`
 
-**`$LEVEL` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory.
+**`$SETTINGS` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory.
 
-`$LEVEL` is not a shell variable. Replace it with the real absolute path whenever you run bash or write a path for the
+`$SETTINGS` is not a shell variable. Replace it with the real absolute path whenever you run bash or write a path for the
 user. Collapse the `..` in a path, so that the command text names
-`<plugin>/scripts/level.sh` and not `$LEVEL/../../scripts/level.sh`. `<skills>` is `$LEVEL/..`.
+`<plugin>/scripts/level.sh` and not `$SETTINGS/../../scripts/level.sh`. `<skills>` is `$SETTINGS/..`.
 
-**`<plugin>` below means `$LEVEL/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
+**`<plugin>` below means `$SETTINGS/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
 collapsed, as `<skills>` is.
 
 This skill uses these files:
@@ -36,7 +37,7 @@ This skill uses these files:
 - `<skills>/workflow/worktree.md`, which you read for **The start check**, steps 3 and 4 of **The worktree** and
   **Ending with nothing changed**
 - `<plugin>/shared/between-skills.md`: **Issues in a report**, for how a URL stands in a report
-- `$LEVEL/roles/evaluate.md`, the role of the evaluator
+- `$SETTINGS/roles/evaluate.md`, the role of the evaluator
 
 **Language**: talk to the user in the user's language. Write the body of the level file, the commit message and the
 pull request in the repository's language.
@@ -44,7 +45,7 @@ pull request in the repository's language.
 ## Before you start
 
 This skill pushes a branch and opens a pull request on GitHub. **Start it only when the user names it or invokes
-`/annetaan:level`.**
+`/annetaan:settings`.**
 
 Run `worktree.sh start` as **The start check** in `<skills>/workflow/worktree.md` says. A `stop` ends the skill. Keep
 `main` as `<MAIN>` and `defaultBranch` for **Sharing `.worktreeinclude`**. Run `mktemp -d` once. Its directory is `$TMP`.
@@ -65,7 +66,7 @@ The level is read from origin's default branch and from nowhere else, so this sk
 In `<MAIN>`, before any worktree exists, run:
 
 ```bash
-<plugin>/scripts/worktree.sh proposal level <base>
+<plugin>/scripts/worktree.sh proposal settings <base>
 ```
 
 A non-null `pr`: give its `url`, say that merging or closing it is the user's job and that either lets this skill run
@@ -112,8 +113,8 @@ First read what each level gives, from the one place that holds it:
 ```
 
 ```
-Agent(subagent_type: "annetaan:level-evaluator", description: "evaluate the level",
-      prompt: "Read $LEVEL/roles/evaluate.md first and follow the role it describes.\n\nlevel.sh show:\n<the JSON of step 1>\n\nThe agents and seats at each level:\nstandard: <agents and seats of show standard>\nhigh: <agents and seats of show high>\n\nThe level file now:\n<the output of git show <ref>:.claude/annetaan-level.md, or none>\n\nlevel.sh history:\n<the JSON of step 4>\n\nToday: <YYYY-MM-DD>\n\n<the worktree line>")
+Agent(subagent_type: "annetaan:settings-evaluator", description: "evaluate the level",
+      prompt: "Read $SETTINGS/roles/evaluate.md first and follow the role it describes.\n\nlevel.sh show:\n<the JSON of step 1>\n\nThe agents and seats at each level:\nstandard: <agents and seats of show standard>\nhigh: <agents and seats of show high>\n\nThe level file now:\n<the output of git show <ref>:.claude/annetaan-level.md, or none>\n\nlevel.sh history:\n<the JSON of step 4>\n\nToday: <YYYY-MM-DD>\n\n<the worktree line>")
 ```
 
 `<the worktree line>` is the text of `<skills>/workflow/prompts/worktree-line.md`, with the real paths for `<WT>` and
@@ -149,7 +150,7 @@ Show, before you ask:
 - the file `.claude/annetaan-level.md` as it will be written: the front matter with `level`, the `runners:` block
   with one line per role from the answer, `express:` from the answer, `evaluated: <today>` and
   `review-by: <today + 90 days>`, and the body
-- the branch `level/<stamp>`, where `<stamp>` is `<name>` without `propose-`, and `base: <base>`
+- the branch `settings/<stamp>`, where `<stamp>` is `<name>` without `propose-`, and `base: <base>`
 - when `git -C <WT> check-ignore -q .claude/annetaan-level.md` exits 0, that the path is ignored in this repository and
   that the commit adds it all the same
 
@@ -211,10 +212,10 @@ step 6 shows, the lines of step 6 for `reverts`, `designRunners`, the runs' desi
 mark a workflow run's record. Write the subject in the repository's commit style, as `git log` shows it.
 
 ```bash
-<plugin>/scripts/worktree.sh propose <name> <base> --prefix level --path .claude/annetaan-level.md --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
+<plugin>/scripts/worktree.sh propose <name> <base> --prefix settings --path .claude/annetaan-level.md --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
 ```
 
-It commits the level file alone on `level/<stamp>`, pushes it and opens a pull request that is never a draft. Act on
+It commits the level file alone on `settings/<stamp>`, pushes it and opens a pull request that is never a draft. Act on
 what it prints:
 
 - `opened`: go on to **Report to the user** with `url`.

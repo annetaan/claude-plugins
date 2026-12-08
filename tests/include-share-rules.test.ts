@@ -111,7 +111,7 @@ test("newestShared takes the highest worktreeinclude/* and ignores other prefixe
     listed(3, "worktreeinclude/a"),
     listed(9, "worktreeincludex/a"),
     listed(5, "worktreeinclude/b"),
-    listed(7, "level/c"),
+    listed(7, "settings/c"),
   ]);
   assert.equal(newestShared(prs)?.number, 5);
   assert.equal(newestShared([listed(9, "worktreeincludex/a")]), null);

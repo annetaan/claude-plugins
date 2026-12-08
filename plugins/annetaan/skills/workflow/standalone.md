@@ -217,7 +217,7 @@ by the repository's merge command or under review, before anything is pushed.
 ## Recording a stop
 
 **A run that `flow.sh begin` began and that ends with no pull request leaves one entry in `<MAIN>/IMPOSSIBLE.md`**, so
-that `/annetaan:level` can offer it again once the level, the runner or the models change. Take this step before
+that `/annetaan:settings` can offer it again once the level, the runner or the models change. Take this step before
 **Ending with nothing changed** in `worktree.md` or **Report to the user**, while `<WORKDIR>/run.json` is still there.
 A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet. Neither does `Split: pj-plan` in
 **Design**: the request goes to pj-plan, and no level or model failed it.
@@ -277,5 +277,5 @@ Every standalone run that got past the start message ends here, finished or stop
 - the screenshot paths, when the change shows on screen
 - **the cleanup**: once the pull request is merged or closed, `/annetaan:cleanup <PR number>` moves the work report into `<MAIN>/work-reports/`, removes `<WT>` and the branch, fast-forwards the local `<base>` after a merge, and deletes the old reports in `<MAIN>/work-reports/`. A run that stopped with no pull request is cleaned up with `/annetaan:cleanup` and no number
 - for a stopped run, what is still uncommitted in `<WT>`, and the `IMPOSSIBLE.md` line of **Recording a stop**: the
-  path of `<MAIN>/IMPOSSIBLE.md`, that the entry was appended or updated, and that `/annetaan:level` lists it once the
+  path of `<MAIN>/IMPOSSIBLE.md`, that the entry was appended or updated, and that `/annetaan:settings` lists it once the
   level, the runner or the models change

@@ -12,14 +12,14 @@ const pull = (number: number, headRefName: string): OpenPull =>
 
 test("newestProposal keeps <prefix>/* and takes the highest number", () => {
   const prs = Object.freeze([
-    pull(3, "level/a"),
-    pull(5, "level/b"),
-    pull(9, "level-2026-01-01-0000"),
+    pull(3, "settings/a"),
+    pull(5, "settings/b"),
+    pull(9, "settings-2026-01-01-0000"),
     pull(7, "pj-roadmap/c"),
-    pull(8, "levelx/d"),
+    pull(8, "settingsx/d"),
   ]);
   const before = JSON.stringify(prs);
-  assert.deepEqual(newestProposal("level", prs), {
+  assert.deepEqual(newestProposal("settings", prs), {
     number: 5,
     url: "https://github.com/o/r/pull/5",
   });
@@ -28,18 +28,21 @@ test("newestProposal keeps <prefix>/* and takes the highest number", () => {
     url: "https://github.com/o/r/pull/7",
   });
   assert.equal(newestProposal("doc", prs), null);
-  assert.equal(newestProposal("level", []), null);
+  assert.equal(newestProposal("settings", []), null);
   assert.equal(JSON.stringify(prs), before);
 });
 
 test("proposalBranch drops propose- and refuses other names", () => {
-  assert.equal(proposalBranch("level", "propose-2026-11-26-1837-2"), "level/2026-11-26-1837-2");
+  assert.equal(
+    proposalBranch("settings", "propose-2026-11-26-1837-2"),
+    "settings/2026-11-26-1837-2",
+  );
   assert.equal(
     proposalBranch("pj-roadmap", "propose-2026-11-26-1837"),
     "pj-roadmap/2026-11-26-1837",
   );
   for (const name of ["run-x", "propose-", "xpropose-a"]) {
-    assert.equal(proposalBranch("level", name), null, name);
+    assert.equal(proposalBranch("settings", name), null, name);
   }
 });
 
@@ -48,7 +51,12 @@ test("proposalName maps <prefix>/<rest> to propose-<rest> and refuses other bran
     proposalName("worktreeinclude", "worktreeinclude/2026-12-01-0940"),
     "propose-2026-12-01-0940",
   );
-  for (const branch of ["worktreeinclude/", "worktreeincludex/a", "level/a", "worktreeinclude"]) {
+  for (const branch of [
+    "worktreeinclude/",
+    "worktreeincludex/a",
+    "settings/a",
+    "worktreeinclude",
+  ]) {
     assert.equal(proposalName("worktreeinclude", branch), null, branch);
   }
   for (const name of ["propose-2026-12-01-0940", "propose-2026-12-01-0940-2"]) {

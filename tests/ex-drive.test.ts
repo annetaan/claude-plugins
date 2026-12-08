@@ -379,7 +379,7 @@ test("start with express off stops express-off", () => {
     assert.deepEqual(got.out, {
       status: "stop",
       reason: "express-off",
-      message: "express mode is off in this repository; /annetaan:level turns it on",
+      message: "express mode is off in this repository; /annetaan:settings turns it on",
     });
     assert.deepEqual(
       got.calls.filter((call) => call[1] === "do"),

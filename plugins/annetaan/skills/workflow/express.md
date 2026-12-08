@@ -6,7 +6,7 @@ The `mode=express` token sets the mode of this run only, and it is not part of t
 
 ## The opt-in
 
-Before **The start check** in `worktree.md`, run `<plugin>/scripts/level.sh show <MAIN> [<level>]` once. When it exits non-zero, quote the message and stop. When `express` of its JSON is `false`, say `express mode is off in this repository; /annetaan:level turns it on` and stop. No worktree, no `.worktreeinclude` line and no `run.json` exists yet, so nothing is removed and nothing goes to `IMPOSSIBLE.md`. Otherwise go on with step 1 of `standalone.md`, and **The level** in `SKILL.md` runs as written.
+Before **The start check** in `worktree.md`, run `<plugin>/scripts/level.sh show <MAIN> [<level>]` once. When it exits non-zero, quote the message and stop. When `express` of its JSON is `false`, say `express mode is off in this repository; /annetaan:settings turns it on` and stop. No worktree, no `.worktreeinclude` line and no `run.json` exists yet, so nothing is removed and nothing goes to `IMPOSSIBLE.md`. Otherwise go on with step 1 of `standalone.md`, and **The level** in `SKILL.md` runs as written.
 
 ## Begin
 

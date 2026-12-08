@@ -272,7 +272,7 @@ branch's, the run opens a pull request that holds only that file, or pushes onto
 pull request you closed without merging is not opened again for the same content, and a repository that ignores the
 file keeps it local. `/annetaan:cleanup` removes that pull request's worktree after the merge. The worker prepares what remains, such as
 dependencies. A run that ends before its branch exists removes its worktree. Every other run leaves it, whether it opened a pull request
-or stopped midway. `level`, `pj-roadmap` and `pj-auto` make their worktrees the same way, with the same
+or stopped midway. `settings`, `pj-roadmap` and `pj-auto` make their worktrees the same way, with the same
 `.worktreeinclude` and `.git/info/exclude` lines.
 
 The review seats are git worktrees of their own, `review-run-<stamp>-<seat>` beside the run's. No session works
@@ -358,7 +358,7 @@ that were actually run, and what the review changed.
 one per phase of the run that ended, as `Phase: work-round-1 2026-12-03T01:20:00Z..2026-12-03T01:31:00Z`. It ends with one `Level:` line: the level the run used, its source, the runner of the design session (`agy`, `claude`, or `none` for a run without one), the review rounds and the findings, as
 `Level: standard (file) · design claude · rounds 3 · findings 4`. `flow.sh record` writes all three, the
 head from the issue (and the parent), the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json` and the runner `flow.sh design-session` stored there last.
-`/annetaan:level` reads these lines from the merged pull requests. `review/` holds how each finding was raised and answered.
+`/annetaan:settings` reads these lines from the merged pull requests. `review/` holds how each finding was raised and answered.
 
 **A run that stops with no pull request also leaves one entry in `IMPOSSIBLE.md`** at the root of your clone, beside
 `work-reports/`: a stopped round cap, a design that did not hold, a merge or a finish that failed, your stop, and on
@@ -378,7 +378,7 @@ was missing, the model could not do it, or skip). A second stop of the same run 
 - Report: work-reports/2026-12-03-1202-4d67fa4
 ```
 
-`Model:` names what the run ran on. When the level, the runner or the models change, `/annetaan:level` lists the
+`Model:` names what the run ran on. When the level, the runner or the models change, `/annetaan:settings` lists the
 entries whose `Model:` differs from what the new choice gives, and you pick which to run again. Notes you add to the
 file stay.
 
@@ -424,7 +424,7 @@ before it touches anything**.
 
 Workflow runs these from the plugin's `scripts/`:
 
-- [worktree.sh](../../scripts/worktree.sh): creates the run's worktree and adds its ignore rules, merges the base in on a conflict, reads pull requests, and finds an open `level` or `pj-roadmap` proposal or commits, pushes and opens a new one
+- [worktree.sh](../../scripts/worktree.sh): creates the run's worktree and adds its ignore rules, merges the base in on a conflict, reads pull requests, and finds an open `settings` or `pj-roadmap` proposal or commits, pushes and opens a new one
 - [worktree.ts](../../scripts/worktree.ts): the code `worktree.sh` runs. Every fetch from origin goes through `fetch.ts`, under a lock in the clone's common git directory that every worktree shares
 - [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and `cleanup.ts`
 - [include.sh](../../scripts/include.sh): appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`)

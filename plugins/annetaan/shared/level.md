@@ -1,7 +1,7 @@
 # Reading the level
 
 This file holds how a skill reads the repository's level and what it does with it. The main sessions of `workflow`,
-`pj-plan`, `pj-auto` and `level` read it, each from the paragraph in its own
+`pj-plan`, `pj-auto` and `settings` read it, each from the paragraph in its own
 files that names the directory `level.sh` runs in and whether `<level>` comes from the args.
 
 1. Run `<plugin>/scripts/level.sh show <dir> [<level>]` with the `<dir>` the skill names. `<level>` is the value of
