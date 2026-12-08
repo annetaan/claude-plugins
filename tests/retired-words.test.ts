@@ -51,7 +51,7 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ),
   ["panel.sh", anywhere],
   ["panel.py", anywhere],
-  ["<the worktree line>", new Set(["plugins/annetaan/skills/level/SKILL.md"])],
+  ["<the worktree line>", new Set(["plugins/annetaan/skills/settings/SKILL.md"])],
   ["<the full design>", anywhere],
   ["<the full plan>", anywhere],
   ["unattended", anywhere],
@@ -86,6 +86,10 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ],
   ["one issue per step", anywhere],
   ["annetaan:remote-launcher", anywhere],
+  ["annetaan:level", anywhere],
+  ["level-evaluator", anywhere],
+  ["the level skill", anywhere],
+  ["skills/level", anywhere],
 ]);
 
 const SCOPE = ["plugins", "README.md", ".claude-plugin/marketplace.json"];

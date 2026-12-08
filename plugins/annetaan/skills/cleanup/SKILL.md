@@ -1,6 +1,6 @@
 ---
 name: cleanup
-description: Cleans up after a workflow run, a merged pj project, or a level, pj-roadmap or .worktreeinclude proposal. Takes an optional number, /annetaan:cleanup [<n>], where <n> is a pull request number or a project's parent number. Moves the work reports into the main working tree, removes the worktrees, deletes the branches locally and on origin, fast-forwards the branch that was merged into, closes a merged project's parent when it is still open, and keeps the 100 newest work reports. Asks which target only when several are ready or one has no pull request, and asks before it discards work that nothing else holds. Use it only when the user names this skill or invokes /annetaan:cleanup, because it closes an issue, deletes branches and removes worktrees.
+description: Cleans up after a workflow run, a merged pj project, or a settings, pj-roadmap or .worktreeinclude proposal. Takes an optional number, /annetaan:cleanup [<n>], where <n> is a pull request number or a project's parent number. Moves the work reports into the main working tree, removes the worktrees, deletes the branches locally and on origin, fast-forwards the branch that was merged into, closes a merged project's parent when it is still open, and keeps the 100 newest work reports. Asks which target only when several are ready or one has no pull request, and asks before it discards work that nothing else holds. Use it only when the user names this skill or invokes /annetaan:cleanup, because it closes an issue, deletes branches and removes worktrees.
 ---
 
 # cleanup
@@ -8,7 +8,7 @@ description: Cleans up after a workflow run, a merged pj project, or a level, pj
 `cleanup` is no step of the workflow. It runs after the user has merged or closed the pull request that `workflow`
 opened, or after a run that stopped midway, and tidies up what the run left behind: the worktree
 `.claude/worktrees/run-<stamp>`, the review seat worktrees beside it, the run's branch, and a local base branch that is now behind origin. It also runs after
-the user has merged or closed the pull request that `pj-roadmap` or `level` opened, or the `.worktreeinclude` one
+the user has merged or closed the pull request that `pj-roadmap` or `settings` opened, or the `.worktreeinclude` one
 that `include.sh share` opens for any of these skills, each of which works in a `propose-<stamp>` worktree.
 
 It also runs once a pj project is `merged`, after the user has merged the pull request that `pj-auto` opened from

@@ -200,7 +200,7 @@ export const showFields = (
       runners = file.runners;
       express = file.express;
       if (file.reviewBy < today) {
-        warning = `${read.ref}:${PATH_IN_REPO}: review-by ${file.reviewBy} has passed; /annetaan:level re-evaluates it`;
+        warning = `${read.ref}:${PATH_IN_REPO}: review-by ${file.reviewBy} has passed; /annetaan:settings re-evaluates it`;
       }
     }
   }

@@ -440,7 +440,7 @@ that every skill reads.
 - In pstack: `setup-pstack`, `poteto-mode` (`Subagents`)
 - Here: Partly. The repository's level picks the model and effort of each agent and review seat, with a fallback when
   one cannot start ([`level.md`](../plugins/annetaan/shared/level.md)). The level belongs to the repository, not to the
-  user, and is proposed by the `level` skill.
+  user, and is proposed by the `settings` skill.
 
 ## The human
 
@@ -576,7 +576,7 @@ could enforce goes to a backlog rather than into prose.
   `later`, naming the check that would catch it, instead
   ([`roles/work.md`](../plugins/annetaan/skills/workflow/roles/work.md#handover-notes)). A run that stops with no
   pull request leaves an entry in the clone's `IMPOSSIBLE.md`, kept out of git through `/IMPOSSIBLE.md` in
-  `.git/info/exclude`, with what was missing and the models it ran on, and `/annetaan:level` lists the entries again
+  `.git/info/exclude`, with what was missing and the models it ran on, and `/annetaan:settings` lists the entries again
   when the level, the runner or the models change
   ([`standalone.md`](../plugins/annetaan/skills/workflow/standalone.md#recording-a-stop)). No skill edits another
   skill from what a session learned.

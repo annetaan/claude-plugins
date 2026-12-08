@@ -109,7 +109,7 @@ Report by `status`:
 | --- | --- |
 | `not-in-herdr` | this session does not run inside a Herdr.app space |
 | `not-a-clone` | this session does not run inside a git clone |
-| `express-off` | express mode is off in this repository; `/annetaan:level` turns it on. A drive stops starting runs |
+| `express-off` | express mode is off in this repository; `/annetaan:settings` turns it on. A drive stops starting runs |
 | `gh-auth` | gh is not logged in; `gh auth login` logs in |
 | `not-drive` | `tick` ran outside the drive terminal |
 | `settings` | `.claude/annetaan-ex.md` on the default branch does not parse; quote `problems` |

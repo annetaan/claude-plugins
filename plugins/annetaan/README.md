@@ -45,7 +45,7 @@ once per sub-issue, side by side for the ones that wait on no other, merges each
 the pull request that takes the project's branch back. `cleanup` tidies up after a merged project. The pj skills pass
 one thing through the conversation, which project it is on, so a drive started without a number goes on with that
 project. Everything else each one reads from GitHub afresh.
-`cleanup` also tidies up after a workflow run, or a `level`, `pj-roadmap` or `.worktreeinclude` proposal.
+`cleanup` also tidies up after a workflow run, or a `settings`, `pj-roadmap` or `.worktreeinclude` proposal.
 `pj-roadmap` brings an existing roadmap file into the format the pj skills read, through a pull request.
 
 Which skill to start with:
@@ -177,7 +177,7 @@ it open for `pj-plan`.
 
 A run that stops with no pull request leaves one entry in `IMPOSSIBLE.md` at the root of your clone, kept out of git
 through `/IMPOSSIBLE.md` in `.git/info/exclude`: what it tried, why it stopped, what was missing, and the models it ran
-on ([What it leaves behind](skills/workflow/README.md#what-it-leaves-behind)). `/annetaan:level` lists those entries
+on ([What it leaves behind](skills/workflow/README.md#what-it-leaves-behind)). `/annetaan:settings` lists those entries
 again when the level, the runners or the models change.
 
 A run whose session ended goes on in a new one: ask to resume the workflow run, and it reads where the run stands
@@ -199,7 +199,7 @@ question takes its recommended answer, marked `(by model)` in the design, and ea
 `decision`, linked from the pull request under `## Decision issues`, so you read them afterwards. An express run
 always starts from the default branch. When the review does not approve within its round cap, the change goes up as
 a draft pull request headed `## Not approved`, and nothing merges it. A repository turns express mode on with
-`express: true` in its [level file](#levels), which `/annetaan:level` asks about. Without it, `ex-workflow` stops
+`express: true` in its [level file](#levels), which `/annetaan:settings` asks about. Without it, `ex-workflow` stops
 before it makes a worktree. `mode=express` in the args of `/annetaan:workflow` runs express mode without the merge.
 
 What it needs: what `workflow` needs, and push access to the default branch.
@@ -396,10 +396,10 @@ What it needs: push access to origin, and gh logged in.
 /annetaan:pj-roadmap
 ```
 
-### level
+### settings
 
-`/annetaan:level` ([details](skills/level/SKILL.md)) proposes the level your repository runs at (see **Levels** under
-**Agents**). It reads the `Level:` and `Phase:` lines of the pull requests merged since the level file's `evaluated`
+`/annetaan:settings` ([details](skills/settings/SKILL.md)) proposes your repository's settings: the level it runs at, the
+runners and whether express mode is on (see **Levels** under **Agents**). It reads the `Level:` and `Phase:` lines of the pull requests merged since the level file's `evaluated`
 date, which of those pull requests were reverted or fixed on the same lines within 14 days, both also per runner of the
 design session, how each standalone run's design answered its design review and which rejected findings a fix pull
 request proved right within 14 days, and how long pj-auto waited on your decisions, and an evaluator reads the code for how tidy the design is and how hard the problems are. Each
@@ -414,12 +414,12 @@ except for adding your answers to `.worktreeinclude`, which it proposes in a pul
 What it needs: push access to origin, and gh logged in.
 
 ```
-/annetaan:level
+/annetaan:settings
 ```
 
 ### cleanup
 
-`/annetaan:cleanup` ([details](skills/cleanup/SKILL.md)) cleans up after a merged project, a workflow run, or a `level`, `pj-roadmap` or `.worktreeinclude` proposal.
+`/annetaan:cleanup` ([details](skills/cleanup/SKILL.md)) cleans up after a merged project, a workflow run, or a `settings`, `pj-roadmap` or `.worktreeinclude` proposal.
 It takes a pull request number or a project's parent number. Without a number, it lists the `run-*` and `propose-*`
 worktrees whose pull request is merged or closed, and those that have none, which is a run that stopped or one still
 going in another session, and one `#<P>` entry per project with `pj-<P>-*` worktrees in your clone, of which only the
@@ -616,7 +616,7 @@ review, `annetaan:pj-planner`, in `pj-plan` and in `pj-auto`'s split step, and `
 | `annetaan:experience-video-producer` | fable | medium | production for `experience-video`. fills in the cuts, fragments and music of a story, renders it, and checks its frames |
 | `annetaan:pr-humans-writer` | sonnet | medium | one comment for `pr-humans`. reads only the gathered files. drafts how people took part in one pull request |
 | `annetaan:try-it-builder` | opus | medium | one option for `try-it`. builds the smallest page or command that shows it, and changes nothing in the repository |
-| `annetaan:level-evaluator` | opus | high | evaluation for `level`. reads the code and the review counts and proposes a level |
+| `annetaan:settings-evaluator` | opus | high | evaluation for `settings`. reads the code and the review counts and proposes a level |
 | `annetaan:ex-deps-judge` | opus | medium | the judgement for `ex-deps`. reads the issues whose text changed and the code, and returns the files each one changes and the issues it needs first |
 
 `annetaan:workflow-design`, `annetaan:pj-planner` and `annetaan:pj-issue-writer` can write files, and their roles confine that to a scratch directory, and for `annetaan:workflow-design` also to the run's files in the work directory. The reviewers write only their probes and their seat file, and run code only through `flow.sh`.
@@ -643,7 +643,7 @@ Antigravity CLI `agy` when `agy` can take the run, and on the Claude agent of th
 `agy`. A role the block leaves out, or every role when there is no file, gets its default: `claude` for
 `workflow-design` and `agy` for the other three. A file with a top-level `runner:` line, an unknown role, a role
 named twice or a value other than `agy` or `claude` is ignored with a warning, as a bad level is, and the run goes on
-at `standard` with the default runners. `level=<level>` does not change the runners, and `/annetaan:level` sets them.
+at `standard` with the default runners. `level=<level>` does not change the runners, and `/annetaan:settings` sets them.
 The file may also carry `express: true`, which lets [ex-workflow](#ex-workflow), [ex-pj-auto](#ex-pj-auto),
 [ex-drive](#ex-drive) and `mode=express` run, or
 `express: false`, the same as no line. Any other value is ignored with a warning, as a bad level is.
@@ -664,7 +664,7 @@ review-by: 2027-02-21
 
 Each workflow run ends its pull request body with a `Level:` line: the level it ran at, its source, the runner of its
 design session, and how many review rounds and findings it had, after one `Phase:` line per phase with its start and end.
-`/annetaan:level` proposes a new level from those lines and the code.
+`/annetaan:settings` proposes a new level from those lines and the code.
 `level.sh history <dir> [--since <YYYY-MM-DD>]`, run from the plugin's `scripts/`, prints what it reads in one JSON
 object: the `Level:` lines grouped by level and source, the revert and 14-day fix rates per design runner in
 `designRunners`, and per run the taken and rejected answers in the `## Design review` section of its issue's

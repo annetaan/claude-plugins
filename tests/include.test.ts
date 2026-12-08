@@ -311,5 +311,5 @@ test("every skill that runs step 3 of The worktree names the .worktreeinclude ex
       `${file} keeps a run out of <MAIN> without the .worktreeinclude exception`,
     );
   }
-  assert.deepEqual(matched.toSorted(), ["level", "pj-roadmap"]);
+  assert.deepEqual(matched.toSorted(), ["pj-roadmap", "settings"]);
 });

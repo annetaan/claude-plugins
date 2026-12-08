@@ -347,8 +347,8 @@ test("list gives run and propose targets with their pull requests", () => {
   const run = create(main, "run");
   pullRequest("feat/l", 4, "MERGED", commitOn(run.worktree, "feat/l", "l.txt"));
   const proposal = create(main, "propose");
-  const level = `level/${proposal.name.slice("propose-".length)}`;
-  pullRequest(level, 5, "OPEN", commitOn(proposal.worktree, level, "level.md"));
+  const settings = `settings/${proposal.name.slice("propose-".length)}`;
+  pullRequest(settings, 5, "OPEN", commitOn(proposal.worktree, settings, "level.md"));
   const fresh = create(main, "run");
   const out = printed(main, "list");
   assert.equal(out.status, "ok", JSON.stringify(out));
@@ -364,7 +364,7 @@ test("list gives run and propose targets with their pull requests", () => {
   });
   const listedProposal = byName.get(proposal.name);
   assert.equal(listedProposal?.kind, "propose");
-  assert.equal(listedProposal.branch, level);
+  assert.equal(listedProposal.branch, settings);
   assert.equal(listedProposal.state, "open");
   assert.equal(listedProposal.pr?.number, 5);
   assert.deepEqual(byName.get(fresh.name), {
