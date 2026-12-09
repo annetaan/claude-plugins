@@ -1,6 +1,6 @@
 ---
 name: ex-drive
-description: Keeps starting express runs in Herdr.app tabs until nothing can start. Run from a session inside a Herdr.app space of the clone, it opens one drive session with Remote Control in a tab of its own. In each round the drive starts ex-deps, then up to two runs at once (runs=<n> sets another count), each in a tab of its own with Remote Control, ex-workflow for a plain issue and ex-pj-auto for a project parent, picking only issues no open issue blocks. It closes the tab of a run that merged, keeps the tab of one that waits on you, and when nothing works and nothing can start, prints a digest of what merged, the decision issues filed and what waits on you. The repository opts in with `express: true` in `.claude/annetaan-settings.md`. Use it only when the user names this skill or invokes /annetaan:ex-drive, because it opens Herdr.app tabs and starts Claude Code sessions that merge pull requests, write to GitHub, delete branches and remove worktrees.
+description: Keeps starting express runs in Herdr.app tabs until nothing can start. Run from a session inside a Herdr.app space of the clone, it opens one drive session with Remote Control in a tab of its own. In each round the drive starts ex-deps, then up to two runs at once (runs=<n> sets another count), each in a tab of its own with Remote Control, ex-workflow for a plain issue and ex-pj-auto for a project parent, picking only issues no open issue blocks. It closes the tab of a run that merged, keeps the tab of one that waits on you, and when nothing works and nothing can start, prints a digest of what merged, the decision issues filed and what waits on you. The repository opts in with `express: true` and `decisions: issue`, the default, in `.claude/annetaan-settings.md`. Use it only when the user names this skill or invokes /annetaan:ex-drive, because it opens Herdr.app tabs and starts Claude Code sessions that merge pull requests, write to GitHub, delete branches and remove worktrees.
 ---
 
 # ex-drive
@@ -109,7 +109,7 @@ Report by `status`:
 | --- | --- |
 | `not-in-herdr` | this session does not run inside a Herdr.app space |
 | `not-a-clone` | this session does not run inside a git clone |
-| `express-off` | express mode is off in this repository; `/annetaan:settings` turns it on. A drive stops starting runs |
+| `express-off` | express mode is off in this repository: it needs `express: true` and `decisions: issue`; `/annetaan:settings` sets both. A drive stops starting runs |
 | `gh-auth` | gh is not logged in; `gh auth login` logs in |
 | `not-drive` | `tick` ran outside the drive terminal |
 | `settings` | `.claude/annetaan-ex.md` on the default branch does not parse; quote `problems` |

@@ -100,6 +100,8 @@ Never questions on their own: a name other code will depend on, a trade-off betw
 
 **Inside a pj project, only a question that cannot be taken back stops the work**: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see. It waits for the human's tick. Any other goes ahead: the model ticks the `(recommended)` option, marks it `(by model)` in the parent issue, and the human may tick another until the project's pull request merges. In `pj-plan` and a standalone `workflow` run every question is asked, except in an express run of `workflow`, which asks only one that cannot be taken back.
 
+**With `Decisions: ask` in the prompt, no question counts as one that can be taken back**, inside a pj project too, so each one waits for the human and the model ticks none. A workflow design session also turns a fork in technology, infrastructure, database or delivery that the request and the code leave open into an open question, with the line `Only you know: whether this repository takes <the option>`.
+
 An approval before a step that cannot be taken back is no fork here: it is never dropped.
 
 ## Model decisions

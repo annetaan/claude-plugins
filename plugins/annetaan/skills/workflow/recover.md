@@ -11,8 +11,9 @@ them back from the run's files and from git, and names the one step to run next.
    When it prints another path than the last `worktree` line names, enter that worktree again (**The worktree** step 4
    in `worktree.md`). A resume has entered it already, and pj-auto's issue step stays in `<MAIN>`.
 2. Run `<plugin>/scripts/flow.sh status <WT>`, and read the entry's file again: `standalone.md`, `from-pr.md`,
-   `pj-auto/steps/run-issue.md` or `pj-auto/steps/run-sync.md`, and `express.md` too when `express` is true.
-   - `base`, `head`, `pr`, `issue`, `parent` and `express` come from it, and so do `start` and `workdir`, written out in full as
+   `pj-auto/steps/run-issue.md` or `pj-auto/steps/run-sync.md`, `express.md` too when `express` is true, and
+   `ask.md` too when `decisions` is `ask`.
+   - `base`, `head`, `pr`, `issue`, `parent`, `express` and `decisions` come from it, and so do `start` and `workdir`, written out in full as
      `<START>` and `<WORKDIR>`.
    - Each agent's model and effort come from `agents` and `seats`, the design from `files`, and the progress from
      `progress`.
@@ -63,7 +64,7 @@ entry that prints the code.
   `pj-auto/steps/run-sync.md`.
 - `report`: step 1 of **The finish from an issue** in `pj-auto/steps/run-issue.md`.
 - `push`: standalone, `flow.sh record` of **The work report** in `finish.md`, then **The pull
-  request** and **The decisions** there; from an issue, **The finish from an issue** from step 2; from a pull
+  request** and, with `decisions` `issue`, **The decisions** there; from an issue, **The finish from an issue** from step 2; from a pull
   request, **The push** in `from-pr.md`.
 - `decisions`: look the pull request up with `gh pr view <branch> --json number,url,state`. An open one goes to **The
   decisions** in `finish.md` with its number. With none, open it first: standalone **The pull request** in

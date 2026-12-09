@@ -1,5 +1,5 @@
 import { LEVEL_SEATS } from "./agent-table.ts";
-import { showAgents, showSeats, type Runner } from "./level-file.ts";
+import { isDecisions, showAgents, showSeats, type Decisions, type Runner } from "./level-file.ts";
 import type { PhaseEntry } from "./phases.ts";
 import { scopeState, type ReviewDir, type ScopeState } from "./review-file.ts";
 import { DIGIT } from "./text.ts";
@@ -25,6 +25,7 @@ export type RunRecord = {
   readonly from: string | null;
   readonly tmp: string | null;
   readonly express: boolean;
+  readonly decisions: Decisions | null;
   readonly designSession: DesignSession | null;
   readonly phases: readonly PhaseEntry[];
 };
@@ -97,14 +98,15 @@ const VALUE_FLAGS = [
   "--pr",
   "--from",
   "--tmp",
+  "--decisions",
 ] as const;
 
 const NUMBER_FLAGS = ["--issue", "--parent", "--pr"] as const;
 
 const ENTRY_FLAGS: Readonly<Record<Entry, readonly string[]>> = {
-  standalone: ["--issue"],
+  standalone: ["--issue", "--decisions"],
   pr: ["--pr", "--head"],
-  issue: ["--issue", "--parent", "--tmp"],
+  issue: ["--issue", "--parent", "--tmp", "--decisions"],
   sync: ["--parent", "--from", "--tmp"],
 };
 
@@ -179,10 +181,17 @@ export const beginFlags = (
       return `begin needs ${flag} a positive integer`;
     }
   }
+  const decisions = given.get("--decisions");
+  if (decisions !== undefined && !isDecisions(decisions)) {
+    return "begin needs --decisions issue or ask";
+  }
   const needs = ENTRY_FLAGS[entry];
   const allowed = new Set([...COMMON, ...needs, ...ENTRY_SWITCHES[entry]]);
   if (needs.some((flag) => !given.has(flag)) || [...given.keys()].some((f) => !allowed.has(f))) {
     return takes(entry);
+  }
+  if (given.has(EXPRESS) && decisions === "ask") {
+    return "begin: --express does not go with --decisions ask";
   }
   const text = (flag: string): string | null => given.get(flag) ?? null;
   const number = (flag: string): number | null => {
@@ -201,6 +210,7 @@ export const beginFlags = (
     from: text("--from"),
     tmp: text("--tmp"),
     express: given.has(EXPRESS),
+    decisions: decisions ?? null,
     designSession: null,
   };
 };
@@ -294,6 +304,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     from,
     tmp,
     express,
+    decisions,
     designSession,
     phases,
   } = found;
@@ -311,6 +322,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     !textOrNull(from) ||
     !textOrNull(tmp) ||
     typeof express !== "boolean" ||
+    !(decisions === null || (typeof decisions === "string" && isDecisions(decisions))) ||
     !designSessionOrNull(designSession) ||
     !phasesOf(phases)
   ) {
@@ -329,6 +341,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     from,
     tmp,
     express,
+    decisions,
     designSession,
     phases,
   };
@@ -409,7 +422,10 @@ const finishStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): Nex
   if (files.log === null) {
     return record.entry === "issue" ? "report" : "bring-base-in";
   }
-  return pushed ? "decisions" : "push";
+  if (!pushed) {
+    return "push";
+  }
+  return record.decisions === "ask" ? "done" : "decisions";
 };
 
 export const nextStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): Step => {

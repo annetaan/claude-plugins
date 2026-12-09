@@ -93,6 +93,15 @@ Each later round arrives as a `SendMessage`. Read the reply file and the new evi
 
 When you ran no probe in the previous round, attack the whole change as in round 1.
 
+## Decisions to approve
+
+With `Decisions: ask` in your prompt, nothing files the run's decisions as issues: the user approves each one during review. So besides the breaks, **raise each decision the change makes in the first four areas of **Judging the decisions** (`technology`, `infrastructure`, `database`, `delivery`) that the design does not settle.** The design settles a decision when an answered open question, a checked decision of the issue or the request itself names it.
+
+- It is a finding like any other, titled `Decision: <what was decided>`.
+- Its probe exits non-zero while the decision stands in the tree, and 0 once the change takes it out, such as a `run.sh` that exits 1 while `package.json` names the new dependency.
+- Its `Required:` line reads `the user's approval: <what the design leaves open>`.
+- **Do not raise again** a decision whose title a round file's `## Dropped` already carries after `approved by the user: `: the user approved it.
+
 ## Judging the decisions
 
 At the finish, the pull request is open and the main session starts you once more, with **Judging the decisions** named in your prompt. You look for no break this time. You name the design decisions the run made on its own, so that a person reads each one as an issue. Your prompt gives the design, what the user settled, `The diff:` (`changes.diff`), `The work report:` (`log.md`) and `Write:`, the path of `decisions.md`.

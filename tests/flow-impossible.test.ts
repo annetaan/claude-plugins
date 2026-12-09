@@ -68,7 +68,17 @@ const history = () => {
 
 const stoppedAtCap = (): string => {
   setup();
-  const workdir = begun("--entry", "standalone", "--base", "main", "--issue", "390", ...LEVEL);
+  const workdir = begun(
+    "--entry",
+    "standalone",
+    "--base",
+    "main",
+    "--issue",
+    "390",
+    "--decisions",
+    "issue",
+    ...LEVEL,
+  );
   flowJson("design-session", wt, "agy", "conv-1");
   write(join(workdir, "design.md"), "# Design: Keep an IMPOSSIBLE.md\n\n## 2. The design\n");
   const R = join(workdir, "review");

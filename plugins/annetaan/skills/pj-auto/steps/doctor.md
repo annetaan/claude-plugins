@@ -55,6 +55,9 @@ it after every reviewer return.
    `annetaan:pj-reviewer` ships with this plugin, takes its model and effort from the level, `agents.pj-reviewer` of the `level.sh` JSON, and has code changes disabled.
    On `agy` the runner's preamble forbids the file-editing tool, and the prompt names no `Scratch:` directory.
    When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.pj-reviewer.fallback`.
+   **With `decisions` `ask`** in the `level.sh` JSON, the prompt of the reviewer and of every issue writer of this
+   step, phase 3 and **The roadmap task** included, on `agy` too, ends with one more line, after a blank one:
+   `Decisions: ask. No question counts as one that can be taken back: leave every decision unticked for the user.`
    **Keep it alive until phase 4 ends**: the agent, or on `agy` its `conversationId`. Phase 3 reaches it through
    **Sending to the reviewer** below.
 

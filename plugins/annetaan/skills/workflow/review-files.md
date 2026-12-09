@@ -66,7 +66,7 @@ The main session writes the judgement file `<WORKDIR>/drafts/<scope>-round-<r>-j
 
 - `Seats:` names the model each seat ran on. A fallback (seat `b` on opus) and a dropout (a seat that returned no report) are said here.
 - A `## Keep` entry is one finding of the round. `Required:` is what the design or its criteria require, and `Breaks:` what the failure breaks in the intent. Findings with one root cause are one entry. Its first id gives the title, `Command:` and `Printed:`, and `Found by:` is the union of the seats of every id named.
-- A `## Drop` entry is a finding the main session leaves out because the failure does not break the intent, with the reason.
+- A `## Drop` entry is a finding the main session leaves out because the failure does not break the intent, with the reason. In a run with `decisions` `ask`, a `Decision:` finding the user approved is a `## Drop` entry too, its reason `approved by the user: <its title without Decision: >`, and one the user rejected a `## Keep` entry.
 - `## Earlier` has one `stands` line for each draft line that says `stands` or `stands again`, with the reason. It has a `resolved` line only for a draft line marked `; reply: disagree`, when the disagree's reason shows that the failure does not break the intent.
 - `## Not run` holds what no seat could run.
 
@@ -80,7 +80,7 @@ One line per finding the round left open: `fixed` with what changed, or `disagre
 
 ## The decisions file
 
-At the finish, seat a writes `<WORKDIR>/decisions.md`, next to `log.md` and outside `review/`, and `flow.sh decisions <WT> <m>` files one GitHub issue labelled `decision` per entry, pointing at pull request `<m>`. The headings are fixed and in English. The text is in the repository's language. `Area: question` is an open question the run answered itself, one entry per `Answered: ... (by model)` line of `<WORKDIR>/design.md`, which the lint counts. `### To overturn it` holds a full `/annetaan:workflow` request a human can run as it is. A run with nothing to report writes `# Decisions` followed by `None.` alone.
+At the finish of a run with `decisions` `issue`, seat a writes `<WORKDIR>/decisions.md`, next to `log.md` and outside `review/`, and `flow.sh decisions <WT> <m>` files one GitHub issue labelled `decision` per entry, pointing at pull request `<m>`. The headings are fixed and in English. The text is in the repository's language. `Area: question` is an open question the run answered itself, one entry per `Answered: ... (by model)` line of `<WORKDIR>/design.md`, which the lint counts. `### To overturn it` holds a full `/annetaan:workflow` request a human can run as it is. A run with nothing to report writes `# Decisions` followed by `None.` alone.
 
 ## The lint
 

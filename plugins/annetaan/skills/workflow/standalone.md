@@ -8,12 +8,14 @@ The run goes in this order:
 2. **The level** in `SKILL.md`. When `level.sh show` exits non-zero, the worktree already exists: quote the message and
    take **Ending with nothing changed** in `worktree.md`.
 3. **The issue** below.
-4. **Begin** in `SKILL.md`, with `<base>` from **The worktree** in `worktree.md`, `<level>` and `<source>` from
-   the `level.sh show` JSON, and `<number>` from the `issue #<number> taken` line of **The issue**:
+4. **Begin** in `SKILL.md`, with `<base>` from **The worktree** in `worktree.md`, `<level>`, `<source>` and
+   `<decisions>` from the `level.sh show` JSON, and `<number>` from the `issue #<number> taken` line of **The issue**:
 
    ```bash
-   <plugin>/scripts/flow.sh begin <WT> --entry standalone --base <base> --level <level> --source <source> --issue <number>
+   <plugin>/scripts/flow.sh begin <WT> --entry standalone --base <base> --level <level> --source <source> --issue <number> --decisions <decisions>
    ```
+
+   With `decisions` `ask`, read `$FLOW/ask.md` now: it changes steps 5, 7, 9 and 10.
 
    On a `stop` with `not-ignored`, stop and report, because **The worktree** step 3 in `worktree.md` should have
    settled it, and take **Ending with nothing changed** in `worktree.md`, since no branch exists yet.
@@ -22,7 +24,8 @@ The run goes in this order:
 7. **Implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md` and **Commit** in `loop.md`, with the
    scope `work`, as **The shared steps in the standalone flow** below settles them.
 8. **Bringing the base in** below.
-9. **The work report** in `finish.md`, **The pull request** in `finish.md` and **The decisions** in `finish.md`.
+9. **The work report** in `finish.md`, **The pull request** in `finish.md` and, with `decisions` `issue`, **The
+   decisions** in `finish.md`.
 10. **Report to the user** below.
 
 ## The issue

@@ -15,6 +15,10 @@ Write a work report at <WORKDIR>/log.md. If this repository has `.github/PULL_RE
 The change did not pass review. Open the work report with a heading `## Not approved` that copies <WORKDIR>/not-approved.md as it is, before anything else.
 
 <end>
+<if ask>
+Give the approved decisions a heading of their own, `## Approved decisions`: one line per `## Dropped` line of the round files under <WORKDIR>/review/ whose reason starts `approved by the user: `, with the title that follows it. Leave the heading out when there is none.
+
+<end>
 <if issue>
 List the adaptations the implementation session made to the issue's design, in <WORKDIR>/adaptations.md, under what changed, and what the detail pass redrew in the issue.
 <end>

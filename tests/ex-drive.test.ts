@@ -181,13 +181,13 @@ const work = realpathSync(workDir);
 mkdirSync(join(work, ".claude"));
 git("remote", "add", "origin", "../origin.git");
 
-const setExpress = (on: boolean): void => {
+const setExpress = (on: boolean, decisions = "issue"): void => {
   writeFileSync(
     join(work, ".claude/annetaan-settings.md"),
-    `---\nlevel: standard\nexpress: ${on}\nevaluated: 2026-11-23\nreview-by: 2099-01-01\n---\n`,
+    `---\nlevel: standard\nexpress: ${on}\ndecisions: ${decisions}\nevaluated: 2026-11-23\nreview-by: 2099-01-01\n---\n`,
   );
   git("add", ".claude/annetaan-settings.md");
-  git("commit", "-q", "-m", `express ${on}`);
+  git("commit", "-q", "-m", `express ${on} decisions ${decisions}`);
   git("push", "-q", "origin", "main");
 };
 setExpress(true);
@@ -371,6 +371,9 @@ test("start outside herdr stops not-in-herdr", () => {
   }
 });
 
+const EXPRESS_OFF =
+  "express mode is off in this repository: it needs express: true and decisions: issue; /annetaan:settings sets both";
+
 test("start with express off stops express-off", () => {
   setup({ tabs: { main: ["t0"] } });
   setExpress(false);
@@ -379,7 +382,7 @@ test("start with express off stops express-off", () => {
     assert.deepEqual(got.out, {
       status: "stop",
       reason: "express-off",
-      message: "express mode is off in this repository; /annetaan:settings turns it on",
+      message: EXPRESS_OFF,
     });
     assert.deepEqual(
       got.calls.filter((call) => call[1] === "do"),
@@ -390,6 +393,21 @@ test("start with express off stops express-off", () => {
   }
   setup({ tabs: { main: ["t0"] }, auth: false });
   assert.equal(ran(["start"], "t0").out["reason"], "gh-auth");
+});
+
+test("start with express true and decisions ask stops express-off", () => {
+  setup({ tabs: { main: ["t0"] } });
+  setExpress(true, "ask");
+  try {
+    const got = ran(["start"], "t0");
+    assert.deepEqual(got.out, { status: "stop", reason: "express-off", message: EXPRESS_OFF });
+    assert.deepEqual(
+      got.calls.filter((call) => call[1] === "do"),
+      [],
+    );
+  } finally {
+    setExpress(true);
+  }
 });
 
 test("start opens the ex-drive tab with the restricted serve argv", () => {

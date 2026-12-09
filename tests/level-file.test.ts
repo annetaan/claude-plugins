@@ -37,6 +37,7 @@ test("parseLevelFile reads the level and the two dates from the front matter", (
     reviewBy: "2026-04-01",
     runners: DEFAULTS,
     express: false,
+    decisions: "issue",
   });
 });
 
@@ -73,6 +74,49 @@ test("show: no express key prints express false", () => {
     text: file("high", "2026-01-01", "2026-04-01", "express: on\n"),
   };
   assert.equal(showFields(invalid, null, "2026-02-01")["express"], false);
+});
+
+test("parse: decisions other than issue or ask makes the file invalid", () => {
+  for (const line of ["decisions: yes\n", "decisions:\n", "decisions: Ask\n"]) {
+    assert.deepEqual(parseLevelFile(file("high", "2026-01-01", "2026-04-01", line)), {
+      invalid: "decisions is not issue or ask",
+    });
+  }
+  const parsed = parseLevelFile(file("high", "2026-01-01", "2026-04-01", "decisions: ask\n"));
+  assert.equal(parsed.invalid === null ? parsed.decisions : parsed.invalid, "ask");
+});
+
+test("show: no decisions line prints decisions issue", () => {
+  const read = {
+    problem: null,
+    ref: "origin/main",
+    text: file("high", "2026-01-01", "2026-04-01", "express: true\n"),
+  };
+  assert.equal(showFields(read, null, "2026-02-01")["decisions"], "issue");
+  assert.equal(showFields({ problem: "offline" }, null, "2026-02-01")["decisions"], "issue");
+  const invalid = {
+    problem: null,
+    ref: "origin/main",
+    text: file("high", "2026-01-01", "2026-04-01", "decisions: no\n"),
+  };
+  assert.equal(showFields(invalid, null, "2026-02-01")["decisions"], "issue");
+  assert.match(
+    String(showFields(invalid, null, "2026-02-01")["warning"]),
+    /decisions is not issue or ask; ignored$/u,
+  );
+});
+
+test("show: decisions ask prints decisions ask and express false even with express: true", () => {
+  const read = {
+    problem: null,
+    ref: "origin/main",
+    text: file("high", "2026-01-01", "2026-04-01", "express: true\ndecisions: ask\n"),
+  };
+  const shown = showFields(read, null, "2026-02-01");
+  assert.equal(shown["decisions"], "ask");
+  assert.equal(shown["express"], false);
+  assert.equal(shown["level"], "high");
+  assert.equal(shown["warning"], null);
 });
 
 test("parseLevelFile reads the runners block and fills the roles it leaves out from the defaults", () => {

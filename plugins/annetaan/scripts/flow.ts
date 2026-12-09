@@ -130,21 +130,22 @@ flow.sh close <WT>
   ok    {"status":"closed","removed":[<path>...]}
 flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source>
               [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--tmp <dir>]
-              [--express]
+              [--decisions <issue|ask>] [--express]
   Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
   name it <stamp>-<start>, with -2 and on when the work-reports/ of a worktree of the clone, the main one
   included, already holds that name, under the clone lock. Write the start, every flag and the phases (a standalone run opens design) to run.json. standalone takes
-  --issue and may take --express, pr --pr and --head, issue --issue, --parent and --tmp, sync --parent, --from
-  and --tmp. express is true with --express and false without.
-  ok    {"status":"ok","start","workdir",<every flag>,"express","phases"}
+  --issue and --decisions and may take --express, pr --pr and --head, issue --issue, --parent, --tmp and
+  --decisions, sync --parent, --from and --tmp. express is true with --express and false without; --express
+  does not go with --decisions ask. decisions is null for pr and sync.
+  ok    {"status":"ok","start","workdir",<every flag>,"express","decisions","phases"}
   stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)
 flow.sh status <WT>
   ok    {"status":"ok","start","entry","base","head","level","source","issue","parent","pr","from","tmp",
-        "express","designSession","phases","workdir","branch","agents","seats","progress","dirty","merging",
-        "next","files","scope"}; progress is the commits since the start; dirty is true when git status
+        "express","decisions","designSession","phases","workdir","branch","agents","seats","progress","dirty",
+        "merging","next","files","scope"}; progress is the commits since the start; dirty is true when git status
         shows a change, merging when MERGE_HEAD exists; next is the step to run, one of design, design-file,
         design-review, open-questions, bring-base-in, merge-task, implement, seats, verify, respond,
-        round-cap, commit, report, push, decisions and done; once not-approved.md exists the work scope goes
+        round-cap, commit, report, push, decisions and done, never decisions with decisions ask; once not-approved.md exists the work scope goes
         to commit, and to the finish steps once committed, without an approve; files.notApproved is its path
         or null; scope is work or merge while the run is in one,
         and then also "round" (the next round),"cap","verdict" (the last one),"open":[{"id","stood","reply"}],
@@ -212,7 +213,8 @@ flow.sh record <WT>
 flow.sh prompt <WT> <kind> [<scope>]
   Write the prompt of one sub-agent call from prompts/<kind>.md to prompts/ of the work directory, and make the
   Scratch: directory it names, scratch/design or scratch/work. report, design, design-review and decisions take
-  no scope; work, again, respond and commit take one. design-review needs a standalone run.
+  no scope; work, again, respond and commit take one. design-review needs a standalone run, decisions a run
+  begun with --decisions issue.
   It opens and closes the phases the kind starts and ends.
   ok    {"status":"ok","path","agent","model","effort","fallback"}; agent, model, effort and fallback are
         null for again and respond, which only a live session takes; design and design-review add "tree",
@@ -224,7 +226,8 @@ flow.sh decisions <WT> <pr>
   to decisions.json, and skip the entries decisions.json lists. None. files nothing. Every ok writes
   decisions.json, [] when nothing was filed. Then put the section
   ## Decision issues, one line - #<number> <title> per issue of decisions.json, into the body of #<pr> right
-  after its head lines (Closes, Implements, Part of), or in place of the section it already holds.
+  after its head lines (Closes, Implements, Part of), or in place of the section it already holds. A run begun
+  with --decisions ask exits 1 before any gh call.
   ok    {"status":"ok","filed":[{"title","number","url"}...],"body"}, earlier runs included; body is written,
         unchanged, or none when decisions.json lists nothing and gh is not called
   stop  no-run, no-decisions, malformed with "reasons":[{"code","fix"}...] before any gh call, gh (with
@@ -949,6 +952,12 @@ type PromptEntry = {
 
 const SCRATCH_KINDS: readonly string[] = ["design", "work"];
 
+const requireDecisionIssues = (record: Readonly<RunRecord>): void => {
+  if (record.decisions === "ask") {
+    throw new Failure("decisions needs a run begun with --decisions issue");
+  }
+};
+
 const writePrompt = (
   wt: string,
   kind: string,
@@ -964,6 +973,9 @@ const writePrompt = (
   }
   if (kind === "design-review" && record.entry !== "standalone") {
     throw new Failure("design-review needs a run begun with --entry standalone");
+  }
+  if (kind === "decisions") {
+    requireDecisionIssues(record);
   }
   const state = scope === undefined ? null : scopeState(workdirReview(workdir), scope);
   if (state !== null && state.round === 1 && (kind === "again" || kind === "respond")) {
@@ -1009,6 +1021,9 @@ const writePrompt = (
   }
   if (record.express) {
     holds.push("express");
+  }
+  if (record.decisions === "ask") {
+    holds.push("ask");
   }
   holds.push(runFiles(workdir).notApproved === null ? "approved" : "capped");
   if (scope !== undefined && state !== null) {
@@ -1134,7 +1149,8 @@ const record = (wt: string): StatusObject => {
 };
 
 const decisions = (wt: string, pr: number): StatusObject => {
-  const { workdir } = currentRun(wt);
+  const { workdir, record } = currentRun(wt);
+  requireDecisionIssues(record);
   const path = join(workdir, DECISIONS);
   const kept = join(workdir, DECISIONS_RECORD);
   if (!isFile(path)) {

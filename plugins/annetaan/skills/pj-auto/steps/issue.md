@@ -289,8 +289,8 @@ because each one writes `## Order` (**The run order** in `shared/format.md`).
 `steps/run-issue.md` ends here, through **The endings** in `steps/run-issue.md`, with `finished`, `stopped`, `nothing-left` or `reordered`.
 
 **`finished`** carries the pull request `<m>`, the SHA of the last commit, the handover lines, the paths of any
-screenshots that could not be attached, `decisions`, the decision issues it filed or why none were filed, and
-`stop requested` (yes or no).
+screenshots that could not be attached, `decisions`, the decision issues it filed or why none were filed (with
+`decisions` `ask`, the decisions the user approved in review instead), and `stop requested` (yes or no).
 
 **At most one `run.sh merge` runs at a time.** While one runs, a `finished` issue waits in a queue, in the order it
 finished, and the other issues of the batch go on. When the merge in flight has exited and its steps below are done,
@@ -333,7 +333,7 @@ ending is `stop`. The pull request stays a draft, and the next issue step merges
    queue starts. Folds run one at a time, each reading the comment again. With no handover lines, as on the `OPEN`
    path of **Running the issue** step 2, skip this step.
 4. Print one progress line: `#<k> done: PR #<m> merged, decisions: <the URLs of the decision issues, or why
-   none were filed>`. After a context summary, the drive comes back as **After a context summary** in `SKILL.md`
+   none were filed>`, or with `decisions` `ask`, `decisions: <the approved ones, or none>`. After a context summary, the drive comes back as **After a context summary** in `SKILL.md`
    says, and the progress and the decision issues of each merged issue from these lines and `project.sh <P>`.
 
 The issue's ending is `done`.

@@ -5,7 +5,7 @@ review approves, then a finish step**, with each role in a session of its own. T
 in the run's work report directory, one per round and one reply to each, so the whole review stays readable after the
 run. A standalone run works in a worktree of its own under `.claude/worktrees/`, so your own working tree stays free
 and may be dirty. It always ends in a pull request, and in an issue labelled `decision` for each design decision a
-person should read.
+person should read, or, with `decisions: ask` in the settings file, in your approval of each one before the pull request.
 
 workflow is the plugin's core skill for one implementation. You run it yourself for a change that fits one pull
 request. For larger work, pj-auto's issue step runs it once per sub-issue of a project (see [Driven from an issue](#driven-from-an-issue) and
@@ -249,10 +249,17 @@ overturn it" as it stands: it is a full `/annetaan:workflow` request. The pull r
 for it under `## Decision issues`, right after its first line. Filing never holds the pull request back, and a
 run that could not file says why in its final message.
 
+With `decisions: ask` in the settings file ([Levels](../../README.md#levels)), nothing is filed: you settle each
+decision before the pull request. The design session asks each fork in technology, infrastructure, database or
+delivery that your request and the code leave open, as an open question. During review, every seat raises each such
+decision the change makes that the design does not settle, as a finding titled `Decision:`, and the run asks you to
+approve or reject it. A rejected one goes back to the implementation session to be taken out, and the pull request
+body lists the approved ones under `## Approved decisions`.
+
 ## Express mode
 
 `mode=express` in the args, which `/annetaan:ex-workflow` passes, runs the same flow with fewer stops, in a
-repository whose settings file says `express: true` ([Levels](../../README.md#levels)); elsewhere the run stops before
+repository whose settings file says `express: true` and `decisions: issue`, the default ([Levels](../../README.md#levels)); elsewhere the run stops before
 it makes a worktree. The design session answers each open question you could take back with its recommended option, marked
 `(by model)`, and only a question that cannot be taken back, such as one about data, money or a contract, is asked.
 Each answer it took is filed as a decision. The base is always the default branch, and ignored files
@@ -408,6 +415,7 @@ before it touches anything**.
 | `SKILL.md` | the procedure for the orchestrator, which is the main session: which file each of the three entries reads, **Begin**, the run's files, the agents, the prompts and the rules every entry shares |
 | `standalone.md` | the standalone run: design, the open questions and the start message, the branch, bringing the base in, recording a stop in `IMPOSSIBLE.md` and the report |
 | `express.md` | what an express run does in place of the base question, the `.worktreeinclude` questions, the open questions, the round cap and the question after a stop |
+| `ask.md` | what a run with `decisions: ask` does: the open questions, the `Decision:` findings asked in review, no decision issues, and the report |
 | `loop.md` | the loop every entry and pj-auto's run of an issue runs: implement, review, respond, commit, a broken design and the round cap |
 | `from-pr.md` | resolving the conflicts of a pull request that is already open |
 | `from-resume.md` | resuming a standalone run or a run from a pull request in a new session: finding its worktree, the check-in and a change to the design |

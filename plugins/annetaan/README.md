@@ -157,7 +157,8 @@ writes to your clone, git or GitHub, as its own section says, so each skill here
 `/annetaan:workflow` ([details](skills/workflow/README.md))
 
 Runs one implementation: a design, then the change implemented, reviewed and committed, then a pull request, and an
-issue labelled `decision` for each design decision a person should read
+issue labelled `decision` for each design decision a person should read, or with `decisions: ask` in the
+[settings file](#levels) your approval of each one before the pull request
 ([How a run goes](skills/workflow/README.md#how-a-run-goes), [Decisions](skills/workflow/README.md#decisions)). Use it
 for a change a reviewer can judge as one pull request, and `pj-plan` for more. It asks for no approval, only what it
 cannot go on without. It works in `.claude/worktrees/run-<stamp>`, so your clone may be dirty, and it leaves a work
@@ -199,7 +200,7 @@ question takes its recommended answer, marked `(by model)` in the design, and ea
 `decision`, linked from the pull request under `## Decision issues`, so you read them afterwards. An express run
 always starts from the default branch. When the review does not approve within its round cap, the change goes up as
 a draft pull request headed `## Not approved`, and nothing merges it. A repository turns express mode on with
-`express: true` in its [settings file](#levels), which `/annetaan:settings` asks about. Without it, `ex-workflow` stops
+`express: true` and `decisions: issue`, the default, in its [settings file](#levels), which `/annetaan:settings` asks about. Without them, `ex-workflow` stops
 before it makes a worktree. `mode=express` in the args of `/annetaan:workflow` runs express mode without the merge.
 
 What it needs: what `workflow` needs, and push access to the default branch.
@@ -224,14 +225,16 @@ how something looks or feels may also say what would be built to try each option
 `/annetaan:try-it <issue URL> D<n>` builds them on your machine before you tick ([try-it](#try-it)). A decision that
 cannot be taken back, because it touches data, a contract or money, or people outside the work, waits unticked in its
 sub-issue or in the parent until you tick it. Any other decision goes ahead on its recommendation: the model ticks it
-and marks it `(by model)`, and every such decision of a project stands in the parent's Decisions. You overturn one by
+and marks it `(by model)`, and every such decision of a project stands in the parent's Decisions. With
+`decisions: ask` in the [settings file](#levels), no decision goes ahead: each one waits for your tick. You overturn one by
 ticking another option there until the project's pull request merges, and the next drive's doctor step works your
 answer into the project, filing rework issues for what is already merged. The drive's report and the project's pull
 request list them. What a
 model can settle from the code, the history or an experiment is recorded under `### Model decisions` in the issue's
 design instead. You overturn one with a comment, and on an issue already labelled `ready` you also take `ready` off,
 because `pj-auto`'s issue step does not read comments. No step asks you a task's decision in the
-conversation. While a decision is open, the sub-issue's title ends with how many are settled, such as `(1/3)`, and the
+conversation, except under `decisions: ask`, where the drive asks you to approve each decision a run makes that its
+issue does not settle. While a decision is open, the sub-issue's title ends with how many are settled, such as `(1/3)`, and the
 count goes away once every one is. Ticking a box leaves the title as it is until the next doctor step.
 
 Each project's work lands on a branch of its own, `pj/` and the parent's number. `pj-auto` creates it on the
@@ -366,8 +369,8 @@ but it holds back only its own issue and the issues that wait on it, and the dri
 one. Each drive posts one `**[pj-auto]** Drive digest` comment on the parent: what merged, the decisions a model
 ticked `(by model)`, which you can still overturn on the parent, and what waits on you. When something waits on you,
 nothing is merged: tick it on GitHub and run `/annetaan:ex-pj-auto <P>` again. A parent's open decision, the round
-cap and a stopped step still stop the drive. A repository turns express mode on with `express: true` in its
-[settings file](#levels), as for [ex-workflow](#ex-workflow). `mode=express` in the args of `/annetaan:pj-auto` runs
+cap and a stopped step still stop the drive. A repository turns express mode on with `express: true` and
+`decisions: issue` in its [settings file](#levels), as for [ex-workflow](#ex-workflow). `mode=express` in the args of `/annetaan:pj-auto` runs
 express mode without the merge.
 
 What it needs: what `pj-auto` needs, and push access to the branch the project came from.
@@ -399,12 +402,13 @@ What it needs: push access to origin, and gh logged in.
 ### settings
 
 `/annetaan:settings` ([details](skills/settings/SKILL.md)) proposes your repository's settings: the level it runs at, the
-runners and whether express mode is on (see **Levels** under **Agents**). It reads the `Level:` and `Phase:` lines of the pull requests merged since the settings file's `evaluated`
+runners, whether express mode is on and `decisions` (see **Levels** under **Agents**). It reads the `Level:` and `Phase:` lines of the pull requests merged since the settings file's `evaluated`
 date, which of those pull requests were reverted or fixed on the same lines within 14 days, both also per runner of the
 design session, how each standalone run's design answered its design review and which rejected findings a fix pull
 request proved right within 14 days, and how long pj-auto waited on your decisions, and an evaluator reads the code for how tidy the design is and how hard the problems are. Each
 number comes with a note when ten or fewer runs stand behind it, since ten runs is not enough to compare two designs. It shows the proposal with its
-reasons and asks, in one call, which level to use, which agents run on `agy` and whether express mode is on, and lists the runs in your clone's `IMPOSSIBLE.md`
+reasons and asks, in one call, which level to use, which agents run on `agy`, whether express mode is on and whether a
+run files its decisions as issues or asks you, then once more when you picked both express mode and asking, and lists the runs in your clone's `IMPOSSIBLE.md`
 that stopped on other models than the choice gives, so you can pick some to run again. Then it works in a
 [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-settings.md`,
 commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
@@ -581,8 +585,8 @@ Answer it there, or read its report and close the tab to give the issue back. Wh
 start, the drive prints a digest: the pull requests merged since it started, the decision issues filed since then,
 and what waits on you. Say anything to the drive, in its tab or in the Claude app, and it looks again.
 
-The drive runs only in a repository with `express: true` in its [settings file](#levels), and stops starting runs when
-that is turned off. One drive runs per clone. Run the skill again to see it, or with `runs=<n>` to change how many
+The drive runs only in a repository with `express: true` and `decisions: issue` in its [settings file](#levels), and
+stops starting runs when that is turned off. One drive runs per clone. Run the skill again to see it, or with `runs=<n>` to change how many
 runs go at once. Runs go on when you close the drive's tab, and a drive started again counts them as its own.
 
 What it needs: Herdr.app with `herdr-app` and `hc`, gh logged in, and the machine awake and online while it runs.
@@ -647,6 +651,12 @@ at `standard` with the default runners. `level=<level>` does not change the runn
 The file may also carry `express: true`, which lets [ex-workflow](#ex-workflow), [ex-pj-auto](#ex-pj-auto),
 [ex-drive](#ex-drive) and `mode=express` run, or
 `express: false`, the same as no line. Any other value is ignored with a warning, as a bad level is.
+It may also carry `decisions: issue` or `decisions: ask`, how a run settles the decisions it makes on its own. `issue`,
+the same as no line, files each one as an issue labelled `decision` and lets `pj-auto` go ahead on one that can be
+taken back. `ask` asks you instead: a workflow run asks each fork in technology, infrastructure, database or delivery
+at its design and each such decision the change makes that the design does not settle during review, before the pull
+request, and `pj-auto` waits for your tick on every decision. Express mode needs `decisions: issue`: with
+`express: true` and `decisions: ask`, express mode does not run. Any other value is ignored with a warning.
 
 ```yaml
 ---
@@ -657,6 +667,7 @@ runners:
   pj-planner: agy
   pj-reviewer: agy
 express: false
+decisions: issue
 evaluated: 2026-11-23
 review-by: 2027-02-21
 ---

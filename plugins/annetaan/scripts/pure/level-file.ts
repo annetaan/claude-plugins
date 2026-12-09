@@ -39,6 +39,13 @@ export const DEFAULT_RUNNERS: Runners = {
   "pj-reviewer": "agy",
 };
 
+export type Decisions = "issue" | "ask";
+
+export const DEFAULT_DECISIONS: Decisions = "issue";
+
+export const isDecisions = (value: string): value is Decisions =>
+  value === "issue" || value === "ask";
+
 const isRunner = (value: string): value is Runner => value === "agy" || value === "claude";
 
 const isRunnerRole = (value: string): value is RunnerRole =>
@@ -54,6 +61,7 @@ export type LevelFile =
       readonly reviewBy: string;
       readonly runners: Runners;
       readonly express: boolean;
+      readonly decisions: Decisions;
     }
   | { readonly invalid: string };
 
@@ -137,7 +145,19 @@ export const parseLevelFile = (text: string): LevelFile => {
   if (express !== "true" && express !== "false") {
     return { invalid: "express is not true or false" };
   }
-  return { invalid: null, level, evaluated, reviewBy, runners, express: express === "true" };
+  const decisions = fields.get("decisions") ?? DEFAULT_DECISIONS;
+  if (!isDecisions(decisions)) {
+    return { invalid: "decisions is not issue or ask" };
+  }
+  return {
+    invalid: null,
+    level,
+    evaluated,
+    reviewBy,
+    runners,
+    express: express === "true",
+    decisions,
+  };
 };
 
 export type Fallback = { readonly model: string; readonly effort: string };
@@ -185,6 +205,7 @@ export const showFields = (
   let reviewBy: string | null = null;
   let runners: Runners = { ...DEFAULT_RUNNERS };
   let express = false;
+  let decisions: Decisions = DEFAULT_DECISIONS;
   let warning: string | null = null;
   if (read.problem !== null) {
     warning = `cannot read origin's default branch: ${read.problem}; level ${DEFAULT_LEVEL} unless overridden`;
@@ -198,7 +219,8 @@ export const showFields = (
       evaluated = file.evaluated;
       reviewBy = file.reviewBy;
       runners = file.runners;
-      express = file.express;
+      express = file.express && file.decisions === "issue";
+      decisions = file.decisions;
       if (file.reviewBy < today) {
         warning = `${read.ref}:${PATH_IN_REPO}: review-by ${file.reviewBy} has passed; /annetaan:settings re-evaluates it`;
       }
@@ -216,6 +238,7 @@ export const showFields = (
     reviewBy,
     runners,
     express,
+    decisions,
     warning,
     line: `level ${level} (${source})`,
     agents: showAgents(level),

@@ -111,6 +111,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
     ],
     may: [
       { path: `${WF}/express.md` },
+      { path: `${WF}/ask.md` },
       { path: `${WF}/merge-task.md` },
       { path: `${WF}/recover.md` },
       { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
@@ -124,6 +125,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
       `${WF}/from-pr.md`,
       `${WF}/from-resume.md`,
       `${WF}/roles/work.md`,
+      `${PA}/SKILL.md`,
       `${PA}/steps/run-issue.md`,
       `${PA}/steps/run-sync.md`,
       `${SH}/state.md`,
@@ -153,6 +155,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
       { path: `${SKILLS}/cleanup/SKILL.md`, sections: ["Report to the user"] },
     ],
     notRead: [
+      `${WF}/ask.md`,
       `${WF}/from-pr.md`,
       `${WF}/from-resume.md`,
       `${WF}/roles/work.md`,
@@ -180,6 +183,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
     notRead: [
       `${WF}/standalone.md`,
       `${WF}/express.md`,
+      `${WF}/ask.md`,
       `${WF}/from-resume.md`,
       `${WF}/finish.md`,
       `${WF}/roles/work.md`,
@@ -198,6 +202,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
     may: [
       { path: `${WF}/standalone.md` },
       { path: `${WF}/express.md` },
+      { path: `${WF}/ask.md` },
       { path: `${WF}/from-pr.md` },
       { path: `${WF}/loop.md` },
       { path: `${WF}/merge-task.md` },
@@ -212,6 +217,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
     ],
     notRead: [
       `${WF}/roles/work.md`,
+      `${PA}/SKILL.md`,
       `${PA}/steps/run-issue.md`,
       `${PA}/steps/run-sync.md`,
       `${SH}/state.md`,
@@ -277,6 +283,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
       { path: `${PA}/steps/project-pr.md` },
       { path: `${PA}/steps/run-issue.md` },
       { path: `${PA}/steps/run-sync.md` },
+      { path: `${WF}/ask.md` },
       {
         path: `${WF}/SKILL.md`,
         sections: [

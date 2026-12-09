@@ -19,7 +19,7 @@ line.
 ## The opt-in
 
 After `level.sh show` of **The level**, when `express` of its JSON is `false`, say
-`express mode is off in this repository; /annetaan:settings turns it on` and stop. Nothing has been written at that point.
+`express mode is off in this repository: it needs express: true and decisions: issue; /annetaan:settings sets both` and stop. Nothing has been written at that point.
 
 ## What comes next
 

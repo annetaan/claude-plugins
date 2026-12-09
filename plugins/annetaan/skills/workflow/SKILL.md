@@ -1,6 +1,6 @@
 ---
 name: workflow
-description: Runs one implementation end to end: design, an implementation session with review rounds, the commit once the review approves, or at an express round cap, then a finish that merges the base in and resolves its conflicts under review, pushes, opens a pull request, and files each design decision review seat a finds as an issue labelled `decision`. Also resolves the conflicts of a pull request that is already open with the same review rounds, hands a conflict in a project's pull request from `pj/<n>` to pj-auto, and resumes a run whose session ended. A standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`. Use it only when the user names this skill or invokes /annetaan:workflow, when /annetaan:ex-workflow loads it, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), or to resume or finish a workflow run whose session ended ("resume the workflow run", "ワークフローを再開して"), because it spawns several sub-sessions, adds commits, opens pull requests, files the request of a standalone run as an issue or takes the one issue the request names, labelled `doing` and assigned to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
+description: Runs one implementation end to end: design, an implementation session with review rounds, the commit once the review approves, or at an express round cap, then a finish that merges the base in and resolves its conflicts under review, pushes, opens a pull request, and files each design decision review seat a finds as an issue labelled `decision`, or with `decisions: ask` in the settings asks the user to approve each one during review instead. Also resolves the conflicts of a pull request that is already open with the same review rounds, hands a conflict in a project's pull request from `pj/<n>` to pj-auto, and resumes a run whose session ended. A standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`. Use it only when the user names this skill or invokes /annetaan:workflow, when /annetaan:ex-workflow loads it, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), or to resume or finish a workflow run whose session ended ("resume the workflow run", "ワークフローを再開して"), because it spawns several sub-sessions, adds commits, opens pull requests, files the request of a standalone run as an issue or takes the one issue the request names, labelled `doing` and assigned to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
 ---
 
 # workflow
@@ -13,7 +13,7 @@ You are the main session, and you are the **orchestrator.** Sub-agents design, i
 
 | Entry | When | Read |
 | --- | --- | --- |
-| Standalone | the user names this skill or invokes `/annetaan:workflow` for an implementation | `$FLOW/standalone.md`, and `$FLOW/express.md` with `mode=express` |
+| Standalone | the user names this skill or invokes `/annetaan:workflow` for an implementation | `$FLOW/standalone.md`, `$FLOW/express.md` with `mode=express`, and `$FLOW/ask.md` with `decisions` `ask` |
 | From a pull request | the user asks to resolve the conflicts of a pull request | `$FLOW/from-pr.md` |
 | Resume | the user asks to resume or finish a workflow run whose session ended | `$FLOW/from-resume.md` |
 
@@ -184,15 +184,15 @@ makes the work directory with `review/` and `seats/` in it, and writes the start
 hands on to `run.json` there. A worktree holds one run.
 
 ```bash
-<plugin>/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--tmp <dir>] [--express]
+<plugin>/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--tmp <dir>] [--decisions <issue|ask>] [--express]
 ```
 
 - `<entry>` is `standalone`, `pr`, `issue` or `sync`, and `--base` the branch the run's pull request or merge goes
-  into. The other flags each entry takes: `standalone` `--issue`, the issue **The issue** in `standalone.md` filed or took, and `--express`; `pr`
-  `--pr` and `--head`; `issue` `--issue`, `--parent` and `--tmp`; `sync` `--parent`, `--from` and `--tmp`. Any other
-  combination is a usage error, exit 1, whose last line names the entry's flags.
-- `<level>` and `<source>` are `level` and `source` of the `level.sh show` JSON the entry holds (**The level**), so
-  `run.json` and the agents' model and effort come from one read.
+  into. The other flags each entry takes: `standalone` `--issue`, the issue **The issue** in `standalone.md` filed or took, `--decisions` and `--express`; `pr`
+  `--pr` and `--head`; `issue` `--issue`, `--parent`, `--tmp` and `--decisions`; `sync` `--parent`, `--from` and `--tmp`. Any other
+  combination is a usage error, exit 1, whose last line names the entry's flags, and so is `--express` with `--decisions ask`.
+- `<level>`, `<source>` and `<decisions>` are `level`, `source` and `decisions` of the `level.sh show` JSON the entry
+  holds (**The level**), so `run.json` and the agents' model and effort come from one read.
 - **`ok`**: `start`, `workdir` and every field written to `run.json`. Keep `start` as `<START>` and `workdir` as
   `<WORKDIR>`, written out in full in every command, the way `$FLOW` is. **`<START>` runs through the whole flow.**
   The report and the final message start from `<START>`.

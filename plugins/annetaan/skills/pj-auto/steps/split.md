@@ -48,6 +48,10 @@ of `issue.sh` are in **Writing to GitHub** in `shared/between-skills.md`.
    `annetaan:pj-planner` ships with this plugin and takes its model and effort from the level, `agents.pj-planner` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
    When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.pj-planner.fallback`.
 
+   **With `decisions` `ask`** in the `level.sh` JSON, the prompt of the planner and of each issue writer of step 6,
+   on `agy` too, ends with one more line, after a blank one:
+   `Decisions: ask. No question counts as one that can be taken back: leave every decision unticked for the user.`
+
    **The planner on agy.** With `runners.pj-planner` `agy`, Write the prompt of the `Agent` block above, filled in,
    to `$TMP/split-prompt.md`, and start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <main>`. On
    `ok`, `text` is the split. A non-zero exit ends the step `stop`.
