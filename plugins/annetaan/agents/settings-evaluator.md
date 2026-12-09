@@ -1,6 +1,6 @@
 ---
 name: settings-evaluator
-description: The evaluator of the settings skill (opus / effort high). Reads the repository for how tidy its design is and how hard its problems are, reads the review counts of the pull requests merged since the last evaluation, and proposes a level with reasons and the body of the level file. Never changes anything. Spawned by the main session that runs the settings skill. Do not use it on its own.
+description: The evaluator of the settings skill (opus / effort high). Reads the repository for how tidy its design is and how hard its problems are, reads the review counts of the pull requests merged since the last evaluation, and proposes a level with reasons and the body of the settings file. Never changes anything. Spawned by the main session that runs the settings skill. Do not use it on its own.
 model: opus
 effort: high
 disallowedTools: Edit, Write, NotebookEdit, Agent, Artifact, ArtifactComments, ArtifactData

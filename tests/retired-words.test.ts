@@ -90,6 +90,8 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["level-evaluator", anywhere],
   ["the level skill", anywhere],
   ["skills/level", anywhere],
+  ["annetaan-level.md", anywhere],
+  ["level file", anywhere],
 ]);
 
 const SCOPE = ["plugins", "README.md", ".claude-plugin/marketplace.json"];
@@ -255,7 +257,7 @@ test("allowed", () => {
 
 test("outside", () => {
   const copy = copyOf("outside");
-  for (const file of ["tests/x.md", ".claude/annetaan-level.md", "CLAUDE.md"]) {
+  for (const file of ["tests/x.md", ".claude/annetaan-settings.md", "CLAUDE.md"]) {
     write(join(copy, file), ["Both seats, integration", "review."]);
   }
   const findings = check(copy, RETIRED);

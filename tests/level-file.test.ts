@@ -227,7 +227,7 @@ test("showFields gives the file's runners, and the defaults when there is no fil
   assert.equal(shown["level"], "standard");
   assert.equal(
     shown["warning"],
-    "origin/main:.claude/annetaan-level.md: runner is replaced by runners; ignored",
+    "origin/main:.claude/annetaan-settings.md: runner is replaced by runners; ignored",
   );
   assert.deepEqual(
     showFields({ problem: "origin names no default branch" }, null, today)["runners"],

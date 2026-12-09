@@ -183,10 +183,10 @@ git("remote", "add", "origin", "../origin.git");
 
 const setExpress = (on: boolean): void => {
   writeFileSync(
-    join(work, ".claude/annetaan-level.md"),
+    join(work, ".claude/annetaan-settings.md"),
     `---\nlevel: standard\nexpress: ${on}\nevaluated: 2026-11-23\nreview-by: 2099-01-01\n---\n`,
   );
-  git("add", ".claude/annetaan-level.md");
+  git("add", ".claude/annetaan-settings.md");
   git("commit", "-q", "-m", `express ${on}`);
   git("push", "-q", "origin", "main");
 };

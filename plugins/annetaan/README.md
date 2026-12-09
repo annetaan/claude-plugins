@@ -199,7 +199,7 @@ question takes its recommended answer, marked `(by model)` in the design, and ea
 `decision`, linked from the pull request under `## Decision issues`, so you read them afterwards. An express run
 always starts from the default branch. When the review does not approve within its round cap, the change goes up as
 a draft pull request headed `## Not approved`, and nothing merges it. A repository turns express mode on with
-`express: true` in its [level file](#levels), which `/annetaan:settings` asks about. Without it, `ex-workflow` stops
+`express: true` in its [settings file](#levels), which `/annetaan:settings` asks about. Without it, `ex-workflow` stops
 before it makes a worktree. `mode=express` in the args of `/annetaan:workflow` runs express mode without the merge.
 
 What it needs: what `workflow` needs, and push access to the default branch.
@@ -367,7 +367,7 @@ one. Each drive posts one `**[pj-auto]** Drive digest` comment on the parent: wh
 ticked `(by model)`, which you can still overturn on the parent, and what waits on you. When something waits on you,
 nothing is merged: tick it on GitHub and run `/annetaan:ex-pj-auto <P>` again. A parent's open decision, the round
 cap and a stopped step still stop the drive. A repository turns express mode on with `express: true` in its
-[level file](#levels), as for [ex-workflow](#ex-workflow). `mode=express` in the args of `/annetaan:pj-auto` runs
+[settings file](#levels), as for [ex-workflow](#ex-workflow). `mode=express` in the args of `/annetaan:pj-auto` runs
 express mode without the merge.
 
 What it needs: what `pj-auto` needs, and push access to the branch the project came from.
@@ -399,14 +399,14 @@ What it needs: push access to origin, and gh logged in.
 ### settings
 
 `/annetaan:settings` ([details](skills/settings/SKILL.md)) proposes your repository's settings: the level it runs at, the
-runners and whether express mode is on (see **Levels** under **Agents**). It reads the `Level:` and `Phase:` lines of the pull requests merged since the level file's `evaluated`
+runners and whether express mode is on (see **Levels** under **Agents**). It reads the `Level:` and `Phase:` lines of the pull requests merged since the settings file's `evaluated`
 date, which of those pull requests were reverted or fixed on the same lines within 14 days, both also per runner of the
 design session, how each standalone run's design answered its design review and which rejected findings a fix pull
 request proved right within 14 days, and how long pj-auto waited on your decisions, and an evaluator reads the code for how tidy the design is and how hard the problems are. Each
 number comes with a note when ten or fewer runs stand behind it, since ten runs is not enough to compare two designs. It shows the proposal with its
 reasons and asks, in one call, which level to use, which agents run on `agy` and whether express mode is on, and lists the runs in your clone's `IMPOSSIBLE.md`
 that stopped on other models than the choice gives, so you can pick some to run again. Then it works in a
-[worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-level.md`,
+[worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-settings.md`,
 commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
 except for adding your answers to `.worktreeinclude`, which it proposes in a pull request of its own.
 `/annetaan:cleanup` removes the worktree and the branch after you merge it.
@@ -581,7 +581,7 @@ Answer it there, or read its report and close the tab to give the issue back. Wh
 start, the drive prints a digest: the pull requests merged since it started, the decision issues filed since then,
 and what waits on you. Say anything to the drive, in its tab or in the Claude app, and it looks again.
 
-The drive runs only in a repository with `express: true` in its [level file](#levels), and stops starting runs when
+The drive runs only in a repository with `express: true` in its [settings file](#levels), and stops starting runs when
 that is turned off. One drive runs per clone. Run the skill again to see it, or with `runs=<n>` to change how many
 runs go at once. Runs go on when you close the drive's tab, and a drive started again counts them as its own.
 
@@ -634,7 +634,7 @@ that path out of the prompt the main session hands it.
 
 A repository's level says how much model the design, the planning, the project review, the implementation, the review
 and the issue writing get. It lives in
-`.claude/annetaan-level.md` on the default branch of `origin`, and only there: a copy in the working tree or on another
+`.claude/annetaan-settings.md` on the default branch of `origin`, and only there: a copy in the working tree or on another
 branch is never read. With no file, the level is `standard`. A file whose level is not `standard` or `high` is ignored with a warning, and the run goes on at `standard`. `level=<level>`, `standard` or `high`, in the args of `workflow` or
 `pj-auto` sets it for one run. A file past its `review-by` date still counts, with a warning.
 The file may also carry a `runners:` block, one indented `<role>: agy` or `<role>: claude` line for each of
@@ -674,7 +674,7 @@ requests that change the same lines within 14 days, and the time pj-auto waited 
 `**[pj-auto]** Decision waits` comment of each project's parent issue, each with a sample-size note at ten or fewer,
 and `impossible`: the entries of the clone's `IMPOSSIBLE.md`, the runs that stopped with no pull request, each with
 the `Model:` it ran on, beside the `Model:` each level gives under `agy` and under `claude` now.
-Without `--since` it starts at the level file's `evaluated` date.
+Without `--since` it starts at the settings file's `evaluated` date.
 
 | Agent | standard | high |
 | --- | --- | --- |

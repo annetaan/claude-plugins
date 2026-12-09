@@ -6,7 +6,7 @@ files that names the directory `level.sh` runs in and whether `<level>` comes fr
 
 1. Run `<plugin>/scripts/level.sh show <dir> [<level>]` with the `<dir>` the skill names. `<level>` is the value of
    `level=<level>` in the args, `standard` or `high`, and is left out when the args carry none. The level and the
-   runners are read from `.claude/annetaan-level.md` on origin's default branch, and from nowhere else.
+   runners are read from `.claude/annetaan-settings.md` on origin's default branch, and from nowhere else.
 2. It prints `status: ok` with `level`, `source` (`file`, `override` or `default`), `ref`, `evaluated`, `reviewBy`,
    `runners`, `express`, `warning`, `line`, `agents` and `seats`. `express` is `false` unless the file says `true`.
    `runners.<role>` is `agy` or `claude` for each of

@@ -256,7 +256,7 @@ test("propose opens a pull request from <prefix>/<stamp>", () => {
 test("propose commits an ignored new file", () => {
   const { root, main, origin } = setup("ignored");
   const wt = create(main, "propose");
-  const path = ".claude/annetaan-level.md";
+  const path = ".claude/annetaan-settings.md";
   mkdirSync(join(wt.worktree, ".claude"), { recursive: true });
   writeFileSync(join(wt.worktree, path), "---\nlevel: high\n---\n");
   writeFileSync(join(answers, "create-url"), `${pullUrl(8)}\n`);

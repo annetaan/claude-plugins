@@ -15,7 +15,7 @@ import {
   type Seat,
 } from "./agent-table.ts";
 
-export const PATH_IN_REPO = ".claude/annetaan-level.md";
+export const PATH_IN_REPO = ".claude/annetaan-settings.md";
 
 export const DEFAULT_LEVEL = "standard";
 

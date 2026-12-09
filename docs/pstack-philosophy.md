@@ -62,7 +62,7 @@ recent transcripts and drafts a personal mode skill from how that user actually 
 
 - In pstack: the README (`make it yours`), `automate-me`, `setup-pstack`, `docs/guide/09-make-it-yours.md`
 - Here: Partly. A repository adapts the plugin through its own instructions, which outrank the plugin's judgement
-  rules ([`judgement.md`](../plugins/annetaan/shared/judgement.md), its opening note), and through its level file,
+  rules ([`judgement.md`](../plugins/annetaan/shared/judgement.md), its opening note), and through its settings file,
   which picks models and efforts ([`level.md`](../plugins/annetaan/shared/level.md)). No skill drafts a personal style
   from a user's history.
 
