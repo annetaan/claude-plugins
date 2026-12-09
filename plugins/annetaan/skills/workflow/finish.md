@@ -78,7 +78,7 @@ When the push fails, quote the error and go to the entry's ending, as the entry'
 
 ## The decisions
 
-It runs once the pull request exists, with `<m>` as its number, the number at the end of its URL. Seat a reads the whole change and names the design decisions in technology, infrastructure, database or delivery that the run made on its own, and each open question it answered, and `flow.sh decisions` files each one as an issue labelled `decision`. **Nothing here holds the pull request back or counts as a failed step of the finish.** A non-zero exit of `flow.sh decisions` is quoted for the entry's ending like a stop, and does not stop the run, because the pull request already exists.
+It runs when `decisions` of `flow.sh status <WT>` is `issue`; with `ask`, the user approved each decision during review (`ask.md`) and the entry's ending follows the pull request. It runs once the pull request exists, with `<m>` as its number, the number at the end of its URL. Seat a reads the whole change and names the design decisions in technology, infrastructure, database or delivery that the run made on its own, and each open question it answered, and `flow.sh decisions` files each one as an issue labelled `decision`. **Nothing here holds the pull request back or counts as a failed step of the finish.** A non-zero exit of `flow.sh decisions` is quoted for the entry's ending like a stop, and does not stop the run, because the pull request already exists.
 
 Seat a of the review is still alive, at every level, and this is its last turn.
 

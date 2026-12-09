@@ -147,7 +147,7 @@ const LINKED = PR_BODY.replace(
 
 const PR_CALLS = [`${wt} pr view 7 --json body`, `${wt} pr edit 7 --body-file -`];
 
-const decided = (): string => {
+const decided = (decisions = "issue"): string => {
   rmSync(fake, { recursive: true, force: true });
   mkdirSync(fake, { recursive: true });
   writeFileSync(join(fake, "gh.log"), "");
@@ -190,7 +190,15 @@ esac
     { mode: 0o755 },
   );
   setup();
-  return begun(...STANDALONE, "--level", "standard", "--source", "default");
+  return begun(
+    ...STANDALONE.slice(0, -2),
+    "--decisions",
+    decisions,
+    "--level",
+    "standard",
+    "--source",
+    "default",
+  );
 };
 
 const filing = () =>
@@ -380,6 +388,24 @@ test("decisions: no decisions.md stops no-decisions, a malformed one stops malfo
     !existsSync(join(W, "decisions.json")),
     "decisions wrote decisions.json on a malformed file",
   );
+});
+
+test("decisions: a decisions ask run exits 1 and calls no gh", () => {
+  const W = decided("ask");
+  decisionsFile(join(W, "decisions.md"));
+  const result = spawnSync("bash", [script, "decisions", wt, "7"], {
+    cwd: main,
+    env: { ...env, PATH: fakePath },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 1);
+  assert.equal(
+    lines(result.stderr).at(-1),
+    "flow: decisions needs a run begun with --decisions issue",
+  );
+  assert.equal(ghLog(), "", "decisions on an ask run called gh");
+  assert.equal(read(join(fake, "pr-body")), PR_BODY);
+  assert.ok(!existsSync(join(W, "decisions.json")), "decisions on an ask run wrote decisions.json");
 });
 
 test("decisions: a non-number pr exits 1 with usage", () => {

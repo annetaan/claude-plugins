@@ -147,7 +147,8 @@ hands one over.**
    - that `<MAIN>` is not touched, so the user can keep working there
    - that a decision only the user can make that can be taken back goes ahead on its recommendation, ticked
      `(by model)` on the parent, where the user overturns it by ticking another option until the project's pull
-     request merges
+     request merges; with `decisions` `ask`, instead, that every decision waits for the user's tick on GitHub, and
+     that the drive asks to approve each decision a run makes that its issue does not settle
    - when the drive stops: the user is needed, a step stops (a blocker, a decision only the user can make that cannot be taken back, a detail
      pass that cannot draw a body that passes the checks, the round cap, a merge or a push that does not go through),
      a step makes no progress, the doctor runs a third time on one key, or the user says stop
@@ -225,6 +226,9 @@ The split and doctor steps take `agents` and `runners` from its JSON: `pj-planne
 detail pass can run on `agy`, by `runners.workflow-design`, as step 7 of
 `<plugin>/shared/level.md` says, with `<dir>` `<WT>` (**The detail pass** in `steps/run-issue.md`). `pj-auto` takes
 no `runner=` argument. The issue and project-pr steps keep `level` and `source`: each entry's `flow.sh begin` takes them.
+Every step keeps `decisions`: with `ask`, every prompt of a planner, a project reviewer and an issue writer carries
+the line `Decisions: ask. No question counts as one that can be taken back: leave every decision unticked for the user.`,
+and the issue step passes `--decisions <decisions>` to `flow.sh begin`.
 
 ## The report
 
@@ -306,7 +310,8 @@ When the last `step <i>` line has its `ended` line, go on at step 5 of **The dri
   `include.sh share` opens or updates the `.worktreeinclude` pull request into the default branch. Every comment
   starts with `**[pj-auto]**`.
 - **A step asks nothing** but the `rules.selfMerge` `unknown` question of **The start** in `steps/issue.md`, which
-  an express drive does not ask either, and never a task decision. Every other point where a step needs the user
+  an express drive does not ask either, and, with `decisions` `ask`, the `Decision:` findings of its runs' review
+  (**The decisions in review** in `workflow/ask.md`), and never a task decision. Every other point where a step needs the user
   ends it `stop`.
 - **Never `--admin`.**
 - **Never merge the project's pull request**, in an express drive too. It goes into `<from>`, and the user merges it,

@@ -275,6 +275,75 @@ test("prompt: design of an ordinary run carries no Express line", () => {
   );
 });
 
+const ASK_DESIGN =
+  "Decisions: ask. No question counts as one that can be taken back, and a fork in technology, infrastructure, database or delivery that the request and the code leave open is an open question too.";
+
+const ASK_SEAT =
+  "Decisions: ask. Raise each decision the change makes that the design does not settle, as **Decisions to approve** in";
+
+const ASK_REPORT = "Give the approved decisions a heading of their own, `## Approved decisions`";
+
+const askFlags = [...STANDALONE.slice(0, -2), "--decisions", "ask"] as const;
+
+test("prompt: design of a decisions ask run carries the Decisions: ask line", () => {
+  setup();
+  const W = begun(...askFlags, "--level", "high", "--source", "default");
+  holds(prompted("design").text, `${ASK_DESIGN}\n\nWork directory: ${W}\n`);
+  setup();
+  const I = begun(
+    ...issueFlags("12", "88").slice(0, -2),
+    "--decisions",
+    "ask",
+    "--level",
+    "high",
+    "--source",
+    "default",
+  );
+  holds(prompted("design").text, `Handover notes: ${I}/notes.md\n\n${ASK_DESIGN}\n\nScratch:`);
+});
+
+test("prompt: a seat prompt of a decisions ask run carries the Decisions: ask line", () => {
+  setup();
+  const W = begun(...askFlags, "--level", "high", "--source", "default");
+  write(join(wt, "a"), "changed\n");
+  evidenceFile(join(W, "review/work-evidence.md"));
+  printed(flow("seats", wt, "work"));
+  for (const seat of ["a", "b"]) {
+    holds(read(join(W, `prompts/seat-work-${seat}.md`)), ASK_SEAT);
+  }
+});
+
+test("prompt: decisions on a decisions ask run exits 1", () => {
+  setup();
+  const W = begun(...askFlags, "--level", "high", "--source", "default");
+  const result = flow("prompt", wt, "decisions");
+  assert.equal(result.status, 1);
+  assert.equal(
+    lines(result.stderr).at(-1),
+    "flow: decisions needs a run begun with --decisions issue",
+  );
+  assert.ok(!existsSync(join(W, "prompts/decisions.md")), "a refused prompt wrote its file");
+});
+
+test("prompt: the report prompt of a decisions ask run asks for ## Approved decisions", () => {
+  setup();
+  begun(...askFlags, "--level", "high", "--source", "default");
+  holds(prompted("report").text, ASK_REPORT);
+});
+
+test("prompt: no prompt of a decisions issue run carries Decisions: ask", () => {
+  setup();
+  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  for (const kind of ["design", "report", "decisions"]) {
+    lacks(prompted(kind).text, "Decisions: ask");
+    lacks(prompted(kind).text, "## Approved decisions");
+  }
+  write(join(wt, "a"), "changed\n");
+  evidenceFile(join(W, "review/work-evidence.md"));
+  printed(flow("seats", wt, "work"));
+  lacks(read(join(W, "prompts/seat-work-a.md")), "Decisions: ask");
+});
+
 test("prompt: commit and report carry the capped paragraphs when not-approved.md exists, also in round 1", () => {
   setup();
   const W = begun(...STANDALONE, "--express", "--level", "high", "--source", "default");

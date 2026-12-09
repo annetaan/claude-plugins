@@ -102,20 +102,38 @@ test("begin writes every field of each entry to run.json and prints them, and st
     from: null,
     tmp: null,
     express: false,
+    decisions: null,
     designSession: null,
   };
   const cases: readonly (readonly [readonly string[], Readonly<Record<string, unknown>>])[] = [
     [
-      ["--entry", "standalone", "--base", "main", "--issue", "5"],
-      { entry: "standalone", base: "main", issue: 5 },
+      ["--entry", "standalone", "--base", "main", "--issue", "5", "--decisions", "issue"],
+      { entry: "standalone", base: "main", issue: 5, decisions: "issue" },
+    ],
+    [
+      ["--decisions", "ask", "--entry", "standalone", "--base", "main", "--issue", "5"],
+      { entry: "standalone", base: "main", issue: 5, decisions: "ask" },
     ],
     [
       ["--head", "feat/x", "--entry", "pr", "--pr", "7", "--base", "main"],
       { entry: "pr", base: "main", head: "feat/x", pr: 7 },
     ],
     [
-      ["--entry", "issue", "--base", "pj/88", "--issue", "12", "--parent", "88", "--tmp", tmp],
-      { entry: "issue", base: "pj/88", issue: 12, parent: 88, tmp },
+      [
+        "--entry",
+        "issue",
+        "--base",
+        "pj/88",
+        "--issue",
+        "12",
+        "--parent",
+        "88",
+        "--tmp",
+        tmp,
+        "--decisions",
+        "ask",
+      ],
+      { entry: "issue", base: "pj/88", issue: 12, parent: 88, tmp, decisions: "ask" },
     ],
     [
       ["--entry", "sync", "--base", "pj/88", "--parent", "88", "--from", "main", "--tmp", tmp],
@@ -149,7 +167,18 @@ test("begin writes every field of each entry to run.json and prints them, and st
 test("begin refuses a flag its entry does not take, a missing one and a repeated one, and names the entry's flags", () => {
   setup();
   const common = ["--level", "high", "--source", "default"] as const;
-  const issue = ["--entry", "issue", "--base", "pj/88", "--issue", "12", "--parent", "88"] as const;
+  const issue = [
+    "--entry",
+    "issue",
+    "--base",
+    "pj/88",
+    "--issue",
+    "12",
+    "--parent",
+    "88",
+    "--decisions",
+    "issue",
+  ] as const;
   const cases: readonly (readonly [readonly string[], string])[] = [
     [["--base", "main", ...common], "begin needs --entry standalone, pr, issue or sync"],
     [
@@ -174,14 +203,18 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
       "begin --entry pr takes --pr and --head",
     ],
     [
-      ["--entry", "standalone", "--base", "main", ...common],
-      "begin --entry standalone takes --issue [--express]",
+      ["--entry", "standalone", "--base", "main", "--decisions", "issue", ...common],
+      "begin --entry standalone takes --issue and --decisions [--express]",
     ],
     [
       [...STANDALONE, ...common, "--parent", "3"],
-      "begin --entry standalone takes --issue [--express]",
+      "begin --entry standalone takes --issue and --decisions [--express]",
     ],
-    [[...issue, ...common], "begin --entry issue takes --issue, --parent and --tmp"],
+    [[...issue, ...common], "begin --entry issue takes --issue, --parent, --tmp and --decisions"],
+    [
+      [...STANDALONE.slice(0, -2), "--decisions", "maybe", ...common],
+      "begin needs --decisions issue or ask",
+    ],
     [[...STANDALONE, "--base", "y", ...common], "begin: --base given twice"],
     [[...STANDALONE, ...common, "--bogus"], "begin: --bogus is not a flag"],
     [["--entry", "standalone", ...common, "--base"], "begin: --base needs a value"],
@@ -241,9 +274,11 @@ test("begin: --express with another entry exits 1 naming the entry's flags", () 
         "88",
         "--tmp",
         tmp,
+        "--decisions",
+        "issue",
         ...common,
       ],
-      "begin --entry issue takes --issue, --parent and --tmp",
+      "begin --entry issue takes --issue, --parent, --tmp and --decisions",
     ],
     [
       [
@@ -269,6 +304,121 @@ test("begin: --express with another entry exits 1 naming the entry's flags", () 
     assert.equal(lines(result.stderr).at(-1), `flow: ${reason}`, flags.join(" "));
   }
   assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
+});
+
+test("begin: standalone without --decisions is a usage error", () => {
+  setup();
+  const common = ["--level", "high", "--source", "default"] as const;
+  for (const flags of [
+    ["--entry", "standalone", "--base", "main", "--issue", "5", ...common],
+    ["--entry", "standalone", "--base", "main", "--issue", "5", "--express", ...common],
+  ]) {
+    const result = flow("begin", wt, ...flags);
+    assert.equal(result.status, 1, flags.join(" "));
+    assert.equal(
+      lines(result.stderr).at(-1),
+      "flow: begin --entry standalone takes --issue and --decisions [--express]",
+    );
+  }
+  const issue = flow("begin", wt, ...issueFlags("12", "88").slice(0, -2), ...common);
+  assert.equal(issue.status, 1);
+  assert.equal(
+    lines(issue.stderr).at(-1),
+    "flow: begin --entry issue takes --issue, --parent, --tmp and --decisions",
+  );
+  assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
+});
+
+test("begin: --express with --decisions ask is a usage error", () => {
+  setup();
+  const result = flow(
+    "begin",
+    wt,
+    ...STANDALONE.slice(0, -2),
+    "--decisions",
+    "ask",
+    "--express",
+    "--level",
+    "high",
+    "--source",
+    "default",
+  );
+  assert.equal(result.status, 1);
+  assert.equal(
+    lines(result.stderr).at(-1),
+    "flow: begin: --express does not go with --decisions ask",
+  );
+  assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
+});
+
+test("begin: --decisions on a pr run is a usage error", () => {
+  setup();
+  const common = ["--level", "high", "--source", "default"] as const;
+  const cases: readonly (readonly [readonly string[], string])[] = [
+    [
+      ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "f", "--decisions", "issue"],
+      "begin --entry pr takes --pr and --head",
+    ],
+    [
+      [
+        "--entry",
+        "sync",
+        "--base",
+        "pj/88",
+        "--parent",
+        "88",
+        "--from",
+        "main",
+        "--tmp",
+        tmp,
+        "--decisions",
+        "ask",
+      ],
+      "begin --entry sync takes --parent, --from and --tmp",
+    ],
+  ];
+  for (const [flags, reason] of cases) {
+    const result = flow("begin", wt, ...flags, ...common);
+    assert.equal(result.status, 1, flags.join(" "));
+    assert.equal(lines(result.stderr).at(-1), `flow: ${reason}`);
+  }
+  assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
+});
+
+test("status prints decisions from run.json", () => {
+  setup();
+  begun(...STANDALONE, "--level", "high", "--source", "default");
+  assert.equal(flowJson("status", wt).decisions, "issue");
+  setup();
+  begun(...STANDALONE.slice(0, -2), "--decisions", "ask", "--level", "high", "--source", "default");
+  assert.equal(flowJson("status", wt).decisions, "ask");
+  setup();
+  begun(
+    "--entry",
+    "pr",
+    "--base",
+    "main",
+    "--pr",
+    "7",
+    "--head",
+    "f",
+    "--level",
+    "high",
+    "--source",
+    "default",
+  );
+  assert.equal(flowJson("status", wt).decisions, null);
+});
+
+test("status exits 1 on a run.json without decisions", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const runJson = JSON.parse(read(join(workdir, "run.json")));
+  delete runJson.decisions;
+  write(join(workdir, "run.json"), `${JSON.stringify(runJson)}\n`);
+  const result = flow("status", wt);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /holds no run\.json of this plugin version/u);
 });
 
 test("status exits 1 on a run.json without express", () => {
@@ -640,6 +790,35 @@ test("status names each step of a standalone run and its scope: the design, the 
   git(wt, "reset", "-q", "--keep", "HEAD~1");
   assert.deepEqual(stepOf(), ["decisions", null], "origin's branch moved past HEAD");
   write(join(workdir, "decisions.json"), "[]\n");
+  assert.deepEqual(stepOf(), ["done", null]);
+});
+
+test("status: a pushed standalone run with decisions ask is done", () => {
+  setup();
+  withOrigin();
+  const workdir = begun(
+    ...STANDALONE.slice(0, -2),
+    "--decisions",
+    "ask",
+    "--level",
+    "high",
+    "--source",
+    "default",
+  );
+  assert.equal(flowJson("design-session", wt, "claude").status, "ok");
+  write(join(workdir, "design.md"), "# Design\n");
+  write(join(workdir, "design-review.md"), "# Design review\n");
+  git(wt, "switch", "-q", "-c", "feat");
+  write(join(wt, "a"), "the change\n");
+  approve(workdir, "work");
+  commit("the change");
+  write(join(workdir, "log.md"), "# Log\n");
+  assert.deepEqual(stepOf(), ["push", null]);
+  git(wt, "push", "-q", "-u", "origin", "feat");
+  assert.deepEqual(stepOf(), ["done", null]);
+  commit("a commit after the push");
+  assert.deepEqual(stepOf(), ["push", null]);
+  git(wt, "push", "-q", "origin", "feat");
   assert.deepEqual(stepOf(), ["done", null]);
 });
 

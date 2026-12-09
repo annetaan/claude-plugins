@@ -82,6 +82,8 @@ the request, followed by the parts. The main session posts the parts on that iss
    Once the answers come back, each answered question stays here with its `Only you know:` line and its options, followed by a line of its own, `Answered: <the user's answer>`, and the rest of the design is written as if that answer had been there from the start. An answered question is never dropped and never moved under **Model decisions**, because the user settled it, not you.
 
    With `Express:` in your prompt, each open question is written as above and then followed by one line of its own. A question you can take back gets `Answered: <the recommended option> (by model)`, and the design is written for that answer, as for a user's. A question whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract people outside the work rely on, gets `Cannot be taken back: <what>` and stays open for the user.
+
+   With `Decisions: ask` in your prompt, every open question stays open for the user, and each fork in technology, infrastructure, database or delivery that the request and the code leave open is one, with `Only you know: whether this repository takes <the option>` (**What a human is asked**).
 6. **Model decisions**: the forks you settled that a reader would notice, as **Model decisions** in `<plugin>/shared/judgement.md` says: what you chose over what, why, and the evidence. A fork that turns on how something behaves is settled by running it in scratch (**Experiments**). The start message shows them, and the user overturns one by stopping the run and asking again. Write "none" when there are none.
 7. **The files and the parts**: the files the change plans to touch, by path, with their count. A workflow run is one
    change, implemented by one session and reviewed as one, and **the tests pass at its end**, except the checks the
@@ -160,7 +162,8 @@ checked decisions. The language is the one the repository settles or the parent'
    `### Model decisions` when the body is redrawn.
 
 **There is no approval and no open question.** A fork that passes **What a human is asked** is
-`Stop: ask` when it cannot be taken back, and a `Parent decisions:` entry when it can.
+`Stop: ask` when it cannot be taken back, and a `Parent decisions:` entry when it can. With `Decisions: ask` in your
+prompt, none can be taken back: every such fork is `Stop: ask`, and `Parent decisions:` is always `none`.
 
 **Later messages in the same run**:
 

@@ -35,11 +35,13 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
 - It makes no branch. The issue step owns the branch.
 - **Begin** in `workflow/SKILL.md` runs right after the issue step made the branch and before **The detail pass**, with
   `<k>` the issue and `<P>` the project pj-auto is on, `<base>` the project's base branch, `$TMP` from
-  **The drive** in `SKILL.md`, and `<level>` and `<source>` as **The level** in `SKILL.md` keeps them:
+  **The drive** in `SKILL.md`, and `<level>`, `<source>` and `<decisions>` as **The level** in `SKILL.md` keeps them:
 
   ```bash
-  <plugin>/scripts/flow.sh begin <WT> --entry issue --base <base> --level <level> --source <source> --issue <k> --parent <P> --tmp <$TMP>
+  <plugin>/scripts/flow.sh begin <WT> --entry issue --base <base> --level <level> --source <source> --issue <k> --parent <P> --tmp <$TMP> --decisions <decisions>
   ```
+
+  With `decisions` `ask`, read `workflow/ask.md` too: its **The decisions in review** runs in **The loop** below.
 
   From here on, `<START>`, `<WORKDIR>`, `<base branch>`, `<branch>`, `<n>` and `<P>` in this file are `start`, `workdir`,
   `base`, `branch`, `issue` and `parent` of `flow.sh status <WT>`. The issue title is the first line of
@@ -179,7 +181,8 @@ Keep the handover lines from **Commit** in `workflow/loop.md` for **When a run r
    the relative paths the report uses, so only then run `cd <WORKDIR>` before it, with `--body-file log.md`, and
    `cd <MAIN>` right after it. A screenshot still missing after
    the reattach goes into what you hand back, with its path. Nothing waits on the user.
-4. **The decisions.** Run **The decisions** in `workflow/finish.md` with `<m>`.
+4. **The decisions.** With `decisions` `issue` of `flow.sh status <WT>`, run **The decisions** in
+   `workflow/finish.md` with `<m>`. With `ask` there is nothing to file.
 5. Return `finished`.
 
 ## The stop procedure
