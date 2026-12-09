@@ -1,6 +1,6 @@
 ---
 name: ex-workflow
-description: Runs workflow in express mode, merges its pull request into the default branch once its checks pass, and cleans up. Express mode asks only a question that cannot be taken back, takes the recommended answer of every other and files each such answer as an issue labelled `decision`, and opens a draft pull request, merged by nobody, when the review does not approve within its round cap. The repository opts in with `express: true` in `.claude/annetaan-level.md`, which /annetaan:settings writes. Use it only when the user names this skill or invokes /annetaan:ex-workflow, because it merges a pull request into the default branch, deletes branches and removes worktrees.
+description: Runs workflow in express mode, merges its pull request into the default branch once its checks pass, and cleans up. Express mode asks only a question that cannot be taken back, takes the recommended answer of every other and files each such answer as an issue labelled `decision`, and opens a draft pull request, merged by nobody, when the review does not approve within its round cap. The repository opts in with `express: true` in `.claude/annetaan-settings.md`, which /annetaan:settings writes. Use it only when the user names this skill or invokes /annetaan:ex-workflow, because it merges a pull request into the default branch, deletes branches and removes worktrees.
 ---
 
 # ex-workflow

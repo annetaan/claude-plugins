@@ -252,7 +252,7 @@ run that could not file says why in its final message.
 ## Express mode
 
 `mode=express` in the args, which `/annetaan:ex-workflow` passes, runs the same flow with fewer stops, in a
-repository whose level file says `express: true` ([Levels](../../README.md#levels)); elsewhere the run stops before
+repository whose settings file says `express: true` ([Levels](../../README.md#levels)); elsewhere the run stops before
 it makes a worktree. The design session answers each open question you could take back with its recommended option, marked
 `(by model)`, and only a question that cannot be taken back, such as one about data, money or a contract, is asked.
 Each answer it took is filed as a decision. The base is always the default branch, and ignored files

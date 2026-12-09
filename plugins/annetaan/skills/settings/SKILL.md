@@ -1,12 +1,12 @@
 ---
 name: settings
-description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the pj planner, project reviewer and issue writer get, the runners and whether express mode is on. Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks three questions in one call, the level (`standard` or `high`), which of the agents that can run on `agy` run there (the runners) and whether express mode is on, then writes them into `.claude/annetaan-level.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
+description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the pj planner, project reviewer and issue writer get, the runners and whether express mode is on. Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks three questions in one call, the level (`standard` or `high`), which of the agents that can run on `agy` run there (the runners) and whether express mode is on, then writes them into `.claude/annetaan-settings.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
 ---
 
 # settings
 
 `settings` proposes the repository's settings, the level, the runners and whether express mode is on, which
-`.claude/annetaan-level.md` on origin's default branch holds, and re-evaluates the level.
+`.claude/annetaan-settings.md` on origin's default branch holds, and re-evaluates the level.
 **The level** in `<skills>/workflow/SKILL.md` says what the level picks. Every workflow run ends its pull request body
 with a `Level:` line that records the level it ran at and how its review went, after `Phase:` lines that record when
 each phase started and ended. This skill reads those lines from the pull requests merged since the last evaluation,
@@ -39,7 +39,7 @@ This skill uses these files:
 - `<plugin>/shared/between-skills.md`: **Issues in a report**, for how a URL stands in a report
 - `$SETTINGS/roles/evaluate.md`, the role of the evaluator
 
-**Language**: talk to the user in the user's language. Write the body of the level file, the commit message and the
+**Language**: talk to the user in the user's language. Write the body of the settings file, the commit message and the
 pull request in the repository's language.
 
 ## Before you start
@@ -83,7 +83,7 @@ with the question of **Files `.worktreeinclude` does not name** when it reports 
 <plugin>/scripts/level.sh history <WT>
 ```
 
-It reads the pull requests merged after the level file's `evaluated` date. When the user names another start date,
+It reads the pull requests merged after the settings file's `evaluated` date. When the user names another start date,
 add `--since <YYYY-MM-DD>`, and that date takes the place of `evaluated`. Beside `groups` and `unread`, the JSON holds
 `reverts`, the revert rate and the rate of fix pull requests that change the same lines within 14 days across every
 pull request it read, `phases`, the time per phase from the `Phase:` lines, and `decisionWaits`, the time pj-auto waited
@@ -114,7 +114,7 @@ First read what each level gives, from the one place that holds it:
 
 ```
 Agent(subagent_type: "annetaan:settings-evaluator", description: "evaluate the level",
-      prompt: "Read $SETTINGS/roles/evaluate.md first and follow the role it describes.\n\nlevel.sh show:\n<the JSON of step 1>\n\nThe agents and seats at each level:\nstandard: <agents and seats of show standard>\nhigh: <agents and seats of show high>\n\nThe level file now:\n<the output of git show <ref>:.claude/annetaan-level.md, or none>\n\nlevel.sh history:\n<the JSON of step 4>\n\nToday: <YYYY-MM-DD>\n\n<the worktree line>")
+      prompt: "Read $SETTINGS/roles/evaluate.md first and follow the role it describes.\n\nlevel.sh show:\n<the JSON of step 1>\n\nThe agents and seats at each level:\nstandard: <agents and seats of show standard>\nhigh: <agents and seats of show high>\n\nThe settings file now:\n<the output of git show <ref>:.claude/annetaan-settings.md, or none>\n\nlevel.sh history:\n<the JSON of step 4>\n\nToday: <YYYY-MM-DD>\n\n<the worktree line>")
 ```
 
 `<the worktree line>` is the text of `<skills>/workflow/prompts/worktree-line.md`, with the real paths for `<WT>` and
@@ -147,11 +147,11 @@ Show, before you ask:
 - the entries of `impossible.entries` whose `model` differs from `impossible.signatures.<proposed level>.<current
   runners.workflow-design>`, one line each with `date`, `request`, `reason`, `check`, `missing` and `report`, under a line saying that
   these runs stopped on other models than the proposal gives. Nothing when there is none
-- the file `.claude/annetaan-level.md` as it will be written: the front matter with `level`, the `runners:` block
+- the file `.claude/annetaan-settings.md` as it will be written: the front matter with `level`, the `runners:` block
   with one line per role from the answer, `express:` from the answer, `evaluated: <today>` and
   `review-by: <today + 90 days>`, and the body
 - the branch `settings/<stamp>`, where `<stamp>` is `<name>` without `propose-`, and `base: <base>`
-- when `git -C <WT> check-ignore -q .claude/annetaan-level.md` exits 0, that the path is ignored in this repository and
+- when `git -C <WT> check-ignore -q .claude/annetaan-settings.md` exits 0, that the path is ignored in this repository and
   that the commit adds it all the same
 
 ```
@@ -183,7 +183,7 @@ stop: take **Ending with nothing changed**. These are the only questions.
 When the level answer differs from the proposal, `SendMessage` the evaluator "the user chose <level>" and take its new
 `Body:`.
 
-Write `<WT>/.claude/annetaan-level.md`:
+Write `<WT>/.claude/annetaan-settings.md`:
 
 ```markdown
 ---
@@ -212,10 +212,10 @@ step 6 shows, the lines of step 6 for `reverts`, `designRunners`, the runs' desi
 mark a workflow run's record. Write the subject in the repository's commit style, as `git log` shows it.
 
 ```bash
-<plugin>/scripts/worktree.sh propose <name> <base> --prefix settings --path .claude/annetaan-level.md --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
+<plugin>/scripts/worktree.sh propose <name> <base> --prefix settings --path .claude/annetaan-settings.md --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
 ```
 
-It commits the level file alone on `settings/<stamp>`, pushes it and opens a pull request that is never a draft. Act on
+It commits the settings file alone on `settings/<stamp>`, pushes it and opens a pull request that is never a draft. Act on
 what it prints:
 
 - `opened`: go on to **Report to the user** with `url`.
@@ -248,7 +248,7 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
 
 ## Rules
 
-- Write the level file only, and never in `<MAIN>`, except the `.git/info/exclude` lines `create` adds, the `<MAIN>/.worktreeinclude` lines below, and the pull request **Sharing `.worktreeinclude`** opens or updates.
+- Write the settings file only, and never in `<MAIN>`, except the `.git/info/exclude` lines `create` adds, the `<MAIN>/.worktreeinclude` lines below, and the pull request **Sharing `.worktreeinclude`** opens or updates.
 - Write nothing before the answers of step 6, the three questions it asks in one call, except the `.git/info/exclude` lines `create` adds and the `<MAIN>/.worktreeinclude` lines the answers of step 3 add, as
   **Files `.worktreeinclude` does not name** in `<skills>/workflow/worktree.md` says, and the pull request
   **Sharing `.worktreeinclude`** opens or updates. A stop from step 3 up to the

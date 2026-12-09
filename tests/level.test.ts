@@ -31,7 +31,7 @@ const origin = join(tmp, "origin.git");
 const seed = join(tmp, "seed");
 const clone = join(tmp, "clone");
 const plain = join(tmp, "plain");
-const FILE = ".claude/annetaan-level.md";
+const FILE = ".claude/annetaan-settings.md";
 
 const gitResult = (cwd: string, ...args: readonly string[]) =>
   spawnSync("git", args, { cwd, env, encoding: "utf8" });
@@ -544,7 +544,7 @@ test("history: gh issue list failing or printing no JSON gives stop gh", () => {
   );
 });
 
-test("history: --since <date> replaces the level file's evaluated date", () => {
+test("history: --since <date> replaces the settings file's evaluated date", () => {
   publish(levelFile("standard", "2026-10-01", "2099-02-18"));
   const d = listHistory({ json: "[]", args: ["--since", "2026-11-01"] });
   assert.equal(d.since, "2026-11-01");

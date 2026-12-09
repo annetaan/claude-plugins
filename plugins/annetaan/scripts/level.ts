@@ -20,7 +20,7 @@ import { summarizeDecisionWaits, type ProjectComments } from "./pure/decision-wa
 import { DESIGN_COMMENT } from "./pure/comment-markers.ts";
 import { detectPrSignals, parseUnifiedZeroDiff, type PrSignalInput } from "./pure/reverts.ts";
 
-const USAGE = `usage: level.sh show <dir> [<level>]                the level of the clone at <dir>, read from .claude/annetaan-level.md on
+const USAGE = `usage: level.sh show <dir> [<level>]                the level of the clone at <dir>, read from .claude/annetaan-settings.md on
                                                     origin's default branch, the line to print, and the model, effort and
                                                     fallback it gives each levelled agent and each review seat, and
                                                     runners, agy or claude per role (workflow-design,
@@ -30,7 +30,7 @@ const USAGE = `usage: level.sh show <dir> [<level>]                the level of 
                                                     claude for workflow-design and agy for the others. <level>,
                                                     standard or high, overrides the level only
        level.sh history <dir> [--since <YYYY-MM-DD>]
-                                                    the pull requests merged after <YYYY-MM-DD>, or after the level file's
+                                                    the pull requests merged after <YYYY-MM-DD>, or after the settings file's
                                                     evaluated date without --since: their Level: lines grouped by level
                                                     and source, and in designRunners by the runner of the design
                                                     session (agy, claude, none) with the revert and 14-day fix rates
