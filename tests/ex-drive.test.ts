@@ -9,6 +9,7 @@ import {
   childRun,
   driveLabels,
   serveArgv,
+  WAIT_SECONDS,
   type Start,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
 import { staleHashOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
@@ -30,6 +31,7 @@ for (const dir of [home, bin, fake]) {
 }
 const stateFile = join(fake, "state.json");
 const callsFile = join(fake, "calls.log");
+const idsFile = join(fake, "ids.log");
 
 const PRELUDE = `import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 const args = process.argv.slice(2);
@@ -65,7 +67,8 @@ fakeBin(
 
 fakeBin(
   "hc",
-  `const flags = (name) => args.flatMap((a, i) => (a === name ? [args[i + 1]] : []));
+  `appendFileSync(${JSON.stringify(idsFile)}, JSON.stringify([process.env.HC_TERMINAL_ID ?? null, ...args.filter((a) => a !== "--json")]) + "\\n");
+const flags = (name) => args.flatMap((a, i) => (a === name ? [args[i + 1]] : []));
 const fail = (kind, message) => { process.stderr.write(JSON.stringify({ error: { kind, message } })); save(); process.exit(3); };
 args.splice(args.indexOf("--json"), 1);
 const [command, target] = args;
@@ -100,6 +103,12 @@ if (command === "ls") {
   const argv = args.slice(args.indexOf("claude")).filter((a) => a !== "--json");
   state.terminals.push({ address, agent: "claude-code", state: "live", status: null, status_ms: 1, created_ms: 1, labels, argv });
   out({ address });
+} else if (command === "wait") {
+  const parent = args[3];
+  const answer = state.waits[parent] ?? "empty";
+  if (answer === "not_found") fail("not_found", "no terminal " + parent);
+  const children = answer === "empty" ? [] : [{ terminal: "t3", reason: answer === "news" ? "status" : "running" }];
+  out({ children, reason: answer === "timeout" ? "timeout" : "children", terminal: parent });
 } else {
   fail("usage", "unexpected call");
 }`,
@@ -201,6 +210,7 @@ type Terminal = {
   created_ms: number;
   labels: Record<string, string>;
   argv: string[];
+  parent?: string | null;
 };
 
 type FakeIssue = {
@@ -290,6 +300,7 @@ const setup = (more: {
   readonly merged?: unknown;
   readonly decisions?: unknown;
   readonly auth?: boolean;
+  readonly waits?: Readonly<Record<string, "news" | "empty" | "timeout" | "not_found">>;
 }): void => {
   const tabs = more.tabs ?? { main: ["t0"], "ex-drive": ["t1"] };
   writeFileSync(
@@ -317,9 +328,23 @@ const setup = (more: {
       merged: more.merged ?? [],
       decisions: more.decisions ?? [],
       auth: more.auth ?? true,
+      waits: more.waits ?? {},
     }),
   );
   rmSync(callsFile, { force: true });
+};
+
+const readLog = <T>(file: string): readonly T[] => {
+  let recorded = "";
+  try {
+    recorded = readFileSync(file, "utf8");
+  } catch {
+    recorded = "";
+  }
+  return recorded
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line) as T);
 };
 
 type Json = Record<string, unknown>;
@@ -327,26 +352,23 @@ type Json = Record<string, unknown>;
 const ran = (
   args: readonly string[],
   self: string | null = "t1",
-): { readonly out: Json; readonly calls: readonly (readonly string[])[] } => {
+): {
+  readonly out: Json;
+  readonly calls: readonly (readonly string[])[];
+  readonly ids: readonly (readonly (string | null)[])[];
+} => {
   rmSync(callsFile, { force: true });
+  rmSync(idsFile, { force: true });
   const result = spawnSync(script, args, {
     cwd: work,
     env: { ...env, ...(self === null ? {} : { HC_TERMINAL_ID: self }) },
     encoding: "utf8",
   });
   assert.equal(result.status, 0, result.stderr);
-  let recorded = "";
-  try {
-    recorded = readFileSync(callsFile, "utf8");
-  } catch {
-    recorded = "";
-  }
   return {
     out: JSON.parse(result.stdout) as Json,
-    calls: recorded
-      .split("\n")
-      .filter((line) => line !== "")
-      .map((line) => JSON.parse(line) as string[]),
+    calls: readLog<readonly string[]>(callsFile),
+    ids: readLog<readonly (string | null)[]>(idsFile),
   };
 };
 
@@ -487,6 +509,7 @@ test("tick starts ex-deps first", () => {
     { kind: "deps", issue: null, url: null, terminal: "t20", session: "proj: ex-deps" },
   ]);
   assert.deepEqual(hcCalls(got.calls, "run"), [runArgs({ kind: "deps", issue: null, url: null })]);
+  assert.ok(hcCalls(got.calls, "run")[0]?.includes("--no-notify"));
   assert.deepEqual(hcCalls(got.calls, "label"), [
     ["label", "--json", "t1", `annetaan.ex-drive.stale=${staleHashOf([])}`],
   ]);
@@ -507,6 +530,7 @@ test("tick after deps starts runs with hc run --outlive-parent and the herdr.spa
   ]);
   for (const args of runs) {
     assert.ok(args.includes("--outlive-parent"));
+    assert.ok(args.includes("--no-notify"));
     assert.ok(args.includes("herdr.space=s1"));
   }
   assert.deepEqual(runs[0]?.slice(-5, -1), ["claude", "--remote-control", "proj: #5", "--"]);
@@ -731,4 +755,130 @@ test("tick idle prints the digest", () => {
   const merged = got.calls.find((call) => call[0] === "gh" && call[1] === "pr");
   assert.ok(merged?.includes("merged:>=2026-12-01T00:00:00.000Z"));
   assert.ok(merged?.includes("main"));
+});
+
+const runOf = (
+  address: string,
+  parent: string,
+  live: boolean,
+  status: string | null,
+  issue = 5,
+): Terminal => ({
+  ...child(address, "run", issue, live, status),
+  parent,
+});
+
+const waitsOf = (ids: readonly (readonly (string | null)[])[]) =>
+  ids
+    .filter((call) => call[1] === "wait")
+    .map(([id, , , , parent, , timeout]) => [id, parent, timeout]);
+
+test("wait outside the drive terminal stops not-drive", () => {
+  setup({ terminals: [drive(), runOf("t3", "t1", true, "working")] });
+  for (const self of [null, "t3"]) {
+    const got = ran(["wait"], self);
+    assert.equal(got.out["status"], "stop");
+    assert.equal(got.out["reason"], "not-drive");
+    assert.deepEqual(hcCalls(got.calls, "wait"), []);
+  }
+});
+
+test("wait with only its own runs makes one wait of 540 seconds as the drive", () => {
+  setup({ terminals: [drive(), runOf("t3", "t1", true, "working")], waits: { t1: "news" } });
+  const got = ran(["wait"]);
+  assert.deepEqual(got.out, { status: "woke" });
+  assert.deepEqual(hcCalls(got.calls, "wait"), [
+    ["wait", "--json", "--children", "any", "t1", "--timeout", "540"],
+  ]);
+  assert.deepEqual(waitsOf(got.ids), [["t1", "t1", "540"]]);
+});
+
+test("wait reports timeout when hc checks in", () => {
+  setup({ terminals: [drive(), runOf("t3", "t1", true, "working")], waits: { t1: "timeout" } });
+  assert.deepEqual(ran(["wait"]).out, { status: "timeout" });
+});
+
+test("wait reports none when every parent returns no child", () => {
+  setup({ terminals: [drive(), runOf("t3", "t1", false, null), runOf("t4", "t0x", false, null)] });
+  const got = ran(["wait"]);
+  assert.deepEqual(got.out, { status: "none" });
+  assert.deepEqual(waitsOf(got.ids), [
+    ["t1", "t1", "30"],
+    ["t0x", "t0x", "30"],
+  ]);
+});
+
+test("wait goes through an earlier drive's terminal as that drive", () => {
+  setup({
+    terminals: [drive(), runOf("t3", "t1", true, "done"), runOf("t4", "t0x", true, "working", 6)],
+    waits: { t1: "timeout", t0x: "news" },
+  });
+  const got = ran(["wait"]);
+  assert.deepEqual(got.out, { status: "woke" });
+  assert.deepEqual(waitsOf(got.ids), [
+    ["t1", "t1", "30"],
+    ["t0x", "t0x", "30"],
+  ]);
+});
+
+test("wait skips a parent that no longer exists", () => {
+  setup({
+    terminals: [drive(), runOf("t3", "t1", true, "done"), runOf("t4", "t0x", true, "working", 6)],
+    waits: { t1: "empty", t0x: "not_found" },
+  });
+  const got = ran(["wait"]);
+  assert.deepEqual(got.out, { status: "none" });
+  assert.deepEqual(
+    waitsOf(got.ids).map(([, parent]) => parent),
+    ["t1", "t0x"],
+  );
+});
+
+test("wait reads terminals without an identity", () => {
+  setup({
+    terminals: [drive(), runOf("t3", "t1", true, "done"), runOf("t4", "t0x", true, "working", 6)],
+    waits: { t1: "news" },
+  });
+  const got = ran(["wait"]);
+  const reads = got.ids.filter(([, command]) => command === "ls" || command === "get");
+  assert.equal(reads.length, 4);
+  for (const [id, command] of reads) {
+    assert.ok(id === null || id === "", `${command ?? ""} ran as ${id ?? ""}`);
+  }
+});
+
+test("tick reads an earlier drive's run again as that drive", () => {
+  setup({
+    terminals: [
+      drive(),
+      runOf("t3", "t1", true, "working"),
+      runOf("t4", "t0x", true, "working", 6),
+    ],
+    tabs: { "ex-drive": ["t1"], "#5": ["t3"], "#6": ["t4"] },
+    issues: judged([plain(5), plain(6)]),
+  });
+  const got = ran(["tick"]);
+  assert.equal(got.out["status"], "going");
+  const gets = got.ids.filter(([, command]) => command === "get");
+  assert.deepEqual(
+    gets.filter(([, , address]) => address === "t4").map(([id]) => id),
+    ["t1", "t0x"],
+  );
+  assert.deepEqual(
+    gets.filter(([, , address]) => address === "t3").map(([id]) => id),
+    ["t1"],
+  );
+});
+
+test("the Bash timeout of drive.sh wait in the serve section is above the wait's ceiling", () => {
+  const skill = readFileSync(join(plugin, "skills/ex-drive/SKILL.md"), "utf8");
+  const found =
+    /`timeout` set to (?<ms>[0-9]+):\n\n```bash\n\$DRIVE\/scripts\/drive\.sh wait\n```/u.exec(
+      skill,
+    );
+  assert.ok(
+    found?.groups !== undefined,
+    "the serve section names no Bash timeout for drive.sh wait",
+  );
+  assert.ok(Number(found.groups["ms"]) > WAIT_SECONDS * 1000);
 });

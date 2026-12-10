@@ -1,6 +1,6 @@
 import { join, resolve } from "node:path";
 import { mainWorktree } from "../../../scripts/clone.ts";
-import { run } from "../../../scripts/command.ts";
+import { environment, run, type RunOptions } from "../../../scripts/command.ts";
 import {
   originDefault,
   readGithub,
@@ -30,6 +30,11 @@ import {
   shownOf,
   spaceOf,
   topicOf,
+  WAIT_SECONDS,
+  WAIT_TURN_SECONDS,
+  waitParentsOf,
+  waitStep,
+  type WaitAnswer,
   type AppSpace,
   type CoreDetail,
 } from "./pure/herdr.ts";
@@ -46,6 +51,7 @@ import {
 
 const USAGE = `usage: drive.sh start [--runs <n>]   open the drive of this clone in the tab ex-drive of this Herdr.app space
        drive.sh tick                 one round of the drive, run only by the drive session in its own terminal
+       drive.sh wait                 wait for news of the runs, run only by the drive session in its own terminal
 
 Each prints one JSON object and exits 0. Exit 1 is a usage error or an unexpected failure, with
 "drive: <message>" on stderr.
@@ -77,12 +83,19 @@ tick    {"status":"going","runs","started","closed","going"}: a terminal still w
                            project.sh --next --express names no step for ex-pj-auto, or stops with reason
                  taken     {"url","prs"}, a plain issue labelled doing that no drive terminal holds
                  cleanup   {"target","url"}, a merged target cleanup.sh list still holds
+wait    {"status":"woke"}: a run or ex-deps terminal of this clone ended a turn, blocked, erred or exited, or
+        someone typed into the drive.
+        {"status":"timeout"}: nothing happened within ${WAIT_SECONDS} seconds.
+        {"status":"none"}: no run or ex-deps terminal of this clone lives and no end of one is unread, so
+        nothing is left to wait on.
+        It waits as the drive, and as each earlier drive whose runs are still there, ${WAIT_TURN_SECONDS} seconds
+        each in turn.
 Stops: {"status":"stop","reason","message"} with reason
   not-in-herdr  start ran outside a terminal of a Herdr.app space
   not-a-clone   start ran outside a git clone
   express-off   express mode is off in this repository
   gh-auth       gh is not logged in
-  not-drive     tick ran outside the drive terminal
+  not-drive     tick or wait ran outside the drive terminal
   settings      exclude-labels in ${SETTINGS_PATH} cannot be read, with problems
   herdr         Herdr.app or herdr-core refused a step, or is not running
 `;
@@ -104,29 +117,45 @@ const app = <T>(args: readonly string[]): T => {
   return parsed(result.stdout, `herdr-app ${args.join(" ")}`) as T;
 };
 
-const core = <T>(args: readonly [string, ...string[]]): T => {
+type CoreError = { readonly kind: string; readonly message: string };
+
+const coreResult = <T>(
+  args: readonly [string, ...string[]],
+  options: RunOptions = {},
+): { readonly ok: T } | { readonly error: CoreError } => {
   const what = `hc ${args.join(" ")}`;
   const [command, ...rest] = args;
-  const result = run(["hc", command, "--json", ...rest]);
+  const result = run(["hc", command, "--json", ...rest], options);
   if (result.code !== 0) {
-    const error = (parsed(result.stderr, what) as { readonly error?: { readonly message: string } })
-      .error;
+    const error = (parsed(result.stderr, what) as { readonly error?: CoreError }).error;
     if (error === undefined) {
       throw new Failure(`${what} failed: ${result.stderr.trim()}`);
     }
-    return stop("herdr", error.message);
+    return { error };
   }
-  return parsed(result.stdout, what) as T;
+  return { ok: parsed(result.stdout, what) as T };
 };
+
+const core = <T>(args: readonly [string, ...string[]], options: RunOptions = {}): T => {
+  const result = coreResult<T>(args, options);
+  return "error" in result ? stop("herdr", result.error.message) : result.ok;
+};
+
+const asTerminal = (address: string): RunOptions => ({
+  env: environment({ HC_TERMINAL_ID: address }),
+});
 
 type Listed = { readonly address: string; readonly agent?: string | null };
 
-const listed = (labels: readonly string[], all: boolean): readonly Listed[] =>
-  core<{ readonly terminals: readonly Listed[] }>([
-    "ls",
-    ...(all ? ["--all"] : []),
-    ...labels.flatMap((label) => ["--label", label]),
-  ]).terminals;
+const listed = (
+  labels: readonly string[],
+  all: boolean,
+  options: RunOptions = {},
+): readonly Listed[] =>
+  core<{ readonly terminals: readonly Listed[] }>(
+    ["ls", ...(all ? ["--all"] : []), ...labels.flatMap((label) => ["--label", label])],
+    options,
+  ).terminals;
 
 const spaces = (): readonly AppSpace[] =>
   app<{ readonly spaces: readonly AppSpace[] }>(["ls"]).spaces;
@@ -359,6 +388,19 @@ const cleanupTargets = (main: string): readonly CleanupTarget[] => {
   );
 };
 
+const readSpent = (self: string, address: string): CoreDetail => {
+  const first = core<CoreDetail>(["get", address]);
+  const parent = first.parent ?? null;
+  if (parent === null || parent === self) {
+    return first;
+  }
+  const again = coreResult<CoreDetail>(["get", address], asTerminal(parent));
+  if (!("error" in again)) {
+    return again.ok;
+  }
+  return again.error.kind === "not_found" ? first : stop("herdr", again.error.message);
+};
+
 const tick = (args: readonly string[]): string => {
   if (args.length > 0) {
     throw new UsageError("tick takes no argument");
@@ -392,7 +434,7 @@ const tick = (args: readonly string[]): string => {
   const github = readGithub(full, settings.excludeLabels);
   const terminals = listed([`${CLONE_LABEL}=${main}`], true)
     .filter((found) => found.address !== self)
-    .flatMap((found) => driveTerminalOf(core<CoreDetail>(["get", found.address])) ?? []);
+    .flatMap((found) => driveTerminalOf(readSpent(self, found.address)) ?? []);
   const taken = github.issues
     .filter((issue) => issue.inSet && !issue.project && issue.labels.includes("doing"))
     .map((issue) => issue.number);
@@ -472,6 +514,61 @@ const tick = (args: readonly string[]): string => {
   });
 };
 
+const waitOn = (parent: string, seconds: number): WaitAnswer["answer"] => {
+  const result = coreResult<{ readonly reason: string; readonly children: readonly unknown[] }>(
+    ["wait", "--children", "any", parent, "--timeout", String(seconds)],
+    asTerminal(parent),
+  );
+  if ("error" in result) {
+    return result.error.kind === "not_found" ? "gone" : stop("herdr", result.error.message);
+  }
+  if (result.ok.reason === "timeout") {
+    return "timeout";
+  }
+  return result.ok.children.length > 0 || result.ok.reason === "message" ? "news" : "empty";
+};
+
+const wait = (args: readonly string[]): string => {
+  if (args.length > 0) {
+    throw new UsageError("wait takes no argument");
+  }
+  const self = process.env["HC_TERMINAL_ID"];
+  if (self === undefined || self === "") {
+    return stop("not-drive", "HC_TERMINAL_ID is not set: wait runs only in the drive terminal");
+  }
+  const nobody: RunOptions = {
+    env: Object.fromEntries(
+      Object.entries(process.env).flatMap(([key, value]) =>
+        key === "HC_TERMINAL_ID" || value === undefined ? [] : [[key, value]],
+      ),
+    ),
+  };
+  const own = core<CoreDetail>(["get", self], nobody);
+  const main = own.labels?.[CLONE_LABEL];
+  if (roleOf(own) !== "drive" || main === undefined) {
+    return stop("not-drive", `terminal ${self} is not the drive terminal of a clone`);
+  }
+  const parents = waitParentsOf(
+    self,
+    listed([`${CLONE_LABEL}=${main}`], true, nobody)
+      .filter((found) => found.address !== self)
+      .flatMap((found) => driveTerminalOf(core<CoreDetail>(["get", found.address], nobody)) ?? []),
+  );
+  const began = Date.now();
+  const answers: WaitAnswer[] = [];
+  for (;;) {
+    const step = waitStep(parents, answers, Date.now() - began);
+    if (step.status !== "wait") {
+      return statusLine({ status: step.status });
+    }
+    answers.push({
+      parent: step.parent,
+      seconds: step.seconds,
+      answer: waitOn(step.parent, step.seconds),
+    });
+  }
+};
+
 const main = (argv: readonly string[]): string => {
   const [command, ...rest] = argv;
   switch (command) {
@@ -479,6 +576,8 @@ const main = (argv: readonly string[]): string => {
       return start(rest);
     case "tick":
       return tick(rest);
+    case "wait":
+      return wait(rest);
     default:
       throw new UsageError(command === undefined ? "" : `unknown subcommand: ${command}`);
   }

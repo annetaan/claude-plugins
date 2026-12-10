@@ -14,6 +14,10 @@ export const DRIVE_TAB = "ex-drive";
 
 export const DEFAULT_RUNS = 2;
 
+export const WAIT_SECONDS = 540;
+
+export const WAIT_TURN_SECONDS = 30;
+
 export type AppTab = {
   readonly id: string;
   readonly name: string;
@@ -34,6 +38,7 @@ export type CoreDetail = {
   readonly status?: { readonly state?: AgentState | null } | null;
   readonly status_ms?: number | null;
   readonly labels?: Readonly<Record<string, string>>;
+  readonly parent?: string | null;
 };
 
 export type DriveTerminal = {
@@ -43,6 +48,7 @@ export type DriveTerminal = {
   readonly live: boolean;
   readonly status: AgentState | null;
   readonly statusMs: number | null;
+  readonly parent: string | null;
 };
 
 export type Start =
@@ -88,6 +94,59 @@ export const driveTerminalOf = (detail: CoreDetail): DriveTerminal | null => {
     live: detail.state === "live",
     status: detail.status?.state ?? null,
     statusMs: detail.status_ms ?? null,
+    parent: detail.parent ?? null,
+  };
+};
+
+export const waitParentsOf = (
+  self: string,
+  terminals: readonly DriveTerminal[],
+): readonly string[] => [
+  ...new Set([self, ...terminals.flatMap((t) => (t.parent === null ? [] : [t.parent]))]),
+];
+
+export type WaitAnswer = {
+  readonly parent: string;
+  readonly seconds: number;
+  readonly answer: "news" | "empty" | "timeout" | "gone";
+};
+
+export type WaitStep =
+  | { readonly status: "woke" | "timeout" | "none" }
+  | { readonly status: "wait"; readonly parent: string; readonly seconds: number };
+
+export const waitStep = (
+  parents: readonly string[],
+  answers: readonly WaitAnswer[],
+  elapsedMs: number,
+): WaitStep => {
+  if (answers.some((a) => a.answer === "news")) {
+    return { status: "woke" };
+  }
+  const gone = new Set(answers.flatMap((a) => (a.answer === "gone" ? [a.parent] : [])));
+  const last = parents.indexOf(answers.at(-1)?.parent ?? "");
+  const active = [...parents.slice(last + 1), ...parents.slice(0, last + 1)].filter(
+    (p) => !gone.has(p),
+  );
+  const [parent] = active;
+  const round = answers.filter((a) => a.answer !== "gone").slice(-active.length);
+  if (
+    parent === undefined ||
+    (round.length === active.length &&
+      round.every((a) => a.answer === "empty") &&
+      new Set(round.map((a) => a.parent)).size === active.length)
+  ) {
+    return { status: "none" };
+  }
+  const waited = answers.reduce((sum, a) => sum + (a.answer === "timeout" ? a.seconds : 0), 0);
+  const left = WAIT_SECONDS - Math.max(Math.floor(elapsedMs / 1000), waited);
+  if (left <= 0) {
+    return { status: "timeout" };
+  }
+  return {
+    status: "wait",
+    parent,
+    seconds: active.length === 1 ? left : Math.min(WAIT_TURN_SECONDS, left),
   };
 };
 
@@ -138,6 +197,7 @@ export const childRun = (
   "run",
   "--bg",
   "--outlive-parent",
+  "--no-notify",
   "--cwd",
   main,
   "--label",
