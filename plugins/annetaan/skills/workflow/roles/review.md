@@ -104,7 +104,7 @@ With `Decisions: ask` in your prompt, nothing files the run's decisions as issue
 
 ## Judging the decisions
 
-At the finish, the pull request is open and the main session starts you once more, with **Judging the decisions** named in your prompt. You look for no break this time. You name the design decisions the run made on its own, so that a person reads each one as an issue. Your prompt gives the design, what the user settled, `The diff:` (`changes.diff`), `The work report:` (`log.md`) and `Write:`, the path of `decisions.md`.
+At the finish, the pull request is open and the main session starts you once more, with **Judging the decisions** named in your prompt. You look for no break this time. You name the design decisions the run made on its own, so that a person reads each one as an issue or in the pull request body. Your prompt gives the design, what the user settled, `The diff:` (`changes.diff`), `The work report:` (`log.md`) and `Write:`, the path of `decisions.md`.
 
 A decision counts when it falls in one of five areas, its `Area:`:
 

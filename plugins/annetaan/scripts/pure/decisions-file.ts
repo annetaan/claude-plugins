@@ -1,5 +1,6 @@
 import { DIGIT, splitLines } from "./text.ts";
 import { FENCE, ordered, type LintCode, type LintReason } from "./review-file.ts";
+import { fencedLines } from "./mentions.ts";
 import { HEAD_LINE } from "./run-record.ts";
 
 export const DECISIONS = "decisions.md";
@@ -183,17 +184,7 @@ const sectionEnd = (lines: readonly string[], from: number): number => {
   return end < lines.length && blank(lines[end]) ? end + 1 : end;
 };
 
-export const withDecisionSection = (body: string, filed: readonly FiledIssue[]): string => {
-  const lines = body.split("\n");
-  const block = [SECTION, "", ...filed.map((issue) => `- #${issue.number} ${issue.title}`), ""];
-  const at = lines.findIndex((line) => line.trimEnd() === SECTION);
-  if (at !== -1) {
-    const rest = lines.slice(sectionEnd(lines, at));
-    return [...lines.slice(0, at), ...(filed.length === 0 ? [] : block), ...rest].join("\n");
-  }
-  if (filed.length === 0) {
-    return body;
-  }
+const afterHead = (lines: readonly string[], block: readonly string[]): string => {
   let first = 0;
   while (
     first < lines.length &&
@@ -203,6 +194,70 @@ export const withDecisionSection = (body: string, filed: readonly FiledIssue[]):
   }
   const head = trimmed(lines.slice(0, first));
   return [...head, ...(head.length === 0 ? [] : [""]), ...block, ...lines.slice(first)].join("\n");
+};
+
+export const withDecisionSection = (body: string, filed: readonly FiledIssue[]): string => {
+  const lines = body.split("\n");
+  const block = [SECTION, "", ...filed.map((issue) => `- #${issue.number} ${issue.title}`), ""];
+  const fenced = fencedLines(lines);
+  const at = lines.findIndex((line, n) => !fenced.has(n + 1) && line.trimEnd() === SECTION);
+  if (at !== -1) {
+    const rest = lines.slice(sectionEnd(lines, at));
+    return [...lines.slice(0, at), ...(filed.length === 0 ? [] : block), ...rest].join("\n");
+  }
+  return filed.length === 0 ? body : afterHead(lines, block);
+};
+
+export const RUN_DECISIONS = "## Run decisions";
+
+const SECTION_STOP = /^(?:#{1,2} |Phase: |Level: )/u;
+
+const runSection = (
+  lines: readonly string[],
+  fenced: ReadonlySet<number>,
+): { readonly at: number; readonly end: number } | null => {
+  let at = -1;
+  for (const [n, text] of lines.entries()) {
+    if (fenced.has(n + 1)) {
+      continue;
+    }
+    if (at === -1 && text.trimEnd() === RUN_DECISIONS) {
+      at = n;
+    } else if (at !== -1 && SECTION_STOP.test(text)) {
+      return { at, end: n };
+    }
+  }
+  return at === -1 ? null : { at, end: lines.length };
+};
+
+const runDecisionBlock = (entry: DecisionEntry): readonly string[] => [
+  `### ${entry.title}`,
+  "",
+  `Area: ${entry.area ?? ""}`,
+  "",
+  ...PARTS.flatMap((name) => [`#### ${name}`, "", ...(entry.parts[name] ?? []), ""]),
+];
+
+export const withRunDecisions = (body: string, entries: readonly DecisionEntry[]): string => {
+  const lines = body.split("\n");
+  const block = [RUN_DECISIONS, "", ...entries.flatMap(runDecisionBlock)];
+  const found = runSection(lines, fencedLines(lines));
+  return found === null
+    ? afterHead(lines, block)
+    : [...lines.slice(0, found.at), ...block, ...lines.slice(found.end)].join("\n");
+};
+
+export const runDecisionTitles = (body: string): readonly string[] => {
+  const lines = splitLines(body);
+  const fenced = fencedLines(lines);
+  const found = runSection(lines, fenced);
+  return found === null
+    ? []
+    : lines
+        .slice(found.at + 1, found.end)
+        .flatMap((text, i) =>
+          !fenced.has(found.at + 2 + i) && text.startsWith("### ") ? [text.slice(4).trim()] : [],
+        );
 };
 
 export const filedIssue = (entry: DecisionEntry, out: string): FiledIssue => {

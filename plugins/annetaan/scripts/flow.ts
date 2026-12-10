@@ -57,6 +57,7 @@ import {
   filedIssue,
   filedNames,
   withDecisionSection,
+  withRunDecisions,
   type FiledIssue,
 } from "./pure/decisions-file.ts";
 import { render } from "./pure/prompt-template.ts";
@@ -130,7 +131,7 @@ flow.sh close <WT>
   ok    {"status":"closed","removed":[<path>...]}
 flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source>
               [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--tmp <dir>]
-              [--decisions <issue|ask>] [--express]
+              [--decisions <issue|pr|ask>] [--express]
   Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
   name it <stamp>-<start>, with -2 and on when the work-reports/ of a worktree of the clone, the main one
   included, already holds that name, under the clone lock. Write the start, every flag and the phases (a standalone run opens design) to run.json. standalone takes
@@ -214,7 +215,7 @@ flow.sh prompt <WT> <kind> [<scope>]
   Write the prompt of one sub-agent call from prompts/<kind>.md to prompts/ of the work directory, and make the
   Scratch: directory it names, scratch/design or scratch/work. report, design, design-review and decisions take
   no scope; work, again, respond and commit take one. design-review needs a standalone run, decisions a run
-  begun with --decisions issue.
+  begun with --decisions issue or pr.
   It opens and closes the phases the kind starts and ends.
   ok    {"status":"ok","path","agent","model","effort","fallback"}; agent, model, effort and fallback are
         null for again and respond, which only a live session takes; design and design-review add "tree",
@@ -227,11 +228,15 @@ flow.sh decisions <WT> <pr>
   decisions.json, [] when nothing was filed. Then put the section
   ## Decision issues, one line - #<number> <title> per issue of decisions.json, into the body of #<pr> right
   after its head lines (Closes, Implements, Part of), or in place of the section it already holds. A run begun
-  with --decisions ask exits 1 before any gh call.
-  ok    {"status":"ok","filed":[{"title","number","url"}...],"body"}, earlier runs included; body is written,
-        unchanged, or none when decisions.json lists nothing and gh is not called
+  with --decisions pr files no issue and creates no label: it puts the section ## Run decisions, one
+  ### <title> per entry with its Area: line and its four parts as #### headings, into the body of #<pr> the
+  same way, in place of the section up to the next # or ## heading or Phase: or Level: line, then writes
+  decisions.json as []. None. calls no gh. A run begun with --decisions ask exits 1 before any gh call.
+  ok    {"status":"ok","filed":[{"title","number","url"}...],"reported":[<title>...],"body"}, filed with
+        earlier runs included, reported the titles a pr run put in the body, [] on an issue run; body is
+        written, unchanged, or none when nothing is filed or reported and gh is not called
   stop  no-run, no-decisions, malformed with "reasons":[{"code","fix"}...] before any gh call, gh (with
-        "filed" when gh pr view or gh pr edit failed after the filing)
+        "filed" when gh pr view or gh pr edit failed after the filing; a pr run writes no decisions.json)
 flow.sh merge <WT> <pr> [--wait <seconds>] [--ceiling <seconds>]
   Merge pull request #<pr> of a standalone run into its base once every check on it passes, as run.sh merge
   of pj-auto does: --wait is how long to wait for a first check to register, --ceiling how long to wait for
@@ -952,9 +957,9 @@ type PromptEntry = {
 
 const SCRATCH_KINDS: readonly string[] = ["design", "work"];
 
-const requireDecisionIssues = (record: Readonly<RunRecord>): void => {
+const requireDecisionsStep = (record: Readonly<RunRecord>): void => {
   if (record.decisions === "ask") {
-    throw new Failure("decisions needs a run begun with --decisions issue");
+    throw new Failure("decisions needs a run begun with --decisions issue or pr");
   }
 };
 
@@ -975,7 +980,7 @@ const writePrompt = (
     throw new Failure("design-review needs a run begun with --entry standalone");
   }
   if (kind === "decisions") {
-    requireDecisionIssues(record);
+    requireDecisionsStep(record);
   }
   const state = scope === undefined ? null : scopeState(workdirReview(workdir), scope);
   if (state !== null && state.round === 1 && (kind === "again" || kind === "respond")) {
@@ -1150,7 +1155,7 @@ const record = (wt: string): StatusObject => {
 
 const decisions = (wt: string, pr: number): StatusObject => {
   const { workdir, record } = currentRun(wt);
-  requireDecisionIssues(record);
+  requireDecisionsStep(record);
   const path = join(workdir, DECISIONS);
   const kept = join(workdir, DECISIONS_RECORD);
   if (!isFile(path)) {
@@ -1163,6 +1168,24 @@ const decisions = (wt: string, pr: number): StatusObject => {
       `${path} fails the lint: ${reasons.map(({ code, fix }) => `${code}: ${fix}`).join("; ")}`,
       { reasons },
     );
+  }
+  if (record.decisions === "pr") {
+    const body =
+      entries.length === 0
+        ? "none"
+        : rewriteBody(
+            wt,
+            pr,
+            (text) => withRunDecisions(text, entries),
+            (what, stderr) => stop("gh", `cannot ${what} pull request #${pr}: ${stderr.trim()}`),
+          );
+    writeFileSync(kept, "[]\n");
+    return {
+      status: "ok",
+      filed: [],
+      reported: entries.map((one) => one.title),
+      body,
+    };
   }
   let filed: readonly FiledIssue[] = isFile(kept)
     ? (JSON.parse(readFileSync(kept, "utf8")) as readonly FiledIssue[])
@@ -1215,24 +1238,39 @@ const decisions = (wt: string, pr: number): StatusObject => {
     writeFileSync(kept, `${JSON.stringify(filed)}\n`);
   }
   writeFileSync(kept, `${JSON.stringify(filed)}\n`);
-  return { status: "ok", filed, body: filed.length === 0 ? "none" : linkDecisions(wt, pr, filed) };
+  return {
+    status: "ok",
+    filed,
+    reported: [],
+    body:
+      filed.length === 0
+        ? "none"
+        : rewriteBody(
+            wt,
+            pr,
+            (text) => withDecisionSection(text, filed),
+            (what, stderr) =>
+              stop(
+                "gh",
+                `cannot ${what} pull request #${pr}: ${stderr.trim()}; filed: ${filedNames(filed)}`,
+                { filed },
+              ),
+          ),
+  };
 };
 
-const linkDecisions = (wt: string, pr: number, filed: readonly FiledIssue[]): string => {
-  const failed = (what: string, stderr: string): never =>
-    stop(
-      "gh",
-      `cannot ${what} pull request #${pr}: ${stderr.trim()}; filed: ${filedNames(filed)}`,
-      {
-        filed,
-      },
-    );
+const rewriteBody = (
+  wt: string,
+  pr: number,
+  rewrite: (body: string) => string,
+  failed: (what: string, stderr: string) => never,
+): string => {
   const viewed = run(["gh", "pr", "view", String(pr), "--json", "body"], { cwd: wt });
   if (viewed.code !== 0) {
     return failed("read", viewed.stderr);
   }
   const { body } = JSON.parse(viewed.stdout) as { readonly body: string };
-  const linked = withDecisionSection(body, filed);
+  const linked = rewrite(body);
   if (linked === body) {
     return "unchanged";
   }

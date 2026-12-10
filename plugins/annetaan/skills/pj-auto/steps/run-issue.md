@@ -181,8 +181,8 @@ Keep the handover lines from **Commit** in `workflow/loop.md` for **When a run r
    the relative paths the report uses, so only then run `cd <WORKDIR>` before it, with `--body-file log.md`, and
    `cd <MAIN>` right after it. A screenshot still missing after
    the reattach goes into what you hand back, with its path. Nothing waits on the user.
-4. **The decisions.** With `decisions` `issue` of `flow.sh status <WT>`, run **The decisions** in
-   `workflow/finish.md` with `<m>`. With `ask` there is nothing to file.
+4. **The decisions.** With `decisions` `issue` or `pr` of `flow.sh status <WT>`, run **The decisions** in
+   `workflow/finish.md` with `<m>`. With `ask` there is nothing to deliver.
 5. Return `finished`.
 
 ## The stop procedure

@@ -142,7 +142,9 @@ as `feat/<n>-<slug>`.
      gh issue list --label decision --state all --limit 1000 --json url,body --jq '.[] | select(.body | contains("Pull request: #<m>\n")) | .url'
      ```
 
-     No line printed means none were filed.
+     No line printed means none were filed. With `decisions` `pr`, its `decisions` are instead the `### ` titles
+     under `## Run decisions` in the body `gh pr view <m> --json body` prints, and no such section means none were
+     reported.
    - **`pr` is null**: make the issue's worktree, with a fresh branch from the tip of `origin/<base>`, then run
      `steps/run-issue.md`.
 
@@ -290,7 +292,8 @@ because each one writes `## Order` (**The run order** in `shared/format.md`).
 
 **`finished`** carries the pull request `<m>`, the SHA of the last commit, the handover lines, the paths of any
 screenshots that could not be attached, `decisions`, the decision issues it filed or why none were filed (with
-`decisions` `ask`, the decisions the user approved in review instead), and `stop requested` (yes or no).
+`decisions` `pr`, the titles its pull request body reports under `## Run decisions`; with `decisions` `ask`, the
+decisions the user approved in review instead), and `stop requested` (yes or no).
 
 **At most one `run.sh merge` runs at a time.** While one runs, a `finished` issue waits in a queue, in the order it
 finished, and the other issues of the batch go on. When the merge in flight has exited and its steps below are done,
@@ -298,7 +301,7 @@ the next issue of the queue goes through them. Each merge builds on `origin/<bas
 two issues that touched one file meet as `conflict`, never as a race.
 
 **With `stop requested: yes`, do not merge.** The user said stop. Fold the handover lines as step 3 says. The issue's
-ending is `stop`. The pull request stays a draft, and the next issue step merges it and reads its decision issues back from GitHub
+ending is `stop`. The pull request stays a draft, and the next issue step merges it and reads its decisions back from GitHub
 (the `pr.state` is `OPEN` case of **Running the issue** step 2). The worktree stays with the branch checked out, and that later
 `merge` removes it.
 
@@ -333,8 +336,8 @@ ending is `stop`. The pull request stays a draft, and the next issue step merges
    queue starts. Folds run one at a time, each reading the comment again. With no handover lines, as on the `OPEN`
    path of **Running the issue** step 2, skip this step.
 4. Print one progress line: `#<k> done: PR #<m> merged, decisions: <the URLs of the decision issues, or why
-   none were filed>`, or with `decisions` `ask`, `decisions: <the approved ones, or none>`. After a context summary, the drive comes back as **After a context summary** in `SKILL.md`
-   says, and the progress and the decision issues of each merged issue from these lines and `project.sh <P>`.
+   none were filed>`, or with `decisions` `pr`, `decisions: <the titles its body reports, or none>`, or with `decisions` `ask`, `decisions: <the approved ones, or none>`. After a context summary, the drive comes back as **After a context summary** in `SKILL.md`
+   says, and the progress and the decisions of each merged issue from these lines and `project.sh <P>`.
 
 The issue's ending is `done`.
 
@@ -521,7 +524,7 @@ An issue's ending is `done` when:
 
 Every ending not on this list is a stop, `round cap` among them.
 
-The step's line in the drive's report holds, per issue of the batch: the merged pull request's URL and the URLs of its decision issues, or why
+The step's line in the drive's report holds, per issue of the batch: the merged pull request's URL and the URLs of its decision issues, or with `decisions` `pr` the titles its body reports, or why
 none were filed; or the stop and what it left on GitHub (a decision as `<issue URL> D<k>` with what the design session
 found); the decisions the detail pass appended to the parent ticked `(by model)` with `issue.sh decisions` (`steps/run-issue.md`),
 each as `<parent URL> D<n> <question>`; the issues the detail pass redrew, with what changed, set aside or closed with nothing left; the stubs filed,

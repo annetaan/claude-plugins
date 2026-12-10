@@ -157,8 +157,9 @@ writes to your clone, git or GitHub, as its own section says, so each skill here
 `/annetaan:workflow` ([details](skills/workflow/README.md))
 
 Runs one implementation: a design, then the change implemented, reviewed and committed, then a pull request, and an
-issue labelled `decision` for each design decision a person should read, or with `decisions: ask` in the
-[settings file](#levels) your approval of each one before the pull request
+issue labelled `decision` for each design decision a person should read, with `decisions: pr` in the
+[settings file](#levels) each one written into the pull request body instead, or with `decisions: ask` your approval
+of each one before the pull request
 ([How a run goes](skills/workflow/README.md#how-a-run-goes), [Decisions](skills/workflow/README.md#decisions)). Use it
 for a change a reviewer can judge as one pull request, and `pj-plan` for more. It asks for no approval, only what it
 cannot go on without. It works in `.claude/worktrees/run-<stamp>`, so your clone may be dirty, and it leaves a work
@@ -197,10 +198,11 @@ What it needs: a clone with an `origin` remote on GitHub, and `gh` 2.99.0 or lat
 request into the default branch once every check on it passes, and cleans up as `/annetaan:cleanup` would. Express
 mode asks you only a question that cannot be taken back, such as one about data, money or a contract. Every other
 question takes its recommended answer, marked `(by model)` in the design, and each one becomes an issue labelled
-`decision`, linked from the pull request under `## Decision issues`, so you read them afterwards. An express run
+`decision`, linked from the pull request under `## Decision issues`, so you read them afterwards. With
+`decisions: pr` each one is written in full into the pull request body under `## Run decisions` instead. An express run
 always starts from the default branch. When the review does not approve within its round cap, the change goes up as
 a draft pull request headed `## Not approved`, and nothing merges it. A repository turns express mode on with
-`express: true` and `decisions: issue`, the default, in its [settings file](#levels), which `/annetaan:settings` asks about. Without them, `ex-workflow` stops
+`express: true` and `decisions: issue`, the default, or `decisions: pr` in its [settings file](#levels), which `/annetaan:settings` asks about. Without them, `ex-workflow` stops
 before it makes a worktree. `mode=express` in the args of `/annetaan:workflow` runs express mode without the merge.
 
 What it needs: what `workflow` needs, and push access to the default branch.
@@ -370,7 +372,7 @@ one. Each drive posts one `**[pj-auto]** Drive digest` comment on the parent: wh
 ticked `(by model)`, which you can still overturn on the parent, and what waits on you. When something waits on you,
 nothing is merged: tick it on GitHub and run `/annetaan:ex-pj-auto <P>` again. A parent's open decision, the round
 cap and a stopped step still stop the drive. A repository turns express mode on with `express: true` and
-`decisions: issue` in its [settings file](#levels), as for [ex-workflow](#ex-workflow). `mode=express` in the args of `/annetaan:pj-auto` runs
+`decisions: issue` or `decisions: pr` in its [settings file](#levels), as for [ex-workflow](#ex-workflow). `mode=express` in the args of `/annetaan:pj-auto` runs
 express mode without the merge.
 
 What it needs: what `pj-auto` needs, and push access to the branch the project came from.
@@ -408,7 +410,7 @@ design session, how each standalone run's design answered its design review and 
 request proved right within 14 days, and how long pj-auto waited on your decisions, and an evaluator reads the code for how tidy the design is and how hard the problems are. Each
 number comes with a note when ten or fewer runs stand behind it, since ten runs is not enough to compare two designs. It shows the proposal with its
 reasons and asks, in one call, which level to use, which agents run on `agy`, whether express mode is on and whether a
-run files its decisions as issues or asks you, then once more when you picked both express mode and asking, and lists the runs in your clone's `IMPOSSIBLE.md`
+run files its decisions as issues, writes them into the pull request body or asks you, then once more when you picked both express mode and asking, and lists the runs in your clone's `IMPOSSIBLE.md`
 that stopped on other models than the choice gives, so you can pick some to run again. Then it works in a
 [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-settings.md`,
 commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
@@ -581,10 +583,10 @@ When a run's turn ends, Herdr.app tells the drive, which takes the next step. A 
 report has merged and cleaned up: the drive closes its tab and starts the next round. A run that asks a question,
 stops on an error, or ends with its issue open, such as with a draft pull request, keeps its tab and holds its issue.
 Answer it there, or read its report and close the tab to give the issue back. When nothing works and nothing can
-start, the drive prints a digest: the pull requests merged since it started, the decision issues filed since then,
-and what waits on you. Say anything to the drive, in its tab or in the Claude app, and it looks again.
+start, the drive prints a digest: the pull requests merged since it started, each with the titles of its
+`## Run decisions`, the decision issues filed since then, and what waits on you. Say anything to the drive, in its tab or in the Claude app, and it looks again.
 
-The drive runs only in a repository with `express: true` and `decisions: issue` in its [settings file](#levels), and
+The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its [settings file](#levels), and
 stops starting runs when that is turned off. One drive runs per clone. Run the skill again to see it, or with `runs=<n>` to change how many
 runs go at once. Runs go on when you close the drive's tab, and a drive started again counts them as its own.
 
@@ -650,12 +652,13 @@ at `standard` with the default runners. `level=<level>` does not change the runn
 The file may also carry `express: true`, which lets [ex-workflow](#ex-workflow), [ex-pj-auto](#ex-pj-auto),
 [ex-drive](#ex-drive) and `mode=express` run, or
 `express: false`, the same as no line. Any other value is ignored with a warning, as a bad level is.
-It may also carry `decisions: issue` or `decisions: ask`, how a run settles the decisions it makes on its own. `issue`,
-the same as no line, files each one as an issue labelled `decision` and lets `pj-auto` go ahead on one that can be
-taken back. `ask` asks you instead: a workflow run asks each fork in technology, infrastructure, database or delivery
+It may also carry `decisions: issue`, `decisions: pr` or `decisions: ask`, how a run settles the decisions it makes on
+its own. `issue`, the same as no line, files each one as an issue labelled `decision` and lets `pj-auto` go ahead on
+one that can be taken back. `pr` works as `issue` does, but files no issue: it writes each one in full into the pull
+request body under `## Run decisions`. `ask` asks you instead: a workflow run asks each fork in technology, infrastructure, database or delivery
 at its design and each such decision the change makes that the design does not settle during review, before the pull
-request, and `pj-auto` waits for your tick on every decision. Express mode needs `decisions: issue`: with
-`express: true` and `decisions: ask`, express mode does not run. Any other value is ignored with a warning.
+request, and `pj-auto` waits for your tick on every decision. Express mode needs `decisions: issue` or
+`decisions: pr`: with `express: true` and `decisions: ask`, express mode does not run. Any other value is ignored with a warning.
 The same file carries `exclude-labels`, which [ex-deps](#ex-deps) reads, and `merge-resolver`, which a merge of the base
 runs (see [the workflow README](skills/workflow/README.md)), and `/annetaan:settings` keeps every key it does not set.
 

@@ -372,7 +372,7 @@ test("start outside herdr stops not-in-herdr", () => {
 });
 
 const EXPRESS_OFF =
-  "express mode is off in this repository: it needs express: true and decisions: issue; /annetaan:settings sets both";
+  "express mode is off in this repository: it needs express: true and decisions: issue or pr; /annetaan:settings sets both";
 
 test("start with express off stops express-off", () => {
   setup({ tabs: { main: ["t0"] } });
@@ -405,6 +405,18 @@ test("start with express true and decisions ask stops express-off", () => {
       got.calls.filter((call) => call[1] === "do"),
       [],
     );
+  } finally {
+    setExpress(true);
+  }
+});
+
+test("tick with express true and decisions pr goes on", () => {
+  setup({ terminals: [drive()], issues: judged([plain(5), plain(6)]) });
+  setExpress(true, "pr");
+  try {
+    const got = ran(["tick"]);
+    assert.equal(got.out["status"], "going");
+    assert.notEqual(got.out["reason"], "express-off");
   } finally {
     setExpress(true);
   }
@@ -663,6 +675,14 @@ test("tick idle prints the digest", () => {
         title: "Done",
         url: "https://github.com/o/r/pull/40",
         closingIssuesReferences: [{ url: "https://github.com/o/r/issues/4" }],
+        body: "Closes #4\n\n# Done\n",
+      },
+      {
+        number: 42,
+        title: "Reported",
+        url: "https://github.com/o/r/pull/42",
+        closingIssuesReferences: [],
+        body: "Closes #7\n\n## Run decisions\n\n### Keep Redis\n\nArea: infrastructure\n\n#### What was decided\n\n```text\n### Fenced\n```\n\n### Three retries\n\nArea: delivery\n\n# Reported\n\n### Not a decision\n",
       },
     ],
     decisions: [{ number: 41, title: "A decision", url: "https://github.com/o/r/issues/41" }],
@@ -681,6 +701,14 @@ test("tick idle prints the digest", () => {
           title: "Done",
           url: "https://github.com/o/r/pull/40",
           closes: ["https://github.com/o/r/issues/4"],
+          decisions: [],
+        },
+        {
+          number: 42,
+          title: "Reported",
+          url: "https://github.com/o/r/pull/42",
+          closes: [],
+          decisions: ["Keep Redis", "Three retries"],
         },
       ],
       decisions: [{ number: 41, title: "A decision", url: "https://github.com/o/r/issues/41" }],

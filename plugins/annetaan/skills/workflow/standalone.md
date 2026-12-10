@@ -24,7 +24,7 @@ The run goes in this order:
 7. **Implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md` and **Commit** in `loop.md`, with the
    scope `work`, as **The shared steps in the standalone flow** below settles them.
 8. **Bringing the base in** below.
-9. **The work report** in `finish.md`, **The pull request** in `finish.md` and, with `decisions` `issue`, **The
+9. **The work report** in `finish.md`, **The pull request** in `finish.md` and, with `decisions` `issue` or `pr`, **The
    decisions** in `finish.md`.
 10. **Report to the user** below.
 
@@ -273,7 +273,7 @@ Every standalone run that got past the start message ends here, finished or stop
 - **the pull request URL**, when one was opened, and that it is assigned to you
 - **the issue URL** on a line of its own
 - **the `.worktreeinclude` pull request URL**, when **Sharing `.worktreeinclude`** opened or updated one, and that `/annetaan:cleanup <its number>` removes its worktree once it is merged or closed
-- **the decision issues**, when **The decisions** in `finish.md` ran: the URL of each issue in `filed`, each on a line of its own, or that no decision fell in the five areas, or the stop message it kept
+- **the decisions**, when **The decisions** in `finish.md` ran: under `issue` the URL of each issue in `filed`, under `pr` each title in `reported`, which the pull request body holds under `## Run decisions`, each on a line of its own, or that no decision fell in the five areas, or the stop message it kept
 - **the worktree `<WT>`**, and that the work report lives under it until cleanup, and the review seat worktrees beside it, `review-<name of WT>-<seat>`, which the same cleanup removes. The probes of the seats are under `<WORKDIR>/seats/`
 - **the path of the work report** (`<WORKDIR>/log.md`), which opens in an editor with the screenshots inline
 - the review files, under `<WORKDIR>/review/`

@@ -5,7 +5,8 @@ review approves, then a finish step**, with each role in a session of its own. T
 in the run's work report directory, one per round and one reply to each, so the whole review stays readable after the
 run. A standalone run works in a worktree of its own under `.claude/worktrees/`, so your own working tree stays free
 and may be dirty. It always ends in a pull request, and in an issue labelled `decision` for each design decision a
-person should read, or, with `decisions: ask` in the settings file, in your approval of each one before the pull request.
+person should read, or, with `decisions: pr` in the settings file, in a section of the pull request body for them, or,
+with `decisions: ask`, in your approval of each one before the pull request.
 
 workflow is the plugin's core skill for one implementation. You run it yourself for a change that fits one pull
 request. For larger work, pj-auto's issue step runs it once per sub-issue of a project (see [Driven from an issue](#driven-from-an-issue) and
@@ -130,7 +131,7 @@ final message say so.
 workflow run ("resume the workflow run", "ワークフローを再開して"). The run's worktree holds where it stands:
 `flow.sh status` reads the design, the commits since the start, the review files, the work report, the push and
 the working tree, and names the exact step that comes next, such as the design review, the seats of a review round,
-the commit, the push or the decision issues. The run shows you that in one message and asks once whether to go on as
+the commit, the push or the decisions. The run shows you that in one message and asks once whether to go on as
 designed or change the design first. A change goes to the design session, resumed on `agy` or started fresh, which
 rewrites the design. Then every session starts fresh and picks the run up at that step, uncommitted changes and
 review rounds included. A context summary in the middle of a run comes back the same way. A run of pj-auto is handed
@@ -162,7 +163,7 @@ flowchart TD
     commit --> sync["base merged in, only on a conflict<br/>settled by the repository's merge-resolver<br/>or resolved under review as a merge"]
     sync --> report["work report<br/>work-reports/2026-09-19-1346-a1b2c3d/"]
     report --> pr["push, then pull request<br/>log.md becomes the body"]
-    pr --> decisions["review seat a judges the decisions<br/>one issue labelled decision each"] --> clean(["you merge it, then<br/>cleanup"])
+    pr --> decisions["review seat a judges the decisions<br/>one issue labelled decision each,<br/>or the body's ## Run decisions"] --> clean(["you merge it, then<br/>cleanup"])
 
     classDef human fill:#fff,stroke:#888,stroke-dasharray: 5 5
     class req,clean,pjplan human
@@ -256,6 +257,12 @@ overturn it" as it stands: it is a full `/annetaan:workflow` request. The pull r
 for it under `## Decision issues`, right after its first line. Filing never holds the pull request back, and a
 run that could not file says why in its final message.
 
+With `decisions: pr` in the settings file ([Levels](../../README.md#levels)), the run judges the same decisions but
+files no issue and creates no label. It writes every decision in full into the pull request body under
+`## Run decisions`, right after its first line: one `### <title>` each, with its area and the same four parts. A
+second run rewrites the section in place. You read them in the pull request, and overturn one the same way, by
+running its "To overturn it" request.
+
 With `decisions: ask` in the settings file ([Levels](../../README.md#levels)), nothing is filed: you settle each
 decision before the pull request. The design session asks each fork in technology, infrastructure, database or
 delivery that your request and the code leave open, as an open question. During review, every seat raises each such
@@ -266,7 +273,7 @@ body lists the approved ones under `## Approved decisions`.
 ## Express mode
 
 `mode=express` in the args, which `/annetaan:ex-workflow` passes, runs the same flow with fewer stops, in a
-repository whose settings file says `express: true` and `decisions: issue`, the default ([Levels](../../README.md#levels)); elsewhere the run stops before
+repository whose settings file says `express: true` and `decisions: issue`, the default, or `decisions: pr` ([Levels](../../README.md#levels)); elsewhere the run stops before
 it makes a worktree. The design session answers each open question you could take back with its recommended option, marked
 `(by model)`, and only a question that cannot be taken back, such as one about data, money or a contract, is asked.
 Each answer it took is filed as a decision. The base is always the default branch, and ignored files
@@ -332,7 +339,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
   prompts/       the prompt of each sub-agent call, written by flow.sh prompt, seats and round, and the design-reply-<n>.md
                  turns, written by the main session
   decisions.md   the design decisions seat a judged at the finish, or `None.`
-  decisions.json the decision issues flow.sh decisions filed, so that a second run files none twice
+  decisions.json the decision issues flow.sh decisions filed, so that a second run files none twice, [] once a
+                 decisions: pr run put ## Run decisions into the pull request body
   review/        one file per review round, the reply to each, and the evidence files
     work-evidence.md
     work-round-1-a.md           what seat a proved in round 1, and `-b` for seat b at `high`
@@ -429,7 +437,7 @@ before it touches anything**.
 | `recover.md` | bringing a run back after a context summary or on a resume: the values `flow.sh status` gives, which sessions are alive, and the section each step `flow.sh status` names runs |
 | `merge-task.md` | the merge task, which resolves conflicts under review, for the standalone finish, from-pr and pj-auto's run of a sync |
 | `worktree.md` | the start check and the run's worktree, for the standalone run and from-pr |
-| `finish.md` | the work report, the pull request and the decision issues, for the standalone run and pj-auto's run of an issue |
+| `finish.md` | the work report, the pull request and the decision issues or the body's `## Run decisions`, for the standalone run and pj-auto's run of an issue |
 | `prompts/` | the templates `flow.sh prompt` fills into the prompt of each sub-agent call, one per kind, and `worktree-line.md`, the line every prompt ends with |
 | `roles/design.md` | the role for the design session, which writes the design into the work directory |
 | `roles/design-review.md` | the role for the design reviewer of a standalone run, which returns its review and writes no file |
@@ -450,7 +458,7 @@ Workflow runs these from the plugin's `scripts/`:
 - [level.ts](../../scripts/level.ts): the code `level.sh` runs
 - [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
 - [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
-- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, removes the seats at cleanup, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md` and lists them in the pull request body, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
+- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, removes the seats at cleanup, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md` and lists them in the pull request body, or writes them into the body under `## Run decisions`, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
 - [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge` and pj-auto's `run.sh merge`
 - [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
 - [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns and the design review on the Antigravity CLI

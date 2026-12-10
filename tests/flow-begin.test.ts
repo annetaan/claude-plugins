@@ -115,6 +115,27 @@ test("begin writes every field of each entry to run.json and prints them, and st
       { entry: "standalone", base: "main", issue: 5, decisions: "ask" },
     ],
     [
+      ["--entry", "standalone", "--base", "main", "--issue", "5", "--decisions", "pr"],
+      { entry: "standalone", base: "main", issue: 5, decisions: "pr" },
+    ],
+    [
+      [
+        "--entry",
+        "issue",
+        "--base",
+        "pj/88",
+        "--issue",
+        "12",
+        "--parent",
+        "88",
+        "--tmp",
+        tmp,
+        "--decisions",
+        "pr",
+      ],
+      { entry: "issue", base: "pj/88", issue: 12, parent: 88, tmp, decisions: "pr" },
+    ],
+    [
       ["--head", "feat/x", "--entry", "pr", "--pr", "7", "--base", "main"],
       { entry: "pr", base: "main", head: "feat/x", pr: 7 },
     ],
@@ -213,7 +234,7 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
     [[...issue, ...common], "begin --entry issue takes --issue, --parent, --tmp and --decisions"],
     [
       [...STANDALONE.slice(0, -2), "--decisions", "maybe", ...common],
-      "begin needs --decisions issue or ask",
+      "begin needs --decisions issue, pr or ask",
     ],
     [[...STANDALONE, "--base", "y", ...common], "begin: --base given twice"],
     [[...STANDALONE, ...common, "--bogus"], "begin: --bogus is not a flag"],
@@ -245,6 +266,29 @@ test("begin: --express on a standalone run writes express true and status prints
   assert.deepEqual([out.status, out.express], ["ok", true]);
   assert.equal(JSON.parse(read(join(out.workdir, "run.json"))).express, true);
   assert.equal(flowJson("status", wt).express, true);
+});
+
+test("begin: --express with --decisions pr writes express true and decisions pr", () => {
+  setup();
+  const out = flowJson(
+    "begin",
+    wt,
+    ...STANDALONE.slice(0, -2),
+    "--decisions",
+    "pr",
+    "--express",
+    "--level",
+    "high",
+    "--source",
+    "file",
+  );
+  assert.deepEqual([out.status, out.express, out.decisions], ["ok", true, "pr"]);
+  const runJson = JSON.parse(read(join(out.workdir, "run.json")));
+  assert.deepEqual([runJson.express, runJson.decisions], [true, "pr"]);
+  assert.deepEqual(
+    [flowJson("status", wt).express, flowJson("status", wt).decisions],
+    [true, "pr"],
+  );
 });
 
 test("begin: without --express run.json holds express false", () => {

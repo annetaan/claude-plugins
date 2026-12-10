@@ -9,6 +9,7 @@ import {
   settingsAt,
 } from "../../../scripts/open-issues.ts";
 import { readExpressNext } from "../../../scripts/project.ts";
+import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
 import { parseExcludeLabels } from "../../../scripts/pure/exclude-labels.ts";
 import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
@@ -59,10 +60,11 @@ tick    {"status":"going","runs","started","closed","going"}: a terminal still w
         started: [{"kind":"workflow"|"pj-auto"|"deps","issue","url","terminal","session"}]
         closed:  [{"kind","issue","url","terminal"}], the runs that finished, killed and removed
         going:   [{"kind","issue","url","terminal","status":"working"|"idle"|"none"}]
-        digest:  {"since","merged":[{"number","title","url","closes"}],"decisions":[{"number","title","url"}],
-                 "waits":[...]}. since: when the drive terminal was created. merged: the pull requests merged into
-                 the default branch since then, with the issues each closes. decisions: the open issues labelled
-                 decision created since then. waits, each with why:
+        digest:  {"since","merged":[{"number","title","url","closes","decisions"}],
+                 "decisions":[{"number","title","url"}],"waits":[...]}. since: when the drive terminal was
+                 created. merged: the pull requests merged into the default branch since then, with the issues
+                 each closes and the titles of its ## Run decisions section, [] without one. decisions: the
+                 open issues labelled decision created since then. waits, each with why:
                  asks, error, ended, exited  {"url","terminal","session","prs":[{"url","draft","state"}]}, a run
                                              that holds its issue until its tab is closed
                  deps      {"terminal","session","status":"blocked"|"error"}, the ex-deps tab waits on the user,
@@ -139,7 +141,7 @@ const expressOn = (main: string): boolean =>
   ).express === true;
 
 const EXPRESS_OFF =
-  "express mode is off in this repository: it needs express: true and decisions: issue; /annetaan:settings sets both";
+  "express mode is off in this repository: it needs express: true and decisions: issue or pr; /annetaan:settings sets both";
 
 const runsOf = (args: readonly string[]): number | null => {
   if (args.length === 0) {
@@ -308,7 +310,7 @@ const mergedSince = (branch: string, since: string): readonly unknown[] =>
         "--limit",
         "100",
         "--json",
-        "number,title,url,closingIssuesReferences",
+        "number,title,url,closingIssuesReferences,body",
       ]),
       "gh pr list",
     ) as readonly {
@@ -316,12 +318,14 @@ const mergedSince = (branch: string, since: string): readonly unknown[] =>
       readonly title: string;
       readonly url: string;
       readonly closingIssuesReferences: readonly Ref[];
+      readonly body: string;
     }[]
   ).map((pr) => ({
     number: pr.number,
     title: pr.title,
     url: pr.url,
     closes: pr.closingIssuesReferences.map((issue) => issue.url),
+    decisions: runDecisionTitles(pr.body),
   }));
 
 const decisionsSince = (since: string): unknown =>

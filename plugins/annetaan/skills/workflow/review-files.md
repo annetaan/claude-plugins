@@ -80,7 +80,7 @@ One line per finding the round left open: `fixed` with what changed, or `disagre
 
 ## The decisions file
 
-At the finish of a run with `decisions` `issue`, seat a writes `<WORKDIR>/decisions.md`, next to `log.md` and outside `review/`, and `flow.sh decisions <WT> <m>` files one GitHub issue labelled `decision` per entry, pointing at pull request `<m>`. The headings are fixed and in English. The text is in the repository's language. `Area: question` is an open question the run answered itself, one entry per `Answered: ... (by model)` line of `<WORKDIR>/design.md`, which the lint counts. `### To overturn it` holds a full `/annetaan:workflow` request a human can run as it is. A run with nothing to report writes `# Decisions` followed by `None.` alone.
+At the finish of a run with `decisions` `issue` or `pr`, seat a writes `<WORKDIR>/decisions.md`, next to `log.md` and outside `review/`, and `flow.sh decisions <WT> <m>` files one GitHub issue labelled `decision` per entry, pointing at pull request `<m>`, or under `pr` writes every entry into the body of `<m>` under `## Run decisions`, each heading one level deeper. The headings are fixed and in English. The text is in the repository's language. `Area: question` is an open question the run answered itself, one entry per `Answered: ... (by model)` line of `<WORKDIR>/design.md`, which the lint counts. `### To overturn it` holds a full `/annetaan:workflow` request a human can run as it is. A run with nothing to report writes `# Decisions` followed by `None.` alone.
 
 ## The lint
 
