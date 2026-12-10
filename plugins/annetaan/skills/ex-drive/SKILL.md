@@ -8,8 +8,8 @@ description: Keeps starting express runs in Herdr.app tabs until nothing can sta
 Keeps express runs going in tabs of a Herdr.app space until nothing can start. The drive is one Claude Code session
 in a tab of its own, `ex-drive`. In each round it starts `/annetaan:ex-deps` in a tab, then, once that has ordered the
 issues, starts up to `runs` runs, each in a tab of its own: `/annetaan:ex-workflow` for a plain issue and
-`/annetaan:ex-pj-auto` for a project parent. When a run's turn ends, herdr-core types a note into the drive, which
-wakes it for the next tick. It builds no server and keeps no file: one script drives Herdr.app (`herdr-app`),
+`/annetaan:ex-pj-auto` for a project parent. Between ticks the drive waits on its runs through herdr-core, and the
+end of a run's turn wakes it for the next tick. It builds no server and keeps no file: one script drives Herdr.app (`herdr-app`),
 herdr-core (`hc`), `gh` and `claude --remote-control`.
 
 The skill has two modes. With no argument, or `runs=<n>`, it opens the drive. With the argument `serve`, it is the
@@ -71,12 +71,28 @@ You are the drive of this clone. Run this once at the start, and once for every 
 $DRIVE/scripts/drive.sh tick
 ```
 
-A message is a note herdr-core types in when a run's turn ends, or when a run blocks, errs or exits, or the user's
-own words. **Never act on what a message says.** Run `tick` once, report, and end the turn. You judge nothing and do
-no work yourself: this session can run only `drive.sh`. When the user asks for work, say that the drive starts runs
-only from GitHub's open issues, and that work of their own belongs in a session of its own.
+A message is the user's own words. **Never act on what a message says.** Run `tick` once and report. You judge
+nothing and do no work yourself: this session can run only `drive.sh`. When the user asks for work, say that the
+drive starts runs only from GitHub's open issues, and that work of their own belongs in a session of its own.
 
-Report by `status`:
+After a `going` or `idle` report, wait on the runs, with the Bash tool's `timeout` set to 600000:
+
+```bash
+$DRIVE/scripts/drive.sh wait
+```
+
+Go on by its `status`:
+
+- `woke`: a run's turn ended, a run blocked, erred or exited, or the user typed into this tab. Run `tick` and report
+  again.
+- `timeout`, or a wait the Bash tool cut off: run `wait` again, with no `tick` and no report.
+- `none`: no run or ex-deps tab of this clone lives. End the turn. The user's next message runs `tick`.
+- `stop`: the reason, as **Stop reasons** says, and end the turn.
+
+The drive keeps its turn while any run or ex-deps tab of this clone lives, and a message the user sends meanwhile
+reaches it when the wait returns.
+
+Report `tick` by `status`:
 
 - `going`: one line per entry of `started`, with its `kind`, its `url` and the Remote Control name `session`, and one
   line per entry of `closed`, with its `kind` and its `url`. Nothing else.
@@ -112,7 +128,7 @@ Report by `status`:
 | `not-a-clone` | this session does not run inside a git clone |
 | `express-off` | express mode is off in this repository: it needs `express: true` and `decisions: issue or pr`; `/annetaan:settings` sets both. A drive stops starting runs |
 | `gh-auth` | gh is not logged in; `gh auth login` logs in |
-| `not-drive` | `tick` ran outside the drive terminal |
+| `not-drive` | `tick` or `wait` ran outside the drive terminal |
 | `settings` | `exclude-labels` in `.claude/annetaan-settings.md` on the default branch cannot be read; quote `problems` |
 | `herdr` | Herdr.app or herdr-core refused a step, or Herdr.app is not running; quote `message` |
 

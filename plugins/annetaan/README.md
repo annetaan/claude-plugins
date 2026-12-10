@@ -579,12 +579,14 @@ Control named `<space>: #<n>`: `/annetaan:ex-workflow` for a plain issue and `/a
 parent. It picks only issues that no open issue blocks, lowest number first. It leaves a plain issue labelled `doing`
 alone, and a project parent whose next step waits on you. Each run starts with your own settings and permissions.
 
-When a run's turn ends, Herdr.app tells the drive, which takes the next step. A run whose issue closed after its last
+Between steps the drive waits on its runs, and the end of a run's turn wakes it for the next step. A run whose issue closed after its last
 report has merged and cleaned up: the drive closes its tab and starts the next round. A run that asks a question,
 stops on an error, or ends with its issue open, such as with a draft pull request, keeps its tab and holds its issue.
 Answer it there, or read its report and close the tab to give the issue back. When nothing works and nothing can
 start, the drive prints a digest: the pull requests merged since it started, each with the titles of its
-`## Run decisions`, the decision issues filed since then, and what waits on you. Say anything to the drive, in its tab or in the Claude app, and it looks again.
+`## Run decisions`, the decision issues filed since then, and what waits on you, then goes on waiting while any run's
+tab is open. Say anything to the drive, in its tab or in the Claude app, and it looks again, within nine minutes when
+it is waiting.
 
 The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its [settings file](#levels), and
 stops starting runs when that is turned off. One drive runs per clone. Run the skill again to see it, or with `runs=<n>` to change how many
