@@ -17,7 +17,8 @@ import {
   mergeJudgement,
 } from "../../../scripts/pure/deps-graph.ts";
 import { renderRecord } from "../../../scripts/pure/deps-record.ts";
-import { parseSettings, SETTINGS_PATH } from "../../../scripts/pure/ex-settings.ts";
+import { parseExcludeLabels } from "../../../scripts/pure/exclude-labels.ts";
+import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import { squeeze } from "../../../scripts/pure/text.ts";
 import { Failure, UsageError, entry } from "../../../scripts/status.ts";
 
@@ -44,7 +45,7 @@ apply reads GitHub again, ${SETTINGS_PATH} at the sha of issues.json, and <dir>/
         {"issues":[{"number","fingerprint","files","needs":[{"number","why"}],"neededBy":[{"number","why"}]}]}
         It writes the edges, then the record, per blocked issue, and prints
         {"status":"ok","added","removed","keptOff","held","unordered","waitsOnYou","stale","records"}.
-Stops, each writing nothing: {"status":"stop","reason":"settings","problems"} when ${SETTINGS_PATH} does not parse,
+Stops, each writing nothing: {"status":"stop","reason":"settings","problems"} when exclude-labels in ${SETTINGS_PATH} cannot be read,
 {"status":"stop","reason":"judgement","problems"} when the judgement misses a stale issue, names a number outside the
 set or does not parse, and {"status":"stop","reason":"cycle","cycle"} when the needs close a cycle with the edges
 on GitHub.
@@ -75,7 +76,7 @@ const read = (args: readonly string[]): string => {
   const out = outDir(args);
   const top = topLevel();
   const { ref, sha } = originDefault(top);
-  const settings = parseSettings(settingsAt(top, sha));
+  const settings = parseExcludeLabels(settingsAt(top, sha));
   if ("problems" in settings) {
     return printed({ status: "stop", reason: "settings", problems: settings.problems });
   }
@@ -249,7 +250,7 @@ const apply = (args: readonly string[]): string => {
   } catch {
     throw new Failure(`no issues.json in ${out}. run deps.sh read --out ${out} first`);
   }
-  const settings = parseSettings(settingsAt(top, readSet.sha));
+  const settings = parseExcludeLabels(settingsAt(top, readSet.sha));
   if ("problems" in settings) {
     return printed({ status: "stop", reason: "settings", problems: settings.problems });
   }

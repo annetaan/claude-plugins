@@ -279,6 +279,63 @@ test("showFields gives the file's runners, and the defaults when there is no fil
   );
 });
 
+const SHARED = `---
+exclude-labels: [wontfix, idea]
+level: high
+runners:
+  workflow-design: agy
+express: true
+merge-resolver: bash scripts/resolve.sh
+decisions: issue
+notes: kept
+  - first
+  - second
+evaluated: 2026-01-01
+review-by: 2026-04-01
+---
+
+Body.
+`;
+
+test("showFields gives kept, the lines of every key the settings skill does not own, verbatim and in file order", () => {
+  const today = "2026-02-01";
+  const read = { problem: null, ref: "origin/main", text: SHARED };
+  const shown = showFields(read, null, today);
+  assert.deepEqual(shown["kept"], [
+    "exclude-labels: [wontfix, idea]",
+    "merge-resolver: bash scripts/resolve.sh",
+    "notes: kept",
+    "  - first",
+    "  - second",
+  ]);
+  assert.deepEqual([shown["level"], shown["express"], shown["warning"]], ["high", true, null]);
+  const parsed = parseLevelFile(SHARED);
+  assert.equal(parsed.invalid, null);
+  const legacy = {
+    problem: null,
+    ref: "origin/main",
+    text: SHARED.replace("runners:\n  workflow-design: agy\n", "runner: claude\n"),
+  };
+  const ignored = showFields(legacy, null, today);
+  assert.match(String(ignored["warning"]), /runner is replaced by runners; ignored$/u);
+  assert.deepEqual(ignored["kept"], shown["kept"]);
+});
+
+test("showFields gives kept [] with no file, no front matter or an unreadable branch", () => {
+  const today = "2026-02-01";
+  assert.deepEqual(
+    showFields({ problem: null, ref: "origin/main", text: null }, null, today)["kept"],
+    [],
+  );
+  assert.deepEqual(
+    showFields({ problem: null, ref: "origin/main", text: "exclude-labels: [a]\n" }, null, today)[
+      "kept"
+    ],
+    [],
+  );
+  assert.deepEqual(showFields({ problem: "offline" }, null, today)["kept"], []);
+});
+
 test("withFallback gives opus at the same effort for fable and null for any other model", () => {
   assert.deepEqual(withFallback("fable", "medium"), {
     model: "fable",

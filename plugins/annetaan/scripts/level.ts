@@ -10,12 +10,12 @@ import {
   historyGroups,
   isDate,
   parseLevelFile,
-  PATH_IN_REPO,
   runIssues,
   showFields,
   type LevelRead,
   type MergedPr,
 } from "./pure/level-file.ts";
+import { SETTINGS_PATH } from "./pure/settings-file.ts";
 import { summarizeDecisionWaits, type ProjectComments } from "./pure/decision-waits.ts";
 import { DESIGN_COMMENT } from "./pure/comment-markers.ts";
 import { detectPrSignals, parseUnifiedZeroDiff, type PrSignalInput } from "./pure/reverts.ts";
@@ -27,7 +27,10 @@ const USAGE = `usage: level.sh show <dir> [<level>]                the level of 
                                                     workflow-design-reviewer, pj-planner, pj-reviewer), read from the
                                                     runners: block of the same file: a role the block leaves out, or
                                                     every role when the file is missing or ignored, gets its default,
-                                                    claude for workflow-design and agy for the others. <level>,
+                                                    claude for workflow-design and agy for the others, and
+                                                    kept, the front matter lines of the keys /annetaan:settings does
+                                                    not set, such as exclude-labels and merge-resolver, verbatim and in
+                                                    file order, [] when there is no file or no front matter. <level>,
                                                     standard or high, overrides the level only
        level.sh history <dir> [--since <YYYY-MM-DD>]
                                                     the pull requests merged after <YYYY-MM-DD>, or after the settings file's
@@ -66,7 +69,7 @@ const readFile = (where: string): LevelRead => {
     return { problem: oneLine(fetched.stderr, "git fetch failed") };
   }
   const ref = `origin/${branch}`;
-  const shown = run(["git", "-C", where, "show", `${ref}:${PATH_IN_REPO}`]);
+  const shown = run(["git", "-C", where, "show", `${ref}:${SETTINGS_PATH}`]);
   return { problem: null, ref, text: shown.code === 0 ? shown.stdout : null };
 };
 

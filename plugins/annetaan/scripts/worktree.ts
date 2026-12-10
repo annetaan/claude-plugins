@@ -24,7 +24,7 @@ const USAGE = `usage: worktree.sh start                          check the clone
                                                   copy into it the ignored files <MAIN>/.worktreeinclude lists, and print
                                                   ignored, copied, notIgnored and the unlisted ignored files
        worktree.sh sync <name> <base>             whether HEAD of the run-* worktree <name> conflicts with origin/<base>; on a conflict, start the merge,
-                                                  and print merged when the repository's .claude/annetaan-merge.sh settles every conflict
+                                                  and print merged when the merge-resolver of .claude/annetaan-settings.md settles every conflict
        worktree.sh pr [<number>]                  the open pull request <number>, or the open pull requests of the user that conflict
        worktree.sh proposal <prefix> <base>       the newest open pull request into <base> from a branch <prefix>/*, or null
        worktree.sh propose <name> <base> --prefix <prefix> --path <path> --subject <subject> --title <title> --body <file>

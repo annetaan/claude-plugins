@@ -91,6 +91,8 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["the level skill", anywhere],
   ["skills/level", anywhere],
   ["annetaan-level.md", anywhere],
+  ["annetaan-ex.md", anywhere],
+  ["annetaan-merge.sh", anywhere],
   ["level file", anywhere],
 ]);
 

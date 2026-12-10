@@ -159,7 +159,7 @@ flowchart TD
         review -->|approve| commit
     end
 
-    commit --> sync["base merged in, only on a conflict<br/>settled by the repository's merge command<br/>or resolved under review as a merge"]
+    commit --> sync["base merged in, only on a conflict<br/>settled by the repository's merge-resolver<br/>or resolved under review as a merge"]
     sync --> report["work report<br/>work-reports/2026-09-19-1346-a1b2c3d/"]
     report --> pr["push, then pull request<br/>log.md becomes the body"]
     pr --> decisions["review seat a judges the decisions<br/>one issue labelled decision each"] --> clean(["you merge it, then<br/>cleanup"])
@@ -195,7 +195,7 @@ commits that passed review. The shape of the issues is in [shared/format.md](../
 of the pull requests in [shared/between-skills.md](../../shared/between-skills.md).
 
 pj-auto's issue step merges the branch the project came from into the project's branch before its issue when that branch
-has moved, and its project-pr step does it again once every sub-issue is closed, before it opens the project's pull request. When that merge stops on conflicts that the repository's merge command
+has moved, and its project-pr step does it again once every sub-issue is closed, before it opens the project's pull request. When that merge stops on conflicts that the repository's merge-resolver
 (see [Conflicts](#conflicts)) does not settle, pj-auto runs this skill's
 merge task from `pj-auto/steps/run-sync.md`, which resolves them with its review rounds. Its commit is the merge commit, and pj-auto
 pushes it. A stop before that commit leaves the merge in progress in the worktree, and the next sync redoes it.
@@ -204,7 +204,7 @@ pushes it. A stop before that commit leaves the merge in progress in the worktre
 
 **When the pull request would conflict from the start**, the finish step settles it before the push. The base may have
 moved while the run went on. When the branch merges into it cleanly, nothing happens and GitHub merges it later. When it
-conflicts, the run merges the base into the branch and, unless the repository's merge command below settles them,
+conflicts, the run merges the base into the branch and, unless the repository's merge-resolver below settles them,
 resolves the conflicts under review, with the live
 implementation session and review seats and the same five-round cap, and its commit is the merge commit. The
 review rounds are `merge-round-<r>.md` in the work report.
@@ -216,21 +216,28 @@ fast-forward, and the worktree is removed, with its review files moved into your
 number named, it takes the one conflicting pull request of yours that GitHub reports, or asks which. A project's pull
 request from `pj/<n>` goes to `pj-auto`, which brings the source branch into the project's branch again.
 
-**A repository can settle its own mechanical conflicts** with a merge command, such as a version line both sides
+**A repository can settle its own mechanical conflicts** with a merge-resolver, such as a version line both sides
 bumped or numbers a tool writes from the tree. Every merge this skill and pj-auto start (the finish step, a pull
 request that conflicts later, and pj-auto's sync) runs it first, before any merge task:
 
-- It is the tracked file `.claude/annetaan-merge.sh` at the root of the repository. Without it, every merge behaves
-  as described above.
-- When a merge stops on conflicts, it runs as `bash .claude/annetaan-merge.sh <file>...` from the root of the
-  worktree, with the merge in progress and the conflicted files of `git diff --name-only --diff-filter=U` as its
-  arguments, in that order. It does not run when `.claude/annetaan-merge.sh` is itself among them.
+- It is the `merge-resolver` line in the front matter of `.claude/annetaan-settings.md`, the file that also holds the
+  level, and its value is a shell command line. Without the line, or with an empty value, every merge behaves as
+  described above:
+
+  ```yaml
+  merge-resolver: bash scripts/merge-resolve.sh
+  ```
+
+- When a merge stops on conflicts, the line is read from the worktree as the merge left it, so a resolver the base
+  brings in already runs. It runs as `bash -c '<value> "$@"' merge-resolver <file>...` from the root of the worktree,
+  with the merge in progress and the conflicted files of `git diff --name-only --diff-filter=U` as its arguments, in
+  that order. It does not run when `.claude/annetaan-settings.md` is itself among them.
 - It may change and `git add` any tracked file. It must not commit, abort or reset.
 - It succeeds when it exits 0 and no conflicted file is left. Then `git commit --no-edit` records the merge, through
   the repository's commit hooks, and no merge task runs. The report names the files it settled.
 - Anything else, a non-zero exit, a conflict left, or the commit or a hook failing, puts the worktree back exactly as
-  `git merge` left it, whatever the command wrote, and the merge task resolves every conflict under review as above.
-  So a command settles all of a merge's conflicts or none of them.
+  `git merge` left it, whatever the resolver wrote, and the merge task resolves every conflict under review as above.
+  So a resolver settles all of a merge's conflicts or none of them.
 
 ## Decisions
 

@@ -112,7 +112,7 @@ Report by `status`:
 | `express-off` | express mode is off in this repository: it needs `express: true` and `decisions: issue`; `/annetaan:settings` sets both. A drive stops starting runs |
 | `gh-auth` | gh is not logged in; `gh auth login` logs in |
 | `not-drive` | `tick` ran outside the drive terminal |
-| `settings` | `.claude/annetaan-ex.md` on the default branch does not parse; quote `problems` |
+| `settings` | `exclude-labels` in `.claude/annetaan-settings.md` on the default branch cannot be read; quote `problems` |
 | `herdr` | Herdr.app or herdr-core refused a step, or Herdr.app is not running; quote `message` |
 
 ## Rules

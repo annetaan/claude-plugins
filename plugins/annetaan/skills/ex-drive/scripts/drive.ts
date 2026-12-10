@@ -9,7 +9,8 @@ import {
   settingsAt,
 } from "../../../scripts/open-issues.ts";
 import { readExpressNext } from "../../../scripts/project.ts";
-import { parseSettings, SETTINGS_PATH } from "../../../scripts/pure/ex-settings.ts";
+import { parseExcludeLabels } from "../../../scripts/pure/exclude-labels.ts";
+import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import {
   childRun,
@@ -80,7 +81,7 @@ Stops: {"status":"stop","reason","message"} with reason
   express-off   express mode is off in this repository
   gh-auth       gh is not logged in
   not-drive     tick ran outside the drive terminal
-  settings      .claude/annetaan-ex.md does not parse, with problems
+  settings      exclude-labels in ${SETTINGS_PATH} cannot be read, with problems
   herdr         Herdr.app or herdr-core refused a step, or is not running
 `;
 
@@ -377,9 +378,11 @@ const tick = (args: readonly string[]): string => {
     return stop("herdr", `the drive terminal ${self} is in no space of Herdr.app`);
   }
   const origin = originDefault(main);
-  const settings = parseSettings(settingsAt(main, origin.sha));
+  const settings = parseExcludeLabels(settingsAt(main, origin.sha));
   if ("problems" in settings) {
-    return stop("settings", `${SETTINGS_PATH} does not parse`, { problems: settings.problems });
+    return stop("settings", `exclude-labels in ${SETTINGS_PATH} cannot be read`, {
+      problems: settings.problems,
+    });
   }
   const full = repo();
   const github = readGithub(full, settings.excludeLabels);

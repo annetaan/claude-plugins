@@ -1,9 +1,10 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { hasSubmodules, listed, mainWorktree, realPath, revParse, worktreeList } from "./clone.ts";
 import { git, run } from "./command.ts";
 import { withCloneLock } from "./fetch.ts";
 import { freeName, stampOf } from "./pure/reports.ts";
+import { mergeResolver, SETTINGS_PATH } from "./pure/settings-file.ts";
 import { splitLines } from "./pure/text.ts";
 import { Failure, stop } from "./status.ts";
 import { moveReports } from "./work-reports.ts";
@@ -54,8 +55,6 @@ export const addWorktree = (
     return { name, path };
   });
 
-const MERGE_COMMAND = ".claude/annetaan-merge.sh";
-
 type MergeResult =
   | { readonly kind: "merged"; readonly sha: string; readonly settled: readonly string[] }
   | { readonly kind: "conflict"; readonly files: readonly string[] };
@@ -63,8 +62,13 @@ type MergeResult =
 const unmergedIn = (wt: string): readonly string[] =>
   splitLines(git(wt, ["diff", "--name-only", "--diff-filter=U"]));
 
-const settledByCommand = (wt: string, files: readonly string[]): boolean =>
-  run(["bash", MERGE_COMMAND, ...files], { cwd: wt }).code === 0 &&
+const resolverIn = (wt: string): string | null => {
+  const path = join(wt, SETTINGS_PATH);
+  return mergeResolver(existsSync(path) ? readFileSync(path, "utf8") : null);
+};
+
+const settledByResolver = (wt: string, resolver: string, files: readonly string[]): boolean =>
+  run(["bash", "-c", `${resolver} "$@"`, "merge-resolver", ...files], { cwd: wt }).code === 0 &&
   unmergedIn(wt).length === 0 &&
   run(["git", "-C", wt, "commit", "--no-edit", "--cleanup=strip"]).code === 0;
 
@@ -81,10 +85,11 @@ export const mergeIn = (wt: string, ref: string, message: string | null): MergeR
     run(["git", "-C", wt, "merge", "--abort"]);
     throw new Failure(`git merge ${ref} failed: ${(merged.stderr || merged.stdout).trim()}`);
   }
-  if (!existsSync(join(wt, MERGE_COMMAND)) || files.includes(MERGE_COMMAND)) {
+  const resolver = files.includes(SETTINGS_PATH) ? null : resolverIn(wt);
+  if (resolver === null) {
     return { kind: "conflict", files };
   }
-  if (settledByCommand(wt, files)) {
+  if (settledByResolver(wt, resolver, files)) {
     return { kind: "merged", sha: revParse(wt, "HEAD"), settled: files };
   }
   git(wt, ["reset", "--quiet", "--hard", start]);

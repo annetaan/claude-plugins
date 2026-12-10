@@ -30,9 +30,9 @@ act by `status`.
 
 - **`current`**: `<base>` contains `<from>` already. Hand back `in <sha>`, with `sha`.
 - **`merged`**: `sync` made the merge commit `sha` and pushed it to `<base>`. `settled` is empty when git merged
-  with no conflict, and otherwise names the conflicted files the repository's `.claude/annetaan-merge.sh` settled,
+  with no conflict, and otherwise names the conflicted files the repository's `merge-resolver` settled,
   which the commit hooks then passed. Print `<from> merged into <base> as <short sha>`, with
-  `, <n> file(s) settled by .claude/annetaan-merge.sh` when `settled` is not empty, and hand back `in <sha>`.
+  `, <n> file(s) settled by merge-resolver` when `settled` is not empty, and hand back `in <sha>`.
 - **`conflict`**: the merge stopped on conflicts in `files`, and stays in progress in the sync worktree, on top of
   `start`. Print `<from> conflicts with <base> in <n> file(s)`, and enter the sync worktree.
 

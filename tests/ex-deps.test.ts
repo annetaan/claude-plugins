@@ -114,22 +114,25 @@ git("commit", "-q", "-m", "init");
 git("remote", "add", "origin", "../origin.git");
 git("push", "-q", "origin", "main");
 
-const SETTING = join(work, ".claude/annetaan-ex.md");
+const SETTING = join(work, ".claude/annetaan-settings.md");
 
 const setSetting = (text: string | null): void => {
   if (text === null) {
     if (existsSync(SETTING)) {
-      git("rm", "-q", ".claude/annetaan-ex.md");
+      git("rm", "-q", ".claude/annetaan-settings.md");
       git("commit", "-q", "-m", "drop the setting");
     }
   } else {
     mkdirSync(join(work, ".claude"), { recursive: true });
     writeFileSync(SETTING, text);
-    git("add", ".claude/annetaan-ex.md");
+    git("add", ".claude/annetaan-settings.md");
     git("commit", "-q", "-m", "the setting");
   }
   git("push", "-q", "origin", "main");
 };
+
+const settingsWith = (excludeLabels: string): string =>
+  `---\nlevel: standard\nrunners:\n  workflow-design: claude\nexpress: true\n${excludeLabels}\nmerge-resolver: bash resolve.sh\nevaluated: 2026-12-07\nreview-by: 2099-01-01\n---\n\nHeld back.\n`;
 
 type FakeIssue = {
   number: number;
@@ -274,23 +277,32 @@ test("read creates the ask label when it is missing, and not again", () => {
   assert.deepEqual(written(), []);
 });
 
-test("read leaves an issue with a label .claude/annetaan-ex.md excludes out of the set, reading the file at origin's default branch", () => {
-  setSetting("---\nexclude-labels: [idea]\n---\n\nHeld back.\n");
-  writeFileSync(SETTING, "---\nexclude-labels: [other]\n---\n");
+test("read leaves an issue with a label exclude-labels in .claude/annetaan-settings.md excludes out of the set, reading the file at origin's default branch", () => {
+  setSetting(settingsWith("exclude-labels: [idea]"));
+  writeFileSync(SETTING, settingsWith("exclude-labels: [other]"));
   setup([plain(1), plain(2, { labels: ["idea"] }), plain(3, { labels: ["other"] })]);
   const read = deps("read");
   assert.deepEqual([read["set"], read["excludeLabels"]], [[1, 3], ["idea"]]);
-  git("checkout", "-q", "--", ".claude/annetaan-ex.md");
+  git("checkout", "-q", "--", ".claude/annetaan-settings.md");
   setSetting(null);
 });
 
-test("a malformed .claude/annetaan-ex.md stops settings and writes nothing", () => {
-  setSetting("exclude-labels: [idea]\n");
+test("a malformed exclude-labels in .claude/annetaan-settings.md stops read and apply with settings and writes nothing", () => {
+  setSetting(settingsWith("exclude-labels: [idea]"));
   setup([plain(1)], { ask: false });
+  assert.equal(deps("read")["status"], "ok");
+  setSetting(settingsWith("exclude-labels: idea"));
+  const sha = spawnSync("git", ["rev-parse", "origin/main"], { cwd: work, env, encoding: "utf8" });
+  const issues = JSON.parse(readFileSync(join(out, "issues.json"), "utf8")) as object;
+  writeFileSync(join(out, "issues.json"), JSON.stringify({ ...issues, sha: sha.stdout.trim() }));
+  clearWrites();
+  const applied = deps("apply");
+  assert.deepEqual([applied["status"], applied["reason"]], ["stop", "settings"]);
   const read = deps("read");
-  assert.equal(read["status"], "stop");
-  assert.equal(read["reason"], "settings");
-  assert.ok((read["problems"] as readonly string[]).length > 0);
+  assert.deepEqual([read["status"], read["reason"]], ["stop", "settings"]);
+  assert.deepEqual(read["problems"], [
+    ".claude/annetaan-settings.md: exclude-labels is not a list of label names, such as [wontfix, idea]",
+  ]);
   assert.deepEqual(written(), []);
   setSetting(null);
 });

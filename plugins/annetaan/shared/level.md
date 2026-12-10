@@ -8,7 +8,7 @@ files that names the directory `level.sh` runs in and whether `<level>` comes fr
    `level=<level>` in the args, `standard` or `high`, and is left out when the args carry none. The level and the
    runners are read from `.claude/annetaan-settings.md` on origin's default branch, and from nowhere else.
 2. It prints `status: ok` with `level`, `source` (`file`, `override` or `default`), `ref`, `evaluated`, `reviewBy`,
-   `runners`, `express`, `decisions`, `warning`, `line`, `agents` and `seats`. `decisions` is `issue` or `ask`, what
+   `runners`, `express`, `decisions`, `warning`, `kept`, `line`, `agents` and `seats`. `decisions` is `issue` or `ask`, what
    the file's `decisions:` line says, and `issue` without one: `issue` files each decision a run makes on its own as
    an issue labelled `decision`, `ask` asks the user instead. `express` says whether express mode may run: it is
    `true` only when the file says `express: true` and `decisions: issue`.

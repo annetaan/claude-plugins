@@ -2,7 +2,7 @@ import { run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
 import { DEPS_RECORD } from "./pure/comment-markers.ts";
 import { type DepsRecord, fingerprintOf, parseRecord } from "./pure/deps-record.ts";
-import { SETTINGS_PATH } from "./pure/ex-settings.ts";
+import { SETTINGS_PATH } from "./pure/settings-file.ts";
 import { Failure } from "./status.ts";
 
 const HOLD_LABELS: readonly string[] = ["ask", "decision"];
