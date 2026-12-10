@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { mergeResolver, SETTINGS_PATH } from "../plugins/annetaan/scripts/pure/settings-file.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const MANIFEST = "plugins/annetaan/.claude-plugin/plugin.json";
@@ -58,7 +59,7 @@ const edit = (cwd: string, path: string, change: (text: string) => string): void
 
 const seed = join(tmp, "seed");
 git(tmp, "init", "-q", "-b", "main", seed);
-for (const path of ["plugins", "tests", ".claude/annetaan-merge.sh"]) {
+for (const path of ["plugins", "tests", SETTINGS_PATH]) {
   cpSync(join(ROOT, path), join(seed, path), { recursive: true });
 }
 writeFileSync(join(seed, "notes.txt"), "notes\n");
@@ -107,7 +108,11 @@ const unmerged = (cwd: string): readonly string[] =>
     .split("\n")
     .filter((line) => line !== "");
 
-const resolve = (cwd: string) => ran(cwd, "bash", ".claude/annetaan-merge.sh", ...unmerged(cwd));
+const resolve = (cwd: string) => {
+  const resolver = mergeResolver(readFileSync(join(cwd, SETTINGS_PATH), "utf8"));
+  assert.ok(resolver !== null, `${SETTINGS_PATH} names no merge-resolver`);
+  return ran(cwd, "bash", "-c", `${resolver} "$@"`, "merge-resolver", ...unmerged(cwd));
+};
 
 const conflictWith = (cwd: string, ref: string): readonly string[] => {
   git(cwd, "fetch", "-q", "origin");

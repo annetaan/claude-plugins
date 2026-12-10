@@ -1,9 +1,9 @@
-import { splitLines } from "./text.ts";
 import { sampleNote } from "./samples.ts";
 import { parsePhaseLine, summarizePhases, type ClosedPhase, type PhaseSummary } from "./phases.ts";
 import { summarizeDecisionWaits, type DecisionWaitsSummary } from "./decision-waits.ts";
 import type { LaterFix, PrSignal } from "./reverts.ts";
 import { readDesignReview } from "./design-review.ts";
+import { frontMatter, SETTINGS_PATH, type FrontMatterEntry } from "./settings-file.ts";
 import {
   AGENTS,
   DESIGN_RUNNERS,
@@ -14,8 +14,6 @@ import {
   type RecordFields,
   type Seat,
 } from "./agent-table.ts";
-
-export const PATH_IN_REPO = ".claude/annetaan-settings.md";
 
 export const DEFAULT_LEVEL = "standard";
 
@@ -106,28 +104,30 @@ const parseRunners = (
   return { ...DEFAULT_RUNNERS, ...Object.fromEntries(given) };
 };
 
+const OWNED_KEYS: ReadonlySet<string> = new Set([
+  "level",
+  "runners",
+  "runner",
+  "express",
+  "decisions",
+  "evaluated",
+  "review-by",
+]);
+
+const runnerEntries = (
+  entry: FrontMatterEntry | undefined,
+): readonly (readonly [string, string])[] =>
+  (entry?.lines.slice(1) ?? []).flatMap((line) => {
+    const at = line.indexOf(":");
+    return at === -1 ? [] : [[line.slice(0, at).trim(), line.slice(at + 1).trim()] as const];
+  });
+
 export const parseLevelFile = (text: string): LevelFile => {
-  const lines = splitLines(text);
-  const close = lines.indexOf("---", 1);
-  if (lines[0] !== "---" || close === -1) {
+  const entries = frontMatter(text);
+  if (entries === null) {
     return { invalid: "no front matter between two --- lines" };
   }
-  const fields = new Map<string, string>();
-  const runnerEntries: (readonly [string, string])[] = [];
-  let block: string | null = null;
-  for (const line of lines.slice(1, close)) {
-    const at = line.indexOf(":");
-    const key = at === -1 ? null : line.slice(0, at).trim();
-    const value = line.slice(at + 1).trim();
-    if (!/^\s/u.test(line)) {
-      block = key;
-      if (key !== null) {
-        fields.set(key, value);
-      }
-    } else if (block === "runners" && key !== null) {
-      runnerEntries.push([key, value]);
-    }
-  }
+  const fields = new Map(entries.map((entry) => [entry.key, entry.value]));
   const level = fields.get("level") ?? "";
   if (!Object.hasOwn(LEVEL_SEATS, level)) {
     return { invalid: "level is not standard or high" };
@@ -137,7 +137,10 @@ export const parseLevelFile = (text: string): LevelFile => {
   if (!isDate(evaluated) || !isDate(reviewBy)) {
     return { invalid: "evaluated and review-by are not both dates as YYYY-MM-DD" };
   }
-  const runners = parseRunners(fields, runnerEntries);
+  const runners = parseRunners(
+    fields,
+    runnerEntries(entries.findLast((entry) => entry.key === "runners")),
+  );
   if (typeof runners === "string") {
     return { invalid: runners };
   }
@@ -194,6 +197,11 @@ export type LevelRead =
   | { readonly problem: string }
   | { readonly problem: null; readonly ref: string; readonly text: string | null };
 
+const keptLines = (text: string | null): readonly string[] =>
+  (text === null ? null : frontMatter(text))
+    ?.filter((entry) => !OWNED_KEYS.has(entry.key))
+    .flatMap((entry) => entry.lines) ?? [];
+
 export const showFields = (
   read: LevelRead,
   override: string | null,
@@ -212,7 +220,7 @@ export const showFields = (
   } else if (read.text !== null) {
     const file = parseLevelFile(read.text);
     if (file.invalid !== null) {
-      warning = `${read.ref}:${PATH_IN_REPO}: ${file.invalid}; ignored`;
+      warning = `${read.ref}:${SETTINGS_PATH}: ${file.invalid}; ignored`;
     } else {
       level = file.level;
       source = "file";
@@ -222,7 +230,7 @@ export const showFields = (
       express = file.express && file.decisions === "issue";
       decisions = file.decisions;
       if (file.reviewBy < today) {
-        warning = `${read.ref}:${PATH_IN_REPO}: review-by ${file.reviewBy} has passed; /annetaan:settings re-evaluates it`;
+        warning = `${read.ref}:${SETTINGS_PATH}: review-by ${file.reviewBy} has passed; /annetaan:settings re-evaluates it`;
       }
     }
   }
@@ -240,6 +248,7 @@ export const showFields = (
     express,
     decisions,
     warning,
+    kept: keptLines(read.problem === null ? read.text : null),
     line: `level ${level} (${source})`,
     agents: showAgents(level),
     seats: showSeats(level),

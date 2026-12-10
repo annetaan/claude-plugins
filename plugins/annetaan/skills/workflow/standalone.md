@@ -193,7 +193,7 @@ The shared steps run as written, with these settled here.
 ## Bringing the base in
 
 The base may have moved while the run went on. A pull request that would conflict from the start is settled here,
-by the repository's merge command or under review, before anything is pushed.
+by the repository's merge-resolver or under review, before anything is pushed.
 
 ```bash
 <plugin>/scripts/worktree.sh sync <name> <base>
@@ -203,8 +203,8 @@ by the repository's merge command or under review, before anything is pushed.
 - **`clean`**: `origin/<base>` gained `behind` commits, and they merge without a conflict. Nothing was changed. The
   branch gets no merge commit it does not need. Go on.
 - **`merged`**: the merge of `origin/<base>` stopped on conflicts in `settled`, the repository's
-  `.claude/annetaan-merge.sh` settled every one of them, and the merge commit `sha` passed the repository's commit
-  hooks. Nothing was pushed. Print `<base> merged into <branch>, <n> file(s) settled by .claude/annetaan-merge.sh`,
+  `merge-resolver` settled every one of them, and the merge commit `sha` passed the repository's commit
+  hooks. Nothing was pushed. Print `<base> merged into <branch>, <n> file(s) settled by merge-resolver`,
   keep `settled` for **Report to the user**, and go on.
 - **`conflict`**: the merge of `origin/<base>` stopped on conflicts in `files`, and stays in progress in `<WT>`.
   Print `<base> conflicts with <branch> in <n> file(s)`, then read `merge-task.md` and run **The merge task** with `<incoming>` as
@@ -268,7 +268,7 @@ Every standalone run that got past the start message ends here, finished or stop
 
 - **that the implementation session's context ran out**, and in which round a new one took over, when `<WORKDIR>/restarts.md` exists
 
-- **how the base came in**: already in, merging cleanly, merged after `.claude/annetaan-merge.sh` settled the files `settled` names, or merged after the merge task resolved the files it names, or why it did not
+- **how the base came in**: already in, merging cleanly, merged after `merge-resolver` settled the files `settled` names, or merged after the merge task resolved the files it names, or why it did not
 
 - **the pull request URL**, when one was opened, and that it is assigned to you
 - **the issue URL** on a line of its own

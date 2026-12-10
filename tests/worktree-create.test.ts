@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { stampOf } from "../plugins/annetaan/scripts/pure/reports.ts";
@@ -190,6 +197,13 @@ type Synced = {
   readonly base?: string;
 };
 
+const RESOLVER = ".claude/resolve.sh";
+const SETTINGS = ".claude/annetaan-settings.md";
+const RAN = "resolver-ran";
+
+const settingsWith = (resolver: string): string =>
+  `---\nlevel: standard\nexpress: true\n${resolver}evaluated: 2026-12-07\nreview-by: 2099-01-01\n---\n`;
+
 const SETTLES = `#!/usr/bin/env bash
 for file in "$@"; do
   printf 'settled\\n' > "$file"
@@ -207,7 +221,8 @@ const repository = (name: string, command: string) => {
     writeFileSync(join(root, file), `${file}\n`);
   }
   mkdirSync(join(root, ".claude"));
-  writeFileSync(join(root, ".claude/annetaan-merge.sh"), command);
+  writeFileSync(join(root, RESOLVER), command);
+  writeFileSync(join(root, SETTINGS), settingsWith(`merge-resolver: bash ${RESOLVER}\n`));
   git(root, "add", ".");
   git(root, "commit", "-q", "-m", "init");
   git(root, "remote", "add", "origin", bare);
@@ -247,7 +262,7 @@ const mergeState = (wt: string) => ({
   status: git(wt, "status", "--porcelain"),
   merging: gitResult(wt, "rev-parse", "-q", "--verify", "MERGE_HEAD").status,
   files: Object.fromEntries(
-    ["a.txt", "b.txt", "c.txt", ".claude/annetaan-merge.sh"].map((file) => [
+    ["a.txt", "b.txt", "c.txt", RESOLVER, SETTINGS].map((file) => [
       file,
       readFileSync(join(wt, file), "utf8"),
     ]),
@@ -261,7 +276,7 @@ const plainMerge = (root: string, start: string) => {
   return mergeState(plain);
 };
 
-test("sync prints merged when the repository's merge command settles every conflict", () => {
+test("sync prints merged when the merge-resolver of the settings file settles every conflict", () => {
   const { root, bare, run, start, pushed } = repository("settles", SETTLES);
   const s = syncOf(root, run.name);
   assert.deepEqual(
@@ -291,7 +306,7 @@ test("sync prints merged when the repository's merge command settles every confl
   );
 });
 
-test("sync prints conflict and leaves the plain merge when the merge command fails", () => {
+test("sync prints conflict and leaves the plain merge when the merge-resolver fails", () => {
   const { root, run, start } = repository(
     "fails",
     `#!/usr/bin/env bash
@@ -324,7 +339,7 @@ test("sync prints conflict when the commit hook refuses the settled merge", () =
   assert.deepEqual(state, plainMerge(root, start));
 });
 
-test("sync prints conflict and leaves the plain merge when the merge command leaves unstaged edits", () => {
+test("sync prints conflict and leaves the plain merge when the merge-resolver leaves unstaged edits", () => {
   const { root, run, start } = repository(
     "unstaged",
     `#!/usr/bin/env bash
@@ -342,13 +357,36 @@ exit 1
   assert.deepEqual(lines(state.status), ["UU a.txt", "M  b.txt"]);
 });
 
-test("sync with no merge command leaves an untracked file the status check did not list", () => {
-  const { root, run } = repository("plain", SETTLES);
-  git(run.worktree, "rm", "-q", ".claude/annetaan-merge.sh");
-  git(run.worktree, "commit", "-q", "-m", "no merge command");
+test("sync with no merge-resolver leaves an untracked file the status check did not list", () => {
+  const { root, run } = repository("plain", `${SETTLES}touch ${RAN}\n`);
+  writeFileSync(join(run.worktree, SETTINGS), settingsWith(""));
+  git(run.worktree, "commit", "-q", "-am", "no merge-resolver");
   git(root, "config", "status.showUntrackedFiles", "no");
   writeFileSync(join(run.worktree, "notes.txt"), "my notes\n");
   const s = syncOf(root, run.name);
   assert.deepEqual([s.status, s.files], ["conflict", ["a.txt"]], JSON.stringify(s));
   assert.equal(readFileSync(join(run.worktree, "notes.txt"), "utf8"), "my notes\n");
+  assert.equal(existsSync(join(run.worktree, RAN)), false);
+});
+
+test("sync prints conflict and never runs the merge-resolver when the settings file itself conflicts", () => {
+  const { run, root } = repository("settings", `${SETTLES}touch ${RAN}\n`);
+  writeFileSync(
+    join(run.worktree, SETTINGS),
+    settingsWith(`merge-resolver: bash ${RESOLVER} mine\n`),
+  );
+  git(run.worktree, "commit", "-q", "-am", "mine");
+  const start = git(run.worktree, "rev-parse", "HEAD").trim();
+  const theirs = join(tmp, "settings-theirs");
+  git(theirs, "pull", "-q", "--ff-only");
+  writeFileSync(join(theirs, SETTINGS), settingsWith(`merge-resolver: bash ${RESOLVER} theirs\n`));
+  git(theirs, "commit", "-q", "-am", "theirs");
+  git(theirs, "push", "-q", "origin", "main");
+  const s = syncOf(root, run.name);
+  assert.deepEqual(
+    [s.status, s.start, s.files],
+    ["conflict", start, [SETTINGS, "a.txt"]],
+    JSON.stringify(s),
+  );
+  assert.equal(existsSync(join(run.worktree, RAN)), false);
 });

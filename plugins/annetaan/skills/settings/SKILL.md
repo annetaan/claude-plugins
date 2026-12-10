@@ -151,7 +151,7 @@ Show, before you ask:
   these runs stopped on other models than the proposal gives. Nothing when there is none
 - the file `.claude/annetaan-settings.md` as it will be written: the front matter with `level`, the `runners:` block
   with one line per role from the answer, `express:` and `decisions:` from the answers, `evaluated: <today>` and
-  `review-by: <today + 90 days>`, and the body
+  `review-by: <today + 90 days>`, then each line of `kept` of step 1's JSON as it is, and the body
 - the branch `settings/<stamp>`, where `<stamp>` is `<name>` without `propose-`, and `base: <base>`
 - when `git -C <WT> check-ignore -q .claude/annetaan-settings.md` exits 0, that the path is ignored in this repository and
   that the commit adds it all the same
@@ -215,9 +215,13 @@ express: <true or false>
 decisions: <issue or ask>
 evaluated: <today>
 review-by: <today + 90 days>
+<each line of kept>
 ---
 <the body>
 ```
+
+`<each line of kept>` is every line of `kept` of step 1's JSON, verbatim and in its order, nothing when it is empty.
+They are the keys this skill does not set, such as `exclude-labels` and `merge-resolver`, and the file keeps them.
 
 Claude Code asks before it writes under `.claude/`. That is expected. Then show `git -C <WT> diff --stat`, or
 `git -C <WT> status --short` when the file is new.

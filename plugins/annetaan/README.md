@@ -547,13 +547,12 @@ which the skill creates when the repository lacks it, and close that issue once 
 the edges it drew itself, keeps off an edge you removed until either issue changes, and never changes an edge on a
 parent whose base branch exists.
 
-To leave issues out by label, merge `.claude/annetaan-ex.md` into the default branch. It is read only there, and a
-file that does not parse stops the run before anything is written:
+To leave issues out by label, add an `exclude-labels` line to the front matter of `.claude/annetaan-settings.md`, the
+file that also holds the [level](#levels), and merge it into the default branch. It is read only there, and a value
+that is not a list of label names, or a file with no front matter, stops the run before anything is written:
 
-```markdown
----
+```yaml
 exclude-labels: [wontfix, idea]
----
 ```
 
 What it needs: gh logged in, with access to edit the repository's issues and labels.
@@ -657,6 +656,8 @@ taken back. `ask` asks you instead: a workflow run asks each fork in technology,
 at its design and each such decision the change makes that the design does not settle during review, before the pull
 request, and `pj-auto` waits for your tick on every decision. Express mode needs `decisions: issue`: with
 `express: true` and `decisions: ask`, express mode does not run. Any other value is ignored with a warning.
+The same file carries `exclude-labels`, which [ex-deps](#ex-deps) reads, and `merge-resolver`, which a merge of the base
+runs (see [the workflow README](skills/workflow/README.md)), and `/annetaan:settings` keeps every key it does not set.
 
 ```yaml
 ---

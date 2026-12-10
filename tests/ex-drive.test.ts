@@ -181,10 +181,10 @@ const work = realpathSync(workDir);
 mkdirSync(join(work, ".claude"));
 git("remote", "add", "origin", "../origin.git");
 
-const setExpress = (on: boolean, decisions = "issue"): void => {
+const setExpress = (on: boolean, decisions = "issue", more = ""): void => {
   writeFileSync(
     join(work, ".claude/annetaan-settings.md"),
-    `---\nlevel: standard\nexpress: ${on}\ndecisions: ${decisions}\nevaluated: 2026-11-23\nreview-by: 2099-01-01\n---\n`,
+    `---\nlevel: standard\nexpress: ${on}\ndecisions: ${decisions}\nevaluated: 2026-11-23\nreview-by: 2099-01-01\n${more}---\n`,
   );
   git("add", ".claude/annetaan-settings.md");
   git("commit", "-q", "-m", `express ${on} decisions ${decisions}`);
@@ -614,6 +614,21 @@ test("tick reads a parent's next with express and starts ex-pj-auto on user held
     runArgs({ kind: "pj-auto", issue: 7, url: "https://github.com/o/r/issues/7" }),
   ]);
   assert.equal(hcCalls(going.calls, "run")[0]?.at(-1), "/annetaan:ex-pj-auto 7");
+});
+
+test("tick with a malformed exclude-labels beside express: true stops settings and starts nothing", () => {
+  setup({ terminals: [drive()], issues: judged([plain(5)]) });
+  setExpress(true, "issue", "exclude-labels: idea\nmerge-resolver: bash resolve.sh\n");
+  try {
+    const got = ran(["tick"]);
+    assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "settings"]);
+    assert.deepEqual(got.out["problems"], [
+      ".claude/annetaan-settings.md: exclude-labels is not a list of label names, such as [wontfix, idea]",
+    ]);
+    assert.deepEqual(hcCalls(got.calls, "run"), []);
+  } finally {
+    setExpress(true);
+  }
 });
 
 test("tick outside the drive terminal stops not-drive", () => {

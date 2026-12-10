@@ -905,7 +905,7 @@ test("status names each step of a pr run: bring-base-in, the merge task and its 
   assert.deepEqual(stepOf(), ["done", null]);
 });
 
-test("status goes from bring-base-in straight to push for a pr run whose merge the repository's merge command settled, with no merge round", () => {
+test("status goes from bring-base-in straight to push for a pr run whose merge the repository's merge-resolver settled, with no merge round", () => {
   setup();
   withOrigin();
   begun(...PR_FLAGS);

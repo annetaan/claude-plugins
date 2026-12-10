@@ -1,6 +1,6 @@
 ---
 name: ex-deps
-description: Keeps the native blocked-by relationships between the repository's open issues true to what each issue needs and to the files each one changes, so that two issues free to start at once never change the same file. A judge agent reads each issue whose text changed and the code at origin's default branch, the skill records what it found in one marked comment per issue, and a script derives the edges, writes the difference, and lists what it added and removed, what it held back, and which issues wait on you. Leaves out issues labelled decision or ask, the sub-issues of a pj project and the labels .claude/annetaan-ex.md excludes, and asks nothing. Use it only when the user names this skill or invokes /annetaan:ex-deps, because it writes relationships, a label and comments on GitHub.
+description: Keeps the native blocked-by relationships between the repository's open issues true to what each issue needs and to the files each one changes, so that two issues free to start at once never change the same file. A judge agent reads each issue whose text changed and the code at origin's default branch, the skill records what it found in one marked comment per issue, and a script derives the edges, writes the difference, and lists what it added and removed, what it held back, and which issues wait on you. Leaves out issues labelled decision or ask, the sub-issues of a pj project and the labels exclude-labels in .claude/annetaan-settings.md excludes, and asks nothing. Use it only when the user names this skill or invokes /annetaan:ex-deps, because it writes relationships, a label and comments on GitHub.
 ---
 
 # ex-deps
@@ -28,10 +28,11 @@ message and stop. `deps.sh --help` gives every field.
 
 - **The set** is the open issues, except an issue labelled `decision`, an issue labelled `ask`, a sub-issue whose
   parent is labelled `project` (`pj-auto` orders those inside their project), and an issue carrying a label that
-  `exclude-labels` names in `.claude/annetaan-ex.md`. A project parent is in the set as one issue.
-- **The setting** `.claude/annetaan-ex.md` is read from origin's default branch only. Its front matter holds one key,
-  `exclude-labels: [wontfix, idea]`. No file means nothing is excluded. The user writes it in a pull request, and this
-  skill never writes it.
+  `exclude-labels` names in `.claude/annetaan-settings.md`. A project parent is in the set as one issue.
+- **The setting** is the `exclude-labels` line in the front matter of `.claude/annetaan-settings.md`, read from origin's
+  default branch only, such as `exclude-labels: [wontfix, idea]`. The skill reads no other key of the file. No file or
+  no line means nothing is excluded, and a file with no front matter stops the run. The user writes the line in a pull
+  request, and this skill never writes the file.
 - **A hold** is an open issue labelled `ask` or `decision`, or with an excluded label. Only a person moves one on. An
   issue a hold blocks, directly or through open blockers, waits on the user. The user holds an issue back by blocking
   it by an `ask` issue, and closes the `ask` issue once answered.
@@ -62,7 +63,7 @@ $DEPS/scripts/deps.sh read --out <TMP>
 ```
 
 - `status` `stop` with `reason` `settings`: the setting does not parse. Quote its `problems`, say that the user fixes
-  `.claude/annetaan-ex.md` on the default branch, and stop. Nothing was written.
+  `.claude/annetaan-settings.md` on the default branch, and stop. Nothing was written.
 - `status` `ok`: keep `set` and `stale`. Do not open `<TMP>/issues.json`. It is for the judge.
 
 ## 2. Judge
@@ -107,4 +108,4 @@ Say `nothing changed` when `added`, `removed` and `held` are all empty.
 
 - Ask the user nothing. A question only the user can answer is an `ask` issue the user files.
 - Never write to GitHub except through `deps.sh`.
-- Never write `.claude/annetaan-ex.md`.
+- Never write `.claude/annetaan-settings.md`.

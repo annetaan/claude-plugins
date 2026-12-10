@@ -129,8 +129,15 @@ const setup = (
     mkdirSync(join(seed, ".claude"));
     commit(
       seed,
-      ".claude/annetaan-merge.sh",
+      ".claude/settle.sh",
       '#!/usr/bin/env bash\nprintf \'settled\\n\' > "$1"\ngit add -- "$1"\n',
+      "main",
+      "pj/1",
+    );
+    commit(
+      seed,
+      ".claude/annetaan-settings.md",
+      "---\nlevel: standard\nmerge-resolver: bash .claude/settle.sh\n---\n",
       "main",
       "pj/1",
     );
@@ -225,7 +232,7 @@ test("sync conflict leaves the merge in progress in the sync worktree", () => {
   assert.equal(originTip(), tip);
 });
 
-test("sync merged with settled pushes the merge the repository's merge command settled", () => {
+test("sync merged with settled pushes the merge the merge-resolver of the settings file settled", () => {
   const tip = setup("settled");
   const out = sync();
   assert.deepEqual([out.status, out.settled], ["merged", ["a"]], JSON.stringify(out));
