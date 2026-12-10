@@ -183,7 +183,7 @@ export const beginFlags = (
   }
   const decisions = given.get("--decisions");
   if (decisions !== undefined && !isDecisions(decisions)) {
-    return "begin needs --decisions issue or ask";
+    return "begin needs --decisions issue, pr or ask";
   }
   const needs = ENTRY_FLAGS[entry];
   const allowed = new Set([...COMMON, ...needs, ...ENTRY_SWITCHES[entry]]);

@@ -76,14 +76,32 @@ test("show: no express key prints express false", () => {
   assert.equal(showFields(invalid, null, "2026-02-01")["express"], false);
 });
 
-test("parse: decisions other than issue or ask makes the file invalid", () => {
-  for (const line of ["decisions: yes\n", "decisions:\n", "decisions: Ask\n"]) {
+test("parse: decisions other than issue, pr or ask makes the file invalid", () => {
+  for (const line of ["decisions: yes\n", "decisions:\n", "decisions: Ask\n", "decisions: PR\n"]) {
     assert.deepEqual(parseLevelFile(file("high", "2026-01-01", "2026-04-01", line)), {
-      invalid: "decisions is not issue or ask",
+      invalid: "decisions is not issue, pr or ask",
     });
   }
-  const parsed = parseLevelFile(file("high", "2026-01-01", "2026-04-01", "decisions: ask\n"));
-  assert.equal(parsed.invalid === null ? parsed.decisions : parsed.invalid, "ask");
+  for (const value of ["ask", "pr"]) {
+    const parsed = parseLevelFile(
+      file("high", "2026-01-01", "2026-04-01", `decisions: ${value}\n`),
+    );
+    assert.equal(parsed.invalid === null ? parsed.decisions : parsed.invalid, value);
+  }
+});
+
+test("show: decisions pr with express: true prints decisions pr and express true", () => {
+  const read = {
+    problem: null,
+    ref: "origin/main",
+    text: file("high", "2026-01-01", "2026-04-01", "express: true\ndecisions: pr\n"),
+  };
+  const shown = showFields(read, null, "2026-02-01");
+  assert.equal(shown["decisions"], "pr");
+  assert.equal(shown["express"], true);
+  assert.equal(shown["warning"], null);
+  const off = { ...read, text: file("high", "2026-01-01", "2026-04-01", "decisions: pr\n") };
+  assert.equal(showFields(off, null, "2026-02-01")["express"], false);
 });
 
 test("show: no decisions line prints decisions issue", () => {
@@ -102,7 +120,7 @@ test("show: no decisions line prints decisions issue", () => {
   assert.equal(showFields(invalid, null, "2026-02-01")["decisions"], "issue");
   assert.match(
     String(showFields(invalid, null, "2026-02-01")["warning"]),
-    /decisions is not issue or ask; ignored$/u,
+    /decisions is not issue, pr or ask; ignored$/u,
   );
 });
 

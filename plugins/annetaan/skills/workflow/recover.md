@@ -64,7 +64,7 @@ entry that prints the code.
   `pj-auto/steps/run-sync.md`.
 - `report`: step 1 of **The finish from an issue** in `pj-auto/steps/run-issue.md`.
 - `push`: standalone, `flow.sh record` of **The work report** in `finish.md`, then **The pull
-  request** and, with `decisions` `issue`, **The decisions** there; from an issue, **The finish from an issue** from step 2; from a pull
+  request** and, with `decisions` `issue` or `pr`, **The decisions** there; from an issue, **The finish from an issue** from step 2; from a pull
   request, **The push** in `from-pr.md`.
 - `decisions`: look the pull request up with `gh pr view <branch> --json number,url,state`. An open one goes to **The
   decisions** in `finish.md` with its number. With none, open it first: standalone **The pull request** in

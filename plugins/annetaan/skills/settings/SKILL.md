@@ -1,6 +1,6 @@
 ---
 name: settings
-description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the pj planner, project reviewer and issue writer get, the runners, whether express mode is on and how a run settles the decisions it makes on its own (`decisions`, `issue` or `ask`). Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks four questions in one call, the level (`standard` or `high`), which of the agents that can run on `agy` run there (the runners), whether express mode is on and `decisions`, then writes them into `.claude/annetaan-settings.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
+description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the pj planner, project reviewer and issue writer get, the runners, whether express mode is on and how a run settles the decisions it makes on its own (`decisions`, `issue`, `pr` or `ask`). Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks four questions in one call, the level (`standard` or `high`), which of the agents that can run on `agy` run there (the runners), whether express mode is on and `decisions`, then writes them into `.claude/annetaan-settings.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
 ---
 
 # settings
@@ -12,7 +12,8 @@ with a `Level:` line that records the level it ran at and how its review went, a
 each phase started and ended. This skill reads those lines from the pull requests merged since the last evaluation,
 with which of those pull requests were reverted or fixed on the same lines within 14 days and how long pj-auto waited
 on a person's decision, has an evaluator read the code, and lets the user choose the level, the runners, whether express mode is on and
-`decisions`, whether a run files the decisions it makes on its own as issues (`issue`) or asks the user (`ask`).
+`decisions`, whether a run files the decisions it makes on its own as issues (`issue`), writes them into the pull
+request body (`pr`) or asks the user (`ask`).
 The choice lands as a pull request that the user merges. It also lists the runs `<MAIN>/IMPOSSIBLE.md` holds, the
 ones that stopped with no pull request, that ran on other models than the chosen level and runners give, so the user
 can try them again.
@@ -171,6 +172,7 @@ AskUserQuestion:
      - Turn on
   4. How should a run settle the decisions it makes on its own?
      - issue - file each one as an issue labelled decision, and let pj-auto go ahead on a reversible one
+     - pr - write each one into the pull request body, and let pj-auto go ahead on a reversible one
      - ask - ask you before the pull request, and have pj-auto wait for your tick; express mode cannot run
 ```
 
@@ -192,6 +194,7 @@ the answers are `Turn on` and `ask`, ask once more, and write the file from that
 AskUserQuestion: Express mode and decisions: ask do not go together. Which one?
   - Keep decisions: ask, express off
   - Turn on express, decisions: issue
+  - Turn on express, decisions: pr
 ```
 
 Other means stop, as above. These are the only questions.
@@ -212,7 +215,7 @@ runners:
   pj-planner: <agy or claude>
   pj-reviewer: <agy or claude>
 express: <true or false>
-decisions: <issue or ask>
+decisions: <issue, pr or ask>
 evaluated: <today>
 review-by: <today + 90 days>
 <each line of kept>

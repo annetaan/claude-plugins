@@ -6,7 +6,7 @@ The `mode=express` token sets the mode of this run only, and it is not part of t
 
 ## The opt-in
 
-Before **The start check** in `worktree.md`, run `<plugin>/scripts/level.sh show <MAIN> [<level>]` once. When it exits non-zero, quote the message and stop. When `express` of its JSON is `false`, say `express mode is off in this repository: it needs express: true and decisions: issue; /annetaan:settings sets both` and stop. No worktree, no `.worktreeinclude` line and no `run.json` exists yet, so nothing is removed and nothing goes to `IMPOSSIBLE.md`. Otherwise go on with step 1 of `standalone.md`, and **The level** in `SKILL.md` runs as written.
+Before **The start check** in `worktree.md`, run `<plugin>/scripts/level.sh show <MAIN> [<level>]` once. When it exits non-zero, quote the message and stop. When `express` of its JSON is `false`, say `express mode is off in this repository: it needs express: true and decisions: issue or pr; /annetaan:settings sets both` and stop. No worktree, no `.worktreeinclude` line and no `run.json` exists yet, so nothing is removed and nothing goes to `IMPOSSIBLE.md`. Otherwise go on with step 1 of `standalone.md`, and **The level** in `SKILL.md` runs as written.
 
 ## Begin
 
@@ -24,7 +24,7 @@ Ask no question. Each path in `unlisted` takes the option the question would mar
 
 The design session writes `Answered: <option> (by model)` under each open question that can be taken back, and `Cannot be taken back: <what>` under each that cannot. Ask with `AskUserQuestion`, as `standalone.md` says, only the questions with no `Answered:` line. A question with neither line goes back to the design session, as a question with no `Only you know:` line does.
 
-The start message also lists each answer the run took, as `<question>: <option> (by model)`, and says that each one becomes a `decision` issue linked from the pull request.
+The start message also lists each answer the run took, as `<question>: <option> (by model)`, and says that each one becomes a `decision` issue linked from the pull request, or with `decisions` `pr` an entry of the pull request body's `## Run decisions`.
 
 ## The round cap
 

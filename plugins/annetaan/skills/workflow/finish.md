@@ -78,7 +78,7 @@ When the push fails, quote the error and go to the entry's ending, as the entry'
 
 ## The decisions
 
-It runs when `decisions` of `flow.sh status <WT>` is `issue`; with `ask`, the user approved each decision during review (`ask.md`) and the entry's ending follows the pull request. It runs once the pull request exists, with `<m>` as its number, the number at the end of its URL. Seat a reads the whole change and names the design decisions in technology, infrastructure, database or delivery that the run made on its own, and each open question it answered, and `flow.sh decisions` files each one as an issue labelled `decision`. **Nothing here holds the pull request back or counts as a failed step of the finish.** A non-zero exit of `flow.sh decisions` is quoted for the entry's ending like a stop, and does not stop the run, because the pull request already exists.
+It runs when `decisions` of `flow.sh status <WT>` is `issue` or `pr`; with `ask`, the user approved each decision during review (`ask.md`) and the entry's ending follows the pull request. It runs once the pull request exists, with `<m>` as its number, the number at the end of its URL. Seat a reads the whole change and names the design decisions in technology, infrastructure, database or delivery that the run made on its own, and each open question it answered, and `flow.sh decisions` files each one as an issue labelled `decision`, or under `pr` writes each one in full into the pull request body under `## Run decisions` and files no issue. **Nothing here holds the pull request back or counts as a failed step of the finish.** A non-zero exit of `flow.sh decisions` is quoted for the entry's ending like a stop, and does not stop the run, because the pull request already exists.
 
 Seat a of the review is still alive, at every level, and this is its last turn.
 
@@ -89,12 +89,12 @@ Seat a of the review is still alive, at every level, and this is its last turn.
    ```
 
    It names `<WORKDIR>/design.md`, what the user settled, `<WORKDIR>/changes.diff`, `<WORKDIR>/log.md` and `Write: <WORKDIR>/decisions.md`. `SendMessage` its line to seat a. When no seat a is left, start `annetaan:workflow-reviewer`, as seat a, with the line and the `model` and `effort` the JSON prints (**The prompts** in `SKILL.md`). When the seat returns and `<WORKDIR>/decisions.md` does not exist, send the same line once more.
-2. **File the issues.**
+2. **Deliver them.**
 
    ```bash
    <plugin>/scripts/flow.sh decisions <WT> <m>
    ```
 
-   - **`ok`**: keep `filed` for the entry's ending. An empty `filed` means no decision fell in the five areas.
+   - **`ok`**: keep `filed` under `issue`, or `reported`, the titles the body now carries, under `pr`, for the entry's ending. An empty `filed` or `reported` means no decision fell in the five areas.
    - **`malformed`**: `SendMessage` the seat one line that forwards `message` and names `<WORKDIR>/decisions.md`, and run step 2 once more when it reports.
    - **`malformed` a second time, `no-decisions`, `gh` or `no-run`**: keep `message` for the entry's ending, and go on.

@@ -320,7 +320,7 @@ test("prompt: decisions on a decisions ask run exits 1", () => {
   assert.equal(result.status, 1);
   assert.equal(
     lines(result.stderr).at(-1),
-    "flow: decisions needs a run begun with --decisions issue",
+    "flow: decisions needs a run begun with --decisions issue or pr",
   );
   assert.ok(!existsSync(join(W, "prompts/decisions.md")), "a refused prompt wrote its file");
 });
@@ -331,17 +331,28 @@ test("prompt: the report prompt of a decisions ask run asks for ## Approved deci
   holds(prompted("report").text, ASK_REPORT);
 });
 
-test("prompt: no prompt of a decisions issue run carries Decisions: ask", () => {
-  setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
-  for (const kind of ["design", "report", "decisions"]) {
-    lacks(prompted(kind).text, "Decisions: ask");
-    lacks(prompted(kind).text, "## Approved decisions");
+test("prompt: no prompt of a decisions issue or pr run carries Decisions: ask, and prompt decisions writes its file", () => {
+  for (const decisions of ["issue", "pr"]) {
+    setup();
+    const W = begun(
+      ...STANDALONE.slice(0, -2),
+      "--decisions",
+      decisions,
+      "--level",
+      "high",
+      "--source",
+      "default",
+    );
+    for (const kind of ["design", "report", "decisions"]) {
+      lacks(prompted(kind).text, "Decisions: ask");
+      lacks(prompted(kind).text, "## Approved decisions");
+    }
+    assert.ok(existsSync(join(W, "prompts/decisions.md")), decisions);
+    write(join(wt, "a"), "changed\n");
+    evidenceFile(join(W, "review/work-evidence.md"));
+    printed(flow("seats", wt, "work"));
+    lacks(read(join(W, "prompts/seat-work-a.md")), "Decisions: ask");
   }
-  write(join(wt, "a"), "changed\n");
-  evidenceFile(join(W, "review/work-evidence.md"));
-  printed(flow("seats", wt, "work"));
-  lacks(read(join(W, "prompts/seat-work-a.md")), "Decisions: ask");
 });
 
 test("prompt: commit and report carry the capped paragraphs when not-approved.md exists, also in round 1", () => {

@@ -19,7 +19,7 @@ line.
 ## The opt-in
 
 After `level.sh show` of **The level**, when `express` of its JSON is `false`, say
-`express mode is off in this repository: it needs express: true and decisions: issue; /annetaan:settings sets both` and stop. Nothing has been written at that point.
+`express mode is off in this repository: it needs express: true and decisions: issue or pr; /annetaan:settings sets both` and stop. Nothing has been written at that point.
 
 ## What comes next
 
@@ -76,7 +76,8 @@ repository's language, readable in a few minutes. Its first line is `**[pj-auto]
 parts:
 
 1. **What merged in this drive**: each sub-issue an issue step closed, with its pull request URL and the URL of each
-   `decision` issue its run filed, and the project's pull request URL when a project-pr step opened it.
+   `decision` issue its run filed, or with `decisions` `pr` each title its pull request reports under
+   `## Run decisions`, and the project's pull request URL when a project-pr step opened it.
 2. **The decisions a model ticked**: each entry of `parent.modelDecisions` of a `project.sh <P>` read taken now, that
    is not `overturned`, as `<parent URL> D<n> <question>: <option>`, and that ticking another option on the parent
    overturns one until the project's pull request merges. `None.` when there is none.

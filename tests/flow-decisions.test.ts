@@ -10,6 +10,7 @@ import {
   captured,
   env,
   fakePath,
+  git,
   flowJson,
   gives,
   lines,
@@ -18,11 +19,13 @@ import {
   printed,
   read,
   refused,
+  roundFile,
   script,
   setup,
   STANDALONE,
   swap,
   tmp,
+  withOrigin,
   write,
   wt,
 } from "./flow-fixtures.ts";
@@ -294,6 +297,7 @@ test("decisions: a second run files nothing twice", () => {
   writeFileSync(join(fake, "gh.log"), "");
   const d = filing();
   assert.deepEqual(triples(d.filed), FILED);
+  assert.deepEqual(d.reported, []);
   assert.equal(d.body, "unchanged");
   assert.deepEqual(lines(ghLog()), PR_CALLS.slice(0, 1), "decisions rerun filed or edited");
 });
@@ -401,7 +405,7 @@ test("decisions: a decisions ask run exits 1 and calls no gh", () => {
   assert.equal(result.status, 1);
   assert.equal(
     lines(result.stderr).at(-1),
-    "flow: decisions needs a run begun with --decisions issue",
+    "flow: decisions needs a run begun with --decisions issue or pr",
   );
   assert.equal(ghLog(), "", "decisions on an ask run called gh");
   assert.equal(read(join(fake, "pr-body")), PR_BODY);
@@ -419,4 +423,107 @@ test("decisions: a non-number pr exits 1 with usage", () => {
   refused("decisions", wt, "7", "8");
   refused("decisions", "relative/wt", "7");
   assert.equal(ghLog(), "", "a refused decisions called gh");
+});
+
+const pushedPrRun = (): string => {
+  const W = decided("pr");
+  withOrigin();
+  write(join(W, "design.md"), "# Design\n");
+  write(join(W, "design-review.md"), "# Design review\n");
+  assert.equal(flowJson("design-session", wt, "claude").status, "ok");
+  git(wt, "switch", "-q", "-c", "feat");
+  write(join(wt, "a"), "the change\n");
+  roundFile(join(W, "review", "work-round-1.md"), "None.", "None.", "approve");
+  git(wt, "add", "a");
+  git(wt, "commit", "-q", "-m", "the change");
+  write(join(W, "log.md"), "# Log\n");
+  git(wt, "push", "-q", "-u", "origin", "feat");
+  assert.equal(flowJson("status", wt).next, "decisions");
+  return W;
+};
+
+const REPORTED_HEAD = [
+  "Closes #5",
+  "",
+  "## Run decisions",
+  "",
+  "### Keep sessions in Redis",
+  "",
+  "Area: infrastructure",
+  "",
+  "#### What was decided",
+  "",
+  "Sessions move to a shared Redis instance.",
+  "",
+  "#### Other options and why this one",
+  "",
+  "Sticky sessions would still sign everyone out on a deploy.",
+  "",
+  "#### Where it landed",
+  "",
+  "- `src/session/store.ts`",
+  "- `infra/redis.tf`: the instance",
+  "",
+  "#### To overturn it",
+  "",
+  "```text",
+  "/annetaan:workflow Keep sessions in process memory again and remove infra/redis.tf.",
+  "```",
+  "",
+  "### Add the date library",
+  "",
+  "Area: technology",
+  "",
+].join("\n");
+
+test("decisions: a decisions pr run writes ## Run decisions after the head, files no issue, writes [] and is done", () => {
+  const W = pushedPrRun();
+  decisionsFile(join(W, "decisions.md"));
+  const d = filing();
+  assert.deepEqual(
+    [d.status, d.filed, d.reported, d.body],
+    ["ok", [], ["Keep sessions in Redis", "Add the date library"], "written"],
+  );
+  assert.deepEqual(lines(ghLog()), PR_CALLS);
+  assert.equal(read(join(fake, "labels")), "", "a pr run created a label");
+  const body = read(join(fake, "pr-body"));
+  assert.ok(body.startsWith(REPORTED_HEAD), body);
+  assert.ok(body.includes("### not a heading inside a fence\n```\n\n#### Other options"), body);
+  assert.ok(
+    body.endsWith(`\`\`\`\n\n${PR_BODY.slice("Closes #5\n\n".length)}`),
+    "the report after the section changed",
+  );
+  assert.equal(read(join(W, "decisions.json")), "[]\n");
+  assert.equal(flowJson("status", wt).next, "done");
+  writeFileSync(join(fake, "gh.log"), "");
+  const again = filing();
+  assert.deepEqual([again.status, again.body], ["ok", "unchanged"]);
+  assert.deepEqual(lines(ghLog()), PR_CALLS.slice(0, 1));
+  assert.equal(read(join(fake, "pr-body")), body);
+});
+
+test("decisions: None. on a decisions pr run calls no gh and writes []", () => {
+  const W = decided("pr");
+  write(join(W, "decisions.md"), "# Decisions\n\nNone.\n");
+  const d = filing();
+  assert.deepEqual([d.status, d.filed, d.reported, d.body], ["ok", [], [], "none"]);
+  assert.equal(ghLog(), "", "None. on a pr run called gh");
+  assert.equal(read(join(fake, "pr-body")), PR_BODY);
+  assert.equal(read(join(W, "decisions.json")), "[]\n");
+});
+
+test("decisions: a failed gh pr edit on a decisions pr run stops gh, writes no decisions.json, and a rerun writes the section", () => {
+  const W = pushedPrRun();
+  decisionsFile(join(W, "decisions.md"));
+  writeFileSync(join(fake, "fail-edit"), "");
+  const d = filing();
+  assert.deepEqual([d.status, d.reason], ["stop", "gh"]);
+  assert.match(d.message, /cannot edit pull request #7: HTTP 403: not allowed/u);
+  assert.ok(!existsSync(join(W, "decisions.json")), "a failed edit wrote decisions.json");
+  assert.equal(read(join(fake, "pr-body")), PR_BODY);
+  assert.equal(flowJson("status", wt).next, "decisions");
+  rmSync(join(fake, "fail-edit"));
+  assert.deepEqual([filing().body, read(join(W, "decisions.json"))], ["written", "[]\n"]);
+  assert.ok(read(join(fake, "pr-body")).startsWith(REPORTED_HEAD));
+  assert.equal(flowJson("status", wt).next, "done");
 });

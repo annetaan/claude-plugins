@@ -31,7 +31,8 @@ the project waits for the tick. A reversible one goes ahead on its recommendatio
 option with `(by model)` and writes it into the parent's `## Decisions`, from the split or with `issue.sh decisions`,
 so a project's model-ticked decisions stand on one page. The user overturns one by ticking another option there
 until the project's pull request merges, and the next `--next` names the doctor step (`state.md`, **What comes
-next**). With `decisions: ask` in `.claude/annetaan-settings.md`, none can be taken back: every decision waits for the
+next**). This holds under `decisions: issue` and `decisions: pr` alike. With `decisions: ask` in
+`.claude/annetaan-settings.md`, none can be taken back: every decision waits for the
 tick, and the model ticks none. What a model can settle that is no question, it settles and records under
 `### Model decisions` in `## Design`, and the user overturns one with a comment on the issue (on an issue that carries `ready`, also taking `ready` off,
 because the issue step never reads comments). No step asks a task's decision in the conversation, except the

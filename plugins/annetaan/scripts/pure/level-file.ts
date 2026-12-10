@@ -37,12 +37,12 @@ export const DEFAULT_RUNNERS: Runners = {
   "pj-reviewer": "agy",
 };
 
-export type Decisions = "issue" | "ask";
+export type Decisions = "issue" | "pr" | "ask";
 
 export const DEFAULT_DECISIONS: Decisions = "issue";
 
 export const isDecisions = (value: string): value is Decisions =>
-  value === "issue" || value === "ask";
+  value === "issue" || value === "pr" || value === "ask";
 
 const isRunner = (value: string): value is Runner => value === "agy" || value === "claude";
 
@@ -150,7 +150,7 @@ export const parseLevelFile = (text: string): LevelFile => {
   }
   const decisions = fields.get("decisions") ?? DEFAULT_DECISIONS;
   if (!isDecisions(decisions)) {
-    return { invalid: "decisions is not issue or ask" };
+    return { invalid: "decisions is not issue, pr or ask" };
   }
   return {
     invalid: null,
@@ -227,7 +227,7 @@ export const showFields = (
       evaluated = file.evaluated;
       reviewBy = file.reviewBy;
       runners = file.runners;
-      express = file.express && file.decisions === "issue";
+      express = file.express && file.decisions !== "ask";
       decisions = file.decisions;
       if (file.reviewBy < today) {
         warning = `${read.ref}:${SETTINGS_PATH}: review-by ${file.reviewBy} has passed; /annetaan:settings re-evaluates it`;
