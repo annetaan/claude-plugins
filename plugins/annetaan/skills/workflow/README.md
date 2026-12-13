@@ -415,6 +415,8 @@ When the change shows on screen, the run takes screenshots.
 A before shot cannot be taken after the fact, so the implementation session is told to **shoot the current state
 before it touches anything**.
 
+In the pull request the before and after sit side by side, and a portrait shot is 300px wide.
+
 ## What you need
 
 - to be inside a `git` repository with an `origin` remote on GitHub
