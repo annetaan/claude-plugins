@@ -24,6 +24,9 @@ its reviewer run on `agy` when it is on `PATH` and signed in, and on Claude othe
 [ex-drive](#ex-drive) also needs Herdr.app, with its command `herdr-app` and herdr-core's `hc` on `PATH`. No other
 skill uses them.
 
+[explain-decisions](#explain-decisions) runs on macOS only, and also needs Google Chrome and the `eli5` plugin. No
+other skill uses them.
+
 ## How the skills fit together
 
 ### workflow is the core
@@ -62,6 +65,8 @@ Which skill to start with:
 `try-it` serves the questions of workflow and the pj skills: when a question is about how something looks or feels,
 it builds each option as a small page or command you try before you choose.
 `experience-video` stands apart from workflow and the pj skills. It touches neither GitHub nor your code. `pr-humans` looks back at pull requests that workflow or the pj skills opened, or any other, and records on each how people took part.
+`explain-decisions` reads the `decision` issues that `workflow` files and posts a picture explanation on each, so that
+you can go through them quickly.
 
 ### Task, project, initiative
 
@@ -596,6 +601,42 @@ What it needs: Herdr.app with `herdr-app` and `hc`, gh logged in, and the machin
 
 ```
 /annetaan:ex-drive runs=2
+```
+
+### explain-decisions
+
+`/annetaan:explain-decisions [hours=<from>-<to>]` ([details](skills/explain-decisions/SKILL.md)) puts a picture
+explanation on every open issue labelled `decision` that has none, so you can tell on your phone which ones to close.
+Each comment starts with `Safe to close` or `Please look` and the reason in one sentence, a model's reading of the
+issue text alone, with the picture below it. It never closes an issue.
+
+It uses only what your 5-hour usage window has left over. It works in the last 2 hours before the window resets, and
+keeps the usage under a line that rises as the reset comes closer:
+
+| Until the reset | Usage stays under |
+| --- | --- |
+| 2 hours | 50% |
+| 1.5 hours | 60% |
+| 1 hour | 70% |
+| 30 minutes | 80% |
+| just before | 90% |
+
+It reads the usage before each issue. With no room it waits, for the line to rise or for the next window, and goes on
+until no issue is left. `hours=22-7` keeps it to those hours of the day. The weekly limit is not watched.
+
+A Mac that sleeps stops the work, so the skill asks you at the start to run `sudo pmset -c sleep 0` in your own
+terminal and to keep the lid open, the power connected and the session open. At the end it asks you to put the value
+back. You can stop it at any time: what was posted stays, and a new run goes on with the rest.
+
+What it needs: macOS, Google Chrome, gh logged in, with access to comment on the issues, and the `eli5` plugin:
+
+```
+claude plugin marketplace add anthropics/claude-plugins-community
+claude plugin install eli5@claude-community
+```
+
+```
+/annetaan:explain-decisions hours=22-7
 ```
 
 ## Agents

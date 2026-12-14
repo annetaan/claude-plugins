@@ -35,7 +35,7 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 
 | Plugin | Install | Skills |
 | --- | --- | --- |
-| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [13 skills](plugins/annetaan/README.md#skills) |
+| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [14 skills](plugins/annetaan/README.md#skills) |
 | [remote-launcher](plugins/remote-launcher) | `/plugin install remote-launcher@annetaan` | [1 skill](plugins/remote-launcher/README.md#skills) |
 
 - [workflow](plugins/annetaan/skills/workflow) runs one implementation, from design to pull request, in a worktree of its own, and
@@ -62,6 +62,8 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 - [ex-drive](plugins/annetaan/README.md#ex-drive) keeps starting ex-deps, ex-workflow and ex-pj-auto in Herdr.app
   tabs until nothing can start, in a repository that turned express mode on, and then tells you what merged and
   what waits on you.
+- [explain-decisions](plugins/annetaan/README.md#explain-decisions) puts a picture explanation on every open
+  `decision` issue, so you can tell at a glance which ones to close, using only what your usage window has left over.
 - [start](plugins/remote-launcher/README.md#start), the skill of the remote-launcher plugin, opens Claude Code
   sessions in a Herdr.app space from the Claude app on your phone, and the same sessions show in Herdr.app when you
   are back.

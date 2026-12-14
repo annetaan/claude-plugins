@@ -6,6 +6,7 @@ export type RunOptions = {
   readonly cwd?: string;
   readonly input?: string;
   readonly env?: Readonly<Record<string, string>>;
+  readonly timeoutMs?: number;
 };
 
 export type RunResult = { readonly code: number; readonly stdout: string; readonly stderr: string };
@@ -13,6 +14,9 @@ export type RunResult = { readonly code: number; readonly stdout: string; readon
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 const decoded = (bytes: Buffer | null): string => (bytes === null ? "" : decoder.decode(bytes));
+
+const timedOut = (error: Error | undefined): boolean =>
+  error !== undefined && "code" in error && error.code === "ETIMEDOUT";
 
 const signalCode = (signal: NodeJS.Signals): number => 128 + (constants.signals[signal] ?? 0);
 
@@ -35,10 +39,18 @@ export const run = (argv: readonly string[], options: RunOptions = {}): RunResul
   const result = spawnSync(command, args, {
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
     ...(options.env === undefined ? {} : { env: options.env }),
+    ...(options.timeoutMs === undefined ? {} : { timeout: options.timeoutMs }),
     input: options.input ?? "",
     maxBuffer: Infinity,
     stdio: ["pipe", "pipe", "pipe"],
   });
+  if (timedOut(result.error)) {
+    return {
+      code: signalCode("SIGTERM"),
+      stdout: decoded(result.stdout),
+      stderr: decoded(result.stderr),
+    };
+  }
   if (result.error !== undefined && result.status === null && result.signal === null) {
     return { code: 127, stdout: decoded(result.stdout), stderr: result.error.message };
   }
