@@ -66,7 +66,7 @@ fakeBin(
 } else if (args[0] === "issue" && args[1] === "comment") {
   const body = readFileSync(args[args.indexOf("--body-file") + 1], "utf8");
   const [image] = args[args.indexOf("--attach") + 1].split("#");
-  if (readFileSync(image, "utf8") !== "png") fail("no image");
+  if (!readFileSync(image).subarray(1, 4).equals(Buffer.from("PNG"))) fail("no image");
   const issue = state.issues.find((i) => i.url === args[2]);
   issue.comments.push({ body: body.replace(image, "https://github.com/user-attachments/assets/1") });
   save();
@@ -91,11 +91,20 @@ fakeBin(
 fakeBin(
   "chrome",
   `const shot = args.find((a) => a.startsWith("--screenshot="));
+const height = Number(args.find((a) => a.startsWith("--window-size=")).split(",")[1]);
+process.exitCode = state.chromeExit;
+if (state.chromeExit !== 0) process.stderr.write("Teardown watchdog expired; recording dump and terminating.");
 if (args.includes("--dump-dom")) {
-  const height = Number(args.find((a) => a.startsWith("--window-size=")).split(",")[1]);
-  process.stdout.write("<html><head><title>480x" + (state.grows ? height + 40 : 900) + "</title></head></html>");
+  const dom = "<html><head><title>480x" + (state.grows ? height + 40 : 900) + "</title></head></html>";
+  process.stdout.write(state.cuts === "dom" ? dom.slice(0, -9) : dom);
 }
-else if (shot !== undefined) writeFileSync(shot.slice("--screenshot=".length), "png");
+else if (shot !== undefined) {
+  const size = Buffer.alloc(8);
+  size.writeUInt32BE(960, 0);
+  size.writeUInt32BE(height * 2, 4);
+  const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"), size, Buffer.from("08020000000000000000000000" + "49454e44ae426082", "hex")]);
+  if (state.cuts !== "no image") writeFileSync(shot.slice("--screenshot=".length), state.cuts === "image" ? png.subarray(0, -6) : png);
+}
 else fail("unexpected chrome " + said);`,
 );
 
@@ -125,6 +134,8 @@ const usual = {
   used: 10,
   resetsIn: 3600,
   grows: false,
+  chromeExit: 0,
+  cuts: "nothing" as "nothing" | "dom" | "image" | "no image",
   issues: [] as readonly FakeIssue[],
 };
 
@@ -289,6 +300,27 @@ test("the page is measured, measured again at that size and drawn, from a URL th
     const url = /^data:text\/html;charset=utf-8;base64,(.+)$/u.exec(call?.args.at(-1) ?? "");
     const page = Buffer.from(url?.[1] ?? "", "base64").toString("utf8");
     assert.match(page, /^<!DOCTYPE html>.*<iframe [^>]*srcdoc="/su);
+  }
+});
+
+test("a Chrome that ends badly after its whole output fails no issue", () => {
+  setup({ issues: [decision(1)], chromeExit: 2 });
+  assert.deepEqual(printed(["run"])["failed"], []);
+  assert.ok(steps().some((one) => one.startsWith("post")));
+});
+
+test("cut off or missing output of Chrome fails the issue, whatever Chrome exits with", () => {
+  for (const chromeExit of [0, 2]) {
+    for (const cuts of ["dom", "image", "no image"] as const) {
+      setup({ issues: [decision(1)], chromeExit, cuts });
+      const [failed] = printed(["run"])["failed"] as readonly { readonly message: string }[];
+      assert.match(
+        failed?.message ?? "",
+        /Google Chrome (?:printed|wrote) no whole/u,
+        `${cuts}, exit ${chromeExit}`,
+      );
+      assert.ok(!steps().some((one) => one.startsWith("post")));
+    }
   }
 });
 

@@ -2,10 +2,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pause } from "../../../scripts/clock.ts";
-import { environment, run, type RunResult } from "../../../scripts/command.ts";
+import { environment, run } from "../../../scripts/command.ts";
 import { runOk } from "../../../scripts/open-issues.ts";
 import { requiredGh } from "../../../scripts/pure/gh-version.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
+import { drawPage, measurePage, saidBy } from "./chrome.ts";
 import {
   altOf,
   ANSWER_SCHEMA,
@@ -19,7 +20,7 @@ import {
   type Answer,
   type DecisionIssue,
 } from "./pure/explanation.ts";
-import { FIRST_SIZE, fits, framedPage, pageUrl, sizeOf, type Size } from "./pure/page.ts";
+import { FIRST_SIZE, fits, type Size } from "./pure/page.ts";
 import {
   acSleepOf,
   hoursOf,
@@ -58,7 +59,6 @@ Stops: {"status":"stop","reason","message"} with reason
 const MINUTE_MS = 60_000;
 const RETRY_MINUTES = 10;
 const EXPLAIN_MINUTES = 10;
-const CUT_OFF = 143;
 
 const CHROME =
   process.env["EXPLAIN_CHROME"] ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -75,7 +75,7 @@ const inTemporary = <T>(work: (dir: string) => T): T => {
   try {
     return work(dir);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 };
 
@@ -189,9 +189,6 @@ const readUsage = (): Reading | null =>
     ),
   );
 
-const saidBy = (result: RunResult): string =>
-  `${result.code === CUT_OFF ? "cut off at its time limit" : `exit ${result.code}`}: ${(result.stderr.trim() || result.stdout.trim()).slice(-500)}`;
-
 const writePage = (issue: DecisionIssue, eli5: string, dir: string): Answer => {
   const result = run(
     [
@@ -233,31 +230,10 @@ const writePage = (issue: DecisionIssue, eli5: string, dir: string): Answer => {
   return answer;
 };
 
-const chrome = (dir: string, html: string, size: Size, args: readonly string[]): Size | null => {
-  const result = run(
-    [
-      CHROME,
-      "--headless",
-      `--user-data-dir=${join(dir, "chrome")}`,
-      "--host-resolver-rules=MAP * ~NOTFOUND",
-      "--hide-scrollbars",
-      "--force-device-scale-factor=2",
-      `--window-size=${size.width},${size.height}`,
-      ...args,
-      pageUrl(framedPage(html, size)),
-    ],
-    { cwd: dir, timeoutMs: MINUTE_MS },
-  );
-  if (result.code !== 0) {
-    throw new Failure(`Google Chrome failed, ${saidBy(result)}`);
-  }
-  return sizeOf(result.stdout);
-};
-
 const drawImage = (dir: string): void => {
-  const html = readFileSync(join(dir, PAGE), "utf8");
+  const page = { program: CHROME, dir, html: readFileSync(join(dir, PAGE), "utf8") };
   const measure = (window: Size): Size => {
-    const size = chrome(dir, html, window, ["--dump-dom"]);
+    const size = measurePage({ ...page, window });
     if (size === null) {
       throw new Failure("the page hides or moves part of itself, or has no size an image can hold");
     }
@@ -267,10 +243,7 @@ const drawImage = (dir: string): void => {
   if (!fits(measure(size), size)) {
     throw new Failure("the page grows with the window, so no image holds all of it");
   }
-  chrome(dir, html, size, [`--screenshot=${join(dir, IMAGE)}`]);
-  if (!existsSync(join(dir, IMAGE))) {
-    throw new Failure("Google Chrome wrote no image");
-  }
+  drawPage({ ...page, window: size }, join(dir, IMAGE));
 };
 
 const explain = (issue: DecisionIssue, eli5: string): Answer =>

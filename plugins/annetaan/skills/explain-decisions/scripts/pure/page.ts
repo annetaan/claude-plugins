@@ -1,5 +1,6 @@
 export const PAGE_WIDTH = 480;
 const MAX_SIDE = 8000;
+export const SCALE = 2;
 
 export type Size = { readonly width: number; readonly height: number };
 
@@ -216,3 +217,15 @@ export const sizeOf = (dom: string): Size | null => {
 
 export const fits = (measured: Size, drawn: Size): boolean =>
   measured.width <= drawn.width && measured.height <= drawn.height;
+
+export const isWholeDom = (dom: string): boolean =>
+  /<title>[^<]+<\/title>/u.test(dom) && dom.trimEnd().endsWith("</html>");
+
+const PNG_HEAD = "89504e470d0a1a0a0000000d49484452";
+const PNG_END = "0000000049454e44ae426082";
+
+const hexOf = (side: number): string => (side * SCALE).toString(16).padStart(8, "0");
+
+export const isWholeImage = (pngHex: string, drawn: Size): boolean =>
+  pngHex.startsWith(`${PNG_HEAD}${hexOf(drawn.width)}${hexOf(drawn.height)}`) &&
+  pngHex.endsWith(PNG_END);

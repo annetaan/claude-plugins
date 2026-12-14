@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { run } from "../plugins/annetaan/scripts/command.ts";
+import { measurePage } from "../plugins/annetaan/skills/explain-decisions/scripts/chrome.ts";
 import {
   FIRST_SIZE,
   fits,
   framedPage,
-  pageUrl,
+  isWholeDom,
+  isWholeImage,
   sizeOf,
   type Size,
 } from "../plugins/annetaan/skills/explain-decisions/scripts/pure/page.ts";
@@ -21,22 +22,8 @@ after(() => {
   rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-const measured = (html: string, size: Size): Size | null => {
-  const result = run(
-    [
-      CHROME,
-      "--headless",
-      `--user-data-dir=${join(tmp, "chrome")}`,
-      "--hide-scrollbars",
-      `--window-size=${size.width},${size.height}`,
-      "--dump-dom",
-      pageUrl(framedPage(html, size)),
-    ],
-    { timeoutMs: 60_000 },
-  );
-  assert.equal(result.code, 0, result.stderr);
-  return sizeOf(result.stdout);
-};
+const measured = (html: string, window: Size): Size | null =>
+  measurePage({ program: CHROME, dir: tmp, html, window });
 
 const drawnAt = (css: string, body: string): Size | null => {
   const html = `<!DOCTYPE html><style>*{margin:0}${css}</style><body>${body}`;
@@ -185,4 +172,23 @@ test("framedPage frames the page as it was written, with no script of its own ru
   assert.ok(
     framed.includes('srcdoc="<style>.a{height:100vh}</style><p class=&quot;x&quot;>a &amp; b"'),
   );
+});
+
+test("a printed page is whole with its title and its end", () => {
+  const dom = "<html><head><title>0x0</title></head><body></body></html>\n";
+  assert.equal(isWholeDom(dom), true);
+  for (const cut of ["", dom.slice(0, -3), dom.slice(0, 30), dom.replace("0x0", "")]) {
+    assert.equal(isWholeDom(cut), false, cut);
+  }
+});
+
+test("an image is whole with its size and its end", () => {
+  const png =
+    "89504e470d0a1a0a0000000d49484452000003c00000070808020000000000000000000000000049454e44ae426082";
+  const drawn = { width: 480, height: 900 };
+  assert.equal(isWholeImage(png, drawn), true);
+  assert.equal(isWholeImage(png, { width: 480, height: 901 }), false);
+  for (const cut of ["", png.slice(0, -2), png.slice(0, 40), png.slice(16)]) {
+    assert.equal(isWholeImage(cut, drawn), false, cut);
+  }
 });
