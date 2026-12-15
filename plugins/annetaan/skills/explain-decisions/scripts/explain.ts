@@ -20,7 +20,6 @@ import {
   type Answer,
   type DecisionIssue,
 } from "./pure/explanation.ts";
-import { FIRST_SIZE, fits, type Size } from "./pure/page.ts";
 import {
   acSleepOf,
   hoursOf,
@@ -232,18 +231,11 @@ const writePage = (issue: DecisionIssue, eli5: string, dir: string): Answer => {
 
 const drawImage = (dir: string): void => {
   const page = { program: CHROME, dir, html: readFileSync(join(dir, PAGE), "utf8") };
-  const measure = (window: Size): Size => {
-    const size = measurePage({ ...page, window });
-    if (size === null) {
-      throw new Failure("the page hides or moves part of itself, or has no size an image can hold");
-    }
-    return size;
-  };
-  const size = measure(FIRST_SIZE);
-  if (!fits(measure(size), size)) {
-    throw new Failure("the page grows with the window, so no image holds all of it");
+  const height = measurePage(page);
+  if (height === null) {
+    throw new Failure("the page has no height an image can hold, from 1 to 8000 pixels");
   }
-  drawPage({ ...page, window: size }, join(dir, IMAGE));
+  drawPage(page, height, join(dir, IMAGE));
 };
 
 const explain = (issue: DecisionIssue, eli5: string): Answer =>

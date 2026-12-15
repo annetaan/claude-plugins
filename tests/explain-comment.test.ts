@@ -4,6 +4,10 @@ import { EXPLANATION, markerProblem } from "../plugins/annetaan/scripts/pure/com
 import {
   answerOf,
   commentOf,
+  framedPage,
+  heightOf,
+  isWholeDom,
+  isWholeImage,
   promptFor,
   refusalOf,
   waitingOf,
@@ -79,4 +83,77 @@ test("the prompt names no file with an @, in the title or the body", () => {
   const prompt = promptFor(named);
   assert.ok(!prompt.includes("@"));
   assert.ok(prompt.includes("# Take \uff20/etc/hosts\n\nRead \uff20~/a.md"));
+});
+
+test("the prompt names each way of writing that breaks the picture as one not to use", () => {
+  const prompt = promptFor(issue(7));
+  const ways = [
+    "vh units",
+    "height: 100% on html and body",
+    "overflow other than visible",
+    "line-clamp",
+    "content-visibility",
+    "closed details",
+    "form field",
+    "opacity: 0",
+    "position: fixed",
+    "CSS content",
+    "list markers",
+    "quotes",
+    "url() in CSS",
+    "web font",
+    "img",
+    "canvas",
+    "SVG image",
+    "use",
+    "textPath",
+    "feImage",
+    "over the text of another",
+    "negative margin",
+    "viewBox",
+    "foreignObject",
+    "left edge",
+    "a script",
+    "an animation",
+    "a transition",
+  ];
+  const rules = prompt.slice(prompt.indexOf("Use none of them:"), prompt.indexOf("<issue>"));
+  for (const way of ways) {
+    assert.ok(rules.includes(way), way);
+  }
+});
+
+test("heightOf reads the height in the printed title, from 1 to 8000", () => {
+  const dom = (title: string): string => `<html><head><title>${title}</title></head></html>`;
+  assert.equal(heightOf(dom("1338")), 1338);
+  assert.equal(heightOf(dom("8000")), 8000);
+  for (const title of ["", "0", "8001", "480x900", "NaN"]) {
+    assert.equal(heightOf(dom(title)), null, title);
+  }
+});
+
+test("framedPage frames the page as it was written, 480 wide and at the height asked", () => {
+  const framed = framedPage('<style>.a{height:100vh}</style><p class="x">a & b', 900);
+  assert.ok(framed.includes('sandbox="allow-same-origin" width="480" height="900"'));
+  assert.ok(
+    framed.includes('srcdoc="<style>.a{height:100vh}</style><p class=&quot;x&quot;>a &amp; b"'),
+  );
+});
+
+test("a printed page is whole with its title and its end", () => {
+  const dom = "<html><head><title>900</title></head><body></body></html>\n";
+  assert.equal(isWholeDom(dom), true);
+  for (const cut of ["", dom.slice(0, -3), dom.slice(0, 30), dom.replace("900", "")]) {
+    assert.equal(isWholeDom(cut), false, cut);
+  }
+});
+
+test("an image is whole with its header, its drawn size and its end", () => {
+  const png =
+    "89504e470d0a1a0a0000000d49484452000003c00000070808020000000000000000000000000049454e44ae426082";
+  assert.equal(isWholeImage(png, 900), true);
+  assert.equal(isWholeImage(png, 901), false);
+  for (const cut of ["", png.slice(0, -2), png.slice(0, 40), png.slice(16)]) {
+    assert.equal(isWholeImage(cut, 900), false, cut);
+  }
 });

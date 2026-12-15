@@ -95,7 +95,7 @@ const height = Number(args.find((a) => a.startsWith("--window-size=")).split(","
 process.exitCode = state.chromeExit;
 if (state.chromeExit !== 0) process.stderr.write("Teardown watchdog expired; recording dump and terminating.");
 if (args.includes("--dump-dom")) {
-  const dom = "<html><head><title>480x" + (state.grows ? height + 40 : 900) + "</title></head></html>";
+  const dom = "<html><head><title>" + state.height + "</title></head></html>";
   process.stdout.write(state.cuts === "dom" ? dom.slice(0, -9) : dom);
 }
 else if (shot !== undefined) {
@@ -133,7 +133,7 @@ const usual = {
   eli5: true,
   used: 10,
   resetsIn: 3600,
-  grows: false,
+  height: "900",
   chromeExit: 0,
   cuts: "nothing" as "nothing" | "dom" | "image" | "no image",
   issues: [] as readonly FakeIssue[],
@@ -285,17 +285,16 @@ test("run explains the issues in order, with a usage reading before each, and cl
   assert.ok(!all.some((call) => call.name === "gh" && call.args.includes("close")));
 });
 
-test("the page is measured, measured again at that size and drawn, from a URL that can read no file", () => {
+test("the page is measured once and drawn at that height, from a URL that can read no file", () => {
   setup({ issues: [decision(1)] });
   printed(["run"]);
-  const [measure, again, shot] = calls().filter((call) => call.name === "chrome");
+  const chromes = calls().filter((call) => call.name === "chrome");
+  assert.equal(chromes.length, 2);
+  const [measure, shot] = chromes;
   assert.ok(measure?.args.includes("--dump-dom"));
-  assert.ok(again?.args.includes("--dump-dom"));
   assert.ok(shot?.args.some((arg) => arg.startsWith("--screenshot=")));
-  for (const call of [again, shot]) {
-    assert.ok(call?.args.includes("--window-size=480,900"));
-  }
-  for (const call of [measure, again, shot]) {
+  assert.ok(shot?.args.includes("--window-size=480,900"));
+  for (const call of [measure, shot]) {
     assert.ok(call?.args.includes("--host-resolver-rules=MAP * ~NOTFOUND"));
     const url = /^data:text\/html;charset=utf-8;base64,(.+)$/u.exec(call?.args.at(-1) ?? "");
     const page = Buffer.from(url?.[1] ?? "", "base64").toString("utf8");
@@ -324,11 +323,13 @@ test("cut off or missing output of Chrome fails the issue, whatever Chrome exits
   }
 });
 
-test("a page that grows with the window is posted on no issue", () => {
-  setup({ issues: [decision(1)], grows: true });
-  const [failed] = printed(["run"])["failed"] as readonly { readonly message: string }[];
-  assert.match(failed?.message ?? "", /grows with the window/u);
-  assert.ok(!steps().some((one) => one.startsWith("post")));
+test("a page with no height an image can hold is posted on no issue", () => {
+  for (const height of ["NaN", "0", "8001"]) {
+    setup({ issues: [decision(1)], height });
+    const [failed] = printed(["run"])["failed"] as readonly { readonly message: string }[];
+    assert.match(failed?.message ?? "", /no height an image can hold/u, height);
+    assert.ok(!steps().some((one) => one.startsWith("post")), height);
+  }
 });
 
 test("a failed issue is reported and not tried again, and a second run skips what was posted", () => {

@@ -27,7 +27,6 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "exclude-labels.test.ts": "ci",
   "exclude.test.ts": "full",
   "explain-comment.test.ts": "ci",
-  "explain-page.test.ts": "full",
   "explain-room.test.ts": "ci",
   "explain.test.ts": "full",
   "flow-begin.test.ts": "full",

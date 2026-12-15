@@ -1,6 +1,5 @@
 import { EXPLANATION } from "../../../../scripts/pure/comment-markers.ts";
 import { squeeze } from "../../../../scripts/pure/text.ts";
-import { PAGE_WIDTH } from "./page.ts";
 
 export type DecisionIssue = {
   readonly number: number;
@@ -11,6 +10,11 @@ export type DecisionIssue = {
 };
 
 export type Answer = { readonly verdict: "close" | "look"; readonly line: string };
+
+export const PAGE_WIDTH = 480;
+export const SCALE = 2;
+export const MEASURING_HEIGHT = 200;
+const MAX_HEIGHT = 8000;
 
 export const PAGE = "explanation.html";
 export const IMAGE = "explanation.png";
@@ -30,8 +34,18 @@ export const promptFor = (
 
 Write the page to ${PAGE} in the current directory with the Write tool, and publish nothing. The page becomes one still image read on a phone:
 - one column, ${PAGE_WIDTH} CSS pixels wide, as tall as it needs, with no text smaller than 16px
-- everything inline: no script, no animation or transition, no web font, no link to another file or site, pictures only as inline SVG or emoji, with no img, canvas, image, use or textPath
-- nothing cut off or hidden, or the page is thrown away: no overflow other than visible, no fixed or maximum height on a box that holds text, no height that follows the window (vh, or 100% on html and body), no position: fixed, no closed details, no form field, no opacity: 0, no content-visibility, no line-clamp, nothing opaque over a text, and every shape and label inside the viewBox of its SVG and every foreignObject larger than its text
+
+These ways of writing break the picture. Use none of them:
+- a height that follows the window: vh units, or height: 100% on html and body
+- a box that scrolls or clips what it holds: any overflow other than visible, a fixed or maximum height on a box that holds text, line-clamp, content-visibility
+- something that hides or closes text: a closed details, a form field, opacity: 0, position: fixed
+- text the page does not hold as text: words written by CSS content, list markers or quotes, and words inside a picture
+- pictures and fonts loaded from elsewhere: url() in CSS (a background, a mask, a filter), a web font, img, canvas, SVG image, use, textPath and feImage. Pictures are inline SVG or emoji only
+- one box drawn over the text of another: a negative margin, a position that moves a box onto another, an opaque shape over a label in an SVG
+- text outside its own box: a shape or label outside the viewBox of its SVG, a foreignObject smaller than its text, text pushed off the left edge
+- motion: a script, an animation, a transition
+
+The page should also:
 - show what was decided, what the other option was, and what changes for the reader
 - write it in the language of the issue
 
@@ -89,3 +103,32 @@ export const waitingOf = (
   issues
     .filter((issue) => !explained(issue) && !handled.includes(issue.number))
     .toSorted((a, b) => a.number - b.number);
+
+const MEASURE = `onload = () => {
+  const page = document.querySelector("iframe").contentDocument;
+  document.title = String(Math.max(page.documentElement.scrollHeight, page.body === null ? 0 : page.body.scrollHeight));
+};`;
+
+const attribute = (text: string): string => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+
+export const framedPage = (html: string, height: number): string =>
+  `<!DOCTYPE html><title></title><style>body{margin:0}iframe{border:0;display:block}</style><script>${MEASURE}</script><iframe sandbox="allow-same-origin" width="${PAGE_WIDTH}" height="${height}" srcdoc="${attribute(html)}"></iframe>`;
+
+export const pageUrl = (html: string): string =>
+  `data:text/html;charset=utf-8;base64,${Buffer.from(html).toString("base64")}`;
+
+export const heightOf = (dom: string): number | null => {
+  const height = Number(/<title>(\d+)<\/title>/u.exec(dom)?.[1] ?? 0);
+  return height > 0 && height <= MAX_HEIGHT ? height : null;
+};
+
+export const isWholeDom = (dom: string): boolean =>
+  /<title>[^<]+<\/title>/u.test(dom) && dom.trimEnd().endsWith("</html>");
+
+const PNG_HEAD = "89504e470d0a1a0a0000000d49484452";
+const PNG_END = "0000000049454e44ae426082";
+
+const hexOf = (side: number): string => (side * SCALE).toString(16).padStart(8, "0");
+
+export const isWholeImage = (pngHex: string, height: number): boolean =>
+  pngHex.startsWith(`${PNG_HEAD}${hexOf(PAGE_WIDTH)}${hexOf(height)}`) && pngHex.endsWith(PNG_END);
