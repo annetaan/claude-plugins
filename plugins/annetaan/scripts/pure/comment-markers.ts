@@ -1,8 +1,11 @@
+export const EXPLANATION = "**[explain-decisions]**";
+
 export const MARKERS: readonly string[] = [
   "**[pj-auto]**",
   "**[cleanup]**",
   "**[workflow]**",
   "**[ex-deps]**",
+  EXPLANATION,
 ];
 
 export const HANDOVER = "**[pj-auto]** Handover notes";
