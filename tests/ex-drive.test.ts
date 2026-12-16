@@ -8,11 +8,12 @@ import { fingerprintOf, renderRecord } from "../plugins/annetaan/scripts/pure/de
 import {
   childRun,
   driveLabels,
+  POLL_SECONDS,
   serveArgv,
-  WAIT_SECONDS,
   type Start,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
 import { staleHashOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+import { renderHeartbeat } from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
 
 const root = join(import.meta.dirname, "..");
 const plugin = join(root, "plugins/annetaan");
@@ -104,6 +105,9 @@ if (command === "ls") {
   const argv = args.slice(args.indexOf("claude")).filter((a) => a !== "--json");
   state.terminals.push({ address, agent: "claude-code", state: "live", status: null, status_ms: 1, created_ms: 1, labels, argv });
   out({ address });
+} else if (command === "read") {
+  if (found === undefined) fail("not_found", "no terminal " + target);
+  out({ text: found.screen ?? "" });
 } else if (command === "wait") {
   const parent = args[3];
   const answer = state.waits[parent] ?? "empty";
@@ -122,6 +126,7 @@ const query = (args.find((a) => a.startsWith("query=")) ?? "").slice(6);
 const names = (labels) => ({ nodes: labels.map((name) => ({ name })) });
 const byNo = (n) => state.issues.find((i) => i.number === n);
 const url = (n) => "https://github.com/o/r/issues/" + n;
+const rest = args[0] === "api" ? (args.find((a) => a.startsWith("repos/o/r/")) ?? "").match(/^repos[/]o[/]r[/]issues[/](?:([0-9]+)([/]comments|[/]timeline)?|comments[/]([0-9]+))$/u) : null;
 if (said === "auth status") {
   if (!state.auth) { process.stderr.write("You are not logged into any GitHub hosts.\\n"); save(); process.exit(1); }
 } else if (said === "repo view --json nameWithOwner") {
@@ -149,6 +154,7 @@ if (said === "auth status") {
   for (const m of query.matchAll(/i([0-9]+): issue/gu)) {
     const i = byNo(Number(m[1]));
     repository["i" + m[1]] = { number: i.number, url: url(i.number), state: i.state, closedAt: i.closedAt,
+      assignees: { nodes: i.assignees.map((login) => ({ login })) },
       closedByPullRequestsReferences: { nodes: i.prs } };
   }
   out({ data: { repository } });
@@ -156,6 +162,83 @@ if (said === "auth status") {
   out({ data: { repository: { issue: state.project } } });
 } else if (args[0] === "api" && query.includes("ro: ref(")) {
   out({ data: { repository: { ro: { compare: { status: "IDENTICAL" } }, mo: { totalCount: 0 }, po: { nodes: [] } } } });
+} else if (said === "api user --jq .login") {
+  process.stdout.write(state.login + "\\n");
+} else if (args[0] === "api" && rest !== null) {
+  const method = args.includes("-X") ? args[args.indexOf("-X") + 1] : args.includes("-f") ? "POST" : "GET";
+  const body = (args.find((a) => a.startsWith("body=")) ?? "").slice(5);
+  const [, n, tail, id] = rest;
+  if (n !== undefined && tail === "/comments" && method === "GET") {
+    for (const c of state.notes.filter((c) => c.issue === Number(n))) {
+      out({ id: c.id, login: c.login, body: c.body, created_at: c.created_at, updated_at: c.updated_at });
+    }
+  } else if (n !== undefined && tail === "/comments" && method === "POST") {
+    const at = new Date().toISOString();
+    state.notes.push({ id: state.nextNote, issue: Number(n), login: state.login, body, created_at: at, updated_at: at });
+    process.stdout.write(state.nextNote + "\\n");
+    state.nextNote += 1;
+  } else if (n !== undefined && tail === "/timeline") {
+    for (const e of state.timeline[n] ?? []) out(e);
+  } else if (n !== undefined && tail === undefined && method === "PATCH") {
+    byNo(Number(n)).body = body;
+    out({});
+  } else if (n !== undefined && tail === undefined) {
+    const i = byNo(Number(n));
+    out({ state: i.state.toLowerCase(), assignees: i.assignees.map((login) => ({ login })) });
+  } else if (id !== undefined && method === "PATCH") {
+    const c = state.notes.find((c) => c.id === Number(id));
+    c.body = body;
+    c.updated_at = new Date().toISOString();
+    out({});
+  } else if (id !== undefined && method === "DELETE") {
+    state.notes = state.notes.filter((c) => c.id !== Number(id));
+  } else {
+    process.stderr.write("fake gh: unexpected " + said + "\\n");
+    save();
+    process.exit(1);
+  }
+} else if (args[0] === "issue" && args[1] === "list" && args.includes("drive-dashboard")) {
+  const wanted = args[args.indexOf("--state") + 1].toUpperCase();
+  out(state.issues.filter((i) => i.labels.includes("drive-dashboard") && i.state === wanted).map((i) => ({ number: i.number })));
+} else if (args[0] === "issue" && args[1] === "create") {
+  const n = state.nextIssue;
+  state.nextIssue += 1;
+  state.issues.push({ number: n, title: args[args.indexOf("--title") + 1], body: args[args.indexOf("--body") + 1],
+    labels: [args[args.indexOf("--label") + 1]], assignees: [], parent: null, state: "OPEN", closedAt: null,
+    blockedBy: [], comments: [], prs: [] });
+  process.stdout.write(url(n) + "\\n");
+} else if (args[0] === "issue" && args[1] === "reopen") {
+  byNo(Number(args[2])).state = "OPEN";
+} else if (args[0] === "issue" && args[1] === "close") {
+  byNo(Number(args[2])).state = "CLOSED";
+  const at = new Date().toISOString();
+  state.notes.push({ id: state.nextNote, issue: Number(args[2]), login: state.login, body: args[args.indexOf("--comment") + 1], created_at: at, updated_at: at });
+  state.nextNote += 1;
+} else if (args[0] === "issue" && args[1] === "view") {
+  const i = byNo(Number(args[2]));
+  out({ number: i.number, url: url(i.number), body: i.body });
+} else if (args[0] === "issue" && args[1] === "edit") {
+  const n = Number(args[2]);
+  const i = byNo(n);
+  const values = (flag) => args.flatMap((a, k) => (a === flag ? args[k + 1].split(",") : []));
+  i.assignees = i.assignees.filter((a) => !values("--remove-assignee").includes(a));
+  i.labels = i.labels.filter((l) => !values("--remove-label").includes(l));
+  for (const login of values("--add-assignee")) {
+    const rival = state.rivals[n];
+    const events = state.timeline[n] ?? [];
+    if (rival !== undefined && !i.assignees.includes(rival)) {
+      i.assignees.push(rival);
+      events.push({ id: 1, created_at: "2026-12-01T00:00:00Z", login: rival });
+    }
+    if (!i.assignees.includes(login)) i.assignees.push(login);
+    events.push({ id: 100 + events.length, created_at: new Date().toISOString(), login });
+    state.timeline[n] = events;
+  }
+  for (const label of values("--add-label")) if (!i.labels.includes(label)) i.labels.push(label);
+} else if (args[0] === "label" && args[1] === "create") {
+  process.stderr.write("label already exists\\n");
+  save();
+  process.exit(1);
 } else if (args[0] === "pr" && args[1] === "list" && args.includes("merged")) {
   out(state.merged);
 } else if (args[0] === "pr" && args[1] === "list") {
@@ -221,7 +304,7 @@ type Terminal = {
   created_ms: number;
   labels: Record<string, string>;
   argv: string[];
-  parent?: string | null;
+  screen?: string;
 };
 
 type FakeIssue = {
@@ -308,6 +391,17 @@ const child = (
   argv: ["claude", "--remote-control", "x", "--", prompt],
 });
 
+const ME = "me";
+
+type Note = {
+  readonly id: number;
+  readonly issue: number;
+  readonly login: string;
+  body: string;
+  readonly created_at: string;
+  updated_at: string;
+};
+
 type Usage = {
   readonly used: number;
   readonly resetsIn: number;
@@ -328,6 +422,14 @@ const setup = (more: {
   readonly auth?: boolean;
   readonly waits?: Readonly<Record<string, "news" | "empty" | "timeout" | "not_found">>;
   readonly usage?: Usage | null;
+  readonly notes?: readonly Note[];
+  readonly rivals?: Readonly<Record<number, string>>;
+  readonly timeline?: Readonly<
+    Record<
+      number,
+      readonly { readonly id: number; readonly created_at: string; readonly login: string }[]
+    >
+  >;
 }): void => {
   const tabs = more.tabs ?? { main: ["t0"], "ex-drive": ["t1"] };
   writeFileSync(
@@ -357,6 +459,12 @@ const setup = (more: {
       auth: more.auth ?? true,
       waits: more.waits ?? {},
       usage: more.usage === undefined ? ROOM : more.usage,
+      login: ME,
+      notes: more.notes ?? [],
+      nextNote: 1000,
+      nextIssue: 100,
+      timeline: more.timeline ?? {},
+      rivals: more.rivals ?? {},
     }),
   );
   rmSync(callsFile, { force: true });
@@ -410,6 +518,50 @@ const withJson = (args: readonly string[]): readonly string[] => [
 ];
 
 const runArgs = (start: Start): readonly string[] => withJson(childRun(work, SPACE, start));
+
+type FakeState = {
+  terminals: Terminal[];
+  issues: FakeIssue[];
+  notes: Note[];
+} & Record<string, unknown>;
+
+const fakeState = (): FakeState => JSON.parse(readFileSync(stateFile, "utf8")) as FakeState;
+
+const saveFake = (value: FakeState): void => {
+  writeFileSync(stateFile, JSON.stringify(value));
+};
+
+const LOCK = "**[ex-drive]** lock: ";
+
+const lockNotes = (): readonly Note[] => fakeState().notes.filter((n) => n.body.startsWith(LOCK));
+
+const heartbeatOf = (login: string): Note | undefined =>
+  fakeState().notes.find((n) => n.login === login && n.body.startsWith("**[ex-drive]** Machine: "));
+
+const note = (id: number, issue: number, login: string, body: string, agoMs: number): Note => {
+  const at = new Date(Date.now() - agoMs).toISOString();
+  return { id, issue, login, body, created_at: at, updated_at: at };
+};
+
+const dashboardIssue = (number: number, more: Partial<FakeIssue> = {}): FakeIssue =>
+  plain(number, { title: "ex-drive dashboard", body: "", labels: ["drive-dashboard"], ...more });
+
+const heartbeatBody = (login: string, issues: readonly number[]): string =>
+  renderHeartbeat({
+    login,
+    runs: 2,
+    free: 2,
+    heldUntil: null,
+    going: [],
+    issues,
+    updatedAtIso: "2026-12-01T00:00:00.000Z",
+  });
+
+const issueNow = (n: number): FakeIssue | undefined =>
+  fakeState().issues.find((i) => i.number === n);
+
+const ghLines = (calls: readonly (readonly string[])[]): readonly string[] =>
+  calls.filter((call) => call[0] === "gh").map((call) => call.slice(1).join(" "));
 
 test("start outside herdr stops not-in-herdr", () => {
   setup({});
@@ -542,21 +694,54 @@ test("start with a live drive reports running and sets runs", () => {
   );
 });
 
-test("tick starts ex-deps first", () => {
-  setup({ terminals: [drive()], issues: judged([plain(5), plain(6)]) });
+test("tick starts ex-deps only after winning the lock and deletes the lock when it ends", () => {
+  setup({ terminals: [drive()], issues: [plain(5), plain(6)] });
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "going");
   assert.deepEqual(got.out["started"], [
     { kind: "deps", issue: null, url: null, terminal: "t20", session: "proj: ex-deps" },
   ]);
+  assert.deepEqual(got.out["dashboard"], { number: 100, url: "https://github.com/o/r/issues/100" });
   assert.deepEqual(hcCalls(got.calls, "run"), [runArgs({ kind: "deps", issue: null, url: null })]);
   assert.ok(hcCalls(got.calls, "run")[0]?.includes("--no-notify"));
-  assert.deepEqual(hcCalls(got.calls, "label"), [
-    ["label", "--json", "t1", `annetaan.ex-drive.stale=${staleHashOf([])}`],
+  const stale = labelCalls(got.calls);
+  assert.equal(stale.length, 1);
+  assert.match(stale[0]?.[1] ?? "", /^annetaan\.ex-drive\.stale=[0-9a-f]{64}$/u);
+  assert.notEqual(stale[0]?.[1], `annetaan.ex-drive.stale=${staleHashOf([])}`);
+  assert.deepEqual(
+    lockNotes().map((note) => [note.issue, note.login]),
+    [[100, ME]],
+  );
+  const after = fakeState();
+  after.terminals = after.terminals.map((t: Terminal) =>
+    t.address === "t20" ? { ...t, status: { state: "done" } } : t,
+  );
+  after.issues = judged(after.issues);
+  saveFake(after);
+  const ended = ran(["tick"]);
+  assert.deepEqual(ended.out["closed"], [
+    { kind: "deps", issue: null, url: null, terminal: "t20" },
   ]);
+  assert.deepEqual(lockNotes(), []);
+  assert.ok(
+    ended.calls.some((call) =>
+      call.join(" ").startsWith("gh api -X DELETE repos/o/r/issues/comments/"),
+    ),
+  );
+  setup({
+    terminals: [drive()],
+    issues: [plain(5), plain(6), dashboardIssue(50)],
+    notes: [note(1, 50, "other", "**[ex-drive]** lock: other", 60_000)],
+  });
+  const lost = ran(["tick"]);
+  assert.deepEqual(hcCalls(lost.calls, "run"), []);
+  assert.deepEqual(
+    lockNotes().map((n) => n.login),
+    ["other"],
+  );
+  assert.ok(!lost.calls.some((call) => call.includes("body=**[ex-drive]** lock: me")));
 });
-
-test("tick after deps starts runs with hc run --outlive-parent and the herdr.space label", () => {
+test("tick after deps claims and starts runs that end with the drive, with the herdr.space label", () => {
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
     tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
@@ -570,16 +755,21 @@ test("tick after deps starts runs with hc run --outlive-parent and the herdr.spa
     runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
   ]);
   for (const args of runs) {
-    assert.ok(args.includes("--outlive-parent"));
-    assert.ok(args.includes("--no-notify"));
+    assert.deepEqual(args.slice(0, 4), ["run", "--json", "--bg", "--no-notify"]);
     assert.ok(args.includes("herdr.space=s1"));
   }
   assert.deepEqual(runs[0]?.slice(-5, -1), ["claude", "--remote-control", "proj: #5", "--"]);
   assert.equal(runs[0]?.at(-1), "/annetaan:ex-workflow https://github.com/o/r/issues/5");
   assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t2"]]);
   assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t2"]]);
+  const issues = fakeState().issues;
+  for (const n of [5, 6]) {
+    const found = issues.find((i) => i.number === n);
+    assert.deepEqual([found?.assignees, found?.labels.includes("doing")], [[ME], true]);
+  }
+  assert.deepEqual(issues.find((i) => i.number === 7)?.assignees, []);
+  assert.match(heartbeatOf(ME)?.body ?? "", /^Issues: #5, #6$/mu);
 });
-
 test("tick kills and removes a finished run", () => {
   setup({
     terminals: [drive(), child("t3", "run", 5, true, "done", Date.parse("2026-12-02T00:00:10Z"))],
@@ -593,11 +783,17 @@ test("tick kills and removes a finished run", () => {
   assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t3"]]);
   assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
   assert.deepEqual(got.out["started"], [
-    { kind: "deps", issue: null, url: null, terminal: "t20", session: "proj: ex-deps" },
+    {
+      kind: "workflow",
+      issue: 6,
+      url: "https://github.com/o/r/issues/6",
+      terminal: "t20",
+      session: "proj: #6",
+    },
   ]);
 });
 
-test("tick removes a killed run no tab shows and starts its issue again", () => {
+test("tick releases the claim of a run tab closed by hand and drops it from the heartbeat", () => {
   setup({
     terminals: [
       drive(),
@@ -605,7 +801,8 @@ test("tick removes a killed run no tab shows and starts its issue again", () => 
       child("t3", "run", 5, false, null),
     ],
     tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
-    issues: judged([plain(5)]),
+    issues: judged([plain(5, { assignees: [ME], labels: ["doing"] }), dashboardIssue(50)]),
+    notes: [note(1, 50, ME, heartbeatBody(ME, [5]), 60_000)],
   });
   const got = ran(["tick"]);
   assert.deepEqual(hcCalls(got.calls, "rm"), [
@@ -613,28 +810,17 @@ test("tick removes a killed run no tab shows and starts its issue again", () => 
     ["rm", "--json", "t3"],
   ]);
   assert.deepEqual(got.out["closed"], [{ kind: "deps", issue: null, url: null, terminal: "t2" }]);
-  assert.deepEqual(hcCalls(got.calls, "run"), [
-    runArgs({ kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" }),
-  ]);
+  assert.deepEqual(hcCalls(got.calls, "run"), []);
+  assert.ok(
+    got.calls.some(
+      (call) => call.join(" ") === "gh issue edit 5 --remove-assignee me --remove-label doing",
+    ),
+  );
+  const five = issueNow(5);
+  assert.deepEqual([five?.assignees, five?.labels], [[], []]);
+  assert.match(heartbeatOf(ME)?.body ?? "", /^Issues: none$/mu);
+  assert.equal(heartbeatOf(ME)?.id, 1);
 });
-
-test("tick keeps an exited run a tab still shows and holds its issue", () => {
-  setup({
-    terminals: [
-      drive(),
-      child("t2", "deps", null, true, "done"),
-      child("t3", "run", 5, false, null),
-    ],
-    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
-    issues: judged([plain(5), plain(6)]),
-  });
-  const got = ran(["tick"]);
-  assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t2"]]);
-  assert.deepEqual(hcCalls(got.calls, "run"), [
-    runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
-  ]);
-});
-
 const subIssue = (number: number, decision: "open" | "none") => ({
   number,
   url: `https://github.com/o/r/issues/${number}`,
@@ -720,12 +906,8 @@ test("tick outside the drive terminal stops not-drive", () => {
 
 test("tick idle prints the digest", () => {
   setup({
-    terminals: [
-      drive(),
-      child("t2", "deps", null, true, "done"),
-      child("t3", "run", 5, true, "blocked"),
-    ],
-    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
+    terminals: [drive(), child("t2", "deps", null, true, "done")],
+    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
     issues: judged([
       plain(5, {
         labels: ["doing"],
@@ -752,14 +934,21 @@ test("tick idle prints the digest", () => {
     ],
     decisions: [{ number: 41, title: "A decision", url: "https://github.com/o/r/issues/41" }],
   });
+  const before = Date.now();
   const got = ran(["tick"]);
+  const digest = got.out["digest"] as Json;
+  const since = String(digest["since"]);
+  assert.ok(Math.abs(Date.parse(since) - (before - 24 * 3_600_000)) < 10_000, since);
   assert.deepEqual(got.out, {
     status: "idle",
     runs: 2,
     started: [],
     closed: [{ kind: "deps", issue: null, url: null, terminal: "t2" }],
+    returned: [],
+    superseded: [],
+    dashboard: { number: 100, url: "https://github.com/o/r/issues/100" },
     digest: {
-      since: "2026-12-01T00:00:00.000Z",
+      since,
       merged: [
         {
           number: 40,
@@ -779,43 +968,35 @@ test("tick idle prints the digest", () => {
       decisions: [{ number: 41, title: "A decision", url: "https://github.com/o/r/issues/41" }],
       waits: [
         {
-          why: "asks",
-          url: "https://github.com/o/r/issues/5",
-          terminal: "t3",
-          session: "proj: #5",
-          prs: [{ url: "https://github.com/o/r/pull/50", draft: true, state: "OPEN" }],
-        },
-        {
           why: "hold",
           url: "https://github.com/o/r/issues/9",
           blocks: ["https://github.com/o/r/issues/6"],
         },
+        {
+          why: "taken",
+          url: "https://github.com/o/r/issues/5",
+          prs: [{ url: "https://github.com/o/r/pull/50", draft: true, state: "OPEN" }],
+        },
       ],
     },
   });
-  const merged = got.calls.find((call) => call[0] === "gh" && call[1] === "pr");
-  assert.ok(merged?.includes("merged:>=2026-12-01T00:00:00.000Z"));
-  assert.ok(merged?.includes("main"));
+  const merged = got.calls.filter((call) => call[0] === "gh" && call[1] === "pr");
+  assert.ok(merged.length > 0);
+  for (const call of merged) {
+    assert.ok(call.includes(`merged:>=${since}`));
+    assert.ok(call.includes("main"));
+  }
+  const body = issueNow(100)?.body ?? "";
+  assert.match(body, /^- hold: https:\/\/github\.com\/o\/r\/issues\/9 holds back/mu);
+  assert.match(body, /^- #40 Done https:\/\/github\.com\/o\/r\/pull\/40$/mu);
 });
-
-const runOf = (
-  address: string,
-  parent: string,
-  live: boolean,
-  status: string | null,
-  issue = 5,
-): Terminal => ({
-  ...child(address, "run", issue, live, status),
-  parent,
-});
-
 const waitsOf = (ids: readonly (readonly (string | null)[])[]) =>
   ids
     .filter((call) => call[1] === "wait")
     .map(([id, , , , parent, , timeout]) => [id, parent, timeout]);
 
 test("wait outside the drive terminal stops not-drive", () => {
-  setup({ terminals: [drive(), runOf("t3", "t1", true, "working")] });
+  setup({ terminals: [drive(), child("t3", "run", 5, true, "working")] });
   for (const self of [null, "t3"]) {
     const got = ran(["wait"], self);
     assert.equal(got.out["status"], "stop");
@@ -824,91 +1005,34 @@ test("wait outside the drive terminal stops not-drive", () => {
   }
 });
 
-test("wait with only its own runs makes one wait of 540 seconds as the drive", () => {
-  setup({ terminals: [drive(), runOf("t3", "t1", true, "working")], waits: { t1: "news" } });
+test("wait on news makes one wait of 300 seconds as the drive", () => {
+  setup({ terminals: [drive(), child("t3", "run", 5, true, "working")], waits: { t1: "news" } });
   const got = ran(["wait"]);
   assert.deepEqual(got.out, { status: "woke" });
   assert.deepEqual(hcCalls(got.calls, "wait"), [
-    ["wait", "--json", "--children", "any", "t1", "--timeout", "540"],
+    ["wait", "--json", "--children", "any", "t1", "--timeout", String(POLL_SECONDS)],
   ]);
-  assert.deepEqual(waitsOf(got.ids), [["t1", "t1", "540"]]);
+  assert.deepEqual(waitsOf(got.ids), [["t1", "t1", "300"]]);
 });
 
-test("wait reports timeout when hc checks in", () => {
-  setup({ terminals: [drive(), runOf("t3", "t1", true, "working")], waits: { t1: "timeout" } });
-  assert.deepEqual(ran(["wait"]).out, { status: "timeout" });
-});
-
-test("wait reports none when every parent returns no child", () => {
-  setup({ terminals: [drive(), runOf("t3", "t1", false, null), runOf("t4", "t0x", false, null)] });
-  const got = ran(["wait"]);
-  assert.deepEqual(got.out, { status: "none" });
-  assert.deepEqual(waitsOf(got.ids), [
-    ["t1", "t1", "30"],
-    ["t0x", "t0x", "30"],
-  ]);
-});
-
-test("wait goes through an earlier drive's terminal as that drive", () => {
-  setup({
-    terminals: [drive(), runOf("t3", "t1", true, "done"), runOf("t4", "t0x", true, "working", 6)],
-    waits: { t1: "timeout", t0x: "news" },
-  });
+test("wait returns woke after 300 seconds with no news", () => {
+  setup({ terminals: [drive(), child("t3", "run", 5, true, "working")], waits: { t1: "timeout" } });
   const got = ran(["wait"]);
   assert.deepEqual(got.out, { status: "woke" });
-  assert.deepEqual(waitsOf(got.ids), [
-    ["t1", "t1", "30"],
-    ["t0x", "t0x", "30"],
-  ]);
+  assert.deepEqual(waitsOf(got.ids), [["t1", "t1", "300"]]);
 });
 
-test("wait skips a parent that no longer exists", () => {
-  setup({
-    terminals: [drive(), runOf("t3", "t1", true, "done"), runOf("t4", "t0x", true, "working", 6)],
-    waits: { t1: "empty", t0x: "not_found" },
-  });
-  const got = ran(["wait"]);
-  assert.deepEqual(got.out, { status: "none" });
-  assert.deepEqual(
-    waitsOf(got.ids).map(([, parent]) => parent),
-    ["t1", "t0x"],
-  );
-});
-
-test("wait reads terminals without an identity", () => {
-  setup({
-    terminals: [drive(), runOf("t3", "t1", true, "done"), runOf("t4", "t0x", true, "working", 6)],
-    waits: { t1: "news" },
-  });
+test("wait reads its own terminal without an identity", () => {
+  setup({ terminals: [drive(), child("t3", "run", 5, true, "done")], waits: { t1: "news" } });
   const got = ran(["wait"]);
   const reads = got.ids.filter(([, command]) => command === "ls" || command === "get");
-  assert.equal(reads.length, 4);
-  for (const [id, command] of reads) {
-    assert.ok(id === null || id === "", `${command ?? ""} ran as ${id ?? ""}`);
-  }
+  assert.deepEqual(reads, [[null, "get", "t1"]]);
 });
 
-test("tick reads an earlier drive's run again as that drive", () => {
-  setup({
-    terminals: [
-      drive(),
-      runOf("t3", "t1", true, "working"),
-      runOf("t4", "t0x", true, "working", 6),
-    ],
-    tabs: { "ex-drive": ["t1"], "#5": ["t3"], "#6": ["t4"] },
-    issues: judged([plain(5), plain(6)]),
-  });
-  const got = ran(["tick"]);
-  assert.equal(got.out["status"], "going");
-  const gets = got.ids.filter(([, command]) => command === "get");
-  assert.deepEqual(
-    gets.filter(([, , address]) => address === "t4").map(([id]) => id),
-    ["t1", "t0x"],
-  );
-  assert.deepEqual(
-    gets.filter(([, , address]) => address === "t3").map(([id]) => id),
-    ["t1"],
-  );
+test("wait stops herdr when the drive's terminal is gone for hc wait", () => {
+  setup({ terminals: [drive()], waits: { t1: "not_found" } });
+  const got = ran(["wait"]);
+  assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "herdr"]);
 });
 
 test("the Bash timeout of drive.sh wait in the serve section is above the wait's ceiling", () => {
@@ -921,7 +1045,7 @@ test("the Bash timeout of drive.sh wait in the serve section is above the wait's
     found?.groups !== undefined,
     "the serve section names no Bash timeout for drive.sh wait",
   );
-  assert.ok(Number(found.groups["ms"]) > WAIT_SECONDS * 1000);
+  assert.ok(Number(found.groups["ms"]) > POLL_SECONDS * 1000);
 });
 
 const HELD = "annetaan.ex-drive.held-until";
@@ -971,13 +1095,16 @@ test("tick without room starts nothing and reports held with the reason and unti
   const got = ran(["tick"]);
   assert.deepEqual(Object.keys(got.out).toSorted(), [
     "closed",
+    "dashboard",
     "fiveHour",
     "going",
     "keep",
     "reason",
+    "returned",
     "runs",
     "sevenDay",
     "status",
+    "superseded",
     "until",
   ]);
   assert.equal(got.out["status"], "held");
@@ -997,7 +1124,7 @@ test("tick without room starts nothing and reports held with the reason and unti
 });
 
 test("tick holds the ex-deps start too when there is no room", () => {
-  setup({ terminals: [drive()], issues: judged([plain(5), plain(6)]), usage: FULL });
+  setup({ terminals: [drive()], issues: [plain(5), plain(6)], usage: FULL });
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "held");
   assert.deepEqual(hcCalls(got.calls, "run"), []);
@@ -1007,6 +1134,7 @@ test("tick holds the ex-deps start too when there is no room", () => {
     ),
   );
   assert.equal(driveLabelsNow()["annetaan.ex-drive.stale"], undefined);
+  assert.deepEqual(lockNotes(), []);
 });
 
 test("tick with unreadable usage reports held unread", () => {
@@ -1049,7 +1177,11 @@ test("idle tick removes a held label with a future time", () => {
   assert.equal(got.out["status"], "idle");
   assert.deepEqual(labelCalls(got.calls), [["t1", `${HELD}=`]]);
   assert.equal(driveLabelsNow()[HELD], undefined);
-  assert.deepEqual(ran(["wait"]).out, { status: "none" });
+  const state = fakeState();
+  saveFake({ ...state, waits: { t1: "timeout" } });
+  const waited = ran(["wait"]);
+  assert.deepEqual(waited.out, { status: "woke" });
+  assert.deepEqual(waitsOf(waited.ids), [["t1", "t1", "300"]]);
 });
 
 test("held tick still closes finished runs and lists going ones", () => {
@@ -1063,7 +1195,7 @@ test("held tick still closes finished runs and lists going ones", () => {
     tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"], "#6": ["t4"] },
     issues: judged([
       plain(5, { state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" }),
-      plain(6, { labels: ["doing"] }),
+      plain(6, { labels: ["doing"], assignees: [ME] }),
       plain(7),
     ]),
     usage: FULL,
@@ -1094,7 +1226,16 @@ test("tick with nothing to start checks no usage and goes idle with the digest",
   nothingToStart();
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "idle");
-  assert.deepEqual(Object.keys(got.out), ["status", "runs", "started", "closed", "digest"]);
+  assert.deepEqual(Object.keys(got.out), [
+    "status",
+    "runs",
+    "started",
+    "closed",
+    "returned",
+    "superseded",
+    "dashboard",
+    "digest",
+  ]);
   assert.deepEqual(claudeCalls(got.calls), []);
   assert.deepEqual(labelCalls(got.calls), []);
 });
@@ -1169,11 +1310,363 @@ test("wait with a held time already past returns woke at once", () => {
   setup({
     terminals: [
       drive({ [HELD]: new Date(Date.now() - 60_000).toISOString() }),
-      runOf("t3", "t1", true, "working"),
+      child("t3", "run", 5, true, "working"),
     ],
     waits: { t1: "timeout" },
   });
   const got = ran(["wait"]);
   assert.deepEqual(got.out, { status: "woke" });
   assert.deepEqual(hcCalls(got.calls, "wait"), []);
+});
+
+const writesTo = (calls: readonly (readonly string[])[], n: number): readonly string[] =>
+  ghLines(calls).filter(
+    (line) =>
+      line.startsWith(`issue edit ${n} `) ||
+      line.startsWith(`api repos/o/r/issues/${n}/comments -f`) ||
+      line.startsWith("label create ask "),
+  );
+
+test("tick claims before opening a tab and opens none when another login wins the claim", () => {
+  afterDeps({ rivals: { 5: "rival" } });
+  const got = ran(["tick"]);
+  assert.deepEqual(hcCalls(got.calls, "run"), [
+    runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
+  ]);
+  const lines = ghLines(got.calls);
+  const claim = lines.indexOf("issue edit 6 --add-assignee me --add-label doing");
+  const read = lines.lastIndexOf("api repos/o/r/issues/6");
+  assert.ok(claim !== -1 && read > claim, "the claim of #6 is written and read back");
+  const runAt = got.calls.findIndex((call) => call[0] === "hc" && call[1] === "run");
+  const readAt = got.calls.findIndex((call) => call.join(" ") === "gh api repos/o/r/issues/6");
+  assert.ok(readAt < runAt, "the claim is read before the tab opens");
+  assert.ok(lines.includes("issue edit 5 --remove-assignee me"));
+  assert.ok(lines.some((line) => line.startsWith("api --paginate repos/o/r/issues/5/timeline")));
+  assert.deepEqual(
+    (got.out["started"] as readonly Json[]).map((s) => s["issue"]),
+    [6],
+  );
+  assert.deepEqual(issueNow(5)?.assignees, ["rival"]);
+  assert.ok(issueNow(5)?.labels.includes("doing"));
+  assert.match(heartbeatOf(ME)?.body ?? "", /^Issues: #6$/mu);
+});
+
+const STALE_AGO = 20 * 60_000;
+
+test("tick takes over an issue of a stale heartbeat by removing the dead assignee", () => {
+  afterDeps({
+    issues: judged([
+      plain(5, { assignees: ["dead"], labels: ["doing"] }),
+      plain(6, { assignees: ["alive"], labels: ["doing"] }),
+      dashboardIssue(50),
+    ]),
+    notes: [
+      note(1, 50, "dead", heartbeatBody("dead", [5]), STALE_AGO),
+      note(2, 50, "alive", heartbeatBody("alive", [6]), 60_000),
+    ],
+  });
+  const got = ran(["tick"]);
+  const lines = ghLines(got.calls);
+  assert.ok(lines.indexOf("issue edit 5 --remove-assignee dead") !== -1);
+  assert.ok(
+    lines.indexOf("issue edit 5 --remove-assignee dead") <
+      lines.indexOf("issue edit 5 --add-assignee me --add-label doing"),
+  );
+  assert.deepEqual(hcCalls(got.calls, "run"), [
+    runArgs({ kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" }),
+  ]);
+  assert.deepEqual(issueNow(5)?.assignees, [ME]);
+  assert.deepEqual(writesTo(got.calls, 6), []);
+});
+
+test("tick never takes over a doing issue assigned to the own login that the own heartbeat does not list", () => {
+  setup({
+    terminals: [drive(), child("t2", "deps", null, true, "done")],
+    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
+    issues: judged([plain(5, { assignees: [ME], labels: ["doing"] }), dashboardIssue(50)]),
+    notes: [note(1, 50, ME, heartbeatBody(ME, []), STALE_AGO)],
+  });
+  const got = ran(["tick"]);
+  assert.equal(got.out["status"], "idle");
+  assert.deepEqual(hcCalls(got.calls, "run"), []);
+  assert.deepEqual(writesTo(got.calls, 5), []);
+  assert.deepEqual(
+    ((got.out["digest"] as Json)["waits"] as readonly Json[]).filter((w) => w["why"] === "taken"),
+    [{ why: "taken", url: "https://github.com/o/r/issues/5", prs: [] }],
+  );
+  assert.match(heartbeatOf(ME)?.body ?? "", /^Issues: none$/mu);
+});
+
+test("tick keeps an own orphan in the heartbeat across a held tick", () => {
+  setup({
+    terminals: [drive()],
+    issues: judged([plain(5, { assignees: [ME], labels: ["doing"] }), dashboardIssue(50)]),
+    notes: [note(1, 50, ME, heartbeatBody(ME, [5]), STALE_AGO)],
+    usage: FULL,
+  });
+  const got = ran(["tick"]);
+  assert.equal(got.out["status"], "held");
+  assert.deepEqual(hcCalls(got.calls, "run"), []);
+  const body = heartbeatOf(ME)?.body ?? "";
+  assert.match(body, /^Issues: #5$/mu);
+  assert.match(body, /^Runs: 0 going, held until /mu);
+  assert.ok(
+    ghLines(got.calls).some((line) => line.startsWith("api -X PATCH repos/o/r/issues/comments/1 ")),
+  );
+  setup({
+    terminals: [drive()],
+    issues: judged([plain(5, { assignees: [ME], labels: ["doing"] }), dashboardIssue(50)]),
+    notes: [note(1, 50, ME, heartbeatBody(ME, [5]), STALE_AGO)],
+  });
+  const going = ran(["tick"]);
+  assert.deepEqual(hcCalls(going.calls, "run"), [
+    runArgs({ kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" }),
+  ]);
+});
+
+const RUN_JSON = (issue: number): string =>
+  JSON.stringify({
+    start: "abc",
+    entry: "issue",
+    base: "main",
+    head: null,
+    level: "standard",
+    source: "default",
+    issue,
+    parent: null,
+    pr: null,
+    from: null,
+    tmp: null,
+    express: true,
+    decisions: "issue",
+    designSession: null,
+    phases: [],
+  });
+
+test("tick returns a stopped run with a comment, ask, and no assignee or doing, then removes its tab", () => {
+  const workdir = join(work, ".claude/worktrees/run-x/work-reports/2026-12-17-0000-abc");
+  mkdirSync(workdir, { recursive: true });
+  writeFileSync(join(workdir, "run.json"), RUN_JSON(5));
+  writeFileSync(
+    join(workdir, "design.md"),
+    "# Design\n\n## Open questions\n\n### 1. Which store?\n\nOnly you know: the budget.\n\n- [ ] Redis (recommended)\n\n## Acceptance criteria\n\n- ok\n",
+  );
+  try {
+    setup({
+      terminals: [
+        drive(),
+        child("t2", "deps", null, true, "done"),
+        {
+          ...child("t3", "run", 5, true, "blocked"),
+          screen: "\u001b[1mDo you want to proceed?\u001b[0m\n",
+        },
+      ],
+      tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
+      issues: judged([
+        plain(5, {
+          assignees: [ME],
+          labels: ["doing"],
+          prs: [{ url: "https://github.com/o/r/pull/50", isDraft: true, state: "OPEN" }],
+        }),
+      ]),
+    });
+    const got = ran(["tick"]);
+    assert.deepEqual(got.out["returned"], [
+      {
+        kind: "workflow",
+        issue: 5,
+        url: "https://github.com/o/r/issues/5",
+        terminal: "t3",
+        outcome: "asks",
+      },
+    ]);
+    const posted = fakeState().notes.filter((n) => n.issue === 5);
+    assert.equal(posted.length, 1);
+    const body = posted[0]?.body ?? "";
+    assert.ok(body.startsWith("**[ex-drive]** Returned: the workflow run stopped."));
+    assert.match(body, /^- https:\/\/github\.com\/o\/r\/pull\/50 \(draft\)$/mu);
+    assert.match(body, /### Open questions\n\n### 1\. Which store\?/u);
+    assert.match(body, /^Do you want to proceed\?$/mu);
+    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
+    assert.ok(
+      ghLines(got.calls).includes(
+        "issue edit 5 --remove-assignee me --remove-label doing --add-label ask",
+      ),
+    );
+    assert.deepEqual(hcCalls(got.calls, "read"), [["read", "--json", "t3"]]);
+    assert.deepEqual(hcCalls(got.calls, "kill"), [
+      ["kill", "--json", "t2"],
+      ["kill", "--json", "t3"],
+    ]);
+    const readAt = got.calls.findIndex((call) => call[0] === "hc" && call[1] === "read");
+    const killAt = got.calls.findIndex((call) => call.join(" ") === "hc kill --json t3");
+    assert.ok(readAt < killAt, "the screen is read before the kill");
+    assert.ok(hcCalls(got.calls, "rm").some((call) => call[2] === "t3"));
+    assert.match(heartbeatOf(ME)?.body ?? "", /^Issues: none$/mu);
+  } finally {
+    rmSync(join(work, ".claude/worktrees"), { recursive: true, force: true });
+  }
+});
+
+test("tick reports a stopped run as superseded and writes nothing when another login won its issue first", () => {
+  setup({
+    terminals: [
+      drive(),
+      child("t2", "deps", null, true, "done"),
+      child("t3", "run", 5, true, "blocked"),
+    ],
+    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
+    issues: judged([plain(5, { assignees: ["rival", ME], labels: ["doing"] })]),
+    timeline: {
+      5: [
+        { id: 1, created_at: "2026-12-01T00:00:00Z", login: "rival" },
+        { id: 2, created_at: "2026-12-01T00:00:01Z", login: ME },
+      ],
+    },
+  });
+  const got = ran(["tick"]);
+  assert.deepEqual(got.out["returned"], []);
+  assert.deepEqual(got.out["superseded"], [
+    { kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5", terminal: "t3" },
+  ]);
+  assert.deepEqual(writesTo(got.calls, 5), ["issue edit 5 --remove-assignee me"]);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [["rival"], ["doing"]]);
+  assert.deepEqual(
+    fakeState().notes.filter((n) => n.issue === 5),
+    [],
+  );
+  assert.ok(hcCalls(got.calls, "rm").some((call) => call[2] === "t3"));
+});
+
+test("tick kills a superseded run and writes nothing to GitHub", () => {
+  setup({
+    terminals: [
+      drive(),
+      child("t2", "deps", null, true, "done"),
+      child("t3", "run", 5, true, "working"),
+    ],
+    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
+    issues: judged([plain(5, { assignees: ["rival"], labels: ["doing"] })]),
+  });
+  const got = ran(["tick"]);
+  assert.deepEqual(got.out["superseded"], [
+    { kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5", terminal: "t3" },
+  ]);
+  assert.deepEqual(hcCalls(got.calls, "kill"), [
+    ["kill", "--json", "t2"],
+    ["kill", "--json", "t3"],
+  ]);
+  assert.deepEqual(writesTo(got.calls, 5), []);
+  assert.ok(!ghLines(got.calls).includes("api repos/o/r/issues/5"));
+  assert.deepEqual(hcCalls(got.calls, "run"), []);
+});
+
+test("tick writes the dashboard body with project waits while no slot is free", () => {
+  setup({
+    terminals: [
+      drive(),
+      child("t3", "run", 5, true, "working"),
+      child("t4", "run", 6, true, "working"),
+    ],
+    tabs: { "ex-drive": ["t1"], "#5": ["t3"], "#6": ["t4"] },
+    issues: judged([
+      plain(5, { assignees: [ME], labels: ["doing"] }),
+      plain(6, { assignees: [ME], labels: ["doing"] }),
+      plain(7, {
+        labels: ["project"],
+        body: "From: `main`\n\n## Goal\n\nx\n\n## Order\n\n1. #8\n",
+      }),
+      plain(8, { parent: 7, labels: ["ready"] }),
+      dashboardIssue(50),
+    ]),
+    project: projectOf("open"),
+  });
+  const got = ran(["tick"]);
+  assert.equal(got.out["status"], "going");
+  assert.deepEqual(hcCalls(got.calls, "run"), []);
+  const body = issueNow(50)?.body ?? "";
+  assert.match(body, /^- project: https:\/\/github\.com\/o\/r\/issues\/7 waits on you: held$/mu);
+  assert.match(body, /^- #5 Issue 5 \(`me`\)$/mu);
+  assert.deepEqual(lockNotes(), []);
+  assert.match(heartbeatOf(ME)?.body ?? "", /^Runs: 2 going, 0 of 2 free$/mu);
+});
+
+test("tick posts no lock comment when the dashboard body is unchanged", () => {
+  afterDeps({ issues: judged([plain(9, { labels: ["ask"] })]) });
+  const first = ran(["tick"]);
+  assert.ok(first.calls.some((call) => call.join(" ").includes(`body=${LOCK}me`)));
+  const second = ran(["tick"]);
+  assert.equal(second.out["status"], "idle");
+  assert.ok(!second.calls.some((call) => call.join(" ").includes(`body=${LOCK}`)));
+  assert.ok(
+    !ghLines(second.calls).some((line) => line.startsWith("api -X PATCH repos/o/r/issues/100 ")),
+  );
+  assert.deepEqual(lockNotes(), []);
+});
+
+test("tick reopens a closed dashboard and closes a duplicate", () => {
+  afterDeps({
+    issues: judged([
+      plain(9, { labels: ["ask"] }),
+      dashboardIssue(52, { state: "CLOSED" }),
+      dashboardIssue(51, { state: "CLOSED" }),
+    ]),
+  });
+  const reopened = ran(["tick"]);
+  assert.ok(ghLines(reopened.calls).includes("issue reopen 51"));
+  assert.ok(!ghLines(reopened.calls).some((line) => line.startsWith("issue create")));
+  assert.deepEqual(reopened.out["dashboard"], {
+    number: 51,
+    url: "https://github.com/o/r/issues/51",
+  });
+  afterDeps({
+    issues: judged([plain(9, { labels: ["ask"] }), dashboardIssue(61), dashboardIssue(60)]),
+  });
+  const closed = ran(["tick"]);
+  assert.ok(
+    ghLines(closed.calls).includes(
+      "issue close 61 --reason not planned --comment **[ex-drive]** Closed as a duplicate of #60.",
+    ),
+  );
+  assert.equal(issueNow(61)?.state, "CLOSED");
+  assert.equal(issueNow(60)?.state, "OPEN");
+  assert.deepEqual(closed.out["dashboard"], {
+    number: 60,
+    url: "https://github.com/o/r/issues/60",
+  });
+});
+
+test("start removes the ended run terminals of an earlier drive", () => {
+  setup({
+    tabs: { main: ["t0"] },
+    terminals: [
+      { ...drive(), agent: null },
+      child("t2", "deps", null, false, null),
+      child("t3", "run", 5, false, null),
+      child("t4", "run", 6, true, "working"),
+      {
+        ...child("t5", "run", 7, false, null),
+        labels: {
+          ...child("t5", "run", 7, false, null).labels,
+          "annetaan.ex-drive.clone": "/elsewhere",
+        },
+      },
+    ],
+  });
+  const got = ran(["start"], "t0");
+  assert.equal(got.out["status"], "restarted");
+  assert.deepEqual(hcCalls(got.calls, "rm"), [
+    ["rm", "--json", "t3"],
+    ["rm", "--json", "t2"],
+  ]);
+  const killAt = got.calls.findIndex((call) => call.join(" ") === "hc kill --json t1");
+  const rmAt = got.calls.findIndex((call) => call[0] === "hc" && call[1] === "rm");
+  const tabAt = got.calls.findIndex((call) => call[2] === "tab.new");
+  assert.ok(killAt < rmAt && rmAt < tabAt);
+  assert.deepEqual(
+    fakeState()
+      .terminals.map((t) => t.address)
+      .toSorted(),
+    ["t1", "t4", "t5", "t9"],
+  );
 });

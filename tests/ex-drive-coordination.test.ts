@@ -1,0 +1,447 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { claimWinner } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
+import {
+  deadTakeoverIssuesOf,
+  HEARTBEAT_STALE_MS,
+  LOCK_TTL_MS,
+  lockStateOf,
+  ownHeartbeatIssuesOf,
+  parseHeartbeats,
+  parseLockComments,
+  renderDashboardBody,
+  renderHeartbeat,
+  resolveDashboard,
+  snapshotOf,
+  type DashboardComment,
+  type HeartbeatInput,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
+import type { OpenIssue } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+import {
+  EXCERPT_LINES,
+  extractUnansweredQuestions,
+  formatTerminalExcerpt,
+  MAX_COMMENT_CHARS,
+  renderReturnComment,
+  returnContextOf,
+  type ReturnContext,
+  type ReturnSources,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/return-comment.ts";
+
+const NOW = Date.parse("2026-12-17T12:00:00Z");
+
+const URL = "https://github.com/o/r/issues";
+
+const comment = (
+  id: number,
+  login: string,
+  body: string,
+  agoMs: number,
+  updatedAgoMs = agoMs,
+): DashboardComment => ({
+  id,
+  login,
+  body,
+  createdAtMs: NOW - agoMs,
+  updatedAtMs: NOW - updatedAgoMs,
+});
+
+test("claimWinner returns the assignee whose latest assigned event came first, case-insensitively", () => {
+  assert.equal(claimWinner([], []), null);
+  assert.equal(claimWinner(["Solo"], []), "Solo");
+  const events = [
+    { id: 10, createdAtMs: 1, assignee: "alice" },
+    { id: 20, createdAtMs: 2, assignee: "BOB" },
+    { id: 30, createdAtMs: 3, assignee: "Alice" },
+  ];
+  assert.equal(claimWinner(["Alice", "bob"], events), "bob");
+  assert.equal(claimWinner(["bob", "Alice"], events), "bob");
+  assert.equal(claimWinner(["carol", "bob"], events), "bob");
+  assert.equal(claimWinner(["dave", "Carol"], []), "Carol");
+});
+
+test("resolveDashboard keeps the lowest open, else reopens the lowest closed, else creates", () => {
+  assert.deepEqual(resolveDashboard([12, 9, 15], [3]), { keep: 9, close: [12, 15] });
+  assert.deepEqual(resolveDashboard([9], []), { keep: 9, close: [] });
+  assert.deepEqual(resolveDashboard([], [8, 4]), { action: "reopen", number: 4 });
+  assert.deepEqual(resolveDashboard([], []), { action: "create" });
+});
+
+test("lockStateOf picks the oldest unexpired lock and lists expired and own extra locks", () => {
+  const comments = [
+    comment(1, "old", "**[ex-drive]** lock: old", LOCK_TTL_MS),
+    comment(2, "Me", "**[ex-drive]** lock: Me", 60_000),
+    comment(3, "other", "**[ex-drive]** lock: other", 30_000),
+    comment(4, "me", "**[ex-drive]** lock: me", 10_000),
+    comment(5, "me", "**[ex-drive]** Machine: me", 10_000),
+  ];
+  const locks = parseLockComments(comments, NOW, LOCK_TTL_MS);
+  assert.deepEqual(
+    locks.map((lock) => [lock.id, lock.expired]),
+    [
+      [1, true],
+      [2, false],
+      [3, false],
+      [4, false],
+    ],
+  );
+  assert.deepEqual(lockStateOf(locks, "me"), {
+    holder: "Me",
+    holderCommentId: 2,
+    expiredIds: [1],
+    ownExtraIds: [4],
+  });
+  assert.deepEqual(lockStateOf(locks, "other"), {
+    holder: "Me",
+    holderCommentId: 2,
+    expiredIds: [1],
+    ownExtraIds: [3],
+  });
+  assert.deepEqual(lockStateOf([], "me"), {
+    holder: null,
+    holderCommentId: null,
+    expiredIds: [],
+    ownExtraIds: [],
+  });
+});
+
+const heartbeatInput = (more: Partial<HeartbeatInput> = {}): HeartbeatInput => ({
+  login: "me",
+  runs: 2,
+  free: 1,
+  heldUntil: null,
+  going: [{ kind: "workflow", issue: 12, url: `${URL}/12` }],
+  issues: [12, 7],
+  updatedAtIso: "2026-12-17T12:00:00.000Z",
+  ...more,
+});
+
+test("heartbeat issues round-trip through renderHeartbeat and parseHeartbeats", () => {
+  const body = renderHeartbeat(heartbeatInput());
+  assert.equal(
+    body,
+    [
+      "**[ex-drive]** Machine: me",
+      "Runs: 1 going, 1 of 2 free",
+      "Issues: #12, #7",
+      `- workflow #12 ${URL}/12`,
+      "Updated: 2026-12-17T12:00:00.000Z",
+    ].join("\n"),
+  );
+  const held = renderHeartbeat(
+    heartbeatInput({
+      going: [{ kind: "deps", issue: null, url: null }],
+      issues: [],
+      heldUntil: "2026-12-17T13:00:00+09:00",
+    }),
+  );
+  assert.match(held, /^Runs: 1 going, held until 2026-12-17T13:00:00\+09:00$/mu);
+  assert.match(held, /^Issues: none$/mu);
+  assert.match(held, /^- ex-deps$/mu);
+  const parsed = parseHeartbeats(
+    [
+      comment(7, "Me", body, 0, 60_000),
+      comment(8, "dead", held, 0, HEARTBEAT_STALE_MS),
+      comment(9, "x", "**[ex-drive]** Machine: x\nRuns: 0 going", 0),
+    ],
+    NOW,
+    HEARTBEAT_STALE_MS,
+  );
+  assert.deepEqual(parsed, [
+    { commentId: 7, login: "Me", updatedAtMs: NOW - 60_000, stale: false, issues: [7, 12] },
+    {
+      commentId: 8,
+      login: "dead",
+      updatedAtMs: NOW - HEARTBEAT_STALE_MS,
+      stale: true,
+      issues: [],
+    },
+    { commentId: 9, login: "x", updatedAtMs: NOW, stale: false, issues: [] },
+  ]);
+});
+
+const beat = (commentId: number, login: string, stale: boolean, issues: readonly number[]) => ({
+  commentId,
+  login,
+  updatedAtMs: 0,
+  stale,
+  issues,
+});
+
+test("deadTakeoverIssuesOf maps only issues listed in stale heartbeats of other logins", () => {
+  const map = deadTakeoverIssuesOf(
+    [
+      beat(1, "Dead", true, [5, 6]),
+      beat(2, "gone", true, [6]),
+      beat(3, "alive", false, [7]),
+      beat(4, "ME", true, [8]),
+    ],
+    "me",
+  );
+  assert.deepEqual(
+    [...map.entries()].map(([n, logins]) => [n, [...logins].toSorted()]),
+    [
+      [5, ["dead"]],
+      [6, ["dead", "gone"]],
+    ],
+  );
+});
+
+test("ownHeartbeatIssuesOf returns only the issues of the own heartbeat", () => {
+  const heartbeats = [beat(3, "other", true, [9]), beat(4, "Me", true, [5, 6])];
+  assert.deepEqual([...ownHeartbeatIssuesOf(heartbeats, "me")], [5, 6]);
+  assert.deepEqual([...ownHeartbeatIssuesOf(heartbeats, "nobody")], []);
+});
+
+const open = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({
+  number,
+  title: `Issue ${number}`,
+  url: `${URL}/${number}`,
+  labels: [],
+  assignees: [],
+  project: false,
+  inSet: true,
+  hold: false,
+  blockedBy: [],
+  fingerprint: "",
+  record: null,
+  ...more,
+});
+
+test("renderDashboardBody holds no time and no @ mention", () => {
+  const snapshot = snapshotOf(
+    [
+      open(6, { assignees: ["bob", "alice"] }),
+      open(5, { assignees: ["carol"] }),
+      open(9, { labels: ["ask"], title: "Pick a name" }),
+      open(10, { labels: ["ask"] }),
+    ],
+    [
+      { why: "hold", url: `${URL}/10`, blocks: [`${URL}/11`] },
+      {
+        why: "project",
+        url: `${URL}/7`,
+        next: "user",
+        reason: "held",
+        issues: [`${URL}/8`],
+      },
+      { why: "project", url: `${URL}/12`, next: "stop", reason: "no From: line", issues: [] },
+      { why: "taken", url: `${URL}/13`, prs: [] },
+    ],
+    [{ number: 40, title: "Done", url: "https://github.com/o/r/pull/40" }],
+  );
+  assert.deepEqual(
+    snapshot.working.map((w) => w.number),
+    [5, 6],
+  );
+  assert.deepEqual(snapshot.waits, [
+    { label: "hold", url: `${URL}/10`, detail: `holds back ${URL}/11` },
+    { label: "project", url: `${URL}/7`, detail: "waits on you: held" },
+    { label: "project", url: `${URL}/12`, detail: "stopped: no From: line" },
+    { label: "ask", url: `${URL}/9`, detail: "Pick a name" },
+  ]);
+  const body = renderDashboardBody(snapshot);
+  assert.doesNotMatch(body, /@/u);
+  assert.doesNotMatch(body, /[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{2}:[0-9]{2}/u);
+  assert.match(body, /^- #6 Issue 6 \(`bob`, `alice`\)$/mu);
+  assert.match(body, /^## Working$/mu);
+  assert.match(body, /^## Waiting on you$/mu);
+  assert.match(body, /^## Merged in the last 24 hours$/mu);
+  assert.match(body, /^- #40 Done https:\/\/github\.com\/o\/r\/pull\/40$/mu);
+  const empty = renderDashboardBody({ working: [], waits: [], merged: [] });
+  assert.equal(empty.match(/^None\.$/gmu)?.length, 3);
+  assert.equal(renderDashboardBody(snapshot), body);
+});
+
+const DESIGN = `# Design
+
+## Goal
+
+x
+
+## Open questions
+
+### 1. Which store?
+
+Only you know: the budget.
+Cannot be taken back: data is written.
+
+- [ ] Redis (recommended)
+  - fast
+- [ ] Postgres
+
+### 2. Which name?
+
+Only you know: the callers.
+
+Answered: \`bar\`
+
+### 3. Which port?
+
+- [ ] 80
+
+## Acceptance criteria
+
+- ok
+`;
+
+test("extractUnansweredQuestions keeps only blocks with no Answered line", () => {
+  assert.equal(
+    extractUnansweredQuestions(DESIGN),
+    [
+      "### 1. Which store?",
+      "",
+      "Only you know: the budget.",
+      "Cannot be taken back: data is written.",
+      "",
+      "- [ ] Redis (recommended)",
+      "  - fast",
+      "- [ ] Postgres",
+      "",
+      "### 3. Which port?",
+      "",
+      "- [ ] 80",
+    ].join("\n"),
+  );
+  assert.equal(extractUnansweredQuestions("# Design\n\n## Goal\n\nx\n"), null);
+  assert.equal(
+    extractUnansweredQuestions("## Open questions\n\n### 1. A?\n\nAnswered: yes\n"),
+    null,
+  );
+  assert.equal(
+    extractUnansweredQuestions(
+      "## 5. Open questions\n\n### Q1. Drop it?\n\n- Drop (recommended)\n\n### Q2. Name?\n\nAnswered: owner (by model)\n\n## 6. Model decisions\n\nnone\n",
+    ),
+    "### Q1. Drop it?\n\n- Drop (recommended)",
+  );
+});
+
+test("formatTerminalExcerpt strips ANSI and keeps the last lines", () => {
+  const screen = [
+    "",
+    "   ",
+    "\u001b]0;title\u0007first",
+    ...Array.from({ length: 50 }, (_, i) => `\u001b[1;32mline ${i}\u001b[0m   `),
+    "",
+    "  ",
+  ].join("\n");
+  const excerpt = formatTerminalExcerpt(screen, EXCERPT_LINES);
+  const lines = excerpt?.split("\n") ?? [];
+  assert.equal(lines.length, EXCERPT_LINES);
+  assert.equal(lines[0], "line 10");
+  assert.equal(lines.at(-1), "line 49");
+  assert.ok(!(excerpt ?? "").includes("\u001b"));
+  assert.equal(formatTerminalExcerpt(screen, 100)?.split("\n")[0], "first");
+  assert.equal(formatTerminalExcerpt("\n  \n\u001b[0m\n", 40), null);
+});
+
+test("renderReturnComment of oversized sections stays within MAX_COMMENT_CHARS and keeps the header, PRs, reason and closing line", () => {
+  const ctx: ReturnContext = {
+    outcome: "exited",
+    kind: "workflow",
+    prs: [{ url: "https://github.com/o/r/pull/9", draft: true, state: "OPEN" }],
+    unansweredQuestions: `### 1. Q?\n\n${"q".repeat(40_000)}`,
+    notApproved: `START${"n".repeat(40_000)}`,
+    impossible: { reason: "round-cap", check: "bash tests/run.sh" },
+    terminalExcerpt: `${"t".repeat(40_000)}\n${"`".repeat(5)}\nLAST LINE`,
+  };
+  const text = renderReturnComment(ctx);
+  assert.ok(text.length <= MAX_COMMENT_CHARS, String(text.length));
+  assert.ok(text.startsWith("**[ex-drive]** Returned: the workflow run stopped.\n\n"));
+  assert.match(text, /^Claude Code exited while the issue was still open\.$/mu);
+  assert.match(text, /^- https:\/\/github\.com\/o\/r\/pull\/9 \(draft\)$/mu);
+  assert.match(text, /^Reason: `round-cap`$/mu);
+  assert.match(text, /^Check: bash tests\/run\.sh$/mu);
+  assert.ok(
+    text.endsWith(
+      "Answer here or update the issue body, then remove the `ask` label, and a drive picks the issue up again.",
+    ),
+  );
+  assert.match(text, /characters left out\)/u);
+  for (const maxChars of [3_000, 20_000, 50_000, 90_000, 200_000]) {
+    const cut = renderReturnComment(ctx, maxChars);
+    assert.ok(cut.length <= maxChars, `${cut.length} > ${maxChars}`);
+    assert.ok(cut.endsWith("drive picks the issue up again."), String(maxChars));
+  }
+  const room = renderReturnComment({
+    ...ctx,
+    unansweredQuestions: null,
+    notApproved: null,
+    terminalExcerpt: `${"t".repeat(70_000)}\nLAST LINE`,
+  });
+  assert.ok(room.length <= MAX_COMMENT_CHARS);
+  assert.match(room, /\nttt+\nLAST LINE\n```\n\n… \([0-9]+ characters left out\)/u);
+  const small = renderReturnComment({
+    ...ctx,
+    unansweredQuestions: "### 1. Q?",
+    notApproved: "finding",
+    terminalExcerpt: "a ``` b",
+  });
+  assert.match(
+    small,
+    /### Open questions\n\n### 1\. Q\?\n\n### Review findings left open\n\nfinding/u,
+  );
+  assert.match(small, /### Last lines of the terminal\n\n````\na ``` b\n````/u);
+  assert.doesNotMatch(small, /left out/u);
+  const tiny = renderReturnComment(ctx, 50);
+  assert.equal(tiny.length, 50);
+});
+
+const SOURCES: ReturnSources = {
+  prs: [
+    { url: "https://github.com/o/r/pull/9", draft: true, state: "OPEN" },
+    { url: "https://github.com/o/r/pull/8", draft: false, state: "CLOSED" },
+  ],
+  designMd: DESIGN,
+  notApproved: "a finding",
+  impossible: { reason: "feasibility", check: "none" },
+  screen: "\u001b[1mbye\u001b[0m",
+};
+
+test("returnContextOf picks the sources per outcome", () => {
+  const open9 = [{ url: "https://github.com/o/r/pull/9", draft: true, state: "OPEN" }];
+  const pick = (ctx: ReturnContext) => [
+    ctx.unansweredQuestions !== null,
+    ctx.notApproved,
+    ctx.impossible?.reason ?? null,
+    ctx.terminalExcerpt,
+  ];
+  const asks = returnContextOf("asks", "pj-auto", SOURCES);
+  assert.deepEqual(asks.prs, open9);
+  assert.deepEqual(pick(asks), [true, null, null, "bye"]);
+  assert.deepEqual(pick(returnContextOf("ended", "workflow", SOURCES)), [
+    false,
+    "a finding",
+    null,
+    null,
+  ]);
+  assert.deepEqual(pick(returnContextOf("ended", "workflow", { ...SOURCES, notApproved: null })), [
+    false,
+    null,
+    null,
+    "bye",
+  ]);
+  assert.deepEqual(
+    pick(
+      returnContextOf("ended", "workflow", {
+        ...SOURCES,
+        prs: [{ url: "https://github.com/o/r/pull/7", draft: false, state: "OPEN" }],
+      }),
+    ),
+    [false, null, "feasibility", "bye"],
+  );
+  assert.deepEqual(pick(returnContextOf("ended", "pj-auto", SOURCES)), [false, null, null, "bye"]);
+  assert.deepEqual(pick(returnContextOf("error", "workflow", SOURCES)), [
+    false,
+    null,
+    "feasibility",
+    "bye",
+  ]);
+  assert.deepEqual(pick(returnContextOf("exited", "workflow", { ...SOURCES, screen: null })), [
+    false,
+    "a finding",
+    "feasibility",
+    null,
+  ]);
+  assert.equal(returnContextOf("exited", "pj-auto", SOURCES).outcome, "exited");
+});
