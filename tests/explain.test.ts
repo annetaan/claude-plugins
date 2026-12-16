@@ -78,8 +78,10 @@ fakeBin(
   `if (said === "plugin list --json") {
   out(state.eli5 ? [{ id: "other@x", installPath: "/x" }, { id: "eli5@claude-community", installPath: "/plugins/eli5" }] : [{ id: "other@x", installPath: "/x" }]);
 } else if (said.includes("--model haiku")) {
-  const five_hour = { utilization: state.used / 100, resetsAt: Math.floor(Date.now() / 1000) + state.resetsIn };
-  out({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: { five_hour } } });
+  const now = Math.floor(Date.now() / 1000);
+  const five_hour = { utilization: state.used / 100, resetsAt: now + state.resetsIn };
+  const seven_day = { utilization: state.weekUsed === null ? "none" : state.weekUsed / 100, resetsAt: now + state.weekResetsIn };
+  out({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: { five_hour, seven_day } } });
 } else if (said.includes("--model sonnet")) {
   const title = /# (.*)/.exec(input)[1];
   if (title.includes("broken")) fail("the model is down");
@@ -133,6 +135,8 @@ const usual = {
   eli5: true,
   used: 10,
   resetsIn: 3600,
+  weekUsed: 10 as number | null,
+  weekResetsIn: 86_400,
   height: "900",
   chromeExit: 0,
   cuts: "nothing" as "nothing" | "dom" | "image" | "no image",
@@ -373,7 +377,10 @@ const firstWait = async (args: readonly string[]): Promise<string> => {
 
 test("with no room, or outside the hours, run waits and explains nothing", async () => {
   setup({ used: 89, issues: [decision(1)] });
-  assert.match(await firstWait(["run"]), /^1 left, no room at 89% used: waiting until /u);
+  assert.match(
+    await firstWait(["run"]),
+    /^1 left, no room \(5-hour 89%, 7-day 10%\): waiting until /u,
+  );
   assert.deepEqual(steps(), ["usage"]);
   setup({ issues: [decision(1)] });
   const hour = new Date().getHours();
@@ -385,9 +392,57 @@ test("with no room, or outside the hours, run waits and explains nothing", async
   assert.deepEqual(steps(), []);
 });
 
+test("with the 7-day usage over its line, run waits and explains nothing", async () => {
+  setup({ weekUsed: 80, issues: [decision(1)] });
+  const said = await firstWait(["run"]);
+  assert.ok(said.startsWith("1 left, no room (5-hour "), said);
+  assert.match(said, /7-day 80%\): waiting until /u);
+  assert.deepEqual(steps(), ["usage"]);
+});
+
+test("with no usage to read, run waits and explains nothing", async () => {
+  setup({ weekUsed: null, issues: [decision(1)] });
+  assert.match(await firstWait(["run"]), /^1 left, cannot read the usage: waiting until /u);
+  assert.deepEqual(steps(), ["usage"]);
+});
+
+test("run --keep 5 reads every room with keep 5, so 72% at an hour left has room", () => {
+  setup({ used: 72, issues: [decision(2), decision(1)] });
+  const got = printed(["run", "--keep", "5"]);
+  assert.deepEqual(
+    (got["explained"] as readonly FakeIssue[]).map((issue) => issue.number),
+    [1, 2],
+  );
+  assert.deepEqual(steps(), [
+    "usage",
+    "Title 1",
+    "post https://github.com/o/r/issues/1",
+    "usage",
+    "Title 2",
+    "post https://github.com/o/r/issues/2",
+  ]);
+});
+
+test("4 hours before the 5-hour reset at 5% used, run explains with no wait", () => {
+  setup({ used: 5, resetsIn: 4 * 3600, issues: [decision(1)] });
+  const got = printed(["run"]);
+  assert.deepEqual(
+    (got["explained"] as readonly FakeIssue[]).map((issue) => issue.number),
+    [1],
+  );
+});
+
 test("an unknown argument is a usage error", () => {
   setup({});
-  for (const args of [["check", "x"], ["run", "--hours"], ["run", "--hours", "7-7"], ["close"]]) {
+  for (const args of [
+    ["check", "x"],
+    ["run", "--hours"],
+    ["run", "--hours", "7-7"],
+    ["run", "--keep", "101"],
+    ["run", "--keep", "x"],
+    ["run", "--keep", "5", "--keep", "6"],
+    ["close"],
+  ]) {
     const result = ran(args);
     assert.equal(result.status, 1, args.join(" "));
     assert.match(result.stderr, /^usage: explain\.sh check/u);
