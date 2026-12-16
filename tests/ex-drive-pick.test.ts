@@ -53,7 +53,9 @@ const paused = (seconds: number): WaitAnswer => ({ seconds, answer: "paused" });
 
 test("waitStep never returns none or timeout and wakes at POLL_SECONDS", () => {
   assert.deepEqual(waitStep([], 0, null), { status: "wait", seconds: POLL_SECONDS });
-  assert.deepEqual(waitStep([], 40_500, null), { status: "wait", seconds: POLL_SECONDS - 41 });
+  assert.deepEqual(waitStep([], 1, null), { status: "wait", seconds: POLL_SECONDS });
+  assert.deepEqual(waitStep([], 999, null), { status: "wait", seconds: POLL_SECONDS });
+  assert.deepEqual(waitStep([], 40_500, null), { status: "wait", seconds: POLL_SECONDS - 40 });
   assert.deepEqual(waitStep([said("news")], 0, null), { status: "woke" });
   assert.deepEqual(waitStep([said("timeout", POLL_SECONDS)], 0, null), { status: "woke" });
   assert.deepEqual(waitStep([], POLL_SECONDS * 1000, null), { status: "woke" });
@@ -76,8 +78,16 @@ test("waitStep never returns none or timeout and wakes at POLL_SECONDS", () => {
         assert.ok(["woke", "wait", "pause"].includes(step.status), step.status);
         if (step.status !== "woke") {
           const limit = Math.min(POLL_SECONDS * 1000, heldInMs ?? Infinity);
+          const waited = answers.reduce(
+            (sum, a) => sum + (a.answer === "timeout" || a.answer === "paused" ? a.seconds : 0),
+            0,
+          );
+          const leftMs = limit - Math.max(elapsedMs, waited * 1000);
           assert.ok(step.seconds >= 1, `${step.seconds} s at ${elapsedMs}`);
-          assert.ok(step.seconds * 1000 <= limit - elapsedMs, `${step.seconds} s at ${elapsedMs}`);
+          assert.ok((step.seconds - 1) * 1000 < leftMs, `${step.seconds} s at ${elapsedMs}`);
+          if (step.status === "wait") {
+            assert.ok(step.seconds * 1000 >= leftMs, `${step.seconds} s at ${elapsedMs}`);
+          }
         }
       }
     }
@@ -89,7 +99,8 @@ test("waitStep with a future held time wakes at that time, and with a past one a
   assert.deepEqual(waitStep([], 0, 10_000), { status: "wait", seconds: 10 });
   assert.deepEqual(waitStep([said("timeout", 120)], 0, 120_000), { status: "woke" });
   assert.deepEqual(waitStep([said("empty")], 120_000, 120_000), { status: "woke" });
-  for (const heldInMs of [-60_000, 0, 500]) {
+  assert.deepEqual(waitStep([], 0, 500), { status: "wait", seconds: 1 });
+  for (const heldInMs of [-60_000, 0]) {
     assert.deepEqual(waitStep([], 0, heldInMs), { status: "woke" });
   }
 });

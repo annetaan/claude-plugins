@@ -123,10 +123,11 @@ export const waitStep = (
   );
   const spentMs = Math.max(elapsedMs, waited * 1000);
   const limitMs = Math.min(POLL_SECONDS * 1000, heldInMs ?? Infinity);
-  const left = Math.floor((limitMs - spentMs) / 1000);
-  if (left <= 0) {
+  const leftMs = limitMs - spentMs;
+  if (leftMs <= 0) {
     return { status: "woke" };
   }
+  const left = Math.ceil(leftMs / 1000);
   return answers.at(-1)?.answer === "empty"
     ? { status: "pause", seconds: Math.min(WAIT_TURN_SECONDS, left) }
     : { status: "wait", seconds: left };
