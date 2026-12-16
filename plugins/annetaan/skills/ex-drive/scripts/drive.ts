@@ -9,8 +9,10 @@ import {
   settingsAt,
 } from "../../../scripts/open-issues.ts";
 import { readExpressNext } from "../../../scripts/project.ts";
+import { pause } from "../../../scripts/clock.ts";
 import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
 import { parseExcludeLabels } from "../../../scripts/pure/exclude-labels.ts";
+import { KEEP_DEFAULT, keepOf, type RoomLine } from "../../../scripts/pure/room.ts";
 import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import {
@@ -21,6 +23,11 @@ import {
   DRIVE_TAB,
   driveLabels,
   driveTerminalOf,
+  HELD_LABEL,
+  heldUntilOf,
+  KEEP_LABEL,
+  keepLabelOf,
+  localIsoOf,
   remoteName,
   ROLE_LABEL,
   roleOf,
@@ -34,6 +41,7 @@ import {
   WAIT_TURN_SECONDS,
   waitParentsOf,
   waitStep,
+  type HcAnswer,
   type WaitAnswer,
   type AppSpace,
   type CoreDetail,
@@ -49,19 +57,28 @@ import {
   type TickState,
 } from "./pure/pick.ts";
 
-const USAGE = `usage: drive.sh start [--runs <n>]   open the drive of this clone in the tab ex-drive of this Herdr.app space
-       drive.sh tick                 one round of the drive, run only by the drive session in its own terminal
-       drive.sh wait                 wait for news of the runs, run only by the drive session in its own terminal
+const USAGE = `usage: drive.sh start [--runs <n>] [--keep <n>]   open the drive of this clone in the tab ex-drive of this Herdr.app space
+       drive.sh tick                               one round of the drive, run only by the drive session in its own terminal
+       drive.sh wait                               wait for news of the runs, run only by the drive session in its own terminal
 
 Each prints one JSON object and exits 0. Exit 1 is a usage error or an unexpected failure, with
 "drive: <message>" on stderr.
 
-start   {"status":"started"|"restarted","terminal","tab":"ex-drive","session","runs"}: the drive session runs in
-        a new tab, with Remote Control named session. restarted: a drive terminal of this clone was there but its
-        Claude Code had ended, so it was ended first. runs is how many runs go at once, ${DEFAULT_RUNS} without --runs.
-        {"status":"running","terminal","space","runs"}: a live drive of this clone runs in terminal of space;
-        --runs sets its runs.
+start   {"status":"started"|"restarted","terminal","tab":"ex-drive","session","runs","keep"}: the drive session
+        runs in a new tab, with Remote Control named session. restarted: a drive terminal of this clone was there
+        but its Claude Code had ended, so it was ended first. runs is how many runs go at once, ${DEFAULT_RUNS} without
+        --runs. keep is the whole percent, 0 to 100, of the 5-hour and 7-day usage windows that room.sh check
+        leaves unused before the drive starts anything, ${KEEP_DEFAULT} without --keep. Both live in the drive
+        terminal's labels ${RUNS_LABEL} and ${KEEP_LABEL}.
+        {"status":"running","terminal","space","runs","keep"}: a live drive of this clone runs in terminal of
+        space; --runs and --keep set its runs and keep.
 tick    {"status":"going","runs","started","closed","going"}: a terminal still works, or a run started now.
+        {"status":"held","runs","keep","reason":"usage"|"unread","until","fiveHour"?,"sevenDay"?,"closed","going"}:
+        something could start, but room.sh check --keep <keep>, run once per tick that has something to start,
+        said wait, so nothing started; runs going go on. reason, keep, fiveHour and sevenDay are room.sh's, the
+        windows only with usage, each {"usedPercent","resetsAt"}. until is room.sh's time to look again, in ISO
+        8601 with this machine's offset, kept in the drive terminal's label ${HELD_LABEL}, which every tick that
+        is not held removes.
         {"status":"idle","runs","started":[],"closed","digest"}: nothing works and nothing can start.
         started: [{"kind":"workflow"|"pj-auto"|"deps","issue","url","terminal","session"}]
         closed:  [{"kind","issue","url","terminal"}], the runs that finished, killed and removed
@@ -84,12 +101,13 @@ tick    {"status":"going","runs","started","closed","going"}: a terminal still w
                  taken     {"url","prs"}, a plain issue labelled doing that no drive terminal holds
                  cleanup   {"target","url"}, a merged target cleanup.sh list still holds
 wait    {"status":"woke"}: a run or ex-deps terminal of this clone ended a turn, blocked, erred or exited, or
-        someone typed into the drive.
+        someone typed into the drive, or the time in ${HELD_LABEL} came, at once when it is already past.
         {"status":"timeout"}: nothing happened within ${WAIT_SECONDS} seconds.
         {"status":"none"}: no run or ex-deps terminal of this clone lives and no end of one is unread, so
-        nothing is left to wait on.
+        nothing is left to wait on. Never while ${HELD_LABEL} is there: then wait goes on looking every
+        ${WAIT_TURN_SECONDS} seconds until that time or the ${WAIT_SECONDS} seconds.
         It waits as the drive, and as each earlier drive whose runs are still there, ${WAIT_TURN_SECONDS} seconds
-        each in turn.
+        each in turn, never past the time in ${HELD_LABEL}.
 Stops: {"status":"stop","reason","message"} with reason
   not-in-herdr  start ran outside a terminal of a Herdr.app space
   not-a-clone   start ran outside a git clone
@@ -172,20 +190,36 @@ const expressOn = (main: string): boolean =>
 const EXPRESS_OFF =
   "express mode is off in this repository: it needs express: true and decisions: issue or pr; /annetaan:settings sets both";
 
-const runsOf = (args: readonly string[]): number | null => {
-  if (args.length === 0) {
-    return null;
+const FLAGS = ["--runs", "--keep"];
+
+const askedOf = (
+  args: readonly string[],
+): { readonly runs: number | null; readonly keep: number | null } => {
+  const flags = args.flatMap((flag, i) => (i % 2 === 0 ? [flag] : []));
+  const valueOf = (flag: string): string | undefined => {
+    const at = args.indexOf(flag);
+    return at === -1 ? undefined : (args[at + 1] ?? "");
+  };
+  const runsText = valueOf("--runs");
+  const keepText = valueOf("--keep");
+  const runs = runsText === undefined ? null : countOf(runsText);
+  const keep = keepText === undefined ? null : keepOf(keepText);
+  if (
+    args.length % 2 !== 0 ||
+    flags.some((flag) => !FLAGS.includes(flag)) ||
+    new Set(flags).size !== flags.length ||
+    (runsText !== undefined && runs === null) ||
+    (keepText !== undefined && keep === null)
+  ) {
+    throw new UsageError(
+      "give --runs <n>, a whole number from 1, and --keep <n>, a whole percent from 0 to 100, each at most once",
+    );
   }
-  const [flag, value] = args;
-  const runs = countOf(value);
-  if (args.length !== 2 || flag !== "--runs" || runs === null) {
-    throw new UsageError("give --runs <n>, a whole number from 1");
-  }
-  return runs;
+  return { runs, keep };
 };
 
 const start = (args: readonly string[]): string => {
-  const asked = runsOf(args);
+  const asked = askedOf(args);
   const self = process.env["HC_TERMINAL_ID"];
   if (self === undefined || self === "") {
     return stop(
@@ -212,8 +246,12 @@ const start = (args: readonly string[]): string => {
   const drives = listed([`${ROLE_LABEL}=drive`, `${CLONE_LABEL}=${main}`], false);
   const live = drives.find((drive) => drive.agent === "claude-code");
   if (live !== undefined) {
-    if (asked !== null) {
-      core(["label", live.address, `${RUNS_LABEL}=${asked}`]);
+    const relabels = [
+      ...(asked.runs === null ? [] : [`${RUNS_LABEL}=${asked.runs}`]),
+      ...(asked.keep === null ? [] : [`${KEEP_LABEL}=${asked.keep}`]),
+    ];
+    if (relabels.length > 0) {
+      core(["label", live.address, ...relabels]);
     }
     const detail = core<CoreDetail>(["get", live.address]);
     return statusLine({
@@ -221,13 +259,15 @@ const start = (args: readonly string[]): string => {
       terminal: live.address,
       space: spaceOf(all, live.address)?.name ?? null,
       runs: countOf(detail.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS,
+      keep: keepLabelOf(detail),
     });
   }
   const dead = drives[0];
   if (dead !== undefined) {
     core(["kill", dead.address]);
   }
-  const runs = asked ?? DEFAULT_RUNS;
+  const runs = asked.runs ?? DEFAULT_RUNS;
+  const keep = asked.keep ?? KEEP_DEFAULT;
   const { terminal } = app<{ readonly terminal: string }>([
     "do",
     "tab.new",
@@ -239,13 +279,14 @@ const start = (args: readonly string[]): string => {
       focus: false,
     }),
   ]);
-  core(["label", terminal, ...driveLabels(main, runs)]);
+  core(["label", terminal, ...driveLabels(main, runs, keep)]);
   return statusLine({
     status: dead === undefined ? "started" : "restarted",
     terminal,
     tab: DRIVE_TAB,
     session: remoteName(space.name, DRIVE_TAB),
     runs,
+    keep,
   });
 };
 
@@ -388,6 +429,12 @@ const cleanupTargets = (main: string): readonly CleanupTarget[] => {
   );
 };
 
+const roomCheck = (keep: number): RoomLine =>
+  parsed(
+    runOk([join(plugin, "scripts/room.sh"), "check", "--keep", String(keep)]),
+    "room.sh check",
+  ) as RoomLine;
+
 const readSpent = (self: string, address: string): CoreDetail => {
   const first = core<CoreDetail>(["get", address]);
   const parent = first.parent ?? null;
@@ -470,6 +517,38 @@ const tick = (args: readonly string[]): string => {
         ]
       : [];
   });
+  const going = planned.round.judged.flatMap(({ terminal, outcome }) =>
+    outcome === "going"
+      ? [
+          {
+            kind: terminal.kind,
+            issue: terminal.issue,
+            url: terminal.issue === null ? null : (ends.get(terminal.issue)?.url ?? null),
+            terminal: terminal.terminal,
+            status: terminal.status ?? "none",
+          },
+        ]
+      : [],
+  );
+  const room = planned.starts.length === 0 ? null : roomCheck(keepLabelOf(own));
+  if (room !== null && room.status === "wait") {
+    const until = Date.parse(room.until);
+    const held = localIsoOf(until, -new Date(until).getTimezoneOffset());
+    core(["label", self, `${HELD_LABEL}=${held}`]);
+    return statusLine({
+      status: "held",
+      runs,
+      keep: room.keep,
+      reason: room.reason,
+      until: held,
+      ...(room.reason === "usage" ? { fiveHour: room.fiveHour, sevenDay: room.sevenDay } : {}),
+      closed,
+      going,
+    });
+  }
+  if (own.labels?.[HELD_LABEL] !== undefined) {
+    core(["label", self, `${HELD_LABEL}=`]);
+  }
   if (planned.starts.some((s) => s.kind === "deps")) {
     core(["label", self, `${STALE_LABEL}=${planned.staleHash}`]);
   }
@@ -479,25 +558,7 @@ const tick = (args: readonly string[]): string => {
     session: remoteName(space.name, topicOf(s)),
   }));
   if (!planned.idle) {
-    return statusLine({
-      status: "going",
-      runs,
-      started,
-      closed,
-      going: planned.round.judged.flatMap(({ terminal, outcome }) =>
-        outcome === "going"
-          ? [
-              {
-                kind: terminal.kind,
-                issue: terminal.issue,
-                url: terminal.issue === null ? null : (ends.get(terminal.issue)?.url ?? null),
-                terminal: terminal.terminal,
-                status: terminal.status ?? "none",
-              },
-            ]
-          : [],
-      ),
-    });
+    return statusLine({ status: "going", runs, started, closed, going });
   }
   const since = new Date(own.created_ms).toISOString();
   return statusLine({
@@ -514,7 +575,7 @@ const tick = (args: readonly string[]): string => {
   });
 };
 
-const waitOn = (parent: string, seconds: number): WaitAnswer["answer"] => {
+const waitOn = (parent: string, seconds: number): HcAnswer => {
   const result = coreResult<{ readonly reason: string; readonly children: readonly unknown[] }>(
     ["wait", "--children", "any", parent, "--timeout", String(seconds)],
     asTerminal(parent),
@@ -555,17 +616,23 @@ const wait = (args: readonly string[]): string => {
       .flatMap((found) => driveTerminalOf(core<CoreDetail>(["get", found.address], nobody)) ?? []),
   );
   const began = Date.now();
+  const heldUntil = heldUntilOf(own);
+  const heldIn = heldUntil === null ? null : heldUntil - began;
   const answers: WaitAnswer[] = [];
   for (;;) {
-    const step = waitStep(parents, answers, Date.now() - began);
-    if (step.status !== "wait") {
+    const step = waitStep(parents, answers, Date.now() - began, heldIn);
+    if (step.status === "pause") {
+      pause(step.seconds * 1000);
+      answers.push({ parent: null, seconds: step.seconds, answer: "paused" });
+    } else if (step.status === "wait") {
+      answers.push({
+        parent: step.parent,
+        seconds: step.seconds,
+        answer: waitOn(step.parent, step.seconds),
+      });
+    } else {
       return statusLine({ status: step.status });
     }
-    answers.push({
-      parent: step.parent,
-      seconds: step.seconds,
-      answer: waitOn(step.parent, step.seconds),
-    });
   }
 };
 
