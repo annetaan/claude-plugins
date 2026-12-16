@@ -60,7 +60,7 @@ Which skill to start with:
   merged once its checks pass, in a repository that turned [express mode](#ex-pj-auto) on.
 - Everything open on GitHub, run without you, in a repository that turned express mode on: `/annetaan:ex-drive`
   from a session in Herdr.app. It starts `ex-deps`, then `ex-workflow` or `ex-pj-auto` on each issue that nothing
-  blocks, round after round, until nothing can start.
+  blocks, and keeps looking every 5 minutes; each member can run one on their own machine.
 
 `try-it` serves the questions of workflow and the pj skills: when a question is about how something looks or feels,
 it builds each option as a small page or command you try before you choose.
@@ -109,7 +109,7 @@ In short, from [format.md](shared/format.md)'s The parts:
 | --- | --- |
 | a project | parent issue, label `project` |
 | the initiative's roadmap entry | the `Roadmap:` line on one parent |
-| split into tasks | `doing` label on the parent |
+| work started: claimed by ex-drive or split into tasks | `doing` label on the parent |
 | a task | a sub-issue |
 | your decisions | ticked checkboxes |
 | an order between projects, or a project waiting on an issue outside projects | blocked-by on the parent |
@@ -178,9 +178,9 @@ reviewer runs on `agy` by default, and on `annetaan:workflow-design-reviewer` wh
 cannot take the turn. The settled design, with how it answered the review, is posted on the issue as one comment,
 rewritten in place when the design changes later, and the start message lists the findings it rejected.
 
-Every run works from one issue. Given one, the run takes it. Otherwise it files your request as a new issue, in the
-repository's language, without asking. The run labels the issue `doing`, assigns it to you and closes it from the pull
-request, which is assigned to you too. A design that stops at three parts or more posts them on the issue and leaves
+Every run works from one issue. Given one, the run takes it, and stops when the issue is assigned to someone else.
+Otherwise it files your request as a new issue, in the repository's language, without asking. The run labels the
+issue `doing`, assigns it to you and closes it from the pull request, which is assigned to you too. A design that stops at three parts or more posts them on the issue and leaves
 it open for `pj-plan`.
 
 A run that stops with no pull request leaves one entry in `IMPOSSIBLE.md` at the root of your clone, kept out of git
@@ -549,9 +549,10 @@ default branch. The skill records what it found in one `**[ex-deps]** Dependenci
 edges that follow, and lists what it added and removed, the pairs it could not order, and the issues that wait on you.
 Run again with nothing changed, it spawns no agent and writes nothing.
 
-It orders every open issue except those labelled `decision` or `ask` and the sub-issues of a pj project, which
-`pj-auto` orders. A project's parent counts as one issue. To hold an issue back, block it by an issue labelled `ask`,
-which the skill creates when the repository lacks it, and close that issue once you have answered it. It removes only
+It orders every open issue except those labelled `decision` or `ask`, the dashboard issue of
+[ex-drive](#ex-drive), labelled `drive-dashboard`, and the sub-issues of a pj project, which `pj-auto` orders. A
+project's parent counts as one issue. To hold an issue back, block it by an issue labelled `ask`, which the skill
+creates when the repository lacks it, and close that issue once you have answered it. It removes only
 the edges it drew itself, keeps off an edge you removed until either issue changes, and never changes an edge on a
 parent whose base branch exists.
 
@@ -571,28 +572,31 @@ What it needs: gh logged in, with access to edit the repository's issues and lab
 
 ### ex-drive
 
-`/annetaan:ex-drive [runs=<n>] [keep=<n>]` ([details](skills/ex-drive/SKILL.md)) keeps express runs going until nothing can
-start. Run it from a Claude Code session inside a Herdr.app space of the clone, at home or one that
-[remote-launcher](../remote-launcher/README.md) started from your phone. It opens the drive, a Claude Code session
-with Remote Control, in a tab of its own, `ex-drive`, so the session you ran it from stays free.
+`/annetaan:ex-drive [runs=<n>] [keep=<n>]` ([details](skills/ex-drive/SKILL.md)) keeps express runs going, and looks
+at GitHub again every 5 minutes, also when nothing can start. Run it from a Claude Code session inside a Herdr.app
+space of the clone, at home or one that [remote-launcher](../remote-launcher/README.md) started from your phone. It
+opens the drive, a Claude Code session with Remote Control, in a tab of its own, `ex-drive`, so the session you ran it
+from stays free.
 
-Each round the drive first starts `/annetaan:ex-deps` in a tab, so that the blocked-by relationships are current.
-Once that has ended, the drive closes its tab and leaves out any issue that changed after ex-deps read it, for the
-next round's ex-deps to judge; when nothing else runs, it starts that ex-deps at once, once per set of such issues.
-It never starts two issues at once whose ex-deps records name the same file. An ex-deps run that asks a question or stops on an error keeps its tab, and nothing
-starts until you answer it or close the tab. Then the drive starts up to `runs` runs at once, two by default, each in a tab of its own with Remote
-Control named `<space>: #<n>`: `/annetaan:ex-workflow` for a plain issue and `/annetaan:ex-pj-auto` for a project
-parent. It picks only issues that no open issue blocks, lowest number first. It leaves a plain issue labelled `doing`
-alone, and a project parent whose next step waits on you. Each run starts with your own settings and permissions.
+When an issue changed since ex-deps last judged it, the drive starts `/annetaan:ex-deps` in a tab, so that the
+blocked-by relationships are current, and picks nothing until that ex-deps has ended. Before a run starts, the drive
+claims its issue: it assigns the issue to your account and labels it `doing`. Then it starts up to `runs` runs at
+once, two by default, each in a tab of its own with Remote Control named `<space>: #<n>`: `/annetaan:ex-workflow` for
+a plain issue and `/annetaan:ex-pj-auto` for a project parent. It picks only issues that no open issue blocks, lowest
+number first, never starts two issues at once whose ex-deps records name the same file, and leaves alone a plain
+issue labelled `doing` that no drive holds, and a project parent whose next step waits on you. Each run starts with
+your own settings and permissions.
 
-Between steps the drive waits on its runs, and the end of a run's turn wakes it for the next step. A run whose issue closed after its last
-report has merged and cleaned up: the drive closes its tab and starts the next round. A run that asks a question,
-stops on an error, or ends with its issue open, such as with a draft pull request, keeps its tab and holds its issue.
-Answer it there, or read its report and close the tab to give the issue back. When nothing works and nothing can
-start, the drive prints a digest: the pull requests merged since it started, each with the titles of its
-`## Run decisions`, the decision issues filed since then, and what waits on you, then goes on waiting while any run's
-tab is open. Say anything to the drive, in its tab or in the Claude app, and it looks again, within nine minutes when
-it is waiting.
+Between ticks the drive waits on its runs, and the end of a run's turn wakes it. A run whose issue closed after its
+last report has merged and cleaned up: the drive closes its tab. A run that asks a question, stops on an error, ends
+with its issue open, or whose Claude Code exits is handed back to you on its issue. The drive posts one
+`**[ex-drive]**` comment there with what the run needs from you: the open questions from its design, the open review
+findings and the draft pull request, the reason it wrote into `IMPOSSIBLE.md`, and the last lines of its terminal.
+Then it takes your account and `doing` off the issue, adds `ask` and closes the tab, leaving draft pull requests and
+branches as they are. Answer on the issue and remove `ask` to give it back to the drives. When nothing can start, the
+drive prints a digest: the pull requests merged in the last 24 hours, each with the titles of its `## Run decisions`,
+the decision issues filed in that time, and what waits on you, then goes on looking. Say anything to the drive, in its
+tab or in the Claude app, and it looks again, within five minutes when it is waiting.
 
 The drive starts ex-deps and runs only on spare usage. Before a step that would start anything, it reads your 5-hour
 and 7-day usage windows once, and starts only while each is under the same line as in
@@ -600,11 +604,29 @@ and 7-day usage windows once, and starts only while each is under the same line 
 it starts nothing, says why and until when, and looks again at that time; runs already going go on and are never
 stopped. A merged run's tab still closes.
 
-The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its [settings file](#levels), and
-stops starting runs when that is turned off. One drive runs per clone. Run the skill again to see it, or with `runs=<n>` to change how many
-runs go at once and `keep=<n>` to change how much usage it keeps for you. Runs go on when you close the drive's tab, and a drive started again counts them as its own.
+Each member of a team can run one drive, in their own clone on their own machine, under their own GitHub account;
+two drives on one account are not supported. The drives meet on one open issue labelled `drive-dashboard`, which
+shows what is in progress and by whom, what waits on a person, and the pull requests merged in the last 24 hours. A
+drive creates it, or opens it again when someone closed it. Each machine keeps one `**[ex-drive]** Machine: <login>`
+comment there with its runs, the issues it holds and its free slots, updated every tick. ex-deps runs on one machine
+at a time, under a `**[ex-drive]** lock: <login>` comment on the dashboard issue. That comment carries its update time,
+is refreshed on every tick while that machine's ex-deps runs, and lapses 30 minutes after its last refresh. When two
+machines claim one issue at once, the earlier assignment wins and the other drive takes itself off. A machine whose
+comment has not changed for 15 minutes is silent, and another drive takes over the issues that comment lists, never
+an issue you took up by hand. When the silent machine comes back, it closes the tabs of the issues it no longer holds
+and writes nothing to GitHub for them.
 
-What it needs: Herdr.app with `herdr-app` and `hc`, gh logged in, and the machine awake and online while it runs.
+Closing a run's tab by hand gives its issue back: the drive takes your account and `doing` off it. Closing the drive's
+tab ends its runs too. A drive started again takes over the issues its machine comment still lists, and leaves work
+you started by hand alone.
+
+The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its
+[settings file](#levels), and stops starting runs when that is turned off. One drive runs per clone. Run the skill
+again to see it, or with `runs=<n>` to change how many runs go at once and `keep=<n>` to change how much usage it
+keeps for you.
+
+What it needs: Herdr.app with `herdr-app` and `hc`, gh logged in on each machine with a GitHub account that can assign
+issues, edit labels and comment, and the machine awake and online while it runs.
 
 ```
 /annetaan:ex-drive runs=2

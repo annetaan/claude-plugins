@@ -6,7 +6,7 @@ import {
   type Edge,
 } from "../../../../scripts/pure/deps-graph.ts";
 import type { Next } from "../../../../scripts/pure/project-view.ts";
-import { DEPS_START, remoteName, type DriveTerminal, type Start } from "./herdr.ts";
+import { DEPS_START, type DriveTerminal, type Start } from "./herdr.ts";
 
 export type PrRef = { readonly url: string; readonly draft: boolean; readonly state: string };
 
@@ -16,16 +16,27 @@ export type IssueEnd = {
   readonly open: boolean;
   readonly closedAtMs: number | null;
   readonly prs: readonly PrRef[];
+  readonly assignees: readonly string[];
 };
 
-export type Outcome = "finished" | "released" | "going" | "asks" | "error" | "ended" | "exited";
+export type Outcome =
+  | "finished"
+  | "released"
+  | "superseded"
+  | "going"
+  | "asks"
+  | "error"
+  | "ended"
+  | "exited";
 
 export type Shown = ReadonlySet<string>;
 
 export type OpenIssue = {
   readonly number: number;
+  readonly title: string;
   readonly url: string;
   readonly labels: readonly string[];
+  readonly assignees: readonly string[];
   readonly project: boolean;
   readonly inSet: boolean;
   readonly hold: boolean;
@@ -41,19 +52,28 @@ export type TickState = {
   readonly shown: Shown;
   readonly issues: readonly OpenIssue[];
   readonly lastStale: string | null;
+  readonly login: string;
+  readonly deadTakeoverIssues: ReadonlyMap<number, ReadonlySet<string>>;
+  readonly ownHeartbeatIssues: ReadonlySet<number>;
+  readonly depsLockHolder: string | null;
 };
 
 export type NextRead = Next | { readonly failure: string };
 
 export type Judged = { readonly terminal: DriveTerminal; readonly outcome: Outcome };
 
-export type DepsPhase = "start" | "going" | "waits" | "pick";
+export type DepsPhase = "start" | "going" | "pick";
 
 export type Round = {
   readonly judged: readonly Judged[];
   readonly free: number;
   readonly deps: DepsPhase;
   readonly held: ReadonlySet<number>;
+  readonly otherHeld: ReadonlySet<number>;
+  readonly takeover: ReadonlySet<number>;
+  readonly ownOrphans: ReadonlySet<number>;
+  readonly selfManual: ReadonlySet<number>;
+  readonly released: ReadonlySet<number>;
   readonly stale: readonly OpenIssue[];
 };
 
@@ -65,20 +85,7 @@ export type Plan = {
 };
 
 export type Wait =
-  | {
-      readonly why: "asks" | "error" | "ended" | "exited";
-      readonly url: string | null;
-      readonly terminal: string;
-      readonly session: string;
-      readonly prs: readonly PrRef[];
-    }
   | { readonly why: "unjudged"; readonly issues: readonly string[] }
-  | {
-      readonly why: "deps";
-      readonly terminal: string;
-      readonly session: string;
-      readonly status: "blocked" | "error";
-    }
   | { readonly why: "hold"; readonly url: string; readonly blocks: readonly string[] }
   | {
       readonly why: "project";
@@ -103,7 +110,37 @@ const byNumber = (a: { readonly number: number }, b: { readonly number: number }
 export const isStale = (issue: OpenIssue): boolean =>
   issue.inSet && issue.record?.fingerprint !== issue.fingerprint;
 
-export const outcomeOf = (t: DriveTerminal, end: IssueEnd | undefined, shown: Shown): Outcome => {
+const sameLogin = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+const assignedTo = (assignees: readonly string[], login: string): boolean =>
+  assignees.some((assignee) => sameLogin(assignee, login));
+
+export const outcomeOf = (
+  t: DriveTerminal,
+  end: IssueEnd | undefined,
+  shown: Shown,
+  login: string,
+  depsLockHolder: string | null,
+): Outcome => {
+  if (t.kind !== "deps" && end !== undefined && !assignedTo(end.assignees, login)) {
+    return !end.open &&
+      t.live &&
+      t.status === "done" &&
+      t.statusMs !== null &&
+      end.closedAtMs !== null &&
+      t.statusMs > end.closedAtMs
+      ? "finished"
+      : "superseded";
+  }
+  if (
+    t.kind === "deps" &&
+    t.live &&
+    (depsLockHolder === null
+      ? t.status !== "done" && t.status !== "blocked" && t.status !== "error"
+      : !sameLogin(depsLockHolder, login) && t.status !== "done")
+  ) {
+    return "superseded";
+  }
   const over = t.kind === "deps" || (end !== undefined && !end.open);
   if (t.live) {
     switch (t.status) {
@@ -131,18 +168,27 @@ export const outcomeOf = (t: DriveTerminal, end: IssueEnd | undefined, shown: Sh
 };
 
 export const holdsIssue = (outcome: Outcome): boolean =>
-  outcome !== "finished" && outcome !== "released";
+  outcome !== "finished" && outcome !== "released" && outcome !== "superseded";
 
-const depsPhase = (judged: readonly Judged[]): DepsPhase => {
-  const outcomes = judged.filter((j) => j.terminal.kind === "deps").map((j) => j.outcome);
-  if (outcomes.includes("going")) {
+const depsPhase = (
+  judged: readonly Judged[],
+  stale: readonly OpenIssue[],
+  state: TickState,
+): DepsPhase => {
+  if (judged.some((j) => j.terminal.kind === "deps" && j.outcome === "going")) {
     return "going";
   }
-  if (outcomes.includes("asks") || outcomes.includes("error")) {
-    return "waits";
+  if (stale.length === 0) {
+    return "pick";
   }
-  return outcomes.includes("finished") ? "pick" : "start";
+  if (state.depsLockHolder !== null && !sameLogin(state.depsLockHolder, state.login)) {
+    return "going";
+  }
+  return staleHashOf(stale) === state.lastStale ? "pick" : "start";
 };
+
+const numbersOf = (issues: readonly OpenIssue[]): ReadonlySet<number> =>
+  new Set(issues.map((issue) => issue.number));
 
 export const roundOf = (state: TickState): Round => {
   const judged: readonly Judged[] = state.terminals.map((terminal) => ({
@@ -151,6 +197,8 @@ export const roundOf = (state: TickState): Round => {
       terminal,
       terminal.issue === null ? undefined : state.ends.get(terminal.issue),
       state.shown,
+      state.login,
+      state.depsLockHolder,
     ),
   }));
   const held: ReadonlySet<number> = new Set(
@@ -158,15 +206,52 @@ export const roundOf = (state: TickState): Round => {
       j.terminal.issue !== null && holdsIssue(j.outcome) ? [j.terminal.issue] : [],
     ),
   );
+  const released: ReadonlySet<number> = new Set(
+    judged.flatMap((j) =>
+      j.terminal.issue !== null && j.outcome === "released" ? [j.terminal.issue] : [],
+    ),
+  );
+  const dead = (issue: OpenIssue, assignee: string): boolean =>
+    state.deadTakeoverIssues.get(issue.number)?.has(assignee.toLowerCase()) === true;
+  const inSet = state.issues.filter((issue) => issue.inSet);
+  const otherHeld = numbersOf(
+    inSet.filter((issue) =>
+      issue.assignees.some((a) => !sameLogin(a, state.login) && !dead(issue, a)),
+    ),
+  );
+  const mine = (issue: OpenIssue): boolean => assignedTo(issue.assignees, state.login);
+  const deadTargets = inSet.filter(
+    (issue) =>
+      !otherHeld.has(issue.number) && !mine(issue) && issue.assignees.some((a) => dead(issue, a)),
+  );
+  const ownCandidates = inSet.filter(
+    (issue) =>
+      mine(issue) &&
+      !held.has(issue.number) &&
+      !otherHeld.has(issue.number) &&
+      !released.has(issue.number),
+  );
+  const ownOrphans = numbersOf(
+    ownCandidates.filter(
+      (issue) => issue.labels.includes("doing") && state.ownHeartbeatIssues.has(issue.number),
+    ),
+  );
+  const selfManual = numbersOf(ownCandidates.filter((issue) => !ownOrphans.has(issue.number)));
   const goingRuns = judged.filter(
     (j) => j.terminal.kind !== "deps" && j.outcome === "going",
   ).length;
+  const stale = state.issues.filter((issue) => isStale(issue) && !held.has(issue.number));
   return {
     judged,
     free: Math.max(0, state.runs - goingRuns),
-    deps: depsPhase(judged),
+    deps: depsPhase(judged, stale, state),
     held,
-    stale: state.issues.filter((issue) => isStale(issue) && !held.has(issue.number)),
+    otherHeld,
+    takeover: new Set([...deadTargets.map((issue) => issue.number), ...ownOrphans]),
+    ownOrphans,
+    selfManual,
+    released,
+    stale,
   };
 };
 
@@ -177,18 +262,25 @@ export const candidatesOf = (state: TickState, round: Round): readonly OpenIssue
         issue.inSet &&
         issue.blockedBy.length === 0 &&
         !round.held.has(issue.number) &&
+        !round.otherHeld.has(issue.number) &&
+        !round.selfManual.has(issue.number) &&
+        !round.released.has(issue.number) &&
         !isStale(issue),
     )
     .toSorted(byNumber);
 
+const projectNumbers = (state: TickState, round: Round): readonly number[] =>
+  candidatesOf(state, round)
+    .filter((issue) => issue.project)
+    .map((issue) => issue.number);
+
 export const parentsToRead = (state: TickState): readonly number[] => {
   const round = roundOf(state);
-  return round.free > 0 && (round.deps === "pick" || round.deps === "waits")
-    ? candidatesOf(state, round)
-        .filter((issue) => issue.project)
-        .map((issue) => issue.number)
-    : [];
+  return round.free > 0 && round.deps === "pick" ? projectNumbers(state, round) : [];
 };
+
+export const dashboardParentsToRead = (state: TickState): readonly number[] =>
+  projectNumbers(state, roundOf(state));
 
 const PROJECT_STEPS: readonly string[] = ["split", "doctor", "issue", "project-pr"];
 
@@ -201,13 +293,17 @@ export const startsProject = (next: NextRead | undefined): boolean =>
 
 const filesOf = (issue: OpenIssue | undefined): readonly string[] => issue?.record?.files ?? [];
 
-const startOf = (issue: OpenIssue, nexts: ReadonlyMap<number, NextRead>): Start | null => {
+const startOf = (
+  issue: OpenIssue,
+  nexts: ReadonlyMap<number, NextRead>,
+  takeover: ReadonlySet<number>,
+): Start | null => {
   if (issue.project) {
     return startsProject(nexts.get(issue.number))
       ? { kind: "pj-auto", issue: issue.number, url: issue.url }
       : null;
   }
-  return issue.labels.includes("doing")
+  return issue.labels.includes("doing") && !takeover.has(issue.number)
     ? null
     : { kind: "workflow", issue: issue.number, url: issue.url };
 };
@@ -217,11 +313,12 @@ export const startable = (
   nexts: ReadonlyMap<number, NextRead>,
   heldFiles: readonly (readonly string[])[],
   limit: number,
+  takeover: ReadonlySet<number>,
 ): readonly Start[] => {
   const starts: Start[] = [];
   const taken: (readonly string[])[] = [...heldFiles];
   for (const issue of candidates) {
-    const start = startOf(issue, nexts);
+    const start = startOf(issue, nexts, takeover);
     if (starts.length >= limit) {
       break;
     }
@@ -245,7 +342,6 @@ export const staleHashOf = (stale: readonly OpenIssue[]): string =>
 
 export const plan = (state: TickState, nexts: ReadonlyMap<number, NextRead>): Plan => {
   const round = roundOf(state);
-  const staleHash = staleHashOf(round.stale);
   const going = round.judged.some((j) => j.outcome === "going");
   let starts: readonly Start[] = [];
   if (round.free > 0 && round.deps === "start") {
@@ -255,50 +351,20 @@ export const plan = (state: TickState, nexts: ReadonlyMap<number, NextRead>): Pl
     starts = startable(
       candidatesOf(state, round),
       nexts,
-      [...round.held].map((n) => filesOf(byNo.get(n))),
+      [...round.held, ...round.otherHeld, ...round.selfManual].map((n) => filesOf(byNo.get(n))),
       round.free,
+      round.takeover,
     );
-    if (starts.length === 0 && !going && round.stale.length > 0 && staleHash !== state.lastStale) {
-      starts = [DEPS_START];
-    }
   }
-  return { round, starts, idle: starts.length === 0 && !going, staleHash };
+  return {
+    round,
+    starts,
+    idle: starts.length === 0 && !going,
+    staleHash: staleHashOf(round.stale),
+  };
 };
 
-export const terminalTopic = (t: DriveTerminal): string =>
-  t.kind === "deps" ? "ex-deps" : `#${t.issue ?? ""}`;
-
 const siblingUrl = (url: string, n: number): string => url.replace(/\/[0-9]+$/u, `/${n}`);
-
-const terminalWaits = (state: TickState, round: Round, space: string): readonly Wait[] =>
-  round.judged.flatMap(({ terminal, outcome }): readonly Wait[] => {
-    if (outcome === "going" || outcome === "finished" || outcome === "released") {
-      return [];
-    }
-    const session = remoteName(space, terminalTopic(terminal));
-    if (terminal.kind === "deps") {
-      return outcome === "asks" || outcome === "error"
-        ? [
-            {
-              why: "deps",
-              terminal: terminal.terminal,
-              session,
-              status: outcome === "asks" ? "blocked" : "error",
-            },
-          ]
-        : [];
-    }
-    const end = terminal.issue === null ? undefined : state.ends.get(terminal.issue);
-    return [
-      {
-        why: outcome,
-        url: end?.url ?? null,
-        terminal: terminal.terminal,
-        session,
-        prs: end?.prs ?? [],
-      },
-    ];
-  });
 
 const holdWaits = (issues: readonly OpenIssue[]): readonly Wait[] => {
   const holds = new Set(issues.filter((issue) => issue.hold).map((issue) => issue.number));
@@ -347,7 +413,10 @@ const takenWaits = (state: TickState, round: Round): readonly Wait[] =>
         issue.inSet &&
         !issue.project &&
         issue.labels.includes("doing") &&
-        !round.held.has(issue.number),
+        !round.held.has(issue.number) &&
+        !round.otherHeld.has(issue.number) &&
+        !round.takeover.has(issue.number) &&
+        !round.released.has(issue.number),
     )
     .toSorted(byNumber)
     .map((issue) => ({
@@ -365,14 +434,20 @@ export const cleanupWaits = (targets: readonly CleanupTarget[]): readonly Wait[]
       url: target.pr?.url ?? null,
     }));
 
+export const dashboardWaitsOf = (
+  state: TickState,
+  nexts: ReadonlyMap<number, NextRead>,
+): readonly Wait[] => [
+  ...holdWaits(state.issues),
+  ...projectWaits(candidatesOf(state, roundOf(state)), nexts),
+];
+
 export const waitsOf = (
   state: TickState,
   nexts: ReadonlyMap<number, NextRead>,
-  space: string,
 ): readonly Wait[] => {
   const round = roundOf(state);
   return [
-    ...terminalWaits(state, round, space),
     ...(round.stale.length === 0
       ? []
       : [{ why: "unjudged", issues: round.stale.map((issue) => issue.url) } as const]),

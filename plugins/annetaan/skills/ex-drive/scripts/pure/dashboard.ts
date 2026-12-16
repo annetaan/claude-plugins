@@ -1,0 +1,256 @@
+import {
+  DRIVE_HEARTBEAT_PREFIX,
+  DRIVE_LOCK_PREFIX,
+} from "../../../../scripts/pure/comment-markers.ts";
+import type { Kind } from "./herdr.ts";
+import type { OpenIssue, Wait } from "./pick.ts";
+
+export const LOCK_TTL_MS = 30 * 60_000;
+
+export const HEARTBEAT_STALE_MS = 15 * 60_000;
+
+export const MERGED_WINDOW_MS = 24 * 60 * 60_000;
+
+export type DashboardComment = {
+  readonly id: number;
+  readonly login: string;
+  readonly body: string;
+  readonly createdAtMs: number;
+  readonly updatedAtMs: number;
+};
+
+export type DashboardResolution =
+  | { readonly keep: number; readonly close: readonly number[] }
+  | { readonly action: "reopen"; readonly number: number }
+  | { readonly action: "create" };
+
+export const resolveDashboard = (
+  openNumbers: readonly number[],
+  closedNumbers: readonly number[],
+): DashboardResolution => {
+  if (openNumbers.length > 0) {
+    const keep = Math.min(...openNumbers);
+    return { keep, close: openNumbers.filter((n) => n !== keep).toSorted((a, b) => a - b) };
+  }
+  return closedNumbers.length > 0
+    ? { action: "reopen", number: Math.min(...closedNumbers) }
+    : { action: "create" };
+};
+
+export type LockComment = {
+  readonly id: number;
+  readonly login: string;
+  readonly updatedAtMs: number;
+  readonly expired: boolean;
+};
+
+export type LockState = {
+  readonly holder: string | null;
+  readonly holderCommentId: number | null;
+  readonly expiredIds: readonly number[];
+  readonly ownExtraIds: readonly number[];
+};
+
+export const parseLockComments = (
+  comments: readonly DashboardComment[],
+  nowMs: number,
+  ttlMs: number,
+): readonly LockComment[] =>
+  comments
+    .filter((comment) => comment.body.startsWith(DRIVE_LOCK_PREFIX))
+    .map((comment) => ({
+      id: comment.id,
+      login: comment.login,
+      updatedAtMs: comment.updatedAtMs,
+      expired: nowMs - comment.updatedAtMs >= ttlMs,
+    }));
+
+export const renderLockBody = (login: string, updatedAtIso: string): string =>
+  `${DRIVE_LOCK_PREFIX}${login} (updated ${updatedAtIso})`;
+
+export const lockStateOf = (locks: readonly LockComment[], selfLogin: string): LockState => {
+  const live = locks.filter((lock) => !lock.expired).toSorted((a, b) => a.id - b.id);
+  const holder = live[0] ?? null;
+  const self = selfLogin.toLowerCase();
+  return {
+    holder: holder?.login ?? null,
+    holderCommentId: holder?.id ?? null,
+    expiredIds: locks.filter((lock) => lock.expired).map((lock) => lock.id),
+    ownExtraIds: live
+      .filter((lock) => lock !== holder && lock.login.toLowerCase() === self)
+      .map((lock) => lock.id),
+  };
+};
+
+export type MachineHeartbeat = {
+  readonly commentId: number;
+  readonly login: string;
+  readonly updatedAtMs: number;
+  readonly stale: boolean;
+  readonly issues: readonly number[];
+};
+
+export type HeartbeatInput = {
+  readonly login: string;
+  readonly runs: number;
+  readonly free: number;
+  readonly heldUntil: string | null;
+  readonly going: readonly {
+    readonly kind: Kind;
+    readonly issue: number | null;
+    readonly url: string | null;
+  }[];
+  readonly issues: readonly number[];
+  readonly updatedAtIso: string;
+};
+
+const ISSUES_LINE = "Issues: ";
+
+const issuesOf = (body: string): readonly number[] => {
+  const line = body.split("\n").find((l) => l.startsWith(ISSUES_LINE)) ?? "";
+  return [...new Set([...line.matchAll(/#([1-9][0-9]*)/gu)].map((m) => Number(m[1])))].toSorted(
+    (a, b) => a - b,
+  );
+};
+
+export const parseHeartbeats = (
+  comments: readonly DashboardComment[],
+  nowMs: number,
+  staleMs: number,
+): readonly MachineHeartbeat[] =>
+  comments
+    .filter((comment) => comment.body.startsWith(DRIVE_HEARTBEAT_PREFIX))
+    .map((comment) => ({
+      commentId: comment.id,
+      login: comment.login,
+      updatedAtMs: comment.updatedAtMs,
+      stale: nowMs - comment.updatedAtMs >= staleMs,
+      issues: issuesOf(comment.body),
+    }));
+
+export const deadTakeoverIssuesOf = (
+  heartbeats: readonly MachineHeartbeat[],
+  selfLogin: string,
+): ReadonlyMap<number, ReadonlySet<string>> => {
+  const self = selfLogin.toLowerCase();
+  const dead = heartbeats.filter((hb) => hb.stale && hb.login.toLowerCase() !== self);
+  const numbers = [...new Set(dead.flatMap((hb) => hb.issues))];
+  return new Map(
+    numbers.map((n) => [
+      n,
+      new Set(dead.filter((hb) => hb.issues.includes(n)).map((hb) => hb.login.toLowerCase())),
+    ]),
+  );
+};
+
+export const ownHeartbeatIssuesOf = (
+  heartbeats: readonly MachineHeartbeat[],
+  selfLogin: string,
+): ReadonlySet<number> =>
+  new Set(
+    heartbeats
+      .filter((hb) => hb.login.toLowerCase() === selfLogin.toLowerCase())
+      .toSorted((a, b) => a.commentId - b.commentId)
+      .at(0)?.issues ?? [],
+  );
+
+export const renderHeartbeat = (input: HeartbeatInput): string =>
+  [
+    `${DRIVE_HEARTBEAT_PREFIX}${input.login}`,
+    input.heldUntil === null
+      ? `Runs: ${input.going.length} going, ${input.free} of ${input.runs} free`
+      : `Runs: ${input.going.length} going, held until ${input.heldUntil}`,
+    input.issues.length === 0
+      ? `${ISSUES_LINE}none`
+      : `${ISSUES_LINE}${input.issues.map((n) => `#${n}`).join(", ")}`,
+    ...input.going.map((run) =>
+      run.kind === "deps" ? "- ex-deps" : `- ${run.kind} #${run.issue ?? ""} ${run.url ?? ""}`,
+    ),
+    `Updated: ${input.updatedAtIso}`,
+  ].join("\n");
+
+export type MergedPr = { readonly number: number; readonly title: string; readonly url: string };
+
+export type DashboardSnapshot = {
+  readonly working: readonly {
+    readonly number: number;
+    readonly title: string;
+    readonly url: string;
+    readonly assignees: readonly string[];
+  }[];
+  readonly waits: readonly {
+    readonly label: string;
+    readonly url: string;
+    readonly detail: string;
+  }[];
+  readonly merged: readonly MergedPr[];
+};
+
+export const snapshotOf = (
+  issues: readonly OpenIssue[],
+  waits: readonly Wait[],
+  merged: readonly MergedPr[],
+): DashboardSnapshot => {
+  const byNumber = issues.toSorted((a, b) => a.number - b.number);
+  const holdUrls = new Set(waits.flatMap((w) => (w.why === "hold" ? [w.url] : [])));
+  return {
+    working: byNumber
+      .filter((issue) => issue.assignees.length > 0)
+      .map((issue) => ({
+        number: issue.number,
+        title: issue.title,
+        url: issue.url,
+        assignees: issue.assignees,
+      })),
+    waits: [
+      ...waits.flatMap((w) => {
+        switch (w.why) {
+          case "hold":
+            return [{ label: "hold", url: w.url, detail: `holds back ${w.blocks.join(", ")}` }];
+          case "project":
+            return [
+              {
+                label: "project",
+                url: w.url,
+                detail: `${w.next === "user" ? "waits on you: " : "stopped: "}${w.reason}`,
+              },
+            ];
+          default:
+            return [];
+        }
+      }),
+      ...byNumber
+        .filter((issue) => issue.labels.includes("ask") && !holdUrls.has(issue.url))
+        .map((issue) => ({ label: "ask", url: issue.url, detail: issue.title })),
+    ],
+    merged,
+  };
+};
+
+const NONE = ["None."];
+
+export const renderDashboardBody = (snapshot: DashboardSnapshot): string =>
+  [
+    "This issue shows what the ex-drive drives of this repository work on. The drives keep it current; their comments below are their heartbeats.",
+    "",
+    "## Working",
+    "",
+    ...(snapshot.working.length === 0
+      ? NONE
+      : snapshot.working.map(
+          (w) => `- #${w.number} ${w.title} (${w.assignees.map((a) => `\`${a}\``).join(", ")})`,
+        )),
+    "",
+    "## Waiting on you",
+    "",
+    ...(snapshot.waits.length === 0
+      ? NONE
+      : snapshot.waits.map((w) => `- ${w.label}: ${w.url} ${w.detail}`)),
+    "",
+    "## Merged in the last 24 hours",
+    "",
+    ...(snapshot.merged.length === 0
+      ? NONE
+      : snapshot.merged.map((pr) => `- #${pr.number} ${pr.title} ${pr.url}`)),
+    "",
+  ].join("\n");

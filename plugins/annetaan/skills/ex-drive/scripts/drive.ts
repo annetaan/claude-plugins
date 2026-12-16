@@ -1,18 +1,25 @@
-import { join, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { mainWorktree } from "../../../scripts/clone.ts";
 import { environment, run, type RunOptions } from "../../../scripts/command.ts";
+import { LABELS } from "../../../scripts/issue.ts";
 import {
+  DASHBOARD_LABEL,
   originDefault,
   readGithub,
   repo,
   runOk,
   settingsAt,
+  type Issue,
 } from "../../../scripts/open-issues.ts";
 import { readExpressNext } from "../../../scripts/project.ts";
 import { pause } from "../../../scripts/clock.ts";
+import { DRIVE_LOCK_PREFIX } from "../../../scripts/pure/comment-markers.ts";
 import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
 import { parseExcludeLabels } from "../../../scripts/pure/exclude-labels.ts";
 import { KEEP_DEFAULT, keepOf, type RoomLine } from "../../../scripts/pure/room.ts";
+import { IMPOSSIBLE_FILE, parseImpossibleFile } from "../../../scripts/pure/impossible.ts";
+import { parseRecord } from "../../../scripts/pure/run-record.ts";
 import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import {
@@ -37,17 +44,38 @@ import {
   shownOf,
   spaceOf,
   topicOf,
-  WAIT_SECONDS,
+  POLL_SECONDS,
   WAIT_TURN_SECONDS,
-  waitParentsOf,
   waitStep,
   type HcAnswer,
   type WaitAnswer,
   type AppSpace,
   type CoreDetail,
+  type DriveTerminal,
+  type Start,
 } from "./pure/herdr.ts";
+import { claimWinner, type TimelineAssignEvent } from "./pure/claim.ts";
+import {
+  deadTakeoverIssuesOf,
+  HEARTBEAT_STALE_MS,
+  LOCK_TTL_MS,
+  lockStateOf,
+  MERGED_WINDOW_MS,
+  ownHeartbeatIssuesOf,
+  parseHeartbeats,
+  parseLockComments,
+  renderDashboardBody,
+  renderHeartbeat,
+  renderLockBody,
+  resolveDashboard,
+  snapshotOf,
+  type DashboardComment,
+  type LockState,
+} from "./pure/dashboard.ts";
 import {
   cleanupWaits,
+  dashboardParentsToRead,
+  dashboardWaitsOf,
   parentsToRead,
   plan,
   waitsOf,
@@ -56,6 +84,7 @@ import {
   type NextRead,
   type TickState,
 } from "./pure/pick.ts";
+import { renderReturnComment, returnContextOf, type ReturnOutcome } from "./pure/return-comment.ts";
 
 const USAGE = `usage: drive.sh start [--runs <n>] [--keep <n>]   open the drive of this clone in the tab ex-drive of this Herdr.app space
        drive.sh tick                               one round of the drive, run only by the drive session in its own terminal
@@ -66,48 +95,63 @@ Each prints one JSON object and exits 0. Exit 1 is a usage error or an unexpecte
 
 start   {"status":"started"|"restarted","terminal","tab":"ex-drive","session","runs","keep"}: the drive session
         runs in a new tab, with Remote Control named session. restarted: a drive terminal of this clone was there
-        but its Claude Code had ended, so it was ended first. runs is how many runs go at once, ${DEFAULT_RUNS} without
-        --runs. keep is the whole percent, 0 to 100, of the 5-hour and 7-day usage windows that room.sh check
-        leaves unused before the drive starts anything, ${KEEP_DEFAULT} without --keep. Both live in the drive
-        terminal's labels ${RUNS_LABEL} and ${KEEP_LABEL}.
+        but its Claude Code had ended, so it was ended first. Either way the ended run and ex-deps terminals of
+        this clone are removed first, so the new drive takes their issues over through its heartbeat. runs is
+        how many runs go at once, ${DEFAULT_RUNS} without --runs. keep is the whole percent, 0 to 100, of the
+        5-hour and 7-day usage windows that room.sh check leaves unused before the drive starts anything,
+        ${KEEP_DEFAULT} without --keep. Both live in the drive terminal's labels ${RUNS_LABEL} and ${KEEP_LABEL}.
         {"status":"running","terminal","space","runs","keep"}: a live drive of this clone runs in terminal of
         space; --runs and --keep set its runs and keep.
-tick    {"status":"going","runs","started","closed","going"}: a terminal still works, or a run started now.
-        {"status":"held","runs","keep","reason":"usage"|"unread","until","fiveHour"?,"sevenDay"?,"closed","going"}:
-        something could start, but room.sh check --keep <keep>, run once per tick that has something to start,
-        said wait, so nothing started; runs going go on. reason, keep, fiveHour and sevenDay are room.sh's, the
-        windows only with usage, each {"usedPercent","resetsAt"}. until is room.sh's time to look again, in ISO
-        8601 with this machine's offset, kept in the drive terminal's label ${HELD_LABEL}, which every tick that
-        is not held removes.
-        {"status":"idle","runs","started":[],"closed","digest"}: nothing works and nothing can start.
-        started: [{"kind":"workflow"|"pj-auto"|"deps","issue","url","terminal","session"}]
-        closed:  [{"kind","issue","url","terminal"}], the runs that finished, killed and removed
-        going:   [{"kind","issue","url","terminal","status":"working"|"idle"|"none"}]
-        digest:  {"since","merged":[{"number","title","url","closes","decisions"}],
-                 "decisions":[{"number","title","url"}],"waits":[...]}. since: when the drive terminal was
-                 created. merged: the pull requests merged into the default branch since then, with the issues
-                 each closes and the titles of its ## Run decisions section, [] without one. decisions: the
-                 open issues labelled decision created since then. waits, each with why:
-                 asks, error, ended, exited  {"url","terminal","session","prs":[{"url","draft","state"}]}, a run
-                                             that holds its issue until its tab is closed
-                 deps      {"terminal","session","status":"blocked"|"error"}, the ex-deps tab waits on the user,
-                           and no round picks until it is answered or its tab is closed
-                 unjudged  {"issues"}, issues of the set still stale after this round's ex-deps, left out of the
-                           pick. With nothing going, tick starts another ex-deps for them instead of going idle,
-                           once per stale set (the sha256 kept in the drive's annetaan.ex-drive.stale label)
-                 hold      {"url","blocks"}, an open ask, decision or excluded issue and the issues it holds back
-                 project   {"url","next":"user"|"stop","reason","issues"}, a parent free to start whose
-                           project.sh --next --express names no step for ex-pj-auto, or stops with reason
-                 taken     {"url","prs"}, a plain issue labelled doing that no drive terminal holds
-                 cleanup   {"target","url"}, a merged target cleanup.sh list still holds
+tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
+        reopens the lowest closed one or creates one when none is open, and closes every open one but the lowest.
+        Each drive keeps one heartbeat comment there with the issues it holds. An issue a heartbeat untouched
+        for ${HEARTBEAT_STALE_MS / 60_000} minutes lists is taken over by another login; one the drive's own heartbeat lists, assigned
+        to it and labelled doing, is taken over by the drive itself. ex-deps starts only under the lock comment
+        "${DRIVE_LOCK_PREFIX}<login> (updated <time>)" on the dashboard, and only when the set of stale issues
+        changed. The lock comment carries its update time, every tick refreshes it while this drive's ex-deps
+        works, and it lapses ${LOCK_TTL_MS / 60_000} minutes after its last refresh. A run starts only after the
+        drive's login won the claim on its issue: assigned to it and labelled doing, its assigned event the
+        earliest. A run that stopped is returned on its issue with a comment, the label ask and no assignee or
+        doing, and its tab is removed.
+        {"status":"going","runs","started","closed","returned","superseded","going","dashboard"}: a terminal
+        still works, or a run started now.
+        {"status":"held","runs","keep","reason":"usage"|"unread","until","fiveHour"?,"sevenDay"?,"closed",
+        "returned","superseded","going","dashboard"}: something could start, but room.sh check --keep <keep>,
+        run once per tick that has something to start, said wait, so nothing started; runs going go on. reason,
+        keep, fiveHour and sevenDay are room.sh's, the windows only with usage, each {"usedPercent","resetsAt"}.
+        until is room.sh's time to look again, in ISO 8601 with this machine's offset, kept in the drive
+        terminal's label ${HELD_LABEL}, which every tick that is not held removes.
+        {"status":"idle","runs","started":[],"closed","returned","superseded","dashboard","digest"}: nothing
+        works and nothing can start.
+        started:    [{"kind":"workflow"|"pj-auto"|"deps","issue","url","terminal","session"}]
+        closed:     [{"kind","issue","url","terminal"}], the runs that finished, killed and removed
+        returned:   [{"kind","issue","url","terminal","outcome":"asks"|"error"|"ended"|"exited"}], the runs
+                    that stopped, returned on their issue, killed and removed
+        superseded: [{"kind","issue","url","terminal"}], the runs whose issue or lock another login holds now,
+                    killed and removed with nothing written to GitHub. An ex-deps superseded this way clears
+                    the drive's ${STALE_LABEL} label, so a later tick starts ex-deps again
+        going:      [{"kind","issue","url","terminal","status":"working"|"idle"|"none"}]
+        dashboard:  {"number","url"}
+        digest:     {"since","merged":[{"number","title","url","closes","decisions"}],
+                    "decisions":[{"number","title","url"}],"waits":[...]}. since: 24 hours ago. merged: the
+                    pull requests merged into the default branch since then, with the issues each closes and
+                    the titles of its ## Run decisions section, [] without one. decisions: the open issues
+                    labelled decision created since then. waits, each with why:
+                    unjudged  {"issues"}, issues of the set still stale after the last ex-deps, left out of the
+                              pick. ex-deps starts again for them once the stale set changes (the sha256 kept
+                              in the drive's ${STALE_LABEL} label) or once an ex-deps that lost its lock was
+                              killed
+                    hold      {"url","blocks"}, an open ask, decision or excluded issue and the issues it holds
+                              back
+                    project   {"url","next":"user"|"stop","reason","issues"}, a parent free to start whose
+                              project.sh --next --express names no step for ex-pj-auto, or stops with reason
+                    taken     {"url","prs"}, a plain issue labelled doing, unassigned or assigned to the drive's
+                              login, that no drive terminal holds and no heartbeat lists
+                    cleanup   {"target","url"}, a merged target cleanup.sh list still holds
 wait    {"status":"woke"}: a run or ex-deps terminal of this clone ended a turn, blocked, erred or exited, or
-        someone typed into the drive, or the time in ${HELD_LABEL} came, at once when it is already past.
-        {"status":"timeout"}: nothing happened within ${WAIT_SECONDS} seconds.
-        {"status":"none"}: no run or ex-deps terminal of this clone lives and no end of one is unread, so
-        nothing is left to wait on. Never while ${HELD_LABEL} is there: then wait goes on looking every
-        ${WAIT_TURN_SECONDS} seconds until that time or the ${WAIT_SECONDS} seconds.
-        It waits as the drive, and as each earlier drive whose runs are still there, ${WAIT_TURN_SECONDS} seconds
-        each in turn, never past the time in ${HELD_LABEL}.
+        someone typed into the drive, or ${POLL_SECONDS} seconds passed, or the time in ${HELD_LABEL} came, at once
+        when it is already past. It waits as the drive, and looks again every ${WAIT_TURN_SECONDS} seconds while no
+        run of the drive lives.
 Stops: {"status":"stop","reason","message"} with reason
   not-in-herdr  start ran outside a terminal of a Herdr.app space
   not-a-clone   start ran outside a git clone
@@ -163,7 +207,11 @@ const asTerminal = (address: string): RunOptions => ({
   env: environment({ HC_TERMINAL_ID: address }),
 });
 
-type Listed = { readonly address: string; readonly agent?: string | null };
+type Listed = {
+  readonly address: string;
+  readonly agent?: string | null;
+  readonly state?: string;
+};
 
 const listed = (
   labels: readonly string[],
@@ -266,6 +314,12 @@ const start = (args: readonly string[]): string => {
   if (dead !== undefined) {
     core(["kill", dead.address]);
   }
+  for (const ended of [
+    ...listed([`${ROLE_LABEL}=run`, `${CLONE_LABEL}=${main}`], true),
+    ...listed([`${ROLE_LABEL}=deps`, `${CLONE_LABEL}=${main}`], true),
+  ].filter((found) => found.state !== "live")) {
+    core(["rm", ended.address]);
+  }
   const runs = asked.runs ?? DEFAULT_RUNS;
   const keep = asked.keep ?? KEEP_DEFAULT;
   const { terminal } = app<{ readonly terminal: string }>([
@@ -295,6 +349,7 @@ type EndNode = {
   readonly url: string;
   readonly state: string;
   readonly closedAt: string | null;
+  readonly assignees: { readonly nodes: readonly { readonly login: string }[] };
   readonly closedByPullRequestsReferences: {
     readonly nodes: readonly {
       readonly url: string;
@@ -310,7 +365,7 @@ const readEnds = (full: string, numbers: readonly number[]): ReadonlyMap<number,
   }
   const fields = numbers.map(
     (n) =>
-      `i${n}: issue(number: ${n}) { number url state closedAt closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { url isDraft state } } }`,
+      `i${n}: issue(number: ${n}) { number url state closedAt assignees(first: 20) { nodes { login } } closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { url isDraft state } } }`,
   );
   const slash = full.indexOf("/");
   const got = parsed(
@@ -344,6 +399,7 @@ const readEnds = (full: string, numbers: readonly number[]): ReadonlyMap<number,
                   draft: pr.isDraft,
                   state: pr.state,
                 })),
+                assignees: node.assignees.nodes.map((assignee) => assignee.login),
               },
             ] as const,
           ],
@@ -364,7 +420,15 @@ const readNext = (parent: number, main: string): NextRead => {
 
 type Ref = { readonly url: string };
 
-const mergedSince = (branch: string, since: string): readonly unknown[] =>
+type Merged = {
+  readonly number: number;
+  readonly title: string;
+  readonly url: string;
+  readonly closes: readonly string[];
+  readonly decisions: readonly string[];
+};
+
+const mergedSince = (branch: string, since: string): readonly Merged[] =>
   (
     parsed(
       runOk([
@@ -435,17 +499,265 @@ const roomCheck = (keep: number): RoomLine =>
     "room.sh check",
   ) as RoomLine;
 
-const readSpent = (self: string, address: string): CoreDetail => {
-  const first = core<CoreDetail>(["get", address]);
-  const parent = first.parent ?? null;
-  if (parent === null || parent === self) {
+const gh = (args: readonly string[]): string => runOk(["gh", ...args]);
+
+const lines = <T>(text: string, what: string): readonly T[] =>
+  text
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => parsed(line, what) as T);
+
+const labelEnsured = (name: string, color: string, description: string): void => {
+  const result = run([
+    "gh",
+    "label",
+    "create",
+    name,
+    "--color",
+    color,
+    "--description",
+    description,
+  ]);
+  if (result.code !== 0 && !result.stderr.includes("already exists")) {
+    throw new Failure(`cannot create the label ${name}: ${result.stderr.trim()}`);
+  }
+};
+
+const DASHBOARD_TITLE = "ex-drive dashboard";
+
+const DASHBOARD_DESCRIPTION = "Live status dashboard and lock coordination for ex-drive.";
+
+const ASK_DESCRIPTION =
+  "A decision only you can make. The issues it blocks wait until you close it.";
+
+type Dashboard = { readonly number: number; readonly url: string; readonly body: string };
+
+const dashboardNumbers = (state: "open" | "closed"): readonly number[] =>
+  (
+    parsed(
+      gh([
+        "issue",
+        "list",
+        "--label",
+        DASHBOARD_LABEL,
+        "--state",
+        state,
+        "--json",
+        "number",
+        "--limit",
+        "100",
+      ]),
+      "gh issue list",
+    ) as readonly { readonly number: number }[]
+  ).map((issue) => issue.number);
+
+const keptDashboard = (
+  open: readonly number[],
+): { readonly keep: number; readonly close: readonly number[] } => {
+  const first = resolveDashboard(open, open.length > 0 ? [] : dashboardNumbers("closed"));
+  if ("keep" in first) {
     return first;
   }
-  const again = coreResult<CoreDetail>(["get", address], asTerminal(parent));
-  if (!("error" in again)) {
-    return again.ok;
+  if (first.action === "reopen") {
+    gh(["issue", "reopen", String(first.number)]);
+    return { keep: first.number, close: [] };
   }
-  return again.error.kind === "not_found" ? first : stop("herdr", again.error.message);
+  labelEnsured(DASHBOARD_LABEL, "C5DEF5", DASHBOARD_DESCRIPTION);
+  gh([
+    "issue",
+    "create",
+    "--title",
+    DASHBOARD_TITLE,
+    "--label",
+    DASHBOARD_LABEL,
+    "--body",
+    renderDashboardBody({ working: [], waits: [], merged: [] }),
+  ]);
+  const again = resolveDashboard(dashboardNumbers("open"), []);
+  if (!("keep" in again)) {
+    throw new Failure(`the ${DASHBOARD_LABEL} issue just created is not open`);
+  }
+  return again;
+};
+
+const dashboardOf = (issues: readonly Issue[]): Dashboard => {
+  const kept = keptDashboard(
+    issues.filter((issue) => issue.dashboard).map((issue) => issue.number),
+  );
+  for (const n of kept.close) {
+    gh([
+      "issue",
+      "close",
+      String(n),
+      "--reason",
+      "not planned",
+      "--comment",
+      `**[ex-drive]** Closed as a duplicate of #${kept.keep}.`,
+    ]);
+  }
+  const known = issues.find((issue) => issue.number === kept.keep);
+  return known === undefined
+    ? (parsed(
+        gh(["issue", "view", String(kept.keep), "--json", "number,url,body"]),
+        "gh issue view",
+      ) as Dashboard)
+    : { number: known.number, url: known.url, body: known.body };
+};
+
+type RawComment = {
+  readonly id: number;
+  readonly login: string;
+  readonly body: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+};
+
+const commentsOf = (full: string, n: number): readonly DashboardComment[] =>
+  lines<RawComment>(
+    gh([
+      "api",
+      "--paginate",
+      `repos/${full}/issues/${n}/comments`,
+      "--jq",
+      ".[] | {id, login: .user.login, body, created_at, updated_at}",
+    ]),
+    "gh api comments",
+  ).map((c) => ({
+    id: c.id,
+    login: c.login,
+    body: c.body,
+    createdAtMs: Date.parse(c.created_at),
+    updatedAtMs: Date.parse(c.updated_at),
+  }));
+
+const commentPosted = (full: string, n: number, body: string): number =>
+  Number(
+    gh(["api", `repos/${full}/issues/${n}/comments`, "-f", `body=${body}`, "--jq", ".id"]).trim(),
+  );
+
+const commentEdited = (full: string, id: number, body: string): void => {
+  gh(["api", "-X", "PATCH", `repos/${full}/issues/comments/${id}`, "-f", `body=${body}`]);
+};
+
+const commentDeleted = (full: string, id: number): void => {
+  gh(["api", "-X", "DELETE", `repos/${full}/issues/comments/${id}`]);
+};
+
+const lockOf = (full: string, n: number, login: string, now: number): LockState =>
+  lockStateOf(parseLockComments(commentsOf(full, n), now, LOCK_TTL_MS), login);
+
+const sameLogin = (a: string | null, b: string): boolean =>
+  a !== null && a.toLowerCase() === b.toLowerCase();
+
+type Claim = {
+  readonly open: boolean;
+  readonly assignees: readonly string[];
+  readonly winner: string | null;
+};
+
+const claimOf = (full: string, n: number): Claim => {
+  const raw = parsed(gh(["api", `repos/${full}/issues/${n}`]), "gh api issue") as {
+    readonly state: string;
+    readonly assignees: readonly { readonly login: string }[];
+  };
+  const assignees = raw.assignees.map((assignee) => assignee.login);
+  const events: readonly TimelineAssignEvent[] =
+    assignees.length > 1
+      ? lines<{ readonly id: number; readonly created_at: string; readonly login: string }>(
+          gh([
+            "api",
+            "--paginate",
+            `repos/${full}/issues/${n}/timeline`,
+            "--jq",
+            '.[] | select(.event == "assigned") | {id, created_at, login: .assignee.login}',
+          ]),
+          "gh api timeline",
+        ).map((event) => ({
+          id: event.id,
+          createdAtMs: Date.parse(event.created_at),
+          assignee: event.login,
+        }))
+      : [];
+  return { open: raw.state === "open", assignees, winner: claimWinner(assignees, events) };
+};
+
+const claimed = (
+  full: string,
+  login: string,
+  issue: Issue,
+  dead: ReadonlySet<string> | undefined,
+): boolean => {
+  const n = String(issue.number);
+  const gone = issue.assignees.filter((a) => dead?.has(a.toLowerCase()) === true);
+  if (gone.length > 0) {
+    gh(["issue", "edit", n, "--remove-assignee", gone.join(",")]);
+  }
+  labelEnsured("doing", ...LABELS.doing);
+  gh(["issue", "edit", n, "--add-assignee", login, "--add-label", "doing"]);
+  if (sameLogin(claimOf(full, issue.number).winner, login)) {
+    return true;
+  }
+  gh(["issue", "edit", n, "--remove-assignee", login]);
+  return false;
+};
+
+const textAt = (path: string): string | null =>
+  existsSync(path) ? readFileSync(path, "utf8") : null;
+
+const dirsIn = (dir: string): readonly string[] =>
+  existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true })
+        .filter((found) => found.isDirectory())
+        .map((found) => join(dir, found.name))
+    : [];
+
+const workdirOf = (main: string, n: number, sinceMs: number): string | null =>
+  dirsIn(join(main, ".claude/worktrees"))
+    .flatMap((worktree) => dirsIn(join(worktree, "work-reports")))
+    .flatMap((dir) => {
+      const path = join(dir, "run.json");
+      if (!existsSync(path)) {
+        return [];
+      }
+      const mtime = statSync(path).mtimeMs;
+      const record = parseRecord(readFileSync(path, "utf8"));
+      return mtime >= sinceMs && record !== null && (record.issue === n || record.parent === n)
+        ? [{ dir, mtime }]
+        : [];
+    })
+    .toSorted((a, b) => b.mtime - a.mtime)[0]?.dir ?? null;
+
+const returnBody = (
+  main: string,
+  terminal: DriveTerminal & { readonly issue: number; readonly kind: "workflow" | "pj-auto" },
+  outcome: ReturnOutcome,
+  end: IssueEnd | undefined,
+): string => {
+  const screen = coreResult<{ readonly text: string }>(["read", terminal.terminal]);
+  const workdir = workdirOf(main, terminal.issue, terminal.createdMs);
+  const report = workdir === null ? null : `work-reports/${basename(workdir)}`;
+  const entry =
+    report === null
+      ? undefined
+      : parseImpossibleFile(textAt(join(main, IMPOSSIBLE_FILE)) ?? "").find(
+          (found) => found.report === report,
+        );
+  return renderReturnComment(
+    returnContextOf(outcome, terminal.kind, {
+      prs: end?.prs ?? [],
+      designMd: workdir === null ? null : textAt(join(workdir, "design.md")),
+      notApproved: workdir === null ? null : textAt(join(workdir, "not-approved.md")),
+      impossible: entry === undefined ? null : { reason: entry.reason, check: entry.check },
+      screen: "error" in screen ? null : screen.ok.text,
+    }),
+  );
+};
+
+type Listing = {
+  readonly kind: DriveTerminal["kind"];
+  readonly issue: number | null;
+  readonly url: string | null;
+  readonly terminal: string;
 };
 
 const tick = (args: readonly string[]): string => {
@@ -479,9 +791,24 @@ const tick = (args: readonly string[]): string => {
   }
   const full = repo();
   const github = readGithub(full, settings.excludeLabels);
+  const login = gh(["api", "user", "--jq", ".login"]).trim();
+  const now = Date.now();
+  const dashboard = dashboardOf(github.issues);
+  const comments = commentsOf(full, dashboard.number);
+  const lock = lockStateOf(parseLockComments(comments, now, LOCK_TTL_MS), login);
+  for (const id of [...lock.expiredIds, ...lock.ownExtraIds]) {
+    commentDeleted(full, id);
+  }
+  const heartbeats = parseHeartbeats(comments, now, HEARTBEAT_STALE_MS);
+  const [heartbeat, ...extraHeartbeats] = heartbeats
+    .filter((hb) => sameLogin(hb.login, login))
+    .toSorted((a, b) => a.commentId - b.commentId);
+  for (const extra of extraHeartbeats) {
+    commentDeleted(full, extra.commentId);
+  }
   const terminals = listed([`${CLONE_LABEL}=${main}`], true)
     .filter((found) => found.address !== self)
-    .flatMap((found) => driveTerminalOf(readSpent(self, found.address)) ?? []);
+    .flatMap((found) => driveTerminalOf(core<CoreDetail>(["get", found.address])) ?? []);
   const taken = github.issues
     .filter((issue) => issue.inSet && !issue.project && issue.labels.includes("doing"))
     .map((issue) => issue.number);
@@ -495,93 +822,249 @@ const tick = (args: readonly string[]): string => {
     shown: shownOf(all),
     issues: github.issues,
     lastStale: own.labels?.[STALE_LABEL] ?? null,
+    login,
+    deadTakeoverIssues: deadTakeoverIssuesOf(heartbeats, login),
+    ownHeartbeatIssues: ownHeartbeatIssuesOf(heartbeats, login),
+    depsLockHolder: lock.holder,
   };
-  const nexts = new Map(parentsToRead(state).map((n) => [n, readNext(n, main)] as const));
+  const nexts = new Map(
+    [...new Set([...parentsToRead(state), ...dashboardParentsToRead(state)])].map(
+      (n) => [n, readNext(n, main)] as const,
+    ),
+  );
   const planned = plan(state, nexts);
-  const closed = planned.round.judged.flatMap(({ terminal, outcome }) => {
-    if (outcome !== "finished" && outcome !== "released") {
-      return [];
-    }
+  const urlOf = (issue: number | null): string | null =>
+    issue === null ? null : (ends.get(issue)?.url ?? null);
+  const listing = (terminal: DriveTerminal): Listing => ({
+    kind: terminal.kind,
+    issue: terminal.issue,
+    url: urlOf(terminal.issue),
+    terminal: terminal.terminal,
+  });
+  const removed = (terminal: DriveTerminal): void => {
     if (terminal.live) {
       core(["kill", terminal.terminal]);
     }
     core(["rm", terminal.terminal]);
-    return outcome === "finished"
-      ? [
-          {
-            kind: terminal.kind,
-            issue: terminal.issue,
-            url: terminal.issue === null ? null : (ends.get(terminal.issue)?.url ?? null),
-            terminal: terminal.terminal,
-          },
-        ]
-      : [];
-  });
-  const going = planned.round.judged.flatMap(({ terminal, outcome }) =>
-    outcome === "going"
-      ? [
-          {
-            kind: terminal.kind,
-            issue: terminal.issue,
-            url: terminal.issue === null ? null : (ends.get(terminal.issue)?.url ?? null),
-            terminal: terminal.terminal,
-            status: terminal.status ?? "none",
-          },
-        ]
-      : [],
-  );
+  };
+  const closed: Listing[] = [];
+  const superseded: Listing[] = [];
+  const returned: (Listing & { readonly outcome: ReturnOutcome })[] = [];
+  let askEnsured = github.askExists;
+  for (const { terminal, outcome } of planned.round.judged) {
+    const n = terminal.issue;
+    if (outcome === "going") {
+      continue;
+    }
+    if (outcome === "finished") {
+      removed(terminal);
+      closed.push(listing(terminal));
+    } else if (outcome === "superseded") {
+      removed(terminal);
+      superseded.push(listing(terminal));
+      if (terminal.kind === "deps") {
+        core(["label", self, `${STALE_LABEL}=`]);
+      }
+    } else if (outcome === "released") {
+      core(["rm", terminal.terminal]);
+      if (n !== null) {
+        const claim = claimOf(full, n);
+        if (claim.open && sameLogin(claim.winner, login)) {
+          gh(["issue", "edit", String(n), "--remove-assignee", login, "--remove-label", "doing"]);
+        }
+      }
+    } else if (n === null || terminal.kind === "deps") {
+      removed(terminal);
+      closed.push(listing(terminal));
+    } else {
+      const body = returnBody(
+        main,
+        { ...terminal, issue: n, kind: terminal.kind },
+        outcome,
+        ends.get(n),
+      );
+      const claim = claimOf(full, n);
+      const assigned = claim.assignees.some((a) => sameLogin(a, login));
+      if (!claim.open || !assigned || !sameLogin(claim.winner, login)) {
+        if (assigned) {
+          gh(["issue", "edit", String(n), "--remove-assignee", login]);
+        }
+        removed(terminal);
+        superseded.push(listing(terminal));
+      } else {
+        if (!askEnsured) {
+          labelEnsured("ask", "d93f0b", ASK_DESCRIPTION);
+          askEnsured = true;
+        }
+        commentPosted(full, n, body);
+        gh([
+          "issue",
+          "edit",
+          String(n),
+          "--remove-assignee",
+          login,
+          "--remove-label",
+          "doing",
+          "--add-label",
+          "ask",
+        ]);
+        removed(terminal);
+        returned.push({ ...listing(terminal), outcome });
+      }
+    }
+  }
+  const goingJudged = planned.round.judged.filter((j) => j.outcome === "going");
+  const going = goingJudged.map(({ terminal }) => ({
+    ...listing(terminal),
+    status: terminal.status ?? "none",
+  }));
   const room = planned.starts.length === 0 ? null : roomCheck(keepLabelOf(own));
-  if (room !== null && room.status === "wait") {
-    const until = Date.parse(room.until);
-    const held = localIsoOf(until, -new Date(until).getTimezoneOffset());
-    core(["label", self, `${HELD_LABEL}=${held}`]);
+  const heldUntil =
+    room !== null && room.status === "wait"
+      ? localIsoOf(Date.parse(room.until), -new Date(Date.parse(room.until)).getTimezoneOffset())
+      : null;
+  const lockBody = renderLockBody(login, new Date(now).toISOString());
+  let lockNow = lock;
+  const started: (Start & { readonly terminal: string; readonly session: string })[] = [];
+  if (heldUntil !== null) {
+    core(["label", self, `${HELD_LABEL}=${heldUntil}`]);
+  } else {
+    if (own.labels?.[HELD_LABEL] !== undefined) {
+      core(["label", self, `${HELD_LABEL}=`]);
+    }
+    for (const s of planned.starts) {
+      if (s.kind === "deps") {
+        const posted = commentPosted(full, dashboard.number, lockBody);
+        lockNow = lockOf(full, dashboard.number, login, now);
+        if (!sameLogin(lockNow.holder, login)) {
+          commentDeleted(full, posted);
+          continue;
+        }
+        for (const id of lockNow.ownExtraIds) {
+          commentDeleted(full, id);
+        }
+        core(["label", self, `${STALE_LABEL}=${planned.staleHash}`]);
+      } else {
+        const issue = github.issues.find((found) => found.number === s.issue);
+        if (
+          issue === undefined ||
+          !claimed(full, login, issue, state.deadTakeoverIssues.get(s.issue))
+        ) {
+          continue;
+        }
+      }
+      started.push({
+        ...s,
+        terminal: core<{ readonly address: string }>(childRun(main, space, s)).address,
+        session: remoteName(space.name, topicOf(s)),
+      });
+    }
+  }
+  const since = new Date(now - MERGED_WINDOW_MS).toISOString();
+  const lockedByOther = lockNow.holder !== null && !sameLogin(lockNow.holder, login);
+  const merged = lockedByOther && !planned.idle ? [] : mergedSince(origin.branch, since);
+  if (!lockedByOther) {
+    const body = renderDashboardBody(
+      snapshotOf(
+        github.issues.filter((issue) => !issue.dashboard),
+        dashboardWaitsOf(state, nexts),
+        merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
+      ),
+    );
+    const edited = (): void => {
+      gh(["api", "-X", "PATCH", `repos/${full}/issues/${dashboard.number}`, "-f", `body=${body}`]);
+    };
+    if (lockNow.holder !== null && lockNow.holderCommentId !== null) {
+      if (body !== dashboard.body) {
+        edited();
+      }
+      const depsGoing = goingJudged.filter((j) => j.terminal.kind === "deps");
+      if (depsGoing.some((j) => j.terminal.status === "working")) {
+        commentEdited(full, lockNow.holderCommentId, lockBody);
+      } else if (depsGoing.length === 0 && !started.some((s) => s.kind === "deps")) {
+        commentDeleted(full, lockNow.holderCommentId);
+      }
+    } else if (body !== dashboard.body) {
+      const posted = commentPosted(full, dashboard.number, lockBody);
+      if (sameLogin(lockOf(full, dashboard.number, login, now).holder, login)) {
+        edited();
+      }
+      commentDeleted(full, posted);
+    }
+  }
+  const startedRuns = started.filter((s) => s.kind !== "deps");
+  const holding = [...going, ...started];
+  const heartbeatBody = renderHeartbeat({
+    login,
+    runs,
+    free: Math.max(0, planned.round.free - startedRuns.length),
+    heldUntil,
+    going: holding.map((t) => ({ kind: t.kind, issue: t.issue, url: t.url })),
+    issues: [
+      ...new Set([
+        ...holding.flatMap((t) => (t.issue === null ? [] : [t.issue])),
+        ...planned.round.ownOrphans,
+      ]),
+    ].toSorted((a, b) => a - b),
+    updatedAtIso: new Date(now).toISOString(),
+  });
+  if (heartbeat === undefined) {
+    commentPosted(full, dashboard.number, heartbeatBody);
+  } else {
+    commentEdited(full, heartbeat.commentId, heartbeatBody);
+  }
+  const shown = { number: dashboard.number, url: dashboard.url };
+  if (room !== null && room.status === "wait" && heldUntil !== null) {
     return statusLine({
       status: "held",
       runs,
       keep: room.keep,
       reason: room.reason,
-      until: held,
+      until: heldUntil,
       ...(room.reason === "usage" ? { fiveHour: room.fiveHour, sevenDay: room.sevenDay } : {}),
       closed,
+      returned,
+      superseded,
       going,
+      dashboard: shown,
     });
   }
-  if (own.labels?.[HELD_LABEL] !== undefined) {
-    core(["label", self, `${HELD_LABEL}=`]);
-  }
-  if (planned.starts.some((s) => s.kind === "deps")) {
-    core(["label", self, `${STALE_LABEL}=${planned.staleHash}`]);
-  }
-  const started = planned.starts.map((s) => ({
-    ...s,
-    terminal: core<{ readonly address: string }>(childRun(main, space, s)).address,
-    session: remoteName(space.name, topicOf(s)),
-  }));
   if (!planned.idle) {
-    return statusLine({ status: "going", runs, started, closed, going });
+    return statusLine({
+      status: "going",
+      runs,
+      started,
+      closed,
+      returned,
+      superseded,
+      going,
+      dashboard: shown,
+    });
   }
-  const since = new Date(own.created_ms).toISOString();
   return statusLine({
     status: "idle",
     runs,
     started: [],
     closed,
+    returned,
+    superseded,
+    dashboard: shown,
     digest: {
       since,
-      merged: mergedSince(origin.branch, since),
+      merged,
       decisions: decisionsSince(since),
-      waits: [...waitsOf(state, nexts, space.name), ...cleanupWaits(cleanupTargets(main))],
+      waits: [...waitsOf(state, nexts), ...cleanupWaits(cleanupTargets(main))],
     },
   });
 };
 
-const waitOn = (parent: string, seconds: number): HcAnswer => {
+const waitOn = (self: string, seconds: number): HcAnswer => {
   const result = coreResult<{ readonly reason: string; readonly children: readonly unknown[] }>(
-    ["wait", "--children", "any", parent, "--timeout", String(seconds)],
-    asTerminal(parent),
+    ["wait", "--children", "any", self, "--timeout", String(seconds)],
+    asTerminal(self),
   );
   if ("error" in result) {
-    return result.error.kind === "not_found" ? "gone" : stop("herdr", result.error.message);
+    return stop("herdr", result.error.message);
   }
   if (result.ok.reason === "timeout") {
     return "timeout";
@@ -605,31 +1088,20 @@ const wait = (args: readonly string[]): string => {
     ),
   };
   const own = core<CoreDetail>(["get", self], nobody);
-  const main = own.labels?.[CLONE_LABEL];
-  if (roleOf(own) !== "drive" || main === undefined) {
+  if (roleOf(own) !== "drive" || own.labels?.[CLONE_LABEL] === undefined) {
     return stop("not-drive", `terminal ${self} is not the drive terminal of a clone`);
   }
-  const parents = waitParentsOf(
-    self,
-    listed([`${CLONE_LABEL}=${main}`], true, nobody)
-      .filter((found) => found.address !== self)
-      .flatMap((found) => driveTerminalOf(core<CoreDetail>(["get", found.address], nobody)) ?? []),
-  );
   const began = Date.now();
   const heldUntil = heldUntilOf(own);
   const heldIn = heldUntil === null ? null : heldUntil - began;
   const answers: WaitAnswer[] = [];
   for (;;) {
-    const step = waitStep(parents, answers, Date.now() - began, heldIn);
+    const step = waitStep(answers, Date.now() - began, heldIn);
     if (step.status === "pause") {
       pause(step.seconds * 1000);
-      answers.push({ parent: null, seconds: step.seconds, answer: "paused" });
+      answers.push({ seconds: step.seconds, answer: "paused" });
     } else if (step.status === "wait") {
-      answers.push({
-        parent: step.parent,
-        seconds: step.seconds,
-        answer: waitOn(step.parent, step.seconds),
-      });
+      answers.push({ seconds: step.seconds, answer: waitOn(self, step.seconds) });
     } else {
       return statusLine({ status: step.status });
     }

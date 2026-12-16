@@ -43,6 +43,7 @@ if (said === "repo view --json nameWithOwner") {
     issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: open.map((i) => ({
       number: i.number, title: i.title, url: "https://github.com/o/r/issues/" + i.number, body: i.body,
       labels: names(i.labels),
+      assignees: { nodes: i.assignees.map((login) => ({ login })) },
       parent: i.parent === null ? null : { number: i.parent, labels: names(byNo(i.parent).labels) },
       subIssues: { nodes: state.issues.filter((s) => s.parent === i.number)
         .map((s) => ({ number: s.number, title: s.title, body: s.body, state: s.state })) },
@@ -139,6 +140,7 @@ type FakeIssue = {
   title: string;
   body: string;
   labels: string[];
+  assignees: string[];
   parent: number | null;
   state: string;
   blockedBy: number[];
@@ -152,6 +154,7 @@ const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
   title: `Issue ${number}`,
   body: `Body of ${number}.`,
   labels: [],
+  assignees: [],
   parent: null,
   state: "OPEN",
   blockedBy: [],
@@ -266,6 +269,40 @@ test("read leaves decision issues, ask issues and sub-issues of a project out of
     ],
   );
   assert.deepEqual(written(), []);
+});
+
+test("read leaves a drive-dashboard issue out of the set, also with ask, and counts an assigned issue as underway", () => {
+  setSetting(null);
+  setup([
+    plain(1),
+    plain(2, { assignees: ["alice"] }),
+    plain(3, { labels: ["drive-dashboard"] }),
+    plain(4, { labels: ["drive-dashboard", "ask"] }),
+  ]);
+  const read = deps("read");
+  assert.deepEqual(read["set"], [1, 2]);
+  const file = JSON.parse(readFileSync(String(read["file"]), "utf8")) as {
+    issues: { number: number; underway: boolean }[];
+  };
+  assert.deepEqual(
+    file.issues.map((i) => [i.number, i.underway]),
+    [
+      [1, false],
+      [2, true],
+    ],
+  );
+});
+
+test("apply lists no issue blocked by a drive-dashboard issue labelled ask as waiting on you", () => {
+  setSetting(null);
+  setup([
+    plain(1, { blockedBy: [4] }),
+    plain(2, { blockedBy: [5] }),
+    plain(4, { labels: ["drive-dashboard", "ask"] }),
+    plain(5, { labels: ["ask"] }),
+  ]);
+  const applied = run({ 1: {}, 2: {} });
+  assert.deepEqual(applied["waitsOnYou"], [{ number: 2, holds: [5] }]);
 });
 
 test("read creates the ask label when it is missing, and not again", () => {

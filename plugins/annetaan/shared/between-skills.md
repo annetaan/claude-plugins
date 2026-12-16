@@ -113,7 +113,7 @@ does, and then closes the parent through `cleanup.sh close` as `cleanup` does.
 | `ready` | Every decision is settled and the body is complete for its day. pj-auto can work on it. |
 | `blocker` | pj-auto stopped on this. Settle it before anything else. |
 | `project` | The parent issue of a pj project. Its sub-issues are the project's tasks. |
-| `doing` | Work has started: a pj parent whose sub-issues are filed, or an issue a workflow run took up. |
+| `doing` | Work has started: a pj parent split or claimed, or an issue taken by workflow or ex-drive. |
 
 **`issue.sh label`, `take`, `open`, `sub --label` and `parent` make sure a label exists before they first add it**, with the color
 and the description `issue.ts` holds. A label the repository already has is reused as it is and never overwritten.
@@ -127,9 +127,14 @@ The parent never gets `ready` and is never worked on.
 The split step adds `doing` to the parent once its sub-issues are filed. A standalone `workflow` run adds it to its one
 issue: with `issue.sh take` on the issue its request names, which also assigns that issue to the person running it and
 refuses a parent or a sub-issue of one (`project`), because the pj skills own those, or with `issue.sh open`, which
-files the request as a new issue labelled `doing` and assigned to that person. Nothing else adds it. Nothing takes it
-off, and it stays on a closed issue. Nothing reads it to decide anything: a project counts as split when it has a
-sub-issue (**Picking the project**), and `doing` is there for a human to filter by. No comment goes with it.
+files the request as a new issue labelled `doing` and assigned to that person. `take` stops `assigned` on an issue
+someone else is assigned to, and writes nothing on one the person is assigned to that already carries `doing`.
+`ex-drive` adds it, with the drive's login as assignee, to a plain issue or a parent before it starts a run on it.
+Nothing else adds it, and no comment goes with adding it. `ex-drive` takes it off with its assignee when it returns
+a stopped run to a human, adding `ask` and a comment, and when the user closes a run's tab by hand while the drive
+runs, adding nothing. Nothing else takes it off, and it stays on a closed issue. `ex-drive` reads it with the
+assignees to tell an issue another machine or a person works on from one nobody holds. A project counts as split by
+having a sub-issue (**Picking the project**), not by `doing`.
 
 **A stub never carries `ready`.** The doctor step has the writer draw it into a full body first.
 
@@ -265,6 +270,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place, and the parts of a design that stopped with `Split: pj-plan` |
 | `**[ex-deps]**` | `ex-deps`, one `**[ex-deps]** Dependencies` comment per issue it orders, a parent included |
 | `**[explain-decisions]**` | `explain-decisions`, one comment with a picture per open `decision` issue |
+| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, the comment that closes a duplicate dashboard naming the kept one, and on the `drive-dashboard` issue one `**[ex-drive]** lock: <login>` comment per held lock, carrying its update time, refreshed on every tick while `ex-deps` runs and lapsing 30 minutes after the last, and one `**[ex-drive]** Machine: <login>` heartbeat per machine |
 
 **A comment with no marker is from a human.** A skill reads it as one.
 
