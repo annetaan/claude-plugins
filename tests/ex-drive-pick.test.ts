@@ -4,6 +4,7 @@ import {
   WAIT_SECONDS,
   waitParentsOf,
   waitStep,
+  type HcAnswer,
   type WaitAnswer,
   type AgentState,
   type DriveTerminal,
@@ -55,30 +56,38 @@ test("the drive waits on itself first, then on each distinct parent, finished te
   );
 });
 
-const said = (parent: string, answer: WaitAnswer["answer"], seconds = 30): WaitAnswer => ({
+const said = (parent: string, answer: HcAnswer, seconds = 30): WaitAnswer => ({
   parent,
   seconds,
   answer,
 });
 
 test("one parent gets the whole ceiling, several get 30 seconds each in turn, never past what is left", () => {
-  assert.deepEqual(waitStep(["t1"], [], 0), {
+  assert.deepEqual(waitStep(["t1"], [], 0, null), {
     status: "wait",
     parent: "t1",
     seconds: WAIT_SECONDS,
   });
-  assert.deepEqual(waitStep(["t1"], [], 40_500), { status: "wait", parent: "t1", seconds: 500 });
-  assert.deepEqual(waitStep(["t1", "t0x"], [], 0), { status: "wait", parent: "t1", seconds: 30 });
-  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "timeout")], 30_000), {
+  assert.deepEqual(waitStep(["t1"], [], 40_500, null), {
+    status: "wait",
+    parent: "t1",
+    seconds: 500,
+  });
+  assert.deepEqual(waitStep(["t1", "t0x"], [], 0, null), {
+    status: "wait",
+    parent: "t1",
+    seconds: 30,
+  });
+  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "timeout")], 30_000, null), {
     status: "wait",
     parent: "t0x",
     seconds: 30,
   });
   assert.deepEqual(
-    waitStep(["t1", "t0x"], [said("t1", "timeout"), said("t0x", "timeout")], 60_000),
+    waitStep(["t1", "t0x"], [said("t1", "timeout"), said("t0x", "timeout")], 60_000, null),
     { status: "wait", parent: "t1", seconds: 30 },
   );
-  assert.deepEqual(waitStep(["t1", "t0x"], [], 525_000), {
+  assert.deepEqual(waitStep(["t1", "t0x"], [], 525_000, null), {
     status: "wait",
     parent: "t1",
     seconds: 15,
@@ -86,48 +95,105 @@ test("one parent gets the whole ceiling, several get 30 seconds each in turn, ne
 });
 
 test("a child in any answer wakes the drive, a round of empty answers is none, and the ceiling is timeout", () => {
-  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "timeout"), said("t0x", "news")], 0), {
+  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "timeout"), said("t0x", "news")], 0, null), {
     status: "woke",
   });
-  assert.deepEqual(waitStep(["t1"], [said("t1", "empty")], 0), { status: "none" });
-  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "empty"), said("t0x", "empty")], 0), {
+  assert.deepEqual(waitStep(["t1"], [said("t1", "empty")], 0, null), { status: "none" });
+  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "empty"), said("t0x", "empty")], 0, null), {
     status: "none",
   });
-  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "empty"), said("t0x", "timeout")], 30_000), {
-    status: "wait",
-    parent: "t1",
-    seconds: 30,
-  });
   assert.deepEqual(
-    waitStep(["t1", "t0x"], [said("t1", "timeout"), said("t0x", "empty"), said("t1", "empty")], 0)
-      .status,
+    waitStep(["t1", "t0x"], [said("t1", "empty"), said("t0x", "timeout")], 30_000, null),
+    {
+      status: "wait",
+      parent: "t1",
+      seconds: 30,
+    },
+  );
+  assert.deepEqual(
+    waitStep(
+      ["t1", "t0x"],
+      [said("t1", "timeout"), said("t0x", "empty"), said("t1", "empty")],
+      0,
+      null,
+    ).status,
     "none",
   );
-  assert.deepEqual(waitStep(["t1"], [said("t1", "timeout", WAIT_SECONDS)], 0), {
+  assert.deepEqual(waitStep(["t1"], [said("t1", "timeout", WAIT_SECONDS)], 0, null), {
     status: "timeout",
   });
-  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "timeout")], WAIT_SECONDS * 1000), {
+  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "timeout")], WAIT_SECONDS * 1000, null), {
     status: "timeout",
   });
 });
 
 test("a parent that no longer exists leaves the round", () => {
   assert.deepEqual(
-    waitStep(["t1", "t0x", "t0y"], [said("t1", "timeout"), said("t0x", "gone")], 0),
+    waitStep(["t1", "t0x", "t0y"], [said("t1", "timeout"), said("t0x", "gone")], 0, null),
     {
       status: "wait",
       parent: "t0y",
       seconds: 30,
     },
   );
-  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "empty"), said("t0x", "gone")], 0), {
+  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "empty"), said("t0x", "gone")], 0, null), {
     status: "none",
   });
-  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "timeout"), said("t0x", "gone")], 30_000), {
+  assert.deepEqual(
+    waitStep(["t1", "t0x"], [said("t1", "timeout"), said("t0x", "gone")], 30_000, null),
+    {
+      status: "wait",
+      parent: "t1",
+      seconds: WAIT_SECONDS - 30,
+    },
+  );
+});
+
+const paused = (seconds: number): WaitAnswer => ({ parent: null, seconds, answer: "paused" });
+
+test("waitStep with a future held time waits instead of none and wakes at that time", () => {
+  assert.deepEqual(waitStep(["t1"], [said("t1", "empty")], 0, 120_000), {
+    status: "pause",
+    seconds: 30,
+  });
+  assert.deepEqual(
+    waitStep(["t1", "t0x"], [said("t1", "empty"), said("t0x", "empty")], 0, 10_000),
+    { status: "pause", seconds: 10 },
+  );
+  assert.deepEqual(waitStep(["t1"], [said("t1", "empty"), paused(30)], 30_000, 120_000), {
     status: "wait",
     parent: "t1",
-    seconds: WAIT_SECONDS - 30,
+    seconds: 90,
   });
+  assert.deepEqual(waitStep(["t1"], [said("t1", "empty"), paused(30)], 0, 120_000), {
+    status: "wait",
+    parent: "t1",
+    seconds: 90,
+  });
+  assert.deepEqual(waitStep(["t1"], [], 0, 10_000), { status: "wait", parent: "t1", seconds: 10 });
+  assert.deepEqual(waitStep(["t1"], [said("t1", "timeout", 120)], 0, 120_000), {
+    status: "woke",
+  });
+  assert.deepEqual(waitStep(["t1"], [said("t1", "empty")], 120_000, 120_000), { status: "woke" });
+  assert.deepEqual(waitStep(["t1"], [said("t1", "empty")], WAIT_SECONDS * 1000, 3_600_000), {
+    status: "timeout",
+  });
+  for (const elapsedMs of [0, 1_500, 30_000, 59_000, 119_000]) {
+    for (const answers of [[], [said("t1", "empty")], [said("t1", "timeout")]]) {
+      const step = waitStep(["t1", "t0x"], answers, elapsedMs, 120_000);
+      assert.notEqual(step.status, "none");
+      if (step.status === "wait" || step.status === "pause") {
+        assert.ok(step.seconds * 1000 <= 120_000 - elapsedMs, `${step.seconds} s at ${elapsedMs}`);
+      }
+    }
+  }
+});
+
+test("waitStep with a past held time returns woke before any wait", () => {
+  for (const heldInMs of [-60_000, 0, 500]) {
+    assert.deepEqual(waitStep(["t1"], [], 0, heldInMs), { status: "woke" });
+    assert.deepEqual(waitStep(["t1", "t0x"], [], 0, heldInMs), { status: "woke" });
+  }
 });
 
 const end = (number: number, closedAtMs: number | null = null): IssueEnd => ({

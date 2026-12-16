@@ -48,6 +48,7 @@ When it prints `"status":"room"`, start the command once, in this session, with 
 while it runs:
 
 - `annetaan:explain-decisions`
+- `annetaan:ex-drive`
 
 Then follow the skill you loaded. What it does from there is that skill's; this skill does not start it again.
 

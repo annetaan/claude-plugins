@@ -571,7 +571,7 @@ What it needs: gh logged in, with access to edit the repository's issues and lab
 
 ### ex-drive
 
-`/annetaan:ex-drive [runs=<n>]` ([details](skills/ex-drive/SKILL.md)) keeps express runs going until nothing can
+`/annetaan:ex-drive [runs=<n>] [keep=<n>]` ([details](skills/ex-drive/SKILL.md)) keeps express runs going until nothing can
 start. Run it from a Claude Code session inside a Herdr.app space of the clone, at home or one that
 [remote-launcher](../remote-launcher/README.md) started from your phone. It opens the drive, a Claude Code session
 with Remote Control, in a tab of its own, `ex-drive`, so the session you ran it from stays free.
@@ -594,9 +594,15 @@ start, the drive prints a digest: the pull requests merged since it started, eac
 tab is open. Say anything to the drive, in its tab or in the Claude app, and it looks again, within nine minutes when
 it is waiting.
 
+The drive starts ex-deps and runs only on spare usage. Before a step that would start anything, it reads your 5-hour
+and 7-day usage windows once, and starts only while each is under the same line as in
+[explain-decisions](#explain-decisions), with `keep` percent of each window kept for you, 10 by default. Without room
+it starts nothing, says why and until when, and looks again at that time; runs already going go on and are never
+stopped. A merged run's tab still closes.
+
 The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its [settings file](#levels), and
 stops starting runs when that is turned off. One drive runs per clone. Run the skill again to see it, or with `runs=<n>` to change how many
-runs go at once. Runs go on when you close the drive's tab, and a drive started again counts them as its own.
+runs go at once and `keep=<n>` to change how much usage it keeps for you. Runs go on when you close the drive's tab, and a drive started again counts them as its own.
 
 What it needs: Herdr.app with `herdr-app` and `hc`, gh logged in, and the machine awake and online while it runs.
 
@@ -642,7 +648,7 @@ claude plugin install eli5@claude-community
 `/annetaan:spare-run [<n>%] <command>` ([details](skills/spare-run/SKILL.md)) runs one slash command on spare usage.
 It checks the 5-hour and 7-day usage windows at most once an hour, and when both are under their lines, the same lines
 as explain-decisions with `<n>%` of each window kept for you, 10% by default, it starts the command in the same
-session. A command that reads the usage itself, explain-decisions today, gets `keep=<n>` too, so it keeps the same
+session. A command that reads the usage itself, explain-decisions or ex-drive, gets `keep=<n>` too, so it keeps the same
 margin while it runs. It starts the command once and leaves the rest to it.
 
 ```

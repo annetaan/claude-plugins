@@ -1,3 +1,5 @@
+import { KEEP_DEFAULT, keepOf } from "../../../../scripts/pure/room.ts";
+
 export type AgentState = "idle" | "working" | "blocked" | "done" | "error";
 
 export type Kind = "workflow" | "pj-auto" | "deps";
@@ -9,6 +11,8 @@ export const CLONE_LABEL = "annetaan.ex-drive.clone";
 export const ISSUE_LABEL = "annetaan.ex-drive.issue";
 export const RUNS_LABEL = "annetaan.ex-drive.runs";
 export const STALE_LABEL = "annetaan.ex-drive.stale";
+export const KEEP_LABEL = "annetaan.ex-drive.keep";
+export const HELD_LABEL = "annetaan.ex-drive.held-until";
 
 export const DRIVE_TAB = "ex-drive";
 
@@ -105,22 +109,33 @@ export const waitParentsOf = (
   ...new Set([self, ...terminals.flatMap((t) => (t.parent === null ? [] : [t.parent]))]),
 ];
 
-export type WaitAnswer = {
-  readonly parent: string;
-  readonly seconds: number;
-  readonly answer: "news" | "empty" | "timeout" | "gone";
-};
+export type HcAnswer = "news" | "empty" | "timeout" | "gone";
+
+export type WaitAnswer =
+  | { readonly parent: string; readonly seconds: number; readonly answer: HcAnswer }
+  | { readonly parent: null; readonly seconds: number; readonly answer: "paused" };
 
 export type WaitStep =
   | { readonly status: "woke" | "timeout" | "none" }
-  | { readonly status: "wait"; readonly parent: string; readonly seconds: number };
+  | { readonly status: "wait"; readonly parent: string; readonly seconds: number }
+  | { readonly status: "pause"; readonly seconds: number };
 
 export const waitStep = (
   parents: readonly string[],
   answers: readonly WaitAnswer[],
   elapsedMs: number,
+  heldInMs: number | null,
 ): WaitStep => {
   if (answers.some((a) => a.answer === "news")) {
+    return { status: "woke" };
+  }
+  const waited = answers.reduce(
+    (sum, a) => sum + (a.answer === "timeout" || a.answer === "paused" ? a.seconds : 0),
+    0,
+  );
+  const spentMs = Math.max(elapsedMs, waited * 1000);
+  const heldLeft = heldInMs === null ? null : Math.floor((heldInMs - spentMs) / 1000);
+  if (heldLeft !== null && heldLeft <= 0) {
     return { status: "woke" };
   }
   const gone = new Set(answers.flatMap((a) => (a.answer === "gone" ? [a.parent] : [])));
@@ -130,24 +145,42 @@ export const waitStep = (
   );
   const [parent] = active;
   const round = answers.filter((a) => a.answer !== "gone").slice(-active.length);
-  if (
+  const quiet =
     parent === undefined ||
     (round.length === active.length &&
       round.every((a) => a.answer === "empty") &&
-      new Set(round.map((a) => a.parent)).size === active.length)
-  ) {
+      new Set(round.map((a) => a.parent)).size === active.length);
+  if (quiet && heldLeft === null) {
     return { status: "none" };
   }
-  const waited = answers.reduce((sum, a) => sum + (a.answer === "timeout" ? a.seconds : 0), 0);
-  const left = WAIT_SECONDS - Math.max(Math.floor(elapsedMs / 1000), waited);
+  const left = Math.min(WAIT_SECONDS - Math.floor(spentMs / 1000), heldLeft ?? WAIT_SECONDS);
   if (left <= 0) {
     return { status: "timeout" };
+  }
+  if (quiet) {
+    return { status: "pause", seconds: Math.min(WAIT_TURN_SECONDS, left) };
   }
   return {
     status: "wait",
     parent,
     seconds: active.length === 1 ? left : Math.min(WAIT_TURN_SECONDS, left),
   };
+};
+
+export const keepLabelOf = (detail: CoreDetail): number =>
+  keepOf(detail.labels?.[KEEP_LABEL] ?? "") ?? KEEP_DEFAULT;
+
+export const heldUntilOf = (detail: CoreDetail): number | null => {
+  const ms = Date.parse(detail.labels?.[HELD_LABEL] ?? "");
+  return Number.isNaN(ms) ? null : ms;
+};
+
+const twoDigits = (n: number): string => String(n).padStart(2, "0");
+
+export const localIsoOf = (ms: number, offsetMinutes: number): string => {
+  const sign = offsetMinutes < 0 ? "-" : "+";
+  const offset = Math.abs(offsetMinutes);
+  return `${new Date(ms + offsetMinutes * 60_000).toISOString().slice(0, 19)}${sign}${twoDigits(Math.floor(offset / 60))}:${twoDigits(offset % 60)}`;
 };
 
 export const remoteName = (space: string, topic: string): string => `${space}: ${topic}`;
@@ -183,10 +216,11 @@ export const serveArgv = (space: string, plugin: string, script: string): readon
   "/annetaan:ex-drive serve",
 ];
 
-export const driveLabels = (main: string, runs: number): readonly string[] => [
+export const driveLabels = (main: string, runs: number, keep: number): readonly string[] => [
   `${ROLE_LABEL}=drive`,
   `${CLONE_LABEL}=${main}`,
   `${RUNS_LABEL}=${runs}`,
+  `${KEEP_LABEL}=${keep}`,
 ];
 
 export const childRun = (
