@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {
   DEPS_RECORD,
   DESIGN_COMMENT,
+  DRIVE_HEARTBEAT_PREFIX,
+  DRIVE_LOCK_PREFIX,
+  DRIVE_MARKER,
   HANDOVER,
   MARKERS,
   markerProblem,
@@ -17,6 +20,17 @@ test("MARKERS holds the ex-deps marker, and DEPS_RECORD starts with it", () => {
   assert.ok(MARKERS.includes("**[ex-deps]**"));
   assert.ok(DEPS_RECORD.startsWith("**[ex-deps]** "));
   assert.equal(markerProblem("c.md", `${DEPS_RECORD}\n\nJudged: x\n`), null);
+});
+
+test("MARKERS holds the ex-drive marker, and the lock and heartbeat prefixes start with it", () => {
+  assert.equal(DRIVE_MARKER, "**[ex-drive]**");
+  assert.ok(MARKERS.includes(DRIVE_MARKER));
+  assert.equal(DRIVE_LOCK_PREFIX, "**[ex-drive]** lock: ");
+  assert.equal(DRIVE_HEARTBEAT_PREFIX, "**[ex-drive]** Machine: ");
+  for (const prefix of [DRIVE_LOCK_PREFIX, DRIVE_HEARTBEAT_PREFIX]) {
+    assert.ok(prefix.startsWith(DRIVE_MARKER), prefix);
+    assert.equal(markerProblem("c.md", `${prefix}me\n`), null, prefix);
+  }
 });
 
 test("markerProblem passes a text that starts with each marker", () => {

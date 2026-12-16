@@ -136,6 +136,7 @@ if (said === "auth status") {
     issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: open.map((i) => ({
       number: i.number, title: i.title, url: url(i.number), body: i.body,
       labels: names(i.labels),
+      assignees: { nodes: i.assignees.map((login) => ({ login })) },
       parent: i.parent === null ? null : { number: i.parent, labels: names(byNo(i.parent).labels) },
       subIssues: { nodes: state.issues.filter((s) => s.parent === i.number)
         .map((s) => ({ number: s.number, title: s.title, body: s.body, state: s.state })) },
@@ -228,6 +229,7 @@ type FakeIssue = {
   title: string;
   body: string;
   labels: string[];
+  assignees: string[];
   parent: number | null;
   state: "OPEN" | "CLOSED";
   closedAt: string | null;
@@ -241,6 +243,7 @@ const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
   title: `Issue ${number}`,
   body: `Body of ${number}.`,
   labels: [],
+  assignees: [],
   parent: null,
   state: "OPEN",
   closedAt: null,
