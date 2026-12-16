@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  WAIT_SECONDS,
-  waitParentsOf,
+  POLL_SECONDS,
+  WAIT_TURN_SECONDS,
   waitStep,
   type HcAnswer,
   type WaitAnswer,
@@ -11,6 +11,9 @@ import {
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
 import {
   candidatesOf,
+  dashboardParentsToRead,
+  dashboardWaitsOf,
+  parentsToRead,
   outcomeOf,
   plan,
   roundOf,
@@ -26,6 +29,8 @@ import type { Next } from "../plugins/annetaan/scripts/pure/project-view.ts";
 
 const URL = "https://github.com/o/r/issues";
 
+const ME = "me";
+
 const term = (
   terminal: string,
   issue: number | null,
@@ -38,161 +43,54 @@ const term = (
   live: true,
   status,
   statusMs: 100,
-  parent: null,
+  createdMs: 1,
   ...more,
 });
 
-test("the drive waits on itself first, then on each distinct parent, finished terminals included", () => {
-  assert.deepEqual(waitParentsOf("t1", []), ["t1"]);
-  assert.deepEqual(
-    waitParentsOf("t1", [
-      term("t2", 5, "working", { parent: "t0x" }),
-      term("t3", 6, null, { parent: "t1", live: false }),
-      term("t4", 7, "done", { parent: "t0y", live: false }),
-      term("t5", 8, "done", { parent: "t0x" }),
-      term("t6", 9, "working"),
-    ]),
-    ["t1", "t0x", "t0y"],
-  );
-});
+const said = (answer: HcAnswer, seconds = 30): WaitAnswer => ({ seconds, answer });
 
-const said = (parent: string, answer: HcAnswer, seconds = 30): WaitAnswer => ({
-  parent,
-  seconds,
-  answer,
-});
+const paused = (seconds: number): WaitAnswer => ({ seconds, answer: "paused" });
 
-test("one parent gets the whole ceiling, several get 30 seconds each in turn, never past what is left", () => {
-  assert.deepEqual(waitStep(["t1"], [], 0, null), {
-    status: "wait",
-    parent: "t1",
-    seconds: WAIT_SECONDS,
-  });
-  assert.deepEqual(waitStep(["t1"], [], 40_500, null), {
-    status: "wait",
-    parent: "t1",
-    seconds: 500,
-  });
-  assert.deepEqual(waitStep(["t1", "t0x"], [], 0, null), {
-    status: "wait",
-    parent: "t1",
-    seconds: 30,
-  });
-  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "timeout")], 30_000, null), {
-    status: "wait",
-    parent: "t0x",
-    seconds: 30,
-  });
-  assert.deepEqual(
-    waitStep(["t1", "t0x"], [said("t1", "timeout"), said("t0x", "timeout")], 60_000, null),
-    { status: "wait", parent: "t1", seconds: 30 },
-  );
-  assert.deepEqual(waitStep(["t1", "t0x"], [], 525_000, null), {
-    status: "wait",
-    parent: "t1",
-    seconds: 15,
-  });
-});
-
-test("a child in any answer wakes the drive, a round of empty answers is none, and the ceiling is timeout", () => {
-  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "timeout"), said("t0x", "news")], 0, null), {
-    status: "woke",
-  });
-  assert.deepEqual(waitStep(["t1"], [said("t1", "empty")], 0, null), { status: "none" });
-  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "empty"), said("t0x", "empty")], 0, null), {
-    status: "none",
-  });
-  assert.deepEqual(
-    waitStep(["t1", "t0x"], [said("t1", "empty"), said("t0x", "timeout")], 30_000, null),
-    {
-      status: "wait",
-      parent: "t1",
-      seconds: 30,
-    },
-  );
-  assert.deepEqual(
-    waitStep(
-      ["t1", "t0x"],
-      [said("t1", "timeout"), said("t0x", "empty"), said("t1", "empty")],
-      0,
-      null,
-    ).status,
-    "none",
-  );
-  assert.deepEqual(waitStep(["t1"], [said("t1", "timeout", WAIT_SECONDS)], 0, null), {
-    status: "timeout",
-  });
-  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "timeout")], WAIT_SECONDS * 1000, null), {
-    status: "timeout",
-  });
-});
-
-test("a parent that no longer exists leaves the round", () => {
-  assert.deepEqual(
-    waitStep(["t1", "t0x", "t0y"], [said("t1", "timeout"), said("t0x", "gone")], 0, null),
-    {
-      status: "wait",
-      parent: "t0y",
-      seconds: 30,
-    },
-  );
-  assert.deepEqual(waitStep(["t1", "t0x"], [said("t1", "empty"), said("t0x", "gone")], 0, null), {
-    status: "none",
-  });
-  assert.deepEqual(
-    waitStep(["t1", "t0x"], [said("t1", "timeout"), said("t0x", "gone")], 30_000, null),
-    {
-      status: "wait",
-      parent: "t1",
-      seconds: WAIT_SECONDS - 30,
-    },
-  );
-});
-
-const paused = (seconds: number): WaitAnswer => ({ parent: null, seconds, answer: "paused" });
-
-test("waitStep with a future held time waits instead of none and wakes at that time", () => {
-  assert.deepEqual(waitStep(["t1"], [said("t1", "empty")], 0, 120_000), {
+test("waitStep never returns none or timeout and wakes at POLL_SECONDS", () => {
+  assert.deepEqual(waitStep([], 0, null), { status: "wait", seconds: POLL_SECONDS });
+  assert.deepEqual(waitStep([], 40_500, null), { status: "wait", seconds: POLL_SECONDS - 41 });
+  assert.deepEqual(waitStep([said("news")], 0, null), { status: "woke" });
+  assert.deepEqual(waitStep([said("timeout", POLL_SECONDS)], 0, null), { status: "woke" });
+  assert.deepEqual(waitStep([], POLL_SECONDS * 1000, null), { status: "woke" });
+  assert.deepEqual(waitStep([said("empty")], 0, null), {
     status: "pause",
-    seconds: 30,
+    seconds: WAIT_TURN_SECONDS,
   });
-  assert.deepEqual(
-    waitStep(["t1", "t0x"], [said("t1", "empty"), said("t0x", "empty")], 0, 10_000),
-    { status: "pause", seconds: 10 },
-  );
-  assert.deepEqual(waitStep(["t1"], [said("t1", "empty"), paused(30)], 30_000, 120_000), {
+  assert.deepEqual(waitStep([said("empty"), paused(30)], 30_000, null), {
     status: "wait",
-    parent: "t1",
-    seconds: 90,
+    seconds: POLL_SECONDS - 30,
   });
-  assert.deepEqual(waitStep(["t1"], [said("t1", "empty"), paused(30)], 0, 120_000), {
-    status: "wait",
-    parent: "t1",
-    seconds: 90,
+  assert.deepEqual(waitStep([said("empty")], (POLL_SECONDS - 10) * 1000, null), {
+    status: "pause",
+    seconds: 10,
   });
-  assert.deepEqual(waitStep(["t1"], [], 0, 10_000), { status: "wait", parent: "t1", seconds: 10 });
-  assert.deepEqual(waitStep(["t1"], [said("t1", "timeout", 120)], 0, 120_000), {
-    status: "woke",
-  });
-  assert.deepEqual(waitStep(["t1"], [said("t1", "empty")], 120_000, 120_000), { status: "woke" });
-  assert.deepEqual(waitStep(["t1"], [said("t1", "empty")], WAIT_SECONDS * 1000, 3_600_000), {
-    status: "timeout",
-  });
-  for (const elapsedMs of [0, 1_500, 30_000, 59_000, 119_000]) {
-    for (const answers of [[], [said("t1", "empty")], [said("t1", "timeout")]]) {
-      const step = waitStep(["t1", "t0x"], answers, elapsedMs, 120_000);
-      assert.notEqual(step.status, "none");
-      if (step.status === "wait" || step.status === "pause") {
-        assert.ok(step.seconds * 1000 <= 120_000 - elapsedMs, `${step.seconds} s at ${elapsedMs}`);
+  for (const elapsedMs of [0, 1_500, 30_000, 299_000, 300_000, 400_000]) {
+    for (const answers of [[], [said("empty")], [said("timeout")], [paused(30)]]) {
+      for (const heldInMs of [null, -1_000, 500, 120_000, 3_600_000]) {
+        const step = waitStep(answers, elapsedMs, heldInMs);
+        assert.ok(["woke", "wait", "pause"].includes(step.status), step.status);
+        if (step.status !== "woke") {
+          const limit = Math.min(POLL_SECONDS * 1000, heldInMs ?? Infinity);
+          assert.ok(step.seconds >= 1, `${step.seconds} s at ${elapsedMs}`);
+          assert.ok(step.seconds * 1000 <= limit - elapsedMs, `${step.seconds} s at ${elapsedMs}`);
+        }
       }
     }
   }
 });
 
-test("waitStep with a past held time returns woke before any wait", () => {
+test("waitStep with a future held time wakes at that time, and with a past one at once", () => {
+  assert.deepEqual(waitStep([said("empty")], 0, 10_000), { status: "pause", seconds: 10 });
+  assert.deepEqual(waitStep([], 0, 10_000), { status: "wait", seconds: 10 });
+  assert.deepEqual(waitStep([said("timeout", 120)], 0, 120_000), { status: "woke" });
+  assert.deepEqual(waitStep([said("empty")], 120_000, 120_000), { status: "woke" });
   for (const heldInMs of [-60_000, 0, 500]) {
-    assert.deepEqual(waitStep(["t1"], [], 0, heldInMs), { status: "woke" });
-    assert.deepEqual(waitStep(["t1", "t0x"], [], 0, heldInMs), { status: "woke" });
+    assert.deepEqual(waitStep([], 0, heldInMs), { status: "woke" });
   }
 });
 
@@ -202,12 +100,15 @@ const end = (number: number, closedAtMs: number | null = null): IssueEnd => ({
   open: closedAtMs === null,
   closedAtMs,
   prs: [],
+  assignees: [ME],
 });
 
 const issue = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({
   number,
+  title: `Issue ${number}`,
   url: `${URL}/${number}`,
   labels: [],
+  assignees: [],
   project: false,
   inSet: true,
   hold: false,
@@ -226,6 +127,10 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   shown: new Set(),
   issues: [],
   lastStale: null,
+  login: ME,
+  deadTakeoverIssues: new Map(),
+  ownHeartbeatIssues: new Set(),
+  depsLockHolder: null,
   ...more,
 });
 
@@ -246,8 +151,14 @@ const startedNumbers = (s: TickState, nexts: ReadonlyMap<number, NextRead> = new
 
 test("a run whose done report comes after its issue closed is finished", () => {
   const shown = new Set(["t1"]);
-  assert.equal(outcomeOf(term("t1", 5, "done", { statusMs: 200 }), end(5, 100), shown), "finished");
-  assert.equal(outcomeOf(term("t1", 5, null, { live: false }), end(5, 100), shown), "finished");
+  assert.equal(
+    outcomeOf(term("t1", 5, "done", { statusMs: 200 }), end(5, 100), shown, ME, null),
+    "finished",
+  );
+  assert.equal(
+    outcomeOf(term("t1", 5, null, { live: false }), end(5, 100), shown, ME, null),
+    "finished",
+  );
   const s = state({
     terminals: [finishedDeps, term("t1", 5, "done", { statusMs: 200 })],
     ends: ends(end(5, 100)),
@@ -259,22 +170,25 @@ test("a run whose done report comes after its issue closed is finished", () => {
 });
 
 test("a run whose done report came before its issue closed is ended, not finished", () => {
-  assert.equal(outcomeOf(term("t1", 5, "done", { statusMs: 50 }), end(5, 100), new Set()), "ended");
-  assert.equal(outcomeOf(term("t1", 5, "done"), end(5), new Set()), "ended");
-  assert.equal(outcomeOf(term("t1", 5, "working"), end(5, 100), new Set()), "going");
+  assert.equal(
+    outcomeOf(term("t1", 5, "done", { statusMs: 50 }), end(5, 100), new Set(), ME, null),
+    "ended",
+  );
+  assert.equal(outcomeOf(term("t1", 5, "done"), end(5), new Set(), ME, null), "ended");
+  assert.equal(outcomeOf(term("t1", 5, "working"), end(5, 100), new Set(), ME, null), "going");
 });
 
 test("a finished terminal no tab shows is released and holds nothing", () => {
   const released = term("t1", 5, null, { live: false });
-  assert.equal(outcomeOf(released, end(5), new Set()), "released");
-  assert.equal(outcomeOf(released, end(5), new Set(["t1"])), "exited");
+  assert.equal(outcomeOf(released, end(5), new Set(), ME, null), "released");
+  assert.equal(outcomeOf(released, end(5), new Set(["t1"]), ME, null), "exited");
   const s = state({ terminals: [finishedDeps, released], ends: ends(end(5)), issues: [issue(5)] });
   const round = roundOf(s);
   assert.deepEqual([...round.held], []);
-  assert.deepEqual(startedNumbers(s), [5]);
+  assert.deepEqual(startedNumbers(s), []);
 });
 
-test("a blocked, errored, ended or exited run holds its issue", () => {
+test("a blocked, errored, ended or exited run is judged by its outcome alone and holds its issue in the round", () => {
   const cases: readonly (readonly [DriveTerminal, string])[] = [
     [term("t1", 5, "blocked"), "asks"],
     [term("t1", 5, "error"), "error"],
@@ -292,10 +206,6 @@ test("a blocked, errored, ended or exited run holds its issue", () => {
     assert.equal(round.judged[1]?.outcome, outcome);
     assert.deepEqual([...round.held], [5], outcome);
     assert.deepEqual(startedNumbers(s), [6], outcome);
-    assert.deepEqual(
-      waitsOf(s, new Map(), "proj").filter((w) => w.why === outcome),
-      [{ why: outcome, url: `${URL}/5`, terminal: "t1", session: "proj: #5", prs: [] }],
-    );
   }
 });
 
@@ -309,7 +219,7 @@ test("a plain issue labelled doing is taken and never startable", () => {
   });
   assert.deepEqual(startedNumbers(s), [6]);
   assert.deepEqual(
-    waitsOf(s, new Map(), "proj").filter((w) => w.why === "taken"),
+    waitsOf(s, new Map()).filter((w) => w.why === "taken"),
     [
       {
         why: "taken",
@@ -349,7 +259,7 @@ test("a project parent starts only on split, doctor, issue, project-pr, or user 
     assert.deepEqual(plan(s, new Map([[7, n]])).starts, []);
   }
   assert.equal(startsProject({ failure: "#7 has no From: line" }), false);
-  assert.deepEqual(waitsOf(s, new Map([[7, next("user", "held", [8])]]), "proj"), [
+  assert.deepEqual(waitsOf(s, new Map([[7, next("user", "held", [8])]])), [
     { why: "project", url: `${URL}/7`, next: "user", reason: "held", issues: [`${URL}/8`] },
   ]);
 });
@@ -414,19 +324,12 @@ test("free slots count only going runs, and the deps terminal counts for none", 
   assert.deepEqual(plan(full, new Map()).starts, []);
 });
 
-test("no run starts in a round before its deps run finished", () => {
+test("no run starts in a round while its deps run goes", () => {
   const issues = [issue(5), issue(6)];
-  const none = state({ terminals: [], issues });
-  assert.deepEqual(plan(none, new Map()).starts, [{ kind: "deps", issue: null, url: null }]);
   for (const status of ["working", "idle", null] as const) {
     assert.deepEqual(
-      plan(state({ terminals: [term("td", null, status)], issues }), new Map()).starts,
-      [],
-    );
-  }
-  for (const status of ["blocked", "error"] as const) {
-    assert.deepEqual(
-      plan(state({ terminals: [term("td", null, status)], issues }), new Map()).starts,
+      plan(state({ terminals: [term("td", null, status)], issues, depsLockHolder: ME }), new Map())
+        .starts,
       [],
     );
   }
@@ -436,7 +339,10 @@ test("no run starts in a round before its deps run finished", () => {
 test("the drive is idle only when no terminal is going and nothing can start", () => {
   assert.equal(plan(state({ issues: [] }), new Map()).idle, true);
   assert.equal(plan(state({ issues: [issue(5)] }), new Map()).idle, false);
-  assert.equal(plan(state({ terminals: [], issues: [] }), new Map()).idle, false);
+  assert.equal(
+    plan(state({ terminals: [], issues: [issue(5, { record: null })] }), new Map()).idle,
+    false,
+  );
   assert.equal(
     plan(
       state({ terminals: [finishedDeps, term("t1", 1, "working")], ends: ends(end(1)) }),
@@ -463,7 +369,12 @@ test("a done or finished deps terminal is removed and never held, and its stale 
   const issues = [stale, issue(6), issue(7, { record: { fingerprint: "old", files: [] } })];
   for (const deps of [term("td", null, "done"), term("td", null, null, { live: false })]) {
     for (const shown of [new Set<string>(), new Set(["td"])]) {
-      const s = state({ terminals: [deps], shown, issues });
+      const s = state({
+        terminals: [deps],
+        shown,
+        issues,
+        lastStale: staleHashOf([stale, issues[2] ?? stale]),
+      });
       const round = roundOf(s);
       assert.equal(round.judged[0]?.outcome, "finished");
       assert.equal(round.deps, "pick");
@@ -479,7 +390,7 @@ test("a done or finished deps terminal is removed and never held, and its stale 
     issues: [stale, issue(7, { record: null })],
   });
   assert.deepEqual(
-    waitsOf(s, new Map(), "proj").filter((w) => w.why === "unjudged"),
+    waitsOf(s, new Map()).filter((w) => w.why === "unjudged"),
     [{ why: "unjudged", issues: [`${URL}/5`, `${URL}/7`] }],
   );
   const pjAuto = term("t1", 7, "working", { kind: "pj-auto" });
@@ -497,44 +408,24 @@ test("a done or finished deps terminal is removed and never held, and its stale 
   assert.deepEqual(held.stale, []);
 });
 
-test("after a round whose ex-deps left an issue stale, the next round starts ex-deps before any run", () => {
-  const issues = [issue(5, { record: null }), issue(6), issue(8)];
-  const first = state({ runs: 1, terminals: [term("td", null, "done")], issues });
-  assert.deepEqual(startedNumbers(first), [6]);
-  const next = state({
-    runs: 1,
-    terminals: [term("t1", 6, "done", { statusMs: 300 })],
-    ends: ends(end(6, 200)),
-    issues: [issue(5, { record: null }), issue(8)],
-  });
-  assert.equal(roundOf(next).judged[0]?.outcome, "finished");
-  assert.deepEqual(plan(next, new Map()).starts, [{ kind: "deps", issue: null, url: null }]);
-});
-
-test("a blocked or errored deps terminal stops every pick until it is released", () => {
+test("a blocked or errored deps terminal under the own lock is judged by its outcome alone", () => {
   const issues = [issue(5), issue(6)];
   for (const [status, outcome] of [
     ["blocked", "asks"],
     ["error", "error"],
   ] as const) {
-    const s = state({ terminals: [term("td", null, status)], shown: new Set(["td"]), issues });
-    const round = roundOf(s);
-    assert.equal(round.judged[0]?.outcome, outcome);
-    assert.equal(round.deps, "waits");
-    const planned = plan(s, new Map());
-    assert.deepEqual(planned.starts, []);
-    assert.equal(planned.idle, true);
-    assert.deepEqual(
-      waitsOf(s, new Map(), "proj").filter((w) => w.why === "deps"),
-      [{ why: "deps", terminal: "td", session: "proj: ex-deps", status }],
-    );
-    const closed = state({
-      terminals: [term("td", null, null, { live: false })],
+    const s = state({
+      terminals: [term("td", null, status)],
+      shown: new Set(["td"]),
       issues,
+      depsLockHolder: ME,
     });
-    assert.equal(roundOf(closed).judged[0]?.outcome, "finished");
-    assert.deepEqual(startedNumbers(closed), [5, 6]);
+    assert.equal(roundOf(s).judged[0]?.outcome, outcome);
+    assert.equal(roundOf(s).deps, "pick");
   }
+  const closed = state({ terminals: [term("td", null, null, { live: false })], issues });
+  assert.equal(roundOf(closed).judged[0]?.outcome, "finished");
+  assert.deepEqual(startedNumbers(closed), [5, 6]);
 });
 
 const files = (number: number, list: readonly string[], more: Partial<OpenIssue> = {}): OpenIssue =>
@@ -571,7 +462,7 @@ test("a candidate sharing a file with an issue a drive terminal holds does not s
     ends: ends(end(4)),
     issues: [files(4, ["src/x.ts"]), files(5, ["src/x.ts"])],
   });
-  assert.deepEqual(startedNumbers(released), [4]);
+  assert.deepEqual(startedNumbers(released), [5]);
 });
 
 test("with nothing going and an unheld stale issue, a stale set that changed starts ex-deps instead of idle", () => {
@@ -588,7 +479,7 @@ test("with nothing going and an unheld stale issue, a stale set that changed sta
     ends: ends(end(4)),
     issues: [stale, files(4, [])],
   });
-  assert.deepEqual(plan(busy, new Map()).starts, []);
+  assert.deepEqual(plan(busy, new Map()).starts, [{ kind: "deps", issue: null, url: null }]);
   assert.equal(plan(busy, new Map()).idle, false);
 });
 
@@ -602,7 +493,7 @@ test("with nothing going and the same stale set the last ex-deps started on, the
   assert.deepEqual(planned.starts, []);
   assert.equal(planned.idle, true);
   assert.deepEqual(
-    waitsOf(s, new Map(), "proj").filter((w) => w.why === "unjudged"),
+    waitsOf(s, new Map()).filter((w) => w.why === "unjudged"),
     [{ why: "unjudged", issues: [`${URL}/9`] }],
   );
   const held = state({
@@ -611,4 +502,196 @@ test("with nothing going and the same stale set the last ex-deps started on, the
     issues: [stale],
   });
   assert.equal(plan(held, new Map()).idle, true);
+});
+
+const run = (terminal: string, issue: number, status: AgentState | null): DriveTerminal =>
+  term(terminal, issue, status);
+
+test("a run whose issue no longer lists the login is superseded, or finished when its done report came after the close", () => {
+  const theirs = (n: number, closedAtMs: number | null = null): IssueEnd => ({
+    ...end(n, closedAtMs),
+    assignees: ["Rival"],
+  });
+  const none = new Set<string>();
+  assert.equal(outcomeOf(run("t1", 5, "working"), theirs(5), none, ME, null), "superseded");
+  assert.equal(outcomeOf(run("t1", 5, "blocked"), theirs(5), none, ME, null), "superseded");
+  assert.equal(
+    outcomeOf(term("t1", 5, null, { live: false }), theirs(5), new Set(["t1"]), ME, null),
+    "superseded",
+  );
+  assert.equal(
+    outcomeOf(term("t1", 5, "done", { statusMs: 50 }), theirs(5, 100), none, ME, null),
+    "superseded",
+  );
+  assert.equal(
+    outcomeOf(term("t1", 5, "done", { statusMs: 200 }), theirs(5, 100), none, ME, null),
+    "finished",
+  );
+  assert.equal(
+    outcomeOf(run("t1", 5, "working"), { ...end(5), assignees: ["ME"] }, none, ME, null),
+    "going",
+  );
+  const s = state({
+    terminals: [finishedDeps, run("t1", 5, "working")],
+    ends: ends(theirs(5)),
+    issues: [issue(5, { assignees: ["Rival"], labels: ["doing"] })],
+  });
+  const round = roundOf(s);
+  assert.deepEqual([...round.held], []);
+  assert.equal(round.free, 2);
+  assert.deepEqual(startedNumbers(s), []);
+});
+
+test("a live deps terminal is superseded when another login holds the lock or nobody does", () => {
+  const none = new Set<string>();
+  for (const status of ["working", "idle", null, "blocked", "error"] as const) {
+    assert.equal(
+      outcomeOf(term("td", null, status), undefined, none, ME, "other"),
+      "superseded",
+      String(status),
+    );
+    assert.notEqual(
+      outcomeOf(term("td", null, status), undefined, none, ME, "Me"),
+      "superseded",
+      String(status),
+    );
+  }
+  for (const status of ["working", "idle", null] as const) {
+    assert.equal(outcomeOf(term("td", null, status), undefined, none, ME, null), "superseded");
+  }
+  assert.equal(outcomeOf(term("td", null, "done"), undefined, none, ME, "other"), "finished");
+  assert.equal(
+    outcomeOf(term("td", null, null, { live: false }), undefined, none, ME, "other"),
+    "finished",
+  );
+});
+
+test("an issue assigned to another active holder is never a candidate and its files block overlapping starts", () => {
+  const s = state({
+    runs: 3,
+    issues: [
+      files(5, ["src/x.ts"], { assignees: ["Other"] }),
+      files(6, ["src/x.ts"]),
+      files(7, ["src/y.ts"]),
+      files(8, ["src/z.ts"], { assignees: ["Ghost"], labels: ["doing"] }),
+      files(9, ["src/z.ts"]),
+    ],
+    deadTakeoverIssues: new Map([[8, new Set(["someone-else"])]]),
+  });
+  const round = roundOf(s);
+  assert.deepEqual([...round.otherHeld], [5, 8]);
+  assert.deepEqual(
+    candidatesOf(s, round).map((i) => i.number),
+    [6, 7, 9],
+  );
+  assert.deepEqual(startedNumbers(s), [7]);
+  assert.deepEqual(
+    waitsOf(s, new Map()).filter((w) => w.why === "taken"),
+    [],
+  );
+});
+
+test("an issue in a stale heartbeat of another login is a takeover target and starts even with doing", () => {
+  const s = state({
+    issues: [
+      issue(5, { assignees: ["Dead"], labels: ["doing"] }),
+      issue(6, { assignees: ["Dead", "Alive"], labels: ["doing"] }),
+      issue(7, { labels: ["doing"] }),
+    ],
+    deadTakeoverIssues: new Map([
+      [5, new Set(["dead"])],
+      [6, new Set(["dead"])],
+    ]),
+  });
+  const round = roundOf(s);
+  assert.deepEqual([...round.takeover], [5]);
+  assert.deepEqual([...round.otherHeld], [6]);
+  assert.deepEqual(startedNumbers(s), [5]);
+  assert.deepEqual(
+    waitsOf(s, new Map()).filter((w) => w.why === "taken"),
+    [{ why: "taken", url: `${URL}/7`, prs: [] }],
+  );
+});
+
+test("an issue assigned to the own login and in the own heartbeat is an own orphan, and one outside it is self-manual and never starts", () => {
+  const s = state({
+    issues: [
+      files(5, ["src/a.ts"], { assignees: ["Me"], labels: ["doing"] }),
+      files(6, ["src/b.ts"], { assignees: [ME], labels: ["doing"] }),
+      files(7, ["src/b.ts"]),
+    ],
+    ownHeartbeatIssues: new Set([5]),
+  });
+  const round = roundOf(s);
+  assert.deepEqual([...round.ownOrphans], [5]);
+  assert.deepEqual([...round.takeover], [5]);
+  assert.deepEqual([...round.selfManual], [6]);
+  assert.deepEqual(startedNumbers(s), [5]);
+  assert.deepEqual(
+    waitsOf(s, new Map()).filter((w) => w.why === "taken"),
+    [{ why: "taken", url: `${URL}/6`, prs: [] }],
+  );
+});
+
+test("a released issue is neither a candidate nor an own orphan in that round", () => {
+  const s = state({
+    terminals: [finishedDeps, term("t1", 5, null, { live: false })],
+    ends: ends(end(5)),
+    issues: [issue(5, { assignees: [ME], labels: ["doing"] })],
+    ownHeartbeatIssues: new Set([5]),
+  });
+  const round = roundOf(s);
+  assert.equal(round.judged[1]?.outcome, "released");
+  assert.deepEqual([...round.released], [5]);
+  assert.deepEqual([...round.ownOrphans], []);
+  assert.deepEqual([...round.selfManual], []);
+  assert.deepEqual(candidatesOf(s, round), []);
+  assert.deepEqual(startedNumbers(s), []);
+});
+
+test("with stale issues and the lock held by another login nothing starts", () => {
+  const s = state({
+    terminals: [],
+    issues: [issue(5, { record: null }), issue(6)],
+    depsLockHolder: "Other",
+  });
+  const planned = plan(s, new Map());
+  assert.equal(planned.round.deps, "going");
+  assert.deepEqual(planned.starts, []);
+  const ours = state({
+    terminals: [],
+    issues: [issue(5, { record: null }), issue(6)],
+    depsLockHolder: "ME",
+  });
+  assert.deepEqual(plan(ours, new Map()).starts, [{ kind: "deps", issue: null, url: null }]);
+});
+
+test("ex-deps starts only when the stale set changed", () => {
+  const stale = issue(5, { record: null });
+  assert.deepEqual(
+    plan(state({ terminals: [], issues: [issue(6)] }), new Map()).round.deps,
+    "pick",
+  );
+  assert.deepEqual(startedNumbers(state({ terminals: [], issues: [issue(6)] })), [6]);
+  const changed = state({ terminals: [], issues: [stale, issue(6)] });
+  assert.equal(plan(changed, new Map()).round.deps, "start");
+  assert.deepEqual(plan(changed, new Map()).starts, [{ kind: "deps", issue: null, url: null }]);
+  const same = state({ terminals: [], issues: [stale, issue(6)], lastStale: staleHashOf([stale]) });
+  assert.equal(plan(same, new Map()).round.deps, "pick");
+  assert.deepEqual(startedNumbers(same), [6]);
+});
+
+test("dashboardParentsToRead lists project parents with no free slot", () => {
+  const s = state({
+    runs: 1,
+    terminals: [finishedDeps, term("t1", 5, "working")],
+    ends: ends(end(5)),
+    issues: [issue(5), issue(7, { project: true, labels: ["project"] })],
+  });
+  assert.equal(roundOf(s).free, 0);
+  assert.deepEqual(parentsToRead(s), []);
+  assert.deepEqual(dashboardParentsToRead(s), [7]);
+  assert.deepEqual(dashboardWaitsOf(s, new Map([[7, next("user", "held", [8])]])), [
+    { why: "project", url: `${URL}/7`, next: "user", reason: "held", issues: [`${URL}/8`] },
+  ]);
 });
