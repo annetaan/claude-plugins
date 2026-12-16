@@ -1398,7 +1398,7 @@ test("wait with a held time a few seconds ahead and no runs returns woke", () =>
   setup({ terminals: [drive({ [HELD]: new Date(held).toISOString() })] });
   const got = ran(["wait"]);
   assert.deepEqual(got.out, { status: "woke" });
-  assert.ok(Date.now() >= held - 1_000, "wait returned well before the held time");
+  assert.ok(Date.now() >= held, "wait returned before the held time");
 });
 
 test("wait with a held time already past returns woke at once", () => {
