@@ -60,8 +60,9 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 - [ex-deps](plugins/annetaan/README.md#ex-deps) keeps the blocked-by relationships between your open issues true to
   what each one needs and to the files each one changes, so that two issues free to start at once never change the same file.
 - [ex-drive](plugins/annetaan/README.md#ex-drive) keeps starting ex-deps, ex-workflow and ex-pj-auto in Herdr.app
-  tabs until nothing can start, in a repository that turned express mode on, starting runs only on spare usage of
-  your 5-hour and 7-day windows, and then tells you what merged and what waits on you.
+  tabs and looks at GitHub again every 5 minutes, in a repository that turned express mode on, starting runs only on
+  spare usage of your 5-hour and 7-day windows. Each member can run one on their own machine, around one dashboard
+  issue. It hands a run that stopped back to you on its issue, and tells you what merged and what waits on you.
 - [explain-decisions](plugins/annetaan/README.md#explain-decisions) puts a picture explanation on every open
   `decision` issue, so you can tell at a glance which ones to close, using only what your 5-hour and 7-day usage
   windows have left over.

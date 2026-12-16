@@ -616,7 +616,9 @@ to merge-ready, and pausing and resuming cleanly.
   on, `ex-pj-auto` drives a project without questions, holding back only the issues that wait on a person's decision,
   and merges the project's pull request once its checks pass
   ([`ex-pj-auto/SKILL.md`](../plugins/annetaan/skills/ex-pj-auto/SKILL.md)). `ex-drive` keeps starting such runs
-  until nothing can start, and stops with a digest of what waits on a person
+  and, instead of stopping when nothing can start, looks again every 5 minutes. Each member's drive shares one
+  dashboard issue with the others and takes over the issues of a machine that went silent, and a run that stops goes
+  back to a person on its issue, with what they need to act
   ([`ex-drive/SKILL.md`](../plugins/annetaan/skills/ex-drive/SKILL.md)).
 
 ### Loops that start themselves
@@ -627,7 +629,9 @@ the line and each handing over evidence. `make-bot-ui` builds a page whose butto
 
 - In pstack: `automations/benny/`, `make-bot-ui`
 - Here: Partly. Every skill of the plugin starts when a person invokes it. Once started, `ex-drive` starts the next
-  runs itself: the end of one run wakes the drive, which starts ex-deps and then the issues it leaves free
+  runs itself: the end of one run, or 5 minutes passing, wakes the drive, which starts ex-deps when an issue changed
+  and then the issues it leaves free. The drives of several members share one dashboard issue, take over the issues of
+  a machine that went silent, and hand a run that stopped back to a person on its issue
   ([`ex-drive/SKILL.md`](../plugins/annetaan/skills/ex-drive/SKILL.md)).
 
 ## Refreshing this document
