@@ -1,21 +1,41 @@
 ---
 name: ex-drive
-description: Keeps starting express runs in Herdr.app tabs until nothing can start. Run from a session inside a Herdr.app space of the clone, it opens one drive session with Remote Control in a tab of its own. In each round the drive starts ex-deps, then up to two runs at once (runs=<n> sets another count), each in a tab of its own with Remote Control, ex-workflow for a plain issue and ex-pj-auto for a project parent, picking only issues no open issue blocks. It starts anything only while the 5-hour and 7-day usage windows have room to spare, keeping keep=<n> percent of each unused, 10 by default, and otherwise starts nothing until they do, leaving the runs going alone. It closes the tab of a run that merged, keeps the tab of one that waits on you, and when nothing works and nothing can start, prints a digest of what merged, with the decisions each pull request reports, the decision issues filed and what waits on you. The repository opts in with `express: true` and `decisions: issue`, the default, or `decisions: pr` in `.claude/annetaan-settings.md`. Use it only when the user names this skill or invokes /annetaan:ex-drive, because it opens Herdr.app tabs and starts Claude Code sessions that merge pull requests, write to GitHub, delete branches and remove worktrees.
+description: Keeps starting express runs in Herdr.app tabs, looking at GitHub every 5 minutes also when nothing can start. Run from a session inside a Herdr.app space of the clone, it opens one drive session with Remote Control in a tab of its own. Each member runs one drive on their own machine and GitHub account. A drive claims an issue by assigning it before its run starts, and one drive-dashboard issue shows every machine's status, runs ex-deps on one machine at a time and lets a drive take over a silent machine's issues. The drive starts ex-deps when an issue changed, then up to two runs at once (runs=<n> sets another count), each in a tab of its own with Remote Control, ex-workflow for a plain issue and ex-pj-auto for a project parent, picking only issues no open issue blocks. It starts anything only while the 5-hour and 7-day usage windows have room to spare, keeping keep=<n> percent of each unused, 10 by default. It closes the tab of a run that merged, hands a stopped run back on its issue labelled ask with what it needs from you, and when nothing can start, prints a digest of what merged, the decisions and what waits on you. Closing the drive's tab ends its runs. The repository opts in with `express: true` and `decisions: issue`, the default, or `decisions: pr` in `.claude/annetaan-settings.md`. Use it only when the user names this skill or invokes /annetaan:ex-drive, because it opens Herdr.app tabs and starts Claude Code sessions that merge pull requests, write to GitHub, delete branches and remove worktrees.
 ---
 
 # ex-drive
 
-Keeps express runs going in tabs of a Herdr.app space until nothing can start. The drive is one Claude Code session
-in a tab of its own, `ex-drive`. In each round it starts `/annetaan:ex-deps` in a tab, then, once that has ordered the
-issues, starts up to `runs` runs, each in a tab of its own: `/annetaan:ex-workflow` for a plain issue and
-`/annetaan:ex-pj-auto` for a project parent. Before a tick starts anything, it runs `room.sh check` once, and starts
-nothing while the 5-hour or 7-day usage window is over its line, which leaves `keep` percent of each unused. Runs
-already going are never stopped. Between ticks the drive waits on its runs through herdr-core, and the end of a run's
-turn, or the time `room.sh` names, wakes it for the next tick. It builds no server and keeps no file: one script
-drives Herdr.app (`herdr-app`), herdr-core (`hc`), `gh`, `room.sh` and `claude --remote-control`.
+Keeps express runs going in tabs of a Herdr.app space, and looks at GitHub again every 5 minutes, until its tab
+closes. The drive is one Claude Code session in a tab of its own, `ex-drive`. In a tick it starts `/annetaan:ex-deps`
+in a tab only when an issue in its set changed since ex-deps last judged it, and picks nothing while an ex-deps runs
+on any machine. Then it starts up to `runs` runs, each in a tab of its own: `/annetaan:ex-workflow` for a plain issue
+and `/annetaan:ex-pj-auto` for a project parent. Before a tick starts anything, it runs `room.sh check` once, and
+starts nothing while the 5-hour or 7-day usage window is over its line, which leaves `keep` percent of each unused.
+Runs already going are never stopped. Between ticks the drive waits on its runs through herdr-core, and the end of a
+run's turn, the time `room.sh` names, or 5 minutes passing wakes it for the next tick. It builds no server and keeps
+no file: what it shares with the drives of other machines lives on GitHub, and one script drives Herdr.app
+(`herdr-app`), herdr-core (`hc`), `gh`, `room.sh` and `claude --remote-control`.
 
 The skill has two modes. With no argument, `runs=<n>` or `keep=<n>`, it opens the drive. With the argument `serve`,
 it is the drive.
+
+## Several machines
+
+Each member runs one drive, in their own clone on their own machine, under their own GitHub account. Two drives on
+one account are not supported. The drives share their state on GitHub:
+
+- **The claim.** Before a run's tab opens, the drive assigns the issue to its account and labels it `doing`. When two
+  machines assign it at once, the earlier assignment on the issue's timeline wins, and the other drive takes its own
+  account off the issue and opens no tab.
+- **The dashboard.** One open issue labelled `drive-dashboard` shows what is in progress and by whom, what waits on a
+  person, and the pull requests merged in the last 24 hours. A drive creates it, or reopens it when a person closed
+  it. Each machine keeps one `**[ex-drive]** Machine: <login>` comment there with its runs, the issues it holds and
+  its free slots, updated every tick.
+- **The ex-deps lock.** ex-deps runs on one machine at a time, under a `**[ex-drive]** lock: <login>` comment on the
+  dashboard issue, which lapses after 30 minutes.
+- **Takeover.** A machine whose comment was last updated 15 minutes ago or more is silent. Another drive takes over
+  the issues that comment lists, and never an issue a member took up by hand. A silent machine that comes back closes
+  the tabs of the issues it no longer holds and writes nothing to GitHub for them.
 
 ## Paths: `$DRIVE`
 
@@ -58,13 +78,15 @@ Report by `status`:
 - `started` or `restarted`: the drive runs in tab `tab`, terminal `terminal`, with `runs` runs at once, and starts
   anything only while the usage windows keep `keep` percent unused. Its session appears in the Claude app as
   `session` within seconds. `restarted` means a drive terminal of this clone was there but its Claude Code had ended,
-  so it was ended first. Runs started by an earlier drive go on and still hold their issues.
+  so it was ended first together with its runs, and the new drive takes over the issues the earlier drive's machine
+  comment still lists.
 - `running`: a drive of this clone already runs in terminal `terminal` of space `space`, now with `runs` runs at
   once and `keep` percent kept, and nothing else changed.
 - `stop`: the reason, as **Stop reasons** says.
 
-Then say in one line that the machine has to stay awake and online, and Herdr.app open, while the drive runs, and that
-closing a run's tab gives its issue back to the drive.
+Then say in one line that the machine has to stay awake and online, and Herdr.app open, while the drive runs, that
+closing a run's tab gives its issue back (the drive takes the account and `doing` off it), and that closing the
+drive's tab ends its runs.
 
 ## serve
 
@@ -86,17 +108,23 @@ $DRIVE/scripts/drive.sh wait
 
 Go on by its `status`:
 
-- `woke`: a run's turn ended, a run blocked, erred or exited, the user typed into this tab, or the time of the last
-  `held` report came. Run `tick` and report again.
-- `timeout`, or a wait the Bash tool cut off: run `wait` again, with no `tick` and no report.
-- `none`: no run or ex-deps tab of this clone lives. End the turn. The user's next message runs `tick`. It never
-  comes after a `held` report.
+- `woke`: a run's turn ended, a run blocked, erred or exited, the user typed into this tab, the time of the last
+  `held` report came, or 5 minutes passed. Run `tick` and report again.
 - `stop`: the reason, as **Stop reasons** says, and end the turn.
 
-The drive keeps its turn while any run or ex-deps tab of this clone lives, or while it is held, and a message the
-user sends meanwhile reaches it when the wait returns.
+A wait the Bash tool cut off is run again, with no `tick` and no report. The drive never ends its turn on its own:
+only `stop` ends it. A message the user sends meanwhile reaches it when the wait returns.
 
-Report `tick` by `status`:
+Report `tick` by `status`. The first report of the session, and every report that carries a digest, names the
+dashboard issue `dashboard.url`. `going`, `held` and `idle` each add:
+
+- one line per entry of `returned`, with its `url` and its `outcome` in plain words: the run stopped and was handed
+  back on its issue, labelled `ask`. The user reads the `**[ex-drive]**` comment there, updates the issue and removes
+  `ask` to give it back to the drives.
+- one line per entry of `superseded`, with its `url`: another machine or a person holds the issue now, so this
+  machine closed its tab.
+
+Then:
 
 - `going`: one line per entry of `started`, with its `kind`, its `url` and the Remote Control name `session`, and one
   line per entry of `closed`, with its `kind` and its `url`. Nothing else.
@@ -104,28 +132,22 @@ Report `tick` by `status`:
   written as a local time, and why: for `reason` `usage`, the 5-hour and 7-day windows are at `fiveHour.usedPercent`%
   and `sevenDay.usedPercent`% with `keep`% kept; for `unread`, the usage could not be read. Add that the runs in
   `going` go on.
-- `idle`: the digest, which says what happened since `since` and what waits on the user:
+- `idle`: the digest, only when it differs from the last digest this session reported, and otherwise nothing more.
+  The digest says what happened in the 24 hours since `since` and what waits on the user:
   - `merged`: each pull request `url` with its `title`, the issues `closes` names, and its `decisions` titles, which
     the user reads in that pull request's `## Run decisions`.
   - `decisions`: each decision issue `url` with its `title`. The user reads each and closes it, or changes the code.
   - `waits`, each with what the user does:
-    - `asks`: the run in tab `session` asks a question. Answer it there.
-    - `error`: the run in tab `session` stopped on an error. Read it there.
-    - `ended`: the run in tab `session` ended with its issue open, for example with a draft pull request among `prs`
-      or a stop. Read its report there, then close the tab to give the issue back.
-    - `exited`: the run's Claude Code exited with its issue open. Close the tab to give the issue back.
-    - `deps`: the ex-deps run in tab `session` is `blocked` or stopped on an `error`, and no run starts until it is
-      answered there or its tab is closed.
     - `unjudged`: `issues` are still stale after an ex-deps run that started on them failed to judge them. The drive
       starts ex-deps for them again once they, or the other stale issues, change. Read the last ex-deps report, or
       run `/annetaan:ex-deps` yourself.
     - `hold`: the open issue `url` holds back `blocks`. Answer it and close it.
     - `project`: the project `url` waits on the user for `reason`, with `issues`; `next` `stop` means
       `project.sh` stopped with `reason`.
-    - `taken`: the plain issue `url` is labelled `doing` and no drive terminal holds it, with its `prs`. Finish or
-      close that work, or remove the label.
+    - `taken`: the plain issue `url` is labelled `doing` and no drive holds it: it is unassigned, or assigned to the
+      user by a run started by hand. It comes with its `prs`. Finish or close that work, or remove the label.
     - `cleanup`: `/annetaan:cleanup <target>` for the merged target `url`.
-  Say `nothing waits on you` when `waits` is empty. The drive goes on when the user says anything.
+  Say `nothing waits on you` when `waits` is empty. The drive goes on looking every 5 minutes.
 - `stop`: the reason, as **Stop reasons** says.
 
 ### Stop reasons
@@ -142,7 +164,9 @@ Report `tick` by `status`:
 
 ## Rules
 
-- One drive per clone. `start` keeps the one that runs, in any space.
-- The drive never types into a run's session, and never closes a tab whose run has not merged.
-- A run's tab stays until its issue closes after its last report, or until the user closes it.
+- One drive per clone and per GitHub account. `start` keeps the one that runs, in any space.
+- The drive never types into a run's session. It closes a run's tab when the run merged, when it handed the stopped
+  run back on its issue, or when another machine or person holds the issue now.
+- On GitHub the drive writes only its claims, the dashboard issue's body, its own machine comment, lock comments, and
+  a stopped run's return comment and labels, and nothing on an issue another machine or person holds.
 - Each run starts with the user's own settings and permissions, and nothing is added to its command line.

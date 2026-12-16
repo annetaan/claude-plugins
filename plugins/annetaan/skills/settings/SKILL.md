@@ -182,9 +182,9 @@ Claude otherwise, and a role left out runs on `claude`, always on Claude. In the
 `express` of step 1's JSON carries `(Recommended)`: `Turn on` lets `/annetaan:ex-workflow` run here, which asks only
 a question that cannot be taken back and merges its pull request once the checks pass, and `/annetaan:ex-pj-auto`,
 which drives a project asking nothing and merges the project's pull request once its checks pass, and
-`/annetaan:ex-drive`, which keeps starting those in Herdr.app tabs until nothing can start. In the fourth, the option
-that keeps `decisions` of step 1's JSON carries `(Recommended)`. Other on any question means stop: take **Ending with
-nothing changed**.
+`/annetaan:ex-drive`, which keeps starting those in Herdr.app tabs and looks at GitHub again every 5 minutes. In the
+fourth, the option that keeps `decisions` of step 1's JSON carries `(Recommended)`. Other on any question means stop:
+take **Ending with nothing changed**.
 
 **Express mode and `decisions: ask` do not go together**: `level.sh show` prints `express` `false` with `ask`. When
 the answers are `Turn on` and `ask`, ask once more, and write the file from that answer, so it never holds
