@@ -52,11 +52,16 @@ By what either command prints:
 
 - `ok`: print `issue #<number> taken <url>` once, so that the user sees the issue before the design starts, and pass
   `<number>` to Begin.
-- `stop` or exit 1: quote the message and take **Ending with nothing changed** in `worktree.md`. No run began, so
-  nothing goes to `IMPOSSIBLE.md`.
+- `stop` with `assigned`: quote `message` and name the logins in `assignees`. Someone else holds the issue, and once
+  they stop, removing them from its Assignees lets a new run take it. `self` true means the user is assigned too, from
+  two runs started at once, and a human decides who stays. Then take **Ending with nothing changed** as for any stop.
+- any other `stop`, or exit 1: quote the message and take **Ending with nothing changed** in `worktree.md`. No run
+  began, so nothing goes to `IMPOSSIBLE.md`.
 
-`doing` and the assignee stay on the issue whatever the run's end, also after **Ending with nothing changed** in
-`worktree.md`. **Labels** in `<plugin>/shared/between-skills.md` says what `doing` means.
+A standalone run leaves `doing` and the assignee on the issue whatever its end, also after **Ending with nothing
+changed** in `worktree.md`. The drive takes both off a run `ex-drive` started when the run stops, adding `ask` and an
+`**[ex-drive]**` comment saying why, and when the user closes its tab by hand while the drive runs, adding nothing.
+**Labels** in `<plugin>/shared/between-skills.md` says what `doing` means.
 
 ## Design
 

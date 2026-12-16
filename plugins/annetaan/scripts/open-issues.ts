@@ -7,6 +7,8 @@ import { Failure } from "./status.ts";
 
 const HOLD_LABELS: readonly string[] = ["ask", "decision"];
 
+export const DASHBOARD_LABEL = "drive-dashboard";
+
 const ISSUES_QUERY = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){
   label(name:"ask"){name}
   refs(refPrefix:"refs/heads/pj/",first:100){nodes{name}}
@@ -14,6 +16,7 @@ const ISSUES_QUERY = `query($owner:String!,$name:String!,$after:String){reposito
     pageInfo{hasNextPage endCursor}
     nodes{number title url body
       labels(first:50){nodes{name}}
+      assignees(first:20){nodes{login}}
       parent{number labels(first:50){nodes{name}}}
       subIssues(first:100){nodes{number title body state}}
       blockedBy(first:50){nodes{number state}}
@@ -27,6 +30,7 @@ type IssueNode = {
   readonly url: string;
   readonly body: string | null;
   readonly labels: Names;
+  readonly assignees: { readonly nodes: readonly { readonly login: string }[] };
   readonly parent: { readonly number: number; readonly labels: Names } | null;
   readonly subIssues: {
     readonly nodes: readonly {
@@ -59,6 +63,8 @@ export type Issue = {
   readonly url: string;
   readonly body: string;
   readonly labels: readonly string[];
+  readonly assignees: readonly string[];
+  readonly dashboard: boolean;
   readonly project: boolean;
   readonly started: boolean;
   readonly underway: boolean;
@@ -135,11 +141,13 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
   const refs = new Set((first?.refs.nodes ?? []).map((ref) => ref.name));
   const issues = nodes.map((node): Issue => {
     const labels = node.labels.nodes.map((label) => label.name);
+    const assignees = node.assignees.nodes.map((assignee) => assignee.login);
+    const dashboard = labels.includes(DASHBOARD_LABEL);
     const project = labels.includes("project");
     const started = project && refs.has(String(node.number));
-    const hold = labels.some(
-      (label) => HOLD_LABELS.includes(label) || excludeLabels.includes(label),
-    );
+    const hold =
+      !dashboard &&
+      labels.some((label) => HOLD_LABELS.includes(label) || excludeLabels.includes(label));
     const inProject = node.parent?.labels.nodes.some((label) => label.name === "project") === true;
     const subIssues = project
       ? node.subIssues.nodes
@@ -157,10 +165,12 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
       url: node.url,
       body: node.body ?? "",
       labels,
+      assignees,
+      dashboard,
       project,
       started,
-      underway: started || labels.includes("doing"),
-      inSet: !hold && !inProject,
+      underway: started || labels.includes("doing") || assignees.length > 0,
+      inSet: !hold && !inProject && !dashboard,
       hold,
       subIssues,
       fingerprint: fingerprintOf({ title: node.title, body: node.body, subIssues }),

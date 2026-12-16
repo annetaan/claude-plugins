@@ -42,7 +42,7 @@ import { readCheck, readOrder, readParent, readProject } from "./project.ts";
 
 const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...]
                                    add and remove labels on #<n> in one call, at least one of the two; make sure each added label exists
-       issue.sh take <n>|<url>     label #<n> doing and assign it to @me in one write; stop on another repository, a pull request, a closed issue or a pj issue
+       issue.sh take <n>|<url>     label #<n> doing and assign it to you in one write, writing nothing when you hold it already; stop on another repository, a pull request, a closed issue, a pj issue or an issue assigned to someone else
        issue.sh open --title <t> --body <file>
                                    file an issue labelled doing and assigned to @me in one write, making sure doing exists
        issue.sh parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>
@@ -93,7 +93,8 @@ A write prints {"status":"ok"}, and adds:
   decision-wait start      "started","issue"
   decision-wait end        "closed":[{"parent","issue","start","end","seconds"}...], one per wait it closed
 A stop prints {"status":"stop","reason","message"} and changes nothing on GitHub, except cycle, which takes its own
-edges back off (after redraw the body is already written), and check. Each reason, with what it adds:
+edges back off (after redraw the body is already written), check, and assigned after the write of take. Each reason,
+with what it adds:
   moved         "updatedAt" or "updated_at", and "github" when the call names a file: <file>.github, GitHub's text.
                 The --since value is out of date. A first handover stops moved when a handover comment exists, and
                 one with --since when the comment is gone
@@ -114,13 +115,15 @@ edges back off (after redraw the body is already written), and check. Each reaso
   other-repo    take was given the URL of an issue of another repository than gh repo view reads here
   not-an-issue  take was given the number of a pull request
   project       take was given an issue labelled project, or a sub-issue whose parent is
+  assigned      "login","assignees","self": take found someone else assigned to #<n>, before its write or, with self
+                true, after it; the user's own assignment and doing stay
 Checks, all before the first write: usage, no-marker, malformed, lint, closed, then for sub with edges and relate add
 the read of the project (exit 1, nothing written, when it fails), then moved. order checks cycle between closed and
 moved; sub and relate check cycle after the write they take back. redraw checks lint, closed, moved and kept before
 its first write, so a human's edit reads as moved, then cycle after its edges and check last. edit on a parent whose
 only lint failure is decisions-open reads the parent within lint. decisions reads the parent once, then checks lint,
-closed, the project label (exit 1 when missing) and moved. take checks usage, other-repo, not-an-issue, closed and
-project.
+closed, the project label (exit 1 when missing) and moved. take checks usage, other-repo, not-an-issue, closed,
+project and assigned, and assigned again after its write.
 `;
 
 export const LABELS = {
@@ -132,7 +135,7 @@ export const LABELS = {
   project: ["5319E7", "The parent issue of a pj project. Its sub-issues are the project's tasks."],
   doing: [
     "1D76DB",
-    "Work has started: a pj parent whose sub-issues are filed, or an issue a workflow run took up.",
+    "Work has started: a pj parent split or claimed, or an issue taken by workflow or ex-drive.",
   ],
 } as const satisfies Readonly<Record<string, readonly [string, string]>>;
 
@@ -282,6 +285,7 @@ type TakeView = {
   readonly url: string;
   readonly state: string;
   readonly labels: readonly string[];
+  readonly assignees: readonly string[];
 };
 
 const takeRefusal = (n: number, issue: Readonly<TakeView>): readonly [string, string] | null => {
@@ -303,6 +307,26 @@ type Named = readonly { readonly name: string }[];
 
 const names = (labels: Named): readonly string[] => labels.map((label) => label.name);
 
+type Logins = readonly { readonly login: string }[];
+
+const logins = (assignees: Logins): readonly string[] => assignees.map((a) => a.login);
+
+const refuseAssigned = (
+  n: number,
+  login: string,
+  assignees: readonly string[],
+  afterWrite: boolean,
+): void => {
+  const others = assignees.filter((a) => a.toLowerCase() !== login.toLowerCase());
+  if (others.length > 0) {
+    stop("assigned", `#${n} is assigned to ${others.join(", ")}`, {
+      login,
+      assignees: others,
+      self: afterWrite || others.length < assignees.length,
+    });
+  }
+};
+
 const takeWrite = (ref: IssueRef): StatusObject => {
   const { n } = ref;
   if (ref.repo !== null) {
@@ -312,12 +336,14 @@ const takeWrite = (ref: IssueRef): StatusObject => {
     }
   }
   const raw = JSON.parse(
-    gh(["issue", "view", String(n), "--json", "number,url,state,labels,parent"]),
-  ) as Omit<TakeView, "labels"> & {
+    gh(["issue", "view", String(n), "--json", "number,url,state,labels,parent,assignees"]),
+  ) as Omit<TakeView, "labels" | "assignees"> & {
     readonly labels: Named;
+    readonly assignees: Logins;
     readonly parent: { readonly number: number; readonly url: string } | null;
   };
-  const refusal = takeRefusal(n, { ...raw, labels: names(raw.labels) });
+  const issue: TakeView = { ...raw, labels: names(raw.labels), assignees: logins(raw.assignees) };
+  const refusal = takeRefusal(n, issue);
   if (refusal !== null) {
     stop(refusal[0], refusal[1]);
   }
@@ -329,8 +355,27 @@ const takeWrite = (ref: IssueRef): StatusObject => {
       stop("project", `#${n} belongs to a pj project (#${raw.parent.number} is labelled project)`);
     }
   }
-  ensureLabel("doing");
-  gh(["issue", "edit", String(n), "--add-label", "doing", "--add-assignee", "@me"]);
+  const login = gh(["api", "user", "--jq", ".login"]).trim();
+  refuseAssigned(n, login, issue.assignees, false);
+  const doing = issue.labels.includes("doing");
+  const mine = issue.assignees.length > 0;
+  if (doing && mine) {
+    return { status: "ok", number: n, url: raw.url };
+  }
+  if (!doing) {
+    ensureLabel("doing");
+  }
+  gh([
+    "issue",
+    "edit",
+    String(n),
+    ...(doing ? [] : ["--add-label", "doing"]),
+    ...(mine ? [] : ["--add-assignee", login]),
+  ]);
+  const after = JSON.parse(gh(["issue", "view", String(n), "--json", "assignees"])) as {
+    readonly assignees: Logins;
+  };
+  refuseAssigned(n, login, logins(after.assignees), true);
   return { status: "ok", number: n, url: raw.url };
 };
 

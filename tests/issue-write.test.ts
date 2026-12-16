@@ -57,6 +57,7 @@ case "$1 $2" in
     echo "unexpected query" >&2; exit 1 ;;
   "repo view") echo o/r; exit 0 ;;
   "pr list") echo '[]'; exit 0 ;;
+  "api user") if [ -e "$FAKE/login" ]; then cat "$FAKE/login"; else echo me; fi; exit 0 ;;
 esac
 echo "$*" >> "$FAKE/gh.log"
 case "$1 $2" in
@@ -76,6 +77,7 @@ case "$1 $2" in
     case " $* " in *" --body-file - "*) cat > "$FAKE/body-$(cat "$FAKE/next")" ;; esac
     echo "https://github.com/o/r/issues/$(cat "$FAKE/next")" ;;
   "issue edit")
+    if [ -e "$FAKE/view-$3.after" ]; then cp "$FAKE/view-$3.after" "$FAKE/view-$3"; fi
     case " $* " in *" --body-file - "*) cat > "$FAKE/body-$3" ;; esac ;;
   "issue comment")
     case " $* " in *" --body-file - "*) cat > "$FAKE/posted-$3" ;; esac
@@ -143,22 +145,26 @@ const takeView = (
   {
     state = "OPEN",
     labels = [],
+    assignees = [],
     parent = null,
     url = `https://github.com/o/r/issues/${n}`,
   }: {
     readonly state?: string;
     readonly labels?: readonly string[];
+    readonly assignees?: readonly string[];
     readonly parent?: string | null;
     readonly url?: string;
   } = {},
+  file = `view-${n}`,
 ): void => {
   writeFileSync(
-    join(fake, `view-${n}`),
+    join(fake, file),
     `${JSON.stringify({
       number: n,
       url,
       state,
       labels: labels.map((name) => ({ name })),
+      assignees: assignees.map((login) => ({ login })),
       parent:
         parent === null
           ? null
@@ -340,6 +346,7 @@ test("comment-markers.ts and issue.ts import MARKERS, markerProblem and LABELS, 
     "**[workflow]**",
     "**[ex-deps]**",
     "**[explain-decisions]**",
+    "**[ex-drive]**",
   ]);
   assert.equal(markerProblem(markedMd, read(markedMd)), null);
   assert.equal(markerProblem(plainMd, read(plainMd)), `${plainMd} does not start with a marker`);
@@ -380,9 +387,9 @@ test("label adds and removes in one call and reuses an existing label", () => {
 });
 
 const doingDescription =
-  "Work has started: a pj parent whose sub-issues are filed, or an issue a workflow run took up.";
+  "Work has started: a pj parent split or claimed, or an issue taken by workflow or ex-drive.";
 
-test("take labels the issue doing and assigns it to @me in one write, creating the label when missing", () => {
+test("take labels the issue doing and assigns it to the user's login in one write, creating the label when missing", () => {
   setup();
   takeView(12);
   const out = printed(issue("take", "12"));
@@ -391,7 +398,7 @@ test("take labels the issue doing and assigns it to @me in one write, creating t
     ["ok", 12, "https://github.com/o/r/issues/12"],
   );
   assert.ok(logged(`label create doing --color 1D76DB --description ${doingDescription}`));
-  assert.equal(writes().at(-1), "issue edit 12 --add-label doing --add-assignee @me");
+  assert.equal(writes().at(-1), "issue edit 12 --add-label doing --add-assignee me");
   assert.equal(ghLog().filter((l) => l.startsWith("issue edit")).length, 1);
 });
 
@@ -403,7 +410,7 @@ test("take reuses an existing doing label", () => {
   assert.ok(!ghLog().some((l) => l.includes("--force")));
   assert.deepEqual(
     ghLog().filter((l) => l.startsWith("issue edit")),
-    ["issue edit 12 --add-label doing --add-assignee @me"],
+    ["issue edit 12 --add-label doing --add-assignee me"],
   );
 });
 
@@ -414,7 +421,7 @@ test("take accepts the issue URL of this repository and refuses another reposito
     clearLog();
     const out = printed(issue("take", url));
     assert.deepEqual([out["status"], out["number"]], ["ok", 12], url);
-    assert.equal(writes().at(-1), "issue edit 12 --add-label doing --add-assignee @me", url);
+    assert.equal(writes().at(-1), "issue edit 12 --add-label doing --add-assignee me", url);
   }
   clearLog();
   const out = printed(issue("take", "https://github.com/x/y/issues/12"));
@@ -473,7 +480,7 @@ test("take on a sub-issue of a parent not labelled project writes", () => {
   const out = printed(issue("take", "15"));
   assert.deepEqual([out["status"], out["number"]], ["ok", 15]);
   assert.ok(logged("issue view https://github.com/o/r/issues/9 --json labels"));
-  assert.equal(writes().at(-1), "issue edit 15 --add-label doing --add-assignee @me");
+  assert.equal(writes().at(-1), "issue edit 15 --add-label doing --add-assignee me");
 });
 
 test("take reads a parent in another repository by its URL, not this repository's issue of the same number", () => {
@@ -483,6 +490,85 @@ test("take reads a parent in another repository by its URL, not this repository'
   assert.equal(printed(issue("take", "15"))["status"], "ok");
   assert.ok(logged("issue view https://github.com/x/y/issues/1 --json labels"));
   assert.ok(!logged("issue view 1 --json labels"));
+});
+
+test("take assigns the login gh api user reads and checks the assignees again after its write", () => {
+  setup();
+  writeFileSync(join(fake, "login"), "octo\n");
+  takeView(12);
+  assert.equal(printed(issue("take", "12"))["status"], "ok");
+  assert.deepEqual(ghLog(), [
+    "issue view 12 --json number,url,state,labels,parent,assignees",
+    `label create doing --color 1D76DB --description ${doingDescription}`,
+    "issue edit 12 --add-label doing --add-assignee octo",
+    "issue view 12 --json assignees",
+  ]);
+});
+
+test("take stops assigned on an issue someone else is assigned to, with self when the user is too, and writes nothing", () => {
+  setup();
+  takeView(12, { assignees: ["Alice"] });
+  takeView(13, { assignees: ["alice", "ME"], labels: ["doing"] });
+  takeView(14, { assignees: ["bob", "carol"] });
+  const cases: readonly (readonly [string, readonly string[], boolean, string])[] = [
+    ["12", ["Alice"], false, "#12 is assigned to Alice"],
+    ["13", ["alice"], true, "#13 is assigned to alice"],
+    ["14", ["bob", "carol"], false, "#14 is assigned to bob, carol"],
+  ];
+  for (const [n, assignees, self, message] of cases) {
+    const out = printed(issue("take", n));
+    assert.deepEqual(out, {
+      status: "stop",
+      reason: "assigned",
+      message,
+      login: "me",
+      assignees,
+      self,
+    });
+  }
+  assert.deepEqual(writes(), []);
+});
+
+test("take on an issue the user alone is assigned to and labelled doing prints ok and writes nothing", () => {
+  setup();
+  takeView(12, { assignees: ["Me"], labels: ["doing"] });
+  const out = printed(issue("take", "12"));
+  assert.deepEqual(out, { status: "ok", number: 12, url: "https://github.com/o/r/issues/12" });
+  assert.deepEqual(ghLog(), ["issue view 12 --json number,url,state,labels,parent,assignees"]);
+});
+
+test("take on an issue missing only doing or only the user's assignment writes only that one", () => {
+  setup();
+  takeView(12, { assignees: ["me"] });
+  assert.equal(printed(issue("take", "12"))["status"], "ok");
+  assert.deepEqual(writes(), [
+    `label create doing --color 1D76DB --description ${doingDescription}`,
+    "issue edit 12 --add-label doing",
+  ]);
+  clearLog();
+  takeView(13, { labels: ["doing"] });
+  assert.equal(printed(issue("take", "13"))["status"], "ok");
+  assert.deepEqual(writes(), ["issue edit 13 --add-assignee me"]);
+});
+
+test("take that finds another assignee on its second read stops assigned with self after one write", () => {
+  setup();
+  takeView(12);
+  takeView(12, { assignees: ["me", "bob"], labels: ["doing"] }, "view-12.after");
+  const out = printed(issue("take", "12"));
+  assert.deepEqual(out, {
+    status: "stop",
+    reason: "assigned",
+    message: "#12 is assigned to bob",
+    login: "me",
+    assignees: ["bob"],
+    self: true,
+  });
+  assert.deepEqual(
+    ghLog().filter((l) => l.startsWith("issue edit")),
+    ["issue edit 12 --add-label doing --add-assignee me"],
+  );
+  assert.ok(logged("issue view 12 --json assignees"));
 });
 
 test("take refuses a malformed argument as a usage error", () => {

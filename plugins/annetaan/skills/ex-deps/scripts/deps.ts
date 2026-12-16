@@ -29,17 +29,17 @@ const USAGE = `usage: deps.sh read --out <dir>     read the open issues for the 
 Run both from inside a clone. Each prints one JSON object and exits 0 on ok and on stop. Exit 1 is a usage error or
 an unexpected failure, with "deps: <message>" on stderr.
 
-The set: the open issues, except those labelled decision or ask, the sub-issues of a parent labelled project, and
-those with a label exclude-labels names in ${SETTINGS_PATH} on origin's default branch. A hold is an open issue
-labelled ask or decision, or with an excluded label: an issue it blocks, directly or through open blockers, waits on
-the user.
+The set: the open issues, except those labelled decision, ask or drive-dashboard, the sub-issues of a parent labelled
+project, and those with a label exclude-labels names in ${SETTINGS_PATH} on origin's default branch. A hold is an
+open issue labelled ask or decision, or with an excluded label, and never one labelled drive-dashboard: an issue it
+blocks, directly or through open blockers, waits on the user.
 
 read fetches origin's default branch, reads ${SETTINGS_PATH} there and the open issues on GitHub, creates the label
         ask when the repository lacks it, and writes <dir>/issues.json:
         {"ref","sha","issues":[{"number","title","url","body","labels","project","underway","subIssues":
         [{"number","title","body"}],"fingerprint","stale","record":{"files","needs":[{"number","why"}]}|null}]}
-        underway: labelled doing, or a parent labelled project whose base branch pj/<n> is on origin. stale: no
-        record, or its Judged: line differs from fingerprint. It prints
+        underway: labelled doing, assigned to anyone, or a parent labelled project whose base branch pj/<n> is on
+        origin. stale: no record, or its Judged: line differs from fingerprint. It prints
         {"status":"ok","ref","sha","excludeLabels","set","stale","file"}.
 apply reads GitHub again, ${SETTINGS_PATH} at the sha of issues.json, and <dir>/judgement.json when it is there:
         {"issues":[{"number","fingerprint","files","needs":[{"number","why"}],"neededBy":[{"number","why"}]}]}
