@@ -67,6 +67,7 @@ it builds each option as a small page or command you try before you choose.
 `experience-video` stands apart from workflow and the pj skills. It touches neither GitHub nor your code. `pr-humans` looks back at pull requests that workflow or the pj skills opened, or any other, and records on each how people took part.
 `explain-decisions` reads the `decision` issues that `workflow` files and posts a picture explanation on each, so that
 you can go through them quickly.
+`spare-run` waits for spare usage and then starts any one of these, such as `explain-decisions`.
 
 ### Task, project, initiative
 
@@ -605,24 +606,21 @@ What it needs: Herdr.app with `herdr-app` and `hc`, gh logged in, and the machin
 
 ### explain-decisions
 
-`/annetaan:explain-decisions [hours=<from>-<to>]` ([details](skills/explain-decisions/SKILL.md)) puts a picture
-explanation on every open issue labelled `decision` that has none, so you can tell on your phone which ones to close.
-Each comment starts with `Safe to close` or `Please look` and the reason in one sentence, a model's reading of the
-issue text alone, with the picture below it. It never closes an issue.
+`/annetaan:explain-decisions [hours=<from>-<to>] [keep=<n>]` ([details](skills/explain-decisions/SKILL.md)) puts a
+picture explanation on every open issue labelled `decision` that has none, so you can tell on your phone which ones to
+close. Each comment starts with `Safe to close` or `Please look` and the reason in one sentence, a model's reading of
+the issue text alone, with the picture below it. It never closes an issue.
 
-It uses only what your 5-hour usage window has left over. It works in the last 2 hours before the window resets, and
-keeps the usage under a line that rises as the reset comes closer:
+It uses only what your 5-hour and 7-day usage windows have left over. It starts an issue only while each window is
+under a line that rises as its reset comes closer, up to 100% less `keep`, 10 by default:
 
-| Until the reset | Usage stays under |
-| --- | --- |
-| 2 hours | 50% |
-| 1.5 hours | 60% |
-| 1 hour | 70% |
-| 30 minutes | 80% |
-| just before | 90% |
+| Window | Usage stays under | At keep 10 |
+| --- | --- | --- |
+| 5-hour | 100% − keep − 20 points per hour until the reset | 50% at 2 hours, 70% at 1 hour, 90% just before |
+| 7-day | 100% − keep − 14 points per day until the reset | 48% at 3 days, 76% at 1 day, 90% just before |
 
-It reads the usage before each issue. With no room it waits, for the line to rise or for the next window, and goes on
-until no issue is left. `hours=22-7` keeps it to those hours of the day. The weekly limit is not watched.
+It reads the usage before each issue. With no room it waits, for a line to rise or for the next window, and goes on
+until no issue is left. `hours=22-7` keeps it to those hours of the day.
 
 A Mac that sleeps stops the work, so the skill asks you at the start to run `sudo pmset -c sleep 0` in your own
 terminal and to keep the lid open, the power connected and the session open. At the end it asks you to put the value
@@ -637,6 +635,18 @@ claude plugin install eli5@claude-community
 
 ```
 /annetaan:explain-decisions hours=22-7
+```
+
+### spare-run
+
+`/annetaan:spare-run [<n>%] <command>` ([details](skills/spare-run/SKILL.md)) runs one slash command on spare usage.
+It checks the 5-hour and 7-day usage windows at most once an hour, and when both are under their lines, the same lines
+as explain-decisions with `<n>%` of each window kept for you, 10% by default, it starts the command in the same
+session. A command that reads the usage itself, explain-decisions today, gets `keep=<n>` too, so it keeps the same
+margin while it runs. It starts the command once and leaves the rest to it.
+
+```
+/annetaan:spare-run 20% /annetaan:explain-decisions hours=22-7
 ```
 
 ## Agents

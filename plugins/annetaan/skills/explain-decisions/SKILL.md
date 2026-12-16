@@ -1,6 +1,6 @@
 ---
 name: explain-decisions
-description: Puts a picture explanation on every open issue labelled `decision` that has none, so the user can tell on a phone which ones to close. One script explains the issues one by one with the eli5 plugin, draws each explanation as an image and posts it on the issue as a comment that starts with `Safe to close` or `Please look` and the reason. It works only in the last 2 hours of the 5-hour usage window and keeps the usage under a line that rises from 50% to 90% until the reset, so it leaves room for the user's own sessions, and it waits for the next window when there is no room. `hours=<from>-<to>`, such as `hours=22-7`, keeps it to those hours of the day. Runs on macOS, asks the user to turn off sleep on AC power first and to put it back at the end, and closes no issue. Use it only when the user names this skill or invokes /annetaan:explain-decisions, because it posts comments on GitHub and uses the user's Claude usage for hours.
+description: Puts a picture explanation on every open issue labelled `decision` that has none, so the user can tell on a phone which ones to close. One script explains the issues one by one with the eli5 plugin, draws each explanation as an image and posts it on the issue as a comment that starts with `Safe to close` or `Please look` and the reason. It starts an issue only while the 5-hour usage window is under 90% less 20 points per hour until its reset and the 7-day window under 90% less 14 points per day until its reset, so it leaves room for the user's own sessions, and it waits when there is no room. `keep=<n>` sets the percent of each window left unused, 10 by default, in place of the 10 in those 90%. `hours=<from>-<to>`, such as `hours=22-7`, keeps it to those hours of the day. Runs on macOS, asks the user to turn off sleep on AC power first and to put it back at the end, and closes no issue. Use it only when the user names this skill or invokes /annetaan:explain-decisions, because it posts comments on GitHub and uses the user's Claude usage for hours.
 ---
 
 # explain-decisions
@@ -63,10 +63,10 @@ As one Bash call with `run_in_background`:
 $EXPLAIN/scripts/explain.sh run
 ```
 
-When the user gave `hours=<from>-<to>`, run this instead:
+When the user gave `hours=<from>-<to>`, `keep=<n>` or both, add each as a flag:
 
 ```bash
-$EXPLAIN/scripts/explain.sh run --hours <from>-<to>
+$EXPLAIN/scripts/explain.sh run --hours <from>-<to> --keep <n>
 ```
 
 Say that it runs and that you report when no issue is left, which can take several usage windows. **Do not poll it**:
