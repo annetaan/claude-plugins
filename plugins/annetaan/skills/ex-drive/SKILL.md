@@ -32,7 +32,8 @@ one account are not supported. The drives share their state on GitHub:
   it. Each machine keeps one `**[ex-drive]** Machine: <login>` comment there with its runs, the issues it holds and
   its free slots, updated every tick.
 - **The ex-deps lock.** ex-deps runs on one machine at a time, under a `**[ex-drive]** lock: <login>` comment on the
-  dashboard issue, which lapses after 30 minutes.
+  dashboard issue. The comment carries its update time, and the holding drive refreshes it on every tick while
+  ex-deps runs. It lapses 30 minutes after its last refresh, so a drive that stopped ticking loses it.
 - **Takeover.** A machine whose comment was last updated 15 minutes ago or more is silent. Another drive takes over
   the issues that comment lists, and never an issue a member took up by hand. A silent machine that comes back closes
   the tabs of the issues it no longer holds and writes nothing to GitHub for them.
@@ -122,7 +123,8 @@ dashboard issue `dashboard.url`. `going`, `held` and `idle` each add:
   back on its issue, labelled `ask`. The user reads the `**[ex-drive]**` comment there, updates the issue and removes
   `ask` to give it back to the drives.
 - one line per entry of `superseded`, with its `url`: another machine or a person holds the issue now, so this
-  machine closed its tab.
+  machine closed its tab. For ex-deps it means this machine lost the lock, and the drive starts ex-deps again once
+  the lock is free.
 
 Then:
 

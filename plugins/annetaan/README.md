@@ -609,7 +609,8 @@ two drives on one account are not supported. The drives meet on one open issue l
 shows what is in progress and by whom, what waits on a person, and the pull requests merged in the last 24 hours. A
 drive creates it, or opens it again when someone closed it. Each machine keeps one `**[ex-drive]** Machine: <login>`
 comment there with its runs, the issues it holds and its free slots, updated every tick. ex-deps runs on one machine
-at a time, under a `**[ex-drive]** lock: <login>` comment on the dashboard issue that lapses after 30 minutes. When two
+at a time, under a `**[ex-drive]** lock: <login>` comment on the dashboard issue. That comment carries its update time,
+is refreshed on every tick while that machine's ex-deps runs, and lapses 30 minutes after its last refresh. When two
 machines claim one issue at once, the earlier assignment wins and the other drive takes itself off. A machine whose
 comment has not changed for 15 minutes is silent, and another drive takes over the issues that comment lists, never
 an issue you took up by hand. When the silent machine comes back, it closes the tabs of the issues it no longer holds

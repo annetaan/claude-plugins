@@ -10,6 +10,7 @@ import {
   parseHeartbeats,
   parseLockComments,
   renderDashboardBody,
+  renderLockBody,
   renderHeartbeat,
   resolveDashboard,
   snapshotOf,
@@ -103,6 +104,28 @@ test("lockStateOf picks the oldest unexpired lock and lists expired and own extr
     expiredIds: [],
     ownExtraIds: [],
   });
+});
+
+test("parseLockComments measures the lock TTL from the last update", () => {
+  const locks = parseLockComments(
+    [
+      comment(1, "alice", "**[ex-drive]** lock: bob", 2 * LOCK_TTL_MS, 60_000),
+      comment(2, "carol", "**[ex-drive]** lock: carol", 2 * LOCK_TTL_MS, LOCK_TTL_MS),
+    ],
+    NOW,
+    LOCK_TTL_MS,
+  );
+  assert.deepEqual(locks, [
+    { id: 1, login: "alice", updatedAtMs: NOW - 60_000, expired: false },
+    { id: 2, login: "carol", updatedAtMs: NOW - LOCK_TTL_MS, expired: true },
+  ]);
+});
+
+test("renderLockBody renders the prefix, the login and the update time on one line", () => {
+  assert.equal(
+    renderLockBody("me", "2026-12-17T12:00:00.000Z"),
+    "**[ex-drive]** lock: me (updated 2026-12-17T12:00:00.000Z)",
+  );
 });
 
 const heartbeatInput = (more: Partial<HeartbeatInput> = {}): HeartbeatInput => ({
