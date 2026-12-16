@@ -66,6 +66,7 @@ import {
   parseLockComments,
   renderDashboardBody,
   renderHeartbeat,
+  renderLockBody,
   resolveDashboard,
   snapshotOf,
   type DashboardComment,
@@ -106,10 +107,12 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         Each drive keeps one heartbeat comment there with the issues it holds. An issue a heartbeat untouched
         for ${HEARTBEAT_STALE_MS / 60_000} minutes lists is taken over by another login; one the drive's own heartbeat lists, assigned
         to it and labelled doing, is taken over by the drive itself. ex-deps starts only under the lock comment
-        "${DRIVE_LOCK_PREFIX}<login>" on the dashboard, held ${LOCK_TTL_MS / 60_000} minutes at most, and only when the set of stale
-        issues changed. A run starts only after the drive's login won the claim on its issue: assigned to it
-        and labelled doing, its assigned event the earliest. A run that stopped is returned on its issue with a
-        comment, the label ask and no assignee or doing, and its tab is removed.
+        "${DRIVE_LOCK_PREFIX}<login> (updated <time>)" on the dashboard, and only when the set of stale issues
+        changed. The lock comment carries its update time, every tick refreshes it while this drive's ex-deps
+        works, and it lapses ${LOCK_TTL_MS / 60_000} minutes after its last refresh. A run starts only after the
+        drive's login won the claim on its issue: assigned to it and labelled doing, its assigned event the
+        earliest. A run that stopped is returned on its issue with a comment, the label ask and no assignee or
+        doing, and its tab is removed.
         {"status":"going","runs","started","closed","returned","superseded","going","dashboard"}: a terminal
         still works, or a run started now.
         {"status":"held","runs","keep","reason":"usage"|"unread","until","fiveHour"?,"sevenDay"?,"closed",
@@ -125,7 +128,8 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         returned:   [{"kind","issue","url","terminal","outcome":"asks"|"error"|"ended"|"exited"}], the runs
                     that stopped, returned on their issue, killed and removed
         superseded: [{"kind","issue","url","terminal"}], the runs whose issue or lock another login holds now,
-                    killed and removed with nothing written to GitHub
+                    killed and removed with nothing written to GitHub. An ex-deps superseded this way clears
+                    the drive's ${STALE_LABEL} label, so a later tick starts ex-deps again
         going:      [{"kind","issue","url","terminal","status":"working"|"idle"|"none"}]
         dashboard:  {"number","url"}
         digest:     {"since","merged":[{"number","title","url","closes","decisions"}],
@@ -135,7 +139,8 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
                     labelled decision created since then. waits, each with why:
                     unjudged  {"issues"}, issues of the set still stale after the last ex-deps, left out of the
                               pick. ex-deps starts again for them once the stale set changes (the sha256 kept
-                              in the drive's ${STALE_LABEL} label)
+                              in the drive's ${STALE_LABEL} label) or once an ex-deps that lost its lock was
+                              killed
                     hold      {"url","blocks"}, an open ask, decision or excluded issue and the issues it holds
                               back
                     project   {"url","next":"user"|"stop","reason","issues"}, a parent free to start whose
@@ -630,6 +635,10 @@ const commentPosted = (full: string, n: number, body: string): number =>
     gh(["api", `repos/${full}/issues/${n}/comments`, "-f", `body=${body}`, "--jq", ".id"]).trim(),
   );
 
+const commentEdited = (full: string, id: number, body: string): void => {
+  gh(["api", "-X", "PATCH", `repos/${full}/issues/comments/${id}`, "-f", `body=${body}`]);
+};
+
 const commentDeleted = (full: string, id: number): void => {
   gh(["api", "-X", "DELETE", `repos/${full}/issues/comments/${id}`]);
 };
@@ -853,6 +862,9 @@ const tick = (args: readonly string[]): string => {
     } else if (outcome === "superseded") {
       removed(terminal);
       superseded.push(listing(terminal));
+      if (terminal.kind === "deps") {
+        core(["label", self, `${STALE_LABEL}=`]);
+      }
     } else if (outcome === "released") {
       core(["rm", terminal.terminal]);
       if (n !== null) {
@@ -911,6 +923,7 @@ const tick = (args: readonly string[]): string => {
     room !== null && room.status === "wait"
       ? localIsoOf(Date.parse(room.until), -new Date(Date.parse(room.until)).getTimezoneOffset())
       : null;
+  const lockBody = renderLockBody(login, new Date(now).toISOString());
   let lockNow = lock;
   const started: (Start & { readonly terminal: string; readonly session: string })[] = [];
   if (heldUntil !== null) {
@@ -921,7 +934,7 @@ const tick = (args: readonly string[]): string => {
     }
     for (const s of planned.starts) {
       if (s.kind === "deps") {
-        const posted = commentPosted(full, dashboard.number, `${DRIVE_LOCK_PREFIX}${login}`);
+        const posted = commentPosted(full, dashboard.number, lockBody);
         lockNow = lockOf(full, dashboard.number, login, now);
         if (!sameLogin(lockNow.holder, login)) {
           commentDeleted(full, posted);
@@ -965,14 +978,14 @@ const tick = (args: readonly string[]): string => {
       if (body !== dashboard.body) {
         edited();
       }
-      const depsGoes =
-        goingJudged.some((j) => j.terminal.kind === "deps") ||
-        started.some((s) => s.kind === "deps");
-      if (!depsGoes) {
+      const depsGoing = goingJudged.filter((j) => j.terminal.kind === "deps");
+      if (depsGoing.some((j) => j.terminal.status === "working")) {
+        commentEdited(full, lockNow.holderCommentId, lockBody);
+      } else if (depsGoing.length === 0 && !started.some((s) => s.kind === "deps")) {
         commentDeleted(full, lockNow.holderCommentId);
       }
     } else if (body !== dashboard.body) {
-      const posted = commentPosted(full, dashboard.number, `${DRIVE_LOCK_PREFIX}${login}`);
+      const posted = commentPosted(full, dashboard.number, lockBody);
       if (sameLogin(lockOf(full, dashboard.number, login, now).holder, login)) {
         edited();
       }
@@ -998,14 +1011,7 @@ const tick = (args: readonly string[]): string => {
   if (heartbeat === undefined) {
     commentPosted(full, dashboard.number, heartbeatBody);
   } else {
-    gh([
-      "api",
-      "-X",
-      "PATCH",
-      `repos/${full}/issues/comments/${heartbeat.commentId}`,
-      "-f",
-      `body=${heartbeatBody}`,
-    ]);
+    commentEdited(full, heartbeat.commentId, heartbeatBody);
   }
   const shown = { number: dashboard.number, url: dashboard.url };
   if (room !== null && room.status === "wait" && heldUntil !== null) {

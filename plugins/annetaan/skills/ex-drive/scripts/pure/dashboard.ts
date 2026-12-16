@@ -40,7 +40,7 @@ export const resolveDashboard = (
 export type LockComment = {
   readonly id: number;
   readonly login: string;
-  readonly createdAtMs: number;
+  readonly updatedAtMs: number;
   readonly expired: boolean;
 };
 
@@ -61,9 +61,12 @@ export const parseLockComments = (
     .map((comment) => ({
       id: comment.id,
       login: comment.login,
-      createdAtMs: comment.createdAtMs,
-      expired: nowMs - comment.createdAtMs >= ttlMs,
+      updatedAtMs: comment.updatedAtMs,
+      expired: nowMs - comment.updatedAtMs >= ttlMs,
     }));
+
+export const renderLockBody = (login: string, updatedAtIso: string): string =>
+  `${DRIVE_LOCK_PREFIX}${login} (updated ${updatedAtIso})`;
 
 export const lockStateOf = (locks: readonly LockComment[], selfLogin: string): LockState => {
   const live = locks.filter((lock) => !lock.expired).toSorted((a, b) => a.id - b.id);

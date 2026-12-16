@@ -538,10 +538,21 @@ const lockNotes = (): readonly Note[] => fakeState().notes.filter((n) => n.body.
 const heartbeatOf = (login: string): Note | undefined =>
   fakeState().notes.find((n) => n.login === login && n.body.startsWith("**[ex-drive]** Machine: "));
 
-const note = (id: number, issue: number, login: string, body: string, agoMs: number): Note => {
-  const at = new Date(Date.now() - agoMs).toISOString();
-  return { id, issue, login, body, created_at: at, updated_at: at };
-};
+const note = (
+  id: number,
+  issue: number,
+  login: string,
+  body: string,
+  agoMs: number,
+  updatedAgoMs = agoMs,
+): Note => ({
+  id,
+  issue,
+  login,
+  body,
+  created_at: new Date(Date.now() - agoMs).toISOString(),
+  updated_at: new Date(Date.now() - updatedAgoMs).toISOString(),
+});
 
 const dashboardIssue = (number: number, more: Partial<FakeIssue> = {}): FakeIssue =>
   plain(number, { title: "ex-drive dashboard", body: "", labels: ["drive-dashboard"], ...more });
@@ -739,8 +750,92 @@ test("tick starts ex-deps only after winning the lock and deletes the lock when 
     lockNotes().map((n) => n.login),
     ["other"],
   );
-  assert.ok(!lost.calls.some((call) => call.includes("body=**[ex-drive]** lock: me")));
+  assert.ok(!lost.calls.some((call) => call.some((arg) => arg.startsWith(`body=${LOCK}me`))));
 });
+
+test("tick refreshes its own lock comment while its ex-deps terminal works", () => {
+  setup({
+    terminals: [drive(), child("t2", "deps", null, true, "working")],
+    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
+    issues: [plain(5), dashboardIssue(50)],
+    notes: [note(1, 50, ME, `${LOCK}${ME}`, 40 * 60_000, 4 * 60_000)],
+  });
+  const before = Date.parse(lockNotes()[0]?.updated_at ?? "");
+  const got = ran(["tick"]);
+  assert.deepEqual(got.out["superseded"], []);
+  assert.deepEqual(got.out["going"], [
+    { kind: "deps", issue: null, url: null, terminal: "t2", status: "working" },
+  ]);
+  assert.deepEqual(hcCalls(got.calls, "kill"), []);
+  const refreshes = got.calls.filter(
+    (call) => call.slice(0, 5).join(" ") === "gh api -X PATCH repos/o/r/issues/comments/1",
+  );
+  assert.equal(refreshes.length, 1);
+  assert.match(
+    refreshes[0]?.at(-1) ?? "",
+    /^body=\*\*\[ex-drive\]\*\* lock: me \(updated \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\)$/u,
+  );
+  const locks = lockNotes();
+  assert.deepEqual(
+    locks.map((n) => [n.id, n.login]),
+    [[1, ME]],
+  );
+  assert.ok(Date.parse(locks[0]?.updated_at ?? "") > before);
+});
+
+test("tick leaves the lock of an idle ex-deps terminal to lapse", () => {
+  setup({
+    terminals: [drive(), child("t2", "deps", null, true, "idle")],
+    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
+    issues: [plain(5), dashboardIssue(50)],
+    notes: [note(1, 50, ME, `${LOCK}${ME}`, 2 * 60 * 60_000, 4 * 60_000)],
+  });
+  const before = lockNotes().map((n) => [n.id, n.updated_at]);
+  const got = ran(["tick"]);
+  assert.ok(
+    !ghLines(got.calls).some((line) => line.startsWith("api -X PATCH repos/o/r/issues/comments/1")),
+  );
+  assert.deepEqual(
+    lockNotes().map((n) => [n.id, n.updated_at]),
+    before,
+  );
+});
+
+test("tick clears the stale label when its ex-deps terminal lost the lock", () => {
+  setup({
+    terminals: [
+      drive({ "annetaan.ex-drive.stale": "0".repeat(64) }),
+      child("t2", "deps", null, true, "working"),
+    ],
+    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
+    issues: [plain(5), dashboardIssue(50)],
+    notes: [note(1, 50, "other", `${LOCK}other`, 60_000)],
+  });
+  const got = ran(["tick"]);
+  assert.deepEqual(got.out["superseded"], [
+    { kind: "deps", issue: null, url: null, terminal: "t2" },
+  ]);
+  assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t2"]]);
+  assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t2"]]);
+  assert.deepEqual(labelCalls(got.calls), [["t1", "annetaan.ex-drive.stale="]]);
+  assert.deepEqual(
+    lockNotes().map((n) => [n.id, n.login]),
+    [[1, "other"]],
+  );
+  assert.ok(
+    !ghLines(got.calls).some((line) =>
+      line.startsWith("api -X DELETE repos/o/r/issues/comments/1"),
+    ),
+  );
+  const freed = fakeState();
+  freed.notes = freed.notes.filter((n) => n.id !== 1);
+  saveFake(freed);
+  const again = ran(["tick"]);
+  assert.deepEqual(hcCalls(again.calls, "run"), [
+    runArgs({ kind: "deps", issue: null, url: null }),
+  ]);
+});
+
 test("tick after deps claims and starts runs that end with the drive, with the herdr.space label", () => {
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
