@@ -114,7 +114,7 @@ const seatsOf = (
 export const removeWorktree = (
   main: string,
   path: string,
-  discard: boolean,
+  force: boolean,
 ): {
   readonly action: "removed" | "pruned";
   readonly moved: readonly string[];
@@ -130,9 +130,9 @@ export const removeWorktree = (
     git(main, ["worktree", "prune"]);
     return { action: "pruned", moved: [], seats, errors };
   }
-  const force = discard || hasSubmodules(path) ? ["--force"] : [];
+  const flags = force || hasSubmodules(path) ? ["--force"] : [];
   const reportsIgnored = run(["git", "-C", path, "check-ignore", "-q", "work-reports/"]).code === 0;
   const moved = reportsIgnored ? moveReports(main, path) : [];
-  git(main, ["worktree", "remove", ...force, path]);
+  git(main, ["worktree", "remove", ...flags, path]);
   return { action: "removed", moved, seats, errors };
 };
