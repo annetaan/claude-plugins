@@ -13,6 +13,7 @@ import {
   type Start,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
 import { staleHashOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+import type { MacSleep } from "../plugins/annetaan/scripts/pmset.ts";
 import { renderHeartbeat } from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -261,6 +262,18 @@ const seven_day = { utilization: state.usage.weekUsed / 100, resetsAt: now + sta
 out({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: { five_hour, seven_day } } });`,
 );
 
+fakeBin(
+  "pmset",
+  `if (state.mac === null) process.exit(1);
+if (args.join(" ") === "-g custom") {
+  process.stdout.write("Battery Power:\\n sleep                5\\nAC Power:\\n sleep                " + state.mac.sleep + "\\n");
+} else if (args.join(" ") === "-g batt") {
+  process.stdout.write("Now drawing from '" + (state.mac.power === "ac" ? "AC Power" : "Battery Power") + "'\\n");
+} else {
+  process.exit(1);
+}`,
+);
+
 const env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HC_"))),
   PATH: `${bin}:${process.env["PATH"] ?? ""}`,
@@ -412,6 +425,8 @@ type Usage = {
 const ROOM: Usage = { used: 0, resetsIn: 3600, weekUsed: 0, weekResetsIn: 6 * 86_400 };
 const FULL: Usage = { used: 95, resetsIn: 3600, weekUsed: 0, weekResetsIn: 6 * 86_400 };
 
+const AWAKE: MacSleep = { sleep: 0, power: "ac" };
+
 const setup = (more: {
   readonly tabs?: Readonly<Record<string, readonly string[]>>;
   readonly terminals?: readonly Terminal[];
@@ -422,6 +437,7 @@ const setup = (more: {
   readonly auth?: boolean;
   readonly waits?: Readonly<Record<string, "news" | "empty" | "timeout" | "not_found">>;
   readonly usage?: Usage | null;
+  readonly mac?: MacSleep | null;
   readonly notes?: readonly Note[];
   readonly rivals?: Readonly<Record<number, string>>;
   readonly timeline?: Readonly<
@@ -459,6 +475,7 @@ const setup = (more: {
       auth: more.auth ?? true,
       waits: more.waits ?? {},
       usage: more.usage === undefined ? ROOM : more.usage,
+      mac: more.mac === undefined ? AWAKE : more.mac,
       login: ME,
       notes: more.notes ?? [],
       nextNote: 1000,
@@ -645,6 +662,7 @@ test("start opens the ex-drive tab with the restricted serve argv", () => {
     session: "proj: ex-drive",
     runs: 2,
     keep: 10,
+    mac: AWAKE,
   });
   const tabNew = got.calls.find((call) => call[2] === "tab.new");
   assert.deepEqual(JSON.parse(tabNew?.[3] ?? "null"), {
@@ -677,6 +695,27 @@ test("start opens the ex-drive tab with the restricted serve argv", () => {
   assert.equal(ran(["start", "--runs", "3"], "t0").out["runs"], 3);
 });
 
+test("start prints how this Mac sleeps", () => {
+  const cases: readonly (readonly [string, MacSleep, readonly Terminal[]])[] = [
+    ["started", { sleep: 1, power: "ac" }, []],
+    ["started", { sleep: 1, power: "battery" }, []],
+    ["restarted", { sleep: 1, power: "ac" }, [{ ...drive(), agent: null }]],
+    ["running", { sleep: 0, power: "ac" }, [drive()]],
+  ];
+  for (const [status, mac, terminals] of cases) {
+    setup({ tabs: { main: ["t0"], "ex-drive": ["t1"] }, terminals, mac });
+    const { out } = ran(["start"], "t0");
+    assert.deepEqual([out["status"], out["mac"]], [status, mac]);
+  }
+});
+
+test("start without pmset opens the drive and prints mac null", () => {
+  setup({ tabs: { main: ["t0"] }, mac: null });
+  const got = ran(["start"], "t0");
+  assert.deepEqual([got.out["status"], got.out["mac"]], ["started", null]);
+  assert.equal(got.calls.filter((call) => call[2] === "tab.new").length, 1);
+});
+
 test("start with a live drive reports running and sets runs", () => {
   setup({ tabs: { main: ["t0"], "ex-drive": ["t1"] }, terminals: [drive()] });
   const plainStart = ran(["start"], "t0");
@@ -686,6 +725,7 @@ test("start with a live drive reports running and sets runs", () => {
     space: "proj",
     runs: 2,
     keep: 10,
+    mac: AWAKE,
   });
   assert.deepEqual(hcCalls(plainStart.calls, "label"), []);
   const more = ran(["start", "--runs", "3"], "t0");
@@ -695,6 +735,7 @@ test("start with a live drive reports running and sets runs", () => {
     space: "proj",
     runs: 3,
     keep: 10,
+    mac: AWAKE,
   });
   assert.deepEqual(hcCalls(more.calls, "label"), [
     ["label", "--json", "t1", "annetaan.ex-drive.runs=3"],
@@ -1364,6 +1405,7 @@ test("start --keep on a running drive relabels its keep", () => {
     space: "proj",
     runs: 2,
     keep: 20,
+    mac: AWAKE,
   });
   assert.deepEqual(labelCalls(got.calls), [["t1", "annetaan.ex-drive.keep=20"]]);
   assert.deepEqual(ran(["start"], "t0").out["keep"], 20);

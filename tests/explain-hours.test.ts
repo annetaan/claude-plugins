@@ -4,7 +4,6 @@ import {
   hoursOf,
   minutesUntilOpen,
 } from "../plugins/annetaan/skills/explain-decisions/scripts/pure/hours.ts";
-import { acSleepOf } from "../plugins/annetaan/skills/explain-decisions/scripts/pure/pmset.ts";
 
 test("hoursOf takes two different whole hours", () => {
   assert.deepEqual(hoursOf("22-7"), { from: 22, to: 7 });
@@ -25,14 +24,4 @@ test("minutesUntilOpen counts over midnight and within a day", () => {
   assert.equal(minutesUntilOpen(day, 12 * 60), 0);
   assert.equal(minutesUntilOpen(day, 17 * 60), 16 * 60);
   assert.equal(minutesUntilOpen(day, 8 * 60), 60);
-});
-
-test("acSleepOf reads the sleep under AC Power and not the one on battery", () => {
-  const battery = "Battery Power:\n displaysleep         10\n sleep                5\n";
-  const ac =
-    "AC Power:\n displaysleep         180\n sleep                0\n disksleep            10\n";
-  assert.equal(acSleepOf(battery + ac), 0);
-  assert.equal(acSleepOf(ac + battery), 0);
-  assert.equal(acSleepOf(battery), null);
-  assert.equal(acSleepOf("AC Power:\n displaysleep 180\nBattery Power:\n sleep 5\n"), null);
 });

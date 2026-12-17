@@ -620,6 +620,10 @@ Closing a run's tab by hand gives its issue back: the drive takes your account a
 tab ends its runs too. A drive started again takes over the issues its machine comment still lists, and leaves work
 you started by hand alone.
 
+A Mac that sleeps stops the drive, so after the start the skill gives you `sudo pmset -c sleep 0` to run in your own
+terminal, with the command that puts your value back after you close the drive's tab. It gives neither when sleep on
+AC power is already off. Keep the lid and Herdr.app open and the power connected while the drive runs.
+
 The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its
 [settings file](#levels), and stops starting runs when that is turned off. One drive runs per clone. Run the skill
 again to see it, or with `runs=<n>` to change how many runs go at once and `keep=<n>` to change how much usage it
