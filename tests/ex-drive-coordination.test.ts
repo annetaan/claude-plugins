@@ -6,6 +6,7 @@ import {
   HEARTBEAT_STALE_MS,
   LOCK_TTL_MS,
   lockStateOf,
+  othersOf,
   ownHeartbeatIssuesOf,
   parseHeartbeats,
   parseLockComments,
@@ -16,6 +17,7 @@ import {
   snapshotOf,
   type DashboardComment,
   type HeartbeatInput,
+  type MachineHeartbeat,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
 import type { OpenIssue } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
@@ -133,10 +135,29 @@ const heartbeatInput = (more: Partial<HeartbeatInput> = {}): HeartbeatInput => (
   runs: 2,
   free: 1,
   heldUntil: null,
+  weekly: null,
   going: [{ kind: "workflow", issue: 12, url: `${URL}/12` }],
   issues: [12, 7],
+  passed: new Map(),
   updatedAtIso: "2026-12-17T12:00:00.000Z",
   ...more,
+});
+
+const beat = (
+  commentId: number,
+  login: string,
+  stale: boolean,
+  issues: readonly number[],
+): MachineHeartbeat => ({
+  commentId,
+  login,
+  updatedAtMs: 0,
+  stale,
+  free: 0,
+  heldUntil: null,
+  weekly: null,
+  issues,
+  passed: new Map(),
 });
 
 test("heartbeat issues round-trip through renderHeartbeat and parseHeartbeats", () => {
@@ -146,6 +167,7 @@ test("heartbeat issues round-trip through renderHeartbeat and parseHeartbeats", 
     [
       "**[ex-drive]** Machine: me",
       "Runs: 1 going, 1 of 2 free",
+      "Weekly left: not read",
       "Issues: #12, #7",
       `- workflow #12 ${URL}/12`,
       "Updated: 2026-12-17T12:00:00.000Z",
@@ -171,24 +193,75 @@ test("heartbeat issues round-trip through renderHeartbeat and parseHeartbeats", 
     HEARTBEAT_STALE_MS,
   );
   assert.deepEqual(parsed, [
-    { commentId: 7, login: "Me", updatedAtMs: NOW - 60_000, stale: false, issues: [7, 12] },
     {
-      commentId: 8,
-      login: "dead",
-      updatedAtMs: NOW - HEARTBEAT_STALE_MS,
-      stale: true,
-      issues: [],
+      ...beat(7, "Me", false, [7, 12]),
+      updatedAtMs: NOW - 60_000,
+      free: 1,
     },
-    { commentId: 9, login: "x", updatedAtMs: NOW, stale: false, issues: [] },
+    {
+      ...beat(8, "dead", true, []),
+      updatedAtMs: NOW - HEARTBEAT_STALE_MS,
+      heldUntil: "2026-12-17T13:00:00+09:00",
+    },
+    { ...beat(9, "x", false, []), updatedAtMs: NOW },
   ]);
 });
 
-const beat = (commentId: number, login: string, stale: boolean, issues: readonly number[]) => ({
-  commentId,
-  login,
-  updatedAtMs: 0,
-  stale,
-  issues,
+test("the weekly reading, the held time and the issues left round-trip through the heartbeat", () => {
+  const weekly = { leftPercent: 25, readAtMs: Date.parse("2026-12-17T09:00:00.000Z") };
+  const passed = new Map([
+    [15, Date.parse("2026-12-17T08:57:00.000Z")],
+    [14, Date.parse("2026-12-17T08:55:00.000Z")],
+  ]);
+  const parsedOf = (body: string): MachineHeartbeat | undefined =>
+    parseHeartbeats([comment(1, "alice", body, 0)], NOW, HEARTBEAT_STALE_MS)[0];
+  const body = renderHeartbeat(heartbeatInput({ login: "alice", issues: [12], weekly, passed }));
+  assert.equal(
+    body,
+    [
+      "**[ex-drive]** Machine: alice",
+      "Runs: 1 going, 1 of 2 free",
+      "Weekly left: 25% (read 2026-12-17T09:00:00.000Z)",
+      "Issues: #12",
+      "Left to others: #14 (since 2026-12-17T08:55:00.000Z), #15 (since 2026-12-17T08:57:00.000Z)",
+      `- workflow #12 ${URL}/12`,
+      "Updated: 2026-12-17T12:00:00.000Z",
+    ].join("\n"),
+  );
+  const free = parsedOf(body);
+  assert.deepEqual([free?.free, free?.heldUntil, free?.weekly], [1, null, weekly]);
+  assert.deepEqual(free?.passed, passed);
+  assert.deepEqual(free?.issues, [12]);
+  const heldUntil = "2026-12-17T21:30:00+09:00";
+  const held = parsedOf(renderHeartbeat(heartbeatInput({ heldUntil, weekly })));
+  assert.deepEqual([held?.free, held?.heldUntil, held?.weekly], [0, heldUntil, weekly]);
+  assert.deepEqual(held?.passed, new Map());
+  const older = parsedOf(
+    "**[ex-drive]** Machine: alice\nRuns: 0 going, 2 of 2 free\nIssues: none\nUpdated: 2026-12-17T12:00:00.000Z",
+  );
+  assert.deepEqual([older?.free, older?.heldUntil, older?.weekly], [2, null, null]);
+  assert.deepEqual(older?.passed, new Map());
+});
+
+test("othersOf leaves out the own, silent, full and held machines", () => {
+  const weekly = { leftPercent: 25, readAtMs: 1 };
+  assert.deepEqual(
+    othersOf(
+      [
+        { ...beat(1, "ME", false, []), free: 2, weekly },
+        { ...beat(2, "silent", true, []), free: 2, weekly },
+        { ...beat(3, "full", false, [5]), free: 0, weekly },
+        { ...beat(4, "held", false, []), heldUntil: "2026-12-17T21:30:00+09:00", weekly },
+        { ...beat(5, "Open", false, []), free: 2, weekly },
+        { ...beat(6, "unread", false, []), free: 1 },
+      ],
+      "me",
+    ),
+    [
+      { login: "Open", free: 2, weekly },
+      { login: "unread", free: 1, weekly: null },
+    ],
+  );
 });
 
 test("deadTakeoverIssuesOf maps only issues listed in stale heartbeats of other logins", () => {

@@ -18,7 +18,7 @@ import { pause } from "../../../scripts/clock.ts";
 import { DRIVE_LOCK_PREFIX } from "../../../scripts/pure/comment-markers.ts";
 import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
 import { parseExcludeLabels } from "../../../scripts/pure/exclude-labels.ts";
-import { KEEP_DEFAULT, keepOf, type RoomLine } from "../../../scripts/pure/room.ts";
+import { KEEP_DEFAULT, keepOf, type Percent, type RoomLine } from "../../../scripts/pure/room.ts";
 import { IMPOSSIBLE_FILE, parseImpossibleFile } from "../../../scripts/pure/impossible.ts";
 import { parseRecord } from "../../../scripts/pure/run-record.ts";
 import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
@@ -62,6 +62,7 @@ import {
   LOCK_TTL_MS,
   lockStateOf,
   MERGED_WINDOW_MS,
+  othersOf,
   ownHeartbeatIssuesOf,
   parseHeartbeats,
   parseLockComments,
@@ -73,6 +74,14 @@ import {
   type DashboardComment,
   type LockState,
 } from "./pure/dashboard.ts";
+import {
+  dealt,
+  needsReading,
+  PASSED_LIMIT_MS,
+  READING_FRESH_MS,
+  type Deal,
+  type Weekly,
+} from "./pure/deal.ts";
 import {
   cleanupWaits,
   dashboardParentsToRead,
@@ -117,8 +126,19 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         drive's login won the claim on its issue: assigned to it and labelled doing, its assigned event the
         earliest. A run that stopped is returned on its issue with a comment, the label ask and no assignee or
         doing, and its tab is removed.
-        {"status":"going","runs","started","closed","returned","superseded","going","dashboard"}: a terminal
+        Issues go to the member with the least weekly usage left. The drive starts ex-deps and the issues its own
+        heartbeat lists whatever is left. Every other issue that can start is dealt out in number order: the
+        member with the least percent of the 7-day window left takes as many as its free slots, then the next
+        one, equal percents by login. The members are this drive and every other one whose heartbeat is not
+        silent and shows a free slot. Each drive writes its percent and the time it read it into its heartbeat.
+        It reads it in every tick that could start something, and while ex-deps runs on any machine also when the
+        reading is missing or older than ${READING_FRESH_MS / 60_000} minutes, with a free slot and no held time ahead. While another
+        member's percent is missing or older than ${READING_FRESH_MS / 60_000} minutes, nothing is dealt. An issue this drive first
+        left ${PASSED_LIMIT_MS / 60_000} minutes ago or more starts here whatever the order or the readings say.
+        {"status":"going","runs","started","left","closed","returned","superseded","going","dashboard"}: a terminal
         still works, or a run started now.
+        {"status":"waiting","runs","left","closed","returned","superseded","dashboard"}: nothing of this drive
+        works, it had room and started nothing, and it left an issue to another member.
         {"status":"held","runs","keep","reason":"usage"|"unread","until","fiveHour"?,"sevenDay"?,"closed",
         "returned","superseded","going","dashboard"}: something could start, but room.sh check --keep <keep>,
         run once per tick that has something to start, said wait, so nothing started; runs going go on. reason,
@@ -129,6 +149,9 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         {"status":"idle","runs","started":[],"closed","returned","superseded","dashboard","digest"}: nothing
         works and nothing can start.
         started:    [{"kind":"workflow"|"pj-auto"|"deps","issue","url","terminal","session"}]
+        left:       [{"issue","url","why":"order","to"} | {"issue","url","why":"reading","of":[<login>...]}], the
+                    issues this drive left: to is the member the order gives it to, of the members whose percent
+                    is missing or old
         closed:     [{"kind","issue","url","terminal"}], the runs that finished, killed and removed
         returned:   [{"kind","issue","url","terminal","outcome":"asks"|"error"|"ended"|"exited"}], the runs
                     that stopped, returned on their issue, killed and removed
@@ -506,6 +529,11 @@ const roomCheck = (keep: number): RoomLine =>
     "room.sh check",
   ) as RoomLine;
 
+const weeklyOf = (sevenDay: Percent, readAtMs: number): Weekly => ({
+  leftPercent: Math.max(0, 100 - sevenDay.usedPercent),
+  readAtMs,
+});
+
 const gh = (args: readonly string[]): string => runOk(["gh", ...args]);
 
 const lines = <T>(text: string, what: string): readonly T[] =>
@@ -833,6 +861,8 @@ const tick = (args: readonly string[]): string => {
     deadTakeoverIssues: deadTakeoverIssuesOf(heartbeats, login),
     ownHeartbeatIssues: ownHeartbeatIssuesOf(heartbeats, login),
     depsLockHolder: lock.holder,
+    others: othersOf(heartbeats, login),
+    passed: heartbeat?.passed ?? new Map(),
   };
   const nexts = new Map(
     [...new Set([...parentsToRead(state), ...dashboardParentsToRead(state)])].map(
@@ -925,21 +955,47 @@ const tick = (args: readonly string[]): string => {
     ...listing(terminal),
     status: terminal.status ?? "none",
   }));
-  const room = planned.starts.length === 0 ? null : roomCheck(keepLabelOf(own));
-  const heldUntil =
+  const keptWeekly = heartbeat?.weekly ?? null;
+  const keptHeldUntil =
+    heartbeat !== undefined && heartbeat.heldUntil !== null && Date.parse(heartbeat.heldUntil) > now
+      ? heartbeat.heldUntil
+      : null;
+  const canStart = planned.starts.length > 0 || planned.shared.length > 0;
+  const room =
+    canStart || needsReading(planned.round.free, planned.round.deps, keptWeekly, keptHeldUntil, now)
+      ? roomCheck(keepLabelOf(own))
+      : null;
+  const readAtMs = Date.now();
+  const weekly =
+    room !== null && "sevenDay" in room ? weeklyOf(room.sevenDay, readAtMs) : keptWeekly;
+  const waitUntil =
     room !== null && room.status === "wait"
       ? localIsoOf(Date.parse(room.until), -new Date(Date.parse(room.until)).getTimezoneOffset())
       : null;
+  const deal: Deal =
+    room !== null && room.status === "room"
+      ? dealt(
+          planned.shared,
+          {
+            login,
+            free: planned.round.free - planned.starts.length,
+            weekly: weeklyOf(room.sevenDay, readAtMs),
+          },
+          state.others,
+          planned.passed,
+          now,
+        )
+      : { starts: [], left: [], passed: planned.passed };
   const lockBody = renderLockBody(login, new Date(now).toISOString());
   let lockNow = lock;
   const started: (Start & { readonly terminal: string; readonly session: string })[] = [];
-  if (heldUntil !== null) {
-    core(["label", self, `${HELD_LABEL}=${heldUntil}`]);
+  if (canStart && waitUntil !== null) {
+    core(["label", self, `${HELD_LABEL}=${waitUntil}`]);
   } else {
     if (own.labels?.[HELD_LABEL] !== undefined) {
       core(["label", self, `${HELD_LABEL}=`]);
     }
-    for (const s of planned.starts) {
+    for (const s of [...planned.starts, ...deal.starts]) {
       if (s.kind === "deps") {
         const posted = commentPosted(full, dashboard.number, lockBody);
         lockNow = lockOf(full, dashboard.number, login, now);
@@ -1005,7 +1061,9 @@ const tick = (args: readonly string[]): string => {
     login,
     runs,
     free: Math.max(0, planned.round.free - startedRuns.length),
-    heldUntil,
+    heldUntil: room === null ? keptHeldUntil : waitUntil,
+    weekly,
+    passed: deal.passed,
     going: holding.map((t) => ({ kind: t.kind, issue: t.issue, url: t.url })),
     issues: [
       ...new Set([
@@ -1021,13 +1079,13 @@ const tick = (args: readonly string[]): string => {
     commentEdited(full, heartbeat.commentId, heartbeatBody);
   }
   const shown = { number: dashboard.number, url: dashboard.url };
-  if (room !== null && room.status === "wait" && heldUntil !== null) {
+  if (canStart && room !== null && room.status === "wait") {
     return statusLine({
       status: "held",
       runs,
       keep: room.keep,
       reason: room.reason,
-      until: heldUntil,
+      until: waitUntil,
       ...(room.reason === "usage" ? { fiveHour: room.fiveHour, sevenDay: room.sevenDay } : {}),
       closed,
       returned,
@@ -1036,11 +1094,23 @@ const tick = (args: readonly string[]): string => {
       dashboard: shown,
     });
   }
+  if (going.length === 0 && started.length === 0 && deal.left.length > 0) {
+    return statusLine({
+      status: "waiting",
+      runs,
+      left: deal.left,
+      closed,
+      returned,
+      superseded,
+      dashboard: shown,
+    });
+  }
   if (!planned.idle) {
     return statusLine({
       status: "going",
       runs,
       started,
+      left: deal.left,
       closed,
       returned,
       superseded,

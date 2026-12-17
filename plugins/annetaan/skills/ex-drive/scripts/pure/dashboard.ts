@@ -2,6 +2,7 @@ import {
   DRIVE_HEARTBEAT_PREFIX,
   DRIVE_LOCK_PREFIX,
 } from "../../../../scripts/pure/comment-markers.ts";
+import type { Member, Weekly } from "./deal.ts";
 import type { Kind } from "./herdr.ts";
 import type { OpenIssue, Wait } from "./pick.ts";
 
@@ -87,7 +88,11 @@ export type MachineHeartbeat = {
   readonly login: string;
   readonly updatedAtMs: number;
   readonly stale: boolean;
+  readonly free: number;
+  readonly heldUntil: string | null;
+  readonly weekly: Weekly | null;
   readonly issues: readonly number[];
+  readonly passed: ReadonlyMap<number, number>;
 };
 
 export type HeartbeatInput = {
@@ -95,12 +100,14 @@ export type HeartbeatInput = {
   readonly runs: number;
   readonly free: number;
   readonly heldUntil: string | null;
+  readonly weekly: Weekly | null;
   readonly going: readonly {
     readonly kind: Kind;
     readonly issue: number | null;
     readonly url: string | null;
   }[];
   readonly issues: readonly number[];
+  readonly passed: ReadonlyMap<number, number>;
   readonly updatedAtIso: string;
 };
 
@@ -112,6 +119,31 @@ const issuesOf = (body: string): readonly number[] => {
     (a, b) => a - b,
   );
 };
+
+const FREE_LINE = /^Runs: \d+ going, (\d+) of \d+ free$/mu;
+
+const HELD_LINE = /^Runs: \d+ going, held until (\S+)$/mu;
+
+const WEEKLY_LINE = /^Weekly left: (\d+)% \(read (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)$/mu;
+
+const PASSED_LINE = /^Left to others: .*$/mu;
+
+const PASSED_ISSUE = /#([1-9]\d*) \(since (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)/gu;
+
+const weeklyOf = (body: string): Weekly | null => {
+  const [, percent, readAt] = WEEKLY_LINE.exec(body) ?? [];
+  return percent === undefined || readAt === undefined
+    ? null
+    : { leftPercent: Number(percent), readAtMs: Date.parse(readAt) };
+};
+
+const passedOf = (body: string): ReadonlyMap<number, number> =>
+  new Map(
+    [...(PASSED_LINE.exec(body)?.[0] ?? "").matchAll(PASSED_ISSUE)].map(([, issue, since]) => [
+      Number(issue),
+      Date.parse(since ?? ""),
+    ]),
+  );
 
 export const parseHeartbeats = (
   comments: readonly DashboardComment[],
@@ -125,8 +157,20 @@ export const parseHeartbeats = (
       login: comment.login,
       updatedAtMs: comment.updatedAtMs,
       stale: nowMs - comment.updatedAtMs >= staleMs,
+      free: Number(FREE_LINE.exec(comment.body)?.[1] ?? 0),
+      heldUntil: HELD_LINE.exec(comment.body)?.[1] ?? null,
+      weekly: weeklyOf(comment.body),
       issues: issuesOf(comment.body),
+      passed: passedOf(comment.body),
     }));
+
+export const othersOf = (
+  heartbeats: readonly MachineHeartbeat[],
+  selfLogin: string,
+): readonly Member[] =>
+  heartbeats
+    .filter((hb) => hb.login.toLowerCase() !== selfLogin.toLowerCase() && !hb.stale && hb.free > 0)
+    .map(({ login, free, weekly }) => ({ login, free, weekly }));
 
 export const deadTakeoverIssuesOf = (
   heartbeats: readonly MachineHeartbeat[],
@@ -154,15 +198,31 @@ export const ownHeartbeatIssuesOf = (
       .at(0)?.issues ?? [],
   );
 
+const isoOf = (ms: number): string => new Date(ms).toISOString();
+
 export const renderHeartbeat = (input: HeartbeatInput): string =>
   [
     `${DRIVE_HEARTBEAT_PREFIX}${input.login}`,
     input.heldUntil === null
       ? `Runs: ${input.going.length} going, ${input.free} of ${input.runs} free`
       : `Runs: ${input.going.length} going, held until ${input.heldUntil}`,
+    input.weekly === null
+      ? "Weekly left: not read"
+      : `Weekly left: ${input.weekly.leftPercent}% (read ${isoOf(input.weekly.readAtMs)})`,
     input.issues.length === 0
       ? `${ISSUES_LINE}none`
       : `${ISSUES_LINE}${input.issues.map((n) => `#${n}`).join(", ")}`,
+    ...(input.passed.size === 0
+      ? []
+      : [
+          `Left to others: ${[...input.passed]
+            .toSorted((a: readonly [number, number], b: readonly [number, number]) => a[0] - b[0])
+            .map(
+              ([issue, sinceMs]: readonly [number, number]) =>
+                `#${issue} (since ${isoOf(sinceMs)})`,
+            )
+            .join(", ")}`,
+        ]),
     ...input.going.map((run) =>
       run.kind === "deps" ? "- ex-deps" : `- ${run.kind} #${run.issue ?? ""} ${run.url ?? ""}`,
     ),

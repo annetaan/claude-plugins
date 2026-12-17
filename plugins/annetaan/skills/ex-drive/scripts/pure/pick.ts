@@ -6,6 +6,7 @@ import {
   type Edge,
 } from "../../../../scripts/pure/deps-graph.ts";
 import type { Next } from "../../../../scripts/pure/project-view.ts";
+import type { Member, RunStart } from "./deal.ts";
 import { DEPS_START, type DriveTerminal, type Start } from "./herdr.ts";
 
 export type PrRef = { readonly url: string; readonly draft: boolean; readonly state: string };
@@ -56,6 +57,8 @@ export type TickState = {
   readonly deadTakeoverIssues: ReadonlyMap<number, ReadonlySet<string>>;
   readonly ownHeartbeatIssues: ReadonlySet<number>;
   readonly depsLockHolder: string | null;
+  readonly others: readonly Member[];
+  readonly passed: ReadonlyMap<number, number>;
 };
 
 export type NextRead = Next | { readonly failure: string };
@@ -80,6 +83,8 @@ export type Round = {
 export type Plan = {
   readonly round: Round;
   readonly starts: readonly Start[];
+  readonly shared: readonly RunStart[];
+  readonly passed: ReadonlyMap<number, number>;
   readonly idle: boolean;
   readonly staleHash: string;
 };
@@ -297,7 +302,7 @@ const startOf = (
   issue: OpenIssue,
   nexts: ReadonlyMap<number, NextRead>,
   takeover: ReadonlySet<number>,
-): Start | null => {
+): RunStart | null => {
   if (issue.project) {
     return startsProject(nexts.get(issue.number))
       ? { kind: "pj-auto", issue: issue.number, url: issue.url }
@@ -314,8 +319,8 @@ export const startable = (
   heldFiles: readonly (readonly string[])[],
   limit: number,
   takeover: ReadonlySet<number>,
-): readonly Start[] => {
-  const starts: Start[] = [];
+): readonly RunStart[] => {
+  const starts: RunStart[] = [];
   const taken: (readonly string[])[] = [...heldFiles];
   for (const issue of candidates) {
     const start = startOf(issue, nexts, takeover);
@@ -340,26 +345,56 @@ export const staleHashOf = (stale: readonly OpenIssue[]): string =>
     )
     .digest("hex");
 
+type Picked = { readonly starts: readonly Start[]; readonly shared: readonly RunStart[] };
+
+const pickedOf = (
+  state: TickState,
+  nexts: ReadonlyMap<number, NextRead>,
+  round: Round,
+  candidates: readonly OpenIssue[],
+): Picked => {
+  if (round.free === 0 || round.deps === "going") {
+    return { starts: [], shared: [] };
+  }
+  if (round.deps === "start") {
+    return { starts: [DEPS_START], shared: [] };
+  }
+  const byNo = new Map(state.issues.map((issue) => [issue.number, issue]));
+  const filesHeldBy = (numbers: Iterable<number>): readonly (readonly string[])[] =>
+    [...numbers].map((n) => filesOf(byNo.get(n)));
+  const heldFiles = filesHeldBy([...round.held, ...round.otherHeld, ...round.selfManual]);
+  const starts = startable(
+    candidates.filter((issue) => round.ownOrphans.has(issue.number)),
+    nexts,
+    heldFiles,
+    round.free,
+    round.takeover,
+  );
+  const left = round.free - starts.length;
+  const shared = startable(
+    candidates.filter((issue) => !round.ownOrphans.has(issue.number)),
+    nexts,
+    [...heldFiles, ...filesHeldBy(round.ownOrphans)],
+    left === 0 ? 0 : state.others.reduce((sum, other) => sum + other.free, left),
+    round.takeover,
+  );
+  return { starts, shared };
+};
+
 export const plan = (state: TickState, nexts: ReadonlyMap<number, NextRead>): Plan => {
   const round = roundOf(state);
+  const candidates = candidatesOf(state, round);
+  const open = numbersOf(candidates);
   const going = round.judged.some((j) => j.outcome === "going");
-  let starts: readonly Start[] = [];
-  if (round.free > 0 && round.deps === "start") {
-    starts = [DEPS_START];
-  } else if (round.free > 0 && round.deps === "pick") {
-    const byNo = new Map(state.issues.map((issue) => [issue.number, issue]));
-    starts = startable(
-      candidatesOf(state, round),
-      nexts,
-      [...round.held, ...round.otherHeld, ...round.selfManual].map((n) => filesOf(byNo.get(n))),
-      round.free,
-      round.takeover,
-    );
-  }
+  const { starts, shared } = pickedOf(state, nexts, round, candidates);
   return {
     round,
     starts,
-    idle: starts.length === 0 && !going,
+    shared,
+    passed: new Map(
+      [...state.passed].filter(([issue]: readonly [number, number]) => open.has(issue)),
+    ),
+    idle: starts.length === 0 && shared.length === 0 && !going,
     staleHash: staleHashOf(round.stale),
   };
 };
