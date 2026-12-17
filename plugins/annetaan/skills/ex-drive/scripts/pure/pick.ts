@@ -6,6 +6,7 @@ import {
   type Edge,
 } from "../../../../scripts/pure/deps-graph.ts";
 import type { Next } from "../../../../scripts/pure/project-view.ts";
+import { assignedTo, byHand, sameLogin } from "./claim.ts";
 import type { Member, RunStart } from "./deal.ts";
 import { DEPS_START, type DriveTerminal, type Start } from "./herdr.ts";
 
@@ -18,6 +19,7 @@ export type IssueEnd = {
   readonly closedAtMs: number | null;
   readonly prs: readonly PrRef[];
   readonly assignees: readonly string[];
+  readonly labels: readonly string[];
 };
 
 export type Outcome =
@@ -74,7 +76,7 @@ export type Round = {
   readonly deps: DepsPhase;
   readonly held: ReadonlySet<number>;
   readonly otherHeld: ReadonlySet<number>;
-  readonly takeover: ReadonlySet<number>;
+  readonly takenByHand: ReadonlySet<number>;
   readonly ownOrphans: ReadonlySet<number>;
   readonly yielding: ReadonlySet<number>;
   readonly returning: ReadonlySet<number>;
@@ -119,11 +121,6 @@ const byNumber = (a: { readonly number: number }, b: { readonly number: number }
 export const isStale = (issue: OpenIssue): boolean =>
   issue.inSet && issue.record?.fingerprint !== issue.fingerprint;
 
-const sameLogin = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
-
-const assignedTo = (assignees: readonly string[], login: string): boolean =>
-  assignees.some((assignee) => sameLogin(assignee, login));
-
 const takenFrom = (
   contested: ReadonlyMap<number, ReadonlySet<string>>,
   issue: number,
@@ -141,7 +138,9 @@ export const outcomeOf = (
   if (
     t.kind !== "deps" &&
     end !== undefined &&
-    (!assignedTo(end.assignees, login) || (t.live && takenFrom(contested, end.number, login)))
+    (byHand(t.kind === "pj-auto", end.labels) ||
+      !assignedTo(end.assignees, login) ||
+      (t.live && takenFrom(contested, end.number, login)))
   ) {
     return !end.open &&
       t.live &&
@@ -234,10 +233,12 @@ export const roundOf = (state: TickState): Round => {
   );
   const dead = (issue: OpenIssue, assignee: string): boolean =>
     state.deadTakeoverIssues.get(issue.number)?.has(assignee.toLowerCase()) === true;
+  const manual = (issue: OpenIssue): boolean => byHand(issue.project, issue.labels);
+  const driven = (issue: OpenIssue): boolean => issue.labels.includes("driving") && !manual(issue);
   const inSet = state.issues.filter((issue) => issue.inSet);
   const otherHeld = numbersOf(
     inSet.filter((issue) =>
-      issue.assignees.some((a) => !sameLogin(a, state.login) && !dead(issue, a)),
+      issue.assignees.some((a) => !sameLogin(a, state.login) && (manual(issue) || !dead(issue, a))),
     ),
   );
   const mine = (issue: OpenIssue): boolean => assignedTo(issue.assignees, state.login);
@@ -251,13 +252,6 @@ export const roundOf = (state: TickState): Round => {
         (fromSelf(issue) || (issue.assignees.length === 0 && state.contested.has(issue.number))),
     ),
   );
-  const deadTargets = inSet.filter(
-    (issue) =>
-      !otherHeld.has(issue.number) &&
-      !announced.has(issue.number) &&
-      !mine(issue) &&
-      issue.assignees.some((a) => dead(issue, a)),
-  );
   const ownCandidates = inSet.filter(
     (issue) =>
       mine(issue) &&
@@ -266,7 +260,7 @@ export const roundOf = (state: TickState): Round => {
       !released.has(issue.number),
   );
   const ownListed = ownCandidates.filter(
-    (issue) => issue.labels.includes("doing") && state.ownHeartbeatIssues.has(issue.number),
+    (issue) => driven(issue) && state.ownHeartbeatIssues.has(issue.number),
   );
   const ownOrphans = numbersOf(ownListed.filter((issue) => !fromSelf(issue)));
   const yielding = numbersOf(ownListed.filter(fromSelf));
@@ -274,7 +268,7 @@ export const roundOf = (state: TickState): Round => {
     state.issues.filter(
       (issue) =>
         issue.labels.includes("ask") &&
-        issue.labels.includes("doing") &&
+        driven(issue) &&
         mine(issue) &&
         state.ownHeartbeatIssues.has(issue.number) &&
         !held.has(issue.number) &&
@@ -292,7 +286,9 @@ export const roundOf = (state: TickState): Round => {
     deps: depsPhase(judged, stale, state),
     held,
     otherHeld,
-    takeover: new Set([...deadTargets.map((issue) => issue.number), ...ownOrphans]),
+    takenByHand: numbersOf(
+      state.issues.filter((issue) => manual(issue) && issue.labels.includes("driving")),
+    ),
     ownOrphans,
     yielding,
     returning,
@@ -342,17 +338,13 @@ export const startsProject = (next: NextRead | undefined): boolean =>
 
 const filesOf = (issue: OpenIssue | undefined): readonly string[] => issue?.record?.files ?? [];
 
-const startOf = (
-  issue: OpenIssue,
-  nexts: ReadonlyMap<number, NextRead>,
-  takeover: ReadonlySet<number>,
-): RunStart | null => {
+const startOf = (issue: OpenIssue, nexts: ReadonlyMap<number, NextRead>): RunStart | null => {
   if (issue.project) {
     return startsProject(nexts.get(issue.number))
       ? { kind: "pj-auto", issue: issue.number, url: issue.url }
       : null;
   }
-  return issue.labels.includes("doing") && !takeover.has(issue.number)
+  return byHand(issue.project, issue.labels)
     ? null
     : { kind: "workflow", issue: issue.number, url: issue.url };
 };
@@ -362,12 +354,11 @@ export const startable = (
   nexts: ReadonlyMap<number, NextRead>,
   heldFiles: readonly (readonly string[])[],
   limit: number,
-  takeover: ReadonlySet<number>,
 ): readonly RunStart[] => {
   const starts: RunStart[] = [];
   const taken: (readonly string[])[] = [...heldFiles];
   for (const issue of candidates) {
-    const start = startOf(issue, nexts, takeover);
+    const start = startOf(issue, nexts);
     if (starts.length >= limit) {
       break;
     }
@@ -417,7 +408,6 @@ const pickedOf = (
     nexts,
     heldFiles,
     round.free,
-    round.takeover,
   );
   const left = round.free - starts.length;
   const shared = startable(
@@ -425,7 +415,6 @@ const pickedOf = (
     nexts,
     [...heldFiles, ...filesHeldBy(round.ownOrphans)],
     left === 0 ? 0 : state.others.reduce((sum, other) => sum + other.free, left),
-    round.takeover,
   );
   return { starts, shared };
 };
@@ -495,12 +484,11 @@ const takenWaits = (state: TickState, round: Round): readonly Wait[] =>
     .filter(
       (issue) =>
         issue.inSet &&
-        ((!issue.project && issue.labels.includes("doing")) ||
+        (byHand(issue.project, issue.labels) ||
           round.announced.has(issue.number) ||
           round.selfManual.has(issue.number)) &&
         !round.held.has(issue.number) &&
         !round.otherHeld.has(issue.number) &&
-        !round.takeover.has(issue.number) &&
         !round.released.has(issue.number),
     )
     .toSorted(byNumber)

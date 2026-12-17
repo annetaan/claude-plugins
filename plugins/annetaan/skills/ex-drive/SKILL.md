@@ -27,10 +27,17 @@ it is the drive.
 Each member runs one drive, in their own clone on their own machine, under their own GitHub account. Two drives on
 one account are not supported. The drives share their state on GitHub:
 
-- **The claim.** Before a run's tab opens, the drive assigns the issue to its account, reads it again, and then labels
-  it `doing`. When two machines assign it at once, the earlier assignment on the issue's timeline wins, and the other
-  drive takes its own account off the issue and opens no tab. It does the same when the issue carries `ask` by then,
-  because another drive returned it meanwhile.
+- **The claim.** Before a run's tab opens, the drive reads the issue again and writes nothing when a person took it by
+  hand meanwhile. Then it assigns the issue to its account, reads it once more, and labels it `driving`. When two
+  machines assign it at once, the earlier assignment on the issue's timeline wins, and the other drive takes its own
+  account off the issue and opens no tab. It does the same when the issue carries `ask` by then, because another drive
+  returned it meanwhile. `doing` on a plain issue means a person took it: when the issue carries it by then, the drive
+  leaves the account and the label to that person and opens no tab. It writes nothing more either when its account is no
+  longer on the issue.
+- **A take by hand.** `/annetaan:workflow` on an issue, or a person, labels it `doing`, and `doing` outranks `driving`.
+  No drive starts or takes over such a plain issue, and a drive that runs it closes its tab at its next tick. Each tick
+  takes `driving` off every plain issue that carries both. On a project parent `doing` only says that the project was
+  split.
 - **The dashboard.** One open issue labelled `drive-dashboard` shows what is in progress and by whom, what waits on a
   person, and the pull requests merged in the last 24 hours. A drive creates it, or reopens it when a person closed
   it. Each machine keeps one `**[ex-drive]** Machine: <login>` comment there with its runs, the issues it holds and
@@ -48,22 +55,24 @@ one account are not supported. The drives share their state on GitHub:
   dashboard issue. The comment carries its update time, and the holding drive refreshes it on every tick while
   ex-deps runs. It lapses 30 minutes after its last refresh, so a drive that stopped ticking loses it.
 - **Takeover.** A machine whose comment was last updated 15 minutes ago or more is silent. Another drive takes over the
-  issues that comment lists, and never an issue a member took up by hand. It first writes `Taking over: #<n> from
-  <login>` into its own comment and reads the comments again. When the silent machine updated its comment or began to
-  give the issue back meanwhile, the takeover is dropped and nothing is written on the issue. Every drive updates its
-  comment at the start of a tick, before it reads anything it decides from. A silent machine that comes back closes the
-  tabs of the issues it no longer holds, and of the ones another comment announces it takes from this machine, and
-  writes nothing to GitHub for them. When an announced takeover was dropped, it starts the issue again at a later tick.
-  When a machine stops in the middle of a takeover, its comment goes on announcing the issue. Meanwhile the login it
-  names does not run the issue, no drive starts it while it is assigned to nobody, and a third drive may still take it
-  over. The next tick of the stopped machine clears the line. When that machine is gone for good, delete its comment.
+  issues that comment lists, and never a plain issue labelled `doing`, which a member took up by hand. It first writes
+  `Taking over: #<n> from <login>` into its own comment and reads the comments again. When the silent machine updated
+  its comment or began to give the issue back meanwhile, or a person took the issue by hand, the takeover is dropped and
+  nothing is written on the issue. Every drive updates its comment at the start of a tick, before it reads anything it
+  decides from. A silent machine that comes back closes the tabs of the issues it no longer holds, and of the ones
+  another comment announces it takes from this machine, and writes nothing to GitHub for them. When an announced
+  takeover was dropped, it starts the issue again at a later tick. When a machine stops in the middle of a takeover, its
+  comment goes on announcing the issue. Meanwhile the login it names does not run the issue, no drive starts it while it
+  is assigned to nobody, and a third drive may still take it over. The next tick of the stopped machine clears the line.
+  When that machine is gone for good, delete its comment.
 - **Giving back.** Before a drive hands a stopped run back or releases the issue of a closed tab, it writes `Giving
-  back: #<n>` into its own comment and reads the comments again. When another comment announces it takes the issue
-  from this machine, the drive writes nothing on the issue, closes the tab and keeps the issue listed, and the issue
-  starts again at a later tick when the takeover was dropped. While a silent machine's comment says `Giving back:`, no
-  drive takes that issue over, because the machine may still finish the edit when it wakes. Its next tick clears the
-  line. When a machine is gone for good with that line in its comment, take its account and `doing` off the issue:
-  deleting the comment does not free it.
+  back: #<n>` into its own comment and reads the comments again. When another comment announces it takes the issue from
+  this machine, the drive writes nothing on the issue, closes the tab and keeps the issue listed, and the issue starts
+  again at a later tick when the takeover was dropped. While a silent machine's comment says `Giving back:`, no drive
+  takes that issue over, because the machine may still finish the edit when it wakes. Its next tick clears the line.
+  When a machine is gone for good with that line in its comment, take its account off the issue: deleting the comment
+  does not free it. When a person took the issue by hand meanwhile, the drive writes nothing on it and only closes the
+  tab.
 
 ## Paths: `$DRIVE`
 
@@ -134,8 +143,8 @@ never. After `stop`, say none of them.
 - With `mac.sleep` 0: give neither command.
 - With `mac` `null`: keep the machine awake while the drive runs. Give no command.
 - Always: while the drive runs, keep the machine online, the lid open and Herdr.app open.
-- Always: closing a run's tab gives its issue back (the drive takes the account and `doing` off it, unless another
-  machine is taking the issue over), and closing the drive's tab ends its runs.
+- Always: closing a run's tab gives its issue back (the drive takes the account and `driving` off it, unless another
+  machine is taking the issue over or a person took it by hand), and closing the drive's tab ends its runs.
 
 ## serve
 
@@ -170,9 +179,9 @@ dashboard issue `dashboard.url`. `going`, `waiting`, `held` and `idle` each add:
 - one line per entry of `returned`, with its `url` and its `outcome` in plain words: the run stopped and was handed
   back on its issue, labelled `ask`. The user reads the `**[ex-drive]**` comment there, updates the issue and removes
   `ask` to give it back to the drives.
-- one line per entry of `superseded`, with its `url`: another machine or a person holds the issue now, or another
-  machine is taking it over, so this machine closed its tab. For ex-deps it means this machine lost the lock, and the
-  drive starts ex-deps again once the lock is free.
+- one line per entry of `superseded`, with its `url`: another machine or a person holds the issue now, also the user who
+  took it by hand under this account, or another machine is taking it over, so this machine closed its tab. For ex-deps
+  it means this machine lost the lock, and the drive starts ex-deps again once the lock is free.
 
 Then:
 
@@ -227,6 +236,7 @@ Then:
 - One drive per clone and per GitHub account. `start` keeps the one that runs, in any space.
 - The drive never types into a run's session. It closes a run's tab when the run merged, when it handed the stopped
   run back on its issue, or when another machine or person holds the issue now or is taking it over.
-- On GitHub the drive writes only its claims, the dashboard issue's body, its own machine comment, lock comments, and
-  a stopped run's return comment and labels, and nothing on an issue another machine or person holds.
+- On GitHub the drive writes only its claims, the dashboard issue's body, its own machine comment, lock comments, and a
+  stopped run's return comment and labels, and nothing on an issue another machine or person holds, except that it takes
+  `driving` off a plain issue labelled `doing`.
 - Each run starts with the user's own settings and permissions, and nothing is added to its command line.

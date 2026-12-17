@@ -13,9 +13,12 @@ its own, so the other drive, the person and the machines can act between any two
 code each step stands for:
 
 - **The claim** (`claimed` and `claimOf` in `drive.ts`, `claimWinner` in `scripts/pure/claim.ts`): in a takeover,
-  announce it, check it and remove the dead assignees. Then add itself, and nothing else, and read the issue again.
-  When another login was assigned first, or the issue carries `ask` because another drive returned it meanwhile, remove
-  itself and nothing else. Otherwise add `doing` when it is missing, and start the run.
+  announce it and check it. Then read the issue, and write nothing when it carries `doing`, because a person took it
+  since the tick read it. Otherwise remove the dead assignees in a takeover, add itself, and nothing else, and read the
+  issue again. When its login is not on the issue any more, write nothing. When another login was assigned first, remove
+  itself and nothing else. When the issue carries `doing`, a person took it: write nothing. When it carries `ask`,
+  because another drive returned it meanwhile, remove itself and nothing else. Otherwise add `driving` when it is
+  missing, and start the run.
 - **The ex-deps lock** (`lockStateOf` in `scripts/pure/dashboard.ts`, the deps start and the finale of `tick`): post
   a lock comment, read the locks again, hold when the lowest live comment is its own, delete its other live ones,
   refresh the comment each tick while ex-deps works, delete it when ex-deps is done. A comment lapses 30 minutes
@@ -25,32 +28,34 @@ code each step stands for:
   wait for a reading and the 15 minutes is such a subset.
 - **The heartbeat and the takeover** (`heartbeatAt`, `deadTakeoverIssuesOf`, `contestedIssuesOf` and
   `ownHeartbeatIssuesOf` in `scripts/pure/dashboard.ts`, `takeoverConfirmed` in `drive.ts`, `roundOf` in
-  `scripts/pure/pick.ts`): each tick starts by refreshing its heartbeat and ends by writing it with the issues it
-  runs. A heartbeat older than 15 minutes, three steps, marks its machine dead. The other drive announces the takeover
-  in its own heartbeat, reads the heartbeats again, and only when the machine is still dead, and its heartbeat does not
-  give the issue back, removes it from the issue and claims it. A machine comment also keeps an issue whose return
-  stopped halfway: it carries `ask`, `doing` and the login, and no terminal holds it. It starts again once the person
-  removes `ask`. A drive started again claims its own listed issues back (its orphans), except one the other heartbeat
-  announces it takes from this login: it closes its run on it, starts none and keeps it listed. No drive starts an
-  announced issue that is assigned to nobody, because the announcing drive may still remove the login it named. Each
-  side writes before it reads the other's heartbeat, so at least one of them sees the other.
-- **The judging of terminals** (`outcomeOf` in `scripts/pure/pick.ts`): finished, superseded, released, asks,
-  error, ended and exited, from the terminal's state and the issue's.
+  `scripts/pure/pick.ts`): each tick starts by refreshing its heartbeat and ends by writing it with the issues it runs.
+  A heartbeat older than 15 minutes, three steps, marks its machine dead. The other drive announces the takeover in its
+  own heartbeat, reads the heartbeats again, and only when the machine is still dead, and its heartbeat does not give
+  the issue back, and no person took the issue, removes it from the issue and claims it. A machine comment also keeps an
+  issue whose return stopped halfway: it carries `ask`, `driving` and the login, and no terminal holds it. It starts
+  again once the person removes `ask`. A drive started again claims its own listed issues back (its orphans), except one
+  the other heartbeat announces it takes from this login: it closes its run on it, starts none and keeps it listed. No
+  drive starts an announced issue that is assigned to nobody, because the announcing drive may still remove the login it
+  named. Each side writes before it reads the other's heartbeat, so at least one of them sees the other.
+- **The judging of terminals** (`outcomeOf` in `scripts/pure/pick.ts`): finished, superseded, released, asks, error,
+  ended and exited, from the terminal's state and the issue's. A run on an issue that carries `doing` is superseded.
+  Before a tick judges, it takes `driving` off every issue that carries both labels, and no drive starts or takes over
+  an issue that carries `doing`.
 - **The return and the release** (`tick` in `drive.ts`): both first announce the give-back in the drive's own heartbeat
   and read the heartbeats. When the other heartbeat announces it takes the issue from this login, the drive writes
   nothing on the issue, closes the tab and keeps the issue listed. Otherwise it checks `claimOf`. The return then
-  comments, adds `ask`, and removes itself and `doing`. One that lost the issue removes only itself. The release removes
-  itself and `doing` in one edit and adds no `ask`. The other drive takes over no issue a silent heartbeat gives back,
-  and both sides write before they read, so at least one of them sees the other.
-- **The run's start check** (`takeWrite` in `scripts/issue.ts`): a run refuses a closed issue, one with another
-  assignee and an unassigned one that carries `ask`. It starts at once on an issue that is its own and carries `doing`.
-  Otherwise it adds itself when nobody is assigned, reads the issue again, stops on another assignee, removes itself
-  and stops on `ask`, and then adds `doing` when it is missing.
+  comments, adds `ask`, and removes itself and `driving`. One that lost the issue removes only itself. The release
+  removes itself and `driving` in one edit and adds no `ask`. On an issue that carries `doing` both write nothing and
+  close the tab. The other drive takes over no issue a silent heartbeat gives back, and both sides write before they
+  read, so at least one of them sees the other.
+- **The run's start check** (`takeWrite` in `scripts/issue.ts`): a drive's run writes nothing. It works only on an open
+  issue that is assigned to its login alone and carries `driving` and not `doing`, and stops on any other.
 
 One step of the clock is 5 minutes. A drive ticks one or more times in each step, as it looks every 2 minutes.
 
-Machines crash (their runs die with them), start again, sleep and wake. The person takes an issue by hand under any
-login, removes `ask`, and edits an issue so that ex-deps has to judge it again.
+Machines crash (their runs die with them), start again, sleep and wake. The person takes an issue nobody holds by hand
+under any login, adds `doing` to an issue a drive holds under the same login, removes `ask`, and edits an issue so that
+ex-deps has to judge it again.
 
 The promises are invariants:
 
@@ -58,15 +63,22 @@ The promises are invariants:
 - `oneRunPerIssue`: at most one machine runs an issue, of the machines that are awake and whose drive has ticked since
   they woke.
 - `withinSlots`: a machine never holds more runs than its slots.
-- `manualRunsUntouched`: an issue a person took up by hand is never claimed, run or released by a drive.
-- `returnedToPeople`: an issue a drive returned carries `ask`, and neither `doing` nor that drive's login.
+- `manualRunsUntouched`: an issue nobody held that a person took up by hand is never claimed, run or released by a
+  drive.
+- `runEndsWhenTaken`: an issue a person took from the drive of the same login keeps `doing`, and no run works on it on a
+  machine whose drive has ticked in a later step.
+- `takerStaysAssigned`: the person of the line above stays assigned, whichever drive acts on the issue, unless they took
+  it between a drive's last read and the edit that takes their login off.
+- `returnedToPeople`: an issue a drive returned carries `ask`, and neither `doing`, `driving` nor that drive's login.
 - `noWriteOnLostIssue`: a drive writes nothing on an issue another login won.
 
 The paths are observations, so a model that drifts away from one fails the check: `claimLost` (a claim lost and taken
-back), `tookOver` (a silent machine's issue taken over), `takeoverDropped` (an announced takeover dropped because the
-silent machine came back or gives the issue back), `giveBackDropped` (a give-back dropped because the other machine
-announced the takeover), `yielded` (a machine back from silence leaving an issue to the takeover under way),
-`orphanRestarted` (a drive started again claiming its own orphan), `lockLapsed` (a lapsed lock won by the other
+back), `claimByHand` (a claim dropped because a person took the issue), `claimSkipped` and `takeoverByHand` (a claim and
+a takeover dropped before any write on the issue, because a person took it), `runEndedByTake` (a run ended because a
+person took its issue), `tookOver` (a silent machine's issue taken over), `takeoverDropped` (an announced takeover
+dropped because the silent machine came back or gives the issue back), `giveBackDropped` (a give-back dropped because
+the other machine announced the takeover), `yielded` (a machine back from silence leaving an issue to the takeover under
+way), `orphanRestarted` (a drive started again claiming its own orphan), `lockLapsed` (a lapsed lock won by the other
 machine), `lockRefreshed` (a lock refreshed past its 30 minutes by a long ex-deps), `depsSuperseded` (an ex-deps
 superseded), `runSuperseded` (a run superseded on its machine), `returned` (a stopped run returned), `released` (a run
 released by closing its tab), `claimReturned` (a claim undone because the issue carries `ask`), `returnKept` (a return
@@ -79,12 +91,6 @@ The code as it ships breaks some promises. Each such race is an observation the 
 the narrowed promise. A fix that closes the race makes the check fail until the observation leaves and the promise is
 whole again.
 
-- `handTakeClaimed` (#511), next to `manualRunsUntouched`. A person takes an issue by hand while a drive still holds
-  something for it: under the drive's login while its claim is under way, or while its heartbeat still lists the
-  issue because the drive stopped between a release and its heartbeat; or under any login while a run tab on the
-  issue still works, such as the run of a machine that slept through the takeover, after the other drive released the
-  issue. Adding an assignee who is already there writes nothing, so `claimOf` sees one assignee and the drive runs the
-  person's issue as its own, and a run that still works goes on until its drive's next tick.
 - `depsOnAdoptedLock` (#514), next to `oneDepsRun`. A drive started again posts a lock comment, finds its own comment from
   before the stop still live and lowest, and starts ex-deps under that one without refreshing it. The old comment
   lapses before the next refresh, and the other drive starts a second ex-deps.
@@ -98,6 +104,8 @@ six times, the rest once. Other choices keep the search on the races:
 - A machine whose heartbeat is 15 minutes old or more wakes or starts again nine times as often as one whose
   heartbeat is fresh.
 - A machine whose ex-deps works crashes twice as often as one whose ex-deps does not.
+- `peopleTakeDuringTakeover`, listed twice, lets a person take an issue from their own drive while another drive
+  announces its takeover.
 - A tick leaves a random subset of the issues to the other drive one time in `LEAVE_ODDS`, and otherwise leaves none.
 - `drives` ticks a drive once per step of the clock, or again when a terminal has news. `drivesEarly`, listed once,
   ticks it again in the same step without news.
@@ -121,10 +129,20 @@ six times, the rest once. Other choices keep the search on the races:
 - A drive session that hangs while its runs keep working, which no comment on GitHub can tell from a dead machine.
 - The window between a machine waking and its drive's first tick, which no protocol on GitHub can close. The
   promises about runs count only machines whose drive has ticked since they woke.
-- A drive, or the run it started, that passes its last read of an issue and then stands still, its machine silent for
-  15 minutes while its comment still lists the issue. Another drive takes the issue over, runs it and returns it, and
-  only then does the first one add `doing`, on an issue labelled `ask`. No read on GitHub can close it. The model
-  allows this, and the search is not expected to reach it: 2,000,000 traces did not.
+- A person who only assigns an issue to themselves, with no `doing`, while a drive claims it under the same login. It
+  looks the same as the claim.
+- A person who adds `doing` between a drive's last read of the issue and the edit that takes their login off: the
+  release, the return or an undone claim of their own drive, or the takeover of another one. That is a few seconds, or
+  longer when the machine sleeps in between. They lose the assignee and `doing` stays, so no drive starts the issue.
+  After a takeover the other drive's login stays assigned, because its claim then reads the same as a take under that
+  login. GitHub has no conditional edit. The model allows this take and `takerStaysAssigned` excepts it by name; the
+  observation `takerUnassignedInGap` shows that it happens.
+- A person who labels an issue nobody holds `doing` without assigning it, in the seconds between a claim's first read
+  and its assignment. The drive starts nothing, but its login stays assigned.
+- A drive that passes its last read of an issue and then stands still, its machine silent for 15 minutes while its
+  comment still lists the issue. Another drive takes the issue over, runs it and returns it, and only then does the
+  first one add `driving`, on an issue labelled `ask`. No read on GitHub can close it. The model allows this, and the
+  search is not expected to reach it: 2,000,000 traces did not.
 - A replay of the model's traces against the code.
 
 ## Running it

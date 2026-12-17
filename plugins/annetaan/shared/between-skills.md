@@ -113,7 +113,8 @@ does, and then closes the parent through `cleanup.sh close` as `cleanup` does.
 | `ready` | Every decision is settled and the body is complete for its day. pj-auto can work on it. |
 | `blocker` | pj-auto stopped on this. Settle it before anything else. |
 | `project` | The parent issue of a pj project. Its sub-issues are the project's tasks. |
-| `doing` | Work has started: a pj parent split or claimed, or an issue taken by workflow or ex-drive. |
+| `doing` | Work has started: a pj parent split into tasks, or an issue a person's run took. |
+| `driving` | An ex-drive machine runs this issue. Its drive adds and removes this label. |
 
 **`issue.sh label`, `take`, `open`, `sub --label` and `parent` make sure a label exists before they first add it**, with the color
 and the description `issue.ts` holds. A label the repository already has is reused as it is and never overwritten.
@@ -124,18 +125,23 @@ alone, so the user runs `/annetaan:pj-auto <P>` after ticking, and `--next` name
 
 The parent never gets `ready` and is never worked on.
 
-The split step adds `doing` to the parent once its sub-issues are filed. A standalone `workflow` run adds it to its
-one issue: with `issue.sh take` on the issue its request names, which also assigns that issue to the person running it
-and refuses a parent or a sub-issue of one (`project`), because the pj skills own those, or with `issue.sh open`,
-which files the request as a new issue labelled `doing` and assigned to that person. `take` assigns the issue first,
-reads it again, and only then adds `doing`. It stops `assigned` on an issue someone else is assigned to, stops `ask`
-on one labelled `ask` that is assigned to nobody, and writes nothing on one the person is assigned to that already
-carries `doing`. `ex-drive` adds it to a plain issue or a parent before it starts a run on it, after it assigned the
-drive's login and read that the issue carries no `ask`. Nothing else adds it, and no comment goes with adding it.
-`ex-drive` takes it off with its assignee when it returns a stopped run to a human, adding `ask` and a comment, and
-when the user closes a run's tab by hand while the drive runs, adding nothing. Nothing else takes it off, and it stays
-on a closed issue. `ex-drive` reads it with the assignees to tell an issue another machine or a person works on from one
-nobody holds. A project counts as split by having a sub-issue (**Picking the project**), not by `doing`.
+The split step adds `doing` to the parent once its sub-issues are filed. A standalone `workflow` run adds it to its one
+issue: with `issue.sh take` on the issue its request names, which also assigns that issue to the person running it and
+refuses a parent or a sub-issue of one (`project`), because the pj skills own those, or with `issue.sh open`, which
+files the request as a new issue labelled `doing` and assigned to that person. `take` assigns the issue first, reads it
+again, and only then adds `doing`. It stops `assigned` on an issue someone else is assigned to, stops `ask` on one
+labelled `ask` that is assigned to nobody, and writes nothing on one the person is assigned to that already carries
+`doing`. A person may add it by hand. Nothing else adds it, no skill takes it off, and it stays on a closed issue. On a
+plain issue it means a person took it, so `ex-drive` neither starts nor goes on running it.
+
+`ex-drive` adds `driving` to a plain issue or a parent before it starts a run on it, after it assigned the drive's login
+and read that the issue carries no `ask` and, when plain, no `doing`. In that run `take` writes nothing, and stops
+`not-driven` when the drive no longer holds the issue. The drive takes `driving` off with its assignee when it returns a
+stopped run to a human, adding `ask` and a comment, and when the user closes a run's tab by hand, adding nothing.
+`doing` outranks it: the drive takes `driving` alone off a plain issue that carries both. It stays on a closed issue
+too.
+
+A project counts as split by having a sub-issue (**Picking the project**), not by `doing`.
 
 **A stub never carries `ready`.** The doctor step has the writer draw it into a full body first.
 

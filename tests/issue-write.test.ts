@@ -2,6 +2,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -94,14 +95,53 @@ esac
   { mode: 0o755 },
 );
 
-const env = { ...process.env, PATH: `${bin}:${process.env["PATH"] ?? ""}` };
+writeFileSync(
+  join(bin, "hc"),
+  `#!/usr/bin/env bash
+FAKE='${fake}'
+echo "$*" >> "$FAKE/hc.log"
+if [ ! -e "$FAKE/terminal" ]; then echo '{"error":{"kind":"not_found","message":"no terminal"}}' >&2; exit 3; fi
+cat "$FAKE/terminal"
+`,
+  { mode: 0o755 },
+);
+
+const env = {
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== "HC_TERMINAL_ID")),
+  PATH: `${bin}:${process.env["PATH"] ?? ""}`,
+};
 
 type Ran = { readonly code: number | null; readonly stdout: string; readonly stderr: string };
 
-const issue = (...args: readonly string[]): Ran => {
-  const result = spawnSync("bash", [script, ...args], { cwd: tmp, env, encoding: "utf8" });
+const issueWith = (more: Readonly<Record<string, string>>, ...args: readonly string[]): Ran => {
+  const result = spawnSync("bash", [script, ...args], {
+    cwd: tmp,
+    env: { ...env, ...more },
+    encoding: "utf8",
+  });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 };
+
+const issue = (...args: readonly string[]): Ran => issueWith({}, ...args);
+
+const inTerminal = (...args: readonly string[]): Ran =>
+  issueWith({ HC_TERMINAL_ID: "t3" }, ...args);
+
+const terminal = (labels: Readonly<Record<string, string>> | null): void => {
+  rmSync(join(fake, "terminal"), { force: true });
+  rmSync(join(fake, "hc.log"), { force: true });
+  if (labels !== null) {
+    writeFileSync(
+      join(fake, "terminal"),
+      `${JSON.stringify({ address: "t3", created_ms: 1, labels })}\n`,
+    );
+  }
+};
+
+const driveRun = (n: number): Readonly<Record<string, string>> => ({
+  "annetaan.ex-drive": "run",
+  "annetaan.ex-drive.issue": String(n),
+});
 
 const printed = (result: Ran): Record<string, unknown> => {
   assert.equal(result.code, 0, result.stderr);
@@ -387,7 +427,7 @@ test("label adds and removes in one call and reuses an existing label", () => {
 });
 
 const doingDescription =
-  "Work has started: a pj parent split or claimed, or an issue taken by workflow or ex-drive.";
+  "Work has started: a pj parent split into tasks, or an issue a person's run took.";
 
 const assignThenLabel = (n: number): readonly string[] => [
   `issue edit ${n} --add-assignee me`,
@@ -604,6 +644,74 @@ test("take that finds another assignee on its second read stops assigned with se
   });
   assert.deepEqual(edits(), ["issue edit 12 --add-assignee me"]);
   assert.ok(logged("issue view 12 --json assignees,labels"));
+});
+
+test("take in the terminal of the drive's own run writes nothing and prints ok on the issue the drive claimed", () => {
+  setup();
+  terminal(driveRun(12));
+  for (const labels of [["driving"], ["driving", "ask"]]) {
+    clearLog();
+    takeView(12, { assignees: ["Me"], labels });
+    assert.deepEqual(printed(inTerminal("take", "https://github.com/o/r/issues/12")), {
+      status: "ok",
+      number: 12,
+      url: "https://github.com/o/r/issues/12",
+    });
+    assert.deepEqual(writes(), []);
+  }
+  assert.deepEqual(lines(join(fake, "hc.log")), ["get --json t3", "get --json t3"]);
+});
+
+test("take in the terminal of the drive's own run stops not-driven when the drive holds the issue no more, and writes nothing", () => {
+  setup();
+  terminal(driveRun(12));
+  const cases: readonly (readonly [readonly string[], readonly string[]])[] = [
+    [[], ["driving"]],
+    [[], []],
+    [["me"], ["driving", "doing"]],
+    [["me"], ["doing"]],
+    [["me"], []],
+  ];
+  for (const [assignees, labels] of cases) {
+    takeView(12, { assignees, labels });
+    assert.deepEqual(printed(inTerminal("take", "12")), {
+      status: "stop",
+      reason: "not-driven",
+      message: "#12 is no longer held by the drive that started this run",
+    });
+  }
+  takeView(12, { labels: ["ask", "driving"] });
+  assert.deepEqual(printed(inTerminal("take", "12")), askStop);
+  takeView(12, { assignees: ["bob"], labels: ["driving"] });
+  assert.equal(printed(inTerminal("take", "12"))["reason"], "assigned");
+  assert.deepEqual(writes(), []);
+});
+
+test("take by a person adds doing to an own issue labelled driving, outside and inside a Herdr.app terminal", () => {
+  setup();
+  writeFileSync(join(fake, "labels"), "doing\n");
+  takeView(12, { assignees: ["me"], labels: ["driving"] });
+  terminal(null);
+  assert.equal(printed(issue("take", "12"))["status"], "ok");
+  assert.deepEqual(edits(), ["issue edit 12 --add-label doing"]);
+  assert.ok(!existsSync(join(fake, "hc.log")), "no hc call without HC_TERMINAL_ID");
+  for (const labels of [{}, driveRun(13), { ...driveRun(12), "annetaan.ex-drive": "drive" }]) {
+    clearLog();
+    terminal(labels);
+    assert.equal(printed(inTerminal("take", "12"))["status"], "ok");
+    assert.deepEqual(edits(), ["issue edit 12 --add-label doing"], JSON.stringify(labels));
+  }
+});
+
+test("take fails and writes nothing when hc cannot read its terminal", () => {
+  setup();
+  terminal(null);
+  takeView(12);
+  const result = inTerminal("take", "12");
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /^issue: hc get t3 failed: /mu);
+  assert.deepEqual(writes(), []);
 });
 
 test("take refuses a malformed argument as a usage error", () => {
@@ -1444,6 +1552,7 @@ test("issue.sh --help exits 0 and gives --since, the output of each write, each 
       "other-repo    ",
       "not-an-issue  ",
       "project       ",
+      "not-driven    ",
       "Checks, all before the first write:",
     ]) {
       assert.ok(help.includes(shown), shown);

@@ -31,6 +31,7 @@ import {
   unkept,
   type LintReason,
 } from "./pure/issue-body.ts";
+import { runsIssue, type CoreDetail } from "./pure/drive-terminal.ts";
 import { isoSeconds } from "./pure/phases.ts";
 import {
   ANSWER_SHAPE,
@@ -42,7 +43,7 @@ import { readCheck, readOrder, readParent, readProject } from "./project.ts";
 
 const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...]
                                    add and remove labels on #<n> in one call, at least one of the two; make sure each added label exists
-       issue.sh take <n>|<url>     assign #<n> to you, read it again, then label it doing, writing nothing when you hold it already; stop on another repository, a pull request, a closed issue, a pj issue, an issue assigned to someone else or an unassigned issue labelled ask
+       issue.sh take <n>|<url>     assign #<n> to you, read it again, then label it doing, writing nothing when you hold it already; in the terminal of a run ex-drive started on #<n>, write nothing and only check that its drive still holds the issue; stop on another repository, a pull request, a closed issue, a pj issue, an issue assigned to someone else or an unassigned issue labelled ask
        issue.sh open --title <t> --body <file>
                                    file an issue labelled doing and assigned to @me in one write, making sure doing exists
        issue.sh parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>
@@ -117,6 +118,8 @@ only the assignment stays. Each reason, with what it adds:
   project       take was given an issue labelled project, or a sub-issue whose parent is
   assigned      "login","assignees","self": take found someone else assigned to #<n>, before its write or, with self
                 true, after it; the user's own assignment stays, and take adds no doing
+  not-driven    take ran in the terminal of a run ex-drive started on #<n>, and #<n> is assigned to nobody, is not
+                labelled driving, or is labelled doing because a person took it; nothing was written
   ask           take found #<n> labelled ask and assigned to nobody, before its write, or labelled ask after it, and
                 then took the user's own assignment back off
 Checks, all before the first write: usage, no-marker, malformed, lint, closed, then for sub with edges and relate add
@@ -125,8 +128,8 @@ moved; sub and relate check cycle after the write they take back. redraw checks 
 its first write, so a human's edit reads as moved, then cycle after its edges and check last. edit on a parent whose
 only lint failure is decisions-open reads the parent within lint. decisions reads the parent once, then checks lint,
 closed, the project label (exit 1 when missing) and moved. take checks usage, other-repo, not-an-issue, closed,
-project on #<n>, ask, project on its parent and assigned before its first write, the assignment, and assigned and ask
-again between that and its second, doing.
+project on #<n>, ask, project on its parent, assigned and, in the terminal of a run ex-drive started, not-driven before
+its first write, the assignment, and assigned and ask again between that and its second, doing.
 `;
 
 export const LABELS = {
@@ -138,7 +141,11 @@ export const LABELS = {
   project: ["5319E7", "The parent issue of a pj project. Its sub-issues are the project's tasks."],
   doing: [
     "1D76DB",
-    "Work has started: a pj parent split or claimed, or an issue taken by workflow or ex-drive.",
+    "Work has started: a pj parent split into tasks, or an issue a person's run took.",
+  ],
+  driving: [
+    "006B75",
+    "An ex-drive machine runs this issue. Its drive adds and removes this label.",
   ],
 } as const satisfies Readonly<Record<string, readonly [string, string]>>;
 
@@ -351,6 +358,18 @@ const labelsOnceAssigned = (n: number, login: string): readonly string[] => {
   return labels;
 };
 
+const startedByDrive = (n: number): boolean => {
+  const self = process.env["HC_TERMINAL_ID"];
+  if (self === undefined || self === "") {
+    return false;
+  }
+  const result = run(["hc", "get", "--json", self]);
+  if (result.code !== 0) {
+    throw new Failure(`hc get ${self} failed: ${result.stderr.trim()}`);
+  }
+  return runsIssue(JSON.parse(result.stdout) as CoreDetail, n);
+};
+
 const takeWrite = (ref: IssueRef): StatusObject => {
   const { n } = ref;
   if (ref.repo !== null) {
@@ -381,6 +400,16 @@ const takeWrite = (ref: IssueRef): StatusObject => {
   }
   const login = gh(["api", "user", "--jq", ".login"]).trim();
   refuseAssigned(n, login, issue.assignees, false);
+  if (startedByDrive(n)) {
+    if (
+      issue.assignees.length === 0 ||
+      !issue.labels.includes("driving") ||
+      issue.labels.includes("doing")
+    ) {
+      stop("not-driven", `#${n} is no longer held by the drive that started this run`);
+    }
+    return { status: "ok", number: n, url: raw.url };
+  }
   const labels = issue.assignees.length > 0 ? issue.labels : labelsOnceAssigned(n, login);
   if (!labels.includes("doing")) {
     ensureLabel("doing");
