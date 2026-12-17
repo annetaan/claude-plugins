@@ -133,6 +133,7 @@ const names = (labels) => ({ nodes: labels.map((name) => ({ name })) });
 const byNo = (n) => state.issues.find((i) => i.number === n);
 const url = (n) => "https://github.com/o/r/issues/" + n;
 const rest = args[0] === "api" ? (args.find((a) => a.startsWith("repos/o/r/")) ?? "").match(/^repos[/]o[/]r[/]issues[/](?:([0-9]+)([/]comments|[/]timeline)?|comments[/]([0-9]+))$/u) : null;
+const dashboards = args.find((a) => a.startsWith("repos/o/r/issues?labels=drive-dashboard&"));
 if (state.failsOnce === said) {
   state.failsOnce = null;
   process.stderr.write("HTTP 502\\n");
@@ -214,10 +215,13 @@ if (state.failsOnce === said) {
     save();
     process.exit(1);
   }
-} else if (args[0] === "issue" && args[1] === "list" && args.includes("drive-dashboard")) {
-  const wanted = args[args.indexOf("--state") + 1].toUpperCase();
-  out(state.issues.filter((i) => i.labels.includes("drive-dashboard") && i.state === wanted).map((i) => ({ number: i.number })));
+} else if (args[0] === "api" && dashboards !== undefined) {
+  const wanted = new URLSearchParams(dashboards.split("?")[1]).get("state").toUpperCase();
+  for (const i of state.issues) {
+    if (i.labels.includes("drive-dashboard") && i.state === wanted && !state.unlisted.includes(i.number)) out(i.number);
+  }
 } else if (args[0] === "issue" && args[1] === "create") {
+  if (state.rivalDashboard !== null) state.issues.push(state.rivalDashboard);
   const n = state.nextIssue;
   state.nextIssue += 1;
   state.issues.push({ number: n, title: args[args.indexOf("--title") + 1], body: args[args.indexOf("--body") + 1],
@@ -464,6 +468,8 @@ const setup = (more: {
   readonly usage?: Usage | null;
   readonly mac?: MacSleep | null;
   readonly notes?: readonly Note[];
+  readonly unlisted?: readonly number[];
+  readonly rivalDashboard?: FakeIssue;
   readonly rivals?: Readonly<Record<number, string>>;
   readonly replies?: Readonly<Record<string, Reply>>;
   readonly failsOnce?: string;
@@ -509,6 +515,8 @@ const setup = (more: {
       nextNote: 1000,
       nextIssue: 100,
       timeline: more.timeline ?? {},
+      unlisted: more.unlisted ?? [],
+      rivalDashboard: more.rivalDashboard ?? null,
       rivals: more.rivals ?? {},
       replies: more.replies ?? {},
       changesAfter: more.changesAfter ?? {},
@@ -1868,6 +1876,28 @@ test("tick posts no lock comment when the dashboard body is unchanged", () => {
     !ghLines(second.calls).some((line) => line.startsWith("api -X PATCH repos/o/r/issues/100 ")),
   );
   assert.deepEqual(lockNotes(), []);
+});
+
+test("tick goes on with the dashboard it just created while the issue list does not show it yet", () => {
+  afterDeps({ unlisted: [100] });
+  const first = ran(["tick"]);
+  assert.equal(first.out["status"], "going");
+  assert.deepEqual(first.out["dashboard"], { number: 100, url: issueUrl(100) });
+  saveFake({ ...fakeState(), unlisted: [] });
+  const second = ran(["tick"]);
+  assert.deepEqual(second.out["dashboard"], { number: 100, url: issueUrl(100) });
+  const created = ghLines([...first.calls, ...second.calls]).filter((line) =>
+    line.startsWith("issue create"),
+  );
+  assert.equal(created.length, 1);
+});
+
+test("tick closes the dashboard it just created when another machine created a lower one meanwhile", () => {
+  afterDeps({ unlisted: [100], rivalDashboard: dashboardIssue(99) });
+  const got = ran(["tick"]);
+  assert.deepEqual(got.out["dashboard"], { number: 99, url: issueUrl(99) });
+  assert.equal(issueNow(99)?.state, "OPEN");
+  assert.equal(issueNow(100)?.state, "CLOSED");
 });
 
 test("tick reopens a closed dashboard and closes a duplicate", () => {

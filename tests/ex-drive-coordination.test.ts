@@ -8,6 +8,7 @@ import {
   HEARTBEAT_STALE_MS,
   LOCK_TTL_MS,
   lockStateOf,
+  lowestKept,
   othersOf,
   ownHeartbeatIssuesOf,
   parseHeartbeats,
@@ -71,6 +72,12 @@ test("resolveDashboard keeps the lowest open, else reopens the lowest closed, el
   assert.deepEqual(resolveDashboard([9], []), { keep: 9, close: [] });
   assert.deepEqual(resolveDashboard([], [8, 4]), { action: "reopen", number: 4 });
   assert.deepEqual(resolveDashboard([], []), { action: "create" });
+});
+
+test("lowestKept keeps the lowest and closes each other one once", () => {
+  assert.deepEqual(lowestKept(100, []), { keep: 100, close: [] });
+  assert.deepEqual(lowestKept(100, [99]), { keep: 99, close: [100] });
+  assert.deepEqual(lowestKept(100, [102, 100, 101]), { keep: 100, close: [101, 102] });
 });
 
 test("lockStateOf picks the oldest unexpired lock and lists expired and own extra locks", () => {

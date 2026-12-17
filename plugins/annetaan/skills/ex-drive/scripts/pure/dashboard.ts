@@ -20,18 +20,26 @@ export type DashboardComment = {
   readonly updatedAtMs: number;
 };
 
+export type KeptDashboard = { readonly keep: number; readonly close: readonly number[] };
+
 export type DashboardResolution =
-  | { readonly keep: number; readonly close: readonly number[] }
+  | KeptDashboard
   | { readonly action: "reopen"; readonly number: number }
   | { readonly action: "create" };
+
+export const lowestKept = (one: number, others: readonly number[]): KeptDashboard => {
+  const keep = Math.min(one, ...others);
+  const rest = new Set([one, ...others].filter((n) => n !== keep));
+  return { keep, close: [...rest].toSorted((a, b) => a - b) };
+};
 
 export const resolveDashboard = (
   openNumbers: readonly number[],
   closedNumbers: readonly number[],
 ): DashboardResolution => {
-  if (openNumbers.length > 0) {
-    const keep = Math.min(...openNumbers);
-    return { keep, close: openNumbers.filter((n) => n !== keep).toSorted((a, b) => a - b) };
+  const [first, ...others] = openNumbers;
+  if (first !== undefined) {
+    return lowestKept(first, others);
   }
   return closedNumbers.length > 0
     ? { action: "reopen", number: Math.min(...closedNumbers) }
