@@ -178,10 +178,11 @@ reviewer runs on `agy` by default, and on `annetaan:workflow-design-reviewer` wh
 cannot take the turn. The settled design, with how it answered the review, is posted on the issue as one comment,
 rewritten in place when the design changes later, and the start message lists the findings it rejected.
 
-Every run works from one issue. Given one, the run takes it, and stops when the issue is assigned to someone else.
-Otherwise it files your request as a new issue, in the repository's language, without asking. The run labels the
-issue `doing`, assigns it to you and closes it from the pull request, which is assigned to you too. A design that stops at three parts or more posts them on the issue and leaves
-it open for `pj-plan`.
+Every run works from one issue. Given one, the run takes it, and stops when the issue is assigned to someone else, or
+is labelled `ask` and assigned to nobody. Otherwise it files your request as a new issue, in the repository's
+language, without asking. The run labels the issue `doing`, assigns it to you and closes it from the pull request,
+which is assigned to you too. A design that stops at three parts or more posts them on the issue and leaves it open
+for `pj-plan`.
 
 A run that stops with no pull request leaves one entry in `IMPOSSIBLE.md` at the root of your clone, kept out of git
 through `/IMPOSSIBLE.md` in `.git/info/exclude`: what it tried, why it stopped, what was missing, and the models it ran
@@ -580,23 +581,26 @@ from stays free.
 
 When an issue changed since ex-deps last judged it, the drive starts `/annetaan:ex-deps` in a tab, so that the
 blocked-by relationships are current, and picks nothing until that ex-deps has ended. Before a run starts, the drive
-claims its issue: it assigns the issue to your account and labels it `doing`. Then it starts up to `runs` runs at
-once, two by default, each in a tab of its own with Remote Control named `<space>: #<n>`: `/annetaan:ex-workflow` for
-a plain issue and `/annetaan:ex-pj-auto` for a project parent. It picks only issues that no open issue blocks, lowest
-number first, leaves an issue to another member who has less weekly usage left, as below, never starts two issues at
-once whose ex-deps records name the same file, and leaves alone a plain issue labelled `doing` that no drive holds,
-and a project parent whose next step waits on you. Each run starts with your own settings and permissions.
+claims its issue: it assigns the issue to your account, reads it again and labels it `doing`. An issue another drive
+returned meanwhile carries `ask`, and the drive takes itself off it and starts nothing there. Then it starts up to
+`runs` runs at once, two by default, each in a tab of its own with Remote Control named `<space>: #<n>`:
+`/annetaan:ex-workflow` for a plain issue and `/annetaan:ex-pj-auto` for a project parent. It picks only issues that
+no open issue blocks, lowest number first, leaves an issue to another member who has less weekly usage left, as below,
+never starts two issues at once whose ex-deps records name the same file, and leaves alone a plain issue labelled
+`doing` that no drive holds, and a project parent whose next step waits on you. Each run starts with your own settings
+and permissions.
 
 Between ticks the drive waits on its runs, and the end of a run's turn wakes it. A run whose issue closed after its
 last report has merged and cleaned up: the drive closes its tab. A run that asks a question, stops on an error, ends
 with its issue open, or whose Claude Code exits is handed back to you on its issue. The drive posts one
 `**[ex-drive]**` comment there with what the run needs from you: the open questions from its design, the open review
 findings and the draft pull request, the reason it wrote into `IMPOSSIBLE.md`, and the last lines of its terminal.
-Then it takes your account and `doing` off the issue, adds `ask` and closes the tab, leaving draft pull requests and
-branches as they are. Answer on the issue and remove `ask` to give it back to the drives. When nothing can start, the
-drive prints a digest: the pull requests merged in the last 24 hours, each with the titles of its `## Run decisions`,
-the decision issues filed in that time, and what waits on you, then goes on looking. Say anything to the drive, in its
-tab or in the Claude app, and it looks again, within two minutes when it is waiting.
+Then it adds `ask`, checks that the issue is still yours, takes your account and `doing` off it and closes the tab,
+leaving draft pull requests and branches as they are. Answer on the issue and remove `ask` to give it back to the
+drives. When nothing can start, the drive prints a digest: the pull requests merged in the last 24 hours, each with
+the titles of its `## Run decisions`, the decision issues filed in that time, and what waits on you, then goes on
+looking. Say anything to the drive, in its tab or in the Claude app, and it looks again, within two minutes when it is
+waiting.
 
 The drive starts ex-deps and runs only on spare usage. Before a step that would start anything, it reads your 5-hour
 and 7-day usage windows once, and starts only while each is under the same line as in

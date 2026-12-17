@@ -133,7 +133,12 @@ const names = (labels) => ({ nodes: labels.map((name) => ({ name })) });
 const byNo = (n) => state.issues.find((i) => i.number === n);
 const url = (n) => "https://github.com/o/r/issues/" + n;
 const rest = args[0] === "api" ? (args.find((a) => a.startsWith("repos/o/r/")) ?? "").match(/^repos[/]o[/]r[/]issues[/](?:([0-9]+)([/]comments|[/]timeline)?|comments[/]([0-9]+))$/u) : null;
-if (said === "auth status") {
+if (state.failsOnce === said) {
+  state.failsOnce = null;
+  process.stderr.write("HTTP 502\\n");
+  save();
+  process.exit(1);
+} else if (said === "auth status") {
   if (!state.auth) { process.stderr.write("You are not logged into any GitHub hosts.\\n"); save(); process.exit(1); }
 } else if (said === "repo view --json nameWithOwner") {
   out({ nameWithOwner: "o/r" });
@@ -190,7 +195,7 @@ if (said === "auth status") {
     out({});
   } else if (n !== undefined && tail === undefined) {
     const i = byNo(Number(n));
-    out({ state: i.state.toLowerCase(), assignees: i.assignees.map((login) => ({ login })) });
+    out({ state: i.state.toLowerCase(), labels: i.labels.map((name) => ({ name })), assignees: i.assignees.map((login) => ({ login })) });
   } else if (id !== undefined && method === "PATCH") {
     const c = state.notes.find((c) => c.id === Number(id));
     c.body = body;
@@ -246,6 +251,11 @@ if (said === "auth status") {
     state.timeline[n] = events;
   }
   for (const label of values("--add-label")) if (!i.labels.includes(label)) i.labels.push(label);
+  const change = state.changesAfter[said];
+  if (change !== undefined) {
+    Object.assign(i, change.issue);
+    state.timeline[n] = change.timeline ?? state.timeline[n];
+  }
 } else if (args[0] === "label" && args[1] === "create") {
   process.stderr.write("label already exists\\n");
   save();
@@ -437,6 +447,8 @@ const FULL: Usage = { used: 95, resetsIn: 3600, weekUsed: 0, weekResetsIn: 6 * 8
 
 const AWAKE: MacSleep = { sleep: 0, power: "ac" };
 
+type AssignedEvent = { readonly id: number; readonly created_at: string; readonly login: string };
+
 const setup = (more: {
   readonly tabs?: Readonly<Record<string, readonly string[]>>;
   readonly terminals?: readonly Terminal[];
@@ -451,10 +463,12 @@ const setup = (more: {
   readonly notes?: readonly Note[];
   readonly rivals?: Readonly<Record<number, string>>;
   readonly wakesOnTakeover?: string;
-  readonly timeline?: Readonly<
+  readonly failsOnce?: string;
+  readonly timeline?: Readonly<Record<number, readonly AssignedEvent[]>>;
+  readonly changesAfter?: Readonly<
     Record<
-      number,
-      readonly { readonly id: number; readonly created_at: string; readonly login: string }[]
+      string,
+      { readonly issue: Partial<FakeIssue>; readonly timeline?: readonly AssignedEvent[] }
     >
   >;
 }): void => {
@@ -494,6 +508,8 @@ const setup = (more: {
       timeline: more.timeline ?? {},
       rivals: more.rivals ?? {},
       wakesOnTakeover: more.wakesOnTakeover ?? null,
+      changesAfter: more.changesAfter ?? {},
+      failsOnce: more.failsOnce ?? null,
     }),
   );
   rmSync(callsFile, { force: true });
@@ -1499,6 +1515,17 @@ const writesTo = (calls: readonly (readonly string[])[], n: number): readonly st
       line.startsWith("label create ask "),
   );
 
+const callAt = (calls: readonly (readonly string[])[], line: string, from = 0): number =>
+  calls.findIndex((call, i) => i >= from && call.join(" ") === line);
+
+const inOrder = (at: readonly number[]): void => {
+  assert.ok(!at.includes(-1), at.join(", "));
+  assert.deepEqual(
+    at,
+    at.toSorted((a, b) => a - b),
+  );
+};
+
 test("tick claims before opening a tab and opens none when another login wins the claim", () => {
   afterDeps({ rivals: { 5: "rival" } });
   const got = ran(["tick"]);
@@ -1506,20 +1533,22 @@ test("tick claims before opening a tab and opens none when another login wins th
     runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
   ]);
   const lines = ghLines(got.calls);
-  const claim = lines.indexOf("issue edit 6 --add-assignee me --add-label doing");
-  const read = lines.lastIndexOf("api repos/o/r/issues/6");
-  assert.ok(claim !== -1 && read > claim, "the claim of #6 is written and read back");
-  const runAt = got.calls.findIndex((call) => call[0] === "hc" && call[1] === "run");
-  const readAt = got.calls.findIndex((call) => call.join(" ") === "gh api repos/o/r/issues/6");
-  assert.ok(readAt < runAt, "the claim is read before the tab opens");
-  assert.ok(lines.includes("issue edit 5 --remove-assignee me"));
+  inOrder([
+    callAt(got.calls, "gh issue edit 6 --add-assignee me"),
+    callAt(got.calls, "gh api repos/o/r/issues/6"),
+    callAt(got.calls, "gh issue edit 6 --add-label doing"),
+    got.calls.findIndex((call) => call[0] === "hc" && call[1] === "run"),
+  ]);
+  assert.deepEqual(writesTo(got.calls, 5), [
+    "issue edit 5 --add-assignee me",
+    "issue edit 5 --remove-assignee me",
+  ]);
   assert.ok(lines.some((line) => line.startsWith("api --paginate repos/o/r/issues/5/timeline")));
   assert.deepEqual(
     (got.out["started"] as readonly Json[]).map((s) => s["issue"]),
     [6],
   );
-  assert.deepEqual(issueNow(5)?.assignees, ["rival"]);
-  assert.ok(issueNow(5)?.labels.includes("doing"));
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [["rival"], []]);
   assert.match(heartbeatOf(ME)?.body ?? "", /^Issues: #6$/mu);
 });
 
@@ -1542,7 +1571,7 @@ test("tick takes over an issue of a stale heartbeat by removing the dead assigne
   assert.ok(lines.indexOf("issue edit 5 --remove-assignee dead") !== -1);
   assert.ok(
     lines.indexOf("issue edit 5 --remove-assignee dead") <
-      lines.indexOf("issue edit 5 --add-assignee me --add-label doing"),
+      lines.indexOf("issue edit 5 --add-assignee me"),
   );
   assert.deepEqual(hcCalls(got.calls, "run"), [
     runArgs({ kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" }),
@@ -1660,11 +1689,16 @@ test("tick returns a stopped run with a comment, ask, and no assignee or doing, 
     assert.match(body, /### Open questions\n\n### 1\. Which store\?/u);
     assert.match(body, /^Do you want to proceed\?$/mu);
     assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
-    assert.ok(
-      ghLines(got.calls).includes(
-        "issue edit 5 --remove-assignee me --remove-label doing --add-label ask",
-      ),
+    const commentAt = got.calls.findIndex((call) =>
+      call.join(" ").startsWith("gh api repos/o/r/issues/5/comments -f"),
     );
+    const askAt = callAt(got.calls, "gh issue edit 5 --add-label ask");
+    inOrder([
+      commentAt,
+      askAt,
+      callAt(got.calls, "gh api repos/o/r/issues/5", askAt),
+      callAt(got.calls, "gh issue edit 5 --remove-assignee me --remove-label doing"),
+    ]);
     assert.deepEqual(hcCalls(got.calls, "read"), [["read", "--json", "t3"]]);
     assert.deepEqual(hcCalls(got.calls, "kill"), [
       ["kill", "--json", "t2"],
@@ -1708,6 +1742,75 @@ test("tick reports a stopped run as superseded and writes nothing when another l
     [],
   );
   assert.ok(hcCalls(got.calls, "rm").some((call) => call[2] === "t3"));
+});
+
+test("tick reports a stopped run as superseded when another login wins its issue as ask lands", () => {
+  const rivalFirst = [
+    { id: 1, created_at: "2026-12-01T00:00:00Z", login: "rival" },
+    { id: 2, created_at: "2026-12-01T00:00:01Z", login: ME },
+  ];
+  for (const assignees of [["rival"], ["rival", ME]]) {
+    setup({
+      terminals: [
+        drive(),
+        child("t2", "deps", null, true, "done"),
+        child("t3", "run", 5, true, "blocked"),
+      ],
+      tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
+      issues: judged([plain(5, { assignees: [ME], labels: ["doing"] })]),
+      changesAfter: {
+        "issue edit 5 --add-label ask": { issue: { assignees }, timeline: rivalFirst },
+      },
+    });
+    const got = ran(["tick"]);
+    assert.deepEqual(got.out["returned"], []);
+    assert.deepEqual(got.out["superseded"], [
+      { kind: "workflow", issue: 5, url: issueUrl(5), terminal: "t3" },
+    ]);
+    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [["rival"], ["doing", "ask"]]);
+    assert.ok(hcCalls(got.calls, "rm").some((call) => call[2] === "t3"));
+    assert.match(ownComment(), /^Issues: none$/mu);
+  }
+});
+
+test("tick shows an issue whose claim was cut short after its assignment, with its pull requests", () => {
+  const url = "https://github.com/o/r/pull/9";
+  for (const labels of [[], ["project"]]) {
+    setup({
+      terminals: [drive()],
+      issues: judged([plain(5, { labels, prs: [{ url, isDraft: true, state: "OPEN" }] })]),
+      project: projectOf("none"),
+      failsOnce: "api repos/o/r/issues/5",
+    });
+    assert.throws(() => ran(["tick"]), /HTTP 502/u);
+    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], labels]);
+    const got = ran(["tick"]);
+    assert.deepEqual(hcCalls(got.calls, "run"), []);
+    const { waits } = got.out["digest"] as { readonly waits: readonly Json[] };
+    assert.deepEqual(
+      waits.filter((w) => w["why"] === "taken"),
+      [{ why: "taken", url: issueUrl(5), prs: [{ url, draft: true, state: "OPEN" }] }],
+    );
+  }
+});
+
+test("tick keeps an interrupted return listed and starts it once ask is gone", () => {
+  setup({
+    terminals: [drive()],
+    issues: judged([plain(5, { assignees: [ME], labels: ["doing", "ask"] }), dashboardIssue(50)]),
+    notes: [note(1, 50, ME, heartbeatBody(ME, [5]), STALE_AGO)],
+  });
+  const waiting = ran(["tick"]);
+  assert.deepEqual(hcCalls(waiting.calls, "run"), []);
+  assert.deepEqual(writesTo(waiting.calls, 5), []);
+  assert.match(ownComment(), /^Issues: #5$/mu);
+  const answered = fakeState();
+  saveFake({
+    ...answered,
+    issues: answered.issues.map((i) => (i.number === 5 ? { ...i, labels: ["doing"] } : i)),
+  });
+  assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+  assert.match(ownComment(), /^Issues: #5$/mu);
 });
 
 test("tick kills a superseded run and writes nothing to GitHub", () => {
@@ -2036,6 +2139,26 @@ test("tick drops a takeover when the silent machine came back after the announce
   assert.doesNotMatch(ownComment(), /^Taking over: /mu);
 });
 
+test("tick undoes a claim on an issue another drive returns as the claim lands, and opens no tab", () => {
+  const claim = "issue edit 5 --add-assignee me";
+  const free = { issues: judged([plain(5), dashboardIssue(50)]), notes: [] };
+  for (const [from, labels] of [
+    [deadHolder(), ["doing", "ask"]],
+    [free, ["ask"]],
+  ] as const) {
+    afterDeps({ ...from, changesAfter: { [claim]: { issue: { labels: [...labels] } } } });
+    const got = ran(["tick"]);
+    assert.deepEqual(writesTo(got.calls, 5).slice(-2), [
+      claim,
+      "issue edit 5 --remove-assignee me --remove-label doing",
+    ]);
+    assert.deepEqual(hcCalls(got.calls, "run"), []);
+    assert.deepEqual(got.out["started"], []);
+    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
+    assert.match(ownComment(), /^Issues: none$/mu);
+  }
+});
+
 test("tick closes a run on an issue another machine announced, keeps it in its comment and writes nothing on it", () => {
   setup({
     terminals: [drive(), child("t3", "run", 5, true, "working")],
@@ -2111,13 +2234,6 @@ test("tick edits its machine comment before it reads the comments and then the a
     const written = lines.findIndex((line) => line.startsWith(wrote));
     const read = lines.findIndex((line, i) => i > written && line.startsWith(commentReads));
     return [written, read, lines.findIndex(issuesRead), lines.findIndex(endsRead)];
-  };
-  const inOrder = (at: readonly number[]): void => {
-    assert.ok(!at.includes(-1), at.join(", "));
-    assert.deepEqual(
-      at,
-      at.toSorted((a, b) => a - b),
-    );
   };
   const issues = judged([plain(5, { assignees: ["dead"], labels: ["doing"] }), dashboardIssue(50)]);
   const edit = "api -X PATCH repos/o/r/issues/comments/";

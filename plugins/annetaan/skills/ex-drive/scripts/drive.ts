@@ -134,9 +134,14 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         "${DRIVE_LOCK_PREFIX}<login> (updated <time>)" on the dashboard, and only when the set of stale issues
         changed. The lock comment carries its update time, every tick refreshes it while this drive's ex-deps
         works, and it lapses ${LOCK_TTL_MS / 60_000} minutes after its last refresh. A run starts only after the
-        drive's login won the claim on its issue: assigned to it and labelled doing, its assigned event the
-        earliest. A run that stopped is returned on its issue with a comment, the label ask and no assignee or
-        doing, and its tab is removed.
+        drive's login won the claim on its issue. The drive assigns the issue to it and reads the issue again. When
+        another login's assigned event is the earliest, it takes its login off. When the issue carries ask by
+        then, because another drive returned it meanwhile, it takes its login and doing off. Otherwise it adds
+        doing and starts the run. A run that stopped is returned on its issue with a comment, then the label ask.
+        The drive reads the issue again, takes its login and doing off when it still holds the issue, and removes
+        the tab. An issue labelled ask and doing that is assigned to the drive's login, that its heartbeat lists
+        and that no drive terminal holds is a return that stopped halfway: it stays in the heartbeat and starts
+        again once ask is removed.
         Issues go to the member with the least weekly usage left. The drive starts ex-deps and the issues its own
         heartbeat lists whatever is left. Every other issue that can start is dealt out in number order: the
         member with the least percent of the 7-day window left takes as many as its free slots, then the next
@@ -167,8 +172,10 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         returned:   [{"kind","issue","url","terminal","outcome":"asks"|"error"|"ended"|"exited"}], the runs
                     that stopped, returned on their issue, killed and removed
         superseded: [{"kind","issue","url","terminal"}], the runs whose issue or lock another login holds now,
-                    or whose issue another login announced it takes from this one, killed and removed with nothing
-                    written to GitHub. An ex-deps superseded this way clears the drive's ${STALE_LABEL} label,
+                    or whose issue another login announced it takes from this one, killed and removed. A run that
+                    stopped is listed here too when its issue was lost or closed before or during its return: the
+                    drive takes its login off, and a comment and ask it already wrote stay. Nothing else is
+                    written to GitHub for them. An ex-deps superseded this way clears the drive's ${STALE_LABEL} label,
                     so a later tick starts ex-deps again
         going:      [{"kind","issue","url","terminal","status":"working"|"idle"|"none"}]
         dashboard:  {"number","url"}
@@ -185,10 +192,11 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
                               back
                     project   {"url","next":"user"|"stop","reason","issues"}, a parent free to start whose
                               project.sh --next --express names no step for ex-pj-auto, or stops with reason
-                    taken     {"url","prs"}, a plain issue labelled doing, unassigned or assigned to the drive's
-                              login, that no drive terminal holds and no heartbeat lists, or a plain issue or a
-                              parent that another heartbeat announces, taken from this login or assigned to
-                              nobody
+                    taken     {"url","prs"}, an issue no drive terminal holds and no heartbeat lists: a plain one
+                              labelled doing and unassigned, or a plain issue or a parent assigned to the
+                              drive's login, labelled doing or not, as a claim cut short leaves it. Or a plain
+                              issue or a parent that another heartbeat announces, taken from this login or
+                              assigned to nobody
                     cleanup   {"target","url"}, a merged target cleanup.sh list still holds
 wait    {"status":"woke"}: a run or ex-deps terminal of this clone ended a turn, blocked, erred or exited, or
         someone typed into the drive, or ${POLL_SECONDS} seconds passed, or the time in ${HELD_LABEL} came, at once
@@ -727,6 +735,7 @@ const machineRefreshed = (full: string, n: number, login: string, now: number): 
 
 type Claim = {
   readonly open: boolean;
+  readonly labels: readonly string[];
   readonly assignees: readonly string[];
   readonly winner: string | null;
 };
@@ -734,6 +743,7 @@ type Claim = {
 const claimOf = (full: string, n: number): Claim => {
   const raw = parsed(gh(["api", `repos/${full}/issues/${n}`]), "gh api issue") as {
     readonly state: string;
+    readonly labels: readonly { readonly name: string }[];
     readonly assignees: readonly { readonly login: string }[];
   };
   const assignees = raw.assignees.map((assignee) => assignee.login);
@@ -754,8 +764,16 @@ const claimOf = (full: string, n: number): Claim => {
           assignee: event.login,
         }))
       : [];
-  return { open: raw.state === "open", assignees, winner: claimWinner(assignees, events) };
+  return {
+    open: raw.state === "open",
+    labels: raw.labels.map((label) => label.name),
+    assignees,
+    winner: claimWinner(assignees, events),
+  };
 };
+
+const holds = (claim: Claim, login: string): boolean =>
+  claim.open && sameLogin(claim.winner, login);
 
 type Announcer = {
   readonly dashboard: number;
@@ -795,13 +813,21 @@ const claimed = (
     }
     gh(["issue", "edit", n, "--remove-assignee", gone.join(",")]);
   }
-  labelEnsured("doing", ...LABELS.doing);
-  gh(["issue", "edit", n, "--add-assignee", login, "--add-label", "doing"]);
-  if (sameLogin(claimOf(full, issue.number).winner, login)) {
-    return true;
+  gh(["issue", "edit", n, "--add-assignee", login]);
+  const claim = claimOf(full, issue.number);
+  if (!sameLogin(claim.winner, login)) {
+    gh(["issue", "edit", n, "--remove-assignee", login]);
+    return false;
   }
-  gh(["issue", "edit", n, "--remove-assignee", login]);
-  return false;
+  if (claim.labels.includes("ask")) {
+    gh(["issue", "edit", n, "--remove-assignee", login, "--remove-label", "doing"]);
+    return false;
+  }
+  if (!claim.labels.includes("doing")) {
+    labelEnsured("doing", ...LABELS.doing);
+    gh(["issue", "edit", n, "--add-label", "doing"]);
+  }
+  return true;
 };
 
 const textAt = (path: string): string | null =>
@@ -913,7 +939,9 @@ const tick = (args: readonly string[]): string => {
     .filter(
       (issue) =>
         issue.inSet &&
-        ((!issue.project && issue.labels.includes("doing")) || contested.has(issue.number)),
+        ((!issue.project && issue.labels.includes("doing")) ||
+          contested.has(issue.number) ||
+          issue.assignees.some((a) => sameLogin(a, login))),
     )
     .map((issue) => issue.number);
   const ends = readEnds(full, [
@@ -975,8 +1003,7 @@ const tick = (args: readonly string[]): string => {
     } else if (outcome === "released") {
       core(["rm", terminal.terminal]);
       if (n !== null) {
-        const claim = claimOf(full, n);
-        if (claim.open && sameLogin(claim.winner, login)) {
+        if (holds(claimOf(full, n), login)) {
           gh(["issue", "edit", String(n), "--remove-assignee", login, "--remove-label", "doing"]);
         }
       }
@@ -990,34 +1017,32 @@ const tick = (args: readonly string[]): string => {
         outcome,
         ends.get(n),
       );
-      const claim = claimOf(full, n);
-      const assigned = claim.assignees.some((a) => sameLogin(a, login));
-      if (!claim.open || !assigned || !sameLogin(claim.winner, login)) {
-        if (assigned) {
+      const lost = (claim: Claim): void => {
+        if (claim.assignees.some((a) => sameLogin(a, login))) {
           gh(["issue", "edit", String(n), "--remove-assignee", login]);
         }
         removed(terminal);
         superseded.push(listing(terminal));
-      } else {
-        if (!askEnsured) {
-          labelEnsured("ask", "d93f0b", ASK_DESCRIPTION);
-          askEnsured = true;
-        }
-        commentPosted(full, n, body);
-        gh([
-          "issue",
-          "edit",
-          String(n),
-          "--remove-assignee",
-          login,
-          "--remove-label",
-          "doing",
-          "--add-label",
-          "ask",
-        ]);
-        removed(terminal);
-        returned.push({ ...listing(terminal), outcome });
+      };
+      const before = claimOf(full, n);
+      if (!holds(before, login)) {
+        lost(before);
+        continue;
       }
+      if (!askEnsured) {
+        labelEnsured("ask", "d93f0b", ASK_DESCRIPTION);
+        askEnsured = true;
+      }
+      commentPosted(full, n, body);
+      gh(["issue", "edit", String(n), "--add-label", "ask"]);
+      const after = claimOf(full, n);
+      if (!holds(after, login)) {
+        lost(after);
+        continue;
+      }
+      gh(["issue", "edit", String(n), "--remove-assignee", login, "--remove-label", "doing"]);
+      removed(terminal);
+      returned.push({ ...listing(terminal), outcome });
     }
   }
   const goingJudged = planned.round.judged.filter((j) => j.outcome === "going");
@@ -1144,6 +1169,7 @@ const tick = (args: readonly string[]): string => {
         ...holding.flatMap((t) => (t.issue === null ? [] : [t.issue])),
         ...planned.round.ownOrphans,
         ...planned.round.yielding,
+        ...planned.round.returning,
       ]),
     ].toSorted((a, b) => a - b),
     updatedAtIso: new Date(now).toISOString(),

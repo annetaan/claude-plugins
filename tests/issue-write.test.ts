@@ -389,7 +389,14 @@ test("label adds and removes in one call and reuses an existing label", () => {
 const doingDescription =
   "Work has started: a pj parent split or claimed, or an issue taken by workflow or ex-drive.";
 
-test("take labels the issue doing and assigns it to the user's login in one write, creating the label when missing", () => {
+const assignThenLabel = (n: number): readonly string[] => [
+  `issue edit ${n} --add-assignee me`,
+  `issue edit ${n} --add-label doing`,
+];
+
+const edits = (): readonly string[] => ghLog().filter((l) => l.startsWith("issue edit"));
+
+test("take assigns the issue to the user's login, then labels it doing, creating the label when missing", () => {
   setup();
   takeView(12);
   const out = printed(issue("take", "12"));
@@ -398,8 +405,7 @@ test("take labels the issue doing and assigns it to the user's login in one writ
     ["ok", 12, "https://github.com/o/r/issues/12"],
   );
   assert.ok(logged(`label create doing --color 1D76DB --description ${doingDescription}`));
-  assert.equal(writes().at(-1), "issue edit 12 --add-label doing --add-assignee me");
-  assert.equal(ghLog().filter((l) => l.startsWith("issue edit")).length, 1);
+  assert.deepEqual(edits(), assignThenLabel(12));
 });
 
 test("take reuses an existing doing label", () => {
@@ -408,10 +414,7 @@ test("take reuses an existing doing label", () => {
   takeView(12);
   assert.equal(printed(issue("take", "12"))["status"], "ok");
   assert.ok(!ghLog().some((l) => l.includes("--force")));
-  assert.deepEqual(
-    ghLog().filter((l) => l.startsWith("issue edit")),
-    ["issue edit 12 --add-label doing --add-assignee me"],
-  );
+  assert.deepEqual(edits(), assignThenLabel(12));
 });
 
 test("take accepts the issue URL of this repository and refuses another repository's with other-repo", () => {
@@ -421,7 +424,7 @@ test("take accepts the issue URL of this repository and refuses another reposito
     clearLog();
     const out = printed(issue("take", url));
     assert.deepEqual([out["status"], out["number"]], ["ok", 12], url);
-    assert.equal(writes().at(-1), "issue edit 12 --add-label doing --add-assignee me", url);
+    assert.deepEqual(edits(), assignThenLabel(12), url);
   }
   clearLog();
   const out = printed(issue("take", "https://github.com/x/y/issues/12"));
@@ -480,7 +483,7 @@ test("take on a sub-issue of a parent not labelled project writes", () => {
   const out = printed(issue("take", "15"));
   assert.deepEqual([out["status"], out["number"]], ["ok", 15]);
   assert.ok(logged("issue view https://github.com/o/r/issues/9 --json labels"));
-  assert.equal(writes().at(-1), "issue edit 15 --add-label doing --add-assignee me");
+  assert.deepEqual(edits(), assignThenLabel(15));
 });
 
 test("take reads a parent in another repository by its URL, not this repository's issue of the same number", () => {
@@ -492,16 +495,51 @@ test("take reads a parent in another repository by its URL, not this repository'
   assert.ok(!logged("issue view 1 --json labels"));
 });
 
-test("take assigns the login gh api user reads and checks the assignees again after its write", () => {
+test("take assigns the login gh api user reads, reads the assignees and labels again, and only then adds doing", () => {
   setup();
   writeFileSync(join(fake, "login"), "octo\n");
   takeView(12);
   assert.equal(printed(issue("take", "12"))["status"], "ok");
   assert.deepEqual(ghLog(), [
     "issue view 12 --json number,url,state,labels,parent,assignees",
+    "issue edit 12 --add-assignee octo",
+    "issue view 12 --json assignees,labels",
     `label create doing --color 1D76DB --description ${doingDescription}`,
-    "issue edit 12 --add-label doing --add-assignee octo",
-    "issue view 12 --json assignees",
+    "issue edit 12 --add-label doing",
+  ]);
+});
+
+const askStop = {
+  status: "stop",
+  reason: "ask",
+  message: "#12 is labelled ask: it waits on an answer. Remove the label once it is answered",
+};
+
+test("take stops ask on an issue labelled ask and assigned to nobody, and writes nothing", () => {
+  setup();
+  for (const labels of [["ask"], ["ask", "doing"]]) {
+    clearLog();
+    takeView(12, { labels });
+    assert.deepEqual(printed(issue("take", "12")), askStop);
+    assert.deepEqual(writes(), []);
+  }
+});
+
+test("take on an issue labelled ask and assigned to the user adds only doing", () => {
+  setup();
+  takeView(12, { assignees: ["me"], labels: ["ask"] });
+  assert.equal(printed(issue("take", "12"))["status"], "ok");
+  assert.deepEqual(edits(), ["issue edit 12 --add-label doing"]);
+});
+
+test("take that finds ask on its second read takes the user's login off, stops ask and never adds doing", () => {
+  setup();
+  takeView(12);
+  takeView(12, { assignees: ["me"], labels: ["ask"] }, "view-12.after");
+  assert.deepEqual(printed(issue("take", "12")), askStop);
+  assert.deepEqual(edits(), [
+    "issue edit 12 --add-assignee me",
+    "issue edit 12 --remove-assignee me",
   ]);
 });
 
@@ -554,7 +592,7 @@ test("take on an issue missing only doing or only the user's assignment writes o
 test("take that finds another assignee on its second read stops assigned with self after one write", () => {
   setup();
   takeView(12);
-  takeView(12, { assignees: ["me", "bob"], labels: ["doing"] }, "view-12.after");
+  takeView(12, { assignees: ["me", "bob"], labels: ["ask"] }, "view-12.after");
   const out = printed(issue("take", "12"));
   assert.deepEqual(out, {
     status: "stop",
@@ -564,11 +602,8 @@ test("take that finds another assignee on its second read stops assigned with se
     assignees: ["bob"],
     self: true,
   });
-  assert.deepEqual(
-    ghLog().filter((l) => l.startsWith("issue edit")),
-    ["issue edit 12 --add-label doing --add-assignee me"],
-  );
-  assert.ok(logged("issue view 12 --json assignees"));
+  assert.deepEqual(edits(), ["issue edit 12 --add-assignee me"]);
+  assert.ok(logged("issue view 12 --json assignees,labels"));
 });
 
 test("take refuses a malformed argument as a usage error", () => {
