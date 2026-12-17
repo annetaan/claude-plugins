@@ -31,6 +31,8 @@ const URL = "https://github.com/o/r/issues";
 
 const ME = "me";
 
+const NO_ISSUE: ReadonlyMap<number, ReadonlySet<string>> = new Map();
+
 const term = (
   terminal: string,
   issue: number | null,
@@ -151,6 +153,7 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   depsLockHolder: null,
   others: [],
   passed: new Map(),
+  contested: new Map(),
   ...more,
 });
 
@@ -177,11 +180,11 @@ const startedNumbers = (s: TickState, nexts: ReadonlyMap<number, NextRead> = new
 test("a run whose done report comes after its issue closed is finished", () => {
   const shown = new Set(["t1"]);
   assert.equal(
-    outcomeOf(term("t1", 5, "done", { statusMs: 200 }), end(5, 100), shown, ME, null),
+    outcomeOf(term("t1", 5, "done", { statusMs: 200 }), end(5, 100), shown, ME, null, NO_ISSUE),
     "finished",
   );
   assert.equal(
-    outcomeOf(term("t1", 5, null, { live: false }), end(5, 100), shown, ME, null),
+    outcomeOf(term("t1", 5, null, { live: false }), end(5, 100), shown, ME, null, NO_ISSUE),
     "finished",
   );
   const s = state({
@@ -196,17 +199,20 @@ test("a run whose done report comes after its issue closed is finished", () => {
 
 test("a run whose done report came before its issue closed is ended, not finished", () => {
   assert.equal(
-    outcomeOf(term("t1", 5, "done", { statusMs: 50 }), end(5, 100), new Set(), ME, null),
+    outcomeOf(term("t1", 5, "done", { statusMs: 50 }), end(5, 100), new Set(), ME, null, NO_ISSUE),
     "ended",
   );
-  assert.equal(outcomeOf(term("t1", 5, "done"), end(5), new Set(), ME, null), "ended");
-  assert.equal(outcomeOf(term("t1", 5, "working"), end(5, 100), new Set(), ME, null), "going");
+  assert.equal(outcomeOf(term("t1", 5, "done"), end(5), new Set(), ME, null, NO_ISSUE), "ended");
+  assert.equal(
+    outcomeOf(term("t1", 5, "working"), end(5, 100), new Set(), ME, null, NO_ISSUE),
+    "going",
+  );
 });
 
 test("a finished terminal no tab shows is released and holds nothing", () => {
   const released = term("t1", 5, null, { live: false });
-  assert.equal(outcomeOf(released, end(5), new Set(), ME, null), "released");
-  assert.equal(outcomeOf(released, end(5), new Set(["t1"]), ME, null), "exited");
+  assert.equal(outcomeOf(released, end(5), new Set(), ME, null, NO_ISSUE), "released");
+  assert.equal(outcomeOf(released, end(5), new Set(["t1"]), ME, null, NO_ISSUE), "exited");
   const s = state({ terminals: [finishedDeps, released], ends: ends(end(5)), issues: [issue(5)] });
   const round = roundOf(s);
   assert.deepEqual([...round.held], []);
@@ -537,22 +543,28 @@ test("a run whose issue no longer lists the login is superseded, or finished whe
     assignees: ["Rival"],
   });
   const none = new Set<string>();
-  assert.equal(outcomeOf(run("t1", 5, "working"), theirs(5), none, ME, null), "superseded");
-  assert.equal(outcomeOf(run("t1", 5, "blocked"), theirs(5), none, ME, null), "superseded");
   assert.equal(
-    outcomeOf(term("t1", 5, null, { live: false }), theirs(5), new Set(["t1"]), ME, null),
+    outcomeOf(run("t1", 5, "working"), theirs(5), none, ME, null, NO_ISSUE),
     "superseded",
   );
   assert.equal(
-    outcomeOf(term("t1", 5, "done", { statusMs: 50 }), theirs(5, 100), none, ME, null),
+    outcomeOf(run("t1", 5, "blocked"), theirs(5), none, ME, null, NO_ISSUE),
     "superseded",
   );
   assert.equal(
-    outcomeOf(term("t1", 5, "done", { statusMs: 200 }), theirs(5, 100), none, ME, null),
+    outcomeOf(term("t1", 5, null, { live: false }), theirs(5), new Set(["t1"]), ME, null, NO_ISSUE),
+    "superseded",
+  );
+  assert.equal(
+    outcomeOf(term("t1", 5, "done", { statusMs: 50 }), theirs(5, 100), none, ME, null, NO_ISSUE),
+    "superseded",
+  );
+  assert.equal(
+    outcomeOf(term("t1", 5, "done", { statusMs: 200 }), theirs(5, 100), none, ME, null, NO_ISSUE),
     "finished",
   );
   assert.equal(
-    outcomeOf(run("t1", 5, "working"), { ...end(5), assignees: ["ME"] }, none, ME, null),
+    outcomeOf(run("t1", 5, "working"), { ...end(5), assignees: ["ME"] }, none, ME, null, NO_ISSUE),
     "going",
   );
   const s = state({
@@ -570,22 +582,28 @@ test("a live deps terminal is superseded when another login holds the lock or no
   const none = new Set<string>();
   for (const status of ["working", "idle", null, "blocked", "error"] as const) {
     assert.equal(
-      outcomeOf(term("td", null, status), undefined, none, ME, "other"),
+      outcomeOf(term("td", null, status), undefined, none, ME, "other", NO_ISSUE),
       "superseded",
       String(status),
     );
     assert.notEqual(
-      outcomeOf(term("td", null, status), undefined, none, ME, "Me"),
+      outcomeOf(term("td", null, status), undefined, none, ME, "Me", NO_ISSUE),
       "superseded",
       String(status),
     );
   }
   for (const status of ["working", "idle", null] as const) {
-    assert.equal(outcomeOf(term("td", null, status), undefined, none, ME, null), "superseded");
+    assert.equal(
+      outcomeOf(term("td", null, status), undefined, none, ME, null, NO_ISSUE),
+      "superseded",
+    );
   }
-  assert.equal(outcomeOf(term("td", null, "done"), undefined, none, ME, "other"), "finished");
   assert.equal(
-    outcomeOf(term("td", null, null, { live: false }), undefined, none, ME, "other"),
+    outcomeOf(term("td", null, "done"), undefined, none, ME, "other", NO_ISSUE),
+    "finished",
+  );
+  assert.equal(
+    outcomeOf(term("td", null, null, { live: false }), undefined, none, ME, "other", NO_ISSUE),
     "finished",
   );
 });
@@ -655,6 +673,98 @@ test("an issue assigned to the own login and in the own heartbeat is an own orph
     waitsOf(s, new Map()).filter((w) => w.why === "taken"),
     [{ why: "taken", url: `${URL}/6`, prs: [] }],
   );
+});
+
+test("a contested own issue yields: it never starts, its files hold back others, and a live run on it is superseded", () => {
+  const contested = new Map([[5, new Set([ME])]]);
+  const s = state({
+    issues: [
+      files(5, ["src/a.ts"], { assignees: [ME], labels: ["doing"] }),
+      files(6, ["src/b.ts"], { assignees: [ME], labels: ["doing"] }),
+      files(7, ["src/a.ts"]),
+    ],
+    ownHeartbeatIssues: new Set([5, 6]),
+    contested,
+  });
+  const round = roundOf(s);
+  assert.deepEqual([...round.yielding], [5]);
+  assert.deepEqual([...round.selfManual], [5]);
+  assert.deepEqual([...round.ownOrphans], [6]);
+  assert.deepEqual([...round.takeover], [6]);
+  assert.deepEqual(startedNumbers(s), [6]);
+  assert.deepEqual(
+    waitsOf(s, new Map()).filter((w) => w.why === "taken"),
+    [{ why: "taken", url: `${URL}/5`, prs: [] }],
+  );
+  const none = new Set<string>();
+  const outcome = (t: DriveTerminal, closedAtMs: number | null = null) =>
+    outcomeOf(t, end(5, closedAtMs), none, ME, null, contested);
+  for (const status of ["working", "blocked", "error", "done"] as const) {
+    assert.equal(outcome(run("t1", 5, status)), "superseded", status);
+  }
+  assert.equal(outcome(term("t1", 5, "done", { statusMs: 200 }), 100), "finished");
+  assert.equal(outcome(term("t1", 5, null, { live: false })), "released");
+  assert.equal(outcomeOf(run("t1", 6, "working"), end(6), none, ME, null, contested), "going");
+  const live = { ...s, terminals: [finishedDeps, run("t1", 5, "working")], ends: ends(end(5)) };
+  assert.deepEqual([...roundOf(live).yielding], [5]);
+  assert.equal(roundOf(live).free, 2);
+});
+
+test("an announced issue assigned to nobody never starts, holds back its files and shows as taken", () => {
+  const s = state({
+    issues: [files(5, ["src/a.ts"]), files(6, ["src/a.ts"]), files(7, ["src/b.ts"])],
+    contested: new Map([[5, new Set(["dead"])]]),
+  });
+  assert.deepEqual([...roundOf(s).announced], [5]);
+  assert.deepEqual(startedNumbers(s), [7]);
+  assert.deepEqual(
+    waitsOf(s, new Map()).filter((w) => w.why === "taken"),
+    [{ why: "taken", url: `${URL}/5`, prs: [] }],
+  );
+});
+
+test("a project an announcement holds back shows as taken with its pull requests, unassigned or taken from this login", () => {
+  const prs = [{ url: "https://github.com/o/r/pull/9", draft: false, state: "OPEN" }] as const;
+  const nexts = new Map([[5, next("issue", "ready", [6])]]);
+  const unassigned = state({
+    ends: ends({ ...end(5), prs }),
+    issues: [issue(5, { project: true })],
+    contested: new Map([[5, new Set(["dead"])]]),
+  });
+  const yielded = state({
+    ends: unassigned.ends,
+    issues: [issue(5, { project: true, assignees: [ME], labels: ["doing"] })],
+    ownHeartbeatIssues: new Set([5]),
+    contested: new Map([[5, new Set([ME])]]),
+  });
+  for (const s of [unassigned, yielded]) {
+    assert.deepEqual(startedNumbers(s, nexts), []);
+    assert.deepEqual(waitsOf(s, nexts), [{ why: "taken", url: `${URL}/5`, prs }]);
+  }
+});
+
+test("an announcement binds only the login it takes from: a third drive takes over and keeps its run", () => {
+  const dead = { assignees: ["Dead"], labels: ["doing"] };
+  const s = state({
+    issues: [issue(5, dead)],
+    deadTakeoverIssues: new Map([[5, new Set(["dead"])]]),
+    contested: new Map([[5, new Set(["dead"])]]),
+  });
+  assert.deepEqual([...roundOf(s).takeover], [5]);
+  assert.deepEqual(startedNumbers(s), [5]);
+  const won = state({
+    terminals: [finishedDeps, term("t1", 5, "working")],
+    ends: ends(end(5)),
+    issues: [issue(5, { assignees: [ME], labels: ["doing"] })],
+    ownHeartbeatIssues: new Set([5]),
+    contested: s.contested,
+  });
+  assert.deepEqual(roundOf(won).judged.at(-1)?.outcome, "going");
+  assert.deepEqual([...roundOf(won).yielding], []);
+  const named = { ...s, contested: new Map([[5, new Set([ME])]]) };
+  assert.deepEqual([...roundOf(named).takeover], []);
+  assert.deepEqual([...roundOf(named).announced], [5]);
+  assert.deepEqual(startedNumbers(named), []);
 });
 
 test("a released issue is neither a candidate nor an own orphan in that round", () => {
