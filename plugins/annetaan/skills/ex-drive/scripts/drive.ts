@@ -100,8 +100,8 @@ start   {"status":"started"|"restarted","terminal","tab":"ex-drive","session","r
         this clone are removed first, so the new drive takes their issues over through its heartbeat. runs is
         how many runs go at once, ${DEFAULT_RUNS} without --runs. keep is the whole percent, 0 to 100, of the
         7-day usage window that room.sh check leaves unused before the drive starts anything, ${KEEP_DEFAULT} without
-        --keep. It always leaves 20% of the 5-hour one. runs and keep live in the drive terminal's labels
-        ${RUNS_LABEL} and ${KEEP_LABEL}.
+        --keep. It always leaves 20% of the 5-hour one. On a plan with no 5-hour limit the 7-day window alone
+        decides. runs and keep live in the drive terminal's labels ${RUNS_LABEL} and ${KEEP_LABEL}.
         {"status":"running","terminal","space","runs","keep","mac"}: a live drive of this clone runs in terminal
         of space; --runs and --keep set its runs and keep.
         mac, in both: {"sleep","power":"ac"|"battery"}, how this Mac sleeps. sleep is the minutes under AC Power
@@ -122,7 +122,8 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         {"status":"held","runs","keep","reason":"usage"|"unread","until","fiveHour"?,"sevenDay"?,"closed",
         "returned","superseded","going","dashboard"}: something could start, but room.sh check --keep <keep>,
         run once per tick that has something to start, said wait, so nothing started; runs going go on. reason,
-        keep, fiveHour and sevenDay are room.sh's, the windows only with usage, each {"usedPercent","resetsAt"}.
+        keep, fiveHour and sevenDay are room.sh's, the windows only with usage, each {"usedPercent","resetsAt"},
+        and fiveHour null on a plan with no 5-hour limit.
         until is room.sh's time to look again, in ISO 8601 with this machine's offset, kept in the drive
         terminal's label ${HELD_LABEL}, which every tick that is not held removes.
         {"status":"idle","runs","started":[],"closed","returned","superseded","dashboard","digest"}: nothing

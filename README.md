@@ -60,14 +60,14 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 - [ex-deps](plugins/annetaan/README.md#ex-deps) keeps the blocked-by relationships between your open issues true to
   what each one needs and to the files each one changes, so that two issues free to start at once never change the same file.
 - [ex-drive](plugins/annetaan/README.md#ex-drive) keeps starting ex-deps, ex-workflow and ex-pj-auto in Herdr.app
-  tabs and looks at GitHub again every 5 minutes, in a repository that turned express mode on, starting runs only on
-  spare usage of your 5-hour and 7-day windows. Each member can run one on their own machine, around one dashboard
-  issue. It hands a run that stopped back to you on its issue, and tells you what merged and what waits on you.
+  tabs and looks at GitHub again every 5 minutes, in a repository that turned express mode on, starting runs only while
+  your usage windows have room to spare. Each member can run one on their own machine, around one dashboard issue. It
+  hands a run that stopped back to you on its issue, and tells you what merged and what waits on you.
 - [explain-decisions](plugins/annetaan/README.md#explain-decisions) puts a picture explanation on every open
-  `decision` issue, so you can tell at a glance which ones to close, using only what your 5-hour and 7-day usage
-  windows have left over.
-- [spare-run](plugins/annetaan/README.md#spare-run) waits until your 5-hour and 7-day usage windows have room to
-  spare, then starts the slash command you gave it.
+  `decision` issue, so you can tell at a glance which ones to close, using only what your usage windows have left
+  over.
+- [spare-run](plugins/annetaan/README.md#spare-run) waits until your usage windows have room to spare, then starts
+  the slash command you gave it.
 - [start](plugins/remote-launcher/README.md#start), the skill of the remote-launcher plugin, opens Claude Code
   sessions in a Herdr.app space from the Claude app on your phone, and the same sessions show in Herdr.app when you
   are back.

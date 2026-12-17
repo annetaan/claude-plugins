@@ -31,7 +31,7 @@ const window = (used, resetsIn) => ({ utilization: used / 100, resetsAt: now + r
 process.stdout.write(JSON.stringify({ type: "system", subtype: "init" }) + "\\n");
 if (state.event) {
   process.stdout.write(JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: {
-    five_hour: window(state.fiveUsed, 3600),
+    five_hour: { none: undefined, broken: {} , read: window(state.fiveUsed, 3600) }[state.five],
     seven_day: window(state.weekUsed, 86400),
   } } }) + "\\n");
 }
@@ -44,7 +44,13 @@ writeFileSync(
   { mode: 0o755 },
 );
 
-const usual = { event: true, fiveUsed: 10, weekUsed: 10, exit: 0 };
+const usual = {
+  event: true,
+  five: "read" as "read" | "none" | "broken",
+  fiveUsed: 10,
+  weekUsed: 10,
+  exit: 0,
+};
 
 type Call = { readonly args: readonly string[]; readonly cwd: string };
 
@@ -110,8 +116,23 @@ test("check waits for usage when the 7-day window is over its line", () => {
   isWindow(line["sevenDay"], 85);
 });
 
+test("check on a plan with no 5-hour limit prints fiveHour null, with room and without", () => {
+  const room = checked({ five: "none", weekUsed: 84 });
+  assert.equal(room["status"], "room");
+  const waits = checked({ five: "none", weekUsed: 85 });
+  assert.deepEqual([waits["status"], waits["reason"]], ["wait", "usage"]);
+  for (const [line, used] of [
+    [room, 84],
+    [waits, 85],
+  ] as const) {
+    assert.ok("fiveHour" in line);
+    assert.equal(line["fiveHour"], null);
+    isWindow(line["sevenDay"], used);
+  }
+});
+
 test("check waits 10 minutes when no usage can be read", () => {
-  for (const more of [{ event: false }, { exit: 1 }]) {
+  for (const more of [{ event: false }, { exit: 1 }, { five: "broken" }] as const) {
     const line = checked(more);
     assert.deepEqual(Object.keys(line).toSorted(), ["before", "keep", "reason", "status", "until"]);
     assert.deepEqual([line["status"], line["reason"]], ["wait", "unread"]);

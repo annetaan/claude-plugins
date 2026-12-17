@@ -601,8 +601,9 @@ tab or in the Claude app, and it looks again, within five minutes when it is wai
 The drive starts ex-deps and runs only on spare usage. Before a step that would start anything, it reads your 5-hour
 and 7-day usage windows once, and starts only while each is under the same line as in
 [explain-decisions](#explain-decisions), which keeps 20% of the 5-hour window and `keep` percent of the 7-day one, 10
-by default, for you. Without room it starts nothing, says why and until when, and looks again at that time; runs
-already going go on and are never stopped. A merged run's tab still closes.
+by default, for you. On a plan with no 5-hour limit the 7-day window alone decides. Without room it starts nothing,
+says why and until when, and looks again at that time; runs already going go on and are never stopped. A merged run's
+tab still closes.
 
 Each member of a team can run one drive, in their own clone on their own machine, under their own GitHub account;
 two drives on one account are not supported. The drives meet on one open issue labelled `drive-dashboard`, which
@@ -653,6 +654,9 @@ at 100% less `keep`:
 | 5-hour | a line from 20% to 80% | 20% at 5 hours, 44% at 3 hours, 68% at 1 hour, 80% just before |
 | 7-day | a line from 50% to 100% − `keep` | at `keep` 10: 50% at 7 days, 72% at 3 days, 84% at 1 day, 90% just before |
 
+On a plan with no 5-hour limit the 7-day window alone decides. Nothing spreads the use within a day then: right after
+the weekly reset, work can go on up to 50% of the week, and only `keep` is left for you.
+
 It reads the usage before each issue. With no room it waits, for a line to rise or for the next window, and goes on
 until no issue is left. `hours=22-7` keeps it to those hours of the day.
 
@@ -674,11 +678,11 @@ claude plugin install eli5@claude-community
 ### spare-run
 
 `/annetaan:spare-run [<n>%] <command>` ([details](skills/spare-run/SKILL.md)) runs one slash command on spare usage.
-It checks the 5-hour and 7-day usage windows at most once an hour, and when both are under their lines, the same lines
-as explain-decisions with `<n>%` of the 7-day window, 10% by default, and always 20% of the 5-hour one kept for you, it
-starts the command in the same session. A command that reads the usage itself, explain-decisions or ex-drive, gets
-`keep=<n>` too, so it keeps the same margin of the 7-day window while it runs. It starts the command once and leaves
-the rest to it.
+It checks the 5-hour and 7-day usage windows at most once an hour, and when each is under its line, the same lines as
+explain-decisions with `<n>%` of the 7-day window, 10% by default, and always 20% of the 5-hour one kept for you, it
+starts the command in the same session. On a plan with no 5-hour limit the 7-day window alone decides. A command that
+reads the usage itself, explain-decisions or ex-drive, gets `keep=<n>` too, so it keeps the same margin of the 7-day
+window while it runs. It starts the command once and leaves the rest to it.
 
 ```
 /annetaan:spare-run 20% /annetaan:explain-decisions hours=22-7
