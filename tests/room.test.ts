@@ -23,20 +23,31 @@ const open7 = window(0, DAY);
 const at = (fiveHour: Window, sevenDay: Window, keep = 10, nowMs = NOW) =>
   roomOf({ fiveHour, sevenDay }, keep, nowMs);
 
-test("at keep 10 and 2 hours left the 5-hour window has room at 49% and not at 50%", () => {
-  assert.deepEqual(at(window(49, 2 * HOUR), open7), { kind: "room" });
-  assert.equal(at(window(50, 2 * HOUR), open7).kind, "wait");
+test("at keep 10 the 5-hour window has room under 44% at 3 hours left, 56% at 2 and 68% at 1", () => {
+  for (const [hours, line] of [
+    [3, 44],
+    [2, 56],
+    [1, 68],
+  ] as const) {
+    assert.deepEqual(at(window(line - 1, hours * HOUR), open7), { kind: "room" }, `${hours} hours`);
+    assert.equal(at(window(line, hours * HOUR), open7).kind, "wait", `${hours} hours`);
+  }
 });
 
-test("at keep 10 and 4.5 hours left 0% waits until 4.5 hours before the reset plus a minute, with room then", () => {
-  const fiveHour = window(0, 4.5 * HOUR);
-  const waits = at(fiveHour, open7);
-  assert.deepEqual(waits, { kind: "wait", untilMs: fiveHour.resetsAtMs - 4.5 * HOUR + MINUTE });
-  assert.deepEqual(at(fiveHour, open7, 10, NOW + MINUTE), { kind: "room" });
+test("right after its reset the 5-hour window has room at 19% and not at 20%", () => {
+  assert.deepEqual(at(window(19, 5 * HOUR), open7), { kind: "room" });
+  assert.equal(at(window(20, 5 * HOUR), open7).kind, "wait");
 });
 
-test("60% at 2 hours left has room when its wait ends, and not a minute before", () => {
-  const fiveHour = window(60, 2 * HOUR);
+test("keep does not move the 5-hour line: with 1 hour left 67% has room and 68% not at any keep", () => {
+  for (const keep of [0, 10, 50, 90]) {
+    assert.deepEqual(at(window(67, HOUR), open7, keep), { kind: "room" }, `keep ${keep}`);
+    assert.equal(at(window(68, HOUR), open7, keep).kind, "wait", `keep ${keep}`);
+  }
+});
+
+test("62% at 2 hours left has room when its wait ends, and not a minute before", () => {
+  const fiveHour = window(62, 2 * HOUR);
   const waits = at(fiveHour, open7);
   assert.ok(waits.kind === "wait");
   assert.ok(Math.abs(waits.untilMs - (fiveHour.resetsAtMs - 1.5 * HOUR + MINUTE)) < 1);
@@ -44,31 +55,56 @@ test("60% at 2 hours left has room when its wait ends, and not a minute before",
   assert.equal(at(fiveHour, open7, 10, waits.untilMs - 2 * MINUTE).kind, "wait");
 });
 
-test("at keep 10 and 1 day left the 7-day window has room at 75% and not at 76%", () => {
-  assert.deepEqual(at(open5, window(75, DAY)), { kind: "room" });
-  assert.equal(at(open5, window(76, DAY)).kind, "wait");
+test("at keep 10 and 1 day left the 7-day window has room at 84% and not at 85%", () => {
+  assert.deepEqual(at(open5, window(84, DAY)), { kind: "room" });
+  assert.equal(at(open5, window(85, DAY)).kind, "wait");
 });
 
-test("at keep 10 and 7 days left 0% waits until 90/14 days before the reset plus a minute", () => {
-  const sevenDay = window(0, 7 * DAY);
+test("right after its reset the 7-day window has room at 49% and not at 50%, at keep 10 and 20", () => {
+  for (const keep of [10, 20]) {
+    assert.deepEqual(at(open5, window(49, 7 * DAY), keep), { kind: "room" }, `keep ${keep}`);
+    assert.equal(at(open5, window(50, 7 * DAY), keep).kind, "wait", `keep ${keep}`);
+  }
+});
+
+test("60% at 7 days left has room when its wait ends, and not a minute before", () => {
+  const sevenDay = window(60, 7 * DAY);
   const waits = at(open5, sevenDay);
   assert.ok(waits.kind === "wait");
-  assert.ok(Math.abs(waits.untilMs - (sevenDay.resetsAtMs - (90 / 14) * DAY + MINUTE)) < 1);
+  assert.ok(Math.abs(waits.untilMs - (sevenDay.resetsAtMs - 5.25 * DAY + MINUTE)) < 1);
+  const fiveHourThen = { ...open5, resetsAtMs: waits.untilMs + HOUR };
+  assert.deepEqual(at(fiveHourThen, sevenDay, 10, waits.untilMs), { kind: "room" });
+  assert.equal(at(fiveHourThen, sevenDay, 10, waits.untilMs - 2 * MINUTE).kind, "wait");
 });
 
-test("when both windows say no, the wait is the later of the two", () => {
-  const fiveHour = window(40, 3 * HOUR);
-  const sevenDay = window(80, 2 * DAY);
-  const fiveOnly = at(fiveHour, open7);
-  const sevenOnly = at(open5, sevenDay);
-  const both = at(fiveHour, sevenDay);
-  assert.ok(fiveOnly.kind === "wait" && sevenOnly.kind === "wait" && both.kind === "wait");
-  assert.ok(sevenOnly.untilMs > fiveOnly.untilMs);
-  assert.equal(both.untilMs, sevenOnly.untilMs);
-  assert.deepEqual(at(window(50, 5 * HOUR), window(77, DAY)), {
-    kind: "wait",
-    untilMs: NOW + 3 * HOUR + MINUTE,
-  });
+test("at keep 50 and 60 the 7-day line is flat, and a window on it waits until its reset plus a minute", () => {
+  for (const [keep, line] of [
+    [50, 50],
+    [60, 40],
+  ] as const) {
+    for (const left of [7 * DAY, 3 * DAY, HOUR]) {
+      assert.deepEqual(at(open5, window(line - 1, left), keep), { kind: "room" });
+      assert.deepEqual(at(open5, window(line, left), keep), {
+        kind: "wait",
+        untilMs: NOW + left + MINUTE,
+      });
+    }
+  }
+});
+
+test("when both windows say no, the wait is the later of the two, whichever window that is", () => {
+  for (const { five, seven, wait } of [
+    { five: 60, seven: 80, wait: 6 * HOUR + MINUTE },
+    { five: 68, seven: 79, wait: 2 * HOUR + MINUTE },
+  ]) {
+    const fiveHour = window(five, 3 * HOUR);
+    const sevenDay = window(seven, 2 * DAY);
+    assert.equal(at(fiveHour, open7).kind, "wait");
+    assert.equal(at(open5, sevenDay).kind, "wait");
+    const both = at(fiveHour, sevenDay);
+    assert.ok(both.kind === "wait");
+    assert.ok(Math.abs(both.untilMs - (NOW + wait)) < 1, `${both.untilMs - NOW} ms`);
+  }
 });
 
 test("a reset that passed waits a minute, on either window", () => {
@@ -76,25 +112,25 @@ test("a reset that passed waits a minute, on either window", () => {
   assert.deepEqual(at(open5, window(10, -HOUR)), { kind: "wait", untilMs: NOW + MINUTE });
 });
 
-test("at or above the top waits until that window's reset plus a minute", () => {
-  for (const used of [90, 97]) {
+test("at or above the end of its line a window waits until its reset plus a minute", () => {
+  for (const used of [80, 97]) {
     assert.deepEqual(at(window(used, HOUR), open7), { kind: "wait", untilMs: NOW + HOUR + MINUTE });
-    assert.deepEqual(at(open5, window(used, 3 * DAY)), {
+  }
+  for (const [used, keep] of [
+    [90, 10],
+    [97, 10],
+    [95, 5],
+  ] as const) {
+    assert.deepEqual(at(open5, window(used, 3 * DAY), keep), {
       kind: "wait",
       untilMs: NOW + 3 * DAY + MINUTE,
     });
   }
-  assert.deepEqual(at(window(95, HOUR), open7, 5), { kind: "wait", untilMs: NOW + HOUR + MINUTE });
 });
 
-test("keep moves the lines: at keep 0 and 2 hours left 59% has room and 60% not", () => {
-  assert.deepEqual(at(window(59, 2 * HOUR), open7, 0), { kind: "room" });
-  assert.equal(at(window(60, 2 * HOUR), open7, 0).kind, "wait");
-});
-
-test("keep moves the lines: at keep 5 and 1 day left the 7-day window has room at 80% and not at 81%", () => {
-  assert.deepEqual(at(open5, window(80, DAY), 5), { kind: "room" });
-  assert.equal(at(open5, window(81, DAY), 5).kind, "wait");
+test("keep moves the 7-day line: at keep 5 and 1 day left the 7-day window has room at 88% and not at 89%", () => {
+  assert.deepEqual(at(open5, window(88, DAY), 5), { kind: "room" });
+  assert.equal(at(open5, window(89, DAY), 5).kind, "wait");
 });
 
 test("keepOf takes a whole percent from 0 to 100 and nothing else", () => {

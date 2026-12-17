@@ -36,11 +36,12 @@ check   {"status":"ready"|"none","left","sleep","power":"ac"|"battery"}. left: t
 run     {"status":"done","explained":[{"number","title","url","verdict":"close"|"look","line"}],
         "failed":[{"number","title","url","message"}]}, once no issue is left. It prints one line per step on
         stderr. Before each issue it runs room.sh check --keep <n>, which reads the 5-hour and 7-day usage
-        windows, and works only when both are under their lines: the 5-hour window under 100% less keep less
-        20 points per hour until its reset, and the 7-day window under 100% less keep less 14 points per day
-        until its reset. Otherwise it waits until room.sh says, 10 minutes when the usage cannot be read.
-        --keep is the whole percent of each window left unused, 0 to 100, 10 without it. --hours 22-7 also
-        keeps it to those hours of the day. A failed issue is not tried again in the same run.
+        windows, and works only when both are under their lines. A line runs straight from right after a
+        reset to just before the next: the 5-hour one from 20% to 80%, whatever --keep is, and the 7-day one
+        from 50% to 100% less keep, or flat at 100% less keep when keep is 50 or more. Otherwise it waits until
+        room.sh says, 10 minutes when the usage cannot be read. --keep is the whole percent of the 7-day window
+        left unused, 0 to 100, 10 without it. --hours 22-7 also keeps it to those hours of the day. A failed
+        issue is not tried again in the same run.
 Stops: {"status":"stop","reason","message"} with reason
   macos    pmset is missing, or shows no sleep value under AC Power
   gh       gh is missing or too old

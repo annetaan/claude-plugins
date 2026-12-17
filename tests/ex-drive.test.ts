@@ -1167,10 +1167,10 @@ const afterDeps = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
 };
 
 test("tick with room starts the planned runs after one room check with the drive's keep", () => {
-  const nearReset: Usage = { used: 92, resetsIn: 60, weekUsed: 0, weekResetsIn: 6 * 86_400 };
+  const roomAtKeep5: Usage = { used: 10, resetsIn: 3600, weekUsed: 86, weekResetsIn: 86_400 };
   afterDeps({
     terminals: [drive({}, 5), child("t2", "deps", null, true, "done")],
-    usage: nearReset,
+    usage: roomAtKeep5,
   });
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "going");
@@ -1178,7 +1178,7 @@ test("tick with room starts the planned runs after one room check with the drive
   const claude = claudeCalls(got.calls);
   assert.equal(claude.length, 1);
   assert.ok(claude[0]?.join(" ").includes("--model haiku"));
-  afterDeps({ usage: nearReset });
+  afterDeps({ usage: roomAtKeep5 });
   const atDefault = ran(["tick"]);
   assert.equal(atDefault.out["status"], "held");
   assert.equal(atDefault.out["keep"], 10);

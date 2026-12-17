@@ -8,9 +8,9 @@ const USAGE = `usage: spare.sh wait [--keep <n>]    wait until the usage has roo
 
 wait    runs room.sh check --keep <n> until it says room, and prints that line, one JSON object, and exits 0:
         {"status":"room","keep","fiveHour":{"usedPercent","resetsAt"},"sevenDay":{"usedPercent","resetsAt"}}
-        keep is the whole percent of each window left unused, 0 to 100, 10 without --keep. While there is no
-        room it prints one line per wait on stderr and looks again at the until room.sh gives, or in an hour
-        when that comes first.
+        keep is the whole percent of the 7-day window left unused, 0 to 100, 10 without --keep. The 5-hour
+        window always leaves 20%. While there is no room it prints one line per wait on stderr and looks again
+        at the until room.sh gives, or in an hour when that comes first.
 Exit 1 is a usage error or an unexpected failure, with "spare: <message>" on stderr.
 `;
 

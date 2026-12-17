@@ -5,8 +5,19 @@ export type Room = { readonly kind: "room" } | { readonly kind: "wait"; readonly
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
-const FIVE_HOUR_RISE_PER_HOUR = 20;
-const SEVEN_DAY_RISE_PER_DAY = 14;
+
+type Line = {
+  readonly startPercent: number;
+  readonly endPercent: number;
+  readonly lengthMs: number;
+};
+
+const FIVE_HOUR_LINE: Line = { startPercent: 20, endPercent: 80, lengthMs: 5 * HOUR_MS };
+
+const sevenDayLineOf = (keep: number): Line => {
+  const endPercent = 100 - keep;
+  return { startPercent: Math.min(50, endPercent), endPercent, lengthMs: 7 * DAY_MS };
+};
 
 type RawWindow = { readonly utilization?: unknown; readonly resetsAt?: unknown };
 
@@ -91,34 +102,24 @@ export const keepArgsOf = (args: readonly string[]): number | null => {
   return args.length === 2 && flag === "--keep" ? keepOf(value ?? "") : null;
 };
 
-const opensAt = (
-  window: Window,
-  top: number,
-  risePerUnit: number,
-  unitMs: number,
-  nowMs: number,
-): number => {
-  const unitsLeft = (window.resetsAtMs - nowMs) / unitMs;
-  if (unitsLeft <= 0) {
+const opensAt = (window: Window, line: Line, nowMs: number): number => {
+  const leftMs = window.resetsAtMs - nowMs;
+  if (leftMs <= 0) {
     return nowMs + MINUTE_MS;
   }
-  if (window.usedPercent < top - risePerUnit * unitsLeft) {
+  const rise = line.endPercent - line.startPercent;
+  if (window.usedPercent < line.endPercent - (rise * leftMs) / line.lengthMs) {
     return nowMs;
   }
-  const unitsBefore = Math.max(0, (top - window.usedPercent) / risePerUnit);
-  return window.resetsAtMs - unitsBefore * unitMs + MINUTE_MS;
+  const percentToEnd = line.endPercent - window.usedPercent;
+  const opensBeforeResetMs = percentToEnd > 0 ? (percentToEnd * line.lengthMs) / rise : 0;
+  return window.resetsAtMs - opensBeforeResetMs + MINUTE_MS;
 };
-
-export const fiveHourOpensAt = (window: Window, keep: number, nowMs: number): number =>
-  opensAt(window, 100 - keep, FIVE_HOUR_RISE_PER_HOUR, HOUR_MS, nowMs);
-
-export const sevenDayOpensAt = (window: Window, keep: number, nowMs: number): number =>
-  opensAt(window, 100 - keep, SEVEN_DAY_RISE_PER_DAY, DAY_MS, nowMs);
 
 export const roomOf = (reading: Reading, keep: number, nowMs: number): Room => {
   const untilMs = Math.max(
-    fiveHourOpensAt(reading.fiveHour, keep, nowMs),
-    sevenDayOpensAt(reading.sevenDay, keep, nowMs),
+    opensAt(reading.fiveHour, FIVE_HOUR_LINE, nowMs),
+    opensAt(reading.sevenDay, sevenDayLineOf(keep), nowMs),
   );
   return untilMs === nowMs ? { kind: "room" } : { kind: "wait", untilMs };
 };

@@ -13,12 +13,13 @@ check   reads the usage once, from a small claude call, and prints one of
         {"status":"room","keep","fiveHour":W,"sevenDay":W}
         {"status":"wait","reason":"usage","keep","until","fiveHour":W,"sevenDay":W}
         {"status":"wait","reason":"unread","keep","until"}
-        with W = {"usedPercent","resetsAt"}. keep is the whole percent of each window left unused, 0 to 100,
-        10 without --keep. A task may start when both windows are under their lines: the 5-hour window under
-        100% less keep less 20 points per hour until its reset, and the 7-day window under 100% less keep
-        less 14 points per day until its reset. usage: a window is over its line, and until is the earliest
-        time both can be under. unread: no usage could be read, and until is 10 minutes from now. until is
-        when to look again, not a promise of room. Times are ISO 8601.
+        with W = {"usedPercent","resetsAt"}. keep is the whole percent of the 7-day window left unused,
+        0 to 100, 10 without --keep. A task may start when both windows are under their lines. A line runs
+        straight from right after a reset to just before the next: the 5-hour one from 20% to 80%, whatever
+        keep is, and the 7-day one from 50% to 100% less keep, or flat at 100% less keep when keep is 50 or
+        more. usage: a window is over its line, and until is the earliest time both can be under. unread: no
+        usage could be read, and until is 10 minutes from now. until is when to look again, not a promise of
+        room. Times are ISO 8601.
 `;
 
 const MINUTE_MS = 60_000;

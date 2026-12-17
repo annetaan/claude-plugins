@@ -103,11 +103,11 @@ test("check --keep 0 prints the keep it was given", () => {
 });
 
 test("check waits for usage when the 7-day window is over its line", () => {
-  const line = checked({ weekUsed: 80 });
+  const line = checked({ weekUsed: 85 });
   assert.deepEqual([line["status"], line["reason"]], ["wait", "usage"]);
   assert.ok(Date.parse(String(line["until"])) > Number(line["before"]));
   isWindow(line["fiveHour"], 10);
-  isWindow(line["sevenDay"], 80);
+  isWindow(line["sevenDay"], 85);
 });
 
 test("check waits 10 minutes when no usage can be read", () => {
