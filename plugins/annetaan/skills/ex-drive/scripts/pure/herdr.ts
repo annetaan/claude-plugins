@@ -18,7 +18,7 @@ export const DRIVE_TAB = "ex-drive";
 
 export const DEFAULT_RUNS = 2;
 
-export const POLL_SECONDS = 300;
+export const POLL_SECONDS = 120;
 
 export const WAIT_TURN_SECONDS = 30;
 

@@ -18,6 +18,9 @@ between any two of them. The protocol parts and the code each step stands for:
   a lock comment, read the locks again, hold when the lowest live comment is its own, delete its other live ones,
   refresh the comment each tick while ex-deps works, delete it when ex-deps is done. A comment lapses 30 minutes
   after its last refresh, six steps of the model's clock.
+- **The issues left to others** (`dealt` in `scripts/pure/deal.ts`): a tick leaves any subset of the issues it could
+  start to the other drive. Its own orphans it never leaves, and it starts them first. Every outcome of the order, the
+  wait for a reading and the 15 minutes is such a subset.
 - **The heartbeat and the takeover** (`deadTakeoverIssuesOf` and `ownHeartbeatIssuesOf` in
   `scripts/pure/dashboard.ts`, `roundOf` in `scripts/pure/pick.ts`): each tick ends by writing its heartbeat with the
   issues it runs. A heartbeat older than 15 minutes, three steps, marks its machine dead; the other drive removes it
@@ -28,6 +31,8 @@ between any two of them. The protocol parts and the code each step stands for:
   `doing` and add `ask`; a closed tab releases its issue the same way without `ask`.
 - **The run's start check** (`takeWrite` in `scripts/issue.ts`): a run refuses a closed issue and one with another
   assignee, and otherwise adds `doing` and itself and reads the issue again.
+
+One step of the clock is 5 minutes. A drive ticks one or more times in each step, as it looks every 2 minutes.
 
 Machines crash (their runs die with them), start again, sleep and wake. The person takes an issue by hand under any
 login, removes `ask`, and edits an issue so that ex-deps has to judge it again.
@@ -40,11 +45,12 @@ The promises are invariants:
 - `returnedToPeople`: an issue a drive returned carries `ask`, and neither `doing` nor that drive's login.
 - `noWriteOnLostIssue`: a drive writes nothing on an issue another login won.
 
-The paths are observations, so a model that drifts away from one fails the check: `claimLost` (a claim lost and
-taken back), `tookOver` (a silent machine's issue taken over), `orphanRestarted` (a drive started again claiming
-its own orphan), `lockLapsed` (a lapsed lock won by the other machine), `lockRefreshed` (a lock refreshed past its
-30 minutes by a long ex-deps), `depsSuperseded` (an ex-deps superseded), `runSuperseded` (a run superseded on its
-machine), `returned` (a stopped run returned) and `released` (a run released by closing its tab).
+The paths are observations, so a model that drifts away from one fails the check: `claimLost` (a claim lost and taken
+back), `tookOver` (a silent machine's issue taken over), `orphanRestarted` (a drive started again claiming its own
+orphan), `lockLapsed` (a lapsed lock won by the other machine), `lockRefreshed` (a lock refreshed past its 30 minutes
+by a long ex-deps), `depsSuperseded` (an ex-deps superseded), `runSuperseded` (a run superseded on its machine),
+`returned` (a stopped run returned), `released` (a run released by closing its tab) and `leftToOther` (a tick with a
+free slot leaving an issue it could start).
 
 ### Pinned races
 
@@ -82,6 +88,9 @@ the search on the races:
 - A machine whose heartbeat is 15 minutes old or more wakes or starts again nine times as often as one whose
   heartbeat is fresh.
 - A machine whose ex-deps works crashes twice as often as one whose ex-deps does not.
+- A tick leaves a random subset of the issues to the other drive one time in `LEAVE_ODDS`, and otherwise leaves none.
+- `drives` ticks a drive once per step of the clock, or again when a terminal has news. `drivesEarly`, listed once,
+  ticks it again in the same step without news.
 - An edit that makes ex-deps judge again happens one time in `EDIT_ODDS` that it is picked.
 - At most one machine is down (crashed or asleep) at a time.
 - A person takes at most one issue by hand per trace, and edits one issue at a time.
@@ -92,6 +101,8 @@ the search on the races:
 
 - The dashboard body's content and rendering, ex-deps's own judging, `room.sh` and the usage windows, pj-auto's own
   steps, and Herdr.app.
+- The order between the members: the percents, the age of a reading and the 15 minutes. `tests/ex-drive-deal.test.ts`
+  checks them.
 - A `gh` call that fails. Two drives deleting the same lapsed lock comment, or one editing a comment the other just
   deleted, get a 404 from GitHub, and that tick throws.
 - GitHub reads that lag behind writes: every read in the model sees every earlier write.
