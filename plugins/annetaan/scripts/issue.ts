@@ -240,7 +240,7 @@ const moved = (
   return stop("moved", message, { [key]: value });
 };
 
-const filed = (out: string): { readonly number: number; readonly url: string } => {
+export const filed = (out: string): { readonly number: number; readonly url: string } => {
   const url = splitLines(out.trim()).at(-1) ?? "";
   return { number: Number.parseInt(url.replace(/\/+$/, "").split("/").at(-1) ?? "", 10), url };
 };

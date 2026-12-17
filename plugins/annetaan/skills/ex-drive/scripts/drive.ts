@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { mainWorktree } from "../../../scripts/clone.ts";
 import { environment, run, type RunOptions } from "../../../scripts/command.ts";
-import { LABELS } from "../../../scripts/issue.ts";
+import { filed, LABELS } from "../../../scripts/issue.ts";
 import {
   DASHBOARD_LABEL,
   originDefault,
@@ -66,6 +66,7 @@ import {
   HEARTBEAT_STALE_MS,
   LOCK_TTL_MS,
   lockStateOf,
+  lowestKept,
   MERGED_WINDOW_MS,
   othersOf,
   ownHeartbeatIssuesOf,
@@ -78,6 +79,7 @@ import {
   snapshotOf,
   type Announcement,
   type DashboardComment,
+  type KeptDashboard,
   type LockState,
   type MachineHeartbeat,
 } from "./pure/dashboard.ts";
@@ -595,56 +597,46 @@ const ASK_DESCRIPTION =
 
 type Dashboard = { readonly number: number; readonly url: string; readonly body: string };
 
-const dashboardNumbers = (state: "open" | "closed"): readonly number[] =>
-  (
-    parsed(
-      gh([
-        "issue",
-        "list",
-        "--label",
-        DASHBOARD_LABEL,
-        "--state",
-        state,
-        "--json",
-        "number",
-        "--limit",
-        "100",
-      ]),
-      "gh issue list",
-    ) as readonly { readonly number: number }[]
-  ).map((issue) => issue.number);
+const dashboardNumbers = (full: string, state: "open" | "closed"): readonly number[] =>
+  lines<number>(
+    gh([
+      "api",
+      "--paginate",
+      `repos/${full}/issues?labels=${DASHBOARD_LABEL}&state=${state}&per_page=100`,
+      "--jq",
+      ".[] | select(.pull_request == null) | .number",
+    ]),
+    "gh api issues",
+  );
 
-const keptDashboard = (
-  open: readonly number[],
-): { readonly keep: number; readonly close: readonly number[] } => {
-  const first = resolveDashboard(open, open.length > 0 ? [] : dashboardNumbers("closed"));
-  if ("keep" in first) {
-    return first;
+const keptDashboard = (full: string): KeptDashboard => {
+  const open = dashboardNumbers(full, "open");
+  const found = resolveDashboard(open, open.length > 0 ? [] : dashboardNumbers(full, "closed"));
+  if ("keep" in found) {
+    return found;
   }
-  if (first.action === "reopen") {
-    gh(["issue", "reopen", String(first.number)]);
-    return { keep: first.number, close: [] };
+  if (found.action === "reopen") {
+    gh(["issue", "reopen", String(found.number)]);
+    return { keep: found.number, close: [] };
   }
   labelEnsured(DASHBOARD_LABEL, "C5DEF5", DASHBOARD_DESCRIPTION);
-  gh([
-    "issue",
-    "create",
-    "--title",
-    DASHBOARD_TITLE,
-    "--label",
-    DASHBOARD_LABEL,
-    "--body",
-    renderDashboardBody({ working: [], waits: [], merged: [] }),
-  ]);
-  const again = resolveDashboard(dashboardNumbers("open"), []);
-  if (!("keep" in again)) {
-    throw new Failure(`the ${DASHBOARD_LABEL} issue just created is not open`);
-  }
-  return again;
+  const created = filed(
+    gh([
+      "issue",
+      "create",
+      "--title",
+      DASHBOARD_TITLE,
+      "--label",
+      DASHBOARD_LABEL,
+      "--body",
+      renderDashboardBody({ working: [], waits: [], merged: [] }),
+    ]),
+  );
+  return lowestKept(created.number, dashboardNumbers(full, "open"));
 };
 
-const dashboardOf = (): Dashboard => {
-  const kept = keptDashboard(dashboardNumbers("open"));
+const dashboardOf = (full: string): Dashboard => {
+  const kept = keptDashboard(full);
   for (const n of kept.close) {
     gh([
       "issue",
@@ -937,7 +929,7 @@ const tick = (args: readonly string[]): string => {
   const full = repo();
   const login = gh(["api", "user", "--jq", ".login"]).trim();
   const now = Date.now();
-  const dashboard = dashboardOf();
+  const dashboard = dashboardOf(full);
   const machine = machineRefreshed(full, dashboard.number, login, now);
   const comments = commentsOf(full, dashboard.number);
   const lock = lockStateOf(parseLockComments(comments, now, LOCK_TTL_MS), login);
