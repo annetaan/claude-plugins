@@ -448,10 +448,11 @@ in the report, and so is a run's branch with commits origin does not have. A bra
 its copy on origin, for a run as for a project. It names the projects that can be split now that this one is merged.
 
 It never switches your branch, stashes or resets. When your copy of the base holds an uncommitted file whose content is already what the merge brings, it stages that file so the fast-forward goes through and the file ends clean, and any other uncommitted change still stops the fast-forward. Work that nothing else holds is removed only when you choose to
-discard it. That means uncommitted changes, what a submodule in the worktree holds on its own (its uncommitted changes and the commits no remote of the submodule has), commits that are on no other branch on origin, the commits on a detached HEAD that no ref on origin holds, and the branch of a closed
+discard it. That means uncommitted changes, unless the pull request merged and the branch it merged into already holds them, compared change by change, what a submodule in the worktree holds on its own (its uncommitted changes and the commits no remote of the submodule has), commits that are on no other branch on origin, the commits on a detached HEAD that no ref on origin holds, and the branch of a closed
 pull request. An open pull request is never touched.
 
-What it needs: nothing beyond [What it needs](#what-it-needs).
+What it needs: beyond [What it needs](#what-it-needs), git 2.43 or later to tell that the merged branch already holds a
+change to a file it also changed elsewhere. With an older git the skill asks about that change as about any other.
 
 ```
 /annetaan:cleanup 57

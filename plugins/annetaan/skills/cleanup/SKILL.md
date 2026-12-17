@@ -131,15 +131,19 @@ target `<target>` below is `#<P>` for a project, and `<name>` otherwise. Keep it
 Show what the cleanup does, one line per item, from the `check` output.
 
 - for a run: the pull request, `#<n> <title>` with its URL and `state`, or that the run opened none
-  - `closed`: "PR #<n> was closed without a merge. Its work is lost with the branch; GitHub keeps only the commits on
-    the closed pull request."
+  - `closed`: "PR #<n> was closed without a merge. Its branch is deleted; the commits stay on the closed pull request
+    on GitHub."
 - for a project: `#<P> <title>`, and the parent: when `parent.state` is `OPEN`, that it closes as completed with a
   comment. Otherwise that it is closed already
 - each worktree in `worktrees`, by its `state`:
   - `clean`: the work reports in `reports` move to `<MAIN>/work-reports/`, then the worktree at `path` is removed. A
     proposal has no work report, so `reports` is empty and nothing moves
-  - `dirty`: as `clean`, and the uncommitted work in `changes` is discarded. Show `changes`
+  - `settled`: as `clean`
+  - `dirty`: as `clean`, and the uncommitted changes in `changes` go with it. Show `changes`, and when `changeCount` is
+    above the number shown, say how many more there are
   - `prunable`: its directory is gone, and only git's record of it is pruned
+- for each worktree whose `settled` is not empty, whatever its `state`, one line for all its files:
+  "the uncommitted change to `<file>` in `<name>` is already in `<from>` (`<base>` for a run), so removing it loses nothing."
 - when `loses` holds `submodules`: each entry of a worktree's `submodules` is a submodule removed with that worktree
   that holds work of its own. Show its `path`, its `changes`, and `commits` as the number of commits no remote of the
   submodule has
@@ -154,8 +158,8 @@ Show what the cleanup does, one line per item, from the `check` output.
     stays; `absent` that origin has none
 - for a run, when `pr` is null, `branches` is not empty and `loses` holds `commits`: "the commits on `<branch>` are on
   no other branch on origin and are lost."
-- when a worktree is detached and `loses` holds `commits`: its detached HEAD holds commits that no ref on origin has,
-  which is what a refused push, or a pj run that stopped, leaves. `git -C <path> log HEAD --not --remotes` shows them.
+- when a worktree's `commits` is not empty: its detached HEAD holds these commits, which no ref on origin has, as a
+  refused push, or a pj run that stopped, leaves. Show `commits`
 - `<base>` for a run, or `<from>` for a project, by `update.action`:
   - `fast-forward`: it moves to `origin/<branch>`. When `update.worktree` is set, that worktree has it checked out, and
     `git merge --ff-only` moves it there, which refuses if it would overwrite a local change. `update.settles` lists
@@ -172,8 +176,17 @@ Show what the cleanup does, one line per item, from the `check` output.
   beyond the 100 newest, by the time stamp in their name, counting the reports this cleanup moves in. List the names
 
 Print the list and go on to the cleanup. When `loses` is not empty, ask first, because `cleanup.sh run` refuses
-such a target without `--discard`. For a project the header is `Discard the work in project #<P>?`, and the question
-names each worktree that holds work.
+such a target without `--discard`. For a project the header is `Discard the work in project #<P>?`.
+
+The question text gives the facts for each worktree that holds such work: the files in `changes` and how many more,
+its `commits`, the work in its `submodules`, and for a run the branch whose commits are lost. Say once that these are
+in no other place and go with the worktree. Two cases differ: with `target` null the changes were compared with no
+branch, so say only that they are uncommitted, and the commits of a closed pull request stay on it on GitHub. Never
+mention the `settled` files there, and use no warning words. For example:
+
+```
+run-2026-01-01-0000 has an uncommitted change to `src/a.ts` that is not in main. Cleaning up removes it with the worktree. Discard the work in run-2026-01-01-0000?
+```
 
 ```
 AskUserQuestion: Discard the work in <name>?
@@ -254,8 +267,8 @@ It acts as `check` said, from a fresh read. Act by `status`.
 
 - No question to confirm the cleanup. `Run`, the `Project` question of **Picking the project**, and `Discard the work
   in <name>?` (`Discard the work in project #<P>?`) are the only questions, the last only when `loses` is not empty.
-- **Never remove uncommitted work, commits that nothing else holds, or what a submodule holds on its own, unless
-  the user picked `Discard the work and clean up`.**
+- **Never remove uncommitted work that the merged branch does not already hold, commits that nothing else holds, or
+  what a submodule holds on its own, unless the user picked `Discard the work and clean up`.**
 - **Never switch a branch, stash, commit, reset or clean in `<MAIN>`.** `<base>` and `<from>` only ever fast-forward.
   The only other write there is staging the files of `update.settles`, whose content already equals the merged one,
   right before the fast-forward, put back when the fast-forward still refuses.

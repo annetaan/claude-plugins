@@ -73,7 +73,15 @@ type Out = Readonly<Record<string, unknown>> & {
   readonly reason?: string;
   readonly loses: readonly string[];
   readonly errors: readonly unknown[];
-  readonly worktrees: readonly { readonly action?: string; readonly path?: string }[];
+  readonly worktrees: readonly {
+    readonly action?: string;
+    readonly path?: string;
+    readonly state?: string;
+    readonly changes?: readonly string[];
+    readonly changeCount?: number;
+    readonly settled?: readonly string[];
+    readonly commits?: readonly string[];
+  }[];
   readonly branches: readonly Readonly<Record<string, unknown>>[];
   readonly update: { readonly action: string; readonly settles?: readonly string[] };
   readonly targets: readonly {
@@ -324,10 +332,179 @@ test("a detached HEAD on no origin ref is a loss until it is pushed", () => {
   const { main } = setup("detached");
   const wt = create(main, "run");
   commitOn(wt.worktree, null, "d.txt");
-  assert.deepEqual(printed(main, "check", wt.name).loses, ["commits"]);
-  git(wt.worktree, "push", "-q", "origin", "HEAD:refs/heads/feat");
-  assert.deepEqual(printed(main, "check", wt.name).loses, []);
+  const checked = printed(main, "check", wt.name);
+  assert.deepEqual(checked.loses, ["commits"]);
+  const short = git(wt.worktree, "rev-parse", "--short", "HEAD").trim();
+  assert.deepEqual(checked.worktrees[0]?.commits, [`${short} d.txt`]);
+  git(wt.worktree, "push", "-q", "origin", "HEAD:refs/heads/feat/deep/x");
+  const pushed = printed(main, "check", wt.name);
+  assert.deepEqual(pushed.loses, []);
+  assert.deepEqual(pushed.worktrees[0]?.commits, []);
 });
+
+const LINES = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`);
+
+const text = (edits: Readonly<Record<number, string>> = {}): string =>
+  LINES.map((line, i) => `${edits[i + 1] ?? line}\n`).join("");
+
+const pushToMain = (other: string, files: Readonly<Record<string, string>>): void => {
+  for (const [file, content] of Object.entries(files)) {
+    writeFileSync(join(other, file), content);
+  }
+  git(other, "add", "--", ...Object.keys(files));
+  git(other, "commit", "-q", "-m", "on main");
+  git(other, "push", "-q", "origin", "main");
+};
+
+const runWithPull = (
+  dir: string,
+  state: "MERGED" | "CLOSED" | null,
+  seed: (other: string) => void = () => undefined,
+): Clone & { readonly wt: Created } => {
+  const { main, other } = setup(dir);
+  seed(other);
+  pushToMain(other, { "list.txt": text(), "notes.txt": text() });
+  const wt = create(main, "run");
+  const tip = commitOn(wt.worktree, "feat/u", "u.txt");
+  git(wt.worktree, "push", "-q", "origin", "feat/u");
+  if (state === "MERGED") {
+    git(other, "fetch", "-q", "origin");
+    git(other, "merge", "-q", "--no-ff", "-m", "Merge feat/u", "origin/feat/u");
+    git(other, "push", "-q", "origin", "main");
+  }
+  if (state !== null) {
+    pullRequest("feat/u", 6, state, tip);
+  }
+  return { main, other, wt };
+};
+
+test("a merged run settles a change the base holds beside another changed line, and run removes its worktree", () => {
+  const { main, other, wt } = runWithPull("settled-other-line", "MERGED");
+  pushToMain(other, { "list.txt": text({ 3: "x", 10: "y" }) });
+  writeFileSync(join(wt.worktree, "list.txt"), text({ 3: "x" }));
+  const checked = printed(main, "check", wt.name);
+  assert.deepEqual(checked.loses, []);
+  assert.equal(checked.worktrees[0]?.state, "settled");
+  assert.deepEqual(checked.worktrees[0].settled, ["list.txt"]);
+  const out = printed(main, "run", wt.name);
+  assert.equal(out.status, "done", JSON.stringify(out));
+  assert.deepEqual(out.errors, []);
+  assert.equal(existsSync(wt.worktree), false);
+});
+
+test("a worktree with a held and a lost file names each on its own list, and run removes neither", () => {
+  const { main, other, wt } = runWithPull("settled-mixed", "MERGED");
+  pushToMain(other, { "list.txt": text({ 3: "x" }) });
+  writeFileSync(join(wt.worktree, "list.txt"), text({ 3: "x" }));
+  writeFileSync(join(wt.worktree, "notes.txt"), text({ 5: "mine" }));
+  const checked = printed(main, "check", wt.name);
+  assert.deepEqual(checked.loses, ["uncommitted"]);
+  assert.equal(checked.worktrees[0]?.state, "dirty");
+  assert.deepEqual(checked.worktrees[0].settled, ["list.txt"]);
+  assert.deepEqual(checked.worktrees[0].changes, [" M notes.txt"]);
+  assert.equal(checked.worktrees[0].changeCount, 1);
+  const out = printed(main, "run", wt.name);
+  assert.equal(out.status, "stop");
+  assert.equal(out.reason, "discard");
+  assert.equal(readFileSync(join(wt.worktree, "list.txt"), "utf8"), text({ 3: "x" }));
+  assert.equal(readFileSync(join(wt.worktree, "notes.txt"), "utf8"), text({ 5: "mine" }));
+});
+
+const addSubmodule = (other: string): void => {
+  const source = join(dirname(other), "subsrc");
+  git(dirname(other), "init", "-q", "subsrc");
+  git(source, "commit", "-q", "--allow-empty", "-m", "one");
+  git(other, "-c", "protocol.file.allow=always", "submodule", "-q", "add", source, "sub");
+};
+
+const writesAfterCheck = (main: string, late: string): void => {
+  const fetched = join(dirname(main), "fetched");
+  const uploadPack = join(dirname(main), "upload-pack");
+  writeFileSync(
+    uploadPack,
+    `#!/usr/bin/env bash
+if [ -e '${fetched}' ]; then echo late > '${late}'; fi
+touch '${fetched}'
+exec git-upload-pack "$@"
+`,
+    { mode: 0o755 },
+  );
+  git(main, "config", "remote.origin.uploadpack", uploadPack);
+};
+
+for (const { state, submodule } of [
+  { state: "settled", submodule: false },
+  { state: "settled", submodule: true },
+  { state: "clean", submodule: true },
+]) {
+  const what = `${state} worktree${submodule ? " with a submodule" : ""}`;
+  test(`a change that appears after a ${what} was judged keeps the worktree`, () => {
+    const { main, other, wt } = runWithPull(
+      `late-${state}-${submodule ? "sub" : "plain"}`,
+      "MERGED",
+      submodule ? addSubmodule : undefined,
+    );
+    if (state === "settled") {
+      pushToMain(other, { "list.txt": text({ 3: "x" }) });
+      writeFileSync(join(wt.worktree, "list.txt"), text({ 3: "x" }));
+    }
+    assert.equal(printed(main, "check", wt.name).worktrees[0]?.state, state);
+    const late = join(wt.worktree, "late.txt");
+    writesAfterCheck(main, late);
+    const out = printed(main, "run", wt.name);
+    assert.equal(out.status, "done", JSON.stringify(out));
+    assert.deepEqual(out.worktrees, []);
+    assert.ok(out.errors.some((e) => (e as { readonly step: string }).step === "worktree"));
+    assert.equal(readFileSync(late, "utf8"), "late\n");
+  });
+}
+
+test("commits holds one line per commit whatever the git configuration prints beside it", () => {
+  const { main } = setup("signed");
+  const wt = create(main, "run");
+  const key = join(dirname(main), "key");
+  const made = spawnSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key], {
+    encoding: "utf8",
+  });
+  assert.equal(made.status, 0, made.stderr);
+  const signers = join(dirname(main), "signers");
+  writeFileSync(signers, `t@example.com ${readFileSync(`${key}.pub`, "utf8")}`);
+  for (const [name, value] of [
+    ["gpg.format", "ssh"],
+    ["user.signingKey", `${key}.pub`],
+    ["gpg.ssh.allowedSignersFile", signers],
+    ["log.showSignature", "true"],
+    ["i18n.logOutputEncoding", "ISO-8859-1"],
+  ] as const) {
+    git(main, "config", name, value);
+  }
+  const subject = "caf\u00e9 a\u2028b";
+  git(wt.worktree, "commit", "-q", "-S", "--allow-empty", "-m", subject);
+  const short = git(wt.worktree, "rev-parse", "--short", "HEAD").trim();
+  assert.deepEqual(printed(main, "check", wt.name).worktrees[0]?.commits, [`${short} ${subject}`]);
+});
+
+test("a change the base took and dropped again is a loss", () => {
+  const { main, other, wt } = runWithPull("dropped", "MERGED");
+  pushToMain(other, { "list.txt": text({ 3: "x" }) });
+  pushToMain(other, { "list.txt": text() });
+  writeFileSync(join(wt.worktree, "list.txt"), text({ 3: "x" }));
+  assert.deepEqual(printed(main, "check", wt.name).loses, ["uncommitted"]);
+});
+
+for (const state of ["CLOSED", null] as const) {
+  test(`a change the base holds is a loss for a run with ${state === null ? "no" : "a closed"} pull request`, () => {
+    const { main, other, wt } = runWithPull(`unmerged-${state ?? "none"}`, state);
+    pushToMain(other, { "list.txt": text({ 3: "x" }) });
+    git(main, "fetch", "-q", "origin");
+    writeFileSync(join(wt.worktree, "list.txt"), text({ 3: "x" }));
+    const checked = printed(main, "check", wt.name);
+    assert.ok(checked.loses.includes("uncommitted"), JSON.stringify(checked));
+    assert.equal(checked["target"], null);
+    assert.equal(checked.worktrees[0]?.state, "dirty");
+    assert.deepEqual(checked.worktrees[0].settled, []);
+  });
+}
 
 test("an open pull request stops check and run", () => {
   const { main } = setup("open");
