@@ -42,7 +42,7 @@ import { readCheck, readOrder, readParent, readProject } from "./project.ts";
 
 const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...]
                                    add and remove labels on #<n> in one call, at least one of the two; make sure each added label exists
-       issue.sh take <n>|<url>     label #<n> doing and assign it to you in one write, writing nothing when you hold it already; stop on another repository, a pull request, a closed issue, a pj issue or an issue assigned to someone else
+       issue.sh take <n>|<url>     assign #<n> to you, read it again, then label it doing, writing nothing when you hold it already; stop on another repository, a pull request, a closed issue, a pj issue, an issue assigned to someone else or an unassigned issue labelled ask
        issue.sh open --title <t> --body <file>
                                    file an issue labelled doing and assigned to @me in one write, making sure doing exists
        issue.sh parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>
@@ -93,8 +93,8 @@ A write prints {"status":"ok"}, and adds:
   decision-wait start      "started","issue"
   decision-wait end        "closed":[{"parent","issue","start","end","seconds"}...], one per wait it closed
 A stop prints {"status":"stop","reason","message"} and changes nothing on GitHub, except cycle, which takes its own
-edges back off (after redraw the body is already written), check, and assigned after the write of take. Each reason,
-with what it adds:
+edges back off (after redraw the body is already written), check, and assigned after the first write of take, where
+only the assignment stays. Each reason, with what it adds:
   moved         "updatedAt" or "updated_at", and "github" when the call names a file: <file>.github, GitHub's text.
                 The --since value is out of date. A first handover stops moved when a handover comment exists, and
                 one with --since when the comment is gone
@@ -116,14 +116,17 @@ with what it adds:
   not-an-issue  take was given the number of a pull request
   project       take was given an issue labelled project, or a sub-issue whose parent is
   assigned      "login","assignees","self": take found someone else assigned to #<n>, before its write or, with self
-                true, after it; the user's own assignment and doing stay
+                true, after it; the user's own assignment stays, and take adds no doing
+  ask           take found #<n> labelled ask and assigned to nobody, before its write, or labelled ask after it, and
+                then took the user's own assignment back off
 Checks, all before the first write: usage, no-marker, malformed, lint, closed, then for sub with edges and relate add
 the read of the project (exit 1, nothing written, when it fails), then moved. order checks cycle between closed and
 moved; sub and relate check cycle after the write they take back. redraw checks lint, closed, moved and kept before
 its first write, so a human's edit reads as moved, then cycle after its edges and check last. edit on a parent whose
 only lint failure is decisions-open reads the parent within lint. decisions reads the parent once, then checks lint,
 closed, the project label (exit 1 when missing) and moved. take checks usage, other-repo, not-an-issue, closed,
-project and assigned, and assigned again after its write.
+project on #<n>, ask, project on its parent and assigned before its first write, the assignment, and assigned and ask
+again between that and its second, doing.
 `;
 
 export const LABELS = {
@@ -288,6 +291,9 @@ type TakeView = {
   readonly assignees: readonly string[];
 };
 
+const askMessage = (n: number): string =>
+  `#${n} is labelled ask: it waits on an answer. Remove the label once it is answered`;
+
 const takeRefusal = (n: number, issue: Readonly<TakeView>): readonly [string, string] | null => {
   if (!/\/issues\/[0-9]+\/?$/.test(issue.url)) {
     return ["not-an-issue", `#${n} is a pull request`];
@@ -297,6 +303,9 @@ const takeRefusal = (n: number, issue: Readonly<TakeView>): readonly [string, st
   }
   if (issue.labels.includes("project")) {
     return ["project", `#${n} is labelled project`];
+  }
+  if (issue.labels.includes("ask") && issue.assignees.length === 0) {
+    return ["ask", askMessage(n)];
   }
   return null;
 };
@@ -325,6 +334,21 @@ const refuseAssigned = (
       self: afterWrite || others.length < assignees.length,
     });
   }
+};
+
+const labelsOnceAssigned = (n: number, login: string): readonly string[] => {
+  gh(["issue", "edit", String(n), "--add-assignee", login]);
+  const after = JSON.parse(gh(["issue", "view", String(n), "--json", "assignees,labels"])) as {
+    readonly assignees: Logins;
+    readonly labels: Named;
+  };
+  refuseAssigned(n, login, logins(after.assignees), true);
+  const labels = names(after.labels);
+  if (labels.includes("ask")) {
+    gh(["issue", "edit", String(n), "--remove-assignee", login]);
+    stop("ask", askMessage(n));
+  }
+  return labels;
 };
 
 const takeWrite = (ref: IssueRef): StatusObject => {
@@ -357,25 +381,11 @@ const takeWrite = (ref: IssueRef): StatusObject => {
   }
   const login = gh(["api", "user", "--jq", ".login"]).trim();
   refuseAssigned(n, login, issue.assignees, false);
-  const doing = issue.labels.includes("doing");
-  const mine = issue.assignees.length > 0;
-  if (doing && mine) {
-    return { status: "ok", number: n, url: raw.url };
-  }
-  if (!doing) {
+  const labels = issue.assignees.length > 0 ? issue.labels : labelsOnceAssigned(n, login);
+  if (!labels.includes("doing")) {
     ensureLabel("doing");
+    gh(["issue", "edit", String(n), "--add-label", "doing"]);
   }
-  gh([
-    "issue",
-    "edit",
-    String(n),
-    ...(doing ? [] : ["--add-label", "doing"]),
-    ...(mine ? [] : ["--add-assignee", login]),
-  ]);
-  const after = JSON.parse(gh(["issue", "view", String(n), "--json", "assignees"])) as {
-    readonly assignees: Logins;
-  };
-  refuseAssigned(n, login, logins(after.assignees), true);
   return { status: "ok", number: n, url: raw.url };
 };
 

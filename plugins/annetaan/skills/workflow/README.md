@@ -33,9 +33,10 @@ the run takes it. Otherwise the run files your request as a new issue, in the re
 and shows you its URL before the design starts. Either way the issue is labelled `doing`, assigned to you, and is the
 request from then on: the design session and the review read it there. The pull request body starts with
 `Closes #<n>`, so the merge into the default branch closes it. The run stops before anything else when the issue you
-name is closed, a pull request, of another repository, part of a pj project or assigned to someone else. An issue
-already assigned to you and labelled `doing` is taken without writing anything to it. The run's pull request is
-assigned to you.
+name is closed, a pull request, of another repository, part of a pj project, assigned to someone else, or
+labelled `ask` and assigned to nobody. Such an `ask` issue waits on an answer: remove the label once it is answered, then start
+the run again. An issue already assigned to you and labelled `doing` is taken without writing anything to it. The
+run's pull request is assigned to you.
 
 The design is drawn as if the request had always been required and moves existing code, contracts included, where
 that gives the better shape, and what moves is in the start message the run shows you.

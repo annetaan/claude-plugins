@@ -27,9 +27,10 @@ it is the drive.
 Each member runs one drive, in their own clone on their own machine, under their own GitHub account. Two drives on
 one account are not supported. The drives share their state on GitHub:
 
-- **The claim.** Before a run's tab opens, the drive assigns the issue to its account and labels it `doing`. When two
-  machines assign it at once, the earlier assignment on the issue's timeline wins, and the other drive takes its own
-  account off the issue and opens no tab.
+- **The claim.** Before a run's tab opens, the drive assigns the issue to its account, reads it again, and then labels
+  it `doing`. When two machines assign it at once, the earlier assignment on the issue's timeline wins, and the other
+  drive takes its own account off the issue and opens no tab. When another drive returned the issue meanwhile, it
+  carries `ask`: the drive takes its account and `doing` off it and opens no tab.
 - **The dashboard.** One open issue labelled `drive-dashboard` shows what is in progress and by whom, what waits on a
   person, and the pull requests merged in the last 24 hours. A drive creates it, or reopens it when a person closed
   it. Each machine keeps one `**[ex-drive]** Machine: <login>` comment there with its runs, the issues it holds and
@@ -163,8 +164,9 @@ dashboard issue `dashboard.url`. `going`, `waiting`, `held` and `idle` each add:
   back on its issue, labelled `ask`. The user reads the `**[ex-drive]**` comment there, updates the issue and removes
   `ask` to give it back to the drives.
 - one line per entry of `superseded`, with its `url`: another machine or a person holds the issue now, or another
-  machine is taking it over, so this machine closed its tab. For ex-deps it means this machine lost the lock, and the
-  drive starts ex-deps again once the lock is free.
+  machine is taking it over, so this machine closed its tab. When the run had stopped, its comment and `ask` may
+  already be on the issue. For ex-deps it means this machine lost the lock, and the drive starts ex-deps again once
+  the lock is free.
 
 Then:
 
@@ -191,11 +193,12 @@ Then:
     - `hold`: the open issue `url` holds back `blocks`. Answer it and close it.
     - `project`: the project `url` waits on the user for `reason`, with `issues`; `next` `stop` means
       `project.sh` stopped with `reason`.
-    - `taken`: no drive runs the issue `url`. It is a plain issue labelled `doing` that is unassigned, or assigned to
-      the user by a run started by hand, or it is a plain issue or a project whose takeover another machine announced.
-      It comes with its `prs`. Finish or close the work of a plain issue labelled `doing`, or remove the label. When a
-      `Machine:` comment on the dashboard says `Taking over:` with its number, another machine is taking it over: leave
-      it, or delete that comment when its machine is gone for good.
+    - `taken`: no drive runs the issue `url`. It is a plain issue labelled `doing` that is unassigned, or an issue or
+      a project assigned to the user, by hand, by a run started by hand or by a claim of this drive that was cut
+      short, or one whose takeover another machine announced. It comes with its `prs`. Finish or close the work, or
+      take the user and `doing` off the issue to give it to the drives. When a `Machine:` comment on the dashboard
+      says `Taking over:` with its number, another machine is taking it over: leave it, or delete that comment when
+      its machine is gone for good.
     - `cleanup`: `/annetaan:cleanup <target>` for the merged target `url`.
   Say `nothing waits on you` when `waits` is empty. The drive goes on looking every 2 minutes.
 - `stop`: the reason, as **Stop reasons** says.

@@ -783,6 +783,31 @@ test("a released issue is neither a candidate nor an own orphan in that round", 
   assert.deepEqual(startedNumbers(s), []);
 });
 
+test("an own issue with ask and doing, listed and run by no terminal, is a return under way and never starts", () => {
+  const returned = { inSet: false, hold: true, assignees: ["Me"], labels: ["ask", "doing"] };
+  const s = state({
+    terminals: [finishedDeps, term("t1", 6, "blocked"), term("t2", 7, null, { live: false })],
+    ends: ends(end(6), end(7)),
+    issues: [
+      issue(5, returned),
+      issue(6, returned),
+      issue(7, returned),
+      issue(8, returned),
+      issue(9, { ...returned, labels: ["doing"] }),
+      issue(10, { ...returned, labels: ["ask"] }),
+      issue(11, { ...returned, assignees: ["rival"] }),
+      issue(12, { ...returned, assignees: [] }),
+    ],
+    ownHeartbeatIssues: new Set([5, 6, 7, 9, 10, 11, 12]),
+  });
+  const round = roundOf(s);
+  assert.deepEqual([...round.held], [6]);
+  assert.deepEqual([...round.released], [7]);
+  assert.deepEqual([...round.returning], [5]);
+  assert.deepEqual([...round.ownOrphans], []);
+  assert.deepEqual(startedNumbers(s), []);
+});
+
 test("with stale issues and the lock held by another login nothing starts", () => {
   const s = state({
     terminals: [],

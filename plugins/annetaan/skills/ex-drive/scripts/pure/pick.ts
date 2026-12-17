@@ -77,6 +77,7 @@ export type Round = {
   readonly takeover: ReadonlySet<number>;
   readonly ownOrphans: ReadonlySet<number>;
   readonly yielding: ReadonlySet<number>;
+  readonly returning: ReadonlySet<number>;
   readonly announced: ReadonlySet<number>;
   readonly selfManual: ReadonlySet<number>;
   readonly released: ReadonlySet<number>;
@@ -269,6 +270,17 @@ export const roundOf = (state: TickState): Round => {
   );
   const ownOrphans = numbersOf(ownListed.filter((issue) => !fromSelf(issue)));
   const yielding = numbersOf(ownListed.filter(fromSelf));
+  const returning = numbersOf(
+    state.issues.filter(
+      (issue) =>
+        issue.labels.includes("ask") &&
+        issue.labels.includes("doing") &&
+        mine(issue) &&
+        state.ownHeartbeatIssues.has(issue.number) &&
+        !held.has(issue.number) &&
+        !released.has(issue.number),
+    ),
+  );
   const selfManual = numbersOf(ownCandidates.filter((issue) => !ownOrphans.has(issue.number)));
   const goingRuns = judged.filter(
     (j) => j.terminal.kind !== "deps" && j.outcome === "going",
@@ -283,6 +295,7 @@ export const roundOf = (state: TickState): Round => {
     takeover: new Set([...deadTargets.map((issue) => issue.number), ...ownOrphans]),
     ownOrphans,
     yielding,
+    returning,
     announced,
     selfManual,
     released,
@@ -484,7 +497,7 @@ const takenWaits = (state: TickState, round: Round): readonly Wait[] =>
         issue.inSet &&
         ((!issue.project && issue.labels.includes("doing")) ||
           round.announced.has(issue.number) ||
-          round.yielding.has(issue.number)) &&
+          round.selfManual.has(issue.number)) &&
         !round.held.has(issue.number) &&
         !round.otherHeld.has(issue.number) &&
         !round.takeover.has(issue.number) &&
