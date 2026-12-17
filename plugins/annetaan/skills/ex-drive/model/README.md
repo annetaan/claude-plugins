@@ -1,0 +1,112 @@
+# The ex-drive coordination model
+
+`coordination.qnt` is a [Quint](https://quint-lang.org) model of how ex-drive's drives on several machines share one
+repository through GitHub. Two machines (`a`, `b`, each its drive's login), one person (`p`) and two issues (`1`,
+`2`) are enough to reach every path below. `bash tests/model-check.sh` searches it with Quint's random simulator on
+every `ci` run of `tests/run.sh`.
+
+## What the model covers
+
+Each drive takes a snapshot of GitHub when its tick starts (`tick` in `scripts/drive.ts`), plans from it as the code
+does, and then makes its `gh` calls one step at a time, so the other drive, the person and the machines can act
+between any two of them. The protocol parts and the code each step stands for:
+
+- **The claim** (`claimed` and `claimOf` in `drive.ts`, `claimWinner` in `scripts/pure/claim.ts`): remove the dead
+  assignees, add itself and `doing`, read the issue again and keep it only when it was assigned first, otherwise
+  remove itself.
+- **The ex-deps lock** (`lockStateOf` in `scripts/pure/dashboard.ts`, the deps start and the finale of `tick`): post
+  a lock comment, read the locks again, hold when the lowest live comment is its own, delete its other live ones,
+  refresh the comment each tick while ex-deps works, delete it when ex-deps is done. A comment lapses 30 minutes
+  after its last refresh, six steps of the model's clock.
+- **The heartbeat and the takeover** (`deadTakeoverIssuesOf` and `ownHeartbeatIssuesOf` in
+  `scripts/pure/dashboard.ts`, `roundOf` in `scripts/pure/pick.ts`): each tick ends by writing its heartbeat with the
+  issues it runs. A heartbeat older than 15 minutes, three steps, marks its machine dead; the other drive removes it
+  from the issues it listed and claims them. A drive started again claims its own listed issues back (its orphans).
+- **The judging of terminals** (`outcomeOf` in `scripts/pure/pick.ts`): finished, superseded, released, asks,
+  error, ended and exited, from the terminal's state and the issue's.
+- **The return and the release** (`tick` in `drive.ts`): check `claimOf`, then comment, then remove itself and
+  `doing` and add `ask`; a closed tab releases its issue the same way without `ask`.
+- **The run's start check** (`takeWrite` in `scripts/issue.ts`): a run refuses a closed issue and one with another
+  assignee, and otherwise adds `doing` and itself and reads the issue again.
+
+Machines crash (their runs die with them), start again, sleep and wake. The person takes an issue by hand under any
+login, removes `ask`, and edits an issue so that ex-deps has to judge it again.
+
+The promises are invariants:
+
+- `oneDepsRun`: ex-deps runs on at most one machine that is awake and whose drive has ticked since it woke.
+- `withinSlots`: a machine never holds more runs than its slots.
+- `manualRunsUntouched`: an issue a person took up by hand is never claimed, run or released by a drive.
+- `returnedToPeople`: an issue a drive returned carries `ask`, and neither `doing` nor that drive's login.
+- `noWriteOnLostIssue`: a drive writes nothing on an issue another login won.
+
+The paths are observations, so a model that drifts away from one fails the check: `claimLost` (a claim lost and
+taken back), `tookOver` (a silent machine's issue taken over), `orphanRestarted` (a drive started again claiming
+its own orphan), `lockLapsed` (a lapsed lock won by the other machine), `lockRefreshed` (a lock refreshed past its
+30 minutes by a long ex-deps), `depsSuperseded` (an ex-deps superseded), `runSuperseded` (a run superseded on its
+machine), `returned` (a stopped run returned) and `released` (a run released by closing its tab).
+
+### Pinned races
+
+The code as it ships breaks some promises. Each such race is an observation the search must keep reaching, in place
+of the promise it breaks or next to the narrowed promise. A fix that closes the race makes the check fail until the
+observation becomes the invariant again.
+
+- `twoRunsOnOneIssue` (#510) takes the place of `oneRunPerIssue` (at most one machine runs an issue). A drive started
+  again after its machine was silent for 15 minutes claims its orphan back while the other drive, whose snapshot read
+  the stale heartbeat, removes it and claims the issue as dead. Each claim reads the issue before the other's write,
+  and each run's start check passes, so both run. The same happens when the silent machine was asleep: its first
+  tick after waking reads the issue before the takeover removes it.
+- `handTakeClaimed` (#511), next to `manualRunsUntouched`. A person takes an issue by hand while a drive still holds
+  something for it: under the drive's login while its claim is under way, or while its heartbeat still lists the
+  issue because the drive stopped between a release and its heartbeat; or under any login while a run tab on the
+  issue still works, such as the losing run of `twoRunsOnOneIssue` after the other drive released the issue.
+  Adding an assignee who is already there writes nothing, so `claimOf` sees one assignee and the drive runs the
+  person's issue as its own, and a run that still works goes on until its drive's next tick.
+- `returnReclaimed` (#512), next to `returnedToPeople`. A drive returns an issue while the other drive's claim on it, from
+  a snapshot that read the first drive as dead, is under way or has just won. The claim adds `doing` and its login
+  back, and its run starts on an issue labelled `ask`.
+- `writeAfterTakeover` (#513), next to `noWriteOnLostIssue`. A drive checks `claimOf` before a release or a return, the
+  other drive takes the issue over before the edit lands, and the edit removes `doing` from, or adds `ask` to, the
+  issue the other drive now runs.
+- `depsOnAdoptedLock` (#514), next to `oneDepsRun`. A drive started again posts a lock comment, finds its own comment from
+  before the stop still live and lowest, and starts ex-deps under that one without refreshing it. The old comment
+  lapses before the next refresh, and the other drive starts a second ex-deps.
+
+### Weights and focus
+
+Quint's simulator picks among the enabled steps at random, so `step` lists each kind of step as often as it should
+happen: a drive's step and a run's start six times each, the clock eight times, the rest once. Other choices keep
+the search on the races:
+
+- A machine whose heartbeat is 15 minutes old or more wakes or starts again nine times as often as one whose
+  heartbeat is fresh.
+- A machine whose ex-deps works crashes twice as often as one whose ex-deps does not.
+- An edit that makes ex-deps judge again happens one time in `EDIT_ODDS` that it is picked.
+- At most one machine is down (crashed or asleep) at a time.
+- A person takes at most one issue by hand per trace, and edits one issue at a time.
+- The dashboard body is taken to change whenever a tick judges a terminal or starts something, which is when the
+  code may post a lock comment for it.
+
+## What the model does not cover
+
+- The dashboard body's content and rendering, ex-deps's own judging, `room.sh` and the usage windows, pj-auto's own
+  steps, and Herdr.app.
+- A `gh` call that fails. Two drives deleting the same lapsed lock comment, or one editing a comment the other just
+  deleted, get a 404 from GitHub, and that tick throws.
+- GitHub reads that lag behind writes: every read in the model sees every earlier write.
+- A drive session that hangs while its runs keep working, which no comment on GitHub can tell from a dead machine.
+- The window between a machine waking and its drive's first tick, which no protocol on GitHub can close. The
+  promises about runs count only machines whose drive has ticked since they woke.
+- A replay of the model's traces against the code.
+
+## Running it
+
+`bash tests/model-check.sh` searches every tracked `.qnt` model, and `bash tests/model-check.sh <model.qnt>` one
+model. A search fails when an invariant breaks, when an observation is never reached, or when a model declares no
+invariant or no observation. A broken invariant also prints a `Replay:` line, the same script with `--seed=` and
+the model's path. Run as printed, it replays that one trace state by state and exits 1 while it still breaks.
+
+The first search downloads Quint's Rust evaluator from GitHub into `~/.quint`, or into `QUINT_HOME` when it is set.
+CI fetches it beforehand with the workflow run's token (`.github/actions/quint-evaluator`), because Quint's own
+download sends no token.
