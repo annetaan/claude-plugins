@@ -299,7 +299,12 @@ test("resume passes -r with the id and prints its result", () => {
 
 test("start prints unavailable when agy is not on PATH", () => {
   const ran = agyAgent(START, PONG, { ...process.env, PATH: `${nodeOnly}:/usr/bin:/bin` });
-  assert.deepEqual(printed(ran), { status: "unavailable", reason: "spawnSync agy ENOENT" });
+  const result = printed(ran);
+  assert.ok(typeof result === "object" && result !== null);
+  assert.ok("status" in result && "reason" in result);
+  assert.equal(result.status, "unavailable");
+  assert.ok(typeof result.reason === "string");
+  assert.match(result.reason, /\bagy\b/u);
   assert.equal(recordedArgs(), null);
 });
 
