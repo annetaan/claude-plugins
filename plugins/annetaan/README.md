@@ -60,7 +60,7 @@ Which skill to start with:
   merged once its checks pass, in a repository that turned [express mode](#ex-pj-auto) on.
 - Everything open on GitHub, run without you, in a repository that turned express mode on: `/annetaan:ex-drive`
   from a session in Herdr.app. It starts `ex-deps`, then `ex-workflow` or `ex-pj-auto` on each issue that nothing
-  blocks, and keeps looking every 5 minutes; each member can run one on their own machine.
+  blocks, and keeps looking every 2 minutes; each member can run one on their own machine.
 
 `try-it` serves the questions of workflow and the pj skills: when a question is about how something looks or feels,
 it builds each option as a small page or command you try before you choose.
@@ -573,7 +573,7 @@ What it needs: gh logged in, with access to edit the repository's issues and lab
 ### ex-drive
 
 `/annetaan:ex-drive [runs=<n>] [keep=<n>]` ([details](skills/ex-drive/SKILL.md)) keeps express runs going, and looks
-at GitHub again every 5 minutes, also when nothing can start. Run it from a Claude Code session inside a Herdr.app
+at GitHub again every 2 minutes, also when nothing can start. Run it from a Claude Code session inside a Herdr.app
 space of the clone, at home or one that [remote-launcher](../remote-launcher/README.md) started from your phone. It
 opens the drive, a Claude Code session with Remote Control, in a tab of its own, `ex-drive`, so the session you ran it
 from stays free.
@@ -583,9 +583,9 @@ blocked-by relationships are current, and picks nothing until that ex-deps has e
 claims its issue: it assigns the issue to your account and labels it `doing`. Then it starts up to `runs` runs at
 once, two by default, each in a tab of its own with Remote Control named `<space>: #<n>`: `/annetaan:ex-workflow` for
 a plain issue and `/annetaan:ex-pj-auto` for a project parent. It picks only issues that no open issue blocks, lowest
-number first, never starts two issues at once whose ex-deps records name the same file, and leaves alone a plain
-issue labelled `doing` that no drive holds, and a project parent whose next step waits on you. Each run starts with
-your own settings and permissions.
+number first, leaves an issue to another member who has less weekly usage left, as below, never starts two issues at
+once whose ex-deps records name the same file, and leaves alone a plain issue labelled `doing` that no drive holds,
+and a project parent whose next step waits on you. Each run starts with your own settings and permissions.
 
 Between ticks the drive waits on its runs, and the end of a run's turn wakes it. A run whose issue closed after its
 last report has merged and cleaned up: the drive closes its tab. A run that asks a question, stops on an error, ends
@@ -596,26 +596,36 @@ Then it takes your account and `doing` off the issue, adds `ask` and closes the 
 branches as they are. Answer on the issue and remove `ask` to give it back to the drives. When nothing can start, the
 drive prints a digest: the pull requests merged in the last 24 hours, each with the titles of its `## Run decisions`,
 the decision issues filed in that time, and what waits on you, then goes on looking. Say anything to the drive, in its
-tab or in the Claude app, and it looks again, within five minutes when it is waiting.
+tab or in the Claude app, and it looks again, within two minutes when it is waiting.
 
 The drive starts ex-deps and runs only on spare usage. Before a step that would start anything, it reads your 5-hour
 and 7-day usage windows once, and starts only while each is under the same line as in
 [explain-decisions](#explain-decisions), which keeps 20% of the 5-hour window and `keep` percent of the 7-day one, 10
 by default, for you. On a plan with no 5-hour limit the 7-day window alone decides. Without room it starts nothing,
 says why and until when, and looks again at that time; runs already going go on and are never stopped. A merged run's
-tab still closes.
+tab still closes. With a free slot it also reads the usage while ex-deps runs, at most every 10 minutes, so that the
+other members' drives know it.
 
 Each member of a team can run one drive, in their own clone on their own machine, under their own GitHub account;
 two drives on one account are not supported. The drives meet on one open issue labelled `drive-dashboard`, which
 shows what is in progress and by whom, what waits on a person, and the pull requests merged in the last 24 hours. A
 drive creates it, or opens it again when someone closed it. Each machine keeps one `**[ex-drive]** Machine: <login>`
-comment there with its runs, the issues it holds and its free slots, updated every tick. ex-deps runs on one machine
+comment there with its runs, the issues it holds, its free slots and how many percent of the 7-day usage window the
+member has left, updated every tick. Anyone who can read the repository sees that percent. ex-deps runs on one machine
 at a time, under a `**[ex-drive]** lock: <login>` comment on the dashboard issue. That comment carries its update time,
 is refreshed on every tick while that machine's ex-deps runs, and lapses 30 minutes after its last refresh. When two
 machines claim one issue at once, the earlier assignment wins and the other drive takes itself off. A machine whose
 comment has not changed for 15 minutes is silent, and another drive takes over the issues that comment lists, never
 an issue you took up by hand. When the silent machine comes back, it closes the tabs of the issues it no longer holds
 and writes nothing to GitHub for them.
+
+When several members could start an issue, it goes to the one with the least weekly usage left: that member takes as
+many issues as it has free slots, lowest number first, then the next one. A member that is silent, full or over its
+usage line is skipped, equal percents go by login, and the percents are compared as they are, whatever plan each member
+has. The drives wait a few minutes for this when a member's reading is missing or older than 10 minutes. An issue
+nobody took 15 minutes after a drive first left it starts on that drive. A drive started again takes its own issues
+back at once. Update the plugin on every machine: a drive of an older version writes no reading, and the others wait
+for it up to 15 minutes per issue.
 
 Closing a run's tab by hand gives its issue back: the drive takes your account and `doing` off it. Closing the drive's
 tab ends its runs too. A drive started again takes over the issues its machine comment still lists, and leaves work
