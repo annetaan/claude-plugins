@@ -24,10 +24,10 @@ import {
   type UpdateStep,
 } from "./pure/cleanup-steps.ts";
 import { oldReports, REPORTS_KEPT } from "./pure/reports.ts";
-import { splitLines } from "./pure/text.ts";
 import { nulSplit } from "./pure/include-rules.ts";
 import { entry, Failure, statusLine, stop, Stopped, UsageError } from "./status.ts";
 import { deleteReports, incomingReports, reportsIn, stampedIn } from "./work-reports.ts";
+import { uncommittedIn } from "./uncommitted.ts";
 import { listedNames, located, removeWorktree, WORKTREES, type StepError } from "./worktrees.ts";
 import { closeIssue } from "./issue.ts";
 import { readProject, startableAfter } from "./project.ts";
@@ -72,8 +72,11 @@ type Kind = "run" | "propose" | "project";
 type Tree = {
   readonly name: string;
   readonly path: string;
-  readonly state: "prunable" | "clean" | "dirty";
+  readonly state: "prunable" | "clean" | "settled" | "dirty";
   readonly changes: readonly string[];
+  readonly changeCount: number;
+  readonly settled: readonly string[];
+  readonly commits: readonly string[];
   readonly submodules: readonly SubmoduleWork[];
   readonly reports: readonly string[];
 };
@@ -92,6 +95,7 @@ type Update =
 type Plan = {
   readonly main: string;
   readonly kind: Kind;
+  readonly target: string | null;
   readonly pr: (ProjectPull & { readonly state?: string }) | null;
   readonly worktrees: readonly Tree[];
   readonly branches: readonly Branch[];
@@ -239,34 +243,49 @@ const list = (): string => {
   return statusLine({ status: "ok", main, targets: [...targets, ...projectTargets(main)] });
 };
 
-const treeOf = (main: string, name: string, path: string): Tree => {
+const detachedCommits = (path: string): readonly string[] =>
+  run(["git", "-C", path, "symbolic-ref", "-q", "HEAD"]).code === 0
+    ? []
+    : nulSplit(
+        git(path, [
+          "log",
+          "-z",
+          "--no-show-signature",
+          "--encoding=UTF-8",
+          "--format=%h %s",
+          "HEAD",
+          "--not",
+          "--remotes=origin",
+        ]),
+      );
+
+const treeOf = (main: string, name: string, path: string, target: string | null): Tree => {
   if (listed(main, path) === true) {
-    return { name, path, state: "prunable", changes: [], submodules: [], reports: [] };
+    return {
+      name,
+      path,
+      state: "prunable",
+      changes: [],
+      changeCount: 0,
+      settled: [],
+      commits: [],
+      submodules: [],
+      reports: [],
+    };
   }
-  const changes = splitLines(git(path, ["status", "--porcelain"]));
+  const { settled, lost } = uncommittedIn(path, target);
   return {
     name,
     path,
-    state: changes.length > 0 ? "dirty" : "clean",
-    changes: changes.slice(0, 20),
+    state: lost.length > 0 ? "dirty" : settled.length > 0 ? "settled" : "clean",
+    changes: lost.slice(0, 20),
+    changeCount: lost.length,
+    settled,
+    commits: detachedCommits(path),
     submodules: submoduleWork(path),
     reports: reportsIn(path),
   };
 };
-
-const detachedOnNoOriginRef = (tree: Tree): boolean =>
-  tree.state !== "prunable" &&
-  run(["git", "-C", tree.path, "symbolic-ref", "-q", "HEAD"]).code !== 0 &&
-  run([
-    "git",
-    "-C",
-    tree.path,
-    "for-each-ref",
-    "--format=%(refname)",
-    "--contains",
-    "HEAD",
-    "refs/remotes/origin",
-  ]).stdout.trim() === "";
 
 const branchOf = (
   main: string,
@@ -363,14 +382,20 @@ const localChanges = (holder: string, from: string, to: string): readonly LocalC
     .map((path) => ({ path, same: holdsTarget(holder, from, to, path) }));
 };
 
-const updateOf = (main: string, base: string | null, paths: readonly string[]): Update => {
-  if (base === null) {
+type MergedInto = { readonly branch: string; readonly target: string };
+
+const fetched = (main: string, branch: string): MergedInto => {
+  if (fetchBranch(main, branch).code !== 0) {
+    return stop("fetch-failed", `cannot fetch ${branch} from origin`);
+  }
+  return { branch, target: revParse(main, `refs/remotes/origin/${branch}`) };
+};
+
+const updateOf = (main: string, into: MergedInto | null, paths: readonly string[]): Update => {
+  if (into === null) {
     return { branch: null, action: "none" };
   }
-  if (fetchBranch(main, base).code !== 0) {
-    return stop("fetch-failed", `cannot fetch ${base} from origin`);
-  }
-  const target = revParse(main, `refs/remotes/origin/${base}`);
+  const { branch: base, target } = into;
   const holderPath = checkedOutIn(main, base);
   const holder = holderPath !== null && isOneOf(holderPath, paths) ? null : holderPath;
   const tip = hasBranch(main, base) ? revParse(main, `refs/heads/${base}`) : null;
@@ -409,12 +434,15 @@ const runPlan = (name: string): Plan => {
     });
   }
 
-  const tree = treeOf(main, name, path);
+  const into = pr?.state === "merged" ? fetched(main, pr.base) : null;
+  const target = into?.target ?? null;
+  const tree = treeOf(main, name, path, target);
   const br = branch === null ? null : branchOf(main, path, branch, pr, trees);
   const reportsRoot = join(main, "work-reports");
   return {
     main,
     kind,
+    target,
     pr: prOut,
     worktrees: [tree],
     branches: br === null ? [] : [br.entry],
@@ -422,9 +450,9 @@ const runPlan = (name: string): Plan => {
       dirty: tree.state === "dirty",
       submodules: tree.submodules.length > 0,
       branch: br === null ? null : br.facts,
-      detached: detachedOnNoOriginRef(tree),
+      detached: tree.commits.length > 0,
     }),
-    update: updateOf(main, pr?.state === "merged" ? pr.base : null, [path]),
+    update: updateOf(main, into, [path]),
     oldReports: {
       path: reportsRoot,
       keep: REPORTS_KEPT,
@@ -509,12 +537,10 @@ const runBranch = (main: string, branch: string): Branch => {
 const projectPlan = (p: number): Plan => {
   const main = located();
   const parent = mergedProject(p, main).parent;
-  if (fetchBranch(main, parent.from).code !== 0) {
-    stop("fetch-failed", `cannot fetch ${parent.from} from origin`);
-  }
+  const into = fetched(main, parent.from);
   const trees = listedNames(main, "pj-")
     .filter((name) => projectWorktree(name)?.p === p)
-    .map((name) => treeOf(main, name, join(main, WORKTREES, name)));
+    .map((name) => treeOf(main, name, join(main, WORKTREES, name), into.target));
   const paths = trees.map((t) => t.path);
   const listing = worktreeList(main);
   const checkedOut = [...new Set(paths.flatMap((path) => branchAt(listing, path) ?? []))].filter(
@@ -524,6 +550,7 @@ const projectPlan = (p: number): Plan => {
   return {
     main,
     kind: "project",
+    target: into.target,
     pr: projectPull(parent),
     worktrees: trees,
     branches: [baseBranch(main, parent, paths), ...checkedOut.map((b) => runBranch(main, b))],
@@ -531,9 +558,9 @@ const projectPlan = (p: number): Plan => {
       dirty: trees.some((t) => t.state === "dirty"),
       submodules: trees.some((t) => t.submodules.length > 0),
       branch: null,
-      detached: trees.some((t) => detachedOnNoOriginRef(t)),
+      detached: trees.some((t) => t.commits.length > 0),
     }),
-    update: updateOf(main, parent.from, paths),
+    update: updateOf(main, into, paths),
     parent: { number: p, state: parent.state },
     oldReports: {
       path: reportsRoot,
@@ -699,9 +726,22 @@ type Removed = {
   readonly errors: readonly StepError[];
 };
 
-const removed = (main: string, tree: Tree, discard: boolean): Removed => {
+const holdsOnlySettled = (tree: Tree, target: string | null): boolean => {
+  if (tree.state === "prunable") {
+    return false;
+  }
+  const { settled, lost } = uncommittedIn(tree.path, target);
+  if (lost.length > 0) {
+    throw new Failure(
+      `${tree.path} holds uncommitted changes made after the check, so it stays: ${lost.slice(0, 20).join(", ")}`,
+    );
+  }
+  return settled.length > 0;
+};
+
+const removed = (main: string, tree: Tree, target: string | null, discard: boolean): Removed => {
   try {
-    const removal = removeWorktree(main, tree.path, discard);
+    const removal = removeWorktree(main, tree.path, discard || holdsOnlySettled(tree, target));
     return {
       worktree: [{ name: tree.name, action: removal.action, moved: removal.moved }],
       errors: removal.errors,
@@ -720,7 +760,7 @@ const cleanup = (name: string, discard: boolean): string => {
     stop("discard", `${name} holds work that nothing else holds: ${out.loses.join(", ")}`, out);
   }
   const { main } = out;
-  const removals = out.worktrees.map((tree) => removed(main, tree, discard));
+  const removals = out.worktrees.map((tree) => removed(main, tree, out.target, discard));
   const branches = out.branches.map((br) => removeBranch(main, br));
   const update = applyUpdate(main, out.update);
   const deleted = deleteReports(main, oldReports(stampedIn(join(main, "work-reports"))));

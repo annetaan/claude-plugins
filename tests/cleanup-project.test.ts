@@ -85,6 +85,8 @@ const RUN_2 = `pj-1-2-${STAMP}`;
 const RUN_3 = `pj-1-3-${STAMP}`;
 const SYNC = `pj-1-sync-${STAMP}`;
 const OTHER = `pj-2-2-${STAMP}`;
+const CONFIG = '{\n  "a": 1,\n  "b": 2\n}\n';
+const CHANGED = CONFIG.replace('"b": 2', '"b": 3');
 const PULL = "https://github.com/o/r/pull/9";
 
 type Target = {
@@ -167,7 +169,8 @@ const setup = (merged: boolean, state: "OPEN" | "CLOSED" = "OPEN"): Clone => {
   git(tmp, "clone", "-q", "origin.git", "seed");
   const seed = join(tmp, "seed");
   writeFileSync(join(seed, ".gitignore"), "work-reports/\n.claude/worktrees/\n");
-  git(seed, "add", ".gitignore");
+  writeFileSync(join(seed, "config.json"), CONFIG);
+  git(seed, "add", ".gitignore", "config.json");
   git(seed, "commit", "-q", "-m", "init");
   git(seed, "push", "-q", "origin", "HEAD:refs/heads/main", "HEAD:refs/heads/pj/1");
   git(tmp, "clone", "-q", "origin.git", "clone");
@@ -189,6 +192,13 @@ const commitOnDetachedHead = (c: Clone): void => {
   writeFileSync(join(path, "work.txt"), "work\n");
   git(path, "add", "work.txt");
   git(path, "commit", "-q", "-m", "work");
+};
+
+const mergeConfig = (text: string): void => {
+  const seed = join(tmp, "seed");
+  writeFileSync(join(seed, "config.json"), text);
+  git(seed, "commit", "-q", "-a", "-m", "config");
+  git(seed, "push", "-q", "origin", "HEAD:refs/heads/main");
 };
 
 test("list gathers every pj-1-* worktree into one #1 target", () => {
@@ -357,6 +367,53 @@ test("run #1 --discard removes a kept worktree", () => {
   assert.equal(out.status, "done");
   assert.deepEqual(out.errors, []);
   for (const name of [RUN_2, RUN_3, SYNC]) {
+    assert.equal(existsSync(wt(c, name)), false, name);
+  }
+});
+
+test("check #1 settles an uncommitted change that main already holds, and run #1 removes its worktree without --discard", () => {
+  const c = setup(true);
+  mergeConfig(CHANGED);
+  writeFileSync(join(wt(c, RUN_2), "config.json"), CHANGED);
+  const checked = printed(c.main, "check", "#1");
+  assert.deepEqual(checked.loses, []);
+  assert.equal(checked["target"], git(c.origin, "rev-parse", "main").trim());
+  const tree = checked.worktrees.find((t) => t["name"] === RUN_2);
+  assert.equal(tree?.["state"], "settled");
+  assert.deepEqual(tree["settled"], ["config.json"]);
+  assert.deepEqual(tree["changes"], []);
+  const out = printed(c.main, "run", "#1");
+  assert.equal(out.status, "done", JSON.stringify(out));
+  assert.deepEqual(out.errors, []);
+  assert.equal(existsSync(wt(c, RUN_2)), false);
+  assert.equal(out.update.action, "updated");
+});
+
+test("run #1 keeps a settled and a dirty worktree until --discard", () => {
+  const c = setup(true);
+  mergeConfig(CHANGED);
+  writeFileSync(join(wt(c, RUN_2), "config.json"), CHANGED);
+  writeFileSync(join(wt(c, SYNC), "config.json"), CONFIG.replace('"a": 1', '"a": 9'));
+  const checked = printed(c.main, "check", "#1");
+  assert.deepEqual(checked.loses, ["uncommitted"]);
+  assert.deepEqual(
+    checked.worktrees.map((t) => [t["name"], t["state"], t["changes"], t["settled"]]),
+    [
+      [RUN_2, "settled", [], ["config.json"]],
+      [RUN_3, "clean", [], []],
+      [SYNC, "dirty", [" M config.json"], []],
+    ],
+  );
+  const refused = printed(c.main, "run", "#1");
+  assert.equal(refused.status, "stop");
+  assert.equal(refused.reason, "discard");
+  for (const name of [RUN_2, SYNC]) {
+    assert.equal(existsSync(wt(c, name)), true, name);
+  }
+  const out = printed(c.main, "run", "#1", "--discard");
+  assert.equal(out.status, "done", JSON.stringify(out));
+  assert.deepEqual(out.errors, []);
+  for (const name of [RUN_2, SYNC]) {
     assert.equal(existsSync(wt(c, name)), false, name);
   }
 });
