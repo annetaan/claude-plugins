@@ -16,6 +16,8 @@ import { dirname, join } from "node:path";
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { codesOf, type Reason } from "./lint-codes.ts";
 
+process.env["TZ"] = "Asia/Tokyo";
+
 export const script = join(import.meta.dirname, "../plugins/annetaan/scripts/flow.sh");
 export const scripts = dirname(script);
 export const levelSh = join(scripts, "level.sh");

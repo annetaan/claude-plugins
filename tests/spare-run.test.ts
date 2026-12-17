@@ -5,6 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
+process.env["TZ"] = "Asia/Tokyo";
+
 const root = join(import.meta.dirname, "..");
 const script = join(root, "plugins/annetaan/skills/spare-run/scripts/spare.sh");
 
