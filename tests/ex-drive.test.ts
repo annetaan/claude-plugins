@@ -257,7 +257,7 @@ fakeBin(
   "claude",
   `if (!args.includes("haiku") || state.usage === null) process.exit(1);
 const now = Math.floor(Date.now() / 1000);
-const five_hour = { utilization: state.usage.used / 100, resetsAt: now + state.usage.resetsIn };
+const five_hour = state.usage.used === null ? undefined : { utilization: state.usage.used / 100, resetsAt: now + state.usage.resetsIn };
 const seven_day = { utilization: state.usage.weekUsed / 100, resetsAt: now + state.usage.weekResetsIn };
 out({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: { five_hour, seven_day } } });`,
 );
@@ -416,7 +416,7 @@ type Note = {
 };
 
 type Usage = {
-  readonly used: number;
+  readonly used: number | null;
   readonly resetsIn: number;
   readonly weekUsed: number;
   readonly weekResetsIn: number;
@@ -1257,6 +1257,20 @@ test("tick without room starts nothing and reports held with the reason and unti
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   assert.deepEqual(labelCalls(got.calls), [["t1", `${HELD}=${until}`]]);
   assert.equal(driveLabelsNow()[HELD], until);
+});
+
+test("tick on a plan with no 5-hour limit goes by the 7-day window alone", () => {
+  const noFiveHour: Usage = { ...ROOM, used: null, weekResetsIn: 86_400 };
+  afterDeps({ usage: { ...noFiveHour, weekUsed: 84 } });
+  const withRoom = ran(["tick"]);
+  assert.equal(withRoom.out["status"], "going");
+  assert.equal(hcCalls(withRoom.calls, "run").length, 2);
+  afterDeps({ usage: { ...noFiveHour, weekUsed: 85 } });
+  const over = ran(["tick"]);
+  assert.deepEqual([over.out["status"], over.out["reason"]], ["held", "usage"]);
+  assert.equal(over.out["fiveHour"], null);
+  assert.equal((over.out["sevenDay"] as Json)["usedPercent"], 85);
+  assert.deepEqual(hcCalls(over.calls, "run"), []);
 });
 
 test("tick holds the ex-deps start too when there is no room", () => {

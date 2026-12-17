@@ -1,6 +1,6 @@
 ---
 name: spare-run
-description: Runs one slash command on spare usage. Takes `/annetaan:spare-run [<n>%] <command>`, such as `/annetaan:spare-run 20% /annetaan:explain-decisions hours=22-7`. One script checks the 5-hour and 7-day usage windows at most once an hour and returns when both are under their lines, which leave `<n>%` of the 7-day window, 10% by default, and always 20% of the 5-hour one unused, and then this session starts the command once with the Skill tool. A command whose skill reads the usage itself gets `keep=<n>` too, so it keeps the same margin of the 7-day window while it runs. Use it only when the user names this skill or invokes /annetaan:spare-run, because it starts another skill on the user's Claude usage while the user is away, possibly hours later.
+description: Runs one slash command on spare usage. Takes `/annetaan:spare-run [<n>%] <command>`, such as `/annetaan:spare-run 20% /annetaan:explain-decisions hours=22-7`. One script checks the 5-hour and 7-day usage windows at most once an hour and returns when each is under its line, which leaves `<n>%` of the 7-day window, 10% by default, and always 20% of the 5-hour one unused, and then this session starts the command once with the Skill tool. On a plan with no 5-hour limit the 7-day window alone decides. A command whose skill reads the usage itself gets `keep=<n>` too, so it keeps the same margin of the 7-day window while it runs. Use it only when the user names this skill or invokes /annetaan:spare-run, because it starts another skill on the user's Claude usage while the user is away, possibly hours later.
 ---
 
 # spare-run
@@ -23,7 +23,7 @@ the message and stop.
 
 - The first word is the margin, the percent of the 7-day window left unused, when it is a whole number from 0 to 100
   followed by `%`, such as `20%`. Call the number **keep**. Without it, keep is 10. The 5-hour window always leaves
-  20%, whatever keep is.
+  20%, whatever keep is. On a plan with no 5-hour limit the 7-day window alone decides.
 - The rest is **the command**: a slash command and its arguments, such as `/annetaan:explain-decisions hours=22-7`.
 - With no command, or a first word like a percent that is not one from `0%` to `100%`, say how to call this skill,
   `/annetaan:spare-run [<n>%] <command>`, and end.
@@ -36,9 +36,10 @@ As one Bash call with `run_in_background`:
 $SPARE/scripts/spare.sh wait --keep <keep>
 ```
 
-Say that it waits until both usage windows are under their lines, which leave keep% of the 7-day window and 20% of
-the 5-hour one, looks at most once an hour, and starts the command then. **Do not poll it**: the call wakes you when
-it returns. When the user asks how it goes, read the call's output once. It holds one line per wait.
+Say that it waits until every usage window the plan has is under its line, looks at most once an hour, and starts the
+command then. The lines leave keep% of the 7-day window and 20% of the 5-hour one, and on a plan with no 5-hour limit
+the 7-day window alone decides. **Do not poll it**: the call wakes you when it returns. When the user asks how it
+goes, read the call's output once. It holds one line per wait.
 
 ## 3. Start the command
 

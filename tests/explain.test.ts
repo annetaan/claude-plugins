@@ -79,7 +79,7 @@ fakeBin(
   out(state.eli5 ? [{ id: "other@x", installPath: "/x" }, { id: "eli5@claude-community", installPath: "/plugins/eli5" }] : [{ id: "other@x", installPath: "/x" }]);
 } else if (said.includes("--model haiku")) {
   const now = Math.floor(Date.now() / 1000);
-  const five_hour = { utilization: state.used / 100, resetsAt: now + state.resetsIn };
+  const five_hour = state.used === null ? undefined : { utilization: state.used / 100, resetsAt: now + state.resetsIn };
   const seven_day = { utilization: state.weekUsed === null ? "none" : state.weekUsed / 100, resetsAt: now + state.weekResetsIn };
   out({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: { five_hour, seven_day } } });
 } else if (said.includes("--model sonnet")) {
@@ -133,7 +133,7 @@ const usual = {
   auth: true,
   repo: true,
   eli5: true,
-  used: 10,
+  used: 10 as number | null,
   resetsIn: 3600,
   weekUsed: 10 as number | null,
   weekResetsIn: 86_400,
@@ -397,6 +397,18 @@ test("with the 7-day usage over its line, run waits and explains nothing", async
   const said = await firstWait(["run"]);
   assert.ok(said.startsWith("1 left, no room (5-hour "), said);
   assert.match(said, /7-day 85%\): waiting until /u);
+  assert.deepEqual(steps(), ["usage"]);
+});
+
+test("on a plan with no 5-hour limit run goes by the 7-day window alone", async () => {
+  setup({ used: null, issues: [decision(1)] });
+  const got = printed(["run"]);
+  assert.deepEqual(
+    (got["explained"] as readonly FakeIssue[]).map((issue) => issue.number),
+    [1],
+  );
+  setup({ used: null, weekUsed: 85, issues: [decision(1)] });
+  assert.match(await firstWait(["run"]), /^1 left, no room \(7-day 85%\): waiting until /u);
   assert.deepEqual(steps(), ["usage"]);
 });
 

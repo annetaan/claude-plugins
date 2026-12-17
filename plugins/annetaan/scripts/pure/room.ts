@@ -1,5 +1,5 @@
 export type Window = { readonly usedPercent: number; readonly resetsAtMs: number };
-export type Reading = { readonly fiveHour: Window; readonly sevenDay: Window };
+export type Reading = { readonly fiveHour: Window | null; readonly sevenDay: Window };
 export type Room = { readonly kind: "room" } | { readonly kind: "wait"; readonly untilMs: number };
 
 const MINUTE_MS = 60_000;
@@ -26,8 +26,8 @@ type RateLimitEvent = {
   readonly rate_limit_info?: {
     readonly status?: unknown;
     readonly unifiedWindows?: {
-      readonly five_hour?: RawWindow;
-      readonly seven_day?: RawWindow;
+      readonly five_hour?: RawWindow | null;
+      readonly seven_day?: RawWindow | null;
     };
   };
 };
@@ -41,7 +41,7 @@ const eventOf = (line: string): RateLimitEvent | null => {
   }
 };
 
-const windowOf = (raw: RawWindow | undefined): Window | null => {
+const windowOf = (raw: RawWindow | null | undefined): Window | null => {
   const { utilization, resetsAt } = raw ?? {};
   return typeof utilization === "number" && typeof resetsAt === "number"
     ? { usedPercent: Math.round(utilization * 100), resetsAtMs: resetsAt * 1000 }
@@ -56,9 +56,16 @@ export const readingOf = (streamJson: string): Reading | null => {
   if (info === undefined || info.status === "rejected") {
     return null;
   }
-  const fiveHour = windowOf(info.unifiedWindows?.five_hour);
-  const sevenDay = windowOf(info.unifiedWindows?.seven_day);
-  return fiveHour === null || sevenDay === null ? null : { fiveHour, sevenDay };
+  const { five_hour, seven_day } = info.unifiedWindows ?? {};
+  const sevenDay = windowOf(seven_day);
+  if (sevenDay === null) {
+    return null;
+  }
+  if (five_hour === undefined) {
+    return { fiveHour: null, sevenDay };
+  }
+  const fiveHour = windowOf(five_hour);
+  return fiveHour === null ? null : { fiveHour, sevenDay };
 };
 
 type Percent = { readonly usedPercent: number };
@@ -69,7 +76,7 @@ export type RoomLine =
       readonly reason: "usage";
       readonly keep: number;
       readonly until: string;
-      readonly fiveHour: Percent;
+      readonly fiveHour: Percent | null;
       readonly sevenDay: Percent;
     }
   | {
@@ -79,10 +86,13 @@ export type RoomLine =
       readonly until: string;
     };
 
-export const waitWhyOf = (line: RoomLine & { readonly status: "wait" }): string =>
-  line.reason === "usage"
-    ? `no room (5-hour ${line.fiveHour.usedPercent}%, 7-day ${line.sevenDay.usedPercent}%)`
-    : "cannot read the usage";
+export const waitWhyOf = (line: RoomLine & { readonly status: "wait" }): string => {
+  if (line.reason === "unread") {
+    return "cannot read the usage";
+  }
+  const fiveHour = line.fiveHour === null ? "" : `5-hour ${line.fiveHour.usedPercent}%, `;
+  return `no room (${fiveHour}7-day ${line.sevenDay.usedPercent}%)`;
+};
 
 export const KEEP_DEFAULT = 10;
 
@@ -117,9 +127,10 @@ const opensAt = (window: Window, line: Line, nowMs: number): number => {
 };
 
 export const roomOf = (reading: Reading, keep: number, nowMs: number): Room => {
-  const untilMs = Math.max(
-    opensAt(reading.fiveHour, FIVE_HOUR_LINE, nowMs),
-    opensAt(reading.sevenDay, sevenDayLineOf(keep), nowMs),
-  );
+  const sevenDayOpensAt = opensAt(reading.sevenDay, sevenDayLineOf(keep), nowMs);
+  const untilMs =
+    reading.fiveHour === null
+      ? sevenDayOpensAt
+      : Math.max(opensAt(reading.fiveHour, FIVE_HOUR_LINE, nowMs), sevenDayOpensAt);
   return untilMs === nowMs ? { kind: "room" } : { kind: "wait", untilMs };
 };

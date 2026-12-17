@@ -1,6 +1,6 @@
 ---
 name: ex-drive
-description: Keeps starting express runs in Herdr.app tabs, looking at GitHub every 5 minutes also when nothing can start. Run from a session inside a Herdr.app space of the clone, it opens one drive session with Remote Control in a tab of its own. Each member runs one drive on their own machine and GitHub account. A drive claims an issue by assigning it before its run starts, and one drive-dashboard issue shows every machine's status, runs ex-deps on one machine at a time and lets a drive take over a silent machine's issues. The drive starts ex-deps when an issue changed, then up to two runs at once (runs=<n> sets another count), each in a tab of its own with Remote Control, ex-workflow for a plain issue and ex-pj-auto for a project parent, picking only issues no open issue blocks. It starts anything only while the usage windows have room, keeping 20% of the 5-hour one and keep=<n>%, 10 by default, of the 7-day one unused. It closes the tab of a run that merged, hands a stopped run back on its issue labelled ask with what it needs from you, and when nothing can start, prints a digest of what merged, the decisions and what waits on you. Closing the drive's tab ends its runs. The repository opts in with `express: true` and `decisions: issue`, the default, or `decisions: pr` in `.claude/annetaan-settings.md`. Use it only when the user names this skill or invokes /annetaan:ex-drive, because it opens Herdr.app tabs and starts Claude Code sessions that merge pull requests, write to GitHub, delete branches and remove worktrees.
+description: Keeps starting express runs in Herdr.app tabs, looking at GitHub every 5 minutes also when nothing can start. Run from a session inside a Herdr.app space of the clone, it opens one drive session with Remote Control in a tab of its own. Each member runs one drive on their own machine and GitHub account. A drive claims an issue by assigning it before its run starts, and one drive-dashboard issue shows every machine's status, runs ex-deps on one machine at a time and lets a drive take over a silent machine's issues. The drive starts ex-deps when an issue changed, then up to two runs at once (runs=<n> sets another count), each in a tab of its own with Remote Control, ex-workflow for a plain issue and ex-pj-auto for a project parent, picking only issues no open issue blocks. It starts anything only while the usage windows have room, keeping 20% of any 5-hour one and keep=<n>%, 10 by default, of the 7-day one unused. It closes the tab of a run that merged, hands a stopped run back on its issue labelled ask with what it needs from you, and when nothing can start, prints a digest of what merged, the decisions and what waits on you. Closing the drive's tab ends its runs. The repository opts in with `express: true` and `decisions: issue`, the default, or `decisions: pr` in `.claude/annetaan-settings.md`. Use it only when the user names this skill or invokes /annetaan:ex-drive, because it opens Herdr.app tabs and starts Claude Code sessions that merge pull requests, write to GitHub, delete branches and remove worktrees.
 ---
 
 # ex-drive
@@ -11,10 +11,11 @@ in a tab only when an issue in its set changed since ex-deps last judged it, and
 on any machine. Then it starts up to `runs` runs, each in a tab of its own: `/annetaan:ex-workflow` for a plain issue
 and `/annetaan:ex-pj-auto` for a project parent. Before a tick starts anything, it runs `room.sh check` once, and
 starts nothing while the 5-hour or 7-day usage window is over its line. The lines leave 20% of the 5-hour window and
-`keep` percent of the 7-day one unused. Runs already going are never stopped. Between ticks the drive waits on its
-runs through herdr-core, and the end of a run's turn, the time `room.sh` names, or 5 minutes passing wakes it for the
-next tick. It builds no server and keeps no file: what it shares with the drives of other machines lives on GitHub,
-and one script drives Herdr.app (`herdr-app`), herdr-core (`hc`), `gh`, `room.sh` and `claude --remote-control`.
+`keep` percent of the 7-day one unused. On a plan with no 5-hour limit the 7-day window alone decides. Runs already
+going are never stopped. Between ticks the drive waits on its runs through herdr-core, and the end of a run's turn,
+the time `room.sh` names, or 5 minutes passing wakes it for the next tick. It builds no server and keeps no file:
+what it shares with the drives of other machines lives on GitHub, and one script drives Herdr.app (`herdr-app`),
+herdr-core (`hc`), `gh`, `room.sh` and `claude --remote-control`.
 
 The skill has two modes. With no argument, `runs=<n>` or `keep=<n>`, it opens the drive. With the argument `serve`,
 it is the drive.
@@ -78,9 +79,10 @@ Report by `status`:
 
 - `started` or `restarted`: the drive runs in tab `tab`, terminal `terminal`, with `runs` runs at once, and starts
   anything only while the usage has room, with 20% of the 5-hour window and `keep` percent of the 7-day one left
-  unused. Its session appears in the Claude app as `session` within seconds. `restarted` means a drive terminal of
-  this clone was there but its Claude Code had ended, so it was ended first together with its runs, and the new drive
-  takes over the issues the earlier drive's machine comment still lists.
+  unused. On a plan with no 5-hour limit the 7-day window alone decides. Its session appears in the Claude app as
+  `session` within seconds. `restarted` means a drive terminal of this clone was there but its Claude Code had ended,
+  so it was ended first together with its runs, and the new drive takes over the issues the earlier drive's machine
+  comment still lists.
 - `running`: a drive of this clone already runs in terminal `terminal` of space `space`, now with `runs` runs at
   once and `keep` percent of the 7-day window kept, and nothing else changed.
 - `stop`: the reason, as **Stop reasons** says.
@@ -153,7 +155,8 @@ Then:
 - `held`: one line per entry of `closed` as after `going`, then one line saying that no run starts until `until`,
   written as a local time, and why: for `reason` `usage`, the 5-hour and 7-day windows are at `fiveHour.usedPercent`%
   and `sevenDay.usedPercent`%, with 20% of the 5-hour one and `keep`% of the 7-day one kept; for `unread`, the usage
-  could not be read. Add that the runs in `going` go on.
+  could not be read. With `fiveHour` null the plan has no 5-hour limit: say only that the 7-day window is at
+  `sevenDay.usedPercent`% with `keep`% kept, and nothing of a 5-hour window. Add that the runs in `going` go on.
 - `idle`: the digest, only when it differs from the last digest this session reported, and otherwise nothing more.
   The digest says what happened in the 24 hours since `since` and what waits on the user:
   - `merged`: each pull request `url` with its `title`, the issues `closes` names, and its `decisions` titles, which

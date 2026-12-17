@@ -28,7 +28,7 @@ appendFileSync(${JSON.stringify(callsFile)}, "claude\\n");
 const now = Math.floor(Date.now() / 1000);
 const window = (used, resetsIn) => ({ utilization: used / 100, resetsAt: now + resetsIn, status: "allowed" });
 process.stdout.write(JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: {
-  five_hour: window(state.fiveUsed, 3600),
+  five_hour: state.fiveUsed === null ? undefined : window(state.fiveUsed, 3600),
   seven_day: window(state.weekUsed, 3 * 86400),
 } } }) + "\\n");
 `,
@@ -46,7 +46,7 @@ const env = {
   LANG: "en_US.UTF-8",
 };
 
-const setup = (fiveUsed: number, weekUsed: number): void => {
+const setup = (fiveUsed: number | null, weekUsed: number): void => {
   writeFileSync(stateFile, JSON.stringify({ fiveUsed, weekUsed }));
   writeFileSync(callsFile, "");
 };
@@ -68,9 +68,7 @@ test("wait --keep 5 with room prints the room line after one reading", () => {
   assert.equal(readings(), 1);
 });
 
-test("wait with no room says why, waits at most an hour and prints nothing on stdout", async () => {
-  setup(10, 80);
-  const before = Date.now();
+const firstWait = async (): Promise<{ readonly said: string; readonly out: string }> => {
   const child = spawn(script, ["wait", "--keep", "5"], { cwd: work, env });
   let out = "";
   child.stdout.on("data", (chunk: Buffer) => {
@@ -84,6 +82,30 @@ test("wait with no room says why, waits at most an hour and prints nothing on st
     }
   }
   child.kill();
+  return { said, out };
+};
+
+test("wait on a plan with no 5-hour limit goes by the 7-day window alone", async () => {
+  setup(null, 10);
+  const result = spawnSync(script, ["wait", "--keep", "5"], {
+    cwd: work,
+    env,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const line = JSON.parse(result.stdout) as Readonly<Record<string, unknown>>;
+  assert.deepEqual([line["status"], line["fiveHour"]], ["room", null]);
+  setup(null, 80);
+  const { said, out } = await firstWait();
+  assert.match(said, /^no room \(7-day 80%\): waiting until /u);
+  assert.equal(out, "");
+});
+
+test("wait with no room says why, waits at most an hour and prints nothing on stdout", async () => {
+  setup(10, 80);
+  const before = Date.now();
+  const { said, out } = await firstWait();
   const found = /^no room \(5-hour 10%, 7-day 80%\): waiting until (.+)\n$/u.exec(said);
   assert.ok(found !== null, said);
   const until = Date.parse(found[1] ?? "");
