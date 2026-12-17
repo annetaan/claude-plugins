@@ -76,8 +76,10 @@ import {
   renderLockBody,
   resolveDashboard,
   snapshotOf,
+  type Announcement,
   type DashboardComment,
   type LockState,
+  type MachineHeartbeat,
 } from "./pure/dashboard.ts";
 import {
   dealt,
@@ -127,7 +129,11 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         for ${HEARTBEAT_STALE_MS / 60_000} minutes lists is taken over by another login; one the drive's own heartbeat lists, assigned
         to it and labelled doing, is taken over by the drive itself. A takeover from another login first writes
         "Taking over: #<n> from <login>" into the drive's own heartbeat, reads the comments again, and is dropped with nothing
-        written on the issue when the other heartbeat was edited meanwhile. An issue another heartbeat announces
+        written on the issue when the other heartbeat was edited or gives the issue back meanwhile. Before the
+        drive gives an issue back, it writes "Giving back: #<n>" into its own heartbeat and reads the
+        comments again. When another heartbeat announces by then that it takes the issue from this login, the
+        drive writes nothing on the issue, closes the tab and keeps the issue in its own heartbeat. No drive takes
+        over an issue that a silent heartbeat gives back. An issue another heartbeat announces
         it takes from this login is not this drive's to run: it closes a live run on it, starts none, writes
         nothing on it and keeps it in its own heartbeat while it is still assigned. No drive starts an announced
         issue that is assigned to nobody. ex-deps starts only under the lock comment
@@ -135,11 +141,11 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         changed. The lock comment carries its update time, every tick refreshes it while this drive's ex-deps
         works, and it lapses ${LOCK_TTL_MS / 60_000} minutes after its last refresh. A run starts only after the
         drive's login won the claim on its issue. The drive assigns the issue to it and reads the issue again. When
-        another login's assigned event is the earliest, it takes its login off. When the issue carries ask by
-        then, because another drive returned it meanwhile, it takes its login and doing off. Otherwise it adds
-        doing and starts the run. A run that stopped is returned on its issue with a comment, then the label ask.
-        The drive reads the issue again, takes its login and doing off when it still holds the issue, and removes
-        the tab. An issue labelled ask and doing that is assigned to the drive's login, that its heartbeat lists
+        another login's assigned event is the earliest, or the issue carries ask by then, because another drive
+        returned it meanwhile, it takes its login off. Otherwise it adds doing and starts the run. A run that
+        stopped is returned on its issue: the drive announces the give-back, reads the issue, posts a comment
+        when it still holds the issue, adds the label ask, takes its login and doing off and removes the tab. An
+        issue labelled ask and doing that is assigned to the drive's login, that its heartbeat lists
         and that no drive terminal holds is a return that stopped halfway: it stays in the heartbeat and starts
         again once ask is removed.
         Issues go to the member with the least weekly usage left. The drive starts ex-deps and the issues its own
@@ -172,11 +178,11 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         returned:   [{"kind","issue","url","terminal","outcome":"asks"|"error"|"ended"|"exited"}], the runs
                     that stopped, returned on their issue, killed and removed
         superseded: [{"kind","issue","url","terminal"}], the runs whose issue or lock another login holds now,
-                    or whose issue another login announced it takes from this one, killed and removed. A run that
-                    stopped is listed here too when its issue was lost or closed before or during its return: the
-                    drive takes its login off, and a comment and ask it already wrote stay. Nothing else is
-                    written to GitHub for them. An ex-deps superseded this way clears the drive's ${STALE_LABEL} label,
-                    so a later tick starts ex-deps again
+                    or whose issue another login announced it takes from this one, killed and removed. A run whose
+                    tab was closed is listed here too when its give-back met such an announcement, and a run that
+                    stopped also when its issue was lost or closed before its return: the drive takes its login
+                    off when it is still there. Nothing else is written to GitHub for them. An ex-deps superseded this way
+                    clears the drive's ${STALE_LABEL} label, so a later tick starts ex-deps again
         going:      [{"kind","issue","url","terminal","status":"working"|"idle"|"none"}]
         dashboard:  {"number","url"}
         digest:     {"since","merged":[{"number","title","url","closes","decisions"}],
@@ -781,22 +787,36 @@ type Announcer = {
   readonly now: number;
 };
 
+const heartbeatsAfter = (
+  full: string,
+  announcement: Announcement,
+  { dashboard, own, now }: Announcer,
+): readonly MachineHeartbeat[] => {
+  commentEdited(full, own.id, heartbeatAt(own.body, new Date(now).toISOString(), announcement));
+  return parseHeartbeats(commentsOf(full, dashboard), now, HEARTBEAT_STALE_MS);
+};
+
 const takeoverConfirmed = (
   full: string,
   login: string,
   issue: number,
   gone: readonly string[],
-  { dashboard, own, now }: Announcer,
+  announcer: Announcer,
 ): boolean => {
-  commentEdited(
-    full,
-    own.id,
-    heartbeatAt(own.body, new Date(now).toISOString(), { issue, from: gone }),
-  );
-  const heartbeats = parseHeartbeats(commentsOf(full, dashboard), now, HEARTBEAT_STALE_MS);
+  const heartbeats = heartbeatsAfter(full, { kind: "taking-over", issue, from: gone }, announcer);
   const dead = deadTakeoverIssuesOf(heartbeats, login).get(issue);
   return gone.every((a) => dead?.has(a.toLowerCase()) === true);
 };
+
+const giveBackContested = (
+  full: string,
+  login: string,
+  issue: number,
+  announcer: Announcer,
+): boolean =>
+  contestedIssuesOf(heartbeatsAfter(full, { kind: "giving-back", issue }, announcer), login)
+    .get(issue)
+    ?.has(login.toLowerCase()) === true;
 
 const claimed = (
   full: string,
@@ -815,12 +835,8 @@ const claimed = (
   }
   gh(["issue", "edit", n, "--add-assignee", login]);
   const claim = claimOf(full, issue.number);
-  if (!sameLogin(claim.winner, login)) {
+  if (!sameLogin(claim.winner, login) || claim.labels.includes("ask")) {
     gh(["issue", "edit", n, "--remove-assignee", login]);
-    return false;
-  }
-  if (claim.labels.includes("ask")) {
-    gh(["issue", "edit", n, "--remove-assignee", login, "--remove-label", "doing"]);
     return false;
   }
   if (!claim.labels.includes("doing")) {
@@ -982,6 +998,8 @@ const tick = (args: readonly string[]): string => {
     }
     core(["rm", terminal.terminal]);
   };
+  const announcer: Announcer = { dashboard: dashboard.number, own: machine, now };
+  const contestedNow: number[] = [];
   const closed: Listing[] = [];
   const superseded: Listing[] = [];
   const returned: (Listing & { readonly outcome: ReturnOutcome })[] = [];
@@ -1003,7 +1021,10 @@ const tick = (args: readonly string[]): string => {
     } else if (outcome === "released") {
       core(["rm", terminal.terminal]);
       if (n !== null) {
-        if (holds(claimOf(full, n), login)) {
+        if (giveBackContested(full, login, n, announcer)) {
+          superseded.push(listing(terminal));
+          contestedNow.push(n);
+        } else if (holds(claimOf(full, n), login)) {
           gh(["issue", "edit", String(n), "--remove-assignee", login, "--remove-label", "doing"]);
         }
       }
@@ -1017,16 +1038,19 @@ const tick = (args: readonly string[]): string => {
         outcome,
         ends.get(n),
       );
-      const lost = (claim: Claim): void => {
+      if (giveBackContested(full, login, n, announcer)) {
+        removed(terminal);
+        superseded.push(listing(terminal));
+        contestedNow.push(n);
+        continue;
+      }
+      const claim = claimOf(full, n);
+      if (!holds(claim, login)) {
         if (claim.assignees.some((a) => sameLogin(a, login))) {
           gh(["issue", "edit", String(n), "--remove-assignee", login]);
         }
         removed(terminal);
         superseded.push(listing(terminal));
-      };
-      const before = claimOf(full, n);
-      if (!holds(before, login)) {
-        lost(before);
         continue;
       }
       if (!askEnsured) {
@@ -1035,11 +1059,6 @@ const tick = (args: readonly string[]): string => {
       }
       commentPosted(full, n, body);
       gh(["issue", "edit", String(n), "--add-label", "ask"]);
-      const after = claimOf(full, n);
-      if (!holds(after, login)) {
-        lost(after);
-        continue;
-      }
       gh(["issue", "edit", String(n), "--remove-assignee", login, "--remove-label", "doing"]);
       removed(terminal);
       returned.push({ ...listing(terminal), outcome });
@@ -1106,11 +1125,7 @@ const tick = (args: readonly string[]): string => {
         const issue = github.issues.find((found) => found.number === s.issue);
         if (
           issue === undefined ||
-          !claimed(full, login, issue, state.deadTakeoverIssues.get(s.issue), {
-            dashboard: dashboard.number,
-            own: machine,
-            now,
-          })
+          !claimed(full, login, issue, state.deadTakeoverIssues.get(s.issue), announcer)
         ) {
           continue;
         }
@@ -1170,6 +1185,7 @@ const tick = (args: readonly string[]): string => {
         ...planned.round.ownOrphans,
         ...planned.round.yielding,
         ...planned.round.returning,
+        ...contestedNow,
       ]),
     ].toSorted((a, b) => a - b),
     updatedAtIso: new Date(now).toISOString(),

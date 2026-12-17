@@ -133,10 +133,9 @@ on one labelled `ask` that is assigned to nobody, and writes nothing on one the 
 carries `doing`. `ex-drive` adds it to a plain issue or a parent before it starts a run on it, after it assigned the
 drive's login and read that the issue carries no `ask`. Nothing else adds it, and no comment goes with adding it.
 `ex-drive` takes it off with its assignee when it returns a stopped run to a human, adding `ask` and a comment, and
-when the user closes a run's tab by hand while the drive runs, adding nothing. It also takes both off when its claim
-finds that another drive returned the issue meanwhile. Nothing else takes it off, and it stays on a closed issue.
-`ex-drive` reads it with the assignees to tell an issue another machine or a person works on from one nobody holds. A
-project counts as split by having a sub-issue (**Picking the project**), not by `doing`.
+when the user closes a run's tab by hand while the drive runs, adding nothing. Nothing else takes it off, and it stays
+on a closed issue. `ex-drive` reads it with the assignees to tell an issue another machine or a person works on from one
+nobody holds. A project counts as split by having a sub-issue (**Picking the project**), not by `doing`.
 
 **A stub never carries `ready`.** The doctor step has the writer draw it into a full body first.
 
@@ -272,7 +271,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place, and the parts of a design that stopped with `Split: pj-plan` |
 | `**[ex-deps]**` | `ex-deps`, one `**[ex-deps]** Dependencies` comment per issue it orders, a parent included |
 | `**[explain-decisions]**` | `explain-decisions`, one comment with a picture per open `decision` issue |
-| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, the comment that closes a duplicate dashboard, and on the `drive-dashboard` issue one `**[ex-drive]** lock: <login>` comment per held lock, refreshed while `ex-deps` runs, lapsing 30 minutes after, and one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its runs, issues, announced takeover, weekly usage left and issues left to others |
+| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, the comment that closes a duplicate dashboard, and on the `drive-dashboard` issue one `**[ex-drive]** lock: <login>` comment per held lock, refreshed while `ex-deps` runs, lapsing 30 minutes after, and one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its runs, issues, announced takeover or give-back, weekly usage left and issues left to others |
 
 **A comment with no marker is from a human.** A skill reads it as one.
 

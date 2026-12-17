@@ -17,10 +17,10 @@ import {
   renderHeartbeat,
   resolveDashboard,
   snapshotOf,
+  type Announcement,
   type DashboardComment,
   type HeartbeatInput,
   type MachineHeartbeat,
-  type Takeover,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
 import type { OpenIssue } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
@@ -162,6 +162,7 @@ const beat = (
   issues,
   passed: new Map(),
   takingOver: null,
+  givingBack: null,
 });
 
 test("heartbeat issues round-trip through renderHeartbeat and parseHeartbeats", () => {
@@ -287,6 +288,25 @@ test("deadTakeoverIssuesOf maps only issues listed in stale heartbeats of other 
   );
 });
 
+test("deadTakeoverIssuesOf leaves out the issue a silent machine gives back and keeps its other issues", () => {
+  const heartbeats = [
+    { ...beat(1, "dead", true, [5, 6]), givingBack: 5 },
+    beat(2, "gone", true, [5]),
+    { ...beat(3, "alive", false, [7]), givingBack: 7 },
+  ];
+  assert.deepEqual(
+    deadTakeoverIssuesOf(heartbeats, "me"),
+    new Map([
+      [6, new Set(["dead"])],
+      [5, new Set(["gone"])],
+    ]),
+  );
+  assert.deepEqual(
+    deadTakeoverIssuesOf(heartbeats.slice(0, 1), "me"),
+    new Map([[6, new Set(["dead"])]]),
+  );
+});
+
 test("ownHeartbeatIssuesOf returns only the issues of the own heartbeat", () => {
   const heartbeats = [beat(3, "other", true, [9]), beat(4, "Me", true, [5, 6])];
   assert.deepEqual([...ownHeartbeatIssuesOf(heartbeats, "me")], [5, 6]);
@@ -303,10 +323,14 @@ const MACHINE_COMMENT = renderHeartbeat(
 
 const LATER = "2026-12-17T12:02:00.000Z";
 
-const takingOverOf = (body: string): Takeover | null | undefined =>
-  parseHeartbeats([comment(1, "me", body, 0)], NOW, HEARTBEAT_STALE_MS)[0]?.takingOver;
+const announcedIn = (
+  body: string,
+): Pick<MachineHeartbeat, "takingOver" | "givingBack"> | undefined => {
+  const [heartbeat] = parseHeartbeats([comment(1, "me", body, 0)], NOW, HEARTBEAT_STALE_MS);
+  return heartbeat && { takingOver: heartbeat.takingOver, givingBack: heartbeat.givingBack };
+};
 
-test("heartbeatAt adds, replaces and drops the takeover line, rewrites the time and keeps every other line", () => {
+test("heartbeatAt writes, replaces and drops either announcement, rewrites the time and keeps every other line", () => {
   const rest = MACHINE_COMMENT.slice(0, -1);
   const issuesAt = rest.indexOf("Issues: #12");
   const withLine = (line: string): string =>
@@ -315,21 +339,39 @@ test("heartbeatAt adds, replaces and drops the takeover line, rewrites the time 
     );
   const plain = [...rest, `Updated: ${LATER}`].join("\n");
   const body = MACHINE_COMMENT.join("\n");
+  const announcements: readonly (readonly [Announcement, string])[] = [
+    [{ kind: "taking-over", issue: 7, from: ["Dead", "gone"] }, "Taking over: #7 from Dead, gone"],
+    [{ kind: "taking-over", issue: 8, from: ["dead"] }, "Taking over: #8 from dead"],
+    [{ kind: "giving-back", issue: 7 }, "Giving back: #7"],
+    [{ kind: "giving-back", issue: 12 }, "Giving back: #12"],
+  ];
   assert.equal(heartbeatAt(body, LATER, null), plain);
-  const added = heartbeatAt(body, LATER, { issue: 7, from: ["Dead", "gone"] });
-  assert.equal(added, withLine("Taking over: #7 from Dead, gone"));
-  assert.equal(
-    heartbeatAt(added, LATER, { issue: 8, from: ["dead"] }),
-    withLine("Taking over: #8 from dead"),
-  );
-  assert.equal(heartbeatAt(added, LATER, null), plain);
+  for (const [first, firstLine] of announcements) {
+    const added = heartbeatAt(body, LATER, first);
+    assert.equal(added, withLine(firstLine));
+    assert.equal(heartbeatAt(added, LATER, null), plain);
+    for (const [next, nextLine] of announcements) {
+      assert.equal(heartbeatAt(added, LATER, next), withLine(nextLine));
+    }
+  }
 });
 
-test("parseHeartbeats reads the issue a machine is taking over and from whom, and none without the line", () => {
+test("parseHeartbeats reads the issue a machine takes over or gives back, and neither without a line", () => {
   const body = MACHINE_COMMENT.join("\n");
-  assert.deepEqual(takingOverOf(body), null);
+  const none = { takingOver: null, givingBack: null };
+  assert.deepEqual(announcedIn(body), none);
   const takeover = { issue: 7, from: ["Dead", "gone"] };
-  assert.deepEqual(takingOverOf(heartbeatAt(body, LATER, takeover)), takeover);
+  assert.deepEqual(announcedIn(heartbeatAt(body, LATER, { kind: "taking-over", ...takeover })), {
+    takingOver: takeover,
+    givingBack: null,
+  });
+  assert.deepEqual(announcedIn(heartbeatAt(body, LATER, { kind: "giving-back", issue: 7 })), {
+    takingOver: null,
+    givingBack: 7,
+  });
+  for (const line of ["Giving back: #0", "Giving back: #7 and more", "- Giving back: #7"]) {
+    assert.deepEqual(announcedIn(`${body}\n${line}`), none);
+  }
 });
 
 test("contestedIssuesOf maps the takeovers of the other logins to whom they take from, silent ones included", () => {

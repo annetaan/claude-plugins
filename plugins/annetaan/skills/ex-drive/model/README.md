@@ -14,8 +14,8 @@ code each step stands for:
 
 - **The claim** (`claimed` and `claimOf` in `drive.ts`, `claimWinner` in `scripts/pure/claim.ts`): in a takeover,
   announce it, check it and remove the dead assignees. Then add itself, and nothing else, and read the issue again.
-  When another login was assigned first, remove itself. When the issue carries `ask`, because another drive returned it
-  meanwhile, remove itself and `doing`. Otherwise add `doing` when it is missing, and start the run.
+  When another login was assigned first, or the issue carries `ask` because another drive returned it meanwhile, remove
+  itself and nothing else. Otherwise add `doing` when it is missing, and start the run.
 - **The ex-deps lock** (`lockStateOf` in `scripts/pure/dashboard.ts`, the deps start and the finale of `tick`): post
   a lock comment, read the locks again, hold when the lowest live comment is its own, delete its other live ones,
   refresh the comment each tick while ex-deps works, delete it when ex-deps is done. A comment lapses 30 minutes
@@ -27,20 +27,21 @@ code each step stands for:
   `ownHeartbeatIssuesOf` in `scripts/pure/dashboard.ts`, `takeoverConfirmed` in `drive.ts`, `roundOf` in
   `scripts/pure/pick.ts`): each tick starts by refreshing its heartbeat and ends by writing it with the issues it
   runs. A heartbeat older than 15 minutes, three steps, marks its machine dead. The other drive announces the takeover
-  in its own heartbeat, reads the heartbeats again, and only when the machine is still dead removes it from the issue
-  and claims it. A machine comment also keeps an issue whose return stopped halfway: it carries `ask`, `doing` and the
-  login, and no terminal holds it. It starts again once the person removes `ask`. A drive started again claims its own
-  listed issues back (its orphans), except one the other heartbeat announces it takes from this login: it closes its
-  run on it, starts none and keeps it listed. No drive starts an announced issue that is assigned to nobody, because
-  the announcing drive may still remove the login it named. Each side writes before it reads the other's heartbeat, so
-  at least one of them sees the other.
+  in its own heartbeat, reads the heartbeats again, and only when the machine is still dead, and its heartbeat does not
+  give the issue back, removes it from the issue and claims it. A machine comment also keeps an issue whose return
+  stopped halfway: it carries `ask`, `doing` and the login, and no terminal holds it. It starts again once the person
+  removes `ask`. A drive started again claims its own listed issues back (its orphans), except one the other heartbeat
+  announces it takes from this login: it closes its run on it, starts none and keeps it listed. No drive starts an
+  announced issue that is assigned to nobody, because the announcing drive may still remove the login it named. Each
+  side writes before it reads the other's heartbeat, so at least one of them sees the other.
 - **The judging of terminals** (`outcomeOf` in `scripts/pure/pick.ts`): finished, superseded, released, asks,
   error, ended and exited, from the terminal's state and the issue's.
-- **The return and the release** (`tick` in `drive.ts`): the return checks `claimOf`, comments, adds `ask`, checks
-  `claimOf` again, and only then removes itself and `doing`. A return that lost the issue at either check removes only
-  itself, and an `ask` it added stays. The claim writes its assignee before it reads `ask`, and the return writes `ask`
-  before it reads the assignees, so at least one of them sees the other. A closed tab releases its issue with one check
-  and one edit, which removes itself and `doing` and adds no `ask`.
+- **The return and the release** (`tick` in `drive.ts`): both first announce the give-back in the drive's own heartbeat
+  and read the heartbeats. When the other heartbeat announces it takes the issue from this login, the drive writes
+  nothing on the issue, closes the tab and keeps the issue listed. Otherwise it checks `claimOf`. The return then
+  comments, adds `ask`, and removes itself and `doing`. One that lost the issue removes only itself. The release removes
+  itself and `doing` in one edit and adds no `ask`. The other drive takes over no issue a silent heartbeat gives back,
+  and both sides write before they read, so at least one of them sees the other.
 - **The run's start check** (`takeWrite` in `scripts/issue.ts`): a run refuses a closed issue, one with another
   assignee and an unassigned one that carries `ask`. It starts at once on an issue that is its own and carries `doing`.
   Otherwise it adds itself when nobody is assigned, reads the issue again, stops on another assignee, removes itself
@@ -63,7 +64,8 @@ The promises are invariants:
 
 The paths are observations, so a model that drifts away from one fails the check: `claimLost` (a claim lost and taken
 back), `tookOver` (a silent machine's issue taken over), `takeoverDropped` (an announced takeover dropped because the
-silent machine came back), `yielded` (a machine back from silence leaving an issue to the takeover under way),
+silent machine came back or gives the issue back), `giveBackDropped` (a give-back dropped because the other machine
+announced the takeover), `yielded` (a machine back from silence leaving an issue to the takeover under way),
 `orphanRestarted` (a drive started again claiming its own orphan), `lockLapsed` (a lapsed lock won by the other
 machine), `lockRefreshed` (a lock refreshed past its 30 minutes by a long ex-deps), `depsSuperseded` (an ex-deps
 superseded), `runSuperseded` (a run superseded on its machine), `returned` (a stopped run returned), `released` (a run
@@ -83,9 +85,6 @@ whole again.
   issue still works, such as the run of a machine that slept through the takeover, after the other drive released the
   issue. Adding an assignee who is already there writes nothing, so `claimOf` sees one assignee and the drive runs the
   person's issue as its own, and a run that still works goes on until its drive's next tick.
-- `writeAfterTakeover` (#513), next to `noWriteOnLostIssue`. A drive checks `claimOf` before a release or a return, the
-  other drive takes the issue over before the edit lands, and the edit removes `doing` from, or adds `ask` to, the
-  issue the other drive now runs.
 - `depsOnAdoptedLock` (#514), next to `oneDepsRun`. A drive started again posts a lock comment, finds its own comment from
   before the stop still live and lowest, and starts ex-deps under that one without refreshing it. The old comment
   lapses before the next refresh, and the other drive starts a second ex-deps.

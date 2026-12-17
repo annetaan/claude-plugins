@@ -18,7 +18,7 @@ module coordination {
 
   type Lock = { id: int, login: str, updated: int, posted: int }
 
-  type Heartbeat = { updated: int, issues: Set[int], takingOver: Set[int], takingFrom: Set[str] }
+  type Heartbeat = { updated: int, issues: Set[int], takingOver: Set[int], takingFrom: Set[str], givingBack: Set[int] }
 
   type Status = Starting | Assigning | Checking | Labelling | Working | Blocked | Erred | Done | DoneAfterClose
 
@@ -30,13 +30,14 @@ module coordination {
     | DeleteLocks(Set[int])
     | Removed(int)
     | RemovedDeps(int)
+    | GiveBackAnnounce(int)
+    | GiveBackCheck({ terminal: int, issue: int, stopped: bool })
     | ReleaseClaim({ terminal: int, issue: int })
     | ReleaseEdit(int)
     | ReturnClaim({ terminal: int, issue: int })
     | ReturnUnassign({ terminal: int, issue: int })
     | ReturnComment(int)
     | ReturnAsk(int)
-    | ReturnCheck({ terminal: int, issue: int })
     | ReturnRelease({ terminal: int, issue: int })
     | TakeoverAnnounce({ issue: int, gone: Set[str] })
     | TakeoverCheck({ issue: int, gone: Set[str] })
@@ -44,7 +45,6 @@ module coordination {
     | ClaimAdd(int)
     | ClaimCheck({ issue: int, path: str })
     | ClaimUndo(int)
-    | ClaimLeave(int)
     | ClaimDoing({ issue: int, path: str })
     | LockPost
     | LockCheck
@@ -98,8 +98,6 @@ module coordination {
     returned: int -> str,
     handRaced: Set[int],
     wroteOnLost: bool,
-    wroteAfterTakeover: bool,
-    takenFrom: int -> Set[str],
     happened: Set[str],
     machines: str -> Machine,
   }
@@ -129,14 +127,12 @@ module coordination {
     serial: 0,
     issues: ISSUES.mapBy(_ => freshIssue),
     locks: Set(),
-    heartbeats: MACHINES.mapBy(_ => { updated: -1, issues: Set(), takingOver: Set(), takingFrom: Set() }),
+    heartbeats: MACHINES.mapBy(_ => { updated: -1, issues: Set(), takingOver: Set(), takingFrom: Set(), givingBack: Set() }),
     stale: Set(),
     manual: ISSUES.mapBy(_ => ""),
     returned: ISSUES.mapBy(_ => ""),
     handRaced: Set(),
     wroteOnLost: false,
-    wroteAfterTakeover: false,
-    takenFrom: ISSUES.mapBy(_ => Set()),
     happened: Set(),
     machines: MACHINES.mapBy(_ => freshMachine),
   }
@@ -169,6 +165,7 @@ module coordination {
         and heartbeats.get(x).updated >= 0
         and now - heartbeats.get(x).updated >= HEARTBEAT_STALE
         and heartbeats.get(x).issues.contains(i)
+        and not(heartbeats.get(x).givingBack.contains(i))
       )
     )
 
@@ -211,9 +208,9 @@ module coordination {
     if (outcome == "going") List()
     else if (outcome == "finished") List(Removed(t.id))
     else if (outcome == "superseded") List(if (t.deps) RemovedDeps(t.id) else Removed(t.id))
-    else if (outcome == "released") List(ReleaseClaim({ terminal: t.id, issue: t.issue }))
+    else if (outcome == "released") List(GiveBackAnnounce(t.issue), GiveBackCheck({ terminal: t.id, issue: t.issue, stopped: false }))
     else if (t.deps) List(Removed(t.id))
-    else List(ReturnClaim({ terminal: t.id, issue: t.issue }))
+    else List(GiveBackAnnounce(t.issue), GiveBackCheck({ terminal: t.id, issue: t.issue, stopped: true }))
 
   pure def startOps(issue: int, gone: Set[str], path: str): List[Op] =
     if (gone.size() > 0)
@@ -340,13 +337,7 @@ module coordination {
 
   pure def lostCheck(world: World, login: str, i: int): World =
     val winner = claimWinner(world.issues.get(i))
-    val lost = winner != "" and winner != login
-    val takenOver = world.takenFrom.get(i).contains(login)
-    {
-      ...world,
-      wroteOnLost: world.wroteOnLost or (lost and not(takenOver)),
-      wroteAfterTakeover: world.wroteAfterTakeover or (lost and takenOver),
-    }
+    { ...world, wroteOnLost: world.wroteOnLost or (winner != "" and winner != login) }
 
   pure def claimsOn(op: Op, i: int): bool =
     match op {
@@ -356,7 +347,7 @@ module coordination {
       | ClaimAdd(j) => j == i
       | ClaimCheck(c) => c.issue == i
       | ClaimDoing(c) => c.issue == i
-      | ClaimLeave(j) => j == i
+      | ClaimUndo(j) => j == i
       | _ => false
     }
 
@@ -405,6 +396,18 @@ module coordination {
           world: withMachine(removed(world, login, id), login, m => { ...m, lastStale: Unset }),
           tick: tick,
         }
+      | GiveBackAnnounce(i) => {
+          world: { ...world, heartbeats: world.heartbeats.setBy(login, h => { ...h, updated: world.now, takingOver: Set(), takingFrom: Set(), givingBack: Set(i) }) },
+          tick: tick,
+        }
+      | GiveBackCheck(c) =>
+          val r = { terminal: c.terminal, issue: c.issue }
+          if (contestedIssuesOf(world.heartbeats, login).get(c.issue).contains(login))
+            {
+              world: tagged(removed(world, login, c.terminal), "giveBackDropped"),
+              tick: { ...tick, yielding: tick.yielding.union(Set(c.issue)) },
+            }
+          else { world: world, tick: { ...tick, ops: List(if (c.stopped) ReturnClaim(r) else ReleaseClaim(r)).concat(tick.ops) } }
       | ReleaseClaim(r) =>
           val issue = world.issues.get(r.issue)
           {
@@ -421,20 +424,13 @@ module coordination {
           if (not(issue.open) or not(assigned) or claimWinner(issue) != login)
             if (assigned) { world: world, tick: { ...tick, ops: List(ReturnUnassign(r)).concat(tick.ops) } }
             else { world: removed(world, login, r.terminal), tick: tick }
-          else { world: world, tick: { ...tick, ops: List(ReturnComment(r.issue), ReturnAsk(r.issue), ReturnCheck(r)).concat(tick.ops) } }
+          else { world: world, tick: { ...tick, ops: List(ReturnComment(r.issue), ReturnAsk(r.issue), ReturnRelease(r)).concat(tick.ops) } }
       | ReturnUnassign(r) => {
           world: removed(withIssue(world, r.issue, x => unassigned(x, login)), login, r.terminal),
           tick: tick,
         }
       | ReturnComment(i) => { world: lostCheck(world, login, i), tick: tick }
       | ReturnAsk(i) => { world: withIssue(lostCheck(world, login, i), i, x => { ...x, ask: true }), tick: tick }
-      | ReturnCheck(r) =>
-          val issue = world.issues.get(r.issue)
-          if (issue.open and claimWinner(issue) == login)
-            { world: world, tick: { ...tick, ops: List(ReturnRelease(r)).concat(tick.ops) } }
-          else if (issue.assignees.contains(login))
-            { world: world, tick: { ...tick, ops: List(ReturnUnassign(r)).concat(tick.ops) } }
-          else { world: removed(world, login, r.terminal), tick: tick }
       | ReturnRelease(r) =>
           val checked = lostCheck(world, login, r.issue)
           val edited = withIssue(checked, r.issue, x => { ...unassigned(x, login), doing: false })
@@ -446,7 +442,7 @@ module coordination {
             tick: tick,
           }
       | TakeoverAnnounce(c) => {
-          world: { ...world, heartbeats: world.heartbeats.setBy(login, h => { ...h, updated: world.now, takingOver: Set(c.issue), takingFrom: c.gone }) },
+          world: { ...world, heartbeats: world.heartbeats.setBy(login, h => { ...h, updated: world.now, takingOver: Set(c.issue), takingFrom: c.gone, givingBack: Set() }) },
           tick: tick,
         }
       | TakeoverCheck(c) =>
@@ -460,34 +456,27 @@ module coordination {
             }
           else { world: tagged(world, "takeoverDropped"), tick: tick }
       | ClaimRemoveDead(c) => {
-          world: {
-            ...withIssue(world, c.issue, x => { ...x, assignees: x.assignees.exclude(c.gone) }),
-            takenFrom: world.takenFrom.setBy(c.issue, s => s.union(c.gone)),
-          },
+          world: withIssue(world, c.issue, x => { ...x, assignees: x.assignees.exclude(c.gone) }),
           tick: tick,
         }
       | ClaimAdd(i) => {
           world: {
             ...withIssue(world, i, x => assignedTo(x, login, world.serial)),
             serial: world.serial + 1,
-            takenFrom: world.takenFrom.setBy(i, s => s.exclude(Set(login))),
           },
           tick: tick,
         }
       | ClaimCheck(c) =>
           val issue = world.issues.get(c.issue)
-          if (claimWinner(issue) != login)
-            { world: world, tick: { ...tick, ops: List(ClaimUndo(c.issue)).concat(tick.ops) } }
-          else if (issue.ask)
-            { world: world, tick: { ...tick, ops: List(ClaimLeave(c.issue)).concat(tick.ops) } }
+          if (claimWinner(issue) != login or issue.ask)
+            {
+              world: if (claimWinner(issue) == login) tagged(world, "claimReturned") else tagged(world, "claimLost"),
+              tick: { ...tick, ops: List(ClaimUndo(c.issue)).concat(tick.ops) },
+            }
           else if (issue.doing) claimWon(world, login, tick, c)
           else { world: world, tick: { ...tick, ops: List(ClaimDoing(c)).concat(tick.ops) } }
       | ClaimDoing(c) => claimWon(withIssue(world, c.issue, x => { ...x, doing: true }), login, tick, c)
-      | ClaimLeave(i) => {
-          world: tagged(withIssue(lostCheck(world, login, i), i, x => { ...unassigned(x, login), doing: false }), "claimReturned"),
-          tick: tick,
-        }
-      | ClaimUndo(i) => { world: tagged(withIssue(world, i, x => unassigned(x, login)), "claimLost"), tick: tick }
+      | ClaimUndo(i) => { world: withIssue(world, i, x => unassigned(x, login)), tick: tick }
       | LockPost => { world: posted(world, login), tick: { ...tick, posted: world.serial } }
       | LockCheck =>
           val lock = lockStateOf(world.locks, tick.now, login)
@@ -519,6 +508,7 @@ module coordination {
               issues: tick.going.union(tick.started).union(tick.ownOrphans).union(tick.yielding).union(tick.returning),
               takingOver: Set(),
               takingFrom: Set(),
+              givingBack: Set(),
             }),
           },
           tick: tick,
@@ -537,7 +527,7 @@ module coordination {
       m.phase == Idle,
       due,
       w' = withMachine(
-        { ...w, heartbeats: w.heartbeats.setBy(login, h => { ...h, updated: w.now, takingOver: Set(), takingFrom: Set() }) },
+        { ...w, heartbeats: w.heartbeats.setBy(login, h => { ...h, updated: w.now, takingOver: Set(), takingFrom: Set(), givingBack: Set() }) },
         login,
         x => { ...x, phase: Refreshed({ now: w.now, afterWake: true }) },
       ),
@@ -920,8 +910,6 @@ module coordination {
 
   invariant noWriteOnLostIssue = not(w.wroteOnLost)
 
-  observation writeAfterTakeover = w.wroteAfterTakeover
-
   observation leftToOther = w.happened.contains("leftToOther")
   observation claimLost = w.happened.contains("claimLost")
   observation tookOver = w.happened.contains("takeover")
@@ -934,6 +922,7 @@ module coordination {
   observation runSuperseded = w.happened.contains("runSuperseded")
   observation returnKept = w.happened.contains("returnKept")
   observation returned = w.happened.contains("returned")
+  observation giveBackDropped = w.happened.contains("giveBackDropped")
   observation claimReturned = w.happened.contains("claimReturned")
   observation released = w.happened.contains("released")
 }
