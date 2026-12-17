@@ -85,6 +85,10 @@ export const lockStateOf = (locks: readonly LockComment[], selfLogin: string): L
 
 export type Takeover = { readonly issue: number; readonly from: readonly string[] };
 
+export type Announcement =
+  | { readonly kind: "taking-over"; readonly issue: number; readonly from: readonly string[] }
+  | { readonly kind: "giving-back"; readonly issue: number };
+
 export type MachineHeartbeat = {
   readonly commentId: number;
   readonly login: string;
@@ -96,6 +100,7 @@ export type MachineHeartbeat = {
   readonly issues: readonly number[];
   readonly passed: ReadonlyMap<number, number>;
   readonly takingOver: Takeover | null;
+  readonly givingBack: number | null;
 };
 
 export type HeartbeatInput = {
@@ -119,6 +124,10 @@ const ISSUES_LINE = "Issues: ";
 const TAKING_OVER_LINE = "Taking over: ";
 
 const TAKING_OVER = /^Taking over: #([1-9]\d*) from (.+)$/mu;
+
+const GIVING_BACK_LINE = "Giving back: ";
+
+const GIVING_BACK = /^Giving back: #([1-9]\d*)$/mu;
 
 const UPDATED_LINE = "Updated: ";
 
@@ -161,6 +170,11 @@ const takingOverOf = (body: string): Takeover | null => {
     : { issue: Number(issue), from: from.split(", ") };
 };
 
+const givingBackOf = (body: string): number | null => {
+  const [, issue] = GIVING_BACK.exec(body) ?? [];
+  return issue === undefined ? null : Number(issue);
+};
+
 export const parseHeartbeats = (
   comments: readonly DashboardComment[],
   nowMs: number,
@@ -179,22 +193,28 @@ export const parseHeartbeats = (
       issues: issuesOf(comment.body),
       passed: passedOf(comment.body),
       takingOver: takingOverOf(comment.body),
+      givingBack: givingBackOf(comment.body),
     }));
+
+const announcementLine = (announcement: Announcement): string =>
+  announcement.kind === "taking-over"
+    ? `${TAKING_OVER_LINE}#${announcement.issue} from ${announcement.from.join(", ")}`
+    : `${GIVING_BACK_LINE}#${announcement.issue}`;
 
 export const heartbeatAt = (
   body: string,
   updatedAtIso: string,
-  takingOver: Takeover | null,
+  announcement: Announcement | null,
 ): string =>
   body
     .split("\n")
-    .filter((line) => !line.startsWith(TAKING_OVER_LINE))
+    .filter((line) => !line.startsWith(TAKING_OVER_LINE) && !line.startsWith(GIVING_BACK_LINE))
     .flatMap((line) => {
       if (line.startsWith(UPDATED_LINE)) {
         return [`${UPDATED_LINE}${updatedAtIso}`];
       }
-      return line.startsWith(ISSUES_LINE) && takingOver !== null
-        ? [line, `${TAKING_OVER_LINE}#${takingOver.issue} from ${takingOver.from.join(", ")}`]
+      return line.startsWith(ISSUES_LINE) && announcement !== null
+        ? [line, announcementLine(announcement)]
         : [line];
     })
     .join("\n");
@@ -207,17 +227,22 @@ export const othersOf = (
     .filter((hb) => hb.login.toLowerCase() !== selfLogin.toLowerCase() && !hb.stale && hb.free > 0)
     .map(({ login, free, weekly }) => ({ login, free, weekly }));
 
+const takeableIssuesOf = (heartbeat: MachineHeartbeat): readonly number[] =>
+  heartbeat.issues.filter((n) => n !== heartbeat.givingBack);
+
 export const deadTakeoverIssuesOf = (
   heartbeats: readonly MachineHeartbeat[],
   selfLogin: string,
 ): ReadonlyMap<number, ReadonlySet<string>> => {
   const self = selfLogin.toLowerCase();
   const dead = heartbeats.filter((hb) => hb.stale && hb.login.toLowerCase() !== self);
-  const numbers = [...new Set(dead.flatMap((hb) => hb.issues))];
+  const numbers = [...new Set(dead.flatMap(takeableIssuesOf))];
   return new Map(
     numbers.map((n) => [
       n,
-      new Set(dead.filter((hb) => hb.issues.includes(n)).map((hb) => hb.login.toLowerCase())),
+      new Set(
+        dead.filter((hb) => takeableIssuesOf(hb).includes(n)).map((hb) => hb.login.toLowerCase()),
+      ),
     ]),
   );
 };

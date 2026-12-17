@@ -200,9 +200,10 @@ if (state.failsOnce === said) {
     const c = state.notes.find((c) => c.id === Number(id));
     c.body = body;
     c.updated_at = new Date().toISOString();
-    if (body.includes("\\nTaking over: #")) {
-      for (const woken of state.notes.filter((n) => n.login === state.wakesOnTakeover)) {
-        woken.updated_at = c.updated_at;
+    for (const [announced, reply] of Object.entries(state.replies)) {
+      for (const other of body.includes("\\n" + announced + "\\n") ? state.notes.filter((n) => n.login === reply.login) : []) {
+        other.body = reply.body ?? other.body;
+        other.updated_at = reply.wakes ? c.updated_at : other.updated_at;
       }
     }
     out({});
@@ -449,6 +450,8 @@ const AWAKE: MacSleep = { sleep: 0, power: "ac" };
 
 type AssignedEvent = { readonly id: number; readonly created_at: string; readonly login: string };
 
+type Reply = { readonly login: string; readonly body?: string; readonly wakes: boolean };
+
 const setup = (more: {
   readonly tabs?: Readonly<Record<string, readonly string[]>>;
   readonly terminals?: readonly Terminal[];
@@ -462,7 +465,7 @@ const setup = (more: {
   readonly mac?: MacSleep | null;
   readonly notes?: readonly Note[];
   readonly rivals?: Readonly<Record<number, string>>;
-  readonly wakesOnTakeover?: string;
+  readonly replies?: Readonly<Record<string, Reply>>;
   readonly failsOnce?: string;
   readonly timeline?: Readonly<Record<number, readonly AssignedEvent[]>>;
   readonly changesAfter?: Readonly<
@@ -507,7 +510,7 @@ const setup = (more: {
       nextIssue: 100,
       timeline: more.timeline ?? {},
       rivals: more.rivals ?? {},
-      wakesOnTakeover: more.wakesOnTakeover ?? null,
+      replies: more.replies ?? {},
       changesAfter: more.changesAfter ?? {},
       failsOnce: more.failsOnce ?? null,
     }),
@@ -966,6 +969,19 @@ test("tick kills and removes a finished run", () => {
   ]);
 });
 
+const giveBackCalls = (calls: readonly (readonly string[])[]): readonly number[] => {
+  const announcedAt = calls.findIndex((call) => call.join(" ").includes("\nGiving back: #5\n"));
+  const commentsAt = calls.findIndex(
+    (call, i) => i > announcedAt && call.join(" ").startsWith(`gh ${commentReads}`),
+  );
+  return [
+    announcedAt,
+    commentsAt,
+    callAt(calls, "gh api repos/o/r/issues/5"),
+    callAt(calls, "gh issue edit 5 --remove-assignee me --remove-label doing"),
+  ];
+};
+
 test("tick releases the claim of a run tab closed by hand and drops it from the heartbeat", () => {
   setup({
     terminals: [
@@ -984,14 +1000,11 @@ test("tick releases the claim of a run tab closed by hand and drops it from the 
   ]);
   assert.deepEqual(got.out["closed"], [{ kind: "deps", issue: null, url: null, terminal: "t2" }]);
   assert.deepEqual(hcCalls(got.calls, "run"), []);
-  assert.ok(
-    got.calls.some(
-      (call) => call.join(" ") === "gh issue edit 5 --remove-assignee me --remove-label doing",
-    ),
-  );
+  inOrder(giveBackCalls(got.calls));
   const five = issueNow(5);
   assert.deepEqual([five?.assignees, five?.labels], [[], []]);
-  assert.match(heartbeatOf(ME)?.body ?? "", /^Issues: none$/mu);
+  assert.match(ownComment(), /^Issues: none$/mu);
+  assert.doesNotMatch(ownComment(), /^Giving back: /mu);
   assert.equal(heartbeatOf(ME)?.id, 1);
 });
 const subIssue = (number: number, decision: "open" | "none") => ({
@@ -1669,6 +1682,7 @@ test("tick returns a stopped run with a comment, ask, and no assignee or doing, 
           labels: ["doing"],
           prs: [{ url: "https://github.com/o/r/pull/50", isDraft: true, state: "OPEN" }],
         }),
+        dashboardIssue(50),
       ]),
     });
     const got = ran(["tick"]);
@@ -1689,16 +1703,21 @@ test("tick returns a stopped run with a comment, ask, and no assignee or doing, 
     assert.match(body, /### Open questions\n\n### 1\. Which store\?/u);
     assert.match(body, /^Do you want to proceed\?$/mu);
     assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
-    const commentAt = got.calls.findIndex((call) =>
-      call.join(" ").startsWith("gh api repos/o/r/issues/5/comments -f"),
-    );
-    const askAt = callAt(got.calls, "gh issue edit 5 --add-label ask");
+    const [announcedAt = -1, commentsAt = -1, issueAt = -1, editAt = -1] = giveBackCalls(got.calls);
     inOrder([
-      commentAt,
-      askAt,
-      callAt(got.calls, "gh api repos/o/r/issues/5", askAt),
-      callAt(got.calls, "gh issue edit 5 --remove-assignee me --remove-label doing"),
+      announcedAt,
+      commentsAt,
+      issueAt,
+      got.calls.findIndex((call) =>
+        call.join(" ").startsWith("gh api repos/o/r/issues/5/comments -f"),
+      ),
+      callAt(got.calls, "gh issue edit 5 --add-label ask"),
+      editAt,
     ]);
+    assert.equal(
+      got.calls.filter((call) => call.join(" ") === "gh api repos/o/r/issues/5").length,
+      1,
+    );
     assert.deepEqual(hcCalls(got.calls, "read"), [["read", "--json", "t3"]]);
     assert.deepEqual(hcCalls(got.calls, "kill"), [
       ["kill", "--json", "t2"],
@@ -1708,7 +1727,8 @@ test("tick returns a stopped run with a comment, ask, and no assignee or doing, 
     const killAt = got.calls.findIndex((call) => call.join(" ") === "hc kill --json t3");
     assert.ok(readAt < killAt, "the screen is read before the kill");
     assert.ok(hcCalls(got.calls, "rm").some((call) => call[2] === "t3"));
-    assert.match(heartbeatOf(ME)?.body ?? "", /^Issues: none$/mu);
+    assert.match(ownComment(), /^Issues: none$/mu);
+    assert.doesNotMatch(ownComment(), /^Giving back: /mu);
   } finally {
     rmSync(join(work, ".claude/worktrees"), { recursive: true, force: true });
   }
@@ -1742,35 +1762,6 @@ test("tick reports a stopped run as superseded and writes nothing when another l
     [],
   );
   assert.ok(hcCalls(got.calls, "rm").some((call) => call[2] === "t3"));
-});
-
-test("tick reports a stopped run as superseded when another login wins its issue as ask lands", () => {
-  const rivalFirst = [
-    { id: 1, created_at: "2026-12-01T00:00:00Z", login: "rival" },
-    { id: 2, created_at: "2026-12-01T00:00:01Z", login: ME },
-  ];
-  for (const assignees of [["rival"], ["rival", ME]]) {
-    setup({
-      terminals: [
-        drive(),
-        child("t2", "deps", null, true, "done"),
-        child("t3", "run", 5, true, "blocked"),
-      ],
-      tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
-      issues: judged([plain(5, { assignees: [ME], labels: ["doing"] })]),
-      changesAfter: {
-        "issue edit 5 --add-label ask": { issue: { assignees }, timeline: rivalFirst },
-      },
-    });
-    const got = ran(["tick"]);
-    assert.deepEqual(got.out["returned"], []);
-    assert.deepEqual(got.out["superseded"], [
-      { kind: "workflow", issue: 5, url: issueUrl(5), terminal: "t3" },
-    ]);
-    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [["rival"], ["doing", "ask"]]);
-    assert.ok(hcCalls(got.calls, "rm").some((call) => call[2] === "t3"));
-    assert.match(ownComment(), /^Issues: none$/mu);
-  }
 });
 
 test("tick shows an issue whose claim was cut short after its assignment, with its pull requests", () => {
@@ -2116,7 +2107,10 @@ test("tick leaves a silent machine's issue to the member with less left", () => 
 });
 
 const taking = (body: string, issue: number, from: string): string =>
-  heartbeatAt(body, "2026-12-01T00:00:00.000Z", { issue, from: [from] });
+  heartbeatAt(body, "2026-12-01T00:00:00.000Z", { kind: "taking-over", issue, from: [from] });
+
+const givingBack = (body: string, issue: number): string =>
+  heartbeatAt(body, "2026-12-01T00:00:00.000Z", { kind: "giving-back", issue });
 
 const deadHolder = (): { readonly issues: FakeIssue[]; readonly notes: readonly Note[] } => ({
   issues: judged([plain(5, { assignees: ["dead"], labels: ["doing"] }), dashboardIssue(50)]),
@@ -2129,7 +2123,10 @@ const deadHolder = (): { readonly issues: FakeIssue[]; readonly notes: readonly 
 const commentReads = "api --paginate repos/o/r/issues/50/comments ";
 
 test("tick drops a takeover when the silent machine came back after the announcement and writes nothing on the issue", () => {
-  afterDeps({ ...deadHolder(), wakesOnTakeover: "dead" });
+  afterDeps({
+    ...deadHolder(),
+    replies: { "Taking over: #5 from dead": { login: "dead", wakes: true } },
+  });
   const got = ran(["tick"]);
   assert.ok(ghLines(got.calls).some((line) => line.includes("\nTaking over: #5 from dead\n")));
   assert.deepEqual(hcCalls(got.calls, "run"), []);
@@ -2150,11 +2147,11 @@ test("tick undoes a claim on an issue another drive returns as the claim lands, 
     const got = ran(["tick"]);
     assert.deepEqual(writesTo(got.calls, 5).slice(-2), [
       claim,
-      "issue edit 5 --remove-assignee me --remove-label doing",
+      "issue edit 5 --remove-assignee me",
     ]);
     assert.deepEqual(hcCalls(got.calls, "run"), []);
     assert.deepEqual(got.out["started"], []);
-    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
+    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], labels]);
     assert.match(ownComment(), /^Issues: none$/mu);
   }
 });
@@ -2249,7 +2246,7 @@ test("tick edits its machine comment before it reads the comments and then the a
   assert.ok(first.some((line) => line.startsWith(`${edit}${heartbeatOf(ME)?.id} `)));
 });
 
-test("tick gives back an announced issue whose tab was closed and starts it only once the announcement is gone", () => {
+test("tick keeps an announced issue whose tab was closed and starts it only once the announcement is gone", () => {
   setup({
     terminals: [drive(), child("t3", "run", 5, false, null)],
     issues: judged([plain(5, { assignees: [ME], labels: ["doing"] }), dashboardIssue(50)]),
@@ -2258,12 +2255,15 @@ test("tick gives back an announced issue whose tab was closed and starts it only
       note(2, 50, "paused", taking(heartbeatBody("paused", []), 5, ME), STALE_AGO),
     ],
   });
-  ran(["tick"]);
-  assert.deepEqual(issueNow(5)?.assignees, []);
+  const first = ran(["tick"]);
+  assert.deepEqual(writesTo(first.calls, 5), []);
+  assert.deepEqual(hcCalls(first.calls, "rm"), [["rm", "--json", "t3"]]);
+  assert.match(ownComment(), /^Issues: #5$/mu);
   const waiting = ran(["tick"]);
   assert.deepEqual(hcCalls(waiting.calls, "run"), []);
   assert.deepEqual(writesTo(waiting.calls, 5), []);
-  assert.match(ownComment(), /^Issues: none$/mu);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["doing"]]);
+  assert.match(ownComment(), /^Issues: #5$/mu);
   assert.deepEqual(
     ((waiting.out["digest"] as Json)["waits"] as readonly Json[]).filter(
       (w) => w["why"] === "taken",
@@ -2273,6 +2273,101 @@ test("tick gives back an announced issue whose tab was closed and starts it only
   const gone = fakeState();
   saveFake({ ...gone, notes: gone.notes.filter((n) => n.login !== "paused") });
   assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+});
+
+test("tick writes nothing on an issue another machine announces as its give-back starts, and keeps it listed", () => {
+  for (const terminal of [
+    child("t3", "run", 5, true, "blocked"),
+    child("t3", "run", 5, false, null),
+  ]) {
+    setup({
+      terminals: [drive(), terminal],
+      tabs: { "ex-drive": ["t1"], ...(terminal.state === "live" ? { "#5": ["t3"] } : {}) },
+      issues: judged([plain(5, { assignees: [ME], labels: ["doing"] }), dashboardIssue(50)]),
+      notes: [
+        note(1, 50, ME, heartbeatBody(ME, [5]), 60_000),
+        note(2, 50, "rival", heartbeatBody("rival", []), 60_000),
+      ],
+      replies: {
+        "Giving back: #5": {
+          login: "rival",
+          body: taking(heartbeatBody("rival", []), 5, ME),
+          wakes: true,
+        },
+      },
+    });
+    const got = ran(["tick"]);
+    assert.ok(ghLines(got.calls).some((line) => line.includes("\nGiving back: #5\n")));
+    assert.deepEqual(writesTo(got.calls, 5), []);
+    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["doing"]]);
+    assert.deepEqual(got.out["returned"], []);
+    assert.deepEqual(got.out["superseded"], [
+      { kind: "workflow", issue: 5, url: issueUrl(5), terminal: "t3" },
+    ]);
+    assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
+    assert.match(ownComment(), /^Issues: #5$/mu);
+    assert.doesNotMatch(ownComment(), /^Giving back: /mu);
+    const dropped = fakeState();
+    saveFake({
+      ...dropped,
+      replies: {},
+      notes: dropped.notes.map((n) =>
+        n.login === "rival" ? { ...n, body: heartbeatBody("rival", []) } : n,
+      ),
+    });
+    assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+  }
+});
+
+test("tick takes over no issue a silent machine's comment gives back, until that line is gone", () => {
+  const { issues, notes } = deadHolder();
+  const silent = heartbeatBody("dead", [5]);
+  afterDeps({
+    issues,
+    notes: notes.map((n) => (n.login === "dead" ? { ...n, body: givingBack(silent, 5) } : n)),
+  });
+  const got = ran(["tick"]);
+  assert.deepEqual(hcCalls(got.calls, "run"), []);
+  assert.deepEqual(writesTo(got.calls, 5), []);
+  assert.ok(!ghLines(got.calls).some((line) => line.includes("\nTaking over: ")));
+  const cleared = fakeState();
+  saveFake({
+    ...cleared,
+    notes: cleared.notes.map((n) => (n.login === "dead" ? { ...n, body: silent } : n)),
+  });
+  assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+  assert.deepEqual(issueNow(5)?.assignees, [ME]);
+});
+
+test("tick of a drive that stopped in the middle of a give-back clears its line and starts the issue again", () => {
+  setup({
+    terminals: [drive()],
+    issues: judged([plain(5, { assignees: [ME], labels: ["doing"] }), dashboardIssue(50)]),
+    notes: [note(1, 50, ME, givingBack(heartbeatBody(ME, [5]), 5), STALE_AGO)],
+  });
+  assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+  assert.match(ownComment(), /^Issues: #5$/mu);
+  assert.doesNotMatch(ownComment(), /^Giving back: /mu);
+});
+
+test("tick drops a takeover when the silent machine gives the issue back after the announcement", () => {
+  afterDeps({
+    ...deadHolder(),
+    replies: {
+      "Taking over: #5 from dead": {
+        login: "dead",
+        body: givingBack(heartbeatBody("dead", [5]), 5),
+        wakes: false,
+      },
+    },
+  });
+  const got = ran(["tick"]);
+  assert.ok(ghLines(got.calls).some((line) => line.includes("\nTaking over: #5 from dead\n")));
+  assert.match(heartbeatOf("dead")?.body ?? "", /^Giving back: #5$/mu);
+  assert.deepEqual(hcCalls(got.calls, "run"), []);
+  assert.deepEqual(writesTo(got.calls, 5), []);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [["dead"], ["doing"]]);
+  assert.match(ownComment(), /^Issues: none$/mu);
 });
 
 test("tick keeps the run of a takeover it won while a stopped third machine still announces the issue", () => {

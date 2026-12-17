@@ -582,7 +582,7 @@ from stays free.
 When an issue changed since ex-deps last judged it, the drive starts `/annetaan:ex-deps` in a tab, so that the
 blocked-by relationships are current, and picks nothing until that ex-deps has ended. Before a run starts, the drive
 claims its issue: it assigns the issue to your account, reads it again and labels it `doing`. An issue another drive
-returned meanwhile carries `ask`, and the drive takes itself off it and starts nothing there. Then it starts up to
+returned meanwhile carries `ask`, and the drive takes your account off it and starts nothing there. Then it starts up to
 `runs` runs at once, two by default, each in a tab of its own with Remote Control named `<space>: #<n>`:
 `/annetaan:ex-workflow` for a plain issue and `/annetaan:ex-pj-auto` for a project parent. It picks only issues that
 no open issue blocks, lowest number first, leaves an issue to another member who has less weekly usage left, as below,
@@ -592,15 +592,15 @@ and permissions.
 
 Between ticks the drive waits on its runs, and the end of a run's turn wakes it. A run whose issue closed after its
 last report has merged and cleaned up: the drive closes its tab. A run that asks a question, stops on an error, ends
-with its issue open, or whose Claude Code exits is handed back to you on its issue. The drive posts one
-`**[ex-drive]**` comment there with what the run needs from you: the open questions from its design, the open review
-findings and the draft pull request, the reason it wrote into `IMPOSSIBLE.md`, and the last lines of its terminal.
-Then it adds `ask`, checks that the issue is still yours, takes your account and `doing` off it and closes the tab,
-leaving draft pull requests and branches as they are. Answer on the issue and remove `ask` to give it back to the
-drives. When nothing can start, the drive prints a digest: the pull requests merged in the last 24 hours, each with
-the titles of its `## Run decisions`, the decision issues filed in that time, and what waits on you, then goes on
-looking. Say anything to the drive, in its tab or in the Claude app, and it looks again, within two minutes when it is
-waiting.
+with its issue open, or whose Claude Code exits is handed back to you on its issue. The drive first announces it on the
+dashboard issue, as below. When the issue is still yours, it posts one `**[ex-drive]**` comment there with what the run
+needs from you: the open questions from its design, the open review findings and the draft pull request, the reason it
+wrote into `IMPOSSIBLE.md`, and the last lines of its terminal. Then it adds `ask`, takes your account and `doing` off
+the issue and closes the tab, leaving draft pull requests and branches as they are. Answer on the issue and remove `ask`
+to give it back to the drives. When nothing can start, the drive prints a digest: the pull requests merged in the last
+24 hours, each with the titles of its `## Run decisions`, the decision issues filed in that time, and what waits on you,
+then goes on looking. Say anything to the drive, in its tab or in the Claude app, and it looks again, within two minutes
+when it is waiting.
 
 The drive starts ex-deps and runs only on spare usage. Before a step that would start anything, it reads your 5-hour
 and 7-day usage windows once, and starts only while each is under the same line as in
@@ -621,11 +621,17 @@ is refreshed on every tick while that machine's ex-deps runs, and lapses 30 minu
 machines claim one issue at once, the earlier assignment wins and the other drive takes itself off. A machine whose
 comment has not changed for 15 minutes is silent, and another drive takes over the issues that comment lists, never
 an issue you took up by hand. It announces each takeover first, as `Taking over: #<n> from <login>` in its own comment,
-and drops it when the silent machine came back meanwhile. When the silent machine comes back, it closes the tabs of the
-issues it no longer holds or another machine is taking over from it, and writes nothing to GitHub for them. A machine
-that stops in the middle of a takeover leaves its announcement behind. Until that machine's next tick, the machine it
-named does not run the issue, and nobody runs it while it is assigned to nobody. Delete its comment when the machine is
-gone for good.
+and drops it when the silent machine came back or began to give the issue back meanwhile. When the silent machine comes
+back, it closes the tabs of the issues it no longer holds or another machine is taking over from it, and writes nothing
+to GitHub for them. A machine that stops in the middle of a takeover leaves its announcement behind. Until that
+machine's next tick, the machine it named does not run the issue, and nobody runs it while it is assigned to nobody.
+Delete its comment when the machine is gone for good.
+
+A drive that gives an issue back, for a stopped run or a closed tab, announces that first too, as `Giving back: #<n>`
+in its own comment, and reads the comments again. When another machine is taking the issue over, it writes nothing on
+the issue and only closes the tab. No drive takes over an issue that a silent machine's comment gives back. That lasts
+until that machine's next tick. When the machine is gone for good, take its account and `doing` off the issue
+yourself: deleting its comment does not free it.
 
 When several members could start an issue, it goes to the one with the least weekly usage left: that member takes as
 many issues as it has free slots, lowest number first, then the next one. A member that is silent, full or over its
@@ -633,11 +639,12 @@ usage line is skipped, equal percents go by login, and the percents are compared
 has. The drives wait a few minutes for this when a member's reading is missing or older than 10 minutes. An issue
 nobody took 15 minutes after a drive first left it starts on that drive. A drive started again takes its own issues
 back at once. Update the plugin on every machine: a drive of an older version writes no reading, and the others wait
-for it up to 15 minutes per issue. It also ignores a takeover another machine announced, so both can run one issue.
+for it up to 15 minutes per issue. It also ignores a takeover or a give-back another machine announced, so both can run
+one issue, or one can change the labels of an issue the other runs.
 
-Closing a run's tab by hand gives its issue back: the drive takes your account and `doing` off it. Closing the drive's
-tab ends its runs too. A drive started again takes over the issues its machine comment still lists, and leaves work
-you started by hand alone.
+Closing a run's tab by hand gives its issue back: the drive takes your account and `doing` off it, unless another
+machine is taking the issue over. Closing the drive's tab ends its runs too. A drive started again takes over the issues
+its machine comment still lists, and leaves work you started by hand alone.
 
 A Mac that sleeps stops the drive, so after the start the skill gives you `sudo pmset -c sleep 0` to run in your own
 terminal, with the command that puts your value back after you close the drive's tab. It gives neither when sleep on
