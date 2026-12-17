@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { pause } from "../../../scripts/clock.ts";
 import { environment, run } from "../../../scripts/command.ts";
 import { runOk } from "../../../scripts/open-issues.ts";
+import { macSleep, type MacSleep } from "../../../scripts/pmset.ts";
 import { requiredGh } from "../../../scripts/pure/gh-version.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import { drawPage, measurePage, saidBy } from "./chrome.ts";
@@ -21,7 +22,6 @@ import {
   type DecisionIssue,
 } from "./pure/explanation.ts";
 import { hoursOf, minutesUntilOpen, type Hours } from "./pure/hours.ts";
-import { acSleepOf } from "./pure/pmset.ts";
 import { KEEP_DEFAULT, keepOf, waitWhyOf, type RoomLine } from "../../../scripts/pure/room.ts";
 
 const USAGE = `usage: explain.sh check                         what is missing, how many issues wait, and how this Mac sleeps
@@ -42,7 +42,7 @@ run     {"status":"done","explained":[{"number","title","url","verdict":"close"|
         --keep is the whole percent of each window left unused, 0 to 100, 10 without it. --hours 22-7 also
         keeps it to those hours of the day. A failed issue is not tried again in the same run.
 Stops: {"status":"stop","reason","message"} with reason
-  macos    pmset is missing, or shows no sleep value under AC Power
+  macos    pmset is missing, or shows no sleep value under AC Power or no power source
   gh       gh is missing or too old
   gh-auth  gh is not logged in
   repo     this directory belongs to no repository on GitHub
@@ -64,7 +64,7 @@ claude plugin marketplace add anthropics/claude-plugins-community
 claude plugin install eli5@claude-community`;
 
 type Plugin = { readonly id: string; readonly installPath: string };
-type Machine = { readonly sleep: number; readonly power: "ac" | "battery"; readonly eli5: string };
+type Machine = MacSleep & { readonly eli5: string };
 
 const inTemporary = <T>(work: (dir: string) => T): T => {
   const dir = mkdtempSync(join(tmpdir(), "explain-decisions-"));
@@ -76,12 +76,11 @@ const inTemporary = <T>(work: (dir: string) => T): T => {
 };
 
 const machine = (): Machine => {
-  const custom = run(["pmset", "-g", "custom"]);
-  const sleep = custom.code === 0 ? acSleepOf(custom.stdout) : null;
-  if (sleep === null) {
+  const mac = macSleep();
+  if (mac === null) {
     return stop(
       "macos",
-      "pmset shows no sleep value under AC Power: this skill runs on macOS only",
+      "pmset shows no sleep value under AC Power or no power source: this skill runs on macOS only",
     );
   }
   const gh = requiredGh(run(["gh", "--version"]).stdout);
@@ -109,12 +108,7 @@ const machine = (): Machine => {
   if (!existsSync(CHROME)) {
     return stop("chrome", `Google Chrome is not at ${CHROME}`);
   }
-  const source = runOk(["pmset", "-g", "batt"]).split("\n")[0] ?? "";
-  return {
-    sleep,
-    power: source.includes("'AC Power'") ? "ac" : "battery",
-    eli5: eli5.installPath,
-  };
+  return { ...mac, eli5: eli5.installPath };
 };
 
 const decisionIssues = (): readonly DecisionIssue[] =>

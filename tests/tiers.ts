@@ -63,6 +63,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "phases.test.ts": "ci",
   "plugin-version.sh": "ci",
   "plugin-version.test.ts": "full",
+  "pmset.test.ts": "ci",
   "pr-humans.test.ts": "full",
   "premises.test.ts": "ci",
   "project-breakage.test.ts": "full",

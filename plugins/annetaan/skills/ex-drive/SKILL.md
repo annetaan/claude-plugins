@@ -85,9 +85,29 @@ Report by `status`:
   once and `keep` percent kept, and nothing else changed.
 - `stop`: the reason, as **Stop reasons** says.
 
-Then say in one line that the machine has to stay awake and online, and Herdr.app open, while the drive runs, that
-closing a run's tab gives its issue back (the drive takes the account and `doing` off it), and that closing the
-drive's tab ends its runs.
+After `started`, `restarted` or `running`, tell the user the points below in the same message as the report, and wait
+for no answer: the drive already runs. `mac` says how this Mac sleeps, `mac.sleep` in minutes on AC power, 0 for
+never. After `stop`, say none of them.
+
+- With `mac.power` `battery`: connect the power, and keep it connected.
+- With `mac.sleep` above 0: a Mac that sleeps stops the drive, so run this in their own terminal:
+
+  ```bash
+  sudo pmset -c sleep 0
+  ```
+
+  Give with it the command that puts the setting back, to run once the drive's tab is closed, with the number of
+  `mac.sleep` written out:
+
+  ```bash
+  sudo pmset -c sleep <mac.sleep>
+  ```
+
+- With `mac.sleep` 0: give neither command.
+- With `mac` `null`: keep the machine awake while the drive runs. Give no command.
+- Always: while the drive runs, keep the machine online, the lid open and Herdr.app open.
+- Always: closing a run's tab gives its issue back (the drive takes the account and `doing` off it), and closing the
+  drive's tab ends its runs.
 
 ## serve
 
@@ -166,6 +186,7 @@ Then:
 
 ## Rules
 
+- Never run `sudo` yourself. The user runs it in their own terminal.
 - One drive per clone and per GitHub account. `start` keeps the one that runs, in any space.
 - The drive never types into a run's session. It closes a run's tab when the run merged, when it handed the stopped
   run back on its issue, or when another machine or person holds the issue now.
