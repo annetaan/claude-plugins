@@ -620,6 +620,10 @@ Closing a run's tab by hand gives its issue back: the drive takes your account a
 tab ends its runs too. A drive started again takes over the issues its machine comment still lists, and leaves work
 you started by hand alone.
 
+A Mac that sleeps stops the drive, so after the start the skill gives you `sudo pmset -c sleep 0` to run in your own
+terminal, with the command that puts your value back after you close the drive's tab. It gives neither when sleep on
+AC power is already off. Keep the lid and Herdr.app open and the power connected while the drive runs.
+
 The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its
 [settings file](#levels), and stops starting runs when that is turned off. One drive runs per clone. Run the skill
 again to see it, or with `runs=<n>` to change how many runs go at once and `keep=<n>` to change how much of the
@@ -818,12 +822,15 @@ oxfmt and the tests in parallel. With no argument it runs the `ci` and `full` ti
 quick tier, and `bash tests/run.sh all` runs everything. Every `tests/*.test.ts` and check script needs an entry in
 `tests/tiers.ts`, or the run fails and names it. `pnpm exec oxfmt` formats the `.ts` files. The tests run through
 `plugins/annetaan/scripts/ts.sh --test`, which gives each test 600 s under Bun (`bun test --timeout 600000`). A test
-file sets no timeout of its own.
+file sets no timeout of its own. The `ci` tier also searches the Quint models (`*.qnt`, such as
+`skills/ex-drive/model/coordination.qnt`) with `bash tests/model-check.sh`. A broken invariant prints a `Replay:`
+command that shows the trace. The first search downloads Quint's evaluator into `~/.quint`.
 
 On each pull request, CI runs `bash tests/run.sh ci`, `tests/ts.test.ts` under Bun, and the `old-node` check. On each
 push to `main`, it runs `bash tests/run.sh all` on Linux and macOS under Node.js and Bun. A pull request that changes
-`package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `ts.sh`, the workflows or the test runner also runs
-`bash tests/run.sh` on Linux under Node.js.
+`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig.json`, `ts.sh`, the workflows or the test runner
+also runs `bash tests/run.sh` on Linux under Node.js. CI fetches Quint's evaluator before the tests with the workflow
+run's token, because Quint's own download sends none.
 
 mise is optional, and neither the plugin nor `tests/run.sh` calls it. With mise, `mise install` at the repository root
 installs lefthook and the Node.js that `mise.toml` pins, the version CI's jobs set up, which `tests/mise-node.test.ts`

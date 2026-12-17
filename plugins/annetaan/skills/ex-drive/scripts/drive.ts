@@ -12,6 +12,7 @@ import {
   settingsAt,
   type Issue,
 } from "../../../scripts/open-issues.ts";
+import { macSleep } from "../../../scripts/pmset.ts";
 import { readExpressNext } from "../../../scripts/project.ts";
 import { pause } from "../../../scripts/clock.ts";
 import { DRIVE_LOCK_PREFIX } from "../../../scripts/pure/comment-markers.ts";
@@ -93,7 +94,7 @@ const USAGE = `usage: drive.sh start [--runs <n>] [--keep <n>]   open the drive 
 Each prints one JSON object and exits 0. Exit 1 is a usage error or an unexpected failure, with
 "drive: <message>" on stderr.
 
-start   {"status":"started"|"restarted","terminal","tab":"ex-drive","session","runs","keep"}: the drive session
+start   {"status":"started"|"restarted","terminal","tab":"ex-drive","session","runs","keep","mac"}: the drive session
         runs in a new tab, with Remote Control named session. restarted: a drive terminal of this clone was there
         but its Claude Code had ended, so it was ended first. Either way the ended run and ex-deps terminals of
         this clone are removed first, so the new drive takes their issues over through its heartbeat. runs is
@@ -101,8 +102,10 @@ start   {"status":"started"|"restarted","terminal","tab":"ex-drive","session","r
         7-day usage window that room.sh check leaves unused before the drive starts anything, ${KEEP_DEFAULT} without
         --keep. It always leaves 20% of the 5-hour one. runs and keep live in the drive terminal's labels
         ${RUNS_LABEL} and ${KEEP_LABEL}.
-        {"status":"running","terminal","space","runs","keep"}: a live drive of this clone runs in terminal of
-        space; --runs and --keep set its runs and keep.
+        {"status":"running","terminal","space","runs","keep","mac"}: a live drive of this clone runs in terminal
+        of space; --runs and --keep set its runs and keep.
+        mac, in both: {"sleep","power":"ac"|"battery"}, how this Mac sleeps. sleep is the minutes under AC Power
+        in pmset -g custom, 0 for never. null where pmset gives no such value; the drive starts all the same.
 tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
         reopens the lowest closed one or creates one when none is open, and closes every open one but the lowest.
         Each drive keeps one heartbeat comment there with the issues it holds. An issue a heartbeat untouched
@@ -309,6 +312,7 @@ const start = (args: readonly string[]): string => {
       space: spaceOf(all, live.address)?.name ?? null,
       runs: countOf(detail.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS,
       keep: keepLabelOf(detail),
+      mac: macSleep(),
     });
   }
   const dead = drives[0];
@@ -342,6 +346,7 @@ const start = (args: readonly string[]): string => {
     session: remoteName(space.name, DRIVE_TAB),
     runs,
     keep,
+    mac: macSleep(),
   });
 };
 

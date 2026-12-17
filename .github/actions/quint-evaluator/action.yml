@@ -1,0 +1,22 @@
+name: Quint evaluator
+description: Puts the Rust evaluator the installed Quint pins where Quint looks first, downloaded with the run's token.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        version="$(node -p "require('./node_modules/@informalsystems/quint/dist/src/rust/binaryManager.js').QUINT_EVALUATOR_VERSION")"
+        case "$(uname -s)-$(uname -m)" in
+          Linux-x86_64) triple=x86_64-unknown-linux-gnu ;;
+          Darwin-arm64) triple=aarch64-apple-darwin ;;
+          *)
+            echo "no Quint evaluator asset for $(uname -s)-$(uname -m)" >&2
+            exit 1
+            ;;
+        esac
+        dir="$HOME/.quint/rust-evaluator-$version"
+        mkdir -p "$dir"
+        gh release download "evaluator/$version" --repo quint-co/quint --pattern "quint_evaluator-$triple.tar.gz" --output - | tar -xz -C "$dir"
+        test -x "$dir/quint_evaluator"
