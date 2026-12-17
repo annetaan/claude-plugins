@@ -840,11 +840,11 @@ file sets no timeout of its own. The `ci` tier also searches the Quint models (`
 `skills/ex-drive/model/coordination.qnt`) with `bash tests/model-check.sh`. A broken invariant prints a `Replay:`
 command that shows the trace. The first search downloads Quint's evaluator into `~/.quint`.
 
-On each pull request, CI runs `bash tests/run.sh ci`, `tests/ts.test.ts` under Bun, and the `old-node` check. On each
-push to `main`, it runs `bash tests/run.sh all` on Linux and macOS under Node.js and Bun. A pull request that changes
-`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig.json`, `ts.sh`, the workflows or the test runner
-also runs `bash tests/run.sh` on Linux under Node.js. CI fetches Quint's evaluator before the tests with the workflow
-run's token, because Quint's own download sends none.
+On each pull request, CI runs `bash tests/run.sh ci` under Node.js, `bash tests/run.sh` on Linux under Bun, and the
+`old-node` check. On each push to `main`, it runs `bash tests/run.sh all` on Linux and macOS under Node.js and Bun. A
+pull request that changes `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig.json`, `ts.sh`, the
+workflows or the test runner also runs `bash tests/run.sh` on Linux under Node.js. CI fetches Quint's evaluator before
+the tests with the workflow run's token, because Quint's own download sends none.
 
 mise is optional, and neither the plugin nor `tests/run.sh` calls it. With mise, `mise install` at the repository root
 installs lefthook and the Node.js that `mise.toml` pins, the version CI's jobs set up, which `tests/mise-node.test.ts`
