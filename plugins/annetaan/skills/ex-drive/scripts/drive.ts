@@ -99,8 +99,9 @@ start   {"status":"started"|"restarted","terminal","tab":"ex-drive","session","r
         but its Claude Code had ended, so it was ended first. Either way the ended run and ex-deps terminals of
         this clone are removed first, so the new drive takes their issues over through its heartbeat. runs is
         how many runs go at once, ${DEFAULT_RUNS} without --runs. keep is the whole percent, 0 to 100, of the
-        5-hour and 7-day usage windows that room.sh check leaves unused before the drive starts anything,
-        ${KEEP_DEFAULT} without --keep. Both live in the drive terminal's labels ${RUNS_LABEL} and ${KEEP_LABEL}.
+        7-day usage window that room.sh check leaves unused before the drive starts anything, ${KEEP_DEFAULT} without
+        --keep. It always leaves 20% of the 5-hour one. runs and keep live in the drive terminal's labels
+        ${RUNS_LABEL} and ${KEEP_LABEL}.
         {"status":"running","terminal","space","runs","keep","mac"}: a live drive of this clone runs in terminal
         of space; --runs and --keep set its runs and keep.
         mac, in both: {"sleep","power":"ac"|"battery"}, how this Mac sleeps. sleep is the minutes under AC Power

@@ -393,10 +393,10 @@ test("with no room, or outside the hours, run waits and explains nothing", async
 });
 
 test("with the 7-day usage over its line, run waits and explains nothing", async () => {
-  setup({ weekUsed: 80, issues: [decision(1)] });
+  setup({ weekUsed: 85, issues: [decision(1)] });
   const said = await firstWait(["run"]);
   assert.ok(said.startsWith("1 left, no room (5-hour "), said);
-  assert.match(said, /7-day 80%\): waiting until /u);
+  assert.match(said, /7-day 85%\): waiting until /u);
   assert.deepEqual(steps(), ["usage"]);
 });
 
@@ -406,8 +406,8 @@ test("with no usage to read, run waits and explains nothing", async () => {
   assert.deepEqual(steps(), ["usage"]);
 });
 
-test("run --keep 5 reads every room with keep 5, so 72% at an hour left has room", () => {
-  setup({ used: 72, issues: [decision(2), decision(1)] });
+test("run --keep 5 reads every room with keep 5, so 86% of the 7-day window at a day left has room", () => {
+  setup({ weekUsed: 86, issues: [decision(2), decision(1)] });
   const got = printed(["run", "--keep", "5"]);
   assert.deepEqual(
     (got["explained"] as readonly FakeIssue[]).map((issue) => issue.number),
