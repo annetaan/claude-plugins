@@ -616,8 +616,12 @@ at a time, under a `**[ex-drive]** lock: <login>` comment on the dashboard issue
 is refreshed on every tick while that machine's ex-deps runs, and lapses 30 minutes after its last refresh. When two
 machines claim one issue at once, the earlier assignment wins and the other drive takes itself off. A machine whose
 comment has not changed for 15 minutes is silent, and another drive takes over the issues that comment lists, never
-an issue you took up by hand. When the silent machine comes back, it closes the tabs of the issues it no longer holds
-and writes nothing to GitHub for them.
+an issue you took up by hand. It announces each takeover first, as `Taking over: #<n> from <login>` in its own comment,
+and drops it when the silent machine came back meanwhile. When the silent machine comes back, it closes the tabs of the
+issues it no longer holds or another machine is taking over from it, and writes nothing to GitHub for them. A machine
+that stops in the middle of a takeover leaves its announcement behind. Until that machine's next tick, the machine it
+named does not run the issue, and nobody runs it while it is assigned to nobody. Delete its comment when the machine is
+gone for good.
 
 When several members could start an issue, it goes to the one with the least weekly usage left: that member takes as
 many issues as it has free slots, lowest number first, then the next one. A member that is silent, full or over its
@@ -625,7 +629,7 @@ usage line is skipped, equal percents go by login, and the percents are compared
 has. The drives wait a few minutes for this when a member's reading is missing or older than 10 minutes. An issue
 nobody took 15 minutes after a drive first left it starts on that drive. A drive started again takes its own issues
 back at once. Update the plugin on every machine: a drive of an older version writes no reading, and the others wait
-for it up to 15 minutes per issue.
+for it up to 15 minutes per issue. It also ignores a takeover another machine announced, so both can run one issue.
 
 Closing a run's tab by hand gives its issue back: the drive takes your account and `doing` off it. Closing the drive's
 tab ends its runs too. A drive started again takes over the issues its machine comment still lists, and leaves work

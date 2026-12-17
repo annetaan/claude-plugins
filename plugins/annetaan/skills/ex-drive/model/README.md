@@ -7,13 +7,14 @@ every `ci` run of `tests/run.sh`.
 
 ## What the model covers
 
-Each drive takes a snapshot of GitHub when its tick starts (`tick` in `scripts/drive.ts`), plans from it as the code
-does, and then makes its `gh` calls one step at a time, so the other drive, the person and the machines can act
-between any two of them. The protocol parts and the code each step stands for:
+Each tick of a drive (`tick` in `scripts/drive.ts`) refreshes its own machine comment, then reads the comments, then
+reads the issues and plans from both reads as the code does, and then makes its `gh` calls. Each of these is a step of
+its own, so the other drive, the person and the machines can act between any two of them. The protocol parts and the
+code each step stands for:
 
-- **The claim** (`claimed` and `claimOf` in `drive.ts`, `claimWinner` in `scripts/pure/claim.ts`): remove the dead
-  assignees, add itself and `doing`, read the issue again and keep it only when it was assigned first, otherwise
-  remove itself.
+- **The claim** (`claimed` and `claimOf` in `drive.ts`, `claimWinner` in `scripts/pure/claim.ts`): in a takeover,
+  announce it, check it and remove the dead assignees. Then add itself and `doing`, read the issue again and keep it
+  only when it was assigned first, otherwise remove itself.
 - **The ex-deps lock** (`lockStateOf` in `scripts/pure/dashboard.ts`, the deps start and the finale of `tick`): post
   a lock comment, read the locks again, hold when the lowest live comment is its own, delete its other live ones,
   refresh the comment each tick while ex-deps works, delete it when ex-deps is done. A comment lapses 30 minutes
@@ -21,10 +22,15 @@ between any two of them. The protocol parts and the code each step stands for:
 - **The issues left to others** (`dealt` in `scripts/pure/deal.ts`): a tick leaves any subset of the issues it could
   start to the other drive. Its own orphans it never leaves, and it starts them first. Every outcome of the order, the
   wait for a reading and the 15 minutes is such a subset.
-- **The heartbeat and the takeover** (`deadTakeoverIssuesOf` and `ownHeartbeatIssuesOf` in
-  `scripts/pure/dashboard.ts`, `roundOf` in `scripts/pure/pick.ts`): each tick ends by writing its heartbeat with the
-  issues it runs. A heartbeat older than 15 minutes, three steps, marks its machine dead; the other drive removes it
-  from the issues it listed and claims them. A drive started again claims its own listed issues back (its orphans).
+- **The heartbeat and the takeover** (`heartbeatAt`, `deadTakeoverIssuesOf`, `contestedIssuesOf` and
+  `ownHeartbeatIssuesOf` in `scripts/pure/dashboard.ts`, `takeoverConfirmed` in `drive.ts`, `roundOf` in
+  `scripts/pure/pick.ts`): each tick starts by refreshing its heartbeat and ends by writing it with the issues it runs.
+  A heartbeat older than 15 minutes, three steps, marks its machine dead. The other drive announces the takeover in its
+  own heartbeat, reads the heartbeats again, and only when the machine is still dead removes it from the issue and
+  claims it. A drive started again claims its own listed issues back (its orphans), except one the other heartbeat
+  announces it takes from this login: it closes its run on it, starts none and keeps it listed. No drive starts an
+  announced issue that is assigned to nobody, because the announcing drive may still remove the login it named. Each
+  side writes before it reads the other's heartbeat, so at least one of them sees the other.
 - **The judging of terminals** (`outcomeOf` in `scripts/pure/pick.ts`): finished, superseded, released, asks,
   error, ended and exited, from the terminal's state and the issue's.
 - **The return and the release** (`tick` in `drive.ts`): check `claimOf`, then comment, then remove itself and
@@ -40,34 +46,32 @@ login, removes `ask`, and edits an issue so that ex-deps has to judge it again.
 The promises are invariants:
 
 - `oneDepsRun`: ex-deps runs on at most one machine that is awake and whose drive has ticked since it woke.
+- `oneRunPerIssue`: at most one machine runs an issue, of the machines that are awake and whose drive has ticked since
+  they woke.
 - `withinSlots`: a machine never holds more runs than its slots.
 - `manualRunsUntouched`: an issue a person took up by hand is never claimed, run or released by a drive.
 - `returnedToPeople`: an issue a drive returned carries `ask`, and neither `doing` nor that drive's login.
 - `noWriteOnLostIssue`: a drive writes nothing on an issue another login won.
 
 The paths are observations, so a model that drifts away from one fails the check: `claimLost` (a claim lost and taken
-back), `tookOver` (a silent machine's issue taken over), `orphanRestarted` (a drive started again claiming its own
-orphan), `lockLapsed` (a lapsed lock won by the other machine), `lockRefreshed` (a lock refreshed past its 30 minutes
-by a long ex-deps), `depsSuperseded` (an ex-deps superseded), `runSuperseded` (a run superseded on its machine),
-`returned` (a stopped run returned), `released` (a run released by closing its tab) and `leftToOther` (a tick with a
-free slot leaving an issue it could start).
+back), `tookOver` (a silent machine's issue taken over), `takeoverDropped` (an announced takeover dropped because the
+silent machine came back), `yielded` (a machine back from silence leaving an issue to the takeover under way),
+`orphanRestarted` (a drive started again claiming its own orphan), `lockLapsed` (a lapsed lock won by the other
+machine), `lockRefreshed` (a lock refreshed past its 30 minutes by a long ex-deps), `depsSuperseded` (an ex-deps
+superseded), `runSuperseded` (a run superseded on its machine), `returned` (a stopped run returned), `released` (a run
+released by closing its tab) and `leftToOther` (a tick with a free slot leaving an issue it could start).
 
 ### Pinned races
 
-The code as it ships breaks some promises. Each such race is an observation the search must keep reaching, in place
-of the promise it breaks or next to the narrowed promise. A fix that closes the race makes the check fail until the
-observation becomes the invariant again.
+The code as it ships breaks some promises. Each such race is an observation the search must keep reaching, next to
+the narrowed promise. A fix that closes the race makes the check fail until the observation leaves and the promise is
+whole again.
 
-- `twoRunsOnOneIssue` (#510) takes the place of `oneRunPerIssue` (at most one machine runs an issue). A drive started
-  again after its machine was silent for 15 minutes claims its orphan back while the other drive, whose snapshot read
-  the stale heartbeat, removes it and claims the issue as dead. Each claim reads the issue before the other's write,
-  and each run's start check passes, so both run. The same happens when the silent machine was asleep: its first
-  tick after waking reads the issue before the takeover removes it.
 - `handTakeClaimed` (#511), next to `manualRunsUntouched`. A person takes an issue by hand while a drive still holds
   something for it: under the drive's login while its claim is under way, or while its heartbeat still lists the
   issue because the drive stopped between a release and its heartbeat; or under any login while a run tab on the
-  issue still works, such as the losing run of `twoRunsOnOneIssue` after the other drive released the issue.
-  Adding an assignee who is already there writes nothing, so `claimOf` sees one assignee and the drive runs the
+  issue still works, such as the run of a machine that slept through the takeover, after the other drive released the
+  issue. Adding an assignee who is already there writes nothing, so `claimOf` sees one assignee and the drive runs the
   person's issue as its own, and a run that still works goes on until its drive's next tick.
 - `returnReclaimed` (#512), next to `returnedToPeople`. A drive returns an issue while the other drive's claim on it, from
   a snapshot that read the first drive as dead, is under way or has just won. The claim adds `doing` and its login
@@ -82,8 +86,8 @@ observation becomes the invariant again.
 ### Weights and focus
 
 Quint's simulator picks among the enabled steps at random, so `step` lists each kind of step as often as it should
-happen: a drive's step and a run's start six times each, the clock eight times, the rest once. Other choices keep
-the search on the races:
+happen: a drive's step twenty-four times, because one tick takes many of them, the clock eight times, a run's start
+six times, the rest once. Other choices keep the search on the races:
 
 - A machine whose heartbeat is 15 minutes old or more wakes or starts again nine times as often as one whose
   heartbeat is fresh.
@@ -103,6 +107,8 @@ the search on the races:
   steps, and Herdr.app.
 - The order between the members: the percents, the age of a reading and the 15 minutes. `tests/ex-drive-deal.test.ts`
   checks them.
+- A third drive, which may take over an issue while a stopped machine still announces it. `tests/ex-drive-pick.test.ts`
+  checks that an announcement binds only the login it names.
 - A `gh` call that fails. Two drives deleting the same lapsed lock comment, or one editing a comment the other just
   deleted, get a 404 from GitHub, and that tick throws.
 - GitHub reads that lag behind writes: every read in the model sees every earlier write.

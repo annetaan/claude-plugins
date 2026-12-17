@@ -15,6 +15,7 @@ import {
 import { staleHashOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import type { MacSleep } from "../plugins/annetaan/scripts/pmset.ts";
 import {
+  heartbeatAt,
   renderHeartbeat,
   type HeartbeatInput,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
@@ -194,6 +195,11 @@ if (said === "auth status") {
     const c = state.notes.find((c) => c.id === Number(id));
     c.body = body;
     c.updated_at = new Date().toISOString();
+    if (body.includes("\\nTaking over: #")) {
+      for (const woken of state.notes.filter((n) => n.login === state.wakesOnTakeover)) {
+        woken.updated_at = c.updated_at;
+      }
+    }
     out({});
   } else if (id !== undefined && method === "DELETE") {
     state.notes = state.notes.filter((c) => c.id !== Number(id));
@@ -444,6 +450,7 @@ const setup = (more: {
   readonly mac?: MacSleep | null;
   readonly notes?: readonly Note[];
   readonly rivals?: Readonly<Record<number, string>>;
+  readonly wakesOnTakeover?: string;
   readonly timeline?: Readonly<
     Record<
       number,
@@ -486,6 +493,7 @@ const setup = (more: {
       nextIssue: 100,
       timeline: more.timeline ?? {},
       rivals: more.rivals ?? {},
+      wakesOnTakeover: more.wakesOnTakeover ?? null,
     }),
   );
   rmSync(callsFile, { force: true });
@@ -845,7 +853,9 @@ test("tick leaves the lock of an idle ex-deps terminal to lapse", () => {
   const before = lockNotes().map((n) => [n.id, n.updated_at]);
   const got = ran(["tick"]);
   assert.ok(
-    !ghLines(got.calls).some((line) => line.startsWith("api -X PATCH repos/o/r/issues/comments/1")),
+    !ghLines(got.calls).some((line) =>
+      line.startsWith("api -X PATCH repos/o/r/issues/comments/1 "),
+    ),
   );
   assert.deepEqual(
     lockNotes().map((n) => [n.id, n.updated_at]),
@@ -2000,4 +2010,189 @@ test("tick leaves a silent machine's issue to the member with less left", () => 
   withMembers([silent, member("rival", { weekly: leftNow(70) })], { issues });
   assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
   assert.deepEqual(issueNow(5)?.assignees, [ME]);
+});
+
+const taking = (body: string, issue: number, from: string): string =>
+  heartbeatAt(body, "2026-12-01T00:00:00.000Z", { issue, from: [from] });
+
+const deadHolder = (): { readonly issues: FakeIssue[]; readonly notes: readonly Note[] } => ({
+  issues: judged([plain(5, { assignees: ["dead"], labels: ["doing"] }), dashboardIssue(50)]),
+  notes: [
+    note(1, 50, ME, heartbeatBody(ME, []), 60_000),
+    note(2, 50, "dead", heartbeatBody("dead", [5]), STALE_AGO),
+  ],
+});
+
+const commentReads = "api --paginate repos/o/r/issues/50/comments ";
+
+test("tick drops a takeover when the silent machine came back after the announcement and writes nothing on the issue", () => {
+  afterDeps({ ...deadHolder(), wakesOnTakeover: "dead" });
+  const got = ran(["tick"]);
+  assert.ok(ghLines(got.calls).some((line) => line.includes("\nTaking over: #5 from dead\n")));
+  assert.deepEqual(hcCalls(got.calls, "run"), []);
+  assert.deepEqual(writesTo(got.calls, 5), []);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [["dead"], ["doing"]]);
+  assert.match(ownComment(), /^Issues: none$/mu);
+  assert.doesNotMatch(ownComment(), /^Taking over: /mu);
+});
+
+test("tick closes a run on an issue another machine announced, keeps it in its comment and writes nothing on it", () => {
+  setup({
+    terminals: [drive(), child("t3", "run", 5, true, "working")],
+    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    issues: judged([plain(5, { assignees: [ME], labels: ["doing"] }), dashboardIssue(50)]),
+    notes: [
+      note(1, 50, ME, heartbeatBody(ME, [5]), STALE_AGO),
+      note(2, 50, "rival", taking(heartbeatBody("rival", []), 5, ME), 1_000),
+    ],
+  });
+  const got = ran(["tick"]);
+  assert.deepEqual(got.out["superseded"], [
+    { kind: "workflow", issue: 5, url: issueUrl(5), terminal: "t3" },
+  ]);
+  assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t3"]]);
+  assert.deepEqual(hcCalls(got.calls, "run"), []);
+  assert.deepEqual(writesTo(got.calls, 5), []);
+  assert.deepEqual(issueNow(5)?.assignees, [ME]);
+  assert.match(ownComment(), /^Issues: #5$/mu);
+  const dropped = fakeState();
+  saveFake({
+    ...dropped,
+    notes: dropped.notes.map((n) =>
+      n.login === "rival" ? { ...n, body: heartbeatBody("rival", []) } : n,
+    ),
+  });
+  const next = ran(["tick"]);
+  assert.deepEqual(startedIssues(next.out), [5]);
+  assert.deepEqual(issueNow(5)?.assignees, [ME]);
+});
+
+test("tick starts no orphan another machine announced, silent or not", () => {
+  for (const agoMs of [1_000, STALE_AGO]) {
+    setup({
+      terminals: [drive()],
+      issues: judged([plain(5, { assignees: [ME], labels: ["doing"] }), dashboardIssue(50)]),
+      notes: [
+        note(1, 50, ME, heartbeatBody(ME, [5]), STALE_AGO),
+        note(2, 50, "rival", taking(heartbeatBody("rival", []), 5, ME), agoMs),
+      ],
+    });
+    const got = ran(["tick"]);
+    assert.deepEqual(hcCalls(got.calls, "run"), []);
+    assert.deepEqual(writesTo(got.calls, 5), []);
+    assert.match(ownComment(), /^Issues: #5$/mu);
+    assert.deepEqual(
+      ((got.out["digest"] as Json)["waits"] as readonly Json[]).filter((w) => w["why"] === "taken"),
+      [{ why: "taken", url: issueUrl(5), prs: [] }],
+    );
+  }
+});
+
+test("tick announces a takeover before it removes the dead assignee, and its last heartbeat drops the line", () => {
+  afterDeps(deadHolder());
+  const got = ran(["tick"]);
+  const lines = ghLines(got.calls);
+  const announced = lines.findIndex((line) => line.includes("\nTaking over: #5 from dead\n"));
+  const removed = lines.indexOf("issue edit 5 --remove-assignee dead");
+  assert.ok(announced !== -1 && announced < removed, "the takeover is announced first");
+  assert.ok(
+    lines.slice(announced, removed).some((line) => line.startsWith(commentReads)),
+    "the comments are read between the announcement and the removal",
+  );
+  assert.deepEqual(startedIssues(got.out), [5]);
+  assert.match(ownComment(), /^Issues: #5$/mu);
+  assert.doesNotMatch(ownComment(), /^Taking over: /mu);
+});
+
+test("tick edits its machine comment before it reads the comments and then the assignees it decides from", () => {
+  const issuesRead = (line: string): boolean => line.includes("refs(refPrefix");
+  const endsRead = (line: string): boolean => line.includes("closedByPullRequestsReferences");
+  const orderOf = (lines: readonly string[], wrote: string): readonly number[] => {
+    const written = lines.findIndex((line) => line.startsWith(wrote));
+    const read = lines.findIndex((line, i) => i > written && line.startsWith(commentReads));
+    return [written, read, lines.findIndex(issuesRead), lines.findIndex(endsRead)];
+  };
+  const inOrder = (at: readonly number[]): void => {
+    assert.ok(!at.includes(-1), at.join(", "));
+    assert.deepEqual(
+      at,
+      at.toSorted((a, b) => a - b),
+    );
+  };
+  const issues = judged([plain(5, { assignees: ["dead"], labels: ["doing"] }), dashboardIssue(50)]);
+  const edit = "api -X PATCH repos/o/r/issues/comments/";
+  afterDeps({ issues, notes: [note(1, 50, ME, taking(heartbeatBody(ME, []), 9, "dead"), 60_000)] });
+  const known = ghLines(ran(["tick"]).calls);
+  inOrder(orderOf(known, `${edit}1 `));
+  assert.ok(!known.some((line) => line.includes("\nTaking over: ")));
+  afterDeps({ issues });
+  const first = ghLines(ran(["tick"]).calls);
+  const post = "api repos/o/r/issues/50/comments -f body=**[ex-drive]** Machine: me";
+  inOrder(orderOf(first, post));
+  assert.equal(first.filter((line) => line.startsWith(post)).length, 1);
+  assert.ok(first.some((line) => line.startsWith(`${edit}${heartbeatOf(ME)?.id} `)));
+});
+
+test("tick gives back an announced issue whose tab was closed and starts it only once the announcement is gone", () => {
+  setup({
+    terminals: [drive(), child("t3", "run", 5, false, null)],
+    issues: judged([plain(5, { assignees: [ME], labels: ["doing"] }), dashboardIssue(50)]),
+    notes: [
+      note(1, 50, ME, heartbeatBody(ME, [5]), STALE_AGO),
+      note(2, 50, "paused", taking(heartbeatBody("paused", []), 5, ME), STALE_AGO),
+    ],
+  });
+  ran(["tick"]);
+  assert.deepEqual(issueNow(5)?.assignees, []);
+  const waiting = ran(["tick"]);
+  assert.deepEqual(hcCalls(waiting.calls, "run"), []);
+  assert.deepEqual(writesTo(waiting.calls, 5), []);
+  assert.match(ownComment(), /^Issues: none$/mu);
+  assert.deepEqual(
+    ((waiting.out["digest"] as Json)["waits"] as readonly Json[]).filter(
+      (w) => w["why"] === "taken",
+    ),
+    [{ why: "taken", url: issueUrl(5), prs: [] }],
+  );
+  const gone = fakeState();
+  saveFake({ ...gone, notes: gone.notes.filter((n) => n.login !== "paused") });
+  assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+});
+
+test("tick keeps the run of a takeover it won while a stopped third machine still announces the issue", () => {
+  const { issues, notes } = deadHolder();
+  afterDeps({
+    issues,
+    notes: [
+      ...notes,
+      note(3, 50, "paused", taking(heartbeatBody("paused", []), 5, "dead"), STALE_AGO),
+    ],
+  });
+  assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+  const next = ran(["tick"]);
+  assert.deepEqual(next.out["superseded"], []);
+  assert.deepEqual(hcCalls(next.calls, "kill"), []);
+  assert.match(ownComment(), /^Issues: #5$/mu);
+});
+
+test("tick shows an announced issue with its pull requests, labelled doing or not", () => {
+  const url = "https://github.com/o/r/pull/9";
+  for (const labels of [["doing"], []]) {
+    setup({
+      terminals: [drive()],
+      issues: judged([
+        plain(5, { labels, prs: [{ url, isDraft: false, state: "OPEN" }] }),
+        dashboardIssue(50),
+      ]),
+      notes: [
+        note(1, 50, ME, heartbeatBody(ME, []), 60_000),
+        note(2, 50, "paused", taking(heartbeatBody("paused", []), 5, "dead"), STALE_AGO),
+      ],
+    });
+    const { waits } = ran(["tick"]).out["digest"] as { readonly waits: readonly Json[] };
+    assert.deepEqual(
+      waits.filter((w) => w["why"] === "taken"),
+      [{ why: "taken", url: issueUrl(5), prs: [{ url, draft: false, state: "OPEN" }] }],
+    );
+  }
 });

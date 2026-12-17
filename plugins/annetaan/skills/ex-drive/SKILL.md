@@ -46,9 +46,16 @@ one account are not supported. The drives share their state on GitHub:
 - **The ex-deps lock.** ex-deps runs on one machine at a time, under a `**[ex-drive]** lock: <login>` comment on the
   dashboard issue. The comment carries its update time, and the holding drive refreshes it on every tick while
   ex-deps runs. It lapses 30 minutes after its last refresh, so a drive that stopped ticking loses it.
-- **Takeover.** A machine whose comment was last updated 15 minutes ago or more is silent. Another drive takes over
-  the issues that comment lists, and never an issue a member took up by hand. A silent machine that comes back closes
-  the tabs of the issues it no longer holds and writes nothing to GitHub for them.
+- **Takeover.** A machine whose comment was last updated 15 minutes ago or more is silent. Another drive takes over the
+  issues that comment lists, and never an issue a member took up by hand. It first writes `Taking over: #<n> from
+  <login>` into its own comment and reads the comments again. When the silent machine updated its comment meanwhile,
+  the takeover is dropped and nothing is written on the issue. Every drive updates its comment at the start of a tick,
+  before it reads anything it decides from. A silent machine that comes back closes the tabs of the issues it no longer
+  holds, and of the ones another comment announces it takes from this machine, and writes nothing to GitHub for them.
+  When an announced takeover was dropped, it starts the issue again at a later tick. When a machine stops in the middle
+  of a takeover, its comment goes on announcing the issue. Meanwhile the login it names does not run the issue, no
+  drive starts it while it is assigned to nobody, and a third drive may still take it over. The next tick of the
+  stopped machine clears the line. When that machine is gone for good, delete its comment.
 
 ## Paths: `$DRIVE`
 
@@ -155,9 +162,9 @@ dashboard issue `dashboard.url`. `going`, `waiting`, `held` and `idle` each add:
 - one line per entry of `returned`, with its `url` and its `outcome` in plain words: the run stopped and was handed
   back on its issue, labelled `ask`. The user reads the `**[ex-drive]**` comment there, updates the issue and removes
   `ask` to give it back to the drives.
-- one line per entry of `superseded`, with its `url`: another machine or a person holds the issue now, so this
-  machine closed its tab. For ex-deps it means this machine lost the lock, and the drive starts ex-deps again once
-  the lock is free.
+- one line per entry of `superseded`, with its `url`: another machine or a person holds the issue now, or another
+  machine is taking it over, so this machine closed its tab. For ex-deps it means this machine lost the lock, and the
+  drive starts ex-deps again once the lock is free.
 
 Then:
 
@@ -184,8 +191,11 @@ Then:
     - `hold`: the open issue `url` holds back `blocks`. Answer it and close it.
     - `project`: the project `url` waits on the user for `reason`, with `issues`; `next` `stop` means
       `project.sh` stopped with `reason`.
-    - `taken`: the plain issue `url` is labelled `doing` and no drive holds it: it is unassigned, or assigned to the
-      user by a run started by hand. It comes with its `prs`. Finish or close that work, or remove the label.
+    - `taken`: no drive runs the issue `url`. It is a plain issue labelled `doing` that is unassigned, or assigned to
+      the user by a run started by hand, or it is a plain issue or a project whose takeover another machine announced.
+      It comes with its `prs`. Finish or close the work of a plain issue labelled `doing`, or remove the label. When a
+      `Machine:` comment on the dashboard says `Taking over:` with its number, another machine is taking it over: leave
+      it, or delete that comment when its machine is gone for good.
     - `cleanup`: `/annetaan:cleanup <target>` for the merged target `url`.
   Say `nothing waits on you` when `waits` is empty. The drive goes on looking every 2 minutes.
 - `stop`: the reason, as **Stop reasons** says.
@@ -207,7 +217,7 @@ Then:
 - Never run `sudo` yourself. The user runs it in their own terminal.
 - One drive per clone and per GitHub account. `start` keeps the one that runs, in any space.
 - The drive never types into a run's session. It closes a run's tab when the run merged, when it handed the stopped
-  run back on its issue, or when another machine or person holds the issue now.
+  run back on its issue, or when another machine or person holds the issue now or is taking it over.
 - On GitHub the drive writes only its claims, the dashboard issue's body, its own machine comment, lock comments, and
   a stopped run's return comment and labels, and nothing on an issue another machine or person holds.
 - Each run starts with the user's own settings and permissions, and nothing is added to its command line.

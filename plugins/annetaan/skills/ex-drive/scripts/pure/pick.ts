@@ -59,6 +59,7 @@ export type TickState = {
   readonly depsLockHolder: string | null;
   readonly others: readonly Member[];
   readonly passed: ReadonlyMap<number, number>;
+  readonly contested: ReadonlyMap<number, ReadonlySet<string>>;
 };
 
 export type NextRead = Next | { readonly failure: string };
@@ -75,6 +76,8 @@ export type Round = {
   readonly otherHeld: ReadonlySet<number>;
   readonly takeover: ReadonlySet<number>;
   readonly ownOrphans: ReadonlySet<number>;
+  readonly yielding: ReadonlySet<number>;
+  readonly announced: ReadonlySet<number>;
   readonly selfManual: ReadonlySet<number>;
   readonly released: ReadonlySet<number>;
   readonly stale: readonly OpenIssue[];
@@ -120,14 +123,25 @@ const sameLogin = (a: string, b: string): boolean => a.toLowerCase() === b.toLow
 const assignedTo = (assignees: readonly string[], login: string): boolean =>
   assignees.some((assignee) => sameLogin(assignee, login));
 
+const takenFrom = (
+  contested: ReadonlyMap<number, ReadonlySet<string>>,
+  issue: number,
+  login: string,
+): boolean => contested.get(issue)?.has(login.toLowerCase()) === true;
+
 export const outcomeOf = (
   t: DriveTerminal,
   end: IssueEnd | undefined,
   shown: Shown,
   login: string,
   depsLockHolder: string | null,
+  contested: ReadonlyMap<number, ReadonlySet<string>>,
 ): Outcome => {
-  if (t.kind !== "deps" && end !== undefined && !assignedTo(end.assignees, login)) {
+  if (
+    t.kind !== "deps" &&
+    end !== undefined &&
+    (!assignedTo(end.assignees, login) || (t.live && takenFrom(contested, end.number, login)))
+  ) {
     return !end.open &&
       t.live &&
       t.status === "done" &&
@@ -204,6 +218,7 @@ export const roundOf = (state: TickState): Round => {
       state.shown,
       state.login,
       state.depsLockHolder,
+      state.contested,
     ),
   }));
   const held: ReadonlySet<number> = new Set(
@@ -225,9 +240,22 @@ export const roundOf = (state: TickState): Round => {
     ),
   );
   const mine = (issue: OpenIssue): boolean => assignedTo(issue.assignees, state.login);
+  const fromSelf = (issue: OpenIssue): boolean =>
+    takenFrom(state.contested, issue.number, state.login);
+  const announced = numbersOf(
+    inSet.filter(
+      (issue) =>
+        !otherHeld.has(issue.number) &&
+        !mine(issue) &&
+        (fromSelf(issue) || (issue.assignees.length === 0 && state.contested.has(issue.number))),
+    ),
+  );
   const deadTargets = inSet.filter(
     (issue) =>
-      !otherHeld.has(issue.number) && !mine(issue) && issue.assignees.some((a) => dead(issue, a)),
+      !otherHeld.has(issue.number) &&
+      !announced.has(issue.number) &&
+      !mine(issue) &&
+      issue.assignees.some((a) => dead(issue, a)),
   );
   const ownCandidates = inSet.filter(
     (issue) =>
@@ -236,11 +264,11 @@ export const roundOf = (state: TickState): Round => {
       !otherHeld.has(issue.number) &&
       !released.has(issue.number),
   );
-  const ownOrphans = numbersOf(
-    ownCandidates.filter(
-      (issue) => issue.labels.includes("doing") && state.ownHeartbeatIssues.has(issue.number),
-    ),
+  const ownListed = ownCandidates.filter(
+    (issue) => issue.labels.includes("doing") && state.ownHeartbeatIssues.has(issue.number),
   );
+  const ownOrphans = numbersOf(ownListed.filter((issue) => !fromSelf(issue)));
+  const yielding = numbersOf(ownListed.filter(fromSelf));
   const selfManual = numbersOf(ownCandidates.filter((issue) => !ownOrphans.has(issue.number)));
   const goingRuns = judged.filter(
     (j) => j.terminal.kind !== "deps" && j.outcome === "going",
@@ -254,6 +282,8 @@ export const roundOf = (state: TickState): Round => {
     otherHeld,
     takeover: new Set([...deadTargets.map((issue) => issue.number), ...ownOrphans]),
     ownOrphans,
+    yielding,
+    announced,
     selfManual,
     released,
     stale,
@@ -269,6 +299,7 @@ export const candidatesOf = (state: TickState, round: Round): readonly OpenIssue
         !round.held.has(issue.number) &&
         !round.otherHeld.has(issue.number) &&
         !round.selfManual.has(issue.number) &&
+        !round.announced.has(issue.number) &&
         !round.released.has(issue.number) &&
         !isStale(issue),
     )
@@ -362,7 +393,12 @@ const pickedOf = (
   const byNo = new Map(state.issues.map((issue) => [issue.number, issue]));
   const filesHeldBy = (numbers: Iterable<number>): readonly (readonly string[])[] =>
     [...numbers].map((n) => filesOf(byNo.get(n)));
-  const heldFiles = filesHeldBy([...round.held, ...round.otherHeld, ...round.selfManual]);
+  const heldFiles = filesHeldBy([
+    ...round.held,
+    ...round.otherHeld,
+    ...round.selfManual,
+    ...round.announced,
+  ]);
   const starts = startable(
     candidates.filter((issue) => round.ownOrphans.has(issue.number)),
     nexts,
@@ -446,8 +482,9 @@ const takenWaits = (state: TickState, round: Round): readonly Wait[] =>
     .filter(
       (issue) =>
         issue.inSet &&
-        !issue.project &&
-        issue.labels.includes("doing") &&
+        ((!issue.project && issue.labels.includes("doing")) ||
+          round.announced.has(issue.number) ||
+          round.yielding.has(issue.number)) &&
         !round.held.has(issue.number) &&
         !round.otherHeld.has(issue.number) &&
         !round.takeover.has(issue.number) &&

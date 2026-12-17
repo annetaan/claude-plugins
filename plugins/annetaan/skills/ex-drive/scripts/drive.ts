@@ -15,7 +15,10 @@ import {
 import { macSleep } from "../../../scripts/pmset.ts";
 import { readExpressNext } from "../../../scripts/project.ts";
 import { pause } from "../../../scripts/clock.ts";
-import { DRIVE_LOCK_PREFIX } from "../../../scripts/pure/comment-markers.ts";
+import {
+  DRIVE_HEARTBEAT_PREFIX,
+  DRIVE_LOCK_PREFIX,
+} from "../../../scripts/pure/comment-markers.ts";
 import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
 import { parseExcludeLabels } from "../../../scripts/pure/exclude-labels.ts";
 import { KEEP_DEFAULT, keepOf, type Percent, type RoomLine } from "../../../scripts/pure/room.ts";
@@ -57,7 +60,9 @@ import {
 } from "./pure/herdr.ts";
 import { claimWinner, type TimelineAssignEvent } from "./pure/claim.ts";
 import {
+  contestedIssuesOf,
   deadTakeoverIssuesOf,
+  heartbeatAt,
   HEARTBEAT_STALE_MS,
   LOCK_TTL_MS,
   lockStateOf,
@@ -117,9 +122,15 @@ start   {"status":"started"|"restarted","terminal","tab":"ex-drive","session","r
         in pmset -g custom, 0 for never. null where pmset gives no such value; the drive starts all the same.
 tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
         reopens the lowest closed one or creates one when none is open, and closes every open one but the lowest.
-        Each drive keeps one heartbeat comment there with the issues it holds. An issue a heartbeat untouched
+        Each drive keeps one heartbeat comment there with the issues it holds, and edits it first in every tick,
+        before it reads the comments and then the issues it decides from. An issue a heartbeat untouched
         for ${HEARTBEAT_STALE_MS / 60_000} minutes lists is taken over by another login; one the drive's own heartbeat lists, assigned
-        to it and labelled doing, is taken over by the drive itself. ex-deps starts only under the lock comment
+        to it and labelled doing, is taken over by the drive itself. A takeover from another login first writes
+        "Taking over: #<n> from <login>" into the drive's own heartbeat, reads the comments again, and is dropped with nothing
+        written on the issue when the other heartbeat was edited meanwhile. An issue another heartbeat announces
+        it takes from this login is not this drive's to run: it closes a live run on it, starts none, writes
+        nothing on it and keeps it in its own heartbeat while it is still assigned. No drive starts an announced
+        issue that is assigned to nobody. ex-deps starts only under the lock comment
         "${DRIVE_LOCK_PREFIX}<login> (updated <time>)" on the dashboard, and only when the set of stale issues
         changed. The lock comment carries its update time, every tick refreshes it while this drive's ex-deps
         works, and it lapses ${LOCK_TTL_MS / 60_000} minutes after its last refresh. A run starts only after the
@@ -156,8 +167,9 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         returned:   [{"kind","issue","url","terminal","outcome":"asks"|"error"|"ended"|"exited"}], the runs
                     that stopped, returned on their issue, killed and removed
         superseded: [{"kind","issue","url","terminal"}], the runs whose issue or lock another login holds now,
-                    killed and removed with nothing written to GitHub. An ex-deps superseded this way clears
-                    the drive's ${STALE_LABEL} label, so a later tick starts ex-deps again
+                    or whose issue another login announced it takes from this one, killed and removed with nothing
+                    written to GitHub. An ex-deps superseded this way clears the drive's ${STALE_LABEL} label,
+                    so a later tick starts ex-deps again
         going:      [{"kind","issue","url","terminal","status":"working"|"idle"|"none"}]
         dashboard:  {"number","url"}
         digest:     {"since","merged":[{"number","title","url","closes","decisions"}],
@@ -174,7 +186,9 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
                     project   {"url","next":"user"|"stop","reason","issues"}, a parent free to start whose
                               project.sh --next --express names no step for ex-pj-auto, or stops with reason
                     taken     {"url","prs"}, a plain issue labelled doing, unassigned or assigned to the drive's
-                              login, that no drive terminal holds and no heartbeat lists
+                              login, that no drive terminal holds and no heartbeat lists, or a plain issue or a
+                              parent that another heartbeat announces, taken from this login or assigned to
+                              nobody
                     cleanup   {"target","url"}, a merged target cleanup.sh list still holds
 wait    {"status":"woke"}: a run or ex-deps terminal of this clone ended a turn, blocked, erred or exited, or
         someone typed into the drive, or ${POLL_SECONDS} seconds passed, or the time in ${HELD_LABEL} came, at once
@@ -615,10 +629,8 @@ const keptDashboard = (
   return again;
 };
 
-const dashboardOf = (issues: readonly Issue[]): Dashboard => {
-  const kept = keptDashboard(
-    issues.filter((issue) => issue.dashboard).map((issue) => issue.number),
-  );
+const dashboardOf = (): Dashboard => {
+  const kept = keptDashboard(dashboardNumbers("open"));
   for (const n of kept.close) {
     gh([
       "issue",
@@ -630,13 +642,10 @@ const dashboardOf = (issues: readonly Issue[]): Dashboard => {
       `**[ex-drive]** Closed as a duplicate of #${kept.keep}.`,
     ]);
   }
-  const known = issues.find((issue) => issue.number === kept.keep);
-  return known === undefined
-    ? (parsed(
-        gh(["issue", "view", String(kept.keep), "--json", "number,url,body"]),
-        "gh issue view",
-      ) as Dashboard)
-    : { number: known.number, url: known.url, body: known.body };
+  return parsed(
+    gh(["issue", "view", String(kept.keep), "--json", "number,url,body"]),
+    "gh issue view",
+  ) as Dashboard;
 };
 
 type RawComment = {
@@ -684,6 +693,38 @@ const lockOf = (full: string, n: number, login: string, now: number): LockState 
 const sameLogin = (a: string | null, b: string): boolean =>
   a !== null && a.toLowerCase() === b.toLowerCase();
 
+type OwnComment = { readonly id: number; readonly body: string };
+
+const machineRefreshed = (full: string, n: number, login: string, now: number): OwnComment => {
+  const updatedAtIso = new Date(now).toISOString();
+  const [own, ...extra] = commentsOf(full, n)
+    .filter(
+      (comment) =>
+        comment.body.startsWith(DRIVE_HEARTBEAT_PREFIX) && sameLogin(comment.login, login),
+    )
+    .toSorted((a, b) => a.id - b.id);
+  for (const { id } of extra) {
+    commentDeleted(full, id);
+  }
+  if (own === undefined) {
+    const body = renderHeartbeat({
+      login,
+      runs: 0,
+      free: 0,
+      heldUntil: null,
+      weekly: null,
+      going: [],
+      issues: [],
+      passed: new Map(),
+      updatedAtIso,
+    });
+    return { id: commentPosted(full, n, body), body };
+  }
+  const body = heartbeatAt(own.body, updatedAtIso, null);
+  commentEdited(full, own.id, body);
+  return { id: own.id, body };
+};
+
 type Claim = {
   readonly open: boolean;
   readonly assignees: readonly string[];
@@ -716,15 +757,42 @@ const claimOf = (full: string, n: number): Claim => {
   return { open: raw.state === "open", assignees, winner: claimWinner(assignees, events) };
 };
 
+type Announcer = {
+  readonly dashboard: number;
+  readonly own: OwnComment;
+  readonly now: number;
+};
+
+const takeoverConfirmed = (
+  full: string,
+  login: string,
+  issue: number,
+  gone: readonly string[],
+  { dashboard, own, now }: Announcer,
+): boolean => {
+  commentEdited(
+    full,
+    own.id,
+    heartbeatAt(own.body, new Date(now).toISOString(), { issue, from: gone }),
+  );
+  const heartbeats = parseHeartbeats(commentsOf(full, dashboard), now, HEARTBEAT_STALE_MS);
+  const dead = deadTakeoverIssuesOf(heartbeats, login).get(issue);
+  return gone.every((a) => dead?.has(a.toLowerCase()) === true);
+};
+
 const claimed = (
   full: string,
   login: string,
   issue: Issue,
   dead: ReadonlySet<string> | undefined,
+  announcer: Announcer,
 ): boolean => {
   const n = String(issue.number);
   const gone = issue.assignees.filter((a) => dead?.has(a.toLowerCase()) === true);
   if (gone.length > 0) {
+    if (!takeoverConfirmed(full, login, issue.number, gone, announcer)) {
+      return false;
+    }
     gh(["issue", "edit", n, "--remove-assignee", gone.join(",")]);
   }
   labelEnsured("doing", ...LABELS.doing);
@@ -825,27 +893,28 @@ const tick = (args: readonly string[]): string => {
     });
   }
   const full = repo();
-  const github = readGithub(full, settings.excludeLabels);
   const login = gh(["api", "user", "--jq", ".login"]).trim();
   const now = Date.now();
-  const dashboard = dashboardOf(github.issues);
+  const dashboard = dashboardOf();
+  const machine = machineRefreshed(full, dashboard.number, login, now);
   const comments = commentsOf(full, dashboard.number);
   const lock = lockStateOf(parseLockComments(comments, now, LOCK_TTL_MS), login);
   for (const id of [...lock.expiredIds, ...lock.ownExtraIds]) {
     commentDeleted(full, id);
   }
   const heartbeats = parseHeartbeats(comments, now, HEARTBEAT_STALE_MS);
-  const [heartbeat, ...extraHeartbeats] = heartbeats
-    .filter((hb) => sameLogin(hb.login, login))
-    .toSorted((a, b) => a.commentId - b.commentId);
-  for (const extra of extraHeartbeats) {
-    commentDeleted(full, extra.commentId);
-  }
+  const heartbeat = heartbeats.find((hb) => hb.commentId === machine.id);
+  const contested = contestedIssuesOf(heartbeats, login);
+  const github = readGithub(full, settings.excludeLabels);
   const terminals = listed([`${CLONE_LABEL}=${main}`], true)
     .filter((found) => found.address !== self)
     .flatMap((found) => driveTerminalOf(core<CoreDetail>(["get", found.address])) ?? []);
   const taken = github.issues
-    .filter((issue) => issue.inSet && !issue.project && issue.labels.includes("doing"))
+    .filter(
+      (issue) =>
+        issue.inSet &&
+        ((!issue.project && issue.labels.includes("doing")) || contested.has(issue.number)),
+    )
     .map((issue) => issue.number);
   const ends = readEnds(full, [
     ...new Set([...terminals.flatMap((t) => (t.issue === null ? [] : [t.issue])), ...taken]),
@@ -863,6 +932,7 @@ const tick = (args: readonly string[]): string => {
     depsLockHolder: lock.holder,
     others: othersOf(heartbeats, login),
     passed: heartbeat?.passed ?? new Map(),
+    contested,
   };
   const nexts = new Map(
     [...new Set([...parentsToRead(state), ...dashboardParentsToRead(state)])].map(
@@ -1011,7 +1081,11 @@ const tick = (args: readonly string[]): string => {
         const issue = github.issues.find((found) => found.number === s.issue);
         if (
           issue === undefined ||
-          !claimed(full, login, issue, state.deadTakeoverIssues.get(s.issue))
+          !claimed(full, login, issue, state.deadTakeoverIssues.get(s.issue), {
+            dashboard: dashboard.number,
+            own: machine,
+            now,
+          })
         ) {
           continue;
         }
@@ -1069,15 +1143,12 @@ const tick = (args: readonly string[]): string => {
       ...new Set([
         ...holding.flatMap((t) => (t.issue === null ? [] : [t.issue])),
         ...planned.round.ownOrphans,
+        ...planned.round.yielding,
       ]),
     ].toSorted((a, b) => a - b),
     updatedAtIso: new Date(now).toISOString(),
   });
-  if (heartbeat === undefined) {
-    commentPosted(full, dashboard.number, heartbeatBody);
-  } else {
-    commentEdited(full, heartbeat.commentId, heartbeatBody);
-  }
+  commentEdited(full, machine.id, heartbeatBody);
   const shown = { number: dashboard.number, url: dashboard.url };
   if (canStart && room !== null && room.status === "wait") {
     return statusLine({
