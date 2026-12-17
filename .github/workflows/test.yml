@@ -26,22 +26,12 @@ jobs:
       - uses: ./.github/actions/quint-evaluator
       - run: bash tests/run.sh ci
 
-  bun:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-      - run: plugins/annetaan/scripts/ts.sh --test tests/ts.test.ts
-
   test:
     strategy:
       fail-fast: false
       matrix:
         os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest","macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
-        runtime: ${{ github.event_name == 'push' && fromJSON('["node","bun"]') || fromJSON('["node"]') }}
+        runtime: [node, bun]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -51,9 +41,10 @@ jobs:
       - id: paths
         env:
           EVENT: ${{ github.event_name }}
+          RUNTIME: ${{ matrix.runtime }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ "$EVENT" = push ] || ! git diff --quiet "$BASE" HEAD -- package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json plugins/annetaan/scripts/ts.sh .github/workflows/ tests/run.sh tests/run.ts tests/tiers.ts; then
+          if [ "$EVENT" = push ] || [ "$RUNTIME" = bun ] || ! git diff --quiet "$BASE" HEAD -- package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json plugins/annetaan/scripts/ts.sh .github/workflows/ tests/run.sh tests/run.ts tests/tiers.ts; then
             echo "full=true" >> "$GITHUB_OUTPUT"
           else
             echo "full=false" >> "$GITHUB_OUTPUT"
