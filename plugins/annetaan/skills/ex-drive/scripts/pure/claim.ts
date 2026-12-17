@@ -1,3 +1,12 @@
+export const sameLogin = (a: string | null, b: string): boolean =>
+  a !== null && a.toLowerCase() === b.toLowerCase();
+
+export const assignedTo = (assignees: readonly string[], login: string): boolean =>
+  assignees.some((assignee) => sameLogin(assignee, login));
+
+export const byHand = (project: boolean, labels: readonly string[]): boolean =>
+  !project && labels.includes("doing");
+
 export type TimelineAssignEvent = {
   readonly id: number;
   readonly createdAtMs: number;
@@ -34,4 +43,26 @@ export const claimWinner = (
     };
   });
   return ranks.toSorted(before)[0]?.given ?? null;
+};
+
+export type Claim = {
+  readonly open: boolean;
+  readonly labels: readonly string[];
+  readonly assignees: readonly string[];
+  readonly winner: string | null;
+};
+
+export type ClaimStep = "leave" | "undo" | "start";
+
+export const claimStep = (claim: Claim, login: string, project: boolean): ClaimStep => {
+  if (!assignedTo(claim.assignees, login)) {
+    return "leave";
+  }
+  if (!sameLogin(claim.winner, login)) {
+    return "undo";
+  }
+  if (byHand(project, claim.labels)) {
+    return "leave";
+  }
+  return claim.labels.includes("ask") ? "undo" : "start";
 };

@@ -28,15 +28,17 @@ several sessions and adds commits.
 /annetaan:workflow add filter conditions to the search form
 ```
 
-Every run works from one issue. Name one issue of the repository as what to implement, by its number or its URL, and
-the run takes it. Otherwise the run files your request as a new issue, in the repository's language, without asking,
-and shows you its URL before the design starts. Either way the issue is labelled `doing`, assigned to you, and is the
-request from then on: the design session and the review read it there. The pull request body starts with
-`Closes #<n>`, so the merge into the default branch closes it. The run stops before anything else when the issue you
-name is closed, a pull request, of another repository, part of a pj project, assigned to someone else, or
-labelled `ask` and assigned to nobody. Such an `ask` issue waits on an answer: remove the label once it is answered, then start
-the run again. An issue already assigned to you and labelled `doing` is taken without writing anything to it. The
-run's pull request is assigned to you.
+Every run works from one issue. Name one issue of the repository as what to implement, by its number or its URL, and the
+run takes it. Otherwise the run files your request as a new issue, in the repository's language, without asking, and
+shows you its URL before the design starts. Either way the issue is assigned to you, labelled `doing`, or `driving` when
+a drive started the run, and is the request from then on: the design session and the review read it there. The pull
+request body starts with `Closes #<n>`, so the merge into the default branch closes it. The run stops before anything
+else when the issue you name is closed, a pull request, of another repository, part of a pj project, assigned to someone
+else, or labelled `ask` and assigned to nobody. Such an `ask` issue waits on an answer: remove the label once it is
+answered, then start the run again. An issue already assigned to you and labelled `doing` is taken without writing
+anything to it. An issue your own [ex-drive](../ex-drive/SKILL.md) runs gets `doing` too, and the drive then ends its
+own run on it. A run the drive started writes no label and no assignee, and stops when the drive no longer holds the
+issue. The run's pull request is assigned to you.
 
 The design is drawn as if the request had always been required and moves existing code, contracts included, where
 that gives the better shape, and what moves is in the start message the run shows you.
@@ -143,7 +145,7 @@ to `/annetaan:pj-auto`.
 
 ```mermaid
 flowchart TD
-    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from and tmp"] --> design["design session<br/>boundaries, acceptance criteria,<br/>files and parts, in design.md"]
+    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, or driving when ex-drive started the run,<br/>assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from and tmp"] --> design["design session<br/>boundaries, acceptance criteria,<br/>files and parts, in design.md"]
     design -->|"three parts or more"| pjplan(["parts posted on the issue, pj-plan recommended<br/>worktree removed, no branch"])
     design --> dreview["design review<br/>the issue read first, then the design and the code<br/>the design session takes or rejects each finding once"]
     dreview --> ask["open questions, only when there are any<br/>the design posted on the issue<br/>start message, no approval<br/>branch and base named, two parts named, rejected findings named"]

@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claimWinner } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
+import {
+  claimStep,
+  claimWinner,
+  type Claim,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
 import {
   contestedIssuesOf,
   deadTakeoverIssuesOf,
@@ -65,6 +69,43 @@ test("claimWinner returns the assignee whose latest assigned event came first, c
   assert.equal(claimWinner(["bob", "Alice"], events), "bob");
   assert.equal(claimWinner(["carol", "bob"], events), "bob");
   assert.equal(claimWinner(["dave", "Carol"], []), "Carol");
+});
+
+const claim = (more: Partial<Claim> = {}): Claim => ({
+  open: true,
+  labels: [],
+  assignees: ["Me"],
+  winner: "Me",
+  ...more,
+});
+
+test("a claim whose reread does not show the login writes nothing", () => {
+  assert.equal(claimStep(claim({ assignees: [], winner: null }), "me", false), "leave");
+  assert.equal(claimStep(claim({ assignees: ["rival"], winner: "rival" }), "me", false), "leave");
+});
+
+test("a claim another assignee won takes the login off, labelled doing or not", () => {
+  for (const labels of [[], ["doing"], ["ask"]]) {
+    const lost = claim({ assignees: ["rival", "Me"], winner: "rival", labels });
+    assert.equal(claimStep(lost, "me", false), "undo", labels.join());
+  }
+});
+
+test("a claim won on an issue a person took by hand writes nothing, with ask or driving too", () => {
+  for (const labels of [["doing"], ["doing", "ask"], ["doing", "driving"]]) {
+    assert.equal(claimStep(claim({ labels }), "me", false), "leave", labels.join());
+  }
+});
+
+test("a claim won on an issue labelled ask takes the login off", () => {
+  assert.equal(claimStep(claim({ labels: ["ask"] }), "me", false), "undo");
+  assert.equal(claimStep(claim({ labels: ["ask", "doing"] }), "me", true), "undo");
+});
+
+test("a claim won with neither starts the run, and doing on a parent holds nothing back", () => {
+  assert.equal(claimStep(claim(), "me", false), "start");
+  assert.equal(claimStep(claim({ labels: ["driving"] }), "me", false), "start");
+  assert.equal(claimStep(claim({ labels: ["project", "doing"] }), "me", true), "start");
 });
 
 test("resolveDashboard keeps the lowest open, else reopens the lowest closed, else creates", () => {

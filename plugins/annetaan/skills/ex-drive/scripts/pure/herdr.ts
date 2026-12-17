@@ -1,14 +1,15 @@
+import {
+  ISSUE_LABEL,
+  ROLE_LABEL,
+  roleOf,
+  type AgentState,
+  type CoreDetail,
+} from "../../../../scripts/pure/drive-terminal.ts";
 import { KEEP_DEFAULT, keepOf } from "../../../../scripts/pure/room.ts";
-
-export type AgentState = "idle" | "working" | "blocked" | "done" | "error";
 
 export type Kind = "workflow" | "pj-auto" | "deps";
 
-export type Role = "drive" | "run" | "deps";
-
-export const ROLE_LABEL = "annetaan.ex-drive";
 export const CLONE_LABEL = "annetaan.ex-drive.clone";
-export const ISSUE_LABEL = "annetaan.ex-drive.issue";
 export const RUNS_LABEL = "annetaan.ex-drive.runs";
 export const STALE_LABEL = "annetaan.ex-drive.stale";
 export const KEEP_LABEL = "annetaan.ex-drive.keep";
@@ -32,16 +33,6 @@ export type AppSpace = {
   readonly id: string;
   readonly name: string;
   readonly tabs: readonly AppTab[];
-};
-
-export type CoreDetail = {
-  readonly address: string;
-  readonly argv?: readonly string[];
-  readonly created_ms: number;
-  readonly state?: string;
-  readonly status?: { readonly state?: AgentState | null } | null;
-  readonly status_ms?: number | null;
-  readonly labels?: Readonly<Record<string, string>>;
 };
 
 export type DriveTerminal = {
@@ -71,11 +62,6 @@ export const shownOf = (spaces: readonly AppSpace[]): ReadonlySet<string> =>
       space.tabs.flatMap((tab) => tab.terminals.map((held) => held.terminal)),
     ),
   );
-
-export const roleOf = (detail: CoreDetail): Role | null => {
-  const role = detail.labels?.[ROLE_LABEL];
-  return role === "drive" || role === "run" || role === "deps" ? role : null;
-};
 
 const POSITIVE = /^[1-9][0-9]*$/u;
 

@@ -31,11 +31,12 @@ other skill uses them.
 
 ### workflow is the core
 
-`workflow` runs one implementation for one request: a design, then the change implemented, reviewed
-and committed, and at the end a pull request. Everything in this plugin that writes code goes through it.
-While it runs, its state lives in the session and in its work report under `work-reports/` on disk. Nothing reaches
-GitHub until the finish step pushes and opens a pull request, apart from the run's one issue: the one the request
-names, or the request filed as a new one, labelled `doing` and assigned to you. It works in a worktree of its own.
+`workflow` runs one implementation for one request: a design, then the change implemented, reviewed and committed, and
+at the end a pull request. Everything in this plugin that writes code goes through it. While it runs, its state lives in
+the session and in its work report under `work-reports/` on disk. Nothing reaches GitHub until the finish step pushes
+and opens a pull request, apart from the run's one issue: the one the request names, or the request filed as a new one,
+assigned to you and labelled `doing`, or `driving` when an [ex-drive](#ex-drive) drive started the run. It works in a
+worktree of its own.
 
 ### The pj skills drive workflow
 
@@ -109,7 +110,8 @@ In short, from [format.md](shared/format.md)'s The parts:
 | --- | --- |
 | a project | parent issue, label `project` |
 | the initiative's roadmap entry | the `Roadmap:` line on one parent |
-| work started: claimed by ex-drive or split into tasks | `doing` label on the parent |
+| work started: split into tasks | `doing` label on the parent |
+| a drive runs it | `driving` label on the parent |
 | a task | a sub-issue |
 | your decisions | ticked checkboxes |
 | an order between projects, or a project waiting on an issue outside projects | blocked-by on the parent |
@@ -178,11 +180,12 @@ reviewer runs on `agy` by default, and on `annetaan:workflow-design-reviewer` wh
 cannot take the turn. The settled design, with how it answered the review, is posted on the issue as one comment,
 rewritten in place when the design changes later, and the start message lists the findings it rejected.
 
-Every run works from one issue. Given one, the run takes it, and stops when the issue is assigned to someone else, or
-is labelled `ask` and assigned to nobody. Otherwise it files your request as a new issue, in the repository's
-language, without asking. The run labels the issue `doing`, assigns it to you and closes it from the pull request,
-which is assigned to you too. A design that stops at three parts or more posts them on the issue and leaves it open
-for `pj-plan`.
+Every run works from one issue. Given one, the run takes it, and stops when the issue is assigned to someone else, or is
+labelled `ask` and assigned to nobody. Otherwise it files your request as a new issue, in the repository's language,
+without asking. The run labels the issue `doing`, assigns it to you and closes it from the pull request, which is
+assigned to you too. In a run that [ex-drive](#ex-drive) started, the drive has assigned the issue and labelled it
+`driving` before, and the run changes neither. A design that stops at three parts or more posts them on the issue and
+leaves it open for `pj-plan`.
 
 A run that stops with no pull request leaves one entry in `IMPOSSIBLE.md` at the root of your clone, kept out of git
 through `/IMPOSSIBLE.md` in `.git/info/exclude`: what it tried, why it stopped, what was missing, and the models it ran
@@ -361,8 +364,8 @@ What they need:
 
 A skill stops instead of writing over an issue someone changed since it read it.
 
-The `ready`, `blocker`, `project` and `doing` labels are created when missing, and a label that already exists is reused as
-it is.
+The `ready`, `blocker`, `project`, `doing` and `driving` labels are created when missing, and a label that already
+exists is reused as it is.
 
 `pj-auto` runs each issue in a worktree of its own, and the merge of the branch the project came from in another,
 made as [the workflow README](skills/workflow/README.md#the-worktree-and-cleaning-up) says. A stopped issue's worktree is kept, with its work, for the cleanup, and the next issue step redoes the issue
@@ -582,26 +585,26 @@ from stays free.
 
 When an issue changed since ex-deps last judged it, the drive starts `/annetaan:ex-deps` in a tab, so that the
 blocked-by relationships are current, and picks nothing until that ex-deps has ended. Before a run starts, the drive
-claims its issue: it assigns the issue to your account, reads it again and labels it `doing`. An issue another drive
-returned meanwhile carries `ask`, and the drive takes your account off it and starts nothing there. Then it starts up to
-`runs` runs at once, two by default, each in a tab of its own with Remote Control named `<space>: #<n>`:
-`/annetaan:ex-workflow` for a plain issue and `/annetaan:ex-pj-auto` for a project parent. It picks only issues that
-no open issue blocks, lowest number first, leaves an issue to another member who has less weekly usage left, as below,
-never starts two issues at once whose ex-deps records name the same file, and leaves alone a plain issue labelled
-`doing` that no drive holds, and a project parent whose next step waits on you. Each run starts with your own settings
-and permissions.
+claims its issue: it assigns the issue to your account, reads it again and labels it `driving`. An issue another drive
+returned meanwhile carries `ask`, and the drive takes your account off it and starts nothing there. A plain issue you
+took by hand meanwhile carries `doing`, and the drive leaves it to you as it is. Then it starts up to `runs` runs at
+once, two by default, each in a tab of its own with Remote Control named `<space>: #<n>`: `/annetaan:ex-workflow` for a
+plain issue and `/annetaan:ex-pj-auto` for a project parent. It picks only issues that no open issue blocks, lowest
+number first, leaves an issue to another member who has less weekly usage left, as below, never starts two issues at
+once whose ex-deps records name the same file, and leaves alone a plain issue labelled `doing`, and a project parent
+whose next step waits on you. Each run starts with your own settings and permissions.
 
-Between ticks the drive waits on its runs, and the end of a run's turn wakes it. A run whose issue closed after its
-last report has merged and cleaned up: the drive closes its tab. A run that asks a question, stops on an error, ends
-with its issue open, or whose Claude Code exits is handed back to you on its issue. The drive first announces it on the
-dashboard issue, as below. When the issue is still yours, it posts one `**[ex-drive]**` comment there with what the run
-needs from you: the open questions from its design, the open review findings and the draft pull request, the reason it
-wrote into `IMPOSSIBLE.md`, and the last lines of its terminal. Then it adds `ask`, takes your account and `doing` off
-the issue and closes the tab, leaving draft pull requests and branches as they are. Answer on the issue and remove `ask`
-to give it back to the drives. When nothing can start, the drive prints a digest: the pull requests merged in the last
-24 hours, each with the titles of its `## Run decisions`, the decision issues filed in that time, and what waits on you,
-then goes on looking. Say anything to the drive, in its tab or in the Claude app, and it looks again, within two minutes
-when it is waiting.
+Between ticks the drive waits on its runs, and the end of a run's turn wakes it. A run whose issue closed after its last
+report has merged and cleaned up: the drive closes its tab. A run that asks a question, stops on an error, ends with its
+issue open, or whose Claude Code exits is handed back to you on its issue. The drive first announces it on the dashboard
+issue, as below. When the issue is still yours, it posts one `**[ex-drive]**` comment there with what the run needs from
+you: the open questions from its design, the open review findings and the draft pull request, the reason it wrote into
+`IMPOSSIBLE.md`, and the last lines of its terminal. Then it adds `ask`, takes your account and `driving` off the issue
+and closes the tab, leaving draft pull requests and branches as they are. Answer on the issue and remove `ask` to give
+it back to the drives. When nothing can start, the drive prints a digest: the pull requests merged in the last 24 hours,
+each with the titles of its `## Run decisions`, the decision issues filed in that time, and what waits on you, then goes
+on looking. Say anything to the drive, in its tab or in the Claude app, and it looks again, within two minutes when it
+is waiting.
 
 The drive starts ex-deps and runs only on spare usage. Before a step that would start anything, it reads your 5-hour
 and 7-day usage windows once, and starts only while each is under the same line as in
@@ -628,11 +631,11 @@ to GitHub for them. A machine that stops in the middle of a takeover leaves its 
 machine's next tick, the machine it named does not run the issue, and nobody runs it while it is assigned to nobody.
 Delete its comment when the machine is gone for good.
 
-A drive that gives an issue back, for a stopped run or a closed tab, announces that first too, as `Giving back: #<n>`
-in its own comment, and reads the comments again. When another machine is taking the issue over, it writes nothing on
-the issue and only closes the tab. No drive takes over an issue that a silent machine's comment gives back. That lasts
-until that machine's next tick. When the machine is gone for good, take its account and `doing` off the issue
-yourself: deleting its comment does not free it.
+A drive that gives an issue back, for a stopped run or a closed tab, announces that first too, as `Giving back: #<n>` in
+its own comment, and reads the comments again. When another machine is taking the issue over, it writes nothing on the
+issue and only closes the tab. No drive takes over an issue that a silent machine's comment gives back. That lasts until
+that machine's next tick. When the machine is gone for good, take its account off the issue yourself: deleting its
+comment does not free it.
 
 When several members could start an issue, it goes to the one with the least weekly usage left: that member takes as
 many issues as it has free slots, lowest number first, then the next one. A member that is silent, full or over its
@@ -643,9 +646,13 @@ back at once. Update the plugin on every machine: a drive of an older version wr
 for it up to 15 minutes per issue. It also ignores a takeover or a give-back another machine announced, so both can run
 one issue, or one can change the labels of an issue the other runs.
 
-Closing a run's tab by hand gives its issue back: the drive takes your account and `doing` off it, unless another
+Closing a run's tab by hand gives its issue back: the drive takes your account and `driving` off it, unless another
 machine is taking the issue over. Closing the drive's tab ends its runs too. A drive started again takes over the issues
 its machine comment still lists, and leaves work you started by hand alone.
+
+You can take an issue your own drive runs: start `/annetaan:workflow` on it, or label it `doing`. The drive closes its
+tab at its next look, within about 2 minutes, takes `driving` off, and leaves the issue to you, assigned to you and
+labelled `doing`. To give it back, take your account and `doing` off it.
 
 A Mac that sleeps stops the drive, so after the start the skill gives you `sudo pmset -c sleep 0` to run in your own
 terminal, with the command that puts your value back after you close the drive's tab. It gives neither when sleep on
