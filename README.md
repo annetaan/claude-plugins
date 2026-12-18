@@ -63,9 +63,8 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
   tabs and looks at GitHub again every 2 minutes, in a repository that turned express mode on, starting runs only while
   your usage windows have room to spare. Each member can run one on their own machine, around one dashboard issue. It
   hands a run that stopped back to you on its issue, and tells you what merged and what waits on you.
-- [explain-decisions](plugins/annetaan/README.md#explain-decisions) puts a picture explanation on every open
-  `decision` issue, so you can tell at a glance which ones to close, using only what your usage windows have left
-  over.
+- [explain-decision](plugins/annetaan/README.md#explain-decision) puts a picture explanation on every open
+  `decision` issue, one you name or the oldest or newest few, so you can tell at a glance which ones to close.
 - [spare-run](plugins/annetaan/README.md#spare-run) waits until your usage windows have room to spare, then starts
   the slash command you gave it.
 - [start](plugins/remote-launcher/README.md#start), the skill of the remote-launcher plugin, opens Claude Code

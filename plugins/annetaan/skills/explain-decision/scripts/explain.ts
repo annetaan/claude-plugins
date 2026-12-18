@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { pause } from "../../../scripts/clock.ts";
 import { environment, run } from "../../../scripts/command.ts";
 import { runOk } from "../../../scripts/open-issues.ts";
@@ -15,34 +15,34 @@ import {
   commentOf,
   IMAGE,
   PAGE,
+  nextOf,
   promptFor,
   refusalOf,
-  waitingOf,
+  selectionOf,
+  takenOf,
   type Answer,
   type DecisionIssue,
+  type Selection,
 } from "./pure/explanation.ts";
-import { hoursOf, minutesUntilOpen, type Hours } from "./pure/hours.ts";
-import { KEEP_DEFAULT, keepOf, waitWhyOf, type RoomLine } from "../../../scripts/pure/room.ts";
 
-const USAGE = `usage: explain.sh check                         what is missing, how many issues wait, and how this Mac sleeps
-       explain.sh run [--hours <from>-<to>] [--keep <n>]
-                                                explain every open decision issue that has no explanation yet
+const USAGE = `usage: explain.sh check [<selection>]   what is missing, how many issues the selection takes, and how this Mac sleeps
+       explain.sh run [<selection>]     explain the open decision issues the selection takes
+
+<selection> is one of, each word one argument:
+  all                     every open issue labelled decision without an explanation, oldest first; also with none
+  #<n>                    issue <n>, open and labelled decision, even when it has an explanation
+  limit=<n> [old|latest]  the oldest (old, the default) or newest <n> of those without an explanation
+<n> is a whole number from 1, with no leading zero. Any other words are a usage error.
 
 Each prints one JSON object and exits 0. Exit 1 is a usage error or an unexpected failure, with
 "explain: <message>" on stderr.
 
-check   {"status":"ready"|"none","left","sleep","power":"ac"|"battery"}. left: the open issues labelled decision
-        without an explanation, none when 0. sleep: the minutes under AC Power in pmset -g custom, 0 for never.
+check   {"status":"ready"|"none","left","sleep","power":"ac"|"battery"}. left: the issues the selection takes,
+        none when 0. sleep: the minutes under AC Power in pmset -g custom, 0 for never.
 run     {"status":"done","explained":[{"number","title","url","verdict":"close"|"look","line"}],
-        "failed":[{"number","title","url","message"}]}, once no issue is left. It prints one line per step on
-        stderr. Before each issue it runs room.sh check --keep <n>, which reads the 5-hour and 7-day usage
-        windows, and works only when every window the plan has is under its line. Otherwise it waits until
-        room.sh says, 10 minutes when the usage cannot be read. On a plan with no 5-hour limit the 7-day window
-        alone decides. A line runs straight from right after a reset to just before the next: the 5-hour one
-        from 20% to 80%, whatever --keep is, and the 7-day one from 50% to 100% less keep, or flat at 100% less
-        keep when keep is 50 or more. --keep is the whole percent of the 7-day window left unused, 0 to 100, 10
-        without it. --hours 22-7 also keeps it to those hours of the day. A failed issue is not tried again in
-        the same run.
+        "failed":[{"number","title","url","message"}]}, once the selection takes no more. It prints one line per
+        step on stderr. It explains one issue after another with no wait, and waits 10 minutes when the issues
+        cannot be read. A failed issue is not tried again in the same run, and counts toward limit=<n>.
 Stops: {"status":"stop","reason","message"} with reason
   macos    pmset is missing, or shows no sleep value under AC Power or no power source
   gh       gh is missing or too old
@@ -50,11 +50,11 @@ Stops: {"status":"stop","reason","message"} with reason
   repo     this directory belongs to no repository on GitHub
   eli5     the eli5 plugin is not installed
   chrome   Google Chrome is not installed
+  issue    #<n> is not an open issue labelled decision
   sleep    run only: issues are left and this Mac sleeps on AC power
 `;
 
 const MINUTE_MS = 60_000;
-const ROOM = resolve(import.meta.dirname, "../../../scripts/room.sh");
 const RETRY_MINUTES = 10;
 const EXPLAIN_MINUTES = 10;
 
@@ -69,7 +69,7 @@ type Plugin = { readonly id: string; readonly installPath: string };
 type Machine = MacSleep & { readonly eli5: string };
 
 const inTemporary = <T>(work: (dir: string) => T): T => {
-  const dir = mkdtempSync(join(tmpdir(), "explain-decisions-"));
+  const dir = mkdtempSync(join(tmpdir(), "explain-decision-"));
   try {
     return work(dir);
   } finally {
@@ -145,19 +145,13 @@ const say = (text: string): void => {
   process.stderr.write(`${text}\n`);
 };
 
-const waitUntil = (why: string, untilMs: number): void => {
+const waitMinutes = (why: string, minutes: number): void => {
+  const untilMs = Date.now() + minutes * MINUTE_MS;
   say(`${why}: waiting until ${new Date(untilMs).toLocaleString()}`);
   for (let now = Date.now(); now < untilMs; now = Date.now()) {
     pause(Math.min(MINUTE_MS, untilMs - now));
   }
 };
-
-const waitMinutes = (why: string, minutes: number): void => {
-  waitUntil(why, Date.now() + minutes * MINUTE_MS);
-};
-
-const roomCheck = (keep: number): RoomLine =>
-  JSON.parse(runOk([ROOM, "check", "--keep", String(keep)])) as RoomLine;
 
 const writePage = (issue: DecisionIssue, eli5: string, dir: string): Answer => {
   const result = run(
@@ -236,9 +230,7 @@ const explain = (issue: DecisionIssue, eli5: string): Answer =>
 
 type Named = Pick<DecisionIssue, "number" | "title" | "url">;
 
-type Options = { readonly hours: Hours | null; readonly keep: number };
-
-const explainAll = (eli5: string, { hours, keep }: Options): string => {
+const explainAll = (eli5: string, selection: Selection): string => {
   const explained: (Named & Answer)[] = [];
   const failed: (Named & { readonly message: string })[] = [];
   for (;;) {
@@ -247,25 +239,13 @@ const explainAll = (eli5: string, { hours, keep }: Options): string => {
       waitMinutes(`cannot read the issues (${issues.message})`, RETRY_MINUTES);
       continue;
     }
-    const left = waitingOf(
+    const next = nextOf(
       issues,
+      selection,
       [...explained, ...failed].map((issue) => issue.number),
     );
-    const [next] = left;
     if (next === undefined) {
       return statusLine({ status: "done", explained, failed });
-    }
-    const clock = new Date();
-    const closedFor =
-      hours === null ? 0 : minutesUntilOpen(hours, clock.getHours() * 60 + clock.getMinutes());
-    if (closedFor > 0) {
-      waitMinutes(`${left.length} left, outside the hours given`, closedFor);
-      continue;
-    }
-    const room = roomCheck(keep);
-    if (room.status === "wait") {
-      waitUntil(`${left.length} left, ${waitWhyOf(room)}`, Date.parse(room.until));
-      continue;
     }
     const named: Named = { number: next.number, title: next.title, url: next.url };
     const answer = orFailure(() => explain(next, eli5));
@@ -279,48 +259,39 @@ const explainAll = (eli5: string, { hours, keep }: Options): string => {
   }
 };
 
-const check = (args: readonly string[]): string => {
-  if (args.length > 0) {
-    throw new UsageError("check takes no argument");
+const selected = (args: readonly string[]): Selection => {
+  const selection = selectionOf(args);
+  if (selection === null) {
+    throw new UsageError(`not a selection: ${args.join(" ")}`);
   }
+  return selection;
+};
+
+const takenNow = (selection: Selection): number => {
+  const taken = takenOf(decisionIssues(), selection);
+  if (selection.kind === "issue" && taken === 0) {
+    return stop("issue", `#${selection.number} is not an open issue labelled decision`);
+  }
+  return taken;
+};
+
+const check = (args: readonly string[]): string => {
+  const selection = selected(args);
   const { sleep, power } = machine();
-  const left = waitingOf(decisionIssues(), []).length;
+  const left = takenNow(selection);
   return statusLine({ status: left === 0 ? "none" : "ready", left, sleep, power });
 };
 
-const OPTIONS_USAGE =
-  "give --hours <from>-<to>, two different whole hours from 0 to 23, and --keep <n>, a whole percent from 0 to 100, each at most once";
-
-const optionsOf = (args: readonly string[]): Options => {
-  const given = new Map<string, string>();
-  for (let at = 0; at < args.length; at += 2) {
-    const flag = args[at] ?? "";
-    const value = args[at + 1];
-    if (!["--hours", "--keep"].includes(flag) || value === undefined || given.has(flag)) {
-      throw new UsageError(OPTIONS_USAGE);
-    }
-    given.set(flag, value);
-  }
-  const hoursText = given.get("--hours");
-  const keepText = given.get("--keep");
-  const hours = hoursText === undefined ? null : hoursOf(hoursText);
-  const keep = keepText === undefined ? KEEP_DEFAULT : keepOf(keepText);
-  if ((hoursText !== undefined && hours === null) || keep === null) {
-    throw new UsageError(OPTIONS_USAGE);
-  }
-  return { hours, keep };
-};
-
 const runAll = (args: readonly string[]): string => {
-  const options = optionsOf(args);
+  const selection = selected(args);
   const { sleep, eli5 } = machine();
-  if (sleep !== 0 && waitingOf(decisionIssues(), []).length > 0) {
+  if (takenNow(selection) > 0 && sleep !== 0) {
     return stop(
       "sleep",
       `this Mac sleeps after ${sleep} minutes on AC power: run sudo pmset -c sleep 0 first`,
     );
   }
-  return explainAll(eli5, options);
+  return explainAll(eli5, selection);
 };
 
 const main = (argv: readonly string[]): string => {

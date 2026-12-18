@@ -8,11 +8,14 @@ import {
   heightOf,
   isWholeDom,
   isWholeImage,
+  nextOf,
   promptFor,
   refusalOf,
-  waitingOf,
+  selectionOf,
+  takenOf,
   type DecisionIssue,
-} from "../plugins/annetaan/skills/explain-decisions/scripts/pure/explanation.ts";
+  type Selection,
+} from "../plugins/annetaan/skills/explain-decision/scripts/pure/explanation.ts";
 
 const issue = (number: number, ...comments: readonly string[]): DecisionIssue => ({
   number,
@@ -53,22 +56,80 @@ test("refusalOf takes what claude said instead of an answer", () => {
   assert.equal(refusalOf("no JSON"), null);
 });
 
-test("an issue waits until a comment of the skill holds an uploaded image", () => {
-  const image = "![x](https://github.com/user-attachments/assets/1)";
-  const left = waitingOf(
-    [
-      issue(9),
-      issue(8, `${EXPLANATION} Safe to close: a\n\n${image}`),
-      issue(5, `${EXPLANATION} Safe to close: a\n\n![x](./explanation.png)`),
-      issue(4, `A person's comment ${image}`, `> ${EXPLANATION} ${image}`),
-      issue(3),
-    ],
-    [3],
-  );
-  assert.deepEqual(
-    left.map((one) => one.number),
-    [4, 5, 9],
-  );
+const image = "![x](https://github.com/user-attachments/assets/1)";
+const open = [
+  issue(9),
+  issue(8, `${EXPLANATION} Safe to close: a\n\n${image}`),
+  issue(5, `${EXPLANATION} Safe to close: a\n\n![x](./explanation.png)`),
+  issue(4, `A person's comment ${image}`, `> ${EXPLANATION} ${image}`),
+  issue(3),
+];
+
+const picked = (selection: Selection): readonly number[] => {
+  const handled: number[] = [];
+  for (let next = nextOf(open, selection, handled); next !== undefined;) {
+    handled.push(next.number);
+    next = nextOf(open, selection, handled);
+  }
+  return handled;
+};
+
+test("an issue waits until a comment of the skill holds an uploaded image, and all takes them oldest first", () => {
+  assert.deepEqual(picked({ kind: "all" }), [3, 4, 5, 9]);
+  assert.equal(nextOf(open, { kind: "all" }, [3])?.number, 4);
+  assert.equal(takenOf(open, { kind: "all" }), 4);
+});
+
+test("limit takes the oldest or the newest waiting issues, and none once count were handled", () => {
+  assert.deepEqual(picked({ kind: "limit", count: 2, from: "old" }), [3, 4]);
+  assert.deepEqual(picked({ kind: "limit", count: 2, from: "latest" }), [9, 5]);
+  assert.deepEqual(picked({ kind: "limit", count: 9, from: "latest" }), [9, 5, 4, 3]);
+  assert.equal(takenOf(open, { kind: "limit", count: 2, from: "old" }), 2);
+  assert.equal(takenOf(open, { kind: "limit", count: 9, from: "old" }), 4);
+});
+
+test("#<n> takes that issue once, even when it has an explanation, and nothing when it is not open", () => {
+  assert.deepEqual(picked({ kind: "issue", number: 8 }), [8]);
+  assert.equal(takenOf(open, { kind: "issue", number: 8 }), 1);
+  assert.deepEqual(picked({ kind: "issue", number: 7 }), []);
+  assert.equal(takenOf(open, { kind: "issue", number: 7 }), 0);
+});
+
+test("the selection words parse to all, one issue or a limit, and anything else to null", () => {
+  const cases: readonly (readonly [readonly string[], Selection])[] = [
+    [[], { kind: "all" }],
+    [["all"], { kind: "all" }],
+    [["#7"], { kind: "issue", number: 7 }],
+    [["#111"], { kind: "issue", number: 111 }],
+    [["limit=5"], { kind: "limit", count: 5, from: "old" }],
+    [["limit=5", "old"], { kind: "limit", count: 5, from: "old" }],
+    [["limit=5", "latest"], { kind: "limit", count: 5, from: "latest" }],
+    [["limit=10"], { kind: "limit", count: 10, from: "old" }],
+  ];
+  for (const [words, selection] of cases) {
+    assert.deepEqual(selectionOf(words), selection, words.join(" "));
+  }
+  for (const words of [
+    ["limit=0"],
+    ["limit=05"],
+    ["limit="],
+    ["limit=x"],
+    ["#0"],
+    ["#x"],
+    ["111"],
+    ["old"],
+    ["latest"],
+    ["limit=2", "newest"],
+    ["#1", "#2"],
+    ["all", "limit=2"],
+    ["#1", "old"],
+    ["all", "all"],
+    ["limit=2", "old", "x"],
+    ["keep=5"],
+    ["hours=22-7"],
+  ]) {
+    assert.equal(selectionOf(words), null, words.join(" "));
+  }
 });
 
 test("the prompt runs eli5 on the title and the body, and passes no comment", () => {
