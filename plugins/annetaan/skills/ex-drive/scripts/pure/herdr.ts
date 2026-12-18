@@ -5,7 +5,8 @@ import {
   type AgentState,
   type CoreDetail,
 } from "../../../../scripts/pure/drive-terminal.ts";
-import { KEEP_DEFAULT, keepOf } from "../../../../scripts/pure/room.ts";
+import { KEEP_DEFAULT, keepOf, type Percent } from "../../../../scripts/pure/room.ts";
+import type { HeldWhy } from "./report.ts";
 
 export type Kind = "workflow" | "pj-auto" | "deps";
 
@@ -13,7 +14,8 @@ export const CLONE_LABEL = "annetaan.ex-drive.clone";
 export const RUNS_LABEL = "annetaan.ex-drive.runs";
 export const STALE_LABEL = "annetaan.ex-drive.stale";
 export const KEEP_LABEL = "annetaan.ex-drive.keep";
-export const HELD_LABEL = "annetaan.ex-drive.held-until";
+export const HELD_LABEL = "annetaan.ex-drive.held";
+export const SHOWN_LABEL = "annetaan.ex-drive.shown";
 
 export const DRIVE_TAB = "ex-drive";
 
@@ -22,6 +24,10 @@ export const DEFAULT_RUNS = 2;
 export const POLL_SECONDS = 120;
 
 export const WAIT_TURN_SECONDS = 30;
+
+export const WAIT_CEILING_SECONDS = 86_400 - 600;
+
+export const DRIVE_BASH_MAX_MS = 86_400_000;
 
 export type AppTab = {
   readonly id: string;
@@ -87,31 +93,40 @@ export const driveTerminalOf = (detail: CoreDetail): DriveTerminal | null => {
   };
 };
 
-export type HcAnswer = "news" | "empty" | "timeout";
+export type HcAnswer = "news" | "message" | "empty" | "timeout";
 
 export type WaitAnswer = { readonly seconds: number; readonly answer: HcAnswer | "paused" };
 
+export type WokeBy = "news" | "message" | "held" | "poll";
+
 export type WaitStep =
-  | { readonly status: "woke" }
+  | { readonly status: "woke"; readonly by: WokeBy }
   | { readonly status: "wait" | "pause"; readonly seconds: number };
+
+const waitedMs = (answers: readonly WaitAnswer[], elapsedMs: number): number =>
+  Math.max(
+    elapsedMs,
+    answers.reduce(
+      (sum, a) => sum + (a.answer === "timeout" || a.answer === "paused" ? a.seconds : 0),
+      0,
+    ) * 1000,
+  );
 
 export const waitStep = (
   answers: readonly WaitAnswer[],
   elapsedMs: number,
   heldInMs: number | null,
 ): WaitStep => {
-  if (answers.some((a) => a.answer === "news")) {
-    return { status: "woke" };
+  const told = answers.find((a) => a.answer === "news" || a.answer === "message")?.answer;
+  if (told === "news" || told === "message") {
+    return { status: "woke", by: told };
   }
-  const waited = answers.reduce(
-    (sum, a) => sum + (a.answer === "timeout" || a.answer === "paused" ? a.seconds : 0),
-    0,
-  );
-  const spentMs = Math.max(elapsedMs, waited * 1000);
-  const limitMs = Math.min(POLL_SECONDS * 1000, heldInMs ?? Infinity);
-  const leftMs = limitMs - spentMs;
+  const leftMs = Math.min(POLL_SECONDS * 1000, heldInMs ?? Infinity) - waitedMs(answers, elapsedMs);
   if (leftMs <= 0) {
-    return { status: "woke" };
+    return {
+      status: "woke",
+      by: heldInMs !== null && heldInMs <= POLL_SECONDS * 1000 ? "held" : "poll",
+    };
   }
   const left = Math.ceil(leftMs / 1000);
   return answers.at(-1)?.answer === "empty"
@@ -119,13 +134,56 @@ export const waitStep = (
     : { status: "wait", seconds: left };
 };
 
+export const lookFits = (answers: readonly WaitAnswer[], elapsedMs: number): boolean =>
+  waitedMs(answers, elapsedMs) + POLL_SECONDS * 1000 <= WAIT_CEILING_SECONDS * 1000;
+
+export type HeldLine = HeldWhy & { readonly keep: number; readonly readAt: string };
+
+const percentOf = (value: unknown): Percent | null =>
+  typeof (value as { readonly usedPercent?: unknown } | null | undefined)?.usedPercent === "number"
+    ? (value as Percent)
+    : null;
+
+const isTime = (value: unknown): value is string =>
+  typeof value === "string" && !Number.isNaN(Date.parse(value));
+
+const objectOf = (text: string): Readonly<Record<string, unknown>> | null => {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null
+      ? (value as Readonly<Record<string, unknown>>)
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const heldLineOfText = (text: string): HeldLine | null => {
+  const value = objectOf(text);
+  if (value === null) {
+    return null;
+  }
+  const { reason, keep, until, readAt, fiveHour, sevenDay } = value;
+  if (typeof keep !== "number" || !isTime(until) || !isTime(readAt)) {
+    return null;
+  }
+  if (reason === "unread") {
+    return { reason, keep, until, readAt };
+  }
+  const seven = percentOf(sevenDay);
+  const five = percentOf(fiveHour);
+  return reason === "usage" && seven !== null && (fiveHour === null || five !== null)
+    ? { reason, keep, until, readAt, fiveHour: five, sevenDay: seven }
+    : null;
+};
+
+export const heldLineOf = (detail: CoreDetail): HeldLine | null => {
+  const text = detail.labels?.[HELD_LABEL];
+  return text === undefined ? null : heldLineOfText(text);
+};
+
 export const keepLabelOf = (detail: CoreDetail): number =>
   keepOf(detail.labels?.[KEEP_LABEL] ?? "") ?? KEEP_DEFAULT;
-
-export const heldUntilOf = (detail: CoreDetail): number | null => {
-  const ms = Date.parse(detail.labels?.[HELD_LABEL] ?? "");
-  return Number.isNaN(ms) ? null : ms;
-};
 
 const twoDigits = (n: number): string => String(n).padStart(2, "0");
 
@@ -152,6 +210,8 @@ const promptOf = (start: Start): string => {
 };
 
 export const serveArgv = (space: string, plugin: string, script: string): readonly string[] => [
+  "env",
+  `BASH_MAX_TIMEOUT_MS=${DRIVE_BASH_MAX_MS}`,
   "claude",
   "--remote-control",
   remoteName(space, DRIVE_TAB),

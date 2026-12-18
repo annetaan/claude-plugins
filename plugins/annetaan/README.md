@@ -594,7 +594,9 @@ number first, leaves an issue to another member who has less weekly usage left, 
 once whose ex-deps records name the same file, and leaves alone a plain issue labelled `doing`, and a project parent
 whose next step waits on you. Each run starts with your own settings and permissions.
 
-Between ticks the drive waits on its runs, and the end of a run's turn wakes it. A run whose issue closed after its last
+Between reports a script runs the drive's ticks itself, every 2 minutes and whenever a run's turn ends, and the drive
+speaks only when something changed: a run started, closed or was handed back, the report says something new, a run's
+turn ended, or the time a hold for usage ends came. A run whose issue closed after its last
 report has merged and cleaned up: the drive closes its tab. A run that asks a question, stops on an error, ends with its
 issue open, or whose Claude Code exits is handed back to you on its issue. The drive first announces it on the dashboard
 issue, as below. When the issue is still yours, it posts one `**[ex-drive]**` comment there with what the run needs from
@@ -611,7 +613,7 @@ and 7-day usage windows once, and starts only while each is under the same line 
 [explain-decisions](#explain-decisions), which keeps 20% of the 5-hour window and `keep` percent of the 7-day one, 10
 by default, for you. On a plan with no 5-hour limit the 7-day window alone decides. Without room it starts nothing,
 says why and until when, and looks again at that time; runs already going go on and are never stopped. A merged run's
-tab still closes. With a free slot it also reads the usage while ex-deps runs, at most every 10 minutes, so that the
+tab still closes. While it is held it reads the usage again every 10 minutes. With a free slot it also reads the usage while ex-deps runs, at most every 10 minutes, so that the
 other members' drives know it.
 
 Each member of a team can run one drive, in their own clone on their own machine, under their own GitHub account;

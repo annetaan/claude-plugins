@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  lookFits,
   POLL_SECONDS,
+  WAIT_CEILING_SECONDS,
   WAIT_TURN_SECONDS,
   waitStep,
   type HcAnswer,
@@ -26,6 +28,10 @@ import {
   type TickState,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import type { Next } from "../plugins/annetaan/scripts/pure/project-view.ts";
+import {
+  reportKeyOf,
+  type Report,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/report.ts";
 
 const URL = "https://github.com/o/r/issues";
 
@@ -58,9 +64,12 @@ test("waitStep never returns none or timeout and wakes at POLL_SECONDS", () => {
   assert.deepEqual(waitStep([], 1, null), { status: "wait", seconds: POLL_SECONDS });
   assert.deepEqual(waitStep([], 999, null), { status: "wait", seconds: POLL_SECONDS });
   assert.deepEqual(waitStep([], 40_500, null), { status: "wait", seconds: POLL_SECONDS - 40 });
-  assert.deepEqual(waitStep([said("news")], 0, null), { status: "woke" });
-  assert.deepEqual(waitStep([said("timeout", POLL_SECONDS)], 0, null), { status: "woke" });
-  assert.deepEqual(waitStep([], POLL_SECONDS * 1000, null), { status: "woke" });
+  assert.deepEqual(waitStep([said("news")], 0, null), { status: "woke", by: "news" });
+  assert.deepEqual(waitStep([said("timeout", POLL_SECONDS)], 0, null), {
+    status: "woke",
+    by: "poll",
+  });
+  assert.deepEqual(waitStep([], POLL_SECONDS * 1000, null), { status: "woke", by: "poll" });
   assert.deepEqual(waitStep([said("empty")], 0, null), {
     status: "pause",
     seconds: WAIT_TURN_SECONDS,
@@ -106,12 +115,134 @@ test("waitStep never returns none or timeout and wakes at POLL_SECONDS", () => {
 test("waitStep with a future held time wakes at that time, and with a past one at once", () => {
   assert.deepEqual(waitStep([said("empty")], 0, 10_000), { status: "pause", seconds: 10 });
   assert.deepEqual(waitStep([], 0, 10_000), { status: "wait", seconds: 10 });
-  assert.deepEqual(waitStep([said("timeout", 60)], 0, 60_000), { status: "woke" });
-  assert.deepEqual(waitStep([said("empty")], 60_000, 60_000), { status: "woke" });
+  assert.deepEqual(waitStep([said("timeout", 60)], 0, 60_000), { status: "woke", by: "held" });
+  assert.deepEqual(waitStep([said("empty")], 60_000, 60_000), { status: "woke", by: "held" });
   assert.deepEqual(waitStep([], 0, 500), { status: "wait", seconds: 1 });
   for (const heldInMs of [-60_000, 0]) {
-    assert.deepEqual(waitStep([], 0, heldInMs), { status: "woke" });
+    assert.deepEqual(waitStep([], 0, heldInMs), { status: "woke", by: "held" });
   }
+});
+
+test("waitStep ends a look with by news, message, held and poll", () => {
+  assert.deepEqual(waitStep([said("empty"), said("news")], 0, 10_000), {
+    status: "woke",
+    by: "news",
+  });
+  assert.deepEqual(waitStep([said("message")], 0, null), { status: "woke", by: "message" });
+  assert.deepEqual(waitStep([said("timeout", 10)], 0, 10_000), { status: "woke", by: "held" });
+  assert.deepEqual(waitStep([said("timeout", POLL_SECONDS)], 0, 3_600_000), {
+    status: "woke",
+    by: "poll",
+  });
+});
+
+test("lookFits lets a look start only when it ends by WAIT_CEILING_SECONDS, counting the larger of the clock and the answers", () => {
+  const last = WAIT_CEILING_SECONDS - POLL_SECONDS;
+  assert.equal(lookFits([], 0), true);
+  assert.equal(lookFits([said("timeout", last)], 0), true);
+  assert.equal(lookFits([said("timeout", last + 1)], 0), false);
+  assert.equal(lookFits([paused(last + 1)], 0), false);
+  assert.equal(lookFits([said("empty", last + 1)], 0), true);
+  assert.equal(lookFits([], last * 1000), true);
+  assert.equal(lookFits([], last * 1000 + 1), false);
+  assert.equal(lookFits([said("timeout", 60)], last * 1000 + 1), false);
+  const looks = Math.floor(WAIT_CEILING_SECONDS / POLL_SECONDS);
+  const answers = Array.from({ length: looks }, () => said("timeout", POLL_SECONDS));
+  assert.equal(lookFits(answers.slice(0, looks - 1), 0), true);
+  assert.equal(lookFits(answers, 0), false);
+});
+
+const SHOWN = { number: 50, url: `${URL}/50` };
+
+const idleReport = (since: string, merged: readonly number[]): Report => ({
+  status: "idle",
+  runs: 2,
+  started: [],
+  closed: [],
+  returned: [],
+  superseded: [],
+  dashboard: SHOWN,
+  digest: {
+    since,
+    merged: merged.map((number) => ({
+      number,
+      title: `PR ${number}`,
+      url: `https://github.com/o/r/pull/${number}`,
+      closes: [],
+      decisions: [],
+    })),
+    decisions: [],
+    waits: [],
+  },
+});
+
+const heldReport = (more: Partial<Record<string, unknown>> = {}): Report =>
+  ({
+    status: "held",
+    runs: 2,
+    keep: 10,
+    reason: "usage",
+    until: "2026-12-18T14:01:00+09:00",
+    fiveHour: { usedPercent: 95 },
+    sevenDay: { usedPercent: 40 },
+    closed: [],
+    returned: [],
+    superseded: [],
+    going: [],
+    dashboard: SHOWN,
+    ...more,
+  }) as Report;
+
+const LISTED = { kind: "workflow", issue: 5, url: `${URL}/5`, terminal: "t3" } as const;
+
+test("reportKeyOf states the status, left, the held reason, keep and usage until, and the digest without since", () => {
+  assert.equal(
+    reportKeyOf(idleReport("2026-12-17T00:00:00Z", [40])),
+    reportKeyOf(idleReport("2026-12-17T00:02:00Z", [40])),
+  );
+  assert.notEqual(
+    reportKeyOf(idleReport("2026-12-17T00:00:00Z", [40])),
+    reportKeyOf(idleReport("2026-12-17T00:00:00Z", [40, 41])),
+  );
+  const held = reportKeyOf(heldReport());
+  assert.equal(
+    held,
+    reportKeyOf(heldReport({ fiveHour: { usedPercent: 99 }, sevenDay: { usedPercent: 41 } })),
+  );
+  assert.equal(held, reportKeyOf(heldReport({ going: [{ ...LISTED, status: "working" }] })));
+  assert.equal(
+    held,
+    reportKeyOf(
+      heldReport({
+        closed: [LISTED],
+        returned: [{ ...LISTED, outcome: "asks" }],
+        superseded: [LISTED],
+      }),
+    ),
+  );
+  assert.notEqual(held, reportKeyOf(heldReport({ until: "2026-12-18T15:01:00+09:00" })));
+  assert.notEqual(held, reportKeyOf(heldReport({ keep: 20 })));
+  const unread = (until: string): Report =>
+    heldReport({ reason: "unread", until, fiveHour: undefined, sevenDay: undefined });
+  assert.equal(
+    reportKeyOf(unread("2026-12-18T14:01:00+09:00")),
+    reportKeyOf(unread("2026-12-18T14:11:00+09:00")),
+  );
+  assert.notEqual(held, reportKeyOf(unread("2026-12-18T14:01:00+09:00")));
+  const going = (left: readonly number[], status: "working" | "idle"): Report => ({
+    status: "going",
+    runs: 2,
+    started: [],
+    left: left.map((issue) => ({ issue, url: `${URL}/${issue}`, why: "order", to: "you" })),
+    closed: [],
+    returned: [],
+    superseded: [],
+    going: [{ ...LISTED, status }],
+    dashboard: SHOWN,
+  });
+  assert.equal(reportKeyOf(going([7], "working")), reportKeyOf(going([7], "idle")));
+  assert.notEqual(reportKeyOf(going([7], "working")), reportKeyOf(going([8], "working")));
+  assert.notEqual(reportKeyOf(going([], "working")), held);
 });
 
 const end = (number: number, closedAtMs: number | null = null): IssueEnd => ({

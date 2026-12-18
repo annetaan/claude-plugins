@@ -36,25 +36,29 @@ import {
   driveLabels,
   driveTerminalOf,
   HELD_LABEL,
-  heldUntilOf,
+  heldLineOf,
   KEEP_LABEL,
   keepLabelOf,
   localIsoOf,
   remoteName,
+  lookFits,
   RUNS_LABEL,
   serveArgv,
+  SHOWN_LABEL,
   STALE_LABEL,
   shownOf,
   spaceOf,
   topicOf,
   POLL_SECONDS,
   WAIT_TURN_SECONDS,
+  WAIT_CEILING_SECONDS,
   waitStep,
   type HcAnswer,
+  type HeldLine,
   type WaitAnswer,
+  type WokeBy,
   type AppSpace,
   type DriveTerminal,
-  type Start,
 } from "./pure/herdr.ts";
 import {
   assignedTo,
@@ -110,10 +114,21 @@ import {
   type TickState,
 } from "./pure/pick.ts";
 import { renderReturnComment, returnContextOf, type ReturnOutcome } from "./pure/return-comment.ts";
+import {
+  hasEvents,
+  reportKeyOf,
+  type Decision,
+  type Going,
+  type Listing,
+  type Merged,
+  type Report,
+  type Returned,
+  type Started,
+} from "./pure/report.ts";
 
 const USAGE = `usage: drive.sh start [--runs <n>] [--keep <n>]   open the drive of this clone in the tab ex-drive of this Herdr.app space
        drive.sh tick                               one round of the drive, run only by the drive session in its own terminal
-       drive.sh wait                               wait for news of the runs, run only by the drive session in its own terminal
+       drive.sh wait                               run rounds until the drive has something to say, run only by the drive session in its own terminal
 
 Each prints one JSON object and exits 0. Exit 1 is a usage error or an unexpected failure, with
 "drive: <message>" on stderr.
@@ -127,7 +142,8 @@ start   {"status":"started"|"restarted","terminal","tab":"ex-drive","session","r
         --keep. It always leaves 20% of the 5-hour one. On a plan with no 5-hour limit the 7-day window alone
         decides. runs and keep live in the drive terminal's labels ${RUNS_LABEL} and ${KEEP_LABEL}.
         {"status":"running","terminal","space","runs","keep","mac"}: a live drive of this clone runs in terminal
-        of space; --runs and --keep set its runs and keep.
+        of space; --runs and --keep set its runs and keep, and --keep also removes ${HELD_LABEL}, so its next
+        round reads the usage at the new keep.
         mac, in both: {"sleep","power":"ac"|"battery"}, how this Mac sleeps. sleep is the minutes under AC Power
         in pmset -g custom, 0 for never. null where pmset gives no such value; the drive starts all the same.
 tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
@@ -166,7 +182,8 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         member with the least percent of the 7-day window left takes as many as its free slots, then the next
         one, equal percents by login. The members are this drive and every other one whose heartbeat is not
         silent and shows a free slot. Each drive writes its percent and the time it read it into its heartbeat.
-        It reads it in every tick that could start something, and while ex-deps runs on any machine also when the
+        It reads it in every tick that could start something, except while it is held and its last reading is
+        younger than ${READING_FRESH_MS / 60_000} minutes, and while ex-deps runs on any machine also when the
         reading is missing or older than ${READING_FRESH_MS / 60_000} minutes, with a free slot and no held time ahead. While another
         member's percent is missing or older than ${READING_FRESH_MS / 60_000} minutes, nothing is dealt. An issue this drive first
         left ${PASSED_LIMIT_MS / 60_000} minutes ago or more starts here whatever the order or the readings say.
@@ -175,12 +192,13 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         {"status":"waiting","runs","left","closed","returned","superseded","dashboard"}: nothing of this drive
         works, it had room and started nothing, and it left an issue to another member.
         {"status":"held","runs","keep","reason":"usage"|"unread","until","fiveHour"?,"sevenDay"?,"closed",
-        "returned","superseded","going","dashboard"}: something could start, but room.sh check --keep <keep>,
-        run once per tick that has something to start, said wait, so nothing started; runs going go on. reason,
-        keep, fiveHour and sevenDay are room.sh's, the windows only with usage, each {"usedPercent","resetsAt"},
-        and fiveHour null on a plan with no 5-hour limit.
-        until is room.sh's time to look again, in ISO 8601 with this machine's offset, kept in the drive
-        terminal's label ${HELD_LABEL}, which every tick that is not held removes.
+        "returned","superseded","going","dashboard"}: something could start, but room.sh check --keep <keep>
+        said wait, so nothing started; runs going go on. reason, keep, fiveHour and sevenDay are room.sh's, the
+        windows only with usage, each {"usedPercent","resetsAt"}, and fiveHour null on a plan with no 5-hour
+        limit. until is room.sh's time to look again, in ISO 8601 with this machine's offset. The drive terminal's
+        label ${HELD_LABEL} keeps the line as JSON with readAt, the time of the reading. While until is ahead, a
+        tick reads the usage again only once readAt is ${READING_FRESH_MS / 60_000} minutes old, and reports the kept line until
+        then. Every tick that is not held removes the label.
         {"status":"idle","runs","started":[],"closed","returned","superseded","dashboard","digest"}: nothing
         works and nothing can start.
         started:    [{"kind":"workflow"|"pj-auto"|"deps","issue","url","terminal","session"}]
@@ -200,6 +218,9 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
                     clears the drive's ${STALE_LABEL} label, so a later tick starts ex-deps again
         going:      [{"kind","issue","url","terminal","status":"working"|"idle"|"none"}]
         dashboard:  {"number","url"}
+        same:       true when the report states what the last report printed stated, the status, left, the
+                    held reason, keep and the until of usage, or the digest without since. Its sha256 lives in
+                    the drive terminal's label ${SHOWN_LABEL}, which tick and wait write on every report they print
         digest:     {"since","merged":[{"number","title","url","closes","decisions"}],
                     "decisions":[{"number","title","url"}],"waits":[...]}. since: 24 hours ago. merged: the
                     pull requests merged into the default branch since then, with the issues each closes and
@@ -219,10 +240,15 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
                               issue or a parent that another heartbeat announces, taken from this login or
                               assigned to nobody
                     cleanup   {"target","url"}, a merged target cleanup.sh list still holds
-wait    {"status":"woke"}: a run or ex-deps terminal of this clone ended a turn, blocked, erred or exited, or
-        someone typed into the drive, or ${POLL_SECONDS} seconds passed, or the time in ${HELD_LABEL} came, at once
-        when it is already past. It waits as the drive, and looks again every ${WAIT_TURN_SECONDS} seconds while no
-        run of the drive lives.
+wait    Runs the round tick runs every ${POLL_SECONDS} seconds, and also when a run or ex-deps terminal of this clone
+        ended a turn, blocked, erred or exited, or the until of ${HELD_LABEL} came, at once when it is already
+        past. It waits as the drive, and looks again every ${WAIT_TURN_SECONDS} seconds while no run of the drive lives.
+        It prints the round's report, with "same", after news or the held time of reason usage, and otherwise,
+        after ${POLL_SECONDS} seconds or the retry time of reason unread, only when the report has an entry in started,
+        closed, returned or superseded, or "same" would be false.
+        {"status":"woke"}: someone typed into the drive. No round ran.
+        {"status":"quiet"}: ${WAIT_CEILING_SECONDS} seconds passed and every round's report was the same as the
+        last one printed.
 Stops: {"status":"stop","reason","message"} with reason
   not-in-herdr  start ran outside a terminal of a Herdr.app space
   not-a-clone   start ran outside a git clone
@@ -367,7 +393,7 @@ const start = (args: readonly string[]): string => {
   if (live !== undefined) {
     const relabels = [
       ...(asked.runs === null ? [] : [`${RUNS_LABEL}=${asked.runs}`]),
-      ...(asked.keep === null ? [] : [`${KEEP_LABEL}=${asked.keep}`]),
+      ...(asked.keep === null ? [] : [`${KEEP_LABEL}=${asked.keep}`, `${HELD_LABEL}=`]),
     ];
     if (relabels.length > 0) {
       core(["label", live.address, ...relabels]);
@@ -495,14 +521,6 @@ const readNext = (parent: number, main: string): NextRead => {
 
 type Ref = { readonly url: string };
 
-type Merged = {
-  readonly number: number;
-  readonly title: string;
-  readonly url: string;
-  readonly closes: readonly string[];
-  readonly decisions: readonly string[];
-};
-
 const mergedSince = (branch: string, since: string): readonly Merged[] =>
   (
     parsed(
@@ -537,7 +555,7 @@ const mergedSince = (branch: string, since: string): readonly Merged[] =>
     decisions: runDecisionTitles(pr.body),
   }));
 
-const decisionsSince = (since: string): unknown =>
+const decisionsSince = (since: string): readonly Decision[] =>
   parsed(
     runOk([
       "gh",
@@ -555,7 +573,7 @@ const decisionsSince = (since: string): unknown =>
       "number,title,url",
     ]),
     "gh issue list",
-  );
+  ) as readonly Decision[];
 
 const cleanupTargets = (main: string): readonly CleanupTarget[] => {
   const result = run([join(plugin, "scripts/cleanup.sh"), "list"], { cwd: main });
@@ -901,26 +919,40 @@ const returnBody = (
   );
 };
 
-type Listing = {
-  readonly kind: DriveTerminal["kind"];
-  readonly issue: number | null;
-  readonly url: string | null;
-  readonly terminal: string;
+type Drive = { readonly own: CoreDetail; readonly main: string };
+
+const selfOf = (subcommand: string): string => {
+  const self = process.env["HC_TERMINAL_ID"];
+  return self === undefined || self === ""
+    ? stop("not-drive", `HC_TERMINAL_ID is not set: ${subcommand} runs only in the drive terminal`)
+    : self;
 };
 
-const tick = (args: readonly string[]): string => {
-  if (args.length > 0) {
-    throw new UsageError("tick takes no argument");
-  }
-  const self = process.env["HC_TERMINAL_ID"];
-  if (self === undefined || self === "") {
-    return stop("not-drive", "HC_TERMINAL_ID is not set: tick runs only in the drive terminal");
-  }
-  const own = core<CoreDetail>(["get", self]);
+const driveOf = (self: string, options: RunOptions = {}): Drive => {
+  const own = core<CoreDetail>(["get", self], options);
   const main = own.labels?.[CLONE_LABEL];
-  if (roleOf(own) !== "drive" || main === undefined) {
-    return stop("not-drive", `terminal ${self} is not the drive terminal of a clone`);
-  }
+  return roleOf(own) !== "drive" || main === undefined
+    ? stop("not-drive", `terminal ${self} is not the drive terminal of a clone`)
+    : { own, main };
+};
+
+const heldLineFrom = (
+  room: RoomLine & { readonly status: "wait" },
+  until: string,
+  readAt: string,
+): HeldLine =>
+  room.reason === "usage"
+    ? {
+        reason: "usage",
+        keep: room.keep,
+        until,
+        readAt,
+        fiveHour: room.fiveHour,
+        sevenDay: room.sevenDay,
+      }
+    : { reason: "unread", keep: room.keep, until, readAt };
+
+const tick = (self: string, { own, main }: Drive): Report => {
   const runs = countOf(own.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS;
   if (!expressOn(main)) {
     return stop("express-off", EXPRESS_OFF);
@@ -1005,7 +1037,7 @@ const tick = (args: readonly string[]): string => {
   const contestedNow: number[] = [];
   const closed: Listing[] = [];
   const superseded: Listing[] = [];
-  const returned: (Listing & { readonly outcome: ReturnOutcome })[] = [];
+  const returned: Returned[] = [];
   let askEnsured = github.askExists;
   for (const n of planned.round.takenByHand) {
     gh(["issue", "edit", String(n), "--remove-label", "driving"]);
@@ -1077,7 +1109,7 @@ const tick = (args: readonly string[]): string => {
     }
   }
   const goingJudged = planned.round.judged.filter((j) => j.outcome === "going");
-  const going = goingJudged.map(({ terminal }) => ({
+  const going = goingJudged.map(({ terminal }): Going => ({
     ...listing(terminal),
     status: terminal.status ?? "none",
   }));
@@ -1087,10 +1119,17 @@ const tick = (args: readonly string[]): string => {
       ? heartbeat.heldUntil
       : null;
   const canStart = planned.starts.length > 0 || planned.shared.length > 0;
-  const room =
-    canStart || needsReading(planned.round.free, planned.round.deps, keptWeekly, keptHeldUntil, now)
-      ? roomCheck(keepLabelOf(own))
+  const labelHeld = heldLineOf(own);
+  const keptHeld =
+    labelHeld !== null &&
+    Date.parse(labelHeld.until) > now &&
+    now - Date.parse(labelHeld.readAt) < READING_FRESH_MS
+      ? labelHeld
       : null;
+  const reads = canStart
+    ? keptHeld === null
+    : needsReading(planned.round.free, planned.round.deps, keptWeekly, keptHeldUntil, now);
+  const room = reads ? roomCheck(keepLabelOf(own)) : null;
   const readAtMs = Date.now();
   const weekly =
     room !== null && "sevenDay" in room ? weeklyOf(room.sevenDay, readAtMs) : keptWeekly;
@@ -1098,6 +1137,13 @@ const tick = (args: readonly string[]): string => {
     room !== null && room.status === "wait"
       ? localIsoOf(Date.parse(room.until), -new Date(Date.parse(room.until)).getTimezoneOffset())
       : null;
+  const held: HeldLine | null = !canStart
+    ? null
+    : room === null
+      ? keptHeld
+      : room.status === "wait" && waitUntil !== null
+        ? heldLineFrom(room, waitUntil, new Date(readAtMs).toISOString())
+        : null;
   const deal: Deal =
     room !== null && room.status === "room"
       ? dealt(
@@ -1114,9 +1160,11 @@ const tick = (args: readonly string[]): string => {
       : { starts: [], left: [], passed: planned.passed };
   const lockBody = renderLockBody(login, new Date(now).toISOString());
   let lockNow = lock;
-  const started: (Start & { readonly terminal: string; readonly session: string })[] = [];
-  if (canStart && waitUntil !== null) {
-    core(["label", self, `${HELD_LABEL}=${waitUntil}`]);
+  const started: Started[] = [];
+  if (held !== null) {
+    if (held !== keptHeld) {
+      core(["label", self, `${HELD_LABEL}=${JSON.stringify(held)}`]);
+    }
   } else {
     if (own.labels?.[HELD_LABEL] !== undefined) {
       core(["label", self, `${HELD_LABEL}=`]);
@@ -1187,7 +1235,7 @@ const tick = (args: readonly string[]): string => {
     login,
     runs,
     free: Math.max(0, planned.round.free - startedRuns.length),
-    heldUntil: room === null ? keptHeldUntil : waitUntil,
+    heldUntil: room === null ? (keptHeld?.until ?? keptHeldUntil) : waitUntil,
     weekly,
     passed: deal.passed,
     going: holding.map((t) => ({ kind: t.kind, issue: t.issue, url: t.url })),
@@ -1204,23 +1252,28 @@ const tick = (args: readonly string[]): string => {
   });
   commentEdited(full, machine.id, heartbeatBody);
   const shown = { number: dashboard.number, url: dashboard.url };
-  if (canStart && room !== null && room.status === "wait") {
-    return statusLine({
+  if (held !== null) {
+    return {
       status: "held",
       runs,
-      keep: room.keep,
-      reason: room.reason,
-      until: waitUntil,
-      ...(room.reason === "usage" ? { fiveHour: room.fiveHour, sevenDay: room.sevenDay } : {}),
+      keep: held.keep,
+      ...(held.reason === "usage"
+        ? {
+            reason: held.reason,
+            until: held.until,
+            fiveHour: held.fiveHour,
+            sevenDay: held.sevenDay,
+          }
+        : { reason: held.reason, until: held.until }),
       closed,
       returned,
       superseded,
       going,
       dashboard: shown,
-    });
+    };
   }
   if (going.length === 0 && started.length === 0 && deal.left.length > 0) {
-    return statusLine({
+    return {
       status: "waiting",
       runs,
       left: deal.left,
@@ -1228,10 +1281,10 @@ const tick = (args: readonly string[]): string => {
       returned,
       superseded,
       dashboard: shown,
-    });
+    };
   }
   if (!planned.idle) {
-    return statusLine({
+    return {
       status: "going",
       runs,
       started,
@@ -1241,9 +1294,9 @@ const tick = (args: readonly string[]): string => {
       superseded,
       going,
       dashboard: shown,
-    });
+    };
   }
-  return statusLine({
+  return {
     status: "idle",
     runs,
     started: [],
@@ -1257,7 +1310,25 @@ const tick = (args: readonly string[]): string => {
       decisions: decisionsSince(since),
       waits: [...waitsOf(state, nexts), ...cleanupWaits(cleanupTargets(main))],
     },
-  });
+  };
+};
+
+const shownLine = (self: string, own: CoreDetail, report: Report): string => {
+  const key = reportKeyOf(report);
+  const same = own.labels?.[SHOWN_LABEL] === key;
+  if (!same) {
+    core(["label", self, `${SHOWN_LABEL}=${key}`]);
+  }
+  return statusLine({ ...report, same });
+};
+
+const tickOnce = (args: readonly string[]): string => {
+  if (args.length > 0) {
+    throw new UsageError("tick takes no argument");
+  }
+  const self = selfOf("tick");
+  const drive = driveOf(self);
+  return shownLine(self, drive.own, tick(self, drive));
 };
 
 const waitOn = (self: string, seconds: number): HcAnswer => {
@@ -1271,43 +1342,63 @@ const waitOn = (self: string, seconds: number): HcAnswer => {
   if (result.ok.reason === "timeout") {
     return "timeout";
   }
-  return result.ok.children.length > 0 || result.ok.reason === "message" ? "news" : "empty";
+  if (result.ok.reason === "message") {
+    return "message";
+  }
+  return result.ok.children.length > 0 ? "news" : "empty";
+};
+
+const nobody: RunOptions = {
+  env: Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key === "HC_TERMINAL_ID" || value === undefined ? [] : [[key, value]],
+    ),
+  ),
+};
+
+type Look = { readonly by: WokeBy; readonly answers: readonly WaitAnswer[] };
+
+const look = (self: string, own: CoreDetail): Look => {
+  const began = Date.now();
+  const held = heldLineOf(own);
+  const heldIn = held === null ? null : Date.parse(held.until) - began;
+  const answers: WaitAnswer[] = [];
+  for (;;) {
+    const step = waitStep(answers, Date.now() - began, heldIn);
+    if (step.status === "woke") {
+      return { by: step.by, answers };
+    }
+    if (step.status === "pause") {
+      pause(step.seconds * 1000);
+      answers.push({ seconds: step.seconds, answer: "paused" });
+    } else {
+      answers.push({ seconds: step.seconds, answer: waitOn(self, step.seconds) });
+    }
+  }
 };
 
 const wait = (args: readonly string[]): string => {
   if (args.length > 0) {
     throw new UsageError("wait takes no argument");
   }
-  const self = process.env["HC_TERMINAL_ID"];
-  if (self === undefined || self === "") {
-    return stop("not-drive", "HC_TERMINAL_ID is not set: wait runs only in the drive terminal");
-  }
-  const nobody: RunOptions = {
-    env: Object.fromEntries(
-      Object.entries(process.env).flatMap(([key, value]) =>
-        key === "HC_TERMINAL_ID" || value === undefined ? [] : [[key, value]],
-      ),
-    ),
-  };
-  const own = core<CoreDetail>(["get", self], nobody);
-  if (roleOf(own) !== "drive" || own.labels?.[CLONE_LABEL] === undefined) {
-    return stop("not-drive", `terminal ${self} is not the drive terminal of a clone`);
-  }
+  const self = selfOf("wait");
   const began = Date.now();
-  const heldUntil = heldUntilOf(own);
-  const heldIn = heldUntil === null ? null : heldUntil - began;
-  const answers: WaitAnswer[] = [];
-  for (;;) {
-    const step = waitStep(answers, Date.now() - began, heldIn);
-    if (step.status === "pause") {
-      pause(step.seconds * 1000);
-      answers.push({ seconds: step.seconds, answer: "paused" });
-    } else if (step.status === "wait") {
-      answers.push({ seconds: step.seconds, answer: waitOn(self, step.seconds) });
-    } else {
-      return statusLine({ status: step.status });
+  let spent: readonly WaitAnswer[] = [];
+  while (lookFits(spent, Date.now() - began)) {
+    const { own } = driveOf(self, nobody);
+    const { by, answers } = look(self, own);
+    spent = [...spent, ...answers];
+    if (by === "message") {
+      return statusLine({ status: "woke" });
+    }
+    const told = by === "news" || (by === "held" && heldLineOf(own)?.reason === "usage");
+    const drive = driveOf(self);
+    const report = tick(self, drive);
+    if (told || hasEvents(report) || reportKeyOf(report) !== drive.own.labels?.[SHOWN_LABEL]) {
+      return shownLine(self, drive.own, report);
     }
   }
+  return statusLine({ status: "quiet" });
 };
 
 const main = (argv: readonly string[]): string => {
@@ -1316,7 +1407,7 @@ const main = (argv: readonly string[]): string => {
     case "start":
       return start(rest);
     case "tick":
-      return tick(rest);
+      return tickOnce(rest);
     case "wait":
       return wait(rest);
     default:

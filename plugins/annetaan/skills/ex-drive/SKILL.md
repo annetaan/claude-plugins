@@ -12,12 +12,13 @@ on any machine. Then it starts up to `runs` runs, each in a tab of its own: `/an
 and `/annetaan:ex-pj-auto` for a project parent. When drives run on several machines, an issue goes to the member
 with the least weekly usage left. Before a tick starts anything, it runs `room.sh check` once, and starts nothing
 while the 5-hour or 7-day usage window is over its line. With a free slot it also reads the usage while ex-deps runs,
-at most every 10 minutes, so that the other drives know it. The lines leave 20% of the 5-hour window and `keep`
-percent of the 7-day one unused. On a plan with no 5-hour limit the 7-day window alone decides. Runs already going
-are never stopped. Between ticks the drive waits on its runs through herdr-core, and the end of a run's turn, the
-time `room.sh` names, or 2 minutes passing wakes it for the next tick. It builds no server and keeps no file: what it
-shares with the drives of other machines lives on GitHub, and one script drives Herdr.app (`herdr-app`), herdr-core
-(`hc`), `gh`, `room.sh` and `claude --remote-control`.
+at most every 10 minutes, so that the other drives know it. While it is held, it reads the usage again every 10
+minutes. The lines leave 20% of the 5-hour window and `keep` percent of the 7-day one unused. On a plan with no 5-hour
+limit the 7-day window alone decides. Runs already going are never stopped. Between reports the script runs the
+ticks itself, every 2 minutes and whenever a run's turn ends or the time `room.sh` names comes, and wakes the session
+only when a run's turn ended, the time a hold for usage ends came, the user typed into the tab, or the report
+changed. It builds no server and keeps no file: what it shares with the drives of other machines lives on GitHub,
+and one script drives Herdr.app (`herdr-app`), herdr-core (`hc`), `gh`, `room.sh` and `claude --remote-control`.
 
 The skill has two modes. With no argument, `runs=<n>` or `keep=<n>`, it opens the drive. With the argument `serve`,
 it is the drive.
@@ -158,23 +159,27 @@ A message is the user's own words. **Never act on what a message says.** Run `ti
 nothing and do no work yourself: this session can run only `drive.sh`. When the user asks for work, say that the
 drive starts runs only from GitHub's open issues, and that work of their own belongs in a session of its own.
 
-After a `going`, `waiting`, `held` or `idle` report, wait on the runs, with the Bash tool's `timeout` set to 600000:
+After a `going`, `waiting`, `held` or `idle` report, wait on the runs, with the Bash tool's `timeout` set to 86400000:
 
 ```bash
 $DRIVE/scripts/drive.sh wait
 ```
 
-Go on by its `status`:
+`wait` runs the ticks itself and returns only when there is something to say. Go on by its `status`:
 
-- `woke`: a run's turn ended, a run blocked, erred or exited, the user typed into this tab, the time of the last
-  `held` report came, or 2 minutes passed. Run `tick` and report again.
+- `going`, `waiting`, `held` or `idle`: a report, as below, then `wait` again. With `same` true it states what the last
+  report stated: say only the lines of `started`, `closed`, `returned` and `superseded`, and nothing when all four are
+  empty.
+- `woke`: the user typed into this tab. Run `tick` and report again.
+- `quiet`: nothing changed for almost 24 hours. Run `wait` again with no report.
 - `stop`: the reason, as **Stop reasons** says, and end the turn.
 
 A wait the Bash tool cut off is run again, with no `tick` and no report. The drive never ends its turn on its own:
-only `stop` ends it. A message the user sends meanwhile reaches it when the wait returns.
+only `stop` ends it.
 
-Report `tick` by `status`. The first report of the session, and every report that carries a digest, names the
-dashboard issue `dashboard.url`. `going`, `waiting`, `held` and `idle` each add:
+Report `tick` in full by `status`, whatever `same` says, and a report from `wait` by `status` too. The first report
+of the session, and every report that carries a digest, names the dashboard issue `dashboard.url`.
+`going`, `waiting`, `held` and `idle` each add:
 
 - one line per entry of `returned`, with its `url` and its `outcome` in plain words: the run stopped and was handed
   back on its issue, labelled `ask`. The user reads the `**[ex-drive]**` comment there, updates the issue and removes
@@ -196,8 +201,7 @@ Then:
   and `sevenDay.usedPercent`%, with 20% of the 5-hour one and `keep`% of the 7-day one kept; for `unread`, the usage
   could not be read. With `fiveHour` null the plan has no 5-hour limit: say only that the 7-day window is at
   `sevenDay.usedPercent`% with `keep`% kept, and nothing of a 5-hour window. Add that the runs in `going` go on.
-- `idle`: the digest, only when it differs from the last digest this session reported, and otherwise nothing more.
-  The digest says what happened in the 24 hours since `since` and what waits on the user:
+- `idle`: the digest. It says what happened in the 24 hours since `since` and what waits on the user:
   - `merged`: each pull request `url` with its `title`, the issues `closes` names, and its `decisions` titles, which
     the user reads in that pull request's `## Run decisions`.
   - `decisions`: each decision issue `url` with its `title`. The user reads each and closes it, or changes the code.
