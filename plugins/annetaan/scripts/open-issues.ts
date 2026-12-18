@@ -7,7 +7,11 @@ import { Failure } from "./status.ts";
 
 const HOLD_LABELS: readonly string[] = ["ask", "decision"];
 
-export const DASHBOARD_LABEL = "drive-dashboard";
+export const DRIVE_DASHBOARD_LABEL = "drive-dashboard";
+
+export const DEPS_DASHBOARD_LABEL = "deps-dashboard";
+
+export const DASHBOARD_LABELS: readonly string[] = [DRIVE_DASHBOARD_LABEL, DEPS_DASHBOARD_LABEL];
 
 const ISSUES_QUERY = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){
   label(name:"ask"){name}
@@ -142,7 +146,7 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
   const issues = nodes.map((node): Issue => {
     const labels = node.labels.nodes.map((label) => label.name);
     const assignees = node.assignees.nodes.map((assignee) => assignee.login);
-    const dashboard = labels.includes(DASHBOARD_LABEL);
+    const dashboard = labels.some((label) => DASHBOARD_LABELS.includes(label));
     const project = labels.includes("project");
     const started = project && refs.has(String(node.number));
     const hold =

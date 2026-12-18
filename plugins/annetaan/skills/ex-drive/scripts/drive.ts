@@ -2,9 +2,21 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { mainWorktree } from "../../../scripts/clone.ts";
 import { environment, run, type RunOptions } from "../../../scripts/command.ts";
-import { filed, LABELS } from "../../../scripts/issue.ts";
 import {
-  DASHBOARD_LABEL,
+  bodyEdited,
+  commentDeleted,
+  commentEdited,
+  commentPosted,
+  commentsOf,
+  keptDashboard,
+  labelEnsured,
+  lowestOpenDashboard,
+  type DashboardSpec,
+} from "../../../scripts/dashboards.ts";
+import { LABELS } from "../../../scripts/issue.ts";
+import {
+  DEPS_DASHBOARD_LABEL,
+  DRIVE_DASHBOARD_LABEL,
   originDefault,
   readGithub,
   repo,
@@ -15,10 +27,8 @@ import {
 import { macSleep } from "../../../scripts/pmset.ts";
 import { readExpressNext } from "../../../scripts/project.ts";
 import { pause } from "../../../scripts/clock.ts";
-import {
-  DRIVE_HEARTBEAT_PREFIX,
-  DRIVE_LOCK_PREFIX,
-} from "../../../scripts/pure/comment-markers.ts";
+import { DRIVE_HEARTBEAT_PREFIX, DRIVE_MARKER } from "../../../scripts/pure/comment-markers.ts";
+import { DEPS_LOCK_TTL_MS, depsLockOf } from "../../../scripts/pure/deps-dashboard.ts";
 import { ROLE_LABEL, roleOf, type CoreDetail } from "../../../scripts/pure/drive-terminal.ts";
 import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
 import { parseExcludeLabels } from "../../../scripts/pure/exclude-labels.ts";
@@ -79,23 +89,14 @@ import {
   deadTakeoverIssuesOf,
   heartbeatAt,
   HEARTBEAT_STALE_MS,
-  LOCK_TTL_MS,
-  lockStateOf,
-  lowestKept,
   MERGED_WINDOW_MS,
   othersOf,
   ownHeartbeatIssuesOf,
   parseHeartbeats,
-  parseLockComments,
   renderDashboardBody,
   renderHeartbeat,
-  renderLockBody,
-  resolveDashboard,
   snapshotOf,
   type Announcement,
-  type DashboardComment,
-  type KeptDashboard,
-  type LockState,
   type MachineHeartbeat,
 } from "./pure/dashboard.ts";
 import {
@@ -151,7 +152,7 @@ start   {"status":"started"|"restarted","terminal","tab":"ex-drive","session","r
         round reads the usage at the new keep.
         mac, in both: {"sleep","power":"ac"|"battery"}, how this Mac sleeps. sleep is the minutes under AC Power
         in pmset -g custom, 0 for never. null where pmset gives no such value; the drive starts all the same.
-tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
+tick    Keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
         reopens the lowest closed one or creates one when none is open, and closes every open one but the lowest.
         Each drive keeps one heartbeat comment there with the issues it holds, and edits it first in every tick,
         before it reads the comments and then the issues it decides from. An issue a heartbeat untouched
@@ -166,10 +167,13 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         tab and keeps the issue in its own heartbeat. No drive takes over an issue that a silent heartbeat gives back. An issue another heartbeat announces
         it takes from this login is not this drive's to run: it closes a live run on it, starts none, writes
         nothing on it and keeps it in its own heartbeat while it is still assigned. No drive starts an announced
-        issue that is assigned to nobody. ex-deps starts only under the lock comment
-        "${DRIVE_LOCK_PREFIX}<login> (updated <time>)" on the dashboard, and only when the set of stale issues
-        changed. The lock comment carries its update time, every tick refreshes it while this drive's ex-deps
-        works, and it lapses ${LOCK_TTL_MS / 60_000} minutes after its last refresh. A run starts only after the
+        issue that is assigned to nobody. The drive reads the lock of ex-deps on the lowest open issue labelled
+        ${DEPS_DASHBOARD_LABEL} and holds none: while that lock is live, whoever holds it, the drive starts nothing,
+        neither ex-deps nor a run. ex-deps takes and releases the lock itself, and the lock lapses
+        ${DEPS_LOCK_TTL_MS / 60_000} minutes after its last refresh. Otherwise ex-deps starts only when the set of stale
+        issues changed. The drive edits the dashboard's body whenever it differs from what it renders, with no
+        lock. An ex-deps terminal this tick closes while the lock is live clears the drive's ${STALE_LABEL}
+        label, so ex-deps starts again once the lock is free. A run starts only after the
         drive's login won the claim on its issue. The drive reads the issue again, and drops the claim or the takeover
         with nothing written on it when a person labelled the plain issue doing since the tick read it. Then it takes
         the silent login off in a takeover, assigns the issue to its own and reads the issue once more. When
@@ -212,17 +216,18 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         left:       [{"issue","url","why":"order","to"} | {"issue","url","why":"reading","of":[<login>...]}], the
                     issues this drive left: to is the member the order gives it to, of the members whose reading
                     is missing or old
-        closed:     [{"kind","issue","url","terminal"}], the runs that finished, killed and removed
+        closed:     [{"kind","issue","url","terminal"}], the runs that finished, killed and removed. An ex-deps
+                    terminal finished once its turn is over, done or idle
         returned:   [{"kind","issue","url","terminal","outcome":"asks"|"error"|"ended"|"exited"}], the runs
                     that stopped, returned on their issue, killed and removed
-        superseded: [{"kind","issue","url","terminal"}], the runs whose issue or lock another login holds now,
+        superseded: [{"kind","issue","url","terminal"}], the runs whose issue another login holds now,
                     whose plain issue a person took and labelled doing, or whose issue another login announced it
                     takes from this one, killed and removed. A run whose tab was closed is listed here too when its
                     give-back met such an announcement or a person's take, and a run that stopped also when its
                     issue was lost or closed before its return: the drive takes its login off when it is still there,
                     unless a person took the issue. Nothing else is written to GitHub for them, but driving comes
-                    off an issue a person took. An ex-deps superseded this way
-                    clears the drive's ${STALE_LABEL} label, so a later tick starts ex-deps again
+                    off an issue a person took. An ex-deps terminal is judged by its status alone and is never
+                    listed here
         going:      [{"kind","issue","url","terminal","status":"working"|"idle"|"none"}]
         dashboard:  {"number","url"}
         same:       true when the report states what the last report printed stated, the status, left, the
@@ -235,8 +240,8 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
                     labelled decision created since then. waits, each with why:
                     unjudged  {"issues"}, issues of the set still stale after the last ex-deps, left out of the
                               pick. ex-deps starts again for them once the stale set changes (the sha256 kept
-                              in the drive's ${STALE_LABEL} label) or once an ex-deps that lost its lock was
-                              killed
+                              in the drive's ${STALE_LABEL} label) or once an ex-deps terminal closed while
+                              the lock was live
                     hold      {"url","blocks"}, an open ask, decision or excluded issue and the issues it holds
                               back
                     project   {"url","next":"user"|"stop","reason","issues"}, a parent free to start whose
@@ -614,129 +619,22 @@ const lines = <T>(text: string, what: string): readonly T[] =>
     .filter((line) => line.trim() !== "")
     .map((line) => parsed(line, what) as T);
 
-const labelEnsured = (name: string, color: string, description: string): void => {
-  const result = run([
-    "gh",
-    "label",
-    "create",
-    name,
-    "--color",
-    color,
-    "--description",
-    description,
-  ]);
-  if (result.code !== 0 && !result.stderr.includes("already exists")) {
-    throw new Failure(`cannot create the label ${name}: ${result.stderr.trim()}`);
-  }
-};
-
-const DASHBOARD_TITLE = "ex-drive dashboard";
-
-const DASHBOARD_DESCRIPTION = "Live status dashboard and lock coordination for ex-drive.";
-
 const ASK_DESCRIPTION =
   "A decision only you can make. The issues it blocks wait until you close it.";
 
-type Dashboard = { readonly number: number; readonly url: string; readonly body: string };
-
-const dashboardNumbers = (full: string, state: "open" | "closed"): readonly number[] =>
-  lines<number>(
-    gh([
-      "api",
-      "--paginate",
-      `repos/${full}/issues?labels=${DASHBOARD_LABEL}&state=${state}&per_page=100`,
-      "--jq",
-      ".[] | select(.pull_request == null) | .number",
-    ]),
-    "gh api issues",
-  );
-
-const keptDashboard = (full: string): KeptDashboard => {
-  const open = dashboardNumbers(full, "open");
-  const found = resolveDashboard(open, open.length > 0 ? [] : dashboardNumbers(full, "closed"));
-  if ("keep" in found) {
-    return found;
-  }
-  if (found.action === "reopen") {
-    gh(["issue", "reopen", String(found.number)]);
-    return { keep: found.number, close: [] };
-  }
-  labelEnsured(DASHBOARD_LABEL, "C5DEF5", DASHBOARD_DESCRIPTION);
-  const created = filed(
-    gh([
-      "issue",
-      "create",
-      "--title",
-      DASHBOARD_TITLE,
-      "--label",
-      DASHBOARD_LABEL,
-      "--body",
-      renderDashboardBody({ working: [], waits: [], merged: [] }),
-    ]),
-  );
-  return lowestKept(created.number, dashboardNumbers(full, "open"));
+const DRIVE_DASHBOARD: DashboardSpec = {
+  label: DRIVE_DASHBOARD_LABEL,
+  title: "ex-drive dashboard",
+  color: "C5DEF5",
+  description: "Live status dashboard for ex-drive.",
+  marker: DRIVE_MARKER,
+  body: renderDashboardBody({ working: [], waits: [], merged: [] }),
 };
 
-const dashboardOf = (full: string): Dashboard => {
-  const kept = keptDashboard(full);
-  for (const n of kept.close) {
-    gh([
-      "issue",
-      "close",
-      String(n),
-      "--reason",
-      "not planned",
-      "--comment",
-      `**[ex-drive]** Closed as a duplicate of #${kept.keep}.`,
-    ]);
-  }
-  return parsed(
-    gh(["issue", "view", String(kept.keep), "--json", "number,url,body"]),
-    "gh issue view",
-  ) as Dashboard;
+const depsLocked = (full: string, now: number): boolean => {
+  const n = lowestOpenDashboard(full, DEPS_DASHBOARD_LABEL);
+  return n !== null && depsLockOf(commentsOf(full, n), now).holder !== null;
 };
-
-type RawComment = {
-  readonly id: number;
-  readonly login: string;
-  readonly body: string;
-  readonly created_at: string;
-  readonly updated_at: string;
-};
-
-const commentsOf = (full: string, n: number): readonly DashboardComment[] =>
-  lines<RawComment>(
-    gh([
-      "api",
-      "--paginate",
-      `repos/${full}/issues/${n}/comments`,
-      "--jq",
-      ".[] | {id, login: .user.login, body, created_at, updated_at}",
-    ]),
-    "gh api comments",
-  ).map((c) => ({
-    id: c.id,
-    login: c.login,
-    body: c.body,
-    createdAtMs: Date.parse(c.created_at),
-    updatedAtMs: Date.parse(c.updated_at),
-  }));
-
-const commentPosted = (full: string, n: number, body: string): number =>
-  Number(
-    gh(["api", `repos/${full}/issues/${n}/comments`, "-f", `body=${body}`, "--jq", ".id"]).trim(),
-  );
-
-const commentEdited = (full: string, id: number, body: string): void => {
-  gh(["api", "-X", "PATCH", `repos/${full}/issues/comments/${id}`, "-f", `body=${body}`]);
-};
-
-const commentDeleted = (full: string, id: number): void => {
-  gh(["api", "-X", "DELETE", `repos/${full}/issues/comments/${id}`]);
-};
-
-const lockOf = (full: string, n: number, login: string, now: number): LockState =>
-  lockStateOf(parseLockComments(commentsOf(full, n), now, LOCK_TTL_MS), login);
 
 type OwnComment = { readonly id: number; readonly body: string };
 
@@ -981,13 +879,10 @@ const tick = (self: string, { own, main }: Drive): Report => {
   const full = repo();
   const login = gh(["api", "user", "--jq", ".login"]).trim();
   const now = Date.now();
-  const dashboard = dashboardOf(full);
+  const dashboard = keptDashboard(full, DRIVE_DASHBOARD);
   const machine = machineRefreshed(full, dashboard.number, login, now);
   const comments = commentsOf(full, dashboard.number);
-  const lock = lockStateOf(parseLockComments(comments, now, LOCK_TTL_MS), login);
-  for (const id of [...lock.expiredIds, ...lock.ownExtraIds]) {
-    commentDeleted(full, id);
-  }
+  const locked = depsLocked(full, now);
   const heartbeats = parseHeartbeats(comments, now, HEARTBEAT_STALE_MS);
   const heartbeat = heartbeats.find((hb) => hb.commentId === machine.id);
   const contested = contestedIssuesOf(heartbeats, login);
@@ -1017,7 +912,7 @@ const tick = (self: string, { own, main }: Drive): Report => {
     login,
     deadTakeoverIssues: deadTakeoverIssuesOf(heartbeats, login),
     ownHeartbeatIssues: ownHeartbeatIssuesOf(heartbeats, login),
-    depsLockHolder: lock.holder,
+    depsLocked: locked,
     others: othersOf(heartbeats, login),
     passed: heartbeat?.passed ?? new Map(),
     contested,
@@ -1062,9 +957,6 @@ const tick = (self: string, { own, main }: Drive): Report => {
     } else if (outcome === "superseded") {
       removed(terminal);
       superseded.push(listing(terminal));
-      if (terminal.kind === "deps") {
-        core(["label", self, `${STALE_LABEL}=`]);
-      }
     } else if (outcome === "released") {
       core(["rm", terminal.terminal]);
       if (n !== null) {
@@ -1117,6 +1009,12 @@ const tick = (self: string, { own, main }: Drive): Report => {
       returned.push({ ...listing(terminal), outcome });
     }
   }
+  if (
+    locked &&
+    planned.round.judged.some((j) => j.terminal.kind === "deps" && j.outcome !== "going")
+  ) {
+    core(["label", self, `${STALE_LABEL}=`]);
+  }
   const goingJudged = planned.round.judged.filter((j) => j.outcome === "going");
   const going = goingJudged.map(({ terminal }): Going => ({
     ...listing(terminal),
@@ -1167,8 +1065,6 @@ const tick = (self: string, { own, main }: Drive): Report => {
           now,
         )
       : { starts: [], left: [], passed: planned.passed };
-  const lockBody = renderLockBody(login, new Date(now).toISOString());
-  let lockNow = lock;
   const started: Started[] = [];
   if (held !== null) {
     if (held !== keptHeld) {
@@ -1180,15 +1076,6 @@ const tick = (self: string, { own, main }: Drive): Report => {
     }
     for (const s of [...planned.starts, ...deal.starts]) {
       if (s.kind === "deps") {
-        const posted = commentPosted(full, dashboard.number, lockBody);
-        lockNow = lockOf(full, dashboard.number, login, now);
-        if (!sameLogin(lockNow.holder, login)) {
-          commentDeleted(full, posted);
-          continue;
-        }
-        for (const id of lockNow.ownExtraIds) {
-          commentDeleted(full, id);
-        }
         core(["label", self, `${STALE_LABEL}=${planned.staleHash}`]);
       } else {
         const issue = github.issues.find((found) => found.number === s.issue);
@@ -1207,36 +1094,16 @@ const tick = (self: string, { own, main }: Drive): Report => {
     }
   }
   const since = new Date(now - MERGED_WINDOW_MS).toISOString();
-  const lockedByOther = lockNow.holder !== null && !sameLogin(lockNow.holder, login);
-  const merged = lockedByOther && !planned.idle ? [] : mergedSince(origin.branch, since);
-  if (!lockedByOther) {
-    const body = renderDashboardBody(
-      snapshotOf(
-        github.issues.filter((issue) => !issue.dashboard),
-        dashboardWaitsOf(state, nexts),
-        merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
-      ),
-    );
-    const edited = (): void => {
-      gh(["api", "-X", "PATCH", `repos/${full}/issues/${dashboard.number}`, "-f", `body=${body}`]);
-    };
-    if (lockNow.holder !== null && lockNow.holderCommentId !== null) {
-      if (body !== dashboard.body) {
-        edited();
-      }
-      const depsGoing = goingJudged.filter((j) => j.terminal.kind === "deps");
-      if (depsGoing.some((j) => j.terminal.status === "working")) {
-        commentEdited(full, lockNow.holderCommentId, lockBody);
-      } else if (depsGoing.length === 0 && !started.some((s) => s.kind === "deps")) {
-        commentDeleted(full, lockNow.holderCommentId);
-      }
-    } else if (body !== dashboard.body) {
-      const posted = commentPosted(full, dashboard.number, lockBody);
-      if (sameLogin(lockOf(full, dashboard.number, login, now).holder, login)) {
-        edited();
-      }
-      commentDeleted(full, posted);
-    }
+  const merged = mergedSince(origin.branch, since);
+  const body = renderDashboardBody(
+    snapshotOf(
+      github.issues.filter((issue) => !issue.dashboard),
+      dashboardWaitsOf(state, nexts),
+      merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
+    ),
+  );
+  if (body !== dashboard.body) {
+    bodyEdited(full, dashboard.number, body);
   }
   const startedRuns = started.filter((s) => s.kind !== "deps");
   const holding = [...going, ...started];

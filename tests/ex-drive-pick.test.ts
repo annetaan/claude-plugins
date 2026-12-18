@@ -282,7 +282,7 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   login: ME,
   deadTakeoverIssues: new Map(),
   ownHeartbeatIssues: new Set(),
-  depsLockHolder: null,
+  depsLocked: false,
   others: [],
   passed: new Map(),
   contested: new Map(),
@@ -312,11 +312,11 @@ const startedNumbers = (s: TickState, nexts: ReadonlyMap<number, NextRead> = new
 test("a run whose done report comes after its issue closed is finished", () => {
   const shown = new Set(["t1"]);
   assert.equal(
-    outcomeOf(term("t1", 5, "done", { statusMs: 200 }), end(5, 100), shown, ME, null, NO_ISSUE),
+    outcomeOf(term("t1", 5, "done", { statusMs: 200 }), end(5, 100), shown, ME, NO_ISSUE),
     "finished",
   );
   assert.equal(
-    outcomeOf(term("t1", 5, null, { live: false }), end(5, 100), shown, ME, null, NO_ISSUE),
+    outcomeOf(term("t1", 5, null, { live: false }), end(5, 100), shown, ME, NO_ISSUE),
     "finished",
   );
   const s = state({
@@ -331,20 +331,17 @@ test("a run whose done report comes after its issue closed is finished", () => {
 
 test("a run whose done report came before its issue closed is ended, not finished", () => {
   assert.equal(
-    outcomeOf(term("t1", 5, "done", { statusMs: 50 }), end(5, 100), new Set(), ME, null, NO_ISSUE),
+    outcomeOf(term("t1", 5, "done", { statusMs: 50 }), end(5, 100), new Set(), ME, NO_ISSUE),
     "ended",
   );
-  assert.equal(outcomeOf(term("t1", 5, "done"), end(5), new Set(), ME, null, NO_ISSUE), "ended");
-  assert.equal(
-    outcomeOf(term("t1", 5, "working"), end(5, 100), new Set(), ME, null, NO_ISSUE),
-    "going",
-  );
+  assert.equal(outcomeOf(term("t1", 5, "done"), end(5), new Set(), ME, NO_ISSUE), "ended");
+  assert.equal(outcomeOf(term("t1", 5, "working"), end(5, 100), new Set(), ME, NO_ISSUE), "going");
 });
 
 test("a finished terminal no tab shows is released and holds nothing", () => {
   const released = term("t1", 5, null, { live: false });
-  assert.equal(outcomeOf(released, end(5), new Set(), ME, null, NO_ISSUE), "released");
-  assert.equal(outcomeOf(released, end(5), new Set(["t1"]), ME, null, NO_ISSUE), "exited");
+  assert.equal(outcomeOf(released, end(5), new Set(), ME, NO_ISSUE), "released");
+  assert.equal(outcomeOf(released, end(5), new Set(["t1"]), ME, NO_ISSUE), "exited");
   const s = state({ terminals: [finishedDeps, released], ends: ends(end(5)), issues: [issue(5)] });
   const round = roundOf(s);
   assert.deepEqual([...round.held], []);
@@ -489,11 +486,8 @@ test("free slots count only going runs, and the deps terminal counts for none", 
 
 test("no run starts in a round while its deps run goes", () => {
   const issues = [issue(5), issue(6)];
-  for (const status of ["working", "idle", null] as const) {
-    assert.deepEqual(
-      plannedRuns(state({ terminals: [term("td", null, status)], issues, depsLockHolder: ME })),
-      [],
-    );
+  for (const status of ["working", null] as const) {
+    assert.deepEqual(plannedRuns(state({ terminals: [term("td", null, status)], issues })), []);
   }
   assert.deepEqual(startedNumbers(state({ issues })), [5, 6]);
 });
@@ -570,7 +564,7 @@ test("a done or finished deps terminal is removed and never held, and its stale 
   assert.deepEqual(held.stale, []);
 });
 
-test("a blocked or errored deps terminal under the own lock is judged by its outcome alone", () => {
+test("a blocked or errored deps terminal with no live lock frees the pick", () => {
   const issues = [issue(5), issue(6)];
   for (const [status, outcome] of [
     ["blocked", "asks"],
@@ -580,7 +574,6 @@ test("a blocked or errored deps terminal under the own lock is judged by its out
       terminals: [term("td", null, status)],
       shown: new Set(["td"]),
       issues,
-      depsLockHolder: ME,
     });
     assert.equal(roundOf(s).judged[0]?.outcome, outcome);
     assert.equal(roundOf(s).deps, "pick");
@@ -675,28 +668,22 @@ test("a run whose issue no longer lists the login is superseded, or finished whe
     assignees: ["Rival"],
   });
   const none = new Set<string>();
+  assert.equal(outcomeOf(run("t1", 5, "working"), theirs(5), none, ME, NO_ISSUE), "superseded");
+  assert.equal(outcomeOf(run("t1", 5, "blocked"), theirs(5), none, ME, NO_ISSUE), "superseded");
   assert.equal(
-    outcomeOf(run("t1", 5, "working"), theirs(5), none, ME, null, NO_ISSUE),
+    outcomeOf(term("t1", 5, null, { live: false }), theirs(5), new Set(["t1"]), ME, NO_ISSUE),
     "superseded",
   );
   assert.equal(
-    outcomeOf(run("t1", 5, "blocked"), theirs(5), none, ME, null, NO_ISSUE),
+    outcomeOf(term("t1", 5, "done", { statusMs: 50 }), theirs(5, 100), none, ME, NO_ISSUE),
     "superseded",
   );
   assert.equal(
-    outcomeOf(term("t1", 5, null, { live: false }), theirs(5), new Set(["t1"]), ME, null, NO_ISSUE),
-    "superseded",
-  );
-  assert.equal(
-    outcomeOf(term("t1", 5, "done", { statusMs: 50 }), theirs(5, 100), none, ME, null, NO_ISSUE),
-    "superseded",
-  );
-  assert.equal(
-    outcomeOf(term("t1", 5, "done", { statusMs: 200 }), theirs(5, 100), none, ME, null, NO_ISSUE),
+    outcomeOf(term("t1", 5, "done", { statusMs: 200 }), theirs(5, 100), none, ME, NO_ISSUE),
     "finished",
   );
   assert.equal(
-    outcomeOf(run("t1", 5, "working"), { ...end(5), assignees: ["ME"] }, none, ME, null, NO_ISSUE),
+    outcomeOf(run("t1", 5, "working"), { ...end(5), assignees: ["ME"] }, none, ME, NO_ISSUE),
     "going",
   );
   const s = state({
@@ -710,32 +697,24 @@ test("a run whose issue no longer lists the login is superseded, or finished whe
   assert.deepEqual(startedNumbers(s), []);
 });
 
-test("a live deps terminal is superseded when another login holds the lock or nobody does", () => {
+test("a deps terminal is judged by its status alone", () => {
   const none = new Set<string>();
-  for (const status of ["working", "idle", null, "blocked", "error"] as const) {
+  for (const [status, outcome] of [
+    ["working", "going"],
+    ["idle", "finished"],
+    [null, "going"],
+    ["blocked", "asks"],
+    ["error", "error"],
+    ["done", "finished"],
+  ] as const) {
     assert.equal(
-      outcomeOf(term("td", null, status), undefined, none, ME, "other", NO_ISSUE),
-      "superseded",
-      String(status),
-    );
-    assert.notEqual(
-      outcomeOf(term("td", null, status), undefined, none, ME, "Me", NO_ISSUE),
-      "superseded",
+      outcomeOf(term("td", null, status), undefined, none, ME, NO_ISSUE),
+      outcome,
       String(status),
     );
   }
-  for (const status of ["working", "idle", null] as const) {
-    assert.equal(
-      outcomeOf(term("td", null, status), undefined, none, ME, null, NO_ISSUE),
-      "superseded",
-    );
-  }
   assert.equal(
-    outcomeOf(term("td", null, "done"), undefined, none, ME, "other", NO_ISSUE),
-    "finished",
-  );
-  assert.equal(
-    outcomeOf(term("td", null, null, { live: false }), undefined, none, ME, "other", NO_ISSUE),
+    outcomeOf(term("td", null, null, { live: false }), undefined, none, ME, NO_ISSUE),
     "finished",
   );
 });
@@ -828,13 +807,13 @@ test("a contested own issue yields: it never starts, its files hold back others,
   );
   const none = new Set<string>();
   const outcome = (t: DriveTerminal, closedAtMs: number | null = null) =>
-    outcomeOf(t, end(5, closedAtMs), none, ME, null, contested);
+    outcomeOf(t, end(5, closedAtMs), none, ME, contested);
   for (const status of ["working", "blocked", "error", "done"] as const) {
     assert.equal(outcome(run("t1", 5, status)), "superseded", status);
   }
   assert.equal(outcome(term("t1", 5, "done", { statusMs: 200 }), 100), "finished");
   assert.equal(outcome(term("t1", 5, null, { live: false })), "released");
-  assert.equal(outcomeOf(run("t1", 6, "working"), end(6), none, ME, null, contested), "going");
+  assert.equal(outcomeOf(run("t1", 6, "working"), end(6), none, ME, contested), "going");
   const live = { ...s, terminals: [finishedDeps, run("t1", 5, "working")], ends: ends(end(5)) };
   assert.deepEqual([...roundOf(live).yielding], [5]);
   assert.equal(roundOf(live).free, 2);
@@ -931,7 +910,7 @@ test("a run on an issue a person took by hand is superseded, or finished when it
   const none = new Set<string>();
   for (const labels of TAKEN_LABELS) {
     const outcome = (t: DriveTerminal, closedAtMs: number | null = null) =>
-      outcomeOf(t, { ...end(5, closedAtMs), labels }, none, ME, null, NO_ISSUE);
+      outcomeOf(t, { ...end(5, closedAtMs), labels }, none, ME, NO_ISSUE);
     for (const status of ["working", "idle", "blocked", "error", "done", null] as const) {
       assert.equal(outcome(run("t1", 5, status)), "superseded", String(status));
     }
@@ -1021,21 +1000,26 @@ test("an own issue with ask and driving, listed and run by no terminal, is a ret
   assert.deepEqual(startedNumbers(s), []);
 });
 
-test("with stale issues and the lock held by another login nothing starts", () => {
+test("depsPhase is going while depsLocked", () => {
+  for (const issues of [[issue(5, { record: null }), issue(6)], [issue(6)]]) {
+    const planned = plan(state({ terminals: [], issues, depsLocked: true }), new Map());
+    assert.equal(planned.round.deps, "going");
+    assert.deepEqual([...planned.starts, ...planned.shared], []);
+  }
+  const free = state({ terminals: [], issues: [issue(5, { record: null }), issue(6)] });
+  assert.deepEqual(plan(free, new Map()).starts, [{ kind: "deps", issue: null, url: null }]);
+});
+
+test("an idle ex-deps tab with no live lock holds no pick", () => {
   const s = state({
-    terminals: [],
-    issues: [issue(5, { record: null }), issue(6)],
-    depsLockHolder: "Other",
+    terminals: [term("td", null, "idle")],
+    shown: new Set(["td"]),
+    issues: [issue(5), issue(6)],
   });
-  const planned = plan(s, new Map());
-  assert.equal(planned.round.deps, "going");
-  assert.deepEqual([...planned.starts, ...planned.shared], []);
-  const ours = state({
-    terminals: [],
-    issues: [issue(5, { record: null }), issue(6)],
-    depsLockHolder: "ME",
-  });
-  assert.deepEqual(plan(ours, new Map()).starts, [{ kind: "deps", issue: null, url: null }]);
+  const round = roundOf(s);
+  assert.equal(round.judged[0]?.outcome, "finished");
+  assert.equal(round.deps, "pick");
+  assert.deepEqual(startedNumbers(s), [5, 6]);
 });
 
 test("ex-deps starts only when the stale set changed", () => {

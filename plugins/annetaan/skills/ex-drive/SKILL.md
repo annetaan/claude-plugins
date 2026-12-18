@@ -1,6 +1,6 @@
 ---
 name: ex-drive
-description: Keeps starting express runs in Herdr.app tabs, looking at GitHub every 2 minutes also when nothing can start. Run from a session inside a Herdr.app space of the clone, it opens one drive session with Remote Control in a tab of its own. Each member runs one drive on their own machine and GitHub account. A drive claims an issue by assigning it before its run starts, and one drive-dashboard issue shows every machine's status, runs ex-deps on one machine at a time and lets a drive take over a silent machine's issues. The drive starts ex-deps when an issue changed, then up to two runs at once (runs=<n> sets another count), each in a tab of its own with Remote Control, ex-workflow for a plain issue and ex-pj-auto for a project parent, picking only issues no open issue blocks. It starts anything only while the usage windows have room, keeping 20% of any 5-hour one and keep=<n>%, 10 by default, of the 7-day one unused. It closes the tab of a run that merged, hands a stopped run back on its issue labelled ask with what it needs from you, and when nothing can start, prints a digest of what merged, the decisions and what waits on you. Closing the drive's tab ends its runs. The repository opts in with `express: true` and `decisions: issue`, the default, or `decisions: pr` in `.claude/annetaan-settings.md`. Use it only when the user names this skill or invokes /annetaan:ex-drive, because it opens Herdr.app tabs and starts Claude Code sessions that merge pull requests, write to GitHub, delete branches and remove worktrees.
+description: Keeps starting express runs in Herdr.app tabs, looking at GitHub every 2 minutes also when nothing can start. Run from a session inside a Herdr.app space of the clone, it opens one drive session with Remote Control in a tab of its own. Each member runs one drive on their own machine and GitHub account. A drive claims an issue by assigning it before its run starts, and one drive-dashboard issue shows every machine's status and lets a drive take over a silent machine's issues. The drive starts ex-deps when an issue changed and no ex-deps run holds its lock, then up to two runs at once (runs=<n> sets another count), each in a tab of its own with Remote Control, ex-workflow for a plain issue and ex-pj-auto for a project parent, picking only issues no open issue blocks. It starts anything only while the usage windows have room, keeping 20% of any 5-hour one and keep=<n>%, 10 by default, of the 7-day one unused. It closes the tab of a run that merged, hands a stopped run back on its issue labelled ask with what it needs from you, and when nothing can start, prints a digest of what merged, the decisions and what waits on you. Closing the drive's tab ends its runs. The repository opts in with `express: true` and `decisions: issue`, the default, or `decisions: pr` in `.claude/annetaan-settings.md`. Use it only when the user names this skill or invokes /annetaan:ex-drive, because it opens Herdr.app tabs and starts Claude Code sessions that merge pull requests, write to GitHub, delete branches and remove worktrees.
 ---
 
 # ex-drive
@@ -57,9 +57,11 @@ one account are not supported. The drives share their state on GitHub:
   minutes ago or more starts on that drive at its next tick, whatever the order says. A drive starts the issues its own
   comment still lists at once, whatever is left. A drive of an older plugin version writes no reading in this form and
   claims at once, which holds the others up to 15 minutes per issue, so each member updates the plugin.
-- **The ex-deps lock.** ex-deps runs on one machine at a time, under a `**[ex-drive]** lock: <login>` comment on the
-  dashboard issue. The comment carries its update time, and the holding drive refreshes it on every tick while
-  ex-deps runs. It lapses 30 minutes after its last refresh, so a drive that stopped ticking loses it.
+- **The ex-deps lock.** ex-deps holds a lock of its own, a `**[ex-deps]** Lock: <login>` comment on its
+  `deps-dashboard` issue, so one ex-deps run works at a time, whether a person started it or a drive did. The drive
+  takes no lock: it reads that comment every tick, and while a lock is live it starts neither ex-deps nor a run. The
+  lock lapses 10 minutes after its last refresh, so a run whose machine stopped holds no drive back for longer. The
+  drive edits the dashboard's body whenever it changed, with no lock.
 - **Takeover.** A machine whose comment was last updated 15 minutes ago or more is silent. Another drive takes over the
   issues that comment lists, and never a plain issue labelled `doing`, which a member took up by hand. It first writes
   `Taking over: #<n> from <login>` into its own comment and reads the comments again. When the silent machine updated
@@ -190,8 +192,9 @@ of the session, and every report that carries a digest, names the dashboard issu
   back on its issue, labelled `ask`. The user reads the `**[ex-drive]**` comment there, updates the issue and removes
   `ask` to give it back to the drives.
 - one line per entry of `superseded`, with its `url`: another machine or a person holds the issue now, also the user who
-  took it by hand under this account, or another machine is taking it over, so this machine closed its tab. For ex-deps
-  it means this machine lost the lock, and the drive starts ex-deps again once the lock is free.
+  took it by hand under this account, or another machine is taking it over, so this machine closed its tab. An ex-deps
+  tab never shows here: it is closed by its status alone, and when it ended while a lock was live, the drive starts
+  ex-deps again once the lock is free.
 
 Then:
 
@@ -212,8 +215,9 @@ Then:
   - `decisions`: each decision issue `url` with its `title`. The user reads each and closes it, or changes the code.
   - `waits`, each with what the user does:
     - `unjudged`: `issues` are still stale after an ex-deps run that started on them failed to judge them. The drive
-      starts ex-deps for them again once they, or the other stale issues, change. Read the last ex-deps report, or
-      run `/annetaan:ex-deps` yourself.
+      starts ex-deps for them again once they, or the other stale issues, change, or once an ex-deps tab closed while
+      the lock was live. Read the last ex-deps report on the `deps-dashboard` issue, or run `/annetaan:ex-deps`
+      yourself.
     - `hold`: the open issue `url` holds back `blocks`. Answer it and close it.
     - `project`: the project `url` waits on the user for `reason`, with `issues`; `next` `stop` means
       `project.sh` stopped with `reason`.
@@ -245,7 +249,7 @@ Then:
 - One drive per clone and per GitHub account. `start` keeps the one that runs, in any space.
 - The drive never types into a run's session. It closes a run's tab when the run merged, when it handed the stopped
   run back on its issue, or when another machine or person holds the issue now or is taking it over.
-- On GitHub the drive writes only its claims, the dashboard issue's body, its own machine comment, lock comments, and a
+- On GitHub the drive writes only its claims, the dashboard issue's body, its own machine comment, and a
   stopped run's return comment and labels, and nothing on an issue another machine or person holds, except that it takes
   `driving` off a plain issue labelled `doing`.
 - Each run starts with the user's own settings and permissions, and nothing is added to its command line.

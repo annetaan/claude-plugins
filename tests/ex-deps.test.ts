@@ -1,6 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,8 +33,88 @@ const log = (line) => appendFileSync(${JSON.stringify(writes)}, line + "\\n");
 const byNo = (n) => state.issues.find((i) => i.number === n);
 const names = (labels) => ({ nodes: labels.map((name) => ({ name })) });
 const said = args.join(" ");
+const url = (n) => "https://github.com/o/r/issues/" + n;
+const field = (name) => (args.find((a) => a.startsWith(name + "=")) ?? "").slice(name.length + 1);
+const flag = (name) => args[args.indexOf(name) + 1];
+const listed = args.find((a) => a.startsWith("repos/o/r/issues?labels="));
+const commentPath = args.find((a) => /^repos[/]o[/]r[/]issues[/](?:[0-9]+[/]comments|comments[/][0-9]+)$/u.test(a));
+const issuePath = args.find((a) => /^repos[/]o[/]r[/]issues[/][0-9]+$/u.test(a));
+const at = () => new Date().toISOString();
+const commentById = (id) => state.issues.flatMap((i) => i.comments.map((c) => [i, c])).find(([, c]) => c.id === id);
+if (state.failOn !== null && said.startsWith(state.failOn) && (!state.failAfterPost || state.posted)) {
+  process.stderr.write("HTTP 502\\n");
+  process.exit(1);
+}
 if (said === "repo view --json nameWithOwner") {
   process.stdout.write(JSON.stringify({ nameWithOwner: "o/r" }));
+} else if (said === "api user --jq .login") {
+  process.stdout.write(state.login + "\\n");
+} else if (args[0] === "api" && listed !== undefined) {
+  const query = new URLSearchParams(listed.split("?")[1]);
+  for (const i of state.issues) {
+    if (i.labels.includes(query.get("labels")) && i.state === query.get("state").toUpperCase() && !state.unlisted.includes(i.number)) {
+      process.stdout.write(i.number + "\\n");
+    }
+  }
+} else if (args[0] === "api" && commentPath !== undefined && !args.includes("--input")) {
+  const method = args.includes("-X") ? flag("-X") : args.includes("-f") ? "POST" : "GET";
+  const parts = commentPath.split("/");
+  if (method === "GET") {
+    for (const c of byNo(Number(parts[4])).comments) {
+      process.stdout.write(JSON.stringify({ id: c.id, login: c.login ?? state.login, body: c.body,
+        created_at: c.updated_at ?? at(), updated_at: c.updated_at ?? at() }) + "\\n");
+    }
+  } else if (method === "POST") {
+    const n = Number(parts[4]);
+    state.nextId += 1;
+    state.posted = true;
+    byNo(n).comments.push({ id: state.nextId, login: state.login, body: field("body"), updated_at: at() });
+    for (const rival of state.rivals.splice(0)) byNo(n).comments.push(rival);
+    log("dashboard: post " + n + " " + field("body").split(" (")[0]);
+    process.stdout.write(state.nextId + "\\n");
+  } else {
+    const found = commentById(Number(parts[5]));
+    if (found === undefined) {
+      process.stderr.write("gh: Not Found (HTTP 404)\\n");
+      process.exit(1);
+    }
+    const [issue, c] = found;
+    if (method === "DELETE") {
+      issue.comments = issue.comments.filter((other) => other !== c);
+      log("dashboard: delete " + c.id);
+    } else {
+      c.body = field("body");
+      c.updated_at = at();
+      log("dashboard: edit " + c.id);
+    }
+  }
+} else if (args[0] === "api" && issuePath !== undefined) {
+  const n = Number(issuePath.split("/")[4]);
+  byNo(n).body = field("body");
+  log("dashboard: body " + n);
+  process.stdout.write(url(n) + "\\n");
+} else if (args[0] === "issue" && args[1] === "create") {
+  state.nextIssue += 1;
+  const n = state.nextIssue;
+  if (state.lagging) state.unlisted.push(n);
+  state.issues.push({ number: n, title: flag("--title"), body: flag("--body"), labels: [flag("--label")],
+    assignees: [], parent: null, state: "OPEN", blockedBy: [], comments: [] });
+  log("dashboard: create " + n);
+  process.stdout.write(url(n) + "\\n");
+} else if (args[0] === "issue" && args[1] === "reopen") {
+  byNo(Number(args[2])).state = "OPEN";
+  log("dashboard: reopen " + args[2]);
+} else if (args[0] === "issue" && args[1] === "close") {
+  const n = Number(args[2]);
+  byNo(n).state = "CLOSED";
+  state.nextId += 1;
+  byNo(n).comments.push({ id: state.nextId, login: state.login, body: flag("--comment"), updated_at: at() });
+  log("dashboard: close " + n + " " + flag("--comment"));
+} else if (args[0] === "issue" && args[1] === "view") {
+  const i = byNo(Number(args[2]));
+  process.stdout.write(JSON.stringify({ number: i.number, url: url(i.number), body: i.body }));
+} else if (args[0] === "label" && args[1] === "create" && args[2] !== "ask") {
+  log("dashboard: label " + args[2]);
 } else if (args[0] === "api" && args[1] === "graphql") {
   const open = state.issues.filter((i) => i.state === "OPEN");
   process.stdout.write(JSON.stringify({ data: { repository: {
@@ -150,10 +230,25 @@ type FakeIssue = {
   parent: number | null;
   state: string;
   blockedBy: number[];
-  comments: { id: number; body: string }[];
+  comments: FakeComment[];
 };
 
-type Fake = { ask: boolean; refs: string[]; nextId: number; issues: FakeIssue[] };
+type FakeComment = { id: number; body: string; login?: string; updated_at?: string };
+
+type Fake = {
+  ask: boolean;
+  refs: string[];
+  nextId: number;
+  nextIssue: number;
+  login: string;
+  failOn: string | null;
+  failAfterPost: boolean;
+  posted: boolean;
+  lagging: boolean;
+  unlisted: number[];
+  rivals: FakeComment[];
+  issues: FakeIssue[];
+};
 
 const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
   number,
@@ -169,18 +264,55 @@ const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
 });
 
 const setup = (issues: readonly FakeIssue[], more: Partial<Fake> = {}): void => {
-  writeFileSync(state, JSON.stringify({ ask: true, refs: [], nextId: 100, issues, ...more }));
+  const fresh: Fake = {
+    ask: true,
+    refs: [],
+    nextId: 100,
+    nextIssue: 1000,
+    login: "me",
+    failOn: null,
+    failAfterPost: false,
+    posted: false,
+    lagging: false,
+    unlisted: [],
+    rivals: [],
+    issues: [...issues],
+    ...more,
+  };
+  writeFileSync(state, JSON.stringify(fresh));
   rmSync(writes, { force: true });
   rmSync(out, { recursive: true, force: true });
 };
 
 const fakeState = (): Fake => JSON.parse(readFileSync(state, "utf8")) as Fake;
-const written = (): readonly string[] =>
+const setFake = (more: Partial<Fake>): void => {
+  writeFileSync(state, JSON.stringify({ ...fakeState(), ...more }));
+};
+const DASHBOARD = "dashboard: ";
+const logged = (): readonly string[] =>
   existsSync(writes)
     ? readFileSync(writes, "utf8")
         .split("\n")
         .filter((l) => l !== "")
     : [];
+const written = (): readonly string[] => logged().filter((l) => !l.startsWith(DASHBOARD));
+const dashboardWrites = (): readonly string[] =>
+  logged().flatMap((l) => (l.startsWith(DASHBOARD) ? [l.slice(DASHBOARD.length)] : []));
+const LOCK = "**[ex-deps]** Lock: ";
+const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
+const lockComment = (id: number, login: string, agoMs: number): FakeComment => ({
+  id,
+  login,
+  body: `${LOCK}${login} (updated ${ago(agoMs)})`,
+  updated_at: ago(agoMs),
+});
+const dashboardIssue = (number: number, more: Partial<FakeIssue> = {}): FakeIssue =>
+  plain(number, { title: "ex-deps dashboard", body: "", labels: ["deps-dashboard"], ...more });
+const locksOn = (n: number): readonly FakeComment[] =>
+  fakeState()
+    .issues.find((i) => i.number === n)
+    ?.comments.filter((c) => c.body.startsWith(LOCK)) ?? [];
+const bodyOf = (n: number): string => fakeState().issues.find((i) => i.number === n)?.body ?? "";
 const clearWrites = (): void => {
   rmSync(writes, { force: true });
 };
@@ -197,11 +329,15 @@ const edit = (n: number, more: Partial<FakeIssue>): void => {
 
 type Json = Record<string, unknown>;
 
-const deps = (command: string): Json => {
+const depsRun = (command: string): SpawnSyncReturns<string> => {
   if (command === "read") {
     rmSync(out, { recursive: true, force: true });
   }
-  const result = spawnSync(script, [command, "--out", out], { cwd: work, env, encoding: "utf8" });
+  return spawnSync(script, [command, "--out", out], { cwd: work, env, encoding: "utf8" });
+};
+
+const deps = (command: string): Json => {
+  const result = depsRun(command);
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout) as Json;
 };
@@ -556,4 +692,249 @@ test("flow 10: an excluded label takes the issue out of the set, its edges off, 
   assert.ok(!existsSync(join(out, "issues.json")));
   assert.deepEqual(written(), []);
   setSetting(null);
+});
+
+test("read leaves a deps-dashboard issue out of the set, also with ask", () => {
+  setSetting(null);
+  setup([
+    plain(1, { blockedBy: [4] }),
+    dashboardIssue(3),
+    dashboardIssue(4, { labels: ["deps-dashboard", "ask"] }),
+  ]);
+  const read = deps("read");
+  assert.deepEqual(read["set"], [1]);
+  assert.deepEqual(read["dashboard"], { number: 3, url: "https://github.com/o/r/issues/3" });
+  judge({ 1: {} });
+  assert.deepEqual(deps("apply")["waitsOnYou"], []);
+});
+
+test("read creates the deps-dashboard issue, takes the lock, and apply writes the report into its body and deletes the lock", () => {
+  setSetting(null);
+  setup([plain(1), plain(2)]);
+  const read = deps("read");
+  assert.deepEqual(read["dashboard"], { number: 1001, url: "https://github.com/o/r/issues/1001" });
+  const created = fakeState().issues.find((i) => i.number === 1001);
+  assert.deepEqual([created?.title, created?.labels], ["ex-deps dashboard", ["deps-dashboard"]]);
+  assert.match(bodyOf(1001), /No ex-deps run has finished yet\./u);
+  assert.deepEqual(
+    locksOn(1001).map((c) => [c.id, c.login]),
+    [[101, "me"]],
+  );
+  assert.deepEqual(JSON.parse(readFileSync(join(out, "lock.json"), "utf8")), {
+    dashboard: 1001,
+    comment: 101,
+    applies: 0,
+  });
+  judge({ 1: { files: ["a.ts"] }, 2: { files: ["a.ts"] } });
+  const applied = deps("apply");
+  assert.equal(applied["status"], "ok");
+  assert.deepEqual(applied["dashboard"], {
+    number: 1001,
+    url: "https://github.com/o/r/issues/1001",
+  });
+  assert.match(bodyOf(1001), /^Last run: me, \S+, at [0-9a-f]{40}$/mu);
+  assert.ok(bodyOf(1001).includes("## Added\n\n- #2 waits on #1: "), bodyOf(1001));
+  assert.deepEqual(locksOn(1001), []);
+  const order = dashboardWrites();
+  assert.deepEqual(order.slice(-3), ["edit 101", "body 1001", "delete 101"]);
+  clearWrites();
+  deps("read");
+  const again = deps("apply");
+  assert.deepEqual([again["added"], again["status"]], [[], "ok"]);
+  assert.ok(bodyOf(1001).includes("## Added\n\nNone.\n"), bodyOf(1001));
+  assert.deepEqual(locksOn(1001), []);
+  assert.deepEqual(
+    fakeState()
+      .issues.filter((i) => i.labels.includes("deps-dashboard"))
+      .map((i) => i.number),
+    [1001],
+  );
+});
+
+test("read stops locked, naming the holder and when the lock lapses, while another run's lock is live, also of the same login, and posts nothing", () => {
+  setSetting(null);
+  for (const login of ["other", "me"]) {
+    setup([plain(1), dashboardIssue(50, { comments: [lockComment(7, login, 60_000)] })]);
+    const read = deps("read");
+    const updated = Date.parse(locksOn(50)[0]?.updated_at ?? "");
+    assert.deepEqual(read, {
+      status: "stop",
+      reason: "locked",
+      holder: login,
+      lapses: new Date(updated + 10 * 60_000).toISOString(),
+      url: "https://github.com/o/r/issues/50#issuecomment-7",
+    });
+    assert.deepEqual(dashboardWrites(), []);
+    assert.deepEqual(written(), []);
+    assert.ok(!existsSync(join(out, "lock.json")));
+  }
+});
+
+test("read stops locked when a lower live lock shows after it posted, and deletes its own", () => {
+  setSetting(null);
+  setup([plain(1), dashboardIssue(50)], { rivals: [lockComment(90, "other", 0)] });
+  const read = deps("read");
+  assert.deepEqual([read["reason"], read["holder"]], ["locked", "other"]);
+  assert.deepEqual(
+    locksOn(50).map((c) => c.id),
+    [90],
+  );
+});
+
+test("read deletes an expired lock comment and takes the lock", () => {
+  setSetting(null);
+  setup([plain(1), dashboardIssue(50, { comments: [lockComment(7, "other", 10 * 60_000)] })]);
+  assert.equal(deps("read")["status"], "ok");
+  assert.deepEqual(
+    locksOn(50).map((c) => [c.id, c.login]),
+    [[101, "me"]],
+  );
+  assert.deepEqual(dashboardWrites(), ["delete 7", "post 50 **[ex-deps]** Lock: me"]);
+});
+
+test("apply stops lost and writes no edge, record or report when its lock lapsed or another run holds it", () => {
+  setSetting(null);
+  const lapsed = (): void => {
+    const s = fakeState();
+    setFake({
+      issues: s.issues.map((i) =>
+        i.number === 50
+          ? { ...i, comments: i.comments.map((c) => ({ ...c, updated_at: ago(10 * 60_000) })) }
+          : i,
+      ),
+    });
+  };
+  const taken = (): void => {
+    const s = fakeState();
+    setFake({
+      issues: s.issues.map((i) =>
+        i.number === 50 ? { ...i, comments: [lockComment(5, "other", 0), ...i.comments] } : i,
+      ),
+    });
+  };
+  for (const [turn, holder] of [
+    [lapsed, null],
+    [taken, "other"],
+  ] as const) {
+    setup([plain(1), plain(2), dashboardIssue(50)]);
+    deps("read");
+    judge({ 2: { needs: [1] } });
+    turn();
+    clearWrites();
+    const applied = deps("apply");
+    assert.deepEqual(applied, { status: "stop", reason: "lost", holder });
+    assert.deepEqual(written(), []);
+    assert.deepEqual(dashboardWrites(), ["delete 101"]);
+    assert.equal(bodyOf(50), "");
+  }
+});
+
+test("apply keeps the lock through one judgement or cycle stop and releases it at the second", () => {
+  setSetting(null);
+  setup([plain(1), plain(2), dashboardIssue(50)]);
+  deps("read");
+  writeFileSync(join(out, "judgement.json"), "{not json");
+  assert.equal(deps("apply")["reason"], "judgement");
+  assert.deepEqual(
+    locksOn(50).map((c) => c.id),
+    [101],
+  );
+  assert.equal(JSON.parse(readFileSync(join(out, "lock.json"), "utf8")).applies, 1);
+  assert.equal(deps("apply")["reason"], "judgement");
+  assert.deepEqual(locksOn(50), []);
+  setup([plain(1), plain(2, { blockedBy: [1] }), dashboardIssue(50)]);
+  deps("read");
+  judge({ 1: { needs: [2] } });
+  assert.equal(deps("apply")["reason"], "cycle");
+  assert.equal(locksOn(50).length, 1);
+  judge({ 1: {} });
+  assert.equal(deps("apply")["status"], "ok");
+  assert.deepEqual(locksOn(50), []);
+  assert.equal(deps("apply")["reason"], "lost");
+});
+
+test("apply refreshes its lock before writing and releases it on a settings stop and on a failure", () => {
+  setSetting(null);
+  setup([plain(1), plain(2), dashboardIssue(50)]);
+  deps("read");
+  judge({ 1: {}, 2: { needs: [1] } });
+  setFake({
+    issues: fakeState().issues.map((i) =>
+      i.number === 50
+        ? { ...i, comments: i.comments.map((c) => ({ ...c, updated_at: ago(9 * 60_000) })) }
+        : i,
+    ),
+  });
+  setFake({ failOn: "issue edit" });
+  clearWrites();
+  const failed = depsRun("apply");
+  assert.equal(failed.status, 1);
+  assert.match(String(failed.stderr), /HTTP 502/u);
+  assert.deepEqual(dashboardWrites(), ["edit 101", "delete 101"]);
+  assert.deepEqual(locksOn(50), []);
+  setFake({ failOn: null });
+  deps("read");
+  setSetting("---\nexclude-labels: idea\n---\n");
+  const sha = spawnSync("git", ["rev-parse", "origin/main"], { cwd: work, env, encoding: "utf8" });
+  const issues = JSON.parse(readFileSync(join(out, "issues.json"), "utf8")) as object;
+  writeFileSync(join(out, "issues.json"), JSON.stringify({ ...issues, sha: sha.stdout.trim() }));
+  clearWrites();
+  assert.equal(deps("apply")["reason"], "settings");
+  assert.deepEqual(dashboardWrites(), ["edit 102", "delete 102"]);
+  assert.deepEqual(locksOn(50), []);
+  setSetting(null);
+});
+
+test("read keeps the lowest open deps-dashboard, reopens a closed one, and closes a duplicate with an ex-deps comment", () => {
+  setSetting(null);
+  setup([
+    plain(1),
+    dashboardIssue(52, { state: "CLOSED" }),
+    dashboardIssue(51, { state: "CLOSED" }),
+  ]);
+  assert.deepEqual((deps("read")["dashboard"] as Json)["number"], 51);
+  assert.equal(fakeState().issues.find((i) => i.number === 51)?.state, "OPEN");
+  assert.ok(dashboardWrites().includes("reopen 51"));
+  deps("apply");
+  setup([plain(1), dashboardIssue(61), dashboardIssue(60)]);
+  assert.deepEqual((deps("read")["dashboard"] as Json)["number"], 60);
+  assert.equal(fakeState().issues.find((i) => i.number === 61)?.state, "CLOSED");
+  assert.ok(
+    dashboardWrites().includes("close 61 **[ex-deps]** Closed as a duplicate of #60."),
+    dashboardWrites().join("\n"),
+  );
+  assert.equal(locksOn(60).length, 1);
+});
+
+test("read goes on with the deps dashboard it just created while the issue list does not show it yet", () => {
+  setSetting(null);
+  setup([plain(1)], { lagging: true });
+  const read = deps("read");
+  assert.equal(read["status"], "ok");
+  assert.deepEqual(read["dashboard"], { number: 1001, url: "https://github.com/o/r/issues/1001" });
+  assert.deepEqual(
+    fakeState()
+      .issues.filter((i) => i.labels.includes("deps-dashboard"))
+      .map((i) => i.number),
+    [1001],
+  );
+  assert.deepEqual(
+    locksOn(1001).map((c) => [c.id, c.login]),
+    [[101, "me"]],
+  );
+});
+
+test("read deletes its lock comment when a gh call fails after it posted it", () => {
+  setSetting(null);
+  for (const failOn of [
+    "api --paginate repos/o/r/issues?labels=deps-dashboard",
+    "api --paginate repos/o/r/issues/50/comments",
+  ]) {
+    setup([plain(1), dashboardIssue(50)], { failOn, failAfterPost: true });
+    const failed = depsRun("read");
+    assert.equal(failed.status, 1, failOn);
+    assert.match(String(failed.stderr), /HTTP 502/u);
+    assert.ok(dashboardWrites().includes("post 50 **[ex-deps]** Lock: me"), failOn);
+    assert.deepEqual(locksOn(50), [], failOn);
+  }
 });

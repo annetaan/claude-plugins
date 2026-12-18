@@ -58,7 +58,7 @@ export type TickState = {
   readonly login: string;
   readonly deadTakeoverIssues: ReadonlyMap<number, ReadonlySet<string>>;
   readonly ownHeartbeatIssues: ReadonlySet<number>;
-  readonly depsLockHolder: string | null;
+  readonly depsLocked: boolean;
   readonly others: readonly Member[];
   readonly passed: ReadonlyMap<number, number>;
   readonly contested: ReadonlyMap<number, ReadonlySet<string>>;
@@ -132,7 +132,6 @@ export const outcomeOf = (
   end: IssueEnd | undefined,
   shown: Shown,
   login: string,
-  depsLockHolder: string | null,
   contested: ReadonlyMap<number, ReadonlySet<string>>,
 ): Outcome => {
   if (
@@ -151,15 +150,6 @@ export const outcomeOf = (
       ? "finished"
       : "superseded";
   }
-  if (
-    t.kind === "deps" &&
-    t.live &&
-    (depsLockHolder === null
-      ? t.status !== "done" && t.status !== "blocked" && t.status !== "error"
-      : !sameLogin(depsLockHolder, login) && t.status !== "done")
-  ) {
-    return "superseded";
-  }
   const over = t.kind === "deps" || (end !== undefined && !end.open);
   if (t.live) {
     switch (t.status) {
@@ -176,6 +166,8 @@ export const outcomeOf = (
             t.statusMs > end.closedAtMs);
         return over && after ? "finished" : "ended";
       }
+      case "idle":
+        return t.kind === "deps" ? "finished" : "going";
       default:
         return "going";
     }
@@ -194,14 +186,11 @@ const depsPhase = (
   stale: readonly OpenIssue[],
   state: TickState,
 ): DepsPhase => {
-  if (judged.some((j) => j.terminal.kind === "deps" && j.outcome === "going")) {
+  if (state.depsLocked || judged.some((j) => j.terminal.kind === "deps" && j.outcome === "going")) {
     return "going";
   }
   if (stale.length === 0) {
     return "pick";
-  }
-  if (state.depsLockHolder !== null && !sameLogin(state.depsLockHolder, state.login)) {
-    return "going";
   }
   return staleHashOf(stale) === state.lastStale ? "pick" : "start";
 };
@@ -217,7 +206,6 @@ export const roundOf = (state: TickState): Round => {
       terminal.issue === null ? undefined : state.ends.get(terminal.issue),
       state.shown,
       state.login,
-      state.depsLockHolder,
       state.contested,
     ),
   }));
