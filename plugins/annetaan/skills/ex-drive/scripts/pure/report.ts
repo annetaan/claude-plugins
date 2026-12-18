@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
+import type { MacSleep } from "../../../../scripts/pmset.ts";
 import type { AgentState } from "../../../../scripts/pure/drive-terminal.ts";
 import type { Percent } from "../../../../scripts/pure/room.ts";
+import { SETTINGS_PATH } from "../../../../scripts/pure/settings-file.ts";
 import type { LeftIssue } from "./deal.ts";
-import type { DriveTerminal, Start } from "./herdr.ts";
-import type { Wait } from "./pick.ts";
+import { POLL_SECONDS, type DriveTerminal, type Start } from "./herdr.ts";
+import type { PrRef, Wait } from "./pick.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
 
 export type Listing = {
@@ -104,3 +106,244 @@ export const hasEvents = (report: Report): boolean =>
   report.returned.length > 0 ||
   report.superseded.length > 0 ||
   (report.status === "going" && report.started.length > 0);
+
+export type Telling = "first" | "full" | "events";
+
+const quoted = (text: string): string => JSON.stringify(text);
+
+const COMMANDS: Readonly<Record<DriveTerminal["kind"], string>> = {
+  workflow: "/annetaan:ex-workflow",
+  "pj-auto": "/annetaan:ex-pj-auto",
+  deps: "/annetaan:ex-deps",
+};
+
+const onIssue = (listing: Pick<Listing, "url" | "issue">): string =>
+  listing.url !== null
+    ? ` on ${listing.url}`
+    : listing.issue !== null
+      ? ` on #${listing.issue}`
+      : "";
+
+const OUTCOMES: Readonly<Record<ReturnOutcome, string>> = {
+  asks: "the run asked a question",
+  error: "the run stopped on an error",
+  ended: "the run ended with its issue still open",
+  exited: "the run's Claude Code exited",
+};
+
+const startedLine = (started: Started): string =>
+  `- Started ${COMMANDS[started.kind]}${onIssue(started)} as ${quoted(started.session)} in the Claude app.`;
+
+const closedLine = (closed: Listing): string =>
+  `- ${COMMANDS[closed.kind]}${onIssue(closed)} finished, and its tab is closed.`;
+
+const returnedLine = (returned: Returned): string =>
+  [
+    `- Handed back the run${onIssue(returned)} with the label ask: ${OUTCOMES[returned.outcome]}.`,
+    "  Read the **[ex-drive]** comment on it, update the issue and remove ask to give it back to the drives.",
+  ].join("\n");
+
+const supersededLine = (superseded: Listing): string =>
+  `- Closed the tab${onIssue(superseded)} because another machine or a person holds that issue now, or another machine is taking it over.`;
+
+const leftLine = (left: LeftIssue): string =>
+  left.why === "order"
+    ? `- Left ${left.url} to the member ${quoted(left.to)}, who has more weekly usage to spare.`
+    : `- Left ${left.url} until the drive has the usage of the members ${left.of.map(quoted).join(", ")}.`;
+
+const eventLines = (report: Report): readonly string[] => [
+  ...(report.status === "going" ? report.started.map(startedLine) : []),
+  ...report.closed.map(closedLine),
+  ...report.returned.map(returnedLine),
+  ...report.superseded.map(supersededLine),
+];
+
+const localTimeOf = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+
+const runsOf = (listings: readonly Pick<Listing, "kind">[]): number =>
+  listings.filter((listing) => listing.kind !== "deps").length;
+
+const heldLines = (report: Report & { readonly status: "held" }): readonly string[] => [
+  `No run starts until ${localTimeOf(report.until)}.`,
+  report.reason === "unread"
+    ? "The usage could not be read."
+    : report.fiveHour === null
+      ? `The 7-day usage window is at ${report.sevenDay.usedPercent}% used, and the drive keeps ${report.keep}% of it unused.`
+      : `The 5-hour usage window is at ${report.fiveHour.usedPercent}% used and the 7-day one at ${report.sevenDay.usedPercent}%, and the drive keeps 20% of the 5-hour window and ${report.keep}% of the 7-day one unused.`,
+  ...(report.going.length > 0 ? ["The runs going go on."] : []),
+];
+
+const headlineOf = (report: Report): readonly string[] => {
+  switch (report.status) {
+    case "going":
+      return [`${runsOf([...report.going, ...report.started])} of ${report.runs} runs are going.`];
+    case "waiting":
+      return [
+        "This drive has room for a run but started nothing: every issue it could start is left to another member.",
+      ];
+    case "held":
+      return heldLines(report);
+    case "idle":
+      return ["Nothing works and nothing can start."];
+  }
+};
+
+const prLine = (pr: PrRef): string =>
+  `  Its pull request ${pr.url} is ${pr.state.toLowerCase()}${pr.draft ? ", as a draft" : ""}.`;
+
+const waitLines = (wait: Wait): readonly string[] => {
+  switch (wait.why) {
+    case "unjudged":
+      return [
+        `- Still stale after an ex-deps run failed to judge them: ${wait.issues.join(" ")}`,
+        "  The drive starts ex-deps for them again once they or the other stale issues change, or once an ex-deps tab closed while its lock was live. Read the last ex-deps report on the deps-dashboard issue, or run /annetaan:ex-deps yourself.",
+      ];
+    case "hold":
+      return [`- ${wait.url} holds back ${wait.blocks.join(" ")}`, "  Answer it and close it."];
+    case "project":
+      return [
+        wait.next === "user"
+          ? `- The project ${wait.url} waits on you for ${quoted(wait.reason)}.`
+          : `- project.sh stopped on the project ${wait.url} with ${quoted(wait.reason)}.`,
+        ...(wait.issues.length > 0 ? [`  Its issues: ${wait.issues.join(" ")}`] : []),
+      ];
+    case "taken":
+      return [
+        `- No drive runs ${wait.url} because it is labelled doing and unassigned, assigned to you, or announced by another machine.`,
+        ...wait.prs.map(prLine),
+        "  Finish or close the work, or take yourself and doing off the issue to give it to the drives. When a Machine: comment on the dashboard says Taking over: with its number, another machine is taking it over: leave it, or delete that comment when its machine is gone for good.",
+      ];
+    case "cleanup":
+      return [
+        `- Run /annetaan:cleanup ${wait.target} for the merged target${wait.url === null ? "." : ` ${wait.url}`}`,
+      ];
+  }
+};
+
+const mergedLines = (merged: Merged): readonly string[] => [
+  `- ${merged.url} ${quoted(merged.title)}`,
+  ...(merged.closes.length > 0 ? [`  It closes ${merged.closes.join(" ")}`] : []),
+  ...(merged.decisions.length > 0
+    ? [
+        `  Read its decisions in its ## Run decisions section: ${merged.decisions.map(quoted).join(", ")}`,
+      ]
+    : []),
+];
+
+const digestLines = (digest: Digest): readonly string[] => [
+  ...(digest.merged.length > 0
+    ? ["Merged in the last 24 hours:", ...digest.merged.flatMap(mergedLines)]
+    : []),
+  ...(digest.decisions.length > 0
+    ? [
+        "Decisions opened in the last 24 hours. Read each and close it, or change the code:",
+        ...digest.decisions.map((decision) => `- ${decision.url} ${quoted(decision.title)}`),
+      ]
+    : []),
+  ...(digest.waits.length > 0
+    ? ["Waits on you:", ...digest.waits.flatMap(waitLines)]
+    : ["Nothing waits on you."]),
+  `The drive goes on looking every ${POLL_SECONDS / 60} minutes.`,
+];
+
+export const reportText = (report: Report, telling: Telling): string => {
+  const events = eventLines(report);
+  if (telling === "events") {
+    return events.join("\n");
+  }
+  const left =
+    report.status === "going" || report.status === "waiting" ? report.left.map(leftLine) : [];
+  const digest = report.status === "idle" ? digestLines(report.digest) : [];
+  const dashboard =
+    telling === "first" || report.status === "idle" ? [`Dashboard: ${report.dashboard.url}`] : [];
+  return [...headlineOf(report), ...events, ...left, ...digest, ...dashboard].join("\n");
+};
+
+export type StartReport =
+  | {
+      readonly status: "started" | "restarted";
+      readonly terminal: string;
+      readonly tab: string;
+      readonly session: string;
+      readonly runs: number;
+      readonly keep: number;
+    }
+  | {
+      readonly status: "running";
+      readonly terminal: string;
+      readonly space: string | null;
+      readonly runs: number;
+      readonly keep: number;
+    };
+
+const fenced = (command: string): string => ["```bash", command, "```"].join("\n");
+
+const macLines = (mac: MacSleep | null): readonly string[] => [
+  ...(mac === null ? ["Keep this machine awake while the drive runs."] : []),
+  ...(mac?.power === "battery" ? ["Connect the power and keep it connected."] : []),
+  ...(mac !== null && mac.sleep > 0
+    ? [
+        `This Mac sleeps after ${mac.sleep} minutes on AC power, and a sleeping Mac stops the drive. Run this in your own terminal:`,
+        fenced("sudo pmset -c sleep 0"),
+        "Once the drive's tab is closed, this puts the setting back:",
+        fenced(`sudo pmset -c sleep ${mac.sleep}`),
+      ]
+    : []),
+  "While the drive runs, keep the machine online, the lid open and Herdr.app open.",
+  "Closing a run's tab gives its issue back: the drive takes your account and driving off it, unless another machine is taking it over or a person took it by hand. Closing the drive's tab ends its runs.",
+];
+
+const startLines = (start: StartReport): readonly string[] =>
+  start.status === "running"
+    ? [
+        `A drive of this clone already runs in terminal ${start.terminal}${start.space === null ? "" : ` of the space ${quoted(start.space)}`}, now with ${start.runs} runs at once and ${start.keep}% of the 7-day usage window kept unused. Nothing else changed.`,
+      ]
+    : [
+        `The drive runs in the tab ${start.tab}, terminal ${start.terminal}, with ${start.runs} runs at once.`,
+        `It starts anything only while 20% of the 5-hour usage window and ${start.keep}% of the 7-day one stay unused, and by the 7-day window alone on a plan with no 5-hour limit.`,
+        `Its session shows in the Claude app as ${quoted(start.session)} within seconds.`,
+        ...(start.status === "restarted"
+          ? [
+              "A drive terminal of this clone was there, but its Claude Code had ended, so it was ended with its runs. The new drive takes over the issues the earlier drive's machine comment lists.",
+            ]
+          : []),
+      ];
+
+export const startText = (start: StartReport, mac: MacSleep | null): string =>
+  [...startLines(start), ...macLines(mac)].join("\n\n");
+
+export type StopReason =
+  | "not-in-herdr"
+  | "not-a-clone"
+  | "express-off"
+  | "gh-auth"
+  | "not-drive"
+  | "settings"
+  | "herdr";
+
+export type Subcommand = "start" | "tick" | "wait";
+
+export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
+  "not-in-herdr": "this session does not run inside a terminal of a Herdr.app space",
+  "not-a-clone": "this session does not run inside a git clone",
+  "express-off":
+    "express mode is off in this repository: it needs express: true and decisions: issue or pr, and /annetaan:settings sets both",
+  "gh-auth": "gh is not logged in, and gh auth login logs in",
+  "not-drive": "tick or wait ran outside the drive terminal",
+  settings: `exclude-labels in ${SETTINGS_PATH} on the default branch cannot be read`,
+  herdr: "Herdr.app or herdr-core refused a step, or Herdr.app is not running",
+};
+
+const remedyOf = (reason: StopReason, during: Subcommand): string =>
+  reason === "not-drive"
+    ? "Start the drive with /annetaan:ex-drive: tick and wait run only in its tab."
+    : during === "start"
+      ? "Fix it and run /annetaan:ex-drive again."
+      : "Fix it and say anything to the drive so that it looks again.";
+
+export const stopMessage = (reason: StopReason, during: Subcommand, detail: string): string =>
+  [
+    `The drive stopped: ${STOP_MEANINGS[reason]}.`,
+    remedyOf(reason, during),
+    ...(detail === "" ? [] : [`Detail: ${quoted(detail)}`]),
+  ].join("\n");

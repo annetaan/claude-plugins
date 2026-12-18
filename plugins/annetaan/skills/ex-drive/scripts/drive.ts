@@ -40,7 +40,6 @@ import {
 } from "../../../scripts/pure/room.ts";
 import { IMPOSSIBLE_FILE, parseImpossibleFile } from "../../../scripts/pure/impossible.ts";
 import { parseRecord } from "../../../scripts/pure/run-record.ts";
-import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import {
   childRun,
@@ -123,6 +122,10 @@ import { renderReturnComment, returnContextOf, type ReturnOutcome } from "./pure
 import {
   hasEvents,
   reportKeyOf,
+  reportText,
+  startText,
+  STOP_MEANINGS,
+  stopMessage,
   type Decision,
   type Going,
   type Listing,
@@ -130,6 +133,9 @@ import {
   type Report,
   type Returned,
   type Started,
+  type StopReason,
+  type Subcommand,
+  type Telling,
 } from "./pure/report.ts";
 
 const USAGE = `usage: drive.sh start [--runs <n>] [--keep <n>]   open the drive of this clone in the tab ex-drive of this Herdr.app space
@@ -137,21 +143,21 @@ const USAGE = `usage: drive.sh start [--runs <n>] [--keep <n>]   open the drive 
        drive.sh wait                               run rounds until the drive has something to say, run only by the drive session in its own terminal
 
 Each prints one JSON object and exits 0. Exit 1 is a usage error or an unexpected failure, with
-"drive: <message>" on stderr.
+"drive: <message>" on stderr. Every object but woke, quiet and stop is {"status","report"}: report is the
+finished report in English lines. Text from GitHub or from another tool stands in it as a JSON string literal.
 
-start   {"status":"started"|"restarted","terminal","tab":"ex-drive","session","runs","keep","mac"}: the drive session
-        runs in a new tab, with Remote Control named session. restarted: a drive terminal of this clone was there
-        but its Claude Code had ended, so it was ended first. Either way the ended run and ex-deps terminals of
-        this clone are removed first, so the new drive takes their issues over through its heartbeat. runs is
-        how many runs go at once, ${DEFAULT_RUNS} without --runs. keep is the whole percent, 0 to 100, of the
-        7-day usage window that room.sh check leaves unused before the drive starts anything, ${KEEP_DEFAULT} without
-        --keep. It always leaves 20% of the 5-hour one. On a plan with no 5-hour limit the 7-day window alone
-        decides. runs and keep live in the drive terminal's labels ${RUNS_LABEL} and ${KEEP_LABEL}.
-        {"status":"running","terminal","space","runs","keep","mac"}: a live drive of this clone runs in terminal
-        of space; --runs and --keep set its runs and keep, and --keep also removes ${HELD_LABEL}, so its next
-        round reads the usage at the new keep.
-        mac, in both: {"sleep","power":"ac"|"battery"}, how this Mac sleeps. sleep is the minutes under AC Power
-        in pmset -g custom, 0 for never. null where pmset gives no such value; the drive starts all the same.
+start   {"status":"started"|"restarted","report"}: the drive session runs in a new tab, with Remote Control.
+        restarted: a drive terminal of this clone was there but its Claude Code had ended, so it was ended first.
+        Either way the ended run and ex-deps terminals of this clone are removed first, so the new drive takes
+        their issues over through its heartbeat. runs is how many runs go at once, ${DEFAULT_RUNS} without --runs.
+        keep is the whole percent, 0 to 100, of the 7-day usage window that room.sh check leaves unused before the
+        drive starts anything, ${KEEP_DEFAULT} without --keep. It always leaves 20% of the 5-hour one. On a plan with
+        no 5-hour limit the 7-day window alone decides. runs and keep live in the drive terminal's labels
+        ${RUNS_LABEL} and ${KEEP_LABEL}.
+        {"status":"running","report"}: a live drive of this clone runs; --runs and --keep set its runs and keep,
+        and --keep also removes ${HELD_LABEL}, so its next round reads the usage at the new keep.
+        report also says how to keep this Mac awake, from the minutes of sleep under AC Power in pmset -g custom
+        and the power source in pmset -g batt; without pmset the drive starts all the same.
 tick    Keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
         reopens the lowest closed one or creates one when none is open, and closes every open one but the lowest.
         Each drive keeps one heartbeat comment there with the issues it holds, and edits it first in every tick,
@@ -198,78 +204,72 @@ tick    Keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard 
         reading is missing or older than ${READING_FRESH_MS / 60_000} minutes, with a free slot and no held time ahead. While another
         member's reading is missing or older than ${READING_FRESH_MS / 60_000} minutes, nothing is dealt. An issue this drive first
         left ${PASSED_LIMIT_MS / 60_000} minutes ago or more starts here whatever the order or the readings say.
-        {"status":"going","runs","started","left","closed","returned","superseded","going","dashboard"}: a terminal
-        still works, or a run started now.
-        {"status":"waiting","runs","left","closed","returned","superseded","dashboard"}: nothing of this drive
-        works, it had room and started nothing, and it left an issue to another member.
-        {"status":"held","runs","keep","reason":"usage"|"unread","until","fiveHour"?,"sevenDay"?,"closed",
-        "returned","superseded","going","dashboard"}: something could start, but room.sh check --keep <keep>
-        said wait, so nothing started; runs going go on. reason, keep, fiveHour and sevenDay are room.sh's, the
-        windows only with usage, each {"usedPercent","resetsAt"}, and fiveHour null on a plan with no 5-hour
-        limit. until is room.sh's time to look again, in ISO 8601 with this machine's offset. The drive terminal's
-        label ${HELD_LABEL} keeps the line as JSON with readAt, the time of the reading. While until is ahead, a
-        tick reads the usage again only once readAt is ${READING_FRESH_MS / 60_000} minutes old, and reports the kept line until
-        then. Every tick that is not held removes the label.
-        {"status":"idle","runs","started":[],"closed","returned","superseded","dashboard","digest"}: nothing
-        works and nothing can start.
-        started:    [{"kind":"workflow"|"pj-auto"|"deps","issue","url","terminal","session"}]
-        left:       [{"issue","url","why":"order","to"} | {"issue","url","why":"reading","of":[<login>...]}], the
-                    issues this drive left: to is the member the order gives it to, of the members whose reading
-                    is missing or old
-        closed:     [{"kind","issue","url","terminal"}], the runs that finished, killed and removed. An ex-deps
-                    terminal finished once its turn is over, done or idle
-        returned:   [{"kind","issue","url","terminal","outcome":"asks"|"error"|"ended"|"exited"}], the runs
-                    that stopped, returned on their issue, killed and removed
-        superseded: [{"kind","issue","url","terminal"}], the runs whose issue another login holds now,
-                    whose plain issue a person took and labelled doing, or whose issue another login announced it
-                    takes from this one, killed and removed. A run whose tab was closed is listed here too when its
-                    give-back met such an announcement or a person's take, and a run that stopped also when its
-                    issue was lost or closed before its return: the drive takes its login off when it is still there,
-                    unless a person took the issue. Nothing else is written to GitHub for them, but driving comes
-                    off an issue a person took. An ex-deps terminal is judged by its status alone and is never
-                    listed here
-        going:      [{"kind","issue","url","terminal","status":"working"|"idle"|"none"}]
-        dashboard:  {"number","url"}
-        same:       true when the report states what the last report printed stated, the status, left, the
-                    held reason, keep and the until of usage, or the digest without since. Its sha256 lives in
-                    the drive terminal's label ${SHOWN_LABEL}, which tick and wait write on every report they print
-        digest:     {"since","merged":[{"number","title","url","closes","decisions"}],
-                    "decisions":[{"number","title","url"}],"waits":[...]}. since: 24 hours ago. merged: the
-                    pull requests merged into the default branch since then, with the issues each closes and
-                    the titles of its ## Run decisions section, [] without one. decisions: the open issues
-                    labelled decision created since then. waits, each with why:
-                    unjudged  {"issues"}, issues of the set still stale after the last ex-deps, left out of the
-                              pick. ex-deps starts again for them once the stale set changes (the sha256 kept
-                              in the drive's ${STALE_LABEL} label) or once an ex-deps terminal closed while
-                              the lock was live
-                    hold      {"url","blocks"}, an open ask, decision or excluded issue and the issues it holds
-                              back
-                    project   {"url","next":"user"|"stop","reason","issues"}, a parent free to start whose
-                              project.sh --next --express names no step for ex-pj-auto, or stops with reason
-                    taken     {"url","prs"}, an issue no drive terminal holds and no heartbeat lists: a plain one
-                              labelled doing and unassigned, or a plain issue or a parent assigned to the
-                              drive's login, by hand or as a claim cut short leaves it. Or a plain
-                              issue or a parent that another heartbeat announces, taken from this login or
-                              assigned to nobody
-                    cleanup   {"target","url"}, a merged target cleanup.sh list still holds
+        {"status":"going","report"}: a terminal still works, or a run started now.
+        {"status":"waiting","report"}: nothing of this drive works, it had room and started nothing, and it left
+        an issue to another member.
+        {"status":"held","report"}: something could start, but room.sh check --keep <keep> said wait, so nothing
+        started; runs going go on. The report gives room.sh's time to look again as a local time, and why: the
+        windows of usage, the 5-hour one only on a plan with a 5-hour limit, or a usage that could not be read.
+        The drive terminal's label ${HELD_LABEL} keeps room.sh's line as JSON with readAt, the time of the
+        reading. While its until is ahead, a tick reads the usage again only once readAt is
+        ${READING_FRESH_MS / 60_000} minutes old, and reports the kept line until then. Every tick that is not held
+        removes the label.
+        {"status":"idle","report"}: nothing works and nothing can start. The report carries the digest of the
+        last 24 hours: the pull requests merged into the default branch, with the issues each closes and the
+        titles of its ## Run decisions section, the open issues labelled decision created since then, and what
+        waits on the user.
+        Each report names the runs started, the runs that finished, the runs that stopped and were returned on
+        their issue, and the runs whose issue another login holds now, whose plain issue a person took and
+        labelled doing, or whose issue another login announced it takes from this one, each killed and removed.
+        A run whose tab was closed counts with the last when its give-back met such an announcement or a person's
+        take, and a run that stopped also when its issue was lost or closed before its return: the drive takes its
+        login off when it is still there, unless a person took the issue. Nothing else is written to GitHub for
+        them, but driving comes off an issue a person took. An ex-deps terminal finished once its turn is over,
+        done or idle, and is never counted with the last.
+        How much a report tells comes from the drive terminal's label ${SHOWN_LABEL}, the sha256 of what the last
+        printed report stated: the status, the issues left, the held reason, keep and the until of usage, or the
+        digest without its time. With no label, the first report of the terminal, the report is told in full with
+        the dashboard issue; otherwise tick tells it in full, naming the dashboard only with a digest. tick and
+        wait write the label on every report they print.
+        What waits on the user in a digest: issues of the set still stale after the last ex-deps, left out of the
+        pick, for which ex-deps starts again once the stale set changes (the sha256 kept in the drive's
+        ${STALE_LABEL} label) or once an ex-deps terminal closed while the lock was live; an open ask, decision or
+        excluded issue and the issues it holds back; a parent free to start whose project.sh --next --express
+        names no step for ex-pj-auto, or stops; an issue no drive terminal holds and no heartbeat lists, with its
+        pull requests: a plain one labelled doing and unassigned, or a plain issue or a parent assigned to the
+        drive's login, by hand or as a claim cut short leaves it, or a plain issue or a parent that another
+        heartbeat announces, taken from this login or assigned to nobody; and a merged target cleanup.sh list
+        still holds.
 wait    Runs the round tick runs every ${POLL_SECONDS} seconds, and also when a run or ex-deps terminal of this clone
         ended a turn, blocked, erred or exited, or the until of ${HELD_LABEL} came, at once when it is already
         past. It waits as the drive, and looks again every ${WAIT_TURN_SECONDS} seconds while no run of the drive lives.
-        It prints the round's report, with "same", after news or the held time of reason usage, and otherwise,
-        after ${POLL_SECONDS} seconds or the retry time of reason unread, only when the report has an entry in started,
-        closed, returned or superseded, or "same" would be false.
+        It prints the round's report after news or the held time of reason usage, and otherwise, after
+        ${POLL_SECONDS} seconds or the retry time of reason unread, only when the report started, closed, returned
+        or superseded a run, or states something else than ${SHOWN_LABEL} says. A report that states what the label
+        says tells only the runs it started, closed, returned or superseded, and is empty with none.
         {"status":"woke"}: someone typed into the drive. No round ran.
         {"status":"quiet"}: ${WAIT_CEILING_SECONDS} seconds passed and every round's report was the same as the
         last one printed.
-Stops: {"status":"stop","reason","message"} with reason
-  not-in-herdr  start ran outside a terminal of a Herdr.app space
-  not-a-clone   start ran outside a git clone
-  express-off   express mode is off in this repository
-  gh-auth       gh is not logged in
-  not-drive     tick or wait ran outside the drive terminal
-  settings      exclude-labels in ${SETTINGS_PATH} cannot be read, with problems
-  herdr         Herdr.app or herdr-core refused a step, or is not running
+Stops: {"status":"stop","reason","message"}, message saying what the stop means and what to do, with reason
+${Object.entries(STOP_MEANINGS)
+  .map(([reason, meaning]) => `  ${reason.padEnd(13)} ${meaning}`)
+  .join("\n")}
 `;
+
+class Halt extends Error {
+  readonly reason: StopReason;
+  readonly detail: string;
+
+  constructor(reason: StopReason, detail: string) {
+    super(detail);
+    this.reason = reason;
+    this.detail = detail;
+  }
+}
+
+const halt = (reason: StopReason, detail: string): never => {
+  throw new Halt(reason, detail);
+};
 
 const parsed = (text: string, what: string): unknown => {
   try {
@@ -283,7 +283,7 @@ const app = <T>(args: readonly string[]): T => {
   const result = run(["herdr-app", ...args]);
   if (result.code !== 0) {
     const text = result.stdout.trim() === "" ? result.stderr.trim() : result.stdout.trim();
-    return stop("herdr", text);
+    return halt("herdr", text);
   }
   return parsed(result.stdout, `herdr-app ${args.join(" ")}`) as T;
 };
@@ -309,7 +309,7 @@ const coreResult = <T>(
 
 const core = <T>(args: readonly [string, ...string[]], options: RunOptions = {}): T => {
   const result = coreResult<T>(args, options);
-  return "error" in result ? stop("herdr", result.error.message) : result.ok;
+  return "error" in result ? halt("herdr", result.error.message) : result.ok;
 };
 
 const asTerminal = (address: string): RunOptions => ({
@@ -344,9 +344,6 @@ const expressOn = (main: string): boolean =>
     }
   ).express === true;
 
-const EXPRESS_OFF =
-  "express mode is off in this repository: it needs express: true and decisions: issue or pr; /annetaan:settings sets both";
-
 const FLAGS = ["--runs", "--keep"];
 
 const askedOf = (
@@ -379,26 +376,23 @@ const start = (args: readonly string[]): string => {
   const asked = askedOf(args);
   const self = process.env["HC_TERMINAL_ID"];
   if (self === undefined || self === "") {
-    return stop(
-      "not-in-herdr",
-      "HC_TERMINAL_ID is not set: run this inside a terminal of a Herdr.app space",
-    );
+    return halt("not-in-herdr", "HC_TERMINAL_ID is not set");
   }
   const all = spaces();
   const space = spaceOf(all, self);
   if (space === undefined) {
-    return stop("not-in-herdr", `terminal ${self} is in no space of Herdr.app`);
+    return halt("not-in-herdr", `terminal ${self} is in no space of Herdr.app`);
   }
   const main = mainWorktree();
   if (main === null) {
-    return stop("not-a-clone", "run this inside a git clone");
+    return halt("not-a-clone", "");
   }
   if (!expressOn(main)) {
-    return stop("express-off", EXPRESS_OFF);
+    return halt("express-off", "");
   }
   const auth = run(["gh", "auth", "status"]);
   if (auth.code !== 0) {
-    return stop("gh-auth", (auth.stderr.trim() || auth.stdout.trim()).split("\n")[0] ?? "");
+    return halt("gh-auth", (auth.stderr.trim() || auth.stdout.trim()).split("\n")[0] ?? "");
   }
   const drives = listed([`${ROLE_LABEL}=drive`, `${CLONE_LABEL}=${main}`], false);
   const live = drives.find((drive) => drive.agent === "claude-code");
@@ -413,11 +407,16 @@ const start = (args: readonly string[]): string => {
     const detail = core<CoreDetail>(["get", live.address]);
     return statusLine({
       status: "running",
-      terminal: live.address,
-      space: spaceOf(all, live.address)?.name ?? null,
-      runs: countOf(detail.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS,
-      keep: keepLabelOf(detail),
-      mac: macSleep(),
+      report: startText(
+        {
+          status: "running",
+          terminal: live.address,
+          space: spaceOf(all, live.address)?.name ?? null,
+          runs: countOf(detail.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS,
+          keep: keepLabelOf(detail),
+        },
+        macSleep(),
+      ),
     });
   }
   const dead = drives[0];
@@ -444,14 +443,20 @@ const start = (args: readonly string[]): string => {
     }),
   ]);
   core(["label", terminal, ...driveLabels(main, runs, keep)]);
+  const status = dead === undefined ? "started" : "restarted";
   return statusLine({
-    status: dead === undefined ? "started" : "restarted",
-    terminal,
-    tab: DRIVE_TAB,
-    session: remoteName(space.name, DRIVE_TAB),
-    runs,
-    keep,
-    mac: macSleep(),
+    status,
+    report: startText(
+      {
+        status,
+        terminal,
+        tab: DRIVE_TAB,
+        session: remoteName(space.name, DRIVE_TAB),
+        runs,
+        keep,
+      },
+      macSleep(),
+    ),
   });
 };
 
@@ -828,18 +833,16 @@ const returnBody = (
 
 type Drive = { readonly own: CoreDetail; readonly main: string };
 
-const selfOf = (subcommand: string): string => {
+const selfOf = (): string => {
   const self = process.env["HC_TERMINAL_ID"];
-  return self === undefined || self === ""
-    ? stop("not-drive", `HC_TERMINAL_ID is not set: ${subcommand} runs only in the drive terminal`)
-    : self;
+  return self === undefined || self === "" ? halt("not-drive", "HC_TERMINAL_ID is not set") : self;
 };
 
 const driveOf = (self: string, options: RunOptions = {}): Drive => {
   const own = core<CoreDetail>(["get", self], options);
   const main = own.labels?.[CLONE_LABEL];
   return roleOf(own) !== "drive" || main === undefined
-    ? stop("not-drive", `terminal ${self} is not the drive terminal of a clone`)
+    ? halt("not-drive", `terminal ${self} is not the drive terminal of a clone`)
     : { own, main };
 };
 
@@ -862,19 +865,17 @@ const heldLineFrom = (
 const tick = (self: string, { own, main }: Drive): Report => {
   const runs = countOf(own.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS;
   if (!expressOn(main)) {
-    return stop("express-off", EXPRESS_OFF);
+    return halt("express-off", "");
   }
   const all = spaces();
   const space = spaceOf(all, self);
   if (space === undefined) {
-    return stop("herdr", `the drive terminal ${self} is in no space of Herdr.app`);
+    return halt("herdr", `the drive terminal ${self} is in no space of Herdr.app`);
   }
   const origin = originDefault(main);
   const settings = parseExcludeLabels(settingsAt(main, origin.sha));
   if ("problems" in settings) {
-    return stop("settings", `exclude-labels in ${SETTINGS_PATH} cannot be read`, {
-      problems: settings.problems,
-    });
+    return halt("settings", settings.problems.join("; "));
   }
   const full = repo();
   const login = gh(["api", "user", "--jq", ".login"]).trim();
@@ -1191,22 +1192,29 @@ const tick = (self: string, { own, main }: Drive): Report => {
   };
 };
 
-const shownLine = (self: string, own: CoreDetail, report: Report): string => {
+const shownLine = (
+  self: string,
+  own: CoreDetail,
+  report: Report,
+  during: "tick" | "wait",
+): string => {
   const key = reportKeyOf(report);
-  const same = own.labels?.[SHOWN_LABEL] === key;
-  if (!same) {
+  const shown = own.labels?.[SHOWN_LABEL];
+  const telling: Telling =
+    shown === undefined ? "first" : during === "wait" && shown === key ? "events" : "full";
+  if (shown !== key) {
     core(["label", self, `${SHOWN_LABEL}=${key}`]);
   }
-  return statusLine({ ...report, same });
+  return statusLine({ status: report.status, report: reportText(report, telling) });
 };
 
 const tickOnce = (args: readonly string[]): string => {
   if (args.length > 0) {
     throw new UsageError("tick takes no argument");
   }
-  const self = selfOf("tick");
+  const self = selfOf();
   const drive = driveOf(self);
-  return shownLine(self, drive.own, tick(self, drive));
+  return shownLine(self, drive.own, tick(self, drive), "tick");
 };
 
 const waitOn = (self: string, seconds: number): HcAnswer => {
@@ -1215,7 +1223,7 @@ const waitOn = (self: string, seconds: number): HcAnswer => {
     asTerminal(self),
   );
   if ("error" in result) {
-    return stop("herdr", result.error.message);
+    return halt("herdr", result.error.message);
   }
   if (result.ok.reason === "timeout") {
     return "timeout";
@@ -1259,7 +1267,7 @@ const wait = (args: readonly string[]): string => {
   if (args.length > 0) {
     throw new UsageError("wait takes no argument");
   }
-  const self = selfOf("wait");
+  const self = selfOf();
   const began = Date.now();
   let spent: readonly WaitAnswer[] = [];
   while (lookFits(spent, Date.now() - began)) {
@@ -1273,23 +1281,33 @@ const wait = (args: readonly string[]): string => {
     const drive = driveOf(self);
     const report = tick(self, drive);
     if (told || hasEvents(report) || reportKeyOf(report) !== drive.own.labels?.[SHOWN_LABEL]) {
-      return shownLine(self, drive.own, report);
+      return shownLine(self, drive.own, report, "wait");
     }
   }
   return statusLine({ status: "quiet" });
 };
 
+const SUBCOMMANDS: Readonly<Record<Subcommand, (args: readonly string[]) => string>> = {
+  start,
+  tick: tickOnce,
+  wait,
+};
+
+const isSubcommand = (command: string | undefined): command is Subcommand =>
+  command !== undefined && Object.hasOwn(SUBCOMMANDS, command);
+
 const main = (argv: readonly string[]): string => {
   const [command, ...rest] = argv;
-  switch (command) {
-    case "start":
-      return start(rest);
-    case "tick":
-      return tickOnce(rest);
-    case "wait":
-      return wait(rest);
-    default:
-      throw new UsageError(command === undefined ? "" : `unknown subcommand: ${command}`);
+  if (!isSubcommand(command)) {
+    throw new UsageError(command === undefined ? "" : `unknown subcommand: ${command}`);
+  }
+  try {
+    return SUBCOMMANDS[command](rest);
+  } catch (error) {
+    if (error instanceof Halt) {
+      return stop(error.reason, stopMessage(error.reason, command, error.detail));
+    }
+    throw error;
   }
 };
 
