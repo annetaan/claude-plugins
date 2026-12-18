@@ -587,7 +587,36 @@ const withJson = (args: readonly string[]): readonly string[] => [
   ...args.slice(1),
 ];
 
-const runArgs = (start: Start): readonly string[] => withJson(childRun(work, SPACE, start));
+const runArgs = (start: Start): readonly string[] =>
+  withJson(childRun(work, SPACE, start, env.PATH));
+
+test("childRun passes the drive's PATH to claude", () => {
+  const cases: readonly (readonly [Start, string, string])[] = [
+    [{ kind: "deps", issue: null, url: null }, "proj: ex-deps", "/annetaan:ex-deps"],
+    [
+      { kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" },
+      "proj: #5",
+      "/annetaan:ex-workflow https://github.com/o/r/issues/5",
+    ],
+    [
+      { kind: "pj-auto", issue: 7, url: "https://github.com/o/r/issues/7" },
+      "proj: #7",
+      "/annetaan:ex-pj-auto 7",
+    ],
+  ];
+  for (const [start, name, prompt] of cases) {
+    const argv = childRun("/w", SPACE, start, "/a:/b");
+    assert.deepEqual(argv.slice(argv.indexOf("env")), [
+      "env",
+      "PATH=/a:/b",
+      "claude",
+      "--remote-control",
+      name,
+      "--",
+      prompt,
+    ]);
+  }
+});
 
 type FakeState = {
   terminals: Terminal[];
@@ -774,7 +803,7 @@ test("start opens the ex-drive tab with the restricted serve argv", () => {
     ["label", "--json", "t9", ...driveLabels(work, 2, 10)],
   ]);
   assert.ok(
-    !childRun(work, SPACE, { kind: "workflow", issue: 5, url: "u" }).some((arg) =>
+    !childRun(work, SPACE, { kind: "workflow", issue: 5, url: "u" }, env.PATH).some((arg) =>
       arg.includes("BASH_MAX_TIMEOUT_MS"),
     ),
   );

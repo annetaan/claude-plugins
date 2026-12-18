@@ -1088,7 +1088,9 @@ const tick = (self: string, { own, main }: Drive): Report => {
       }
       started.push({
         ...s,
-        terminal: core<{ readonly address: string }>(childRun(main, space, s)).address,
+        terminal: core<{ readonly address: string }>(
+          childRun(main, space, s, process.env["PATH"] ?? ""),
+        ).address,
         session: remoteName(space.name, topicOf(s)),
       });
     }
