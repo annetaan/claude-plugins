@@ -239,6 +239,7 @@ export const childRun = (
   main: string,
   space: Pick<AppSpace, "id" | "name">,
   start: Start,
+  path: string,
 ): readonly ["run", ...string[]] => [
   "run",
   "--bg",
@@ -252,6 +253,8 @@ export const childRun = (
   "--label",
   `${CLONE_LABEL}=${main}`,
   ...(start.issue === null ? [] : ["--label", `${ISSUE_LABEL}=${start.issue}`]),
+  "env",
+  `PATH=${path}`,
   "claude",
   "--remote-control",
   remoteName(space.name, topicOf(start)),
