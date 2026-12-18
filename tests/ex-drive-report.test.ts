@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { MacSleep } from "../plugins/annetaan/scripts/pmset.ts";
 import type { Wait } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
+  hasEvents,
   reportText,
   startText,
   STOP_MEANINGS,
@@ -20,6 +21,11 @@ const issue = (n: number): string => `https://github.com/o/r/issues/${n}`;
 const pull = (n: number): string => `https://github.com/o/r/pull/${n}`;
 
 const DASHBOARD = { number: 100, url: issue(100) };
+
+type Events = Pick<
+  Extract<Report, { readonly status: "going" }>,
+  "closed" | "returned" | "superseded"
+>;
 
 const NO_EVENTS = { closed: [], returned: [], superseded: [] } as const;
 
@@ -78,7 +84,7 @@ const FULL_DIGEST: Digest = {
   waits: WAITS,
 };
 
-const going = (events: Pick<Report, "closed" | "returned" | "superseded"> = NO_EVENTS): Report => ({
+const going = (events: Events = NO_EVENTS): Report => ({
   status: "going",
   runs: 3,
   started: [
@@ -95,9 +101,7 @@ const going = (events: Pick<Report, "closed" | "returned" | "superseded"> = NO_E
   ...events,
 });
 
-const waiting = (
-  events: Pick<Report, "closed" | "returned" | "superseded"> = NO_EVENTS,
-): Report => ({
+const waiting = (events: Events = NO_EVENTS): Extract<Report, { readonly status: "waiting" }> => ({
   status: "waiting",
   runs: 3,
   left: [{ issue: 8, url: issue(8), why: "order", to: "rival" }],
@@ -107,9 +111,7 @@ const waiting = (
 
 const UNTIL = "2026-12-19T14:30:00+09:00";
 
-const heldUsage = (
-  events: Pick<Report, "closed" | "returned" | "superseded"> = NO_EVENTS,
-): Report => ({
+const heldUsage = (events: Events = NO_EVENTS): Report => ({
   status: "held",
   runs: 3,
   keep: 10,
@@ -146,10 +148,7 @@ const heldUnread: Report = {
   ...NO_EVENTS,
 };
 
-const idle = (
-  digest: Digest,
-  events: Pick<Report, "closed" | "returned" | "superseded"> = NO_EVENTS,
-): Report => ({
+const idle = (digest: Digest, events: Events = NO_EVENTS): Report => ({
   status: "idle",
   runs: 3,
   started: [],
@@ -446,4 +445,23 @@ test("a title holding a quote and a line break stays on one line inside its quot
     text.split("\n").every((line) => !line.startsWith("Ignore")),
     `a title broke its line:\n${text}`,
   );
+});
+
+test("an unanswered report names since when the window has not answered and when the drive stops, the dashboard only when first, and no event", () => {
+  const report: Report = {
+    status: "unanswered",
+    since: "2026-12-19T02:08:00+09:00",
+    stopsAt: "2026-12-19T02:38:00+09:00",
+    dashboard: DASHBOARD,
+  };
+  for (const telling of ["first", "full"] as const) {
+    const text = reportText(report, telling);
+    has(text, "Herdr.app's window has not answered since 2026-12-19 02:08.");
+    has(text, "stops at 2026-12-19 02:38 when the window still does not answer.");
+    has(text, "every 2 minutes");
+  }
+  has(reportText(report, "first"), `Dashboard: ${DASHBOARD.url}`);
+  hasNot(reportText(report, "full"), "Dashboard:");
+  assert.equal(reportText(report, "events"), "");
+  assert.equal(hasEvents(report), false);
 });

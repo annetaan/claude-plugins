@@ -4,7 +4,7 @@ import type { AgentState } from "../../../../scripts/pure/drive-terminal.ts";
 import type { Percent } from "../../../../scripts/pure/room.ts";
 import { SETTINGS_PATH } from "../../../../scripts/pure/settings-file.ts";
 import type { LeftIssue } from "./deal.ts";
-import { POLL_SECONDS, type DriveTerminal, type Start } from "./herdr.ts";
+import { POLL_SECONDS, UNANSWERED_LIMIT_MS, type DriveTerminal, type Start } from "./herdr.ts";
 import type { PrRef, Wait } from "./pick.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
 
@@ -72,7 +72,13 @@ export type Report =
   | ({ readonly status: "idle"; readonly runs: number; readonly started: readonly [] } & Events & {
         readonly dashboard: Shown;
         readonly digest: Digest;
-      });
+      })
+  | {
+      readonly status: "unanswered";
+      readonly since: string;
+      readonly stopsAt: string;
+      readonly dashboard: Shown;
+    };
 
 const stateOf = (report: Report): unknown => {
   switch (report.status) {
@@ -93,6 +99,8 @@ const stateOf = (report: Report): unknown => {
         decisions: report.digest.decisions,
         waits: report.digest.waits,
       };
+    case "unanswered":
+      return { status: report.status, since: report.since };
   }
 };
 
@@ -101,11 +109,7 @@ export const reportKeyOf = (report: Report): string =>
     .update(JSON.stringify(stateOf(report)))
     .digest("hex");
 
-export const hasEvents = (report: Report): boolean =>
-  report.closed.length > 0 ||
-  report.returned.length > 0 ||
-  report.superseded.length > 0 ||
-  (report.status === "going" && report.started.length > 0);
+export const hasEvents = (report: Report): boolean => eventLines(report).length > 0;
 
 export type Telling = "first" | "full" | "events";
 
@@ -151,12 +155,15 @@ const leftLine = (left: LeftIssue): string =>
     ? `- Left ${left.url} to the member ${quoted(left.to)}, who has more weekly usage to spare.`
     : `- Left ${left.url} until the drive has the usage of the members ${left.of.map(quoted).join(", ")}.`;
 
-const eventLines = (report: Report): readonly string[] => [
-  ...(report.status === "going" ? report.started.map(startedLine) : []),
-  ...report.closed.map(closedLine),
-  ...report.returned.map(returnedLine),
-  ...report.superseded.map(supersededLine),
-];
+const eventLines = (report: Report): readonly string[] =>
+  report.status === "unanswered"
+    ? []
+    : [
+        ...(report.status === "going" ? report.started.map(startedLine) : []),
+        ...report.closed.map(closedLine),
+        ...report.returned.map(returnedLine),
+        ...report.superseded.map(supersededLine),
+      ];
 
 const localTimeOf = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
 
@@ -185,6 +192,12 @@ const headlineOf = (report: Report): readonly string[] => {
       return heldLines(report);
     case "idle":
       return ["Nothing works and nothing can start."];
+    case "unanswered":
+      return [
+        `Herdr.app's window has not answered since ${localTimeOf(report.since)}.`,
+        `The drive looks again every ${POLL_SECONDS / 60} minutes, and stops at ${localTimeOf(report.stopsAt)} when the window still does not answer.`,
+        "The runs going go on.",
+      ];
   }
 };
 
@@ -331,7 +344,7 @@ export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
   "gh-auth": "gh is not logged in, and gh auth login logs in",
   "not-drive": "tick or wait ran outside the drive terminal",
   settings: `exclude-labels in ${SETTINGS_PATH} on the default branch cannot be read`,
-  herdr: "Herdr.app or herdr-core refused a step, or Herdr.app is not running",
+  herdr: `Herdr.app or herdr-core refused a step, Herdr.app is not running, or its window has not answered for ${UNANSWERED_LIMIT_MS / 60_000} minutes`,
 };
 
 const remedyOf = (reason: StopReason, during: Subcommand): string =>

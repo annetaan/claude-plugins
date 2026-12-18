@@ -68,6 +68,13 @@ const fakeBin = (name: string, body: string): void => {
 fakeBin(
   "herdr-app",
   `if (args[0] === "ls") {
+  const queued = state.lsErrors;
+  const error = Array.isArray(queued) ? (queued.shift() ?? null) : queued;
+  if (error !== null) {
+    process.stdout.write(JSON.stringify({ error }, null, 2) + "\\n");
+    save();
+    process.exit(1);
+  }
   out({ spaces: state.spaces });
 } else if (args[0] === "do" && args[1] === "tab.new") {
   state.terminals.push({ address: "t9", agent: "claude-code", state: "live", status: null, labels: {} });
@@ -491,6 +498,7 @@ const setup = (more: {
   readonly rivals?: Readonly<Record<number, string>>;
   readonly replies?: Readonly<Record<string, Reply>>;
   readonly failsOnce?: string;
+  readonly lsErrors?: string | null | readonly (string | null)[];
   readonly timeline?: Readonly<Record<number, readonly AssignedEvent[]>>;
   readonly changesAfter?: Readonly<
     Record<
@@ -539,6 +547,7 @@ const setup = (more: {
       replies: more.replies ?? {},
       changesAfter: more.changesAfter ?? {},
       failsOnce: more.failsOnce ?? null,
+      lsErrors: more.lsErrors ?? null,
     }),
   );
   rmSync(callsFile, { force: true });
@@ -2973,5 +2982,200 @@ test("tick shows an announced issue with its pull requests, labelled doing or no
       ],
     });
     assert.deepEqual(takenOf(ran(["tick"]).out), [`${issueUrl(5)} ${url} open`]);
+  }
+});
+
+const UNANSWERED = "annetaan.ex-drive.unanswered";
+const SILENT = "the window did not answer";
+
+const ghWrites = (calls: readonly (readonly string[])[]): readonly string[] =>
+  ghLines(calls).filter((line) =>
+    /^(?:issue (?:edit|create|reopen|close) |label create |api -X (?:PATCH|DELETE) |api repos\/\S+ -f )/u.test(
+      line,
+    ),
+  );
+
+const appLooks = (calls: readonly (readonly string[])[]): number =>
+  calls.filter((call) => call[0] === "herdr-app" && call[1] === "ls").length;
+
+const unansweredSince = (agoMs: number): Readonly<Record<string, string>> => ({
+  [UNANSWERED]: new Date(Date.now() - agoMs).toISOString(),
+});
+
+test("tick whose Herdr.app window does not answer reports unanswered, labels the first miss and edits only its heartbeat", () => {
+  afterDeps({
+    issues: judged([plain(5), plain(6), dashboardIssue(50)]),
+    notes: [note(1, 50, ME, heartbeatBody(ME, []), 60_000)],
+    lsErrors: SILENT,
+  });
+  const before = Date.now();
+  const got = ran(["tick"]);
+  const after = Date.now();
+  assert.equal(got.out["status"], "unanswered");
+  ranBetween(Date.parse(driveLabelsNow()[UNANSWERED] ?? ""), before, after, 0);
+  assert.deepEqual(
+    ghWrites(got.calls).map((line) => line.split(" -f ")[0]),
+    ["api -X PATCH repos/o/r/issues/comments/1"],
+  );
+  assert.deepEqual(hcCalls(got.calls, "run"), []);
+  assert.deepEqual(hcCalls(got.calls, "kill"), []);
+  assert.deepEqual(hcCalls(got.calls, "rm"), []);
+  assert.deepEqual(claudeCalls(got.calls), []);
+});
+
+test("wait skips a round whose window does not answer and prints nothing until the window answers", () => {
+  idleDrive();
+  ran(["tick"]);
+  const shown = shownNow();
+  waitingWith(["timeout", "timeout", "message"], { lsErrors: [SILENT] });
+  const got = ran(["wait"]);
+  assert.deepEqual(got.out, { status: "woke" });
+  assert.deepEqual(waitsOf(got.ids), [
+    ["t1", "t1", "120"],
+    ["t1", "t1", "120"],
+    ["t1", "t1", "120"],
+  ]);
+  const unanswered = labelCalls(got.calls).filter((call) =>
+    call.some((l) => l.startsWith(`${UNANSWERED}=`)),
+  );
+  assert.equal(unanswered.length, 2);
+  assert.deepEqual(unanswered[1], ["t1", `${UNANSWERED}=`]);
+  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
+  assert.equal(shownNow(), shown);
+});
+
+test("wait waits a full poll after an unanswered round while a held time is past", () => {
+  setup({
+    terminals: [drive({ [HELD]: heldLabel(Date.now() - 60_000, Date.now() - 120_000) })],
+    waits: { t1: ["timeout", "message"] },
+    lsErrors: SILENT,
+  });
+  const got = ran(["wait"]);
+  assert.deepEqual(got.out, { status: "woke" });
+  assert.deepEqual(waitsOf(got.ids), [
+    ["t1", "t1", "120"],
+    ["t1", "t1", "120"],
+  ]);
+  assert.equal(appLooks(got.calls), 2);
+});
+
+test("tick stops herdr once the window has not answered for 30 minutes", () => {
+  setup({ terminals: [drive(unansweredSince(31 * 60_000))], lsErrors: SILENT });
+  const stopped = ran(["tick"]);
+  assert.deepEqual([stopped.out["status"], stopped.out["reason"]], ["stop", "herdr"]);
+  assert.match(String(stopped.out["message"]), /its window has not answered for 30 minutes/u);
+  assert.match(String(stopped.out["message"]), /has not answered since \d{4}-\d{2}-\d{2}T/u);
+  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
+  const kept = unansweredSince(29 * 60_000);
+  setup({ terminals: [drive(kept)], lsErrors: SILENT });
+  const skipped = ran(["tick"]);
+  assert.equal(skipped.out["status"], "unanswered");
+  assert.equal(driveLabelsNow()[UNANSWERED], kept[UNANSWERED]);
+});
+
+test("the first answered tick after an unanswered one removes the label and tells the round in full", () => {
+  idleDrive();
+  ran(["tick"]);
+  saveFake({ ...fakeState(), lsErrors: [SILENT] });
+  const missed = ran(["tick"]);
+  assert.equal(missed.out["status"], "unanswered");
+  assert.match(reportOf(missed.out), /^Herdr\.app's window has not answered since /mu);
+  assert.ok(driveLabelsNow()[UNANSWERED] !== undefined);
+  waitingWith("timeout");
+  const got = ran(["wait"]);
+  assert.equal(got.out["status"], "idle");
+  assert.match(reportOf(got.out), /^Nothing works and nothing can start\.$/mu);
+  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
+  const again = ran(["tick"]);
+  assert.deepEqual(
+    labelCalls(again.calls).filter((call) => call.some((l) => l.startsWith(`${UNANSWERED}=`))),
+    [],
+  );
+});
+
+test("tick stops herdr at once on any other herdr-app error", () => {
+  setup({ terminals: [drive()], lsErrors: "the window hung up" });
+  const got = ran(["tick"]);
+  assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "herdr"]);
+  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
+  assert.deepEqual(ghWrites(got.calls), []);
+});
+
+test("start stops herdr when the window does not answer", () => {
+  setup({ tabs: { main: ["t0"] }, lsErrors: SILENT });
+  const got = ran(["start"], "t0");
+  assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "herdr"]);
+  assert.deepEqual(hcCalls(got.calls, "run"), []);
+  assert.deepEqual(hcCalls(got.calls, "label"), []);
+});
+
+test("a second drive takes over nothing from a drive whose window has not answered for 20 minutes", () => {
+  setup({
+    terminals: [drive(unansweredSince(20 * 60_000))],
+    issues: judged([plain(6, { labels: ["driving"], assignees: [ME] }), dashboardIssue(50)]),
+    notes: [note(1, 50, ME, heartbeatBody(ME, [6]), 20 * 60_000)],
+    lsErrors: SILENT,
+  });
+  const before = Date.now();
+  assert.equal(ran(["tick"]).out["status"], "unanswered");
+  const updated = /^Updated: (?<at>\S+)$/mu.exec(heartbeatOf(ME)?.body ?? "")?.groups?.["at"];
+  ranBetween(Date.parse(updated ?? ""), before, Date.now(), 0);
+  saveFake({ ...fakeState(), login: "rival", terminals: [drive()], lsErrors: null });
+  const rival = ran(["tick"]);
+  assert.notEqual(rival.out["status"], "stop");
+  assert.deepEqual(writesTo(rival.calls, 6), []);
+  assert.deepEqual(issueNow(6)?.assignees, [ME]);
+});
+
+test("the first report of a drive terminal names the dashboard when its window does not answer", () => {
+  setup({ terminals: [drive()], lsErrors: SILENT });
+  assert.equal(shownNow(), undefined);
+  const got = ran(["tick"]);
+  assert.equal(got.out["status"], "unanswered");
+  assert.match(reportOf(got.out), /^Dashboard: https:\/\/github\.com\/o\/r\/issues\/100$/mu);
+  assert.doesNotMatch(reportOf(ran(["tick"]).out), /issues\/100/u);
+});
+
+test("every stop of tick and wait ends the unanswered streak, so one miss after it does not stop herdr", () => {
+  setup({ terminals: [drive(unansweredSince(2 * 60 * 60_000))] });
+  setExpress(false);
+  try {
+    assert.equal(ran(["tick"]).out["reason"], "express-off");
+  } finally {
+    setExpress(true);
+  }
+  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
+  saveFake({ ...fakeState(), lsErrors: SILENT });
+  assert.equal(ran(["tick"]).out["status"], "unanswered");
+  saveFake({ ...fakeState(), waits: { t1: "not_found" } });
+  assert.equal(ran(["wait"]).out["reason"], "herdr");
+  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
+});
+
+test("an unexpected failure of tick ends the unanswered streak too", () => {
+  setup({
+    terminals: [drive(unansweredSince(5 * 60_000))],
+    lsErrors: SILENT,
+    failsOnce: "api user --jq .login",
+  });
+  const result = spawnSync(script, ["tick"], {
+    cwd: work,
+    env: { ...env, HC_TERMINAL_ID: "t1" },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 1, result.stdout);
+  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
+});
+
+test("a tick with express turned off stops express-off while the window does not answer, and writes nothing", () => {
+  setup({ terminals: [drive()], lsErrors: SILENT });
+  setExpress(false);
+  try {
+    const got = ran(["tick"]);
+    assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "express-off"]);
+    assert.deepEqual(ghWrites(got.calls), []);
+    assert.equal(appLooks(got.calls), 0);
+  } finally {
+    setExpress(true);
   }
 });
