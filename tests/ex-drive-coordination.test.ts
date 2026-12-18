@@ -220,7 +220,7 @@ test("heartbeat issues round-trip through renderHeartbeat and parseHeartbeats", 
     [
       "**[ex-drive]** Machine: me",
       "Runs: 1 going, 1 of 2 free",
-      "Weekly left: not read",
+      "Weekly: not read",
       "Issues: #12, #7",
       `- workflow #12 ${URL}/12`,
       "Updated: 2026-12-17T12:00:00.000Z",
@@ -261,7 +261,12 @@ test("heartbeat issues round-trip through renderHeartbeat and parseHeartbeats", 
 });
 
 test("the weekly reading, the held time and the issues left round-trip through the heartbeat", () => {
-  const weekly = { leftPercent: 25, readAtMs: Date.parse("2026-12-17T09:00:00.000Z") };
+  const weekly = {
+    usedPercent: 50,
+    resetsAtMs: Date.parse("2026-12-18T11:00:00.000Z"),
+    keep: 10,
+    readAtMs: Date.parse("2026-12-18T09:18:00.000Z"),
+  };
   const passed = new Map([
     [15, Date.parse("2026-12-17T08:57:00.000Z")],
     [14, Date.parse("2026-12-17T08:55:00.000Z")],
@@ -274,7 +279,7 @@ test("the weekly reading, the held time and the issues left round-trip through t
     [
       "**[ex-drive]** Machine: alice",
       "Runs: 1 going, 1 of 2 free",
-      "Weekly left: 25% (read 2026-12-17T09:00:00.000Z)",
+      "Weekly: used 50%, resets 2026-12-18T11:00:00.000Z, keep 10, spare 23.53%/h (read 2026-12-18T09:18:00.000Z)",
       "Issues: #12",
       "Left to others: #14 (since 2026-12-17T08:55:00.000Z), #15 (since 2026-12-17T08:57:00.000Z)",
       `- workflow #12 ${URL}/12`,
@@ -294,10 +299,14 @@ test("the weekly reading, the held time and the issues left round-trip through t
   );
   assert.deepEqual([older?.free, older?.heldUntil, older?.weekly], [2, null, null]);
   assert.deepEqual(older?.passed, new Map());
+  const oldLine = parsedOf(
+    "**[ex-drive]** Machine: alice\nRuns: 0 going, 2 of 2 free\nWeekly left: 40% (read 2026-12-17T11:58:00.000Z)\nIssues: none\nUpdated: 2026-12-17T12:00:00.000Z",
+  );
+  assert.deepEqual([oldLine?.free, oldLine?.weekly], [2, null]);
 });
 
 test("othersOf leaves out the own, silent, full and held machines", () => {
-  const weekly = { leftPercent: 25, readAtMs: 1 };
+  const weekly = { usedPercent: 50, resetsAtMs: 2, keep: 10, readAtMs: 1 };
   assert.deepEqual(
     othersOf(
       [
@@ -364,7 +373,7 @@ test("ownHeartbeatIssuesOf returns only the issues of the own heartbeat", () => 
 const MACHINE_COMMENT = renderHeartbeat(
   heartbeatInput({
     issues: [12],
-    weekly: { leftPercent: 25, readAtMs: NOW },
+    weekly: { usedPercent: 50, resetsAtMs: NOW + 3_600_000, keep: 10, readAtMs: NOW },
     passed: new Map([[14, NOW]]),
   }),
 ).split("\n");

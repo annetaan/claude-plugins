@@ -10,7 +10,7 @@ closes. The drive is one Claude Code session in a tab of its own, `ex-drive`. In
 in a tab only when an issue in its set changed since ex-deps last judged it, and picks nothing while an ex-deps runs
 on any machine. Then it starts up to `runs` runs, each in a tab of its own: `/annetaan:ex-workflow` for a plain issue
 and `/annetaan:ex-pj-auto` for a project parent. When drives run on several machines, an issue goes to the member
-with the least weekly usage left. Before a tick starts anything, it runs `room.sh check` once, and starts nothing
+with the most weekly usage to spare. Before a tick starts anything, it runs `room.sh check` once, and starts nothing
 while the 5-hour or 7-day usage window is over its line. With a free slot it also reads the usage while ex-deps runs,
 at most every 10 minutes, so that the other drives know it. While it is held, it reads the usage again every 10
 minutes. The lines leave 20% of the 5-hour window and `keep` percent of the 7-day one unused. On a plan with no 5-hour
@@ -42,16 +42,21 @@ one account are not supported. The drives share their state on GitHub:
 - **The dashboard.** One open issue labelled `drive-dashboard` shows what is in progress and by whom, what waits on a
   person, and the pull requests merged in the last 24 hours. A drive creates it, or reopens it when a person closed
   it. Each machine keeps one `**[ex-drive]** Machine: <login>` comment there with its runs, the issues it holds and
-  its free slots, updated every tick. The comment also shows how many percent of the 7-day usage window the member has
-  left, to anyone who can read the repository, and the issues the drive left to others.
-- **The order.** An issue goes to the member with the least weekly usage left, the lowest number first: that member
-  takes as many issues as its free slots, then the member with the next least. A member that is silent, full or over its
-  usage line is skipped. Equal percents go by login, and the percents are compared as they are, whatever plan each
-  member has. While another member's reading is missing or older than 10 minutes, the drive leaves the issues until
-  that member's next tick brings one. An issue a drive first left 15 minutes ago or more starts on that drive at its
-  next tick, whatever the order says. A drive starts the issues its own comment still lists at once, whatever is
-  left. A drive of an older plugin version writes no reading and claims at once, which holds the others up to 15
-  minutes per issue, so each member updates the plugin.
+  its free slots, updated every tick. The comment also shows, to anyone who can read the repository, the member's
+  7-day usage window as a line such as
+  `Weekly: used 50%, resets 2026-12-18T11:00:00.000Z, keep 10, spare 23.53%/h (read 2026-12-18T09:18:00.000Z)`, and
+  the issues the drive left to others.
+- **The order.** An issue goes to the member with the most weekly usage to spare, the lowest number first: that member
+  takes as many issues as its free slots, then the member with the next most. A member's spare is `100 - keep - used`
+  divided by the hours from its reading to the 7-day window's reset, at least 1, in percent per hour, and every drive
+  computes it from the comment's `used`, `resets`, `keep` and `read`. A member at 0% used with 3.5 days to its reset
+  spares about 1.07%/h, and one at 50% used with 1.7 hours to its reset about 23.53%/h, so the second goes first. A
+  member that is silent, full or over its usage line is skipped. Equal spares go by login, and the percents are
+  compared as they are, whatever plan each member has. While another member's reading is missing or older than 10
+  minutes, the drive leaves the issues until that member's next tick brings one. An issue a drive first left 15
+  minutes ago or more starts on that drive at its next tick, whatever the order says. A drive starts the issues its own
+  comment still lists at once, whatever is left. A drive of an older plugin version writes no reading in this form and
+  claims at once, which holds the others up to 15 minutes per issue, so each member updates the plugin.
 - **The ex-deps lock.** ex-deps runs on one machine at a time, under a `**[ex-drive]** lock: <login>` comment on the
   dashboard issue. The comment carries its update time, and the holding drive refreshes it on every tick while
   ex-deps runs. It lapses 30 minutes after its last refresh, so a drive that stopped ticking loses it.
@@ -192,8 +197,8 @@ Then:
 
 - `going`: one line per entry of `started`, with its `kind`, its `url` and the Remote Control name `session`, and one
   line per entry of `closed`, with its `kind` and its `url`. Then one line per entry of `left`, with its `url`: for
-  `why` `order`, the issue was left to the member `to`, who has less weekly usage left; for `reading`, the drive waits
-  for the usage of the members `of`. Nothing else.
+  `why` `order`, the issue was left to the member `to`, who has more weekly usage to spare; for `reading`, the drive
+  waits for the usage of the members `of`. Nothing else.
 - `waiting`: this drive has room but started nothing, because every issue it could start is left to another member. One
   line per entry of `closed` and of `left`, as after `going`. No digest.
 - `held`: one line per entry of `closed` as after `going`, then one line saying that no run starts until `until`,

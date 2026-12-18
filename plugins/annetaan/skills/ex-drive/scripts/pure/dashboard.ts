@@ -2,7 +2,7 @@ import {
   DRIVE_HEARTBEAT_PREFIX,
   DRIVE_LOCK_PREFIX,
 } from "../../../../scripts/pure/comment-markers.ts";
-import type { Member, Weekly } from "./deal.ts";
+import { spareOf, type Member, type Weekly } from "./deal.ts";
 import type { Kind } from "./herdr.ts";
 import type { OpenIssue, Wait } from "./pick.ts";
 
@@ -150,17 +150,23 @@ const FREE_LINE = /^Runs: \d+ going, (\d+) of \d+ free$/mu;
 
 const HELD_LINE = /^Runs: \d+ going, held until (\S+)$/mu;
 
-const WEEKLY_LINE = /^Weekly left: (\d+)% \(read (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)$/mu;
+const WEEKLY_LINE =
+  /^Weekly: used (\d+)%, resets (\d{4}-\d{2}-\d{2}T[\d:.]+Z), keep (\d+), spare -?\d+\.\d{2}%\/h \(read (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)$/mu;
 
 const PASSED_LINE = /^Left to others: .*$/mu;
 
 const PASSED_ISSUE = /#([1-9]\d*) \(since (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)/gu;
 
 const weeklyOf = (body: string): Weekly | null => {
-  const [, percent, readAt] = WEEKLY_LINE.exec(body) ?? [];
-  return percent === undefined || readAt === undefined
+  const [, used, resetsAt, keep, readAt] = WEEKLY_LINE.exec(body) ?? [];
+  return used === undefined || resetsAt === undefined || keep === undefined || readAt === undefined
     ? null
-    : { leftPercent: Number(percent), readAtMs: Date.parse(readAt) };
+    : {
+        usedPercent: Number(used),
+        resetsAtMs: Date.parse(resetsAt),
+        keep: Number(keep),
+        readAtMs: Date.parse(readAt),
+      };
 };
 
 const passedOf = (body: string): ReadonlyMap<number, number> =>
@@ -295,8 +301,8 @@ export const renderHeartbeat = (input: HeartbeatInput): string =>
       ? `Runs: ${input.going.length} going, ${input.free} of ${input.runs} free`
       : `Runs: ${input.going.length} going, held until ${input.heldUntil}`,
     input.weekly === null
-      ? "Weekly left: not read"
-      : `Weekly left: ${input.weekly.leftPercent}% (read ${isoOf(input.weekly.readAtMs)})`,
+      ? "Weekly: not read"
+      : `Weekly: used ${input.weekly.usedPercent}%, resets ${isoOf(input.weekly.resetsAtMs)}, keep ${input.weekly.keep}, spare ${spareOf(input.weekly).toFixed(2)}%/h (read ${isoOf(input.weekly.readAtMs)})`,
     input.issues.length === 0
       ? `${ISSUES_LINE}none`
       : `${ISSUES_LINE}${input.issues.map((n) => `#${n}`).join(", ")}`,

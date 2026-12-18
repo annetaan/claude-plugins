@@ -5,6 +5,7 @@ import {
   needsReading,
   PASSED_LIMIT_MS,
   READING_FRESH_MS,
+  spareOf,
   type LeftIssue,
   type Member,
   type RunStart,
@@ -13,21 +14,30 @@ import {
 
 const NOW = Date.parse("2026-12-17T12:00:00Z");
 
+const HOUR_MS = 3_600_000;
+
 const URL = "https://github.com/o/r/issues";
 
 const run = (issue: number): RunStart => ({ kind: "workflow", issue, url: `${URL}/${issue}` });
 
-const weekly = (leftPercent: number, agoMs = 0): Weekly => ({
-  leftPercent,
+type Reading = { readonly resetsInMs?: number; readonly keep?: number; readonly agoMs?: number };
+
+const weekly = (
+  usedPercent: number,
+  { resetsInMs = 24 * HOUR_MS, keep = 10, agoMs = 0 }: Reading = {},
+): Weekly => ({
+  usedPercent,
+  resetsAtMs: NOW + resetsInMs,
+  keep,
   readAtMs: NOW - agoMs,
 });
 
 type Read = Member & { readonly weekly: Weekly };
 
-const member = (login: string, free: number, left: number, agoMs = 0): Read => ({
+const member = (login: string, free: number, used: number, reading: Reading = {}): Read => ({
   login,
   free,
-  weekly: weekly(left, agoMs),
+  weekly: weekly(used, reading),
 });
 
 const numbers = (starts: readonly RunStart[]): readonly number[] => starts.map((s) => s.issue);
@@ -50,32 +60,57 @@ const NONE: ReadonlyMap<number, number> = new Map();
 
 const ago = (ms: number): number => NOW - ms;
 
-test("the member with the least left takes as many as its free slots, then the next one", () => {
+test("the member with the most spare takes as many as its free slots, then the next one", () => {
   const shared = [1, 2, 3, 4, 5].map(run);
   const [alice, bob, carol] = [
-    member("alice", 2, 60),
-    member("bob", 2, 25),
-    member("carol", 1, 40),
+    member("alice", 2, 30),
+    member("bob", 2, 65),
+    member("carol", 1, 50),
   ];
   const bobs = dealt(shared, bob, [alice, carol], NONE, NOW);
-  assert.deepEqual(numbers(bobs.starts), [1, 2]);
-  assert.deepEqual(bobs.left, [toOther(3, "carol"), toOther(4, "alice"), toOther(5, "alice")]);
+  assert.deepEqual(numbers(bobs.starts), [4, 5]);
+  assert.deepEqual(bobs.left, [toOther(1, "alice"), toOther(2, "alice"), toOther(3, "carol")]);
   const carols = dealt(shared, carol, [alice, bob], NONE, NOW);
   assert.deepEqual(numbers(carols.starts), [3]);
   const alices = dealt(shared, alice, [bob, carol], NONE, NOW);
-  assert.deepEqual(numbers(alices.starts), [4, 5]);
-  assert.deepEqual(alices.left, [toOther(1, "bob"), toOther(2, "bob"), toOther(3, "carol")]);
+  assert.deepEqual(numbers(alices.starts), [1, 2]);
+  assert.deepEqual(alices.left, [toOther(3, "carol"), toOther(4, "bob"), toOther(5, "bob")]);
   assert.deepEqual(
     [...alices.passed],
     [
-      [1, NOW],
-      [2, NOW],
       [3, NOW],
+      [4, NOW],
+      [5, NOW],
     ],
   );
 });
 
-test("equal percents go by login, case-insensitively", () => {
+test("the issue's example: 50% used 1.7 hours before the reset goes before 0% used 3.5 days before", () => {
+  const m1 = member("m1", 1, 0, { resetsInMs: 3.5 * 24 * HOUR_MS });
+  const m2 = member("m2", 1, 50, { resetsInMs: 1.7 * HOUR_MS });
+  assert.deepEqual(
+    [spareOf(m1.weekly).toFixed(2), spareOf(m2.weekly).toFixed(2)],
+    ["1.07", "23.53"],
+  );
+  assert.deepEqual(dealt([run(1), run(2)], m1, [m2], NONE, NOW).left, [toOther(1, "m2")]);
+  assert.deepEqual(numbers(dealt([run(1), run(2)], m2, [m1], NONE, NOW).starts), [1]);
+});
+
+test("a reading less than an hour before its reset, or past it, divides by one hour", () => {
+  assert.equal(spareOf(weekly(50, { resetsInMs: 10 * 60_000 })), 40);
+  assert.equal(spareOf(weekly(50, { resetsInMs: -60_000 })), 40);
+  assert.equal(spareOf(weekly(50, { resetsInMs: HOUR_MS })), 40);
+  assert.equal(spareOf(weekly(50, { resetsInMs: 2 * HOUR_MS })), 20);
+});
+
+test("with the same usage and reset, the member with the lower keep goes first", () => {
+  const [low, high] = [member("zed", 1, 40, { keep: 5 }), member("amy", 1, 40, { keep: 30 })];
+  assert.ok(spareOf(low.weekly) > spareOf(high.weekly));
+  assert.deepEqual(numbers(dealt([run(1), run(2)], low, [high], NONE, NOW).starts), [1]);
+  assert.deepEqual(dealt([run(1), run(2)], high, [low], NONE, NOW).left, [toOther(1, "zed")]);
+});
+
+test("equal spares go by login, case-insensitively", () => {
   const [upper, lower] = [member("Bob", 1, 40), member("alice", 1, 40)];
   assert.deepEqual(numbers(dealt([run(1)], lower, [upper], NONE, NOW).starts), [1]);
   assert.deepEqual(dealt([run(1)], upper, [lower], NONE, NOW), {
@@ -85,12 +120,19 @@ test("equal percents go by login, case-insensitively", () => {
   });
 });
 
+test("a full member is skipped whatever its spare", () => {
+  const full = member("aaa", 0, 0, { resetsInMs: 0 });
+  const deal = dealt([run(1), run(2)], member("me", 2, 80), [full], NONE, NOW);
+  assert.deepEqual(numbers(deal.starts), [1, 2]);
+  assert.deepEqual(deal.left, []);
+});
+
 test("a missing reading or one older than 10 minutes starts nothing and names the members", () => {
   const self = member("me", 2, 5);
   const others: readonly Member[] = [
     { login: "never", free: 1, weekly: null },
-    member("old", 1, 90, READING_FRESH_MS + 1),
-    member("fresh", 1, 90, READING_FRESH_MS),
+    member("old", 1, 10, { agoMs: READING_FRESH_MS + 1 }),
+    member("fresh", 1, 10, { agoMs: READING_FRESH_MS }),
   ];
   const deal = dealt([run(1), run(2)], self, others, new Map([[2, ago(60_000)]]), NOW);
   assert.deepEqual(deal.starts, []);
@@ -107,7 +149,7 @@ test("a missing reading or one older than 10 minutes starts nothing and names th
 });
 
 test("an issue passed over for 15 minutes starts whatever the order or the readings say", () => {
-  const self = member("me", 1, 90);
+  const self = member("me", 1, 80);
   const shared = [run(1), run(2), run(3)];
   const passed = new Map([
     [1, ago(PASSED_LIMIT_MS - 1)],
@@ -119,9 +161,9 @@ test("an issue passed over for 15 minutes starts whatever the order or the readi
     [3, NOW],
     [9, ago(1)],
   ]);
-  const ordered = dealt(shared, self, [member("less", 3, 10)], passed, NOW);
+  const ordered = dealt(shared, self, [member("more", 3, 10)], passed, NOW);
   assert.deepEqual(numbers(ordered.starts), [2]);
-  assert.deepEqual(ordered.left, [toOther(1, "less"), toOther(3, "less")]);
+  assert.deepEqual(ordered.left, [toOther(1, "more"), toOther(3, "more")]);
   assert.deepEqual(ordered.passed, kept);
   const blind = dealt(shared, self, [{ login: "x", free: 1, weekly: null }], passed, NOW);
   assert.deepEqual(numbers(blind.starts), [2]);
@@ -129,20 +171,20 @@ test("an issue passed over for 15 minutes starts whatever the order or the readi
   assert.deepEqual(blind.passed, kept);
   const mine = dealt(
     [run(1), run(2)],
-    member("me", 1, 5),
-    [member("more", 1, 50)],
+    member("me", 1, 10),
+    [member("less", 1, 85)],
     new Map([[2, ago(PASSED_LIMIT_MS)]]),
     NOW,
   );
   assert.deepEqual(numbers(mine.starts), [2]);
   assert.deepEqual(mine.left, []);
   assert.deepEqual(mine.passed, new Map());
-  const full = dealt(shared, member("me", 0, 90), [member("less", 3, 10)], passed, NOW);
+  const full = dealt(shared, member("me", 0, 80), [member("more", 3, 10)], passed, NOW);
   assert.deepEqual(full.starts, []);
 });
 
 test("with no other candidate every issue that fits starts", () => {
-  const deal = dealt([run(1), run(2)], member("me", 2, 40), [], NONE, NOW);
+  const deal = dealt([run(1), run(2)], member("me", 2, 60), [], NONE, NOW);
   assert.deepEqual(numbers(deal.starts), [1, 2]);
   assert.deepEqual(deal.left, []);
   assert.deepEqual(deal.passed, new Map());
@@ -160,12 +202,11 @@ test("every drive deals the same list to the same members", () => {
   for (let seed = 1; seed <= 500; seed++) {
     const r = random(seed);
     const members = Array.from({ length: 1 + Math.floor(r() * 5) }, (_, i) =>
-      member(
-        `${r() < 0.5 ? "M" : "m"}${i}`,
-        1 + Math.floor(r() * 3),
-        Math.floor(r() * 6) * 10,
-        Math.floor(r() * READING_FRESH_MS),
-      ),
+      member(`${r() < 0.5 ? "M" : "m"}${i}`, 1 + Math.floor(r() * 3), Math.floor(r() * 6) * 10, {
+        resetsInMs: Math.floor(r() * 8) * 24 * HOUR_MS - HOUR_MS,
+        keep: Math.floor(r() * 3) * 10,
+        agoMs: Math.floor(r() * READING_FRESH_MS),
+      }),
     );
     const slots = members.reduce((sum, m) => sum + m.free, 0);
     const shared = Array.from({ length: Math.floor(r() * (slots + 1)) }, (_, i) => run(i + 1));
@@ -184,10 +225,10 @@ test("every drive deals the same list to the same members", () => {
 });
 
 test("a reading is needed only with a free slot while ex-deps runs, and not while held", () => {
-  const old = weekly(40, READING_FRESH_MS + 1);
+  const old = weekly(40, { agoMs: READING_FRESH_MS + 1 });
   assert.equal(needsReading(1, "going", null, null, NOW), true);
   assert.equal(needsReading(1, "going", old, null, NOW), true);
-  assert.equal(needsReading(1, "going", weekly(40, READING_FRESH_MS), null, NOW), false);
+  assert.equal(needsReading(1, "going", weekly(40, { agoMs: READING_FRESH_MS }), null, NOW), false);
   assert.equal(needsReading(0, "going", null, null, NOW), false);
   assert.equal(needsReading(1, "pick", null, null, NOW), false);
   assert.equal(needsReading(1, "start", null, null, NOW), false);

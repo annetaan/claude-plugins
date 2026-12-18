@@ -590,7 +590,7 @@ returned meanwhile carries `ask`, and the drive takes your account off it and st
 took by hand meanwhile carries `doing`, and the drive leaves it to you as it is. Then it starts up to `runs` runs at
 once, two by default, each in a tab of its own with Remote Control named `<space>: #<n>`: `/annetaan:ex-workflow` for a
 plain issue and `/annetaan:ex-pj-auto` for a project parent. It picks only issues that no open issue blocks, lowest
-number first, leaves an issue to another member who has less weekly usage left, as below, never starts two issues at
+number first, leaves an issue to another member who has more weekly usage to spare, as below, never starts two issues at
 once whose ex-deps records name the same file, and leaves alone a plain issue labelled `doing`, and a project parent
 whose next step waits on you. Each run starts with your own settings and permissions.
 
@@ -620,10 +620,10 @@ Each member of a team can run one drive, in their own clone on their own machine
 two drives on one account are not supported. The drives meet on one open issue labelled `drive-dashboard`, which
 shows what is in progress and by whom, what waits on a person, and the pull requests merged in the last 24 hours. A
 drive creates it, or opens it again when someone closed it. Each machine keeps one `**[ex-drive]** Machine: <login>`
-comment there with its runs, the issues it holds, its free slots and how many percent of the 7-day usage window the
-member has left, updated every tick. Anyone who can read the repository sees that percent. ex-deps runs on one machine
-at a time, under a `**[ex-drive]** lock: <login>` comment on the dashboard issue. That comment carries its update time,
-is refreshed on every tick while that machine's ex-deps runs, and lapses 30 minutes after its last refresh. When two
+comment there with its runs, the issues it holds, its free slots and the member's 7-day usage window, how many
+percent is used, when it resets, the member's `keep` and the spare computed from them, updated every tick. Anyone who
+can read the repository sees them. ex-deps runs on one machine at a time, under a `**[ex-drive]** lock: <login>`
+comment on the dashboard issue. That comment carries its update time, is refreshed on every tick while that machine's ex-deps runs, and lapses 30 minutes after its last refresh. When two
 machines claim one issue at once, the earlier assignment wins and the other drive takes itself off. A machine whose
 comment has not changed for 15 minutes is silent, and another drive takes over the issues that comment lists, never
 an issue you took up by hand. It announces each takeover first, as `Taking over: #<n> from <login>` in its own comment,
@@ -639,14 +639,16 @@ issue and only closes the tab. No drive takes over an issue that a silent machin
 that machine's next tick. When the machine is gone for good, take its account off the issue yourself: deleting its
 comment does not free it.
 
-When several members could start an issue, it goes to the one with the least weekly usage left: that member takes as
-many issues as it has free slots, lowest number first, then the next one. A member that is silent, full or over its
-usage line is skipped, equal percents go by login, and the percents are compared as they are, whatever plan each member
-has. The drives wait a few minutes for this when a member's reading is missing or older than 10 minutes. An issue
-nobody took 15 minutes after a drive first left it starts on that drive. A drive started again takes its own issues
-back at once. Update the plugin on every machine: a drive of an older version writes no reading, and the others wait
-for it up to 15 minutes per issue. It also ignores a takeover or a give-back another machine announced, so both can run
-one issue, or one can change the labels of an issue the other runs.
+When several members could start an issue, it goes to the one with the most weekly usage to spare: that member takes
+as many issues as it has free slots, lowest number first, then the next one. The spare is what the member may still
+use of the 7-day window, `100 - keep - used` percent, divided by the hours left until the window resets, at least 1:
+a member at 50% with 1.7 hours to its reset goes before one at 0% with 3.5 days to go. A member that is silent, full
+or over its usage line is skipped, equal spares go by login, and the percents are compared as they are, whatever
+plan each member has. The drives wait a few minutes for this when a member's reading is missing or older than 10
+minutes. An issue nobody took 15 minutes after a drive first left it starts on that drive. A drive started again takes
+its own issues back at once. Update the plugin on every machine: a drive of an older version writes no reading in this
+form, and the others wait for it up to 15 minutes per issue. It also ignores a takeover or a give-back another machine
+announced, so both can run one issue, or one can change the labels of an issue the other runs.
 
 Closing a run's tab by hand gives its issue back: the drive takes your account and `driving` off it, unless another
 machine is taking the issue over. Closing the drive's tab ends its runs too. A drive started again takes over the issues

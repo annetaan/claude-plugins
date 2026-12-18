@@ -69,20 +69,21 @@ export const readingOf = (streamJson: string): Reading | null => {
 };
 
 export type Percent = { readonly usedPercent: number };
+export type WindowLine = Percent & { readonly resetsAt: string };
 export type RoomLine =
   | {
       readonly status: "room";
       readonly keep: number;
-      readonly fiveHour: Percent | null;
-      readonly sevenDay: Percent;
+      readonly fiveHour: WindowLine | null;
+      readonly sevenDay: WindowLine;
     }
   | {
       readonly status: "wait";
       readonly reason: "usage";
       readonly keep: number;
       readonly until: string;
-      readonly fiveHour: Percent | null;
-      readonly sevenDay: Percent;
+      readonly fiveHour: WindowLine | null;
+      readonly sevenDay: WindowLine;
     }
   | {
       readonly status: "wait";
