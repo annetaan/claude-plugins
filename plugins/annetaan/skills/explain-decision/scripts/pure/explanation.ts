@@ -96,13 +96,72 @@ const explained = (issue: DecisionIssue): boolean =>
     (comment) => comment.body.startsWith(EXPLANATION) && comment.body.includes("](https://"),
   );
 
-export const waitingOf = (
+export type Selection =
+  | { readonly kind: "all" }
+  | { readonly kind: "issue"; readonly number: number }
+  | { readonly kind: "limit"; readonly count: number; readonly from: "old" | "latest" };
+
+const WHOLE = "[1-9][0-9]*";
+
+export const selectionOf = (words: readonly string[]): Selection | null => {
+  const [first, second, ...rest] = words;
+  if (first === undefined) {
+    return { kind: "all" };
+  }
+  if (rest.length > 0) {
+    return null;
+  }
+  const issue = new RegExp(`^#(${WHOLE})$`, "u").exec(first);
+  const limit = new RegExp(`^limit=(${WHOLE})$`, "u").exec(first);
+  if (second === undefined && first === "all") {
+    return { kind: "all" };
+  }
+  if (second === undefined && issue !== null) {
+    return { kind: "issue", number: Number(issue[1]) };
+  }
+  if (limit !== null && (second === undefined || second === "old" || second === "latest")) {
+    return { kind: "limit", count: Number(limit[1]), from: second ?? "old" };
+  }
+  return null;
+};
+
+const unexplainedOf = (
   issues: readonly DecisionIssue[],
   handled: readonly number[],
 ): readonly DecisionIssue[] =>
   issues
     .filter((issue) => !explained(issue) && !handled.includes(issue.number))
     .toSorted((a, b) => a.number - b.number);
+
+export const nextOf = (
+  issues: readonly DecisionIssue[],
+  selection: Selection,
+  handled: readonly number[],
+): DecisionIssue | undefined => {
+  switch (selection.kind) {
+    case "all":
+      return unexplainedOf(issues, handled)[0];
+    case "issue":
+      return handled.includes(selection.number)
+        ? undefined
+        : issues.find((issue) => issue.number === selection.number);
+    case "limit": {
+      const left = handled.length < selection.count ? unexplainedOf(issues, handled) : [];
+      return selection.from === "old" ? left[0] : left.at(-1);
+    }
+  }
+};
+
+export const takenOf = (issues: readonly DecisionIssue[], selection: Selection): number => {
+  switch (selection.kind) {
+    case "all":
+      return unexplainedOf(issues, []).length;
+    case "issue":
+      return issues.some((issue) => issue.number === selection.number) ? 1 : 0;
+    case "limit":
+      return Math.min(selection.count, unexplainedOf(issues, []).length);
+  }
+};
 
 const MEASURE = `onload = () => {
   const page = document.querySelector("iframe").contentDocument;

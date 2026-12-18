@@ -1358,11 +1358,16 @@ test("tick with unreadable usage reports held unread", () => {
   afterDeps({ usage: null });
   const before = Date.now();
   const got = ran(["tick"]);
+  const after = Date.now();
   assert.equal(got.out["status"], "held");
   assert.equal(got.out["reason"], "unread");
   assert.equal(got.out["fiveHour"], undefined);
   assert.equal(got.out["sevenDay"], undefined);
-  assert.ok(Math.abs(Date.parse(String(got.out["until"])) - (before + 600_000)) < 10_000);
+  const until = Date.parse(String(got.out["until"]));
+  assert.ok(
+    until >= before + 600_000 - 1000 && until <= after + 600_000 + 1000,
+    String(got.out["until"]),
+  );
   assert.deepEqual(hcCalls(got.calls, "run"), []);
 });
 

@@ -1,13 +1,13 @@
 ---
-name: explain-decisions
-description: Puts a picture explanation on every open issue labelled `decision` that has none, so the user can tell on a phone which ones to close. One script explains the issues one by one with the eli5 plugin, draws each explanation as an image and posts it on the issue as a comment that starts with `Safe to close` or `Please look` and the reason. It starts an issue only while each usage window is under a line that rises straight from its reset to the next, the 5-hour one from 20% to 80% and the 7-day one from 50% to 90%, so it leaves room for the user's own sessions, and it waits when there is no room. `keep=<n>` sets the percent of the 7-day window left unused, 10 by default, and the 5-hour window always leaves 20%. On a plan with no 5-hour limit the 7-day window alone decides. `hours=<from>-<to>`, such as `hours=22-7`, keeps it to those hours of the day. Runs on macOS, asks the user to turn off sleep on AC power first and to put it back at the end, and closes no issue. Use it only when the user names this skill or invokes /annetaan:explain-decisions, because it posts comments on GitHub and uses the user's Claude usage for hours.
+name: explain-decision
+description: Puts a picture explanation on open issues labelled `decision`, so the user can tell on a phone which ones to close. Takes `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]`: with nothing or `all` every such issue that has no explanation, oldest first, with `#<n>` that one issue even when it has one, and with `limit=<n>` the oldest `<n>` without one, or the newest with `latest`. One script explains the issues one by one with the eli5 plugin, draws each explanation as an image and posts it on the issue as a comment that starts with `Safe to close` or `Please look` and the reason. Runs on macOS, asks the user to turn off sleep on AC power first and to put it back at the end, and closes no issue. Use it only when the user names this skill or invokes /annetaan:explain-decision, because it posts comments on GitHub and uses the user's Claude usage for hours.
 ---
 
-# explain-decisions
+# explain-decision
 
-Puts a picture explanation on every open `decision` issue that has none. You talk to the user at the start and at the
-end. Between them one script does all the waiting and the work in the background, and it returns when no issue is
-left.
+Puts a picture explanation on the open `decision` issues the user's words select. You talk to the user at the start
+and at the end. Between them one script does the work in the background, and it returns when the selection takes no
+more issues.
 
 ## Paths: `$EXPLAIN`
 
@@ -23,17 +23,29 @@ nothing touching either end.
 
 ## 1. Check
 
+The user's words after the command are **the selection**: nothing, `all`, `#<n>`, or `limit=<n>` with `old` or
+`latest` after it or not. Pass them to `check` and later to `run` as they were typed, **each word in single quotes**,
+because the shell reads an unquoted `#111` as a comment. For `/annetaan:explain-decision limit=5 latest`:
+
 ```bash
-$EXPLAIN/scripts/explain.sh check
+$EXPLAIN/scripts/explain.sh check 'limit=5' 'latest'
 ```
 
+and for `/annetaan:explain-decision #111`:
+
+```bash
+$EXPLAIN/scripts/explain.sh check '#111'
+```
+
+- Exit 1 with a message starting `usage:`: say how to call this skill,
+  `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]`, and end.
 - `stop`: say what is missing, from `message`, and end. Give a command in it on a line of its own.
-- `none`: say that no decision issue waits for an explanation, ask for nothing, and end.
+- `none`: say that the selection takes no decision issue, ask for nothing, and end.
 - `ready`: `left` issues wait. Keep `sleep` as **the first value** and go on.
 
 ## 2. Keep the Mac awake
 
-Say how many issues wait. Then ask the user, in one message:
+Say how many issues the selection takes. Then ask the user, in one message:
 
 - With `power` `battery`: to connect the power first.
 - Unless `sleep` is already 0: to run this in their own terminal:
@@ -60,18 +72,12 @@ value say which one is still wrong and ask again.
 As one Bash call with `run_in_background`:
 
 ```bash
-$EXPLAIN/scripts/explain.sh run
+$EXPLAIN/scripts/explain.sh run <the selection, each word in single quotes>
 ```
 
-When the user gave `hours=<from>-<to>`, `keep=<n>` or both, add each as a flag:
-
-```bash
-$EXPLAIN/scripts/explain.sh run --hours <from>-<to> --keep <n>
-```
-
-Say that it runs and that you report when no issue is left, which can take several usage windows. **Do not poll it**:
-the call wakes you when it returns. When the user asks how it goes, read the call's output once. It holds one line per
-issue and per wait.
+such as `$EXPLAIN/scripts/explain.sh run '#111'`. Say that it runs and that you report when it is through. **Do not
+poll it**: the call wakes you when it returns. When the user asks how it goes, read the call's output once. It holds
+one line per issue.
 
 ## 4. Report
 
