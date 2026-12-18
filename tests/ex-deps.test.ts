@@ -57,6 +57,12 @@ if (said === "repo view --json nameWithOwner") {
 } else if (args[0] === "issue" && args[1] === "edit") {
   const issue = byNo(Number(args[2]));
   const by = Number(args[4]);
+  const reaches = (from, to, seen = new Set()) =>
+    from === to || (!seen.has(from) && (seen.add(from), byNo(from).blockedBy.some((n) => reaches(n, to, seen))));
+  if (args[3] === "--add-blocked-by" && reaches(by, issue.number)) {
+    process.stderr.write("this dependency would create a cycle (addBlockedBy)\\n");
+    process.exit(1);
+  }
   issue.blockedBy = args[3] === "--add-blocked-by"
     ? [...issue.blockedBy, by] : issue.blockedBy.filter((n) => n !== by);
   log("issue edit " + args.slice(2).join(" "));
@@ -475,6 +481,31 @@ test("flow 5: an ask issue holds what it blocks, and an issue that only shares f
   ]);
   assert.deepEqual(blockedBy(9), []);
 });
+
+for (const [path, turn] of [
+  ["doing on the second issue", () => edit(2, { labels: ["doing"] })],
+  ["a hold on the first issue", () => edit(1, { blockedBy: [9] })],
+] as const) {
+  test(`apply reverses a shared-files edge after ${path}, removing the old edge before adding the new one`, () => {
+    setup([plain(1), plain(2), plain(9, { labels: ["ask"] })]);
+    run({ 1: { files: ["a.ts"] }, 2: { files: ["a.ts"] } });
+    assert.deepEqual(blockedBy(2), [1]);
+    turn();
+    clearWrites();
+    deps("read");
+    const applied = deps("apply");
+    assert.deepEqual(
+      [pairsOf(applied["removed"]), pairsOf(applied["added"])],
+      [[[2, 1]], [[1, 2]]],
+    );
+    assert.ok(blockedBy(1).includes(2));
+    assert.ok(!blockedBy(2).includes(1));
+    const lines = written();
+    const removal = lines.indexOf("issue edit 2 --remove-blocked-by 1");
+    const addition = lines.indexOf("issue edit 1 --add-blocked-by 2");
+    assert.ok(removal !== -1 && removal < addition, lines.join("\n"));
+  });
+}
 
 test("flow 6: a blocker that closes gets no edge and leaves the records", () => {
   setup([plain(1), plain(2)]);
