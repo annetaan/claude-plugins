@@ -1,86 +1,22 @@
 ---
 name: ex-drive
-description: Keeps starting express runs in Herdr.app tabs, looking at GitHub every 2 minutes also when nothing can start. Run from a session inside a Herdr.app space of the clone, it opens one drive session with Remote Control in a tab of its own. Each member runs one drive on their own machine and GitHub account. A drive claims an issue by assigning it before its run starts, and one drive-dashboard issue shows every machine's status and lets a drive take over a silent machine's issues. The drive starts ex-deps when an issue changed and no ex-deps run holds its lock, then up to two runs at once (runs=<n> sets another count), each in a tab of its own with Remote Control, ex-workflow for a plain issue and ex-pj-auto for a project parent, picking only issues no open issue blocks. It starts anything only while the usage windows have room, keeping 20% of any 5-hour one and keep=<n>%, 10 by default, of the 7-day one unused. It closes the tab of a run that merged, hands a stopped run back on its issue labelled ask with what it needs from you, and when nothing can start, prints a digest of what merged, the decisions and what waits on you. Closing the drive's tab ends its runs. The repository opts in with `express: true` and `decisions: issue`, the default, or `decisions: pr` in `.claude/annetaan-settings.md`. Use it only when the user names this skill or invokes /annetaan:ex-drive, because it opens Herdr.app tabs and starts Claude Code sessions that merge pull requests, write to GitHub, delete branches and remove worktrees.
+description: Keeps express runs going on the repository's open issues, in Herdr.app tabs, alone or with a team. Use it only when the user names this skill or invokes /annetaan:ex-drive, or when spare-run starts it, because it starts sessions that merge pull requests, write to GitHub and delete branches.
 ---
 
 # ex-drive
 
 Keeps express runs going in tabs of a Herdr.app space, and looks at GitHub again every 2 minutes, until its tab
-closes. The drive is one Claude Code session in a tab of its own, `ex-drive`. In a tick it starts `/annetaan:ex-deps`
-in a tab only when an issue in its set changed since ex-deps last judged it, and picks nothing while an ex-deps runs
-on any machine. Then it starts up to `runs` runs, each in a tab of its own: `/annetaan:ex-workflow` for a plain issue
-and `/annetaan:ex-pj-auto` for a project parent. When drives run on several machines, an issue goes to the member
-with the most weekly usage to spare. Before a tick starts anything, it runs `room.sh check` once, and starts nothing
-while the 5-hour or 7-day usage window is over its line. With a free slot it also reads the usage while ex-deps runs,
-at most every 10 minutes, so that the other drives know it. While it is held, it reads the usage again every 10
-minutes. The lines leave 20% of the 5-hour window and `keep` percent of the 7-day one unused. On a plan with no 5-hour
-limit the 7-day window alone decides. Runs already going are never stopped. Between reports the script runs the
-ticks itself, every 2 minutes and whenever a run's turn ends or the time `room.sh` names comes, and wakes the session
-only when a run's turn ended, the time a hold for usage ends came, the user typed into the tab, or the report
-changed. It builds no server and keeps no file: what it shares with the drives of other machines lives on GitHub,
-and one script drives Herdr.app (`herdr-app`), herdr-core (`hc`), `gh`, `room.sh` and `claude --remote-control`.
+closes. The drive is one Claude Code session in a tab of its own, `ex-drive`. It starts `/annetaan:ex-deps` when an
+issue changed since ex-deps last judged it, then up to `runs` runs, each in a tab of its own: `/annetaan:ex-workflow`
+for a plain issue and `/annetaan:ex-pj-auto` for a project parent. It starts anything only while the usage windows
+have room, keeping 20% of the 5-hour window and `keep` percent of the 7-day one unused, and never stops a run already
+going. One script, `drive.sh`, makes every decision; the plugin README describes them.
+
+One person needs no setup for this. In a team, each member runs one drive, on their own machine and GitHub account,
+and the drives share what they hold on GitHub.
 
 The skill has two modes. With no argument, `runs=<n>` or `keep=<n>`, it opens the drive. With the argument `serve`,
 it is the drive.
-
-## Several machines
-
-Each member runs one drive, in their own clone on their own machine, under their own GitHub account. Two drives on
-one account are not supported. The drives share their state on GitHub:
-
-- **The claim.** Before a run's tab opens, the drive reads the issue again and writes nothing when a person took it by
-  hand meanwhile. Then it assigns the issue to its account, reads it once more, and labels it `driving`. When two
-  machines assign it at once, the earlier assignment on the issue's timeline wins, and the other drive takes its own
-  account off the issue and opens no tab. It does the same when the issue carries `ask` by then, because another drive
-  returned it meanwhile. `doing` on a plain issue means a person took it: when the issue carries it by then, the drive
-  leaves the account and the label to that person and opens no tab. It writes nothing more either when its account is no
-  longer on the issue.
-- **A take by hand.** `/annetaan:workflow` on an issue, or a person, labels it `doing`, and `doing` outranks `driving`.
-  No drive starts or takes over such a plain issue, and a drive that runs it closes its tab at its next tick. Each tick
-  takes `driving` off every plain issue that carries both. On a project parent `doing` only says that the project was
-  split.
-- **The dashboard.** One open issue labelled `drive-dashboard` shows what is in progress and by whom, what waits on a
-  person, and the pull requests merged in the last 24 hours. A drive creates it, or reopens it when a person closed
-  it. Each machine keeps one `**[ex-drive]** Machine: <login>` comment there with its runs, the issues it holds and
-  its free slots, updated every tick. The comment also shows, to anyone who can read the repository, the member's
-  7-day usage window as a line such as
-  `Weekly: used 50%, resets 2026-12-18T11:00:00.000Z, keep 10, spare 23.53%/h (read 2026-12-18T09:18:00.000Z)`, and
-  the issues the drive left to others.
-- **The order.** An issue goes to the member with the most weekly usage to spare, the lowest number first: that member
-  takes as many issues as its free slots, then the member with the next most. A member's spare is `100 - keep - used`
-  divided by the hours from its reading to the 7-day window's reset, at least 1, in percent per hour, and every drive
-  computes it from the comment's `used`, `resets`, `keep` and `read`. A member at 0% used with 3.5 days to its reset
-  spares about 1.07%/h, and one at 50% used with 1.7 hours to its reset about 23.53%/h, so the second goes first. A
-  member that is silent, full or over its usage line is skipped. Equal spares go by login, and the percents are
-  compared as they are, whatever plan each member has. While another member's reading is missing or older than 10
-  minutes, the drive leaves the issues until that member's next tick brings one. An issue a drive first left 15
-  minutes ago or more starts on that drive at its next tick, whatever the order says. A drive starts the issues its own
-  comment still lists at once, whatever is left. A drive of an older plugin version writes no reading in this form and
-  claims at once, which holds the others up to 15 minutes per issue, so each member updates the plugin.
-- **The ex-deps lock.** ex-deps holds a lock of its own, a `**[ex-deps]** Lock: <login>` comment on its
-  `deps-dashboard` issue, so one ex-deps run works at a time, whether a person started it or a drive did. The drive
-  takes no lock: it reads that comment every tick, and while a lock is live it starts neither ex-deps nor a run. The
-  lock lapses 10 minutes after its last refresh, so a run whose machine stopped holds no drive back for longer. The
-  drive edits the dashboard's body whenever it changed, with no lock.
-- **Takeover.** A machine whose comment was last updated 15 minutes ago or more is silent. Another drive takes over the
-  issues that comment lists, and never a plain issue labelled `doing`, which a member took up by hand. It first writes
-  `Taking over: #<n> from <login>` into its own comment and reads the comments again. When the silent machine updated
-  its comment or began to give the issue back meanwhile, or a person took the issue by hand, the takeover is dropped and
-  nothing is written on the issue. Every drive updates its comment at the start of a tick, before it reads anything it
-  decides from. A silent machine that comes back closes the tabs of the issues it no longer holds, and of the ones
-  another comment announces it takes from this machine, and writes nothing to GitHub for them. When an announced
-  takeover was dropped, it starts the issue again at a later tick. When a machine stops in the middle of a takeover, its
-  comment goes on announcing the issue. Meanwhile the login it names does not run the issue, no drive starts it while it
-  is assigned to nobody, and a third drive may still take it over. The next tick of the stopped machine clears the line.
-  When that machine is gone for good, delete its comment.
-- **Giving back.** Before a drive hands a stopped run back or releases the issue of a closed tab, it writes `Giving
-  back: #<n>` into its own comment and reads the comments again. When another comment announces it takes the issue from
-  this machine, the drive writes nothing on the issue, closes the tab and keeps the issue listed, and the issue starts
-  again at a later tick when the takeover was dropped. While a silent machine's comment says `Giving back:`, no drive
-  takes that issue over, because the machine may still finish the edit when it wakes. Its next tick clears the line.
-  When a machine is gone for good with that line in its comment, take its account off the issue: deleting the comment
-  does not free it. When a person took the issue by hand meanwhile, the drive writes nothing on it and only closes the
-  tab.
 
 ## Paths: `$DRIVE`
 
@@ -100,8 +36,8 @@ between spaces**, never inside a table cell or touching other characters.
 ## Before you start
 
 This skill opens Herdr.app tabs and starts Claude Code sessions that merge pull requests, write to GitHub, delete
-branches and remove worktrees. **Start it only when the user names it or invokes `/annetaan:ex-drive`.** The argument
-`serve` is for the drive session the skill starts itself.
+branches and remove worktrees. **Start it only when the user names it or invokes `/annetaan:ex-drive`, or when
+`/annetaan:spare-run` starts it.** The argument `serve` is for the drive session the skill starts itself.
 
 ## No argument, `runs=<n>` or `keep=<n>`
 

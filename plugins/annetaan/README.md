@@ -593,60 +593,79 @@ from stays free.
 When an issue changed since ex-deps last judged it, the drive starts `/annetaan:ex-deps` in a tab, so that the
 blocked-by relationships are current, and picks nothing until that ex-deps has ended. While any ex-deps run holds
 its lock, whether a drive or you started it, the drive starts neither ex-deps nor a run. Before a run starts, the drive
-claims its issue: it assigns the issue to your account, reads it again and labels it `driving`. An issue another drive
-returned meanwhile carries `ask`, and the drive takes your account off it and starts nothing there. A plain issue you
-took by hand meanwhile carries `doing`, and the drive leaves it to you as it is. Then it starts up to `runs` runs at
-once, two by default, each in a tab of its own with Remote Control named `<space>: #<n>`: `/annetaan:ex-workflow` for a
-plain issue and `/annetaan:ex-pj-auto` for a project parent. It picks only issues that no open issue blocks, lowest
-number first, leaves an issue to another member who has more weekly usage to spare, as below, never starts two issues at
-once whose ex-deps records name the same file, and leaves alone a plain issue labelled `doing`, and a project parent
-whose next step waits on you. Each run starts with your own settings and permissions.
+claims its issue: it assigns the issue to your account, reads it again and labels it `driving`. A plain issue you
+took by hand meanwhile carries `doing`, and the drive leaves it to you as it is. When your account was taken off the
+issue meanwhile, the drive writes nothing more on it. Then it starts up to `runs` runs at once, two by default, each in
+a tab of its own with Remote Control named `<space>: #<n>`: `/annetaan:ex-workflow` for a plain issue and
+`/annetaan:ex-pj-auto` for a project parent. It picks only issues that no open issue blocks, lowest number first, never
+starts two issues at once whose ex-deps records name the same file, and leaves alone a plain issue labelled `doing`,
+and a project parent whose next step waits on you. Each run starts with your own settings and permissions.
 
 Between reports a script runs the drive's ticks itself, every 2 minutes and whenever a run's turn ends, and the drive
 speaks only when something changed: a run started, closed or was handed back, the report says something new, a run's
 turn ended, or the time a hold for usage ends came. A run whose issue closed after its last
 report has merged and cleaned up: the drive closes its tab. A run that asks a question, stops on an error, ends with its
-issue open, or whose Claude Code exits is handed back to you on its issue. The drive first announces it on the dashboard
-issue, as below. When the issue is still yours, it posts one `**[ex-drive]**` comment there with what the run needs from
-you: the open questions from its design, the open review findings and the draft pull request, the reason it wrote into
-`IMPOSSIBLE.md`, and the last lines of its terminal. Then it adds `ask`, takes your account and `driving` off the issue
-and closes the tab, leaving draft pull requests and branches as they are. Answer on the issue and remove `ask` to give
-it back to the drives. When nothing can start, the drive prints a digest: the pull requests merged in the last 24 hours,
-each with the titles of its `## Run decisions`, the decision issues filed in that time, and what waits on you, then goes
-on looking. Say anything to the drive, in its tab or in the Claude app, and it looks again, within two minutes when it
-is waiting.
+issue open, or whose Claude Code exits is handed back to you on its issue. When the issue is still yours, the drive
+posts one `**[ex-drive]**` comment there with what the run needs from you: the open questions from its design, the
+open review findings and the draft pull request, the reason it wrote into `IMPOSSIBLE.md`, and the last lines of its
+terminal. Then it adds `ask`, takes your account and `driving` off the issue and closes the tab, leaving draft pull
+requests and branches as they are. Answer on the issue and remove `ask` to give it back to the drives. When nothing
+can start, the drive prints a digest: the pull requests merged in the last 24 hours, each with the titles of its
+`## Run decisions`, the decision issues filed in that time, and what waits on you, then goes on looking. Say anything
+to the drive, in its tab or in the Claude app, and it looks again, within two minutes when it is waiting.
 
 The drive starts ex-deps and runs only on spare usage. Before a step that would start anything, it reads your 5-hour
 and 7-day usage windows once, and starts only while each is under the same line as in
 [spare-run](#spare-run), which keeps 20% of the 5-hour window and `keep` percent of the 7-day one, 10
 by default, for you. On a plan with no 5-hour limit the 7-day window alone decides. Without room it starts nothing,
 says why and until when, and looks again at that time; runs already going go on and are never stopped. A merged run's
-tab still closes. While it is held it reads the usage again every 10 minutes. With a free slot it also reads the usage while ex-deps runs, at most every 10 minutes, so that the
-other members' drives know it.
+tab still closes. While it is held it reads the usage again every 10 minutes.
 
-Each member of a team can run one drive, in their own clone on their own machine, under their own GitHub account;
-two drives on one account are not supported. The drives meet on one open issue labelled `drive-dashboard`, which
-shows what is in progress and by whom, what waits on a person, and the pull requests merged in the last 24 hours. A
-drive creates it, or opens it again when someone closed it. Each machine keeps one `**[ex-drive]** Machine: <login>`
-comment there with its runs, the issues it holds, its free slots and the member's 7-day usage window, how many
-percent is used, when it resets, the member's `keep` and the spare computed from them, updated every tick. Anyone who
-can read the repository sees them. The drive takes no lock: it reads the lock of [ex-deps](#ex-deps) on the
-`deps-dashboard` issue, and edits its own dashboard's body whenever it changed. A drive of an older plugin version
-still takes a lock of its own and runs ex-deps without the ex-deps lock, so each member updates the plugin. When two
-machines claim one issue at once, the earlier assignment wins and the other drive takes itself off. A machine whose
-comment has not changed for 15 minutes is silent, and another drive takes over the issues that comment lists, never
-an issue you took up by hand. It announces each takeover first, as `Taking over: #<n> from <login>` in its own comment,
-and drops it when the silent machine came back or began to give the issue back meanwhile. When the silent machine comes
-back, it closes the tabs of the issues it no longer holds or another machine is taking over from it, and writes nothing
-to GitHub for them. A machine that stops in the middle of a takeover leaves its announcement behind. Until that
-machine's next tick, the machine it named does not run the issue, and nobody runs it while it is assigned to nobody.
-Delete its comment when the machine is gone for good.
+The drive keeps one open issue labelled `drive-dashboard`, which shows what is in progress, what waits on you, and the
+pull requests merged in the last 24 hours. The drive creates it, or opens it again when someone closed it, and edits
+its body whenever it changed.
 
-A drive that gives an issue back, for a stopped run or a closed tab, announces that first too, as `Giving back: #<n>` in
-its own comment, and reads the comments again. When another machine is taking the issue over, it writes nothing on the
-issue and only closes the tab. No drive takes over an issue that a silent machine's comment gives back. That lasts until
-that machine's next tick. When the machine is gone for good, take its account off the issue yourself: deleting its
-comment does not free it.
+Closing a run's tab by hand gives its issue back: the drive takes your account and `driving` off it, and when you took
+the issue by hand meanwhile, it only closes the tab. Closing the drive's tab ends its runs too. A drive started again
+takes over the issues its comment on the dashboard issue still lists, and leaves work you started by hand alone.
+
+You can take an issue a drive runs: start `/annetaan:workflow` on it, or label it `doing`. `doing` outranks
+`driving`. The drive that runs it closes its tab at its next look, within about 2 minutes, and leaves the issue to you,
+assigned to you and labelled `doing`, and every look takes `driving` off a plain issue that carries `doing`. No drive
+starts such an issue. To give it back, take your account and `doing` off it. On a project parent `doing` only says
+that the project was split.
+
+A Mac that sleeps stops the drive, so after the start the skill gives you `sudo pmset -c sleep 0` to run in your own
+terminal, with the command that puts your value back after you close the drive's tab. It gives neither when sleep on
+AC power is already off. Keep the lid and Herdr.app open and the power connected while the drive runs.
+
+The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its
+[settings file](#levels), and stops starting runs when that is turned off. One drive runs per clone. Run the skill
+again to see it, or with `runs=<n>` to change how many runs go at once and `keep=<n>` to change how much of the
+7-day window it keeps for you.
+
+What it needs: Herdr.app with `herdr-app` and `hc`, gh logged in with a GitHub account that can assign issues, edit
+labels and comment, and the machine awake and online while it runs.
+
+```
+/annetaan:ex-drive runs=2
+```
+
+#### Several members
+
+Each member of a team can run one drive, in their own clone on their own machine, under their own GitHub account,
+with gh logged in there; two drives on one account are not supported. The drives build no server and keep no file:
+what they share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is in progress.
+Each machine keeps one `**[ex-drive]** Machine: <login>` comment there with its runs, the issues it holds, its free
+slots, the issues it left to other members, and the member's 7-day usage window, how many percent is used, when it
+resets, the member's `keep` and the spare computed from them, updated every tick. Anyone who can read the repository
+sees them. With a free slot a drive also reads the usage while ex-deps runs, at most every 10 minutes, so that the
+other members' drives know it. The drive takes no lock: it reads the lock of [ex-deps](#ex-deps) on the
+`deps-dashboard` issue. A drive of an older plugin version still takes a lock of its own and runs ex-deps without the
+ex-deps lock, so each member updates the plugin.
+
+When two machines claim one issue at once, the earlier assignment wins and the other drive takes itself off. An issue
+another drive returned meanwhile carries `ask`, and the drive takes your account off it and starts nothing there.
 
 When several members could start an issue, it goes to the one with the most weekly usage to spare: that member takes
 as many issues as it has free slots, lowest number first, then the next one. The spare is what the member may still
@@ -659,29 +678,22 @@ its own issues back at once. Update the plugin on every machine: a drive of an o
 form, and the others wait for it up to 15 minutes per issue. It also ignores a takeover or a give-back another machine
 announced, so both can run one issue, or one can change the labels of an issue the other runs.
 
-Closing a run's tab by hand gives its issue back: the drive takes your account and `driving` off it, unless another
-machine is taking the issue over. Closing the drive's tab ends its runs too. A drive started again takes over the issues
-its machine comment still lists, and leaves work you started by hand alone.
+A machine whose comment has not changed for 15 minutes is silent, and another drive takes over the issues that comment
+lists, never a plain issue labelled `doing`, which a member took up by hand. It announces each takeover first, as
+`Taking over: #<n> from <login>` in its own comment, and drops it, writing nothing on the issue, when the silent
+machine came back or began to give the issue back meanwhile, or a person took the issue by hand. When the silent
+machine comes back, it closes the tabs of the issues it no longer holds or another machine is taking over from it, and
+writes nothing to GitHub for them. When the takeover was dropped, it starts the issue again at a later tick. A machine
+that stops in the middle of a takeover leaves its announcement behind. Until that machine's next tick, which clears
+the line, the machine it named does not run the issue, nobody runs it while it is assigned to nobody, and a third drive
+may still take it over. Delete its comment when the machine is gone for good.
 
-You can take an issue your own drive runs: start `/annetaan:workflow` on it, or label it `doing`. The drive closes its
-tab at its next look, within about 2 minutes, takes `driving` off, and leaves the issue to you, assigned to you and
-labelled `doing`. To give it back, take your account and `doing` off it.
-
-A Mac that sleeps stops the drive, so after the start the skill gives you `sudo pmset -c sleep 0` to run in your own
-terminal, with the command that puts your value back after you close the drive's tab. It gives neither when sleep on
-AC power is already off. Keep the lid and Herdr.app open and the power connected while the drive runs.
-
-The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its
-[settings file](#levels), and stops starting runs when that is turned off. One drive runs per clone. Run the skill
-again to see it, or with `runs=<n>` to change how many runs go at once and `keep=<n>` to change how much of the
-7-day window it keeps for you.
-
-What it needs: Herdr.app with `herdr-app` and `hc`, gh logged in on each machine with a GitHub account that can assign
-issues, edit labels and comment, and the machine awake and online while it runs.
-
-```
-/annetaan:ex-drive runs=2
-```
+A drive that gives an issue back, for a stopped run or a closed tab, announces that first too, as `Giving back: #<n>` in
+its own comment, and reads the comments again. When another machine is taking the issue over, it writes nothing on the
+issue, only closes the tab and keeps the issue listed, and the issue starts again at a later tick when that takeover
+was dropped. So closing a run's tab by hand does not give the issue back while another machine is taking it over. No
+drive takes over an issue that a silent machine's comment gives back. That lasts until that machine's next tick. When
+the machine is gone for good, take its account off the issue yourself: deleting its comment does not free it.
 
 ### explain-decision
 
