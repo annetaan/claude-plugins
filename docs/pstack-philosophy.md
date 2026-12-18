@@ -619,7 +619,7 @@ to merge-ready, and pausing and resuming cleanly.
   and, instead of stopping when nothing can start, looks again every 2 minutes. Each member's drive shares one
   dashboard issue with the others and takes over the issues of a machine that went silent, and a run that stops goes
   back to a person on its issue, with what they need to act
-  ([`ex-drive/SKILL.md`](../plugins/annetaan/skills/ex-drive/SKILL.md)).
+  ([`annetaan/README.md`](../plugins/annetaan/README.md#several-members)).
 
 ### Loops that start themselves
 
@@ -632,7 +632,7 @@ the line and each handing over evidence. `make-bot-ui` builds a page whose butto
   runs itself: the end of one run, or 2 minutes passing, wakes the drive, which starts ex-deps when an issue changed
   and then the issues it leaves free. The drives of several members share one dashboard issue, take over the issues of
   a machine that went silent, and hand a run that stopped back to a person on its issue
-  ([`ex-drive/SKILL.md`](../plugins/annetaan/skills/ex-drive/SKILL.md)).
+  ([`annetaan/README.md`](../plugins/annetaan/README.md#several-members)).
 
 ## Refreshing this document
 
