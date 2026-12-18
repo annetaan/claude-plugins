@@ -22,6 +22,10 @@ import {
   type HeartbeatInput,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
 import type { Weekly } from "../plugins/annetaan/skills/ex-drive/scripts/pure/deal.ts";
+import {
+  STOP_MEANINGS,
+  stopMessage,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/report.ts";
 
 const root = join(import.meta.dirname, "..");
 const plugin = join(root, "plugins/annetaan");
@@ -578,6 +582,83 @@ const ran = (
   };
 };
 
+const reportOf = (out: Json): string => {
+  assert.equal(typeof out["report"], "string", JSON.stringify(out));
+  return out["report"] as string;
+};
+
+const KINDS: Readonly<Record<string, string>> = {
+  "ex-workflow": "workflow",
+  "ex-pj-auto": "pj-auto",
+  "ex-deps": "deps",
+};
+
+const ON_ISSUE = String.raw`(?: on https://github\.com/o/r/issues/(?<issue>[0-9]+))?`;
+
+const EVENT_PATTERNS = {
+  started: new RegExp(String.raw`^- Started /annetaan:(?<kind>\S+)${ON_ISSUE} as `, "gmu"),
+  closed: new RegExp(
+    String.raw`^- /annetaan:(?<kind>\S+)${ON_ISSUE} finished, and its tab is closed\.$`,
+    "gmu",
+  ),
+  returned: new RegExp(
+    String.raw`^- Handed back the run${ON_ISSUE} with the label ask: (?<kind>.+)\.$`,
+    "gmu",
+  ),
+  superseded: new RegExp(String.raw`^- Closed the tab${ON_ISSUE} because`, "gmu"),
+} as const;
+
+const eventsOf = (out: Json): Readonly<Record<keyof typeof EVENT_PATTERNS, readonly string[]>> => {
+  const text = reportOf(out);
+  const listed = (pattern: RegExp): readonly string[] =>
+    [...text.matchAll(pattern)].map((found) => {
+      const kind = found.groups?.["kind"] ?? "";
+      const issue = found.groups?.["issue"];
+      return [
+        ...(kind === "" ? [] : [KINDS[kind] ?? kind]),
+        ...(issue === undefined ? [] : [issue]),
+      ].join(" ");
+    });
+  return {
+    started: listed(EVENT_PATTERNS.started),
+    closed: listed(EVENT_PATTERNS.closed),
+    returned: listed(EVENT_PATTERNS.returned),
+    superseded: listed(EVENT_PATTERNS.superseded),
+  };
+};
+
+const dashboardOf = (out: Json): string | null =>
+  /^Dashboard: (?<url>\S+)$/mu.exec(reportOf(out))?.groups?.["url"] ?? null;
+
+const leftOf = (out: Json): readonly string[] =>
+  [
+    ...reportOf(out).matchAll(
+      /^- Left https:\/\/github\.com\/o\/r\/issues\/(?<issue>[0-9]+) (?:to the member (?<to>"[^"]*"), who has more weekly usage to spare|until the drive has the usage of the members (?<of>.+))\.$/gmu,
+    ),
+  ].map((found) => {
+    const { issue = "", to, of = "" } = found.groups ?? {};
+    return to === undefined ? `${issue} reading ${of}` : `${issue} order ${to}`;
+  });
+
+const takenOf = (out: Json): readonly string[] =>
+  [
+    ...reportOf(out).matchAll(
+      /^- No drive runs (?<url>\S+) because.*\n(?<prs>(?: {2}Its pull request .*\n)*)/gmu,
+    ),
+  ].map((found) =>
+    [
+      found.groups?.["url"] ?? "",
+      ...[
+        ...(found.groups?.["prs"] ?? "").matchAll(
+          /^ {2}Its pull request (?<pr>\S+) is (?<state>\w+)(?<draft>, as a draft)?\.$/gmu,
+        ),
+      ].map(
+        (pr) =>
+          `${pr.groups?.["pr"] ?? ""} ${pr.groups?.["state"] ?? ""}${pr.groups?.["draft"] === undefined ? "" : " draft"}`,
+      ),
+    ].join(" "),
+  );
+
 const hcCalls = (calls: readonly (readonly string[])[], command: string) =>
   calls.filter((call) => call[0] === "hc" && call[1] === command).map((call) => call.slice(1));
 
@@ -710,8 +791,7 @@ test("start outside herdr stops not-in-herdr", () => {
   }
 });
 
-const EXPRESS_OFF =
-  "express mode is off in this repository: it needs express: true and decisions: issue or pr; /annetaan:settings sets both";
+const EXPRESS_OFF = stopMessage("express-off", "start", "");
 
 test("start with express off stops express-off", () => {
   setup({ tabs: { main: ["t0"] } });
@@ -723,6 +803,8 @@ test("start with express off stops express-off", () => {
       reason: "express-off",
       message: EXPRESS_OFF,
     });
+    assert.match(EXPRESS_OFF, /express: true and decisions: issue or pr/u);
+    assert.match(EXPRESS_OFF, /run \/annetaan:ex-drive again/u);
     assert.deepEqual(
       got.calls.filter((call) => call[1] === "do"),
       [],
@@ -764,15 +846,12 @@ test("tick with express true and decisions pr goes on", () => {
 test("start opens the ex-drive tab with the restricted serve argv", () => {
   setup({ tabs: { main: ["t0"] } });
   const got = ran(["start"], "t0");
-  assert.deepEqual(got.out, {
-    status: "started",
-    terminal: "t9",
-    tab: "ex-drive",
-    session: "proj: ex-drive",
-    runs: 2,
-    keep: 10,
-    mac: AWAKE,
-  });
+  assert.deepEqual(Object.keys(got.out), ["status", "report"]);
+  assert.equal(got.out["status"], "started");
+  const told = reportOf(got.out);
+  assert.match(told, /^The drive runs in the tab ex-drive, terminal t9, with 2 runs at once\.$/mu);
+  assert.match(told, /20% of the 5-hour usage window and 10% of the 7-day one stay unused/u);
+  assert.match(told, /in the Claude app as "proj: ex-drive" within seconds/u);
   const tabNew = got.calls.find((call) => call[2] === "tab.new");
   assert.deepEqual(JSON.parse(tabNew?.[3] ?? "null"), {
     space: "s1",
@@ -808,51 +887,59 @@ test("start opens the ex-drive tab with the restricted serve argv", () => {
     ),
   );
   setup({ tabs: { main: ["t0"] } });
-  assert.equal(ran(["start", "--runs", "3"], "t0").out["runs"], 3);
+  assert.match(reportOf(ran(["start", "--runs", "3"], "t0").out), / with 3 runs at once\./u);
 });
 
-test("start prints how this Mac sleeps", () => {
-  const cases: readonly (readonly [string, MacSleep, readonly Terminal[]])[] = [
-    ["started", { sleep: 1, power: "ac" }, []],
-    ["started", { sleep: 1, power: "battery" }, []],
-    ["restarted", { sleep: 1, power: "ac" }, [{ ...drive(), agent: null }]],
-    ["running", { sleep: 0, power: "ac" }, [drive()]],
+test("start tells how to keep this Mac awake from what pmset prints", () => {
+  const cases: readonly (readonly [string, MacSleep, readonly Terminal[], readonly RegExp[]])[] = [
+    [
+      "started",
+      { sleep: 10, power: "ac" },
+      [],
+      [/^sudo pmset -c sleep 0$/mu, /^sudo pmset -c sleep 10$/mu],
+    ],
+    ["started", { sleep: 1, power: "battery" }, [], [/Connect the power/u, /sleep 1$/mu]],
+    [
+      "restarted",
+      { sleep: 1, power: "ac" },
+      [{ ...drive(), agent: null }],
+      [/its Claude Code had ended/u, /^sudo pmset -c sleep 1$/mu],
+    ],
+    ["running", { sleep: 0, power: "ac" }, [drive()], [/keep the machine online/u]],
   ];
-  for (const [status, mac, terminals] of cases) {
+  for (const [status, mac, terminals, told] of cases) {
     setup({ tabs: { main: ["t0"], "ex-drive": ["t1"] }, terminals, mac });
     const { out } = ran(["start"], "t0");
-    assert.deepEqual([out["status"], out["mac"]], [status, mac]);
+    assert.equal(out["status"], status);
+    for (const pattern of told) {
+      assert.match(reportOf(out), pattern);
+    }
+    assert.equal(reportOf(out).includes("sudo"), mac.sleep > 0);
   }
 });
 
-test("start without pmset opens the drive and prints mac null", () => {
+test("start without pmset opens the drive and gives no sudo", () => {
   setup({ tabs: { main: ["t0"] }, mac: null });
   const got = ran(["start"], "t0");
-  assert.deepEqual([got.out["status"], got.out["mac"]], ["started", null]);
+  assert.equal(got.out["status"], "started");
+  assert.match(reportOf(got.out), /Keep this machine awake while the drive runs\./u);
+  assert.equal(reportOf(got.out).includes("sudo"), false);
   assert.equal(got.calls.filter((call) => call[2] === "tab.new").length, 1);
 });
 
 test("start with a live drive reports running and sets runs", () => {
   setup({ tabs: { main: ["t0"], "ex-drive": ["t1"] }, terminals: [drive()] });
   const plainStart = ran(["start"], "t0");
-  assert.deepEqual(plainStart.out, {
-    status: "running",
-    terminal: "t1",
-    space: "proj",
-    runs: 2,
-    keep: 10,
-    mac: AWAKE,
-  });
+  assert.deepEqual(Object.keys(plainStart.out), ["status", "report"]);
+  assert.equal(plainStart.out["status"], "running");
+  assert.match(
+    reportOf(plainStart.out),
+    /^A drive of this clone already runs in terminal t1 of the space "proj", now with 2 runs at once and 10% of the 7-day usage window kept unused\. Nothing else changed\.$/mu,
+  );
   assert.deepEqual(hcCalls(plainStart.calls, "label"), []);
   const more = ran(["start", "--runs", "3"], "t0");
-  assert.deepEqual(more.out, {
-    status: "running",
-    terminal: "t1",
-    space: "proj",
-    runs: 3,
-    keep: 10,
-    mac: AWAKE,
-  });
+  assert.equal(more.out["status"], "running");
+  assert.match(reportOf(more.out), /now with 3 runs at once and 10% of the 7-day/u);
   assert.deepEqual(hcCalls(more.calls, "label"), [
     ["label", "--json", "t1", "annetaan.ex-drive.runs=3"],
   ]);
@@ -873,10 +960,12 @@ test("tick starts ex-deps with no lock comment and picks nothing while ex-deps's
   setup({ terminals: [drive()], issues: [plain(5), plain(6)] });
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "going");
-  assert.deepEqual(got.out["started"], [
-    { kind: "deps", issue: null, url: null, terminal: "t20", session: "proj: ex-deps" },
-  ]);
-  assert.deepEqual(got.out["dashboard"], { number: 100, url: "https://github.com/o/r/issues/100" });
+  assert.deepEqual(eventsOf(got.out).started, ["deps"]);
+  assert.match(
+    reportOf(got.out),
+    /^- Started \/annetaan:ex-deps as "proj: ex-deps" in the Claude app\.$/mu,
+  );
+  assert.match(reportOf(got.out), /^Dashboard: https:\/\/github\.com\/o\/r\/issues\/100$/mu);
   assert.deepEqual(hcCalls(got.calls, "run"), [runArgs({ kind: "deps", issue: null, url: null })]);
   assert.ok(hcCalls(got.calls, "run")[0]?.includes("--no-notify"));
   const stale = labelCalls(got.calls);
@@ -936,8 +1025,8 @@ test("tick clears the stale label when it closes its ex-deps terminal while a lo
       notes: [depsLock(1, 60, "other", 60_000)],
     });
     const got = ran(["tick"]);
-    assert.deepEqual(got.out["closed"], [{ kind: "deps", issue: null, url: null, terminal: "t2" }]);
-    assert.deepEqual(got.out["superseded"], []);
+    assert.deepEqual(eventsOf(got.out).closed, ["deps"]);
+    assert.deepEqual(eventsOf(got.out).superseded, []);
     assert.deepEqual(labelCalls(got.calls), [["t1", "annetaan.ex-drive.stale="]]);
     assert.deepEqual(hcCalls(got.calls, "run"), []);
     assert.deepEqual(
@@ -1016,20 +1105,14 @@ test("tick kills and removes a finished run", () => {
     issues: judged([plain(5, { state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" }), plain(6)]),
   });
   const got = ran(["tick"]);
-  assert.deepEqual(got.out["closed"], [
-    { kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5", terminal: "t3" },
-  ]);
+  assert.deepEqual(eventsOf(got.out).closed, ["workflow 5"]);
   assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t3"]]);
   assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
-  assert.deepEqual(got.out["started"], [
-    {
-      kind: "workflow",
-      issue: 6,
-      url: "https://github.com/o/r/issues/6",
-      terminal: "t20",
-      session: "proj: #6",
-    },
-  ]);
+  assert.deepEqual(eventsOf(got.out).started, ["workflow 6"]);
+  assert.match(
+    reportOf(got.out),
+    /^- Started \/annetaan:ex-workflow on https:\/\/github\.com\/o\/r\/issues\/6 as "proj: #6" in the Claude app\.$/mu,
+  );
 });
 
 const giveBackCalls = (calls: readonly (readonly string[])[]): readonly number[] => {
@@ -1061,7 +1144,7 @@ test("tick releases a run tab closed by hand with one edit that takes the login 
     ["rm", "--json", "t2"],
     ["rm", "--json", "t3"],
   ]);
-  assert.deepEqual(got.out["closed"], [{ kind: "deps", issue: null, url: null, terminal: "t2" }]);
+  assert.deepEqual(eventsOf(got.out).closed, ["deps"]);
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   inOrder(giveBackCalls(got.calls));
   const five = issueNow(5);
@@ -1111,15 +1194,10 @@ test("tick reads a parent's next with express and starts ex-pj-auto on user held
   const held = ran(["tick"]);
   assert.equal(held.out["status"], "idle");
   assert.deepEqual(hcCalls(held.calls, "run"), []);
-  assert.deepEqual((held.out["digest"] as { readonly waits: readonly unknown[] }).waits, [
-    {
-      why: "project",
-      url: "https://github.com/o/r/issues/7",
-      next: "user",
-      reason: "held",
-      issues: ["https://github.com/o/r/issues/8"],
-    },
-  ]);
+  assert.match(
+    reportOf(held.out),
+    /^Waits on you:\n- The project https:\/\/github\.com\/o\/r\/issues\/7 waits on you for "held"\.\n {2}Its issues: https:\/\/github\.com\/o\/r\/issues\/8\nThe drive goes on/mu,
+  );
   setup({ terminals, issues, project: projectOf("none"), tabs: { "ex-drive": ["t1"] } });
   const going = ran(["tick"]);
   assert.deepEqual(hcCalls(going.calls, "run"), [
@@ -1133,10 +1211,15 @@ test("tick with a malformed exclude-labels beside express: true stops settings a
   setExpress(true, "issue", "exclude-labels: idea\nmerge-resolver: bash resolve.sh\n");
   try {
     const got = ran(["tick"]);
-    assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "settings"]);
-    assert.deepEqual(got.out["problems"], [
-      ".claude/annetaan-settings.md: exclude-labels is not a list of label names, such as [wontfix, idea]",
-    ]);
+    assert.deepEqual(got.out, {
+      status: "stop",
+      reason: "settings",
+      message: stopMessage(
+        "settings",
+        "tick",
+        ".claude/annetaan-settings.md: exclude-labels is not a list of label names, such as [wontfix, idea]",
+      ),
+    });
     assert.deepEqual(hcCalls(got.calls, "run"), []);
   } finally {
     setExpress(true);
@@ -1185,55 +1268,41 @@ test("tick idle prints the digest", () => {
   });
   const before = Date.now();
   const got = ran(["tick"]);
-  const digest = got.out["digest"] as Json;
-  const since = String(digest["since"]);
-  ranBetween(Date.parse(since), before, Date.now(), -24 * 3_600_000);
-  assert.deepEqual(got.out, {
-    status: "idle",
-    runs: 2,
+  assert.deepEqual(Object.keys(got.out), ["status", "report"]);
+  assert.equal(got.out["status"], "idle");
+  assert.deepEqual(eventsOf(got.out), {
     started: [],
-    closed: [{ kind: "deps", issue: null, url: null, terminal: "t2" }],
+    closed: ["deps"],
     returned: [],
     superseded: [],
-    dashboard: { number: 100, url: "https://github.com/o/r/issues/100" },
-    digest: {
-      since,
-      merged: [
-        {
-          number: 40,
-          title: "Done",
-          url: "https://github.com/o/r/pull/40",
-          closes: ["https://github.com/o/r/issues/4"],
-          decisions: [],
-        },
-        {
-          number: 42,
-          title: "Reported",
-          url: "https://github.com/o/r/pull/42",
-          closes: [],
-          decisions: ["Keep Redis", "Three retries"],
-        },
-      ],
-      decisions: [{ number: 41, title: "A decision", url: "https://github.com/o/r/issues/41" }],
-      waits: [
-        {
-          why: "hold",
-          url: "https://github.com/o/r/issues/9",
-          blocks: ["https://github.com/o/r/issues/6"],
-        },
-        {
-          why: "taken",
-          url: "https://github.com/o/r/issues/5",
-          prs: [{ url: "https://github.com/o/r/pull/50", draft: true, state: "OPEN" }],
-        },
-      ],
-    },
-    same: false,
   });
+  assert.equal(
+    reportOf(got.out),
+    [
+      "Nothing works and nothing can start.",
+      "- /annetaan:ex-deps finished, and its tab is closed.",
+      "Merged in the last 24 hours:",
+      '- https://github.com/o/r/pull/40 "Done"',
+      "  It closes https://github.com/o/r/issues/4",
+      '- https://github.com/o/r/pull/42 "Reported"',
+      '  Read its decisions in its ## Run decisions section: "Keep Redis", "Three retries"',
+      "Decisions opened in the last 24 hours. Read each and close it, or change the code:",
+      '- https://github.com/o/r/issues/41 "A decision"',
+      "Waits on you:",
+      "- https://github.com/o/r/issues/9 holds back https://github.com/o/r/issues/6",
+      "  Answer it and close it.",
+      "- No drive runs https://github.com/o/r/issues/5 because it is labelled doing and unassigned, assigned to you, or announced by another machine.",
+      "  Its pull request https://github.com/o/r/pull/50 is open, as a draft.",
+      "  Finish or close the work, or take yourself and doing off the issue to give it to the drives. When a Machine: comment on the dashboard says Taking over: with its number, another machine is taking it over: leave it, or delete that comment when its machine is gone for good.",
+      "The drive goes on looking every 2 minutes.",
+      "Dashboard: https://github.com/o/r/issues/100",
+    ].join("\n"),
+  );
   const merged = got.calls.filter((call) => call[0] === "gh" && call[1] === "pr");
   assert.ok(merged.length > 0);
   for (const call of merged) {
-    assert.ok(call.includes(`merged:>=${since}`));
+    const since = call.find((arg) => arg.startsWith("merged:>="))?.slice("merged:>=".length) ?? "";
+    ranBetween(Date.parse(since), before, Date.now(), -24 * 3_600_000);
     assert.ok(call.includes("main"));
   }
   const body = issueNow(100)?.body ?? "";
@@ -1274,17 +1343,18 @@ const waitingWith = (waits: HcWait | readonly HcWait[], more: Partial<FakeState>
   saveFake({ ...fakeState(), waits: { t1: waits }, ...more });
 };
 
-test("wait on news runs one round as the drive and prints its report with same", () => {
+test("wait on news runs one round as the drive and prints a report that states what the last one stated as empty", () => {
   setup({
     terminals: [drive(), child("t3", "run", 6, true, "working")],
     tabs: { "ex-drive": ["t1"], "#6": ["t3"] },
     issues: judged([plain(6, { labels: ["driving"], assignees: [ME] })]),
   });
   const first = ran(["tick"]);
-  assert.deepEqual([first.out["status"], first.out["same"]], ["going", false]);
+  assert.equal(first.out["status"], "going");
+  assert.match(reportOf(first.out), /^1 of 2 runs are going\.$/mu);
   waitingWith("news");
   const got = ran(["wait"]);
-  assert.deepEqual([got.out["status"], got.out["same"]], ["going", true]);
+  assert.deepEqual(got.out, { status: "going", report: "" });
   assert.deepEqual(hcCalls(got.calls, "wait"), [
     ["wait", "--json", "--children", "any", "t1", "--timeout", String(POLL_SECONDS)],
   ]);
@@ -1295,7 +1365,7 @@ test("wait on news runs one round as the drive and prints its report with same",
 test("wait runs silent rounds while the report stays the same, and wakes with no round when someone types", () => {
   idleDrive();
   const first = ran(["tick"]);
-  assert.deepEqual([first.out["status"], first.out["same"]], ["idle", false]);
+  assert.equal(first.out["status"], "idle");
   const shown = shownNow();
   assert.ok(shown !== undefined);
   waitingWith(["timeout", "timeout", "message"]);
@@ -1319,7 +1389,7 @@ test("wait on a message prints woke with no gh call", () => {
   assert.deepEqual(ghLines(got.calls), []);
 });
 
-test("wait prints a round with a closed entry after a timeout, with same true", () => {
+test("wait prints a round with a closed entry after a timeout as that one line", () => {
   idleDrive();
   ran(["tick"]);
   const state = fakeState();
@@ -1327,12 +1397,57 @@ test("wait prints a round with a closed entry after a timeout, with same true", 
     terminals: [...state.terminals, child("t2", "deps", null, true, "done")],
   });
   const got = ran(["wait"]);
-  assert.deepEqual([got.out["status"], got.out["same"]], ["idle", true]);
-  assert.deepEqual(got.out["closed"], [{ kind: "deps", issue: null, url: null, terminal: "t2" }]);
+  assert.deepEqual(got.out, {
+    status: "idle",
+    report: "- /annetaan:ex-deps finished, and its tab is closed.",
+  });
   assert.deepEqual(waitsOf(got.ids), [["t1", "t1", "120"]]);
 });
 
-test("wait prints a round whose digest changed with same false and keeps its key", () => {
+test("the first tick of a drive terminal names the dashboard, the next tick does not, and a wait with one closed run tells that line", () => {
+  const working = [
+    drive(),
+    child("t3", "run", 6, true, "working"),
+    child("t4", "run", 7, true, "working"),
+  ];
+  setup({
+    terminals: working,
+    tabs: { "ex-drive": ["t1"], "#6": ["t3"], "#7": ["t4"] },
+    issues: judged([
+      plain(6, { labels: ["driving"], assignees: [ME] }),
+      plain(7, { labels: ["driving"], assignees: [ME] }),
+    ]),
+  });
+  assert.equal(shownNow(), undefined);
+  const first = ran(["tick"]);
+  assert.equal(first.out["status"], "going");
+  assert.match(reportOf(first.out), /^Dashboard: https:\/\/github\.com\/o\/r\/issues\/100$/mu);
+  const second = ran(["tick"]);
+  assert.equal(second.out["status"], "going");
+  assert.match(reportOf(second.out), /^2 of 2 runs are going\.$/mu);
+  assert.doesNotMatch(reportOf(second.out), /issues\/100/u);
+  const closing = fakeState();
+  saveFake({
+    ...closing,
+    issues: closing.issues.map((found) =>
+      found.number === 6 ? { ...found, state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" } : found,
+    ),
+    terminals: closing.terminals.map((t) =>
+      t.address === "t3"
+        ? child("t3", "run", 6, true, "done", Date.parse("2026-12-02T00:00:10Z"))
+        : t,
+    ),
+  });
+  waitingWith("news");
+  const got = ran(["wait"]);
+  assert.equal(got.out["status"], "going");
+  assert.equal(
+    reportOf(got.out),
+    "- /annetaan:ex-workflow on https://github.com/o/r/issues/6 finished, and its tab is closed.",
+  );
+});
+
+test("wait prints a round whose digest changed in full and keeps its key", () => {
   idleDrive();
   ran(["tick"]);
   const before = shownNow();
@@ -1348,18 +1463,24 @@ test("wait prints a round whose digest changed with same false and keeps its key
     ],
   });
   const got = ran(["wait"]);
-  assert.deepEqual([got.out["status"], got.out["same"]], ["idle", false]);
-  assert.deepEqual(
-    (got.out["digest"] as { readonly merged: readonly Json[] }).merged.map((pr) => pr["number"]),
-    [41],
+  assert.equal(got.out["status"], "idle");
+  assert.match(
+    reportOf(got.out),
+    /^Merged in the last 24 hours:\n- https:\/\/github\.com\/o\/r\/pull\/41 "New"\n/mu,
   );
+  assert.match(reportOf(got.out), /^Dashboard: https:\/\/github\.com\/o\/r\/issues\/100$/mu);
   const after = shownNow();
   assert.ok(after !== undefined && after !== before);
   assert.deepEqual(
     labelCalls(got.calls, true).filter((call) => call.some((l) => l.startsWith(`${SHOWN}=`))),
     [["t1", `${SHOWN}=${after}`]],
   );
-  assert.equal(ran(["tick"]).out["same"], true);
+  const again = ran(["tick"]);
+  assert.deepEqual(
+    labelCalls(again.calls, true).filter((call) => call.some((l) => l.startsWith(`${SHOWN}=`))),
+    [],
+  );
+  assert.equal(shownNow(), after);
 });
 
 test("wait reads its own terminal without an identity before each look", () => {
@@ -1388,6 +1509,35 @@ test("the Bash timeout of drive.sh wait in the serve section is above the wait's
   );
   assert.equal(Number(found.groups["ms"]), DRIVE_BASH_MAX_MS);
   assert.ok(DRIVE_BASH_MAX_MS >= (WAIT_CEILING_SECONDS + POLL_SECONDS) * 1000);
+});
+
+test("the Stops part of drive.sh --help names each stop reason once and nothing else", () => {
+  const result = spawnSync(script, ["--help"], { cwd: work, env, encoding: "utf8" });
+  const help = `${result.stdout}${result.stderr}`;
+  const stops = help
+    .slice(help.indexOf("\nStops: ") + 1)
+    .split("\n")
+    .slice(1);
+  const named = stops
+    .filter((line) => line.trim() !== "" && !line.startsWith("drive: "))
+    .map((line) => /^ {2}(?<reason>\S+) +(?<meaning>.+)$/u.exec(line)?.groups);
+  assert.deepEqual(
+    named.map((found) => found?.["reason"]),
+    Object.keys(STOP_MEANINGS),
+  );
+  assert.deepEqual(
+    named.map((found) => found?.["meaning"]),
+    Object.values(STOP_MEANINGS),
+  );
+});
+
+test("start, tick and wait print only status and report", () => {
+  setup({ tabs: { main: ["t0"] } });
+  assert.deepEqual(Object.keys(ran(["start"], "t0").out), ["status", "report"]);
+  afterDeps();
+  assert.deepEqual(Object.keys(ran(["tick"]).out), ["status", "report"]);
+  waitingWith("news");
+  assert.deepEqual(Object.keys(ran(["wait"]).out), ["status", "report"]);
 });
 
 const HELD = "annetaan.ex-drive.held";
@@ -1430,44 +1580,41 @@ test("tick with room starts the planned runs after one room check with the drive
   afterDeps({ usage: roomAtKeep5 });
   const atDefault = ran(["tick"]);
   assert.equal(atDefault.out["status"], "held");
-  assert.equal(atDefault.out["keep"], 10);
+  assert.match(reportOf(atDefault.out), /and 10% of the 7-day one unused\.$/mu);
 });
+
+const untilLine = (until: string): string =>
+  `No run starts until ${until.slice(0, 10)} ${until.slice(11, 16)}.`;
 
 test("tick without room starts nothing and reports held with the reason and until", () => {
   afterDeps({ usage: FULL });
   const before = Date.now();
   const got = ran(["tick"]);
-  assert.deepEqual(Object.keys(got.out).toSorted(), [
-    "closed",
-    "dashboard",
-    "fiveHour",
-    "going",
-    "keep",
-    "reason",
-    "returned",
-    "runs",
-    "same",
-    "sevenDay",
-    "status",
-    "superseded",
-    "until",
-  ]);
+  assert.deepEqual(Object.keys(got.out), ["status", "report"]);
   assert.equal(got.out["status"], "held");
-  assert.equal(got.out["reason"], "usage");
-  assert.equal(got.out["keep"], 10);
-  assert.equal((got.out["fiveHour"] as Json)["usedPercent"], 95);
-  assert.equal((got.out["sevenDay"] as Json)["usedPercent"], 0);
-  const until = String(got.out["until"]);
-  assert.match(until, LOCAL_ISO);
-  ranBetween(Date.parse(until), before, Date.now(), (3600 + 60) * 1000);
-  assert.deepEqual(got.out["closed"], [{ kind: "deps", issue: null, url: null, terminal: "t2" }]);
-  assert.deepEqual(got.out["going"], []);
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   const kept = JSON.parse(driveLabelsNow()[HELD] ?? "null") as Json;
   assert.deepEqual(labelCalls(got.calls), [["t1", `${HELD}=${JSON.stringify(kept)}`]]);
+  const until = String(kept["until"]);
+  assert.match(until, LOCAL_ISO);
+  ranBetween(Date.parse(until), before, Date.now(), (3600 + 60) * 1000);
   assert.deepEqual(
-    [kept["reason"], kept["keep"], kept["until"], kept["fiveHour"], kept["sevenDay"]],
-    ["usage", 10, until, got.out["fiveHour"], got.out["sevenDay"]],
+    [
+      kept["reason"],
+      kept["keep"],
+      (kept["fiveHour"] as Json)["usedPercent"],
+      (kept["sevenDay"] as Json)["usedPercent"],
+    ],
+    ["usage", 10, 95, 0],
+  );
+  assert.equal(
+    reportOf(got.out),
+    [
+      untilLine(until),
+      "The 5-hour usage window is at 95% used and the 7-day one at 0%, and the drive keeps 20% of the 5-hour window and 10% of the 7-day one unused.",
+      "- /annetaan:ex-deps finished, and its tab is closed.",
+      "Dashboard: https://github.com/o/r/issues/100",
+    ].join("\n"),
   );
   assert.ok(Math.abs(Date.parse(String(kept["readAt"])) - Date.now()) < 60_000);
 });
@@ -1480,9 +1627,12 @@ test("tick on a plan with no 5-hour limit goes by the 7-day window alone", () =>
   assert.equal(hcCalls(withRoom.calls, "run").length, 2);
   afterDeps({ usage: { ...noFiveHour, weekUsed: 85 } });
   const over = ran(["tick"]);
-  assert.deepEqual([over.out["status"], over.out["reason"]], ["held", "usage"]);
-  assert.equal(over.out["fiveHour"], null);
-  assert.equal((over.out["sevenDay"] as Json)["usedPercent"], 85);
+  assert.equal(over.out["status"], "held");
+  assert.match(
+    reportOf(over.out),
+    /^The 7-day usage window is at 85% used, and the drive keeps 10% of it unused\.$/mu,
+  );
+  assert.doesNotMatch(reportOf(over.out), /5-hour/u);
   assert.deepEqual(hcCalls(over.calls, "run"), []);
 });
 
@@ -1506,14 +1656,16 @@ test("tick with unreadable usage reports held unread", () => {
   const got = ran(["tick"]);
   const after = Date.now();
   assert.equal(got.out["status"], "held");
-  assert.equal(got.out["reason"], "unread");
-  assert.equal(got.out["fiveHour"], undefined);
-  assert.equal(got.out["sevenDay"], undefined);
-  const until = Date.parse(String(got.out["until"]));
+  assert.match(reportOf(got.out), /^The usage could not be read\.$/mu);
+  assert.doesNotMatch(reportOf(got.out), /%/u);
+  const kept = JSON.parse(driveLabelsNow()[HELD] ?? "null") as Json;
+  assert.equal(kept["reason"], "unread");
+  const until = Date.parse(String(kept["until"]));
   assert.ok(
     until >= before + 600_000 - 1000 && until <= after + 600_000 + 1000,
-    String(got.out["until"]),
+    String(kept["until"]),
   );
+  assert.match(reportOf(got.out), new RegExp(`^${untilLine(String(kept["until"]))}$`, "mu"));
   assert.deepEqual(hcCalls(got.calls, "run"), []);
 });
 
@@ -1552,13 +1704,11 @@ test("tick reports a held line younger than 10 minutes as kept, and reads the us
   assert.deepEqual(claudeCalls(kept.calls), []);
   assert.deepEqual(hcCalls(kept.calls, "run"), []);
   const line = JSON.parse(label) as Json;
-  assert.deepEqual(
-    [kept.out["status"], kept.out["reason"], kept.out["keep"], kept.out["until"]],
-    ["held", "usage", 10, line["until"]],
-  );
-  assert.deepEqual(
-    [kept.out["fiveHour"], kept.out["sevenDay"]],
-    [line["fiveHour"], line["sevenDay"]],
+  assert.equal(kept.out["status"], "held");
+  assert.match(reportOf(kept.out), new RegExp(`^${untilLine(String(line["until"]))}$`, "mu"));
+  assert.match(
+    reportOf(kept.out),
+    /^The 5-hour usage window is at 95% used and the 7-day one at 40%, and the drive keeps 20% of the 5-hour window and 10% of the 7-day one unused\.$/mu,
   );
   assert.deepEqual(labelCalls(kept.calls), []);
   assert.equal(driveLabelsNow()[HELD], label);
@@ -1629,19 +1779,8 @@ test("held tick still closes finished runs and lists going ones", () => {
   });
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "held");
-  assert.deepEqual(got.out["closed"], [
-    { kind: "deps", issue: null, url: null, terminal: "t2" },
-    { kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5", terminal: "t3" },
-  ]);
-  assert.deepEqual(got.out["going"], [
-    {
-      kind: "workflow",
-      issue: 6,
-      url: "https://github.com/o/r/issues/6",
-      terminal: "t4",
-      status: "working",
-    },
-  ]);
+  assert.deepEqual(eventsOf(got.out).closed, ["deps", "workflow 5"]);
+  assert.match(reportOf(got.out), /^The runs going go on\.$/mu);
   assert.deepEqual(hcCalls(got.calls, "kill"), [
     ["kill", "--json", "t2"],
     ["kill", "--json", "t3"],
@@ -1653,34 +1792,31 @@ test("tick with nothing to start checks no usage and goes idle with the digest",
   nothingToStart();
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "idle");
-  assert.deepEqual(Object.keys(got.out), [
-    "status",
-    "runs",
-    "started",
-    "closed",
-    "returned",
-    "superseded",
-    "dashboard",
-    "digest",
-    "same",
-  ]);
+  assert.deepEqual(Object.keys(got.out), ["status", "report"]);
+  assert.match(reportOf(got.out), /^Nothing waits on you\.$/mu);
   assert.deepEqual(claudeCalls(got.calls), []);
   assert.deepEqual(labelCalls(got.calls), []);
 });
 
+const keptOf = (out: Json): string =>
+  /(?<keep>[0-9]+)% of the 7-day/u.exec(reportOf(out))?.groups?.["keep"] ?? "";
+
+const runsOf = (out: Json): string =>
+  /with (?<runs>[0-9]+) runs at once/u.exec(reportOf(out))?.groups?.["runs"] ?? "";
+
 test("start --keep labels the new drive and prints keep", () => {
   setup({ tabs: { main: ["t0"] } });
   const got = ran(["start", "--keep", "5"], "t0");
-  assert.equal(got.out["keep"], 5);
+  assert.equal(keptOf(got.out), "5");
   assert.deepEqual(hcCalls(got.calls, "label"), [
     ["label", "--json", "t9", ...driveLabels(work, 2, 5)],
   ]);
   assert.ok(driveLabels(work, 2, 5).includes("annetaan.ex-drive.keep=5"));
   setup({ tabs: { main: ["t0"] } });
   const both = ran(["start", "--keep", "0", "--runs", "3"], "t0");
-  assert.deepEqual([both.out["runs"], both.out["keep"]], [3, 0]);
+  assert.deepEqual([runsOf(both.out), keptOf(both.out)], ["3", "0"]);
   setup({ tabs: { main: ["t0"] } });
-  assert.equal(ran(["start"], "t0").out["keep"], 10);
+  assert.equal(keptOf(ran(["start"], "t0").out), "10");
 });
 
 test("start --keep on a running drive relabels its keep", () => {
@@ -1691,18 +1827,14 @@ test("start --keep on a running drive relabels its keep", () => {
     usage: FULL,
   });
   const got = ran(["start", "--keep", "20"], "t0");
-  assert.deepEqual(got.out, {
-    status: "running",
-    terminal: "t1",
-    space: "proj",
-    runs: 2,
-    keep: 20,
-    mac: AWAKE,
-  });
+  assert.equal(got.out["status"], "running");
+  assert.deepEqual([runsOf(got.out), keptOf(got.out)], ["2", "20"]);
+  assert.match(reportOf(got.out), /in terminal t1 of the space "proj"/u);
   assert.deepEqual(labelCalls(got.calls), [["t1", "annetaan.ex-drive.keep=20", `${HELD}=`]]);
-  assert.deepEqual(ran(["start"], "t0").out["keep"], 20);
+  assert.equal(keptOf(ran(["start"], "t0").out), "20");
   const tick = ran(["tick"]);
-  assert.deepEqual([tick.out["status"], tick.out["keep"]], ["held", 20]);
+  assert.equal(tick.out["status"], "held");
+  assert.match(reportOf(tick.out), /and 20% of the 7-day one unused\.$/mu);
 });
 
 test("start rejects a keep outside 0 to 100 and a repeated flag", () => {
@@ -1736,7 +1868,7 @@ test("wait with a held time a few seconds ahead and no runs prints the round at 
     terminals: [drive({ [HELD]: heldLabel(held, Date.now()), [SHOWN]: shownNow() ?? "" })],
   });
   const got = ran(["wait"]);
-  assert.deepEqual([got.out["status"], got.out["same"]], ["idle", true]);
+  assert.deepEqual(got.out, { status: "idle", report: "" });
   assert.ok(Date.now() >= held, "wait returned before the held time");
 });
 
@@ -1758,7 +1890,8 @@ test("wait with a held time already past runs the round at once", () => {
 test("wait stays silent at the retry time of an unread hold whose report is unchanged", () => {
   afterDeps({ usage: null });
   const first = ran(["tick"]);
-  assert.deepEqual([first.out["status"], first.out["reason"]], ["held", "unread"]);
+  assert.equal(first.out["status"], "held");
+  assert.match(reportOf(first.out), /^The usage could not be read\.$/mu);
   const line = JSON.parse(driveLabelsNow()[HELD] ?? "null") as Json;
   const retry = JSON.stringify({
     ...line,
@@ -1817,10 +1950,7 @@ test("tick claims before opening a tab, ends the claim with driving, and opens n
     "issue edit 5 --remove-assignee me",
   ]);
   assert.ok(lines.some((line) => line.startsWith("api --paginate repos/o/r/issues/5/timeline")));
-  assert.deepEqual(
-    (got.out["started"] as readonly Json[]).map((s) => s["issue"]),
-    [6],
-  );
+  assert.deepEqual(startedIssues(got.out), [6]);
   assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [["rival"], []]);
   assert.match(heartbeatOf(ME)?.body ?? "", /^Issues: #6$/mu);
 });
@@ -1864,10 +1994,7 @@ test("tick never takes over an issue labelled driving, assigned to the own login
   assert.equal(got.out["status"], "idle");
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   assert.deepEqual(writesTo(got.calls, 5), []);
-  assert.deepEqual(
-    ((got.out["digest"] as Json)["waits"] as readonly Json[]).filter((w) => w["why"] === "taken"),
-    [{ why: "taken", url: "https://github.com/o/r/issues/5", prs: [] }],
-  );
+  assert.deepEqual(takenOf(got.out), ["https://github.com/o/r/issues/5"]);
   assert.match(heartbeatOf(ME)?.body ?? "", /^Issues: none$/mu);
 });
 
@@ -1946,15 +2073,7 @@ test("tick returns a stopped run with a comment, ask, and no assignee or driving
       ]),
     });
     const got = ran(["tick"]);
-    assert.deepEqual(got.out["returned"], [
-      {
-        kind: "workflow",
-        issue: 5,
-        url: "https://github.com/o/r/issues/5",
-        terminal: "t3",
-        outcome: "asks",
-      },
-    ]);
+    assert.deepEqual(eventsOf(got.out).returned, ["the run asked a question 5"]);
     const posted = fakeState().notes.filter((n) => n.issue === 5);
     assert.equal(posted.length, 1);
     const body = posted[0]?.body ?? "";
@@ -2011,10 +2130,8 @@ test("tick reports a stopped run as superseded and writes nothing when another l
     },
   });
   const got = ran(["tick"]);
-  assert.deepEqual(got.out["returned"], []);
-  assert.deepEqual(got.out["superseded"], [
-    { kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5", terminal: "t3" },
-  ]);
+  assert.deepEqual(eventsOf(got.out).returned, []);
+  assert.deepEqual(eventsOf(got.out).superseded, ["5"]);
   assert.deepEqual(writesTo(got.calls, 5), ["issue edit 5 --remove-assignee me"]);
   assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [["rival"], ["driving"]]);
   assert.deepEqual(
@@ -2037,11 +2154,7 @@ test("tick shows an issue whose claim was cut short after its assignment, with i
     assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], labels]);
     const got = ran(["tick"]);
     assert.deepEqual(hcCalls(got.calls, "run"), []);
-    const { waits } = got.out["digest"] as { readonly waits: readonly Json[] };
-    assert.deepEqual(
-      waits.filter((w) => w["why"] === "taken"),
-      [{ why: "taken", url: issueUrl(5), prs: [{ url, draft: true, state: "OPEN" }] }],
-    );
+    assert.deepEqual(takenOf(got.out), [`${issueUrl(5)} ${url} open draft`]);
   }
 });
 
@@ -2075,9 +2188,7 @@ test("tick kills a superseded run and writes nothing to GitHub", () => {
     issues: judged([plain(5, { assignees: ["rival"], labels: ["driving"] })]),
   });
   const got = ran(["tick"]);
-  assert.deepEqual(got.out["superseded"], [
-    { kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5", terminal: "t3" },
-  ]);
+  assert.deepEqual(eventsOf(got.out).superseded, ["5"]);
   assert.deepEqual(hcCalls(got.calls, "kill"), [
     ["kill", "--json", "t2"],
     ["kill", "--json", "t3"],
@@ -2135,10 +2246,15 @@ test("tick goes on with the dashboard it just created while the issue list does 
   afterDeps({ unlisted: [100] });
   const first = ran(["tick"]);
   assert.equal(first.out["status"], "going");
-  assert.deepEqual(first.out["dashboard"], { number: 100, url: issueUrl(100) });
+  assert.equal(dashboardOf(first.out), issueUrl(100));
   saveFake({ ...fakeState(), unlisted: [] });
   const second = ran(["tick"]);
-  assert.deepEqual(second.out["dashboard"], { number: 100, url: issueUrl(100) });
+  assert.equal(dashboardOf(second.out), null);
+  assert.ok(
+    ghLines(second.calls).some((line) =>
+      line.startsWith("api --paginate repos/o/r/issues/100/comments"),
+    ),
+  );
   const created = ghLines([...first.calls, ...second.calls]).filter((line) =>
     line.startsWith("issue create"),
   );
@@ -2148,7 +2264,7 @@ test("tick goes on with the dashboard it just created while the issue list does 
 test("tick closes the dashboard it just created when another machine created a lower one meanwhile", () => {
   afterDeps({ unlisted: [100], rivalDashboard: dashboardIssue(99) });
   const got = ran(["tick"]);
-  assert.deepEqual(got.out["dashboard"], { number: 99, url: issueUrl(99) });
+  assert.equal(dashboardOf(got.out), issueUrl(99));
   assert.equal(issueNow(99)?.state, "OPEN");
   assert.equal(issueNow(100)?.state, "CLOSED");
 });
@@ -2164,10 +2280,7 @@ test("tick reopens a closed dashboard and closes a duplicate", () => {
   const reopened = ran(["tick"]);
   assert.ok(ghLines(reopened.calls).includes("issue reopen 51"));
   assert.ok(!ghLines(reopened.calls).some((line) => line.startsWith("issue create")));
-  assert.deepEqual(reopened.out["dashboard"], {
-    number: 51,
-    url: "https://github.com/o/r/issues/51",
-  });
+  assert.equal(dashboardOf(reopened.out), issueUrl(51));
   afterDeps({
     issues: judged([plain(9, { labels: ["ask"] }), dashboardIssue(61), dashboardIssue(60)]),
   });
@@ -2179,10 +2292,7 @@ test("tick reopens a closed dashboard and closes a duplicate", () => {
   );
   assert.equal(issueNow(61)?.state, "CLOSED");
   assert.equal(issueNow(60)?.state, "OPEN");
-  assert.deepEqual(closed.out["dashboard"], {
-    number: 60,
-    url: "https://github.com/o/r/issues/60",
-  });
+  assert.equal(dashboardOf(closed.out), issueUrl(60));
 });
 
 test("start removes the ended run terminals of an earlier drive", () => {
@@ -2249,8 +2359,11 @@ const ownNote = (issues: readonly number[], more: Partial<HeartbeatInput> = {}):
 
 const issueUrl = (n: number): string => `https://github.com/o/r/issues/${n}`;
 
-const startedIssues = (out: Json): readonly unknown[] =>
-  (out["started"] as readonly Json[]).map((s) => s["issue"]);
+const startedIssues = (out: Json): readonly (number | null)[] =>
+  eventsOf(out).started.map((s) => {
+    const issue = s.split(" ")[1];
+    return issue === undefined ? null : Number(issue);
+  });
 
 const ownComment = (): string => heartbeatOf(ME)?.body ?? "";
 
@@ -2261,13 +2374,13 @@ test("tick waits for another member's reading, writes its own and reports waitin
   const got = ran(["tick"]);
   assert.deepEqual(got.out, {
     status: "waiting",
-    runs: 2,
-    left: [5, 6].map((n) => ({ issue: n, url: issueUrl(n), why: "reading", of: ["rival"] })),
-    closed: [{ kind: "deps", issue: null, url: null, terminal: "t2" }],
-    returned: [],
-    superseded: [],
-    dashboard: { number: 50, url: issueUrl(50) },
-    same: false,
+    report: [
+      "This drive has room for a run but started nothing: every issue it could start is left to another member.",
+      "- /annetaan:ex-deps finished, and its tab is closed.",
+      `- Left ${issueUrl(5)} until the drive has the usage of the members "rival".`,
+      `- Left ${issueUrl(6)} until the drive has the usage of the members "rival".`,
+      `Dashboard: ${issueUrl(50)}`,
+    ].join("\n"),
   });
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   assert.equal(claudeCalls(got.calls).length, 1);
@@ -2288,10 +2401,7 @@ test("tick waits for a member whose comment carries the older Weekly left line",
   withMembers([note(2, 50, "rival", older, 60_000)]);
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "waiting");
-  assert.deepEqual(
-    got.out["left"],
-    [5, 6].map((n) => ({ issue: n, url: issueUrl(n), why: "reading", of: ["rival"] })),
-  );
+  assert.deepEqual(leftOf(got.out), ['5 reading "rival"', '6 reading "rival"']);
   assert.match(ownComment(), READ_SIXTY);
 });
 
@@ -2302,7 +2412,7 @@ test("tick starts the issues dealt to it once every reading is fresh", () => {
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "going");
   assert.deepEqual(startedIssues(got.out), [5, 6]);
-  assert.deepEqual(got.out["left"], [{ issue: 7, url: issueUrl(7), why: "order", to: "rival" }]);
+  assert.deepEqual(leftOf(got.out), ['7 order "rival"']);
   assert.match(ownComment(), /^Issues: #5, #6$/mu);
   assert.match(ownComment(), /^Left to others: #7 \(since [^)]+\)$/mu);
   assert.deepEqual(issueNow(7)?.assignees, []);
@@ -2340,7 +2450,7 @@ test("tick takes the issue when the member with more to spare is full", () => {
   withMembers([member("rival", { free: 0, weekly: usedNow(30) })]);
   const got = ran(["tick"]);
   assert.deepEqual(startedIssues(got.out), [5, 6]);
-  assert.deepEqual(got.out["left"], []);
+  assert.deepEqual(leftOf(got.out), []);
 });
 
 test("an idle tick keeps the held time that is still ahead in the machine comment", () => {
@@ -2373,7 +2483,7 @@ test("tick takes an issue it left 15 minutes ago", () => {
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "going");
   assert.deepEqual(startedIssues(got.out), [6]);
-  assert.deepEqual(got.out["left"], [{ issue: 5, url: issueUrl(5), why: "order", to: "rival" }]);
+  assert.deepEqual(leftOf(got.out), ['5 order "rival"']);
   assert.match(ownComment(), /^Left to others: #5 \(since [^)]+\)$/mu);
 });
 
@@ -2388,8 +2498,8 @@ test("tick starts its orphan at once while another member has more to spare", ()
     const got = ran(["tick"]);
     assert.deepEqual(startedIssues(got.out), [6]);
     assert.deepEqual(
-      (got.out["left"] as readonly Json[]).map((left) => [left["issue"], left["why"]]),
-      [[5, weekly === null ? "reading" : "order"]],
+      leftOf(got.out).map((left) => left.split(" ").slice(0, 2).join(" ")),
+      [`5 ${weekly === null ? "reading" : "order"}`],
     );
   }
 });
@@ -2403,7 +2513,7 @@ test("tick leaves a silent machine's issue to the member with more to spare", ()
   withMembers([silent, member("rival", { weekly: usedNow(30) })], { issues });
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "waiting");
-  assert.deepEqual(got.out["left"], [{ issue: 5, url: issueUrl(5), why: "order", to: "rival" }]);
+  assert.deepEqual(leftOf(got.out), ['5 order "rival"']);
   assert.deepEqual(writesTo(got.calls, 5), []);
   withMembers([silent, member("rival", { weekly: usedNow(80) })], { issues });
   assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
@@ -2454,7 +2564,7 @@ test("tick undoes a claim on an issue another drive returns as the claim lands, 
       "issue edit 5 --remove-assignee me",
     ]);
     assert.deepEqual(hcCalls(got.calls, "run"), []);
-    assert.deepEqual(got.out["started"], []);
+    assert.deepEqual(eventsOf(got.out).started, []);
     assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], labels]);
     assert.match(ownComment(), /^Issues: none$/mu);
   }
@@ -2468,7 +2578,7 @@ test("tick leaves an issue a person takes by hand during the claim to that perso
   });
   const got = ran(["tick"]);
   assert.deepEqual(hcCalls(got.calls, "run"), []);
-  assert.deepEqual(got.out["started"], []);
+  assert.deepEqual(eventsOf(got.out).started, []);
   assert.deepEqual(writesTo(got.calls, 5), [claim]);
   assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["doing"]]);
   assert.match(ownComment(), /^Issues: none$/mu);
@@ -2487,7 +2597,7 @@ test("tick drops a takeover when a person takes the issue by hand after the tick
   });
   const got = ran(["tick"]);
   assert.deepEqual(hcCalls(got.calls, "run"), []);
-  assert.deepEqual(got.out["started"], []);
+  assert.deepEqual(eventsOf(got.out).started, []);
   assert.deepEqual(writesTo(got.calls, 5), []);
   assert.deepEqual(issueNow(5)?.assignees, ["dead"]);
   assert.doesNotMatch(ownComment(), /^Taking over: /mu);
@@ -2540,9 +2650,7 @@ test("tick closes the tab when a person takes the issue of a working run, and le
     notes: [note(1, 50, ME, heartbeatBody(ME, [5]), 60_000)],
   });
   const got = ran(["tick"]);
-  assert.deepEqual(got.out["superseded"], [
-    { kind: "workflow", issue: 5, url: issueUrl(5), terminal: "t3" },
-  ]);
+  assert.deepEqual(eventsOf(got.out).superseded, ["5"]);
   assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t3"]]);
   assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
   assert.deepEqual(writesTo(got.calls, 5), ["issue edit 5 --remove-label driving"]);
@@ -2573,10 +2681,8 @@ test("tick writes nothing on an issue a person takes as its give-back starts, an
     });
     const got = ran(["tick"]);
     assert.deepEqual(writesTo(got.calls, 5), []);
-    assert.deepEqual(got.out["returned"], []);
-    assert.deepEqual(got.out["superseded"], [
-      { kind: "workflow", issue: 5, url: issueUrl(5), terminal: "t3" },
-    ]);
+    assert.deepEqual(eventsOf(got.out).returned, []);
+    assert.deepEqual(eventsOf(got.out).superseded, ["5"]);
     assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
     assert.match(ownComment(), /^Issues: none$/mu);
     const next = ran(["tick"]);
@@ -2602,10 +2708,14 @@ test("tick claims a parent with driving, keeps its run once the split adds doing
     ),
   });
   const working = ran(["tick"]);
-  assert.deepEqual(
-    (working.out["going"] as readonly Json[]).map((g) => [g["kind"], g["issue"]]),
-    [["pj-auto", 7]],
-  );
+  assert.equal(working.out["status"], "going");
+  assert.match(reportOf(working.out), /^1 of 2 runs are going\.$/mu);
+  assert.deepEqual(eventsOf(working.out), {
+    started: [],
+    closed: [],
+    returned: [],
+    superseded: [],
+  });
   assert.deepEqual(writesTo(working.calls, 7), []);
   const blocked = fakeState();
   saveFake({
@@ -2615,10 +2725,7 @@ test("tick claims a parent with driving, keeps its run once the split adds doing
     ),
   });
   const back = ran(["tick"]);
-  assert.deepEqual(
-    (back.out["returned"] as readonly Json[]).map((g) => [g["kind"], g["issue"]]),
-    [["pj-auto", 7]],
-  );
+  assert.deepEqual(eventsOf(back.out).returned, ["the run asked a question 7"]);
   assert.deepEqual(
     writesTo(back.calls, 7).filter((line) => line.startsWith("issue edit ")),
     ["issue edit 7 --add-label ask", "issue edit 7 --remove-assignee me --remove-label driving"],
@@ -2640,9 +2747,7 @@ test("tick closes a run on an issue another machine announced, keeps it in its c
     ],
   });
   const got = ran(["tick"]);
-  assert.deepEqual(got.out["superseded"], [
-    { kind: "workflow", issue: 5, url: issueUrl(5), terminal: "t3" },
-  ]);
+  assert.deepEqual(eventsOf(got.out).superseded, ["5"]);
   assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t3"]]);
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   assert.deepEqual(writesTo(got.calls, 5), []);
@@ -2674,10 +2779,7 @@ test("tick starts no orphan another machine announced, silent or not", () => {
     assert.deepEqual(hcCalls(got.calls, "run"), []);
     assert.deepEqual(writesTo(got.calls, 5), []);
     assert.match(ownComment(), /^Issues: #5$/mu);
-    assert.deepEqual(
-      ((got.out["digest"] as Json)["waits"] as readonly Json[]).filter((w) => w["why"] === "taken"),
-      [{ why: "taken", url: issueUrl(5), prs: [] }],
-    );
+    assert.deepEqual(takenOf(got.out), [issueUrl(5)]);
   }
 });
 
@@ -2741,12 +2843,7 @@ test("tick keeps an announced issue whose tab was closed and starts it only once
   assert.deepEqual(writesTo(waiting.calls, 5), []);
   assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
   assert.match(ownComment(), /^Issues: #5$/mu);
-  assert.deepEqual(
-    ((waiting.out["digest"] as Json)["waits"] as readonly Json[]).filter(
-      (w) => w["why"] === "taken",
-    ),
-    [{ why: "taken", url: issueUrl(5), prs: [] }],
-  );
+  assert.deepEqual(takenOf(waiting.out), [issueUrl(5)]);
   const gone = fakeState();
   saveFake({ ...gone, notes: gone.notes.filter((n) => n.login !== "paused") });
   assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
@@ -2777,10 +2874,8 @@ test("tick writes nothing on an issue another machine announces as its give-back
     assert.ok(ghLines(got.calls).some((line) => line.includes("\nGiving back: #5\n")));
     assert.deepEqual(writesTo(got.calls, 5), []);
     assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
-    assert.deepEqual(got.out["returned"], []);
-    assert.deepEqual(got.out["superseded"], [
-      { kind: "workflow", issue: 5, url: issueUrl(5), terminal: "t3" },
-    ]);
+    assert.deepEqual(eventsOf(got.out).returned, []);
+    assert.deepEqual(eventsOf(got.out).superseded, ["5"]);
     assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
     assert.match(ownComment(), /^Issues: #5$/mu);
     assert.doesNotMatch(ownComment(), /^Giving back: /mu);
@@ -2858,7 +2953,7 @@ test("tick keeps the run of a takeover it won while a stopped third machine stil
   });
   assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
   const next = ran(["tick"]);
-  assert.deepEqual(next.out["superseded"], []);
+  assert.deepEqual(eventsOf(next.out).superseded, []);
   assert.deepEqual(hcCalls(next.calls, "kill"), []);
   assert.match(ownComment(), /^Issues: #5$/mu);
 });
@@ -2877,10 +2972,6 @@ test("tick shows an announced issue with its pull requests, labelled doing or no
         note(2, 50, "paused", taking(heartbeatBody("paused", []), 5, "dead"), STALE_AGO),
       ],
     });
-    const { waits } = ran(["tick"]).out["digest"] as { readonly waits: readonly Json[] };
-    assert.deepEqual(
-      waits.filter((w) => w["why"] === "taken"),
-      [{ why: "taken", url: issueUrl(5), prs: [{ url, draft: false, state: "OPEN" }] }],
-    );
+    assert.deepEqual(takenOf(ran(["tick"]).out), [`${issueUrl(5)} ${url} open`]);
   }
 });
