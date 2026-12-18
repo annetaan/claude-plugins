@@ -1,12 +1,12 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..");
-const script = join(root, "plugins/annetaan/skills/explain-decisions/scripts/explain.sh");
+const script = join(root, "plugins/annetaan/skills/explain-decision/scripts/explain.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "explain-"));
 after(() => {
@@ -77,11 +77,6 @@ fakeBin(
   "claude",
   `if (said === "plugin list --json") {
   out(state.eli5 ? [{ id: "other@x", installPath: "/x" }, { id: "eli5@claude-community", installPath: "/plugins/eli5" }] : [{ id: "other@x", installPath: "/x" }]);
-} else if (said.includes("--model haiku")) {
-  const now = Math.floor(Date.now() / 1000);
-  const five_hour = state.used === null ? undefined : { utilization: state.used / 100, resetsAt: now + state.resetsIn };
-  const seven_day = { utilization: state.weekUsed === null ? "none" : state.weekUsed / 100, resetsAt: now + state.weekResetsIn };
-  out({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: { five_hour, seven_day } } });
 } else if (said.includes("--model sonnet")) {
   const title = /# (.*)/.exec(input)[1];
   if (title.includes("broken")) fail("the model is down");
@@ -133,10 +128,6 @@ const usual = {
   auth: true,
   repo: true,
   eli5: true,
-  used: 10 as number | null,
-  resetsIn: 3600,
-  weekUsed: 10 as number | null,
-  weekResetsIn: 86_400,
   height: "900",
   chromeExit: 0,
   cuts: "nothing" as "nothing" | "dom" | "image" | "no image",
@@ -187,9 +178,6 @@ const printed = (
 
 const step = (call: Call): string | null => {
   const said = call.args.join(" ");
-  if (call.name === "claude" && said.includes("haiku")) {
-    return "usage";
-  }
   if (call.name === "claude" && said.includes("sonnet")) {
     return /# (.*)/u.exec(call.input)?.[1] ?? "";
   }
@@ -235,7 +223,7 @@ test("run refuses while the Mac sleeps on AC power and issues are left", () => {
   assert.deepEqual(steps(), []);
 });
 
-test("run explains the issues in order, with a usage reading before each, and closes none", () => {
+test("run explains the issues in order, reads no usage, and closes none", () => {
   setup({ issues: [decision(12, "risky move"), decision(4)] });
   assert.deepEqual(printed(["run"]), {
     status: "done",
@@ -258,14 +246,18 @@ test("run explains the issues in order, with a usage reading before each, and cl
     failed: [],
   });
   assert.deepEqual(steps(), [
-    "usage",
     "Title 4",
     "post https://github.com/o/r/issues/4",
-    "usage",
     "risky move",
     "post https://github.com/o/r/issues/12",
   ]);
   const all = calls();
+  assert.deepEqual(
+    all
+      .filter((call) => call.name === "claude")
+      .map((call) => (call.args.includes("sonnet") ? "sonnet" : call.args.join(" "))),
+    ["plugin list --json", "sonnet", "sonnet"],
+  );
   const post = all.find((call) => call.args[1] === "comment");
   assert.ok(post !== undefined);
   assert.deepEqual(post.args.slice(0, 4), [
@@ -346,14 +338,11 @@ test("a failed issue is reported and not tried again, and a second run skips wha
   const [failed, ...others] = first["failed"] as readonly { number: number; message: string }[];
   assert.deepEqual([failed?.number, others.length], [1, 0]);
   assert.match(failed?.message ?? "", /the model is down/u);
-  assert.deepEqual(
-    steps().filter((one) => one !== "usage"),
-    ["broken", "Title 2", "post https://github.com/o/r/issues/2"],
-  );
+  assert.deepEqual(steps(), ["broken", "Title 2", "post https://github.com/o/r/issues/2"]);
   writeFileSync(callsFile, "");
   const second = printed(["run"]);
   assert.deepEqual(second["explained"], []);
-  assert.deepEqual(steps(), ["usage", "broken"]);
+  assert.deepEqual(steps(), ["broken"]);
 });
 
 test("0 issues are done with no reading and no explanation, whatever the Mac's sleep value", () => {
@@ -362,97 +351,60 @@ test("0 issues are done with no reading and no explanation, whatever the Mac's s
   assert.deepEqual(steps(), []);
 });
 
-const firstWait = async (args: readonly string[]): Promise<string> => {
-  const child = spawn(script, args, { cwd: work, env, stdio: ["ignore", "ignore", "pipe"] });
-  let said = "";
-  for await (const chunk of child.stderr) {
-    said += String(chunk);
-    if (said.includes("waiting until")) {
-      break;
-    }
+const numbers = (got: Readonly<Record<string, unknown>>): readonly number[] =>
+  (got["explained"] as readonly FakeIssue[]).map((issue) => issue.number);
+
+const explainedAlready = (number: number): FakeIssue => ({
+  ...decision(number),
+  comments: [
+    {
+      body: "**[explain-decisions]** Safe to close: a\n\n![x](https://github.com/user-attachments/assets/1)",
+    },
+  ],
+});
+
+test("run '#2' explains and posts on #2 only, though #2 already has an explanation", () => {
+  setup({ issues: [decision(1), explainedAlready(2), decision(3)] });
+  assert.deepEqual(printed(["check", "#2"])["left"], 1);
+  assert.deepEqual(numbers(printed(["run", "#2"])), [2]);
+  assert.deepEqual(steps(), ["Title 2", "post https://github.com/o/r/issues/2"]);
+});
+
+test("#9 that is not an open decision issue stops check and run with reason issue and posts nothing", () => {
+  for (const command of ["check", "run"]) {
+    setup({ issues: [decision(1)] });
+    const got = printed([command, "#9"]);
+    assert.deepEqual([got["status"], got["reason"]], ["stop", "issue"], command);
+    assert.match(String(got["message"]), /#9 is not an open issue labelled decision/u);
+    assert.deepEqual(steps(), [], command);
   }
-  child.kill();
-  return said;
-};
-
-test("with no room, or outside the hours, run waits and explains nothing", async () => {
-  setup({ used: 89, issues: [decision(1)] });
-  assert.match(
-    await firstWait(["run"]),
-    /^1 left, no room \(5-hour 89%, 7-day 10%\): waiting until /u,
-  );
-  assert.deepEqual(steps(), ["usage"]);
-  setup({ issues: [decision(1)] });
-  const hour = new Date().getHours();
-  const later = `${(hour + 12) % 24}-${(hour + 13) % 24}`;
-  assert.match(
-    await firstWait(["run", "--hours", later]),
-    /^1 left, outside the hours given: waiting until /u,
-  );
-  assert.deepEqual(steps(), []);
 });
 
-test("with the 7-day usage over its line, run waits and explains nothing", async () => {
-  setup({ weekUsed: 85, issues: [decision(1)] });
-  const said = await firstWait(["run"]);
-  assert.ok(said.startsWith("1 left, no room (5-hour "), said);
-  assert.match(said, /7-day 85%\): waiting until /u);
-  assert.deepEqual(steps(), ["usage"]);
+test("limit takes the newest with latest and the oldest without it, and check counts what it takes", () => {
+  setup({ issues: [decision(3), explainedAlready(9), decision(1), decision(5)] });
+  assert.deepEqual(numbers(printed(["run", "limit=1", "latest"])), [5]);
+  setup({ issues: [decision(3), explainedAlready(9), decision(1), decision(5)] });
+  assert.deepEqual(numbers(printed(["run", "limit=2"])), [1, 3]);
+  setup({ issues: [decision(3), explainedAlready(9), decision(1)] });
+  assert.deepEqual(printed(["check", "limit=5"])["left"], 2);
+  assert.deepEqual(printed(["check", "all"])["left"], 2);
 });
 
-test("on a plan with no 5-hour limit run goes by the 7-day window alone", async () => {
-  setup({ used: null, issues: [decision(1)] });
-  const got = printed(["run"]);
-  assert.deepEqual(
-    (got["explained"] as readonly FakeIssue[]).map((issue) => issue.number),
-    [1],
-  );
-  setup({ used: null, weekUsed: 85, issues: [decision(1)] });
-  assert.match(await firstWait(["run"]), /^1 left, no room \(7-day 85%\): waiting until /u);
-  assert.deepEqual(steps(), ["usage"]);
-});
-
-test("with no usage to read, run waits and explains nothing", async () => {
-  setup({ weekUsed: null, issues: [decision(1)] });
-  assert.match(await firstWait(["run"]), /^1 left, cannot read the usage: waiting until /u);
-  assert.deepEqual(steps(), ["usage"]);
-});
-
-test("run --keep 5 reads every room with keep 5, so 86% of the 7-day window at a day left has room", () => {
-  setup({ weekUsed: 86, issues: [decision(2), decision(1)] });
-  const got = printed(["run", "--keep", "5"]);
-  assert.deepEqual(
-    (got["explained"] as readonly FakeIssue[]).map((issue) => issue.number),
-    [1, 2],
-  );
-  assert.deepEqual(steps(), [
-    "usage",
-    "Title 1",
-    "post https://github.com/o/r/issues/1",
-    "usage",
-    "Title 2",
-    "post https://github.com/o/r/issues/2",
-  ]);
-});
-
-test("4 hours before the 5-hour reset at 5% used, run explains with no wait", () => {
-  setup({ used: 5, resetsIn: 4 * 3600, issues: [decision(1)] });
-  const got = printed(["run"]);
-  assert.deepEqual(
-    (got["explained"] as readonly FakeIssue[]).map((issue) => issue.number),
-    [1],
-  );
-});
-
-test("an unknown argument is a usage error", () => {
+test("an unknown argument or a refused selection is a usage error", () => {
   setup({});
   for (const args of [
     ["check", "x"],
-    ["run", "--hours"],
-    ["run", "--hours", "7-7"],
-    ["run", "--keep", "101"],
-    ["run", "--keep", "x"],
-    ["run", "--keep", "5", "--keep", "6"],
+    ["check", "limit=0"],
+    ["check", "#1", "#2"],
+    ["run", "--keep", "5"],
+    ["run", "--hours", "22-7"],
+    ["run", "keep=5"],
+    ["run", "hours=22-7"],
+    ["run", "x"],
+    ["run", "limit=05"],
+    ["run", "latest"],
+    ["run", "all", "limit=2"],
+    ["run", "#1", "old"],
     ["close"],
   ]) {
     const result = ran(args);

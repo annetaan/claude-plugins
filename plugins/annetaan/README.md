@@ -24,7 +24,7 @@ its reviewer run on `agy` when it is on `PATH` and signed in, and on Claude othe
 [ex-drive](#ex-drive) also needs Herdr.app, with its command `herdr-app` and herdr-core's `hc` on `PATH`. No other
 skill uses them.
 
-[explain-decisions](#explain-decisions) runs on macOS only, and also needs Google Chrome and the `eli5` plugin. No
+[explain-decision](#explain-decision) runs on macOS only, and also needs Google Chrome and the `eli5` plugin. No
 other skill uses them.
 
 ## How the skills fit together
@@ -66,9 +66,9 @@ Which skill to start with:
 `try-it` serves the questions of workflow and the pj skills: when a question is about how something looks or feels,
 it builds each option as a small page or command you try before you choose.
 `experience-video` stands apart from workflow and the pj skills. It touches neither GitHub nor your code. `pr-humans` looks back at pull requests that workflow or the pj skills opened, or any other, and records on each how people took part.
-`explain-decisions` reads the `decision` issues that `workflow` files and posts a picture explanation on each, so that
+`explain-decision` reads the `decision` issues that `workflow` files and posts a picture explanation on each, so that
 you can go through them quickly.
-`spare-run` waits for spare usage and then starts any one of these, such as `explain-decisions`.
+`spare-run` waits for spare usage and then starts any one of these, such as `explain-decision`.
 
 ### Task, project, initiative
 
@@ -610,7 +610,7 @@ is waiting.
 
 The drive starts ex-deps and runs only on spare usage. Before a step that would start anything, it reads your 5-hour
 and 7-day usage windows once, and starts only while each is under the same line as in
-[explain-decisions](#explain-decisions), which keeps 20% of the 5-hour window and `keep` percent of the 7-day one, 10
+[spare-run](#spare-run), which keeps 20% of the 5-hour window and `keep` percent of the 7-day one, 10
 by default, for you. On a plan with no 5-hour limit the 7-day window alone decides. Without room it starts nothing,
 says why and until when, and looks again at that time; runs already going go on and are never stopped. A merged run's
 tab still closes. While it is held it reads the usage again every 10 minutes. With a free slot it also reads the usage while ex-deps runs, at most every 10 minutes, so that the
@@ -672,28 +672,23 @@ issues, edit labels and comment, and the machine awake and online while it runs.
 /annetaan:ex-drive runs=2
 ```
 
-### explain-decisions
+### explain-decision
 
-`/annetaan:explain-decisions [hours=<from>-<to>] [keep=<n>]` ([details](skills/explain-decisions/SKILL.md)) puts a
-picture explanation on every open issue labelled `decision` that has none, so you can tell on your phone which ones to
-close. Each comment starts with `Safe to close` or `Please look` and the reason in one sentence, a model's reading of
+`/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]` ([details](skills/explain-decision/SKILL.md)) puts
+a picture explanation on open issues labelled `decision`, so you can tell on your phone which ones to close. Each comment starts with `Safe to close` or `Please look` and the reason in one sentence, a model's reading of
 the issue text alone, with the picture below it. It never closes an issue.
 
-It uses only what your 5-hour and 7-day usage windows have left over. It starts an issue only while each window is
-under its line, which runs straight from right after one reset to just before the next. `keep`, 10 by default, is the
-percent of the 7-day window kept for you and does not move the 5-hour line. At `keep` 50 or more the 7-day line is flat
-at 100% less `keep`:
+What it takes:
 
-| Window | Usage stays under | By the time left until the reset |
-| --- | --- | --- |
-| 5-hour | a line from 20% to 80% | 20% at 5 hours, 44% at 3 hours, 68% at 1 hour, 80% just before |
-| 7-day | a line from 50% to 100% − `keep` | at `keep` 10: 50% at 7 days, 72% at 3 days, 84% at 1 day, 90% just before |
+| Call | Issues |
+| --- | --- |
+| nothing, or `all` | every open `decision` issue that has no explanation, oldest first |
+| `#<n>` | issue `<n>`, open and labelled `decision`, even when it has an explanation, to redo one |
+| `limit=<n>`, or `limit=<n> old` | the oldest `<n>` that have no explanation |
+| `limit=<n> latest` | the newest `<n>` that have no explanation, newest first |
 
-On a plan with no 5-hour limit the 7-day window alone decides. Nothing spreads the use within a day then: right after
-the weekly reset, work can go on up to 50% of the week, and only `keep` is left for you.
-
-It reads the usage before each issue. With no room it waits, for a line to rise or for the next window, and goes on
-until no issue is left. `hours=22-7` keeps it to those hours of the day.
+It explains one issue after another until the selection takes no more, and an issue that failed counts toward
+`limit=<n>`. It decides nothing about when to use your usage. To run it on what your usage windows have left over, start it with [spare-run](#spare-run).
 
 A Mac that sleeps stops the work, so the skill asks you at the start to run `sudo pmset -c sleep 0` in your own
 terminal and to keep the lid open, the power connected and the session open. At the end it asks you to put the value
@@ -707,20 +702,31 @@ claude plugin install eli5@claude-community
 ```
 
 ```
-/annetaan:explain-decisions hours=22-7
+/annetaan:explain-decision limit=5 latest
 ```
 
 ### spare-run
 
 `/annetaan:spare-run [<n>%] <command>` ([details](skills/spare-run/SKILL.md)) runs one slash command on spare usage.
-It checks the 5-hour and 7-day usage windows at most once an hour, and when each is under its line, the same lines as
-explain-decisions with `<n>%` of the 7-day window, 10% by default, and always 20% of the 5-hour one kept for you, it
-starts the command in the same session. On a plan with no 5-hour limit the 7-day window alone decides. A command that
-reads the usage itself, explain-decisions or ex-drive, gets `keep=<n>` too, so it keeps the same margin of the 7-day
-window while it runs. It starts the command once and leaves the rest to it.
+It checks the 5-hour and 7-day usage windows at most once an hour, and when each is under its line, it starts the
+command in the same session, with exactly the arguments you gave it. Each line runs straight from right after one reset
+to just before the next. `<n>`, 10 by default, is the percent of the 7-day window kept for you and does not move the
+5-hour line, which always keeps 20%. At `<n>` 50 or more the 7-day line is flat at 100% less `<n>`:
+
+| Window | Usage stays under | By the time left until the reset |
+| --- | --- | --- |
+| 5-hour | a line from 20% to 80% | 20% at 5 hours, 44% at 3 hours, 68% at 1 hour, 80% just before |
+| 7-day | a line from 50% to 100% − `<n>` | at `<n>` 10: 50% at 7 days, 72% at 3 days, 84% at 1 day, 90% just before |
+
+On a plan with no 5-hour limit the 7-day window alone decides. Nothing spreads the use within a day then: right after
+the weekly reset, work can go on up to 50% of the week, and only `<n>`% is left for you.
+
+It starts the command once and leaves the rest to it. Once started, the command runs to its end and spare-run does not
+watch it, so a long one, such as explain-decision with many issues, can use more than the room spare-run waited for.
+Stop it when you want, or keep one start small, such as explain-decision with `limit=<n>`.
 
 ```
-/annetaan:spare-run 20% /annetaan:explain-decisions hours=22-7
+/annetaan:spare-run 20% /annetaan:explain-decision limit=5
 ```
 
 ## Agents

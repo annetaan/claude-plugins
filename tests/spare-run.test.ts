@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { join } from "node:path";
 
 process.env["TZ"] = "Asia/Tokyo";
 
@@ -124,39 +124,4 @@ test("a bad --keep, no argument or an unknown subcommand is a usage error with n
     assert.match(result.stderr, /^usage: spare\.sh wait/u);
   }
   assert.equal(readings(), 0);
-});
-
-const git = (args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
-
-const keepList = (): readonly string[] => {
-  const text = readFileSync(join(root, "plugins/annetaan/skills/spare-run/SKILL.md"), "utf8");
-  const section =
-    /\*\*When the skill is in the keep list below\*\*[^\n]*\n(?:[^\n]+\n)*\n((?:- `[^`]+`\n)+)/u.exec(
-      text,
-    )?.[1];
-  assert.ok(section !== undefined, "spare-run's SKILL.md has no keep list");
-  return [...section.matchAll(/^- `([^`]+)`$/gmu)].map((found) => found[1] ?? "");
-};
-
-test("the keep list names every skill whose scripts run room.sh, and each mentions keep=", () => {
-  const listed = git(["grep", "--untracked", "-l", "room.sh", "--", "plugins/*/skills/*/scripts/*"])
-    .split("\n")
-    .filter((path) => path !== "")
-    .map((path) => /^plugins\/([^/]+)\/skills\/([^/]+)\//u.exec(path))
-    .flatMap((found) => (found === null ? [] : [`${found[1]}:${found[2]}`]))
-    .filter((skill) => skill !== "annetaan:spare-run");
-  const keeps = keepList();
-  assert.ok(listed.length > 0);
-  for (const skill of new Set(listed)) {
-    assert.ok(keeps.includes(skill), `${skill} runs room.sh and is not in spare-run's keep list`);
-  }
-  for (const skill of keeps) {
-    const [plugin, name] = skill.split(":");
-    const file = join(root, "plugins", plugin ?? "", "skills", name ?? "", "SKILL.md");
-    assert.match(readFileSync(file, "utf8"), /keep=/u, relative(root, dirname(file)));
-  }
 });
