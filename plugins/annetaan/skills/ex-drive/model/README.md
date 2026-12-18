@@ -19,10 +19,17 @@ code each step stands for:
   itself and nothing else. When the issue carries `doing`, a person took it: write nothing. When it carries `ask`,
   because another drive returned it meanwhile, remove itself and nothing else. Otherwise add `driving` when it is
   missing, and start the run.
-- **The ex-deps lock** (`lockStateOf` in `scripts/pure/dashboard.ts`, the deps start and the finale of `tick`): post
-  a lock comment, read the locks again, hold when the lowest live comment is its own, delete its other live ones,
-  refresh the comment each tick while ex-deps works, delete it when ex-deps is done. A comment lapses 30 minutes
-  after its last refresh, six steps of the model's clock.
+- **The ex-deps lock** (`depsLockOf` in `scripts/pure/deps-dashboard.ts`, `read` and `apply` in
+  `skills/ex-deps/scripts/deps.ts`): an ex-deps run is held by a machine, opened in a tab by that machine's drive or
+  run by the person by hand under that machine's login. It takes the lock in two steps: read the comments, stop when a
+  live lock shows, otherwise delete the lapsed ones and post its own; then read again, and hold only when the lowest
+  live comment is its own, otherwise delete it and stop. The judge spans any number of clock steps. Apply checks that
+  its comment is still there, live and the lowest, or deletes it and stops, then refreshes it and writes, and the
+  release deletes it. A comment lapses 10 minutes, two steps of the model's clock, after its last refresh.
+- **The drive's reading of the lock** (`depsLocked` in `drive.ts`, `depsPhase` in `scripts/pure/pick.ts`): a tick
+  reads the lock with the comments and starts neither ex-deps nor a run while a lock is live, whoever holds it. It
+  opens an ex-deps tab with no lock of its own and keeps the stale set in its label, and it clears the label when it
+  closes an ex-deps tab while a lock is live, so the stale set is judged again once the lock is free.
 - **The issues left to others** (`dealt` in `scripts/pure/deal.ts`): a tick leaves any subset of the issues it could
   start to the other drive. Its own orphans it never leaves, and it starts them first. Every outcome of the order, the
   wait for a reading and the 15 minutes is such a subset.
@@ -38,7 +45,8 @@ code each step stands for:
   drive starts an announced issue that is assigned to nobody, because the announcing drive may still remove the login it
   named. Each side writes before it reads the other's heartbeat, so at least one of them sees the other.
 - **The judging of terminals** (`outcomeOf` in `scripts/pure/pick.ts`): finished, superseded, released, asks, error,
-  ended and exited, from the terminal's state and the issue's. A run on an issue that carries `doing` is superseded.
+  ended and exited, from the terminal's state and the issue's. An ex-deps tab is judged by its state alone. A run on an
+  issue that carries `doing` is superseded.
   Before a tick judges, it takes `driving` off every issue that carries both labels, and no drive starts or takes over
   an issue that carries `doing`.
 - **The return and the release** (`tick` in `drive.ts`): both first announce the give-back in the drive's own heartbeat
@@ -54,12 +62,13 @@ code each step stands for:
 One step of the clock is 5 minutes. A drive ticks one or more times in each step, as it looks every 2 minutes.
 
 Machines crash (their runs die with them), start again, sleep and wake. The person takes an issue nobody holds by hand
-under any login, adds `doing` to an issue a drive holds under the same login, removes `ask`, and edits an issue so that
-ex-deps has to judge it again.
+under any login, adds `doing` to an issue a drive holds under the same login, removes `ask`, edits an issue so that
+ex-deps has to judge it again, and runs ex-deps by hand on a machine, one such run at a time.
 
 The promises are invariants:
 
-- `oneDepsRun`: ex-deps runs on at most one machine that is awake and whose drive has ticked since it woke.
+- `oneDepsRun`: at most one ex-deps run writes at a time, counting only the runs whose machine has not slept since the
+  run's last check of its lock. A run's writes take no clock step unless its machine sleeps.
 - `oneRunPerIssue`: at most one machine runs an issue, of the machines that are awake and whose drive has ticked since
   they woke.
 - `withinSlots`: a machine never holds more runs than its slots.
@@ -78,9 +87,10 @@ a takeover dropped before any write on the issue, because a person took it), `ru
 person took its issue), `tookOver` (a silent machine's issue taken over), `takeoverDropped` (an announced takeover
 dropped because the silent machine came back or gives the issue back), `giveBackDropped` (a give-back dropped because
 the other machine announced the takeover), `yielded` (a machine back from silence leaving an issue to the takeover under
-way), `orphanRestarted` (a drive started again claiming its own orphan), `lockLapsed` (a lapsed lock won by the other
-machine), `lockRefreshed` (a lock refreshed past its 30 minutes by a long ex-deps), `depsSuperseded` (an ex-deps
-superseded), `runSuperseded` (a run superseded on its machine), `returned` (a stopped run returned), `released` (a run
+way), `orphanRestarted` (a drive started again claiming its own orphan), `lockLapsed` (a lapsed lock taken by another
+run), `depsLockedOut` (an ex-deps run stopped at its take because another run held the lock), `depsLost` (an ex-deps
+run stopped at its apply because its lock lapsed), `depsByHand` (a person's ex-deps run holding the lock while a drive
+starts nothing), `runSuperseded` (a run superseded on its machine), `returned` (a stopped run returned), `released` (a run
 released by closing its tab), `claimReturned` (a claim undone because the issue carries `ask`), `returnKept` (a return
 that stopped halfway kept in the machine comment) and `leftToOther` (a tick with a free slot leaving an issue it could
 start).
@@ -91,19 +101,18 @@ The code as it ships breaks some promises. Each such race is an observation the 
 the narrowed promise. A fix that closes the race makes the check fail until the observation leaves and the promise is
 whole again.
 
-- `depsOnAdoptedLock` (#514), next to `oneDepsRun`. A drive started again posts a lock comment, finds its own comment from
-  before the stop still live and lowest, and starts ex-deps under that one without refreshing it. The old comment
-  lapses before the next refresh, and the other drive starts a second ex-deps.
+No race is pinned now. `oneDepsRun` leaves out a run whose machine slept between its check and its writes by name,
+under **What the model does not cover**.
 
 ### Weights and focus
 
 Quint's simulator picks among the enabled steps at random, so `step` lists each kind of step as often as it should
 happen: a drive's step twenty-four times, because one tick takes many of them, the clock eight times, a run's start
-six times, the rest once. Other choices keep the search on the races:
+and an ex-deps run's step six times each, the rest once. Other choices keep the search on the races:
 
 - A machine whose heartbeat is 15 minutes old or more wakes or starts again nine times as often as one whose
   heartbeat is fresh.
-- A machine whose ex-deps works crashes twice as often as one whose ex-deps does not.
+- A machine whose ex-deps run holds the lock while it judges crashes twice as often as one whose does not.
 - `peopleTakeDuringTakeover`, listed twice, lets a person take an issue from their own drive while another drive
   announces its takeover.
 - A tick leaves a random subset of the issues to the other drive one time in `LEAVE_ODDS`, and otherwise leaves none.
@@ -112,19 +121,20 @@ six times, the rest once. Other choices keep the search on the races:
 - An edit that makes ex-deps judge again happens one time in `EDIT_ODDS` that it is picked.
 - At most one machine is down (crashed or asleep) at a time.
 - A person takes at most one issue by hand per trace, and edits one issue at a time.
-- The dashboard body is taken to change whenever a tick judges a terminal or starts something, which is when the
-  code may post a lock comment for it.
 
 ## What the model does not cover
 
-- The dashboard body's content and rendering, ex-deps's own judging, `room.sh` and the usage windows, pj-auto's own
+- The dashboard bodies' content and rendering, which the drive edits with no lock, ex-deps's own judging, `room.sh` and the usage windows, pj-auto's own
   steps, and Herdr.app.
 - The order between the members: the weekly spare, the age of a reading and the 15 minutes. `tests/ex-drive-deal.test.ts`
   checks them.
 - A third drive, which may take over an issue while a stopped machine still announces it. `tests/ex-drive-pick.test.ts`
   checks that an announcement binds only the login it names.
-- A `gh` call that fails. Two drives deleting the same lapsed lock comment, or one editing a comment the other just
-  deleted, get a 404 from GitHub, and that tick throws.
+- A `gh` call that fails. Two ex-deps runs deleting the same lapsed lock comment get a 404 from GitHub, which
+  `deps.sh` takes as deleted.
+- The judge's one retry, a second apply under the same lock, which checks the lock again as the first did.
+- An ex-deps run whose machine sleeps between its check of the lock and its writes. Its lock lapses while it sleeps,
+  another run takes it, and both write. GitHub has no conditional write. `oneDepsRun` leaves such a run out by name.
 - GitHub reads that lag behind writes: every read in the model sees every earlier write.
 - A drive session that hangs while its runs keep working, which no comment on GitHub can tell from a dead machine.
 - The window between a machine waking and its drive's first tick, which no protocol on GitHub can close. The

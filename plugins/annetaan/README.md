@@ -552,13 +552,20 @@ true to what each one needs and to the files each one changes, so that two issue
 the same file. A judge agent reads each issue whose text changed since its last judgement, and the code at origin's
 default branch. The skill records what it found in one `**[ex-deps]** Dependencies` comment per issue, draws the
 edges that follow, and lists what it added and removed, the pairs it could not order, and the issues that wait on you.
-Run again with nothing changed, it spawns no agent and writes nothing.
+Run again with nothing changed, it spawns no agent and changes no edge or record.
 
-It orders every open issue except those labelled `decision` or `ask`, the dashboard issue of
-[ex-drive](#ex-drive), labelled `drive-dashboard`, and the sub-issues of a pj project, which `pj-auto` orders. A
-project's parent counts as one issue. To hold an issue back, block it by an issue labelled `ask`, which the skill
-creates when the repository lacks it, and close that issue once you have answered it. It removes only
-the edges it drew itself, keeps off an edge you removed until either issue changes, and never changes an edge on a
+The skill keeps one open issue labelled `deps-dashboard`, `ex-deps dashboard`, which it creates when it is missing.
+Its body is the report of the last run that ended well. A run holds a lock there, one `**[ex-deps]** Lock: <login>`
+comment, from its read to its last write, so one ex-deps run works at a time, whether you started it or a drive did.
+A run that finds the lock held stops, naming who holds it and when it lapses, and writes nothing. A run deletes its
+lock when it ends; the lock of a run whose machine stopped lapses 10 minutes after its last refresh. A run whose judge
+took longer than that lost its lock, and writes nothing.
+
+It orders every open issue except those labelled `decision` or `ask`, the two dashboards
+(its own `deps-dashboard` and the `drive-dashboard` of [ex-drive](#ex-drive)), and the sub-issues of a pj project,
+which `pj-auto` orders. A project's parent counts as one issue. To hold an issue back, block it by an issue labelled `ask`, which the skill
+creates when the repository lacks it, and close that issue once you have answered it. It removes only the edges it
+drew itself, keeps off an edge you removed until either issue changes, and never changes an edge on a
 parent whose base branch exists.
 
 To leave issues out by label, add an `exclude-labels` line to the front matter of `.claude/annetaan-settings.md`, the
@@ -584,7 +591,8 @@ opens the drive, a Claude Code session with Remote Control, in a tab of its own,
 from stays free.
 
 When an issue changed since ex-deps last judged it, the drive starts `/annetaan:ex-deps` in a tab, so that the
-blocked-by relationships are current, and picks nothing until that ex-deps has ended. Before a run starts, the drive
+blocked-by relationships are current, and picks nothing until that ex-deps has ended. While any ex-deps run holds
+its lock, whether a drive or you started it, the drive starts neither ex-deps nor a run. Before a run starts, the drive
 claims its issue: it assigns the issue to your account, reads it again and labels it `driving`. An issue another drive
 returned meanwhile carries `ask`, and the drive takes your account off it and starts nothing there. A plain issue you
 took by hand meanwhile carries `doing`, and the drive leaves it to you as it is. Then it starts up to `runs` runs at
@@ -622,8 +630,9 @@ shows what is in progress and by whom, what waits on a person, and the pull requ
 drive creates it, or opens it again when someone closed it. Each machine keeps one `**[ex-drive]** Machine: <login>`
 comment there with its runs, the issues it holds, its free slots and the member's 7-day usage window, how many
 percent is used, when it resets, the member's `keep` and the spare computed from them, updated every tick. Anyone who
-can read the repository sees them. ex-deps runs on one machine at a time, under a `**[ex-drive]** lock: <login>`
-comment on the dashboard issue. That comment carries its update time, is refreshed on every tick while that machine's ex-deps runs, and lapses 30 minutes after its last refresh. When two
+can read the repository sees them. The drive takes no lock: it reads the lock of [ex-deps](#ex-deps) on the
+`deps-dashboard` issue, and edits its own dashboard's body whenever it changed. A drive of an older plugin version
+still takes a lock of its own and runs ex-deps without the ex-deps lock, so each member updates the plugin. When two
 machines claim one issue at once, the earlier assignment wins and the other drive takes itself off. A machine whose
 comment has not changed for 15 minutes is silent, and another drive takes over the issues that comment lists, never
 an issue you took up by hand. It announces each takeover first, as `Taking over: #<n> from <login>` in its own comment,

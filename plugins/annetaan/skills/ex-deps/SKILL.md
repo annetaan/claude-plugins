@@ -1,6 +1,6 @@
 ---
 name: ex-deps
-description: Keeps the native blocked-by relationships between the repository's open issues true to what each issue needs and to the files each one changes, so that two issues free to start at once never change the same file. A judge agent reads each issue whose text changed and the code at origin's default branch, the skill records what it found in one marked comment per issue, and a script derives the edges, writes the difference, and lists what it added and removed, what it held back, and which issues wait on you. Leaves out issues labelled decision or ask, the drive-dashboard issue ex-drive keeps, the sub-issues of a pj project and the labels exclude-labels in .claude/annetaan-settings.md excludes, and asks nothing. Use it only when the user names this skill or invokes /annetaan:ex-deps, because it writes relationships, a label and comments on GitHub.
+description: Keeps the native blocked-by relationships between the repository's open issues true to what each issue needs and to the files each one changes, so that two issues free to start at once never change the same file. A judge agent reads each issue whose text changed and the code at origin's default branch, the skill records what it found in one marked comment per issue, and a script derives the edges, writes the difference, and lists what it added and removed, what it held back, and which issues wait on you. Writes the last report into a deps-dashboard issue of its own, whose lock comment lets one run work at a time. Leaves out issues labelled decision or ask, the two dashboard issues (deps-dashboard and drive-dashboard), the sub-issues of a pj project and the labels exclude-labels in .claude/annetaan-settings.md excludes, and asks nothing. Use it only when the user names this skill or invokes /annetaan:ex-deps, because it writes relationships, a label, comments and its dashboard issue on GitHub.
 ---
 
 # ex-deps
@@ -27,20 +27,28 @@ message and stop. `deps.sh --help` gives every field.
 ## What is ordered
 
 - **The set** is the open issues, except an issue labelled `decision`, an issue labelled `ask`, an issue labelled
-  `drive-dashboard` (the dashboard issue `ex-drive` keeps), a sub-issue whose parent is labelled `project` (`pj-auto`
-  orders those inside their project), and an issue carrying a label that `exclude-labels` names in
-  `.claude/annetaan-settings.md`. A project parent is in the set as one issue.
+  `deps-dashboard` (this skill's dashboard) or `drive-dashboard` (the dashboard issue `ex-drive` keeps), a sub-issue
+  whose parent is labelled `project` (`pj-auto` orders those inside their project), and an issue carrying a label that
+  `exclude-labels` names in `.claude/annetaan-settings.md`. A project parent is in the set as one issue.
 - **The setting** is the `exclude-labels` line in the front matter of `.claude/annetaan-settings.md`, read from origin's
   default branch only, such as `exclude-labels: [wontfix, idea]`. The skill reads no other key of the file. No file or
   no line means nothing is excluded, and a file with no front matter stops the run. The user writes the line in a pull
   request, and this skill never writes the file.
-- **A hold** is an open issue labelled `ask` or `decision`, or with an excluded label, and never the `drive-dashboard`
-  issue, whatever else it carries. Only a person moves one on. An
-  issue a hold blocks, directly or through open blockers, waits on the user. The user holds an issue back by blocking
-  it by an `ask` issue, and closes the `ask` issue once answered.
+- **A hold** is an open issue labelled `ask` or `decision`, or with an excluded label, and never a dashboard issue,
+  whatever else it carries. Only a person moves one on. An issue a hold blocks, directly or through open blockers,
+  waits on the user. The user holds an issue back by blocking it by an `ask` issue, and closes the `ask` issue once
+  answered.
 - **The record**: one comment per judged issue that starts with `**[ex-deps]** Dependencies`. It says what the
   judgement was made from, the files the issue changes, the issues it needs first and why, the edges this skill drew,
   and the edges a person removed, which stay off until either issue is judged again. Only `deps.sh apply` writes it.
+- **The dashboard** is one open issue labelled `deps-dashboard`, titled `ex-deps dashboard`. Its body is the report of
+  the last run that ended `ok`. `deps.sh read` keeps the lowest open one, reopens a closed one or creates one, and
+  closes any other open one as a duplicate.
+- **The lock** is one comment on the dashboard, `**[ex-deps]** Lock: <login> (updated <time>)`. `deps.sh read` posts
+  it, `deps.sh apply` refreshes it, and the run that posted it deletes it when the run ends. It lapses
+  10 minutes after its last refresh (read or apply), so a run whose machine stopped holds no one back for longer. One
+  run holds the lock at a time, whether a person started it or `ex-drive` did, also among the runs of one login, and a
+  drive starts nothing while the lock is live.
 - **An edge a person or another skill drew is never removed.** An edge on a parent whose base branch `pj/<n>` exists
   is never changed, only listed `held`.
 
@@ -66,7 +74,12 @@ $DEPS/scripts/deps.sh read --out <TMP>
 
 - `status` `stop` with `reason` `settings`: the setting does not parse. Quote its `problems`, say that the user fixes
   `.claude/annetaan-settings.md` on the default branch, and stop. Nothing was written.
-- `status` `ok`: keep `set` and `stale`. Do not open `<TMP>/issues.json`. It is for the judge.
+- `status` `stop` with `reason` `locked`: another run holds the lock. Say that ex-deps is already running, by
+  `holder`, that its lock lapses at `lapses` unless that run goes on, and give `url`, then stop. Nothing was written.
+  When `holder` is null, no live lock showed once the run posted its own: say that the lock could not be taken and
+  stop.
+- `status` `ok`: the run holds the lock. Keep `set`, `stale` and `dashboard`. Do not open `<TMP>/issues.json` or
+  `<TMP>/lock.json`. They are for the judge and for `apply`.
 
 ## 2. Judge
 
@@ -86,11 +99,16 @@ Keep the one line it returns.
 $DEPS/scripts/deps.sh apply --out <TMP>
 ```
 
-- `status` `stop` with `reason` `judgement` or `cycle`: nothing was written. Send the stop, its `problems` or its
-  `cycle`, back to the judge with `SendMessage`, once, and run `apply` again. A second stop is reported as it is, and
-  nothing is written.
-- `status` `stop` with `reason` `settings`: as in step 1.
-- `status` `ok`: go on to the report.
+Run it soon after the judge: the lock lapses 10 minutes after `read` or the last `apply`.
+
+- `status` `stop` with `reason` `judgement` or `cycle`: nothing was written, and the run keeps the lock for one more
+  `apply`. Send the stop, its `problems` or its `cycle`, back to the judge with `SendMessage`, once, and run `apply`
+  again. A second stop is reported as it is, nothing is written, and the lock is released.
+- `status` `stop` with `reason` `lost`: the lock lapsed, or another run, `holder`, holds it now. Nothing was written.
+  Say so and stop. The next run judges the same issues again.
+- `status` `stop` with `reason` `settings`: as in step 1. The lock is released.
+- `status` `ok`: the edges, the records and the report on the dashboard are written, and the lock is released. Go on
+  to the report.
 
 ## Report to the user
 
@@ -104,10 +122,11 @@ break touching either end.
 - `waitsOnYou`: each issue that waits on the user, with the holds it waits on.
 - `stale`: the issues whose text changed during the run. The next run judges them.
 
-Say `nothing changed` when `added`, `removed` and `held` are all empty.
+Say `nothing changed` when `added`, `removed` and `held` are all empty. End with the dashboard's `url`, where the
+report stays until the next run.
 
 ## Rules
 
 - Ask the user nothing. A question only the user can answer is an `ask` issue the user files.
-- Never write to GitHub except through `deps.sh`.
+- Never write to GitHub except through `deps.sh`. Never post, edit or delete a lock comment by hand.
 - Never write `.claude/annetaan-settings.md`.

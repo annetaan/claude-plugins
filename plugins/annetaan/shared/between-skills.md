@@ -117,6 +117,8 @@ does, and then closes the parent through `cleanup.sh close` as `cleanup` does.
 | `doing` | Work has started: a pj parent split into tasks, or an issue a person's run took. |
 | `driving` | An ex-drive machine runs this issue. Its drive adds and removes this label. |
 
+`deps-dashboard` and `drive-dashboard` issues are no work: skills reading open issues leave them out.
+
 **`issue.sh label`, `take`, `open`, `sub --label` and `parent` make sure a label exists before they first add it**, with the color
 and the description `issue.ts` holds. A label the repository already has is reused as it is and never overwritten.
 
@@ -276,9 +278,9 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | `**[pj-auto]**` | every step of `pj-auto` |
 | `**[cleanup]**` | `cleanup` |
 | `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place, and the parts of a design that stopped with `Split: pj-plan` |
-| `**[ex-deps]**` | `ex-deps`, one `**[ex-deps]** Dependencies` comment per issue it orders, a parent included |
+| `**[ex-deps]**` | `ex-deps`: one `**[ex-deps]** Dependencies` comment per issue it orders, a parent included, a duplicate dashboard's closing comment, and the `**[ex-deps]** Lock: <login>` on `deps-dashboard`, lapsing 10 minutes after its last refresh |
 | `**[explain-decisions]**` | `explain-decision`, one comment with a picture per open `decision` issue |
-| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, the comment that closes a duplicate dashboard, and on the `drive-dashboard` issue one `**[ex-drive]** lock: <login>` comment per held lock, refreshed while `ex-deps` runs, lapsing 30 minutes after, and one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its runs, issues, announced takeover or give-back, weekly usage reading and issues left to others |
+| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, a duplicate dashboard's closing comment, and on the `drive-dashboard` issue one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its runs, issues, announced takeover or give-back, weekly usage reading and issues left to others |
 
 **A comment with no marker is from a human.** A skill reads it as one.
 

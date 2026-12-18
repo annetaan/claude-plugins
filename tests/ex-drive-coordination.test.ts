@@ -10,23 +10,21 @@ import {
   deadTakeoverIssuesOf,
   heartbeatAt,
   HEARTBEAT_STALE_MS,
-  LOCK_TTL_MS,
-  lockStateOf,
-  lowestKept,
   othersOf,
   ownHeartbeatIssuesOf,
   parseHeartbeats,
-  parseLockComments,
   renderDashboardBody,
-  renderLockBody,
   renderHeartbeat,
-  resolveDashboard,
   snapshotOf,
   type Announcement,
-  type DashboardComment,
   type HeartbeatInput,
   type MachineHeartbeat,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
+import {
+  lowestKept,
+  resolveDashboard,
+  type DashboardComment,
+} from "../plugins/annetaan/scripts/pure/dashboards.ts";
 import type { OpenIssue } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
   EXCERPT_LINES,
@@ -119,66 +117,6 @@ test("lowestKept keeps the lowest and closes each other one once", () => {
   assert.deepEqual(lowestKept(100, []), { keep: 100, close: [] });
   assert.deepEqual(lowestKept(100, [99]), { keep: 99, close: [100] });
   assert.deepEqual(lowestKept(100, [102, 100, 101]), { keep: 100, close: [101, 102] });
-});
-
-test("lockStateOf picks the oldest unexpired lock and lists expired and own extra locks", () => {
-  const comments = [
-    comment(1, "old", "**[ex-drive]** lock: old", LOCK_TTL_MS),
-    comment(2, "Me", "**[ex-drive]** lock: Me", 60_000),
-    comment(3, "other", "**[ex-drive]** lock: other", 30_000),
-    comment(4, "me", "**[ex-drive]** lock: me", 10_000),
-    comment(5, "me", "**[ex-drive]** Machine: me", 10_000),
-  ];
-  const locks = parseLockComments(comments, NOW, LOCK_TTL_MS);
-  assert.deepEqual(
-    locks.map((lock) => [lock.id, lock.expired]),
-    [
-      [1, true],
-      [2, false],
-      [3, false],
-      [4, false],
-    ],
-  );
-  assert.deepEqual(lockStateOf(locks, "me"), {
-    holder: "Me",
-    holderCommentId: 2,
-    expiredIds: [1],
-    ownExtraIds: [4],
-  });
-  assert.deepEqual(lockStateOf(locks, "other"), {
-    holder: "Me",
-    holderCommentId: 2,
-    expiredIds: [1],
-    ownExtraIds: [3],
-  });
-  assert.deepEqual(lockStateOf([], "me"), {
-    holder: null,
-    holderCommentId: null,
-    expiredIds: [],
-    ownExtraIds: [],
-  });
-});
-
-test("parseLockComments measures the lock TTL from the last update", () => {
-  const locks = parseLockComments(
-    [
-      comment(1, "alice", "**[ex-drive]** lock: bob", 2 * LOCK_TTL_MS, 60_000),
-      comment(2, "carol", "**[ex-drive]** lock: carol", 2 * LOCK_TTL_MS, LOCK_TTL_MS),
-    ],
-    NOW,
-    LOCK_TTL_MS,
-  );
-  assert.deepEqual(locks, [
-    { id: 1, login: "alice", updatedAtMs: NOW - 60_000, expired: false },
-    { id: 2, login: "carol", updatedAtMs: NOW - LOCK_TTL_MS, expired: true },
-  ]);
-});
-
-test("renderLockBody renders the prefix, the login and the update time on one line", () => {
-  assert.equal(
-    renderLockBody("me", "2026-12-17T12:00:00.000Z"),
-    "**[ex-drive]** lock: me (updated 2026-12-17T12:00:00.000Z)",
-  );
 });
 
 const heartbeatInput = (more: Partial<HeartbeatInput> = {}): HeartbeatInput => ({

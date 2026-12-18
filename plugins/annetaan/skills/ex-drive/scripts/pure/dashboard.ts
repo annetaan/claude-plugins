@@ -1,95 +1,12 @@
-import {
-  DRIVE_HEARTBEAT_PREFIX,
-  DRIVE_LOCK_PREFIX,
-} from "../../../../scripts/pure/comment-markers.ts";
+import { DRIVE_HEARTBEAT_PREFIX } from "../../../../scripts/pure/comment-markers.ts";
+import type { DashboardComment } from "../../../../scripts/pure/dashboards.ts";
 import { spareOf, type Member, type Weekly } from "./deal.ts";
 import type { Kind } from "./herdr.ts";
 import type { OpenIssue, Wait } from "./pick.ts";
 
-export const LOCK_TTL_MS = 30 * 60_000;
-
 export const HEARTBEAT_STALE_MS = 15 * 60_000;
 
 export const MERGED_WINDOW_MS = 24 * 60 * 60_000;
-
-export type DashboardComment = {
-  readonly id: number;
-  readonly login: string;
-  readonly body: string;
-  readonly createdAtMs: number;
-  readonly updatedAtMs: number;
-};
-
-export type KeptDashboard = { readonly keep: number; readonly close: readonly number[] };
-
-export type DashboardResolution =
-  | KeptDashboard
-  | { readonly action: "reopen"; readonly number: number }
-  | { readonly action: "create" };
-
-export const lowestKept = (one: number, others: readonly number[]): KeptDashboard => {
-  const keep = Math.min(one, ...others);
-  const rest = new Set([one, ...others].filter((n) => n !== keep));
-  return { keep, close: [...rest].toSorted((a, b) => a - b) };
-};
-
-export const resolveDashboard = (
-  openNumbers: readonly number[],
-  closedNumbers: readonly number[],
-): DashboardResolution => {
-  const [first, ...others] = openNumbers;
-  if (first !== undefined) {
-    return lowestKept(first, others);
-  }
-  return closedNumbers.length > 0
-    ? { action: "reopen", number: Math.min(...closedNumbers) }
-    : { action: "create" };
-};
-
-export type LockComment = {
-  readonly id: number;
-  readonly login: string;
-  readonly updatedAtMs: number;
-  readonly expired: boolean;
-};
-
-export type LockState = {
-  readonly holder: string | null;
-  readonly holderCommentId: number | null;
-  readonly expiredIds: readonly number[];
-  readonly ownExtraIds: readonly number[];
-};
-
-export const parseLockComments = (
-  comments: readonly DashboardComment[],
-  nowMs: number,
-  ttlMs: number,
-): readonly LockComment[] =>
-  comments
-    .filter((comment) => comment.body.startsWith(DRIVE_LOCK_PREFIX))
-    .map((comment) => ({
-      id: comment.id,
-      login: comment.login,
-      updatedAtMs: comment.updatedAtMs,
-      expired: nowMs - comment.updatedAtMs >= ttlMs,
-    }));
-
-export const renderLockBody = (login: string, updatedAtIso: string): string =>
-  `${DRIVE_LOCK_PREFIX}${login} (updated ${updatedAtIso})`;
-
-export const lockStateOf = (locks: readonly LockComment[], selfLogin: string): LockState => {
-  const live = locks.filter((lock) => !lock.expired).toSorted((a, b) => a.id - b.id);
-  const holder = live[0] ?? null;
-  const self = selfLogin.toLowerCase();
-  return {
-    holder: holder?.login ?? null,
-    holderCommentId: holder?.id ?? null,
-    expiredIds: locks.filter((lock) => lock.expired).map((lock) => lock.id),
-    ownExtraIds: live
-      .filter((lock) => lock !== holder && lock.login.toLowerCase() === self)
-      .map((lock) => lock.id),
-  };
-};
 
 export type Takeover = { readonly issue: number; readonly from: readonly string[] };
 

@@ -2,6 +2,19 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { run } from "../../../scripts/command.ts";
 import {
+  bodyEdited,
+  commentDeleted,
+  commentEdited,
+  commentPosted,
+  commentsOf,
+  keptDashboard,
+  lowestOpenDashboard,
+  type Dashboard,
+  type DashboardSpec,
+} from "../../../scripts/dashboards.ts";
+import {
+  DEPS_DASHBOARD_LABEL,
+  DRIVE_DASHBOARD_LABEL,
   type Issue,
   originDefault,
   readGithub,
@@ -9,6 +22,15 @@ import {
   runOk,
   settingsAt,
 } from "../../../scripts/open-issues.ts";
+import { DEPS_MARKER } from "../../../scripts/pure/comment-markers.ts";
+import {
+  DEPS_LOCK_TTL_MS,
+  depsLockOf,
+  renderDepsDashboard,
+  renderDepsLock,
+  type DepsLock,
+  type DepsReport,
+} from "../../../scripts/pure/deps-dashboard.ts";
 import {
   derive,
   type Edge,
@@ -22,33 +44,65 @@ import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import { squeeze } from "../../../scripts/pure/text.ts";
 import { Failure, UsageError, entry } from "../../../scripts/status.ts";
 
-const USAGE = `usage: deps.sh read --out <dir>     read the open issues for the judge, and write <dir>/issues.json
-       deps.sh apply --out <dir>    derive the blocked-by edges from the records and <dir>/judgement.json, and
-                                    write them and the records
+const DEPS_DASHBOARD: DashboardSpec = {
+  label: DEPS_DASHBOARD_LABEL,
+  title: "ex-deps dashboard",
+  color: "C5DEF5",
+  description: "The last ex-deps report and the lock that lets one ex-deps run work at a time.",
+  marker: DEPS_MARKER,
+  body: renderDepsDashboard(null),
+};
+
+const USAGE = `usage: deps.sh read --out <dir>     take the lock, read the open issues for the judge, and write <dir>/issues.json
+       deps.sh apply --out <dir>    derive the blocked-by edges from the records and <dir>/judgement.json, write
+                                    them, the records and the report, and release the lock
 
 Run both from inside a clone. Each prints one JSON object and exits 0 on ok and on stop. Exit 1 is a usage error or
 an unexpected failure, with "deps: <message>" on stderr.
 
-The set: the open issues, except those labelled decision, ask or drive-dashboard, the sub-issues of a parent labelled
-project, and those with a label exclude-labels names in ${SETTINGS_PATH} on origin's default branch. A hold is an
-open issue labelled ask or decision, or with an excluded label, and never one labelled drive-dashboard: an issue it
-blocks, directly or through open blockers, waits on the user.
+The set: the open issues, except those labelled decision, ask, ${DEPS_DASHBOARD_LABEL} or ${DRIVE_DASHBOARD_LABEL}, the
+sub-issues of a parent labelled project, and those with a label exclude-labels names in ${SETTINGS_PATH} on origin's
+default branch. A hold is an open issue labelled ask or decision, or with an excluded label, and never a dashboard
+issue: an issue it blocks, directly or through open blockers, waits on the user.
 
-read fetches origin's default branch, reads ${SETTINGS_PATH} there and the open issues on GitHub, creates the label
+The dashboard: one open issue labelled ${DEPS_DASHBOARD_LABEL}, titled "${DEPS_DASHBOARD.title}". read keeps the lowest open one,
+reopens the lowest closed one when none is open, creates one when none exists, and closes every other open one with
+"${DEPS_MARKER} Closed as a duplicate of #<n>.". Its body is the report of the last run that ended ok.
+The lock: a comment "${DEPS_MARKER} Lock: <login> (updated <ISO 8601 UTC>)" on the dashboard, posted by read and
+deleted by the run that posted it. It lapses ${DEPS_LOCK_TTL_MS / 60_000} minutes after its last refresh (read or apply). The live
+lock comment with the lowest id holds the lock, whoever wrote it: one run holds it at a time, also among the runs of
+one login. <dir>/lock.json, {"dashboard","comment","applies"}, names the run's lock comment.
+
+read fetches origin's default branch and reads ${SETTINGS_PATH} there. Then it keeps the dashboard and takes the lock:
+        it stops locked while another lock is live, deletes the lapsed lock comments and posts its own. When the
+        issue list then shows a lower open dashboard, it deletes its comment and starts over on that one; a list
+        that does not show the dashboard it just created yet is no reason to. Then it reads the comments again
+        and holds the lock only when its comment is the holder, otherwise it deletes its comment and stops locked. Holding, it writes <dir>/lock.json, reads the open issues on GitHub, creates the label
         ask when the repository lacks it, and writes <dir>/issues.json:
         {"ref","sha","issues":[{"number","title","url","body","labels","project","underway","subIssues":
         [{"number","title","body"}],"fingerprint","stale","record":{"files","needs":[{"number","why"}]}|null}]}
         underway: labelled doing, assigned to anyone, or a parent labelled project whose base branch pj/<n> is on
         origin. stale: no record, or its Judged: line differs from fingerprint. It prints
-        {"status":"ok","ref","sha","excludeLabels","set","stale","file"}.
-apply reads GitHub again, ${SETTINGS_PATH} at the sha of issues.json, and <dir>/judgement.json when it is there:
+        {"status":"ok","ref","sha","excludeLabels","set","stale","file","dashboard":{"number","url"}}.
+        An unexpected failure after it posted its lock comment deletes that comment.
+apply first checks the lock: its comment of <dir>/lock.json still there, live and the holder. A lapsed comment is
+        never refreshed. Holding, it refreshes the comment, then reads GitHub again, ${SETTINGS_PATH} at the sha of
+        issues.json, and <dir>/judgement.json when it is there:
         {"issues":[{"number","fingerprint","files","needs":[{"number","why"}],"neededBy":[{"number","why"}]}]}
-        It removes the edges it no longer wants, then adds the new ones, then writes the records, and prints
-        {"status":"ok","added","removed","keptOff","held","unordered","waitsOnYou","stale","records"}.
-Stops, each writing nothing: {"status":"stop","reason":"settings","problems"} when exclude-labels in ${SETTINGS_PATH} cannot be read,
-{"status":"stop","reason":"judgement","problems"} when the judgement misses a stale issue, names a number outside the
-set or does not parse, and {"status":"stop","reason":"cycle","cycle"} when the needs close a cycle with the edges
-on GitHub.
+        It removes the edges it no longer wants, then adds the new ones, then writes the records and the report into
+        the dashboard's body, deletes its lock comment, and prints
+        {"status":"ok","added","removed","keptOff","held","unordered","waitsOnYou","stale","records",
+        "dashboard":{"number","url"}}.
+        It deletes its lock comment on every end, except the first judgement or cycle stop of the run: that one
+        keeps the lock for one more apply, counted in applies of lock.json.
+Stops, each writing nothing else: {"status":"stop","reason":"settings","problems"} when exclude-labels in
+${SETTINGS_PATH} cannot be read; from read, {"status":"stop","reason":"locked","holder","lapses","url"} when another
+run holds the lock, holder its login, lapses the ISO 8601 time it lapses unless refreshed and url its comment's,
+each null when no live lock showed after the run posted its own; from apply,
+{"status":"stop","reason":"lost","holder"} when the run's lock comment lapsed or another run holds the lock, holder
+that run's login or null, {"status":"stop","reason":"judgement","problems"} when the judgement misses a stale issue,
+names a number outside the set or does not parse, and {"status":"stop","reason":"cycle","cycle"} when the needs
+close a cycle with the edges on GitHub.
 `;
 
 const ASK_DESCRIPTION =
@@ -72,21 +126,81 @@ const outDir = (args: readonly string[]): string => {
   return dir;
 };
 
-const read = (args: readonly string[]): string => {
-  const out = outDir(args);
-  const top = topLevel();
-  const { ref, sha } = originDefault(top);
-  const settings = parseExcludeLabels(settingsAt(top, sha));
-  if ("problems" in settings) {
-    return printed({ status: "stop", reason: "settings", problems: settings.problems });
+type LockFile = { readonly dashboard: number; readonly comment: number; readonly applies: number };
+
+type Taken =
+  | { readonly dashboard: Dashboard; readonly comment: number }
+  | { readonly stop: string };
+
+const lockUrl = (dashboard: Dashboard, lock: DepsLock): string =>
+  `${dashboard.url}#issuecomment-${lock.commentId}`;
+
+const locked = (dashboard: Dashboard, holder: DepsLock | null): Taken => ({
+  stop: printed({
+    status: "stop",
+    reason: "locked",
+    holder: holder?.login ?? null,
+    lapses: holder === null ? null : new Date(holder.updatedAtMs + DEPS_LOCK_TTL_MS).toISOString(),
+    url: holder === null ? null : lockUrl(dashboard, holder),
+  }),
+});
+
+const released = <T>(full: string, comment: number, work: () => T): T => {
+  try {
+    return work();
+  } catch (error) {
+    commentDeleted(full, comment);
+    throw error;
   }
-  const github = readGithub(repo(), settings.excludeLabels);
+};
+
+const lockTaken = (full: string, login: string, nowMs: number): Taken => {
+  for (;;) {
+    const dashboard = keptDashboard(full, DEPS_DASHBOARD);
+    const before = depsLockOf(commentsOf(full, dashboard.number), nowMs);
+    if (before.holder !== null) {
+      return locked(dashboard, before.holder);
+    }
+    for (const id of before.expiredIds) {
+      commentDeleted(full, id);
+    }
+    const comment = commentPosted(
+      full,
+      dashboard.number,
+      renderDepsLock(login, new Date(nowMs).toISOString()),
+    );
+    const checked = released(full, comment, (): Taken | null => {
+      const lowest = lowestOpenDashboard(full, DEPS_DASHBOARD_LABEL);
+      if (lowest !== null && lowest < dashboard.number) {
+        commentDeleted(full, comment);
+        return null;
+      }
+      const after = depsLockOf(commentsOf(full, dashboard.number), nowMs);
+      if (after.holder?.commentId === comment) {
+        return { dashboard, comment };
+      }
+      commentDeleted(full, comment);
+      return locked(dashboard, after.holder);
+    });
+    if (checked !== null) {
+      return checked;
+    }
+  }
+};
+
+const issuesRead = (
+  out: string,
+  full: string,
+  { ref, sha }: { readonly ref: string; readonly sha: string },
+  excludeLabels: readonly string[],
+  dashboard: Dashboard,
+): string => {
+  const github = readGithub(full, excludeLabels);
   if (!github.askExists) {
     runOk(["gh", "label", "create", "ask", "--color", "d93f0b", "--description", ASK_DESCRIPTION]);
   }
   const set = github.issues.filter((issue) => issue.inSet);
   const isStale = (issue: Issue): boolean => issue.record?.fingerprint !== issue.fingerprint;
-  mkdirSync(out, { recursive: true });
   const file = join(out, "issues.json");
   writeFileSync(
     file,
@@ -117,10 +231,37 @@ const read = (args: readonly string[]): string => {
     status: "ok",
     ref,
     sha,
-    excludeLabels: settings.excludeLabels,
+    excludeLabels,
     set: set.map((issue) => issue.number),
     stale: set.filter(isStale).map((issue) => issue.number),
     file,
+    dashboard: { number: dashboard.number, url: dashboard.url },
+  });
+};
+
+const read = (args: readonly string[]): string => {
+  const out = outDir(args);
+  const top = topLevel();
+  const { ref, sha } = originDefault(top);
+  const settings = parseExcludeLabels(settingsAt(top, sha));
+  if ("problems" in settings) {
+    return printed({ status: "stop", reason: "settings", problems: settings.problems });
+  }
+  const full = repo();
+  const login = runOk(["gh", "api", "user", "--jq", ".login"]).trim();
+  const taken = lockTaken(full, login, Date.now());
+  if ("stop" in taken) {
+    return taken.stop;
+  }
+  return released(full, taken.comment, () => {
+    mkdirSync(out, { recursive: true });
+    const lock: LockFile = {
+      dashboard: taken.dashboard.number,
+      comment: taken.comment,
+      applies: 0,
+    };
+    writeFileSync(join(out, "lock.json"), `${JSON.stringify(lock)}\n`);
+    return issuesRead(out, full, { ref, sha }, settings.excludeLabels, taken.dashboard);
   });
 };
 
@@ -241,24 +382,72 @@ const writeRecord = (full: string, issue: Issue, body: string): void => {
   }
 };
 
+type Applied =
+  | { readonly status: "stop"; readonly reason: "settings"; readonly problems: readonly string[] }
+  | { readonly status: "stop"; readonly reason: "judgement"; readonly problems: readonly string[] }
+  | { readonly status: "stop"; readonly reason: "cycle"; readonly cycle: readonly number[] }
+  | ({
+      readonly status: "ok";
+      readonly keptOff: readonly Edge[];
+      readonly records: readonly number[];
+    } & Omit<DepsReport, "login" | "at" | "sha">);
+
+const fileOf = <T>(out: string, name: string): T => {
+  try {
+    return JSON.parse(readFileSync(join(out, name), "utf8")) as T;
+  } catch {
+    throw new Failure(`no ${name} in ${out}. run deps.sh read --out ${out} first`);
+  }
+};
+
 const apply = (args: readonly string[]): string => {
   const out = outDir(args);
   const top = topLevel();
-  let readSet: ReadFile;
-  try {
-    readSet = JSON.parse(readFileSync(join(out, "issues.json"), "utf8")) as ReadFile;
-  } catch {
-    throw new Failure(`no issues.json in ${out}. run deps.sh read --out ${out} first`);
-  }
+  const readSet = fileOf<ReadFile>(out, "issues.json");
+  const lock = fileOf<LockFile>(out, "lock.json");
+  const full = repo();
+  return released(full, lock.comment, () => {
+    const nowMs = Date.now();
+    const comments = commentsOf(full, lock.dashboard);
+    const holder = depsLockOf(comments, nowMs).holder;
+    const own = comments.find((comment) => comment.id === lock.comment);
+    if (own === undefined || holder?.commentId !== lock.comment) {
+      if (own !== undefined) {
+        commentDeleted(full, own.id);
+      }
+      return printed({ status: "stop", reason: "lost", holder: holder?.login ?? null });
+    }
+    const at = new Date(nowMs).toISOString();
+    commentEdited(full, lock.comment, renderDepsLock(own.login, at));
+    const result = applied(out, top, full, readSet);
+    if (result.status === "stop" && result.reason !== "settings" && lock.applies === 0) {
+      writeFileSync(join(out, "lock.json"), `${JSON.stringify({ ...lock, applies: 1 })}\n`);
+      return printed(result);
+    }
+    const url =
+      result.status === "ok"
+        ? bodyEdited(
+            full,
+            lock.dashboard,
+            renderDepsDashboard({ ...result, login: own.login, at, sha: readSet.sha }),
+          )
+        : null;
+    commentDeleted(full, lock.comment);
+    return printed(
+      url === null ? result : { ...result, dashboard: { number: lock.dashboard, url } },
+    );
+  });
+};
+
+const applied = (out: string, top: string, full: string, readSet: ReadFile): Applied => {
   const settings = parseExcludeLabels(settingsAt(top, readSet.sha));
   if ("problems" in settings) {
-    return printed({ status: "stop", reason: "settings", problems: settings.problems });
+    return { status: "stop", reason: "settings", problems: settings.problems };
   }
   const judged = judgementOf(out, readSet);
   if ("problems" in judged) {
-    return printed({ status: "stop", reason: "judgement", problems: judged.problems });
+    return { status: "stop", reason: "judgement", problems: judged.problems };
   }
-  const full = repo();
   const github = readGithub(full, settings.excludeLabels);
   const now = new Map(github.issues.map((issue) => [issue.number, issue]));
   const fresh = judged.judgement.issues.filter((e) => {
@@ -284,7 +473,7 @@ const apply = (args: readonly string[]): string => {
   );
   const plan = derive(graphIssues, edges);
   if (plan.status === "cycle") {
-    return printed({ status: "stop", reason: "cycle", cycle: plan.cycle });
+    return { status: "stop", reason: "cycle", cycle: plan.cycle };
   }
   const texts = new Map(
     plan.records.flatMap((lists) => {
@@ -315,7 +504,7 @@ const apply = (args: readonly string[]): string => {
       written.push(issue.number);
     }
   }
-  return printed({
+  return {
     status: "ok",
     added: plan.added,
     removed: plan.removed,
@@ -327,7 +516,7 @@ const apply = (args: readonly string[]): string => {
       .filter((issue) => issue.inSet && merged.get(issue.number)?.fingerprint !== issue.fingerprint)
       .map((issue) => issue.number),
     records: written,
-  });
+  };
 };
 
 const main = (argv: readonly string[]): string => {
