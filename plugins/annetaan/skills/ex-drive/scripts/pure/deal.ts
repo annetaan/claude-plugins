@@ -1,7 +1,18 @@
 import type { Start } from "./herdr.ts";
 import type { DepsPhase } from "./pick.ts";
 
-export type Weekly = { readonly leftPercent: number; readonly readAtMs: number };
+export type Weekly = {
+  readonly usedPercent: number;
+  readonly resetsAtMs: number;
+  readonly keep: number;
+  readonly readAtMs: number;
+};
+
+const HOUR_MS = 3_600_000;
+
+export const spareOf = (weekly: Weekly): number =>
+  (100 - weekly.keep - weekly.usedPercent) /
+  Math.max(1, (weekly.resetsAtMs - weekly.readAtMs) / HOUR_MS);
 
 export type Member = {
   readonly login: string;
@@ -39,16 +50,14 @@ export const needsReading = (
 
 type Read = Member & { readonly weekly: Weekly };
 
-const byLeast = (a: Read, b: Read): number => {
+const byMostSpare = (a: Read, b: Read): number => {
   const [loginA, loginB] = [a.login.toLowerCase(), b.login.toLowerCase()];
-  return (
-    a.weekly.leftPercent - b.weekly.leftPercent || (loginA < loginB ? -1 : loginA > loginB ? 1 : 0)
-  );
+  return spareOf(b.weekly) - spareOf(a.weekly) || (loginA < loginB ? -1 : loginA > loginB ? 1 : 0);
 };
 
 const seatsOf = (members: readonly Read[]): readonly string[] =>
   members
-    .toSorted(byLeast)
+    .toSorted(byMostSpare)
     .flatMap((member) => Array.from({ length: member.free }, () => member.login));
 
 export const dealt = (

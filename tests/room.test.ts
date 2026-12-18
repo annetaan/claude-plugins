@@ -152,11 +152,11 @@ test("waitWhyOf names only the 7-day window when there is no 5-hour one", () => 
     reason: "usage",
     keep: 10,
     until: new Date(NOW).toISOString(),
-    sevenDay: { usedPercent: 85 },
+    sevenDay: { usedPercent: 85, resetsAt: "2026-12-20T00:00:00.000Z" },
   } as const;
   assert.equal(waitWhyOf({ ...line, fiveHour: null }), "no room (7-day 85%)");
   assert.equal(
-    waitWhyOf({ ...line, fiveHour: { usedPercent: 89 } }),
+    waitWhyOf({ ...line, fiveHour: { usedPercent: 89, resetsAt: "2026-12-17T13:00:00.000Z" } }),
     "no room (5-hour 89%, 7-day 85%)",
   );
 });

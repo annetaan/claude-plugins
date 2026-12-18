@@ -119,7 +119,7 @@ six times, the rest once. Other choices keep the search on the races:
 
 - The dashboard body's content and rendering, ex-deps's own judging, `room.sh` and the usage windows, pj-auto's own
   steps, and Herdr.app.
-- The order between the members: the percents, the age of a reading and the 15 minutes. `tests/ex-drive-deal.test.ts`
+- The order between the members: the weekly spare, the age of a reading and the 15 minutes. `tests/ex-drive-deal.test.ts`
   checks them.
 - A third drive, which may take over an issue while a stopped machine still announces it. `tests/ex-drive-pick.test.ts`
   checks that an announcement binds only the login it names.

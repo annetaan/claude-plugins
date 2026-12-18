@@ -2192,10 +2192,12 @@ test("start removes the ended run terminals of an earlier drive", () => {
   );
 });
 
-const FORTY_LEFT: Usage = { used: 10, resetsIn: 3600, weekUsed: 60, weekResetsIn: 86_400 };
+const SIXTY_USED: Usage = { used: 10, resetsIn: 3600, weekUsed: 60, weekResetsIn: 86_400 };
 
-const leftNow = (leftPercent: number, agoMs = 60_000): Weekly => ({
-  leftPercent,
+const usedNow = (usedPercent: number, agoMs = 60_000): Weekly => ({
+  usedPercent,
+  resetsAtMs: Date.now() + 86_400_000,
+  keep: 10,
   readAtMs: Date.now() - agoMs,
 });
 
@@ -2205,7 +2207,7 @@ const withMembers = (
 ): void => {
   afterDeps({
     issues: judged([plain(5), plain(6), dashboardIssue(50)]),
-    usage: FORTY_LEFT,
+    usage: SIXTY_USED,
     notes,
     ...more,
   });
@@ -2224,7 +2226,7 @@ const startedIssues = (out: Json): readonly unknown[] =>
 
 const ownComment = (): string => heartbeatOf(ME)?.body ?? "";
 
-const READ_FORTY = /^Weekly left: 40% \(read \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\)$/mu;
+const READ_SIXTY = /^Weekly: used 60%, resets \S+Z, keep 10, spare \d+\.\d{2}%\/h \(read \S+Z\)$/mu;
 
 test("tick waits for another member's reading, writes its own and reports waiting without a digest", () => {
   withMembers([member("rival")]);
@@ -2242,7 +2244,7 @@ test("tick waits for another member's reading, writes its own and reports waitin
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   assert.equal(claudeCalls(got.calls).length, 1);
   assert.ok(!ghLines(got.calls).some((line) => line.includes("--label decision")));
-  assert.match(ownComment(), READ_FORTY);
+  assert.match(ownComment(), READ_SIXTY);
   assert.match(ownComment(), /^Left to others: #5 \(since [^)]+\), #6 \(since [^)]+\)$/mu);
   assert.match(ownComment(), /^Runs: 0 going, 2 of 2 free$/mu);
   const first = /^Left to others: .*$/mu.exec(ownComment())?.[0];
@@ -2250,8 +2252,23 @@ test("tick waits for another member's reading, writes its own and reports waitin
   assert.equal(/^Left to others: .*$/mu.exec(ownComment())?.[0], first);
 });
 
+test("tick waits for a member whose comment carries the older Weekly left line", () => {
+  const older = heartbeatBody("rival", [], { weekly: usedNow(30) }).replace(
+    /^Weekly: .*$/mu,
+    `Weekly left: 70% (read ${new Date(Date.now() - 60_000).toISOString()})`,
+  );
+  withMembers([note(2, 50, "rival", older, 60_000)]);
+  const got = ran(["tick"]);
+  assert.equal(got.out["status"], "waiting");
+  assert.deepEqual(
+    got.out["left"],
+    [5, 6].map((n) => ({ issue: n, url: issueUrl(n), why: "reading", of: ["rival"] })),
+  );
+  assert.match(ownComment(), READ_SIXTY);
+});
+
 test("tick starts the issues dealt to it once every reading is fresh", () => {
-  withMembers([member("rival", { weekly: leftNow(70) })], {
+  withMembers([member("rival", { weekly: usedNow(80) })], {
     issues: judged([plain(5), plain(6), plain(7), dashboardIssue(50)]),
   });
   const got = ran(["tick"]);
@@ -2272,27 +2289,27 @@ test("tick refreshes its reading while another machine runs ex-deps", () => {
       usage,
     });
   };
-  depsElsewhere({ weekly: leftNow(80, 11 * 60_000) }, FORTY_LEFT);
+  depsElsewhere({ weekly: usedNow(20, 11 * 60_000) }, SIXTY_USED);
   const refreshed = ran(["tick"]);
   assert.equal(refreshed.out["status"], "idle");
   assert.equal(claudeCalls(refreshed.calls).length, 1);
-  assert.match(ownComment(), READ_FORTY);
+  assert.match(ownComment(), READ_SIXTY);
   const again = ran(["tick"]);
   assert.deepEqual(claudeCalls(again.calls), []);
-  assert.match(ownComment(), READ_FORTY);
+  assert.match(ownComment(), READ_SIXTY);
   depsElsewhere({}, FULL);
   const over = ran(["tick"]);
   assert.equal(over.out["status"], "idle");
   assert.deepEqual(labelCalls(over.calls), []);
   assert.match(ownComment(), /^Runs: 0 going, held until /mu);
-  assert.match(ownComment(), /^Weekly left: 100% /mu);
+  assert.match(ownComment(), /^Weekly: used 0%, /mu);
   const held = ran(["tick"]);
   assert.deepEqual(claudeCalls(held.calls), []);
   assert.match(ownComment(), /^Runs: 0 going, held until /mu);
 });
 
-test("tick takes the issue when the member with less left is full", () => {
-  withMembers([member("rival", { free: 0, weekly: leftNow(15) })]);
+test("tick takes the issue when the member with more to spare is full", () => {
+  withMembers([member("rival", { free: 0, weekly: usedNow(30) })]);
   const got = ran(["tick"]);
   assert.deepEqual(startedIssues(got.out), [5, 6]);
   assert.deepEqual(got.out["left"], []);
@@ -2301,13 +2318,13 @@ test("tick takes the issue when the member with less left is full", () => {
 test("an idle tick keeps the held time that is still ahead in the machine comment", () => {
   const heldAt = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/u, "+00:00");
   const idleWith = (heldUntil: string): string => {
-    withMembers([ownNote([], { heldUntil, weekly: leftNow(5) })], {
+    withMembers([ownNote([], { heldUntil, weekly: usedNow(95) })], {
       issues: judged([plain(9, { labels: ["ask"] }), dashboardIssue(50)]),
     });
     const got = ran(["tick"]);
     assert.equal(got.out["status"], "idle");
     assert.deepEqual(claudeCalls(got.calls), []);
-    assert.match(ownComment(), /^Weekly left: 5% /mu);
+    assert.match(ownComment(), /^Weekly: used 95%, /mu);
     return ownComment();
   };
   const ahead = heldAt(Date.now() + 3_600_000);
@@ -2323,7 +2340,7 @@ test("tick takes an issue it left 15 minutes ago", () => {
         [6, Date.now() - 15 * 60_000],
       ]),
     }),
-    member("rival", { weekly: leftNow(15) }),
+    member("rival", { weekly: usedNow(30) }),
   ]);
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "going");
@@ -2332,13 +2349,13 @@ test("tick takes an issue it left 15 minutes ago", () => {
   assert.match(ownComment(), /^Left to others: #5 \(since [^)]+\)$/mu);
 });
 
-test("tick starts its orphan at once while another member has less left", () => {
+test("tick starts its orphan at once while another member has more to spare", () => {
   const issues = judged([
     plain(5),
     plain(6, { assignees: [ME], labels: ["driving"] }),
     dashboardIssue(50),
   ]);
-  for (const weekly of [leftNow(15), null]) {
+  for (const weekly of [usedNow(30), null]) {
     withMembers([ownNote([6]), member("rival", { weekly })], { issues });
     const got = ran(["tick"]);
     assert.deepEqual(startedIssues(got.out), [6]);
@@ -2349,18 +2366,18 @@ test("tick starts its orphan at once while another member has less left", () => 
   }
 });
 
-test("tick leaves a silent machine's issue to the member with less left", () => {
+test("tick leaves a silent machine's issue to the member with more to spare", () => {
   const silent = note(3, 50, "dead", heartbeatBody("dead", [5]), STALE_AGO);
   const issues = judged([
     plain(5, { assignees: ["dead"], labels: ["driving"] }),
     dashboardIssue(50),
   ]);
-  withMembers([silent, member("rival", { weekly: leftNow(15) })], { issues });
+  withMembers([silent, member("rival", { weekly: usedNow(30) })], { issues });
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "waiting");
   assert.deepEqual(got.out["left"], [{ issue: 5, url: issueUrl(5), why: "order", to: "rival" }]);
   assert.deepEqual(writesTo(got.calls, 5), []);
-  withMembers([silent, member("rival", { weekly: leftNow(70) })], { issues });
+  withMembers([silent, member("rival", { weekly: usedNow(80) })], { issues });
   assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
   assert.deepEqual(issueNow(5)?.assignees, [ME]);
 });

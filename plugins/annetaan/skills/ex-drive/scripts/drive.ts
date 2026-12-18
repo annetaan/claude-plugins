@@ -22,7 +22,12 @@ import {
 import { ROLE_LABEL, roleOf, type CoreDetail } from "../../../scripts/pure/drive-terminal.ts";
 import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
 import { parseExcludeLabels } from "../../../scripts/pure/exclude-labels.ts";
-import { KEEP_DEFAULT, keepOf, type Percent, type RoomLine } from "../../../scripts/pure/room.ts";
+import {
+  KEEP_DEFAULT,
+  keepOf,
+  type RoomLine,
+  type WindowLine,
+} from "../../../scripts/pure/room.ts";
 import { IMPOSSIBLE_FILE, parseImpossibleFile } from "../../../scripts/pure/impossible.ts";
 import { parseRecord } from "../../../scripts/pure/run-record.ts";
 import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
@@ -177,15 +182,17 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         issue and removes the tab. An issue labelled ask and driving that is assigned to the drive's login, that its
         heartbeat lists and that no drive terminal holds is a return that stopped halfway: it stays in the heartbeat
         and starts again once ask is removed.
-        Issues go to the member with the least weekly usage left. The drive starts ex-deps and the issues its own
-        heartbeat lists whatever is left. Every other issue that can start is dealt out in number order: the
-        member with the least percent of the 7-day window left takes as many as its free slots, then the next
-        one, equal percents by login. The members are this drive and every other one whose heartbeat is not
-        silent and shows a free slot. Each drive writes its percent and the time it read it into its heartbeat.
-        It reads it in every tick that could start something, except while it is held and its last reading is
+        Issues go to the member with the most weekly usage to spare. The drive starts ex-deps and the issues its
+        own heartbeat lists whatever is left. Every other issue that can start is dealt out in number order: the
+        member with the most spare takes as many as its free slots, then the next one, equal spares by login. A
+        member's spare is (100 - keep - the percent of the 7-day window used) divided by the hours from its reading
+        to the window's reset, at least 1, in percent per hour. The members are this drive and every other one
+        whose heartbeat is not silent and shows a free slot. Each drive writes the percent used, the reset, its
+        keep and the time it read them into its heartbeat, and every drive computes the spare from them.
+        It reads the usage in every tick that could start something, except while it is held and its last reading is
         younger than ${READING_FRESH_MS / 60_000} minutes, and while ex-deps runs on any machine also when the
         reading is missing or older than ${READING_FRESH_MS / 60_000} minutes, with a free slot and no held time ahead. While another
-        member's percent is missing or older than ${READING_FRESH_MS / 60_000} minutes, nothing is dealt. An issue this drive first
+        member's reading is missing or older than ${READING_FRESH_MS / 60_000} minutes, nothing is dealt. An issue this drive first
         left ${PASSED_LIMIT_MS / 60_000} minutes ago or more starts here whatever the order or the readings say.
         {"status":"going","runs","started","left","closed","returned","superseded","going","dashboard"}: a terminal
         still works, or a run started now.
@@ -203,7 +210,7 @@ tick    Keeps one open issue labelled ${DASHBOARD_LABEL} as the dashboard of eve
         works and nothing can start.
         started:    [{"kind":"workflow"|"pj-auto"|"deps","issue","url","terminal","session"}]
         left:       [{"issue","url","why":"order","to"} | {"issue","url","why":"reading","of":[<login>...]}], the
-                    issues this drive left: to is the member the order gives it to, of the members whose percent
+                    issues this drive left: to is the member the order gives it to, of the members whose reading
                     is missing or old
         closed:     [{"kind","issue","url","terminal"}], the runs that finished, killed and removed
         returned:   [{"kind","issue","url","terminal","outcome":"asks"|"error"|"ended"|"exited"}], the runs
@@ -592,8 +599,10 @@ const roomCheck = (keep: number): RoomLine =>
     "room.sh check",
   ) as RoomLine;
 
-const weeklyOf = (sevenDay: Percent, readAtMs: number): Weekly => ({
-  leftPercent: Math.max(0, 100 - sevenDay.usedPercent),
+const weeklyOf = (sevenDay: WindowLine, keep: number, readAtMs: number): Weekly => ({
+  usedPercent: sevenDay.usedPercent,
+  resetsAtMs: Date.parse(sevenDay.resetsAt),
+  keep,
   readAtMs,
 });
 
@@ -1132,7 +1141,7 @@ const tick = (self: string, { own, main }: Drive): Report => {
   const room = reads ? roomCheck(keepLabelOf(own)) : null;
   const readAtMs = Date.now();
   const weekly =
-    room !== null && "sevenDay" in room ? weeklyOf(room.sevenDay, readAtMs) : keptWeekly;
+    room !== null && "sevenDay" in room ? weeklyOf(room.sevenDay, room.keep, readAtMs) : keptWeekly;
   const waitUntil =
     room !== null && room.status === "wait"
       ? localIsoOf(Date.parse(room.until), -new Date(Date.parse(room.until)).getTimezoneOffset())
@@ -1151,7 +1160,7 @@ const tick = (self: string, { own, main }: Drive): Report => {
           {
             login,
             free: planned.round.free - planned.starts.length,
-            weekly: weeklyOf(room.sevenDay, readAtMs),
+            weekly: weeklyOf(room.sevenDay, room.keep, readAtMs),
           },
           state.others,
           planned.passed,

@@ -278,7 +278,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place, and the parts of a design that stopped with `Split: pj-plan` |
 | `**[ex-deps]**` | `ex-deps`, one `**[ex-deps]** Dependencies` comment per issue it orders, a parent included |
 | `**[explain-decisions]**` | `explain-decision`, one comment with a picture per open `decision` issue |
-| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, the comment that closes a duplicate dashboard, and on the `drive-dashboard` issue one `**[ex-drive]** lock: <login>` comment per held lock, refreshed while `ex-deps` runs, lapsing 30 minutes after, and one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its runs, issues, announced takeover or give-back, weekly usage left and issues left to others |
+| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, the comment that closes a duplicate dashboard, and on the `drive-dashboard` issue one `**[ex-drive]** lock: <login>` comment per held lock, refreshed while `ex-deps` runs, lapsing 30 minutes after, and one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its runs, issues, announced takeover or give-back, weekly usage reading and issues left to others |
 
 **A comment with no marker is from a human.** A skill reads it as one.
 
