@@ -43,7 +43,7 @@ read fetches origin's default branch, reads ${SETTINGS_PATH} there and the open 
         {"status":"ok","ref","sha","excludeLabels","set","stale","file"}.
 apply reads GitHub again, ${SETTINGS_PATH} at the sha of issues.json, and <dir>/judgement.json when it is there:
         {"issues":[{"number","fingerprint","files","needs":[{"number","why"}],"neededBy":[{"number","why"}]}]}
-        It writes the edges, then the record, per blocked issue, and prints
+        It removes the edges it no longer wants, then adds the new ones, then writes the records, and prints
         {"status":"ok","added","removed","keptOff","held","unordered","waitsOnYou","stale","records"}.
 Stops, each writing nothing: {"status":"stop","reason":"settings","problems"} when exclude-labels in ${SETTINGS_PATH} cannot be read,
 {"status":"stop","reason":"judgement","problems"} when the judgement misses a stale issue, names a number outside the
@@ -302,13 +302,13 @@ const apply = (args: readonly string[]): string => {
     );
   };
   const written: number[] = [];
+  for (const edge of plan.removed) {
+    runOk(["gh", "issue", "edit", String(edge.blocked), "--remove-blocked-by", String(edge.by)]);
+  }
+  for (const edge of plan.added) {
+    runOk(["gh", "issue", "edit", String(edge.blocked), "--add-blocked-by", String(edge.by)]);
+  }
   for (const issue of github.issues.toSorted((a, b) => a.number - b.number)) {
-    for (const edge of plan.added.filter((e) => e.blocked === issue.number)) {
-      runOk(["gh", "issue", "edit", String(issue.number), "--add-blocked-by", String(edge.by)]);
-    }
-    for (const edge of plan.removed.filter((e) => e.blocked === issue.number)) {
-      runOk(["gh", "issue", "edit", String(issue.number), "--remove-blocked-by", String(edge.by)]);
-    }
     const text = texts.get(issue.number);
     if (text !== undefined && changed(issue)) {
       writeRecord(full, issue, text);
