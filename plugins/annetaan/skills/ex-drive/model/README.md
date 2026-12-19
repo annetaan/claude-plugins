@@ -27,10 +27,13 @@ code each step stands for:
   live comment is its own, otherwise delete it and stop. The judge spans any number of clock steps. Apply checks that
   its comment is still there, live and the lowest, or deletes it and stops, then refreshes it and writes, and the
   release deletes it. A comment lapses 10 minutes, two steps of the model's clock, after its last refresh.
-- **The drive's reading of the lock** (`depsLocked` in `drive.ts`, `depsPhase` in `scripts/pure/pick.ts`): a tick
-  reads the lock with the comments and starts neither ex-deps nor a run while a lock is live, whoever holds it. It
-  opens an ex-deps tab with no lock of its own and keeps the stale set in its label, and it clears the label when it
-  closes an ex-deps tab while a lock is live, so the stale set is judged again once the lock is free.
+- **The drive's reading of the lock and of the attempts** (`depsLocked` in `drive.ts`, `depsPhase` in
+  `scripts/pure/pick.ts`, `triesOf` in `scripts/pure/deps-dashboard.ts`): a tick reads the lock with the comments and
+  starts neither ex-deps nor a run while a lock is live, whoever holds it. It opens an ex-deps tab with no lock of its
+  own. An ex-deps run that holds the lock first counts one attempt for every issue it has to judge, in the dashboard's
+  body. An edit of the issue and a run that writes set the count back to 0. A drive starts ex-deps only for an issue
+  tried fewer than `DEPS_TRIES` times, and otherwise goes on with the issues that are judged. The round that closes an
+  ex-deps tab starts no other one.
 - **The issues left to others** (`dealt` in `scripts/pure/deal.ts`): a tick leaves any subset of the issues it could
   start to the other drive. Its own orphans it never leaves, and it starts them first. Every outcome of the order,
   of passing over a member with no fresh reading and of the 15 minutes is such a subset.
@@ -70,14 +73,14 @@ code each step stands for:
   issue once more. It goes on only when the issue is assigned to its login alone and carries `driving` and not `doing`,
   and otherwise ends with nothing merged. The merge is a step of its own after the read, and closes the issue. A retry
   after a merge conflict goes through the check again.
-- **The touches, the edges and the pick's check** (`conflictingFiles` and `derive` in `scripts/pure/deps-graph.ts`,
-  `candidatesOf` and `startable` in `scripts/pure/pick.ts`): an issue touches a file by adding to its end (`Append`), in
-  one named section (`Section`) or anywhere (`Wide`). Two issues conflict when they touch one file and either is `Wide`,
-  or both name the same section. An ex-deps run that writes records what each issue touches now, and blocks the issue
-  that goes second of each conflicting pair by the other: an issue under way goes first, then the lower number. A tick
-  starts no issue that an open one blocks, and none whose record conflicts with the record of an issue that is held,
-  announced or picked before it. An issue that is `held` gets no edge, and keeps that for the whole trace. It stands for
-  an issue ex-deps may add no edge to: a started parent, or one whose edge a person took off.
+- **The touches and the pick's check** (`conflictingFiles` in `scripts/pure/deps-graph.ts`, `pickedOf` in
+  `scripts/pure/pick.ts`): an issue touches a file by adding to its end (`Append`), in one named section (`Section`)
+  or anywhere (`Wide`). Two issues conflict when they touch one file and either is `Wide`, or both name the same
+  section. An ex-deps run that writes records what each issue touches now, and draws no edge for a conflict. A tick
+  picks its own orphans first, then the issues of a silent machine, then the free ones. It starts none whose record
+  conflicts with the record of an issue that is worked on, of one in an earlier rank, whether or not that one can
+  start now, or of one picked before it. An issue worked on counts also when it left the set, such as one labelled
+  `ask` that the other machine still runs.
 - **The resolve-and-retry loop of ex-workflow** (`mergeAfterChecks` in `scripts/pr-merge.ts`, step 3 of
   `ex-workflow/SKILL.md`, `workflow/from-pr.md`): a merge may put every other live run that touches the
   same file in conflict (`Dirty`), on either machine. Such a run resolves the conflict (`Resolving`) and pushes, at most
@@ -115,36 +118,41 @@ The promises are invariants:
 - `handBackOnlyPastCapOrNoPush`: a run hands back from the loop only when it meets a conflict after its third try, or
   when a resolution it tried did not push.
 - `noConflictingRunsWhenCurrent`: while no issue waits for ex-deps to judge it again, no two runs on different issues
-  touch files in a way that conflicts, unless one of the issues is `held`, or is in `unsettledOrder`: its order moved
-  under a claim or a run. Like the other promises about runs, it counts only machines whose drive has ticked since they
-  woke.
+  touch files in a way that conflicts, unless one of the issues is in `raced`, opened beside a conflicting issue that
+  was not under way when its tick read the issues, or in `moved`, edited while a drive claimed or ran it. Like the
+  other promises about runs, it counts only machines whose drive has ticked since they woke.
+- `noDepsLoop`: the drives together try one text of an issue fewer than 4 times: `DEPS_TRIES`, plus one for a second
+  drive whose ex-deps tab was already open. Runs a person starts by hand are not counted here.
 
 The paths are observations, so a model that drifts away from one fails the check: `claimLost` (a claim lost and taken
-back), `claimByHand` (a claim dropped because a person took the issue), `claimSkipped` and `takeoverByHand` (a claim and
-a takeover dropped before any write on the issue, because a person took it), `runEndedByTake` (a run ended because a
-person took its issue), `tookOver` (a silent machine's issue taken over), `takeoverDropped` (an announced takeover
+back), `claimByHand` (a claim dropped because a person took the issue), `claimSkipped` and `takeoverByHand` (a claim
+and a takeover dropped before any write on the issue, because a person took it), `runEndedByTake` (a run ended because
+a person took its issue), `tookOver` (a silent machine's issue taken over), `takeoverDropped` (an announced takeover
 dropped because the silent machine came back or gives the issue back), `giveBackDropped` (a give-back dropped because
-the other machine announced the takeover), `yielded` (a machine back from silence leaving an issue to the takeover under
-way), `orphanRestarted` (a drive started again claiming its own orphan), `lockLapsed` (a lapsed lock taken by another
-run), `depsLockedOut` (an ex-deps run stopped at its take because another run held the lock), `depsLost` (an ex-deps
-run stopped at its apply because its lock lapsed), `depsByHand` (a person's ex-deps run holding the lock while a drive
-starts nothing), `runSuperseded` (a run superseded on its machine), `returned` (a stopped run returned), `released` (a run
-released by closing its tab), `claimReturned` (a claim undone because the issue carries `ask`), `orphanGone` (an orphan
-left as it is because the claim's first read no longer shows it as one) and `leftToOther` (a tick with a free slot leaving an issue it could
-start), `runsOverlap` (two machines running one issue), `runMerged` (a run merged after its owner check), `mergeRefused`
-(a run that ended at its owner check), `mergedInGap` (a merge of an issue that moved between the check and the
-merge, which no read can prevent), `narrowRunsTogether` (two runs that touch one file without a conflict),
-`mergedOnRetry` (a run merged after it resolved a conflict), `capExceeded` (a run that handed back at the cap of 3),
-`notPushed` (a run that handed back because its resolution did not push), and `conflictingRunsStale` and
-`conflictingRunsUnsettled` (the two kinds of conflicting runs below).
+the other machine announced the takeover), `yielded` (a machine back from silence leaving an issue to the takeover
+under way), `orphanRestarted` (a drive started again claiming its own orphan), `lockLapsed` (a lapsed lock taken by
+another run), `depsLockedOut` (an ex-deps run stopped at its take because another run held the lock), `depsLost` (an
+ex-deps run stopped at its apply because its lock lapsed), `depsRetried` (an ex-deps run trying a text an earlier run
+failed on), `depsGivenUp` (a tick that goes on picking while an issue has used up its attempts), `depsByHand` (a
+person's ex-deps run holding the lock while a drive starts nothing), `runSuperseded` (a run superseded on its
+machine), `returned` (a stopped run returned), `released` (a run released by closing its tab), `claimReturned` (a
+claim undone because the issue carries `ask`), `orphanGone` (an orphan left as it is because the claim's first read no
+longer shows it as one) and `leftToOther` (a tick with a free slot leaving an issue it could start), `runsOverlap`
+(two machines running one issue), `runMerged` (a run merged after its owner check), `mergeRefused` (a run that ended
+at its owner check), `mergedInGap` (a merge of an issue that moved between the check and the merge, which no read can
+prevent), `narrowRunsTogether` (two runs that touch one file without a conflict), `mergedOnRetry` (a run merged after
+it resolved a conflict), `capExceeded` (a run that handed back at the cap of 3), `notPushed` (a run that handed back
+because its resolution did not push), and `conflictingRunsStale`, `conflictingRunsRaced` and `conflictingRunsMoved`
+(the three kinds of conflicting runs below).
 
-Conflicting runs that are accepted: two runs on issues that conflict may work at once in two cases. No promise of the
-code breaks, because such a pair costs a merge conflict, which the loop resolves or hands back.
+Conflicting runs that are accepted: two runs on issues that conflict may work at once in three cases. No promise of
+the code breaks, because such a pair costs a merge conflict, which the loop resolves or hands back.
 
 - The records are stale (`conflictingRunsStale`): an issue was edited, and ex-deps has not judged it again yet.
-- The order moved under a claim or a run (`conflictingRunsUnsettled`): the issue was edited while a drive claimed or ran
-  it, ex-deps wrote while a drive was claiming it, or it came back from `ask`. ex-deps drops the edges of an issue
-  labelled `ask`, and removing the label changes no fingerprint, so nothing judges the issue again.
+- Two drives picked from different reads (`conflictingRunsRaced`): the other issue was taken after the tick read the
+  issues, and the claim reads only its own issue again.
+- The issue moved under a claim or a run (`conflictingRunsMoved`): it was edited while a drive claimed or ran it, and
+  ex-deps has judged the new text since.
 
 ### Pinned races
 
@@ -172,8 +180,8 @@ races:
 - `drives` ticks a drive once per step of the clock, or again when a terminal has news. `drivesEarly`, listed once,
   ticks it again in the same step without news.
 - An edit that makes ex-deps judge again happens one time in `EDIT_ODDS` that it is picked.
-- An issue starts `held` one time in `HELD_ODDS`. What it touches is drawn from `TOUCH_ROLLS` rolls, at the start and at
-  every edit, and one roll of the ten is `Wide`.
+- What an issue touches is drawn from `TOUCH_ROLLS` rolls, at the start and at every edit, and one roll of the ten is
+  `Wide`.
 - A merge puts the other runs on its file in conflict one time in two. A resolution ends without a push one time in
   `PUSH_ODDS`.
 - `othersMerge`, listed once, is a merge from outside that meets any run. `othersMergeAgain`, listed twice, meets only a
@@ -211,12 +219,12 @@ races:
   observation `takerUnassignedInGap` shows that it happens.
 - A person who labels an issue nobody holds `doing` without assigning it, in the seconds between a claim's first read
   and its assignment. The drive starts nothing, but its login stays assigned.
-- Two conflicting runs whose edge is held. The model allows them, and the search is not expected to reach them, because
-  a pick still compares the records: 9 of 40,000 traces reached them in a copy where every issue was held and `Wide`.
 - More than one file, a directory that covers a path, the files the `merge-resolver` settles, and the needs between
   issues. `tests/ex-deps-graph.test.ts` checks them.
-- The rank a started parent takes in ex-deps's order, and an edge a person removed coming back once either issue is
-  judged again.
+- Project parents. A parent that is begun, started or labelled `doing`, holds back the conflicting issues that are
+  not, also while it waits on a person. `tests/ex-drive-pick.test.ts` checks it.
+- The order between the ranks of the pick, and the rule that the round closing an ex-deps tab starts no other. The
+  model follows both, and no promise breaks without them. `tests/ex-drive-pick.test.ts` checks them.
 - A replay of the model's traces against the code.
 
 ## Running it

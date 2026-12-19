@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { run } from "../../../scripts/command.ts";
 import {
   bodyEdited,
+  bodyOf,
   commentDeleted,
   commentEdited,
   commentPosted,
@@ -24,19 +25,27 @@ import {
 } from "../../../scripts/open-issues.ts";
 import { DEPS_MARKER } from "../../../scripts/pure/comment-markers.ts";
 import {
+  attempted,
   DEPS_LOCK_TTL_MS,
+  DEPS_TRIES,
   depsLockOf,
   renderDepsDashboard,
   renderDepsLock,
+  triesAt,
+  triesOf,
+  withStale,
   type DepsLock,
-  type DepsReport,
+  type StaleIssue,
 } from "../../../scripts/pure/deps-dashboard.ts";
 import {
+  conflictsOf,
+  type Conflict,
   derive,
   type Edge,
   type GraphIssue,
   type Judgement,
   mergeJudgement,
+  type OkPlan,
 } from "../../../scripts/pure/deps-graph.ts";
 import { type FileTouch, renderRecord } from "../../../scripts/pure/deps-record.ts";
 import { parseOrderSettings } from "../../../scripts/pure/order-settings.ts";
@@ -48,7 +57,8 @@ const DEPS_DASHBOARD: DashboardSpec = {
   label: DEPS_DASHBOARD_LABEL,
   title: "ex-deps dashboard",
   color: "C5DEF5",
-  description: "The last ex-deps report and the lock that lets one ex-deps run work at a time.",
+  description:
+    "How the open issues depend on each other, and the lock that lets one ex-deps run work at a time.",
   marker: DEPS_MARKER,
   body: renderDepsDashboard(null),
 };
@@ -65,16 +75,22 @@ sub-issues of a parent labelled project, and those with a label exclude-labels n
 default branch. A hold is an open issue labelled ask or decision, or with an excluded label, and never a dashboard
 issue: an issue it blocks, directly or through open blockers, waits on the user.
 
-The edges: one for each need, and one for each other pair of the set whose changes to a file are likely to conflict:
-both change the same section of it, or one changes it widely. A directory covers every path under it. Two changes that
-only add to a file, an addition beside a section, and two different sections do not conflict. A file a
-merge-resolver-files pattern in ${SETTINGS_PATH} on origin's default branch matches conflicts for no pair. A pattern
-matches a whole path, * any run of characters except /, such as
-merge-resolver-files: [package-lock.json, packages/*/version.json]. The records keep every file.
+The edges: one for each need, and none for a conflict. An edge an earlier run drew that no need wants comes off, and one
+a person or another skill drew stays.
+
+Likely conflicts: the pairs of the set whose changes to a file are likely to conflict: both change the same section of
+it, or one changes it widely. A directory covers every path under it. Two changes that only add to a file, an addition
+beside a section, and two different sections do not conflict. A file a merge-resolver-files pattern in
+${SETTINGS_PATH} on origin's default branch matches conflicts for no pair. A pattern matches a whole path, * any run of
+characters except /, such as merge-resolver-files: [package-lock.json, packages/*/version.json]. The records keep every
+file. The dashboard lists the pairs, and ex-drive keeps them apart when it picks.
 
 The dashboard: one open issue labelled ${DEPS_DASHBOARD_LABEL}, titled "${DEPS_DASHBOARD.title}". read keeps the lowest open one,
 reopens the lowest closed one when none is open, creates one when none exists, and closes every other open one with
-"${DEPS_MARKER} Closed as a duplicate of #<n>.". Its body is the report of the last run that ended ok.
+"${DEPS_MARKER} Closed as a duplicate of #<n>.". Its body has the needs, the issues that wait on
+the user, the edges held back and the likely conflicts as the last run that ended ok left them, cut at 60,000
+characters in the list of the conflicts, and ends with ## Stale: the issues whose present text is not judged, each
+with its fingerprint and how many runs took it up. Only a run that holds the lock writes the body.
 The lock: a comment "${DEPS_MARKER} Lock: <login> (updated <ISO 8601 UTC>)" on the dashboard, posted by read and
 deleted by the run that posted it. It lapses ${DEPS_LOCK_TTL_MS / 60_000} minutes after its last refresh (read or apply). The live
 lock comment with the lowest id holds the lock, whoever wrote it: one run holds it at a time, also among the runs of
@@ -85,13 +101,14 @@ read fetches origin's default branch and reads ${SETTINGS_PATH} there. Then it k
         issue list then shows a lower open dashboard, it deletes its comment and starts over on that one; a list
         that does not show the dashboard it just created yet is no reason to. Then it reads the comments again
         and holds the lock only when its comment is the holder, otherwise it deletes its comment and stops locked. Holding, it writes <dir>/lock.json, reads the open issues on GitHub, creates the label
-        ask when the repository lacks it, and writes <dir>/issues.json:
-        {"ref","sha","issues":[{"number","title","url","body","labels","project","underway","subIssues":
+        ask when the repository lacks it, adds one attempt for each stale issue to ## Stale of the dashboard's body,
+        starting from 1 for a text not tried yet, and then writes <dir>/issues.json:
+        {"ref","sha","issues":[{"number","title","url","body","labels","project","subIssues":
         [{"number","title","body"}],"fingerprint","stale",
         "record":{"files":[{"path","kind","section"}],"needs":[{"number","why"}]}|null}]}
         kind is append, section or wide, and section is there with kind section only.
-        underway: labelled doing, assigned to anyone, or a parent labelled project whose base branch pj/<n> is on
-        origin. stale: no record, or its Judged: line differs from fingerprint. It prints
+        stale: no record, or its Judged: line differs from fingerprint. Every run takes up every stale issue. A drive
+        starts ex-deps only for a text tried fewer than ${DEPS_TRIES} times. It prints
         {"status":"ok","ref","sha","excludeLabels","set","stale","file","dashboard":{"number","url"}}.
         An unexpected failure after it posted its lock comment deletes that comment.
 apply first checks the lock: its comment of <dir>/lock.json still there, live and the holder. A lapsed comment is
@@ -101,9 +118,9 @@ apply first checks the lock: its comment of <dir>/lock.json still there, live an
         "neededBy":[{"number","why"}]}]}
         kind is append, section or wide. section is one non-empty line, given with kind section only, and never on a
         path that ends in /.
-        It removes the edges it no longer wants, then adds the new ones, then writes the records and the report into
-        the dashboard's body, deletes its lock comment, and prints
-        {"status":"ok","added","removed","keptOff","held","unordered","waitsOnYou","stale","records",
+        It removes the edges it no longer wants, then adds the new ones, then writes the records and the dashboard's
+        body, where a judged issue leaves ## Stale, deletes its lock comment, and prints
+        {"status":"ok","added","removed","keptOff","held","waitsOnYou","stale","records",
         "dashboard":{"number","url"}}.
         It deletes its lock comment on every end, except the first judgement or cycle stop of the run: that one
         keeps the lock for one more apply, counted in applies of lock.json.
@@ -213,6 +230,11 @@ const issuesRead = (
   }
   const set = github.issues.filter((issue) => issue.inSet);
   const isStale = (issue: Issue): boolean => issue.record?.fingerprint !== issue.fingerprint;
+  const stale = set.filter(isStale);
+  if (stale.length > 0) {
+    const body = bodyOf(dashboard.number);
+    bodyEdited(full, dashboard.number, withStale(body, attempted(stale, triesOf(body))));
+  }
   const file = join(out, "issues.json");
   writeFileSync(
     file,
@@ -227,7 +249,6 @@ const issuesRead = (
           body: issue.body,
           labels: issue.labels,
           project: issue.project,
-          underway: issue.underway,
           subIssues: issue.subIssues,
           fingerprint: issue.fingerprint,
           stale: isStale(issue),
@@ -245,7 +266,7 @@ const issuesRead = (
     sha,
     excludeLabels,
     set: set.map((issue) => issue.number),
-    stale: set.filter(isStale).map((issue) => issue.number),
+    stale: stale.map((issue) => issue.number),
     file,
     dashboard: { number: dashboard.number, url: dashboard.url },
   });
@@ -422,15 +443,17 @@ const writeRecord = (full: string, issue: Issue, body: string): void => {
   }
 };
 
-type Applied =
+type Stopped =
   | { readonly status: "stop"; readonly reason: "settings"; readonly problems: readonly string[] }
   | { readonly status: "stop"; readonly reason: "judgement"; readonly problems: readonly string[] }
-  | { readonly status: "stop"; readonly reason: "cycle"; readonly cycle: readonly number[] }
-  | ({
-      readonly status: "ok";
-      readonly keptOff: readonly Edge[];
-      readonly records: readonly number[];
-    } & Omit<DepsReport, "login" | "at" | "sha">);
+  | { readonly status: "stop"; readonly reason: "cycle"; readonly cycle: readonly number[] };
+
+type Written = Pick<OkPlan, "needs" | "added" | "removed" | "keptOff" | "held" | "waitsOnYou"> & {
+  readonly status: "ok";
+  readonly conflicts: readonly Conflict[];
+  readonly stale: readonly Pick<StaleIssue, "number" | "fingerprint">[];
+  readonly records: readonly number[];
+};
 
 const fileOf = <T>(out: string, name: string): T => {
   try {
@@ -464,22 +487,46 @@ const apply = (args: readonly string[]): string => {
       writeFileSync(join(out, "lock.json"), `${JSON.stringify({ ...lock, applies: 1 })}\n`);
       return printed(result);
     }
-    const url =
-      result.status === "ok"
-        ? bodyEdited(
-            full,
-            lock.dashboard,
-            renderDepsDashboard({ ...result, login: own.login, at, sha: readSet.sha }),
-          )
-        : null;
-    commentDeleted(full, lock.comment);
-    return printed(
-      url === null ? result : { ...result, dashboard: { number: lock.dashboard, url } },
+    if (result.status === "stop") {
+      commentDeleted(full, lock.comment);
+      return printed(result);
+    }
+    const { status, needs, added, removed, keptOff, held, waitsOnYou, conflicts, records } = result;
+    const tries = triesOf(bodyOf(lock.dashboard));
+    const url = bodyEdited(
+      full,
+      lock.dashboard,
+      renderDepsDashboard({
+        login: own.login,
+        at,
+        sha: readSet.sha,
+        needs,
+        waitsOnYou,
+        held,
+        conflicts,
+        stale: result.stale.map(({ number, fingerprint }) => ({
+          number,
+          fingerprint,
+          tries: triesAt(tries, { number, fingerprint }),
+        })),
+      }),
     );
+    commentDeleted(full, lock.comment);
+    return printed({
+      status,
+      added,
+      removed,
+      keptOff,
+      held,
+      waitsOnYou,
+      stale: result.stale.map((issue) => issue.number),
+      records,
+      dashboard: { number: lock.dashboard, url },
+    });
   });
 };
 
-const applied = (out: string, top: string, full: string, readSet: ReadFile): Applied => {
+const applied = (out: string, top: string, full: string, readSet: ReadFile): Stopped | Written => {
   const settings = parseOrderSettings(settingsAt(top, readSet.sha));
   if ("problems" in settings) {
     return { status: "stop", reason: "settings", problems: settings.problems };
@@ -505,13 +552,12 @@ const applied = (out: string, top: string, full: string, readSet: ReadFile): App
     inSet: issue.inSet,
     hold: issue.hold,
     started: issue.started,
-    underway: issue.underway,
     record: merged.get(issue.number) ?? null,
   }));
   const edges: readonly Edge[] = github.issues.flatMap((issue) =>
     issue.blockedBy.filter((by) => now.has(by)).map((by) => ({ blocked: issue.number, by })),
   );
-  const plan = derive(graphIssues, edges, settings.settledFiles);
+  const plan = derive(graphIssues, edges);
   if (plan.status === "cycle") {
     return { status: "stop", reason: "cycle", cycle: plan.cycle };
   }
@@ -546,15 +592,16 @@ const applied = (out: string, top: string, full: string, readSet: ReadFile): App
   }
   return {
     status: "ok",
+    needs: plan.needs,
     added: plan.added,
     removed: plan.removed,
     keptOff: plan.keptOff,
     held: plan.held,
-    unordered: plan.unordered,
     waitsOnYou: plan.waitsOnYou,
-    stale: github.issues
-      .filter((issue) => issue.inSet && merged.get(issue.number)?.fingerprint !== issue.fingerprint)
-      .map((issue) => issue.number),
+    conflicts: conflictsOf(graphIssues, settings.settledFiles),
+    stale: github.issues.filter(
+      (issue) => issue.inSet && merged.get(issue.number)?.fingerprint !== issue.fingerprint,
+    ),
     records: written,
   };
 };

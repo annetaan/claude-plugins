@@ -1,6 +1,7 @@
 import { DEPS_LOCK_PREFIX } from "./comment-markers.ts";
 import type { DashboardComment } from "./dashboards.ts";
-import type { Change, Held, Unordered, Wait } from "./deps-graph.ts";
+import type { Change, Conflict, Held, Wait } from "./deps-graph.ts";
+import { splitLines } from "./text.ts";
 
 export const DEPS_LOCK_TTL_MS = 10 * 60_000;
 
@@ -32,59 +33,140 @@ export const depsLockOf = (comments: readonly DashboardComment[], nowMs: number)
 export const renderDepsLock = (login: string, updatedAtIso: string): string =>
   `${DEPS_LOCK_PREFIX}${login} (updated ${updatedAtIso})`;
 
+export const DEPS_TRIES = 2;
+
+export type StaleIssue = {
+  readonly number: number;
+  readonly fingerprint: string;
+  readonly tries: number;
+};
+
 export type DepsReport = {
   readonly login: string;
   readonly at: string;
   readonly sha: string;
-  readonly added: readonly Change[];
-  readonly removed: readonly Change[];
-  readonly held: readonly Held[];
-  readonly unordered: readonly Unordered[];
+  readonly needs: readonly Change[];
   readonly waitsOnYou: readonly Wait[];
-  readonly stale: readonly number[];
+  readonly held: readonly Held[];
+  readonly conflicts: readonly Conflict[];
+  readonly stale: readonly StaleIssue[];
 };
 
+const BODY_LIMIT = 60_000;
+
 const OPENING =
-  "This issue shows the report of the last ex-deps run that finished in this repository. A run holds its lock with a comment below while it works.";
+  "This issue shows how the open issues of this repository depend on each other, as the last ex-deps run that finished left them. A run holds its lock with a comment below while it works.";
+
+const STALE_INTRO = `ex-deps has not judged the present text of these issues. A drive tries one text ${DEPS_TRIES} times. An issue that waits on you is judged again once it is edited or you run \`/annetaan:ex-deps\`.`;
+
+const STALE_HEADING = /^## Stale[ \t]*\r?$/gmu;
+
+const CONFLICTS = "Likely to conflict";
+
+const CONFLICTS_HEADING = /^## Likely to conflict[ \t]*\r?$/gmu;
+
+const MORE_LINE = /^- and ([0-9]+) more pairs$/u;
+
+const STALE_LINE =
+  /^- #([1-9][0-9]*): tried ([0-9]+) times? \(`([^`]+)`\)(?:, waits on you)?[ \t]*$/u;
 
 const numbered = (numbers: readonly number[]): string => numbers.map((n) => `#${n}`).join(", ");
 
 const edgeLine = (change: Change): string =>
   `- #${change.blocked} waits on #${change.by}: ${change.why}`;
 
-const section = (heading: string, lines: readonly string[]): readonly string[] => [
-  `## ${heading}`,
-  "",
-  ...(lines.length === 0 ? ["None."] : lines),
-  "",
-];
+const conflictLine = (pair: Conflict): string =>
+  `- #${pair.a} and #${pair.b} both change ${pair.files.join(", ")}`;
+
+const staleLine = ({ number, fingerprint, tries }: StaleIssue): string =>
+  `- #${number}: tried ${tries} ${tries === 1 ? "time" : "times"} (\`${fingerprint}\`)${tries >= DEPS_TRIES ? ", waits on you" : ""}`;
+
+const section = (heading: string, lines: readonly string[]): string =>
+  `## ${heading}\n\n${(lines.length === 0 ? ["None."] : lines).join("\n")}\n`;
+
+const staleSection = (stale: readonly StaleIssue[]): string =>
+  `## Stale\n\n${STALE_INTRO}\n\n${(stale.length === 0 ? ["None."] : stale.map(staleLine)).join("\n")}\n`;
+
+const staleStart = (body: string): number | null =>
+  [...body.matchAll(STALE_HEADING)].at(-1)?.index ?? null;
+
+export const triesOf = (body: string): ReadonlyMap<number, StaleIssue> => {
+  const start = staleStart(body);
+  return new Map(
+    start === null
+      ? []
+      : splitLines(body.slice(start)).flatMap((line) => {
+          const [, number, tries, fingerprint] = STALE_LINE.exec(line.trimEnd()) ?? [];
+          return number === undefined || tries === undefined || fingerprint === undefined
+            ? []
+            : [[Number(number), { number: Number(number), fingerprint, tries: Number(tries) }]];
+        }),
+  );
+};
+
+export const triesAt = (
+  tries: ReadonlyMap<number, StaleIssue>,
+  issue: Pick<StaleIssue, "number" | "fingerprint">,
+): number => {
+  const found = tries.get(issue.number);
+  return found?.fingerprint === issue.fingerprint ? found.tries : 0;
+};
+
+export const attempted = (
+  stale: readonly Pick<StaleIssue, "number" | "fingerprint">[],
+  before: ReadonlyMap<number, StaleIssue>,
+): readonly StaleIssue[] =>
+  stale.map(({ number, fingerprint }) => ({
+    number,
+    fingerprint,
+    tries: triesAt(before, { number, fingerprint }) + 1,
+  }));
+
+const cutConflicts = (report: string, room: number): string => {
+  const start = [...report.matchAll(CONFLICTS_HEADING)].at(-1)?.index;
+  if (report.length <= room || start === undefined) {
+    return report;
+  }
+  const lines = splitLines(report.slice(start)).filter((line) => line.startsWith("- "));
+  const pairs = lines.filter((line) => !MORE_LINE.test(line));
+  const hidden = lines.reduce((sum, line) => sum + Number(MORE_LINE.exec(line)?.[1] ?? 0), 0);
+  const cutTo = (shown: number): string =>
+    `${report.slice(0, start)}${section(CONFLICTS, [
+      ...pairs.slice(0, shown),
+      `- and ${hidden + pairs.length - shown} more pairs`,
+    ])}`.trimEnd();
+  const left = room - cutTo(0).length;
+  let used = 0;
+  const firstOver = pairs.findIndex((line) => {
+    used += line.length + 1;
+    return used > left;
+  });
+  return cutTo(firstOver === -1 ? pairs.length : firstOver);
+};
+
+export const withStale = (body: string, stale: readonly StaleIssue[]): string => {
+  const report = body.slice(0, staleStart(body) ?? body.length).trimEnd();
+  const tail = `${report === "" ? "" : "\n\n"}${staleSection(stale)}`;
+  return `${cutConflicts(report, BODY_LIMIT - tail.length)}${tail}`;
+};
 
 export const renderDepsDashboard = (report: DepsReport | null): string =>
   report === null
-    ? [OPENING, "", "No ex-deps run has finished yet.", ""].join("\n")
-    : [
-        OPENING,
-        "",
-        `Last run: ${report.login}, ${report.at}, at ${report.sha}`,
-        "",
-        ...section("Added", report.added.map(edgeLine)),
-        ...section("Removed", report.removed.map(edgeLine)),
-        ...section(
-          "Held",
-          report.held.map((held) => `- ${held.action}: ${edgeLine(held).slice(2)}`),
-        ),
-        ...section(
-          "Unordered",
-          report.unordered.map(
-            (pair) => `- #${pair.a} and #${pair.b} share ${pair.files.join(", ")}`,
+    ? withStale(`${OPENING}\n\nNo ex-deps run has finished yet.`, [])
+    : withStale(
+        [
+          `${OPENING}\n`,
+          `Last run: ${report.login}, ${report.at}, at ${report.sha}\n`,
+          section("Needs", report.needs.map(edgeLine)),
+          section(
+            "Waiting on you",
+            report.waitsOnYou.map((wait) => `- #${wait.number} waits on ${numbered(wait.holds)}`),
           ),
-        ),
-        ...section(
-          "Waiting on you",
-          report.waitsOnYou.map((wait) => `- #${wait.number} waits on ${numbered(wait.holds)}`),
-        ),
-        ...section(
-          "Still stale",
-          report.stale.map((n) => `- #${n}`),
-        ),
-      ].join("\n");
+          section(
+            "Held",
+            report.held.map((held) => `- ${held.action}: ${edgeLine(held).slice(2)}`),
+          ),
+          section(CONFLICTS, report.conflicts.map(conflictLine)),
+        ].join("\n"),
+        report.stale,
+      );

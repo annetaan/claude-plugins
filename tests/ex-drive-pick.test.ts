@@ -26,7 +26,6 @@ import {
   stopOf,
   plan,
   roundOf,
-  staleHashOf,
   startsProject,
   waitsOf,
   type IssueEnd,
@@ -353,6 +352,8 @@ const issue = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({
   labels: [],
   assignees: [],
   project: false,
+  started: false,
+  inProject: false,
   inSet: true,
   hold: false,
   blockedBy: [],
@@ -360,6 +361,11 @@ const issue = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({
   record: { fingerprint: `f${number}`, files: [] },
   ...more,
 });
+
+const tried = (tries: number, ...issues: readonly OpenIssue[]): TickState["tries"] =>
+  new Map(
+    issues.map(({ number, fingerprint }) => [number, { number, fingerprint, tries }] as const),
+  );
 
 const finishedDeps = term("td", null, "done");
 
@@ -369,7 +375,7 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   ends: new Map(),
   shown: new Set(),
   issues: [],
-  lastStale: null,
+  tries: new Map(),
   login: ME,
   silent: new Map(),
   depsLocked: false,
@@ -483,6 +489,8 @@ test("a plain issue labelled doing is taken and never startable", () => {
   );
   const parent = state({ issues: [issue(7, { labels: ["doing", "project"], project: true })] });
   assert.deepEqual(startedNumbers(parent, new Map([[7, next("issue", "workable", [8])]])), [7]);
+  const beside = [files(5, ["src/x.ts"], { labels: ["doing"] }), files(6, ["src/x.ts"])];
+  assert.deepEqual(startedNumbers(state({ issues: beside })), []);
 });
 
 test("a project parent starts only on split, doctor, issue, project-pr, or user with merge-project-pr or cleanup", () => {
@@ -622,7 +630,6 @@ test("a done or finished deps terminal is removed and never held, and its stale 
         terminals: [deps],
         shown,
         issues,
-        lastStale: staleHashOf([stale, issues[2] ?? stale]),
       });
       const round = roundOf(s);
       assert.equal(round.judged[0]?.outcome, "finished");
@@ -634,9 +641,10 @@ test("a done or finished deps terminal is removed and never held, and its stale 
       assert.deepEqual(startedNumbers(s), [6]);
     }
   }
+  const other = issue(7, { record: null });
   const s = state({
-    terminals: [term("td", null, "done")],
-    issues: [stale, issue(7, { record: null })],
+    issues: [stale, other, issue(8, { record: null })],
+    tries: new Map([...tried(2, stale), ...tried(3, other), ...tried(1, issue(8))]),
   });
   assert.deepEqual(
     waitsOf(s, new Map()).filter((w) => w.why === "unjudged"),
@@ -762,17 +770,13 @@ test("issues whose records share only a settled file start together, and a pair 
   assert.deepEqual(startedNumbers(beside), [5]);
 });
 
-test("with nothing going and an unheld stale issue, a stale set that changed starts ex-deps instead of idle", () => {
+test("with nothing going and an unheld stale issue, ex-deps starts instead of idle, also beside a run", () => {
   const stale = issue(9, { record: null });
-  const s = state({ issues: [stale] });
-  const planned = plan(s, new Map());
+  const planned = plan(state({ terminals: [], issues: [stale] }), new Map());
   assert.deepEqual(planned.starts, [{ kind: "deps", issue: null, url: null }]);
   assert.equal(planned.idle, false);
-  assert.equal(planned.staleHash, staleHashOf([stale]));
-  const other = state({ issues: [stale], lastStale: staleHashOf([issue(8, { record: null })]) });
-  assert.deepEqual(plan(other, new Map()).starts, [{ kind: "deps", issue: null, url: null }]);
   const busy = state({
-    terminals: [finishedDeps, term("t1", 4, "working")],
+    terminals: [term("t1", 4, "working")],
     ends: ends(end(4)),
     issues: [stale, files(4, [])],
   });
@@ -780,11 +784,12 @@ test("with nothing going and an unheld stale issue, a stale set that changed sta
   assert.equal(plan(busy, new Map()).idle, false);
 });
 
-test("with nothing going and the same stale set the last ex-deps started on, the drive goes idle and lists it unjudged", () => {
+test("with nothing going and a stale issue ex-deps tried twice, the drive goes idle and lists it unjudged", () => {
   const stale = issue(9, { record: null });
   const s = state({
+    terminals: [],
     issues: [stale, issue(10, { blockedBy: [9] })],
-    lastStale: staleHashOf([stale]),
+    tries: tried(2, stale),
   });
   const planned = plan(s, new Map());
   assert.deepEqual([...planned.starts, ...planned.shared], []);
@@ -1222,19 +1227,118 @@ test("an idle ex-deps tab with no live lock holds no pick", () => {
   assert.deepEqual(startedNumbers(s), [5, 6]);
 });
 
-test("ex-deps starts only when the stale set changed", () => {
+test("ex-deps starts for a stale issue tried 0 times or once, not twice, and again once its text changed", () => {
   const stale = issue(5, { record: null });
-  assert.deepEqual(
-    plan(state({ terminals: [], issues: [issue(6)] }), new Map()).round.deps,
-    "pick",
-  );
-  assert.deepEqual(startedNumbers(state({ terminals: [], issues: [issue(6)] })), [6]);
-  const changed = state({ terminals: [], issues: [stale, issue(6)] });
-  assert.equal(plan(changed, new Map()).round.deps, "start");
-  assert.deepEqual(plan(changed, new Map()).starts, [{ kind: "deps", issue: null, url: null }]);
-  const same = state({ terminals: [], issues: [stale, issue(6)], lastStale: staleHashOf([stale]) });
-  assert.equal(plan(same, new Map()).round.deps, "pick");
-  assert.deepEqual(startedNumbers(same), [6]);
+  const phase = (s: TickState) => plan(s, new Map()).round.deps;
+  const fresh = state({ terminals: [], issues: [issue(6)] });
+  assert.equal(phase(fresh), "pick");
+  assert.deepEqual(startedNumbers(fresh), [6]);
+  const s = state({ terminals: [], issues: [stale, issue(6)] });
+  assert.equal(phase(s), "start");
+  assert.deepEqual(plan(s, new Map()).starts, [{ kind: "deps", issue: null, url: null }]);
+  assert.equal(phase({ ...s, tries: tried(1, stale) }), "start");
+  for (const tries of [2, 3]) {
+    const over = { ...s, tries: tried(tries, stale) };
+    assert.equal(phase(over), "pick");
+    assert.deepEqual(startedNumbers(over), [6]);
+  }
+  const edited = { ...stale, fingerprint: "edited" };
+  assert.equal(phase({ ...s, issues: [edited], tries: tried(2, stale) }), "start");
+  const second = issue(7, { record: null });
+  assert.equal(phase({ ...s, issues: [stale, second], tries: tried(2, stale) }), "start");
+});
+
+test("the round that closes an ex-deps terminal picks and starts no other ex-deps", () => {
+  const stale = issue(5, { record: null });
+  for (const deps of [
+    term("td", null, "done"),
+    term("td", null, "blocked"),
+    term("td", null, null, { live: false }),
+  ]) {
+    const s = state({ terminals: [deps], issues: [stale, issue(6)] });
+    assert.equal(roundOf(s).deps, "pick");
+    assert.deepEqual(plan(s, new Map()).starts, []);
+    assert.deepEqual(startedNumbers(s), [6]);
+    assert.equal(roundOf({ ...s, terminals: [] }).deps, "start");
+  }
+});
+
+test("flow 5: of three issues where the middle one conflicts with both others, the outer two start together", () => {
+  const s = state({
+    runs: 3,
+    issues: [files(5, ["a.ts"]), files(6, ["a.ts", "b.ts"]), files(7, ["b.ts"])],
+  });
+  assert.deepEqual(startedNumbers(s), [5, 7]);
+});
+
+const parent = (number: number, more: Partial<OpenIssue> = {}): OpenIssue =>
+  files(number, ["src/x.ts"], { project: true, started: true, labels: ["project"], ...more });
+
+const READY: NextRead = next("issue", "");
+
+test("flow 6: a started parent that waits on the user holds back a conflicting new issue and not a conflicting started parent", () => {
+  const plainOne = files(5, ["src/x.ts"]);
+  const nexts = new Map<number, NextRead>([
+    [8, next("user", "held")],
+    [9, READY],
+  ]);
+  const returned = parent(8, { inSet: false, hold: true, labels: ["project", "ask"] });
+  for (const waiting of [parent(8), returned]) {
+    const alone = state({ runs: 3, issues: [plainOne, waiting, files(6, ["src/y.ts"])] });
+    assert.deepEqual(startedNumbers(alone, nexts), [6]);
+    const beside = state({ runs: 3, issues: [plainOne, waiting, parent(9)] });
+    assert.deepEqual(startedNumbers(beside, nexts), [9]);
+  }
+  const answered = state({ runs: 3, issues: [plainOne, parent(8)] });
+  assert.deepEqual(startedNumbers(answered, new Map([[8, READY]])), [8]);
+});
+
+test("a begun issue that cannot start now holds back a conflicting new issue, and one worked on outside the set holds back every one", () => {
+  const started = (begun: OpenIssue, more: Partial<TickState> = {}) =>
+    startedNumbers(
+      state({ runs: 3, issues: [files(5, ["src/x.ts"]), begun, parent(9)], ...more }),
+      new Map([
+        [8, READY],
+        [9, READY],
+      ]),
+    );
+  const blocked = { blockedBy: [99] };
+  const silent = { silent: new Map([["gone", null]]) };
+  const driven = { assignees: ["gone"], labels: ["driving"] };
+  assert.deepEqual(started(files(8, ["src/x.ts"], { ...driven, ...blocked }), silent), [9]);
+  assert.deepEqual(started(files(8, ["src/x.ts"], driven), silent), [8]);
+  assert.deepEqual(started(parent(8, blocked)), [9]);
+  const labelled = { started: false, labels: ["project", "doing"], ...blocked };
+  assert.deepEqual(started(parent(8, labelled)), [9]);
+  const outside = { inSet: false, hold: true };
+  for (const working of [
+    files(8, ["src/x.ts"], { ...outside, assignees: ["other"], labels: ["ask", "driving"] }),
+    files(8, ["src/x.ts"], { ...outside, labels: ["ask", "doing"] }),
+    parent(8, { ...outside, labels: ["project", "ask", "doing"] }),
+  ]) {
+    assert.deepEqual(started(working), []);
+  }
+  const idle = files(8, ["src/x.ts"], { ...outside, labels: ["ask"] });
+  assert.deepEqual(started({ ...idle, labels: ["ask", "driving"] }), [9]);
+  assert.deepEqual(startedNumbers(state({ issues: [files(5, ["src/x.ts"]), idle] })), [5]);
+  const sub = { ...idle, inProject: true, labels: ["doing"], assignees: ["other"] };
+  assert.deepEqual(startedNumbers(state({ issues: [files(5, ["src/x.ts"]), sub] })), [5]);
+});
+
+test("the begun issues are shared before the new ones, each in number order, under one limit", () => {
+  const gone = { assignees: ["gone"], labels: ["driving"] };
+  const s = state({
+    runs: 3,
+    silent: new Map([["gone", null]]),
+    issues: [
+      files(5, ["a"]),
+      files(6, ["b"]),
+      files(7, ["c"], gone),
+      files(8, ["d"], { project: true, started: true }),
+    ],
+  });
+  assert.deepEqual(startedNumbers(s, new Map([[8, READY]])), [7, 8, 5]);
+  assert.deepEqual(startedNumbers({ ...s, runs: 1 }, new Map([[8, READY]])), [7]);
 });
 
 test("own orphans start first and are never shared", () => {

@@ -1,8 +1,8 @@
 # The ex-deps judge
 
-You judge, for each stale issue, which files it changes, how much of each, and which other open issues it needs merged first. You write
-one file, the judgement. **You write no other file, change nothing in the repository, and never write to GitHub.**
-`deps.sh apply` turns your judgement into edges.
+You judge, for each stale issue, which files it changes, how much of each, and which other open issues it needs merged
+first. You write one file, the judgement. **You write no other file, change nothing in the repository, and never write
+to GitHub.** `deps.sh apply` turns your needs into edges and records the files.
 
 The prompt gives you the path of `issues.json` and the path to write the judgement to.
 
@@ -34,14 +34,14 @@ For each issue with `stale` true, once:
     not say which part.
 - **`needs`**: the issues of the set this issue needs merged first, each with `why` in one line. `X` needs `Y` when
   `X` uses something `Y` makes, a name, a file or a behaviour, or when `X`'s text is drawn on top of `Y`'s result.
-  **Sharing files is no need**: the script orders, on its own, the issues whose changes to a file are likely to
+  **Sharing files is no need**: ex-drive keeps apart, on its own, the issues whose changes to a file are likely to
   conflict, those that change the same section or of which one is `wide`.
 - **`neededBy`**: the issues of the set that need this one merged first, by the same rule, each with `why`. Your
   judgement replaces what the records say about every pair this issue is on, so judge both sides of each pair.
 
 Getting it wrong: two issues edit different headings of one README, so the judgement says the later one needs the
-earlier. That is a shared file, not a need: give each one `section` entry with its heading and no need, and the script
-draws no edge. Where both are `wide` or name the same heading, the script draws one.
+earlier. That is a shared file, not a need: give each one `section` entry with its heading and no need. The script
+draws no edge, also where both are `wide` or name the same heading: ex-drive then does not run the two at once.
 
 ## What you write
 

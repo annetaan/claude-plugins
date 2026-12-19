@@ -3,6 +3,7 @@ import type { MacSleep } from "../../../../scripts/pmset.ts";
 import type { AgentState } from "../../../../scripts/pure/drive-terminal.ts";
 import type { Percent } from "../../../../scripts/pure/room.ts";
 import { SETTINGS_PATH } from "../../../../scripts/pure/settings-file.ts";
+import { DEPS_TRIES } from "../../../../scripts/pure/deps-dashboard.ts";
 import type { LeftIssue } from "./deal.ts";
 import { FAILING_LIMIT_MS, POLL_SECONDS, type DriveTerminal, type Start } from "./herdr.ts";
 import type { PrRef, Wait } from "./pick.ts";
@@ -232,8 +233,8 @@ const waitLines = (wait: Wait): readonly string[] => {
   switch (wait.why) {
     case "unjudged":
       return [
-        `- Still stale after an ex-deps run failed to judge them: ${wait.issues.join(" ")}`,
-        "  The drive starts ex-deps for them again once they or the other stale issues change, or once an ex-deps tab closed while its lock was live. Read the last ex-deps report on the deps-dashboard issue, or run /annetaan:ex-deps yourself.",
+        `- ex-deps tried ${DEPS_TRIES} times to judge each of these and failed: ${wait.issues.join(" ")}`,
+        "  The drive starts none of them until ex-deps has judged it, and tries an issue again once it is edited. You can also run /annetaan:ex-deps yourself.",
       ];
     case "hold":
       return [`- ${wait.url} holds back ${wait.blocks.join(" ")}`, "  Answer it and close it."];

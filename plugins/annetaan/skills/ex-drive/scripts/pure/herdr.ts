@@ -12,7 +12,6 @@ export type Kind = "workflow" | "pj-auto" | "deps";
 
 export const CLONE_LABEL = "annetaan.ex-drive.clone";
 export const RUNS_LABEL = "annetaan.ex-drive.runs";
-export const STALE_LABEL = "annetaan.ex-drive.stale";
 export const KEEP_LABEL = "annetaan.ex-drive.keep";
 export const HELD_LABEL = "annetaan.ex-drive.held";
 export const SHOWN_LABEL = "annetaan.ex-drive.shown";

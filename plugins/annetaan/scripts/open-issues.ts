@@ -71,7 +71,7 @@ export type Issue = {
   readonly dashboard: boolean;
   readonly project: boolean;
   readonly started: boolean;
-  readonly underway: boolean;
+  readonly inProject: boolean;
   readonly inSet: boolean;
   readonly hold: boolean;
   readonly subIssues: readonly {
@@ -173,7 +173,7 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
       dashboard,
       project,
       started,
-      underway: started || labels.includes("doing") || assignees.length > 0,
+      inProject,
       inSet: !hold && !inProject && !dashboard,
       hold,
       subIssues,
