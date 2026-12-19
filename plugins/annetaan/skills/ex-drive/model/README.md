@@ -31,8 +31,8 @@ code each step stands for:
   opens an ex-deps tab with no lock of its own and keeps the stale set in its label, and it clears the label when it
   closes an ex-deps tab while a lock is live, so the stale set is judged again once the lock is free.
 - **The issues left to others** (`dealt` in `scripts/pure/deal.ts`): a tick leaves any subset of the issues it could
-  start to the other drive. Its own orphans it never leaves, and it starts them first. Every outcome of the order, the
-  wait for a reading and the 15 minutes is such a subset.
+  start to the other drive. Its own orphans it never leaves, and it starts them first. Every outcome of the order,
+  of passing over a member with no fresh reading and of the 15 minutes is such a subset.
 - **The heartbeat and the takeover** (`heartbeatAt`, `deadTakeoverIssuesOf`, `contestedIssuesOf` and
   `ownHeartbeatIssuesOf` in `scripts/pure/dashboard.ts`, `takeoverConfirmed` in `drive.ts`, `roundOf` in
   `scripts/pure/pick.ts`): each tick starts by refreshing its heartbeat and ends by writing it with the issues it runs.

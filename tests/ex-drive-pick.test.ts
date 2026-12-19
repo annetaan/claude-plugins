@@ -237,7 +237,7 @@ test("reportKeyOf states the status, left, the held reason, keep and usage until
     status: "going",
     runs: 2,
     started: [],
-    left: left.map((issue) => ({ issue, url: `${URL}/${issue}`, why: "order", to: "you" })),
+    left: left.map((issue) => ({ issue, url: `${URL}/${issue}`, to: "you" })),
     closed: [],
     returned: [],
     superseded: [],

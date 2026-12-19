@@ -22,10 +22,7 @@ export type Member = {
 
 export type RunStart = Exclude<Start, { readonly kind: "deps" }>;
 
-export type LeftIssue = { readonly issue: number; readonly url: string } & (
-  | { readonly why: "order"; readonly to: string }
-  | { readonly why: "reading"; readonly of: readonly string[] }
-);
+export type LeftIssue = { readonly issue: number; readonly url: string; readonly to: string };
 
 export type Deal = {
   readonly starts: readonly RunStart[];
@@ -76,18 +73,13 @@ export const dealt = (
   const read = others.flatMap((member) =>
     isFresh(member.weekly, nowMs) ? [{ ...member, weekly: member.weekly }] : [],
   );
-  const unread = others.filter((member) => !isFresh(member.weekly, nowMs));
   const seats = seatsOf([self, ...read]);
   const memberOf = new Map(shared.map((start, i) => [start.issue, seats[i]]));
-  const own =
-    unread.length > 0 ? [] : rest.filter((start) => memberOf.get(start.issue) === self.login);
+  const own = rest.filter((start) => memberOf.get(start.issue) === self.login);
   const starts = [...overdue, ...own].slice(0, self.free);
   const left = rest.flatMap(({ issue, url }): readonly LeftIssue[] => {
-    if (unread.length > 0) {
-      return [{ issue, url, why: "reading", of: unread.map((member) => member.login) }];
-    }
     const to = memberOf.get(issue);
-    return to === undefined || to === self.login ? [] : [{ issue, url, why: "order", to }];
+    return to === undefined || to === self.login ? [] : [{ issue, url, to }];
   });
   const started = new Set(starts.map((start) => start.issue));
   return {
