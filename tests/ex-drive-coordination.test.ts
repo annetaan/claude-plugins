@@ -11,6 +11,7 @@ import {
   heartbeatAt,
   HEARTBEAT_STALE_MS,
   othersOf,
+  overtakenOf,
   parseHeartbeats,
   renderDashboardBody,
   renderHeartbeat,
@@ -128,6 +129,7 @@ const heartbeatInput = (more: Partial<HeartbeatInput> = {}): HeartbeatInput => (
   weekly: null,
   going: [{ kind: "workflow", issue: 12, url: `${URL}/12` }],
   passed: new Map(),
+  overtaken: new Map(),
   updatedAtIso: "2026-12-17T12:00:00.000Z",
   ...more,
 });
@@ -141,6 +143,7 @@ const beat = (commentId: number, login: string, stale: boolean): MachineHeartbea
   heldUntil: null,
   weekly: null,
   passed: new Map(),
+  overtaken: new Map(),
   takingOver: null,
   givingBack: null,
 });
@@ -245,6 +248,58 @@ test("the weekly reading, the held time and the issues left round-trip through t
   assert.deepEqual([oldLine?.free, oldLine?.weekly], [2, null]);
 });
 
+test("the overtaken issues round-trip through the heartbeat, and overtakenOf takes the earliest time of the machines that are not silent", () => {
+  const overtaken = new Map([
+    [9, Date.parse("2026-12-17T09:10:00.000Z")],
+    [5, Date.parse("2026-12-17T08:55:00.000Z")],
+  ]);
+  const passed = new Map([[14, NOW]]);
+  const body = renderHeartbeat(heartbeatInput({ passed, overtaken }));
+  assert.deepEqual(body.split("\n").slice(4, 6), [
+    "Left to others: #14 (since 2026-12-17T12:00:00.000Z)",
+    "Overtaken: #5 (since 2026-12-17T08:55:00.000Z), #9 (since 2026-12-17T09:10:00.000Z)",
+  ]);
+  const without = renderHeartbeat(heartbeatInput({ passed }));
+  assert.doesNotMatch(without, /Overtaken/u);
+  const [read, none] = parseHeartbeats(
+    [comment(1, "me", body, 0), comment(2, "other", without, 0)],
+    NOW,
+    HEARTBEAT_STALE_MS,
+  );
+  assert.deepEqual([read?.passed, read?.overtaken], [passed, overtaken]);
+  assert.deepEqual([none?.passed, none?.overtaken], [passed, new Map()]);
+  const machine = (
+    id: number,
+    stale: boolean,
+    entries: readonly (readonly [number, number])[],
+  ) => ({
+    ...beat(id, `m${id}`, stale),
+    overtaken: new Map(entries),
+  });
+  assert.deepEqual(
+    overtakenOf([
+      machine(1, false, [
+        [5, 30],
+        [6, 10],
+      ]),
+      machine(2, false, [
+        [5, 20],
+        [6, 40],
+        [7, 50],
+      ]),
+      machine(3, true, [
+        [5, 1],
+        [8, 1],
+      ]),
+    ]),
+    new Map([
+      [5, 20],
+      [6, 10],
+      [7, 50],
+    ]),
+  );
+});
+
 test("othersOf leaves out the own, silent, full and held machines", () => {
   const weekly = { usedPercent: 50, resetsAtMs: 2, keep: 10, readAtMs: 1 };
   assert.deepEqual(
@@ -315,6 +370,7 @@ const MACHINE_COMMENT = renderHeartbeat(
   heartbeatInput({
     weekly: { usedPercent: 50, resetsAtMs: NOW + 3_600_000, keep: 10, readAtMs: NOW },
     passed: new Map([[14, NOW]]),
+    overtaken: new Map([[9, NOW]]),
   }),
 ).split("\n");
 

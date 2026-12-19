@@ -24,6 +24,7 @@ export type MachineHeartbeat = {
   readonly heldUntil: string | null;
   readonly weekly: Weekly | null;
   readonly passed: ReadonlyMap<number, number>;
+  readonly overtaken: ReadonlyMap<number, number>;
   readonly takingOver: Takeover | null;
   readonly givingBack: number | null;
 };
@@ -40,6 +41,7 @@ export type HeartbeatInput = {
     readonly url: string | null;
   }[];
   readonly passed: ReadonlyMap<number, number>;
+  readonly overtaken: ReadonlyMap<number, number>;
   readonly updatedAtIso: string;
 };
 
@@ -62,9 +64,11 @@ const HELD_LINE = /^Runs: \d+ going, held until (\S+)$/mu;
 const WEEKLY_LINE =
   /^Weekly: used (\d+)%, resets (\d{4}-\d{2}-\d{2}T[\d:.]+Z), keep (\d+), spare -?\d+\.\d{2}%\/h \(read (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)$/mu;
 
-const PASSED_LINE = /^Left to others: .*$/mu;
+const PASSED_LINE = "Left to others: ";
 
-const PASSED_ISSUE = /#([1-9]\d*) \(since (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)/gu;
+const OVERTAKEN_LINE = "Overtaken: ";
+
+const SINCE_ISSUE = /#([1-9]\d*) \(since (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)/gu;
 
 const weeklyOf = (body: string): Weekly | null => {
   const [, used, resetsAt, keep, readAt] = WEEKLY_LINE.exec(body) ?? [];
@@ -78,13 +82,15 @@ const weeklyOf = (body: string): Weekly | null => {
       };
 };
 
-const passedOf = (body: string): ReadonlyMap<number, number> =>
-  new Map(
-    [...(PASSED_LINE.exec(body)?.[0] ?? "").matchAll(PASSED_ISSUE)].map(([, issue, since]) => [
+const sincesOf = (body: string, start: string): ReadonlyMap<number, number> => {
+  const line = body.split("\n").find((text) => text.startsWith(start)) ?? "";
+  return new Map(
+    [...line.matchAll(SINCE_ISSUE)].map(([, issue, since]) => [
       Number(issue),
       Date.parse(since ?? ""),
     ]),
   );
+};
 
 const takingOverOf = (body: string): Takeover | null => {
   const [, issue, from] = TAKING_OVER.exec(body) ?? [];
@@ -113,7 +119,8 @@ export const parseHeartbeats = (
       free: Number(FREE_LINE.exec(comment.body)?.[1] ?? 0),
       heldUntil: HELD_LINE.exec(comment.body)?.[1] ?? null,
       weekly: weeklyOf(comment.body),
-      passed: passedOf(comment.body),
+      passed: sincesOf(comment.body, PASSED_LINE),
+      overtaken: sincesOf(comment.body, OVERTAKEN_LINE),
       takingOver: takingOverOf(comment.body),
       givingBack: givingBackOf(comment.body),
     }));
@@ -188,6 +195,17 @@ export const contestedIssuesOf = (
   );
 };
 
+export const overtakenOf = (
+  heartbeats: readonly MachineHeartbeat[],
+): ReadonlyMap<number, number> => {
+  const maps = heartbeats.filter((hb) => !hb.stale).map((hb) => hb.overtaken);
+  return new Map(
+    maps
+      .flatMap((map) => [...map.keys()])
+      .map((issue) => [issue, Math.min(...maps.map((map) => map.get(issue) ?? Infinity))]),
+  );
+};
+
 const isoOf = (ms: number): string => new Date(ms).toISOString();
 
 const issuesLineOf = (going: HeartbeatInput["going"]): string => {
@@ -202,6 +220,18 @@ const issuesLineOf = (going: HeartbeatInput["going"]): string => {
   }`;
 };
 
+const sincesLineOf = (start: string, sinces: ReadonlyMap<number, number>): readonly string[] =>
+  sinces.size === 0
+    ? []
+    : [
+        `${start}${[...sinces]
+          .toSorted((a: readonly [number, number], b: readonly [number, number]) => a[0] - b[0])
+          .map(
+            ([issue, sinceMs]: readonly [number, number]) => `#${issue} (since ${isoOf(sinceMs)})`,
+          )
+          .join(", ")}`,
+      ];
+
 export const renderHeartbeat = (input: HeartbeatInput): string =>
   [
     `${DRIVE_HEARTBEAT_PREFIX}${input.login}`,
@@ -212,17 +242,8 @@ export const renderHeartbeat = (input: HeartbeatInput): string =>
       ? "Weekly: not read"
       : `Weekly: used ${input.weekly.usedPercent}%, resets ${isoOf(input.weekly.resetsAtMs)}, keep ${input.weekly.keep}, spare ${spareOf(input.weekly).toFixed(2)}%/h (read ${isoOf(input.weekly.readAtMs)})`,
     issuesLineOf(input.going),
-    ...(input.passed.size === 0
-      ? []
-      : [
-          `Left to others: ${[...input.passed]
-            .toSorted((a: readonly [number, number], b: readonly [number, number]) => a[0] - b[0])
-            .map(
-              ([issue, sinceMs]: readonly [number, number]) =>
-                `#${issue} (since ${isoOf(sinceMs)})`,
-            )
-            .join(", ")}`,
-        ]),
+    ...sincesLineOf(PASSED_LINE, input.passed),
+    ...sincesLineOf(OVERTAKEN_LINE, input.overtaken),
     ...input.going.map((run) =>
       run.kind === "deps" ? "- ex-deps" : `- ${run.kind} #${run.issue ?? ""} ${run.url ?? ""}`,
     ),
