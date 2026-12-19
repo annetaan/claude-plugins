@@ -27,6 +27,7 @@ import { moveReports } from "../../../scripts/work-reports.ts";
 import { includeIgnored } from "../../../scripts/include-copy.ts";
 import {
   addWorktree,
+  branchMarked,
   listedNames,
   located,
   mergeIn,
@@ -59,9 +60,9 @@ const USAGE = `usage: run.sh start <P>                       check the clone, gh
        run.sh worktree <P> <k> <branch>       make the worktree pj-<P>-<k>-<stamp> on the tip of origin/<base> and create <branch> there; a <branch> checked out in a pj-<P>-<k>-* worktree, which a killed run left, has that worktree ended as run.sh end ends it, whatever it holds (ended); one checked out anywhere else stops with checked-out; one checked out nowhere and holding commits origin/<base> lacks stops with left, naming the pj-<P>-<k>-* worktree whose HEAD is its tip; any other is deleted and made again
        run.sh end <P> <name> --since <sha>    move the work reports of the worktree <name> into <MAIN>/work-reports/; remove it and delete its branch when nothing changed since <sha>, otherwise detach its HEAD, delete its branch and keep it for the cleanup
        run.sh merge <P> <k> <m> --comment <file> [--wait <seconds>] [--ceiling <seconds>]
-                                              wait for every check on #<m>, merge it into the base branch, close #<k>, remove the run's worktree when it holds no work, delete the head branch; --wait is how long to wait for a first check to register when one is expected; --ceiling is how long to wait for every check to finish, by default the job timeouts of the workflows that run on the pull request plus 30 minutes; a check still pending then stops with checks-timeout. When CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS is set above 0, the whole merge ends 5 minutes before it
+                                              wait for every check on #<m>, merge it into the base branch, close #<k>, remove the run's worktree when it holds no work, delete the head branch; --wait is how long to wait for a first check to register when one is expected; --ceiling is how long to wait for every check to finish, by default the job timeouts of the workflows that run on the pull request plus 30 minutes; a check still pending then stops with checks-timeout. In a run that ex-drive started, the parent is read once more after the checks settled, and the merge stops with not-driven when the drive no longer holds it. When CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS is set above 0, the whole merge ends 5 minutes before it
        run.sh merge-project <P> [--wait <seconds>] [--ceiling <seconds>]
-                                              wait for every check on the project's pull request and merge it into <from>, once every sub-issue is closed and the roadmap task is not due; stops with merged, not-due, roadmap-task, no-pr, or a stop of merge's checks (review, conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, merge-failed); deletes no branch and closes nothing. --wait and --ceiling as for merge
+                                              wait for every check on the project's pull request and merge it into <from>, once every sub-issue is closed and the roadmap task is not due; stops with merged, not-due, roadmap-task, no-pr, or a stop of merge's checks (review, conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, not-driven, merge-failed); deletes no branch and closes nothing. --wait and --ceiling as for merge
        run.sh sync <P> [--push <name>]      make the worktree pj-<P>-sync-<stamp> on the tip of origin/<base>, merge origin/<from> there and push it; --push <name> pushes a merge committed in that worktree after a conflict
        run.sh pr <P> --body <file>            open the pull request from the base branch into <from>, once every sub-issue is closed, the base contains <from> and the roadmap task is not due
        run.sh stop <P> <k> <blocking|decision|detail|round-cap> --comment <file> [--stub <file> --title <t>]
@@ -468,6 +469,9 @@ const endRun = (main: string, path: string, since: string): StatusObject => {
       moved: [...moved, ...removed.moved],
       errors: [...removed.errors, ...deleteBranch(main, held)],
     };
+  }
+  if (held !== null) {
+    branchMarked(path, held);
   }
   const detached = run(["git", "-C", path, "update-ref", "--no-deref", "HEAD", "HEAD"]);
   return {

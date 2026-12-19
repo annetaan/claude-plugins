@@ -21,9 +21,9 @@ module coordination {
 
   type Heartbeat = { updated: int, issues: Set[int], takingOver: Set[int], takingFrom: Set[str], givingBack: Set[int] }
 
-  type Status = Starting | Working | Blocked | Erred | Done | DoneAfterClose
+  type Status = Starting | Working | Checked | Merged | Blocked | Erred | Done | DoneAfterClose
 
-  type Terminal = { id: int, issue: int, deps: bool, status: Status, live: bool, shown: bool }
+  type Terminal = { id: int, issue: int, deps: bool, status: Status, live: bool, shown: bool, lost: bool, read: Issue }
 
   type DepsStage = Take | Posted | Holding | Writing
 
@@ -96,6 +96,7 @@ module coordination {
     returned: int -> str,
     joined: int -> Join,
     wroteOnLost: bool,
+    mergedLost: bool,
     happened: Set[str],
     machines: str -> Machine,
   }
@@ -133,6 +134,7 @@ module coordination {
     returned: ISSUES.mapBy(_ => ""),
     joined: ISSUES.mapBy(_ => { at: -1, by: "", inGap: false }),
     wroteOnLost: false,
+    mergedLost: false,
     happened: Set(),
     machines: MACHINES.mapBy(_ => freshMachine),
   }
@@ -175,7 +177,7 @@ module coordination {
 
   pure def outcomeOf(t: Terminal, issue: Issue, login: str, contested: int -> Set[str]): str =
     if (not(t.deps) and (issue.doing or not(issue.assignees.contains(login)) or (t.live and contested.get(t.issue).contains(login))))
-      if (not(issue.open) and t.live and t.status == DoneAfterClose) "finished" else "superseded"
+      if ((issue.assignees == Set() or issue.assignees.contains(login)) and not(issue.open) and t.live and t.status == DoneAfterClose) "finished" else "superseded"
     else if (t.live)
       match t.status {
         | Blocked => "asks"
@@ -193,7 +195,7 @@ module coordination {
   pure def isRun(t: Terminal): bool = not(t.deps)
 
   pure def going(t: Terminal): bool =
-    t.live and Set(Starting, Working).contains(t.status)
+    t.live and Set(Starting, Working, Checked, Merged).contains(t.status)
 
   pure def judgedOp(t: Terminal, outcome: str, locked: bool): List[Op] =
     if (outcome == "going") List()
@@ -305,7 +307,15 @@ module coordination {
       staleSet: staleSet,
       afterWake: read.afterWake,
     }
-    { world: { ...world, happened: world.happened.union(tags) }, tick: tick }
+    val noticed = withMachine(world, login, x => {
+      ...x,
+      terminals: x.terminals.map(t =>
+        if (isRun(t) and world.issues.get(t.issue).assignees != Set() and not(world.issues.get(t.issue).assignees.contains(login)))
+          { ...t, lost: true }
+        else t
+      ),
+    })
+    { world: { ...noticed, happened: world.happened.union(tags) }, tick: tick }
 
   pure def withMachine(world: World, login: str, f: Machine => Machine): World =
     { ...world, machines: world.machines.setBy(login, f) }
@@ -336,7 +346,7 @@ module coordination {
     { id: id, tab: tab, byHand: byHand, stage: Take, comment: -1, sawLapsed: false, slept: false }
 
   pure def opened(world: World, login: str, issue: int, deps: bool): World =
-    val t = { id: world.serial, issue: issue, deps: deps, status: if (deps) Working else Starting, live: true, shown: true }
+    val t = { id: world.serial, issue: issue, deps: deps, status: if (deps) Working else Starting, live: true, shown: true, lost: false, read: freshIssue }
     {
       ...withMachine(world, login, m => {
         ...m,
@@ -582,8 +592,40 @@ module coordination {
   pure def withTerminal(world: World, login: str, id: int, f: Terminal => Terminal): World =
     withMachine(world, login, m => { ...m, terminals: m.terminals.map(t => if (t.id == id) f(t) else t) })
 
+  pure def heldAlone(issue: Issue, login: str): bool =
+    issue.assignees == Set(login) and issue.driving and not(issue.doing)
+
   pure def started(issue: Issue, login: str): Status =
-    if (issue.open and issue.assignees == Set(login) and issue.driving and not(issue.doing)) Working else Done
+    if (issue.open and heldAlone(issue, login)) Working else Done
+
+  pure def ownerChecked(world: World, login: str, t: Terminal, read: Issue): World =
+    if (heldAlone(read, login))
+      withTerminal(world, login, t.id, x => { ...x, status: Checked, read: read })
+    else tagged(withTerminal(world, login, t.id, x => { ...x, status: Done }), "mergeRefused")
+
+  action checksOwner(login: str, t: Terminal): bool = all {
+    w.machines.get(login).awake,
+    t.live,
+    isRun(t),
+    t.status == Working,
+    w' = ownerChecked(w, login, t, w.issues.get(t.issue)),
+  }
+
+  pure def merged(world: World, login: str, t: Terminal): World =
+    val done = withIssue(withTerminal(world, login, t.id, x => { ...x, status: Merged }), t.issue, x => { ...x, open: false })
+    val inGap = not(heldAlone(world.issues.get(t.issue), login))
+    {
+      ...done,
+      mergedLost: world.mergedLost or not(heldAlone(t.read, login)),
+      happened: done.happened.union(if (inGap) Set("merged", "mergedInGap") else Set("merged")),
+    }
+
+  action merges(login: str, t: Terminal): bool = all {
+    w.machines.get(login).awake,
+    t.live,
+    t.status == Checked,
+    w' = merged(w, login, t),
+  }
 
   action takes(login: str, t: Terminal): bool = all {
     w.machines.get(login).awake,
@@ -594,15 +636,14 @@ module coordination {
 
   pure def stopped(world: World, login: str, t: Terminal, status: Status): World =
     val changed = withTerminal(world, login, t.id, x => { ...x, status: status })
-    if (status == DoneAfterClose) withIssue(changed, t.issue, x => { ...x, open: false })
-    else if (t.deps) withMachine(changed, login, m => { ...m, depsRuns: m.depsRuns.filter(r => r.tab != t.id) })
+    if (t.deps) withMachine(changed, login, m => { ...m, depsRuns: m.depsRuns.filter(r => r.tab != t.id) })
     else changed
 
   action stops(login: str, t: Terminal, status: Status): bool = all {
     w.machines.get(login).awake,
     t.live,
-    t.status == Working,
-    not(t.deps and Set(Done, DoneAfterClose).contains(status)),
+    if (status == DoneAfterClose) t.status == Merged else t.status == Working,
+    not(t.deps and status == Done),
     w' = stopped(w, login, t, status),
   }
 
@@ -832,6 +873,15 @@ module coordination {
     }
   }
 
+  action runsMerge = {
+    nondet login = MACHINES.oneOf()
+    all {
+      w.machines.get(login).terminals.size() > 0,
+      nondet t = w.machines.get(login).terminals.oneOf()
+      any { checksOwner(login, t), merges(login, t) },
+    }
+  }
+
   action machinesFall = {
     nondet login = MACHINES.oneOf()
     any { crash(login), sleep(login) }
@@ -911,6 +961,7 @@ module coordination {
     runsStart, runsStart, runsStart, runsStart, runsStart, runsStart,
     depsRunsAct, depsRunsAct, depsRunsAct, depsRunsAct, depsRunsAct, depsRunsAct,
     runsEnd,
+    runsMerge,
     machinesFall,
     machinesCrashBusy,
     machinesRecover,
@@ -927,16 +978,27 @@ module coordination {
 
   def settledMachines: Set[str] = MACHINES.filter(login => settledAwake(w.machines.get(login)))
 
-  pure def working(m: Machine): Set[Terminal] = m.terminals.filter(t => t.live and t.status == Working)
+  pure def working(m: Machine): Set[Terminal] = m.terminals.filter(t => t.live and Set(Working, Checked).contains(t.status))
 
   def workingRuns: Set[Terminal] =
     settledMachines.fold(Set(), (acc, login) => acc.union(working(w.machines.get(login)).filter(t => isRun(t))))
 
-  def runsPerIssue(i: int): int =
-    settledMachines.filter(login => working(w.machines.get(login)).exists(t => isRun(t) and t.issue == i)).size()
+  invariant oldRunStops =
+    MACHINES.forall(login =>
+      val m = w.machines.get(login)
+      not(up(m)) or m.phase != Idle or m.terminals.forall(t => not(t.live and t.lost))
+    )
 
-  invariant oneRunPerIssue =
-    settledMachines.size() <= 1 or ISSUES.forall(i => runsPerIssue(i) <= 1)
+  invariant mergesOnlyHeld = not(w.mergedLost)
+
+  observation runsOverlap =
+    ISSUES.exists(i => MACHINES.forall(login =>
+      up(w.machines.get(login)) and working(w.machines.get(login)).exists(t => isRun(t) and t.issue == i)
+    ))
+
+  observation runMerged = w.happened.contains("merged")
+  observation mergeRefused = w.happened.contains("mergeRefused")
+  observation mergedInGap = w.happened.contains("mergedInGap")
 
   def depsWriters: Set[DepsRun] =
     MACHINES.fold(Set(), (acc, login) =>

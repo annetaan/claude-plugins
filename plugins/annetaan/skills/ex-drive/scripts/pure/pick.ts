@@ -141,7 +141,9 @@ export const outcomeOf = (
       !assignedTo(end.assignees, login) ||
       (t.live && takenFrom(contested, end.number, login)))
   ) {
-    return !end.open &&
+    const movedAway = end.assignees.length > 0 && !assignedTo(end.assignees, login);
+    return !movedAway &&
+      !end.open &&
       t.live &&
       t.status === "done" &&
       t.statusMs !== null &&

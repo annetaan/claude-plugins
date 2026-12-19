@@ -1,9 +1,18 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { addWorktree } from "../plugins/annetaan/scripts/worktrees.ts";
 import { fingerprintOf, renderRecord } from "../plugins/annetaan/scripts/pure/deps-record.ts";
 import {
   childRun,
@@ -21,6 +30,8 @@ import {
   renderHeartbeat,
   type HeartbeatInput,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
+import type { LabelEvent } from "../plugins/annetaan/skills/ex-drive/scripts/pure/label-repair.ts";
+import type { LetGo } from "../plugins/annetaan/skills/ex-drive/scripts/pure/let-go.ts";
 import type { Weekly } from "../plugins/annetaan/skills/ex-drive/scripts/pure/deal.ts";
 import {
   STOP_MEANINGS,
@@ -45,6 +56,7 @@ for (const dir of [home, bin, fake]) {
 const stateFile = join(fake, "state.json");
 const callsFile = join(fake, "calls.log");
 const idsFile = join(fake, "ids.log");
+const letGoFile = join(tmp, "work/.git/annetaan-let-go.json");
 
 const PRELUDE = `import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 const args = process.argv.slice(2);
@@ -177,13 +189,16 @@ if (state.failsOnce === said) {
   } } });
 } else if (args[0] === "api" && query.includes("closedByPullRequestsReferences")) {
   const repository = {};
+  const missing = [];
   for (const m of query.matchAll(/i([0-9]+): issue/gu)) {
     const i = byNo(Number(m[1]));
+    if (i === undefined) { missing.push({ type: "NOT_FOUND", path: ["repository", "i" + m[1]] }); repository["i" + m[1]] = null; continue; }
     repository["i" + m[1]] = { number: i.number, url: url(i.number), state: i.state, closedAt: i.closedAt,
       assignees: { nodes: i.assignees.map((login) => ({ login })) },
       labels: names(i.labels),
       closedByPullRequestsReferences: { nodes: i.prs } };
   }
+  if (missing.length > 0) { out({ data: { repository }, errors: missing }); save(); process.exit(1); }
   out({ data: { repository } });
 } else if (args[0] === "api" && query.includes("updatedAt body")) {
   out({ data: { repository: { issue: state.project } } });
@@ -205,7 +220,7 @@ if (state.failsOnce === said) {
     process.stdout.write(state.nextNote + "\\n");
     state.nextNote += 1;
   } else if (n !== undefined && tail === "/timeline") {
-    for (const e of state.timeline[n] ?? []) out(e);
+    for (const e of (args.at(-1).includes('"labeled"') ? state.labelEvents : state.timeline)[n] ?? []) out(e);
   } else if (n !== undefined && tail === undefined && method === "PATCH") {
     byNo(Number(n)).body = body;
     out({});
@@ -286,7 +301,9 @@ if (state.failsOnce === said) {
 } else if (args[0] === "pr" && args[1] === "list" && args.includes("merged")) {
   out(state.merged);
 } else if (args[0] === "pr" && args[1] === "list") {
-  out([]);
+  out(state.openPrs.filter((pr) => pr.state === "OPEN" && pr.headRefName === args[args.indexOf("--head") + 1]));
+} else if (args[0] === "pr" && args[1] === "close") {
+  state.openPrs.find((pr) => pr.number === Number(args[2])).state = "CLOSED";
 } else if (args[0] === "issue" && args[1] === "list") {
   out(state.decisions);
 } else {
@@ -338,7 +355,7 @@ spawnSync("git", ["init", "-q", "--bare", "-b", "main", join(tmp, "origin.git")]
 spawnSync("git", ["init", "-q", "-b", "main", workDir], { env });
 const work = realpathSync(workDir);
 mkdirSync(join(work, ".claude"));
-git("remote", "add", "origin", "../origin.git");
+git("remote", "add", "origin", join(realpathSync(tmp), "origin.git"));
 
 const setExpress = (on: boolean, decisions = "issue", more = ""): void => {
   writeFileSync(
@@ -479,6 +496,15 @@ type Reply = {
   readonly issue?: Partial<FakeIssue> & { readonly number: number };
 };
 
+type OpenPr = {
+  readonly number: number;
+  readonly url: string;
+  readonly headRefName: string;
+  readonly headRefOid: string;
+  readonly isCrossRepository: boolean;
+  readonly state: "OPEN" | "CLOSED";
+};
+
 type HcWait = "news" | "message" | "empty" | "timeout" | "not_found";
 
 const setup = (more: {
@@ -500,6 +526,8 @@ const setup = (more: {
   readonly failsOnce?: string;
   readonly lsErrors?: string | null | readonly (string | null)[];
   readonly timeline?: Readonly<Record<number, readonly AssignedEvent[]>>;
+  readonly labelEvents?: Readonly<Record<number, readonly LabelEvent[]>>;
+  readonly openPrs?: readonly OpenPr[];
   readonly changesAfter?: Readonly<
     Record<
       string,
@@ -541,6 +569,8 @@ const setup = (more: {
       nextNote: 1000,
       nextIssue: 100,
       timeline: more.timeline ?? {},
+      labelEvents: more.labelEvents ?? {},
+      openPrs: more.openPrs ?? [],
       unlisted: more.unlisted ?? [],
       rivalDashboard: more.rivalDashboard ?? null,
       rivals: more.rivals ?? {},
@@ -551,6 +581,7 @@ const setup = (more: {
     }),
   );
   rmSync(callsFile, { force: true });
+  rmSync(letGoFile, { force: true });
 };
 
 const readLog = <T>(file: string): readonly T[] => {
@@ -712,6 +743,7 @@ type FakeState = {
   terminals: Terminal[];
   issues: FakeIssue[];
   notes: Note[];
+  openPrs: OpenPr[];
 } & Record<string, unknown>;
 
 const fakeState = (): FakeState => JSON.parse(readFileSync(stateFile, "utf8")) as FakeState;
@@ -3178,4 +3210,349 @@ test("a tick with express turned off stops express-off while the window does not
   } finally {
     setExpress(true);
   }
+});
+
+writeFileSync(join(work, ".git/info/exclude"), "work-reports/\n.claude/worktrees/\n");
+
+const gitOut = (where: string, ...args: readonly string[]): string => {
+  const result = spawnSync("git", args, { cwd: where, env, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+};
+
+const onOrigin = (branch: string): string =>
+  gitOut(work, "ls-remote", "--heads", "origin", `refs/heads/${branch}`).split("\t")[0] ?? "";
+
+const hasLocal = (branch: string): boolean => gitOut(work, "branch", "--list", branch) !== "";
+
+type Made = { readonly name: string; readonly path: string; readonly tip: string };
+
+const madeBy = (terminal: string, prefix: string, branch: string | null): Made => {
+  process.env["HC_TERMINAL_ID"] = terminal;
+  const { name, path } = addWorktree(work, prefix, "refs/remotes/origin/main");
+  delete process.env["HC_TERMINAL_ID"];
+  if (branch !== null) {
+    gitOut(path, "switch", "-q", "-c", branch);
+    writeFileSync(join(path, "change"), `${branch}\n`);
+    gitOut(path, "add", "change");
+    gitOut(path, "commit", "-q", "-m", branch);
+    gitOut(path, "push", "-q", "origin", `HEAD:refs/heads/${branch}`);
+  }
+  mkdirSync(join(path, "work-reports", `report-${name}`), { recursive: true });
+  writeFileSync(join(path, "work-reports", `report-${name}`, "log.md"), "log\n");
+  writeFileSync(join(path, "uncommitted"), "x\n");
+  return { name, path, tip: gitOut(path, "rev-parse", "HEAD") };
+};
+
+const reportIn = (made: Made): boolean =>
+  existsSync(join(work, "work-reports", `report-${made.name}`, "log.md"));
+
+const prFrom = (number: number, branch: string, oid: string, fork = false): OpenPr => ({
+  number,
+  url: `https://github.com/o/r/pull/${number}`,
+  headRefName: branch,
+  headRefOid: oid,
+  isCrossRepository: fork,
+  state: "OPEN",
+});
+
+const openNow = (): readonly number[] =>
+  fakeState()
+    .openPrs.filter((pr) => pr.state === "OPEN")
+    .map((pr) => pr.number);
+
+const letGoes = (): readonly LetGo[] =>
+  existsSync(letGoFile) ? (JSON.parse(readFileSync(letGoFile, "utf8")) as readonly LetGo[]) : [];
+
+const CLEANED = /^- Cleaned up the run on (\S+) that another machine took over\./mu;
+const NOT_CLEANED = /^- Could not finish cleaning up the run on (\S+) that/mu;
+
+const letGoRun = (more: {
+  readonly issue?: Partial<FakeIssue>;
+  readonly terminal?: Terminal;
+  readonly openPrs: readonly OpenPr[];
+  readonly notes?: readonly Note[];
+}): void => {
+  setup({
+    terminals: [drive(), more.terminal ?? child("t3", "run", 5, true, "working")],
+    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    issues: judged([
+      plain(5, { assignees: ["rival"], labels: ["driving"], ...more.issue }),
+      dashboardIssue(50),
+    ]),
+    notes: more.notes ?? [ownNote([5]), member("rival", { issues: [5] })],
+    openPrs: more.openPrs,
+  });
+};
+
+test("a run another machine took leaves no tab, worktree, branch or open pull request, and its report is in the main clone", () => {
+  const made = madeBy("t3", "run", "feat/own");
+  const other = madeBy("t4", "run", "feat/other");
+  letGoRun({ openPrs: [prFrom(9, "feat/own", made.tip), prFrom(10, "feat/other", other.tip)] });
+  const first = ran(["tick"]);
+  assert.deepEqual(eventsOf(first.out).superseded, ["5"]);
+  assert.deepEqual(hcCalls(first.calls, "rm"), [["rm", "--json", "t3"]]);
+  assert.ok(existsSync(made.path), "the tick that closes the tab deletes nothing");
+  assert.deepEqual(openNow(), [9, 10]);
+  assert.deepEqual(
+    letGoes().map((entry) => [entry.terminal, entry.kind, entry.issue, entry.owned]),
+    [["t3", "workflow", 5, null]],
+  );
+  const second = ran(["tick"]);
+  assert.equal(CLEANED.exec(reportOf(second.out))?.[1], issueUrl(5));
+  assert.ok(
+    reportOf(second.out).includes("  Closed its pull request https://github.com/o/r/pull/9"),
+  );
+  assert.ok(!existsSync(made.path));
+  assert.equal(onOrigin("feat/own"), "");
+  assert.equal(hasLocal("feat/own"), false);
+  assert.ok(reportIn(made));
+  assert.ok(
+    ghLines(second.calls).includes(
+      "pr close 9 --comment **[ex-drive]** Closed: another machine runs #5 now.",
+    ),
+  );
+  assert.deepEqual(writesTo([...first.calls, ...second.calls], 5), []);
+  assert.deepEqual(letGoes(), []);
+  assert.deepEqual(openNow(), [10]);
+  assert.ok(existsSync(other.path) && hasLocal("feat/other"));
+  assert.equal(onOrigin("feat/other"), other.tip);
+  const third = ran(["tick"]);
+  assert.doesNotMatch(reportOf(third.out), CLEANED);
+});
+
+test("a run whose terminal ended while the machine was down is cleaned after start", () => {
+  const made = madeBy("t3", "run", "feat/down");
+  setup({
+    tabs: { main: ["t0"], "ex-drive": ["t9"] },
+    terminals: [
+      { ...drive(), agent: null },
+      child("t3", "run", 5, false, null),
+      child("t2", "deps", null, false, null),
+    ],
+    issues: judged([plain(5, { assignees: ["rival"], labels: ["driving"] }), dashboardIssue(50)]),
+    notes: [member("rival", { issues: [5] })],
+    openPrs: [prFrom(9, "feat/down", made.tip)],
+  });
+  assert.equal(ran(["start"], "t0").out["status"], "restarted");
+  assert.deepEqual(
+    letGoes().map((entry) => entry.terminal),
+    ["t3"],
+  );
+  assert.ok(existsSync(made.path));
+  const got = ran(["tick"], "t9");
+  assert.match(reportOf(got.out), CLEANED);
+  assert.ok(!existsSync(made.path) && !hasLocal("feat/down") && reportIn(made));
+  assert.equal(onOrigin("feat/down"), "");
+  assert.deepEqual(openNow(), []);
+});
+
+test("a run that stops after another machine closed its issue is told as lost and cleaned", () => {
+  const made = madeBy("t3", "run", "feat/late");
+  letGoRun({
+    issue: { state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" },
+    terminal: child("t3", "run", 5, true, "done", Date.parse("2026-12-02T00:00:10Z")),
+    openPrs: [prFrom(9, "feat/late", made.tip)],
+  });
+  const first = ran(["tick"]);
+  assert.deepEqual(eventsOf(first.out).superseded, ["5"]);
+  assert.deepEqual(eventsOf(first.out).closed, []);
+  assert.match(reportOf(ran(["tick"]).out), CLEANED);
+  assert.ok(!existsSync(made.path) && !hasLocal("feat/late") && reportIn(made));
+  assert.equal(onOrigin("feat/late"), "");
+  assert.deepEqual(openNow(), []);
+});
+
+test("a run a person took with doing keeps its worktree, branch and pull request", () => {
+  for (const [i, login] of [ME, "ann", "rival"].entries()) {
+    const branch = `feat/person-${i}`;
+    const made = madeBy("t3", "run", branch);
+    letGoRun({
+      issue: { assignees: [login], labels: ["driving", "doing"] },
+      openPrs: [prFrom(9, branch, made.tip)],
+    });
+    assert.deepEqual(eventsOf(ran(["tick"]).out).superseded, ["5"], login);
+    assert.equal(letGoes().length, 1);
+    ran(["tick"]);
+    assert.deepEqual(letGoes(), []);
+    assert.ok(existsSync(join(made.path, "uncommitted")) && hasLocal(branch));
+    assert.equal(onOrigin(branch), made.tip);
+    assert.deepEqual(openNow(), [9]);
+    assert.equal(gitOut(made.path, "status", "--porcelain"), "?? uncommitted");
+  }
+});
+
+test("cleaning a pj run keeps pj/<n>, its pull request and the worktrees of other runs", () => {
+  const open = madeBy("t3", "pj-5-6", "feat/6");
+  const ended = madeBy("t3", "pj-5-7", "feat/7");
+  const base = madeBy("t3", "pj-5-sync", "pj/5");
+  const earlier = madeBy("t4", "pj-5-8", "feat/8");
+  const project = madeBy("t3", "pj-50-9", "feat/9");
+  const plainRun = madeBy("t3", "run", "feat/plain");
+  const run = spawnSync(
+    join(plugin, "skills/pj-auto/scripts/run.sh"),
+    ["end", "5", ended.name, "--since", "origin/main"],
+    { cwd: work, env, encoding: "utf8" },
+  );
+  assert.equal((JSON.parse(run.stdout) as Json)["status"], "kept", run.stdout + run.stderr);
+  assert.equal(hasLocal("feat/7"), false);
+  letGoRun({
+    issue: { labels: ["project", "driving", "doing"] },
+    terminal: child("t3", "run", 5, true, "working", 1000, "/annetaan:ex-pj-auto 5"),
+    openPrs: [
+      prFrom(6, "feat/6", open.tip),
+      prFrom(7, "feat/7", ended.tip),
+      prFrom(5, "pj/5", base.tip),
+      prFrom(8, "feat/8", earlier.tip),
+    ],
+  });
+  ran(["tick"]);
+  assert.match(reportOf(ran(["tick"]).out), CLEANED);
+  for (const made of [open, ended, base]) {
+    assert.ok(!existsSync(made.path) && reportIn(made), made.name);
+  }
+  for (const made of [earlier, project, plainRun]) {
+    assert.ok(existsSync(made.path), made.name);
+  }
+  assert.deepEqual([onOrigin("feat/6"), onOrigin("feat/7")], ["", ""]);
+  assert.equal(hasLocal("feat/6"), false);
+  assert.equal(onOrigin("pj/5"), base.tip);
+  assert.ok(hasLocal("pj/5"));
+  assert.equal(onOrigin("feat/8"), earlier.tip);
+  assert.deepEqual(openNow(), [5, 8]);
+});
+
+test("cleaning leaves a branch of the same name whose commit on origin is not the run's", () => {
+  const made = madeBy("t3", "run", "feat/same");
+  const theirs = gitOut(
+    work,
+    "commit-tree",
+    "origin/main^{tree}",
+    "-p",
+    "origin/main",
+    "-m",
+    "theirs",
+  );
+  gitOut(work, "push", "-q", "--force", "origin", `${theirs}:refs/heads/feat/same`);
+  letGoRun({
+    openPrs: [
+      prFrom(9, "feat/same", theirs),
+      prFrom(10, "feat/same", made.tip, true),
+      prFrom(11, "feat/same", "0123456789012345678901234567890123456789"),
+    ],
+  });
+  ran(["tick"]);
+  ran(["tick"]);
+  assert.equal(onOrigin("feat/same"), theirs);
+  assert.deepEqual(openNow(), [9, 10, 11]);
+  assert.ok(!existsSync(made.path) && !hasLocal("feat/same"));
+  assert.deepEqual(letGoes(), []);
+});
+
+test("a cleaning that failed partway is finished on a later tick and told once", () => {
+  const made = madeBy("t3", "run", "feat/partway");
+  letGoRun({ openPrs: [prFrom(9, "feat/partway", made.tip)] });
+  ran(["tick"]);
+  const origin = join(tmp, "origin.git");
+  gitOut(origin, "config", "receive.denyDeletes", "true");
+  try {
+    const failed = reportOf(ran(["tick"]).out);
+    assert.match(failed, NOT_CLEANED);
+    assert.match(failed, /deletion prohibited/u);
+    assert.deepEqual(openNow(), []);
+    assert.ok(existsSync(made.path));
+    assert.equal(letGoes()[0]?.owned?.[0]?.tip, made.tip);
+    const again = reportOf(ran(["tick"]).out);
+    assert.doesNotMatch(again, NOT_CLEANED);
+    assert.doesNotMatch(again, CLEANED);
+  } finally {
+    gitOut(origin, "config", "--unset", "receive.denyDeletes");
+  }
+  assert.match(reportOf(ran(["tick"]).out), CLEANED);
+  assert.ok(!existsSync(made.path) && !hasLocal("feat/partway") && reportIn(made));
+  assert.equal(onOrigin("feat/partway"), "");
+  assert.deepEqual(letGoes(), []);
+});
+
+const labelEvent = (event: string, actor: string, more: Partial<LabelEvent> = {}): LabelEvent => ({
+  event,
+  actor,
+  label: null,
+  body: null,
+  ...more,
+});
+
+const LOST_RETURN: readonly LabelEvent[] = [
+  labelEvent("assigned", ME),
+  labelEvent("labeled", ME, { label: "driving" }),
+  labelEvent("commented", "rival", { body: "**[ex-drive]** Returned: the workflow run stopped." }),
+  labelEvent("commented", "ann", { body: "hello" }),
+  labelEvent("labeled", "rival", { label: "ask" }),
+  labelEvent("unlabeled", "rival", { label: "driving" }),
+];
+
+const heldRun = (labels: readonly string[], events: readonly LabelEvent[]): void => {
+  setup({
+    terminals: [drive(), child("t3", "run", 5, true, "working")],
+    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    issues: judged([plain(5, { assignees: [ME], labels: [...labels] }), dashboardIssue(50)]),
+    notes: [ownNote([5]), member("rival")],
+    labelEvents: { 5: events },
+  });
+};
+
+test("the holding drive puts driving back and takes off the ask of a lost return", () => {
+  for (const labels of [["ask"], ["driving", "ask"], []]) {
+    heldRun(labels, LOST_RETURN);
+    const got = ran(["tick"]);
+    assert.deepEqual(issueNow(5)?.labels, ["driving"], JSON.stringify(labels));
+    assert.deepEqual(issueNow(5)?.assignees, [ME]);
+    assert.deepEqual(hcCalls(got.calls, "kill"), []);
+    assert.match(ownComment(), /^Issues: #5$/mu);
+    assert.deepEqual(writesTo(ran(["tick"]).calls, 5), []);
+  }
+});
+
+test("the holding drive keeps an ask a person added", () => {
+  for (const actor of ["ann", ME]) {
+    heldRun(
+      ["driving", "ask"],
+      [
+        ...LOST_RETURN,
+        labelEvent("unlabeled", ME, { label: "ask" }),
+        labelEvent("labeled", actor, { label: "ask" }),
+      ],
+    );
+    const got = ran(["tick"]);
+    assert.deepEqual(issueNow(5)?.labels, ["driving", "ask"], actor);
+    assert.deepEqual(writesTo(got.calls, 5), []);
+  }
+});
+
+test("a dropped takeover deletes nothing and the issue starts again", () => {
+  const made = madeBy("t3", "run", "feat/dropped");
+  letGoRun({
+    issue: { assignees: [ME] },
+    openPrs: [prFrom(9, "feat/dropped", made.tip)],
+    notes: [ownNote([5]), note(2, 50, "rival", taking(heartbeatBody("rival", []), 5, ME), 1_000)],
+  });
+  assert.deepEqual(eventsOf(ran(["tick"]).out).superseded, ["5"]);
+  ran(["tick"]);
+  assert.equal(letGoes().length, 1, "the entry waits while the takeover is announced");
+  const now = fakeState();
+  saveFake({ ...now, notes: now.notes.filter((n) => n.login !== "rival") });
+  assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+  assert.deepEqual(letGoes(), []);
+  assert.ok(existsSync(made.path) && hasLocal("feat/dropped"));
+  assert.equal(onOrigin("feat/dropped"), made.tip);
+  assert.deepEqual(openNow(), [9]);
+});
+
+test("an issue GitHub no longer has leaves its entry waiting and stops no tick", () => {
+  letGoRun({ openPrs: [] });
+  ran(["tick"]);
+  const now = fakeState();
+  saveFake({ ...now, issues: now.issues.filter((i) => i.number !== 5) });
+  assert.equal(ran(["tick"]).out["status"], "idle");
+  assert.equal(letGoes().length, 1);
 });

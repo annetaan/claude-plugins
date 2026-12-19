@@ -20,5 +20,18 @@ export const roleOf = (detail: CoreDetail): Role | null => {
   return role === "drive" || role === "run" || role === "deps" ? role : null;
 };
 
-export const runsIssue = (detail: CoreDetail, issue: number): boolean =>
-  roleOf(detail) === "run" && detail.labels?.[ISSUE_LABEL] === String(issue);
+export const issueRunBy = (detail: CoreDetail): number | null => {
+  const issue = detail.labels?.[ISSUE_LABEL];
+  return roleOf(detail) === "run" && issue !== undefined ? Number(issue) : null;
+};
+
+export type HeldView = {
+  readonly assignees: readonly string[];
+  readonly labels: readonly string[];
+};
+
+export const heldAlone = (issue: HeldView, login: string): boolean =>
+  issue.assignees.length === 1 &&
+  issue.assignees[0]?.toLowerCase() === login.toLowerCase() &&
+  issue.labels.includes("driving") &&
+  (!issue.labels.includes("doing") || issue.labels.includes("project"));

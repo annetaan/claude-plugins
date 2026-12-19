@@ -101,8 +101,18 @@ case "$1 $2" in
   "pr ready"|"pr merge") ;;
   "issue view") echo '{"state":"OPEN","updatedAt":"2000-01-01T00:00:00Z","labels":[],"parent":{"number":1},"body":""}' ;;
   "issue close") ;;
+  "api user") echo '{"login":"me"}' ;;
+  "api repos/o/r/issues/1") cat '${fake}/parent' ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
+`,
+  { mode: 0o755 },
+);
+
+writeFileSync(
+  join(bin, "hc"),
+  `#!/usr/bin/env bash
+echo '{"address":"t3","created_ms":1,"labels":{"annetaan.ex-drive":"run","annetaan.ex-drive.issue":"1"}}'
 `,
   { mode: 0o755 },
 );
@@ -110,7 +120,11 @@ esac
 export const DRIVER_WAIT = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS";
 
 export const env = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== DRIVER_WAIT)),
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => name !== DRIVER_WAIT && name !== "HC_TERMINAL_ID",
+    ),
+  ),
   PATH: `${bin}:${process.env["PATH"] ?? ""}`,
   HOME: home,
   GIT_CONFIG_NOSYSTEM: "1",
@@ -176,14 +190,24 @@ export type Merged = {
   readonly errors?: readonly { readonly step: string; readonly message: string }[];
 };
 
-export const merge = (...extra: readonly string[]): Merged => {
+const mergeWith = (more: Readonly<Record<string, string>>, ...extra: readonly string[]): Merged => {
   const result = spawnSync(
     "bash",
     [script, "merge", "1", "2", "3", "--comment", closedComment, ...extra],
-    { cwd: clone, env, encoding: "utf8" },
+    { cwd: clone, env: { ...env, ...more }, encoding: "utf8" },
   );
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout);
+};
+
+export const merge = (...extra: readonly string[]): Merged => mergeWith({}, ...extra);
+
+export const driveMerge = (login: string, labels: readonly string[]): Merged => {
+  writeFileSync(
+    join(fake, "parent"),
+    `${JSON.stringify({ assignees: [{ login }], labels: labels.map((name) => ({ name })) })}\n`,
+  );
+  return mergeWith({ HC_TERMINAL_ID: "t3" });
 };
 
 export const calls = (): readonly string[] => {

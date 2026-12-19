@@ -161,6 +161,7 @@ const idleReport = (since: string, merged: readonly number[]): Report => ({
   closed: [],
   returned: [],
   superseded: [],
+  letGo: [],
   dashboard: SHOWN,
   digest: {
     since,
@@ -188,6 +189,7 @@ const heldReport = (more: Partial<Record<string, unknown>> = {}): Report =>
     closed: [],
     returned: [],
     superseded: [],
+    letGo: [],
     going: [],
     dashboard: SHOWN,
     ...more,
@@ -217,6 +219,7 @@ test("reportKeyOf states the status, left, the held reason, keep and usage until
         closed: [LISTED],
         returned: [{ ...LISTED, outcome: "asks" }],
         superseded: [LISTED],
+        letGo: [],
       }),
     ),
   );
@@ -237,6 +240,7 @@ test("reportKeyOf states the status, left, the held reason, keep and usage until
     closed: [],
     returned: [],
     superseded: [],
+    letGo: [],
     going: [{ ...LISTED, status }],
     dashboard: SHOWN,
   });
@@ -662,7 +666,7 @@ test("with nothing going and the same stale set the last ex-deps started on, the
 const run = (terminal: string, issue: number, status: AgentState | null): DriveTerminal =>
   term(terminal, issue, status);
 
-test("a run whose issue no longer lists the login is superseded, or finished when its done report came after the close", () => {
+test("a run whose issue is another login's is superseded, also when its done report came after the close, which is finished on an issue of nobody", () => {
   const theirs = (n: number, closedAtMs: number | null = null): IssueEnd => ({
     ...end(n, closedAtMs),
     assignees: ["Rival"],
@@ -680,6 +684,16 @@ test("a run whose issue no longer lists the login is superseded, or finished whe
   );
   assert.equal(
     outcomeOf(term("t1", 5, "done", { statusMs: 200 }), theirs(5, 100), none, ME, NO_ISSUE),
+    "superseded",
+  );
+  assert.equal(
+    outcomeOf(
+      term("t1", 5, "done", { statusMs: 200 }),
+      { ...theirs(5, 100), assignees: [] },
+      none,
+      ME,
+      NO_ISSUE,
+    ),
     "finished",
   );
   assert.equal(

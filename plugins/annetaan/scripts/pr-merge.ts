@@ -1,5 +1,6 @@
 import { pause } from "./clock.ts";
 import { run } from "./command.ts";
+import { driveIssue, stillHeld } from "./drive-run.ts";
 import { fetchBranch } from "./fetch.ts";
 import {
   checkList,
@@ -301,6 +302,12 @@ export const mergeAfterChecks = (target: MergeTarget): string => {
       `checks on #${m} still pending after ${Math.round((performance.now() - settleStart) / 60_000)} minutes: ${checkNames(settled.checks, ["pending"])}`,
       { pr: m },
     );
+  }
+  const driven = driveIssue();
+  if (driven !== null && !stillHeld(main, nameWithOwner(view), driven)) {
+    stop("not-driven", `#${driven} is no longer held by the drive that started this run`, {
+      pr: m,
+    });
   }
   if (field(pr, "isDraft") === true) {
     const ready = run(["gh", "pr", "ready", String(m)], { cwd: main });

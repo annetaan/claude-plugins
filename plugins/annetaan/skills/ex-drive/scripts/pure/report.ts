@@ -49,10 +49,19 @@ export type HeldWhy =
 
 type Shown = { readonly number: number; readonly url: string };
 
+export type LetGoNews = {
+  readonly url: string | null;
+  readonly error: string | null;
+  readonly prs: readonly string[];
+  readonly branches: readonly string[];
+  readonly worktrees: readonly string[];
+};
+
 type Events = {
   readonly closed: readonly Listing[];
   readonly returned: readonly Returned[];
   readonly superseded: readonly Listing[];
+  readonly letGo: readonly LetGoNews[];
 };
 
 export type Report =
@@ -150,6 +159,22 @@ const returnedLine = (returned: Returned): string =>
 const supersededLine = (superseded: Listing): string =>
   `- Closed the tab${onIssue(superseded)} because another machine or a person holds that issue now, or another machine is taking it over.`;
 
+const removedOf = (news: LetGoNews): readonly string[] => [
+  ...news.prs.map((url) => `  Closed its pull request ${url}`),
+  ...news.branches.map((branch) => `  Deleted its branch ${quoted(branch)}.`),
+  ...news.worktrees.map((path) => `  Removed its worktree ${quoted(path)}.`),
+];
+
+const letGoLine = (news: LetGoNews): string => {
+  const run = `the run${news.url === null ? "" : ` on ${news.url}`} that another machine took over`;
+  return [
+    news.error === null
+      ? `- Cleaned up ${run}. Its work report is in work-reports/ of the main clone.`
+      : `- Could not finish cleaning up ${run}, and the drive tries again in every round: ${quoted(news.error)}.`,
+    ...removedOf(news),
+  ].join("\n");
+};
+
 const leftLine = (left: LeftIssue): string =>
   left.why === "order"
     ? `- Left ${left.url} to the member ${quoted(left.to)}, who has more weekly usage to spare.`
@@ -163,6 +188,7 @@ const eventLines = (report: Report): readonly string[] =>
         ...report.closed.map(closedLine),
         ...report.returned.map(returnedLine),
         ...report.superseded.map(supersededLine),
+        ...report.letGo.map(letGoLine),
       ];
 
 const localTimeOf = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;

@@ -58,6 +58,10 @@ code each step stands for:
   read, so at least one of them sees the other.
 - **The run's start check** (`takeWrite` in `scripts/issue.ts`): a drive's run writes nothing. It works only on an open
   issue that is assigned to its login alone and carries `driving` and not `doing`, and stops on any other.
+- **The owner check and the merge** (`heldAlone` in `scripts/pure/drive-terminal.ts`, `stillHeld` in
+  `scripts/drive-run.ts`, `mergeAfterChecks` in `scripts/pr-merge.ts`): a drive's run that is ready to merge reads its
+  issue once more. It goes on only when the issue is assigned to its login alone and carries `driving` and not `doing`,
+  and otherwise ends with nothing merged. The merge is a step of its own after the read, and closes the issue.
 
 One step of the clock is 5 minutes. A drive ticks one or more times in each step, as it looks every 2 minutes.
 
@@ -69,8 +73,9 @@ The promises are invariants:
 
 - `oneDepsRun`: at most one ex-deps run writes at a time, counting only the runs whose machine has not slept since the
   run's last check of its lock. A run's writes take no clock step unless its machine sleeps.
-- `oneRunPerIssue`: at most one machine runs an issue, of the machines that are awake and whose drive has ticked since
-  they woke.
+- `oldRunStops`: on a machine that is awake and between two ticks, no live run works on an issue whose last tick read
+  it assigned to others. Two machines may run one issue for a while, and this ends the older run.
+- `mergesOnlyHeld`: every merge of a drive's run follows an owner check that read the issue as held by its login alone.
 - `withinSlots`: a machine never holds more runs than its slots.
 - `manualRunsUntouched`: an issue nobody held that a person took up by hand is never claimed, run or released by a
   drive.
@@ -93,7 +98,9 @@ run stopped at its apply because its lock lapsed), `depsByHand` (a person's ex-d
 starts nothing), `runSuperseded` (a run superseded on its machine), `returned` (a stopped run returned), `released` (a run
 released by closing its tab), `claimReturned` (a claim undone because the issue carries `ask`), `returnKept` (a return
 that stopped halfway kept in the machine comment) and `leftToOther` (a tick with a free slot leaving an issue it could
-start).
+start), `runsOverlap` (two machines running one issue), `runMerged` (a run merged after its owner check), `mergeRefused`
+(a run that ended at its owner check) and `mergedInGap` (a merge of an issue that moved between the check and the
+merge, which no read can prevent).
 
 ### Pinned races
 
@@ -130,12 +137,15 @@ and an ex-deps run's step six times each, the rest once. Other choices keep the 
   checks them.
 - A third drive, which may take over an issue while a stopped machine still announces it. `tests/ex-drive-pick.test.ts`
   checks that an announcement binds only the login it names.
+- The cleaning after a lost run (`scripts/let-go.ts`), which touches only what one machine's run made, and the label
+  repair of a run that goes on (`scripts/pure/label-repair.ts`), which only a read that lags behind writes makes
+  necessary. `tests/ex-drive.test.ts` and `tests/ex-drive-let-go.test.ts` check them.
 - A `gh` call that fails. Two ex-deps runs deleting the same lapsed lock comment get a 404 from GitHub, which
   `deps.sh` takes as deleted.
 - The judge's one retry, a second apply under the same lock, which checks the lock again as the first did.
 - An ex-deps run whose machine sleeps between its check of the lock and its writes. Its lock lapses while it sleeps,
   another run takes it, and both write. GitHub has no conditional write. `oneDepsRun` leaves such a run out by name.
-- GitHub reads that lag behind writes: every read in the model sees every earlier write. A trial copy of the model let one kind of read at a time return GitHub as it stood a few writes earlier in the same step of the clock, as a whole earlier state. Where every read shows the earlier writes of its own process, a drive's tick, a run or an ex-deps run, the comments of both dashboards and a run's start check broke nothing. The issues read broke `oneRunPerIssue`: a machine back from silence keeps its run for one tick after another drive took its issue over. `claimOf` broke `takerStaysAssigned` the way the take of a person who adds `doing` below does, over a window longer by the lag. Where a read can also miss the writes of its own process, the heartbeats broke `oneRunPerIssue`, `noWriteOnLostIssue` and `returnedToPeople`, and the issues read broke `returnedToPeople` too. GitHub documents neither the lag nor whether a read shows its reader's own writes. #537 holds the trial and its replays.
+- GitHub reads that lag behind writes: every read in the model sees every earlier write. A trial copy of the model let one kind of read at a time return GitHub as it stood a few writes earlier in the same step of the clock, as a whole earlier state. Where every read shows the earlier writes of its own process, a drive's tick, a run or an ex-deps run, the comments of both dashboards and a run's start check broke nothing. `claimOf` broke `takerStaysAssigned` the way the take of a person who adds `doing` below does, over a window longer by the lag. Where a read can also miss the writes of its own process, the heartbeats broke `noWriteOnLostIssue` and `returnedToPeople`, and the issues read broke `returnedToPeople` too. `oldRunStops` and `mergesOnlyHeld` held with every one of these reads late, its own writes missed or not: a late issues read only keeps the older run for a tick longer, and a late owner check can still let it merge, as in `mergedInGap`. GitHub documents neither the lag nor whether a read shows its reader's own writes. #537 holds the trial and its replays.
 - A drive session that hangs while its runs keep working, which no comment on GitHub can tell from a dead machine.
 - The window between a machine waking and its drive's first tick, which no protocol on GitHub can close. The
   promises about runs count only machines whose drive has ticked since they woke.

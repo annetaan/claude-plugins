@@ -139,8 +139,12 @@ plain issue it means a person took it, so `ex-drive` neither starts nor goes on 
 
 `ex-drive` adds `driving` to a plain issue or a parent before it starts a run on it, after it assigned the drive's login
 and read that the issue carries no `ask` and, when plain, no `doing`. In that run `take` writes nothing, and stops
-`not-driven` when the drive no longer holds the issue. The drive takes `driving` off with its assignee when it returns a
-stopped run to a human, adding `ask` and a comment, and when the user closes a run's tab by hand, adding nothing.
+`not-driven` when the drive no longer holds the issue. Right before a merge, `flow.sh merge`, `run.sh merge` and
+`run.sh merge-project` read that issue again, which for a project is the parent, and stop `not-driven` unless it is
+assigned to the drive's login alone, carries `driving` and, when plain, no `doing`. While the run goes on, the drive
+puts a missing `driving` back, and takes off an `ask` that another drive's late return added. The drive takes `driving`
+off with its assignee when it returns a stopped run to a human, adding `ask` and a comment, and when the user closes a
+run's tab by hand, adding nothing.
 `doing` outranks it: the drive takes `driving` alone off a plain issue that carries both. It stays on a closed issue
 too.
 

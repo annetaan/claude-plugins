@@ -96,15 +96,27 @@ case "$1 $2" in
     echo '[{"name":"test","bucket":"'"$result"'","link":"https://example.com/test"}]'
     [ "$result" = pass ] || exit 1 ;;
   "pr merge") ;;
+  "api user") echo '{"login":"me"}' ;;
+  "api repos/o/r/issues/1") echo '{"assignees":[{"login":"rival"}],"labels":[{"name":"project"},{"name":"driving"}]}' ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
 `,
   { mode: 0o755 },
 );
 
+writeFileSync(
+  join(bin, "hc"),
+  `#!/usr/bin/env bash
+echo '{"address":"t3","created_ms":1,"labels":{"annetaan.ex-drive":"run","annetaan.ex-drive.issue":"1"}}'
+`,
+  { mode: 0o755 },
+);
+
 const env = {
   ...Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => name !== "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"),
+    Object.entries(process.env).filter(
+      ([name]) => name !== "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS" && name !== "HC_TERMINAL_ID",
+    ),
   ),
   PATH: `${bin}:${process.env["PATH"] ?? ""}`,
   HOME: home,
@@ -146,10 +158,10 @@ type Merged = {
   readonly from?: string;
 };
 
-const mergeProject = (): Merged => {
+const mergeProject = (more: Readonly<Record<string, string>> = {}): Merged => {
   const result = spawnSync("bash", [script, "merge-project", "1"], {
     cwd: realpathSync(clone),
-    env,
+    env: { ...env, ...more },
     encoding: "utf8",
   });
   assert.equal(result.status, 0, result.stderr);
@@ -211,4 +223,11 @@ test("merge-project with no project prints the usage and exits 1", () => {
   });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /run\.sh merge-project <P>/u);
+});
+
+test("merge-project: a drive's run whose parent moved stops not-driven before gh pr merge", () => {
+  setProject("CLOSED", "BEHIND", [projectPr], "pass");
+  const out = mergeProject({ HC_TERMINAL_ID: "t3" });
+  assert.deepEqual([out.status, out.reason, out.pr], ["stop", "not-driven", 5]);
+  assert.equal(merged(), false);
 });
