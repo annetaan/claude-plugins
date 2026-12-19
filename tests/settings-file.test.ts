@@ -8,7 +8,7 @@ import {
   mergeResolver,
   SETTINGS_PATH,
 } from "../plugins/annetaan/scripts/pure/settings-file.ts";
-import { sharedFiles } from "../plugins/annetaan/scripts/pure/deps-graph.ts";
+import { conflictingFiles } from "../plugins/annetaan/scripts/pure/deps-graph.ts";
 import { parseLevelFile } from "../plugins/annetaan/scripts/pure/level-file.ts";
 import { parseOrderSettings } from "../plugins/annetaan/scripts/pure/order-settings.ts";
 import { kindOf } from "./settled-kinds.ts";
@@ -71,9 +71,10 @@ test("this repository's merge-resolver-files names exactly the files the merge r
   const listed = spawnSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" });
   assert.equal(listed.status, 0, listed.stderr);
   const paths = listed.stdout.split("\0").filter((path) => path !== "");
-  const settled = paths.filter(
-    (path) => sharedFiles([path], [path], settings.settledFiles).length === 0,
-  );
+  const settled = paths.filter((path) => {
+    const files = [{ path, kind: "wide" }] as const;
+    return conflictingFiles(files, files, settings.settledFiles).length === 0;
+  });
   assert.ok(settled.length > 0);
   assert.deepEqual(
     settled,

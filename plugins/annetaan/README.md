@@ -213,7 +213,10 @@ question takes its recommended answer, marked `(by model)` in the design, and ea
 always starts from the default branch. When the review does not approve within its round cap, the change goes up as
 a draft pull request headed `## Not approved`, and nothing merges it. A repository turns express mode on with
 `express: true` and `decisions: issue`, the default, or `decisions: pr` in its [settings file](#levels), which `/annetaan:settings` asks about. Without them, `ex-workflow` stops
-before it makes a worktree. `mode=express` in the args of `/annetaan:workflow` runs express mode without the merge.
+before it makes a worktree. When the pull request conflicts with the default branch, also because that branch moved
+while the checks ran, `ex-workflow` resolves the conflict as `/annetaan:workflow` does for an open pull request, then
+tries the merge again, up to 3 times. After that, or when a resolution pushes nothing, the pull request stays open for
+you. `mode=express` in the args of `/annetaan:workflow` runs express mode without the merge.
 
 What it needs: what `workflow` needs, and push access to the default branch.
 
@@ -550,8 +553,10 @@ it stays in the run's work report, or in a temporary directory.
 ### ex-deps
 
 `/annetaan:ex-deps` ([details](skills/ex-deps/SKILL.md)) keeps the blocked-by relationships between your open issues
-true to what each one needs and to the files each one changes, so that two issues free to start at once never change the
-same file, apart from the files your merge-resolver settles. A judge agent reads each issue whose text changed since its
+true to what each one needs and to the files each one changes, so that two issues free to start at once never make
+changes to a file that are likely to conflict, apart from the files your merge-resolver settles. Changes are likely to
+conflict when both issues change the same section of a file, or one changes it widely. Two issues that only add to a
+file, or that change different sections of it, get no edge. A judge agent reads each issue whose text changed since its
 last judgement, and the code at origin's default branch. The skill records what it found in one `**[ex-deps]**
 Dependencies` comment per issue, draws the edges that follow, and lists what it added and removed, the pairs it could
 not order, and the issues that wait on you. Run again with nothing changed, it spawns no agent and changes no edge or
@@ -610,9 +615,10 @@ took by hand meanwhile carries `doing`, and the drive leaves it to you as it is.
 issue meanwhile, the drive writes nothing more on it. Then it starts up to `runs` runs at once, two by default, each in
 a tab of its own with Remote Control named `<space>: #<n>`: `/annetaan:ex-workflow` for a plain issue and
 `/annetaan:ex-pj-auto` for a project parent. It picks only issues that no open issue blocks, lowest number first, never
-starts two issues at once whose ex-deps records name the same file, other than one `merge-resolver-files` lists, and
-leaves alone a plain issue labelled `doing`, and a project parent whose next step waits on you. Each run starts with
-your own settings and permissions.
+starts two issues at once whose ex-deps records show changes to a file that are likely to conflict (both change the
+same section, or one changes the file widely), other than a file `merge-resolver-files` lists, and leaves alone a plain
+issue labelled `doing`, and a project parent whose next step waits on you. Each run starts with your own settings and
+permissions.
 
 Between reports a script runs the drive's ticks itself, every 2 minutes and whenever a run's turn ends, and the drive
 speaks only when something changed: a run started, closed or was handed back, the report says something new, a run's
@@ -806,7 +812,7 @@ review, `annetaan:pj-planner`, in `pj-plan` and in `pj-auto`'s split step, and `
 | `annetaan:pr-humans-writer` | sonnet | medium | one comment for `pr-humans`. reads only the gathered files. drafts how people took part in one pull request |
 | `annetaan:try-it-builder` | opus | medium | one option for `try-it`. builds the smallest page or command that shows it, and changes nothing in the repository |
 | `annetaan:settings-evaluator` | opus | high | evaluation for `settings`. reads the code and the review counts and proposes a level |
-| `annetaan:ex-deps-judge` | opus | medium | the judgement for `ex-deps`. reads the issues whose text changed and the code, and returns the files each one changes and the issues it needs first |
+| `annetaan:ex-deps-judge` | opus | medium | the judgement for `ex-deps`. reads the issues whose text changed and the code, and returns the files each one changes, how much of each, and the issues it needs first |
 
 `annetaan:workflow-design`, `annetaan:pj-planner` and `annetaan:pj-issue-writer` can write files, and their roles confine that to a scratch directory, and for `annetaan:workflow-design` also to the run's files in the work directory. The reviewers write only their probes and their seat file, and run code only through `flow.sh`.
 
