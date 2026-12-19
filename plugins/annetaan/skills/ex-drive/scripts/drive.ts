@@ -63,6 +63,11 @@ import {
   shownOf,
   spaceOf,
   topicOf,
+  UNANSWERED_LABEL,
+  UNANSWERED_LIMIT_MS,
+  unansweredStep,
+  WINDOW_SILENT,
+  windowSilent,
   POLL_SECONDS,
   WAIT_TURN_SECONDS,
   WAIT_CEILING_SECONDS,
@@ -218,6 +223,13 @@ tick    Keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard 
         last 24 hours: the pull requests merged into the default branch, with the issues each closes and the
         titles of its ## Run decisions section, the open issues labelled decision created since then, and what
         waits on the user.
+        {"status":"unanswered","report"}: Herdr.app's window did not answer herdr-app ls, which printed
+        {"error": "${WINDOW_SILENT}"}. The tick edits only the time of its heartbeat, so no other drive takes
+        over its issues, and its runs go on. The drive terminal's label ${UNANSWERED_LABEL} keeps the time of the
+        first such look since the last answered one. The first answered tick removes it, and so does every stop of
+        tick and wait but not-drive and every exit 1 of theirs but a usage error, so a streak never outlives the
+        drive's end. Once the window has
+        not answered for ${UNANSWERED_LIMIT_MS / 60_000} minutes, the tick stops herdr. Any other error of herdr-app stops herdr at once.
         Each report names the runs started, the runs that finished, the runs that stopped and were returned on
         their issue, and the runs whose issue another login holds now, whose plain issue a person took and
         labelled doing, or whose issue another login announced it takes from this one, each killed and removed.
@@ -247,6 +259,8 @@ wait    Runs the round tick runs every ${POLL_SECONDS} seconds, and also when a 
         ${POLL_SECONDS} seconds or the retry time of reason unread, only when the report started, closed, returned
         or superseded a run, or states something else than ${SHOWN_LABEL} says. A report that states what the label
         says tells only the runs it started, closed, returned or superseded, and is empty with none.
+        A round whose report is unanswered prints nothing and writes no ${SHOWN_LABEL}, and the look after it
+        waits the full ${POLL_SECONDS} seconds, whatever the until of ${HELD_LABEL} says.
         {"status":"woke"}: someone typed into the drive. No round ran.
         {"status":"quiet"}: ${WAIT_CEILING_SECONDS} seconds passed and every round's report was the same as the
         last one printed.
@@ -279,13 +293,21 @@ const parsed = (text: string, what: string): unknown => {
   }
 };
 
-const app = <T>(args: readonly string[]): T => {
+const appResult = <T>(
+  args: readonly string[],
+): { readonly ok: T } | { readonly failed: string } => {
   const result = run(["herdr-app", ...args]);
   if (result.code !== 0) {
-    const text = result.stdout.trim() === "" ? result.stderr.trim() : result.stdout.trim();
-    return halt("herdr", text);
+    return {
+      failed: result.stdout.trim() === "" ? result.stderr.trim() : result.stdout.trim(),
+    };
   }
-  return parsed(result.stdout, `herdr-app ${args.join(" ")}`) as T;
+  return { ok: parsed(result.stdout, `herdr-app ${args.join(" ")}`) as T };
+};
+
+const app = <T>(args: readonly string[]): T => {
+  const result = appResult<T>(args);
+  return "failed" in result ? halt("herdr", result.failed) : result.ok;
 };
 
 type CoreError = { readonly kind: string; readonly message: string };
@@ -332,8 +354,9 @@ const listed = (
     options,
   ).terminals;
 
-const spaces = (): readonly AppSpace[] =>
-  app<{ readonly spaces: readonly AppSpace[] }>(["ls"]).spaces;
+type Spaces = { readonly spaces: readonly AppSpace[] };
+
+const spaces = (): readonly AppSpace[] => app<Spaces>(["ls"]).spaces;
 
 const plugin = resolve(import.meta.dirname, "../../..");
 
@@ -862,12 +885,46 @@ const heldLineFrom = (
       }
     : { reason: "unread", keep: room.keep, until, readAt };
 
+const localIsoAt = (ms: number): string => localIsoOf(ms, -new Date(ms).getTimezoneOffset());
+
+const unanswered = (self: string, own: CoreDetail, text: string): Report => {
+  const now = Date.now();
+  const kept = own.labels?.[UNANSWERED_LABEL];
+  const step = unansweredStep(kept, now);
+  const since = localIsoAt(step.firstMs);
+  if (step.status === "stop") {
+    return halt("herdr", `${text} (the window has not answered since ${since})`);
+  }
+  if (kept === undefined) {
+    core(["label", self, `${UNANSWERED_LABEL}=${new Date(now).toISOString()}`]);
+  }
+  const full = repo();
+  const login = gh(["api", "user", "--jq", ".login"]).trim();
+  const dashboard = keptDashboard(full, DRIVE_DASHBOARD);
+  machineRefreshed(full, dashboard.number, login, now);
+  return {
+    status: "unanswered",
+    since,
+    stopsAt: localIsoAt(step.firstMs + UNANSWERED_LIMIT_MS),
+    dashboard: { number: dashboard.number, url: dashboard.url },
+  };
+};
+
 const tick = (self: string, { own, main }: Drive): Report => {
   const runs = countOf(own.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS;
   if (!expressOn(main)) {
     return halt("express-off", "");
   }
-  const all = spaces();
+  const looked = appResult<Spaces>(["ls"]);
+  if ("failed" in looked) {
+    return windowSilent(looked.failed)
+      ? unanswered(self, own, looked.failed)
+      : halt("herdr", looked.failed);
+  }
+  if (own.labels?.[UNANSWERED_LABEL] !== undefined) {
+    core(["label", self, `${UNANSWERED_LABEL}=`]);
+  }
+  const all = looked.ok.spaces;
   const space = spaceOf(all, self);
   if (space === undefined) {
     return halt("herdr", `the drive terminal ${self} is in no space of Herdr.app`);
@@ -1042,9 +1099,7 @@ const tick = (self: string, { own, main }: Drive): Report => {
   const weekly =
     room !== null && "sevenDay" in room ? weeklyOf(room.sevenDay, room.keep, readAtMs) : keptWeekly;
   const waitUntil =
-    room !== null && room.status === "wait"
-      ? localIsoOf(Date.parse(room.until), -new Date(Date.parse(room.until)).getTimezoneOffset())
-      : null;
+    room !== null && room.status === "wait" ? localIsoAt(Date.parse(room.until)) : null;
   const held: HeldLine | null = !canStart
     ? null
     : room === null
@@ -1244,9 +1299,9 @@ const nobody: RunOptions = {
 
 type Look = { readonly by: WokeBy; readonly answers: readonly WaitAnswer[] };
 
-const look = (self: string, own: CoreDetail): Look => {
+const look = (self: string, own: CoreDetail, heldWakes: boolean): Look => {
   const began = Date.now();
-  const held = heldLineOf(own);
+  const held = heldWakes ? heldLineOf(own) : null;
   const heldIn = held === null ? null : Date.parse(held.until) - began;
   const answers: WaitAnswer[] = [];
   for (;;) {
@@ -1270,9 +1325,10 @@ const wait = (args: readonly string[]): string => {
   const self = selfOf();
   const began = Date.now();
   let spent: readonly WaitAnswer[] = [];
+  let answered = true;
   while (lookFits(spent, Date.now() - began)) {
     const { own } = driveOf(self, nobody);
-    const { by, answers } = look(self, own);
+    const { by, answers } = look(self, own, answered);
     spent = [...spent, ...answers];
     if (by === "message") {
       return statusLine({ status: "woke" });
@@ -1280,6 +1336,10 @@ const wait = (args: readonly string[]): string => {
     const told = by === "news" || (by === "held" && heldLineOf(own)?.reason === "usage");
     const drive = driveOf(self);
     const report = tick(self, drive);
+    answered = report.status !== "unanswered";
+    if (!answered) {
+      continue;
+    }
     if (told || hasEvents(report) || reportKeyOf(report) !== drive.own.labels?.[SHOWN_LABEL]) {
       return shownLine(self, drive.own, report, "wait");
     }
@@ -1304,6 +1364,13 @@ const main = (argv: readonly string[]): string => {
   try {
     return SUBCOMMANDS[command](rest);
   } catch (error) {
+    if (
+      command !== "start" &&
+      !(error instanceof UsageError) &&
+      !(error instanceof Halt && error.reason === "not-drive")
+    ) {
+      run(["hc", "label", "--json", selfOf(), `${UNANSWERED_LABEL}=`]);
+    }
     if (error instanceof Halt) {
       return stop(error.reason, stopMessage(error.reason, command, error.detail));
     }

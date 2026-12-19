@@ -637,7 +637,9 @@ that the project was split.
 
 A Mac that sleeps stops the drive, so after the start the skill gives you `sudo pmset -c sleep 0` to run in your own
 terminal, with the command that puts your value back after you close the drive's tab. It gives neither when sleep on
-AC power is already off. Keep the lid and Herdr.app open and the power connected while the drive runs.
+AC power is already off. Keep the lid and Herdr.app open and the power connected while the drive runs. When
+Herdr.app's window does not answer, the drive skips the round, keeps its runs going and looks again 2 minutes later.
+It stops only once the window has not answered for 30 minutes.
 
 The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its
 [settings file](#levels), and stops starting runs when that is turned off. One drive runs per clone. Run the skill

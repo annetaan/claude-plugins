@@ -16,6 +16,11 @@ export const STALE_LABEL = "annetaan.ex-drive.stale";
 export const KEEP_LABEL = "annetaan.ex-drive.keep";
 export const HELD_LABEL = "annetaan.ex-drive.held";
 export const SHOWN_LABEL = "annetaan.ex-drive.shown";
+export const UNANSWERED_LABEL = "annetaan.ex-drive.unanswered";
+
+export const WINDOW_SILENT = "the window did not answer";
+
+export const UNANSWERED_LIMIT_MS = 30 * 60_000;
 
 export const DRIVE_TAB = "ex-drive";
 
@@ -175,6 +180,15 @@ const heldLineOfText = (text: string): HeldLine | null => {
   return reason === "usage" && seven !== null && (fiveHour === null || five !== null)
     ? { reason, keep, until, readAt, fiveHour: five, sevenDay: seven }
     : null;
+};
+
+export const windowSilent = (text: string): boolean => objectOf(text)?.["error"] === WINDOW_SILENT;
+
+export type UnansweredStep = { readonly status: "skip" | "stop"; readonly firstMs: number };
+
+export const unansweredStep = (label: string | undefined, now: number): UnansweredStep => {
+  const firstMs = label === undefined ? now : Date.parse(label);
+  return { status: now - firstMs >= UNANSWERED_LIMIT_MS ? "stop" : "skip", firstMs };
 };
 
 export const heldLineOf = (detail: CoreDetail): HeldLine | null => {
