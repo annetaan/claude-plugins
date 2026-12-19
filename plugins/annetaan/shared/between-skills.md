@@ -42,8 +42,8 @@ questions that change the cut into projects or a parent's `## Design`. `pj-auto`
 steps ask nothing else but the one question **The start** in `pj-auto/steps/issue.md` raises before a merge with no
 review and, with `decisions: ask`, the approval of each decision a run makes that its issue does not settle
 (`workflow/ask.md`); an express drive (`pj-auto/express.md`) asks neither, nor which project to take: the split's decisions are boxes in the parent's `## Decisions`, written by the split step before it files
-anything (`format.md`, **The split**), and a split the doctor step finds and a ticked option the code rules out become decisions appended to the issue, while
-two boxes ticked in one decision are reported for the user to leave one.
+anything (`format.md`, **The split**), and a ticked option the code rules out becomes a decision appended to the issue. A split the doctor step finds
+becomes such a decision only with `decisions: ask`; otherwise that step files it or records why the issue stays one. Two boxes ticked in one decision are reported for the user to leave one.
 
 ## Principle
 
@@ -156,7 +156,8 @@ A project counts as split by having a sub-issue (**Picking the project**), not b
 leaves a comment** on the issue saying what changed and where. A skill marks that comment (see **Comments**).
 
 An issue loses `blocker` when it gets `ready`. The doctor step adds the one and removes the other in one `issue.sh
-label` call.
+label` call. It removes `blocker` alone when only an open decision keeps `ready` off, because the user comes first
+there, as after a `decision` stop.
 
 **Whenever the issue step takes `ready` off an issue, it adds `blocker`**, except on a `decision` stop. There the issue
 holds a decision only the user can settle, so the user comes first, and the doctor step after the tick. Any other issue it

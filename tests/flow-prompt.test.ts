@@ -264,6 +264,19 @@ test("prompt: design of an express run carries the Express line", () => {
   holds(text, `${EXPRESS_LINE}\n\nWork directory: ${W}\n`);
 });
 
+const EXPRESS_ISSUE_LINE = "Express: nobody reviews this issue's pull request before it merges.";
+
+test("prompt: design of an express issue run says that nobody reviews its pull request, and of an ordinary one holds no Express line", () => {
+  setup();
+  const W = begun(...issueFlags("12", "88"), "--express", "--level", "high", "--source", "default");
+  const { text } = prompted("design");
+  holds(text, `Handover notes: ${W}/notes.md\n\n${EXPRESS_ISSUE_LINE}\n\nScratch:`);
+  lacks(text, EXPRESS_LINE);
+  setup();
+  begun(...issueFlags("12", "88"), "--level", "high", "--source", "default");
+  lacks(prompted("design").text, "Express:");
+});
+
 test("prompt: design of an ordinary run carries no Express line", () => {
   setup();
   begun(...STANDALONE, "--level", "high", "--source", "default");

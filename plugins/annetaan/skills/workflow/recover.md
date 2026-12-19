@@ -11,8 +11,8 @@ them back from the run's files and from git, and names the one step to run next.
    When it prints another path than the last `worktree` line names, enter that worktree again (**The worktree** step 4
    in `worktree.md`). A resume has entered it already, and pj-auto's issue step stays in `<MAIN>`.
 2. Run `<plugin>/scripts/flow.sh status <WT>`, and read the entry's file again: `standalone.md`, `from-pr.md`,
-   `pj-auto/steps/run-issue.md` or `pj-auto/steps/run-sync.md`, `express.md` too when `express` is true, and
-   `ask.md` too when `decisions` is `ask`.
+   `pj-auto/steps/run-issue.md` or `pj-auto/steps/run-sync.md`, `express.md` too in a standalone run with
+   `express` true, and `ask.md` too when `decisions` is `ask`.
    - `base`, `head`, `pr`, `issue`, `parent`, `express` and `decisions` come from it, and so do `start` and `workdir`, written out in full as
      `<START>` and `<WORKDIR>`.
    - Each agent's model and effort come from `agents` and `seats`, the design from `files`, and the progress from
@@ -56,7 +56,7 @@ entry that prints the code.
 - `verify`: step 2 of **Review** in `loop.md`.
 - `respond`: `flow.sh prompt <WT> respond <scope>`, then **Respond** in `loop.md`. With no implementation session alive, run `flow.sh prompt <WT> work <scope>`
   instead and make its `Agent` call: that prompt names the round file to answer.
-- `round-cap`: **The round cap** in `loop.md`, as the entry's file says, or in `express.md` in an express run. When the user already said keep going in
+- `round-cap`: **The round cap** in `loop.md`, as the entry's file says, or in `express.md` in a standalone run with `express` true. When the user already said keep going in
   this run, `respond`.
 - `commit`: `flow.sh prompt <WT> commit <scope>`, then **Commit** in `loop.md`; with `files.notApproved` set, step 2 of **The round cap** in `express.md`.
 - `bring-base-in`: standalone, **Bringing the base in** in `standalone.md`, then the finish from **The work report**

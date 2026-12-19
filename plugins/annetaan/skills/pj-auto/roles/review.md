@@ -38,8 +38,8 @@ the code. Then read the issues against each other.
 
 - **`ticked-not-held`: A ticked box the body does not hold.** Another option than the recommended one is ticked, and
   its lines change the file list or reach past this task, or the design says something the ticked option makes untrue.
-  It also covers a ticked `Split as proposed` in a split decision a writer appended, recommended as it is: the body
-  is still one task, and the writer returns the split.
+  It also covers a ticked `Split as proposed` in a split decision a writer appended under `Decisions: ask`,
+  recommended as it is, while the body is still one task: the writer returns the split.
 - **`decision-changed`: A `(by model)` decision of the parent the user overturned**, an entry of
   `parent.modelDecisions` with `overturned` true. One finding on the parent that names `D<k>`, the option the user
   ticked, and the sentence `## Design` will carry for it, and that `(by model)` comes off the unticked option. Then a
@@ -93,14 +93,15 @@ the code. Then read the issues against each other.
   line and whether it can be taken back, which decides whether the writer leaves it open or ticks it `(by model)` on
   the parent. A question that does not pass is no finding, or a `settleable` finding when it already stands as an open
   decision.
-- **`two-tasks`: An issue that is two tasks**: one of the three reasons to cut holds between two parts of it: a
-  decision only a person can make sits between them (`decision`), they carry different risk and one should reach
-  users first (`risk`), or they can run in parallel (`parallel`) (**Where to split** in `shared/judgement.md`). Size alone is no finding, and neither is a long file list. No
-  finding when the body already holds a decision on that split, while it is open and while `Keep one task` is ticked.
-  Once `Split as proposed` is ticked, it is `ticked-not-held` instead.
+- **`two-tasks`: An issue that is two tasks**: one of the three reasons to cut holds between two parts of it
+  (**Where to split** in `shared/judgement.md`). Name one reason: `parallel` or `risk` when one of them holds, and a
+  decision that also sits between the parts is then a `question` finding of its own; `decision` only when neither
+  holds. Size alone is no finding, and neither is a long file list. No finding when the body holds a decision on that
+  split, while it is open and while `Keep one task` is ticked, or when its `### Model decisions` says that
+  these parts stay one task. Once `Split as proposed` is ticked, it is `ticked-not-held` instead.
   An issue labelled `blocker` whose `**[pj-auto]**` comment says that its run found three parts or more that a
   reviewer can judge each on its own is a `two-tasks` finding too: name the parts the comment lists, and the reason to
-  cut between them, or say that none of the three holds and the parts stay one issue.
+  cut between them, or say that none of the three holds.
 - **`parent-assumption`: A parent assumption that no longer holds.**
   - **Triggers.** The parent's `## Design` keeps a branch whose assumption the project changes and names no one it
     serves (**Assumptions** in `shared/judgement.md`). Or two or more issues carry the same
@@ -114,7 +115,7 @@ the code. Then read the issues against each other.
     in` pointer. When it cannot be taken back, raise a `question` finding on the sub-issue that
     implements the branch. The `question` line gives the decision its number `D<k>`, the next after the highest
     `D<n>` in that body, counting every finding on the same issue that appends a decision, `question`, `ruled-out`
-    and `two-tasks`, in the order the block lists them. The parent's
+    and, with `Decisions: ask`, `two-tasks`, in the order the block lists them. The parent's
     sentence becomes `decided in #<n> D<k>` with that same `D<k>`.
   - **Follow-up.** Once that decision is settled, a `parent-mismatch` finding carries the ticked answer into the
     parent.
@@ -137,14 +138,16 @@ cannot act on is noise.
 
 One block per issue with a finding, the parents included, as `#<n>`, and in each block one line per finding:
 the name of its kind in backticks, what you saw, and what would fix it, naming paths and symbols, never line numbers.
-`reader-broken`, `settleable`, `transitional` and `decision-changed` need no user. The three that do take these shapes:
+Three kinds take these shapes:
 
 - `two-ticked` says that only the user settles it, names the decision and lists its ticked options. It goes to no
   writer. On a parent, the parent's other findings go to no writer either until the user leaves one box ticked.
 - `ruled-out` names the decision `D<k>`, the ticked option, what in the code rules it out by path and symbol, and the
   options the code leaves. On a parent it says that it goes to no writer.
-- `two-tasks` names the parts, the reason (`decision`, `risk` or `parallel`) and why it holds, the paths of each part,
-  and the edges between them.
+- `two-tasks` names the parts, the paths of each, the edges between them, and the one reason (`parallel`, `risk` or
+  `decision`) and why it holds, or that none of the three holds. For `decision` it also gives what a `question`
+  finding gives, the question, its `Only you know:` line and whether it can be taken back, and the part that needs the
+  answer. No other part waits on that part.
 
 Then **edges**, one per line as `add #a blocked by #b` or `remove #a blocked by #b`. A parent edge is written
 `add #<P> blocked by #<Q>` or `remove #<P> blocked by #<Q>`.
@@ -156,6 +159,10 @@ Then **clear**: the open sub-issues with no finding, by number.
 After the writers' fixes, the main session sends you the issues it rewrote. Read them again, with the issues next to
 them, and return the same shape for those issues and for any other issue the rewrites reach. Keep what you read
 before. A finding you raised that the rewrite fixed is gone from the return.
+
+With the bodies come the `Parent decisions:` their writers returned, which you read as standing in the parent, and the
+parts of a split, named `#<n> part <k>`. They have no number yet: read each as an open sub-issue, and use that name for
+it in its block, in the edges and under **clear**.
 
 This happens up to four times in a doctor step. Every return has the same shape as the first, with no tags, and it is complete: it lists every finding still open on the project, on the issues the main session did not send this time too, and under **clear** every open sub-issue with no finding. Findings left on the
 fifth return are picked up by the next doctor step, so write them in a form a writer can act on.

@@ -41,6 +41,8 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
   <plugin>/scripts/flow.sh begin <WT> --entry issue --base <base> --level <level> --source <source> --issue <k> --parent <P> --tmp <$TMP> --decisions <decisions>
   ```
 
+  In an express drive the command also carries `--express` (**The prompts** in `express.md`).
+
   With `decisions` `ask`, read `workflow/ask.md` too: its **The decisions in review** runs in **The loop** below.
 
   From here on, `<START>`, `<WORKDIR>`, `<base branch>`, `<branch>`, `<n>` and `<P>` in this file are `start`, `workdir`,
@@ -117,8 +119,8 @@ By what comes back, the design session's report, the `Agent` result or `text` on
 - **`Stop: nothing left`**: nothing was committed. Return `nothing-left` with the evidence.
 - **`Stop: split`**: the issue holds three parts or more that a reviewer can judge each on its own, and nothing was
   written. Take **The stop procedure** with the reason `detail`, handing back the numbered parts as what the
-  comment of `run.sh stop` lists. The doctor step reads them there, and its project review asks the issue writer for
-  the split (`two-tasks` in `roles/review.md`).
+  comment of `run.sh stop` lists. The doctor step reads them there: its project review raises them as `two-tasks`
+  (`roles/review.md`), and the issue writer splits the issue or records why it stays one task.
 - **`Stop: ask`**: hand `Body:` to **A redrawn issue** in `steps/issue.md`. It comes back as the stop `decision`, or, as
   for any `Body:`, as the stop `user` (a human edited or closed the issue or the parent) or the stop `detail` (the body
   did not pass twice). **A redrawn issue** says when each happens.

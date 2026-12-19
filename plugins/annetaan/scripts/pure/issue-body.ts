@@ -651,7 +651,8 @@ export type LintCode =
   | "parent"
   | "edge"
   | "outcome"
-  | "decision-ticked";
+  | "decision-ticked"
+  | "decision-by-model";
 
 export type LintReason = { readonly code: LintCode; readonly fix: string };
 
@@ -696,6 +697,8 @@ export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
     "make the split one outcome: tasks (tasks, `## Decisions` `None.` or only `(by model)` decisions, no `- add` edge), decide (`## Tasks` `None.`, one or more open decisions, no `- add` edge), wait (`## Tasks` and `## Decisions` `None.`, an `- add` edge, `## Parent` `unchanged`) or no (`## Tasks`, `## Edges` and `## Decisions` `None.`, `## Parent` `unchanged`)",
   "decision-ticked":
     "leave every option of a decision a human settles unticked, `- [ ]`, and tick a decision the model settles on its `(recommended)` option alone, `- [x] <option> (recommended) (by model)`",
+  "decision-by-model":
+    "take the decision out of the sub-issue and return it under `Parent decisions:`; `(by model)` stands only in the parent's `## Decisions`",
 };
 
 export const SECTIONS_FIX = `use the sections ${SECTIONS.map((s) => `\`## ${s}\``).join(", ")}, in this order and no other \`## \` section`;
@@ -763,6 +766,10 @@ export const lint = (
       ...when(
         parsed.decs.some((d) => !d.optionLines),
         "option-shape",
+      ),
+      ...when(
+        parsed.decs.some((d) => d.byModel > 0),
+        "decision-by-model",
       ),
       ...decisionReasons(parsed.decs, parsed.sections.get("Decisions") ?? ""),
     ],

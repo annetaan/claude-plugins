@@ -275,8 +275,8 @@ reason.
 - **A human settles a decision by ticking its box on GitHub.**
 - **A decision that can be taken back is ticked by the model** (**What a human is asked** in `judgement.md`): its
   `(recommended)` option reads `- [x] <option> (recommended) (by model)`, and no other option carries `(by model)`.
-  Such a decision lives only in the parent's `## Decisions`, written by the split step or by `issue.sh decisions`,
-  never in a sub-issue. It is settled, so the project goes on. The human overturns it by unticking the `(by model)` box
+  Such a decision lives only in the parent's `## Decisions`, written by the split step or by `issue.sh decisions`.
+  It is settled, so the project goes on. The human overturns it by unticking the `(by model)` box
   and ticking another: `--next` then names the doctor step (`decision-changed`), which works the new answer into the
   project and takes `(by model)` off the old option. Once the project's pull request merges, a change is a new request.
 - **An answer that is none of the options** is a new option line the human writes and ticks, or a comment on the
@@ -296,8 +296,8 @@ reason.
 and say nothing that another option would make untrue. What an option changes beyond that is under its box. When the
 user ticks another option, the worker reads the design together with the lines under the ticked box.
 The doctor step has the writer redraw the body when those lines change the file list or reach past this task.
-**An issue with an appended split decision** (`Split as proposed` and `Keep one task`) keeps `## Design` drawn as one
-task, the one exception to writing it for the recommended option. A ticked `Split as proposed` is carried out by
+**An issue with an appended split decision** (`Split as proposed` and `Keep one task`), which a writer appends only
+with `decisions: ask`, keeps `## Design` drawn as one task, the one exception to writing it for the recommended option. A ticked `Split as proposed` is carried out by
 the doctor step filing the parts, not by a worker.
 
 **A sub-issue with no decisions** writes `None.` under `## Decisions`.
