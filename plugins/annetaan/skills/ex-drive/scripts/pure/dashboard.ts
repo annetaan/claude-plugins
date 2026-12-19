@@ -1,5 +1,6 @@
 import { DRIVE_HEARTBEAT_PREFIX } from "../../../../scripts/pure/comment-markers.ts";
 import type { DashboardComment } from "../../../../scripts/pure/dashboards.ts";
+import { sameLogin } from "./claim.ts";
 import { spareOf, type Member, type Weekly } from "./deal.ts";
 import type { Kind } from "./herdr.ts";
 import type { OpenIssue, Wait } from "./pick.ts";
@@ -22,7 +23,6 @@ export type MachineHeartbeat = {
   readonly free: number;
   readonly heldUntil: string | null;
   readonly weekly: Weekly | null;
-  readonly issues: readonly number[];
   readonly passed: ReadonlyMap<number, number>;
   readonly takingOver: Takeover | null;
   readonly givingBack: number | null;
@@ -39,7 +39,6 @@ export type HeartbeatInput = {
     readonly issue: number | null;
     readonly url: string | null;
   }[];
-  readonly issues: readonly number[];
   readonly passed: ReadonlyMap<number, number>;
   readonly updatedAtIso: string;
 };
@@ -55,13 +54,6 @@ const GIVING_BACK_LINE = "Giving back: ";
 const GIVING_BACK = /^Giving back: #([1-9]\d*)$/mu;
 
 const UPDATED_LINE = "Updated: ";
-
-const issuesOf = (body: string): readonly number[] => {
-  const line = body.split("\n").find((l) => l.startsWith(ISSUES_LINE)) ?? "";
-  return [...new Set([...line.matchAll(/#([1-9][0-9]*)/gu)].map((m) => Number(m[1])))].toSorted(
-    (a, b) => a - b,
-  );
-};
 
 const FREE_LINE = /^Runs: \d+ going, (\d+) of \d+ free$/mu;
 
@@ -121,7 +113,6 @@ export const parseHeartbeats = (
       free: Number(FREE_LINE.exec(comment.body)?.[1] ?? 0),
       heldUntil: HELD_LINE.exec(comment.body)?.[1] ?? null,
       weekly: weeklyOf(comment.body),
-      issues: issuesOf(comment.body),
       passed: passedOf(comment.body),
       takingOver: takingOverOf(comment.body),
       givingBack: givingBackOf(comment.body),
@@ -158,24 +149,23 @@ export const othersOf = (
     .filter((hb) => hb.login.toLowerCase() !== selfLogin.toLowerCase() && !hb.stale && hb.free > 0)
     .map(({ login, free, weekly }) => ({ login, free, weekly }));
 
-const takeableIssuesOf = (heartbeat: MachineHeartbeat): readonly number[] =>
-  heartbeat.issues.filter((n) => n !== heartbeat.givingBack);
-
-export const deadTakeoverIssuesOf = (
+export const silentMachinesOf = (
   heartbeats: readonly MachineHeartbeat[],
   selfLogin: string,
-): ReadonlyMap<number, ReadonlySet<string>> => {
-  const self = selfLogin.toLowerCase();
-  const dead = heartbeats.filter((hb) => hb.stale && hb.login.toLowerCase() !== self);
-  const numbers = [...new Set(dead.flatMap(takeableIssuesOf))];
-  return new Map(
-    numbers.map((n) => [
-      n,
-      new Set(
-        dead.filter((hb) => takeableIssuesOf(hb).includes(n)).map((hb) => hb.login.toLowerCase()),
-      ),
-    ]),
+): ReadonlyMap<string, number | null> =>
+  new Map(
+    heartbeats
+      .filter((hb) => hb.stale && !sameLogin(hb.login, selfLogin))
+      .map((hb) => [hb.login.toLowerCase(), hb.givingBack]),
   );
+
+export const takeable = (
+  silent: ReadonlyMap<string, number | null>,
+  issue: number,
+  assignee: string,
+): boolean => {
+  const givingBack = silent.get(assignee.toLowerCase());
+  return givingBack !== undefined && givingBack !== issue;
 };
 
 export const contestedIssuesOf = (
@@ -198,18 +188,19 @@ export const contestedIssuesOf = (
   );
 };
 
-export const ownHeartbeatIssuesOf = (
-  heartbeats: readonly MachineHeartbeat[],
-  selfLogin: string,
-): ReadonlySet<number> =>
-  new Set(
-    heartbeats
-      .filter((hb) => hb.login.toLowerCase() === selfLogin.toLowerCase())
-      .toSorted((a, b) => a.commentId - b.commentId)
-      .at(0)?.issues ?? [],
-  );
-
 const isoOf = (ms: number): string => new Date(ms).toISOString();
+
+const issuesLineOf = (going: HeartbeatInput["going"]): string => {
+  const numbers = going.flatMap((run) => (run.issue === null ? [] : [run.issue]));
+  return `${ISSUES_LINE}${
+    numbers.length === 0
+      ? "none"
+      : numbers
+          .toSorted((a, b) => a - b)
+          .map((n) => `#${n}`)
+          .join(", ")
+  }`;
+};
 
 export const renderHeartbeat = (input: HeartbeatInput): string =>
   [
@@ -220,9 +211,7 @@ export const renderHeartbeat = (input: HeartbeatInput): string =>
     input.weekly === null
       ? "Weekly: not read"
       : `Weekly: used ${input.weekly.usedPercent}%, resets ${isoOf(input.weekly.resetsAtMs)}, keep ${input.weekly.keep}, spare ${spareOf(input.weekly).toFixed(2)}%/h (read ${isoOf(input.weekly.readAtMs)})`,
-    input.issues.length === 0
-      ? `${ISSUES_LINE}none`
-      : `${ISSUES_LINE}${input.issues.map((n) => `#${n}`).join(", ")}`,
+    issuesLineOf(input.going),
     ...(input.passed.size === 0
       ? []
       : [

@@ -397,7 +397,7 @@ test("start tells the drive, its usage line and the Mac advice for each case", (
   const restarted = startText(STARTS[1] as StartReport, null);
   has(restarted, "with 2 runs at once");
   has(restarted, "its Claude Code had ended, so it was ended with its runs");
-  has(restarted, "takes over the issues the earlier drive's machine comment lists");
+  has(restarted, "takes over the issues assigned to this account and labelled driving");
   has(
     startText(STARTS[2] as StartReport, null),
     'A drive of this clone already runs in terminal t3 of the space "proj", now with 4 runs at once and 20% of the 7-day usage window kept unused. Nothing else changed.',

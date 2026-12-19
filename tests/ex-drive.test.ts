@@ -840,9 +840,15 @@ const depsLock = (id: number, issue: number, login: string, agoMs: number): Note
     agoMs,
   );
 
+const goingRun = (issue: number): HeartbeatInput["going"][number] => ({
+  kind: "workflow",
+  issue,
+  url: `https://github.com/o/r/issues/${issue}`,
+});
+
 const heartbeatBody = (
   login: string,
-  issues: readonly number[],
+  runs: readonly number[],
   more: Partial<HeartbeatInput> = {},
 ): string =>
   renderHeartbeat({
@@ -851,8 +857,7 @@ const heartbeatBody = (
     free: 2,
     heldUntil: null,
     weekly: null,
-    going: [],
-    issues,
+    going: runs.map(goingRun),
     passed: new Map(),
     updatedAtIso: "2026-12-01T00:00:00.000Z",
     ...more,
@@ -2179,22 +2184,61 @@ test("a round takes over an issue of a stale heartbeat by removing the dead assi
   assert.deepEqual(writesTo(got.calls, 6), []);
 });
 
-test("a round never takes over an issue labelled driving, assigned to the own login that the own heartbeat does not list", () => {
-  setup({
-    terminals: [drive(), child("t2", "deps", null, true, "done")],
-    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
+test("a round starts an issue labelled driving, assigned to the own login, that the own machine comment does not list", () => {
+  afterDeps({
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
     notes: [note(1, 50, ME, heartbeatBody(ME, []), STALE_AGO)],
   });
   const got = serveAsked();
-  assert.equal(got.out["status"], "idle");
-  assert.deepEqual(hcCalls(got.calls, "run"), []);
-  assert.deepEqual(writesTo(got.calls, 5), []);
-  assert.deepEqual(takenOf(got.out), ["https://github.com/o/r/issues/5"]);
-  assert.match(heartbeatOf(ME)?.body ?? "", /^Issues: none$/mu);
+  assert.deepEqual(startedIssues(got.out), [5]);
+  assert.deepEqual(takenOf(got.out), []);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
+  assert.match(ownComment(), /^Issues: #5$/mu);
 });
 
-test("a round keeps an own orphan in the heartbeat across a held round", () => {
+test("a round takes over an issue labelled driving that its silent machine's comment does not list", () => {
+  afterDeps({
+    issues: judged([plain(5, { assignees: ["dead"], labels: ["driving"] }), dashboardIssue(50)]),
+    notes: [note(2, 50, "dead", heartbeatBody("dead", []), STALE_AGO)],
+  });
+  const got = serveAsked();
+  const lines = ghLines(got.calls);
+  inOrder([
+    lines.findIndex((line) => line.includes("\nTaking over: #5 from dead\n")),
+    lines.indexOf("issue edit 5 --remove-assignee dead"),
+    lines.indexOf("issue edit 5 --add-assignee me"),
+  ]);
+  assert.deepEqual(startedIssues(got.out), [5]);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
+});
+
+test("a round writes nothing on an orphan the fresh read no longer shows, and opens no tab", () => {
+  const changes: readonly Partial<FakeIssue>[] = [
+    { assignees: [] },
+    { labels: [] },
+    { labels: ["driving", "ask"] },
+    { state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" },
+  ];
+  for (const change of changes) {
+    const held = { assignees: [ME], labels: ["driving"] };
+    setup({
+      terminals: [drive(), child("t3", "run", 6, false, null)],
+      issues: judged([plain(5, held), plain(6, held), dashboardIssue(50)]),
+      notes: [note(1, 50, ME, heartbeatBody(ME, [5, 6]), STALE_AGO)],
+      replies: {
+        "Giving back: #6": { login: ME, wakes: false, issue: { number: 5, ...change } },
+      },
+    });
+    const got = serveAsked();
+    const what = JSON.stringify(change);
+    assert.notEqual(callAt(got.calls, "gh api repos/o/r/issues/5"), -1, what);
+    assert.deepEqual(writesTo(got.calls, 5), [], what);
+    assert.deepEqual(hcCalls(got.calls, "run"), [], what);
+    assert.deepEqual(eventsOf(got.out).started, [], what);
+  }
+});
+
+test("a round leaves an own orphan waiting in a held round and starts it in the next one with room", () => {
   setup({
     terminals: [drive()],
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
@@ -2205,7 +2249,7 @@ test("a round keeps an own orphan in the heartbeat across a held round", () => {
   assert.equal(got.out["status"], "held");
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   const body = heartbeatOf(ME)?.body ?? "";
-  assert.match(body, /^Issues: #5$/mu);
+  assert.match(body, /^Issues: none$/mu);
   assert.match(body, /^Runs: 0 going, held until /mu);
   assert.ok(
     ghLines(got.calls).some((line) => line.startsWith("api -X PATCH repos/o/r/issues/comments/1 ")),
@@ -2354,7 +2398,7 @@ test("a round shows an issue whose claim was cut short after its assignment, wit
   }
 });
 
-test("a round keeps an interrupted return listed and starts it once ask is gone", () => {
+test("a round leaves an interrupted return alone and starts it once ask is gone", () => {
   setup({
     terminals: [drive()],
     issues: judged([plain(5, { assignees: [ME], labels: ["driving", "ask"] }), dashboardIssue(50)]),
@@ -2363,7 +2407,7 @@ test("a round keeps an interrupted return listed and starts it once ask is gone"
   const waiting = serveAsked();
   assert.deepEqual(hcCalls(waiting.calls, "run"), []);
   assert.deepEqual(writesTo(waiting.calls, 5), []);
-  assert.match(ownComment(), /^Issues: #5$/mu);
+  assert.match(ownComment(), /^Issues: none$/mu);
   const answered = fakeState();
   saveFake({
     ...answered,
@@ -2550,8 +2594,8 @@ const withMembers = (
 const member = (login: string, more: Partial<HeartbeatInput> = {}): Note =>
   note(2, 50, login, heartbeatBody(login, [], more), 60_000);
 
-const ownNote = (issues: readonly number[], more: Partial<HeartbeatInput> = {}): Note =>
-  note(1, 50, ME, heartbeatBody(ME, issues, more), 60_000);
+const ownNote = (runs: readonly number[], more: Partial<HeartbeatInput> = {}): Note =>
+  note(1, 50, ME, heartbeatBody(ME, runs, more), 60_000);
 
 const issueUrl = (n: number): string => `https://github.com/o/r/issues/${n}`;
 
@@ -2932,7 +2976,7 @@ test("a round claims a parent with driving, keeps its run once the split adds do
   );
 });
 
-test("a round closes a run on an issue another machine announced, keeps it in its comment and writes nothing on it", () => {
+test("a round closes a run on an issue another machine announced and writes nothing on it, and starts it again once the announcement is gone", () => {
   setup({
     terminals: [drive(), child("t3", "run", 5, true, "working")],
     tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
@@ -2948,7 +2992,7 @@ test("a round closes a run on an issue another machine announced, keeps it in it
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   assert.deepEqual(writesTo(got.calls, 5), []);
   assert.deepEqual(issueNow(5)?.assignees, [ME]);
-  assert.match(ownComment(), /^Issues: #5$/mu);
+  assert.match(ownComment(), /^Issues: none$/mu);
   const dropped = fakeState();
   saveFake({
     ...dropped,
@@ -2974,7 +3018,7 @@ test("a round starts no orphan another machine announced, silent or not", () => 
     const got = serveAsked();
     assert.deepEqual(hcCalls(got.calls, "run"), []);
     assert.deepEqual(writesTo(got.calls, 5), []);
-    assert.match(ownComment(), /^Issues: #5$/mu);
+    assert.match(ownComment(), /^Issues: none$/mu);
     assert.deepEqual(takenOf(got.out), [issueUrl(5)]);
   }
 });
@@ -3033,19 +3077,19 @@ test("a round keeps an announced issue whose tab was closed and starts it only o
   const first = serveAsked();
   assert.deepEqual(writesTo(first.calls, 5), []);
   assert.deepEqual(hcCalls(first.calls, "rm"), [["rm", "--json", "t3"]]);
-  assert.match(ownComment(), /^Issues: #5$/mu);
+  assert.match(ownComment(), /^Issues: none$/mu);
   const waiting = serveAsked();
   assert.deepEqual(hcCalls(waiting.calls, "run"), []);
   assert.deepEqual(writesTo(waiting.calls, 5), []);
   assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
-  assert.match(ownComment(), /^Issues: #5$/mu);
+  assert.match(ownComment(), /^Issues: none$/mu);
   assert.deepEqual(takenOf(waiting.out), [issueUrl(5)]);
   const gone = fakeState();
   saveFake({ ...gone, notes: gone.notes.filter((n) => n.login !== "paused") });
   assert.deepEqual(startedIssues(serveAsked().out), [5]);
 });
 
-test("a round writes nothing on an issue another machine announces as its give-back starts, and keeps it listed", () => {
+test("a round writes nothing on an issue another machine announces as its give-back starts, and starts it again once the announcement is gone", () => {
   for (const terminal of [
     child("t3", "run", 5, true, "blocked"),
     child("t3", "run", 5, false, null),
@@ -3073,7 +3117,7 @@ test("a round writes nothing on an issue another machine announces as its give-b
     assert.deepEqual(eventsOf(got.out).returned, []);
     assert.deepEqual(eventsOf(got.out).superseded, ["5"]);
     assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
-    assert.match(ownComment(), /^Issues: #5$/mu);
+    assert.match(ownComment(), /^Issues: none$/mu);
     assert.doesNotMatch(ownComment(), /^Giving back: /mu);
     const dropped = fakeState();
     saveFake({
@@ -3605,7 +3649,7 @@ const letGoRun = (more: {
       plain(5, { assignees: ["rival"], labels: ["driving"], ...more.issue }),
       dashboardIssue(50),
     ]),
-    notes: more.notes ?? [ownNote([5]), member("rival", { issues: [5] })],
+    notes: more.notes ?? [ownNote([5]), member("rival", { going: [goingRun(5)] })],
     openPrs: more.openPrs,
   });
 };
@@ -3656,7 +3700,7 @@ test("a run whose terminal ended while the machine was down is cleaned after sta
       child("t2", "deps", null, false, null),
     ],
     issues: judged([plain(5, { assignees: ["rival"], labels: ["driving"] }), dashboardIssue(50)]),
-    notes: [member("rival", { issues: [5] })],
+    notes: [member("rival", { going: [goingRun(5)] })],
     openPrs: [prFrom(9, "feat/down", made.tip)],
   });
   assert.equal(ran(["start"], "t0").out["status"], "restarted");

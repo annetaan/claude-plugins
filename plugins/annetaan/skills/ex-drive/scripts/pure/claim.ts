@@ -61,6 +61,13 @@ export const givenBack = (
   issue.labels.includes("ask") &&
   !byHand(project, issue.labels);
 
+export const stillOrphan = (claim: Claim, login: string, project: boolean): boolean =>
+  claim.open &&
+  assignedTo(claim.assignees, login) &&
+  claim.labels.includes("driving") &&
+  !claim.labels.includes("ask") &&
+  !byHand(project, claim.labels);
+
 export type ClaimStep = "leave" | "undo" | "start";
 
 export const claimStep = (claim: Claim, login: string, project: boolean): ClaimStep => {

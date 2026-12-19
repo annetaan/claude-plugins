@@ -647,7 +647,7 @@ its body whenever it changed.
 
 Closing a run's tab by hand gives its issue back: the drive takes your account and `driving` off it, and when you took
 the issue by hand meanwhile, it only closes the tab. Closing the drive's tab ends its runs too. A drive started again
-takes over the issues its comment on the dashboard issue still lists, and leaves work you started by hand alone.
+takes over the open issues assigned to your account and labelled `driving`, and leaves work you started by hand alone.
 
 You can take an issue a drive runs: start `/annetaan:workflow` on it, or label it `doing`. `doing` outranks
 `driving`. The drive that runs it closes its tab at its next look, within about 2 minutes, and leaves the issue to you,
@@ -683,16 +683,16 @@ labels and comment, and the machine awake and online while it runs.
 
 #### Several members
 
-Each member of a team can run one drive, in their own clone on their own machine, under their own GitHub account,
-with gh logged in there; two drives on one account are not supported. The drives build no server and share no file:
-what they share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is in progress.
-Each machine keeps one `**[ex-drive]** Machine: <login>` comment there with its runs, the issues it holds, its free
-slots, the issues it left to other members, and the member's 7-day usage window, how many percent is used, when it
-resets, the member's `keep` and the spare computed from them, updated every tick. Anyone who can read the repository
-sees them. With a free slot a drive also reads the usage while ex-deps runs, at most every 10 minutes, so that the
-other members' drives know it. The drive takes no lock: it reads the lock of [ex-deps](#ex-deps) on the
-`deps-dashboard` issue. A drive of an older plugin version still takes a lock of its own and runs ex-deps without the
-ex-deps lock, so each member updates the plugin.
+Each member of a team can run one drive, in their own clone on their own machine, under their own GitHub account, with
+gh logged in there; two drives on one account are not supported. The drives build no server and share no file: what they
+share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is in progress. Each machine
+keeps one `**[ex-drive]** Machine: <login>` comment there with its runs, the issues they work on, its free slots, the
+issues it left to other members, and the member's 7-day usage window, how many percent is used, when it resets, the
+member's `keep` and the spare computed from them, updated every tick. Anyone who can read the repository sees them. With
+a free slot a drive also reads the usage while ex-deps runs, at most every 10 minutes, so that the other members' drives
+know it. The drive takes no lock: it reads the lock of [ex-deps](#ex-deps) on the `deps-dashboard` issue. A drive of an
+older plugin version still takes a lock of its own and runs ex-deps without the ex-deps lock, so each member updates the
+plugin.
 
 When two machines claim one issue at once, the earlier assignment wins and the other drive takes itself off. An issue
 another drive returned meanwhile carries `ask`, and the drive takes your account off it and starts nothing there.
@@ -710,15 +710,16 @@ still starts nothing new while any member's reading is missing or old, so an iss
 minutes. An older drive also ignores a takeover or a give-back another machine announced, so both can run one issue,
 or one can change the labels of an issue the other runs.
 
-A machine whose comment has not changed for 15 minutes is silent, and another drive takes over the issues that comment
-lists, never a plain issue labelled `doing`, which a member took up by hand. It announces each takeover first, as
-`Taking over: #<n> from <login>` in its own comment, and drops it, writing nothing on the issue, when the silent
-machine came back or began to give the issue back meanwhile, or a person took the issue by hand. When the silent
+Who holds an issue shows on the issue itself: its assignee and `driving`. A machine whose comment has not changed for 15
+minutes is silent, and another drive takes over the issues assigned to its account and labelled `driving`, whatever the
+comment shows, but never a plain issue labelled `doing`, which a member took up by hand. It announces each takeover
+first, as `Taking over: #<n> from <login>` in its own comment, and drops it, writing nothing on the issue, when the
+silent machine came back or began to give the issue back meanwhile, or a person took the issue by hand. When the silent
 machine comes back, it closes the tabs of the issues it no longer holds or another machine is taking over from it, and
-writes nothing on those issues. When the takeover was dropped, it starts the issue again at a later tick. A machine
-that stops in the middle of a takeover leaves its announcement behind. Until that machine's next tick, which clears
-the line, the machine it named does not run the issue, nobody runs it while it is assigned to nobody, and a third drive
-may still take it over. Delete its comment when the machine is gone for good.
+writes nothing on those issues. When the takeover was dropped, it starts the issue again at a later tick. A machine that
+stops in the middle of a takeover leaves its announcement behind. Until that machine's next tick, which clears the line,
+the machine it named does not run the issue, nobody runs it while it is assigned to nobody, and a third drive may still
+take it over. Delete its comment when the machine is gone for good.
 
 So two machines may run one issue for a short time, from the moment the silent one wakes to its first tick. The
 assignee decides which of them goes on. Each run reads its issue once more right before it merges, and merges nothing
@@ -731,10 +732,10 @@ nothing when a person took the issue. What it could not finish it tries again at
 
 A drive that gives an issue back, for a stopped run or a closed tab, announces that first too, as `Giving back: #<n>` in
 its own comment, and reads the comments again. When another machine is taking the issue over, it writes nothing on the
-issue, only closes the tab and keeps the issue listed, and the issue starts again at a later tick when that takeover
-was dropped. So closing a run's tab by hand does not give the issue back while another machine is taking it over. No
-drive takes over an issue that a silent machine's comment gives back. That lasts until that machine's next tick. When
-the machine is gone for good, take its account off the issue yourself: deleting its comment does not free it.
+issue, only closes the tab, and the issue starts again at a later tick when that takeover was dropped. So closing a
+run's tab by hand does not give the issue back while another machine is taking it over. No drive takes over an issue
+that a silent machine's comment gives back. That lasts until that machine's next tick. When the machine is gone for
+good, take its account off the issue yourself: deleting its comment does not free it.
 
 ### explain-decision
 
