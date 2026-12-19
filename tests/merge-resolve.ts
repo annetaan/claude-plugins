@@ -1,20 +1,14 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-
-type Kind = "manifest" | "ceilings";
+import { CEILINGS, kindOf } from "./settled-kinds.ts";
 
 type Stages = { readonly base: string; readonly ours: string; readonly theirs: string };
 
 type Write = { readonly path: string; readonly text: string };
 
-const CEILINGS = "tests/role-ceilings.json";
-const MANIFEST = /^plugins\/[^/]+\/\.claude-plugin\/plugin\.json$/u;
 const VERSION_FIELD = /("version"\s*:\s*")([^"]*)(")/u;
 const THREE_INTEGERS = /^(\d+)\.(\d+)\.(\d+)$/u;
-
-const kindOf = (path: string): Kind | null =>
-  path === CEILINGS ? "ceilings" : MANIFEST.test(path) ? "manifest" : null;
 
 const partsOf = (text: string): readonly number[] | null => {
   const parts = THREE_INTEGERS.exec(VERSION_FIELD.exec(text)?.[2] ?? "");

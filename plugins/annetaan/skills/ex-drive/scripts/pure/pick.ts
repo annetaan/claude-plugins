@@ -62,6 +62,7 @@ export type TickState = {
   readonly others: readonly Member[];
   readonly passed: ReadonlyMap<number, number>;
   readonly contested: ReadonlyMap<number, ReadonlySet<string>>;
+  readonly settledFiles: readonly string[];
 };
 
 export type NextRead = Next | { readonly failure: string };
@@ -343,6 +344,7 @@ export const startable = (
   candidates: readonly OpenIssue[],
   nexts: ReadonlyMap<number, NextRead>,
   heldFiles: readonly (readonly string[])[],
+  settledFiles: readonly string[],
   limit: number,
 ): readonly RunStart[] => {
   const starts: RunStart[] = [];
@@ -352,7 +354,10 @@ export const startable = (
     if (starts.length >= limit) {
       break;
     }
-    if (start !== null && taken.every((files) => sharedFiles(files, filesOf(issue)).length === 0)) {
+    if (
+      start !== null &&
+      taken.every((files) => sharedFiles(files, filesOf(issue), settledFiles).length === 0)
+    ) {
       starts.push(start);
       taken.push(filesOf(issue));
     }
@@ -397,6 +402,7 @@ const pickedOf = (
     candidates.filter((issue) => round.ownOrphans.has(issue.number)),
     nexts,
     heldFiles,
+    state.settledFiles,
     round.free,
   );
   const left = round.free - starts.length;
@@ -404,6 +410,7 @@ const pickedOf = (
     candidates.filter((issue) => !round.ownOrphans.has(issue.number)),
     nexts,
     [...heldFiles, ...filesHeldBy(round.ownOrphans)],
+    state.settledFiles,
     left === 0 ? 0 : state.others.reduce((sum, other) => sum + other.free, left),
   );
   return { starts, shared };

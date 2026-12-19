@@ -2,12 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 import {
   frontMatter,
   mergeResolver,
   SETTINGS_PATH,
 } from "../plugins/annetaan/scripts/pure/settings-file.ts";
+import { sharedFiles } from "../plugins/annetaan/scripts/pure/deps-graph.ts";
 import { parseLevelFile } from "../plugins/annetaan/scripts/pure/level-file.ts";
+import { parseOrderSettings } from "../plugins/annetaan/scripts/pure/order-settings.ts";
+import { kindOf } from "./settled-kinds.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -58,5 +62,21 @@ test("this repository's settings file names its merge resolver and stays a valid
   assert.deepEqual(
     [parsed.invalid, "level" in parsed && parsed.level, "express" in parsed && parsed.express],
     [null, "standard", true],
+  );
+});
+
+test("this repository's merge-resolver-files names exactly the files the merge resolver settles", () => {
+  const settings = parseOrderSettings(readFileSync(join(ROOT, SETTINGS_PATH), "utf8"));
+  assert.ok("settledFiles" in settings, JSON.stringify(settings));
+  const listed = spawnSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(listed.status, 0, listed.stderr);
+  const paths = listed.stdout.split("\0").filter((path) => path !== "");
+  const settled = paths.filter(
+    (path) => sharedFiles([path], [path], settings.settledFiles).length === 0,
+  );
+  assert.ok(settled.length > 0);
+  assert.deepEqual(
+    settled,
+    paths.filter((path) => kindOf(path) !== null),
   );
 });

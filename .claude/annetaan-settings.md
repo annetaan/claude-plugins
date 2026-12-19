@@ -9,6 +9,7 @@ express: true
 evaluated: 2026-12-07
 review-by: 2027-03-07
 merge-resolver: plugins/annetaan/scripts/ts.sh tests/merge-resolve.ts
+merge-resolver-files: [plugins/*/.claude-plugin/plugin.json, tests/role-ceilings.json]
 ---
 ## Why this level
 

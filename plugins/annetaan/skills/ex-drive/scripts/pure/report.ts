@@ -369,7 +369,7 @@ export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
     "express mode is off in this repository: it needs express: true and decisions: issue or pr, and /annetaan:settings sets both",
   "gh-auth": "gh is not logged in, and gh auth login logs in",
   "not-drive": "tick or wait ran outside the drive terminal",
-  settings: `exclude-labels in ${SETTINGS_PATH} on the default branch cannot be read`,
+  settings: `exclude-labels or merge-resolver-files in ${SETTINGS_PATH} on the default branch cannot be read`,
   herdr: `Herdr.app or herdr-core refused a step, Herdr.app is not running, or its window has not answered for ${UNANSWERED_LIMIT_MS / 60_000} minutes`,
 };
 

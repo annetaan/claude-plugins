@@ -1,4 +1,5 @@
 import type { DepsRecord, Need } from "./deps-record.ts";
+import { escapeRegExp } from "./text.ts";
 
 export type Edge = { readonly blocked: number; readonly by: number };
 
@@ -62,13 +63,28 @@ const unique = (numbers: readonly number[]): readonly number[] =>
 
 const covers = (dir: string, path: string): boolean => dir.endsWith("/") && path.startsWith(dir);
 
-export const sharedFiles = (a: readonly string[], b: readonly string[]): readonly string[] =>
-  [
+const matches = (pattern: string, path: string): boolean =>
+  new RegExp(`^${pattern.split("*").map(escapeRegExp).join("[^/]*")}$`, "u").test(path);
+
+const unsettled = (files: readonly string[], settledFiles: readonly string[]): readonly string[] =>
+  files.filter(
+    (path) => path.endsWith("/") || !settledFiles.some((pattern) => matches(pattern, path)),
+  );
+
+export const sharedFiles = (
+  a: readonly string[],
+  b: readonly string[],
+  settledFiles: readonly string[],
+): readonly string[] => {
+  const left = unsettled(a, settledFiles);
+  const right = unsettled(b, settledFiles);
+  return [
     ...new Set([
-      ...a.filter((x) => b.some((y) => x === y || covers(x, y) || covers(y, x))),
-      ...b.filter((y) => a.some((x) => x === y || covers(x, y) || covers(y, x))),
+      ...left.filter((x) => right.some((y) => x === y || covers(x, y) || covers(y, x))),
+      ...right.filter((y) => left.some((x) => x === y || covers(x, y) || covers(y, x))),
     ]),
   ].toSorted();
+};
 
 export const blockersOf = (edges: readonly Edge[]): ReadonlyMap<number, readonly number[]> => {
   const out = new Map<number, number[]>();
@@ -217,7 +233,11 @@ const goesFirst = (a: readonly number[], b: readonly number[]): boolean => {
   return false;
 };
 
-export const derive = (issues: readonly GraphIssue[], github: readonly Edge[]): Plan => {
+export const derive = (
+  issues: readonly GraphIssue[],
+  github: readonly Edge[],
+  settledFiles: readonly string[],
+): Plan => {
   const byNo = new Map(issues.map((issue) => [issue.number, issue]));
   const open = (n: number): boolean => byNo.has(n);
   const inSet = (n: number): boolean => byNo.get(n)?.inSet === true;
@@ -271,7 +291,7 @@ export const derive = (issues: readonly GraphIssue[], github: readonly Edge[]): 
   const unordered: Unordered[] = [];
   for (const [i, a] of setIssues.entries()) {
     for (const b of setIssues.slice(i + 1)) {
-      const files = sharedFiles(a.record?.files ?? [], b.record?.files ?? []);
+      const files = sharedFiles(a.record?.files ?? [], b.record?.files ?? [], settledFiles);
       if (files.length === 0) {
         continue;
       }

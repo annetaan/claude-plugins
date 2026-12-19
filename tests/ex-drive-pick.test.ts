@@ -290,6 +290,7 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   others: [],
   passed: new Map(),
   contested: new Map(),
+  settledFiles: [],
   ...more,
 });
 
@@ -622,6 +623,33 @@ test("a candidate sharing a file with an issue a drive terminal holds does not s
     issues: [files(4, ["src/x.ts"]), files(5, ["src/x.ts"])],
   });
   assert.deepEqual(startedNumbers(released), [5]);
+});
+
+test("issues whose records share only a settled file start together, and a pair that also shares an ordinary file does not", () => {
+  const settledFiles = ["plugins/*/plugin.json", "ceilings.json"];
+  const candidates = state({
+    runs: 4,
+    settledFiles,
+    issues: [
+      files(5, ["plugins/a/plugin.json", "ceilings.json", "src/x.ts"]),
+      files(6, ["plugins/a/plugin.json", "ceilings.json", "src/y.ts"]),
+      files(7, ["plugins/a/plugin.json", "src/x.ts"]),
+    ],
+  });
+  assert.deepEqual(startedNumbers(candidates), [5, 6]);
+  assert.deepEqual(startedNumbers({ ...candidates, settledFiles: [] }), [5]);
+  const beside = state({
+    runs: 4,
+    settledFiles,
+    terminals: [finishedDeps, term("t1", 4, "working")],
+    ends: ends(end(4)),
+    issues: [
+      files(4, ["plugins/a/plugin.json", "src/x.ts"]),
+      files(5, ["plugins/a/plugin.json"]),
+      files(6, ["plugins/a/plugin.json", "src/x.ts"]),
+    ],
+  });
+  assert.deepEqual(startedNumbers(beside), [5]);
 });
 
 test("with nothing going and an unheld stale issue, a stale set that changed starts ex-deps instead of idle", () => {

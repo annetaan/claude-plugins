@@ -486,6 +486,55 @@ test("a malformed exclude-labels in .claude/annetaan-settings.md stops read and 
   setSetting(null);
 });
 
+test("edges drawn only for a file merge-resolver-files settles come off at the next run with nothing judged again, and the others stay", () => {
+  setSetting(null);
+  setup([plain(1), plain(2), plain(3), plain(4)]);
+  const settled = "plugins/a/plugin.json";
+  const first = run({
+    1: { files: [settled, "src/a.ts"] },
+    2: { files: [settled] },
+    3: { files: [settled], needs: [1] },
+    4: { files: [settled, "src/a.ts"] },
+  });
+  assert.equal(first["status"], "ok");
+  assert.deepEqual([2, 3, 4].map(blockedBy), [[1], [1, 2], [1, 2, 3]]);
+  setSetting(settingsWith("merge-resolver-files: [plugins/*/plugin.json]"));
+  assert.deepEqual(deps("read")["stale"], []);
+  const applied = deps("apply");
+  assert.deepEqual([applied["status"], applied["added"]], ["ok", []]);
+  assert.deepEqual(pairsOf(applied["removed"]), [
+    [2, 1],
+    [3, 2],
+    [4, 2],
+    [4, 3],
+  ]);
+  assert.deepEqual([2, 3, 4].map(blockedBy), [[], [1], [1]]);
+  assert.match(recordOf(2), /plugins\/a\/plugin\.json/u);
+  clearWrites();
+  assert.deepEqual(deps("read")["stale"], []);
+  assert.deepEqual([deps("apply")["removed"], written()], [[], []]);
+  setSetting(null);
+});
+
+test("a malformed merge-resolver-files in .claude/annetaan-settings.md stops read and apply with settings and writes nothing", () => {
+  setSetting(null);
+  setup([plain(1)]);
+  assert.equal(deps("read")["status"], "ok");
+  const issues = JSON.parse(readFileSync(join(out, "issues.json"), "utf8")) as object;
+  setSetting(settingsWith("merge-resolver-files: plugins/a/plugin.json"));
+  const sha = spawnSync("git", ["rev-parse", "origin/main"], { cwd: work, env, encoding: "utf8" });
+  writeFileSync(join(out, "issues.json"), JSON.stringify({ ...issues, sha: sha.stdout.trim() }));
+  judge({});
+  clearWrites();
+  const problems = [
+    ".claude/annetaan-settings.md: merge-resolver-files is not a list of file paths, such as [package-lock.json, packages/*/version.json]",
+  ];
+  assert.deepEqual(deps("apply"), { status: "stop", reason: "settings", problems });
+  assert.deepEqual(deps("read"), { status: "stop", reason: "settings", problems });
+  assert.deepEqual(written(), []);
+  setSetting(null);
+});
+
 test("apply with a judgement that misses a stale issue stops judgement and writes nothing", () => {
   setup([plain(1), plain(2)]);
   deps("read");
