@@ -37,6 +37,7 @@ import {
   type StatusObject,
 } from "./status.ts";
 import { stampedIn } from "./work-reports.ts";
+import { ownHeadMarked } from "./worktrees.ts";
 import { includeIgnored } from "./include-copy.ts";
 import {
   AGENTS,
@@ -244,6 +245,8 @@ flow.sh merge <WT> <pr> [--wait <seconds>] [--ceiling <seconds>]
   minutes, both capped by CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS. It leaves the issue, the worktree and the
   branches alone. In a run that ex-drive started, it reads the issue once more after the checks settled and
   stops not-driven, with nothing merged, when the drive no longer holds it. A run that is not standalone exits 1.
+  conflict is a pull request that conflicts with its base before the checks, or once GitHub refused the merge
+  because the base moved while the checks ran.
   ok    {"status":"merged","pr","method"}
   stop  no-run, not-the-pr (the head is not the branch of <WT> or the base is not the run's), draft, review,
         conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, not-driven,
@@ -536,6 +539,9 @@ const begin = (wt: string, fields: Omit<RunRecord, "start" | "phases">): StatusO
   );
   const record: RunRecord = { start, ...fields, phases };
   writeFileSync(join(workdir, "run.json"), `${JSON.stringify(record)}\n`);
+  if (fields.entry === "pr" && fields.head !== null) {
+    ownHeadMarked(wt, fields.head);
+  }
   return { status: "ok", start, workdir, ...fields, phases };
 };
 

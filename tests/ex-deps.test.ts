@@ -1,9 +1,11 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { FileTouch } from "../plugins/annetaan/scripts/pure/deps-record.ts";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/skills/ex-deps/scripts/deps.sh");
 
@@ -343,7 +345,7 @@ const deps = (command: string): Json => {
 };
 
 type Judged = {
-  files?: readonly string[];
+  files?: readonly (string | FileTouch)[];
   needs?: readonly number[];
   neededBy?: readonly number[];
 };
@@ -359,7 +361,9 @@ const judge = (verdicts: Readonly<Record<number, Judged>>): void => {
       return {
         number: i.number,
         fingerprint: i.fingerprint,
-        files: v.files ?? [],
+        files: (v.files ?? []).map((file) =>
+          typeof file === "string" ? { path: file, kind: "wide" } : file,
+        ),
         needs: (v.needs ?? []).map((number) => ({ number, why: `#${i.number} uses #${number}` })),
         neededBy: (v.neededBy ?? []).map((number) => ({
           number,
@@ -559,14 +563,18 @@ test("apply with an empty why or a file a record cannot hold stops judgement and
   deps("read");
   judge({ 1: { needs: [2] } });
   const judgement = JSON.parse(readFileSync(join(out, "judgement.json"), "utf8")) as {
-    issues: { number: number; files: string[]; needs: { number: number; why: string }[] }[];
+    issues: { number: number; files: FileTouch[]; needs: { number: number; why: string }[] }[];
   };
   writeFileSync(
     join(out, "judgement.json"),
     JSON.stringify({
       issues: judgement.issues.map((i) =>
         i.number === 1
-          ? { ...i, needs: i.needs.map((n) => ({ ...n, why: " " })), files: ["a`b"] }
+          ? {
+              ...i,
+              needs: i.needs.map((n) => ({ ...n, why: " " })),
+              files: [{ path: "a`b", kind: "wide" }],
+            }
           : i,
       ),
     }),
@@ -578,6 +586,88 @@ test("apply with an empty why or a file a record cannot hold stops judgement and
     '#1: the file "a`b" cannot be written in a record',
   ]);
   assert.deepEqual(written(), []);
+});
+
+test("apply with a file whose shape or section is wrong stops judgement and writes nothing", () => {
+  const shape =
+    'judgement.json does not parse: it is not {"issues":[...]} in the shape --help gives';
+  const path = "a.md";
+  for (const [file, problem] of [
+    [path, shape],
+    [{ path }, shape],
+    [{ path, kind: "section" }, shape],
+    [{ path, kind: "append", section: "One" }, shape],
+    [{ path, kind: "wide", section: "One" }, shape],
+    [{ path: "docs/", kind: "section", section: "One" }, '#1: the directory "docs/" has a section'],
+    [
+      { path, kind: "section", section: " \t" },
+      '#1: the section " \\t" of "a.md" is not one non-empty line',
+    ],
+    [
+      { path, kind: "section", section: "One\nTwo" },
+      '#1: the section "One\\nTwo" of "a.md" is not one non-empty line',
+    ],
+  ] as const) {
+    setup([plain(1)]);
+    deps("read");
+    judge({});
+    const judgement = JSON.parse(readFileSync(join(out, "judgement.json"), "utf8")) as {
+      issues: object[];
+    };
+    writeFileSync(
+      join(out, "judgement.json"),
+      JSON.stringify({ issues: judgement.issues.map((i) => ({ ...i, files: [file] })) }),
+    );
+    assert.deepEqual(
+      deps("apply"),
+      { status: "stop", reason: "judgement", problems: [problem] },
+      JSON.stringify(file),
+    );
+    assert.deepEqual(written(), []);
+  }
+});
+
+test("records with no scopes are judged again, and different sections of the file take its edge off", () => {
+  setSetting(null);
+  const oldRecord = (issue: FakeIssue, owned: string): FakeComment => ({
+    id: issue.number,
+    body: [
+      "**[ex-deps]** Dependencies",
+      `Judged: ${createHash("sha256")
+        .update(JSON.stringify([issue.title, issue.body, []]))
+        .digest("hex")}`,
+      "Files it changes:\n- `README.md`",
+      "Needs first:\n- none",
+      `Blocked by ex-deps:\n- ${owned}`,
+      "Kept off by a person:\n- none\n",
+    ].join("\n\n"),
+  });
+  setup([
+    { ...plain(1), comments: [oldRecord(plain(1), "none")] },
+    { ...plain(2), blockedBy: [1], comments: [oldRecord(plain(2), "#1")] },
+  ]);
+  assert.deepEqual(deps("read")["stale"], [1, 2]);
+  const section = (name: string): FileTouch => ({
+    path: "README.md",
+    kind: "section",
+    section: name,
+  });
+  judge({ 1: { files: [section("Install")] }, 2: { files: [section("Usage")] } });
+  const applied = deps("apply");
+  assert.deepEqual([applied["status"], applied["added"]], ["ok", []]);
+  assert.deepEqual(pairsOf(applied["removed"]), [[2, 1]]);
+  assert.deepEqual(blockedBy(2), []);
+  assert.match(recordOf(1), /^- `README\.md`: section Install$/mu);
+  assert.match(recordOf(2), /^- `README\.md`: section Usage$/mu);
+  const again = deps("read");
+  assert.deepEqual(again["stale"], []);
+  const file = JSON.parse(readFileSync(String(again["file"]), "utf8")) as {
+    issues: { record: { files: readonly FileTouch[] } }[];
+  };
+  assert.deepEqual(
+    file.issues.map((i) => i.record.files),
+    [[section("Install")], [section("Usage")]],
+  );
 });
 
 test("apply on a cycle stops cycle and writes nothing", () => {

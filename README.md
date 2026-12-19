@@ -58,8 +58,9 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 - [try-it](plugins/annetaan/README.md#try-it) builds each option of a question about how something looks or feels,
   as a small page or command, so you can try them before you choose.
 - [ex-deps](plugins/annetaan/README.md#ex-deps) keeps the blocked-by relationships between your open issues true to
-  what each one needs and to the files each one changes, so that two issues free to start at once never change the same file,
-  apart from the files your merge-resolver settles.
+  what each one needs and to the files each one changes, so that two issues free to start at once never make changes to
+  a file that are likely to conflict: both change the same section, or one changes the file widely. The files your
+  merge-resolver settles are the exception.
 - [ex-drive](plugins/annetaan/README.md#ex-drive) keeps starting ex-deps, ex-workflow and ex-pj-auto in Herdr.app
   tabs and looks at GitHub again every 2 minutes, in a repository that turned express mode on, starting runs only while
   your usage windows have room to spare. Each member can run one on their own machine, around one dashboard issue. It

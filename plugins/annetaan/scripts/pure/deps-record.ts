@@ -4,9 +4,14 @@ import { splitLines, squeeze } from "./text.ts";
 
 export type Need = { readonly number: number; readonly why: string };
 
+export type FileTouch =
+  | { readonly path: string; readonly kind: "append" }
+  | { readonly path: string; readonly kind: "section"; readonly section: string }
+  | { readonly path: string; readonly kind: "wide" };
+
 export type DepsRecord = {
   readonly fingerprint: string;
-  readonly files: readonly string[];
+  readonly files: readonly FileTouch[];
   readonly needs: readonly Need[];
   readonly owned: readonly number[];
   readonly keptOff: readonly number[];
@@ -31,7 +36,9 @@ const HEADINGS = [
 
 const HEX = /^[0-9a-f]{64}$/u;
 
-const FILE = /^- `([^`]+)`$/u;
+const FILE = /^- `([^`]+)`(?:: (append|wide|section (.+)))?$/u;
+
+const FINGERPRINT_VERSION = 2;
 
 const NEED = /^- #([1-9][0-9]*):(?: (.+))?$/u;
 
@@ -43,6 +50,7 @@ export const fingerprintOf = (issue: Fingerprinted): string =>
   createHash("sha256")
     .update(
       JSON.stringify([
+        FINGERPRINT_VERSION,
         issue.title,
         withoutCr(issue.body),
         issue.subIssues
@@ -55,6 +63,9 @@ export const fingerprintOf = (issue: Fingerprinted): string =>
 const listed = (lines: readonly string[]): readonly string[] =>
   lines.length === 0 ? ["- none"] : lines;
 
+const scopeOf = (touch: FileTouch): string =>
+  touch.kind === "section" ? `section ${squeeze(touch.section)}` : touch.kind;
+
 export const renderRecord = (record: DepsRecord): string =>
   [
     DEPS_RECORD,
@@ -62,7 +73,7 @@ export const renderRecord = (record: DepsRecord): string =>
     `Judged: ${record.fingerprint}`,
     "",
     HEADINGS[0],
-    ...listed(record.files.map((file) => `- \`${file}\``)),
+    ...listed(record.files.map((touch) => `- \`${touch.path}\`: ${scopeOf(touch)}`)),
     "",
     HEADINGS[1],
     ...listed(record.needs.map((need) => `- #${need.number}: ${squeeze(need.why)}`)),
@@ -89,6 +100,11 @@ const captures = (
     ? null
     : out.flatMap((m: readonly string[] | null) => (m === null ? [] : [m]));
 };
+
+const touchOf = ([path = "", scope, section]: readonly string[]): FileTouch =>
+  section === undefined
+    ? { path, kind: scope === "append" ? "append" : "wide" }
+    : { path, kind: "section", section };
 
 const blocksOf = (lines: readonly string[]): readonly (readonly string[])[] =>
   lines
@@ -123,7 +139,7 @@ export const parseRecord = (body: string | null): DepsRecord | null => {
   }
   return {
     fingerprint,
-    files: f.map((m) => m[0] ?? ""),
+    files: f.map(touchOf),
     needs: (n ?? []).map((m) => ({ number: Number(m[0]), why: m[1] ?? "" })),
     owned: (o ?? []).map((m) => Number(m[0])),
     keptOff: (k ?? []).map((m) => Number(m[0])),

@@ -1,14 +1,15 @@
 ---
 name: ex-deps
-description: Keeps the native blocked-by relationships between the repository's open issues true to what each issue needs and to the files each one changes, so that two issues free to start at once never change the same file, apart from the files the repository's merge-resolver settles. A judge agent reads each issue whose text changed and the code at origin's default branch, the skill records what it found in one marked comment per issue, and a script derives the edges, writes the difference, and lists what it added and removed, what it held back, and which issues wait on you. Writes the last report into a deps-dashboard issue of its own, whose lock comment lets one run work at a time. Leaves out issues labelled decision or ask, the two dashboard issues (deps-dashboard and drive-dashboard), the sub-issues of a pj project and the labels exclude-labels in .claude/annetaan-settings.md excludes, and asks nothing. Use it only when the user names this skill or invokes /annetaan:ex-deps, because it writes relationships, a label, comments and its dashboard issue on GitHub.
+description: Keeps the native blocked-by relationships between the repository's open issues true to what each issue needs and to the files each one changes, so that two issues free to start at once never make changes to a file that are likely to conflict (both change the same section, or one changes the file widely), apart from the files the repository's merge-resolver settles. A judge agent reads each issue whose text changed and the code at origin's default branch, the skill records what it found in one marked comment per issue, and a script derives the edges, writes the difference, and lists what it added and removed, what it held back, and which issues wait on you. Writes the last report into a deps-dashboard issue of its own, whose lock comment lets one run work at a time. Leaves out issues labelled decision or ask, the two dashboard issues (deps-dashboard and drive-dashboard), the sub-issues of a pj project and the labels exclude-labels in .claude/annetaan-settings.md excludes, and asks nothing. Use it only when the user names this skill or invokes /annetaan:ex-deps, because it writes relationships, a label, comments and its dashboard issue on GitHub.
 ---
 
 # ex-deps
 
 Orders the open issues of the repository with GitHub's own blocked-by relationships. An issue waits on another when
-it needs that one merged first, or when the two change the same file. **Two issues free to start at the same time
-then never change the same file**, except a file the repository's merge-resolver settles and the pairs the list names
-`unordered`.
+it needs that one merged first, or when the two make changes to a file that are likely to conflict: both change the
+same section, or one changes the file widely. **Two issues free to start at the same time then never make changes to
+a file that are likely to conflict**, except in a file the repository's merge-resolver settles and for the pairs the
+list names `unordered`. Two issues that only add to a file, or that change different sections of it, run side by side.
 
 You read the issues with a script, have one judge agent judge the issues whose text changed since their last
 judgement, and let the script write the edges and the records. **You judge nothing yourself**, and you hold nothing
@@ -35,16 +36,17 @@ message and stop. `deps.sh --help` gives every field.
   branch only. `exclude-labels: [wontfix, idea]` leaves issues out by label.
   `merge-resolver-files: [package-lock.json, packages/*/version.json]` names the files the repository's
   `merge-resolver` settles, which order no two issues: each item matches a whole path, and `*` any run of characters
-  except `/`. The skill reads no other key of the file. No file or no line means nothing is excluded and every shared
-  file orders, and a file with no front matter stops the run. The user writes the lines in a pull request, and this
-  skill never writes the file.
+  except `/`. The skill reads no other key of the file. No file or no line means nothing is excluded and no file is
+  settled, so changes likely to conflict order two issues in any file, and a file with no front matter stops the run.
+  The user writes the lines in a pull request, and this skill never writes the file.
 - **A hold** is an open issue labelled `ask` or `decision`, or with an excluded label, and never a dashboard issue,
   whatever else it carries. Only a person moves one on. An issue a hold blocks, directly or through open blockers,
   waits on the user. The user holds an issue back by blocking it by an `ask` issue, and closes the `ask` issue once
   answered.
 - **The record**: one comment per judged issue that starts with `**[ex-deps]** Dependencies`. It says what the
-  judgement was made from, the files the issue changes, the issues it needs first and why, the edges this skill drew,
-  and the edges a person removed, which stay off until either issue is judged again. Only `deps.sh apply` writes it.
+  judgement was made from, the files the issue changes and how much of each, the issues it needs first and why, the
+  edges this skill drew, and the edges a person removed, which stay off until either issue is judged again. Only
+  `deps.sh apply` writes it.
 - **The dashboard** is one open issue labelled `deps-dashboard`, titled `ex-deps dashboard`. Its body is the report of
   the last run that ended `ok`. `deps.sh read` keeps the lowest open one, reopens a closed one or creates one, and
   closes any other open one as a duplicate.
@@ -122,7 +124,7 @@ break touching either end.
 - `added` and `removed`: one line per edge, `<blocked> waits on <by>: <why>`.
 - `held`: the edges it would add to or remove from a parent whose base branch exists, with why, for the user to draw
   by hand when they agree.
-- `unordered`: the pairs that share files and that no edge orders, with the files.
+- `unordered`: the pairs whose changes are likely to conflict and that no edge orders, with the files.
 - `waitsOnYou`: each issue that waits on the user, with the holds it waits on.
 - `stale`: the issues whose text changed during the run. The next run judges them.
 

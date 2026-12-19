@@ -144,6 +144,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
       { path: `${SH}/level.md` },
     ],
     may: [
+      { path: `${WF}/from-pr.md` },
       { path: `${WF}/merge-task.md` },
       { path: `${WF}/recover.md` },
       { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
@@ -156,7 +157,6 @@ const ROLE_LIST: readonly RoleSpec[] = [
     ],
     notRead: [
       `${WF}/ask.md`,
-      `${WF}/from-pr.md`,
       `${WF}/from-resume.md`,
       `${WF}/roles/work.md`,
       `${PA}/steps/run-issue.md`,

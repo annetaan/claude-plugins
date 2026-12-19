@@ -1,5 +1,5 @@
-import type { DepsRecord, Need } from "./deps-record.ts";
-import { escapeRegExp } from "./text.ts";
+import type { DepsRecord, FileTouch, Need } from "./deps-record.ts";
+import { escapeRegExp, squeeze } from "./text.ts";
 
 export type Edge = { readonly blocked: number; readonly by: number };
 
@@ -7,7 +7,7 @@ export type Judgement = {
   readonly issues: readonly {
     readonly number: number;
     readonly fingerprint: string;
-    readonly files: readonly string[];
+    readonly files: readonly FileTouch[];
     readonly needs: readonly Need[];
     readonly neededBy: readonly Need[];
   }[];
@@ -66,24 +66,32 @@ const covers = (dir: string, path: string): boolean => dir.endsWith("/") && path
 const matches = (pattern: string, path: string): boolean =>
   new RegExp(`^${pattern.split("*").map(escapeRegExp).join("[^/]*")}$`, "u").test(path);
 
-const unsettled = (files: readonly string[], settledFiles: readonly string[]): readonly string[] =>
+const unsettled = (
+  files: readonly FileTouch[],
+  settledFiles: readonly string[],
+): readonly FileTouch[] =>
   files.filter(
-    (path) => path.endsWith("/") || !settledFiles.some((pattern) => matches(pattern, path)),
+    ({ path }) => path.endsWith("/") || !settledFiles.some((pattern) => matches(pattern, path)),
   );
 
-export const sharedFiles = (
-  a: readonly string[],
-  b: readonly string[],
+const touchesConflict = (x: FileTouch, y: FileTouch): boolean =>
+  (x.path === y.path || covers(x.path, y.path) || covers(y.path, x.path)) &&
+  (x.kind === "wide" ||
+    y.kind === "wide" ||
+    (x.kind === "section" && y.kind === "section" && squeeze(x.section) === squeeze(y.section)));
+
+export const conflictingFiles = (
+  a: readonly FileTouch[],
+  b: readonly FileTouch[],
   settledFiles: readonly string[],
 ): readonly string[] => {
   const left = unsettled(a, settledFiles);
   const right = unsettled(b, settledFiles);
-  return [
-    ...new Set([
-      ...left.filter((x) => right.some((y) => x === y || covers(x, y) || covers(y, x))),
-      ...right.filter((y) => left.some((x) => x === y || covers(x, y) || covers(y, x))),
-    ]),
-  ].toSorted();
+  const conflicting = [
+    ...left.filter((x) => right.some((y) => touchesConflict(x, y))),
+    ...right.filter((y) => left.some((x) => touchesConflict(x, y))),
+  ];
+  return [...new Set(conflicting.map((touch) => touch.path))].toSorted();
 };
 
 export const blockersOf = (edges: readonly Edge[]): ReadonlyMap<number, readonly number[]> => {
@@ -291,7 +299,7 @@ export const derive = (
   const unordered: Unordered[] = [];
   for (const [i, a] of setIssues.entries()) {
     for (const b of setIssues.slice(i + 1)) {
-      const files = sharedFiles(a.record?.files ?? [], b.record?.files ?? [], settledFiles);
+      const files = conflictingFiles(a.record?.files ?? [], b.record?.files ?? [], settledFiles);
       if (files.length === 0) {
         continue;
       }
