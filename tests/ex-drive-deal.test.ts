@@ -45,15 +45,7 @@ const numbers = (starts: readonly RunStart[]): readonly number[] => starts.map((
 const toOther = (issue: number, to: string): LeftIssue => ({
   issue,
   url: `${URL}/${issue}`,
-  why: "order",
   to,
-});
-
-const unread = (issue: number, of: readonly string[]): LeftIssue => ({
-  issue,
-  url: `${URL}/${issue}`,
-  why: "reading",
-  of,
 });
 
 const NONE: ReadonlyMap<number, number> = new Map();
@@ -127,28 +119,53 @@ test("a full member is skipped whatever its spare", () => {
   assert.deepEqual(deal.left, []);
 });
 
-test("a missing reading or one older than 10 minutes starts nothing and names the members", () => {
-  const self = member("me", 2, 5);
-  const others: readonly Member[] = [
-    { login: "never", free: 1, weekly: null },
-    member("old", 1, 10, { agoMs: READING_FRESH_MS + 1 }),
-    member("fresh", 1, 10, { agoMs: READING_FRESH_MS }),
+test("a member with a missing or old reading gets no seat and holds nobody back", () => {
+  const shared = Array.from({ length: 21 }, (_, i) => run(i + 1));
+  const fresh = [10, 20, 30, 40, 50, 60].map((used, i) => member(`m${i}`, 3, used));
+  const dealsBeside = (seventh: Member): readonly ReturnType<typeof dealt>[] =>
+    fresh.map((self) =>
+      dealt(shared, self, [seventh, ...fresh.filter((m) => m !== self)], NONE, NOW),
+    );
+  const startsOf = (deals: readonly ReturnType<typeof dealt>[]): readonly number[] =>
+    deals.flatMap((deal) => numbers(deal.starts)).toSorted((a, b) => a - b);
+  const leftToSeventh = (deals: readonly ReturnType<typeof dealt>[]): readonly number[] =>
+    deals.flatMap((deal) => deal.left.filter((l) => l.to === "seventh").map((l) => l.issue));
+  const unread: readonly Member[] = [
+    member("seventh", 3, 0, { agoMs: READING_FRESH_MS + 1 }),
+    { login: "seventh", free: 3, weekly: null },
   ];
-  const deal = dealt([run(1), run(2)], self, others, new Map([[2, ago(60_000)]]), NOW);
-  assert.deepEqual(deal.starts, []);
-  assert.deepEqual(deal.left, [unread(1, ["never", "old"]), unread(2, ["never", "old"])]);
+  for (const seventh of unread) {
+    const deals = dealsBeside(seventh);
+    assert.deepEqual(startsOf(deals), numbers(shared.slice(0, 18)));
+    assert.deepEqual(leftToSeventh(deals), []);
+  }
+  const seated = dealsBeside(member("seventh", 3, 0, { agoMs: READING_FRESH_MS }));
+  assert.deepEqual(startsOf(seated), numbers(shared.slice(3)));
   assert.deepEqual(
-    deal.passed,
-    new Map([
-      [1, NOW],
-      [2, ago(60_000)],
-    ]),
+    leftToSeventh(seated),
+    fresh.flatMap(() => [1, 2, 3]),
   );
-  const fresh = dealt([run(1), run(2)], self, others.slice(2), NONE, NOW);
-  assert.deepEqual(numbers(fresh.starts), [1, 2]);
 });
 
-test("an issue passed over for 15 minutes starts whatever the order or the readings say", () => {
+test("with every other reading old the drive takes as many issues as it has slots", () => {
+  const old = { agoMs: READING_FRESH_MS + 1 };
+  const others = [member("a", 3, 0, old), member("b", 3, 0, old)];
+  const deal = dealt([1, 2, 3, 4, 5].map(run), member("me", 3, 80), others, NONE, NOW);
+  assert.deepEqual(numbers(deal.starts), [1, 2, 3]);
+  assert.deepEqual(deal.left, []);
+  assert.deepEqual(deal.passed, new Map());
+});
+
+test("two drives that see different readings can be dealt the same issue", () => {
+  const shared = [run(1), run(2)];
+  const alice = member("alice", 1, 60);
+  const bob = member("bob", 1, 20);
+  const bobSeenOld = member("bob", 1, 20, { agoMs: READING_FRESH_MS + 1 });
+  assert.deepEqual(numbers(dealt(shared, alice, [bobSeenOld], NONE, NOW).starts), [1]);
+  assert.deepEqual(numbers(dealt(shared, bob, [alice], NONE, NOW).starts), [1]);
+});
+
+test("an issue passed over for 15 minutes starts whatever the order says", () => {
   const self = member("me", 1, 80);
   const shared = [run(1), run(2), run(3)];
   const passed = new Map([
@@ -165,10 +182,6 @@ test("an issue passed over for 15 minutes starts whatever the order or the readi
   assert.deepEqual(numbers(ordered.starts), [2]);
   assert.deepEqual(ordered.left, [toOther(1, "more"), toOther(3, "more")]);
   assert.deepEqual(ordered.passed, kept);
-  const blind = dealt(shared, self, [{ login: "x", free: 1, weekly: null }], passed, NOW);
-  assert.deepEqual(numbers(blind.starts), [2]);
-  assert.deepEqual(blind.left, [unread(1, ["x"]), unread(3, ["x"])]);
-  assert.deepEqual(blind.passed, kept);
   const mine = dealt(
     [run(1), run(2)],
     member("me", 1, 10),

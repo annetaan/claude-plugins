@@ -697,11 +697,13 @@ as many issues as it has free slots, lowest number first, then the next one. The
 use of the 7-day window, `100 - keep - used` percent, divided by the hours left until the window resets, at least 1:
 a member at 50% with 1.7 hours to its reset goes before one at 0% with 3.5 days to go. A member that is silent, full
 or over its usage line is skipped, equal spares go by login, and the percents are compared as they are, whatever
-plan each member has. The drives wait a few minutes for this when a member's reading is missing or older than 10
-minutes. An issue nobody took 15 minutes after a drive first left it starts on that drive. A drive started again takes
-its own issues back at once. Update the plugin on every machine: a drive of an older version writes no reading in this
-form, and the others wait for it up to 15 minutes per issue. It also ignores a takeover or a give-back another machine
-announced, so both can run one issue, or one can change the labels of an issue the other runs.
+plan each member has. A member whose usage reading is missing or older than 10 minutes gets no issue until its drive
+reads the usage again, and the others go on without it. An issue nobody took 15 minutes after a drive first left it
+starts on that drive. A drive started again takes its own issues back at once. Update the plugin on every machine: the
+others pass over a drive of an older version that writes no reading in this form. An older drive that does write one
+still starts nothing new while any member's reading is missing or old, so an issue left to it can wait up to 15
+minutes. An older drive also ignores a takeover or a give-back another machine announced, so both can run one issue,
+or one can change the labels of an issue the other runs.
 
 A machine whose comment has not changed for 15 minutes is silent, and another drive takes over the issues that comment
 lists, never a plain issue labelled `doing`, which a member took up by hand. It announces each takeover first, as

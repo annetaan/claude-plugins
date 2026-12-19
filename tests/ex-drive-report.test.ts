@@ -102,10 +102,7 @@ const going = (events: Events = NO_EVENTS): Report => ({
     { kind: "pj-auto", issue: 6, url: issue(6), terminal: "t6", session: "proj: #6" },
     { kind: "deps", issue: null, url: null, terminal: "t7", session: "proj: ex-deps" },
   ],
-  left: [
-    { issue: 8, url: issue(8), why: "order", to: "rival" },
-    { issue: 9, url: issue(9), why: "reading", of: ["a", "b"] },
-  ],
+  left: [{ issue: 8, url: issue(8), to: "rival" }],
   going: [{ ...listing(10), status: "working" }],
   dashboard: DASHBOARD,
   ...events,
@@ -114,7 +111,7 @@ const going = (events: Events = NO_EVENTS): Report => ({
 const waiting = (events: Events = NO_EVENTS): Extract<Report, { readonly status: "waiting" }> => ({
   status: "waiting",
   runs: 3,
-  left: [{ issue: 8, url: issue(8), why: "order", to: "rival" }],
+  left: [{ issue: 8, url: issue(8), to: "rival" }],
   dashboard: DASHBOARD,
   ...events,
 });
@@ -285,7 +282,6 @@ test("first and full tell the headline, the events and the left issues of each s
       has(goingText, line);
     }
     has(goingText, `- Left ${issue(8)} to the member "rival", who has more weekly usage to spare.`);
-    has(goingText, `- Left ${issue(9)} until the drive has the usage of the members "a", "b".`);
     const waitingText = reportText(waiting(EVENTS), telling);
     has(
       waitingText,

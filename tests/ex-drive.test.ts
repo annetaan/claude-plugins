@@ -684,12 +684,9 @@ const dashboardOf = (out: Json): string | null =>
 const leftOf = (out: Json): readonly string[] =>
   [
     ...reportOf(out).matchAll(
-      /^- Left https:\/\/github\.com\/o\/r\/issues\/(?<issue>[0-9]+) (?:to the member (?<to>"[^"]*"), who has more weekly usage to spare|until the drive has the usage of the members (?<of>.+))\.$/gmu,
+      /^- Left https:\/\/github\.com\/o\/r\/issues\/(?<issue>[0-9]+) to the member (?<to>"[^"]*"), who has more weekly usage to spare\.$/gmu,
     ),
-  ].map((found) => {
-    const { issue = "", to, of = "" } = found.groups ?? {};
-    return to === undefined ? `${issue} reading ${of}` : `${issue} order ${to}`;
-  });
+  ].map((found) => `${found.groups?.["issue"]} ${found.groups?.["to"]}`);
 
 const takenOf = (out: Json): readonly string[] =>
   [
@@ -2466,16 +2463,16 @@ const ownComment = (): string => heartbeatOf(ME)?.body ?? "";
 
 const READ_SIXTY = /^Weekly: used 60%, resets \S+Z, keep 10, spare \d+\.\d{2}%\/h \(read \S+Z\)$/mu;
 
-test("tick waits for another member's reading, writes its own and reports waiting without a digest", () => {
-  withMembers([member("rival")]);
+test("tick leaves every issue to the member with more to spare, writes its reading and reports waiting without a digest", () => {
+  withMembers([member("rival", { weekly: usedNow(30) })]);
   const got = ran(["tick"]);
   assert.deepEqual(got.out, {
     status: "waiting",
     report: [
       "This drive has room for a run but started nothing: every issue it could start is left to another member.",
       "- /annetaan:ex-deps finished, and its tab is closed.",
-      `- Left ${issueUrl(5)} until the drive has the usage of the members "rival".`,
-      `- Left ${issueUrl(6)} until the drive has the usage of the members "rival".`,
+      `- Left ${issueUrl(5)} to the member "rival", who has more weekly usage to spare.`,
+      `- Left ${issueUrl(6)} to the member "rival", who has more weekly usage to spare.`,
       `Dashboard: ${issueUrl(50)}`,
     ].join("\n"),
   });
@@ -2490,26 +2487,31 @@ test("tick waits for another member's reading, writes its own and reports waitin
   assert.equal(/^Left to others: .*$/mu.exec(ownComment())?.[0], first);
 });
 
-test("tick waits for a member whose comment carries the older Weekly left line", () => {
+test("tick starts issues while another member has no reading", () => {
   const older = heartbeatBody("rival", [], { weekly: usedNow(30) }).replace(
     /^Weekly: .*$/mu,
     `Weekly left: 70% (read ${new Date(Date.now() - 60_000).toISOString()})`,
   );
-  withMembers([note(2, 50, "rival", older, 60_000)]);
-  const got = ran(["tick"]);
-  assert.equal(got.out["status"], "waiting");
-  assert.deepEqual(leftOf(got.out), ['5 reading "rival"', '6 reading "rival"']);
-  assert.match(ownComment(), READ_SIXTY);
+  const unread = heartbeatBody("rival", []);
+  assert.match(unread, /^Weekly: not read$/mu);
+  for (const body of [unread, older]) {
+    withMembers([note(2, 50, "rival", body, 60_000)]);
+    const got = ran(["tick"]);
+    assert.equal(got.out["status"], "going");
+    assert.deepEqual(startedIssues(got.out), [5, 6]);
+    assert.ok(!reportOf(got.out).includes("- Left "));
+    assert.match(ownComment(), READ_SIXTY);
+  }
 });
 
-test("tick starts the issues dealt to it once every reading is fresh", () => {
+test("tick starts the issues dealt to it and leaves the rest to the other member", () => {
   withMembers([member("rival", { weekly: usedNow(80) })], {
     issues: judged([plain(5), plain(6), plain(7), dashboardIssue(50)]),
   });
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "going");
   assert.deepEqual(startedIssues(got.out), [5, 6]);
-  assert.deepEqual(leftOf(got.out), ['7 order "rival"']);
+  assert.deepEqual(leftOf(got.out), ['7 "rival"']);
   assert.match(ownComment(), /^Issues: #5, #6$/mu);
   assert.match(ownComment(), /^Left to others: #7 \(since [^)]+\)$/mu);
   assert.deepEqual(issueNow(7)?.assignees, []);
@@ -2580,7 +2582,7 @@ test("tick takes an issue it left 15 minutes ago", () => {
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "going");
   assert.deepEqual(startedIssues(got.out), [6]);
-  assert.deepEqual(leftOf(got.out), ['5 order "rival"']);
+  assert.deepEqual(leftOf(got.out), ['5 "rival"']);
   assert.match(ownComment(), /^Left to others: #5 \(since [^)]+\)$/mu);
 });
 
@@ -2590,15 +2592,10 @@ test("tick starts its orphan at once while another member has more to spare", ()
     plain(6, { assignees: [ME], labels: ["driving"] }),
     dashboardIssue(50),
   ]);
-  for (const weekly of [usedNow(30), null]) {
-    withMembers([ownNote([6]), member("rival", { weekly })], { issues });
-    const got = ran(["tick"]);
-    assert.deepEqual(startedIssues(got.out), [6]);
-    assert.deepEqual(
-      leftOf(got.out).map((left) => left.split(" ").slice(0, 2).join(" ")),
-      [`5 ${weekly === null ? "reading" : "order"}`],
-    );
-  }
+  withMembers([ownNote([6]), member("rival", { weekly: usedNow(30) })], { issues });
+  const got = ran(["tick"]);
+  assert.deepEqual(startedIssues(got.out), [6]);
+  assert.deepEqual(leftOf(got.out), ['5 "rival"']);
 });
 
 test("tick leaves a silent machine's issue to the member with more to spare", () => {
@@ -2610,7 +2607,7 @@ test("tick leaves a silent machine's issue to the member with more to spare", ()
   withMembers([silent, member("rival", { weekly: usedNow(30) })], { issues });
   const got = ran(["tick"]);
   assert.equal(got.out["status"], "waiting");
-  assert.deepEqual(leftOf(got.out), ['5 order "rival"']);
+  assert.deepEqual(leftOf(got.out), ['5 "rival"']);
   assert.deepEqual(writesTo(got.calls, 5), []);
   withMembers([silent, member("rival", { weekly: usedNow(80) })], { issues });
   assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);

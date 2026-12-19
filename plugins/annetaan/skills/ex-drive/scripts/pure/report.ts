@@ -176,9 +176,7 @@ const letGoLine = (news: LetGoNews): string => {
 };
 
 const leftLine = (left: LeftIssue): string =>
-  left.why === "order"
-    ? `- Left ${left.url} to the member ${quoted(left.to)}, who has more weekly usage to spare.`
-    : `- Left ${left.url} until the drive has the usage of the members ${left.of.map(quoted).join(", ")}.`;
+  `- Left ${left.url} to the member ${quoted(left.to)}, who has more weekly usage to spare.`;
 
 const eventLines = (report: Report): readonly string[] =>
   report.status === "unanswered"
