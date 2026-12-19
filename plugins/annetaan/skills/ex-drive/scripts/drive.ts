@@ -105,6 +105,7 @@ import {
   HEARTBEAT_STALE_MS,
   MERGED_WINDOW_MS,
   othersOf,
+  overtakenOf,
   parseHeartbeats,
   renderDashboardBody,
   renderHeartbeat,
@@ -126,6 +127,8 @@ import {
   cleanupWaits,
   dashboardParentsToRead,
   dashboardWaitsOf,
+  OVERTAKEN_LIMIT_MS,
+  overtakenAfter,
   parentsToRead,
   plan,
   stopOf,
@@ -273,11 +276,20 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         annetaan-run.json, which the worktree's creation writes into its git directory, names the run's terminal.
         Issues go to the member with the most weekly usage to spare. The drive starts ex-deps and its own orphans
         whatever is left. Every other issue that can start is dealt out, first the ones begun (a silent machine's issue,
-        and a project parent whose base branch is there or that is labelled doing), then the new ones, each in number
-        order. An issue starts only when its ex-deps record is likely to conflict neither with an issue worked on now, in
-        the set or outside it, nor with one that comes before it: the drive's own orphans, then the begun ones, whether
-        or not they can start, then the new ones picked in this round. The
-        member with the most spare takes as many as its free slots, then the next one, equal spares by login. A
+        and a project parent whose base branch is there or that is labelled doing), then the new ones. Within each of
+        these, and within the drive's own orphans, the issue likely to conflict with the fewest others that can start
+        now goes first, counted again after each one taken, and equal ones go by number. An issue starts only when its
+        ex-deps record is likely to conflict neither with an issue worked on now, in the set or outside it, nor with one
+        that comes before it: the drive's own orphans, then the begun ones, whether or not they can start, then the new
+        ones picked in this round.
+        An issue is overtaken when a higher-numbered one starts while it could start and was not picked. Each drive
+        writes the overtaken issues, and since when, into its heartbeat as Overtaken: #<n> (since <time>), and every
+        drive goes by the earliest time in the heartbeats that are not silent. An issue overtaken
+        ${OVERTAKEN_LIMIT_MS / 3_600_000} hours ago or more goes before the others of its group, the longest overtaken
+        first. While only a drive's run or an issue picked before it is in its way, it keeps its place: no issue of its
+        group that is likely to conflict with it starts. It keeps none behind a person's work, a project that waits on
+        the user, an issue labelled ask or another issue that keeps its place.
+        The member with the most spare takes as many as its free slots, then the next one, equal spares by login. A
         member's spare is (100 - keep - the percent of the 7-day window used) divided by the hours from its reading
         to the window's reset, at least 1, in percent per hour. The members are this drive and every other one
         whose heartbeat is not silent and shows a free slot and a reading at most ${READING_FRESH_MS / 60_000} minutes
@@ -783,6 +795,7 @@ const machineRefreshed = (full: string, n: number, login: string, now: number): 
       weekly: null,
       going: [],
       passed: new Map(),
+      overtaken: new Map(),
       updatedAtIso,
     });
     return { id: commentPosted(full, n, body), body };
@@ -1094,6 +1107,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       passed: heartbeat?.passed ?? new Map(),
       contested,
       settledFiles: settings.settledFiles,
+      overtaken: overtakenOf(heartbeats),
+      nowMs: now,
     };
     const nexts = new Map(
       [...new Set([...parentsToRead(state), ...dashboardParentsToRead(state)])].map(
@@ -1327,7 +1342,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     if (body !== dashboard.body) {
       bodyEdited(full, dashboard.number, body);
     }
-    const startedRuns = started.filter((s) => s.kind !== "deps");
+    const startedRuns = started.flatMap((s) => (s.kind === "deps" ? [] : [s.issue]));
     const holding = [...going, ...started];
     const heartbeatBody = renderHeartbeat({
       login,
@@ -1336,6 +1351,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       heldUntil: room === null ? (keptHeld?.until ?? keptHeldUntil) : waitUntil,
       weekly,
       passed: deal.passed,
+      overtaken: overtakenAfter(planned, startedRuns, now),
       going: holding.map((t) => ({ kind: t.kind, issue: t.issue, url: t.url })),
       updatedAtIso: new Date(now).toISOString(),
     });
