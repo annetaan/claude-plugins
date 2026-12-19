@@ -5,7 +5,9 @@ import {
   claimWinner,
   stillOrphan,
   type Claim,
+  type Who,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
+import { giveBackStep, wayOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/give-back.ts";
 import {
   contestedIssuesOf,
   heartbeatAt,
@@ -27,7 +29,8 @@ import {
   resolveDashboard,
   type DashboardComment,
 } from "../plugins/annetaan/scripts/pure/dashboards.ts";
-import type { OpenIssue } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+import type { DriveTerminal } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
+import type { IssueEnd, OpenIssue } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
   EXCERPT_LINES,
   extractUnansweredQuestions,
@@ -79,33 +82,239 @@ const claim = (more: Partial<Claim> = {}): Claim => ({
   ...more,
 });
 
-test("a claim whose reread does not show the login writes nothing", () => {
-  assert.equal(claimStep(claim({ assignees: [], winner: null }), "me", false), "leave");
-  assert.equal(claimStep(claim({ assignees: ["rival"], winner: "rival" }), "me", false), "leave");
+const ME_ISSUE = { login: "me", project: false };
+const ME_PROJECT = { login: "me", project: true };
+
+const claimCheck = (read: Claim, who: Who = ME_ISSUE): unknown =>
+  claimStep({ step: "ClaimCheck", claim: read }, who);
+
+const recoverRead = (read: Claim, who: Who = ME_ISSUE): unknown =>
+  claimStep({ step: "RecoverRead", claim: read }, who);
+
+const CLAIM_DROPPED = { actions: [], end: "dropped" };
+const CLAIM_UNDONE = { actions: [{ do: "ClaimUndo" }], end: "dropped" };
+const CLAIM_RECOVERED = { actions: [{ do: "RecoverUndo" }], end: "dropped" };
+
+test("claimStep: a claim announces only a takeover, and goes on only while every silent login is still takeable", () => {
+  for (const orphan of [true, false]) {
+    const taking = { gone: ["dead", "gone"], orphan };
+    assert.deepEqual(claimStep({ step: "Claim", ...taking }, ME_ISSUE), {
+      actions: [{ do: "TakeoverAnnounce", from: ["dead", "gone"] }],
+      next: { step: "TakeoverCheck", ...taking },
+    });
+    assert.deepEqual(claimStep({ step: "Claim", gone: [], orphan }, ME_ISSUE), {
+      actions: [],
+      next: { step: "ClaimRead", gone: [], orphan },
+    });
+    assert.deepEqual(
+      claimStep({ step: "TakeoverCheck", ...taking, takeable: false }, ME_ISSUE),
+      CLAIM_DROPPED,
+    );
+    assert.deepEqual(claimStep({ step: "TakeoverCheck", ...taking, takeable: true }, ME_ISSUE), {
+      actions: [],
+      next: { step: "ClaimRead", ...taking },
+    });
+  }
 });
 
-test("a claim another assignee won takes the login off, labelled doing or not", () => {
+test("claimStep: the read before the claim drops what a person took and an orphan that is none any more, else removes the silent logins and adds its own", () => {
+  const read = (more: Partial<Claim>, orphan: boolean, gone: readonly string[] = []): unknown =>
+    claimStep({ step: "ClaimRead", gone, orphan, claim: claim(more) }, ME_ISSUE);
+  const free = { assignees: [], winner: null };
+  const added = { actions: [{ do: "ClaimAdd" }], next: { step: "ClaimCheck" } };
+  assert.deepEqual(read(free, false), added);
+  assert.deepEqual(read({ ...free, labels: ["doing"] }, false), CLAIM_DROPPED);
+  assert.deepEqual(read({ labels: ["driving"] }, true), added);
+  assert.deepEqual(read({ labels: ["driving", "ask"] }, true), CLAIM_DROPPED);
+  assert.deepEqual(read({ ...free, labels: ["driving"] }, true), CLAIM_DROPPED);
+  const dead = { assignees: ["dead"], winner: "dead", labels: ["driving"] };
+  assert.deepEqual(read(dead, false, ["dead"]), {
+    actions: [{ do: "ClaimRemoveDead", logins: ["dead"] }, { do: "ClaimAdd" }],
+    next: { step: "ClaimCheck" },
+  });
+});
+
+test("claimStep: a claim whose reread does not show the login writes nothing", () => {
+  assert.deepEqual(claimCheck(claim({ assignees: [], winner: null })), CLAIM_DROPPED);
+  assert.deepEqual(claimCheck(claim({ assignees: ["rival"], winner: "rival" })), CLAIM_DROPPED);
+});
+
+test("claimStep: a claim another assignee won takes the login off, labelled doing or not", () => {
   for (const labels of [[], ["doing"], ["ask"]]) {
     const lost = claim({ assignees: ["rival", "Me"], winner: "rival", labels });
-    assert.equal(claimStep(lost, "me", false), "undo", labels.join());
+    assert.deepEqual(claimCheck(lost), CLAIM_UNDONE, labels.join());
   }
 });
 
-test("a claim won on an issue a person took by hand writes nothing, with ask or driving too", () => {
+test("claimStep: a claim won on an issue a person took by hand writes nothing, with ask or driving too", () => {
   for (const labels of [["doing"], ["doing", "ask"], ["doing", "driving"]]) {
-    assert.equal(claimStep(claim({ labels }), "me", false), "leave", labels.join());
+    assert.deepEqual(claimCheck(claim({ labels })), CLAIM_DROPPED, labels.join());
   }
 });
 
-test("a claim won on an issue labelled ask takes the login off", () => {
-  assert.equal(claimStep(claim({ labels: ["ask"] }), "me", false), "undo");
-  assert.equal(claimStep(claim({ labels: ["ask", "doing"] }), "me", true), "undo");
+test("claimStep: a claim won on an issue labelled ask takes the login off", () => {
+  assert.deepEqual(claimCheck(claim({ labels: ["ask"] })), CLAIM_UNDONE);
+  assert.deepEqual(claimCheck(claim({ labels: ["ask", "doing"] }), ME_PROJECT), CLAIM_UNDONE);
 });
 
-test("a claim won with neither starts the run, and doing on a parent holds nothing back", () => {
-  assert.equal(claimStep(claim(), "me", false), "start");
-  assert.equal(claimStep(claim({ labels: ["driving"] }), "me", false), "start");
-  assert.equal(claimStep(claim({ labels: ["project", "doing"] }), "me", true), "start");
+test("claimStep: a claim won with neither labels the issue driving once and starts the run, and doing on a parent holds nothing back", () => {
+  const labelled = { actions: [{ do: "ClaimDriving" }], end: "started" };
+  assert.deepEqual(claimCheck(claim()), labelled);
+  assert.deepEqual(claimCheck(claim({ labels: ["driving"] })), { actions: [], end: "started" });
+  assert.deepEqual(claimCheck(claim({ labels: ["project", "doing"] }), ME_PROJECT), labelled);
+});
+
+test("claimStep: the recovery takes the login off a claim that is lost or incomplete, and leaves a complete one and a person's", () => {
+  assert.deepEqual(recoverRead(claim()), CLAIM_RECOVERED);
+  assert.deepEqual(recoverRead(claim({ labels: ["ask"] })), CLAIM_RECOVERED);
+  assert.deepEqual(
+    recoverRead(claim({ assignees: ["rival", "Me"], winner: "rival", labels: ["driving"] })),
+    CLAIM_RECOVERED,
+  );
+  assert.deepEqual(recoverRead(claim({ labels: ["driving"] })), CLAIM_DROPPED);
+  assert.deepEqual(recoverRead(claim({ labels: ["doing"] })), CLAIM_DROPPED);
+  assert.deepEqual(recoverRead(claim({ assignees: [], winner: null })), CLAIM_DROPPED);
+});
+
+const LET_GO = [{ do: "LetGo" }, { do: "Removed" }];
+
+test("giveBackStep: a release and a return announce themselves first, and a finish reads first", () => {
+  for (const kind of ["Release", "Return"] as const) {
+    assert.deepEqual(giveBackStep({ step: "GiveBack", kind }, ME_ISSUE), {
+      actions: [{ do: "GiveBackAnnounce" }],
+      next: { step: "GiveBackCheck", kind },
+    });
+  }
+  assert.deepEqual(giveBackStep({ step: "GiveBack", kind: "Finish" }, ME_ISSUE), {
+    actions: [],
+    next: { step: "FinishRead" },
+  });
+});
+
+test("giveBackStep: a finish goes on only with a return comment of this run", () => {
+  assert.deepEqual(giveBackStep({ step: "FinishRead", commented: true }, ME_ISSUE), {
+    actions: [{ do: "GiveBackAnnounce" }],
+    next: { step: "GiveBackCheck", kind: "Finish" },
+  });
+  assert.deepEqual(giveBackStep({ step: "FinishRead", commented: false }, ME_ISSUE), {
+    actions: LET_GO,
+    end: "superseded",
+  });
+});
+
+test("giveBackStep: a give-back another login is taking over is let go, and else the claim is read", () => {
+  for (const [kind, step] of [
+    ["Release", "ReleaseClaim"],
+    ["Return", "ReturnClaim"],
+    ["Finish", "FinishClaim"],
+  ] as const) {
+    assert.deepEqual(giveBackStep({ step: "GiveBackCheck", kind, contested: true }, ME_ISSUE), {
+      actions: LET_GO,
+      end: "superseded",
+    });
+    assert.deepEqual(giveBackStep({ step: "GiveBackCheck", kind, contested: false }, ME_ISSUE), {
+      actions: [],
+      next: { step },
+    });
+  }
+});
+
+test("giveBackStep: a release edits only an issue it holds, removes the tab after the edit, and lets a person's go", () => {
+  const released = (read: Claim, who: Who = ME_ISSUE): unknown =>
+    giveBackStep({ step: "ReleaseClaim", claim: read }, who);
+  const edited = { actions: [{ do: "ReleaseEdit" }, { do: "Removed" }], end: "released" };
+  assert.deepEqual(released(claim({ labels: ["driving"] })), edited);
+  assert.deepEqual(released(claim({ labels: ["project", "doing"] }), ME_PROJECT), edited);
+  assert.deepEqual(released(claim({ labels: ["doing"] })), { actions: LET_GO, end: "superseded" });
+  for (const more of [
+    { open: false },
+    { assignees: [], winner: null },
+    { assignees: ["rival", "Me"], winner: "rival" },
+  ]) {
+    assert.deepEqual(released(claim(more)), { actions: LET_GO, end: "released" });
+  }
+});
+
+test("giveBackStep: a return goes on only with an issue it holds, and takes its login off one it lost but not off a person's", () => {
+  const returned = (more: Partial<Claim>): unknown =>
+    giveBackStep({ step: "ReturnClaim", claim: claim(more) }, ME_ISSUE);
+  const unassigned = {
+    actions: [{ do: "ReturnUnassign" }, ...LET_GO],
+    end: "superseded",
+  };
+  assert.deepEqual(returned({ labels: ["driving"] }), {
+    actions: [{ do: "AskEnsured" }],
+    next: { step: "ReturnComment" },
+  });
+  assert.deepEqual(returned({ assignees: ["rival", "Me"], winner: "rival" }), unassigned);
+  assert.deepEqual(returned({ open: false }), unassigned);
+  for (const more of [{ labels: ["doing"] }, { assignees: ["rival"], winner: "rival" }]) {
+    assert.deepEqual(returned(more), { actions: LET_GO, end: "superseded" });
+  }
+});
+
+test("giveBackStep: a return comments once, then adds ask, then releases, then removes the tab", () => {
+  const rest = [{ do: "ReturnAsk" }, { do: "ReturnRelease" }, { do: "Removed" }];
+  assert.deepEqual(giveBackStep({ step: "ReturnComment", commented: false }, ME_ISSUE), {
+    actions: [{ do: "ReturnComment" }, ...rest],
+    end: "returned",
+  });
+  assert.deepEqual(giveBackStep({ step: "ReturnComment", commented: true }, ME_ISSUE), {
+    actions: rest,
+    end: "returned",
+  });
+});
+
+test("giveBackStep: a finish takes a left driving off an issue given back, and lets every other go", () => {
+  const finished = (more: Partial<Claim>): unknown =>
+    giveBackStep({ step: "FinishClaim", claim: claim(more) }, ME_ISSUE);
+  const free = { assignees: [], winner: null };
+  assert.deepEqual(finished({ ...free, labels: ["ask", "driving"] }), {
+    actions: [{ do: "FinishEdit" }, { do: "Removed" }],
+    end: "returned",
+  });
+  assert.deepEqual(finished({ ...free, labels: ["ask"] }), {
+    actions: [{ do: "Removed" }],
+    end: "returned",
+  });
+  for (const more of [{ labels: ["ask"] }, { ...free, labels: ["driving"] }]) {
+    assert.deepEqual(finished(more), { actions: LET_GO, end: "superseded" });
+  }
+});
+
+test("wayOf tells nothing of a closed tab whose release took only the login off, and tells every other lost run", () => {
+  const terminal: DriveTerminal = {
+    terminal: "t3",
+    kind: "workflow",
+    issue: 5,
+    live: false,
+    status: null,
+    statusMs: 1,
+    createdMs: 1,
+  };
+  const end: IssueEnd = {
+    number: 5,
+    url: "https://github.com/o/r/issues/5",
+    open: true,
+    closedAtMs: null,
+    prs: [],
+    assignees: [],
+    labels: ["driving"],
+  };
+  const told = (
+    more: Partial<IssueEnd>,
+    shown: readonly string[] = [],
+    run: DriveTerminal = terminal,
+  ): unknown =>
+    wayOf({ terminal: run, outcome: "superseded" }, { ...end, ...more }, new Set(shown));
+  const closed = { to: "close", actions: LET_GO };
+  assert.deepEqual(told({}), { ...closed, told: null });
+  const lost = { ...closed, told: "superseded" };
+  assert.deepEqual(told({ open: false }), lost);
+  assert.deepEqual(told({ assignees: ["rival"] }), lost);
+  assert.deepEqual(told({ labels: ["doing"] }), lost);
+  assert.deepEqual(told({}, ["t3"]), lost);
+  assert.deepEqual(told({}, [], { ...terminal, live: true }), lost);
 });
 
 test("resolveDashboard keeps the lowest open, else reopens the lowest closed, else creates", () => {

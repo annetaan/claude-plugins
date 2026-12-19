@@ -171,8 +171,13 @@ if (state.releaseApplied !== null && said === "issue edit 5 --remove-assignee me
   save();
   process.exit(1);
 }
-if (state.failsOnce === said || state.failsAlways === said) {
-  state.failsOnce = null;
+const hit = (call) => {
+  const [start, ...held] = call.split("*");
+  return held.length === 0 ? said === call : said.startsWith(start) && held.every((text) => said.includes(text));
+};
+const once = [state.failsOnce ?? []].flat();
+if (once.some(hit) || [state.failsAlways ?? []].flat().some(hit)) {
+  state.failsOnce = once.filter((call) => !hit(call));
   process.stderr.write("HTTP 502\\n");
   save();
   process.exit(1);
@@ -547,8 +552,8 @@ const setup = (more: {
   readonly rivalDashboard?: FakeIssue;
   readonly rivals?: Readonly<Record<number, string>>;
   readonly replies?: Readonly<Record<string, Reply>>;
-  readonly failsOnce?: string;
-  readonly failsAlways?: string;
+  readonly failsOnce?: string | readonly string[];
+  readonly failsAlways?: string | readonly string[];
   readonly releaseApplied?: "assignee" | "driving" | "both";
   readonly hcText?: string;
   readonly lsErrors?: string | null | readonly (string | null)[];
@@ -2429,9 +2434,12 @@ test("a round shows an issue whose claim was cut short after its assignment, wit
       terminals: [drive()],
       issues: judged([plain(5, { labels, prs: [{ url, isDraft: true, state: "OPEN" }] })]),
       project: projectOf("none"),
-      failsOnce: "issue edit 5 --add-label driving",
+      failsOnce: ["issue edit 5 --add-label driving", "issue edit 5 --remove-assignee me"],
     });
-    assert.equal(serveAsked().out["status"], "failing");
+    assert.match(
+      reportOf(serveAsked().out),
+      /^- Could not start a run on \S+\/5 this time, .*HTTP 502.*; taking the claim back failed too: .*HTTP 502/mu,
+    );
     assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], labels]);
     const got = serveAsked();
     assert.deepEqual(hcCalls(got.calls, "run"), []);
@@ -3317,6 +3325,8 @@ const ghWrites = (calls: readonly (readonly string[])[]): readonly string[] =>
 const appLooks = (calls: readonly (readonly string[])[]): number =>
   calls.filter((call) => call[0] === "herdr-app" && call[1] === "ls").length;
 
+const MERGED_LIST = "pr list --state merged *";
+
 const agoIso = (agoMs: number): string => new Date(Date.now() - agoMs).toISOString();
 
 const failingSince = (agoMs: number, lastAgoMs = 60_000): Readonly<Record<string, string>> => ({
@@ -3373,7 +3383,7 @@ test("serve stops failing once the rounds have failed for 30 minutes", () => {
 test("a stop failing tells the run its last round started", () => {
   afterDeps({
     terminals: [drive(failingSince(31 * 60_000))],
-    failsOnce: "issue edit 6 --add-label driving",
+    failsOnce: MERGED_LIST,
   });
   const got = serveAsked();
   assert.equal(got.out["reason"], "failing");
@@ -3462,19 +3472,33 @@ test("a round that fails after it started a run tells the start, and the next ro
   afterDeps({
     terminals: [drive()],
     waits: { t1: ["timeout", "timeout"] },
-    failsOnce: "issue edit 6 --add-label driving",
+    failsOnce: MERGED_LIST,
   });
   const failed = serveAnswered();
   assert.deepEqual(failed.out, {
     status: "failing",
-    report: `- Started /annetaan:ex-workflow on ${issueUrl(5)} as "proj: #5" in the Claude app.`,
+    report: [5, 6]
+      .map(
+        (n) =>
+          `- Started /annetaan:ex-workflow on ${issueUrl(n)} as "proj: #${n}" in the Claude app.`,
+      )
+      .join("\n"),
   });
   const next = serveAnswered();
   assert.equal(next.out["status"], "going");
   assert.deepEqual(eventsOf(next.out).started, []);
   assert.deepEqual(hcCalls(next.calls, "run"), []);
-  assert.match(ownComment(), /^Issues: #5$/mu);
+  assert.match(ownComment(), /^Issues: #5, #6$/mu);
 });
+
+const ASK_EDIT = "issue edit 5 --add-label ask";
+
+const couldNot = (out: Json): readonly string[] =>
+  [
+    ...reportOf(out).matchAll(
+      /^- Could not (?<what>.+) https:\/\/github\.com\/o\/r\/issues\/(?<issue>[0-9]+) this time, and the drive tries again (?:in every round|whenever it can start a run): ".*HTTP 502/gmu,
+    ),
+  ].map((found) => `${found.groups?.["what"]} ${found.groups?.["issue"]}`);
 
 const stoppedRun = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
   setup({
@@ -3484,17 +3508,21 @@ const stoppedRun = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
     ],
     tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
-    failsOnce: "issue edit 5 --add-label ask",
+    failsOnce: ASK_EDIT,
     ...more,
   });
 };
 
 const RETURN = "**[ex-drive]** Returned: the workflow run stopped.";
 
-test("a return whose ask edit failed once posts its comment once", () => {
+test("a return whose ask edit failed once keeps its tab, goes on, and posts its comment once", () => {
   stoppedRun({ notes: [note(7, 5, ME, RETURN, 3_600_000), note(8, 5, "rival", RETURN, 1_000)] });
-  assert.equal(serveAsked().out["status"], "failing");
-  assert.deepEqual(issueNow(5)?.labels, ["driving"]);
+  const failed = serveAsked();
+  assert.notEqual(failed.out["status"], "failing");
+  assert.deepEqual(couldNot(failed.out), ["hand back the run on 5"]);
+  assert.deepEqual(hcCalls(failed.calls, "kill"), []);
+  assert.deepEqual(hcCalls(failed.calls, "rm"), []);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
   const got = serveAsked();
   assert.deepEqual(eventsOf(got.out).returned, ["the run asked a question 5"]);
   const posted = fakeState().notes.filter((n) => n.issue === 5 && ![7, 8].includes(n.id));
@@ -3509,7 +3537,7 @@ test("a return whose release edit was applied only in part is finished and told 
   for (const releaseApplied of ["assignee", "driving", "both"] as const) {
     stoppedRun({ failsOnce: "", releaseApplied });
     const failed = serveAsked();
-    assert.equal(failed.out["status"], "failing");
+    assert.deepEqual(couldNot(failed.out), ["hand back the run on 5"]);
     assert.deepEqual(eventsOf(failed.out).returned, []);
     assert.deepEqual(issueNow(5)?.assignees, releaseApplied === "driving" ? [ME] : []);
     const got = serveAsked();
@@ -3548,17 +3576,239 @@ test("a half-done return another login took meanwhile, or with no return comment
   }
 });
 
-test("a release that failed after it took the login off starts the issue again", () => {
+const stoppedAgo = (address: string, issue: number): Terminal => ({
+  ...child(address, "run", issue, true, "blocked"),
+  created_ms: Date.now() - 600_000,
+});
+
+test("a round goes on with the next issue when one return fails: another is returned and a third starts", () => {
   stoppedRun({
-    terminals: [drive(), child("t3", "run", 5, false, null)],
-    tabs: { "ex-drive": ["t1"] },
-    failsOnce: "",
-    releaseApplied: "assignee",
+    terminals: [drive(), stoppedAgo("t3", 5), stoppedAgo("t4", 6)],
+    tabs: { "ex-drive": ["t1"], "#5": ["t3"], "#6": ["t4"] },
+    issues: judged([
+      plain(5, { assignees: [ME], labels: ["driving"] }),
+      plain(6, { assignees: [ME], labels: ["driving"] }),
+      plain(7),
+      dashboardIssue(50),
+    ]),
   });
-  assert.equal(serveAsked().out["status"], "failing");
+  const before = Date.now();
+  const got = serveAsked();
+  const after = Date.now();
+  assert.equal(got.out["status"], "going");
+  assert.deepEqual(couldNot(got.out), ["hand back the run on 5"]);
+  assert.deepEqual(eventsOf(got.out).returned, ["the run asked a question 6"]);
+  assert.deepEqual(startedIssues(got.out), [7]);
+  assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t4"]]);
+  assert.ok(fakeState().terminals.some((t) => t.address === "t3" && t.state === "live"));
+  const updated = /^Updated: (?<at>\S+)$/mu.exec(ownComment())?.groups?.["at"] ?? "";
+  ranBetween(Date.parse(updated), before, after, 0);
+  assert.match(ownComment(), /^Issues: #7$/mu);
+  const next = serveAsked();
+  assert.deepEqual(couldNot(next.out), []);
+  assert.deepEqual(eventsOf(next.out).returned, ["the run asked a question 5"]);
+  assert.deepEqual(startedIssues(next.out), []);
+});
+
+test("an issue that keeps failing is told once, again when asked, and once more when it is over", () => {
+  const unasked = (failsAlways: readonly string[] = [ASK_EDIT]): Json => {
+    waitingWith(["timeout", "timeout", "news"], { failsAlways });
+    return serveAnswered().out;
+  };
+  stoppedRun({ failsOnce: [] });
+  const told = unasked();
+  assert.notEqual(told["status"], "failing");
+  assert.deepEqual(couldNot(told), ["hand back the run on 5"]);
+  assert.equal(unasked()["report"], "");
+  assert.deepEqual(couldNot(serveAsked().out), ["hand back the run on 5"]);
+  assert.equal(unasked()["report"], "");
+  const over = unasked([]);
+  assert.deepEqual(couldNot(over), []);
+  assert.deepEqual(eventsOf(over).returned, ["the run asked a question 5"]);
+  assert.match(reportOf(over), /^Nothing works and nothing can start\.$/mu);
+  assert.equal(unasked([])["report"], "");
+});
+
+const RELEASE_EDIT = "issue edit 5 --remove-assignee me --remove-label driving";
+
+test("a release whose edit failed keeps its terminal and is finished in the next round", () => {
+  for (const releaseApplied of [undefined, "assignee", "driving", "both"] as const) {
+    stoppedRun({
+      terminals: [drive(), child("t3", "run", 5, false, null)],
+      tabs: { "ex-drive": ["t1"] },
+      ...(releaseApplied === undefined
+        ? { failsOnce: RELEASE_EDIT }
+        : { failsOnce: [], releaseApplied }),
+    });
+    const failed = serveAsked();
+    assert.notEqual(failed.out["status"], "failing");
+    assert.deepEqual(couldNot(failed.out), ["give back 5"]);
+    assert.deepEqual(startedIssues(failed.out), []);
+    assert.deepEqual(hcCalls(failed.calls, "rm"), []);
+    const next = serveAsked();
+    assert.deepEqual(hcCalls(next.calls, "rm"), [["rm", "--json", "t3"]]);
+    const later = serveAsked();
+    const rounds = [failed, next, later].map((round) => eventsOf(round.out));
+    assert.deepEqual(
+      rounds.flatMap((events) => [...events.superseded, ...events.returned]),
+      [],
+      releaseApplied,
+    );
+    assert.deepEqual([...startedIssues(next.out), ...startedIssues(later.out)], [5]);
+    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
+  }
+});
+
+const UNSTARTED = "annetaan.ex-drive.unstarted";
+const DRIVING_EDIT = "issue edit 5 --add-label driving";
+
+test("a claim that fails after its assignment takes the login off and starts in the next round", () => {
+  afterDeps({ failsOnce: DRIVING_EDIT });
+  const failed = serveAsked();
+  assert.equal(failed.out["status"], "going");
+  assert.deepEqual(couldNot(failed.out), ["start a run on 5"]);
+  assert.deepEqual(startedIssues(failed.out), [6]);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], []]);
+  assert.match(driveLabelsNow()[UNSTARTED] ?? "", /^\{"5":".*HTTP 502/u);
+  const next = serveAsked();
+  assert.deepEqual(couldNot(next.out), []);
+  assert.deepEqual(startedIssues(next.out), [5]);
+  assert.equal(driveLabelsNow()[UNSTARTED], undefined);
+});
+
+test("a takeover that fails after it took the dead login off is taken up in the next round", () => {
+  afterDeps({ ...deadHolder(), failsOnce: "issue edit 5 --add-assignee me" });
+  const failed = serveAsked();
+  assert.equal(failed.out["status"], "going");
+  assert.deepEqual(couldNot(failed.out), ["start a run on 5"]);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["driving"]]);
+  assert.doesNotMatch(ownComment(), /^Taking over: /mu);
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
+});
+
+test("with one slot, an issue whose claim always fails lets the next one start in the second round", () => {
+  afterDeps({
+    terminals: [drive({ "annetaan.ex-drive.runs": "1" })],
+    failsAlways: DRIVING_EDIT,
+  });
+  const first = serveAsked();
+  assert.equal(first.out["status"], "going");
+  assert.deepEqual(couldNot(first.out), ["start a run on 5"]);
+  assert.deepEqual(startedIssues(first.out), []);
+  assert.match(ownComment(), /^Runs: 0 going, 1 of 1 free$/mu);
+  const second = serveAsked();
+  assert.deepEqual(couldNot(second.out), ["start a run on 5"]);
+  assert.deepEqual(startedIssues(second.out), [6]);
+  assert.deepEqual(issueNow(5)?.assignees, []);
+  const third = serveAsked();
+  assert.deepEqual(couldNot(third.out), ["start a run on 5"]);
+  assert.deepEqual(writesTo(third.calls, 5), []);
+  assert.deepEqual(hcCalls(third.calls, "run"), []);
+  waitingWith(["timeout", "news"]);
+  assert.equal(serveAnswered().out["report"], "");
+  const taken = fakeState();
+  saveFake({
+    ...taken,
+    issues: taken.issues.map((i) => (i.number === 5 ? { ...i, assignees: ["rival"] } : i)),
+  });
+  assert.deepEqual(couldNot(serveAsked().out), []);
+  assert.equal(driveLabelsNow()[UNSTARTED], undefined);
+});
+
+test("a lost run whose tab could not be closed gets no second run on its issue, and the next round closes it", () => {
+  setup({
+    terminals: [drive(), child("t3", "run", 5, true, "working")],
+    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    issues: judged([plain(5, { labels: ["driving"] }), plain(6), dashboardIssue(50)]),
+  });
+  mkdirSync(`${letGoFile}.new`);
+  try {
+    const failed = serveAsked();
+    assert.match(
+      reportOf(failed.out),
+      /^- Could not close the tab on \S+\/5 this time, .*EISDIR/mu,
+    );
+    assert.deepEqual(startedIssues(failed.out), [6]);
+    assert.deepEqual(writesTo(failed.calls, 5), []);
+  } finally {
+    rmSync(`${letGoFile}.new`, { recursive: true });
+  }
+  const next = serveAsked();
+  assert.deepEqual(eventsOf(next.out).superseded, ["5"]);
+  assert.deepEqual(hcCalls(next.calls, "rm"), [["rm", "--json", "t3"]]);
+});
+
+test("a failed claim that works again takes the one slot, and the issue planned beside it waits", () => {
+  afterDeps({
+    terminals: [drive({ "annetaan.ex-drive.runs": "1" })],
+    failsOnce: DRIVING_EDIT,
+  });
+  serveAsked();
   const got = serveAsked();
   assert.deepEqual(startedIssues(got.out), [5]);
-  assert.deepEqual(eventsOf(got.out).superseded, []);
+  assert.deepEqual(writesTo(got.calls, 6), []);
+});
+
+test("a failed label repair, a failed driving removal and a failed clean-up each leave the round going", () => {
+  setup({
+    terminals: [drive(), child("t3", "run", 5, true, "working")],
+    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    issues: judged([
+      plain(5, { assignees: [ME] }),
+      plain(6, { labels: ["doing", "driving"] }),
+      plain(7, { state: "CLOSED", closedAt: "2026-12-01T00:00:00Z" }),
+      plain(8),
+      dashboardIssue(50),
+    ]),
+    failsOnce: [DRIVING_EDIT, "issue edit 6 --remove-label driving"],
+  });
+  const entry: LetGo = {
+    terminal: "t4",
+    kind: "workflow",
+    issue: 7,
+    createdMs: 1,
+    owned: null,
+    error: null,
+  };
+  writeFileSync(letGoFile, JSON.stringify([entry]));
+  mkdirSync(`${letGoFile}.new`);
+  try {
+    const got = serveAsked();
+    assert.equal(got.out["status"], "going");
+    assert.deepEqual(couldNot(got.out), ["take driving off 6", "repair the labels of 5"]);
+    assert.match(
+      reportOf(got.out),
+      /^- Could not clean up after the lost run on \S+\/7 this time, .*EISDIR/mu,
+    );
+    assert.deepEqual(startedIssues(got.out), [8]);
+    assert.equal(letGoes().length, 1);
+  } finally {
+    rmSync(`${letGoFile}.new`, { recursive: true });
+  }
+  assert.doesNotMatch(reportOf(serveAsked().out), /Could not/u);
+  assert.deepEqual(letGoes(), []);
+  assert.deepEqual(issueNow(5)?.labels, ["driving"]);
+  assert.deepEqual(issueNow(6)?.labels, ["doing"]);
+});
+
+test("a round whose last heartbeat fails after an issue failed is failing and names both when asked", () => {
+  const lastHeartbeat = "api -X PATCH repos/o/r/issues/comments/1 *\nIssues: none\n";
+  const failingTwice = (labels: Readonly<Record<string, string>> = {}): void => {
+    stoppedRun({
+      terminals: [drive(labels), stoppedAgo("t3", 5)],
+      notes: [note(1, 50, ME, heartbeatBody(ME, [5]), 60_000)],
+      failsOnce: [ASK_EDIT, lastHeartbeat],
+    });
+  };
+  failingTwice();
+  const asked = serveAsked();
+  assert.equal(asked.out["status"], "failing");
+  assert.match(reportOf(asked.out), /The first error: ".*HTTP 502/u);
+  assert.match(String(failingNow()?.["error"]), /^gh api -X: HTTP 502/u);
+  assert.deepEqual(couldNot(asked.out), ["hand back the run on 5"]);
+  failingTwice(failingSince(31 * 60_000));
+  assert.equal(serveAsked().out["reason"], "failing");
 });
 
 test("serve waits a full poll after a failed round while a held time is past", () => {

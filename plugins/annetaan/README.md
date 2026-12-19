@@ -663,8 +663,9 @@ pull requests merged in the last 24 hours. The drive creates it, or opens it aga
 its body whenever it changed.
 
 Closing a run's tab by hand gives its issue back: the drive takes your account and `driving` off it, and when you took
-the issue by hand meanwhile, it only closes the tab. Closing the drive's tab ends its runs too. A drive started again
-takes over the open issues assigned to your account and labelled `driving`, and leaves work you started by hand alone.
+the issue by hand meanwhile, it only closes the tab. When GitHub does not take that edit, the drive tries it again at
+its next look. Closing the drive's tab ends its runs too. A drive started again takes over the open issues assigned to
+your account and labelled `driving`, and leaves work you started by hand alone.
 
 You can take an issue a drive runs: start `/annetaan:workflow` on it, or label it `doing`. `doing` outranks
 `driving`. The drive that runs it closes its tab at its next look, within about 2 minutes, and leaves the issue to you,
@@ -680,10 +681,15 @@ A Mac that sleeps stops the drive, so after the start the skill gives you `sudo 
 terminal, with the command that puts your value back after you close the drive's tab. It gives neither when sleep on
 AC power is already off. Keep the lid and Herdr.app open and the power connected while the drive runs.
 
-A round can fail: GitHub or the network does not answer, or Herdr.app's window does not. The drive then keeps its runs
-going and tries again 2 minutes later, without a word unless you ask or the round had started or closed something
-before it failed. While GitHub answers, a failed round still keeps the drive's comment on the dashboard fresh, so no
-other drive takes over its issues. Once the rounds have failed for 30 minutes, the drive stops and tells the first
+When something fails on one issue, such as an edit that GitHub does not take, the drive goes on with the others and
+tries that issue again about every 2 minutes, for as long as it fails. It tells you once which issue it could not handle
+and why, again whenever you ask, and once more when it is over. Such an issue never stops the drive, and one whose run
+cannot start leaves its place to the next issue and is tried again once there is room.
+
+A whole round can fail too: GitHub or the network does not answer, or Herdr.app's window does not. The drive then keeps
+its runs going and tries again 2 minutes later, without a word unless you ask or the round had started or closed
+something before it failed. While GitHub answers, a failed round still keeps the drive's comment on the dashboard fresh,
+so no other drive takes over its issues. Once the rounds have failed for 30 minutes, the drive stops and tells the first
 error. Say anything to it once that is fixed, and it goes on.
 
 The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its

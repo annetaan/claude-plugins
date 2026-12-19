@@ -43,23 +43,28 @@ module coordination {
     touches: Set[Touch],
     tries: int,
     handBack: HandBack,
+    told: bool,
   }
 
   type DepsStage = Take | Posted | Holding | Writing
 
   type DepsRun = { id: int, tab: int, byHand: bool, stage: DepsStage, comment: int, sawLapsed: bool, slept: bool }
 
+  type GiveBack = Release | Return | Finish
+
   type Op =
     | Removed(int)
     | GiveBackAnnounce(int)
-    | GiveBackCheck({ terminal: int, issue: int, stopped: bool })
+    | GiveBackCheck({ terminal: int, issue: int, kind: GiveBack })
     | ReleaseClaim({ terminal: int, issue: int })
-    | ReleaseEdit(int)
+    | ReleaseEdit({ terminal: int, issue: int })
     | ReturnClaim({ terminal: int, issue: int })
     | ReturnUnassign({ terminal: int, issue: int })
-    | ReturnComment(int)
+    | ReturnComment({ terminal: int, issue: int })
     | ReturnAsk(int)
     | ReturnRelease({ terminal: int, issue: int })
+    | FinishClaim({ terminal: int, issue: int })
+    | FinishEdit({ terminal: int, issue: int })
     | TakeoverAnnounce({ issue: int, gone: Set[str] })
     | TakeoverCheck({ issue: int, gone: Set[str] })
     | ClaimRead({ issue: int, gone: Set[str], path: str })
@@ -68,6 +73,8 @@ module coordination {
     | ClaimCheck({ issue: int, path: str })
     | ClaimUndo(int)
     | ClaimDriving({ issue: int, path: str, marked: bool })
+    | RecoverRead(int)
+    | RecoverUndo(int)
     | DropDriving(int)
     | DepsStart
     | HeartbeatEdit
@@ -281,12 +288,17 @@ module coordination {
   pure def going(t: Terminal): bool =
     t.live and Set(Starting, Working, Checked, Dirty, Resolving, Merged).contains(t.status)
 
-  pure def judgedOp(t: Terminal, outcome: str): List[Op] =
+  pure def givenBack(issue: Issue): bool =
+    issue.open and issue.assignees == Set() and issue.ask and not(issue.doing)
+
+  pure def giveBackOps(t: Terminal, kind: GiveBack): List[Op] =
+    List(GiveBackAnnounce(t.issue), GiveBackCheck({ terminal: t.id, issue: t.issue, kind: kind }))
+
+  pure def judgedOp(t: Terminal, outcome: str, issue: Issue): List[Op] =
     if (outcome == "going") List()
-    else if (t.deps) List(Removed(t.id))
-    else if (outcome == "finished" or outcome == "superseded") List(Removed(t.id))
-    else if (outcome == "released") List(GiveBackAnnounce(t.issue), GiveBackCheck({ terminal: t.id, issue: t.issue, stopped: false }))
-    else List(GiveBackAnnounce(t.issue), GiveBackCheck({ terminal: t.id, issue: t.issue, stopped: true }))
+    else if (t.deps or outcome == "finished") List(Removed(t.id))
+    else if (outcome == "superseded") if (t.told and givenBack(issue)) giveBackOps(t, Finish) else List(Removed(t.id))
+    else giveBackOps(t, if (outcome == "released") Release else Return)
 
   pure def startOps(issue: int, gone: Set[str], path: str): List[Op] =
     if (gone.size() > 0)
@@ -358,7 +370,7 @@ module coordination {
           ))
         )
       else List()
-    val judgedOps = judged.fold(List(), (acc, j) => acc.concat(judgedOp(j.terminal, j.outcome)))
+    val judgedOps = judged.fold(List(), (acc, j) => acc.concat(judgedOp(j.terminal, j.outcome, if (isRun(j.terminal)) world.issues.get(j.terminal.issue) else freshIssue)))
     val tags =
       (if (lock.holder.byHand) Set("depsByHand") else Set())
         .union(if (judged.exists(j => isRun(j.terminal) and j.outcome == "superseded")) Set("runSuperseded") else Set())
@@ -424,6 +436,7 @@ module coordination {
       touches: Set(),
       tries: 0,
       handBack: NotHandedBack,
+      told: false,
     }
     {
       ...withMachine(world, login, m => {
@@ -433,6 +446,12 @@ module coordination {
       }),
       serial: world.serial + 1,
     }
+
+  pure def finished(world: World, login: str, r: { terminal: int, issue: int }): World =
+    tagged({
+      ...removed(world, login, r.terminal),
+      returned: if (givenBack(world.issues.get(r.issue))) world.returned.set(r.issue, login) else world.returned,
+    }, "returnFinished")
 
   pure def exec(world: World, login: str, tick: Tick, op: Op): { world: World, tick: Tick } =
     match op {
@@ -445,15 +464,21 @@ module coordination {
           val r = { terminal: c.terminal, issue: c.issue }
           if (contestedIssuesOf(world.heartbeats, login).get(c.issue).contains(login))
             { world: tagged(removed(world, login, c.terminal), "giveBackDropped"), tick: tick }
-          else { world: world, tick: { ...tick, ops: List(if (c.stopped) ReturnClaim(r) else ReleaseClaim(r)).concat(tick.ops) } }
+          else { world: world, tick: { ...tick, ops: List(match c.kind {
+            | Release => ReleaseClaim(r)
+            | Return => ReturnClaim(r)
+            | Finish => FinishClaim(r)
+          }).concat(tick.ops) } }
       | ReleaseClaim(r) =>
           val issue = world.issues.get(r.issue)
-          {
-            world: removed(world, login, r.terminal),
-            tick: if (issue.open and not(issue.doing) and claimWinner(issue) == login) { ...tick, ops: List(ReleaseEdit(r.issue)).concat(tick.ops) } else tick,
-          }
-      | ReleaseEdit(i) => {
-          world: tagged(withIssue(lostCheck(world, login, i), i, x => { ...unassigned(x, login), driving: false }), "released"),
+          if (issue.open and not(issue.doing) and claimWinner(issue) == login)
+            { world: world, tick: { ...tick, ops: List(ReleaseEdit(r)).concat(tick.ops) } }
+          else { world: removed(world, login, r.terminal), tick: tick }
+      | ReleaseEdit(r) => {
+          world: tagged(
+            removed(withIssue(lostCheck(world, login, r.issue), r.issue, x => { ...unassigned(x, login), driving: false }), login, r.terminal),
+            "released"
+          ),
           tick: tick,
         }
       | ReturnClaim(r) =>
@@ -463,12 +488,18 @@ module coordination {
           else if (not(issue.open) or not(assigned) or claimWinner(issue) != login)
             if (assigned) { world: world, tick: { ...tick, ops: List(ReturnUnassign(r)).concat(tick.ops) } }
             else { world: removed(world, login, r.terminal), tick: tick }
-          else { world: world, tick: { ...tick, ops: List(ReturnComment(r.issue), ReturnAsk(r.issue), ReturnRelease(r)).concat(tick.ops) } }
+          else { world: world, tick: { ...tick, ops: List(ReturnComment(r), ReturnAsk(r.issue), ReturnRelease(r)).concat(tick.ops) } }
       | ReturnUnassign(r) => {
           world: removed(withIssue(world, r.issue, x => unassigned(x, login)), login, r.terminal),
           tick: tick,
         }
-      | ReturnComment(i) => { world: lostCheck(world, login, i), tick: tick }
+      | ReturnComment(r) => {
+          world: withMachine(lostCheck(world, login, r.issue), login, m => {
+            ...m,
+            terminals: m.terminals.map(t => if (t.id == r.terminal) { ...t, told: true } else t),
+          }),
+          tick: tick,
+        }
       | ReturnAsk(i) => { world: withIssue(lostCheck(world, login, i), i, x => { ...x, ask: true }), tick: tick }
       | ReturnRelease(r) =>
           val checked = lostCheck(world, login, r.issue)
@@ -480,6 +511,15 @@ module coordination {
             }, login, r.terminal), "returned"),
             tick: tick,
           }
+      | FinishClaim(r) =>
+          val issue = world.issues.get(r.issue)
+          if (not(givenBack(issue))) { world: removed(world, login, r.terminal), tick: tick }
+          else if (issue.driving) { world: world, tick: { ...tick, ops: List(FinishEdit(r)).concat(tick.ops) } }
+          else { world: finished(world, login, r), tick: tick }
+      | FinishEdit(r) => {
+          world: finished(withIssue(world, r.issue, x => { ...x, driving: false }), login, r),
+          tick: tick,
+        }
       | TakeoverAnnounce(c) => {
           world: { ...world, heartbeats: world.heartbeats.setBy(login, h => { ...h, updated: world.now, takingOver: Set(c.issue), takingFrom: c.gone, givingBack: Set() }) },
           tick: tick,
@@ -546,6 +586,13 @@ module coordination {
           }
       | DropDriving(i) => { world: withIssue(world, i, x => { ...x, driving: false }), tick: tick }
       | ClaimUndo(i) => { world: withIssue(world, i, x => unassigned(x, login)), tick: tick }
+      | RecoverRead(i) =>
+          val issue = world.issues.get(i)
+          val started = claimWinner(issue) == login and issue.driving and not(issue.ask)
+          if (issue.assignees.contains(login) and not(started) and not(issue.doing and claimWinner(issue) == login))
+            { world: world, tick: { ...tick, ops: List(RecoverUndo(i)).concat(tick.ops) } }
+          else { world: world, tick: tick }
+      | RecoverUndo(i) => { world: tagged(withIssue(world, i, x => unassigned(x, login)), "claimRecovered"), tick: tick }
       | DepsStart => {
           world: opened(world, login, 0, true),
           tick: tick,
@@ -658,6 +705,125 @@ module coordination {
           )
       | _ => world
     }
+
+  type Applied = Nothing | OnlyAssignee | OnlyDriving | Whole
+
+  pure def issueOf(op: Op): int =
+    match op {
+      | GiveBackAnnounce(i) => i
+      | GiveBackCheck(c) => c.issue
+      | ReleaseClaim(r) => r.issue
+      | ReleaseEdit(r) => r.issue
+      | ReturnClaim(r) => r.issue
+      | ReturnUnassign(r) => r.issue
+      | ReturnComment(r) => r.issue
+      | ReturnAsk(i) => i
+      | ReturnRelease(r) => r.issue
+      | FinishClaim(r) => r.issue
+      | FinishEdit(r) => r.issue
+      | TakeoverAnnounce(c) => c.issue
+      | TakeoverCheck(c) => c.issue
+      | ClaimRead(c) => c.issue
+      | ClaimRemoveDead(c) => c.issue
+      | ClaimAdd(i) => i
+      | ClaimCheck(c) => c.issue
+      | ClaimUndo(i) => i
+      | ClaimDriving(c) => c.issue
+      | RecoverRead(i) => i
+      | RecoverUndo(i) => i
+      | DropDriving(i) => i
+      | _ => 0
+    }
+
+  pure def recovers(op: Op): bool =
+    match op {
+      | ClaimAdd(_) => true
+      | ClaimCheck(_) => true
+      | ClaimUndo(_) => true
+      | ClaimDriving(_) => true
+      | _ => false
+    }
+
+  pure def leftAssigned(login: str, issue: Issue, applied: Applied): Issue =
+    val off = if (applied == OnlyDriving) issue else unassigned(issue, login)
+    if (applied == OnlyAssignee) off else { ...off, driving: false }
+
+  pure def halfWritten(world: World, login: str, tick: Tick, op: Op, applied: Applied): World =
+    if (applied == Nothing) world
+    else
+      match op {
+        | ReleaseEdit(r) => withIssue(lostCheck(world, login, r.issue), r.issue, x => leftAssigned(login, x, applied))
+        | ReturnRelease(r) => withIssue(lostCheck(world, login, r.issue), r.issue, x => leftAssigned(login, x, applied))
+        | ReturnUnassign(r) => withIssue(world, r.issue, x => unassigned(x, login))
+        | FinishEdit(r) => withIssue(world, r.issue, x => { ...x, driving: false })
+        | ClaimDriving(c) => withIssue(world, c.issue, x => { ...x, driving: true })
+        | GiveBackAnnounce(_) => exec(world, login, tick, op).world
+        | ReturnComment(_) => exec(world, login, tick, op).world
+        | ReturnAsk(_) => exec(world, login, tick, op).world
+        | TakeoverAnnounce(_) => exec(world, login, tick, op).world
+        | ClaimRemoveDead(_) => exec(world, login, tick, op).world
+        | ClaimAdd(_) => exec(world, login, tick, op).world
+        | ClaimUndo(_) => exec(world, login, tick, op).world
+        | RecoverUndo(_) => exec(world, login, tick, op).world
+        | DropDriving(_) => exec(world, login, tick, op).world
+        | _ => world
+      }
+
+  pure def callsGithub(op: Op): bool =
+    match op {
+      | Removed(_) => false
+      | DepsStart => false
+      | _ => true
+    }
+
+  pure def failedTag(op: Op): str =
+    match op {
+      | ReleaseEdit(_) => "releaseFailed"
+      | ReturnAsk(_) => "returnFailed"
+      | ReturnRelease(_) => "returnFailed"
+      | ClaimAdd(_) => "claimFailed"
+      | ClaimCheck(_) => "claimFailed"
+      | ClaimDriving(_) => "claimFailed"
+      | _ => "callFailed"
+    }
+
+  pure def failed(world: World, login: str, applied: Applied): World =
+    match world.machines.get(login).phase {
+      | Ticking(t) =>
+          val op = t.ops.head()
+          val half = tagged(halfWritten(world, login, t, op, applied), failedTag(op))
+          val written = match op {
+            | ClaimCheck(c) => if (c.path == "takeover") tagged(half, "takeoverFailed") else half
+            | ClaimDriving(c) => if (c.path == "takeover") tagged(half, "takeoverFailed") else half
+            | _ => half
+          }
+          if (op == HeartbeatEdit) withMachine(written, login, x => { ...x, phase: Idle })
+          else
+            val rest = t.ops.tail().foldl({ ops: List(), dropping: true }, (acc, o) =>
+              val drop = acc.dropping and issueOf(o) == issueOf(op)
+              { ops: if (drop) acc.ops else acc.ops.append(o), dropping: drop }
+            ).ops
+            val ops = (if (recovers(op)) List(RecoverRead(issueOf(op))) else List()).concat(rest)
+            withMachine(written, login, x => {
+              ...x,
+              phase: Ticking(if (ops.length() == 0 and not(t.finaled)) { ...t, ops: FINALE, finaled: true } else { ...t, ops: ops }),
+            })
+      | _ => world
+    }
+
+  action callFails(login: str, applied: Applied): bool = all {
+    val m = w.machines.get(login)
+    all {
+      m.awake,
+      m.alive,
+      pending(m),
+      match m.phase {
+        | Ticking(t) => callsGithub(t.ops.head())
+        | _ => false
+      },
+      w' = failed(w, login, applied),
+    },
+  }
 
   action proceed(login: str): bool = all {
     val m = w.machines.get(login)
@@ -863,6 +1029,8 @@ module coordination {
       | ClaimAdd(n) => n == i
       | ClaimCheck(c) => c.issue == i
       | ClaimDriving(c) => c.issue == i
+      | RecoverRead(n) => n == i
+      | RecoverUndo(n) => n == i
       | _ => false
     }
 
@@ -973,10 +1141,11 @@ module coordination {
 
   pure def unassigns(op: Op, runner: str, i: int, login: str): bool =
     match op {
-      | ReleaseEdit(n) => n == i and runner == login
+      | ReleaseEdit(r) => r.issue == i and runner == login
       | ReturnUnassign(r) => r.issue == i and runner == login
       | ReturnRelease(r) => r.issue == i and runner == login
       | ClaimUndo(n) => n == i and runner == login
+      | RecoverUndo(n) => n == i and runner == login
       | ClaimRemoveDead(c) => c.issue == i and c.gone.contains(login)
       | _ => false
     }
@@ -1024,6 +1193,12 @@ module coordination {
       readsIssues(login),
       proceed(login),
     }
+  }
+
+  action callsFail = {
+    nondet login = MACHINES.oneOf()
+    nondet applied = Set(Nothing, OnlyAssignee, OnlyDriving, Whole).oneOf()
+    callFails(login, applied)
   }
 
   action drivesEarly = {
@@ -1183,6 +1358,7 @@ module coordination {
     peopleEdit,
     peopleRunDeps,
     drivesEarly,
+    callsFail,
   }
 
   pure def settledAwake(m: Machine): bool = m.awake and m.settled
@@ -1317,4 +1493,10 @@ module coordination {
   observation giveBackDropped = w.happened.contains("giveBackDropped")
   observation claimReturned = w.happened.contains("claimReturned")
   observation released = w.happened.contains("released")
+  observation takeoverFailed = w.happened.contains("takeoverFailed")
+  observation returnFailed = w.happened.contains("returnFailed")
+  observation releaseFailed = w.happened.contains("releaseFailed")
+  observation claimFailed = w.happened.contains("claimFailed")
+  observation returnFinished = w.happened.contains("returnFinished")
+  observation claimRecovered = w.happened.contains("claimRecovered")
 }

@@ -4,11 +4,14 @@ import type { MacSleep } from "../plugins/annetaan/scripts/pmset.ts";
 import type { Wait } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
   hasEvents,
+  reportKeyOf,
   reportText,
   startText,
   STOP_MEANINGS,
   stopMessage,
   type Digest,
+  type FailedItem,
+  type GoodReport,
   type Listing,
   type Report,
   type StartReport,
@@ -24,10 +27,10 @@ const DASHBOARD = { number: 100, url: issue(100) };
 
 type Events = Pick<
   Extract<Report, { readonly status: "going" }>,
-  "closed" | "returned" | "superseded" | "letGo"
+  "closed" | "returned" | "superseded" | "letGo" | "failed"
 >;
 
-const NO_EVENTS = { closed: [], returned: [], superseded: [], letGo: [] } as const;
+const NO_EVENTS = { closed: [], returned: [], superseded: [], letGo: [], failed: [] } as const;
 
 const listing = (n: number): Listing => ({
   kind: "workflow",
@@ -52,6 +55,7 @@ const EVENTS = {
     },
     { url: issue(16), error: "git push failed", prs: [], branches: [], worktrees: [] },
   ],
+  failed: [],
 } as const;
 
 const EMPTY_DIGEST: Digest = {
@@ -94,7 +98,7 @@ const FULL_DIGEST: Digest = {
   waits: WAITS,
 };
 
-const going = (events: Events = NO_EVENTS): Report => ({
+const going = (events: Events = NO_EVENTS): GoodReport => ({
   status: "going",
   runs: 3,
   started: [
@@ -118,7 +122,7 @@ const waiting = (events: Events = NO_EVENTS): Extract<Report, { readonly status:
 
 const UNTIL = "2026-12-19T14:30:00+09:00";
 
-const heldUsage = (events: Events = NO_EVENTS): Report => ({
+const heldUsage = (events: Events = NO_EVENTS): GoodReport => ({
   status: "held",
   runs: 3,
   keep: 10,
@@ -144,7 +148,7 @@ const heldWeekly: Report = {
   ...NO_EVENTS,
 };
 
-const heldUnread: Report = {
+const heldUnread: GoodReport = {
   status: "held",
   runs: 3,
   keep: 10,
@@ -155,7 +159,7 @@ const heldUnread: Report = {
   ...NO_EVENTS,
 };
 
-const idle = (digest: Digest, events: Events = NO_EVENTS): Report => ({
+const idle = (digest: Digest, events: Events = NO_EVENTS): GoodReport => ({
   status: "idle",
   runs: 3,
   started: [],
@@ -164,7 +168,18 @@ const idle = (digest: Digest, events: Events = NO_EVENTS): Report => ({
   ...events,
 });
 
+const FAILED: readonly FailedItem[] = [
+  { step: "unmark", issue: 50, url: issue(50), error: "e1" },
+  { step: "labels", issue: 51, url: issue(51), error: "e2" },
+  { step: "close", issue: 52, url: issue(52), error: "e3" },
+  { step: "return", issue: 53, url: issue(53), error: 'HTTP 502 "x"\nid 1' },
+  { step: "release", issue: 54, url: issue(54), error: "e5" },
+  { step: "cleanup", issue: 55, url: null, error: "e6" },
+  { step: "claim", issue: 56, url: issue(56), error: "e7" },
+];
+
 const REPORTS: readonly Report[] = [
+  going({ ...EVENTS, failed: FAILED }),
   going(),
   going(EVENTS),
   waiting(),
@@ -488,4 +503,49 @@ test("a failing report names since when the rounds fail, the first error, when t
   assert.equal(reportText(report, "events"), "");
   assert.equal(reportText(eventful, "events"), events.join("\n"));
   assert.deepEqual([hasEvents(report), hasEvents(eventful)], [false, true]);
+});
+
+const FAILED_LINES = [
+  `- Could not take driving off ${issue(50)} this time, and the drive tries again in every round: "e1".`,
+  `- Could not repair the labels of ${issue(51)} this time, and the drive tries again in every round: "e2".`,
+  `- Could not close the tab on ${issue(52)} this time, and the drive tries again in every round: "e3".`,
+  `- Could not hand back the run on ${issue(53)} this time, and the drive tries again in every round: "HTTP 502 \\"x\\"\\nid 1".`,
+  `- Could not give back ${issue(54)} this time, and the drive tries again in every round: "e5".`,
+  '- Could not clean up after the lost run on #55 this time, and the drive tries again in every round: "e6".',
+  `- Could not start a run on ${issue(56)} this time, and the drive tries again whenever it can start a run: "e7".`,
+].join("\n");
+
+test("a failed issue is told in the first and the full telling of every status, is no event, and its error text does not change the key", () => {
+  const failing: Report = {
+    status: "failing",
+    since: "2026-12-19T02:08:00+09:00",
+    stopsAt: "2026-12-19T02:38:00+09:00",
+    error: "HTTP 500",
+    started: [],
+    ...NO_EVENTS,
+  };
+  const good: readonly GoodReport[] = [
+    { ...going(), started: [] } as GoodReport,
+    waiting(),
+    heldUsage(),
+    heldUnread,
+    idle(FULL_DIGEST),
+  ];
+  for (const report of [...good, failing]) {
+    const withFailed = { ...report, failed: FAILED };
+    for (const telling of ["first", "full"] as const) {
+      has(reportText(withFailed, telling), FAILED_LINES);
+      hasNot(reportText(report, telling), "Could not");
+    }
+    assert.equal(reportText(withFailed, "events"), "");
+    assert.equal(hasEvents(withFailed), false);
+  }
+  for (const report of good) {
+    const keyOf = (failed: readonly FailedItem[]): string => reportKeyOf({ ...report, failed });
+    const key = keyOf(FAILED);
+    assert.equal(key, keyOf(FAILED.map((item) => ({ ...item, error: "another id" }))));
+    assert.equal(key, keyOf(FAILED.toReversed()));
+    assert.notEqual(key, keyOf([]));
+    assert.notEqual(key, keyOf(FAILED.slice(1)));
+  }
 });
