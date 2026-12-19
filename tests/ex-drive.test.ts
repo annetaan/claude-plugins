@@ -16,6 +16,7 @@ import { addWorktree } from "../plugins/annetaan/scripts/worktrees.ts";
 import { fingerprintOf, renderRecord } from "../plugins/annetaan/scripts/pure/deps-record.ts";
 import {
   childRun,
+  DEFAULT_RUNS,
   DRIVE_BASH_MAX_MS,
   driveLabels,
   POLL_SECONDS,
@@ -103,6 +104,7 @@ fakeBin(
 const flags = (name) => args.flatMap((a, i) => (a === name ? [args[i + 1]] : []));
 const fail = (kind, message) => { process.stderr.write(JSON.stringify({ error: { kind, message } })); save(); process.exit(3); };
 args.splice(args.indexOf("--json"), 1);
+if (state.hcText !== null) { process.stdout.write(state.hcText); process.exit(0); }
 const [command, target] = args;
 const found = state.terminals.find((t) => t.address === target);
 if (command === "ls") {
@@ -160,7 +162,15 @@ const byNo = (n) => state.issues.find((i) => i.number === n);
 const url = (n) => "https://github.com/o/r/issues/" + n;
 const rest = args[0] === "api" ? (args.find((a) => a.startsWith("repos/o/r/")) ?? "").match(/^repos[/]o[/]r[/]issues[/](?:([0-9]+)([/]comments|[/]timeline)?|comments[/]([0-9]+))$/u) : null;
 const dashboards = args.find((a) => a.startsWith("repos/o/r/issues?labels="));
-if (state.failsOnce === said) {
+if (state.releaseApplied !== null && said === "issue edit 5 --remove-assignee me --remove-label driving") {
+  if (state.releaseApplied !== "driving") byNo(5).assignees = [];
+  if (state.releaseApplied !== "assignee") byNo(5).labels = byNo(5).labels.filter((l) => l !== "driving");
+  state.releaseApplied = null;
+  process.stderr.write("HTTP 502\\n");
+  save();
+  process.exit(1);
+}
+if (state.failsOnce === said || state.failsAlways === said) {
   state.failsOnce = null;
   process.stderr.write("HTTP 502\\n");
   save();
@@ -338,6 +348,7 @@ const env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HC_"))),
   PATH: `${bin}:${process.env["PATH"] ?? ""}`,
   HOME: home,
+  TZ: "UTC",
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_CEILING_DIRECTORIES: realpathSync(tmp),
   GIT_AUTHOR_NAME: "t",
@@ -377,6 +388,7 @@ type Terminal = {
   created_ms: number;
   labels: Record<string, string>;
   argv: string[];
+  turn?: number;
   screen?: string;
 };
 
@@ -535,6 +547,9 @@ const setup = (more: {
   readonly rivals?: Readonly<Record<number, string>>;
   readonly replies?: Readonly<Record<string, Reply>>;
   readonly failsOnce?: string;
+  readonly failsAlways?: string;
+  readonly releaseApplied?: "assignee" | "driving" | "both";
+  readonly hcText?: string;
   readonly lsErrors?: string | null | readonly (string | null)[];
   readonly timeline?: Readonly<Record<number, readonly AssignedEvent[]>>;
   readonly labelEvents?: Readonly<Record<number, readonly LabelEvent[]>>;
@@ -588,6 +603,9 @@ const setup = (more: {
       replies: more.replies ?? {},
       changesAfter: more.changesAfter ?? {},
       failsOnce: more.failsOnce ?? null,
+      failsAlways: more.failsAlways ?? null,
+      releaseApplied: more.releaseApplied ?? null,
+      hcText: more.hcText ?? null,
       lsErrors: more.lsErrors ?? null,
     }),
   );
@@ -631,6 +649,29 @@ const ran = (
     calls: readLog<readonly string[]>(callsFile),
     ids: readLog<readonly (string | null)[]>(idsFile),
   };
+};
+
+const ANSWERED = "annetaan.ex-drive.answered";
+
+const changed = (address: string, change: (terminal: Terminal) => Terminal): void => {
+  const state = fakeState();
+  saveFake({
+    ...state,
+    terminals: state.terminals.map((t) => (t.address === address ? change(t) : t)),
+  });
+};
+
+const serveAsked = (self: string | null = "t1"): ReturnType<typeof ran> => {
+  changed(self ?? "", (t) => ({ ...t, turn: (t.turn ?? 0) + 1 }));
+  return ran(["serve"], self);
+};
+
+const serveAnswered = (self: string | null = "t1"): ReturnType<typeof ran> => {
+  changed(self ?? "", (t) => ({
+    ...t,
+    labels: { ...t.labels, [ANSWERED]: String(t.turn ?? "none") },
+  }));
+  return ran(["serve"], self);
 };
 
 const reportOf = (out: Json): string => {
@@ -880,11 +921,11 @@ test("start with express true and decisions ask stops express-off", () => {
   }
 });
 
-test("tick with express true and decisions pr goes on", () => {
+test("a round with express true and decisions pr goes on", () => {
   setup({ terminals: [drive()], issues: judged([plain(5), plain(6)]) });
   setExpress(true, "pr");
   try {
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.equal(got.out["status"], "going");
     assert.notEqual(got.out["reason"], "express-off");
   } finally {
@@ -898,7 +939,7 @@ test("start opens the ex-drive tab with the restricted serve argv", () => {
   assert.deepEqual(Object.keys(got.out), ["status", "report"]);
   assert.equal(got.out["status"], "started");
   const told = reportOf(got.out);
-  assert.match(told, /^The drive runs in the tab ex-drive, terminal t9, with 2 runs at once\.$/mu);
+  assert.match(told, /^The drive runs in the tab ex-drive, terminal t9, with 3 runs at once\.$/mu);
   assert.match(told, /20% of the 5-hour usage window and 10% of the 7-day one stay unused/u);
   assert.match(told, /in the Claude app as "proj: ex-drive" within seconds/u);
   const tabNew = got.calls.find((call) => call[2] === "tab.new");
@@ -928,15 +969,33 @@ test("start opens the ex-drive tab with the restricted serve argv", () => {
     "/annetaan:ex-drive serve",
   ]);
   assert.deepEqual(hcCalls(got.calls, "label"), [
-    ["label", "--json", "t9", ...driveLabels(work, 2, 10)],
+    ["label", "--json", "t9", ...driveLabels(work, 3, 10)],
   ]);
   assert.ok(
     !childRun(work, SPACE, { kind: "workflow", issue: 5, url: "u" }, env.PATH).some((arg) =>
       arg.includes("BASH_MAX_TIMEOUT_MS"),
     ),
   );
+});
+
+test("start without runs labels the drive with 3 runs", () => {
+  assert.equal(DEFAULT_RUNS, 3);
   setup({ tabs: { main: ["t0"] } });
-  assert.match(reportOf(ran(["start", "--runs", "3"], "t0").out), / with 3 runs at once\./u);
+  assert.ok(hcCalls(ran(["start"], "t0").calls, "label")[0]?.includes("annetaan.ex-drive.runs=3"));
+});
+
+test("start takes runs=<n> and keep=<n> in any order", () => {
+  for (const words of [
+    ["runs=4", "keep=20"],
+    ["keep=20", "runs=4"],
+  ]) {
+    setup({ tabs: { main: ["t0"] } });
+    const got = ran(["start", ...words], "t0");
+    assert.deepEqual(hcCalls(got.calls, "label"), [
+      ["label", "--json", "t9", ...driveLabels(work, 4, 20)],
+    ]);
+    assert.deepEqual([runsOf(got.out), keptOf(got.out)], ["4", "20"]);
+  }
 });
 
 test("start tells how to keep this Mac awake from what pmset prints", () => {
@@ -986,7 +1045,7 @@ test("start with a live drive reports running and sets runs", () => {
     /^A drive of this clone already runs in terminal t1 of the space "proj", now with 2 runs at once and 10% of the 7-day usage window kept unused\. Nothing else changed\.$/mu,
   );
   assert.deepEqual(hcCalls(plainStart.calls, "label"), []);
-  const more = ran(["start", "--runs", "3"], "t0");
+  const more = ran(["start", "runs=3"], "t0");
   assert.equal(more.out["status"], "running");
   assert.match(reportOf(more.out), /now with 3 runs at once and 10% of the 7-day/u);
   assert.deepEqual(hcCalls(more.calls, "label"), [
@@ -1005,9 +1064,9 @@ const commentWrites = (calls: readonly (readonly string[])[]): readonly string[]
       line.startsWith("api -X DELETE repos/o/r/issues/comments/"),
   );
 
-test("tick starts ex-deps with no lock comment and picks nothing while ex-deps's lock is live, whoever holds it", () => {
+test("a round starts ex-deps with no lock comment and picks nothing while ex-deps's lock is live, whoever holds it", () => {
   setup({ terminals: [drive()], issues: [plain(5), plain(6)] });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "going");
   assert.deepEqual(eventsOf(got.out).started, ["deps"]);
   assert.match(
@@ -1030,7 +1089,7 @@ test("tick starts ex-deps with no lock comment and picks nothing while ex-deps's
   tab.issues = [...tab.issues, depsDashboardIssue(60)];
   tab.notes = [...tab.notes, depsLock(500, 60, ME, 60_000)];
   saveFake(tab);
-  const held = ran(["tick"]);
+  const held = serveAsked();
   assert.deepEqual(hcCalls(held.calls, "run"), []);
   for (const holder of ["other", ME]) {
     setup({
@@ -1038,7 +1097,7 @@ test("tick starts ex-deps with no lock comment and picks nothing while ex-deps's
       issues: judged([plain(5), plain(6), dashboardIssue(50), depsDashboardIssue(60)]),
       notes: [depsLock(1, 60, holder, 60_000)],
     });
-    const locked = ran(["tick"]);
+    const locked = serveAsked();
     assert.deepEqual(hcCalls(locked.calls, "run"), [], holder);
     assert.deepEqual(
       commentWrites(locked.calls).filter((line) => !line.includes("Machine: ")),
@@ -1054,7 +1113,7 @@ test("tick starts ex-deps with no lock comment and picks nothing while ex-deps's
     issues: judged([plain(5), plain(6), dashboardIssue(50), depsDashboardIssue(60)]),
     notes: [depsLock(1, 60, "other", 10 * 60_000)],
   });
-  const lapsed = ran(["tick"]);
+  const lapsed = serveAsked();
   assert.deepEqual(startedIssues(lapsed.out), [5, 6]);
   assert.deepEqual(
     lockNotes().map((n) => n.id),
@@ -1062,7 +1121,7 @@ test("tick starts ex-deps with no lock comment and picks nothing while ex-deps's
   );
 });
 
-test("tick clears the stale label when it closes its ex-deps terminal while a lock is live", () => {
+test("a round clears the stale label when it closes its ex-deps terminal while a lock is live", () => {
   for (const status of ["done", "blocked"] as const) {
     setup({
       terminals: [
@@ -1073,7 +1132,7 @@ test("tick clears the stale label when it closes its ex-deps terminal while a lo
       issues: [plain(5), dashboardIssue(50), depsDashboardIssue(60)],
       notes: [depsLock(1, 60, "other", 60_000)],
     });
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.deepEqual(eventsOf(got.out).closed, ["deps"]);
     assert.deepEqual(eventsOf(got.out).superseded, []);
     assert.deepEqual(labelCalls(got.calls), [["t1", "annetaan.ex-drive.stale="]]);
@@ -1085,7 +1144,7 @@ test("tick clears the stale label when it closes its ex-deps terminal while a lo
     const freed = fakeState();
     freed.notes = freed.notes.filter((n) => n.id !== 1);
     saveFake(freed);
-    const again = ran(["tick"]);
+    const again = serveAsked();
     assert.deepEqual(hcCalls(again.calls, "run"), [
       runArgs({ kind: "deps", issue: null, url: null }),
     ]);
@@ -1096,17 +1155,17 @@ test("tick clears the stale label when it closes its ex-deps terminal while a lo
       child("t2", "deps", null, true, "done"),
     ],
   });
-  const free = ran(["tick"]);
+  const free = serveAsked();
   assert.ok(!labelCalls(free.calls).some((call) => call[1] === "annetaan.ex-drive.stale="));
 });
 
-test("tick edits the dashboard body with no lock comment while another run holds ex-deps's lock", () => {
+test("a round edits the dashboard body with no lock comment while another run holds ex-deps's lock", () => {
   setup({
     terminals: [drive()],
     issues: judged([plain(9, { labels: ["ask"] }), dashboardIssue(50), depsDashboardIssue(60)]),
     notes: [depsLock(1, 60, "other", 60_000)],
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.ok(
     ghLines(got.calls).some((line) => line.startsWith("api -X PATCH repos/o/r/issues/50 ")),
   );
@@ -1118,13 +1177,13 @@ test("tick edits the dashboard body with no lock comment while another run holds
   assert.equal(issueNow(60)?.body, "");
 });
 
-test("tick after deps claims and starts runs that end with the drive, with the herdr.space label", () => {
+test("a round after deps claims and starts runs that end with the drive, with the herdr.space label", () => {
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
     tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
     issues: judged([plain(5), plain(6), plain(7)]),
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "going");
   const runs = hcCalls(got.calls, "run");
   assert.deepEqual(runs, [
@@ -1147,13 +1206,13 @@ test("tick after deps claims and starts runs that end with the drive, with the h
   assert.deepEqual(issues.find((i) => i.number === 7)?.assignees, []);
   assert.match(heartbeatOf(ME)?.body ?? "", /^Issues: #5, #6$/mu);
 });
-test("tick kills and removes a finished run", () => {
+test("a round kills and removes a finished run", () => {
   setup({
     terminals: [drive(), child("t3", "run", 5, true, "done", Date.parse("2026-12-02T00:00:10Z"))],
     tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
     issues: judged([plain(5, { state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" }), plain(6)]),
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(eventsOf(got.out).closed, ["workflow 5"]);
   assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t3"]]);
   assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
@@ -1177,7 +1236,7 @@ const giveBackCalls = (calls: readonly (readonly string[])[]): readonly number[]
   ];
 };
 
-test("tick releases a run tab closed by hand with one edit that takes the login and driving off, and drops it from the heartbeat", () => {
+test("a round releases a run tab closed by hand with one edit that takes the login and driving off, and drops it from the heartbeat", () => {
   setup({
     terminals: [
       drive(),
@@ -1188,7 +1247,7 @@ test("tick releases a run tab closed by hand with one edit that takes the login 
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
     notes: [note(1, 50, ME, heartbeatBody(ME, [5]), 60_000)],
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "rm"), [
     ["rm", "--json", "t2"],
     ["rm", "--json", "t3"],
@@ -1233,14 +1292,14 @@ const projectOf = (decision: "open" | "none") => ({
   subIssues: { totalCount: 1, nodes: [subIssue(8, decision)] },
 });
 
-test("tick reads a parent's next with express and starts ex-pj-auto on user held only when another step is named", () => {
+test("a round reads a parent's next with express and starts ex-pj-auto on user held only when another step is named", () => {
   const issues = judged([
     plain(7, { labels: ["project"], body: "From: `main`\n\n## Goal\n\nx\n\n## Order\n\n1. #8\n" }),
     plain(8, { parent: 7, labels: ["ready"] }),
   ]);
   const terminals = [drive(), child("t2", "deps", null, true, "done")];
   setup({ terminals, issues, project: projectOf("open"), tabs: { "ex-drive": ["t1"] } });
-  const held = ran(["tick"]);
+  const held = serveAsked();
   assert.equal(held.out["status"], "idle");
   assert.deepEqual(hcCalls(held.calls, "run"), []);
   assert.match(
@@ -1248,24 +1307,24 @@ test("tick reads a parent's next with express and starts ex-pj-auto on user held
     /^Waits on you:\n- The project https:\/\/github\.com\/o\/r\/issues\/7 waits on you for "held"\.\n {2}Its issues: https:\/\/github\.com\/o\/r\/issues\/8\nThe drive goes on/mu,
   );
   setup({ terminals, issues, project: projectOf("none"), tabs: { "ex-drive": ["t1"] } });
-  const going = ran(["tick"]);
+  const going = serveAsked();
   assert.deepEqual(hcCalls(going.calls, "run"), [
     runArgs({ kind: "pj-auto", issue: 7, url: "https://github.com/o/r/issues/7" }),
   ]);
   assert.equal(hcCalls(going.calls, "run")[0]?.at(-1), "/annetaan:ex-pj-auto 7");
 });
 
-test("tick with a malformed exclude-labels beside express: true stops settings and starts nothing", () => {
+test("a round with a malformed exclude-labels beside express: true stops settings and starts nothing", () => {
   setup({ terminals: [drive()], issues: judged([plain(5)]) });
   setExpress(true, "issue", "exclude-labels: idea\nmerge-resolver: bash resolve.sh\n");
   try {
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.deepEqual(got.out, {
       status: "stop",
       reason: "settings",
       message: stopMessage(
         "settings",
-        "tick",
+        "serve",
         ".claude/annetaan-settings.md: exclude-labels is not a list of label names, such as [wontfix, idea]",
       ),
     });
@@ -1275,7 +1334,7 @@ test("tick with a malformed exclude-labels beside express: true stops settings a
   }
 });
 
-test("tick starts an issue that shares only a file merge-resolver-files settles with a running one, and not one that shares another file too", () => {
+test("a round starts an issue that shares only a file merge-resolver-files settles with a running one, and not one that shares another file too", () => {
   setup({
     terminals: [
       drive(),
@@ -1291,7 +1350,7 @@ test("tick starts an issue that shares only a file merge-resolver-files settles 
   });
   setExpress(true, "issue", "merge-resolver-files: [plugins/*/plugin.json]\n");
   try {
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.deepEqual(hcCalls(got.calls, "run"), [
       runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
     ]);
@@ -1300,17 +1359,17 @@ test("tick starts an issue that shares only a file merge-resolver-files settles 
   }
 });
 
-test("tick with a malformed merge-resolver-files stops settings and starts nothing", () => {
+test("a round with a malformed merge-resolver-files stops settings and starts nothing", () => {
   setup({ terminals: [drive()], issues: judged([plain(5)]) });
   setExpress(true, "issue", "merge-resolver-files: plugins/a/plugin.json\n");
   try {
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.deepEqual(got.out, {
       status: "stop",
       reason: "settings",
       message: stopMessage(
         "settings",
-        "tick",
+        "serve",
         ".claude/annetaan-settings.md: merge-resolver-files is not a list of file paths, such as [package-lock.json, packages/*/version.json]",
       ),
     });
@@ -1320,17 +1379,7 @@ test("tick with a malformed merge-resolver-files stops settings and starts nothi
   }
 });
 
-test("tick outside the drive terminal stops not-drive", () => {
-  setup({ terminals: [drive(), child("t3", "run", 5, true, "working")] });
-  for (const self of [null, "t3"]) {
-    const got = ran(["tick"], self);
-    assert.equal(got.out["status"], "stop");
-    assert.equal(got.out["reason"], "not-drive");
-    assert.deepEqual(hcCalls(got.calls, "run"), []);
-  }
-});
-
-test("tick idle prints the digest", () => {
+test("an idle round prints the digest", () => {
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
     tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
@@ -1361,7 +1410,7 @@ test("tick idle prints the digest", () => {
     decisions: [{ number: 41, title: "A decision", url: "https://github.com/o/r/issues/41" }],
   });
   const before = Date.now();
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(Object.keys(got.out), ["status", "report"]);
   assert.equal(got.out["status"], "idle");
   assert.deepEqual(eventsOf(got.out), {
@@ -1408,10 +1457,10 @@ const waitsOf = (ids: readonly (readonly (string | null)[])[]) =>
     .filter((call) => call[1] === "wait")
     .map(([id, , , , parent, , timeout]) => [id, parent, timeout]);
 
-test("wait outside the drive terminal stops not-drive", () => {
+test("serve outside the drive terminal stops not-drive", () => {
   setup({ terminals: [drive(), child("t3", "run", 5, true, "working")] });
   for (const self of [null, "t3"]) {
-    const got = ran(["wait"], self);
+    const got = serveAnswered(self);
     assert.equal(got.out["status"], "stop");
     assert.equal(got.out["reason"], "not-drive");
     assert.deepEqual(hcCalls(got.calls, "wait"), []);
@@ -1437,17 +1486,17 @@ const waitingWith = (waits: HcWait | readonly HcWait[], more: Partial<FakeState>
   saveFake({ ...fakeState(), waits: { t1: waits }, ...more });
 };
 
-test("wait on news runs one round as the drive and prints a report that states what the last one stated as empty", () => {
+test("serve on news runs one round as the drive and prints a report that states what the last one stated as empty", () => {
   setup({
     terminals: [drive(), child("t3", "run", 6, true, "working")],
     tabs: { "ex-drive": ["t1"], "#6": ["t3"] },
     issues: judged([plain(6, { labels: ["driving"], assignees: [ME] })]),
   });
-  const first = ran(["tick"]);
+  const first = serveAsked();
   assert.equal(first.out["status"], "going");
   assert.match(reportOf(first.out), /^1 of 2 runs are going\.$/mu);
   waitingWith("news");
-  const got = ran(["wait"]);
+  const got = serveAnswered();
   assert.deepEqual(got.out, { status: "going", report: "" });
   assert.deepEqual(hcCalls(got.calls, "wait"), [
     ["wait", "--json", "--children", "any", "t1", "--timeout", String(POLL_SECONDS)],
@@ -1456,41 +1505,83 @@ test("wait on news runs one round as the drive and prints a report that states w
   assert.equal(commentPatches(got.calls) >= 1, true);
 });
 
-test("wait runs silent rounds while the report stays the same, and wakes with no round when someone types", () => {
+test("serve runs silent rounds while the report stays the same, each with its heartbeat", () => {
   idleDrive();
-  const first = ran(["tick"]);
-  assert.equal(first.out["status"], "idle");
+  serveAsked();
   const shown = shownNow();
   assert.ok(shown !== undefined);
-  waitingWith(["timeout", "timeout", "message"]);
-  const got = ran(["wait"]);
-  assert.deepEqual(got.out, { status: "woke" });
+  waitingWith(["timeout", "timeout", "news"]);
+  const got = serveAnswered();
+  assert.deepEqual(got.out, { status: "idle", report: "" });
   assert.deepEqual(waitsOf(got.ids), [
     ["t1", "t1", "120"],
     ["t1", "t1", "120"],
     ["t1", "t1", "120"],
   ]);
-  assert.ok(commentPatches(got.calls) >= 2, `${commentPatches(got.calls)} PATCHes`);
+  assert.equal(commentPatches(got.calls), 6);
   assert.deepEqual(claudeCalls(got.calls), []);
   assert.equal(shownNow(), shown);
 });
 
-test("wait on a message prints woke with no gh call", () => {
+test("serve on a message runs a full round and tells it, also when the report states what the last one stated", () => {
   idleDrive();
+  serveAsked();
+  const shown = shownNow();
   waitingWith("message");
-  const got = ran(["wait"]);
-  assert.deepEqual(got.out, { status: "woke" });
-  assert.deepEqual(ghLines(got.calls), []);
+  const got = serveAnswered();
+  assert.equal(got.out["status"], "idle");
+  assert.match(reportOf(got.out), /^Nothing works and nothing can start\.$/mu);
+  assert.equal(hcCalls(got.calls, "wait").length, 1);
+  assert.ok(ghLines(got.calls).some((line) => line.includes("refs(refPrefix")));
+  assert.equal(commentPatches(got.calls), 2);
+  assert.equal(shownNow(), shown);
 });
 
-test("wait prints a round with a closed entry after a timeout as that one line", () => {
+test("serve in a new turn runs a round at once and tells it in full, and in the same turn looks first", () => {
   idleDrive();
-  ran(["tick"]);
+  changed("t1", (t) => ({ ...t, turn: 1 }));
+  const first = ran(["serve"]);
+  assert.deepEqual(hcCalls(first.calls, "wait"), []);
+  assert.match(reportOf(first.out), /^Nothing works and nothing can start\.$/mu);
+  assert.equal(dashboardOf(first.out), issueUrl(100));
+  assert.equal(driveLabelsNow()[ANSWERED], "1");
+  waitingWith("news");
+  const second = ran(["serve"]);
+  assert.equal(hcCalls(second.calls, "wait").length, 1);
+  assert.deepEqual(second.out, { status: "idle", report: "" });
+});
+
+test("serve without a turn from herdr-core runs its first round at once and then looks first", () => {
+  idleDrive();
+  assert.deepEqual(hcCalls(ran(["serve"]).calls, "wait"), []);
+  assert.equal(driveLabelsNow()[ANSWERED], "none");
+  waitingWith("news");
+  assert.equal(hcCalls(ran(["serve"]).calls, "wait").length, 1);
+});
+
+test("serve after a stop tells a full report in the next turn", () => {
+  idleDrive();
+  serveAsked();
+  setExpress(false);
+  try {
+    assert.equal(serveAsked().out["reason"], "express-off");
+  } finally {
+    setExpress(true);
+  }
+  const got = serveAsked();
+  assert.equal(got.out["status"], "idle");
+  assert.match(reportOf(got.out), /^Nothing works and nothing can start\.$/mu);
+  assert.deepEqual(hcCalls(got.calls, "wait"), []);
+});
+
+test("serve prints a round with a closed entry after a timeout as that one line", () => {
+  idleDrive();
+  serveAsked();
   const state = fakeState();
   waitingWith("timeout", {
     terminals: [...state.terminals, child("t2", "deps", null, true, "done")],
   });
-  const got = ran(["wait"]);
+  const got = serveAnswered();
   assert.deepEqual(got.out, {
     status: "idle",
     report: "- /annetaan:ex-deps finished, and its tab is closed.",
@@ -1498,7 +1589,7 @@ test("wait prints a round with a closed entry after a timeout as that one line",
   assert.deepEqual(waitsOf(got.ids), [["t1", "t1", "120"]]);
 });
 
-test("the first tick of a drive terminal names the dashboard, the next tick does not, and a wait with one closed run tells that line", () => {
+test("the first round of a drive terminal names the dashboard, the next round does not, and a serve with one closed run tells that line", () => {
   const working = [
     drive(),
     child("t3", "run", 6, true, "working"),
@@ -1513,10 +1604,10 @@ test("the first tick of a drive terminal names the dashboard, the next tick does
     ]),
   });
   assert.equal(shownNow(), undefined);
-  const first = ran(["tick"]);
+  const first = serveAsked();
   assert.equal(first.out["status"], "going");
   assert.match(reportOf(first.out), /^Dashboard: https:\/\/github\.com\/o\/r\/issues\/100$/mu);
-  const second = ran(["tick"]);
+  const second = serveAsked();
   assert.equal(second.out["status"], "going");
   assert.match(reportOf(second.out), /^2 of 2 runs are going\.$/mu);
   assert.doesNotMatch(reportOf(second.out), /issues\/100/u);
@@ -1533,7 +1624,7 @@ test("the first tick of a drive terminal names the dashboard, the next tick does
     ),
   });
   waitingWith("news");
-  const got = ran(["wait"]);
+  const got = serveAnswered();
   assert.equal(got.out["status"], "going");
   assert.equal(
     reportOf(got.out),
@@ -1541,9 +1632,9 @@ test("the first tick of a drive terminal names the dashboard, the next tick does
   );
 });
 
-test("wait prints a round whose digest changed in full and keeps its key", () => {
+test("serve prints a round whose digest changed in full and keeps its key", () => {
   idleDrive();
-  ran(["tick"]);
+  serveAsked();
   const before = shownNow();
   waitingWith("timeout", {
     merged: [
@@ -1556,7 +1647,7 @@ test("wait prints a round whose digest changed in full and keeps its key", () =>
       },
     ],
   });
-  const got = ran(["wait"]);
+  const got = serveAnswered();
   assert.equal(got.out["status"], "idle");
   assert.match(
     reportOf(got.out),
@@ -1569,7 +1660,7 @@ test("wait prints a round whose digest changed in full and keeps its key", () =>
     labelCalls(got.calls, true).filter((call) => call.some((l) => l.startsWith(`${SHOWN}=`))),
     [["t1", `${SHOWN}=${after}`]],
   );
-  const again = ran(["tick"]);
+  const again = serveAsked();
   assert.deepEqual(
     labelCalls(again.calls, true).filter((call) => call.some((l) => l.startsWith(`${SHOWN}=`))),
     [],
@@ -1577,29 +1668,32 @@ test("wait prints a round whose digest changed in full and keeps its key", () =>
   assert.equal(shownNow(), after);
 });
 
-test("wait reads its own terminal without an identity before each look", () => {
+test("serve reads its own terminal without an identity before each look", () => {
   idleDrive();
   waitingWith("message");
-  const got = ran(["wait"]);
+  const got = serveAnswered();
+  const at = (command: string): number => got.ids.findIndex((call) => call[1] === command);
+  assert.ok(at("get") < at("wait"));
   const reads = got.ids.filter(([, command]) => command === "ls" || command === "get");
-  assert.deepEqual(reads, [[null, "get", "t1"]]);
+  assert.deepEqual(reads[0], [null, "get", "t1"]);
+  assert.deepEqual(reads[1], ["t1", "get", "t1"]);
 });
 
-test("wait stops herdr when the drive's terminal is gone for hc wait", () => {
+test("serve stops herdr when the drive's terminal is gone for hc wait", () => {
   setup({ terminals: [drive()], waits: { t1: "not_found" } });
-  const got = ran(["wait"]);
+  const got = serveAnswered();
   assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "herdr"]);
 });
 
-test("the Bash timeout of drive.sh wait in the serve section is above the wait's ceiling", () => {
+test("the Bash timeout of drive.sh serve in the serve section is above serve's ceiling", () => {
   const skill = readFileSync(join(plugin, "skills/ex-drive/SKILL.md"), "utf8");
   const found =
-    /`timeout` set to (?<ms>[0-9]+):\n\n```bash\n\$DRIVE\/scripts\/drive\.sh wait\n```/u.exec(
+    /`timeout` set to (?<ms>[0-9]+):\n\n```bash\n\$DRIVE\/scripts\/drive\.sh serve\n```/u.exec(
       skill,
     );
   assert.ok(
     found?.groups !== undefined,
-    "the serve section names no Bash timeout for drive.sh wait",
+    "the serve section names no Bash timeout for drive.sh serve",
   );
   assert.equal(Number(found.groups["ms"]), DRIVE_BASH_MAX_MS);
   assert.ok(DRIVE_BASH_MAX_MS >= (WAIT_CEILING_SECONDS + POLL_SECONDS) * 1000);
@@ -1625,13 +1719,13 @@ test("the Stops part of drive.sh --help names each stop reason once and nothing 
   );
 });
 
-test("start, tick and wait print only status and report", () => {
+test("start and serve print only status and report", () => {
   setup({ tabs: { main: ["t0"] } });
   assert.deepEqual(Object.keys(ran(["start"], "t0").out), ["status", "report"]);
   afterDeps();
-  assert.deepEqual(Object.keys(ran(["tick"]).out), ["status", "report"]);
+  assert.deepEqual(Object.keys(serveAsked().out), ["status", "report"]);
   waitingWith("news");
-  assert.deepEqual(Object.keys(ran(["wait"]).out), ["status", "report"]);
+  assert.deepEqual(Object.keys(serveAnswered().out), ["status", "report"]);
 });
 
 const HELD = "annetaan.ex-drive.held";
@@ -1643,7 +1737,13 @@ const claudeCalls = (calls: readonly (readonly string[])[]) =>
 const labelCalls = (calls: readonly (readonly string[])[], withShown = false) =>
   hcCalls(calls, "label")
     .map((call) => call.slice(2))
-    .filter((call) => withShown || !call.slice(1).every((l) => l.startsWith(`${SHOWN}=`)));
+    .map(([address = "", ...labels]) => [
+      address,
+      ...labels.filter(
+        (l) => !l.startsWith(`${ANSWERED}=`) && (withShown || !l.startsWith(`${SHOWN}=`)),
+      ),
+    ])
+    .filter((call) => call.length > 1);
 
 const driveLabelsNow = (): Readonly<Record<string, string>> =>
   (
@@ -1659,20 +1759,20 @@ const afterDeps = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
   });
 };
 
-test("tick with room starts the planned runs after one room check with the drive's keep", () => {
+test("a round with room starts the planned runs after one room check with the drive's keep", () => {
   const roomAtKeep5: Usage = { used: 10, resetsIn: 3600, weekUsed: 86, weekResetsIn: 86_400 };
   afterDeps({
     terminals: [drive({}, 5), child("t2", "deps", null, true, "done")],
     usage: roomAtKeep5,
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "going");
   assert.equal(hcCalls(got.calls, "run").length, 2);
   const claude = claudeCalls(got.calls);
   assert.equal(claude.length, 1);
   assert.ok(claude[0]?.join(" ").includes("--model haiku"));
   afterDeps({ usage: roomAtKeep5 });
-  const atDefault = ran(["tick"]);
+  const atDefault = serveAsked();
   assert.equal(atDefault.out["status"], "held");
   assert.match(reportOf(atDefault.out), /and 10% of the 7-day one unused\.$/mu);
 });
@@ -1680,10 +1780,10 @@ test("tick with room starts the planned runs after one room check with the drive
 const untilLine = (until: string): string =>
   `No run starts until ${until.slice(0, 10)} ${until.slice(11, 16)}.`;
 
-test("tick without room starts nothing and reports held with the reason and until", () => {
+test("a round without room starts nothing and reports held with the reason and until", () => {
   afterDeps({ usage: FULL });
   const before = Date.now();
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(Object.keys(got.out), ["status", "report"]);
   assert.equal(got.out["status"], "held");
   assert.deepEqual(hcCalls(got.calls, "run"), []);
@@ -1713,14 +1813,14 @@ test("tick without room starts nothing and reports held with the reason and unti
   assert.ok(Math.abs(Date.parse(String(kept["readAt"])) - Date.now()) < 60_000);
 });
 
-test("tick on a plan with no 5-hour limit goes by the 7-day window alone", () => {
+test("a round on a plan with no 5-hour limit goes by the 7-day window alone", () => {
   const noFiveHour: Usage = { ...ROOM, used: null, weekResetsIn: 86_400 };
   afterDeps({ usage: { ...noFiveHour, weekUsed: 84 } });
-  const withRoom = ran(["tick"]);
+  const withRoom = serveAsked();
   assert.equal(withRoom.out["status"], "going");
   assert.equal(hcCalls(withRoom.calls, "run").length, 2);
   afterDeps({ usage: { ...noFiveHour, weekUsed: 85 } });
-  const over = ran(["tick"]);
+  const over = serveAsked();
   assert.equal(over.out["status"], "held");
   assert.match(
     reportOf(over.out),
@@ -1730,9 +1830,9 @@ test("tick on a plan with no 5-hour limit goes by the 7-day window alone", () =>
   assert.deepEqual(hcCalls(over.calls, "run"), []);
 });
 
-test("tick holds the ex-deps start too when there is no room", () => {
+test("a round holds the ex-deps start too when there is no room", () => {
   setup({ terminals: [drive()], issues: [plain(5), plain(6)], usage: FULL });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "held");
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   assert.ok(
@@ -1744,10 +1844,10 @@ test("tick holds the ex-deps start too when there is no room", () => {
   assert.deepEqual(lockNotes(), []);
 });
 
-test("tick with unreadable usage reports held unread", () => {
+test("a round with unreadable usage reports held unread", () => {
   afterDeps({ usage: null });
   const before = Date.now();
-  const got = ran(["tick"]);
+  const got = serveAsked();
   const after = Date.now();
   assert.equal(got.out["status"], "held");
   assert.match(reportOf(got.out), /^The usage could not be read\.$/mu);
@@ -1763,14 +1863,14 @@ test("tick with unreadable usage reports held unread", () => {
   assert.deepEqual(hcCalls(got.calls, "run"), []);
 });
 
-test("tick with room removes the held label", () => {
+test("a round with room removes the held label", () => {
   afterDeps({
     terminals: [
       drive({ [HELD]: heldLabel(Date.now() - 60_000, Date.now() - 60_000) }),
       child("t2", "deps", null, true, "done"),
     ],
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "going");
   assert.deepEqual(labelCalls(got.calls), [["t1", `${HELD}=`]]);
   assert.equal(driveLabelsNow()[HELD], undefined);
@@ -1787,14 +1887,14 @@ const heldLabel = (untilMs: number, readAtMs: number): string =>
     sevenDay: { usedPercent: 40, resetsAt: "2026-12-20T00:00:00.000Z" },
   });
 
-test("tick reports a held line younger than 10 minutes as kept, and reads the usage again once it is 10 minutes old", () => {
+test("a round reports a held line younger than 10 minutes as kept, and reads the usage again once it is 10 minutes old", () => {
   const until = Date.now() + 3_600_000;
   const label = heldLabel(until, Date.now() - 60_000);
   afterDeps({
     terminals: [drive({ [HELD]: label }), child("t2", "deps", null, true, "done")],
     usage: FULL,
   });
-  const kept = ran(["tick"]);
+  const kept = serveAsked();
   assert.deepEqual(claudeCalls(kept.calls), []);
   assert.deepEqual(hcCalls(kept.calls, "run"), []);
   const line = JSON.parse(label) as Json;
@@ -1813,7 +1913,7 @@ test("tick reports a held line younger than 10 minutes as kept, and reads the us
     ],
     usage: FULL,
   });
-  const read = ran(["tick"]);
+  const read = serveAsked();
   assert.equal(claudeCalls(read.calls).length, 1);
   assert.equal(read.out["status"], "held");
   const readAt = Date.parse(
@@ -1822,12 +1922,12 @@ test("tick reports a held line younger than 10 minutes as kept, and reads the us
   assert.ok(Math.abs(readAt - Date.now()) < 60_000, `readAt ${readAt}`);
 });
 
-test("start --keep on a live held drive removes the held label", () => {
+test("start keep=<n> on a live held drive removes the held label", () => {
   setup({
     tabs: { main: ["t0"], "ex-drive": ["t1"] },
     terminals: [drive({ [HELD]: heldLabel(Date.now() + 3_600_000, Date.now()) })],
   });
-  ran(["start", "--keep", "20"], "t0");
+  ran(["start", "keep=20"], "t0");
   assert.equal(driveLabelsNow()[HELD], undefined);
   assert.equal(driveLabelsNow()["annetaan.ex-drive.keep"], "20");
 });
@@ -1840,22 +1940,22 @@ const nothingToStart = (more: Readonly<Record<string, string>> = {}): void => {
   });
 };
 
-test("idle tick removes a held label with a future time", () => {
+test("an idle round removes a held label with a future time", () => {
   nothingToStart({ [HELD]: heldLabel(Date.now() + 3_600_000, Date.now()) });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "idle");
   assert.deepEqual(labelCalls(got.calls), [["t1", `${HELD}=`]]);
   assert.equal(driveLabelsNow()[HELD], undefined);
-  waitingWith(["timeout", "message"]);
-  const waited = ran(["wait"]);
-  assert.deepEqual(waited.out, { status: "woke" });
+  waitingWith(["timeout", "news"]);
+  const waited = serveAnswered();
+  assert.deepEqual(waited.out, { status: "idle", report: "" });
   assert.deepEqual(waitsOf(waited.ids), [
     ["t1", "t1", "120"],
     ["t1", "t1", "120"],
   ]);
 });
 
-test("held tick still closes finished runs and lists going ones", () => {
+test("a held round still closes finished runs and lists going ones", () => {
   setup({
     terminals: [
       drive(),
@@ -1871,7 +1971,7 @@ test("held tick still closes finished runs and lists going ones", () => {
     ]),
     usage: FULL,
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "held");
   assert.deepEqual(eventsOf(got.out).closed, ["deps", "workflow 5"]);
   assert.match(reportOf(got.out), /^The runs going go on\.$/mu);
@@ -1882,9 +1982,9 @@ test("held tick still closes finished runs and lists going ones", () => {
   assert.deepEqual(hcCalls(got.calls, "run"), []);
 });
 
-test("tick with nothing to start checks no usage and goes idle with the digest", () => {
+test("a round with nothing to start checks no usage and goes idle with the digest", () => {
   nothingToStart();
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "idle");
   assert.deepEqual(Object.keys(got.out), ["status", "report"]);
   assert.match(reportOf(got.out), /^Nothing waits on you\.$/mu);
@@ -1898,50 +1998,52 @@ const keptOf = (out: Json): string =>
 const runsOf = (out: Json): string =>
   /with (?<runs>[0-9]+) runs at once/u.exec(reportOf(out))?.groups?.["runs"] ?? "";
 
-test("start --keep labels the new drive and prints keep", () => {
+test("start keep=<n> labels the new drive and prints keep", () => {
   setup({ tabs: { main: ["t0"] } });
-  const got = ran(["start", "--keep", "5"], "t0");
+  const got = ran(["start", "keep=5"], "t0");
   assert.equal(keptOf(got.out), "5");
   assert.deepEqual(hcCalls(got.calls, "label"), [
-    ["label", "--json", "t9", ...driveLabels(work, 2, 5)],
+    ["label", "--json", "t9", ...driveLabels(work, 3, 5)],
   ]);
   assert.ok(driveLabels(work, 2, 5).includes("annetaan.ex-drive.keep=5"));
   setup({ tabs: { main: ["t0"] } });
-  const both = ran(["start", "--keep", "0", "--runs", "3"], "t0");
+  const both = ran(["start", "keep=0", "runs=3"], "t0");
   assert.deepEqual([runsOf(both.out), keptOf(both.out)], ["3", "0"]);
   setup({ tabs: { main: ["t0"] } });
   assert.equal(keptOf(ran(["start"], "t0").out), "10");
 });
 
-test("start --keep on a running drive relabels its keep", () => {
+test("start keep=<n> on a running drive relabels its keep", () => {
   setup({
     tabs: { main: ["t0"], "ex-drive": ["t1"] },
     terminals: [drive()],
     issues: judged([plain(5), plain(6)]),
     usage: FULL,
   });
-  const got = ran(["start", "--keep", "20"], "t0");
+  const got = ran(["start", "keep=20"], "t0");
   assert.equal(got.out["status"], "running");
   assert.deepEqual([runsOf(got.out), keptOf(got.out)], ["2", "20"]);
   assert.match(reportOf(got.out), /in terminal t1 of the space "proj"/u);
   assert.deepEqual(labelCalls(got.calls), [["t1", "annetaan.ex-drive.keep=20", `${HELD}=`]]);
   assert.equal(keptOf(ran(["start"], "t0").out), "20");
-  const tick = ran(["tick"]);
-  assert.equal(tick.out["status"], "held");
-  assert.match(reportOf(tick.out), /and 20% of the 7-day one unused\.$/mu);
+  const round = serveAsked();
+  assert.equal(round.out["status"], "held");
+  assert.match(reportOf(round.out), /and 20% of the 7-day one unused\.$/mu);
 });
 
-test("start rejects a keep outside 0 to 100 and a repeated flag", () => {
+test("start rejects a value out of range, a repeated argument and any other word", () => {
   setup({ tabs: { main: ["t0"] } });
   for (const args of [
-    ["--keep", "101"],
-    ["--keep", "-1"],
-    ["--keep", "x"],
-    ["--keep"],
-    ["--keep", "5", "--keep", "6"],
-    ["--runs", "2", "--runs", "3"],
-    ["--runs", "2", "--keep"],
-    ["--hold", "5"],
+    ["keep=101"],
+    ["keep=-1"],
+    ["keep=x"],
+    ["keep="],
+    ["keep=5", "keep=6"],
+    ["runs=0"],
+    ["runs=2", "runs=3"],
+    ["runs=2", "keep"],
+    ["--runs", "3"],
+    ["3"],
   ]) {
     const result = spawnSync(script, ["start", ...args], {
       cwd: work,
@@ -1949,24 +2051,24 @@ test("start rejects a keep outside 0 to 100 and a repeated flag", () => {
       encoding: "utf8",
     });
     assert.equal(result.status, 1, args.join(" "));
-    assert.match(result.stderr, /--runs <n>.*--keep <n>/u, args.join(" "));
+    assert.match(result.stderr, /^drive: .*runs=<n>.*keep=<n>/mu, args.join(" "));
   }
 });
 
-test("wait with a held time a few seconds ahead and no runs prints the round at that time", () => {
+test("serve with a held time a few seconds ahead and no runs prints the round at that time", () => {
   const held = Date.now() + 3_000;
   setup({ terminals: [drive({ [HELD]: heldLabel(held, Date.now()) })] });
-  ran(["tick"]);
+  serveAsked();
   saveFake({
     ...fakeState(),
     terminals: [drive({ [HELD]: heldLabel(held, Date.now()), [SHOWN]: shownNow() ?? "" })],
   });
-  const got = ran(["wait"]);
+  const got = serveAnswered();
   assert.deepEqual(got.out, { status: "idle", report: "" });
   assert.ok(Date.now() >= held, "wait returned before the held time");
 });
 
-test("wait with a held time already past runs the round at once", () => {
+test("serve with a held time already past runs the round at once", () => {
   setup({
     terminals: [
       drive({ [HELD]: heldLabel(Date.now() - 60_000, Date.now() - 120_000) }),
@@ -1976,14 +2078,14 @@ test("wait with a held time already past runs the round at once", () => {
     issues: judged([plain(6, { labels: ["driving"], assignees: [ME] })]),
     waits: { t1: "timeout" },
   });
-  const got = ran(["wait"]);
+  const got = serveAnswered();
   assert.equal(got.out["status"], "going");
   assert.deepEqual(hcCalls(got.calls, "wait"), []);
 });
 
-test("wait stays silent at the retry time of an unread hold whose report is unchanged", () => {
+test("serve stays silent at the retry time of an unread hold whose report is unchanged", () => {
   afterDeps({ usage: null });
-  const first = ran(["tick"]);
+  const first = serveAsked();
   assert.equal(first.out["status"], "held");
   assert.match(reportOf(first.out), /^The usage could not be read\.$/mu);
   const line = JSON.parse(driveLabelsNow()[HELD] ?? "null") as Json;
@@ -1998,10 +2100,10 @@ test("wait stays silent at the retry time of an unread hold whose report is unch
     terminals: state.terminals.map((t) =>
       t.address === "t1" ? { ...t, labels: { ...t.labels, [HELD]: retry } } : t,
     ),
-    waits: { t1: ["timeout", "message"] },
+    waits: { t1: ["timeout", "news"] },
   });
-  const got = ran(["wait"]);
-  assert.deepEqual(got.out, { status: "woke" });
+  const got = serveAnswered();
+  assert.deepEqual(got.out, { status: "held", report: "" });
   assert.equal(claudeCalls(got.calls).length >= 1, true);
 });
 
@@ -2024,9 +2126,9 @@ const inOrder = (at: readonly number[]): void => {
   );
 };
 
-test("tick claims before opening a tab, ends the claim with driving, and opens no tab when another login wins the claim", () => {
+test("a round claims before opening a tab, ends the claim with driving, and opens no tab when another login wins the claim", () => {
   afterDeps({ rivals: { 5: "rival" } });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "run"), [
     runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
   ]);
@@ -2051,7 +2153,7 @@ test("tick claims before opening a tab, ends the claim with driving, and opens n
 
 const STALE_AGO = 20 * 60_000;
 
-test("tick takes over an issue of a stale heartbeat by removing the dead assignee", () => {
+test("a round takes over an issue of a stale heartbeat by removing the dead assignee", () => {
   afterDeps({
     issues: judged([
       plain(5, { assignees: ["dead"], labels: ["driving"] }),
@@ -2063,7 +2165,7 @@ test("tick takes over an issue of a stale heartbeat by removing the dead assigne
       note(2, 50, "alive", heartbeatBody("alive", [6], { free: 0 }), 60_000),
     ],
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   const lines = ghLines(got.calls);
   assert.ok(lines.indexOf("issue edit 5 --remove-assignee dead") !== -1);
   assert.ok(
@@ -2077,14 +2179,14 @@ test("tick takes over an issue of a stale heartbeat by removing the dead assigne
   assert.deepEqual(writesTo(got.calls, 6), []);
 });
 
-test("tick never takes over an issue labelled driving, assigned to the own login that the own heartbeat does not list", () => {
+test("a round never takes over an issue labelled driving, assigned to the own login that the own heartbeat does not list", () => {
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
     tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
     notes: [note(1, 50, ME, heartbeatBody(ME, []), STALE_AGO)],
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "idle");
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   assert.deepEqual(writesTo(got.calls, 5), []);
@@ -2092,14 +2194,14 @@ test("tick never takes over an issue labelled driving, assigned to the own login
   assert.match(heartbeatOf(ME)?.body ?? "", /^Issues: none$/mu);
 });
 
-test("tick keeps an own orphan in the heartbeat across a held tick", () => {
+test("a round keeps an own orphan in the heartbeat across a held round", () => {
   setup({
     terminals: [drive()],
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
     notes: [note(1, 50, ME, heartbeatBody(ME, [5]), STALE_AGO)],
     usage: FULL,
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "held");
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   const body = heartbeatOf(ME)?.body ?? "";
@@ -2113,7 +2215,7 @@ test("tick keeps an own orphan in the heartbeat across a held tick", () => {
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
     notes: [note(1, 50, ME, heartbeatBody(ME, [5]), STALE_AGO)],
   });
-  const going = ran(["tick"]);
+  const going = serveAsked();
   assert.deepEqual(hcCalls(going.calls, "run"), [
     runArgs({ kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" }),
   ]);
@@ -2138,7 +2240,7 @@ const RUN_JSON = (issue: number): string =>
     phases: [],
   });
 
-test("tick returns a stopped run with a comment, ask, and no assignee or driving, then removes its tab", () => {
+test("a round returns a stopped run with a comment, ask, and no assignee or driving, then removes its tab", () => {
   const workdir = join(work, ".claude/worktrees/run-x/work-reports/2026-12-17-0000-abc");
   mkdirSync(workdir, { recursive: true });
   writeFileSync(join(workdir, "run.json"), RUN_JSON(5));
@@ -2166,7 +2268,7 @@ test("tick returns a stopped run with a comment, ask, and no assignee or driving
         dashboardIssue(50),
       ]),
     });
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.deepEqual(eventsOf(got.out).returned, ["the run asked a question 5"]);
     const posted = fakeState().notes.filter((n) => n.issue === 5);
     assert.equal(posted.length, 1);
@@ -2207,7 +2309,7 @@ test("tick returns a stopped run with a comment, ask, and no assignee or driving
   }
 });
 
-test("tick reports a stopped run as superseded and writes nothing when another login won its issue first", () => {
+test("a round reports a stopped run as superseded and writes nothing when another login won its issue first", () => {
   setup({
     terminals: [
       drive(),
@@ -2223,7 +2325,7 @@ test("tick reports a stopped run as superseded and writes nothing when another l
       ],
     },
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(eventsOf(got.out).returned, []);
   assert.deepEqual(eventsOf(got.out).superseded, ["5"]);
   assert.deepEqual(writesTo(got.calls, 5), ["issue edit 5 --remove-assignee me"]);
@@ -2235,7 +2337,7 @@ test("tick reports a stopped run as superseded and writes nothing when another l
   assert.ok(hcCalls(got.calls, "rm").some((call) => call[2] === "t3"));
 });
 
-test("tick shows an issue whose claim was cut short after its assignment, with its pull requests", () => {
+test("a round shows an issue whose claim was cut short after its assignment, with its pull requests", () => {
   const url = "https://github.com/o/r/pull/9";
   for (const labels of [[], ["project"]]) {
     setup({
@@ -2244,21 +2346,21 @@ test("tick shows an issue whose claim was cut short after its assignment, with i
       project: projectOf("none"),
       failsOnce: "issue edit 5 --add-label driving",
     });
-    assert.throws(() => ran(["tick"]), /HTTP 502/u);
+    assert.equal(serveAsked().out["status"], "failing");
     assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], labels]);
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.deepEqual(hcCalls(got.calls, "run"), []);
     assert.deepEqual(takenOf(got.out), [`${issueUrl(5)} ${url} open draft`]);
   }
 });
 
-test("tick keeps an interrupted return listed and starts it once ask is gone", () => {
+test("a round keeps an interrupted return listed and starts it once ask is gone", () => {
   setup({
     terminals: [drive()],
     issues: judged([plain(5, { assignees: [ME], labels: ["driving", "ask"] }), dashboardIssue(50)]),
     notes: [note(1, 50, ME, heartbeatBody(ME, [5]), STALE_AGO)],
   });
-  const waiting = ran(["tick"]);
+  const waiting = serveAsked();
   assert.deepEqual(hcCalls(waiting.calls, "run"), []);
   assert.deepEqual(writesTo(waiting.calls, 5), []);
   assert.match(ownComment(), /^Issues: #5$/mu);
@@ -2267,11 +2369,11 @@ test("tick keeps an interrupted return listed and starts it once ask is gone", (
     ...answered,
     issues: answered.issues.map((i) => (i.number === 5 ? { ...i, labels: ["driving"] } : i)),
   });
-  assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
   assert.match(ownComment(), /^Issues: #5$/mu);
 });
 
-test("tick kills a superseded run and writes nothing to GitHub", () => {
+test("a round kills a superseded run and writes nothing to GitHub", () => {
   setup({
     terminals: [
       drive(),
@@ -2281,7 +2383,7 @@ test("tick kills a superseded run and writes nothing to GitHub", () => {
     tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
     issues: judged([plain(5, { assignees: ["rival"], labels: ["driving"] })]),
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(eventsOf(got.out).superseded, ["5"]);
   assert.deepEqual(hcCalls(got.calls, "kill"), [
     ["kill", "--json", "t2"],
@@ -2292,7 +2394,7 @@ test("tick kills a superseded run and writes nothing to GitHub", () => {
   assert.deepEqual(hcCalls(got.calls, "run"), []);
 });
 
-test("tick writes the dashboard body with project waits while no slot is free", () => {
+test("a round writes the dashboard body with project waits while no slot is free", () => {
   setup({
     terminals: [
       drive(),
@@ -2312,7 +2414,7 @@ test("tick writes the dashboard body with project waits while no slot is free", 
     ]),
     project: projectOf("open"),
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "going");
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   const body = issueNow(50)?.body ?? "";
@@ -2322,13 +2424,13 @@ test("tick writes the dashboard body with project waits while no slot is free", 
   assert.match(heartbeatOf(ME)?.body ?? "", /^Runs: 2 going, 0 of 2 free$/mu);
 });
 
-test("tick edits the dashboard body only when it changed", () => {
+test("a round edits the dashboard body only when it changed", () => {
   afterDeps({ issues: judged([plain(9, { labels: ["ask"] })]) });
-  const first = ran(["tick"]);
+  const first = serveAsked();
   assert.ok(
     ghLines(first.calls).some((line) => line.startsWith("api -X PATCH repos/o/r/issues/100 ")),
   );
-  const second = ran(["tick"]);
+  const second = serveAsked();
   assert.equal(second.out["status"], "idle");
   assert.ok(
     !ghLines(second.calls).some((line) => line.startsWith("api -X PATCH repos/o/r/issues/100 ")),
@@ -2336,13 +2438,13 @@ test("tick edits the dashboard body only when it changed", () => {
   assert.deepEqual(lockNotes(), []);
 });
 
-test("tick goes on with the dashboard it just created while the issue list does not show it yet", () => {
+test("a round goes on with the dashboard it just created while the issue list does not show it yet", () => {
   afterDeps({ unlisted: [100] });
-  const first = ran(["tick"]);
+  const first = serveAsked();
   assert.equal(first.out["status"], "going");
   assert.equal(dashboardOf(first.out), issueUrl(100));
   saveFake({ ...fakeState(), unlisted: [] });
-  const second = ran(["tick"]);
+  const second = serveAsked();
   assert.equal(dashboardOf(second.out), null);
   assert.ok(
     ghLines(second.calls).some((line) =>
@@ -2355,15 +2457,15 @@ test("tick goes on with the dashboard it just created while the issue list does 
   assert.equal(created.length, 1);
 });
 
-test("tick closes the dashboard it just created when another machine created a lower one meanwhile", () => {
+test("a round closes the dashboard it just created when another machine created a lower one meanwhile", () => {
   afterDeps({ unlisted: [100], rivalDashboard: dashboardIssue(99) });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(dashboardOf(got.out), issueUrl(99));
   assert.equal(issueNow(99)?.state, "OPEN");
   assert.equal(issueNow(100)?.state, "CLOSED");
 });
 
-test("tick reopens a closed dashboard and closes a duplicate", () => {
+test("a round reopens a closed dashboard and closes a duplicate", () => {
   afterDeps({
     issues: judged([
       plain(9, { labels: ["ask"] }),
@@ -2371,14 +2473,14 @@ test("tick reopens a closed dashboard and closes a duplicate", () => {
       dashboardIssue(51, { state: "CLOSED" }),
     ]),
   });
-  const reopened = ran(["tick"]);
+  const reopened = serveAsked();
   assert.ok(ghLines(reopened.calls).includes("issue reopen 51"));
   assert.ok(!ghLines(reopened.calls).some((line) => line.startsWith("issue create")));
   assert.equal(dashboardOf(reopened.out), issueUrl(51));
   afterDeps({
     issues: judged([plain(9, { labels: ["ask"] }), dashboardIssue(61), dashboardIssue(60)]),
   });
-  const closed = ran(["tick"]);
+  const closed = serveAsked();
   assert.ok(
     ghLines(closed.calls).includes(
       "issue close 61 --reason not planned --comment **[ex-drive]** Closed as a duplicate of #60.",
@@ -2463,9 +2565,9 @@ const ownComment = (): string => heartbeatOf(ME)?.body ?? "";
 
 const READ_SIXTY = /^Weekly: used 60%, resets \S+Z, keep 10, spare \d+\.\d{2}%\/h \(read \S+Z\)$/mu;
 
-test("tick leaves every issue to the member with more to spare, writes its reading and reports waiting without a digest", () => {
+test("a round leaves every issue to the member with more to spare, writes its reading and reports waiting without a digest", () => {
   withMembers([member("rival", { weekly: usedNow(30) })]);
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(got.out, {
     status: "waiting",
     report: [
@@ -2483,11 +2585,11 @@ test("tick leaves every issue to the member with more to spare, writes its readi
   assert.match(ownComment(), /^Left to others: #5 \(since [^)]+\), #6 \(since [^)]+\)$/mu);
   assert.match(ownComment(), /^Runs: 0 going, 2 of 2 free$/mu);
   const first = /^Left to others: .*$/mu.exec(ownComment())?.[0];
-  ran(["tick"]);
+  serveAsked();
   assert.equal(/^Left to others: .*$/mu.exec(ownComment())?.[0], first);
 });
 
-test("tick starts issues while another member has no reading", () => {
+test("a round starts issues while another member has no reading", () => {
   const older = heartbeatBody("rival", [], { weekly: usedNow(30) }).replace(
     /^Weekly: .*$/mu,
     `Weekly left: 70% (read ${new Date(Date.now() - 60_000).toISOString()})`,
@@ -2496,7 +2598,7 @@ test("tick starts issues while another member has no reading", () => {
   assert.match(unread, /^Weekly: not read$/mu);
   for (const body of [unread, older]) {
     withMembers([note(2, 50, "rival", body, 60_000)]);
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.equal(got.out["status"], "going");
     assert.deepEqual(startedIssues(got.out), [5, 6]);
     assert.ok(!reportOf(got.out).includes("- Left "));
@@ -2504,11 +2606,11 @@ test("tick starts issues while another member has no reading", () => {
   }
 });
 
-test("tick starts the issues dealt to it and leaves the rest to the other member", () => {
+test("a round starts the issues dealt to it and leaves the rest to the other member", () => {
   withMembers([member("rival", { weekly: usedNow(80) })], {
     issues: judged([plain(5), plain(6), plain(7), dashboardIssue(50)]),
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "going");
   assert.deepEqual(startedIssues(got.out), [5, 6]);
   assert.deepEqual(leftOf(got.out), ['7 "rival"']);
@@ -2517,7 +2619,7 @@ test("tick starts the issues dealt to it and leaves the rest to the other member
   assert.deepEqual(issueNow(7)?.assignees, []);
 });
 
-test("tick refreshes its reading while another machine runs ex-deps", () => {
+test("a round refreshes its reading while another machine runs ex-deps", () => {
   const depsElsewhere = (own: Partial<HeartbeatInput>, usage: Usage): void => {
     setup({
       terminals: [drive()],
@@ -2527,38 +2629,38 @@ test("tick refreshes its reading while another machine runs ex-deps", () => {
     });
   };
   depsElsewhere({ weekly: usedNow(20, 11 * 60_000) }, SIXTY_USED);
-  const refreshed = ran(["tick"]);
+  const refreshed = serveAsked();
   assert.equal(refreshed.out["status"], "idle");
   assert.equal(claudeCalls(refreshed.calls).length, 1);
   assert.match(ownComment(), READ_SIXTY);
-  const again = ran(["tick"]);
+  const again = serveAsked();
   assert.deepEqual(claudeCalls(again.calls), []);
   assert.match(ownComment(), READ_SIXTY);
   depsElsewhere({}, FULL);
-  const over = ran(["tick"]);
+  const over = serveAsked();
   assert.equal(over.out["status"], "idle");
   assert.deepEqual(labelCalls(over.calls), []);
   assert.match(ownComment(), /^Runs: 0 going, held until /mu);
   assert.match(ownComment(), /^Weekly: used 0%, /mu);
-  const held = ran(["tick"]);
+  const held = serveAsked();
   assert.deepEqual(claudeCalls(held.calls), []);
   assert.match(ownComment(), /^Runs: 0 going, held until /mu);
 });
 
-test("tick takes the issue when the member with more to spare is full", () => {
+test("a round takes the issue when the member with more to spare is full", () => {
   withMembers([member("rival", { free: 0, weekly: usedNow(30) })]);
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(startedIssues(got.out), [5, 6]);
   assert.deepEqual(leftOf(got.out), []);
 });
 
-test("an idle tick keeps the held time that is still ahead in the machine comment", () => {
+test("an idle round keeps the held time that is still ahead in the machine comment", () => {
   const heldAt = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/u, "+00:00");
   const idleWith = (heldUntil: string): string => {
     withMembers([ownNote([], { heldUntil, weekly: usedNow(95) })], {
       issues: judged([plain(9, { labels: ["ask"] }), dashboardIssue(50)]),
     });
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.equal(got.out["status"], "idle");
     assert.deepEqual(claudeCalls(got.calls), []);
     assert.match(ownComment(), /^Weekly: used 95%, /mu);
@@ -2569,7 +2671,7 @@ test("an idle tick keeps the held time that is still ahead in the machine commen
   assert.match(idleWith(heldAt(Date.now() - 60_000)), /^Runs: 0 going, 2 of 2 free$/mu);
 });
 
-test("tick takes an issue it left 15 minutes ago", () => {
+test("a round takes an issue it left 15 minutes ago", () => {
   withMembers([
     ownNote([], {
       passed: new Map([
@@ -2579,38 +2681,38 @@ test("tick takes an issue it left 15 minutes ago", () => {
     }),
     member("rival", { weekly: usedNow(30) }),
   ]);
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "going");
   assert.deepEqual(startedIssues(got.out), [6]);
   assert.deepEqual(leftOf(got.out), ['5 "rival"']);
   assert.match(ownComment(), /^Left to others: #5 \(since [^)]+\)$/mu);
 });
 
-test("tick starts its orphan at once while another member has more to spare", () => {
+test("a round starts its orphan at once while another member has more to spare", () => {
   const issues = judged([
     plain(5),
     plain(6, { assignees: [ME], labels: ["driving"] }),
     dashboardIssue(50),
   ]);
   withMembers([ownNote([6]), member("rival", { weekly: usedNow(30) })], { issues });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(startedIssues(got.out), [6]);
   assert.deepEqual(leftOf(got.out), ['5 "rival"']);
 });
 
-test("tick leaves a silent machine's issue to the member with more to spare", () => {
+test("a round leaves a silent machine's issue to the member with more to spare", () => {
   const silent = note(3, 50, "dead", heartbeatBody("dead", [5]), STALE_AGO);
   const issues = judged([
     plain(5, { assignees: ["dead"], labels: ["driving"] }),
     dashboardIssue(50),
   ]);
   withMembers([silent, member("rival", { weekly: usedNow(30) })], { issues });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.equal(got.out["status"], "waiting");
   assert.deepEqual(leftOf(got.out), ['5 "rival"']);
   assert.deepEqual(writesTo(got.calls, 5), []);
   withMembers([silent, member("rival", { weekly: usedNow(80) })], { issues });
-  assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
   assert.deepEqual(issueNow(5)?.assignees, [ME]);
 });
 
@@ -2630,12 +2732,12 @@ const deadHolder = (): { readonly issues: FakeIssue[]; readonly notes: readonly 
 
 const commentReads = "api --paginate repos/o/r/issues/50/comments ";
 
-test("tick drops a takeover when the silent machine came back after the announcement and writes nothing on the issue", () => {
+test("a round drops a takeover when the silent machine came back after the announcement and writes nothing on the issue", () => {
   afterDeps({
     ...deadHolder(),
     replies: { "Taking over: #5 from dead": { login: "dead", wakes: true } },
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.ok(ghLines(got.calls).some((line) => line.includes("\nTaking over: #5 from dead\n")));
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   assert.deepEqual(writesTo(got.calls, 5), []);
@@ -2644,7 +2746,7 @@ test("tick drops a takeover when the silent machine came back after the announce
   assert.doesNotMatch(ownComment(), /^Taking over: /mu);
 });
 
-test("tick undoes a claim on an issue another drive returns as the claim lands, and opens no tab", () => {
+test("a round undoes a claim on an issue another drive returns as the claim lands, and opens no tab", () => {
   const claim = "issue edit 5 --add-assignee me";
   const free = { issues: judged([plain(5), dashboardIssue(50)]), notes: [] };
   for (const [from, labels] of [
@@ -2652,7 +2754,7 @@ test("tick undoes a claim on an issue another drive returns as the claim lands, 
     [free, ["ask"]],
   ] as const) {
     afterDeps({ ...from, changesAfter: { [claim]: { issue: { labels: [...labels] } } } });
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.deepEqual(writesTo(got.calls, 5).slice(-2), [
       claim,
       "issue edit 5 --remove-assignee me",
@@ -2664,13 +2766,13 @@ test("tick undoes a claim on an issue another drive returns as the claim lands, 
   }
 });
 
-test("tick leaves an issue a person takes by hand during the claim to that person, and opens no tab", () => {
+test("a round leaves an issue a person takes by hand during the claim to that person, and opens no tab", () => {
   const claim = "issue edit 5 --add-assignee me";
   afterDeps({
     issues: judged([plain(5), dashboardIssue(50)]),
     changesAfter: { [claim]: { issue: { labels: ["doing"] } } },
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   assert.deepEqual(eventsOf(got.out).started, []);
   assert.deepEqual(writesTo(got.calls, 5), [claim]);
@@ -2678,7 +2780,7 @@ test("tick leaves an issue a person takes by hand during the claim to that perso
   assert.match(ownComment(), /^Issues: none$/mu);
 });
 
-test("tick drops a takeover when a person takes the issue by hand after the tick read it, and leaves them the assignee", () => {
+test("a round drops a takeover when a person takes the issue by hand after the round read it, and leaves them the assignee", () => {
   afterDeps({
     ...deadHolder(),
     replies: {
@@ -2689,17 +2791,17 @@ test("tick drops a takeover when a person takes the issue by hand after the tick
       },
     },
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   assert.deepEqual(eventsOf(got.out).started, []);
   assert.deepEqual(writesTo(got.calls, 5), []);
   assert.deepEqual(issueNow(5)?.assignees, ["dead"]);
   assert.doesNotMatch(ownComment(), /^Taking over: /mu);
-  assert.deepEqual(writesTo(ran(["tick"]).calls, 5), ["issue edit 5 --remove-label driving"]);
+  assert.deepEqual(writesTo(serveAsked().calls, 5), ["issue edit 5 --remove-label driving"]);
   assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [["dead"], ["doing"]]);
 });
 
-test("tick assigns itself to no free issue a person labels doing by hand after the tick read it", () => {
+test("a round assigns itself to no free issue a person labels doing by hand after the round read it", () => {
   const { issues, notes } = deadHolder();
   afterDeps({
     issues: judged([...issues, plain(6)]),
@@ -2712,20 +2814,20 @@ test("tick assigns itself to no free issue a person labels doing by hand after t
       },
     },
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(startedIssues(got.out), [5]);
   assert.deepEqual(writesTo(got.calls, 6), []);
   assert.deepEqual([issueNow(6)?.assignees, issueNow(6)?.labels], [[], ["doing"]]);
 });
 
-test("tick leaves a claim that finds itself unassigned as it is, and opens no tab", () => {
+test("a round leaves a claim that finds itself unassigned as it is, and opens no tab", () => {
   const claim = "issue edit 5 --add-assignee me";
   for (const assignees of [[], ["rival"]]) {
     afterDeps({
       issues: judged([plain(5), dashboardIssue(50)]),
       changesAfter: { [claim]: { issue: { assignees } } },
     });
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.deepEqual(hcCalls(got.calls, "run"), []);
     assert.deepEqual(writesTo(got.calls, 5), [claim]);
     assert.ok(!ghLines(got.calls).some((line) => line.includes("--remove-assignee")));
@@ -2733,7 +2835,7 @@ test("tick leaves a claim that finds itself unassigned as it is, and opens no ta
   }
 });
 
-test("tick closes the tab when a person takes the issue of a working run, and leaves them the assignee and doing", () => {
+test("a round closes the tab when a person takes the issue of a working run, and leaves them the assignee and doing", () => {
   setup({
     terminals: [drive(), child("t3", "run", 5, true, "working")],
     tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
@@ -2743,19 +2845,19 @@ test("tick closes the tab when a person takes the issue of a working run, and le
     ]),
     notes: [note(1, 50, ME, heartbeatBody(ME, [5]), 60_000)],
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(eventsOf(got.out).superseded, ["5"]);
   assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t3"]]);
   assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
   assert.deepEqual(writesTo(got.calls, 5), ["issue edit 5 --remove-label driving"]);
   assert.match(ownComment(), /^Issues: none$/mu);
-  const next = ran(["tick"]);
+  const next = serveAsked();
   assert.deepEqual(hcCalls(next.calls, "run"), []);
   assert.deepEqual(writesTo(next.calls, 5), []);
   assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["doing"]]);
 });
 
-test("tick writes nothing on an issue a person takes as its give-back starts, and the next tick takes driving off", () => {
+test("a round writes nothing on an issue a person takes as its give-back starts, and the next round takes driving off", () => {
   for (const terminal of [
     child("t3", "run", 5, true, "blocked"),
     child("t3", "run", 5, false, null),
@@ -2773,26 +2875,26 @@ test("tick writes nothing on an issue a person takes as its give-back starts, an
         },
       },
     });
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.deepEqual(writesTo(got.calls, 5), []);
     assert.deepEqual(eventsOf(got.out).returned, []);
     assert.deepEqual(eventsOf(got.out).superseded, ["5"]);
     assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
     assert.match(ownComment(), /^Issues: none$/mu);
-    const next = ran(["tick"]);
+    const next = serveAsked();
     assert.deepEqual(hcCalls(next.calls, "run"), []);
     assert.deepEqual(writesTo(next.calls, 5), ["issue edit 5 --remove-label driving"]);
     assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["doing"]]);
   }
 });
 
-test("tick claims a parent with driving, keeps its run once the split adds doing, and returns it with doing left", () => {
+test("a round claims a parent with driving, keeps its run once the split adds doing, and returns it with doing left", () => {
   setup({
     terminals: [drive()],
     issues: judged([plain(7, { labels: ["project"] }), dashboardIssue(50)]),
     project: projectOf("none"),
   });
-  assert.deepEqual(startedIssues(ran(["tick"]).out), [7]);
+  assert.deepEqual(startedIssues(serveAsked().out), [7]);
   assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["project", "driving"]]);
   const split = fakeState();
   saveFake({
@@ -2801,7 +2903,7 @@ test("tick claims a parent with driving, keeps its run once the split adds doing
       i.number === 7 ? { ...i, labels: [...i.labels, "doing"] } : i,
     ),
   });
-  const working = ran(["tick"]);
+  const working = serveAsked();
   assert.equal(working.out["status"], "going");
   assert.match(reportOf(working.out), /^1 of 2 runs are going\.$/mu);
   assert.deepEqual(eventsOf(working.out), {
@@ -2818,7 +2920,7 @@ test("tick claims a parent with driving, keeps its run once the split adds doing
       t.address === "t1" ? t : { ...t, status: { state: "blocked" } },
     ),
   });
-  const back = ran(["tick"]);
+  const back = serveAsked();
   assert.deepEqual(eventsOf(back.out).returned, ["the run asked a question 7"]);
   assert.deepEqual(
     writesTo(back.calls, 7).filter((line) => line.startsWith("issue edit ")),
@@ -2830,7 +2932,7 @@ test("tick claims a parent with driving, keeps its run once the split adds doing
   );
 });
 
-test("tick closes a run on an issue another machine announced, keeps it in its comment and writes nothing on it", () => {
+test("a round closes a run on an issue another machine announced, keeps it in its comment and writes nothing on it", () => {
   setup({
     terminals: [drive(), child("t3", "run", 5, true, "working")],
     tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
@@ -2840,7 +2942,7 @@ test("tick closes a run on an issue another machine announced, keeps it in its c
       note(2, 50, "rival", taking(heartbeatBody("rival", []), 5, ME), 1_000),
     ],
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(eventsOf(got.out).superseded, ["5"]);
   assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t3"]]);
   assert.deepEqual(hcCalls(got.calls, "run"), []);
@@ -2854,12 +2956,12 @@ test("tick closes a run on an issue another machine announced, keeps it in its c
       n.login === "rival" ? { ...n, body: heartbeatBody("rival", []) } : n,
     ),
   });
-  const next = ran(["tick"]);
+  const next = serveAsked();
   assert.deepEqual(startedIssues(next.out), [5]);
   assert.deepEqual(issueNow(5)?.assignees, [ME]);
 });
 
-test("tick starts no orphan another machine announced, silent or not", () => {
+test("a round starts no orphan another machine announced, silent or not", () => {
   for (const agoMs of [1_000, STALE_AGO]) {
     setup({
       terminals: [drive()],
@@ -2869,7 +2971,7 @@ test("tick starts no orphan another machine announced, silent or not", () => {
         note(2, 50, "rival", taking(heartbeatBody("rival", []), 5, ME), agoMs),
       ],
     });
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.deepEqual(hcCalls(got.calls, "run"), []);
     assert.deepEqual(writesTo(got.calls, 5), []);
     assert.match(ownComment(), /^Issues: #5$/mu);
@@ -2877,9 +2979,9 @@ test("tick starts no orphan another machine announced, silent or not", () => {
   }
 });
 
-test("tick announces a takeover before it removes the dead assignee, and its last heartbeat drops the line", () => {
+test("a round announces a takeover before it removes the dead assignee, and its last heartbeat drops the line", () => {
   afterDeps(deadHolder());
-  const got = ran(["tick"]);
+  const got = serveAsked();
   const lines = ghLines(got.calls);
   const announced = lines.findIndex((line) => line.includes("\nTaking over: #5 from dead\n"));
   const removed = lines.indexOf("issue edit 5 --remove-assignee dead");
@@ -2893,7 +2995,7 @@ test("tick announces a takeover before it removes the dead assignee, and its las
   assert.doesNotMatch(ownComment(), /^Taking over: /mu);
 });
 
-test("tick edits its machine comment before it reads the comments and then the assignees it decides from", () => {
+test("a round edits its machine comment before it reads the comments and then the assignees it decides from", () => {
   const issuesRead = (line: string): boolean => line.includes("refs(refPrefix");
   const endsRead = (line: string): boolean => line.includes("closedByPullRequestsReferences");
   const orderOf = (lines: readonly string[], wrote: string): readonly number[] => {
@@ -2908,18 +3010,18 @@ test("tick edits its machine comment before it reads the comments and then the a
   ]);
   const edit = "api -X PATCH repos/o/r/issues/comments/";
   afterDeps({ issues, notes: [note(1, 50, ME, taking(heartbeatBody(ME, []), 9, "dead"), 60_000)] });
-  const known = ghLines(ran(["tick"]).calls);
+  const known = ghLines(serveAsked().calls);
   inOrder(orderOf(known, `${edit}1 `));
   assert.ok(!known.some((line) => line.includes("\nTaking over: ")));
   afterDeps({ issues });
-  const first = ghLines(ran(["tick"]).calls);
+  const first = ghLines(serveAsked().calls);
   const post = "api repos/o/r/issues/50/comments -f body=**[ex-drive]** Machine: me";
   inOrder(orderOf(first, post));
   assert.equal(first.filter((line) => line.startsWith(post)).length, 1);
   assert.ok(first.some((line) => line.startsWith(`${edit}${heartbeatOf(ME)?.id} `)));
 });
 
-test("tick keeps an announced issue whose tab was closed and starts it only once the announcement is gone", () => {
+test("a round keeps an announced issue whose tab was closed and starts it only once the announcement is gone", () => {
   setup({
     terminals: [drive(), child("t3", "run", 5, false, null)],
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
@@ -2928,11 +3030,11 @@ test("tick keeps an announced issue whose tab was closed and starts it only once
       note(2, 50, "paused", taking(heartbeatBody("paused", []), 5, ME), STALE_AGO),
     ],
   });
-  const first = ran(["tick"]);
+  const first = serveAsked();
   assert.deepEqual(writesTo(first.calls, 5), []);
   assert.deepEqual(hcCalls(first.calls, "rm"), [["rm", "--json", "t3"]]);
   assert.match(ownComment(), /^Issues: #5$/mu);
-  const waiting = ran(["tick"]);
+  const waiting = serveAsked();
   assert.deepEqual(hcCalls(waiting.calls, "run"), []);
   assert.deepEqual(writesTo(waiting.calls, 5), []);
   assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
@@ -2940,10 +3042,10 @@ test("tick keeps an announced issue whose tab was closed and starts it only once
   assert.deepEqual(takenOf(waiting.out), [issueUrl(5)]);
   const gone = fakeState();
   saveFake({ ...gone, notes: gone.notes.filter((n) => n.login !== "paused") });
-  assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
 });
 
-test("tick writes nothing on an issue another machine announces as its give-back starts, and keeps it listed", () => {
+test("a round writes nothing on an issue another machine announces as its give-back starts, and keeps it listed", () => {
   for (const terminal of [
     child("t3", "run", 5, true, "blocked"),
     child("t3", "run", 5, false, null),
@@ -2964,7 +3066,7 @@ test("tick writes nothing on an issue another machine announces as its give-back
         },
       },
     });
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.ok(ghLines(got.calls).some((line) => line.includes("\nGiving back: #5\n")));
     assert.deepEqual(writesTo(got.calls, 5), []);
     assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
@@ -2981,18 +3083,18 @@ test("tick writes nothing on an issue another machine announces as its give-back
         n.login === "rival" ? { ...n, body: heartbeatBody("rival", []) } : n,
       ),
     });
-    assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+    assert.deepEqual(startedIssues(serveAsked().out), [5]);
   }
 });
 
-test("tick takes over no issue a silent machine's comment gives back, until that line is gone", () => {
+test("a round takes over no issue a silent machine's comment gives back, until that line is gone", () => {
   const { issues, notes } = deadHolder();
   const silent = heartbeatBody("dead", [5]);
   afterDeps({
     issues,
     notes: notes.map((n) => (n.login === "dead" ? { ...n, body: givingBack(silent, 5) } : n)),
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   assert.deepEqual(writesTo(got.calls, 5), []);
   assert.ok(!ghLines(got.calls).some((line) => line.includes("\nTaking over: ")));
@@ -3001,22 +3103,22 @@ test("tick takes over no issue a silent machine's comment gives back, until that
     ...cleared,
     notes: cleared.notes.map((n) => (n.login === "dead" ? { ...n, body: silent } : n)),
   });
-  assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
   assert.deepEqual(issueNow(5)?.assignees, [ME]);
 });
 
-test("tick of a drive that stopped in the middle of a give-back clears its line and starts the issue again", () => {
+test("a round of a drive that stopped in the middle of a give-back clears its line and starts the issue again", () => {
   setup({
     terminals: [drive()],
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
     notes: [note(1, 50, ME, givingBack(heartbeatBody(ME, [5]), 5), STALE_AGO)],
   });
-  assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
   assert.match(ownComment(), /^Issues: #5$/mu);
   assert.doesNotMatch(ownComment(), /^Giving back: /mu);
 });
 
-test("tick drops a takeover when the silent machine gives the issue back after the announcement", () => {
+test("a round drops a takeover when the silent machine gives the issue back after the announcement", () => {
   afterDeps({
     ...deadHolder(),
     replies: {
@@ -3027,7 +3129,7 @@ test("tick drops a takeover when the silent machine gives the issue back after t
       },
     },
   });
-  const got = ran(["tick"]);
+  const got = serveAsked();
   assert.ok(ghLines(got.calls).some((line) => line.includes("\nTaking over: #5 from dead\n")));
   assert.match(heartbeatOf("dead")?.body ?? "", /^Giving back: #5$/mu);
   assert.deepEqual(hcCalls(got.calls, "run"), []);
@@ -3036,7 +3138,7 @@ test("tick drops a takeover when the silent machine gives the issue back after t
   assert.match(ownComment(), /^Issues: none$/mu);
 });
 
-test("tick keeps the run of a takeover it won while a stopped third machine still announces the issue", () => {
+test("a round keeps the run of a takeover it won while a stopped third machine still announces the issue", () => {
   const { issues, notes } = deadHolder();
   afterDeps({
     issues,
@@ -3045,14 +3147,14 @@ test("tick keeps the run of a takeover it won while a stopped third machine stil
       note(3, 50, "paused", taking(heartbeatBody("paused", []), 5, "dead"), STALE_AGO),
     ],
   });
-  assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
-  const next = ran(["tick"]);
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
+  const next = serveAsked();
   assert.deepEqual(eventsOf(next.out).superseded, []);
   assert.deepEqual(hcCalls(next.calls, "kill"), []);
   assert.match(ownComment(), /^Issues: #5$/mu);
 });
 
-test("tick shows an announced issue with its pull requests, labelled doing or not", () => {
+test("a round shows an announced issue with its pull requests, labelled doing or not", () => {
   const url = "https://github.com/o/r/pull/9";
   for (const labels of [["doing"], []]) {
     setup({
@@ -3066,12 +3168,14 @@ test("tick shows an announced issue with its pull requests, labelled doing or no
         note(2, 50, "paused", taking(heartbeatBody("paused", []), 5, "dead"), STALE_AGO),
       ],
     });
-    assert.deepEqual(takenOf(ran(["tick"]).out), [`${issueUrl(5)} ${url} open`]);
+    assert.deepEqual(takenOf(serveAsked().out), [`${issueUrl(5)} ${url} open`]);
   }
 });
 
-const UNANSWERED = "annetaan.ex-drive.unanswered";
+const FAILING = "annetaan.ex-drive.failing";
 const SILENT = "the window did not answer";
+const LOGIN_CALL = "api user --jq .login";
+const FIRST_ERROR = "gh api user: HTTP 500";
 
 const ghWrites = (calls: readonly (readonly string[])[]): readonly string[] =>
   ghLines(calls).filter((line) =>
@@ -3083,106 +3187,298 @@ const ghWrites = (calls: readonly (readonly string[])[]): readonly string[] =>
 const appLooks = (calls: readonly (readonly string[])[]): number =>
   calls.filter((call) => call[0] === "herdr-app" && call[1] === "ls").length;
 
-const unansweredSince = (agoMs: number): Readonly<Record<string, string>> => ({
-  [UNANSWERED]: new Date(Date.now() - agoMs).toISOString(),
+const agoIso = (agoMs: number): string => new Date(Date.now() - agoMs).toISOString();
+
+const failingSince = (agoMs: number, lastAgoMs = 60_000): Readonly<Record<string, string>> => ({
+  [FAILING]: JSON.stringify({
+    since: agoIso(agoMs),
+    last: agoIso(lastAgoMs),
+    error: FIRST_ERROR,
+  }),
 });
 
-test("tick whose Herdr.app window does not answer reports unanswered, labels the first miss and edits only its heartbeat", () => {
+const failingNow = (): Json | null => {
+  const text = driveLabelsNow()[FAILING];
+  return text === undefined ? null : (JSON.parse(text) as Json);
+};
+
+const utcTimeAfter = (iso: string, ms = 0): string =>
+  new Date(Date.parse(iso) + ms).toISOString().slice(0, 16).replace("T", " ");
+
+test("serve goes on after a round whose gh call failed once", () => {
+  idleDrive();
+  serveAsked();
+  const shown = shownNow();
+  waitingWith(["timeout", "timeout", "news"], { failsOnce: LOGIN_CALL });
+  const got = serveAnswered();
+  assert.deepEqual(got.out, { status: "idle", report: "" });
+  assert.deepEqual(waitsOf(got.ids), [
+    ["t1", "t1", "120"],
+    ["t1", "t1", "120"],
+    ["t1", "t1", "120"],
+  ]);
+  const [written, removed, ...more] = labelCalls(got.calls);
+  assert.match(written?.[1] ?? "", /^annetaan\.ex-drive\.failing=\{.*HTTP 502/u);
+  assert.deepEqual(removed, ["t1", `${FAILING}=`]);
+  assert.deepEqual(more, []);
+  assert.equal(failingNow(), null);
+  assert.equal(shownNow(), shown);
+});
+
+test("serve stops failing once the rounds have failed for 30 minutes", () => {
+  const long = failingSince(31 * 60_000);
+  setup({ terminals: [drive(long)], waits: { t1: "timeout" }, failsAlways: LOGIN_CALL });
+  const stopped = serveAnswered();
+  assert.deepEqual([stopped.out["status"], stopped.out["reason"]], ["stop", "failing"]);
+  const message = String(stopped.out["message"]);
+  assert.match(message, /its rounds have failed for 30 minutes/u);
+  const { since } = JSON.parse(long[FAILING] ?? "null") as { readonly since: string };
+  assert.ok(message.includes(`${FIRST_ERROR} (since ${utcTimeAfter(since)})`), message);
+  assert.equal(failingNow(), null);
+  setup({ terminals: [drive(failingSince(29 * 60_000))], failsAlways: LOGIN_CALL });
+  assert.equal(serveAsked().out["status"], "failing");
+  assert.equal(failingNow()?.["error"], FIRST_ERROR);
+});
+
+test("a stop failing tells the run its last round started", () => {
+  afterDeps({
+    terminals: [drive(failingSince(31 * 60_000))],
+    failsOnce: "issue edit 6 --add-label driving",
+  });
+  const got = serveAsked();
+  assert.equal(got.out["reason"], "failing");
+  assert.match(String(got.out["message"]), /^- Started \/annetaan:ex-workflow on \S+\/5 as /mu);
+});
+
+test("a message while rounds fail tells since when, the first error and when the drive stops, and the next good round is told in full with the dashboard", () => {
+  idleDrive();
+  serveAsked();
+  const label = failingSince(5 * 60_000);
+  changed("t1", (t) => ({ ...t, labels: { ...t.labels, ...label } }));
+  waitingWith("message", { failsAlways: LOGIN_CALL });
+  const got = serveAnswered();
+  const { since } = JSON.parse(label[FAILING] ?? "null") as { readonly since: string };
+  assert.deepEqual(got.out, {
+    status: "failing",
+    report: [
+      `The drive's rounds have failed since ${utcTimeAfter(since)}. The first error: "${FIRST_ERROR}"`,
+      `The drive tries again every 2 minutes, and stops at ${utcTimeAfter(since, 30 * 60_000)} when they still fail.`,
+      "The runs going go on.",
+    ].join("\n"),
+  });
+  assert.equal(failingNow()?.["since"], since);
+  assert.equal(shownNow(), undefined);
+  waitingWith("timeout", { failsAlways: null });
+  const good = serveAnswered();
+  assert.equal(good.out["status"], "idle");
+  assert.match(reportOf(good.out), /^Nothing works and nothing can start\.$/mu);
+  assert.equal(dashboardOf(good.out), issueUrl(100));
+  assert.equal(failingNow(), null);
+});
+
+test("a round whose window does not answer fails, refreshes only its heartbeat and starts, closes and reads nothing else", () => {
   afterDeps({
     issues: judged([plain(5), plain(6), dashboardIssue(50)]),
     notes: [note(1, 50, ME, heartbeatBody(ME, []), 60_000)],
     lsErrors: SILENT,
   });
   const before = Date.now();
-  const got = ran(["tick"]);
+  const got = serveAsked();
   const after = Date.now();
-  assert.equal(got.out["status"], "unanswered");
-  ranBetween(Date.parse(driveLabelsNow()[UNANSWERED] ?? ""), before, after, 0);
+  assert.equal(got.out["status"], "failing");
+  assert.match(reportOf(got.out), /The first error: "herdr-app ls: the window did not answer"$/mu);
+  ranBetween(Date.parse(String(failingNow()?.["since"])), before, after, 0);
   assert.deepEqual(
     ghWrites(got.calls).map((line) => line.split(" -f ")[0]),
     ["api -X PATCH repos/o/r/issues/comments/1"],
   );
-  assert.deepEqual(hcCalls(got.calls, "run"), []);
-  assert.deepEqual(hcCalls(got.calls, "kill"), []);
-  assert.deepEqual(hcCalls(got.calls, "rm"), []);
+  for (const command of ["run", "kill", "rm"]) {
+    assert.deepEqual(hcCalls(got.calls, command), []);
+  }
   assert.deepEqual(claudeCalls(got.calls), []);
+  assert.ok(!ghLines(got.calls).some((line) => line.includes("refs(refPrefix")));
 });
 
-test("wait skips a round whose window does not answer and prints nothing until the window answers", () => {
-  idleDrive();
-  ran(["tick"]);
-  const shown = shownNow();
-  waitingWith(["timeout", "timeout", "message"], { lsErrors: [SILENT] });
-  const got = ran(["wait"]);
-  assert.deepEqual(got.out, { status: "woke" });
-  assert.deepEqual(waitsOf(got.ids), [
-    ["t1", "t1", "120"],
-    ["t1", "t1", "120"],
-    ["t1", "t1", "120"],
-  ]);
-  const unanswered = labelCalls(got.calls).filter((call) =>
-    call.some((l) => l.startsWith(`${UNANSWERED}=`)),
-  );
-  assert.equal(unanswered.length, 2);
-  assert.deepEqual(unanswered[1], ["t1", `${UNANSWERED}=`]);
-  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
-  assert.equal(shownNow(), shown);
-});
-
-test("wait waits a full poll after an unanswered round while a held time is past", () => {
+test("serve with an origin that does not answer fails the round, refreshes its heartbeat and does not stop express-off", () => {
   setup({
-    terminals: [drive({ [HELD]: heldLabel(Date.now() - 60_000, Date.now() - 120_000) })],
-    waits: { t1: ["timeout", "message"] },
-    lsErrors: SILENT,
+    terminals: [drive()],
+    issues: judged([plain(5), dashboardIssue(50)]),
+    notes: [note(1, 50, ME, heartbeatBody(ME, []), 60_000)],
   });
-  const got = ran(["wait"]);
-  assert.deepEqual(got.out, { status: "woke" });
-  assert.deepEqual(waitsOf(got.ids), [
-    ["t1", "t1", "120"],
-    ["t1", "t1", "120"],
-  ]);
-  assert.equal(appLooks(got.calls), 2);
+  const origin = gitOut(work, "remote", "get-url", "origin");
+  gitOut(work, "remote", "set-url", "origin", "https://127.0.0.1:1/x.git");
+  try {
+    const got = serveAsked();
+    assert.equal(got.out["status"], "failing");
+    assert.match(reportOf(got.out), /The first error: "cannot read origin's default branch: /u);
+    assert.deepEqual(
+      ghWrites(got.calls).map((line) => line.split(" -f ")[0]),
+      ["api -X PATCH repos/o/r/issues/comments/1"],
+    );
+    const start = spawnSync(script, ["start"], {
+      cwd: work,
+      env: { ...env, HC_TERMINAL_ID: "t0" },
+      encoding: "utf8",
+    });
+    assert.equal(start.status, 1, start.stdout);
+    assert.match(start.stderr, /^drive: cannot read origin's default branch: /mu);
+  } finally {
+    gitOut(work, "remote", "set-url", "origin", origin);
+  }
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
 });
 
-test("tick stops herdr once the window has not answered for 30 minutes", () => {
-  setup({ terminals: [drive(unansweredSince(31 * 60_000))], lsErrors: SILENT });
-  const stopped = ran(["tick"]);
-  assert.deepEqual([stopped.out["status"], stopped.out["reason"]], ["stop", "herdr"]);
-  assert.match(String(stopped.out["message"]), /its window has not answered for 30 minutes/u);
-  assert.match(String(stopped.out["message"]), /has not answered since \d{4}-\d{2}-\d{2}T/u);
-  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
-  const kept = unansweredSince(29 * 60_000);
-  setup({ terminals: [drive(kept)], lsErrors: SILENT });
-  const skipped = ran(["tick"]);
-  assert.equal(skipped.out["status"], "unanswered");
-  assert.equal(driveLabelsNow()[UNANSWERED], kept[UNANSWERED]);
+test("a round that fails after it started a run tells the start, and the next round tells nothing twice", () => {
+  afterDeps({
+    terminals: [drive()],
+    waits: { t1: ["timeout", "timeout"] },
+    failsOnce: "issue edit 6 --add-label driving",
+  });
+  const failed = serveAnswered();
+  assert.deepEqual(failed.out, {
+    status: "failing",
+    report: `- Started /annetaan:ex-workflow on ${issueUrl(5)} as "proj: #5" in the Claude app.`,
+  });
+  const next = serveAnswered();
+  assert.equal(next.out["status"], "going");
+  assert.deepEqual(eventsOf(next.out).started, []);
+  assert.deepEqual(hcCalls(next.calls, "run"), []);
+  assert.match(ownComment(), /^Issues: #5$/mu);
 });
 
-test("the first answered tick after an unanswered one removes the label and tells the round in full", () => {
-  idleDrive();
-  ran(["tick"]);
-  saveFake({ ...fakeState(), lsErrors: [SILENT] });
-  const missed = ran(["tick"]);
-  assert.equal(missed.out["status"], "unanswered");
-  assert.match(reportOf(missed.out), /^Herdr\.app's window has not answered since /mu);
-  assert.ok(driveLabelsNow()[UNANSWERED] !== undefined);
-  waitingWith("timeout");
-  const got = ran(["wait"]);
-  assert.equal(got.out["status"], "idle");
-  assert.match(reportOf(got.out), /^Nothing works and nothing can start\.$/mu);
-  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
-  const again = ran(["tick"]);
+const stoppedRun = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
+  setup({
+    terminals: [
+      drive(),
+      { ...child("t3", "run", 5, true, "blocked"), created_ms: Date.now() - 600_000 },
+    ],
+    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
+    failsOnce: "issue edit 5 --add-label ask",
+    ...more,
+  });
+};
+
+const RETURN = "**[ex-drive]** Returned: the workflow run stopped.";
+
+test("a return whose ask edit failed once posts its comment once", () => {
+  stoppedRun({ notes: [note(7, 5, ME, RETURN, 3_600_000), note(8, 5, "rival", RETURN, 1_000)] });
+  assert.equal(serveAsked().out["status"], "failing");
+  assert.deepEqual(issueNow(5)?.labels, ["driving"]);
+  const got = serveAsked();
+  assert.deepEqual(eventsOf(got.out).returned, ["the run asked a question 5"]);
+  const posted = fakeState().notes.filter((n) => n.issue === 5 && ![7, 8].includes(n.id));
   assert.deepEqual(
-    labelCalls(again.calls).filter((call) => call.some((l) => l.startsWith(`${UNANSWERED}=`))),
-    [],
+    posted.map((n) => [n.login, n.body.startsWith(RETURN)]),
+    [[ME, true]],
   );
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
 });
 
-test("tick stops herdr at once on any other herdr-app error", () => {
-  setup({ terminals: [drive()], lsErrors: "the window hung up" });
-  const got = ran(["tick"]);
+test("a return whose release edit was applied only in part is finished and told in the next round", () => {
+  for (const releaseApplied of ["assignee", "driving", "both"] as const) {
+    stoppedRun({ failsOnce: "", releaseApplied });
+    const failed = serveAsked();
+    assert.equal(failed.out["status"], "failing");
+    assert.deepEqual(eventsOf(failed.out).returned, []);
+    assert.deepEqual(issueNow(5)?.assignees, releaseApplied === "driving" ? [ME] : []);
+    const got = serveAsked();
+    assert.deepEqual(eventsOf(got.out).returned, ["the run asked a question 5"]);
+    assert.deepEqual(eventsOf(got.out).superseded, []);
+    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
+    assert.equal(fakeState().notes.filter((n) => n.issue === 5).length, 1);
+    assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
+    assert.deepEqual(letGoes(), []);
+    const next = serveAsked();
+    assert.deepEqual(eventsOf(next.out).returned, []);
+    assert.deepEqual(hcCalls(next.calls, "run"), []);
+  }
+});
+
+test("a half-done return another login took meanwhile, or with no return comment of this run, is told as lost", () => {
+  const own = note(7, 5, ME, RETURN, 1_000);
+  const old = note(7, 5, ME, RETURN, 3_600_000);
+  for (const [assignees, notes] of [
+    [["rival"], [own]],
+    [[], [old]],
+    [[], []],
+  ] as const) {
+    stoppedRun({
+      failsOnce: "",
+      issues: judged([
+        plain(5, { assignees: [...assignees], labels: ["driving", "ask"] }),
+        dashboardIssue(50),
+      ]),
+      notes,
+    });
+    const got = serveAsked();
+    assert.deepEqual(eventsOf(got.out).returned, []);
+    assert.deepEqual(eventsOf(got.out).superseded, ["5"]);
+    assert.deepEqual(writesTo(got.calls, 5), []);
+  }
+});
+
+test("a release that failed after it took the login off starts the issue again", () => {
+  stoppedRun({
+    terminals: [drive(), child("t3", "run", 5, false, null)],
+    tabs: { "ex-drive": ["t1"] },
+    failsOnce: "",
+    releaseApplied: "assignee",
+  });
+  assert.equal(serveAsked().out["status"], "failing");
+  const got = serveAsked();
+  assert.deepEqual(startedIssues(got.out), [5]);
+  assert.deepEqual(eventsOf(got.out).superseded, []);
+});
+
+test("a round that fails after it closed an ex-deps terminal under a live lock still clears the stale label", () => {
+  const stale = "annetaan.ex-drive.stale";
+  stoppedRun({
+    terminals: [
+      drive({ [stale]: "0".repeat(64) }),
+      child("t2", "deps", null, true, "done"),
+      child("t3", "run", 5, true, "blocked"),
+    ],
+    issues: judged([
+      plain(5, { assignees: [ME], labels: ["driving"] }),
+      dashboardIssue(50),
+      depsDashboardIssue(60),
+    ]),
+    notes: [depsLock(1, 60, "other", 60_000)],
+  });
+  const got = serveAsked();
+  assert.equal(got.out["status"], "failing");
+  assert.deepEqual(eventsOf(got.out).closed, ["deps"]);
+  assert.equal(driveLabelsNow()[stale], undefined);
+});
+
+test("serve waits a full poll after a failed round while a held time is past", () => {
+  const past = { [HELD]: heldLabel(Date.now() - 60_000, Date.now() - 120_000) };
+  setup({ terminals: [drive(past)], waits: { t1: "timeout" }, lsErrors: [SILENT] });
+  const got = serveAnswered();
+  assert.equal(got.out["status"], "idle");
+  assert.deepEqual(waitsOf(got.ids), [["t1", "t1", "120"]]);
+  assert.equal(appLooks(got.calls), 2);
+  setup({
+    terminals: [drive({ ...past, ...failingSince(5 * 60_000) })],
+    waits: { t1: "timeout" },
+  });
+  assert.deepEqual(waitsOf(serveAnswered().ids), [["t1", "t1", "120"]]);
+});
+
+test("serve stops herdr when hc prints no JSON", () => {
+  setup({ terminals: [drive()], hcText: "not json" });
+  const got = ran(["serve"]);
   assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "herdr"]);
-  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
+  assert.match(String(got.out["message"]), /hc get t1 did not print JSON: not json/u);
+  assert.deepEqual(ghLines(got.calls), []);
+});
+
+test("serve stops herdr at once on any other herdr-app error", () => {
+  setup({ terminals: [drive()], lsErrors: "the window hung up" });
+  const got = serveAsked();
+  assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "herdr"]);
+  assert.equal(failingNow(), null);
   assert.deepEqual(ghWrites(got.calls), []);
 });
 
@@ -3194,69 +3490,45 @@ test("start stops herdr when the window does not answer", () => {
   assert.deepEqual(hcCalls(got.calls, "label"), []);
 });
 
-test("a second drive takes over nothing from a drive whose window has not answered for 20 minutes", () => {
+test("a second drive takes over nothing from a drive whose rounds have failed for 20 minutes", () => {
   setup({
-    terminals: [drive(unansweredSince(20 * 60_000))],
+    terminals: [drive(failingSince(20 * 60_000))],
     issues: judged([plain(6, { labels: ["driving"], assignees: [ME] }), dashboardIssue(50)]),
     notes: [note(1, 50, ME, heartbeatBody(ME, [6]), 20 * 60_000)],
     lsErrors: SILENT,
   });
   const before = Date.now();
-  assert.equal(ran(["tick"]).out["status"], "unanswered");
+  assert.equal(serveAsked().out["status"], "failing");
   const updated = /^Updated: (?<at>\S+)$/mu.exec(heartbeatOf(ME)?.body ?? "")?.groups?.["at"];
   ranBetween(Date.parse(updated ?? ""), before, Date.now(), 0);
   saveFake({ ...fakeState(), login: "rival", terminals: [drive()], lsErrors: null });
-  const rival = ran(["tick"]);
+  const rival = serveAsked();
   assert.notEqual(rival.out["status"], "stop");
   assert.deepEqual(writesTo(rival.calls, 6), []);
   assert.deepEqual(issueNow(6)?.assignees, [ME]);
 });
 
-test("the first report of a drive terminal names the dashboard when its window does not answer", () => {
-  setup({ terminals: [drive()], lsErrors: SILENT });
-  assert.equal(shownNow(), undefined);
-  const got = ran(["tick"]);
-  assert.equal(got.out["status"], "unanswered");
-  assert.match(reportOf(got.out), /^Dashboard: https:\/\/github\.com\/o\/r\/issues\/100$/mu);
-  assert.doesNotMatch(reportOf(ran(["tick"]).out), /issues\/100/u);
-});
-
-test("every stop of tick and wait ends the unanswered streak, so one miss after it does not stop herdr", () => {
-  setup({ terminals: [drive(unansweredSince(2 * 60 * 60_000))] });
+test("every stop of serve but not-drive ends the failing streak", () => {
+  setup({ terminals: [drive(failingSince(29 * 60_000))] });
   setExpress(false);
   try {
-    assert.equal(ran(["tick"]).out["reason"], "express-off");
+    assert.equal(serveAsked().out["reason"], "express-off");
   } finally {
     setExpress(true);
   }
-  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
+  assert.equal(failingNow(), null);
   saveFake({ ...fakeState(), lsErrors: SILENT });
-  assert.equal(ran(["tick"]).out["status"], "unanswered");
-  saveFake({ ...fakeState(), waits: { t1: "not_found" } });
-  assert.equal(ran(["wait"]).out["reason"], "herdr");
-  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
+  assert.equal(serveAsked().out["status"], "failing");
+  waitingWith("not_found");
+  assert.equal(serveAnswered().out["reason"], "herdr");
+  assert.equal(failingNow(), null);
 });
 
-test("an unexpected failure of tick ends the unanswered streak too", () => {
-  setup({
-    terminals: [drive(unansweredSince(5 * 60_000))],
-    lsErrors: SILENT,
-    failsOnce: "api user --jq .login",
-  });
-  const result = spawnSync(script, ["tick"], {
-    cwd: work,
-    env: { ...env, HC_TERMINAL_ID: "t1" },
-    encoding: "utf8",
-  });
-  assert.equal(result.status, 1, result.stdout);
-  assert.equal(driveLabelsNow()[UNANSWERED], undefined);
-});
-
-test("a tick with express turned off stops express-off while the window does not answer, and writes nothing", () => {
+test("serve with express turned off stops express-off while the window does not answer, and writes nothing", () => {
   setup({ terminals: [drive()], lsErrors: SILENT });
   setExpress(false);
   try {
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "express-off"]);
     assert.deepEqual(ghWrites(got.calls), []);
     assert.equal(appLooks(got.calls), 0);
@@ -3342,16 +3614,16 @@ test("a run another machine took leaves no tab, worktree, branch or open pull re
   const made = madeBy("t3", "run", "feat/own");
   const other = madeBy("t4", "run", "feat/other");
   letGoRun({ openPrs: [prFrom(9, "feat/own", made.tip), prFrom(10, "feat/other", other.tip)] });
-  const first = ran(["tick"]);
+  const first = serveAsked();
   assert.deepEqual(eventsOf(first.out).superseded, ["5"]);
   assert.deepEqual(hcCalls(first.calls, "rm"), [["rm", "--json", "t3"]]);
-  assert.ok(existsSync(made.path), "the tick that closes the tab deletes nothing");
+  assert.ok(existsSync(made.path), "the round that closes the tab deletes nothing");
   assert.deepEqual(openNow(), [9, 10]);
   assert.deepEqual(
     letGoes().map((entry) => [entry.terminal, entry.kind, entry.issue, entry.owned]),
     [["t3", "workflow", 5, null]],
   );
-  const second = ran(["tick"]);
+  const second = serveAsked();
   assert.equal(CLEANED.exec(reportOf(second.out))?.[1], issueUrl(5));
   assert.ok(
     reportOf(second.out).includes("  Closed its pull request https://github.com/o/r/pull/9"),
@@ -3370,7 +3642,7 @@ test("a run another machine took leaves no tab, worktree, branch or open pull re
   assert.deepEqual(openNow(), [10]);
   assert.ok(existsSync(other.path) && hasLocal("feat/other"));
   assert.equal(onOrigin("feat/other"), other.tip);
-  const third = ran(["tick"]);
+  const third = serveAsked();
   assert.doesNotMatch(reportOf(third.out), CLEANED);
 });
 
@@ -3393,7 +3665,7 @@ test("a run whose terminal ended while the machine was down is cleaned after sta
     ["t3"],
   );
   assert.ok(existsSync(made.path));
-  const got = ran(["tick"], "t9");
+  const got = serveAsked("t9");
   assert.match(reportOf(got.out), CLEANED);
   assert.ok(!existsSync(made.path) && !hasLocal("feat/down") && reportIn(made));
   assert.equal(onOrigin("feat/down"), "");
@@ -3407,10 +3679,10 @@ test("a run that stops after another machine closed its issue is told as lost an
     terminal: child("t3", "run", 5, true, "done", Date.parse("2026-12-02T00:00:10Z")),
     openPrs: [prFrom(9, "feat/late", made.tip)],
   });
-  const first = ran(["tick"]);
+  const first = serveAsked();
   assert.deepEqual(eventsOf(first.out).superseded, ["5"]);
   assert.deepEqual(eventsOf(first.out).closed, []);
-  assert.match(reportOf(ran(["tick"]).out), CLEANED);
+  assert.match(reportOf(serveAsked().out), CLEANED);
   assert.ok(!existsSync(made.path) && !hasLocal("feat/late") && reportIn(made));
   assert.equal(onOrigin("feat/late"), "");
   assert.deepEqual(openNow(), []);
@@ -3424,9 +3696,9 @@ test("a run a person took with doing keeps its worktree, branch and pull request
       issue: { assignees: [login], labels: ["driving", "doing"] },
       openPrs: [prFrom(9, branch, made.tip)],
     });
-    assert.deepEqual(eventsOf(ran(["tick"]).out).superseded, ["5"], login);
+    assert.deepEqual(eventsOf(serveAsked().out).superseded, ["5"], login);
     assert.equal(letGoes().length, 1);
-    ran(["tick"]);
+    serveAsked();
     assert.deepEqual(letGoes(), []);
     assert.ok(existsSync(join(made.path, "uncommitted")) && hasLocal(branch));
     assert.equal(onOrigin(branch), made.tip);
@@ -3459,8 +3731,8 @@ test("cleaning a pj run keeps pj/<n>, its pull request and the worktrees of othe
       prFrom(8, "feat/8", earlier.tip),
     ],
   });
-  ran(["tick"]);
-  assert.match(reportOf(ran(["tick"]).out), CLEANED);
+  serveAsked();
+  assert.match(reportOf(serveAsked().out), CLEANED);
   for (const made of [open, ended, base]) {
     assert.ok(!existsSync(made.path) && reportIn(made), made.name);
   }
@@ -3494,8 +3766,8 @@ test("cleaning leaves a branch of the same name whose commit on origin is not th
       prFrom(11, "feat/same", "0123456789012345678901234567890123456789"),
     ],
   });
-  ran(["tick"]);
-  ran(["tick"]);
+  serveAsked();
+  serveAsked();
   assert.equal(onOrigin("feat/same"), theirs);
   assert.deepEqual(openNow(), [9, 10, 11]);
   assert.ok(!existsSync(made.path) && !hasLocal("feat/same"));
@@ -3545,8 +3817,8 @@ test("cleaning a lost run whose conflicts were resolved in a second worktree lea
       assert.ok(!existsSync(second.path));
     }
     letGoRun({ openPrs: [prFrom(9, branch, second.tip)] });
-    ran(["tick"]);
-    assert.match(reportOf(ran(["tick"]).out), CLEANED, branch);
+    serveAsked();
+    assert.match(reportOf(serveAsked().out), CLEANED, branch);
     assert.deepEqual(openNow(), [], branch);
     assert.equal(onOrigin(branch), "", branch);
     assert.equal(hasLocal(branch), false, branch);
@@ -3563,8 +3835,8 @@ test("cleaning a lost run whose conflicts were resolved twice leaves no pull req
   const second = resolvedBy("t3", branch, 9);
   pluginRun("scripts/cleanup.sh", "run", second.name);
   letGoRun({ openPrs: [prFrom(9, branch, second.tip)] });
-  ran(["tick"]);
-  ran(["tick"]);
+  serveAsked();
+  serveAsked();
   assert.deepEqual({ open: openNow(), origin: onOrigin(branch) }, { open: [], origin: "" });
 });
 
@@ -3590,8 +3862,8 @@ test("cleaning a lost run keeps the pull request and the branch a person pushed 
         pluginRun("scripts/cleanup.sh", "run", second.name);
       }
       letGoRun({ openPrs: [prFrom(9, branch, origin)] });
-      ran(["tick"]);
-      ran(["tick"]);
+      serveAsked();
+      serveAsked();
       assert.deepEqual(
         { open: openNow(), origin: onOrigin(branch) },
         { open: [9], origin },
@@ -3621,8 +3893,8 @@ test("cleaning a lost run keeps another pull request whose conflicts its termina
     const second = (pushed ? resolvedBy : resolvingBy)("t3", theirs, 10);
     const origin = pushed ? second.tip : commit;
     letGoRun({ openPrs: [prFrom(9, mine, made.tip), prFrom(10, theirs, origin)] });
-    ran(["tick"]);
-    ran(["tick"]);
+    serveAsked();
+    serveAsked();
     assert.deepEqual({ open: openNow(), origin: onOrigin(theirs) }, { open: [10], origin }, theirs);
     assert.ok(!existsSync(made.path) && !existsSync(second.path), theirs);
   }
@@ -3646,8 +3918,8 @@ test("cleaning a lost run keeps the pull request and the branch another terminal
       pluginRun("scripts/cleanup.sh", "run", second.name);
     }
     letGoRun({ openPrs: [prFrom(9, branch, second.tip)] });
-    ran(["tick"]);
-    ran(["tick"]);
+    serveAsked();
+    serveAsked();
     assert.deepEqual(openNow(), [9], branch);
     assert.equal(onOrigin(branch), second.tip, branch);
     assert.ok(!existsSync(made.path), branch);
@@ -3655,26 +3927,26 @@ test("cleaning a lost run keeps the pull request and the branch another terminal
   }
 });
 
-test("a cleaning that failed partway is finished on a later tick and told once", () => {
+test("a cleaning that failed partway is finished on a later round and told once", () => {
   const made = madeBy("t3", "run", "feat/partway");
   letGoRun({ openPrs: [prFrom(9, "feat/partway", made.tip)] });
-  ran(["tick"]);
+  serveAsked();
   const origin = join(tmp, "origin.git");
   gitOut(origin, "config", "receive.denyDeletes", "true");
   try {
-    const failed = reportOf(ran(["tick"]).out);
+    const failed = reportOf(serveAsked().out);
     assert.match(failed, NOT_CLEANED);
     assert.match(failed, /deletion prohibited/u);
     assert.deepEqual(openNow(), []);
     assert.ok(existsSync(made.path));
     assert.equal(letGoes()[0]?.owned?.[0]?.tip, made.tip);
-    const again = reportOf(ran(["tick"]).out);
+    const again = reportOf(serveAsked().out);
     assert.doesNotMatch(again, NOT_CLEANED);
     assert.doesNotMatch(again, CLEANED);
   } finally {
     gitOut(origin, "config", "--unset", "receive.denyDeletes");
   }
-  assert.match(reportOf(ran(["tick"]).out), CLEANED);
+  assert.match(reportOf(serveAsked().out), CLEANED);
   assert.ok(!existsSync(made.path) && !hasLocal("feat/partway") && reportIn(made));
   assert.equal(onOrigin("feat/partway"), "");
   assert.deepEqual(letGoes(), []);
@@ -3710,12 +3982,12 @@ const heldRun = (labels: readonly string[], events: readonly LabelEvent[]): void
 test("the holding drive puts driving back and takes off the ask of a lost return", () => {
   for (const labels of [["ask"], ["driving", "ask"], []]) {
     heldRun(labels, LOST_RETURN);
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.deepEqual(issueNow(5)?.labels, ["driving"], JSON.stringify(labels));
     assert.deepEqual(issueNow(5)?.assignees, [ME]);
     assert.deepEqual(hcCalls(got.calls, "kill"), []);
     assert.match(ownComment(), /^Issues: #5$/mu);
-    assert.deepEqual(writesTo(ran(["tick"]).calls, 5), []);
+    assert.deepEqual(writesTo(serveAsked().calls, 5), []);
   }
 });
 
@@ -3729,7 +4001,7 @@ test("the holding drive keeps an ask a person added", () => {
         labelEvent("labeled", actor, { label: "ask" }),
       ],
     );
-    const got = ran(["tick"]);
+    const got = serveAsked();
     assert.deepEqual(issueNow(5)?.labels, ["driving", "ask"], actor);
     assert.deepEqual(writesTo(got.calls, 5), []);
   }
@@ -3742,23 +4014,23 @@ test("a dropped takeover deletes nothing and the issue starts again", () => {
     openPrs: [prFrom(9, "feat/dropped", made.tip)],
     notes: [ownNote([5]), note(2, 50, "rival", taking(heartbeatBody("rival", []), 5, ME), 1_000)],
   });
-  assert.deepEqual(eventsOf(ran(["tick"]).out).superseded, ["5"]);
-  ran(["tick"]);
+  assert.deepEqual(eventsOf(serveAsked().out).superseded, ["5"]);
+  serveAsked();
   assert.equal(letGoes().length, 1, "the entry waits while the takeover is announced");
   const now = fakeState();
   saveFake({ ...now, notes: now.notes.filter((n) => n.login !== "rival") });
-  assert.deepEqual(startedIssues(ran(["tick"]).out), [5]);
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
   assert.deepEqual(letGoes(), []);
   assert.ok(existsSync(made.path) && hasLocal("feat/dropped"));
   assert.equal(onOrigin("feat/dropped"), made.tip);
   assert.deepEqual(openNow(), [9]);
 });
 
-test("an issue GitHub no longer has leaves its entry waiting and stops no tick", () => {
+test("an issue GitHub no longer has leaves its entry waiting and stops no round", () => {
   letGoRun({ openPrs: [] });
-  ran(["tick"]);
+  serveAsked();
   const now = fakeState();
   saveFake({ ...now, issues: now.issues.filter((i) => i.number !== 5) });
-  assert.equal(ran(["tick"]).out["status"], "idle");
+  assert.equal(serveAsked().out["status"], "idle");
   assert.equal(letGoes().length, 1);
 });

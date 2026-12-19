@@ -612,7 +612,7 @@ blocked-by relationships are current, and picks nothing until that ex-deps has e
 its lock, whether a drive or you started it, the drive starts neither ex-deps nor a run. Before a run starts, the drive
 claims its issue: it assigns the issue to your account, reads it again and labels it `driving`. A plain issue you
 took by hand meanwhile carries `doing`, and the drive leaves it to you as it is. When your account was taken off the
-issue meanwhile, the drive writes nothing more on it. Then it starts up to `runs` runs at once, two by default, each in
+issue meanwhile, the drive writes nothing more on it. Then it starts up to `runs` runs at once, three by default, each in
 a tab of its own with Remote Control named `<space>: #<n>`: `/annetaan:ex-workflow` for a plain issue and
 `/annetaan:ex-pj-auto` for a project parent. It picks only issues that no open issue blocks, lowest number first, never
 starts two issues at once whose ex-deps records show changes to a file that are likely to conflict (both change the
@@ -620,7 +620,7 @@ same section, or one changes the file widely), other than a file `merge-resolver
 issue labelled `doing`, and a project parent whose next step waits on you. Each run starts with your own settings and
 permissions.
 
-Between reports a script runs the drive's ticks itself, every 2 minutes and whenever a run's turn ends, and the drive
+Between reports a script runs the drive's rounds itself, every 2 minutes and whenever a run's turn ends, and the drive
 speaks only when something changed: a run started, closed or was handed back, the report says something new, a run's
 turn ended, or the time a hold for usage ends came. A run that ends its turn after its issue
 closed has merged and cleaned up, unless the issue is assigned to another account by then: the drive closes its tab.
@@ -631,7 +631,8 @@ terminal. Then it adds `ask`, takes your account and `driving` off the issue and
 requests and branches as they are. Answer on the issue and remove `ask` to give it back to the drives. When nothing
 can start, the drive prints a digest: the pull requests merged in the last 24 hours, each with the titles of its
 `## Run decisions`, the decision issues filed in that time, and what waits on you, then goes on looking. Say anything
-to the drive, in its tab or in the Claude app, and it looks again, within two minutes when it is waiting.
+to the drive, in its tab or in the Claude app, and it looks again and answers with a full report, within half a minute
+when it is waiting and after the round when one is running.
 
 The drive starts ex-deps and runs only on spare usage. Before a step that would start anything, it reads your 5-hour
 and 7-day usage windows once, and starts only while each is under the same line as in
@@ -660,9 +661,13 @@ an `ask` that another machine's drive added in a return that came too late. An `
 
 A Mac that sleeps stops the drive, so after the start the skill gives you `sudo pmset -c sleep 0` to run in your own
 terminal, with the command that puts your value back after you close the drive's tab. It gives neither when sleep on
-AC power is already off. Keep the lid and Herdr.app open and the power connected while the drive runs. When
-Herdr.app's window does not answer, the drive skips the round, keeps its runs going and looks again 2 minutes later.
-It stops only once the window has not answered for 30 minutes.
+AC power is already off. Keep the lid and Herdr.app open and the power connected while the drive runs.
+
+A round can fail: GitHub or the network does not answer, or Herdr.app's window does not. The drive then keeps its runs
+going and tries again 2 minutes later, without a word unless you ask or the round had started or closed something
+before it failed. While GitHub answers, a failed round still keeps the drive's comment on the dashboard fresh, so no
+other drive takes over its issues. Once the rounds have failed for 30 minutes, the drive stops and tells the first
+error. Say anything to it once that is fixed, and it goes on.
 
 The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its
 [settings file](#levels), and stops starting runs when that is turned off. One drive runs per clone. Run the skill
@@ -673,7 +678,7 @@ What it needs: Herdr.app with `herdr-app` and `hc`, gh logged in with a GitHub a
 labels and comment, and the machine awake and online while it runs.
 
 ```
-/annetaan:ex-drive runs=2
+/annetaan:ex-drive runs=3 keep=20
 ```
 
 #### Several members

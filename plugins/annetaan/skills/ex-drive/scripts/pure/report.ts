@@ -4,7 +4,7 @@ import type { AgentState } from "../../../../scripts/pure/drive-terminal.ts";
 import type { Percent } from "../../../../scripts/pure/room.ts";
 import { SETTINGS_PATH } from "../../../../scripts/pure/settings-file.ts";
 import type { LeftIssue } from "./deal.ts";
-import { POLL_SECONDS, UNANSWERED_LIMIT_MS, type DriveTerminal, type Start } from "./herdr.ts";
+import { FAILING_LIMIT_MS, POLL_SECONDS, type DriveTerminal, type Start } from "./herdr.ts";
 import type { PrRef, Wait } from "./pick.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
 
@@ -64,7 +64,7 @@ type Events = {
   readonly letGo: readonly LetGoNews[];
 };
 
-export type Report =
+export type GoodReport =
   | ({
       readonly status: "going";
       readonly runs: number;
@@ -81,15 +81,20 @@ export type Report =
   | ({ readonly status: "idle"; readonly runs: number; readonly started: readonly [] } & Events & {
         readonly dashboard: Shown;
         readonly digest: Digest;
-      })
-  | {
-      readonly status: "unanswered";
-      readonly since: string;
-      readonly stopsAt: string;
-      readonly dashboard: Shown;
-    };
+      });
 
-const stateOf = (report: Report): unknown => {
+export type RoundEvents = { readonly started: readonly Started[] } & Events;
+
+export type FailingReport = {
+  readonly status: "failing";
+  readonly since: string;
+  readonly stopsAt: string;
+  readonly error: string;
+} & RoundEvents;
+
+export type Report = GoodReport | FailingReport;
+
+const stateOf = (report: GoodReport): unknown => {
   switch (report.status) {
     case "going":
     case "waiting":
@@ -108,12 +113,10 @@ const stateOf = (report: Report): unknown => {
         decisions: report.digest.decisions,
         waits: report.digest.waits,
       };
-    case "unanswered":
-      return { status: report.status, since: report.since };
   }
 };
 
-export const reportKeyOf = (report: Report): string =>
+export const reportKeyOf = (report: GoodReport): string =>
   createHash("sha256")
     .update(JSON.stringify(stateOf(report)))
     .digest("hex");
@@ -178,18 +181,15 @@ const letGoLine = (news: LetGoNews): string => {
 const leftLine = (left: LeftIssue): string =>
   `- Left ${left.url} to the member ${quoted(left.to)}, who has more weekly usage to spare.`;
 
-const eventLines = (report: Report): readonly string[] =>
-  report.status === "unanswered"
-    ? []
-    : [
-        ...(report.status === "going" ? report.started.map(startedLine) : []),
-        ...report.closed.map(closedLine),
-        ...report.returned.map(returnedLine),
-        ...report.superseded.map(supersededLine),
-        ...report.letGo.map(letGoLine),
-      ];
+const eventLines = (report: Report): readonly string[] => [
+  ...("started" in report ? report.started.map(startedLine) : []),
+  ...report.closed.map(closedLine),
+  ...report.returned.map(returnedLine),
+  ...report.superseded.map(supersededLine),
+  ...report.letGo.map(letGoLine),
+];
 
-const localTimeOf = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+export const localTimeOf = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
 
 const runsOf = (listings: readonly Pick<Listing, "kind">[]): number =>
   listings.filter((listing) => listing.kind !== "deps").length;
@@ -216,10 +216,10 @@ const headlineOf = (report: Report): readonly string[] => {
       return heldLines(report);
     case "idle":
       return ["Nothing works and nothing can start."];
-    case "unanswered":
+    case "failing":
       return [
-        `Herdr.app's window has not answered since ${localTimeOf(report.since)}.`,
-        `The drive looks again every ${POLL_SECONDS / 60} minutes, and stops at ${localTimeOf(report.stopsAt)} when the window still does not answer.`,
+        `The drive's rounds have failed since ${localTimeOf(report.since)}. The first error: ${quoted(report.error)}`,
+        `The drive tries again every ${POLL_SECONDS / 60} minutes, and stops at ${localTimeOf(report.stopsAt)} when they still fail.`,
         "The runs going go on.",
       ];
   }
@@ -292,7 +292,9 @@ export const reportText = (report: Report, telling: Telling): string => {
     report.status === "going" || report.status === "waiting" ? report.left.map(leftLine) : [];
   const digest = report.status === "idle" ? digestLines(report.digest) : [];
   const dashboard =
-    telling === "first" || report.status === "idle" ? [`Dashboard: ${report.dashboard.url}`] : [];
+    report.status !== "failing" && (telling === "first" || report.status === "idle")
+      ? [`Dashboard: ${report.dashboard.url}`]
+      : [];
   return [...headlineOf(report), ...events, ...left, ...digest, ...dashboard].join("\n");
 };
 
@@ -356,9 +358,10 @@ export type StopReason =
   | "gh-auth"
   | "not-drive"
   | "settings"
-  | "herdr";
+  | "herdr"
+  | "failing";
 
-export type Subcommand = "start" | "tick" | "wait";
+export type Subcommand = "start" | "serve";
 
 export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
   "not-in-herdr": "this session does not run inside a terminal of a Herdr.app space",
@@ -366,14 +369,15 @@ export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
   "express-off":
     "express mode is off in this repository: it needs express: true and decisions: issue or pr, and /annetaan:settings sets both",
   "gh-auth": "gh is not logged in, and gh auth login logs in",
-  "not-drive": "tick or wait ran outside the drive terminal",
+  "not-drive": "serve ran outside the drive terminal",
   settings: `exclude-labels or merge-resolver-files in ${SETTINGS_PATH} on the default branch cannot be read`,
-  herdr: `Herdr.app or herdr-core refused a step, Herdr.app is not running, or its window has not answered for ${UNANSWERED_LIMIT_MS / 60_000} minutes`,
+  herdr: "Herdr.app or herdr-core refused a step, or Herdr.app is not running",
+  failing: `its rounds have failed for ${FAILING_LIMIT_MS / 60_000} minutes`,
 };
 
 const remedyOf = (reason: StopReason, during: Subcommand): string =>
   reason === "not-drive"
-    ? "Start the drive with /annetaan:ex-drive: tick and wait run only in its tab."
+    ? "Start the drive with /annetaan:ex-drive: serve runs only in its tab."
     : during === "start"
       ? "Fix it and run /annetaan:ex-drive again."
       : "Fix it and say anything to the drive so that it looks again.";

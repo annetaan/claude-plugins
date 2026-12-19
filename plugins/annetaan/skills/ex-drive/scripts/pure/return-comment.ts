@@ -1,8 +1,22 @@
 import { stripVTControlCharacters } from "node:util";
 import { DRIVE_MARKER } from "../../../../scripts/pure/comment-markers.ts";
+import type { DashboardComment } from "../../../../scripts/pure/dashboards.ts";
+import { sameLogin } from "./claim.ts";
 import type { PrRef } from "./pick.ts";
 
 export const RETURNED_PREFIX = `${DRIVE_MARKER} Returned:`;
+
+export const returnedSince = (
+  comments: readonly DashboardComment[],
+  login: string,
+  sinceMs: number,
+): boolean =>
+  comments.some(
+    (comment) =>
+      sameLogin(comment.login, login) &&
+      comment.body.startsWith(RETURNED_PREFIX) &&
+      comment.createdAtMs >= sinceMs,
+  );
 
 export const MAX_COMMENT_CHARS = 65_000;
 

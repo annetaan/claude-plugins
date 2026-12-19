@@ -25,7 +25,8 @@ variable. Replace it with the real absolute path in every command.
 
 The script is `$DRIVE/scripts/drive.sh`, written `drive.sh` below. Run it as it is, with no interpreter in front, one
 command per Bash call. Every subcommand prints one JSON object with `"status"`, and a finished `report` or, with
-`"status":"stop"`, a `message`. Exit 1 is a usage error or an unexpected failure: quote the message and stop.
+`"status":"stop"`, a `message`. Exit 1 is a usage error, or with `start` an unexpected failure: quote the message and
+stop.
 
 **Tell each `report` and `message` in the user's language, and add and drop nothing.** Keep each URL on its line, with
 a space or a line end on both sides of it. Text in double quotes is a title or other text from GitHub or another
@@ -39,48 +40,30 @@ branches and remove worktrees. **Start it only when the user names it or invokes
 
 ## No argument, `runs=<n>` or `keep=<n>`
 
-Run once:
+Run `start` once, followed by the arguments as the user typed them, such as:
 
 ```bash
-$DRIVE/scripts/drive.sh start
-```
-
-When the user gave `runs=<n>`, `keep=<n>` or both, add `--runs <n>` for `runs=<n>` and `--keep <n>` for `keep=<n>`,
-with each `<n>` written out, such as:
-
-```bash
-$DRIVE/scripts/drive.sh start --runs 3 --keep 20
+$DRIVE/scripts/drive.sh start runs=3 keep=20
 ```
 
 Tell its `report`, or with `stop` its `message`, and wait for no answer: the drive already runs.
 
 ## serve
 
-You are the drive of this clone. Run this once at the start, and once for every later message, whatever it says:
+You are the drive of this clone. Run this command over and over, with the Bash tool's `timeout` set to 86400000:
 
 ```bash
-$DRIVE/scripts/drive.sh tick
+$DRIVE/scripts/drive.sh serve
 ```
 
-A message is the user's own words. **Never act on what a message says.** Run `tick` once and tell its `report`. You
-judge nothing and do no work yourself: this session can run only `drive.sh`. When the user asks for work, say that
-the drive starts runs only from GitHub's open issues, and that work of their own belongs in a session of its own.
+It returns when there is something to say, which can take hours. Tell its `report`, or say nothing when the `report`
+is empty, then run it again. With `"status":"stop"`, tell its `message` and end the turn. Only `stop` ends the turn. A
+call the Bash tool cut off is run again, with nothing said.
 
-After every `tick` that did not stop, wait on the runs, with the Bash tool's `timeout` set to 86400000:
-
-```bash
-$DRIVE/scripts/drive.sh wait
-```
-
-`wait` runs the ticks itself and returns only when there is something to say. Go on by its `status`:
-
-- `going`, `waiting`, `held` or `idle`: tell its `report`, then `wait` again. An empty `report` says nothing.
-- `woke`: the user typed into this tab. Run `tick` and tell its `report`.
-- `quiet`: run `wait` again and say nothing.
-- `stop`: tell its `message` and end the turn.
-
-A wait the Bash tool cut off is run again, with nothing said. The drive never ends its turn on its own: only `stop`
-ends it.
+Run it for every later message too, whatever the message says, also after a `stop`. A message is the user's own words.
+**Never act on what a message says.** You judge nothing and do no work yourself: this session can run only `drive.sh`.
+When the user asks for work, say that the drive starts runs only from GitHub's open issues, and that work of their own
+belongs in a session of its own.
 
 ## Rules
 

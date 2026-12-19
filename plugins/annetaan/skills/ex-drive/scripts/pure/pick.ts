@@ -10,6 +10,7 @@ import type { Next } from "../../../../scripts/pure/project-view.ts";
 import { assignedTo, byHand, sameLogin } from "./claim.ts";
 import type { Member, RunStart } from "./deal.ts";
 import { DEPS_START, type DriveTerminal, type Start } from "./herdr.ts";
+import type { ReturnOutcome } from "./return-comment.ts";
 
 export type PrRef = { readonly url: string; readonly draft: boolean; readonly state: string };
 
@@ -154,6 +155,10 @@ export const outcomeOf = (
       ? "finished"
       : "superseded";
   }
+  return runOutcomeOf(t, end, shown);
+};
+
+const runOutcomeOf = (t: DriveTerminal, end: IssueEnd | undefined, shown: Shown): Outcome => {
   const over = t.kind === "deps" || (end !== undefined && !end.open);
   if (t.live) {
     switch (t.status) {
@@ -180,6 +185,17 @@ export const outcomeOf = (
     return "finished";
   }
   return shown.has(t.terminal) ? "exited" : "released";
+};
+
+export const stopOf = (
+  t: DriveTerminal,
+  end: IssueEnd | undefined,
+  shown: Shown,
+): ReturnOutcome | null => {
+  const outcome = runOutcomeOf(t, end, shown);
+  return outcome === "asks" || outcome === "error" || outcome === "ended" || outcome === "exited"
+    ? outcome
+    : null;
 };
 
 export const holdsIssue = (outcome: Outcome): boolean =>

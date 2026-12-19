@@ -64,9 +64,13 @@ import {
   shownOf,
   spaceOf,
   topicOf,
-  UNANSWERED_LABEL,
-  UNANSWERED_LIMIT_MS,
-  unansweredStep,
+  ANSWERED_LABEL,
+  FAILING_GAP_MS,
+  FAILING_LABEL,
+  FAILING_LIMIT_MS,
+  failingOf,
+  failingStep,
+  turnOf,
   WINDOW_SILENT,
   windowSilent,
   POLL_SECONDS,
@@ -85,6 +89,7 @@ import {
   byHand,
   claimStep,
   claimWinner,
+  givenBack,
   sameLogin,
   type Claim,
   type TimelineAssignEvent,
@@ -118,6 +123,7 @@ import {
   dashboardWaitsOf,
   parentsToRead,
   plan,
+  stopOf,
   waitsOf,
   type CleanupTarget,
   type IssueEnd,
@@ -127,56 +133,97 @@ import {
 import { askOfLostReturn, type LabelEvent } from "./pure/label-repair.ts";
 import { letGoOf, letGoStep } from "./pure/let-go.ts";
 import { addLetGo, cleanLetGo, dropLetGo, readLetGo } from "./let-go.ts";
-import { renderReturnComment, returnContextOf, type ReturnOutcome } from "./pure/return-comment.ts";
+import {
+  renderReturnComment,
+  RETURNED_PREFIX,
+  returnContextOf,
+  returnedSince,
+  type ReturnOutcome,
+} from "./pure/return-comment.ts";
 import {
   hasEvents,
+  localTimeOf,
   reportKeyOf,
   reportText,
   startText,
   STOP_MEANINGS,
   stopMessage,
   type Decision,
+  type FailingReport,
   type Going,
+  type GoodReport,
   type LetGoNews,
   type Listing,
   type Merged,
   type Report,
   type Returned,
+  type RoundEvents,
   type Started,
   type StopReason,
   type Subcommand,
   type Telling,
 } from "./pure/report.ts";
 
-const USAGE = `usage: drive.sh start [--runs <n>] [--keep <n>]   open the drive of this clone in the tab ex-drive of this Herdr.app space
-       drive.sh tick                               one round of the drive, run only by the drive session in its own terminal
-       drive.sh wait                               run rounds until the drive has something to say, run only by the drive session in its own terminal
+const USAGE = `usage: drive.sh start [runs=<n>] [keep=<n>]   open the drive of this clone in the tab ex-drive of this Herdr.app space
+       drive.sh serve                         run rounds until the drive has something to say, run only by the drive session in its own terminal
 
-Each prints one JSON object and exits 0. Exit 1 is a usage error or an unexpected failure, with
-"drive: <message>" on stderr. Every object but woke, quiet and stop is {"status","report"}: report is the
-finished report in English lines. Text from GitHub or from another tool stands in it as a JSON string literal.
+Each prints one JSON object and exits 0. Exit 1 is a usage error, or with start an unexpected failure, with
+"drive: <message>" on stderr. Every object but stop is {"status","report"}: report is the
+finished report in English lines, empty when there is nothing to say. Text from GitHub or from another tool stands in
+it as a JSON string literal.
 
 start   {"status":"started"|"restarted","report"}: the drive session runs in a new tab, with Remote Control.
         restarted: a drive terminal of this clone was there but its Claude Code had ended, so it was ended first.
         Either way the ended run and ex-deps terminals of this clone are removed first, so the new drive takes
-        their issues over through its heartbeat. Each removed run is first noted in annetaan-let-go.json, so a tick
+        their issues over through its heartbeat. Each removed run is first noted in annetaan-let-go.json, so a round
         cleans up after it when another machine took its issue meanwhile.
-        runs is how many runs go at once, ${DEFAULT_RUNS} without --runs.
+        The two arguments come in any order, each at most once.
+        runs is how many runs go at once, ${DEFAULT_RUNS} without runs=<n>.
         keep is the whole percent, 0 to 100, of the 7-day usage window that room.sh check leaves unused before the
-        drive starts anything, ${KEEP_DEFAULT} without --keep. It always leaves 20% of the 5-hour one. On a plan with
+        drive starts anything, ${KEEP_DEFAULT} without keep=<n>. It always leaves 20% of the 5-hour one. On a plan with
         no 5-hour limit the 7-day window alone decides. runs and keep live in the drive terminal's labels
         ${RUNS_LABEL} and ${KEEP_LABEL}.
-        {"status":"running","report"}: a live drive of this clone runs; --runs and --keep set its runs and keep,
-        and --keep also removes ${HELD_LABEL}, so its next round reads the usage at the new keep.
+        {"status":"running","report"}: a live drive of this clone runs; runs=<n> and keep=<n> set its runs and keep,
+        and keep=<n> also removes ${HELD_LABEL}, so its next round reads the usage at the new keep.
         report also says how to keep this Mac awake, from the minutes of sleep under AC Power in pmset -g custom
         and the power source in pmset -g batt; without pmset the drive starts all the same.
-tick    Keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
+serve   Runs rounds and returns once there is something to say. It runs a round at once when the turn herdr-core
+        counts for the terminal is not the one in the label ${ANSWERED_LABEL}: the session was started
+        or got a message since the last report. Otherwise it looks first, and so before every later round: it waits
+        ${POLL_SECONDS} seconds, or until a run or ex-deps terminal of this clone ended a turn, blocked, erred or exited, a
+        message came, or the until of ${HELD_LABEL} came, at once when it is already past. It waits as the
+        drive, and looks again every ${WAIT_TURN_SECONDS} seconds while no run of the drive lives.
+        It returns the report of a round
+        - asked for by a new turn or a message: told in full
+        - after news of a run or the held time of reason usage, when the round did not fail
+        - that started, closed, returned, superseded or cleaned up after a run
+        - that did not fail and states something else than ${SHOWN_LABEL} says
+        and otherwise looks again. Before ${WAIT_CEILING_SECONDS} seconds have passed it returns the last round's status
+        with an empty report.
+        ${SHOWN_LABEL} is the sha256 of what the last told report of a round that did not fail stated:
+        the status, the issues left, the held reason, keep and the until of usage, or the digest without its time.
+        A report nobody asked for that states what the label says tells only its events, and is empty with none.
+        Without the label a report is told in full with the dashboard issue; otherwise a full report names the
+        dashboard only with a digest.
+        {"status":"failing","report"}: the round failed: gh, the network, origin's settings or any other step failed,
+        or Herdr.app's window did not answer herdr-app ls, which printed {"error": "${WINDOW_SILENT}"}.
+        The next round is the retry, ${POLL_SECONDS} seconds later, whatever the until of ${HELD_LABEL} says.
+        The round edits the time of its heartbeat before it reads the settings, so while GitHub answers no other
+        drive takes over its issues, and its runs go on. The label ${FAILING_LABEL} keeps, as JSON, since when
+        the rounds fail, the last failed one and the first error. The first round that succeeds removes it, and so
+        does every stop of serve but not-drive. A round that began more than ${FAILING_GAP_MS / 60_000} minutes after the last failed
+        one starts a new streak. Once the rounds have failed for ${FAILING_LIMIT_MS / 60_000} minutes, serve stops failing, and its
+        message also tells the events of that last round. A failed round is told only when someone asked, with since
+        when, the first error and when the drive stops, or when it has events, with these alone. One that was asked
+        for removes ${SHOWN_LABEL}.
+        Any other error of herdr-app, and any of hc, stops herdr at once.
+        A round keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
         reopens the lowest closed one or creates one when none is open, and closes every open one but the lowest.
-        Each drive keeps one heartbeat comment there with the issues it holds, and edits it first in every tick,
-        before it reads the comments and then the issues it decides from. An issue a heartbeat untouched
+        Each drive keeps one heartbeat comment there with the issues it holds, and edits it first in every round,
+        before it reads the settings, the comments and then the issues it decides from. An issue a heartbeat untouched
         for ${HEARTBEAT_STALE_MS / 60_000} minutes lists is taken over by another login; one the drive's own heartbeat lists, assigned
         to it and labelled driving, is taken over by the drive itself. A plain issue labelled doing is a person's: no
-        drive takes it over, starts it or goes on running it. Each tick takes driving off every open plain issue that
+        drive takes it over, starts it or goes on running it. Each round takes driving off every open plain issue that
         carries both. A takeover from another login first writes "Taking over: #<n> from <login>" into the drive's
         own heartbeat, reads the comments again, and is dropped with nothing written on the issue when the other
         heartbeat was edited or gives the issue back meanwhile. Before the drive gives an issue back, it writes
@@ -190,17 +237,20 @@ tick    Keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard 
         neither ex-deps nor a run. ex-deps takes and releases the lock itself, and the lock lapses
         ${DEPS_LOCK_TTL_MS / 60_000} minutes after its last refresh. Otherwise ex-deps starts only when the set of stale
         issues changed. The drive edits the dashboard's body whenever it differs from what it renders, with no
-        lock. An ex-deps terminal this tick closes while the lock is live clears the drive's ${STALE_LABEL}
+        lock. An ex-deps terminal this round closes while the lock is live clears the drive's ${STALE_LABEL}
         label, so ex-deps starts again once the lock is free. A run starts only after the
         drive's login won the claim on its issue. The drive reads the issue again, and drops the claim or the takeover
-        with nothing written on it when a person labelled the plain issue doing since the tick read it. Then it takes
+        with nothing written on it when a person labelled the plain issue doing since the round read it. Then it takes
         the silent login off in a takeover, assigns the issue to its own and reads the issue once more. When
         another login's assigned event is the earliest, or the issue carries ask by then, because another drive
         returned it meanwhile, it takes its login off. When its login is not on the issue any more, or a person took
         the plain issue and labelled it doing, it writes nothing more and starts nothing. Otherwise it adds driving
         and starts the run. A run that stopped is returned on its issue: the drive announces the give-back, reads the
-        issue, posts a comment when it still holds the issue, adds the label ask, takes its login and driving off and
-        removes the tab. When a person took the plain issue and labelled it doing by then, it writes nothing on the
+        issue, posts a comment that starts ${RETURNED_PREFIX} when it still holds the issue and wrote none since the
+        run's terminal was created, adds the label ask, takes its login and driving off and
+        removes the tab. A return that failed after its login was already off the issue is finished in the next
+        round, which takes driving off, removes the tab and tells it as handed back, while the issue carries ask and
+        is still assigned to nobody. When a person took the plain issue and labelled it doing by then, it writes nothing on the
         issue and removes the tab. An issue labelled ask and driving that is assigned to the drive's login, that its
         heartbeat lists and that no drive terminal holds is a return that stopped halfway: it stays in the heartbeat
         and starts again once ask is removed.
@@ -208,12 +258,12 @@ tick    Keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard 
         still holds it, adds driving back, and removes ask when another login added it right after its own comment
         that starts **[ex-drive]** Returned:. An ask anyone else added stays.
         A run whose tab the drive closes because its issue was lost is noted in annetaan-let-go.json in the clone's
-        git directory. Each later tick reads that issue again. Once a login with a heartbeat holds it, closed or
+        git directory. Each later round reads that issue again. Once a login with a heartbeat holds it, closed or
         labelled driving, the drive cleans up what the run left: it closes the run's open pull requests, deletes
         its branches on origin and here, and removes its worktrees after moving their work reports to the main
         clone. It leaves pj/<n>, the default branch and a branch whose commit on origin is not the run's. When a
         person took the issue, or it is this login's again, it deletes nothing and drops the note. Otherwise the
-        note waits. A step that fails is tried again in every tick. A run's worktrees are those whose
+        note waits. A step that fails is tried again in every round. A run's worktrees are those whose
         annetaan-run.json, which the worktree's creation writes into its git directory, names the run's terminal.
         Issues go to the member with the most weekly usage to spare. The drive starts ex-deps and the issues its
         own heartbeat lists whatever is left. Every other issue that can start is dealt out in number order: the
@@ -224,7 +274,7 @@ tick    Keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard 
         old. Each drive writes the percent used, the reset, its keep and the time it read them into its heartbeat, and
         every drive computes the spare from them. A member whose reading is missing or older is dealt nothing until it
         writes a new one, and holds nobody back.
-        It reads the usage in every tick that could start something, except while it is held and its last reading is
+        It reads the usage in every round that could start something, except while it is held and its last reading is
         younger than ${READING_FRESH_MS / 60_000} minutes, and while ex-deps runs on any machine also when the
         reading is missing or older than ${READING_FRESH_MS / 60_000} minutes, with a free slot and no held time ahead. An
         issue this drive first left ${PASSED_LIMIT_MS / 60_000} minutes ago or more starts here whatever the order says.
@@ -235,20 +285,13 @@ tick    Keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard 
         started; runs going go on. The report gives room.sh's time to look again as a local time, and why: the
         windows of usage, the 5-hour one only on a plan with a 5-hour limit, or a usage that could not be read.
         The drive terminal's label ${HELD_LABEL} keeps room.sh's line as JSON with readAt, the time of the
-        reading. While its until is ahead, a tick reads the usage again only once readAt is
-        ${READING_FRESH_MS / 60_000} minutes old, and reports the kept line until then. Every tick that is not held
+        reading. While its until is ahead, a round reads the usage again only once readAt is
+        ${READING_FRESH_MS / 60_000} minutes old, and reports the kept line until then. Every round that is not held
         removes the label.
         {"status":"idle","report"}: nothing works and nothing can start. The report carries the digest of the
         last 24 hours: the pull requests merged into the default branch, with the issues each closes and the
         titles of its ## Run decisions section, the open issues labelled decision created since then, and what
         waits on the user.
-        {"status":"unanswered","report"}: Herdr.app's window did not answer herdr-app ls, which printed
-        {"error": "${WINDOW_SILENT}"}. The tick edits only the time of its heartbeat, so no other drive takes
-        over its issues, and its runs go on. The drive terminal's label ${UNANSWERED_LABEL} keeps the time of the
-        first such look since the last answered one. The first answered tick removes it, and so does every stop of
-        tick and wait but not-drive and every exit 1 of theirs but a usage error, so a streak never outlives the
-        drive's end. Once the window has
-        not answered for ${UNANSWERED_LIMIT_MS / 60_000} minutes, the tick stops herdr. Any other error of herdr-app stops herdr at once.
         A run that reports done after its issue closed is finished, unless the issue is assigned to other logins
         by then: the drive lost that one.
         Each report names the runs started, the runs that finished, the runs that stopped and were returned on
@@ -260,11 +303,6 @@ tick    Keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard 
         issues, but driving comes off an issue a person took. An ex-deps terminal finished once its turn is over,
         done or idle, and is never counted with the last. A report also names each lost run the drive cleaned up
         after, with the pull requests, branches and worktrees it removed, and a cleaning that failed, once per error.
-        How much a report tells comes from the drive terminal's label ${SHOWN_LABEL}, the sha256 of what the last
-        printed report stated: the status, the issues left, the held reason, keep and the until of usage, or the
-        digest without its time. With no label, the first report of the terminal, the report is told in full with
-        the dashboard issue; otherwise tick tells it in full, naming the dashboard only with a digest. tick and
-        wait write the label on every report they print.
         What waits on the user in a digest: issues of the set still stale after the last ex-deps, left out of the
         pick, for which ex-deps starts again once the stale set changes (the sha256 kept in the drive's
         ${STALE_LABEL} label) or once an ex-deps terminal closed while the lock was live; an open ask, decision or
@@ -274,18 +312,6 @@ tick    Keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard 
         drive's login, by hand or as a claim cut short leaves it, or a plain issue or a parent that another
         heartbeat announces, taken from this login or assigned to nobody; and a merged target cleanup.sh list
         still holds.
-wait    Runs the round tick runs every ${POLL_SECONDS} seconds, and also when a run or ex-deps terminal of this clone
-        ended a turn, blocked, erred or exited, or the until of ${HELD_LABEL} came, at once when it is already
-        past. It waits as the drive, and looks again every ${WAIT_TURN_SECONDS} seconds while no run of the drive lives.
-        It prints the round's report after news or the held time of reason usage, and otherwise, after
-        ${POLL_SECONDS} seconds or the retry time of reason unread, only when the report started, closed, returned
-        or superseded a run, or states something else than ${SHOWN_LABEL} says. A report that states what the label
-        says tells only the runs it started, closed, returned or superseded, and is empty with none.
-        A round whose report is unanswered prints nothing and writes no ${SHOWN_LABEL}, and the look after it
-        waits the full ${POLL_SECONDS} seconds, whatever the until of ${HELD_LABEL} says.
-        {"status":"woke"}: someone typed into the drive. No round ran.
-        {"status":"quiet"}: ${WAIT_CEILING_SECONDS} seconds passed and every round's report was the same as the
-        last one printed.
 Stops: {"status":"stop","reason","message"}, message saying what the stop means and what to do, with reason
 ${Object.entries(STOP_MEANINGS)
   .map(([reason, meaning]) => `  ${reason.padEnd(13)} ${meaning}`)
@@ -295,11 +321,13 @@ ${Object.entries(STOP_MEANINGS)
 class Halt extends Error {
   readonly reason: StopReason;
   readonly detail: string;
+  readonly events: string;
 
-  constructor(reason: StopReason, detail: string) {
+  constructor(reason: StopReason, detail: string, events = "") {
     super(detail);
     this.reason = reason;
     this.detail = detail;
+    this.events = events;
   }
 }
 
@@ -315,6 +343,14 @@ const parsed = (text: string, what: string): unknown => {
   }
 };
 
+const answerOf = (text: string, what: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return halt("herdr", `${what} did not print JSON: ${text.trim()}`);
+  }
+};
+
 const appResult = <T>(
   args: readonly string[],
 ): { readonly ok: T } | { readonly failed: string } => {
@@ -324,7 +360,7 @@ const appResult = <T>(
       failed: result.stdout.trim() === "" ? result.stderr.trim() : result.stdout.trim(),
     };
   }
-  return { ok: parsed(result.stdout, `herdr-app ${args.join(" ")}`) as T };
+  return { ok: answerOf(result.stdout, `herdr-app ${args.join(" ")}`) as T };
 };
 
 const app = <T>(args: readonly string[]): T => {
@@ -342,13 +378,12 @@ const coreResult = <T>(
   const [command, ...rest] = args;
   const result = run(["hc", command, "--json", ...rest], options);
   if (result.code !== 0) {
-    const error = (parsed(result.stderr, what) as { readonly error?: CoreError }).error;
-    if (error === undefined) {
-      throw new Failure(`${what} failed: ${result.stderr.trim()}`);
-    }
-    return { error };
+    const error = field(answerOf(result.stderr, what), "error") as CoreError | undefined;
+    return error === undefined
+      ? halt("herdr", `${what} failed: ${result.stderr.trim()}`)
+      : { error };
   }
-  return { ok: parsed(result.stdout, what) as T };
+  return { ok: answerOf(result.stdout, what) as T };
 };
 
 const core = <T>(args: readonly [string, ...string[]], options: RunOptions = {}): T => {
@@ -382,39 +417,38 @@ const spaces = (): readonly AppSpace[] => app<Spaces>(["ls"]).spaces;
 
 const plugin = resolve(import.meta.dirname, "../../..");
 
-const expressOn = (main: string): boolean =>
-  (
-    parsed(runOk([join(plugin, "scripts/level.sh"), "show", main]), "level.sh show") as {
-      readonly express?: unknown;
-    }
-  ).express === true;
+type Express = { readonly on: boolean } | { readonly unread: string };
 
-const FLAGS = ["--runs", "--keep"];
+const expressOf = (main: string): Express => {
+  const result = run([join(plugin, "scripts/level.sh"), "show", main]);
+  if (result.code !== 0) {
+    return { unread: result.stderr.trim() };
+  }
+  const shown = parsed(result.stdout, "level.sh show") as
+    | { readonly ref: null; readonly warning: string }
+    | { readonly ref: string; readonly express: boolean };
+  return shown.ref === null ? { unread: shown.warning } : { on: shown.express };
+};
 
 const askedOf = (
-  args: readonly string[],
+  words: readonly string[],
 ): { readonly runs: number | null; readonly keep: number | null } => {
-  const flags = args.flatMap((flag, i) => (i % 2 === 0 ? [flag] : []));
-  const valueOf = (flag: string): string | undefined => {
-    const at = args.indexOf(flag);
-    return at === -1 ? undefined : (args[at + 1] ?? "");
-  };
-  const runsText = valueOf("--runs");
-  const keepText = valueOf("--keep");
-  const runs = runsText === undefined ? null : countOf(runsText);
-  const keep = keepText === undefined ? null : keepOf(keepText);
+  const valuesOf = (name: string): readonly string[] =>
+    words.flatMap((word) => (word.startsWith(`${name}=`) ? [word.slice(name.length + 1)] : []));
+  const runs = valuesOf("runs").map((text) => countOf(text));
+  const keep = valuesOf("keep").map((text) => keepOf(text));
   if (
-    args.length % 2 !== 0 ||
-    flags.some((flag) => !FLAGS.includes(flag)) ||
-    new Set(flags).size !== flags.length ||
-    (runsText !== undefined && runs === null) ||
-    (keepText !== undefined && keep === null)
+    runs.length > 1 ||
+    keep.length > 1 ||
+    runs.length + keep.length !== words.length ||
+    runs.includes(null) ||
+    keep.includes(null)
   ) {
     throw new UsageError(
-      "give --runs <n>, a whole number from 1, and --keep <n>, a whole percent from 0 to 100, each at most once",
+      "give runs=<n>, a whole number from 1, and keep=<n>, a whole percent from 0 to 100, each at most once",
     );
   }
-  return { runs, keep };
+  return { runs: runs[0] ?? null, keep: keep[0] ?? null };
 };
 
 const letGo = (main: string, terminal: DriveTerminal): void => {
@@ -439,7 +473,11 @@ const start = (args: readonly string[]): string => {
   if (main === null) {
     return halt("not-a-clone", "");
   }
-  if (!expressOn(main)) {
+  const express = expressOf(main);
+  if ("unread" in express) {
+    throw new Failure(express.unread);
+  }
+  if (!express.on) {
     return halt("express-off", "");
   }
   const auth = run(["gh", "auth", "status"]);
@@ -958,425 +996,486 @@ const heldLineFrom = (
 
 const localIsoAt = (ms: number): string => localIsoOf(ms, -new Date(ms).getTimezoneOffset());
 
-const unanswered = (self: string, own: CoreDetail, text: string): Report => {
-  const now = Date.now();
-  const kept = own.labels?.[UNANSWERED_LABEL];
-  const step = unansweredStep(kept, now);
-  const since = localIsoAt(step.firstMs);
-  if (step.status === "stop") {
-    return halt("herdr", `${text} (the window has not answered since ${since})`);
-  }
-  if (kept === undefined) {
-    core(["label", self, `${UNANSWERED_LABEL}=${new Date(now).toISOString()}`]);
-  }
-  const full = repo();
-  const login = gh(["api", "user", "--jq", ".login"]).trim();
-  const dashboard = keptDashboard(full, DRIVE_DASHBOARD);
-  machineRefreshed(full, dashboard.number, login, now);
-  return {
-    status: "unanswered",
-    since,
-    stopsAt: localIsoAt(step.firstMs + UNANSWERED_LIMIT_MS),
-    dashboard: { number: dashboard.number, url: dashboard.url },
-  };
+type FailedRound = {
+  readonly status: "failed";
+  readonly error: string;
+  readonly events: RoundEvents;
 };
 
-const tick = (self: string, { own, main }: Drive): Report => {
-  const runs = countOf(own.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS;
-  if (!expressOn(main)) {
-    return halt("express-off", "");
-  }
-  const looked = appResult<Spaces>(["ls"]);
-  if ("failed" in looked) {
-    return windowSilent(looked.failed)
-      ? unanswered(self, own, looked.failed)
-      : halt("herdr", looked.failed);
-  }
-  if (own.labels?.[UNANSWERED_LABEL] !== undefined) {
-    core(["label", self, `${UNANSWERED_LABEL}=`]);
-  }
-  const all = looked.ok.spaces;
-  const space = spaceOf(all, self);
-  if (space === undefined) {
-    return halt("herdr", `the drive terminal ${self} is in no space of Herdr.app`);
-  }
-  const origin = originDefault(main);
-  const settings = parseOrderSettings(settingsAt(main, origin.sha));
-  if ("problems" in settings) {
-    return halt("settings", settings.problems.join("; "));
-  }
-  const letGoes = readLetGo(main);
-  const full = repo();
-  const login = gh(["api", "user", "--jq", ".login"]).trim();
-  const now = Date.now();
-  const dashboard = keptDashboard(full, DRIVE_DASHBOARD);
-  const machine = machineRefreshed(full, dashboard.number, login, now);
-  const comments = commentsOf(full, dashboard.number);
-  const locked = depsLocked(full, now);
-  const heartbeats = parseHeartbeats(comments, now, HEARTBEAT_STALE_MS);
-  const heartbeat = heartbeats.find((hb) => hb.commentId === machine.id);
-  const contested = contestedIssuesOf(heartbeats, login);
-  const github = readGithub(full, settings.excludeLabels);
-  const terminals = listed([`${CLONE_LABEL}=${main}`], true)
-    .filter((found) => found.address !== self)
-    .flatMap((found) => driveTerminalOf(core<CoreDetail>(["get", found.address])) ?? []);
-  const taken = github.issues
-    .filter(
-      (issue) =>
-        issue.inSet &&
-        (byHand(issue.project, issue.labels) ||
-          contested.has(issue.number) ||
-          assignedTo(issue.assignees, login)),
-    )
-    .map((issue) => issue.number);
-  const ends = readEnds(full, [
-    ...new Set([
-      ...terminals.flatMap((t) => (t.issue === null ? [] : [t.issue])),
-      ...taken,
-      ...letGoes.map((entry) => entry.issue),
-    ]),
-  ]);
-  const state: TickState = {
-    runs,
-    terminals,
-    ends,
-    shown: shownOf(all),
-    issues: github.issues,
-    lastStale: own.labels?.[STALE_LABEL] ?? null,
-    login,
-    deadTakeoverIssues: deadTakeoverIssuesOf(heartbeats, login),
-    ownHeartbeatIssues: ownHeartbeatIssuesOf(heartbeats, login),
-    depsLocked: locked,
-    others: othersOf(heartbeats, login),
-    passed: heartbeat?.passed ?? new Map(),
-    contested,
-    settledFiles: settings.settledFiles,
-  };
-  const nexts = new Map(
-    [...new Set([...parentsToRead(state), ...dashboardParentsToRead(state)])].map(
-      (n) => [n, readNext(n, main)] as const,
-    ),
-  );
-  const planned = plan(state, nexts);
-  const urlOf = (issue: number | null): string | null =>
-    issue === null ? null : (ends.get(issue)?.url ?? null);
-  const listing = (terminal: DriveTerminal): Listing => ({
-    kind: terminal.kind,
-    issue: terminal.issue,
-    url: urlOf(terminal.issue),
-    terminal: terminal.terminal,
-  });
-  const removed = (terminal: DriveTerminal): void => {
-    if (terminal.live) {
-      core(["kill", terminal.terminal]);
-    }
-    core(["rm", terminal.terminal]);
-  };
-  const lost = (terminal: DriveTerminal): void => {
-    letGo(main, terminal);
-    removed(terminal);
-    superseded.push(listing(terminal));
-  };
-  const announcer: Announcer = { dashboard: dashboard.number, own: machine, now };
-  const contestedNow: number[] = [];
+const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
   const closed: Listing[] = [];
   const superseded: Listing[] = [];
   const returned: Returned[] = [];
-  let askEnsured = github.askExists;
-  for (const n of planned.round.takenByHand) {
-    gh(["issue", "edit", String(n), "--remove-label", "driving"]);
-  }
-  for (const { terminal, outcome } of planned.round.judged) {
-    const n = terminal.issue;
-    if (outcome === "going") {
-      const labels = n === null ? undefined : ends.get(n)?.labels;
-      if (
-        n !== null &&
-        labels !== undefined &&
-        (!labels.includes("driving") || labels.includes("ask"))
-      ) {
-        labelsRepaired(full, login, n, terminal.kind === "pj-auto");
-      }
-      continue;
-    }
-    if (outcome === "finished") {
-      removed(terminal);
-      closed.push(listing(terminal));
-    } else if (outcome === "superseded") {
-      lost(terminal);
-    } else if (outcome === "released") {
-      if (n === null) {
-        removed(terminal);
-      } else if (giveBackContested(full, login, n, announcer)) {
-        lost(terminal);
-        contestedNow.push(n);
-      } else {
-        const claim = claimOf(full, n);
-        if (byHand(terminal.kind === "pj-auto", claim.labels)) {
-          lost(terminal);
-        } else if (holds(claim, login)) {
-          removed(terminal);
-          claimReleased(n, login);
-        } else {
-          letGo(main, terminal);
-          removed(terminal);
-        }
-      }
-    } else if (n === null || terminal.kind === "deps") {
-      removed(terminal);
-      closed.push(listing(terminal));
-    } else {
-      const body = returnBody(
-        main,
-        { ...terminal, issue: n, kind: terminal.kind },
-        outcome,
-        ends.get(n),
-      );
-      if (giveBackContested(full, login, n, announcer)) {
-        lost(terminal);
-        contestedNow.push(n);
-        continue;
-      }
-      const claim = claimOf(full, n);
-      const person = byHand(terminal.kind === "pj-auto", claim.labels);
-      if (person || !holds(claim, login)) {
-        if (!person && assignedTo(claim.assignees, login)) {
-          gh(["issue", "edit", String(n), "--remove-assignee", login]);
-        }
-        lost(terminal);
-        continue;
-      }
-      if (!askEnsured) {
-        labelEnsured("ask", "d93f0b", ASK_DESCRIPTION);
-        askEnsured = true;
-      }
-      commentPosted(full, n, body);
-      gh(["issue", "edit", String(n), "--add-label", "ask"]);
-      claimReleased(n, login);
-      removed(terminal);
-      returned.push({ ...listing(terminal), outcome });
-    }
-  }
-  const machines = new Set(heartbeats.map((hb) => hb.login.toLowerCase()));
   const cleaned: LetGoNews[] = [];
-  for (const entry of letGoes) {
-    const step = letGoStep(entry, ends.get(entry.issue), login, machines, contested);
-    if (step === "drop") {
-      dropLetGo(main, entry);
-    } else if (step === "clean") {
-      const news = cleanLetGo(main, entry, origin.branch, urlOf(entry.issue));
-      if (news !== null) {
-        cleaned.push(news);
-      }
-    }
-  }
-  if (
-    locked &&
-    planned.round.judged.some((j) => j.terminal.kind === "deps" && j.outcome !== "going")
-  ) {
-    core(["label", self, `${STALE_LABEL}=`]);
-  }
-  const goingJudged = planned.round.judged.filter((j) => j.outcome === "going");
-  const going = goingJudged.map(({ terminal }): Going => ({
-    ...listing(terminal),
-    status: terminal.status ?? "none",
-  }));
-  const keptWeekly = heartbeat?.weekly ?? null;
-  const keptHeldUntil =
-    heartbeat !== undefined && heartbeat.heldUntil !== null && Date.parse(heartbeat.heldUntil) > now
-      ? heartbeat.heldUntil
-      : null;
-  const canStart = planned.starts.length > 0 || planned.shared.length > 0;
-  const labelHeld = heldLineOf(own);
-  const keptHeld =
-    labelHeld !== null &&
-    Date.parse(labelHeld.until) > now &&
-    now - Date.parse(labelHeld.readAt) < READING_FRESH_MS
-      ? labelHeld
-      : null;
-  const reads = canStart
-    ? keptHeld === null
-    : needsReading(planned.round.free, planned.round.deps, keptWeekly, keptHeldUntil, now);
-  const room = reads ? roomCheck(keepLabelOf(own)) : null;
-  const readAtMs = Date.now();
-  const weekly =
-    room !== null && "sevenDay" in room ? weeklyOf(room.sevenDay, room.keep, readAtMs) : keptWeekly;
-  const waitUntil =
-    room !== null && room.status === "wait" ? localIsoAt(Date.parse(room.until)) : null;
-  const held: HeldLine | null = !canStart
-    ? null
-    : room === null
-      ? keptHeld
-      : room.status === "wait" && waitUntil !== null
-        ? heldLineFrom(room, waitUntil, new Date(readAtMs).toISOString())
-        : null;
-  const deal: Deal =
-    room !== null && room.status === "room"
-      ? dealt(
-          planned.shared,
-          {
-            login,
-            free: planned.round.free - planned.starts.length,
-            weekly: weeklyOf(room.sevenDay, room.keep, readAtMs),
-          },
-          state.others,
-          planned.passed,
-          now,
-        )
-      : { starts: [], left: [], passed: planned.passed };
   const started: Started[] = [];
-  if (held !== null) {
-    if (held !== keptHeld) {
-      core(["label", self, `${HELD_LABEL}=${JSON.stringify(held)}`]);
+  try {
+    const runs = countOf(own.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS;
+    const express = expressOf(main);
+    if ("on" in express && !express.on) {
+      return halt("express-off", "");
     }
-  } else {
-    if (own.labels?.[HELD_LABEL] !== undefined) {
-      core(["label", self, `${HELD_LABEL}=`]);
+    const looked = appResult<Spaces>(["ls"]);
+    if ("failed" in looked && !windowSilent(looked.failed)) {
+      return halt("herdr", looked.failed);
     }
-    for (const s of [...planned.starts, ...deal.starts]) {
-      if (s.kind === "deps") {
-        core(["label", self, `${STALE_LABEL}=${planned.staleHash}`]);
-      } else {
-        const issue = github.issues.find((found) => found.number === s.issue);
+    const all = "ok" in looked ? looked.ok.spaces : [];
+    const space = spaceOf(all, self);
+    if ("ok" in looked && space === undefined) {
+      return halt("herdr", `the drive terminal ${self} is in no space of Herdr.app`);
+    }
+    const full = repo();
+    const login = gh(["api", "user", "--jq", ".login"]).trim();
+    const now = Date.now();
+    const dashboard = keptDashboard(full, DRIVE_DASHBOARD);
+    const machine = machineRefreshed(full, dashboard.number, login, now);
+    if ("unread" in express) {
+      throw new Failure(express.unread);
+    }
+    if (space === undefined) {
+      throw new Failure(`herdr-app ls: ${WINDOW_SILENT}`);
+    }
+    const origin = originDefault(main);
+    const settings = parseOrderSettings(settingsAt(main, origin.sha));
+    if ("problems" in settings) {
+      return halt("settings", settings.problems.join("; "));
+    }
+    const letGoes = readLetGo(main);
+    const comments = commentsOf(full, dashboard.number);
+    const locked = depsLocked(full, now);
+    const heartbeats = parseHeartbeats(comments, now, HEARTBEAT_STALE_MS);
+    const heartbeat = heartbeats.find((hb) => hb.commentId === machine.id);
+    const contested = contestedIssuesOf(heartbeats, login);
+    const github = readGithub(full, settings.excludeLabels);
+    const terminals = listed([`${CLONE_LABEL}=${main}`], true)
+      .filter((found) => found.address !== self)
+      .flatMap((found) => driveTerminalOf(core<CoreDetail>(["get", found.address])) ?? []);
+    const taken = github.issues
+      .filter(
+        (issue) =>
+          issue.inSet &&
+          (byHand(issue.project, issue.labels) ||
+            contested.has(issue.number) ||
+            assignedTo(issue.assignees, login)),
+      )
+      .map((issue) => issue.number);
+    const ends = readEnds(full, [
+      ...new Set([
+        ...terminals.flatMap((t) => (t.issue === null ? [] : [t.issue])),
+        ...taken,
+        ...letGoes.map((entry) => entry.issue),
+      ]),
+    ]);
+    const state: TickState = {
+      runs,
+      terminals,
+      ends,
+      shown: shownOf(all),
+      issues: github.issues,
+      lastStale: own.labels?.[STALE_LABEL] ?? null,
+      login,
+      deadTakeoverIssues: deadTakeoverIssuesOf(heartbeats, login),
+      ownHeartbeatIssues: ownHeartbeatIssuesOf(heartbeats, login),
+      depsLocked: locked,
+      others: othersOf(heartbeats, login),
+      passed: heartbeat?.passed ?? new Map(),
+      contested,
+      settledFiles: settings.settledFiles,
+    };
+    const nexts = new Map(
+      [...new Set([...parentsToRead(state), ...dashboardParentsToRead(state)])].map(
+        (n) => [n, readNext(n, main)] as const,
+      ),
+    );
+    const planned = plan(state, nexts);
+    const urlOf = (issue: number | null): string | null =>
+      issue === null ? null : (ends.get(issue)?.url ?? null);
+    const listing = (terminal: DriveTerminal): Listing => ({
+      kind: terminal.kind,
+      issue: terminal.issue,
+      url: urlOf(terminal.issue),
+      terminal: terminal.terminal,
+    });
+    const removed = (terminal: DriveTerminal): void => {
+      if (terminal.live) {
+        core(["kill", terminal.terminal]);
+      }
+      core(["rm", terminal.terminal]);
+    };
+    const lost = (terminal: DriveTerminal): void => {
+      letGo(main, terminal);
+      removed(terminal);
+      superseded.push(listing(terminal));
+    };
+    const announcer: Announcer = { dashboard: dashboard.number, own: machine, now };
+    const contestedNow: number[] = [];
+    let askEnsured = github.askExists;
+    for (const n of planned.round.takenByHand) {
+      gh(["issue", "edit", String(n), "--remove-label", "driving"]);
+    }
+    if (
+      locked &&
+      planned.round.judged.some((j) => j.terminal.kind === "deps" && j.outcome !== "going")
+    ) {
+      core(["label", self, `${STALE_LABEL}=`]);
+    }
+    for (const { terminal, outcome } of planned.round.judged) {
+      const n = terminal.issue;
+      if (outcome === "going") {
+        const labels = n === null ? undefined : ends.get(n)?.labels;
         if (
-          issue === undefined ||
-          !claimed(full, login, issue, state.deadTakeoverIssues.get(s.issue), announcer)
+          n !== null &&
+          labels !== undefined &&
+          (!labels.includes("driving") || labels.includes("ask"))
         ) {
+          labelsRepaired(full, login, n, terminal.kind === "pj-auto");
+        }
+        continue;
+      }
+      if (outcome === "finished") {
+        removed(terminal);
+        closed.push(listing(terminal));
+      } else if (outcome === "superseded") {
+        const end = n === null ? undefined : ends.get(n);
+        const project = terminal.kind === "pj-auto";
+        const stopped = stopOf(terminal, end, state.shown);
+        if (
+          n !== null &&
+          end !== undefined &&
+          stopped !== null &&
+          givenBack(end, project) &&
+          returnedSince(commentsOf(full, n), login, terminal.createdMs) &&
+          !giveBackContested(full, login, n, announcer)
+        ) {
+          const claim = claimOf(full, n);
+          if (givenBack(claim, project)) {
+            if (claim.labels.includes("driving")) {
+              gh(["issue", "edit", String(n), "--remove-label", "driving"]);
+            }
+            removed(terminal);
+            returned.push({ ...listing(terminal), outcome: stopped });
+            continue;
+          }
+        }
+        lost(terminal);
+      } else if (outcome === "released") {
+        if (n === null) {
+          removed(terminal);
+        } else if (giveBackContested(full, login, n, announcer)) {
+          lost(terminal);
+          contestedNow.push(n);
+        } else {
+          const claim = claimOf(full, n);
+          if (byHand(terminal.kind === "pj-auto", claim.labels)) {
+            lost(terminal);
+          } else if (holds(claim, login)) {
+            removed(terminal);
+            claimReleased(n, login);
+          } else {
+            letGo(main, terminal);
+            removed(terminal);
+          }
+        }
+      } else if (n === null || terminal.kind === "deps") {
+        removed(terminal);
+        closed.push(listing(terminal));
+      } else {
+        const body = returnBody(
+          main,
+          { ...terminal, issue: n, kind: terminal.kind },
+          outcome,
+          ends.get(n),
+        );
+        if (giveBackContested(full, login, n, announcer)) {
+          lost(terminal);
+          contestedNow.push(n);
           continue;
         }
-      }
-      started.push({
-        ...s,
-        terminal: core<{ readonly address: string }>(
-          childRun(main, space, s, process.env["PATH"] ?? ""),
-        ).address,
-        session: remoteName(space.name, topicOf(s)),
-      });
-    }
-  }
-  const since = new Date(now - MERGED_WINDOW_MS).toISOString();
-  const merged = mergedSince(origin.branch, since);
-  const body = renderDashboardBody(
-    snapshotOf(
-      github.issues.filter((issue) => !issue.dashboard),
-      dashboardWaitsOf(state, nexts),
-      merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
-    ),
-  );
-  if (body !== dashboard.body) {
-    bodyEdited(full, dashboard.number, body);
-  }
-  const startedRuns = started.filter((s) => s.kind !== "deps");
-  const holding = [...going, ...started];
-  const heartbeatBody = renderHeartbeat({
-    login,
-    runs,
-    free: Math.max(0, planned.round.free - startedRuns.length),
-    heldUntil: room === null ? (keptHeld?.until ?? keptHeldUntil) : waitUntil,
-    weekly,
-    passed: deal.passed,
-    going: holding.map((t) => ({ kind: t.kind, issue: t.issue, url: t.url })),
-    issues: [
-      ...new Set([
-        ...holding.flatMap((t) => (t.issue === null ? [] : [t.issue])),
-        ...planned.round.ownOrphans,
-        ...planned.round.yielding,
-        ...planned.round.returning,
-        ...contestedNow,
-      ]),
-    ].toSorted((a, b) => a - b),
-    updatedAtIso: new Date(now).toISOString(),
-  });
-  commentEdited(full, machine.id, heartbeatBody);
-  const shown = { number: dashboard.number, url: dashboard.url };
-  if (held !== null) {
-    return {
-      status: "held",
-      runs,
-      keep: held.keep,
-      ...(held.reason === "usage"
-        ? {
-            reason: held.reason,
-            until: held.until,
-            fiveHour: held.fiveHour,
-            sevenDay: held.sevenDay,
+        const claim = claimOf(full, n);
+        const person = byHand(terminal.kind === "pj-auto", claim.labels);
+        if (person || !holds(claim, login)) {
+          if (!person && assignedTo(claim.assignees, login)) {
+            gh(["issue", "edit", String(n), "--remove-assignee", login]);
           }
-        : { reason: held.reason, until: held.until }),
-      closed,
-      returned,
-      superseded,
-      letGo: cleaned,
-      going,
-      dashboard: shown,
-    };
-  }
-  if (going.length === 0 && started.length === 0 && deal.left.length > 0) {
-    return {
-      status: "waiting",
+          lost(terminal);
+          continue;
+        }
+        if (!askEnsured) {
+          labelEnsured("ask", "d93f0b", ASK_DESCRIPTION);
+          askEnsured = true;
+        }
+        if (!returnedSince(commentsOf(full, n), login, terminal.createdMs)) {
+          commentPosted(full, n, body);
+        }
+        gh(["issue", "edit", String(n), "--add-label", "ask"]);
+        claimReleased(n, login);
+        removed(terminal);
+        returned.push({ ...listing(terminal), outcome });
+      }
+    }
+    const machines = new Set(heartbeats.map((hb) => hb.login.toLowerCase()));
+    for (const entry of letGoes) {
+      const step = letGoStep(entry, ends.get(entry.issue), login, machines, contested);
+      if (step === "drop") {
+        dropLetGo(main, entry);
+      } else if (step === "clean") {
+        const news = cleanLetGo(main, entry, origin.branch, urlOf(entry.issue));
+        if (news !== null) {
+          cleaned.push(news);
+        }
+      }
+    }
+    const goingJudged = planned.round.judged.filter((j) => j.outcome === "going");
+    const going = goingJudged.map(({ terminal }): Going => ({
+      ...listing(terminal),
+      status: terminal.status ?? "none",
+    }));
+    const keptWeekly = heartbeat?.weekly ?? null;
+    const keptHeldUntil =
+      heartbeat !== undefined &&
+      heartbeat.heldUntil !== null &&
+      Date.parse(heartbeat.heldUntil) > now
+        ? heartbeat.heldUntil
+        : null;
+    const canStart = planned.starts.length > 0 || planned.shared.length > 0;
+    const labelHeld = heldLineOf(own);
+    const keptHeld =
+      labelHeld !== null &&
+      Date.parse(labelHeld.until) > now &&
+      now - Date.parse(labelHeld.readAt) < READING_FRESH_MS
+        ? labelHeld
+        : null;
+    const reads = canStart
+      ? keptHeld === null
+      : needsReading(planned.round.free, planned.round.deps, keptWeekly, keptHeldUntil, now);
+    const room = reads ? roomCheck(keepLabelOf(own)) : null;
+    const readAtMs = Date.now();
+    const weekly =
+      room !== null && "sevenDay" in room
+        ? weeklyOf(room.sevenDay, room.keep, readAtMs)
+        : keptWeekly;
+    const waitUntil =
+      room !== null && room.status === "wait" ? localIsoAt(Date.parse(room.until)) : null;
+    const held: HeldLine | null = !canStart
+      ? null
+      : room === null
+        ? keptHeld
+        : room.status === "wait" && waitUntil !== null
+          ? heldLineFrom(room, waitUntil, new Date(readAtMs).toISOString())
+          : null;
+    const deal: Deal =
+      room !== null && room.status === "room"
+        ? dealt(
+            planned.shared,
+            {
+              login,
+              free: planned.round.free - planned.starts.length,
+              weekly: weeklyOf(room.sevenDay, room.keep, readAtMs),
+            },
+            state.others,
+            planned.passed,
+            now,
+          )
+        : { starts: [], left: [], passed: planned.passed };
+    if (held !== null) {
+      if (held !== keptHeld) {
+        core(["label", self, `${HELD_LABEL}=${JSON.stringify(held)}`]);
+      }
+    } else {
+      if (own.labels?.[HELD_LABEL] !== undefined) {
+        core(["label", self, `${HELD_LABEL}=`]);
+      }
+      for (const s of [...planned.starts, ...deal.starts]) {
+        if (s.kind === "deps") {
+          core(["label", self, `${STALE_LABEL}=${planned.staleHash}`]);
+        } else {
+          const issue = github.issues.find((found) => found.number === s.issue);
+          if (
+            issue === undefined ||
+            !claimed(full, login, issue, state.deadTakeoverIssues.get(s.issue), announcer)
+          ) {
+            continue;
+          }
+        }
+        started.push({
+          ...s,
+          terminal: core<{ readonly address: string }>(
+            childRun(main, space, s, process.env["PATH"] ?? ""),
+          ).address,
+          session: remoteName(space.name, topicOf(s)),
+        });
+      }
+    }
+    const since = new Date(now - MERGED_WINDOW_MS).toISOString();
+    const merged = mergedSince(origin.branch, since);
+    const body = renderDashboardBody(
+      snapshotOf(
+        github.issues.filter((issue) => !issue.dashboard),
+        dashboardWaitsOf(state, nexts),
+        merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
+      ),
+    );
+    if (body !== dashboard.body) {
+      bodyEdited(full, dashboard.number, body);
+    }
+    const startedRuns = started.filter((s) => s.kind !== "deps");
+    const holding = [...going, ...started];
+    const heartbeatBody = renderHeartbeat({
+      login,
       runs,
-      left: deal.left,
-      closed,
-      returned,
-      superseded,
-      letGo: cleaned,
-      dashboard: shown,
-    };
-  }
-  if (!planned.idle) {
+      free: Math.max(0, planned.round.free - startedRuns.length),
+      heldUntil: room === null ? (keptHeld?.until ?? keptHeldUntil) : waitUntil,
+      weekly,
+      passed: deal.passed,
+      going: holding.map((t) => ({ kind: t.kind, issue: t.issue, url: t.url })),
+      issues: [
+        ...new Set([
+          ...holding.flatMap((t) => (t.issue === null ? [] : [t.issue])),
+          ...planned.round.ownOrphans,
+          ...planned.round.yielding,
+          ...planned.round.returning,
+          ...contestedNow,
+        ]),
+      ].toSorted((a, b) => a - b),
+      updatedAtIso: new Date(now).toISOString(),
+    });
+    commentEdited(full, machine.id, heartbeatBody);
+    const shown = { number: dashboard.number, url: dashboard.url };
+    if (held !== null) {
+      return {
+        status: "held",
+        runs,
+        keep: held.keep,
+        ...(held.reason === "usage"
+          ? {
+              reason: held.reason,
+              until: held.until,
+              fiveHour: held.fiveHour,
+              sevenDay: held.sevenDay,
+            }
+          : { reason: held.reason, until: held.until }),
+        closed,
+        returned,
+        superseded,
+        letGo: cleaned,
+        going,
+        dashboard: shown,
+      };
+    }
+    if (going.length === 0 && started.length === 0 && deal.left.length > 0) {
+      return {
+        status: "waiting",
+        runs,
+        left: deal.left,
+        closed,
+        returned,
+        superseded,
+        letGo: cleaned,
+        dashboard: shown,
+      };
+    }
+    if (!planned.idle) {
+      return {
+        status: "going",
+        runs,
+        started,
+        left: deal.left,
+        closed,
+        returned,
+        superseded,
+        letGo: cleaned,
+        going,
+        dashboard: shown,
+      };
+    }
     return {
-      status: "going",
+      status: "idle",
       runs,
-      started,
-      left: deal.left,
+      started: [],
       closed,
       returned,
       superseded,
       letGo: cleaned,
-      going,
       dashboard: shown,
+      digest: {
+        since,
+        merged,
+        decisions: decisionsSince(since),
+        waits: [...waitsOf(state, nexts), ...cleanupWaits(cleanupTargets(main))],
+      },
+    };
+  } catch (error) {
+    if (error instanceof Halt) {
+      throw error;
+    }
+    return {
+      status: "failed",
+      error: error instanceof Error ? error.message : String(error),
+      events: { started, closed, returned, superseded, letGo: cleaned },
     };
   }
-  return {
-    status: "idle",
-    runs,
-    started: [],
-    closed,
-    returned,
-    superseded,
-    letGo: cleaned,
-    dashboard: shown,
-    digest: {
-      since,
-      merged,
-      decisions: decisionsSince(since),
-      waits: [...waitsOf(state, nexts), ...cleanupWaits(cleanupTargets(main))],
-    },
-  };
 };
 
-const shownLine = (
+const failingReport = (
   self: string,
   own: CoreDetail,
-  report: Report,
-  during: "tick" | "wait",
-): string => {
-  const key = reportKeyOf(report);
-  const shown = own.labels?.[SHOWN_LABEL];
-  const telling: Telling =
-    shown === undefined ? "first" : during === "wait" && shown === key ? "events" : "full";
-  if (shown !== key) {
-    core(["label", self, `${SHOWN_LABEL}=${key}`]);
+  { error, events }: FailedRound,
+  beganMs: number,
+): FailingReport => {
+  const { status, failing } = failingStep(failingOf(own), { beganMs, endedMs: Date.now(), error });
+  const sinceMs = Date.parse(failing.since);
+  const report: FailingReport = {
+    status: "failing",
+    since: localIsoAt(sinceMs),
+    stopsAt: localIsoAt(sinceMs + FAILING_LIMIT_MS),
+    error: failing.error,
+    ...events,
+  };
+  if (status === "stop") {
+    throw new Halt(
+      "failing",
+      `${failing.error} (since ${localTimeOf(report.since)})`,
+      reportText(report, "events"),
+    );
   }
-  return statusLine({ status: report.status, report: reportText(report, telling) });
+  core(["label", self, `${FAILING_LABEL}=${JSON.stringify(failing)}`]);
+  return report;
 };
 
-const tickOnce = (args: readonly string[]): string => {
-  if (args.length > 0) {
-    throw new UsageError("tick takes no argument");
+const roundReport = (self: string, drive: Drive): Report => {
+  const beganMs = Date.now();
+  const round = tick(self, drive);
+  if (round.status === "failed") {
+    return failingReport(self, drive.own, round, beganMs);
   }
-  const self = selfOf();
-  const drive = driveOf(self);
-  return shownLine(self, drive.own, tick(self, drive), "tick");
+  if (drive.own.labels?.[FAILING_LABEL] !== undefined) {
+    core(["label", self, `${FAILING_LABEL}=`]);
+  }
+  return round;
+};
+
+const tellingOf = (shown: string | undefined, key: string | null, asked: boolean): Telling => {
+  if (!asked && (key === null || shown === key)) {
+    return "events";
+  }
+  return shown === undefined ? "first" : "full";
+};
+
+const toldLine = (self: string, own: CoreDetail, report: Report, asked: boolean): string => {
+  const shown = own.labels?.[SHOWN_LABEL];
+  const key = report.status === "failing" ? null : reportKeyOf(report);
+  const turn = turnOf(own);
+  const labels = [
+    ...(own.labels?.[ANSWERED_LABEL] === turn ? [] : [`${ANSWERED_LABEL}=${turn}`]),
+    ...(key !== null && key !== shown ? [`${SHOWN_LABEL}=${key}`] : []),
+    ...(key === null && asked && shown !== undefined ? [`${SHOWN_LABEL}=`] : []),
+  ];
+  if (labels.length > 0) {
+    core(["label", self, ...labels]);
+  }
+  return statusLine({
+    status: report.status,
+    report: reportText(report, tellingOf(shown, key, asked)),
+  });
 };
 
 const waitOn = (self: string, seconds: number): HcAnswer => {
@@ -1425,39 +1524,39 @@ const look = (self: string, own: CoreDetail, heldWakes: boolean): Look => {
   }
 };
 
-const wait = (args: readonly string[]): string => {
+const serve = (args: readonly string[]): string => {
   if (args.length > 0) {
-    throw new UsageError("wait takes no argument");
+    throw new UsageError("serve takes no argument");
   }
   const self = selfOf();
   const began = Date.now();
   let spent: readonly WaitAnswer[] = [];
-  let answered = true;
-  while (lookFits(spent, Date.now() - began)) {
+  for (;;) {
     const { own } = driveOf(self, nobody);
-    const { by, answers } = look(self, own, answered);
+    const { by, answers }: Look =
+      turnOf(own) === own.labels?.[ANSWERED_LABEL]
+        ? look(self, own, failingOf(own) === null)
+        : { by: "message", answers: [] };
     spent = [...spent, ...answers];
-    if (by === "message") {
-      return statusLine({ status: "woke" });
-    }
-    const told = by === "news" || (by === "held" && heldLineOf(own)?.reason === "usage");
+    const asked = by === "message";
+    const news = by === "news" || (by === "held" && heldLineOf(own)?.reason === "usage");
     const drive = driveOf(self);
-    const report = tick(self, drive);
-    answered = report.status !== "unanswered";
-    if (!answered) {
-      continue;
+    const report = roundReport(self, drive);
+    const changed =
+      report.status !== "failing" &&
+      (news || reportKeyOf(report) !== drive.own.labels?.[SHOWN_LABEL]);
+    if (asked || changed || hasEvents(report)) {
+      return toldLine(self, drive.own, report, asked);
     }
-    if (told || hasEvents(report) || reportKeyOf(report) !== drive.own.labels?.[SHOWN_LABEL]) {
-      return shownLine(self, drive.own, report, "wait");
+    if (!lookFits(spent, Date.now() - began)) {
+      return statusLine({ status: report.status, report: "" });
     }
   }
-  return statusLine({ status: "quiet" });
 };
 
 const SUBCOMMANDS: Readonly<Record<Subcommand, (args: readonly string[]) => string>> = {
   start,
-  tick: tickOnce,
-  wait,
+  serve,
 };
 
 const isSubcommand = (command: string | undefined): command is Subcommand =>
@@ -1471,17 +1570,14 @@ const main = (argv: readonly string[]): string => {
   try {
     return SUBCOMMANDS[command](rest);
   } catch (error) {
-    if (
-      command !== "start" &&
-      !(error instanceof UsageError) &&
-      !(error instanceof Halt && error.reason === "not-drive")
-    ) {
-      run(["hc", "label", "--json", selfOf(), `${UNANSWERED_LABEL}=`]);
+    if (!(error instanceof Halt)) {
+      throw error;
     }
-    if (error instanceof Halt) {
-      return stop(error.reason, stopMessage(error.reason, command, error.detail));
+    if (command === "serve" && error.reason !== "not-drive") {
+      run(["hc", "label", "--json", selfOf(), `${FAILING_LABEL}=`]);
     }
-    throw error;
+    const message = stopMessage(error.reason, command, error.detail);
+    return stop(error.reason, error.events === "" ? message : `${message}\n${error.events}`);
   }
 };
 

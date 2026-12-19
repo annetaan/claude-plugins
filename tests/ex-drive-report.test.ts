@@ -210,7 +210,7 @@ const STARTS: readonly StartReport[] = [
 
 const REASONS = Object.keys(STOP_MEANINGS) as readonly StopReason[];
 
-const SUBCOMMANDS: readonly Subcommand[] = ["start", "tick", "wait"];
+const SUBCOMMANDS: readonly Subcommand[] = ["start", "serve"];
 
 const everyText = (): readonly string[] => [
   ...REPORTS.flatMap((report) => TELLINGS.map((telling) => reportText(report, telling))),
@@ -405,14 +405,14 @@ test("start tells the drive, its usage line and the Mac advice for each case", (
   has(startText(STARTS[3] as StartReport, null), "already runs in terminal t3, now with 4 runs");
 });
 
-test("each stop says what it means and what to do after start and after tick, with its detail quoted", () => {
+test("each stop says what it means and what to do after start and after serve, with its detail quoted", () => {
   for (const reason of REASONS) {
     for (const during of SUBCOMMANDS) {
       const text = stopMessage(reason, during, 'a "b"\nc');
       has(text, `The drive stopped: ${STOP_MEANINGS[reason]}.`);
       has(text, 'Detail: "a \\"b\\"\\nc"');
       if (reason === "not-drive") {
-        has(text, "Start the drive with /annetaan:ex-drive: tick and wait run only in its tab.");
+        has(text, "Start the drive with /annetaan:ex-drive: serve runs only in its tab.");
       } else if (during === "start") {
         has(text, "Fix it and run /annetaan:ex-drive again.");
       } else {
@@ -458,21 +458,34 @@ test("a title holding a quote and a line break stays on one line inside its quot
   );
 });
 
-test("an unanswered report names since when the window has not answered and when the drive stops, the dashboard only when first, and no event", () => {
+test("a failing report names since when the rounds fail, the first error, when the drive stops and its events, and no dashboard", () => {
   const report: Report = {
-    status: "unanswered",
+    status: "failing",
     since: "2026-12-19T02:08:00+09:00",
     stopsAt: "2026-12-19T02:38:00+09:00",
-    dashboard: DASHBOARD,
+    error: 'gh api user: "HTTP 502"\nretry',
+    started: [],
+    ...NO_EVENTS,
   };
+  const headline = [
+    'The drive\'s rounds have failed since 2026-12-19 02:08. The first error: "gh api user: \\"HTTP 502\\"\\nretry"',
+    "The drive tries again every 2 minutes, and stops at 2026-12-19 02:38 when they still fail.",
+    "The runs going go on.",
+  ];
+  const eventful: Report = {
+    ...report,
+    ...EVENTS,
+    started: [{ kind: "workflow", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" }],
+  };
+  const events = [
+    `- Started /annetaan:ex-workflow on ${issue(5)} as "proj: #5" in the Claude app.`,
+    ...EVENT_LINES,
+  ];
   for (const telling of ["first", "full"] as const) {
-    const text = reportText(report, telling);
-    has(text, "Herdr.app's window has not answered since 2026-12-19 02:08.");
-    has(text, "stops at 2026-12-19 02:38 when the window still does not answer.");
-    has(text, "every 2 minutes");
+    assert.equal(reportText(report, telling), headline.join("\n"));
+    assert.equal(reportText(eventful, telling), [...headline, ...events].join("\n"));
   }
-  has(reportText(report, "first"), `Dashboard: ${DASHBOARD.url}`);
-  hasNot(reportText(report, "full"), "Dashboard:");
   assert.equal(reportText(report, "events"), "");
-  assert.equal(hasEvents(report), false);
+  assert.equal(reportText(eventful, "events"), events.join("\n"));
+  assert.deepEqual([hasEvents(report), hasEvents(eventful)], [false, true]);
 });

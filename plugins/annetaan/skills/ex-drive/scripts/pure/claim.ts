@@ -52,6 +52,15 @@ export type Claim = {
   readonly winner: string | null;
 };
 
+export const givenBack = (
+  issue: Pick<Claim, "open" | "labels" | "assignees">,
+  project: boolean,
+): boolean =>
+  issue.open &&
+  issue.assignees.length === 0 &&
+  issue.labels.includes("ask") &&
+  !byHand(project, issue.labels);
+
 export type ClaimStep = "leave" | "undo" | "start";
 
 export const claimStep = (claim: Claim, login: string, project: boolean): ClaimStep => {
