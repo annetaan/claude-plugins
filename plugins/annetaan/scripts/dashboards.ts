@@ -154,6 +154,12 @@ export const commentDeleted = (full: string, id: number): void => {
   }
 };
 
+export const bodyOf = (n: number): string =>
+  parsed<Pick<Dashboard, "body">>(
+    gh(["issue", "view", String(n), "--json", "body"]),
+    "gh issue view",
+  ).body;
+
 export const bodyEdited = (full: string, n: number, body: string): string =>
   gh([
     "api",

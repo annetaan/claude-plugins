@@ -283,7 +283,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | `**[pj-auto]**` | every step of `pj-auto` |
 | `**[cleanup]**` | `cleanup` |
 | `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place, and the parts of a design that stopped with `Split: pj-plan` |
-| `**[ex-deps]**` | `ex-deps`: one `**[ex-deps]** Dependencies` comment per issue it orders, a parent included, a duplicate dashboard's closing comment, and the `**[ex-deps]** Lock: <login>` on `deps-dashboard`, lapsing 10 minutes after its last refresh |
+| `**[ex-deps]**` | `ex-deps`: one `**[ex-deps]** Dependencies` comment per issue it judges, a parent included, a duplicate dashboard's closing comment, and the `**[ex-deps]** Lock: <login>` on `deps-dashboard`, lapsing 10 minutes after its last refresh |
 | `**[explain-decisions]**` | `explain-decision`, one comment with a picture per open `decision` issue |
 | `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, a duplicate dashboard's closing comment, and on the `drive-dashboard` issue one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its runs, issues, announced takeover or give-back, weekly usage reading and issues left to others |
 

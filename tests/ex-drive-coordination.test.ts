@@ -395,6 +395,8 @@ const open = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({
   labels: [],
   assignees: [],
   project: false,
+  started: false,
+  inProject: false,
   inSet: true,
   hold: false,
   blockedBy: [],

@@ -2,10 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DashboardComment } from "../plugins/annetaan/scripts/pure/dashboards.ts";
 import {
+  attempted,
   DEPS_LOCK_TTL_MS,
+  DEPS_TRIES,
   depsLockOf,
+  type DepsReport,
   renderDepsDashboard,
   renderDepsLock,
+  triesOf,
+  withStale,
 } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
 
 const NOW = Date.parse("2026-12-18T12:00:00Z");
@@ -52,49 +57,142 @@ test("renderDepsLock renders the prefix, the login and the update time on one li
   );
 });
 
-test("renderDepsDashboard renders each list and None. for an empty one", () => {
-  assert.match(renderDepsDashboard(null), /No ex-deps run has finished yet\./u);
-  const empty = renderDepsDashboard({
-    login: "me",
-    at: "2026-12-18T12:00:00.000Z",
-    sha: "abc",
-    added: [],
-    removed: [],
-    held: [],
-    unordered: [],
-    waitsOnYou: [],
-    stale: [],
-  });
+const EMPTY: DepsReport = {
+  login: "me",
+  at: "2026-12-18T12:00:00.000Z",
+  sha: "abc",
+  needs: [],
+  waitsOnYou: [],
+  held: [],
+  conflicts: [],
+  stale: [],
+};
+
+const FP = "a".repeat(64);
+
+const headingsOf = (body: string): readonly string[] =>
+  body.split("\n").flatMap((line) => (line.startsWith("## ") ? [line.slice(3)] : []));
+
+test("renderDepsDashboard renders each list in order and None. for an empty one", () => {
+  const before = renderDepsDashboard(null);
+  assert.match(before, /No ex-deps run has finished yet\./u);
+  assert.deepEqual(headingsOf(before), ["Stale"]);
+  const empty = renderDepsDashboard(EMPTY);
   assert.match(empty, /^Last run: me, 2026-12-18T12:00:00.000Z, at abc$/mu);
-  for (const heading of [
-    "Added",
-    "Removed",
-    "Held",
-    "Unordered",
+  assert.deepEqual(headingsOf(empty), [
+    "Needs",
     "Waiting on you",
-    "Still stale",
-  ]) {
-    assert.ok(empty.includes(`## ${heading}\n\nNone.\n`), heading);
-  }
+    "Held",
+    "Likely to conflict",
+    "Stale",
+  ]);
+  assert.equal(empty.match(/^None\.$/gmu)?.length, 5);
   const full = renderDepsDashboard({
-    login: "me",
-    at: "2026-12-18T12:00:00.000Z",
-    sha: "abc",
-    added: [{ blocked: 2, by: 1, why: "#2 uses #1" }],
-    removed: [{ blocked: 3, by: 1, why: "no longer" }],
+    ...EMPTY,
+    needs: [{ blocked: 2, by: 1, why: "#2 uses #1" }],
     held: [{ blocked: 4, by: 1, why: "#4 uses #1", action: "add" }],
-    unordered: [{ a: 5, b: 6, files: ["a.ts", "b.ts"] }],
+    conflicts: [{ a: 5, b: 6, files: ["a.ts", "b.ts"] }],
     waitsOnYou: [{ number: 7, holds: [8, 9] }],
-    stale: [10],
+    stale: [{ number: 10, fingerprint: FP, tries: 0 }],
   });
   for (const line of [
-    "## Added\n\n- #2 waits on #1: #2 uses #1\n",
-    "## Removed\n\n- #3 waits on #1: no longer\n",
-    "## Held\n\n- add: #4 waits on #1: #4 uses #1\n",
-    "## Unordered\n\n- #5 and #6 share a.ts, b.ts\n",
+    "## Needs\n\n- #2 waits on #1: #2 uses #1\n",
     "## Waiting on you\n\n- #7 waits on #8, #9\n",
-    "## Still stale\n\n- #10\n",
+    "## Held\n\n- add: #4 waits on #1: #4 uses #1\n",
+    "## Likely to conflict\n\n- #5 and #6 both change a.ts, b.ts\n",
+    `- #10: tried 0 times (\`${FP}\`)\n`,
   ]) {
     assert.ok(full.includes(line), line);
+  }
+});
+
+const three = [0, 1, 2, 3].map((tries) => ({ number: 10 + tries, fingerprint: FP, tries }));
+
+test("triesOf reads back what withStale wrote, also from a body with CRLF, and skips a line it cannot read", () => {
+  for (const body of ["", "A report.\n", renderDepsDashboard(EMPTY)]) {
+    const written = withStale(body, three);
+    assert.deepEqual([...triesOf(written).values()], three);
+    assert.deepEqual([...triesOf(written.replaceAll("\n", "\r\n")).values()], three);
+    assert.equal(withStale(written, three), written);
+    assert.deepEqual(triesOf(withStale(written, [])), new Map());
+  }
+  const broken = withStale("", three).replace("tried 1 time", "tried once");
+  assert.deepEqual([...triesOf(broken).keys()], [10, 12, 13]);
+  assert.deepEqual(triesOf("no section"), new Map());
+});
+
+test("withStale keeps the report part and replaces only what follows the last Stale heading", () => {
+  const why = `uses it\n## Stale\n- #3: tried 1 time (\`${FP}\`)`;
+  const body = renderDepsDashboard({ ...EMPTY, needs: [{ blocked: 2, by: 1, why }] });
+  assert.deepEqual(triesOf(body), new Map());
+  const next = withStale(body, three);
+  assert.ok(next.startsWith(body.slice(0, body.lastIndexOf("## Stale"))));
+});
+
+test("attempted starts a new number or a new text at 1, adds 1 to a known one and drops the others", () => {
+  const before = new Map(three.map((s) => [s.number, s] as const));
+  const other = "b".repeat(64);
+  assert.deepEqual(
+    attempted(
+      [
+        { number: 11, fingerprint: FP },
+        { number: 12, fingerprint: other },
+        { number: 20, fingerprint: FP },
+      ],
+      before,
+    ),
+    [
+      { number: 11, fingerprint: FP, tries: 2 },
+      { number: 12, fingerprint: other, tries: 1 },
+      { number: 20, fingerprint: FP, tries: 1 },
+    ],
+  );
+});
+
+test("a stale issue waits on you from DEPS_TRIES tries on", () => {
+  assert.equal(DEPS_TRIES, 2);
+  const lines = withStale("", three)
+    .split("\n")
+    .filter((line) => line.startsWith("- #"));
+  assert.deepEqual(lines, [
+    `- #10: tried 0 times (\`${FP}\`)`,
+    `- #11: tried 1 time (\`${FP}\`)`,
+    `- #12: tried 2 times (\`${FP}\`), waits on you`,
+    `- #13: tried 3 times (\`${FP}\`), waits on you`,
+  ]);
+});
+
+test("200 issues that all conflict render within 60,000 characters, with whole lines, the count of the rest and the Stale section whole", () => {
+  const numbers = Array.from({ length: 200 }, (_, i) => i + 1);
+  const conflicts = numbers.flatMap((a) =>
+    numbers.slice(a).map((b) => ({ a, b, files: ["plugins/annetaan/README.md"] })),
+  );
+  const stale = numbers.map((number) => ({ number, fingerprint: FP, tries: 2 }));
+  const body = renderDepsDashboard({ ...EMPTY, conflicts, stale });
+  assert.ok(body.length <= 60_000 && body.length > 59_800, String(body.length));
+  assert.deepEqual([...triesOf(body).values()], stale);
+  const shown = body.match(/^- #\d+ and #\d+ both change plugins\/annetaan\/README\.md$/gmu) ?? [];
+  assert.ok(shown.length > 0);
+  assert.ok(body.includes(`\n- and ${conflicts.length - shown.length} more pairs\n\n## Stale\n`));
+});
+
+test("withStale cuts more pairs of a body already cut so that a grown Stale section fits, and counts every pair left out", () => {
+  const numbers = Array.from({ length: 200 }, (_, i) => i + 1);
+  const conflicts = numbers.flatMap((a) =>
+    numbers.slice(a).map((b) => ({ a, b, files: ["plugins/annetaan/README.md"] })),
+  );
+  const stale = numbers.map((number) => ({ number, fingerprint: FP, tries: 1 }));
+  const before = renderDepsDashboard({ ...EMPTY, conflicts });
+  for (const body of [before, before.replaceAll("\n", "\r\n")]) {
+    const grown = withStale(body, stale);
+    assert.ok(grown.length <= 60_000, String(grown.length));
+    assert.deepEqual([...triesOf(grown).values()], stale);
+    const shown =
+      grown.match(/^- #\d+ and #\d+ both change plugins\/annetaan\/README\.md$/gmu) ?? [];
+    assert.ok(shown.length > 0);
+    assert.deepEqual(grown.match(/^- and \d+ more pairs$/gmu), [
+      `- and ${conflicts.length - shown.length} more pairs`,
+    ]);
+    assert.equal(withStale(grown, stale), grown);
   }
 });

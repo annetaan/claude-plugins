@@ -245,8 +245,9 @@ request that conflicts later, and pj-auto's sync) runs it first, before any merg
   So a resolver settles all of a merge's conflicts or none of them.
 - A `merge-resolver-files` line next to it lists the files the resolver settles, such as
   `merge-resolver-files: [package-lock.json, packages/*/version.json]`. [ex-deps](../ex-deps/SKILL.md) and
-  [ex-drive](../ex-drive/SKILL.md) read it, and neither holds one issue back for another over such a file. List only
-  files the resolver settles: two runs that change any other file at once end in a conflict it leaves to the merge task.
+  [ex-drive](../ex-drive/SKILL.md) read it: the first lists no likely conflict over such a file, and the second
+  holds no issue back for another over one. List only files the resolver settles: two runs that change any other file
+  at once end in a conflict it leaves to the merge task.
 
 ## Decisions
 

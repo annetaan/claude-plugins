@@ -553,28 +553,31 @@ it stays in the run's work report, or in a temporary directory.
 ### ex-deps
 
 `/annetaan:ex-deps` ([details](skills/ex-deps/SKILL.md)) keeps the blocked-by relationships between your open issues
-true to what each one needs and to the files each one changes, so that two issues free to start at once never make
-changes to a file that are likely to conflict, apart from the files your merge-resolver settles. Changes are likely to
-conflict when both issues change the same section of a file, or one changes it widely. Two issues that only add to a
-file, or that change different sections of it, get no edge. A judge agent reads each issue whose text changed since its
-last judgement, and the code at origin's default branch. The skill records what it found in one `**[ex-deps]**
-Dependencies` comment per issue, draws the edges that follow, and lists what it added and removed, the pairs it could
-not order, and the issues that wait on you. Run again with nothing changed, it spawns no agent and changes no edge or
+true to what each one needs merged first, and records the files each one changes. A judge agent reads each issue whose
+text changed since its last judgement, and the code at origin's default branch. The skill records what it found in one
+`**[ex-deps]** Dependencies` comment per issue, draws the edges that follow from the needs, and lists what it added
+and removed and the issues that wait on you. Run again with nothing changed, it spawns no agent and changes no edge or
 record.
 
-The skill keeps one open issue labelled `deps-dashboard`, `ex-deps dashboard`, which it creates when it is missing.
-Its body is the report of the last run that ended well. A run holds a lock there, one `**[ex-deps]** Lock: <login>`
-comment, from its read to its last write, so one ex-deps run works at a time, whether you started it or a drive did.
-A run that finds the lock held stops, naming who holds it and when it lapses, and writes nothing. A run deletes its
-lock when it ends; the lock of a run whose machine stopped lapses 10 minutes after its last refresh. A run whose judge
-took longer than that lost its lock, and writes nothing.
+Two issues whose changes are likely to conflict get no edge. Changes are likely to conflict when both issues change
+the same section of a file, or one changes it widely, and not when they only add to it or change different sections.
+[ex-drive](#ex-drive) compares the records and does not run such a pair at once, and the dashboard lists the pairs for
+you when you pick by hand. The list is a prediction from the issues' texts, so it can miss a conflict.
 
-It orders every open issue except those labelled `decision` or `ask`, the two dashboards
-(its own `deps-dashboard` and the `drive-dashboard` of [ex-drive](#ex-drive)), and the sub-issues of a pj project,
-which `pj-auto` orders. A project's parent counts as one issue. To hold an issue back, block it by an issue labelled `ask`, which the skill
+The skill keeps one open issue labelled `deps-dashboard`, `ex-deps dashboard`, which it creates when it is missing.
+Its body shows the state the last run that ended well left: what each issue needs, what waits on you, the edges it
+held back, the pairs likely to conflict, and the issues not judged yet with how often a run tried. A run holds a lock
+there, one `**[ex-deps]** Lock: <login>` comment, from its read to its last write, so one ex-deps run works at a time,
+whether you started it or a drive did. A run that finds the lock held stops, naming who holds it and when it lapses,
+and writes nothing. A run deletes its lock when it ends; the lock of a run whose machine stopped lapses 10 minutes
+after its last refresh. A run whose judge took longer than that lost its lock, and writes nothing.
+
+It judges every open issue except those labelled `decision` or `ask`, the two dashboards (its own `deps-dashboard` and
+the `drive-dashboard` of [ex-drive](#ex-drive)), and the sub-issues of a pj project, which `pj-auto` orders. A
+project's parent counts as one issue. To hold an issue back, block it by an issue labelled `ask`, which the skill
 creates when the repository lacks it, and close that issue once you have answered it. It removes only the edges it
-drew itself, keeps off an edge you removed until either issue changes, and never changes an edge on a
-parent whose base branch exists.
+drew itself, keeps off an edge you removed until either issue changes, and never changes an edge on a parent whose
+base branch exists.
 
 To leave issues out by label, add an `exclude-labels` line to the front matter of `.claude/annetaan-settings.md`, the
 file that also holds the [level](#levels), and merge it into the default branch. It is read only there, and a value
@@ -585,9 +588,9 @@ exclude-labels: [wontfix, idea]
 ```
 
 When the repository has a `merge-resolver` (see [the workflow README](skills/workflow/README.md)), name the files it
-settles in a `merge-resolver-files` line of the same front matter. Two issues that share only such files get no edge
-between them, and the next run takes off the edges it drew for those files alone. Each item matches a whole path, and
-`*` stands for any run of characters except `/`. The line is read and checked as `exclude-labels` is:
+settles in a `merge-resolver-files` line of the same front matter. Two issues that share only such files do not count
+as likely to conflict. Each item matches a whole path, and `*` stands for any run of characters except `/`. The line
+is read and checked as `exclude-labels` is:
 
 ```yaml
 merge-resolver-files: [package-lock.json, packages/*/version.json]
@@ -608,16 +611,24 @@ opens the drive, a Claude Code session with Remote Control, in a tab of its own,
 from stays free.
 
 When an issue changed since ex-deps last judged it, the drive starts `/annetaan:ex-deps` in a tab, so that the
-blocked-by relationships are current, and picks nothing until that ex-deps has ended. While any ex-deps run holds
-its lock, whether a drive or you started it, the drive starts neither ex-deps nor a run. Before a run starts, the drive
-claims its issue: it assigns the issue to your account, reads it again and labels it `driving`. A plain issue you
-took by hand meanwhile carries `doing`, and the drive leaves it to you as it is. When your account was taken off the
-issue meanwhile, the drive writes nothing more on it. Then it starts up to `runs` runs at once, three by default, each in
-a tab of its own with Remote Control named `<space>: #<n>`: `/annetaan:ex-workflow` for a plain issue and
-`/annetaan:ex-pj-auto` for a project parent. It picks only issues that no open issue blocks, lowest number first, never
-starts two issues at once whose ex-deps records show changes to a file that are likely to conflict (both change the
-same section, or one changes the file widely), other than a file `merge-resolver-files` lists, and leaves alone a plain
-issue labelled `doing`, and a project parent whose next step waits on you. Each run starts with your own settings and
+blocked-by relationships and the records are current, and picks nothing until that ex-deps has ended. When ex-deps
+fails to judge an issue, the drive first starts what else is ready, then tries ex-deps once more. After 2 failed tries
+on one text it leaves that issue to you and goes on with the others: the digest and the `deps-dashboard` issue name
+it, and the drive tries again once you edit it. While any ex-deps run holds its lock, whether a drive or you started
+it, the drive starts neither ex-deps nor a run. Before a run starts, the drive claims its issue: it assigns the issue
+to your account, reads it again and labels it `driving`. A plain issue you took by hand meanwhile carries `doing`, and
+the drive leaves it to you as it is. When your account was taken off the issue meanwhile, the drive writes nothing
+more on it. Then it starts up to `runs` runs at once, three by default, each in a tab of its own with Remote Control
+named `<space>: #<n>`: `/annetaan:ex-workflow` for a plain issue and `/annetaan:ex-pj-auto` for a project parent. It
+picks only issues that no open issue blocks, and leaves alone a plain issue labelled `doing`, and a project parent
+whose next step waits on you. Work already begun goes first: its own runs to take up again, then a silent machine's
+issues and project parents that were started, then the rest, each lowest number first.
+
+It never starts an issue whose ex-deps record shows changes likely to conflict with those of an issue that is worked
+on, was begun when it was not, or was picked before it (both change the same section of a file, or one changes it
+widely), other than in a file `merge-resolver-files` lists. A started project parent holds back such issues also while
+it waits on you, because its branch holds work that is not merged. This saves merge work and is no guarantee: the
+records are predictions, and two drives can pick from different reads. Each run starts with your own settings and
 permissions.
 
 Between reports a script runs the drive's rounds itself, every 2 minutes and whenever a run's turn ends, and the drive
@@ -698,17 +709,17 @@ When two machines claim one issue at once, the earlier assignment wins and the o
 another drive returned meanwhile carries `ask`, and the drive takes your account off it and starts nothing there.
 
 When several members could start an issue, it goes to the one with the most weekly usage to spare: that member takes
-as many issues as it has free slots, lowest number first, then the next one. The spare is what the member may still
-use of the 7-day window, `100 - keep - used` percent, divided by the hours left until the window resets, at least 1:
-a member at 50% with 1.7 hours to its reset goes before one at 0% with 3.5 days to go. A member that is silent, full
-or over its usage line is skipped, equal spares go by login, and the percents are compared as they are, whatever
-plan each member has. A member whose usage reading is missing or older than 10 minutes gets no issue until its drive
-reads the usage again, and the others go on without it. An issue nobody took 15 minutes after a drive first left it
-starts on that drive. A drive started again takes its own issues back at once. Update the plugin on every machine: the
-others pass over a drive of an older version that writes no reading in this form. An older drive that does write one
-still starts nothing new while any member's reading is missing or old, so an issue left to it can wait up to 15
-minutes. An older drive also ignores a takeover or a give-back another machine announced, so both can run one issue,
-or one can change the labels of an issue the other runs.
+as many issues as it has free slots, work already begun first and then lowest number first, then the next one. The
+spare is what the member may still use of the 7-day window, `100 - keep - used` percent, divided by the hours left
+until the window resets, at least 1: a member at 50% with 1.7 hours to its reset goes before one at 0% with 3.5 days
+to go. A member that is silent, full or over its usage line is skipped, equal spares go by login, and the percents are
+compared as they are, whatever plan each member has. A member whose usage reading is missing or older than 10 minutes
+gets no issue until its drive reads the usage again, and the others go on without it. An issue nobody took 15 minutes
+after a drive first left it starts on that drive. A drive started again takes its own issues back at once. Update the
+plugin on every machine: the others pass over a drive of an older version that writes no reading in this form. An
+older drive that does write one still starts nothing new while any member's reading is missing or old, so an issue
+left to it can wait up to 15 minutes. An older drive also ignores a takeover or a give-back another machine announced,
+so both can run one issue, or one can change the labels of an issue the other runs.
 
 Who holds an issue shows on the issue itself: its assignee and `driving`. A machine whose comment has not changed for 15
 minutes is silent, and another drive takes over the issues assigned to its account and labelled `driving`, whatever the

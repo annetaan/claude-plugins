@@ -24,7 +24,7 @@ import {
   WAIT_CEILING_SECONDS,
   type Start,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
-import { staleHashOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+import { attempted, triesOf, withStale } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
 import type { MacSleep } from "../plugins/annetaan/scripts/pmset.ts";
 import {
   heartbeatAt,
@@ -1081,10 +1081,7 @@ test("a round starts ex-deps with no lock comment and picks nothing while ex-dep
   assert.match(reportOf(got.out), /^Dashboard: https:\/\/github\.com\/o\/r\/issues\/100$/mu);
   assert.deepEqual(hcCalls(got.calls, "run"), [runArgs({ kind: "deps", issue: null, url: null })]);
   assert.ok(hcCalls(got.calls, "run")[0]?.includes("--no-notify"));
-  const stale = labelCalls(got.calls);
-  assert.equal(stale.length, 1);
-  assert.match(stale[0]?.[1] ?? "", /^annetaan\.ex-drive\.stale=[0-9a-f]{64}$/u);
-  assert.notEqual(stale[0]?.[1], `annetaan.ex-drive.stale=${staleHashOf([])}`);
+  assert.deepEqual(labelCalls(got.calls), []);
   assert.deepEqual(lockNotes(), []);
   assert.ok(
     commentWrites(got.calls).every((line) => line.includes("Machine: ")),
@@ -1126,13 +1123,69 @@ test("a round starts ex-deps with no lock comment and picks nothing while ex-dep
   );
 });
 
-test("a round clears the stale label when it closes its ex-deps terminal while a lock is live", () => {
+test("flow 1: a failed judgement is tried once more, and the drive then goes on picking the other issues and names the one ex-deps gave up", () => {
+  const [other] = judged([plain(6)]);
+  assert.ok(other !== undefined);
+  setup({
+    terminals: [drive()],
+    issues: [plain(5), other, dashboardIssue(50), depsDashboardIssue(60)],
+  });
+  const deps = [runArgs({ kind: "deps", issue: null, url: null })];
+  const fingerprint = fingerprintOf({ title: "Issue 5", body: "Body of 5.", subIssues: [] });
+  const round = () => {
+    const got = serveAsked();
+    assert.deepEqual(labelCalls(got.calls), []);
+    return { out: got.out, runs: hcCalls(got.calls, "run") };
+  };
+  const depsFails = (): void => {
+    const s = fakeState();
+    for (const i of s.issues.filter((found) => found.number === 60)) {
+      i.body = withStale(i.body, attempted([{ number: 5, fingerprint }], triesOf(i.body)));
+    }
+    for (const t of s.terminals.filter((found) => found.labels["annetaan.ex-drive"] === "deps")) {
+      t.status = { state: "done" };
+    }
+    saveFake(s);
+  };
+  assert.deepEqual(round().runs, deps);
+  depsFails();
+  const closing = round();
+  assert.deepEqual(eventsOf(closing.out).closed, ["deps"]);
+  assert.deepEqual(startedIssues(closing.out), [6]);
+  assert.deepEqual(round().runs, deps);
+  depsFails();
+  assert.deepEqual(eventsOf(round().out).closed, ["deps"]);
+  assert.deepEqual(round().runs, []);
+  const merged = fakeState();
+  for (const i of merged.issues.filter((found) => found.number === 6)) {
+    i.state = "CLOSED";
+    i.closedAt = "2026-12-01T00:00:00Z";
+  }
+  for (const t of merged.terminals.filter((found) => found.address !== "t1")) {
+    t.state = "finished";
+  }
+  saveFake(merged);
+  const idle = round();
+  assert.equal(idle.out["status"], "idle");
+  assert.deepEqual(idle.runs, []);
+  assert.ok(
+    reportOf(idle.out).includes(
+      "- ex-deps tried 2 times to judge each of these and failed: https://github.com/o/r/issues/5\n",
+    ),
+    reportOf(idle.out),
+  );
+  const edited = fakeState();
+  for (const i of edited.issues.filter((found) => found.number === 5)) {
+    i.body = "Rewritten.";
+  }
+  saveFake(edited);
+  assert.deepEqual(round().runs, deps);
+});
+
+test("a round that closes its ex-deps terminal under another run's live lock starts nothing until the lock is free", () => {
   for (const status of ["done", "blocked"] as const) {
     setup({
-      terminals: [
-        drive({ "annetaan.ex-drive.stale": "0".repeat(64) }),
-        child("t2", "deps", null, true, status),
-      ],
+      terminals: [drive(), child("t2", "deps", null, true, status)],
       tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
       issues: [plain(5), dashboardIssue(50), depsDashboardIssue(60)],
       notes: [depsLock(1, 60, "other", 60_000)],
@@ -1140,7 +1193,7 @@ test("a round clears the stale label when it closes its ex-deps terminal while a
     const got = serveAsked();
     assert.deepEqual(eventsOf(got.out).closed, ["deps"]);
     assert.deepEqual(eventsOf(got.out).superseded, []);
-    assert.deepEqual(labelCalls(got.calls), [["t1", "annetaan.ex-drive.stale="]]);
+    assert.deepEqual(labelCalls(got.calls), []);
     assert.deepEqual(hcCalls(got.calls, "run"), []);
     assert.deepEqual(
       lockNotes().map((n) => [n.id, n.login]),
@@ -1154,14 +1207,6 @@ test("a round clears the stale label when it closes its ex-deps terminal while a
       runArgs({ kind: "deps", issue: null, url: null }),
     ]);
   }
-  afterDeps({
-    terminals: [
-      drive({ "annetaan.ex-drive.stale": "0".repeat(64) }),
-      child("t2", "deps", null, true, "done"),
-    ],
-  });
-  const free = serveAsked();
-  assert.ok(!labelCalls(free.calls).some((call) => call[1] === "annetaan.ex-drive.stale="));
 });
 
 test("a round edits the dashboard body with no lock comment while another run holds ex-deps's lock", () => {
@@ -1840,12 +1885,6 @@ test("a round holds the ex-deps start too when there is no room", () => {
   const got = serveAsked();
   assert.equal(got.out["status"], "held");
   assert.deepEqual(hcCalls(got.calls, "run"), []);
-  assert.ok(
-    labelCalls(got.calls).every(
-      (call) => !call.some((l) => l.startsWith("annetaan.ex-drive.stale")),
-    ),
-  );
-  assert.equal(driveLabelsNow()["annetaan.ex-drive.stale"], undefined);
   assert.deepEqual(lockNotes(), []);
 });
 
@@ -3473,27 +3512,6 @@ test("a release that failed after it took the login off starts the issue again",
   const got = serveAsked();
   assert.deepEqual(startedIssues(got.out), [5]);
   assert.deepEqual(eventsOf(got.out).superseded, []);
-});
-
-test("a round that fails after it closed an ex-deps terminal under a live lock still clears the stale label", () => {
-  const stale = "annetaan.ex-drive.stale";
-  stoppedRun({
-    terminals: [
-      drive({ [stale]: "0".repeat(64) }),
-      child("t2", "deps", null, true, "done"),
-      child("t3", "run", 5, true, "blocked"),
-    ],
-    issues: judged([
-      plain(5, { assignees: [ME], labels: ["driving"] }),
-      dashboardIssue(50),
-      depsDashboardIssue(60),
-    ]),
-    notes: [depsLock(1, 60, "other", 60_000)],
-  });
-  const got = serveAsked();
-  assert.equal(got.out["status"], "failing");
-  assert.deepEqual(eventsOf(got.out).closed, ["deps"]);
-  assert.equal(driveLabelsNow()[stale], undefined);
 });
 
 test("serve waits a full poll after a failed round while a held time is past", () => {

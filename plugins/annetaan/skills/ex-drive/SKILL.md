@@ -7,10 +7,14 @@ description: Keeps express runs going on the repository's open issues, in Herdr.
 
 Keeps express runs going in tabs of a Herdr.app space, and looks at GitHub again every 2 minutes, until its tab
 closes. The drive is one Claude Code session in a tab of its own, `ex-drive`. It starts `/annetaan:ex-deps` when an
-issue changed since ex-deps last judged it, then up to `runs` runs, each in a tab of its own: `/annetaan:ex-workflow`
-for a plain issue and `/annetaan:ex-pj-auto` for a project parent. It starts anything only while the usage windows
-have room, keeping 20% of the 5-hour window and `keep` percent of the 7-day one unused, and never stops a run already
-going. One script, `drive.sh`, makes every decision; the plugin README describes them.
+issue changed since ex-deps last judged it, at most 2 times for one text, then up to `runs` runs, each in a tab of its
+own: `/annetaan:ex-workflow` for a plain issue and `/annetaan:ex-pj-auto` for a project parent. It starts anything
+only while the usage windows have room, keeping 20% of the 5-hour window and `keep` percent of the 7-day one unused,
+and never stops a run already going. One script, `drive.sh`, makes every decision; the plugin README describes them.
+
+The drive does not run two issues at once when their ex-deps records show changes that are likely to conflict. That
+saves merge work and is no guarantee: the judge predicts the files from the issue's text and cannot name all of them,
+and two drives can pick from different reads. A conflict that still comes is resolved by the run that meets it.
 
 One person needs no setup for this. In a team, each member runs one drive, on their own machine and GitHub account,
 and the drives share what they hold on GitHub.

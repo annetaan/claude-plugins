@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { DEPS_TRIES, triesAt, type StaleIssue } from "../../../../scripts/pure/deps-dashboard.ts";
 import {
   blockersOf,
   conflictingFiles,
@@ -44,6 +44,8 @@ export type OpenIssue = {
   readonly labels: readonly string[];
   readonly assignees: readonly string[];
   readonly project: boolean;
+  readonly started: boolean;
+  readonly inProject: boolean;
   readonly inSet: boolean;
   readonly hold: boolean;
   readonly blockedBy: readonly number[];
@@ -57,7 +59,7 @@ export type TickState = {
   readonly ends: ReadonlyMap<number, IssueEnd>;
   readonly shown: Shown;
   readonly issues: readonly OpenIssue[];
-  readonly lastStale: string | null;
+  readonly tries: ReadonlyMap<number, StaleIssue>;
   readonly login: string;
   readonly silent: ReadonlyMap<string, number | null>;
   readonly depsLocked: boolean;
@@ -88,7 +90,6 @@ export type Plan = {
   readonly shared: readonly RunStart[];
   readonly passed: ReadonlyMap<number, number>;
   readonly idle: boolean;
-  readonly staleHash: string;
 };
 
 export type Wait =
@@ -188,6 +189,9 @@ export const stopOf = (
 export const holdsIssue = (outcome: Outcome): boolean =>
   outcome !== "finished" && outcome !== "released" && outcome !== "superseded";
 
+const triedOut = (tries: TickState["tries"], issue: OpenIssue): boolean =>
+  triesAt(tries, issue) >= DEPS_TRIES;
+
 const depsPhase = (
   judged: readonly Judged[],
   stale: readonly OpenIssue[],
@@ -196,10 +200,8 @@ const depsPhase = (
   if (state.depsLocked || judged.some((j) => j.terminal.kind === "deps" && j.outcome === "going")) {
     return "going";
   }
-  if (stale.length === 0) {
-    return "pick";
-  }
-  return staleHashOf(stale) === state.lastStale ? "pick" : "start";
+  const closesDeps = judged.some((j) => j.terminal.kind === "deps");
+  return !closesDeps && stale.some((issue) => !triedOut(state.tries, issue)) ? "start" : "pick";
 };
 
 const numbersOf = (issues: readonly OpenIssue[]): ReadonlySet<number> =>
@@ -325,15 +327,36 @@ export const startable = (
   return starts;
 };
 
-export const staleHashOf = (stale: readonly OpenIssue[]): string =>
-  createHash("sha256")
-    .update(
-      stale
-        .map((issue) => `${issue.number}:${issue.fingerprint}`)
-        .toSorted()
-        .join("\n"),
-    )
-    .digest("hex");
+type Rank = "held" | "orphan" | "begun" | "new" | "none";
+
+const rankOf = (issue: OpenIssue, standing: Standing | undefined): Rank => {
+  const doing = issue.labels.includes("doing");
+  switch (standing) {
+    case "running":
+    case "elsewhere":
+    case "person":
+    case "announced":
+      return "held";
+    case "orphan":
+      return "orphan";
+    case "silent":
+      return "begun";
+    case "free":
+      return issue.started || doing ? "begun" : "new";
+    case "released":
+      return issue.started || doing ? "begun" : "none";
+    case "out":
+      if (issue.inProject) {
+        return "none";
+      }
+      if (doing || (issue.labels.includes("driving") && issue.assignees.length > 0)) {
+        return "held";
+      }
+      return issue.started ? "begun" : "none";
+    case undefined:
+      return "none";
+  }
+};
 
 type Picked = { readonly starts: readonly Start[]; readonly shared: readonly RunStart[] };
 
@@ -349,26 +372,25 @@ const pickedOf = (
   if (round.deps === "start") {
     return { starts: [DEPS_START], shared: [] };
   }
-  const heldFiles = standingAs(state, round, ["running", "elsewhere", "person", "announced"]).map(
-    filesOf,
+  const ranks = new Map(
+    state.issues.map((issue) => [issue.number, rankOf(issue, round.standings.get(issue.number))]),
   );
-  const isOrphan = (issue: OpenIssue): boolean => round.standings.get(issue.number) === "orphan";
-  const starts = startable(
-    candidates.filter(isOrphan),
-    nexts,
-    heldFiles,
-    state.settledFiles,
-    round.free,
-  );
+  const filesIn = (...wanted: readonly Rank[]): readonly (readonly FileTouch[])[] =>
+    state.issues.filter((issue) => wanted.includes(ranks.get(issue.number) ?? "none")).map(filesOf);
+  const pick = (rank: Rank, above: readonly Rank[], limit: number): readonly RunStart[] =>
+    startable(
+      candidates.filter((issue) => ranks.get(issue.number) === rank),
+      nexts,
+      filesIn(...above),
+      state.settledFiles,
+      limit,
+    );
+  const starts = pick("orphan", ["held"], round.free);
   const left = round.free - starts.length;
-  const shared = startable(
-    candidates.filter((issue) => !isOrphan(issue)),
-    nexts,
-    [...heldFiles, ...state.issues.filter(isOrphan).map(filesOf)],
-    state.settledFiles,
-    left === 0 ? 0 : state.others.reduce((sum, other) => sum + other.free, left),
-  );
-  return { starts, shared };
+  const limit = left === 0 ? 0 : state.others.reduce((sum, other) => sum + other.free, left);
+  const begun = pick("begun", ["held", "orphan"], limit);
+  const fresh = pick("new", ["held", "orphan", "begun"], limit - begun.length);
+  return { starts, shared: [...begun, ...fresh] };
 };
 
 export const plan = (state: TickState, nexts: ReadonlyMap<number, NextRead>): Plan => {
@@ -385,7 +407,6 @@ export const plan = (state: TickState, nexts: ReadonlyMap<number, NextRead>): Pl
       [...state.passed].filter(([issue]: readonly [number, number]) => open.has(issue)),
     ),
     idle: starts.length === 0 && shared.length === 0 && !going,
-    staleHash: staleHashOf(round.stale),
   };
 };
 
@@ -462,10 +483,11 @@ export const waitsOf = (
   nexts: ReadonlyMap<number, NextRead>,
 ): readonly Wait[] => {
   const round = roundOf(state);
+  const unjudged = round.stale.filter((issue) => triedOut(state.tries, issue));
   return [
-    ...(round.stale.length === 0
+    ...(unjudged.length === 0
       ? []
-      : [{ why: "unjudged", issues: round.stale.map((issue) => issue.url) } as const]),
+      : [{ why: "unjudged", issues: unjudged.map((issue) => issue.url) } as const]),
     ...holdWaits(state.issues),
     ...projectWaits(candidatesOf(state, round), nexts),
     ...takenWaits(state, round),

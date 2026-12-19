@@ -28,7 +28,12 @@ import { macSleep } from "../../../scripts/pmset.ts";
 import { readExpressNext } from "../../../scripts/project.ts";
 import { pause } from "../../../scripts/clock.ts";
 import { DRIVE_HEARTBEAT_PREFIX, DRIVE_MARKER } from "../../../scripts/pure/comment-markers.ts";
-import { DEPS_LOCK_TTL_MS, depsLockOf } from "../../../scripts/pure/deps-dashboard.ts";
+import {
+  DEPS_LOCK_TTL_MS,
+  DEPS_TRIES,
+  depsLockOf,
+  triesOf,
+} from "../../../scripts/pure/deps-dashboard.ts";
 import { ROLE_LABEL, roleOf, type CoreDetail } from "../../../scripts/pure/drive-terminal.ts";
 import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
 import { field, parseJson } from "../../../scripts/pure/pr-checks.ts";
@@ -60,7 +65,6 @@ import {
   RUNS_LABEL,
   serveArgv,
   SHOWN_LABEL,
-  STALE_LABEL,
   shownOf,
   spaceOf,
   topicOf,
@@ -238,10 +242,10 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         nothing on it. No drive starts an announced issue that is assigned to nobody. The drive reads the lock of ex-deps on the lowest open issue labelled
         ${DEPS_DASHBOARD_LABEL} and holds none: while that lock is live, whoever holds it, the drive starts nothing,
         neither ex-deps nor a run. ex-deps takes and releases the lock itself, and the lock lapses
-        ${DEPS_LOCK_TTL_MS / 60_000} minutes after its last refresh. Otherwise ex-deps starts only when the set of stale
-        issues changed. The drive edits the dashboard's body whenever it differs from what it renders, with no
-        lock. An ex-deps terminal this round closes while the lock is live clears the drive's ${STALE_LABEL}
-        label, so ex-deps starts again once the lock is free. A run starts only after the
+        ${DEPS_LOCK_TTL_MS / 60_000} minutes after its last refresh. Otherwise ex-deps starts when an issue's present text is
+        not judged and was tried fewer than ${DEPS_TRIES} times, as ## Stale in the body of that issue counts, but never in the
+        round that closes an ex-deps terminal. The drive edits the dashboard's body whenever it differs from what it
+        renders, with no lock. A run starts only after the
         drive's login won the claim on its issue. The drive reads the issue again, and drops the claim or the takeover
         with nothing written on it when a person labelled the plain issue doing since the round read it. Then it takes
         the silent login off in a takeover, assigns the issue to its own and reads the issue once more. When
@@ -268,7 +272,11 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         note waits. A step that fails is tried again in every round. A run's worktrees are those whose
         annetaan-run.json, which the worktree's creation writes into its git directory, names the run's terminal.
         Issues go to the member with the most weekly usage to spare. The drive starts ex-deps and its own orphans
-        whatever is left. Every other issue that can start is dealt out in number order: the
+        whatever is left. Every other issue that can start is dealt out, first the ones begun (a silent machine's issue,
+        and a project parent whose base branch is there or that is labelled doing), then the new ones, each in number
+        order. An issue starts only when its ex-deps record is likely to conflict neither with an issue worked on now, in
+        the set or outside it, nor with one that comes before it: the drive's own orphans, then the begun ones, whether
+        or not they can start, then the new ones picked in this round. The
         member with the most spare takes as many as its free slots, then the next one, equal spares by login. A
         member's spare is (100 - keep - the percent of the 7-day window used) divided by the hours from its reading
         to the window's reset, at least 1, in percent per hour. The members are this drive and every other one
@@ -305,9 +313,8 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         issues, but driving comes off an issue a person took. An ex-deps terminal finished once its turn is over,
         done or idle, and is never counted with the last. A report also names each lost run the drive cleaned up
         after, with the pull requests, branches and worktrees it removed, and a cleaning that failed, once per error.
-        What waits on the user in a digest: issues of the set still stale after the last ex-deps, left out of the
-        pick, for which ex-deps starts again once the stale set changes (the sha256 kept in the drive's
-        ${STALE_LABEL} label) or once an ex-deps terminal closed while the lock was live; an open ask, decision or
+        What waits on the user in a digest: issues of the set whose present text ex-deps tried ${DEPS_TRIES} times
+        and did not judge, left out of the pick until they are edited or the user runs ex-deps; an open ask, decision or
         excluded issue and the issues it holds back; a parent free to start whose project.sh --next --express
         names no step for ex-pj-auto, or stops; an issue no drive terminal holds, with its pull requests: a plain
         one labelled doing that is unassigned or assigned to the drive's login, or a plain issue or a parent
@@ -749,6 +756,11 @@ const depsLocked = (full: string, now: number): boolean => {
   return n !== null && depsLockOf(commentsOf(full, n), now).holder !== null;
 };
 
+const depsDashboardBody = (issues: readonly Issue[]): string =>
+  issues
+    .filter((issue) => issue.labels.includes(DEPS_DASHBOARD_LABEL))
+    .toSorted((a, b) => a.number - b.number)[0]?.body ?? "";
+
 type OwnComment = { readonly id: number; readonly body: string };
 
 const machineRefreshed = (full: string, n: number, login: string, now: number): OwnComment => {
@@ -1074,7 +1086,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       ends,
       shown: shownOf(all),
       issues: github.issues,
-      lastStale: own.labels?.[STALE_LABEL] ?? null,
+      tries: triesOf(depsDashboardBody(github.issues)),
       login,
       silent: silentMachinesOf(heartbeats, login),
       depsLocked: locked,
@@ -1112,12 +1124,6 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     let askEnsured = github.askExists;
     for (const n of planned.round.takenByHand) {
       gh(["issue", "edit", String(n), "--remove-label", "driving"]);
-    }
-    if (
-      locked &&
-      planned.round.judged.some((j) => j.terminal.kind === "deps" && j.outcome !== "going")
-    ) {
-      core(["label", self, `${STALE_LABEL}=`]);
     }
     for (const { terminal, outcome } of planned.round.judged) {
       const n = terminal.issue;
@@ -1284,9 +1290,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         core(["label", self, `${HELD_LABEL}=`]);
       }
       for (const s of [...planned.starts, ...deal.starts]) {
-        if (s.kind === "deps") {
-          core(["label", self, `${STALE_LABEL}=${planned.staleHash}`]);
-        } else {
+        if (s.kind !== "deps") {
           const issue = github.issues.find((found) => found.number === s.issue);
           if (
             issue === undefined ||

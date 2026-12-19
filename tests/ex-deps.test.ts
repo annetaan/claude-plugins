@@ -5,7 +5,12 @@ import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { FileTouch } from "../plugins/annetaan/scripts/pure/deps-record.ts";
+import { triesOf } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
+import {
+  fingerprintOf,
+  renderRecord,
+  type FileTouch,
+} from "../plugins/annetaan/scripts/pure/deps-record.ts";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/skills/ex-deps/scripts/deps.sh");
 
@@ -92,6 +97,10 @@ if (said === "repo view --json nameWithOwner") {
   }
 } else if (args[0] === "api" && issuePath !== undefined) {
   const n = Number(issuePath.split("/")[4]);
+  if (field("body").length > 65536) {
+    process.stderr.write("gh: Validation Failed: body is too long (HTTP 422)\\n");
+    process.exit(1);
+  }
   byNo(n).body = field("body");
   log("dashboard: body " + n);
   process.stdout.write(url(n) + "\\n");
@@ -417,7 +426,7 @@ test("read leaves decision issues, ask issues and sub-issues of a project out of
   assert.deepEqual(written(), []);
 });
 
-test("read leaves a drive-dashboard issue out of the set, also with ask, and counts an assigned issue as underway", () => {
+test("read leaves a drive-dashboard issue out of the set, also with ask", () => {
   setSetting(null);
   setup([
     plain(1),
@@ -427,16 +436,6 @@ test("read leaves a drive-dashboard issue out of the set, also with ask, and cou
   ]);
   const read = deps("read");
   assert.deepEqual(read["set"], [1, 2]);
-  const file = JSON.parse(readFileSync(String(read["file"]), "utf8")) as {
-    issues: { number: number; underway: boolean }[];
-  };
-  assert.deepEqual(
-    file.issues.map((i) => [i.number, i.underway]),
-    [
-      [1, false],
-      [2, true],
-    ],
-  );
 });
 
 test("apply lists no issue blocked by a drive-dashboard issue labelled ask as waiting on you", () => {
@@ -490,33 +489,72 @@ test("a malformed exclude-labels in .claude/annetaan-settings.md stops read and 
   setSetting(null);
 });
 
-test("edges drawn only for a file merge-resolver-files settles come off at the next run with nothing judged again, and the others stay", () => {
+const judgedIssue = (
+  number: number,
+  files: readonly string[],
+  owned: readonly number[],
+  more: Partial<FakeIssue> = {},
+): FakeIssue => {
+  const made = plain(number, { blockedBy: [...owned], ...more });
+  return {
+    ...made,
+    comments: [
+      {
+        id: number,
+        body: renderRecord({
+          fingerprint: fingerprintOf({ title: made.title, body: made.body, subIssues: [] }),
+          files: files.map((path) => ({ path, kind: "wide" })),
+          needs: [],
+          owned,
+          keptOff: [],
+        }),
+      },
+    ],
+  };
+};
+
+test("edges an earlier run drew for conflicts come off at one read and apply with nothing judged, and a person's edge stays", () => {
   setSetting(null);
-  setup([plain(1), plain(2), plain(3), plain(4)]);
-  const settled = "plugins/a/plugin.json";
-  const first = run({
-    1: { files: [settled, "src/a.ts"] },
-    2: { files: [settled] },
-    3: { files: [settled], needs: [1] },
-    4: { files: [settled, "src/a.ts"] },
-  });
-  assert.equal(first["status"], "ok");
-  assert.deepEqual([2, 3, 4].map(blockedBy), [[1], [1, 2], [1, 2, 3]]);
-  setSetting(settingsWith("merge-resolver-files: [plugins/*/plugin.json]"));
+  setup([
+    judgedIssue(1, ["a.ts"], []),
+    judgedIssue(2, ["a.ts", "b.ts"], [1]),
+    judgedIssue(3, ["b.ts"], [2], { blockedBy: [1, 2] }),
+    dashboardIssue(50),
+  ]);
   assert.deepEqual(deps("read")["stale"], []);
   const applied = deps("apply");
   assert.deepEqual([applied["status"], applied["added"]], ["ok", []]);
   assert.deepEqual(pairsOf(applied["removed"]), [
     [2, 1],
     [3, 2],
-    [4, 2],
-    [4, 3],
   ]);
-  assert.deepEqual([2, 3, 4].map(blockedBy), [[], [1], [1]]);
-  assert.match(recordOf(2), /plugins\/a\/plugin\.json/u);
+  assert.deepEqual([2, 3].map(blockedBy), [[], [1]]);
+  assert.ok(
+    bodyOf(50).includes(
+      "## Likely to conflict\n\n- #1 and #2 both change a.ts\n- #2 and #3 both change b.ts\n",
+    ),
+    bodyOf(50),
+  );
   clearWrites();
   assert.deepEqual(deps("read")["stale"], []);
   assert.deepEqual([deps("apply")["removed"], written()], [[], []]);
+});
+
+test("the dashboard lists no pair for a file merge-resolver-files settles", () => {
+  setSetting(settingsWith("merge-resolver-files: [plugins/*/plugin.json]"));
+  const settled = "plugins/a/plugin.json";
+  setup([
+    judgedIssue(1, [settled, "src/a.ts"], []),
+    judgedIssue(2, [settled], []),
+    judgedIssue(3, [settled, "src/a.ts"], []),
+    dashboardIssue(50),
+  ]);
+  deps("read");
+  deps("apply");
+  assert.ok(
+    bodyOf(50).includes("## Likely to conflict\n\n- #1 and #3 both change src/a.ts\n\n## Stale\n"),
+    bodyOf(50),
+  );
   setSetting(null);
 });
 
@@ -689,20 +727,28 @@ test("flow 1: a first run judges every issue, adds the edges and writes one reco
     4: {},
   });
   assert.equal(applied["status"], "ok");
-  assert.deepEqual(pairsOf(applied["added"]), [
-    [2, 1],
-    [3, 1],
-  ]);
+  assert.deepEqual(pairsOf(applied["added"]), [[3, 1]]);
   assert.deepEqual(applied["records"], [1, 2, 3, 4]);
   assert.deepEqual(applied["stale"], []);
-  assert.deepEqual([blockedBy(2), blockedBy(3)], [[1], [1]]);
+  assert.deepEqual([blockedBy(2), blockedBy(3)], [[], [1]]);
+  assert.deepEqual(Object.keys(applied), [
+    "status",
+    "added",
+    "removed",
+    "keptOff",
+    "held",
+    "waitsOnYou",
+    "stale",
+    "records",
+    "dashboard",
+  ]);
   assert.match(recordOf(3), /^\*\*\[ex-deps\]\*\* Dependencies\n/u);
   assert.match(recordOf(3), /Needs first:\n- #1: #3 uses #1\n\nBlocked by ex-deps:\n- #1\n/u);
 });
 
 test("flow 2: a second apply right after the first writes nothing", () => {
   setup([plain(1), plain(2)]);
-  run({ 1: { files: ["a.ts"] }, 2: { files: ["a.ts"] } });
+  run({ 1: { files: ["a.ts"] }, 2: { files: ["a.ts"], needs: [1] } });
   clearWrites();
   const read = deps("read");
   assert.deepEqual(read["stale"], []);
@@ -739,17 +785,15 @@ test("flow 4: an edge a person removed stays off until either issue is judged ag
   assert.deepEqual(blockedBy(2), [1]);
 });
 
-test("flow 5: an ask issue holds what it blocks, and an issue that only shares files goes first", () => {
+test("flow 5: an ask issue holds what it blocks, and an issue that only shares files with one of them waits on nothing", () => {
   setup([plain(1, { blockedBy: [9] }), plain(2), plain(3), plain(9, { labels: ["ask"] })]);
   const applied = run({
     1: { files: ["a.ts"] },
     2: { needs: [1] },
     3: { files: ["a.ts"] },
   });
-  assert.deepEqual(pairsOf(applied["added"]), [
-    [1, 3],
-    [2, 1],
-  ]);
+  assert.deepEqual(pairsOf(applied["added"]), [[2, 1]]);
+  assert.deepEqual(blockedBy(3), []);
   assert.deepEqual(applied["waitsOnYou"], [
     { number: 1, holds: [9] },
     { number: 2, holds: [9] },
@@ -757,30 +801,20 @@ test("flow 5: an ask issue holds what it blocks, and an issue that only shares f
   assert.deepEqual(blockedBy(9), []);
 });
 
-for (const [path, turn] of [
-  ["doing on the second issue", () => edit(2, { labels: ["doing"] })],
-  ["a hold on the first issue", () => edit(1, { blockedBy: [9] })],
-] as const) {
-  test(`apply reverses a shared-files edge after ${path}, removing the old edge before adding the new one`, () => {
-    setup([plain(1), plain(2), plain(9, { labels: ["ask"] })]);
-    run({ 1: { files: ["a.ts"] }, 2: { files: ["a.ts"] } });
-    assert.deepEqual(blockedBy(2), [1]);
-    turn();
-    clearWrites();
-    deps("read");
-    const applied = deps("apply");
-    assert.deepEqual(
-      [pairsOf(applied["removed"]), pairsOf(applied["added"])],
-      [[[2, 1]], [[1, 2]]],
-    );
-    assert.ok(blockedBy(1).includes(2));
-    assert.ok(!blockedBy(2).includes(1));
-    const lines = written();
-    const removal = lines.indexOf("issue edit 2 --remove-blocked-by 1");
-    const addition = lines.indexOf("issue edit 1 --add-blocked-by 2");
-    assert.ok(removal !== -1 && removal < addition, lines.join("\n"));
-  });
-}
+test("apply turns a need round by removing the old edge before adding the new one", () => {
+  setup([plain(1), plain(2)]);
+  run({ 1: {}, 2: { needs: [1] } });
+  assert.deepEqual(blockedBy(2), [1]);
+  edit(1, { body: "Body of 1, rewritten." });
+  clearWrites();
+  const applied = run({ 1: { needs: [2] } });
+  assert.deepEqual([pairsOf(applied["removed"]), pairsOf(applied["added"])], [[[2, 1]], [[1, 2]]]);
+  assert.deepEqual([blockedBy(1), blockedBy(2)], [[2], []]);
+  const lines = written();
+  const removal = lines.indexOf("issue edit 2 --remove-blocked-by 1");
+  const addition = lines.indexOf("issue edit 1 --add-blocked-by 2");
+  assert.ok(removal !== -1 && removal < addition, lines.join("\n"));
+});
 
 test("flow 6: a blocker that closes gets no edge and leaves the records", () => {
   setup([plain(1), plain(2)]);
@@ -864,7 +898,7 @@ test("read creates the deps-dashboard issue, takes the lock, and apply writes th
     comment: 101,
     applies: 0,
   });
-  judge({ 1: { files: ["a.ts"] }, 2: { files: ["a.ts"] } });
+  judge({ 1: { files: ["a.ts"] }, 2: { files: ["a.ts"], needs: [1] } });
   const applied = deps("apply");
   assert.equal(applied["status"], "ok");
   assert.deepEqual(applied["dashboard"], {
@@ -872,7 +906,12 @@ test("read creates the deps-dashboard issue, takes the lock, and apply writes th
     url: "https://github.com/o/r/issues/1001",
   });
   assert.match(bodyOf(1001), /^Last run: me, \S+, at [0-9a-f]{40}$/mu);
-  assert.ok(bodyOf(1001).includes("## Added\n\n- #2 waits on #1: "), bodyOf(1001));
+  const needs = "## Needs\n\n- #2 waits on #1: #2 uses #1\n";
+  assert.ok(bodyOf(1001).includes(needs), bodyOf(1001));
+  assert.ok(
+    bodyOf(1001).includes("## Likely to conflict\n\n- #1 and #2 both change a.ts\n"),
+    bodyOf(1001),
+  );
   assert.deepEqual(locksOn(1001), []);
   const order = dashboardWrites();
   assert.deepEqual(order.slice(-3), ["edit 101", "body 1001", "delete 101"]);
@@ -880,7 +919,7 @@ test("read creates the deps-dashboard issue, takes the lock, and apply writes th
   deps("read");
   const again = deps("apply");
   assert.deepEqual([again["added"], again["status"]], [[], "ok"]);
-  assert.ok(bodyOf(1001).includes("## Added\n\nNone.\n"), bodyOf(1001));
+  assert.ok(bodyOf(1001).includes(needs), bodyOf(1001));
   assert.deepEqual(locksOn(1001), []);
   assert.deepEqual(
     fakeState()
@@ -928,7 +967,7 @@ test("read deletes an expired lock comment and takes the lock", () => {
     locksOn(50).map((c) => [c.id, c.login]),
     [[101, "me"]],
   );
-  assert.deepEqual(dashboardWrites(), ["delete 7", "post 50 **[ex-deps]** Lock: me"]);
+  assert.deepEqual(dashboardWrites(), ["delete 7", "post 50 **[ex-deps]** Lock: me", "body 50"]);
 });
 
 test("apply stops lost and writes no edge, record or report when its lock lapsed or another run holds it", () => {
@@ -958,13 +997,14 @@ test("apply stops lost and writes no edge, record or report when its lock lapsed
     setup([plain(1), plain(2), dashboardIssue(50)]);
     deps("read");
     judge({ 2: { needs: [1] } });
+    const body = bodyOf(50);
     turn();
     clearWrites();
     const applied = deps("apply");
     assert.deepEqual(applied, { status: "stop", reason: "lost", holder });
     assert.deepEqual(written(), []);
     assert.deepEqual(dashboardWrites(), ["delete 101"]);
-    assert.equal(bodyOf(50), "");
+    assert.equal(bodyOf(50), body);
   }
 });
 
@@ -1076,4 +1116,107 @@ test("read deletes its lock comment when a gh call fails after it posted it", ()
     assert.ok(dashboardWrites().includes("post 50 **[ex-deps]** Lock: me"), failOn);
     assert.deepEqual(locksOn(50), [], failOn);
   }
+});
+
+const triesOn = (n: number): readonly (readonly [number, number])[] =>
+  [...triesOf(bodyOf(n)).values()].map((s) => [s.number, s.tries] as const);
+
+const lapseLock = (): void => {
+  setFake({
+    issues: fakeState().issues.map((i) =>
+      i.number === 50
+        ? { ...i, comments: i.comments.map((c) => ({ ...c, updated_at: ago(10 * 60_000) })) }
+        : i,
+    ),
+  });
+};
+
+test("read writes the attempt into the dashboard's body before issues.json, and a second read after a crash writes 2", () => {
+  setSetting(null);
+  setup([plain(1), judgedIssue(2, [], []), dashboardIssue(50)], {
+    failOn: "api -X PATCH repos/o/r/issues/50 ",
+  });
+  assert.equal(depsRun("read").status, 1);
+  assert.ok(existsSync(join(out, "lock.json")));
+  assert.ok(!existsSync(join(out, "issues.json")));
+  setFake({ failOn: null });
+  deps("read");
+  assert.deepEqual(triesOn(50), [[1, 1]]);
+  lapseLock();
+  deps("read");
+  assert.deepEqual(triesOn(50), [[1, 2]]);
+  assert.match(bodyOf(50), /^- #1: tried 2 times \(`[0-9a-f]{64}`\), waits on you$/mu);
+});
+
+test("a read stopped locked writes no attempt, and so does one with nothing stale", () => {
+  setSetting(null);
+  setup([plain(1), dashboardIssue(50, { comments: [lockComment(7, "other", 60_000)] })]);
+  assert.equal(deps("read")["reason"], "locked");
+  assert.equal(bodyOf(50), "");
+  setup([plain(1), dashboardIssue(50)], { rivals: [lockComment(90, "other", 0)] });
+  assert.equal(deps("read")["reason"], "locked");
+  assert.equal(bodyOf(50), "");
+  setup([judgedIssue(1, [], []), dashboardIssue(50)]);
+  assert.equal(deps("read")["status"], "ok");
+  assert.equal(bodyOf(50), "");
+});
+
+test("flow 2: a read still lists an issue tried twice as stale, and a good apply takes it off the dashboard's Stale section", () => {
+  setSetting(null);
+  setup([plain(1), dashboardIssue(50)]);
+  deps("read");
+  lapseLock();
+  deps("read");
+  lapseLock();
+  assert.deepEqual(deps("read")["stale"], [1]);
+  assert.deepEqual(triesOn(50), [[1, 3]]);
+  judge({ 1: {} });
+  assert.deepEqual(deps("apply")["stale"], []);
+  assert.deepEqual(triesOn(50), []);
+  assert.match(bodyOf(50), /^Last run: me, /mu);
+});
+
+test("an issue edited again starts at one attempt, and one edited during the run shows none", () => {
+  setSetting(null);
+  setup([plain(1), plain(2), dashboardIssue(50)]);
+  deps("read");
+  lapseLock();
+  edit(1, { body: "Rewritten." });
+  deps("read");
+  assert.deepEqual(triesOn(50), [
+    [1, 1],
+    [2, 2],
+  ]);
+  judge({ 1: {}, 2: {} });
+  edit(2, { body: "Rewritten too." });
+  assert.deepEqual(deps("apply")["stale"], [2]);
+  assert.deepEqual(triesOn(50), [[2, 0]]);
+});
+
+test("a judgement stop leaves the body as read wrote it, and the second apply counts nothing", () => {
+  setSetting(null);
+  setup([plain(1), dashboardIssue(50)]);
+  deps("read");
+  const body = bodyOf(50);
+  for (let i = 0; i < 2; i++) {
+    assert.equal(deps("apply")["reason"], "judgement");
+    assert.equal(bodyOf(50), body);
+  }
+});
+
+test("read counts the attempt of 70 edited issues on a dashboard the last apply cut at its limit", () => {
+  setSetting(null);
+  const numbers = Array.from({ length: 70 }, (_, i) => i + 1);
+  setup([...numbers.map((n) => plain(n)), dashboardIssue(900)]);
+  run(Object.fromEntries(numbers.map((n) => [n, { files: ["src/shared.ts"] }])));
+  assert.match(bodyOf(900), /^- and \d+ more pairs$/mu);
+  for (const n of numbers) {
+    edit(n, { title: `Issue ${n}, edited` });
+  }
+  assert.equal(deps("read")["status"], "ok");
+  assert.ok(bodyOf(900).length <= 60_000, String(bodyOf(900).length));
+  assert.deepEqual(
+    triesOn(900),
+    numbers.map((n) => [n, 1]),
+  );
 });

@@ -18,7 +18,6 @@ export type GraphIssue = {
   readonly inSet: boolean;
   readonly hold: boolean;
   readonly started: boolean;
-  readonly underway: boolean;
   readonly record: DepsRecord | null;
 };
 
@@ -26,7 +25,7 @@ export type Change = { readonly blocked: number; readonly by: number; readonly w
 
 export type Held = Change & { readonly action: "add" | "remove" };
 
-export type Unordered = {
+export type Conflict = {
   readonly a: number;
   readonly b: number;
   readonly files: readonly string[];
@@ -41,18 +40,18 @@ export type RecordLists = {
   readonly keptOff: readonly number[];
 };
 
-export type Plan =
-  | { readonly status: "cycle"; readonly cycle: readonly number[] }
-  | {
-      readonly status: "ok";
-      readonly added: readonly Change[];
-      readonly removed: readonly Change[];
-      readonly keptOff: readonly Edge[];
-      readonly held: readonly Held[];
-      readonly unordered: readonly Unordered[];
-      readonly waitsOnYou: readonly Wait[];
-      readonly records: readonly RecordLists[];
-    };
+export type OkPlan = {
+  readonly status: "ok";
+  readonly needs: readonly Change[];
+  readonly added: readonly Change[];
+  readonly removed: readonly Change[];
+  readonly keptOff: readonly Edge[];
+  readonly held: readonly Held[];
+  readonly waitsOnYou: readonly Wait[];
+  readonly records: readonly RecordLists[];
+};
+
+export type Plan = { readonly status: "cycle"; readonly cycle: readonly number[] } | OkPlan;
 
 const keyOf = (edge: Edge): string => `${edge.blocked}:${edge.by}`;
 
@@ -100,25 +99,6 @@ export const blockersOf = (edges: readonly Edge[]): ReadonlyMap<number, readonly
     out.set(edge.blocked, [...(out.get(edge.blocked) ?? []), edge.by]);
   }
   return out;
-};
-
-const reaches = (
-  blockers: ReadonlyMap<number, readonly number[]>,
-  from: number,
-  to: number,
-): boolean => {
-  const seen = new Set<number>();
-  const todo = [from];
-  for (let n = todo.pop(); n !== undefined; n = todo.pop()) {
-    if (n === to) {
-      return true;
-    }
-    if (!seen.has(n)) {
-      seen.add(n);
-      todo.push(...(blockers.get(n) ?? []));
-    }
-  }
-  return false;
 };
 
 export const findCycle = (edges: readonly Edge[]): readonly number[] => {
@@ -224,28 +204,20 @@ export const mergeJudgement = (
   return out;
 };
 
-const rank = (issue: GraphIssue, waiting: boolean): readonly number[] => [
-  issue.started ? 0 : 1,
-  issue.underway ? 0 : 1,
-  waiting ? 1 : 0,
-  issue.number,
-];
-
-const goesFirst = (a: readonly number[], b: readonly number[]): boolean => {
-  for (const [i, value] of a.entries()) {
-    const other = b[i] ?? 0;
-    if (value !== other) {
-      return value < other;
-    }
-  }
-  return false;
+export const conflictsOf = (
+  issues: readonly Pick<GraphIssue, "number" | "inSet" | "record">[],
+  settledFiles: readonly string[],
+): readonly Conflict[] => {
+  const set = issues.filter((issue) => issue.inSet).toSorted((a, b) => a.number - b.number);
+  return set.flatMap((a, i) =>
+    set.slice(i + 1).flatMap((b) => {
+      const files = conflictingFiles(a.record?.files ?? [], b.record?.files ?? [], settledFiles);
+      return files.length === 0 ? [] : [{ a: a.number, b: b.number, files }];
+    }),
+  );
 };
 
-export const derive = (
-  issues: readonly GraphIssue[],
-  github: readonly Edge[],
-  settledFiles: readonly string[],
-): Plan => {
+export const derive = (issues: readonly GraphIssue[], github: readonly Edge[]): Plan => {
   const byNo = new Map(issues.map((issue) => [issue.number, issue]));
   const open = (n: number): boolean => byNo.has(n);
   const inSet = (n: number): boolean => byNo.get(n)?.inSet === true;
@@ -269,55 +241,20 @@ export const derive = (
     ...newlyKeptOff.map(keyOf),
   ]);
   const setIssues = issues.filter((issue) => issue.inSet).toSorted((a, b) => a.number - b.number);
-  const whyOf = new Map<string, string>();
-  const allNeeds: readonly Edge[] = setIssues.flatMap((issue) =>
-    (issue.record?.needs ?? []).flatMap((need) => {
-      const edge = { blocked: issue.number, by: need.number };
-      if (need.number === issue.number || !inSet(need.number)) {
-        return [];
-      }
-      whyOf.set(keyOf(edge), need.why);
-      return [edge];
-    }),
-  );
-  const needEdges = allNeeds.filter((edge) => !keptOff.has(keyOf(edge)));
-  const heldAdd = (edge: Edge): boolean => started(edge.blocked) && !onGithub.has(keyOf(edge));
+  const needs: readonly Change[] = setIssues
+    .flatMap((issue) =>
+      (issue.record?.needs ?? [])
+        .filter((need) => need.number !== issue.number && inSet(need.number))
+        .map((need): Change => ({ blocked: issue.number, by: need.number, why: need.why })),
+    )
+    .filter((need) => !keptOff.has(keyOf(need)))
+    .toSorted((x, y) => x.blocked - y.blocked || x.by - y.by);
   const kept = github.filter((edge) => !owned.has(keyOf(edge)) || started(edge.blocked));
-  const cycle = findCycle([...kept, ...needEdges]);
+  const cycle = findCycle([...kept, ...needs]);
   if (cycle.length > 0) {
     return { status: "cycle", cycle };
   }
-  const waitingBefore = blockersOf([...kept, ...needEdges]);
-  const waits = (n: number): boolean => holdsOf(waitingBefore, holds, n).length > 0;
-  const so = [...kept, ...needEdges.filter((edge) => !heldAdd(edge))];
-  const unorderablePairs = new Set(
-    allNeeds
-      .filter((edge) => keptOff.has(keyOf(edge)) || heldAdd(edge))
-      .flatMap((edge) => [keyOf(edge), `${edge.by}:${edge.blocked}`]),
-  );
-  const shared: Edge[] = [];
-  const unordered: Unordered[] = [];
-  for (const [i, a] of setIssues.entries()) {
-    for (const b of setIssues.slice(i + 1)) {
-      const files = conflictingFiles(a.record?.files ?? [], b.record?.files ?? [], settledFiles);
-      if (files.length === 0) {
-        continue;
-      }
-      const blockers = blockersOf([...so, ...shared]);
-      if (reaches(blockers, a.number, b.number) || reaches(blockers, b.number, a.number)) {
-        continue;
-      }
-      const first = goesFirst(rank(a, waits(a.number)), rank(b, waits(b.number))) ? a : b;
-      const edge = { blocked: first === a ? b.number : a.number, by: first.number };
-      if (keptOff.has(keyOf(edge)) || heldAdd(edge) || unorderablePairs.has(keyOf(edge))) {
-        unordered.push({ a: a.number, b: b.number, files });
-        continue;
-      }
-      whyOf.set(keyOf(edge), `both change ${files.join(", ")}`);
-      shared.push(edge);
-    }
-  }
-  const wanted = new Set([...needEdges, ...shared].map(keyOf));
+  const wanted = new Set(needs.map(keyOf));
   const added: Change[] = [];
   const removed: Change[] = [];
   const held: Held[] = [];
@@ -325,19 +262,16 @@ export const derive = (
   const own = (edge: Edge): void => {
     ownedAfter.set(edge.blocked, [...(ownedAfter.get(edge.blocked) ?? []), edge.by]);
   };
-  for (const edge of [...needEdges, ...shared].toSorted(
-    (x, y) => x.blocked - y.blocked || x.by - y.by,
-  )) {
-    const change = { ...edge, why: whyOf.get(keyOf(edge)) ?? "" };
-    if (onGithub.has(keyOf(edge))) {
-      if (owned.has(keyOf(edge))) {
-        own(edge);
+  for (const need of needs) {
+    if (onGithub.has(keyOf(need))) {
+      if (owned.has(keyOf(need))) {
+        own(need);
       }
-    } else if (started(edge.blocked)) {
-      held.push({ ...change, action: "add" });
+    } else if (started(need.blocked)) {
+      held.push({ ...need, action: "add" });
     } else {
-      added.push(change);
-      own(edge);
+      added.push(need);
+      own(need);
     }
   }
   for (const issue of issues) {
@@ -386,11 +320,11 @@ export const derive = (
   );
   return {
     status: "ok",
+    needs,
     added,
     removed: removed.toSorted((x, y) => x.blocked - y.blocked || x.by - y.by),
     keptOff: keptOffAfter,
     held,
-    unordered,
     waitsOnYou,
     records,
   };
