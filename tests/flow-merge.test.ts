@@ -27,7 +27,9 @@ const DRIVER_WAIT = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS";
 const BRANCH = "feat/5";
 
 const mergeEnv = {
-  ...Object.fromEntries(Object.entries(env).filter(([name]) => name !== DRIVER_WAIT)),
+  ...Object.fromEntries(
+    Object.entries(env).filter(([name]) => name !== DRIVER_WAIT && name !== "HC_TERMINAL_ID"),
+  ),
   PATH: fakePath,
   ANNETAAN_POLL_MS: "50",
 };
@@ -58,11 +60,15 @@ case "$1 $2" in
       echo '[{"name":"test","bucket":"'"$bucket"'","link":"https://example.com/test"}]'
     fi ;;
   "pr merge"|"pr ready") ;;
+  "api user") echo '{"login":"me"}' ;;
+  "api repos/o/r/issues/5") cat '${fake}/issue' ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
 `,
   { mode: 0o755 },
 );
+
+writeFileSync(join(bin, "hc"), `#!/usr/bin/env bash\ncat '${fake}/terminal'\n`, { mode: 0o755 });
 
 const prView = (fields: Readonly<Record<string, unknown>>): void => {
   writeFileSync(
@@ -101,12 +107,36 @@ const ready = (checks: string, ...flags: readonly string[]): void => {
   begun(...flags);
 };
 
-const merging = (...extra: readonly string[]) =>
+const mergingWith = (more: Readonly<Record<string, string>>, ...extra: readonly string[]) =>
   spawnSync("bash", [script, "merge", wt, "3", ...extra], {
     cwd: main,
-    env: mergeEnv,
+    env: { ...mergeEnv, ...more },
     encoding: "utf8",
   });
+
+const merging = (...extra: readonly string[]) => mergingWith({}, ...extra);
+
+const mergedIn = (labels: Readonly<Record<string, string>>) => {
+  writeFileSync(
+    join(fake, "terminal"),
+    `${JSON.stringify({ address: "t3", created_ms: 1, labels })}\n`,
+  );
+  const result = mergingWith({ HC_TERMINAL_ID: "t3" });
+  assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+  return JSON.parse(result.stdout);
+};
+
+const DRIVEN = { "annetaan.ex-drive": "run", "annetaan.ex-drive.issue": "5" };
+
+const issueIs = (assignees: readonly string[], labels: readonly string[]): void => {
+  writeFileSync(
+    join(fake, "issue"),
+    `${JSON.stringify({
+      assignees: assignees.map((login) => ({ login })),
+      labels: labels.map((name) => ({ name })),
+    })}\n`,
+  );
+};
 
 const merged = (...extra: readonly string[]) => {
   const result = merging(...extra);
@@ -190,4 +220,43 @@ test("merge: no run stops no-run, and bad arguments exit 1 before any gh call", 
   rmSync(join(wt, "work-reports"), { recursive: true, force: true });
   const out = merged();
   assert.deepEqual([out.status, out.reason], ["stop", "no-run"]);
+});
+
+test("merge: a drive's run whose issue moved stops not-driven before gh pr merge", () => {
+  for (const [assignees, labels] of [
+    [["rival"], ["driving"]],
+    [["me", "rival"], ["driving"]],
+    [[], ["driving"]],
+    [["me"], []],
+    [["me"], ["driving", "doing"]],
+  ] as const) {
+    ready("later", ...standalone);
+    issueIs(assignees, labels);
+    const out = mergedIn(DRIVEN);
+    const given = JSON.stringify([assignees, labels]);
+    assert.deepEqual([out.status, out.reason, out.pr], ["stop", "not-driven", 3], given);
+    assert.equal(out.message, "#5 is no longer held by the drive that started this run");
+    assert.ok(!wrote("pr merge") && !wrote("pr ready"), calls().join("\n"));
+    assert.equal(calls().at(-1), "api repos/o/r/issues/5");
+    assert.ok(
+      calls().indexOf("pr checks 3 --json name,bucket,link") < calls().indexOf("api user"),
+      calls().join("\n"),
+    );
+  }
+});
+
+test("merge: a drive's run whose drive still holds the issue merges", () => {
+  ready("pass", ...standalone);
+  issueIs(["Me"], ["driving"]);
+  assert.deepEqual(mergedIn(DRIVEN), { status: "merged", pr: 3, method: "merge" });
+});
+
+test("merge: a run a person started reads no issue and merges", () => {
+  const wanted = { status: "merged", pr: 3, method: "merge" };
+  ready("pass", ...standalone);
+  assert.deepEqual(merged(), wanted);
+  assert.ok(!wrote("api user") && !wrote("api repos/o/r/issues"), calls().join("\n"));
+  ready("pass", ...standalone);
+  assert.deepEqual(mergedIn({}), wanted);
+  assert.ok(!wrote("api user") && !wrote("api repos/o/r/issues"), calls().join("\n"));
 });

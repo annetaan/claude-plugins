@@ -242,10 +242,12 @@ flow.sh merge <WT> <pr> [--wait <seconds>] [--ceiling <seconds>]
   of pj-auto does: --wait is how long to wait for a first check to register, --ceiling how long to wait for
   every check to finish, by default the job timeouts of the workflows that run on the pull request plus 30
   minutes, both capped by CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS. It leaves the issue, the worktree and the
-  branches alone. A run that is not standalone exits 1.
+  branches alone. In a run that ex-drive started, it reads the issue once more after the checks settled and
+  stops not-driven, with nothing merged, when the drive no longer holds it. A run that is not standalone exits 1.
   ok    {"status":"merged","pr","method"}
   stop  no-run, not-the-pr (the head is not the branch of <WT> or the base is not the run's), draft, review,
-        conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, merge-failed
+        conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, not-driven,
+        merge-failed
 flow.sh impossible <WT> --reason <reason> [--request <text>] [--check <text>] [--missing <text>]
   Under the clone lock, add /IMPOSSIBLE.md to the clone's info/exclude, then append the run's entry to
   IMPOSSIBLE.md in the main worktree, or replace the entry whose Report: names the same work directory.

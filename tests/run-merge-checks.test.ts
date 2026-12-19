@@ -9,6 +9,7 @@ import {
   calls,
   clone,
   closedComment,
+  driveMerge,
   env,
   logged,
   merge,
@@ -137,4 +138,27 @@ test("a branch filter that lets pj/** through leads to a poll", () => {
   );
   assert.equal(merge().status, "merged");
   assert.equal(polls(), 1, calls().join("\n"));
+});
+
+test("merge: a drive's run on a sub-issue whose parent moved stops not-driven before gh pr merge", () => {
+  setup(ON_PR, "[]", "slow");
+  const out = driveMerge("rival", ["project", "driving"]);
+  assert.deepEqual([out.status, out.reason], ["stop", "not-driven"]);
+  assert.equal(out.message, "#1 is no longer held by the drive that started this run");
+  assert.equal(calls().at(-1), "api repos/o/r/issues/1");
+  assert.ok(
+    !calls().some(
+      (line) =>
+        line.startsWith("pr ready") ||
+        line.startsWith("pr merge") ||
+        line.startsWith("issue close"),
+    ),
+    calls().join("\n"),
+  );
+});
+
+test("merge: doing on a parent the drive holds does not stop the merge", () => {
+  setup(ON_PR, "[]", "pass");
+  assert.equal(driveMerge("me", ["project", "driving", "doing"]).status, "merged");
+  assert.ok(logged("pr merge 3 --squash"), calls().join("\n"));
 });

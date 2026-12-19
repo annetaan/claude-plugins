@@ -31,6 +31,7 @@ import { DRIVE_HEARTBEAT_PREFIX, DRIVE_MARKER } from "../../../scripts/pure/comm
 import { DEPS_LOCK_TTL_MS, depsLockOf } from "../../../scripts/pure/deps-dashboard.ts";
 import { ROLE_LABEL, roleOf, type CoreDetail } from "../../../scripts/pure/drive-terminal.ts";
 import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
+import { field, parseJson } from "../../../scripts/pure/pr-checks.ts";
 import { parseExcludeLabels } from "../../../scripts/pure/exclude-labels.ts";
 import {
   KEEP_DEFAULT,
@@ -123,6 +124,9 @@ import {
   type NextRead,
   type TickState,
 } from "./pure/pick.ts";
+import { askOfLostReturn, type LabelEvent } from "./pure/label-repair.ts";
+import { letGoOf, letGoStep } from "./pure/let-go.ts";
+import { addLetGo, cleanLetGo, dropLetGo, readLetGo } from "./let-go.ts";
 import { renderReturnComment, returnContextOf, type ReturnOutcome } from "./pure/return-comment.ts";
 import {
   hasEvents,
@@ -133,6 +137,7 @@ import {
   stopMessage,
   type Decision,
   type Going,
+  type LetGoNews,
   type Listing,
   type Merged,
   type Report,
@@ -154,7 +159,9 @@ finished report in English lines. Text from GitHub or from another tool stands i
 start   {"status":"started"|"restarted","report"}: the drive session runs in a new tab, with Remote Control.
         restarted: a drive terminal of this clone was there but its Claude Code had ended, so it was ended first.
         Either way the ended run and ex-deps terminals of this clone are removed first, so the new drive takes
-        their issues over through its heartbeat. runs is how many runs go at once, ${DEFAULT_RUNS} without --runs.
+        their issues over through its heartbeat. Each removed run is first noted in annetaan-let-go.json, so a tick
+        cleans up after it when another machine took its issue meanwhile.
+        runs is how many runs go at once, ${DEFAULT_RUNS} without --runs.
         keep is the whole percent, 0 to 100, of the 7-day usage window that room.sh check leaves unused before the
         drive starts anything, ${KEEP_DEFAULT} without --keep. It always leaves 20% of the 5-hour one. On a plan with
         no 5-hour limit the 7-day window alone decides. runs and keep live in the drive terminal's labels
@@ -197,6 +204,17 @@ tick    Keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard 
         issue and removes the tab. An issue labelled ask and driving that is assigned to the drive's login, that its
         heartbeat lists and that no drive terminal holds is a return that stopped halfway: it stays in the heartbeat
         and starts again once ask is removed.
+        When a run goes on whose issue lacks driving or carries ask, the drive reads the issue again and, while it
+        still holds it, adds driving back, and removes ask when another login added it right after its own comment
+        that starts **[ex-drive]** Returned:. An ask anyone else added stays.
+        A run whose tab the drive closes because its issue was lost is noted in annetaan-let-go.json in the clone's
+        git directory. Each later tick reads that issue again. Once a login with a heartbeat holds it, closed or
+        labelled driving, the drive cleans up what the run left: it closes the run's open pull requests, deletes
+        its branches on origin and here, and removes its worktrees after moving their work reports to the main
+        clone. It leaves pj/<n>, the default branch and a branch whose commit on origin is not the run's. When a
+        person took the issue, or it is this login's again, it deletes nothing and drops the note. Otherwise the
+        note waits. A step that fails is tried again in every tick. A run's worktrees are those whose
+        annetaan-run.json, which the worktree's creation writes into its git directory, names the run's terminal.
         Issues go to the member with the most weekly usage to spare. The drive starts ex-deps and the issues its
         own heartbeat lists whatever is left. Every other issue that can start is dealt out in number order: the
         member with the most spare takes as many as its free slots, then the next one, equal spares by login. A
@@ -230,14 +248,17 @@ tick    Keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard 
         tick and wait but not-drive and every exit 1 of theirs but a usage error, so a streak never outlives the
         drive's end. Once the window has
         not answered for ${UNANSWERED_LIMIT_MS / 60_000} minutes, the tick stops herdr. Any other error of herdr-app stops herdr at once.
+        A run that reports done after its issue closed is finished, unless the issue is assigned to other logins
+        by then: the drive lost that one.
         Each report names the runs started, the runs that finished, the runs that stopped and were returned on
         their issue, and the runs whose issue another login holds now, whose plain issue a person took and
         labelled doing, or whose issue another login announced it takes from this one, each killed and removed.
         A run whose tab was closed counts with the last when its give-back met such an announcement or a person's
         take, and a run that stopped also when its issue was lost or closed before its return: the drive takes its
-        login off when it is still there, unless a person took the issue. Nothing else is written to GitHub for
-        them, but driving comes off an issue a person took. An ex-deps terminal finished once its turn is over,
-        done or idle, and is never counted with the last.
+        login off when it is still there, unless a person took the issue. Nothing else is written on their
+        issues, but driving comes off an issue a person took. An ex-deps terminal finished once its turn is over,
+        done or idle, and is never counted with the last. A report also names each lost run the drive cleaned up
+        after, with the pull requests, branches and worktrees it removed, and a cleaning that failed, once per error.
         How much a report tells comes from the drive terminal's label ${SHOWN_LABEL}, the sha256 of what the last
         printed report stated: the status, the issues left, the held reason, keep and the until of usage, or the
         digest without its time. With no label, the first report of the terminal, the report is told in full with
@@ -395,6 +416,13 @@ const askedOf = (
   return { runs, keep };
 };
 
+const letGo = (main: string, terminal: DriveTerminal): void => {
+  const entry = letGoOf(terminal);
+  if (entry !== null) {
+    addLetGo(main, entry);
+  }
+};
+
 const start = (args: readonly string[]): string => {
   const asked = askedOf(args);
   const self = process.env["HC_TERMINAL_ID"];
@@ -450,6 +478,10 @@ const start = (args: readonly string[]): string => {
     ...listed([`${ROLE_LABEL}=run`, `${CLONE_LABEL}=${main}`], true),
     ...listed([`${ROLE_LABEL}=deps`, `${CLONE_LABEL}=${main}`], true),
   ].filter((found) => found.state !== "live")) {
+    const terminal = driveTerminalOf(core<CoreDetail>(["get", ended.address]));
+    if (terminal !== null) {
+      letGo(main, terminal);
+    }
     core(["rm", ended.address]);
   }
   const runs = asked.runs ?? DEFAULT_RUNS;
@@ -499,6 +531,15 @@ type EndNode = {
   };
 };
 
+const onlyMissing = (stdout: string): boolean => {
+  const errors = field(parseJson(stdout), "errors");
+  return (
+    Array.isArray(errors) &&
+    errors.length > 0 &&
+    errors.every((error) => field(error, "type") === "NOT_FOUND")
+  );
+};
+
 const readEnds = (full: string, numbers: readonly number[]): ReadonlyMap<number, IssueEnd> => {
   if (numbers.length === 0) {
     return new Map();
@@ -508,20 +549,23 @@ const readEnds = (full: string, numbers: readonly number[]): ReadonlyMap<number,
       `i${n}: issue(number: ${n}) { number url state closedAt assignees(first: 20) { nodes { login } } labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { url isDraft state } } }`,
   );
   const slash = full.indexOf("/");
-  const got = parsed(
-    runOk([
-      "gh",
-      "api",
-      "graphql",
-      "-f",
-      `query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${fields.join(" ")}}}`,
-      "-f",
-      `owner=${full.slice(0, slash)}`,
-      "-f",
-      `name=${full.slice(slash + 1)}`,
-    ]),
-    "gh api graphql",
-  ) as { readonly data?: { readonly repository?: Readonly<Record<string, EndNode | null>> } };
+  const result = run([
+    "gh",
+    "api",
+    "graphql",
+    "-f",
+    `query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${fields.join(" ")}}}`,
+    "-f",
+    `owner=${full.slice(0, slash)}`,
+    "-f",
+    `name=${full.slice(slash + 1)}`,
+  ]);
+  if (result.code !== 0 && !onlyMissing(result.stdout)) {
+    throw new Failure(`gh api graphql: ${result.stderr.trim()}`);
+  }
+  const got = parsed(result.stdout, "gh api graphql") as {
+    readonly data?: { readonly repository?: Readonly<Record<string, EndNode | null>> };
+  };
   return new Map(
     Object.values(got.data?.repository ?? {}).flatMap((node) =>
       node === null
@@ -731,6 +775,32 @@ const claimOf = (full: string, n: number): Claim => {
 const holds = (claim: Claim, login: string): boolean =>
   claim.open && sameLogin(claim.winner, login);
 
+const labelEventsOf = (full: string, n: number): readonly LabelEvent[] =>
+  lines<LabelEvent>(
+    gh([
+      "api",
+      "--paginate",
+      `repos/${full}/issues/${n}/timeline`,
+      "--jq",
+      '.[] | select(.event | IN("labeled", "unlabeled", "assigned", "unassigned", "commented")) | {event, actor: .actor.login, label: .label.name, body}',
+    ]),
+    "gh api timeline",
+  );
+
+const labelsRepaired = (full: string, login: string, n: number, project: boolean): void => {
+  const claim = claimOf(full, n);
+  if (!holds(claim, login) || byHand(project, claim.labels)) {
+    return;
+  }
+  if (!claim.labels.includes("driving")) {
+    labelEnsured("driving", ...LABELS.driving);
+    gh(["issue", "edit", String(n), "--add-label", "driving"]);
+  }
+  if (claim.labels.includes("ask") && askOfLostReturn(labelEventsOf(full, n), login)) {
+    gh(["issue", "edit", String(n), "--remove-label", "ask"]);
+  }
+};
+
 type Announcer = {
   readonly dashboard: number;
   readonly own: OwnComment;
@@ -934,6 +1004,7 @@ const tick = (self: string, { own, main }: Drive): Report => {
   if ("problems" in settings) {
     return halt("settings", settings.problems.join("; "));
   }
+  const letGoes = readLetGo(main);
   const full = repo();
   const login = gh(["api", "user", "--jq", ".login"]).trim();
   const now = Date.now();
@@ -958,7 +1029,11 @@ const tick = (self: string, { own, main }: Drive): Report => {
     )
     .map((issue) => issue.number);
   const ends = readEnds(full, [
-    ...new Set([...terminals.flatMap((t) => (t.issue === null ? [] : [t.issue])), ...taken]),
+    ...new Set([
+      ...terminals.flatMap((t) => (t.issue === null ? [] : [t.issue])),
+      ...taken,
+      ...letGoes.map((entry) => entry.issue),
+    ]),
   ]);
   const state: TickState = {
     runs,
@@ -995,6 +1070,11 @@ const tick = (self: string, { own, main }: Drive): Report => {
     }
     core(["rm", terminal.terminal]);
   };
+  const lost = (terminal: DriveTerminal): void => {
+    letGo(main, terminal);
+    removed(terminal);
+    superseded.push(listing(terminal));
+  };
   const announcer: Announcer = { dashboard: dashboard.number, own: machine, now };
   const contestedNow: number[] = [];
   const closed: Listing[] = [];
@@ -1007,27 +1087,37 @@ const tick = (self: string, { own, main }: Drive): Report => {
   for (const { terminal, outcome } of planned.round.judged) {
     const n = terminal.issue;
     if (outcome === "going") {
+      const labels = n === null ? undefined : ends.get(n)?.labels;
+      if (
+        n !== null &&
+        labels !== undefined &&
+        (!labels.includes("driving") || labels.includes("ask"))
+      ) {
+        labelsRepaired(full, login, n, terminal.kind === "pj-auto");
+      }
       continue;
     }
     if (outcome === "finished") {
       removed(terminal);
       closed.push(listing(terminal));
     } else if (outcome === "superseded") {
-      removed(terminal);
-      superseded.push(listing(terminal));
+      lost(terminal);
     } else if (outcome === "released") {
-      core(["rm", terminal.terminal]);
-      if (n !== null) {
-        if (giveBackContested(full, login, n, announcer)) {
-          superseded.push(listing(terminal));
-          contestedNow.push(n);
+      if (n === null) {
+        removed(terminal);
+      } else if (giveBackContested(full, login, n, announcer)) {
+        lost(terminal);
+        contestedNow.push(n);
+      } else {
+        const claim = claimOf(full, n);
+        if (byHand(terminal.kind === "pj-auto", claim.labels)) {
+          lost(terminal);
+        } else if (holds(claim, login)) {
+          removed(terminal);
+          claimReleased(n, login);
         } else {
-          const claim = claimOf(full, n);
-          if (byHand(terminal.kind === "pj-auto", claim.labels)) {
-            superseded.push(listing(terminal));
-          } else if (holds(claim, login)) {
-            claimReleased(n, login);
-          }
+          letGo(main, terminal);
+          removed(terminal);
         }
       }
     } else if (n === null || terminal.kind === "deps") {
@@ -1041,8 +1131,7 @@ const tick = (self: string, { own, main }: Drive): Report => {
         ends.get(n),
       );
       if (giveBackContested(full, login, n, announcer)) {
-        removed(terminal);
-        superseded.push(listing(terminal));
+        lost(terminal);
         contestedNow.push(n);
         continue;
       }
@@ -1052,8 +1141,7 @@ const tick = (self: string, { own, main }: Drive): Report => {
         if (!person && assignedTo(claim.assignees, login)) {
           gh(["issue", "edit", String(n), "--remove-assignee", login]);
         }
-        removed(terminal);
-        superseded.push(listing(terminal));
+        lost(terminal);
         continue;
       }
       if (!askEnsured) {
@@ -1065,6 +1153,19 @@ const tick = (self: string, { own, main }: Drive): Report => {
       claimReleased(n, login);
       removed(terminal);
       returned.push({ ...listing(terminal), outcome });
+    }
+  }
+  const machines = new Set(heartbeats.map((hb) => hb.login.toLowerCase()));
+  const cleaned: LetGoNews[] = [];
+  for (const entry of letGoes) {
+    const step = letGoStep(entry, ends.get(entry.issue), login, machines, contested);
+    if (step === "drop") {
+      dropLetGo(main, entry);
+    } else if (step === "clean") {
+      const news = cleanLetGo(main, entry, origin.branch, urlOf(entry.issue));
+      if (news !== null) {
+        cleaned.push(news);
+      }
     }
   }
   if (
@@ -1202,6 +1303,7 @@ const tick = (self: string, { own, main }: Drive): Report => {
       closed,
       returned,
       superseded,
+      letGo: cleaned,
       going,
       dashboard: shown,
     };
@@ -1214,6 +1316,7 @@ const tick = (self: string, { own, main }: Drive): Report => {
       closed,
       returned,
       superseded,
+      letGo: cleaned,
       dashboard: shown,
     };
   }
@@ -1226,6 +1329,7 @@ const tick = (self: string, { own, main }: Drive): Report => {
       closed,
       returned,
       superseded,
+      letGo: cleaned,
       going,
       dashboard: shown,
     };
@@ -1237,6 +1341,7 @@ const tick = (self: string, { own, main }: Drive): Report => {
     closed,
     returned,
     superseded,
+    letGo: cleaned,
     dashboard: shown,
     digest: {
       since,

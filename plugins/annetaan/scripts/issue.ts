@@ -1,5 +1,6 @@
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { run } from "./command.ts";
+import { driveIssue } from "./drive-run.ts";
 import {
   Failure,
   Stopped,
@@ -31,7 +32,6 @@ import {
   unkept,
   type LintReason,
 } from "./pure/issue-body.ts";
-import { runsIssue, type CoreDetail } from "./pure/drive-terminal.ts";
 import { isoSeconds } from "./pure/phases.ts";
 import {
   ANSWER_SHAPE,
@@ -358,17 +358,7 @@ const labelsOnceAssigned = (n: number, login: string): readonly string[] => {
   return labels;
 };
 
-const startedByDrive = (n: number): boolean => {
-  const self = process.env["HC_TERMINAL_ID"];
-  if (self === undefined || self === "") {
-    return false;
-  }
-  const result = run(["hc", "get", "--json", self]);
-  if (result.code !== 0) {
-    throw new Failure(`hc get ${self} failed: ${result.stderr.trim()}`);
-  }
-  return runsIssue(JSON.parse(result.stdout) as CoreDetail, n);
-};
+const startedByDrive = (n: number): boolean => driveIssue() === n;
 
 const takeWrite = (ref: IssueRef): StatusObject => {
   const { n } = ref;

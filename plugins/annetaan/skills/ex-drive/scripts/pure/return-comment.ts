@@ -2,6 +2,8 @@ import { stripVTControlCharacters } from "node:util";
 import { DRIVE_MARKER } from "../../../../scripts/pure/comment-markers.ts";
 import type { PrRef } from "./pick.ts";
 
+export const RETURNED_PREFIX = `${DRIVE_MARKER} Returned:`;
+
 export const MAX_COMMENT_CHARS = 65_000;
 
 export const EXCERPT_LINES = 40;
@@ -171,7 +173,7 @@ export const renderReturnComment = (
   maxChars: number = MAX_COMMENT_CHARS,
 ): string => {
   const head = [
-    `${DRIVE_MARKER} Returned: the ${ctx.kind} run stopped.`,
+    `${RETURNED_PREFIX} the ${ctx.kind} run stopped.`,
     SENTENCES[ctx.outcome],
     ...(ctx.prs.length === 0
       ? []

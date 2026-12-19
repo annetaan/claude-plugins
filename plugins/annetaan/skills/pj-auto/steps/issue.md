@@ -325,6 +325,10 @@ ending is `stop`. The pull request stays a draft, and the next issue step merges
      `checks-timeout`, a check named in `message` was still pending when the ceiling passed, which the job timeouts of
      the pull request's workflows set; rerun its workflow (`gh run rerun <id>`), and the next issue step merges once the checks
      pass. The issue's ending is `stop`.
+   - **`stop`** with `not-driven`: ex-drive started this drive and no longer holds the parent, because another machine
+     or a person has it now. Nothing was merged. Quote `message`. This ends the whole drive, not only the issue: the
+     ending of every issue of the batch that has none yet is `stop` too. Merge nothing more, start no other issue or
+     step, and write nothing more to GitHub.
    - **`merged`** with a non-empty `errors`: the merge went through, and a later step failed. Report each `step` with
      its `message` and fold the handover lines as step 3 says. The issue's ending is `stop`. When `close` failed, the issue stays
      open with its pull request merged, and the next drive closes it. With `step` `worktree` and `worktree` null, the

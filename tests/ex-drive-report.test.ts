@@ -24,10 +24,10 @@ const DASHBOARD = { number: 100, url: issue(100) };
 
 type Events = Pick<
   Extract<Report, { readonly status: "going" }>,
-  "closed" | "returned" | "superseded"
+  "closed" | "returned" | "superseded" | "letGo"
 >;
 
-const NO_EVENTS = { closed: [], returned: [], superseded: [] } as const;
+const NO_EVENTS = { closed: [], returned: [], superseded: [], letGo: [] } as const;
 
 const listing = (n: number): Listing => ({
   kind: "workflow",
@@ -42,6 +42,16 @@ const EVENTS = {
   closed: [listing(11), DEPS],
   returned: [{ ...listing(12), outcome: "asks" }],
   superseded: [listing(13)],
+  letGo: [
+    {
+      url: issue(14),
+      error: null,
+      prs: [pull(15)],
+      branches: ["feat/14"],
+      worktrees: ["/w/run-1"],
+    },
+    { url: issue(16), error: "git push failed", prs: [], branches: [], worktrees: [] },
+  ],
 } as const;
 
 const EMPTY_DIGEST: Digest = {
@@ -229,9 +239,14 @@ const EVENT_LINES = [
   `- Handed back the run on ${issue(12)} with the label ask: the run asked a question.`,
   "  Read the **[ex-drive]** comment on it, update the issue and remove ask to give it back to the drives.",
   `- Closed the tab on ${issue(13)} because another machine or a person holds that issue now, or another machine is taking it over.`,
+  `- Cleaned up the run on ${issue(14)} that another machine took over. Its work report is in work-reports/ of the main clone.`,
+  `  Closed its pull request ${pull(15)}`,
+  '  Deleted its branch "feat/14".',
+  '  Removed its worktree "/w/run-1".',
+  `- Could not finish cleaning up the run on ${issue(16)} that another machine took over, and the drive tries again in every round: "git push failed".`,
 ];
 
-test("the events telling says only the started, closed, returned and superseded lines", () => {
+test("the events telling says only the started, closed, returned, superseded and cleaned lines", () => {
   for (const report of [waiting(EVENTS), heldUsage(EVENTS), idle(FULL_DIGEST, EVENTS)]) {
     assert.equal(reportText(report, "events"), EVENT_LINES.join("\n"));
   }

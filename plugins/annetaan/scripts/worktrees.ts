@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { hasSubmodules, listed, mainWorktree, realPath, revParse, worktreeList } from "./clone.ts";
 import { git, run } from "./command.ts";
@@ -42,6 +42,31 @@ const entriesOf = (root: string): readonly string[] => {
   }
 };
 
+export type WorktreeMark = {
+  readonly terminal: string;
+  readonly at: number;
+  readonly branch: string | null;
+};
+
+const markFile = (path: string): string =>
+  join(git(path, ["rev-parse", "--absolute-git-dir"]).trim(), "annetaan-run.json");
+
+const marked = (path: string, mark: WorktreeMark): void => {
+  writeFileSync(markFile(path), `${JSON.stringify(mark)}\n`);
+};
+
+export const markOf = (path: string): WorktreeMark | null => {
+  const file = markFile(path);
+  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as WorktreeMark) : null;
+};
+
+export const branchMarked = (path: string, branch: string): void => {
+  const mark = markOf(path);
+  if (mark !== null) {
+    marked(path, { ...mark, branch });
+  }
+};
+
 export const addWorktree = (
   main: string,
   prefix: string,
@@ -49,9 +74,14 @@ export const addWorktree = (
 ): { readonly name: string; readonly path: string } =>
   withCloneLock(main, () => {
     const taken = [...entriesOf(join(main, WORKTREES)), ...listedNames(main, "")];
-    const name = freeName(prefix, stampOf(new Date()), taken);
+    const now = new Date();
+    const name = freeName(prefix, stampOf(now), taken);
     const path = join(main, WORKTREES, name);
     git(main, ["worktree", "add", "--quiet", "--detach", path, ref]);
+    const terminal = process.env["HC_TERMINAL_ID"];
+    if (terminal !== undefined && terminal !== "") {
+      marked(path, { terminal, at: now.getTime(), branch: null });
+    }
     return { name, path };
   });
 
