@@ -550,11 +550,12 @@ it stays in the run's work report, or in a temporary directory.
 ### ex-deps
 
 `/annetaan:ex-deps` ([details](skills/ex-deps/SKILL.md)) keeps the blocked-by relationships between your open issues
-true to what each one needs and to the files each one changes, so that two issues free to start at once never change
-the same file. A judge agent reads each issue whose text changed since its last judgement, and the code at origin's
-default branch. The skill records what it found in one `**[ex-deps]** Dependencies` comment per issue, draws the
-edges that follow, and lists what it added and removed, the pairs it could not order, and the issues that wait on you.
-Run again with nothing changed, it spawns no agent and changes no edge or record.
+true to what each one needs and to the files each one changes, so that two issues free to start at once never change the
+same file, apart from the files your merge-resolver settles. A judge agent reads each issue whose text changed since its
+last judgement, and the code at origin's default branch. The skill records what it found in one `**[ex-deps]**
+Dependencies` comment per issue, draws the edges that follow, and lists what it added and removed, the pairs it could
+not order, and the issues that wait on you. Run again with nothing changed, it spawns no agent and changes no edge or
+record.
 
 The skill keeps one open issue labelled `deps-dashboard`, `ex-deps dashboard`, which it creates when it is missing.
 Its body is the report of the last run that ended well. A run holds a lock there, one `**[ex-deps]** Lock: <login>`
@@ -576,6 +577,15 @@ that is not a list of label names, or a file with no front matter, stops the run
 
 ```yaml
 exclude-labels: [wontfix, idea]
+```
+
+When the repository has a `merge-resolver` (see [the workflow README](skills/workflow/README.md)), name the files it
+settles in a `merge-resolver-files` line of the same front matter. Two issues that share only such files get no edge
+between them, and the next run takes off the edges it drew for those files alone. Each item matches a whole path, and
+`*` stands for any run of characters except `/`. The line is read and checked as `exclude-labels` is:
+
+```yaml
+merge-resolver-files: [package-lock.json, packages/*/version.json]
 ```
 
 What it needs: gh logged in, with access to edit the repository's issues and labels.
@@ -600,8 +610,9 @@ took by hand meanwhile carries `doing`, and the drive leaves it to you as it is.
 issue meanwhile, the drive writes nothing more on it. Then it starts up to `runs` runs at once, two by default, each in
 a tab of its own with Remote Control named `<space>: #<n>`: `/annetaan:ex-workflow` for a plain issue and
 `/annetaan:ex-pj-auto` for a project parent. It picks only issues that no open issue blocks, lowest number first, never
-starts two issues at once whose ex-deps records name the same file, and leaves alone a plain issue labelled `doing`,
-and a project parent whose next step waits on you. Each run starts with your own settings and permissions.
+starts two issues at once whose ex-deps records name the same file, other than one `merge-resolver-files` lists, and
+leaves alone a plain issue labelled `doing`, and a project parent whose next step waits on you. Each run starts with
+your own settings and permissions.
 
 Between reports a script runs the drive's ticks itself, every 2 minutes and whenever a run's turn ends, and the drive
 speaks only when something changed: a run started, closed or was handed back, the report says something new, a run's
@@ -832,8 +843,9 @@ request body under `## Run decisions`. `ask` asks you instead: a workflow run as
 at its design and each such decision the change makes that the design does not settle during review, before the pull
 request, and `pj-auto` waits for your tick on every decision. Express mode needs `decisions: issue` or
 `decisions: pr`: with `express: true` and `decisions: ask`, express mode does not run. Any other value is ignored with a warning.
-The same file carries `exclude-labels`, which [ex-deps](#ex-deps) reads, and `merge-resolver`, which a merge of the base
-runs (see [the workflow README](skills/workflow/README.md)), and `/annetaan:settings` keeps every key it does not set.
+The same file carries `exclude-labels` and `merge-resolver-files`, which [ex-deps](#ex-deps) and [ex-drive](#ex-drive)
+read, and `merge-resolver`, which a merge of the base runs (see [the workflow README](skills/workflow/README.md)), and
+`/annetaan:settings` keeps every key it does not set.
 
 ```yaml
 ---

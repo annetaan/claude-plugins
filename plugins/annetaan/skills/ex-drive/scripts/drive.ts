@@ -32,7 +32,7 @@ import { DEPS_LOCK_TTL_MS, depsLockOf } from "../../../scripts/pure/deps-dashboa
 import { ROLE_LABEL, roleOf, type CoreDetail } from "../../../scripts/pure/drive-terminal.ts";
 import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
 import { field, parseJson } from "../../../scripts/pure/pr-checks.ts";
-import { parseExcludeLabels } from "../../../scripts/pure/exclude-labels.ts";
+import { parseOrderSettings } from "../../../scripts/pure/order-settings.ts";
 import {
   KEEP_DEFAULT,
   keepOf,
@@ -1000,7 +1000,7 @@ const tick = (self: string, { own, main }: Drive): Report => {
     return halt("herdr", `the drive terminal ${self} is in no space of Herdr.app`);
   }
   const origin = originDefault(main);
-  const settings = parseExcludeLabels(settingsAt(main, origin.sha));
+  const settings = parseOrderSettings(settingsAt(main, origin.sha));
   if ("problems" in settings) {
     return halt("settings", settings.problems.join("; "));
   }
@@ -1049,6 +1049,7 @@ const tick = (self: string, { own, main }: Drive): Report => {
     others: othersOf(heartbeats, login),
     passed: heartbeat?.passed ?? new Map(),
     contested,
+    settledFiles: settings.settledFiles,
   };
   const nexts = new Map(
     [...new Set([...parentsToRead(state), ...dashboardParentsToRead(state)])].map(

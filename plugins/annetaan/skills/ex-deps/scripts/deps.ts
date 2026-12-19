@@ -39,7 +39,7 @@ import {
   mergeJudgement,
 } from "../../../scripts/pure/deps-graph.ts";
 import { renderRecord } from "../../../scripts/pure/deps-record.ts";
-import { parseExcludeLabels } from "../../../scripts/pure/exclude-labels.ts";
+import { parseOrderSettings } from "../../../scripts/pure/order-settings.ts";
 import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import { squeeze } from "../../../scripts/pure/text.ts";
 import { Failure, UsageError, entry } from "../../../scripts/status.ts";
@@ -64,6 +64,11 @@ The set: the open issues, except those labelled decision, ask, ${DEPS_DASHBOARD_
 sub-issues of a parent labelled project, and those with a label exclude-labels names in ${SETTINGS_PATH} on origin's
 default branch. A hold is an open issue labelled ask or decision, or with an excluded label, and never a dashboard
 issue: an issue it blocks, directly or through open blockers, waits on the user.
+
+The edges: one for each need, and one for each other pair of the set whose records share a file, a directory covering
+every path under it. A file a merge-resolver-files pattern in ${SETTINGS_PATH} on origin's default branch matches is
+shared by no pair. A pattern matches a whole path, * any run of characters except /, such as
+merge-resolver-files: [package-lock.json, packages/*/version.json]. The records keep every file.
 
 The dashboard: one open issue labelled ${DEPS_DASHBOARD_LABEL}, titled "${DEPS_DASHBOARD.title}". read keeps the lowest open one,
 reopens the lowest closed one when none is open, creates one when none exists, and closes every other open one with
@@ -95,8 +100,8 @@ apply first checks the lock: its comment of <dir>/lock.json still there, live an
         "dashboard":{"number","url"}}.
         It deletes its lock comment on every end, except the first judgement or cycle stop of the run: that one
         keeps the lock for one more apply, counted in applies of lock.json.
-Stops, each writing nothing else: {"status":"stop","reason":"settings","problems"} when exclude-labels in
-${SETTINGS_PATH} cannot be read; from read, {"status":"stop","reason":"locked","holder","lapses","url"} when another
+Stops, each writing nothing else: {"status":"stop","reason":"settings","problems"} when exclude-labels or
+merge-resolver-files in ${SETTINGS_PATH} cannot be read; from read, {"status":"stop","reason":"locked","holder","lapses","url"} when another
 run holds the lock, holder its login, lapses the ISO 8601 time it lapses unless refreshed and url its comment's,
 each null when no live lock showed after the run posted its own; from apply,
 {"status":"stop","reason":"lost","holder"} when the run's lock comment lapsed or another run holds the lock, holder
@@ -243,7 +248,7 @@ const read = (args: readonly string[]): string => {
   const out = outDir(args);
   const top = topLevel();
   const { ref, sha } = originDefault(top);
-  const settings = parseExcludeLabels(settingsAt(top, sha));
+  const settings = parseOrderSettings(settingsAt(top, sha));
   if ("problems" in settings) {
     return printed({ status: "stop", reason: "settings", problems: settings.problems });
   }
@@ -440,7 +445,7 @@ const apply = (args: readonly string[]): string => {
 };
 
 const applied = (out: string, top: string, full: string, readSet: ReadFile): Applied => {
-  const settings = parseExcludeLabels(settingsAt(top, readSet.sha));
+  const settings = parseOrderSettings(settingsAt(top, readSet.sha));
   if ("problems" in settings) {
     return { status: "stop", reason: "settings", problems: settings.problems };
   }
@@ -471,7 +476,7 @@ const applied = (out: string, top: string, full: string, readSet: ReadFile): App
   const edges: readonly Edge[] = github.issues.flatMap((issue) =>
     issue.blockedBy.filter((by) => now.has(by)).map((by) => ({ blocked: issue.number, by })),
   );
-  const plan = derive(graphIssues, edges);
+  const plan = derive(graphIssues, edges, settings.settledFiles);
   if (plan.status === "cycle") {
     return { status: "stop", reason: "cycle", cycle: plan.cycle };
   }

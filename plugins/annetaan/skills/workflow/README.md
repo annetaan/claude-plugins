@@ -243,6 +243,10 @@ request that conflicts later, and pj-auto's sync) runs it first, before any merg
 - Anything else, a non-zero exit, a conflict left, or the commit or a hook failing, puts the worktree back exactly as
   `git merge` left it, whatever the resolver wrote, and the merge task resolves every conflict under review as above.
   So a resolver settles all of a merge's conflicts or none of them.
+- A `merge-resolver-files` line next to it lists the files the resolver settles, such as
+  `merge-resolver-files: [package-lock.json, packages/*/version.json]`. [ex-deps](../ex-deps/SKILL.md) and
+  [ex-drive](../ex-drive/SKILL.md) read it, and neither holds one issue back for another over such a file. List only
+  files the resolver settles: two runs that change any other file at once end in a conflict it leaves to the merge task.
 
 ## Decisions
 

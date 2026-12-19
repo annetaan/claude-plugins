@@ -409,7 +409,10 @@ const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
   ...more,
 });
 
-const judged = (issues: readonly FakeIssue[]): FakeIssue[] =>
+const judged = (
+  issues: readonly FakeIssue[],
+  filesOf: Readonly<Record<number, readonly string[]>> = {},
+): FakeIssue[] =>
   issues.map((i) => {
     const subIssues = i.labels.includes("project")
       ? issues
@@ -419,7 +422,15 @@ const judged = (issues: readonly FakeIssue[]): FakeIssue[] =>
     const fingerprint = fingerprintOf({ title: i.title, body: i.body, subIssues });
     return {
       ...i,
-      comments: [renderRecord({ fingerprint, files: [], needs: [], owned: [], keptOff: [] })],
+      comments: [
+        renderRecord({
+          fingerprint,
+          files: filesOf[i.number] ?? [],
+          needs: [],
+          owned: [],
+          keptOff: [],
+        }),
+      ],
     };
   });
 
@@ -1259,6 +1270,51 @@ test("tick with a malformed exclude-labels beside express: true stops settings a
         "settings",
         "tick",
         ".claude/annetaan-settings.md: exclude-labels is not a list of label names, such as [wontfix, idea]",
+      ),
+    });
+    assert.deepEqual(hcCalls(got.calls, "run"), []);
+  } finally {
+    setExpress(true);
+  }
+});
+
+test("tick starts an issue that shares only a file merge-resolver-files settles with a running one, and not one that shares another file too", () => {
+  setup({
+    terminals: [
+      drive(),
+      child("t2", "deps", null, true, "done"),
+      child("t3", "run", 4, true, "working"),
+    ],
+    issues: judged([plain(4, { labels: ["driving"], assignees: [ME] }), plain(5), plain(6)], {
+      4: ["plugins/a/plugin.json", "src/a.ts"],
+      5: ["plugins/a/plugin.json", "src/a.ts"],
+      6: ["plugins/a/plugin.json"],
+    }),
+    tabs: { "ex-drive": ["t1"] },
+  });
+  setExpress(true, "issue", "merge-resolver-files: [plugins/*/plugin.json]\n");
+  try {
+    const got = ran(["tick"]);
+    assert.deepEqual(hcCalls(got.calls, "run"), [
+      runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
+    ]);
+  } finally {
+    setExpress(true);
+  }
+});
+
+test("tick with a malformed merge-resolver-files stops settings and starts nothing", () => {
+  setup({ terminals: [drive()], issues: judged([plain(5)]) });
+  setExpress(true, "issue", "merge-resolver-files: plugins/a/plugin.json\n");
+  try {
+    const got = ran(["tick"]);
+    assert.deepEqual(got.out, {
+      status: "stop",
+      reason: "settings",
+      message: stopMessage(
+        "settings",
+        "tick",
+        ".claude/annetaan-settings.md: merge-resolver-files is not a list of file paths, such as [package-lock.json, packages/*/version.json]",
       ),
     });
     assert.deepEqual(hcCalls(got.calls, "run"), []);
