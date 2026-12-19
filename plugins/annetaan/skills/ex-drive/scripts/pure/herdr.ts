@@ -16,15 +16,18 @@ export const STALE_LABEL = "annetaan.ex-drive.stale";
 export const KEEP_LABEL = "annetaan.ex-drive.keep";
 export const HELD_LABEL = "annetaan.ex-drive.held";
 export const SHOWN_LABEL = "annetaan.ex-drive.shown";
-export const UNANSWERED_LABEL = "annetaan.ex-drive.unanswered";
+export const ANSWERED_LABEL = "annetaan.ex-drive.answered";
+export const FAILING_LABEL = "annetaan.ex-drive.failing";
 
 export const WINDOW_SILENT = "the window did not answer";
 
-export const UNANSWERED_LIMIT_MS = 30 * 60_000;
+export const FAILING_LIMIT_MS = 30 * 60_000;
+
+export const FAILING_GAP_MS = 10 * 60_000;
 
 export const DRIVE_TAB = "ex-drive";
 
-export const DEFAULT_RUNS = 2;
+export const DEFAULT_RUNS = 3;
 
 export const POLL_SECONDS = 120;
 
@@ -184,12 +187,36 @@ const heldLineOfText = (text: string): HeldLine | null => {
 
 export const windowSilent = (text: string): boolean => objectOf(text)?.["error"] === WINDOW_SILENT;
 
-export type UnansweredStep = { readonly status: "skip" | "stop"; readonly firstMs: number };
+export type Failing = { readonly since: string; readonly last: string; readonly error: string };
 
-export const unansweredStep = (label: string | undefined, now: number): UnansweredStep => {
-  const firstMs = label === undefined ? now : Date.parse(label);
-  return { status: now - firstMs >= UNANSWERED_LIMIT_MS ? "stop" : "skip", firstMs };
+export type FailingStep = { readonly status: "again" | "stop"; readonly failing: Failing };
+
+export const failingOf = (detail: CoreDetail): Failing | null => {
+  const text = detail.labels?.[FAILING_LABEL];
+  const value = text === undefined ? null : objectOf(text);
+  if (value === null) {
+    return null;
+  }
+  const { since, last, error } = value;
+  return isTime(since) && isTime(last) && typeof error === "string" ? { since, last, error } : null;
 };
+
+export const failingStep = (
+  kept: Failing | null,
+  round: { readonly beganMs: number; readonly endedMs: number; readonly error: string },
+): FailingStep => {
+  const last = new Date(round.endedMs).toISOString();
+  const failing =
+    kept !== null && round.beganMs - Date.parse(kept.last) <= FAILING_GAP_MS
+      ? { ...kept, last }
+      : { since: last, last, error: round.error };
+  return {
+    status: round.endedMs - Date.parse(failing.since) >= FAILING_LIMIT_MS ? "stop" : "again",
+    failing,
+  };
+};
+
+export const turnOf = (detail: CoreDetail): string => String(detail.turn ?? "none");
 
 export const heldLineOf = (detail: CoreDetail): HeldLine | null => {
   const text = detail.labels?.[HELD_LABEL];

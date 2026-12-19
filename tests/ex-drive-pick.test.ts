@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  FAILING_GAP_MS,
+  FAILING_LABEL,
+  FAILING_LIMIT_MS,
+  failingOf,
+  failingStep,
   lookFits,
   POLL_SECONDS,
   WAIT_CEILING_SECONDS,
@@ -10,6 +15,7 @@ import {
   type WaitAnswer,
   type DriveTerminal,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
+import { givenBack } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
 import type { AgentState } from "../plugins/annetaan/scripts/pure/drive-terminal.ts";
 import {
   candidatesOf,
@@ -17,6 +23,7 @@ import {
   dashboardWaitsOf,
   parentsToRead,
   outcomeOf,
+  stopOf,
   plan,
   roundOf,
   staleHashOf,
@@ -31,7 +38,7 @@ import type { FileTouch } from "../plugins/annetaan/scripts/pure/deps-record.ts"
 import type { Next } from "../plugins/annetaan/scripts/pure/project-view.ts";
 import {
   reportKeyOf,
-  type Report,
+  type GoodReport,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/report.ts";
 
 const URL = "https://github.com/o/r/issues";
@@ -153,9 +160,83 @@ test("lookFits lets a look start only when it ends by WAIT_CEILING_SECONDS, coun
   assert.equal(lookFits(answers, 0), false);
 });
 
+test("stopOf names how a run stopped whoever holds its issue, and null for one that goes on, finished or was closed", () => {
+  const none = new Set<string>();
+  const nobody = { ...end(5), assignees: [] };
+  assert.equal(stopOf(term("t1", 5, "blocked"), nobody, none), "asks");
+  assert.equal(stopOf(term("t1", 5, "error"), nobody, none), "error");
+  assert.equal(stopOf(term("t1", 5, "done"), nobody, none), "ended");
+  const gone = term("t1", 5, null, { live: false });
+  assert.equal(stopOf(gone, nobody, new Set(["t1"])), "exited");
+  assert.equal(stopOf(gone, nobody, none), null);
+  assert.equal(stopOf(term("t1", 5, "working"), nobody, none), null);
+  assert.equal(stopOf(term("t1", 5, "done", { statusMs: 200 }), end(5, 100), none), null);
+});
+
+test("givenBack takes only an open issue labelled ask that nobody holds and no person took by hand", () => {
+  const issue = { open: true, assignees: [], labels: ["ask", "driving"] };
+  assert.equal(givenBack(issue, false), true);
+  assert.equal(givenBack({ ...issue, open: false }, false), false);
+  assert.equal(givenBack({ ...issue, assignees: [ME] }, false), false);
+  assert.equal(givenBack({ ...issue, labels: ["driving"] }, false), false);
+  assert.equal(givenBack({ ...issue, labels: ["ask", "doing"] }, false), false);
+  assert.equal(givenBack({ ...issue, labels: ["ask", "doing"] }, true), true);
+});
+
+const T0 = Date.parse("2026-12-19T02:00:00.000Z");
+
+const isoAt = (ms: number): string => new Date(T0 + ms).toISOString();
+
+test("failingStep starts a streak at the first failure and keeps its start and error while it goes on", () => {
+  const first = failingStep(null, { beganMs: T0 - 5_000, endedMs: T0, error: "one" });
+  assert.deepEqual(first, {
+    status: "again",
+    failing: { since: isoAt(0), last: isoAt(0), error: "one" },
+  });
+  assert.deepEqual(
+    failingStep(first.failing, { beganMs: T0 + 120_000, endedMs: T0 + 125_000, error: "two" }),
+    { status: "again", failing: { since: isoAt(0), last: isoAt(125_000), error: "one" } },
+  );
+});
+
+test("failingStep stops at exactly FAILING_LIMIT_MS", () => {
+  const kept = { since: isoAt(0), last: isoAt(FAILING_LIMIT_MS - 120_000), error: "one" };
+  const endedAt = (endedMs: number) =>
+    failingStep(kept, { beganMs: T0 + FAILING_LIMIT_MS - 1_000, endedMs, error: "two" });
+  assert.equal(endedAt(T0 + FAILING_LIMIT_MS - 1).status, "again");
+  assert.equal(endedAt(T0 + FAILING_LIMIT_MS).status, "stop");
+  assert.equal(endedAt(T0 + FAILING_LIMIT_MS).failing.error, "one");
+});
+
+test("failingStep starts anew after a gap over FAILING_GAP_MS, measured to the round's start", () => {
+  const kept = { since: isoAt(-60_000), last: isoAt(0), error: "one" };
+  const endedMs = T0 + 2 * FAILING_LIMIT_MS;
+  assert.deepEqual(failingStep(kept, { beganMs: T0 + FAILING_GAP_MS + 1, endedMs, error: "two" }), {
+    status: "again",
+    failing: {
+      since: isoAt(2 * FAILING_LIMIT_MS),
+      last: isoAt(2 * FAILING_LIMIT_MS),
+      error: "two",
+    },
+  });
+  const slow = failingStep(kept, { beganMs: T0 + FAILING_GAP_MS, endedMs, error: "two" });
+  assert.deepEqual([slow.status, slow.failing.since], ["stop", kept.since]);
+});
+
+test("failingOf reads the label failingStep's value was written to, and null from anything else", () => {
+  const failing = { since: isoAt(0), last: isoAt(1), error: 'a "b"\nc' };
+  const of = (labels: Readonly<Record<string, string>>) =>
+    failingOf({ address: "t1", created_ms: 1, labels });
+  assert.deepEqual(of({ [FAILING_LABEL]: JSON.stringify(failing) }), failing);
+  assert.equal(of({}), null);
+  for (const text of ["x", "null", "{}", JSON.stringify({ ...failing, last: "soon" })]) {
+    assert.equal(of({ [FAILING_LABEL]: text }), null, text);
+  }
+});
+
 const SHOWN = { number: 50, url: `${URL}/50` };
 
-const idleReport = (since: string, merged: readonly number[]): Report => ({
+const idleReport = (since: string, merged: readonly number[]): GoodReport => ({
   status: "idle",
   runs: 2,
   started: [],
@@ -178,7 +259,7 @@ const idleReport = (since: string, merged: readonly number[]): Report => ({
   },
 });
 
-const heldReport = (more: Partial<Record<string, unknown>> = {}): Report =>
+const heldReport = (more: Partial<Record<string, unknown>> = {}): GoodReport =>
   ({
     status: "held",
     runs: 2,
@@ -194,7 +275,7 @@ const heldReport = (more: Partial<Record<string, unknown>> = {}): Report =>
     going: [],
     dashboard: SHOWN,
     ...more,
-  }) as Report;
+  }) as GoodReport;
 
 const LISTED = { kind: "workflow", issue: 5, url: `${URL}/5`, terminal: "t3" } as const;
 
@@ -226,14 +307,14 @@ test("reportKeyOf states the status, left, the held reason, keep and usage until
   );
   assert.notEqual(held, reportKeyOf(heldReport({ until: "2026-12-18T15:01:00+09:00" })));
   assert.notEqual(held, reportKeyOf(heldReport({ keep: 20 })));
-  const unread = (until: string): Report =>
+  const unread = (until: string): GoodReport =>
     heldReport({ reason: "unread", until, fiveHour: undefined, sevenDay: undefined });
   assert.equal(
     reportKeyOf(unread("2026-12-18T14:01:00+09:00")),
     reportKeyOf(unread("2026-12-18T14:11:00+09:00")),
   );
   assert.notEqual(held, reportKeyOf(unread("2026-12-18T14:01:00+09:00")));
-  const going = (left: readonly number[], status: "working" | "idle"): Report => ({
+  const going = (left: readonly number[], status: "working" | "idle"): GoodReport => ({
     status: "going",
     runs: 2,
     started: [],

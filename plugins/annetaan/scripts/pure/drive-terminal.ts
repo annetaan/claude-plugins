@@ -12,6 +12,7 @@ export type CoreDetail = {
   readonly state?: string;
   readonly status?: { readonly state?: AgentState | null } | null;
   readonly status_ms?: number | null;
+  readonly turn?: number;
   readonly labels?: Readonly<Record<string, string>>;
 };
 

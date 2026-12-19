@@ -52,7 +52,8 @@ code each step stands for:
 - **The return and the release** (`tick` in `drive.ts`): both first announce the give-back in the drive's own heartbeat
   and read the heartbeats. When the other heartbeat announces it takes the issue from this login, the drive writes
   nothing on the issue, closes the tab and keeps the issue listed. Otherwise it checks `claimOf`. The return then
-  comments, adds `ask`, and removes itself and `driving`. One that lost the issue removes only itself. The release
+  comments, adds `ask`, and removes itself and `driving`. When that last edit failed halfway and the issue is assigned
+  to nobody, the next tick announces the give-back again and removes the `driving` that is left. One that lost the issue removes only itself. The release
   removes itself and `driving` in one edit and adds no `ask`. On an issue that carries `doing` both write nothing and
   close the tab. The other drive takes over no issue a silent heartbeat gives back, and both sides write before they
   read, so at least one of them sees the other.

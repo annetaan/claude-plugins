@@ -4,7 +4,7 @@ module coordination {
   pure val LOGINS = MACHINES.union(PEOPLE)
   pure val ISSUES = Set(1, 2)
   pure val BY_NUMBER = List(1, 2)
-  pure val DEFAULT_RUNS = 2
+  pure val RUNS = 2
   pure val HEARTBEAT_STALE = 3
   pure val LOCK_TTL = 2
   pure val MERGE_RETRY_CAP = 3
@@ -350,7 +350,7 @@ module coordination {
         and own.contains(i) and not(held.contains(i)) and not(released.contains(i))
     )
     val goingRuns = judged.filter(j => isRun(j.terminal) and j.outcome == "going").size()
-    val free = if (DEFAULT_RUNS - goingRuns > 0) DEFAULT_RUNS - goingRuns else 0
+    val free = if (RUNS - goingRuns > 0) RUNS - goingRuns else 0
     val staleSet = world.stale.filter(i => inSetIssues.contains(i) and not(held.contains(i)))
     val depsGoing = judged.exists(j => j.terminal.deps and j.outcome == "going")
     val phase =
@@ -1284,7 +1284,7 @@ module coordination {
   invariant oneDepsRun = depsWriters.size() <= 1
 
   invariant withinSlots =
-    MACHINES.forall(login => w.machines.get(login).terminals.filter(t => isRun(t) and going(t)).size() <= DEFAULT_RUNS)
+    MACHINES.forall(login => w.machines.get(login).terminals.filter(t => isRun(t) and going(t)).size() <= RUNS)
 
   def untouched(i: int): bool =
     val by = w.manual.get(i)
