@@ -343,7 +343,7 @@ const startLines = (start: StartReport): readonly string[] =>
         `Its session shows in the Claude app as ${quoted(start.session)} within seconds.`,
         ...(start.status === "restarted"
           ? [
-              "A drive terminal of this clone was there, but its Claude Code had ended, so it was ended with its runs. The new drive takes over the issues the earlier drive's machine comment lists.",
+              "A drive terminal of this clone was there, but its Claude Code had ended, so it was ended with its runs. The new drive takes over the issues assigned to this account and labelled driving.",
             ]
           : []),
       ];

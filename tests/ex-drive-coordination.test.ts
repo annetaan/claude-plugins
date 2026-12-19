@@ -3,19 +3,20 @@ import assert from "node:assert/strict";
 import {
   claimStep,
   claimWinner,
+  stillOrphan,
   type Claim,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
 import {
   contestedIssuesOf,
-  deadTakeoverIssuesOf,
   heartbeatAt,
   HEARTBEAT_STALE_MS,
   othersOf,
-  ownHeartbeatIssuesOf,
   parseHeartbeats,
   renderDashboardBody,
   renderHeartbeat,
+  silentMachinesOf,
   snapshotOf,
+  takeable,
   type Announcement,
   type HeartbeatInput,
   type MachineHeartbeat,
@@ -126,18 +127,12 @@ const heartbeatInput = (more: Partial<HeartbeatInput> = {}): HeartbeatInput => (
   heldUntil: null,
   weekly: null,
   going: [{ kind: "workflow", issue: 12, url: `${URL}/12` }],
-  issues: [12, 7],
   passed: new Map(),
   updatedAtIso: "2026-12-17T12:00:00.000Z",
   ...more,
 });
 
-const beat = (
-  commentId: number,
-  login: string,
-  stale: boolean,
-  issues: readonly number[],
-): MachineHeartbeat => ({
+const beat = (commentId: number, login: string, stale: boolean): MachineHeartbeat => ({
   commentId,
   login,
   updatedAtMs: 0,
@@ -145,29 +140,37 @@ const beat = (
   free: 0,
   heldUntil: null,
   weekly: null,
-  issues,
   passed: new Map(),
   takingOver: null,
   givingBack: null,
 });
 
-test("heartbeat issues round-trip through renderHeartbeat and parseHeartbeats", () => {
-  const body = renderHeartbeat(heartbeatInput());
+test("renderHeartbeat writes the issues of the runs that go in ascending order, and parseHeartbeats reads the rest back", () => {
+  const body = renderHeartbeat(
+    heartbeatInput({
+      going: [
+        { kind: "workflow", issue: 12, url: `${URL}/12` },
+        { kind: "deps", issue: null, url: null },
+        { kind: "pj-auto", issue: 7, url: `${URL}/7` },
+      ],
+    }),
+  );
   assert.equal(
     body,
     [
       "**[ex-drive]** Machine: me",
-      "Runs: 1 going, 1 of 2 free",
+      "Runs: 3 going, 1 of 2 free",
       "Weekly: not read",
-      "Issues: #12, #7",
+      "Issues: #7, #12",
       `- workflow #12 ${URL}/12`,
+      "- ex-deps",
+      `- pj-auto #7 ${URL}/7`,
       "Updated: 2026-12-17T12:00:00.000Z",
     ].join("\n"),
   );
   const held = renderHeartbeat(
     heartbeatInput({
       going: [{ kind: "deps", issue: null, url: null }],
-      issues: [],
       heldUntil: "2026-12-17T13:00:00+09:00",
     }),
   );
@@ -185,16 +188,16 @@ test("heartbeat issues round-trip through renderHeartbeat and parseHeartbeats", 
   );
   assert.deepEqual(parsed, [
     {
-      ...beat(7, "Me", false, [7, 12]),
+      ...beat(7, "Me", false),
       updatedAtMs: NOW - 60_000,
       free: 1,
     },
     {
-      ...beat(8, "dead", true, []),
+      ...beat(8, "dead", true),
       updatedAtMs: NOW - HEARTBEAT_STALE_MS,
       heldUntil: "2026-12-17T13:00:00+09:00",
     },
-    { ...beat(9, "x", false, []), updatedAtMs: NOW },
+    { ...beat(9, "x", false), updatedAtMs: NOW },
   ]);
 });
 
@@ -211,7 +214,7 @@ test("the weekly reading, the held time and the issues left round-trip through t
   ]);
   const parsedOf = (body: string): MachineHeartbeat | undefined =>
     parseHeartbeats([comment(1, "alice", body, 0)], NOW, HEARTBEAT_STALE_MS)[0];
-  const body = renderHeartbeat(heartbeatInput({ login: "alice", issues: [12], weekly, passed }));
+  const body = renderHeartbeat(heartbeatInput({ login: "alice", weekly, passed }));
   assert.equal(
     body,
     [
@@ -227,7 +230,6 @@ test("the weekly reading, the held time and the issues left round-trip through t
   const free = parsedOf(body);
   assert.deepEqual([free?.free, free?.heldUntil, free?.weekly], [1, null, weekly]);
   assert.deepEqual(free?.passed, passed);
-  assert.deepEqual(free?.issues, [12]);
   const heldUntil = "2026-12-17T21:30:00+09:00";
   const held = parsedOf(renderHeartbeat(heartbeatInput({ heldUntil, weekly })));
   assert.deepEqual([held?.free, held?.heldUntil, held?.weekly], [0, heldUntil, weekly]);
@@ -248,12 +250,12 @@ test("othersOf leaves out the own, silent, full and held machines", () => {
   assert.deepEqual(
     othersOf(
       [
-        { ...beat(1, "ME", false, []), free: 2, weekly },
-        { ...beat(2, "silent", true, []), free: 2, weekly },
-        { ...beat(3, "full", false, [5]), free: 0, weekly },
-        { ...beat(4, "held", false, []), heldUntil: "2026-12-17T21:30:00+09:00", weekly },
-        { ...beat(5, "Open", false, []), free: 2, weekly },
-        { ...beat(6, "unread", false, []), free: 1 },
+        { ...beat(1, "ME", false), free: 2, weekly },
+        { ...beat(2, "silent", true), free: 2, weekly },
+        { ...beat(3, "full", false), free: 0, weekly },
+        { ...beat(4, "held", false), heldUntil: "2026-12-17T21:30:00+09:00", weekly },
+        { ...beat(5, "Open", false), free: 2, weekly },
+        { ...beat(6, "unread", false), free: 1 },
       ],
       "me",
     ),
@@ -264,53 +266,53 @@ test("othersOf leaves out the own, silent, full and held machines", () => {
   );
 });
 
-test("deadTakeoverIssuesOf maps only issues listed in stale heartbeats of other logins", () => {
-  const map = deadTakeoverIssuesOf(
+test("silentMachinesOf maps the silent machines of other logins to the issue each one gives back", () => {
+  const silent = silentMachinesOf(
     [
-      beat(1, "Dead", true, [5, 6]),
-      beat(2, "gone", true, [6]),
-      beat(3, "alive", false, [7]),
-      beat(4, "ME", true, [8]),
+      beat(1, "Dead", true),
+      { ...beat(2, "gone", true), givingBack: 5 },
+      { ...beat(3, "alive", false), givingBack: 7 },
+      beat(4, "ME", true),
     ],
     "me",
   );
   assert.deepEqual(
-    [...map.entries()].map(([n, logins]) => [n, [...logins].toSorted()]),
-    [
-      [5, ["dead"]],
-      [6, ["dead", "gone"]],
-    ],
-  );
-});
-
-test("deadTakeoverIssuesOf leaves out the issue a silent machine gives back and keeps its other issues", () => {
-  const heartbeats = [
-    { ...beat(1, "dead", true, [5, 6]), givingBack: 5 },
-    beat(2, "gone", true, [5]),
-    { ...beat(3, "alive", false, [7]), givingBack: 7 },
-  ];
-  assert.deepEqual(
-    deadTakeoverIssuesOf(heartbeats, "me"),
+    silent,
     new Map([
-      [6, new Set(["dead"])],
-      [5, new Set(["gone"])],
+      ["dead", null],
+      ["gone", 5],
     ]),
   );
-  assert.deepEqual(
-    deadTakeoverIssuesOf(heartbeats.slice(0, 1), "me"),
-    new Map([[6, new Set(["dead"])]]),
-  );
+  const cases: readonly (readonly [string, number, boolean])[] = [
+    ["DEAD", 5, true],
+    ["gone", 5, false],
+    ["Gone", 6, true],
+    ["alive", 5, false],
+    ["me", 5, false],
+  ];
+  for (const [login, issue, expected] of cases) {
+    assert.equal(takeable(silent, issue, login), expected, `${login} #${issue}`);
+  }
 });
 
-test("ownHeartbeatIssuesOf returns only the issues of the own heartbeat", () => {
-  const heartbeats = [beat(3, "other", true, [9]), beat(4, "Me", true, [5, 6])];
-  assert.deepEqual([...ownHeartbeatIssuesOf(heartbeats, "me")], [5, 6]);
-  assert.deepEqual([...ownHeartbeatIssuesOf(heartbeats, "nobody")], []);
+test("stillOrphan holds only for an open issue of the login labelled driving, with no ask and not taken by hand", () => {
+  const held = claim({ labels: ["driving"] });
+  assert.equal(stillOrphan(held, "ME", false), true);
+  assert.equal(stillOrphan({ ...held, labels: ["driving", "doing"] }, "me", true), true);
+  for (const gone of [
+    { ...held, open: false },
+    { ...held, assignees: [], winner: null },
+    { ...held, assignees: ["rival"], winner: "rival" },
+    { ...held, labels: [] },
+    { ...held, labels: ["driving", "ask"] },
+    { ...held, labels: ["driving", "doing"] },
+  ]) {
+    assert.equal(stillOrphan(gone, "me", false), false, JSON.stringify(gone));
+  }
 });
 
 const MACHINE_COMMENT = renderHeartbeat(
   heartbeatInput({
-    issues: [12],
     weekly: { usedPercent: 50, resetsAtMs: NOW + 3_600_000, keep: 10, readAtMs: NOW },
     passed: new Map([[14, NOW]]),
   }),
@@ -371,11 +373,11 @@ test("parseHeartbeats reads the issue a machine takes over or gives back, and ne
 
 test("contestedIssuesOf maps the takeovers of the other logins to whom they take from, silent ones included", () => {
   const heartbeats = [
-    { ...beat(1, "ME", false, []), takingOver: { issue: 4, from: ["x"] } },
-    { ...beat(2, "alive", false, [9]), takingOver: { issue: 5, from: ["ME"] } },
-    { ...beat(3, "silent", true, []), takingOver: { issue: 6, from: ["b"] } },
-    { ...beat(5, "Third", true, []), takingOver: { issue: 5, from: ["c"] } },
-    beat(4, "idle", false, [8]),
+    { ...beat(1, "ME", false), takingOver: { issue: 4, from: ["x"] } },
+    { ...beat(2, "alive", false), takingOver: { issue: 5, from: ["ME"] } },
+    { ...beat(3, "silent", true), takingOver: { issue: 6, from: ["b"] } },
+    { ...beat(5, "Third", true), takingOver: { issue: 5, from: ["c"] } },
+    beat(4, "idle", false),
   ];
   assert.deepEqual(
     contestedIssuesOf(heartbeats, "me"),

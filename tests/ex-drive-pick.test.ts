@@ -34,6 +34,11 @@ import {
   type OpenIssue,
   type TickState,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+import {
+  standingOf,
+  type Holds,
+  type Standing,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/standing.ts";
 import type { FileTouch } from "../plugins/annetaan/scripts/pure/deps-record.ts";
 import type { Next } from "../plugins/annetaan/scripts/pure/project-view.ts";
 import {
@@ -366,8 +371,7 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   issues: [],
   lastStale: null,
   login: ME,
-  deadTakeoverIssues: new Map(),
-  ownHeartbeatIssues: new Set(),
+  silent: new Map(),
   depsLocked: false,
   others: [],
   passed: new Map(),
@@ -375,6 +379,9 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   settledFiles: [],
   ...more,
 });
+
+const standingsOf = (s: TickState): Readonly<Record<number, Standing>> =>
+  Object.fromEntries(roundOf(s).standings);
 
 const ends = (...list: readonly IssueEnd[]): ReadonlyMap<number, IssueEnd> =>
   new Map(list.map((e) => [e.number, e]));
@@ -430,8 +437,7 @@ test("a finished terminal no tab shows is released and holds nothing", () => {
   assert.equal(outcomeOf(released, end(5), new Set(), ME, NO_ISSUE), "released");
   assert.equal(outcomeOf(released, end(5), new Set(["t1"]), ME, NO_ISSUE), "exited");
   const s = state({ terminals: [finishedDeps, released], ends: ends(end(5)), issues: [issue(5)] });
-  const round = roundOf(s);
-  assert.deepEqual([...round.held], []);
+  assert.deepEqual(standingsOf(s), { 5: "released" });
   assert.deepEqual(startedNumbers(s), []);
 });
 
@@ -451,7 +457,7 @@ test("a blocked, errored, ended or exited run is judged by its outcome alone and
     });
     const round = roundOf(s);
     assert.equal(round.judged[1]?.outcome, outcome);
-    assert.deepEqual([...round.held], [5], outcome);
+    assert.deepEqual(standingsOf(s), { 5: "running", 6: "free" }, outcome);
     assert.deepEqual(startedNumbers(s), [6], outcome);
   }
 });
@@ -837,9 +843,8 @@ test("a run whose issue is another login's is superseded, also when its done rep
     ends: ends(theirs(5)),
     issues: [issue(5, { assignees: ["Rival"], labels: ["driving"] })],
   });
-  const round = roundOf(s);
-  assert.deepEqual([...round.held], []);
-  assert.equal(round.free, 2);
+  assert.deepEqual(standingsOf(s), { 5: "elsewhere" });
+  assert.equal(roundOf(s).free, 2);
   assert.deepEqual(startedNumbers(s), []);
 });
 
@@ -875,12 +880,17 @@ test("an issue assigned to another active holder is never a candidate and its fi
       files(8, ["src/z.ts"], { assignees: ["Ghost"], labels: ["driving"] }),
       files(9, ["src/z.ts"]),
     ],
-    deadTakeoverIssues: new Map([[8, new Set(["someone-else"])]]),
+    silent: new Map([["someone-else", null]]),
   });
-  const round = roundOf(s);
-  assert.deepEqual([...round.otherHeld], [5, 8]);
+  assert.deepEqual(standingsOf(s), {
+    5: "elsewhere",
+    6: "free",
+    7: "free",
+    8: "elsewhere",
+    9: "free",
+  });
   assert.deepEqual(
-    candidatesOf(s, round).map((i) => i.number),
+    candidatesOf(s, roundOf(s)).map((i) => i.number),
     [6, 7, 9],
   );
   assert.deepEqual(startedNumbers(s), [7]);
@@ -890,7 +900,7 @@ test("an issue assigned to another active holder is never a candidate and its fi
   );
 });
 
-test("an issue in a stale heartbeat of another login is a takeover target, and driving on an unassigned one holds nothing back", () => {
+test("an issue labelled driving whose assignees are all silent is a takeover target, and driving on an unassigned one holds nothing back", () => {
   const s = state({
     issues: [
       issue(5, { assignees: ["Dead"], labels: ["driving"] }),
@@ -898,13 +908,9 @@ test("an issue in a stale heartbeat of another login is a takeover target, and d
       issue(7, { labels: ["driving"] }),
       issue(8, { labels: ["doing"] }),
     ],
-    deadTakeoverIssues: new Map([
-      [5, new Set(["dead"])],
-      [6, new Set(["dead"])],
-    ]),
+    silent: new Map([["dead", null]]),
   });
-  const round = roundOf(s);
-  assert.deepEqual([...round.otherHeld], [6]);
+  assert.deepEqual(standingsOf(s), { 5: "silent", 6: "elsewhere", 7: "free", 8: "person" });
   assert.deepEqual(startedNumbers(s), [5, 7]);
   assert.deepEqual(
     waitsOf(s, new Map()).filter((w) => w.why === "taken"),
@@ -912,18 +918,15 @@ test("an issue in a stale heartbeat of another login is a takeover target, and d
   );
 });
 
-test("an issue assigned to the own login and in the own heartbeat is an own orphan, and one outside it is self-manual and never starts", () => {
+test("an issue assigned to the own login and labelled driving is an orphan, and one without driving is a person's and never starts", () => {
   const s = state({
     issues: [
       files(5, ["src/a.ts"], { assignees: ["Me"], labels: ["driving"] }),
-      files(6, ["src/b.ts"], { assignees: [ME], labels: ["driving"] }),
+      files(6, ["src/b.ts"], { assignees: [ME] }),
       files(7, ["src/b.ts"]),
     ],
-    ownHeartbeatIssues: new Set([5]),
   });
-  const round = roundOf(s);
-  assert.deepEqual([...round.ownOrphans], [5]);
-  assert.deepEqual([...round.selfManual], [6]);
+  assert.deepEqual(standingsOf(s), { 5: "orphan", 6: "person", 7: "free" });
   assert.deepEqual(startedNumbers(s), [5]);
   assert.deepEqual(
     waitsOf(s, new Map()).filter((w) => w.why === "taken"),
@@ -931,7 +934,7 @@ test("an issue assigned to the own login and in the own heartbeat is an own orph
   );
 });
 
-test("a contested own issue yields: it never starts, its files hold back others, and a live run on it is superseded", () => {
+test("a contested own issue never starts, its files hold back others, and a live run on it is superseded", () => {
   const contested = new Map([[5, new Set([ME])]]);
   const s = state({
     issues: [
@@ -939,13 +942,9 @@ test("a contested own issue yields: it never starts, its files hold back others,
       files(6, ["src/b.ts"], { assignees: [ME], labels: ["driving"] }),
       files(7, ["src/a.ts"]),
     ],
-    ownHeartbeatIssues: new Set([5, 6]),
     contested,
   });
-  const round = roundOf(s);
-  assert.deepEqual([...round.yielding], [5]);
-  assert.deepEqual([...round.selfManual], [5]);
-  assert.deepEqual([...round.ownOrphans], [6]);
+  assert.deepEqual(standingsOf(s), { 5: "announced", 6: "orphan", 7: "free" });
   assert.deepEqual(startedNumbers(s), [6]);
   assert.deepEqual(
     waitsOf(s, new Map()).filter((w) => w.why === "taken"),
@@ -961,7 +960,7 @@ test("a contested own issue yields: it never starts, its files hold back others,
   assert.equal(outcome(term("t1", 5, null, { live: false })), "released");
   assert.equal(outcomeOf(run("t1", 6, "working"), end(6), none, ME, contested), "going");
   const live = { ...s, terminals: [finishedDeps, run("t1", 5, "working")], ends: ends(end(5)) };
-  assert.deepEqual([...roundOf(live).yielding], [5]);
+  assert.equal(standingsOf(live)[5], "announced");
   assert.equal(roundOf(live).free, 2);
 });
 
@@ -970,7 +969,7 @@ test("an announced issue assigned to nobody never starts, holds back its files a
     issues: [files(5, ["src/a.ts"]), files(6, ["src/a.ts"]), files(7, ["src/b.ts"])],
     contested: new Map([[5, new Set(["dead"])]]),
   });
-  assert.deepEqual([...roundOf(s).announced], [5]);
+  assert.deepEqual(standingsOf(s), { 5: "announced", 6: "free", 7: "free" });
   assert.deepEqual(startedNumbers(s), [7]);
   assert.deepEqual(
     waitsOf(s, new Map()).filter((w) => w.why === "taken"),
@@ -989,7 +988,6 @@ test("a project an announcement holds back shows as taken with its pull requests
   const yielded = state({
     ends: unassigned.ends,
     issues: [issue(5, { project: true, assignees: [ME], labels: ["driving"] })],
-    ownHeartbeatIssues: new Set([5]),
     contested: new Map([[5, new Set([ME])]]),
   });
   for (const s of [unassigned, yielded]) {
@@ -1002,7 +1000,7 @@ test("an announcement binds only the login it takes from: a third drive takes ov
   const dead = { assignees: ["Dead"], labels: ["driving"] };
   const s = state({
     issues: [issue(5, dead)],
-    deadTakeoverIssues: new Map([[5, new Set(["dead"])]]),
+    silent: new Map([["dead", null]]),
     contested: new Map([[5, new Set(["dead"])]]),
   });
   assert.deepEqual(startedNumbers(s), [5]);
@@ -1010,13 +1008,12 @@ test("an announcement binds only the login it takes from: a third drive takes ov
     terminals: [finishedDeps, term("t1", 5, "working")],
     ends: ends(end(5)),
     issues: [issue(5, { assignees: [ME], labels: ["driving"] })],
-    ownHeartbeatIssues: new Set([5]),
     contested: s.contested,
   });
   assert.deepEqual(roundOf(won).judged.at(-1)?.outcome, "going");
-  assert.deepEqual([...roundOf(won).yielding], []);
+  assert.deepEqual(standingsOf(won), { 5: "running" });
   const named = { ...s, contested: new Map([[5, new Set([ME])]]) };
-  assert.deepEqual([...roundOf(named).announced], [5]);
+  assert.deepEqual(standingsOf(named), { 5: "announced" });
   assert.deepEqual(startedNumbers(named), []);
 });
 
@@ -1032,15 +1029,18 @@ test("a plain issue a person took by hand is no takeover target, no own orphan a
         files(7, ["src/c.ts"], { labels }),
         files(8, ["src/a.ts"]),
         files(9, ["src/b.ts"]),
+        files(10, ["src/c.ts"]),
       ],
-      deadTakeoverIssues: new Map([[5, new Set(["dead"])]]),
-      ownHeartbeatIssues: new Set([6, 7]),
+      silent: new Map([["dead", null]]),
     });
-    const round = roundOf(s);
-    assert.deepEqual([...round.otherHeld], [5]);
-    assert.deepEqual([...round.ownOrphans], []);
-    assert.deepEqual([...round.yielding], []);
-    assert.deepEqual([...round.selfManual], [6]);
+    assert.deepEqual(standingsOf(s), {
+      5: "elsewhere",
+      6: "person",
+      7: "person",
+      8: "free",
+      9: "free",
+      10: "free",
+    });
     assert.deepEqual(startedNumbers(s), []);
     assert.deepEqual(
       waitsOf(s, new Map()).filter((w) => w.why === "taken"),
@@ -1067,9 +1067,8 @@ test("a run on an issue a person took by hand is superseded, or finished when it
     terminals: [finishedDeps, run("t1", 5, "working")],
     ends: ends({ ...end(5), labels: ["driving", "doing"] }),
     issues: [issue(5, { assignees: [ME], labels: ["driving", "doing"] }), issue(6)],
-    ownHeartbeatIssues: new Set([5]),
   });
-  assert.deepEqual([...roundOf(s).held], []);
+  assert.deepEqual(standingsOf(s), { 5: "person", 6: "free" });
   assert.equal(roundOf(s).free, 2);
   assert.deepEqual(startedNumbers(s), [6]);
 });
@@ -1095,12 +1094,11 @@ test("a run on a parent labelled doing and driving goes on, and such an own orph
     terminals: [finishedDeps, term("t1", 5, "working", { kind: "pj-auto" })],
     ends: ends({ ...end(5), labels }),
     issues: [parent],
-    ownHeartbeatIssues: new Set([5]),
   });
   assert.equal(roundOf(going).judged.at(-1)?.outcome, "going");
-  assert.deepEqual([...roundOf(going).held], [5]);
+  assert.deepEqual(standingsOf(going), { 5: "running" });
   const orphan = { ...going, terminals: [finishedDeps] };
-  assert.deepEqual([...roundOf(orphan).ownOrphans], [5]);
+  assert.deepEqual(standingsOf(orphan), { 5: "orphan" });
   assert.deepEqual(startedNumbers(orphan, new Map([[5, next("issue", "ready", [6])]])), [5]);
 });
 
@@ -1109,42 +1107,98 @@ test("a released issue is neither a candidate nor an own orphan in that round", 
     terminals: [finishedDeps, term("t1", 5, null, { live: false })],
     ends: ends(end(5)),
     issues: [issue(5, { assignees: [ME], labels: ["driving"] })],
-    ownHeartbeatIssues: new Set([5]),
   });
   const round = roundOf(s);
   assert.equal(round.judged[1]?.outcome, "released");
-  assert.deepEqual([...round.released], [5]);
-  assert.deepEqual([...round.ownOrphans], []);
-  assert.deepEqual([...round.selfManual], []);
+  assert.deepEqual(standingsOf(s), { 5: "released" });
   assert.deepEqual(candidatesOf(s, round), []);
   assert.deepEqual(startedNumbers(s), []);
 });
 
-test("an own issue with ask and driving, listed and run by no terminal, is a return under way and never starts", () => {
+test("an own issue with ask and driving that no terminal runs is a return under way: it is out while ask is there, and an orphan after", () => {
   const returned = { inSet: false, hold: true, assignees: ["Me"], labels: ["ask", "driving"] };
   const s = state({
     terminals: [finishedDeps, term("t1", 6, "blocked"), term("t2", 7, null, { live: false })],
     ends: ends(end(6), end(7)),
-    issues: [
-      issue(5, returned),
-      issue(6, returned),
-      issue(7, returned),
-      issue(8, returned),
-      issue(9, { ...returned, labels: ["driving"] }),
-      issue(10, { ...returned, labels: ["ask"] }),
-      issue(11, { ...returned, assignees: ["rival"] }),
-      issue(12, { ...returned, assignees: [] }),
-      issue(13, { ...returned, labels: ["ask", "driving", "doing"] }),
-    ],
-    ownHeartbeatIssues: new Set([5, 6, 7, 9, 10, 11, 12, 13]),
+    issues: [issue(5, returned), issue(6, returned), issue(7, returned)],
   });
-  const round = roundOf(s);
-  assert.deepEqual([...round.held], [6]);
-  assert.deepEqual([...round.released], [7]);
-  assert.deepEqual([...round.returning], [5]);
-  assert.deepEqual([...round.ownOrphans], []);
+  assert.deepEqual(standingsOf(s), { 5: "out", 6: "running", 7: "released" });
   assert.deepEqual(startedNumbers(s), []);
+  const answered = state({ issues: [issue(5, { assignees: ["Me"], labels: ["driving"] })] });
+  assert.deepEqual(standingsOf(answered), { 5: "orphan" });
+  assert.deepEqual(startedNumbers(answered), [5]);
 });
+
+const DRIVEN = { assignees: ["Me"], labels: ["driving"] } as const;
+
+const NOBODY: Holds = {
+  login: ME,
+  running: new Set(),
+  released: new Set(),
+  silent: new Map([
+    ["dead", null],
+    ["giving", 5],
+  ]),
+  contested: new Map(),
+};
+
+const STANDINGS: readonly (readonly [string, Standing, Partial<OpenIssue>, Partial<Holds>])[] = [
+  [
+    "a run of this clone",
+    "running",
+    { inSet: false },
+    { running: new Set([5]), released: new Set([5]) },
+  ],
+  ["a tab closed by hand", "released", { ...DRIVEN, inSet: false }, { released: new Set([5]) }],
+  ["outside the set", "out", { ...DRIVEN, inSet: false }, {}],
+  ["a live machine", "elsewhere", { assignees: ["rival"], labels: ["driving"] }, {}],
+  ["a live machine beside this login", "elsewhere", { ...DRIVEN, assignees: ["Me", "rival"] }, {}],
+  ["a silent assignee without driving", "elsewhere", { assignees: ["Dead"] }, {}],
+  [
+    "a silent assignee with doing",
+    "elsewhere",
+    { assignees: ["Dead"], labels: ["driving", "doing"] },
+    {},
+  ],
+  [
+    "a silent machine that gives it back",
+    "elsewhere",
+    { assignees: ["giving"], labels: ["driving"] },
+    {},
+  ],
+  ["doing with nobody assigned", "person", { labels: ["doing"] }, {}],
+  ["doing under this login", "person", { ...DRIVEN, labels: ["driving", "doing"] }, {}],
+  ["taken from this login", "announced", DRIVEN, { contested: new Map([[5, new Set([ME])]]) }],
+  [
+    "announced while nobody is assigned",
+    "announced",
+    {},
+    { contested: new Map([[5, new Set(["dead"])]]) },
+  ],
+  ["nobody", "free", {}, {}],
+  ["nobody, with driving", "free", { labels: ["driving"] }, {}],
+  ["a silent machine", "silent", { assignees: ["Dead"], labels: ["driving"] }, {}],
+  ["this login with driving", "orphan", DRIVEN, {}],
+  [
+    "this login and a silent one with driving",
+    "orphan",
+    { ...DRIVEN, assignees: ["dead", "Me"] },
+    {},
+  ],
+  [
+    "a parent with doing and driving",
+    "orphan",
+    { ...DRIVEN, project: true, labels: ["doing", "driving"] },
+    {},
+  ],
+  ["this login without driving", "person", { assignees: ["Me"] }, {}],
+];
+
+for (const [name, standing, more, holds] of STANDINGS) {
+  test(`standingOf ${name} is ${standing}`, () => {
+    assert.equal(standingOf(issue(5, more), { ...NOBODY, ...holds }), standing);
+  });
+}
 
 test("depsPhase is going while depsLocked", () => {
   for (const issues of [[issue(5, { record: null }), issue(6)], [issue(6)]]) {
@@ -1193,7 +1247,6 @@ test("own orphans start first and are never shared", () => {
       files(7, ["src/c.ts"], mine),
       files(8, ["src/a.ts"], mine),
     ],
-    ownHeartbeatIssues: new Set([7, 8]),
     others: [{ login: "other", free: 2, weekly: null }],
   });
   const both = plan(s, new Map());
