@@ -38,7 +38,7 @@ import {
   type Judgement,
   mergeJudgement,
 } from "../../../scripts/pure/deps-graph.ts";
-import { renderRecord } from "../../../scripts/pure/deps-record.ts";
+import { type FileTouch, renderRecord } from "../../../scripts/pure/deps-record.ts";
 import { parseOrderSettings } from "../../../scripts/pure/order-settings.ts";
 import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import { squeeze } from "../../../scripts/pure/text.ts";
@@ -65,9 +65,11 @@ sub-issues of a parent labelled project, and those with a label exclude-labels n
 default branch. A hold is an open issue labelled ask or decision, or with an excluded label, and never a dashboard
 issue: an issue it blocks, directly or through open blockers, waits on the user.
 
-The edges: one for each need, and one for each other pair of the set whose records share a file, a directory covering
-every path under it. A file a merge-resolver-files pattern in ${SETTINGS_PATH} on origin's default branch matches is
-shared by no pair. A pattern matches a whole path, * any run of characters except /, such as
+The edges: one for each need, and one for each other pair of the set whose changes to a file are likely to conflict:
+both change the same section of it, or one changes it widely. A directory covers every path under it. Two changes that
+only add to a file, an addition beside a section, and two different sections do not conflict. A file a
+merge-resolver-files pattern in ${SETTINGS_PATH} on origin's default branch matches conflicts for no pair. A pattern
+matches a whole path, * any run of characters except /, such as
 merge-resolver-files: [package-lock.json, packages/*/version.json]. The records keep every file.
 
 The dashboard: one open issue labelled ${DEPS_DASHBOARD_LABEL}, titled "${DEPS_DASHBOARD.title}". read keeps the lowest open one,
@@ -85,7 +87,9 @@ read fetches origin's default branch and reads ${SETTINGS_PATH} there. Then it k
         and holds the lock only when its comment is the holder, otherwise it deletes its comment and stops locked. Holding, it writes <dir>/lock.json, reads the open issues on GitHub, creates the label
         ask when the repository lacks it, and writes <dir>/issues.json:
         {"ref","sha","issues":[{"number","title","url","body","labels","project","underway","subIssues":
-        [{"number","title","body"}],"fingerprint","stale","record":{"files","needs":[{"number","why"}]}|null}]}
+        [{"number","title","body"}],"fingerprint","stale",
+        "record":{"files":[{"path","kind","section"}],"needs":[{"number","why"}]}|null}]}
+        kind is append, section or wide, and section is there with kind section only.
         underway: labelled doing, assigned to anyone, or a parent labelled project whose base branch pj/<n> is on
         origin. stale: no record, or its Judged: line differs from fingerprint. It prints
         {"status":"ok","ref","sha","excludeLabels","set","stale","file","dashboard":{"number","url"}}.
@@ -93,7 +97,10 @@ read fetches origin's default branch and reads ${SETTINGS_PATH} there. Then it k
 apply first checks the lock: its comment of <dir>/lock.json still there, live and the holder. A lapsed comment is
         never refreshed. Holding, it refreshes the comment, then reads GitHub again, ${SETTINGS_PATH} at the sha of
         issues.json, and <dir>/judgement.json when it is there:
-        {"issues":[{"number","fingerprint","files","needs":[{"number","why"}],"neededBy":[{"number","why"}]}]}
+        {"issues":[{"number","fingerprint","files":[{"path","kind","section"}],"needs":[{"number","why"}],
+        "neededBy":[{"number","why"}]}]}
+        kind is append, section or wide. section is one non-empty line, given with kind section only, and never on a
+        path that ends in /.
         It removes the edges it no longer wants, then adds the new ones, then writes the records and the report into
         the dashboard's body, deletes its lock comment, and prints
         {"status":"ok","added","removed","keptOff","held","unordered","waitsOnYou","stale","records",
@@ -289,6 +296,40 @@ const isNeedList = (value: unknown): boolean =>
       typeof (need as { readonly why?: unknown }).why === "string",
   );
 
+const isTouch = (value: unknown): boolean => {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const { path, kind, section } = value as {
+    readonly path?: unknown;
+    readonly kind?: unknown;
+    readonly section?: unknown;
+  };
+  return (
+    typeof path === "string" &&
+    (kind === "section"
+      ? typeof section === "string"
+      : (kind === "append" || kind === "wide") && section === undefined)
+  );
+};
+
+const touchProblems = (touch: FileTouch): readonly string[] => {
+  const file = JSON.stringify(touch.path);
+  const unwritable = /^[^`\r\n]+$/u.test(touch.path)
+    ? []
+    : [`the file ${file} cannot be written in a record`];
+  if (touch.kind !== "section") {
+    return unwritable;
+  }
+  return [
+    ...unwritable,
+    ...(touch.path.endsWith("/") ? [`the directory ${file} has a section`] : []),
+    ...(/[\r\n]/u.test(touch.section) || squeeze(touch.section) === ""
+      ? [`the section ${JSON.stringify(touch.section)} of ${file} is not one non-empty line`]
+      : []),
+  ];
+};
+
 const judgementOf = (
   dir: string,
   readSet: ReadFile,
@@ -316,7 +357,7 @@ const judgementOf = (
         Number.isInteger((e as { readonly number?: unknown }).number) &&
         typeof (e as { readonly fingerprint?: unknown }).fingerprint === "string" &&
         Array.isArray((e as { readonly files?: unknown }).files) &&
-        (e as { readonly files: readonly unknown[] }).files.every((f) => typeof f === "string") &&
+        (e as { readonly files: readonly unknown[] }).files.every(isTouch) &&
         isNeedList((e as { readonly needs?: unknown }).needs) &&
         isNeedList((e as { readonly neededBy?: unknown }).neededBy),
     )
@@ -345,13 +386,7 @@ const judgementOf = (
         problems.push(`#${e.number} names #${need.number} with an empty why`);
       }
     }
-    for (const file of e.files) {
-      if (!/^[^`\r\n]+$/u.test(file)) {
-        problems.push(
-          `#${e.number}: the file ${JSON.stringify(file)} cannot be written in a record`,
-        );
-      }
-    }
+    problems.push(...e.files.flatMap(touchProblems).map((problem) => `#${e.number}: ${problem}`));
   }
   for (const n of new Set(judged.filter((n, i) => judged.indexOf(n) !== i))) {
     problems.push(`#${n} is judged twice`);

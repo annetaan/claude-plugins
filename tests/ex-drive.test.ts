@@ -425,7 +425,7 @@ const judged = (
       comments: [
         renderRecord({
           fingerprint,
-          files: filesOf[i.number] ?? [],
+          files: (filesOf[i.number] ?? []).map((path) => ({ path, kind: "wide" })),
           needs: [],
           owned: [],
           keptOff: [],
@@ -3503,6 +3503,159 @@ test("cleaning leaves a branch of the same name whose commit on origin is not th
   assert.deepEqual(openNow(), [9, 10, 11]);
   assert.ok(!existsSync(made.path) && !hasLocal("feat/same"));
   assert.deepEqual(letGoes(), []);
+});
+
+const resolvingBy = (terminal: string, branch: string, pr: number): Made => {
+  const made = madeBy(terminal, "run", null);
+  gitOut(made.path, "checkout", "-q", "--detach", `refs/remotes/origin/${branch}`);
+  const entry = ["--entry", "pr", "--base", "main", "--pr", String(pr), "--head", branch];
+  pluginRun(
+    "scripts/flow.sh",
+    "begin",
+    made.path,
+    ...entry,
+    "--level",
+    "standard",
+    "--source",
+    "file",
+  );
+  rmSync(join(made.path, "uncommitted"));
+  return made;
+};
+
+const resolvedBy = (terminal: string, branch: string, pr: number): Made => {
+  const made = resolvingBy(terminal, branch, pr);
+  const base = gitOut(work, "commit-tree", "origin/main^{tree}", "-p", "origin/main", "-m", "base");
+  gitOut(made.path, "merge", "-q", "--no-ff", "-m", "bring the base in", base);
+  gitOut(made.path, "push", "-q", "origin", `HEAD:refs/heads/${branch}`);
+  return { ...made, tip: gitOut(made.path, "rev-parse", "HEAD") };
+};
+
+const pluginRun = (path: string, ...args: readonly string[]): void => {
+  const result = spawnSync(join(plugin, path), args, { cwd: work, env, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  const { status } = JSON.parse(result.stdout) as Json;
+  assert.ok(status === "ok" || status === "done", result.stdout);
+};
+
+test("cleaning a lost run whose conflicts were resolved in a second worktree leaves no pull request, branch or worktree", () => {
+  for (const removed of [true, false]) {
+    const branch = `feat/resolved-${removed}`;
+    const made = madeBy("t3", "run", branch);
+    const second = resolvedBy("t3", branch, 9);
+    if (removed) {
+      pluginRun("scripts/cleanup.sh", "run", second.name);
+      assert.ok(!existsSync(second.path));
+    }
+    letGoRun({ openPrs: [prFrom(9, branch, second.tip)] });
+    ran(["tick"]);
+    assert.match(reportOf(ran(["tick"]).out), CLEANED, branch);
+    assert.deepEqual(openNow(), [], branch);
+    assert.equal(onOrigin(branch), "", branch);
+    assert.equal(hasLocal(branch), false, branch);
+    assert.ok(!existsSync(made.path) && !existsSync(second.path), branch);
+    assert.deepEqual(letGoes(), []);
+  }
+});
+
+test("cleaning a lost run whose conflicts were resolved twice leaves no pull request or branch", () => {
+  const branch = "feat/resolved-twice";
+  madeBy("t3", "run", branch);
+  const first = resolvedBy("t3", branch, 9);
+  pluginRun("scripts/cleanup.sh", "run", first.name);
+  const second = resolvedBy("t3", branch, 9);
+  pluginRun("scripts/cleanup.sh", "run", second.name);
+  letGoRun({ openPrs: [prFrom(9, branch, second.tip)] });
+  ran(["tick"]);
+  ran(["tick"]);
+  assert.deepEqual({ open: openNow(), origin: onOrigin(branch) }, { open: [], origin: "" });
+});
+
+test("cleaning a lost run keeps the pull request and the branch a person pushed to before its conflicts were resolved", () => {
+  for (const pushed of [true, false]) {
+    for (const removed of [true, false]) {
+      const branch = `feat/person-${pushed}-${removed}`;
+      const made = madeBy("t3", "run", branch);
+      const persons = gitOut(
+        work,
+        "commit-tree",
+        `${made.tip}^{tree}`,
+        "-p",
+        made.tip,
+        "-m",
+        "a person's fix",
+      );
+      gitOut(work, "push", "-q", "origin", `${persons}:refs/heads/${branch}`);
+      gitOut(work, "fetch", "-q", "origin");
+      const second = (pushed ? resolvedBy : resolvingBy)("t3", branch, 9);
+      const origin = pushed ? second.tip : persons;
+      if (removed) {
+        pluginRun("scripts/cleanup.sh", "run", second.name);
+      }
+      letGoRun({ openPrs: [prFrom(9, branch, origin)] });
+      ran(["tick"]);
+      ran(["tick"]);
+      assert.deepEqual(
+        { open: openNow(), origin: onOrigin(branch) },
+        { open: [9], origin },
+        branch,
+      );
+      assert.ok(!existsSync(made.path) && !existsSync(second.path), branch);
+    }
+  }
+});
+
+test("cleaning a lost run keeps another pull request whose conflicts its terminal was resolving", () => {
+  for (const pushed of [true, false]) {
+    const mine = `feat/mine-${pushed}`;
+    const theirs = `feat/theirs-${pushed}`;
+    const made = madeBy("t3", "run", mine);
+    const commit = gitOut(
+      work,
+      "commit-tree",
+      "origin/main^{tree}",
+      "-p",
+      "origin/main",
+      "-m",
+      "theirs",
+    );
+    gitOut(work, "push", "-q", "origin", `${commit}:refs/heads/${theirs}`);
+    gitOut(work, "fetch", "-q", "origin");
+    const second = (pushed ? resolvedBy : resolvingBy)("t3", theirs, 10);
+    const origin = pushed ? second.tip : commit;
+    letGoRun({ openPrs: [prFrom(9, mine, made.tip), prFrom(10, theirs, origin)] });
+    ran(["tick"]);
+    ran(["tick"]);
+    assert.deepEqual({ open: openNow(), origin: onOrigin(theirs) }, { open: [10], origin }, theirs);
+    assert.ok(!existsSync(made.path) && !existsSync(second.path), theirs);
+  }
+});
+
+test("a second worktree is removed when the directory of the run's own worktree is gone", () => {
+  const made = madeBy("t3", "run", "feat/gone");
+  const second = resolvedBy("t3", "feat/gone", 9);
+  rmSync(made.path, { recursive: true, force: true });
+  pluginRun("scripts/cleanup.sh", "run", second.name);
+  assert.ok(!existsSync(second.path));
+  gitOut(work, "worktree", "prune");
+});
+
+test("cleaning a lost run keeps the pull request and the branch another terminal's worktree pushed to", () => {
+  for (const removed of [true, false]) {
+    const branch = `feat/pushed-${removed}`;
+    const made = madeBy("t3", "run", branch);
+    const second = resolvedBy("t4", branch, 9);
+    if (removed) {
+      pluginRun("scripts/cleanup.sh", "run", second.name);
+    }
+    letGoRun({ openPrs: [prFrom(9, branch, second.tip)] });
+    ran(["tick"]);
+    ran(["tick"]);
+    assert.deepEqual(openNow(), [9], branch);
+    assert.equal(onOrigin(branch), second.tip, branch);
+    assert.ok(!existsSync(made.path), branch);
+    assert.equal(existsSync(second.path), !removed, branch);
+  }
 });
 
 test("a cleaning that failed partway is finished on a later tick and told once", () => {

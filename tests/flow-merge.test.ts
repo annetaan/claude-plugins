@@ -44,7 +44,12 @@ case "$1 $2" in
   "api repos/o/r/rules/branches/main") echo '[]' ;;
   "api repos/o/r/branches/main") echo '{"protected":false}' ;;
   "api graphql") echo '{"data":{"repository":{"ref":{"branchProtectionRule":null}}}}' ;;
-  "pr view") cat '${fake}/pr-view' ;;
+  "pr view")
+    if [ "$5" = mergeStateStatus ]; then
+      cat '${fake}/pr-view-again'
+      exit "$(cat '${fake}/pr-view-again-exit')"
+    fi
+    cat '${fake}/pr-view' ;;
   "pr checks")
     checks="$(cat '${fake}/checks')"
     if [ "$5" = name ]; then
@@ -59,7 +64,12 @@ case "$1 $2" in
       [ "$checks" = fail ] && bucket=fail
       echo '[{"name":"test","bucket":"'"$bucket"'","link":"https://example.com/test"}]'
     fi ;;
-  "pr merge"|"pr ready") ;;
+  "pr ready") ;;
+  "pr merge")
+    if [ -e '${fake}/merge-refused' ]; then
+      cat '${fake}/merge-refused' >&2
+      exit 1
+    fi ;;
   "api user") echo '{"login":"me"}' ;;
   "api repos/o/r/issues/5") cat '${fake}/issue' ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
@@ -148,6 +158,12 @@ const calls = (): readonly string[] => lines(read(join(fake, "gh.log")));
 
 const wrote = (prefix: string): boolean => calls().some((line) => line.startsWith(prefix));
 
+const mergeRefused = (viewAgain: string, exit = 0): void => {
+  writeFileSync(join(fake, "merge-refused"), "GraphQL: Base branch was modified\n");
+  writeFileSync(join(fake, "pr-view-again"), viewAgain);
+  writeFileSync(join(fake, "pr-view-again-exit"), String(exit));
+};
+
 const standalone = [...STANDALONE, "--express", "--level", "standard", "--source", "file"];
 
 test("merge: waits for the checks and merges with the first method the repository allows", () => {
@@ -174,6 +190,40 @@ test("merge: failed checks stop checks-failed and merge nothing", () => {
   assert.deepEqual([out.status, out.reason, out.pr], ["stop", "checks-failed", 3]);
   assert.match(out.message, /test https:\/\/example\.com\/test/u);
   assert.ok(!wrote("pr merge"), calls().join("\n"));
+});
+
+test("merge: a merge refused because the base moved during the checks stops conflict", () => {
+  ready("pass", ...standalone);
+  mergeRefused('{"mergeStateStatus":"DIRTY"}\n');
+  assert.deepEqual(merged(), {
+    status: "stop",
+    reason: "conflict",
+    message: "#3 conflicts with main",
+    pr: 3,
+  });
+  assert.deepEqual(calls().slice(-2), ["pr merge 3 --merge", "pr view 3 --json mergeStateStatus"]);
+});
+
+test("merge: a merge refused for any other reason stops merge-failed with what gh pr merge said", () => {
+  for (const [viewAgain, exit] of [
+    ['{"mergeStateStatus":"BLOCKED"}\n', 0],
+    ['{"mergeStateStatus":"UNKNOWN"}\n', 0],
+    ['{"mergeStateStatus":"DIRTY"}\n', 1],
+    ["not json\n", 0],
+  ] as const) {
+    ready("pass", ...standalone);
+    mergeRefused(viewAgain, exit);
+    assert.deepEqual(
+      merged(),
+      {
+        status: "stop",
+        reason: "merge-failed",
+        message: "cannot merge #3: GraphQL: Base branch was modified",
+        pr: 3,
+      },
+      `${viewAgain} exit ${exit}`,
+    );
+  }
 });
 
 test("merge: a draft stops draft", () => {

@@ -317,6 +317,10 @@ export const mergeAfterChecks = (target: MergeTarget): string => {
   }
   const merged = run(["gh", "pr", "merge", String(m), `--${method}`], { cwd: main });
   if (merged.code !== 0) {
+    const again = run(["gh", "pr", "view", String(m), "--json", "mergeStateStatus"], { cwd: main });
+    if (again.code === 0 && field(parseJson(again.stdout), "mergeStateStatus") === "DIRTY") {
+      stop("conflict", `#${m} conflicts with ${base}`, { pr: m });
+    }
     stop("merge-failed", `cannot merge #${m}: ${merged.stderr.trim()}`, { pr: m });
   }
   return method;

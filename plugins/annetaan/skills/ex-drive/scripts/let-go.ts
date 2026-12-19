@@ -1,12 +1,18 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkedOutIn, hasBranch, isAncestor, listed, revParse } from "../../../scripts/clone.ts";
+import { checkedOutIn, hasBranch, isAncestor, listed } from "../../../scripts/clone.ts";
 import { git, run } from "../../../scripts/command.ts";
 import { closeSeats } from "../../../scripts/flow.ts";
 import { runOk } from "../../../scripts/open-issues.ts";
 import { DRIVE_MARKER } from "../../../scripts/pure/comment-markers.ts";
 import { Failure } from "../../../scripts/status.ts";
-import { listedNames, markOf, removeWorktree, WORKTREES } from "../../../scripts/worktrees.ts";
+import {
+  listedNames,
+  markOf,
+  removeWorktree,
+  runTip,
+  WORKTREES,
+} from "../../../scripts/worktrees.ts";
 import { ownBranch, sameRun, worktreePrefix, type LetGo, type Owned } from "./pure/let-go.ts";
 import type { LetGoNews } from "./pure/report.ts";
 
@@ -69,7 +75,7 @@ const ownedOf = (main: string, entry: LetGo, defaultBranch: string): readonly Ow
         {
           path,
           branch: ownBranch(head.code === 0 ? head.stdout.trim() : mark.branch, defaultBranch),
-          tip: revParse(path, "HEAD"),
+          tip: runTip(path),
         },
       ];
     });

@@ -1,6 +1,15 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { hasSubmodules, listed, mainWorktree, realPath, revParse, worktreeList } from "./clone.ts";
+import {
+  checkedOutIn,
+  hasSubmodules,
+  isAncestor,
+  listed,
+  mainWorktree,
+  realPath,
+  revParse,
+  worktreeList,
+} from "./clone.ts";
 import { git, run } from "./command.ts";
 import { withCloneLock } from "./fetch.ts";
 import { freeName, stampOf } from "./pure/reports.ts";
@@ -46,6 +55,7 @@ export type WorktreeMark = {
   readonly terminal: string;
   readonly at: number;
   readonly branch: string | null;
+  readonly tip?: string | null;
 };
 
 const markFile = (path: string): string =>
@@ -64,6 +74,36 @@ export const branchMarked = (path: string, branch: string): void => {
   const mark = markOf(path);
   if (mark !== null) {
     marked(path, { ...mark, branch });
+  }
+};
+
+export const runTip = (path: string): string => {
+  const head = revParse(path, "HEAD");
+  const pushed = markOf(path)?.tip;
+  return typeof pushed === "string" && isAncestor(path, head, pushed) ? pushed : head;
+};
+
+const holderOf = (
+  path: string,
+  terminal: string,
+  branch: string,
+): { readonly path: string; readonly mark: WorktreeMark } | null => {
+  const holder = checkedOutIn(path, branch);
+  if (holder === null || realPath(holder) === realPath(path) || listed(path, holder) !== false) {
+    return null;
+  }
+  const mark = markOf(holder);
+  return mark?.terminal === terminal ? { path: holder, mark } : null;
+};
+
+export const ownHeadMarked = (path: string, branch: string): void => {
+  const mark = markOf(path);
+  if (mark === null) {
+    return;
+  }
+  const holder = holderOf(path, mark.terminal, branch);
+  if (holder !== null && isAncestor(path, "HEAD", runTip(holder.path))) {
+    branchMarked(path, branch);
   }
 };
 
@@ -141,6 +181,21 @@ const seatsOf = (
   }
 };
 
+const tipHandedOver = (path: string): void => {
+  const mark = markOf(path);
+  if (mark === null || mark.branch === null) {
+    return;
+  }
+  const holder = holderOf(path, mark.terminal, mark.branch);
+  const tip = revParse(path, "HEAD");
+  if (
+    holder !== null &&
+    (typeof holder.mark.tip !== "string" || isAncestor(path, holder.mark.tip, tip))
+  ) {
+    marked(holder.path, { ...holder.mark, tip });
+  }
+};
+
 export const removeWorktree = (
   main: string,
   path: string,
@@ -163,6 +218,7 @@ export const removeWorktree = (
   const flags = force || hasSubmodules(path) ? ["--force"] : [];
   const reportsIgnored = run(["git", "-C", path, "check-ignore", "-q", "work-reports/"]).code === 0;
   const moved = reportsIgnored ? moveReports(main, path) : [];
+  tipHandedOver(path);
   git(main, ["worktree", "remove", ...flags, path]);
   return { action: "removed", moved, seats, errors };
 };

@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import {
   blockersOf,
+  conflictingFiles,
   holdsOf,
-  sharedFiles,
   type Edge,
 } from "../../../../scripts/pure/deps-graph.ts";
+import type { FileTouch } from "../../../../scripts/pure/deps-record.ts";
 import type { Next } from "../../../../scripts/pure/project-view.ts";
 import { assignedTo, byHand, sameLogin } from "./claim.ts";
 import type { Member, RunStart } from "./deal.ts";
@@ -45,7 +46,7 @@ export type OpenIssue = {
   readonly hold: boolean;
   readonly blockedBy: readonly number[];
   readonly fingerprint: string;
-  readonly record: { readonly fingerprint: string; readonly files: readonly string[] } | null;
+  readonly record: { readonly fingerprint: string; readonly files: readonly FileTouch[] } | null;
 };
 
 export type TickState = {
@@ -327,7 +328,7 @@ export const startsProject = (next: NextRead | undefined): boolean =>
   "next" in next &&
   (PROJECT_STEPS.includes(next.next) || (next.next === "user" && USER_STEPS.includes(next.why)));
 
-const filesOf = (issue: OpenIssue | undefined): readonly string[] => issue?.record?.files ?? [];
+const filesOf = (issue: OpenIssue | undefined): readonly FileTouch[] => issue?.record?.files ?? [];
 
 const startOf = (issue: OpenIssue, nexts: ReadonlyMap<number, NextRead>): RunStart | null => {
   if (issue.project) {
@@ -343,12 +344,12 @@ const startOf = (issue: OpenIssue, nexts: ReadonlyMap<number, NextRead>): RunSta
 export const startable = (
   candidates: readonly OpenIssue[],
   nexts: ReadonlyMap<number, NextRead>,
-  heldFiles: readonly (readonly string[])[],
+  heldFiles: readonly (readonly FileTouch[])[],
   settledFiles: readonly string[],
   limit: number,
 ): readonly RunStart[] => {
   const starts: RunStart[] = [];
-  const taken: (readonly string[])[] = [...heldFiles];
+  const taken: (readonly FileTouch[])[] = [...heldFiles];
   for (const issue of candidates) {
     const start = startOf(issue, nexts);
     if (starts.length >= limit) {
@@ -356,7 +357,7 @@ export const startable = (
     }
     if (
       start !== null &&
-      taken.every((files) => sharedFiles(files, filesOf(issue), settledFiles).length === 0)
+      taken.every((files) => conflictingFiles(files, filesOf(issue), settledFiles).length === 0)
     ) {
       starts.push(start);
       taken.push(filesOf(issue));
@@ -390,7 +391,7 @@ const pickedOf = (
     return { starts: [DEPS_START], shared: [] };
   }
   const byNo = new Map(state.issues.map((issue) => [issue.number, issue]));
-  const filesHeldBy = (numbers: Iterable<number>): readonly (readonly string[])[] =>
+  const filesHeldBy = (numbers: Iterable<number>): readonly (readonly FileTouch[])[] =>
     [...numbers].map((n) => filesOf(byNo.get(n)));
   const heldFiles = filesHeldBy([
     ...round.held,

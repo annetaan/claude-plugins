@@ -1,16 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  conflictingFiles,
   derive,
   type Edge,
   type GraphIssue,
   mergeJudgement,
   type Plan,
 } from "../plugins/annetaan/scripts/pure/deps-graph.ts";
-import type { DepsRecord, Need } from "../plugins/annetaan/scripts/pure/deps-record.ts";
+import type { DepsRecord, FileTouch, Need } from "../plugins/annetaan/scripts/pure/deps-record.ts";
 
 type Spec = {
-  readonly files?: readonly string[];
+  readonly files?: readonly FileTouch[];
   readonly needs?: readonly number[];
   readonly owned?: readonly number[];
   readonly keptOff?: readonly number[];
@@ -20,6 +21,17 @@ type Spec = {
   readonly inSet?: boolean;
   readonly record?: boolean;
 };
+
+const wide = (...paths: readonly string[]): readonly FileTouch[] =>
+  paths.map((path) => ({ path, kind: "wide" }));
+
+const append = (path: string): FileTouch => ({ path, kind: "append" });
+
+const section = (path: string, name: string): FileTouch => ({
+  path,
+  kind: "section",
+  section: name,
+});
 
 const recordOf = (spec: Spec): DepsRecord => ({
   fingerprint: "f".repeat(64),
@@ -55,12 +67,12 @@ test("a need between two open issues of the set is a wanted edge", () => {
   assert.deepEqual(ok(derive([issue(1, { needs: [2] }), issue(2)], [edge(1, 2)], [])).added, []);
 });
 
-test("two issues that share a file get one edge: a started parent first, then underway, then not waiting on you, then the lower number", () => {
-  const files = ["src/a.ts"];
+test("two issues whose touches of a file conflict get one edge: a started parent first, then underway, then not waiting on you, then the lower number", () => {
+  const files = wide("src/a.ts");
   const one = (issues: readonly GraphIssue[], github: readonly Edge[] = []) =>
     pairs(ok(derive(issues, github, [])).added);
   assert.deepEqual(one([issue(1, { files }), issue(2, { files })]), [[2, 1]]);
-  assert.deepEqual(one([issue(1, { files }), issue(2, { files: ["src/"], underway: true })]), [
+  assert.deepEqual(one([issue(1, { files }), issue(2, { files: wide("src/"), underway: true })]), [
     [1, 2],
   ]);
   assert.deepEqual(
@@ -71,11 +83,14 @@ test("two issues that share a file get one edge: a started parent first, then un
     one([issue(1, { files }), issue(2, { files }), issue(9, { hold: true })], [edge(1, 9)]),
     [[1, 2]],
   );
-  assert.deepEqual(one([issue(1, { files: ["src/a.ts"] }), issue(2, { files: ["src/b.ts"] })]), []);
+  assert.deepEqual(
+    one([issue(1, { files: wide("src/a.ts") }), issue(2, { files: wide("src/b.ts") })]),
+    [],
+  );
 });
 
 test("a pair already ordered through other edges gets no shared-file edge", () => {
-  const files = ["README.md"];
+  const files = wide("README.md");
   const plan = ok(
     derive([issue(1, { files }), issue(2), issue(3, { files })], [edge(3, 2), edge(2, 1)], []),
   );
@@ -98,11 +113,15 @@ const generated = (seed: number): { issues: GraphIssue[]; github: Edge[] } => {
   const next = random(seed);
   const pick = (n: number): number => Math.floor(next() * n);
   const paths = ["a.ts", "b.ts", "c/", "c/d.ts", "e.md"];
+  const touch = (path: string): FileTouch => {
+    const scopes = [...wide(path), append(path), section(path, "One"), section(path, "Two")];
+    return scopes[pick(path.endsWith("/") ? 2 : scopes.length)] ?? append(path);
+  };
   const count = 3 + pick(6);
   const issues: GraphIssue[] = [];
   for (let n = 1; n <= count; n++) {
     const hold = next() < 0.15;
-    const files = paths.filter(() => next() < 0.3);
+    const files = paths.filter(() => next() < 0.4).map(touch);
     const needs = [...Array(count).keys()].map((k) => k + 1).filter((m) => m < n && next() < 0.15);
     issues.push(
       issue(n, {
@@ -123,7 +142,18 @@ const generated = (seed: number): { issues: GraphIssue[]; github: Edge[] } => {
   return { issues, github };
 };
 
-test("no two set issues that share a file are both free of an open blocker", () => {
+const overlaps = (x: FileTouch, y: FileTouch): boolean =>
+  x.path === y.path ||
+  (x.path.endsWith("/") && y.path.startsWith(x.path)) ||
+  (y.path.endsWith("/") && x.path.startsWith(y.path));
+
+const clash = (x: FileTouch, y: FileTouch): boolean =>
+  overlaps(x, y) &&
+  ([x.kind, y.kind].includes("wide") ||
+    (x.kind === "section" && y.kind === "section" && x.section === y.section));
+
+test("no two set issues whose touches conflict are both free of an open blocker, and some that share a file are", () => {
+  let sideBySide = 0;
   for (let seed = 1; seed <= 300; seed++) {
     const { issues, github } = generated(seed);
     const plan = derive(issues, github, []);
@@ -143,23 +173,18 @@ test("no two set issues that share a file are both free of an open blocker", () 
         }
         const fa = a.record?.files ?? [];
         const fb = b.record?.files ?? [];
-        const share = fa.some((x) =>
-          fb.some(
-            (y) =>
-              x === y ||
-              (x.endsWith("/") && y.startsWith(x)) ||
-              (y.endsWith("/") && x.startsWith(y)),
-          ),
-        );
-        if (share) {
+        if (fa.some((x) => fb.some((y) => clash(x, y)))) {
           assert.ok(
             plan.unordered.some((u) => u.a === a.number && u.b === b.number),
-            `seed ${seed}: #${a.number} and #${b.number} share a file and are both free`,
+            `seed ${seed}: #${a.number} and #${b.number} conflict and are both free`,
           );
+        } else if (fa.some((x) => fb.some((y) => overlaps(x, y)))) {
+          sideBySide += 1;
         }
       }
     }
   }
+  assert.ok(sideBySide > 0);
 });
 
 const applied = (issues: readonly GraphIssue[], github: readonly Edge[], plan: Plan) => {
@@ -238,8 +263,8 @@ test("a need a person kept off is never drawn the other way round as a shared-fi
   const plan = ok(
     derive(
       [
-        issue(1, { files: ["src/a.ts"], needs: [2], keptOff: [2] }),
-        issue(2, { files: ["src/a.ts"] }),
+        issue(1, { files: wide("src/a.ts"), needs: [2], keptOff: [2] }),
+        issue(2, { files: wide("src/a.ts") }),
       ],
       [],
       [],
@@ -288,7 +313,7 @@ test("an issue blocked through open issues by an open ask, decision or excluded 
 });
 
 test("an edge ex-deps set to an issue that now carries an excluded label is removed, and a hold gets no edge", () => {
-  const files = ["a.ts"];
+  const files = wide("a.ts");
   const plan = ok(
     derive(
       [issue(1, { files, needs: [5], owned: [5] }), issue(5, { hold: true, files })],
@@ -314,7 +339,7 @@ test("a judgement replaces the needs of every pair with the judged issue on one 
       {
         number: 3,
         fingerprint: "e".repeat(64),
-        files: ["x.ts"],
+        files: wide("x.ts"),
         needs: [],
         neededBy: [{ number: 4, why: "4 uses 3" }],
       },
@@ -322,15 +347,76 @@ test("a judgement replaces the needs of every pair with the judged issue on one 
   });
   const numbers = (n: number) => merged.get(n)?.needs.map((need) => need.number);
   assert.deepEqual([numbers(1), numbers(2), numbers(3), numbers(4)], [[2], [], [], [3]]);
-  assert.deepEqual(merged.get(3)?.files, ["x.ts"]);
+  assert.deepEqual(merged.get(3)?.files, wide("x.ts"));
   assert.equal(merged.get(3)?.fingerprint, "e".repeat(64));
 });
 
 const SETTLED = ["plugins/*/plugin.json", "ceilings.json"];
 
+test("conflictingFiles names a file only when one side is wide or both change the same section", () => {
+  const path = "a.md";
+  const both = (x: FileTouch, y: FileTouch) => [
+    conflictingFiles([x], [y], []),
+    conflictingFiles([y], [x], []),
+  ];
+  const one = section(path, "One");
+  const whole: FileTouch = { path, kind: "wide" };
+  for (const [x, y] of [
+    [append(path), append(path)],
+    [append(path), one],
+    [one, section(path, "Two")],
+  ] as const) {
+    assert.deepEqual(both(x, y), [[], []], JSON.stringify([x, y]));
+  }
+  for (const [x, y] of [
+    [whole, whole],
+    [whole, append(path)],
+    [whole, one],
+    [section(path, "What is ordered"), section(path, " What  is\tordered ")],
+  ] as const) {
+    assert.deepEqual(both(x, y), [[path], [path]], JSON.stringify([x, y]));
+  }
+  assert.deepEqual(both(whole, { path: "b.md", kind: "wide" }), [[], []]);
+});
+
+test("conflictingFiles sets a directory against the files under it and drops a settled file", () => {
+  const under = [
+    append("docs/a.md"),
+    section("docs/b.md", "One"),
+    ...wide("docs/c.md", "src/d.ts"),
+  ];
+  assert.deepEqual(conflictingFiles([append("docs/")], under, []), ["docs/", "docs/c.md"]);
+  assert.deepEqual(conflictingFiles(wide("docs/"), under, []), [
+    "docs/",
+    "docs/a.md",
+    "docs/b.md",
+    "docs/c.md",
+  ]);
+  assert.deepEqual(conflictingFiles(wide("ceilings.json"), wide("ceilings.json"), SETTLED), []);
+});
+
+test("two issues that change different sections of one file get no edge, and the same section orders them", () => {
+  const added = (name: string) =>
+    ok(
+      derive(
+        [
+          issue(1, { files: [section("README.md", "One")] }),
+          issue(2, { files: [section("README.md", name)] }),
+        ],
+        [],
+        [],
+      ),
+    ).added;
+  assert.deepEqual(added("Two"), []);
+  assert.deepEqual(added("One"), [{ blocked: 2, by: 1, why: "both change README.md" }]);
+});
+
 test("two issues that share only a settled file get no edge, and the pattern matches a whole path with * inside one segment", () => {
   const added = (a: readonly string[], b: readonly string[]) =>
-    pairs(ok(derive([issue(1, { files: a }), issue(2, { files: b })], [], SETTLED)).added);
+    pairs(
+      ok(derive([issue(1, { files: wide(...a) }), issue(2, { files: wide(...b) })], [], SETTLED))
+        .added,
+    );
   const both = (path: string) => added([path], [path]);
   assert.deepEqual(both("plugins/a/plugin.json"), []);
   assert.deepEqual(added(["ceilings.json", "src/a.ts"], ["ceilings.json", "src/b.ts"]), []);
@@ -346,13 +432,13 @@ test("two issues that share only a settled file get no edge, and the pattern mat
 });
 
 test("a directory is never settled, whatever the pattern", () => {
-  const files = ["plugins/a/"];
+  const files = wide("plugins/a/");
   const plan = ok(derive([issue(1, { files }), issue(2, { files })], [], ["plugins/*/"]));
   assert.deepEqual(pairs(plan.added), [[2, 1]]);
 });
 
 test("an edge drawn only for a settled file is removed, and a need between two issues that share it stays", () => {
-  const files = ["plugins/a/plugin.json"];
+  const files = wide("plugins/a/plugin.json");
   const plan = ok(
     derive(
       [
@@ -378,7 +464,13 @@ test("an edge drawn only for a settled file is removed, and a need between two i
 
 test("a directory shares nothing with a settled file under it, and an ordinary file under it leaves the settled file out of the why", () => {
   const added = (files: readonly string[]) =>
-    ok(derive([issue(1, { files: ["plugins/a/"] }), issue(2, { files })], [], SETTLED)).added;
+    ok(
+      derive(
+        [issue(1, { files: wide("plugins/a/") }), issue(2, { files: wide(...files) })],
+        [],
+        SETTLED,
+      ),
+    ).added;
   assert.deepEqual(added(["plugins/a/plugin.json"]), []);
   assert.deepEqual(added(["plugins/a/README.md", "plugins/a/plugin.json"]), [
     { blocked: 2, by: 1, why: "both change plugins/a/, plugins/a/README.md" },

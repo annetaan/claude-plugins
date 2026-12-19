@@ -27,6 +27,7 @@ import {
   type OpenIssue,
   type TickState,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+import type { FileTouch } from "../plugins/annetaan/scripts/pure/deps-record.ts";
 import type { Next } from "../plugins/annetaan/scripts/pure/project-view.ts";
 import {
   reportKeyOf,
@@ -588,10 +589,20 @@ test("a blocked or errored deps terminal with no live lock frees the pick", () =
   assert.deepEqual(startedNumbers(closed), [5, 6]);
 });
 
-const files = (number: number, list: readonly string[], more: Partial<OpenIssue> = {}): OpenIssue =>
-  issue(number, { record: { fingerprint: `f${number}`, files: list }, ...more });
+const touching = (
+  number: number,
+  list: readonly FileTouch[],
+  more: Partial<OpenIssue> = {},
+): OpenIssue => issue(number, { record: { fingerprint: `f${number}`, files: list }, ...more });
 
-test("two candidates whose records share a file never start in one tick, even with no edge between them", () => {
+const files = (number: number, list: readonly string[], more: Partial<OpenIssue> = {}): OpenIssue =>
+  touching(
+    number,
+    list.map((path) => ({ path, kind: "wide" })),
+    more,
+  );
+
+test("two candidates that both change a file widely never start in one tick, even with no edge between them", () => {
   const s = state({
     runs: 3,
     issues: [
@@ -606,6 +617,18 @@ test("two candidates whose records share a file never start in one tick, even wi
     startedNumbers(state({ runs: 1, issues: [files(5, ["a"]), files(6, ["b"])] })),
     [5],
   );
+});
+
+test("two candidates that touch different sections of one file start in one tick, and the same section or a wide touch holds one back", () => {
+  const started = (a: FileTouch, b: FileTouch) =>
+    startedNumbers(state({ runs: 2, issues: [touching(5, [a]), touching(6, [b])] }));
+  const path = "README.md";
+  const one: FileTouch = { path, kind: "section", section: "One" };
+  assert.deepEqual(started(one, { path, kind: "section", section: "Two" }), [5, 6]);
+  assert.deepEqual(started(one, { path, kind: "append" }), [5, 6]);
+  assert.deepEqual(started(one, one), [5]);
+  assert.deepEqual(started(one, { path, kind: "wide" }), [5]);
+  assert.deepEqual(started({ path, kind: "wide" }, one), [5]);
 });
 
 test("a candidate sharing a file with an issue a drive terminal holds does not start", () => {
