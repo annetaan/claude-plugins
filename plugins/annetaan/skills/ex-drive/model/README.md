@@ -35,8 +35,9 @@ code each step stands for:
   drive starts ex-deps only for an issue tried fewer than `DEPS_TRIES` times, and otherwise goes on with the issues that are judged. The round that closes an
   ex-deps tab starts no other one.
 - **The issues left to others** (`dealt` in `scripts/pure/deal.ts`): a tick leaves any subset of the issues it could
-  start to the other drive. Its own orphans it never leaves, and it starts them first. Every outcome of the order,
-  of passing over a member with no fresh reading and of the 15 minutes is such a subset.
+  start to the other drive. Its own orphans it never leaves, and it starts them first. Every outcome of the order
+  between the members, of an issue that keeps its place, of passing over a member with no fresh reading and of the 15
+  minutes is such a subset.
 - **The standing of an issue** (`standingOf` in `scripts/pure/standing.ts`, `roundOf` in `scripts/pure/pick.ts`): each
   tick derives one standing per issue from the issue's assignees and labels, the terminals of its own clone, the silent
   machines and the announcements, and stores it nowhere. Whether a drive holds an issue is read from the issue alone:
@@ -79,8 +80,8 @@ code each step stands for:
   section. An ex-deps run that writes records what each issue touches now, and draws no edge for a conflict. A tick
   picks its own orphans first, then the issues of a silent machine, then the free ones. It starts none whose record
   conflicts with the record of an issue that is worked on, of one in an earlier rank, whether or not that one can
-  start now, or of one picked before it. An issue worked on counts also when it left the set, such as one labelled
-  `ask` that the other machine still runs.
+  start now, or of one picked before it. Which one goes first inside a rank is left out. An issue worked on counts
+  also when it left the set, such as one labelled `ask` that the other machine still runs.
 - **The resolve-and-retry loop of ex-workflow** (`mergeAfterChecks` in `scripts/pr-merge.ts`, step 3 of
   `ex-workflow/SKILL.md`, `workflow/from-pr.md`): a merge may put every other live run that touches the
   same file in conflict (`Dirty`), on either machine. Such a run resolves the conflict (`Resolving`) and pushes, at most
@@ -227,6 +228,9 @@ races:
   issues. `tests/ex-deps-graph.test.ts` checks them.
 - Project parents. A parent that is begun, started or labelled `doing`, holds back the conflicting issues that are
   not, also while it waits on a person. `tests/ex-drive-pick.test.ts` checks it.
+- The order inside a rank of the pick: the fewest conflicts first, an issue overtaken 12 hours ago before the others,
+  and the place it keeps behind a drive's run. The model's two issues are drawn alike, so which goes first changes no
+  promise, and a kept place only starts less. `tests/ex-drive-pick.test.ts` checks them.
 - The order between the ranks of the pick, and the rule that the round closing an ex-deps tab starts no other. The
   model follows both, and no promise breaks without them. `tests/ex-drive-pick.test.ts` checks them.
 - A replay of the model's traces against the code.

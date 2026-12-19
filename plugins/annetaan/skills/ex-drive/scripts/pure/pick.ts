@@ -67,6 +67,8 @@ export type TickState = {
   readonly passed: ReadonlyMap<number, number>;
   readonly contested: ReadonlyMap<number, ReadonlySet<string>>;
   readonly settledFiles: readonly string[];
+  readonly overtaken: ReadonlyMap<number, number>;
+  readonly nowMs: number;
 };
 
 export type NextRead = Next | { readonly failure: string };
@@ -88,7 +90,9 @@ export type Plan = {
   readonly round: Round;
   readonly starts: readonly Start[];
   readonly shared: readonly RunStart[];
+  readonly unpicked: readonly number[];
   readonly passed: ReadonlyMap<number, number>;
+  readonly overtaken: ReadonlyMap<number, number>;
   readonly idle: boolean;
 };
 
@@ -204,7 +208,7 @@ const depsPhase = (
   return !closesDeps && stale.some((issue) => !triedOut(state.tries, issue)) ? "start" : "pick";
 };
 
-const numbersOf = (issues: readonly OpenIssue[]): ReadonlySet<number> =>
+const numbersOf = (issues: readonly { readonly number: number }[]): ReadonlySet<number> =>
   new Set(issues.map((issue) => issue.number));
 
 export const roundOf = (state: TickState): Round => {
@@ -302,29 +306,89 @@ const startOf = (issue: OpenIssue, nexts: ReadonlyMap<number, NextRead>): RunSta
   return { kind: "workflow", issue: issue.number, url: issue.url };
 };
 
-export const startable = (
-  candidates: readonly OpenIssue[],
+type Ready = {
+  readonly number: number;
+  readonly start: RunStart;
+  readonly files: readonly FileTouch[];
+};
+
+const readyOf = (
+  issues: readonly OpenIssue[],
   nexts: ReadonlyMap<number, NextRead>,
-  heldFiles: readonly (readonly FileTouch[])[],
-  settledFiles: readonly string[],
-  limit: number,
-): readonly RunStart[] => {
-  const starts: RunStart[] = [];
-  const taken: (readonly FileTouch[])[] = [...heldFiles];
-  for (const issue of candidates) {
+): readonly Ready[] =>
+  issues.flatMap((issue) => {
     const start = startOf(issue, nexts);
-    if (starts.length >= limit) {
+    return start === null ? [] : [{ number: issue.number, start, files: filesOf(issue) }];
+  });
+
+type Conflicts = (a: readonly FileTouch[], b: readonly FileTouch[]) => boolean;
+
+const fewestConflictsFirst = (
+  ready: readonly Ready[],
+  conflicts: Conflicts,
+  limit: number,
+): readonly Ready[] => {
+  const rivals = new Map(
+    ready.map((issue) => [
+      issue.number,
+      numbersOf(ready.filter((other) => other !== issue && conflicts(issue.files, other.files))),
+    ]),
+  );
+  const picked: Ready[] = [];
+  let rest = ready;
+  while (picked.length < limit) {
+    const left = numbersOf(rest);
+    const rivalsLeft = ({ number }: Ready): number =>
+      [...(rivals.get(number) ?? [])].filter((n) => left.has(n)).length;
+    const [next] = rest.toSorted((a, b) => rivalsLeft(a) - rivalsLeft(b) || byNumber(a, b));
+    if (next === undefined) {
       break;
     }
-    if (
-      start !== null &&
-      taken.every((files) => conflictingFiles(files, filesOf(issue), settledFiles).length === 0)
-    ) {
-      starts.push(start);
-      taken.push(filesOf(issue));
+    picked.push(next);
+    rest = rest.filter(
+      (issue) => issue !== next && rivals.get(next.number)?.has(issue.number) !== true,
+    );
+  }
+  return picked;
+};
+
+export const OVERTAKEN_LIMIT_MS = 12 * 60 * 60_000;
+
+type HeldFiles = {
+  readonly running: readonly (readonly FileTouch[])[];
+  readonly lasting: readonly (readonly FileTouch[])[];
+};
+
+const startable = (
+  ready: readonly Ready[],
+  held: HeldFiles,
+  settledFiles: readonly string[],
+  overtaken: ReadonlyMap<number, number>,
+  nowMs: number,
+  limit: number,
+): readonly RunStart[] => {
+  const conflicts: Conflicts = (a, b) => conflictingFiles(a, b, settledFiles).length > 0;
+  const sinceOf = ({ number }: Ready): number => overtaken.get(number) ?? Infinity;
+  const isOverdue = (issue: Ready): boolean => nowMs - sinceOf(issue) >= OVERTAKEN_LIMIT_MS;
+  const picked: Ready[] = [];
+  const reserved: (readonly FileTouch[])[] = [];
+  const clearOf = (lists: readonly (readonly FileTouch[])[], { files }: Ready): boolean =>
+    lists.every((list) => !conflicts(list, files));
+  const isFree = (issue: Ready): boolean =>
+    clearOf([...held.running, ...held.lasting, ...reserved, ...picked.map((p) => p.files)], issue);
+  for (const issue of ready
+    .filter(isOverdue)
+    .toSorted((a, b) => sinceOf(a) - sinceOf(b) || byNumber(a, b))) {
+    if (picked.length < limit && isFree(issue)) {
+      picked.push(issue);
+    } else if (clearOf([...held.lasting, ...reserved], issue)) {
+      reserved.push(issue.files);
     }
   }
-  return starts;
+  const others = ready.filter((issue) => !isOverdue(issue) && isFree(issue));
+  return [...picked, ...fewestConflictsFirst(others, conflicts, limit - picked.length)].map(
+    ({ start }) => start,
+  );
 };
 
 type Rank = "held" | "orphan" | "begun" | "new" | "none";
@@ -358,39 +422,76 @@ const rankOf = (issue: OpenIssue, standing: Standing | undefined): Rank => {
   }
 };
 
-type Picked = { readonly starts: readonly Start[]; readonly shared: readonly RunStart[] };
+type Picked = {
+  readonly starts: readonly Start[];
+  readonly shared: readonly RunStart[];
+  readonly unpicked: readonly number[];
+};
+
+const runsUnderDrive = ({ project, labels }: OpenIssue): boolean =>
+  labels.includes("driving") && !labels.includes("ask") && !byHand(project, labels);
 
 const pickedOf = (
   state: TickState,
   nexts: ReadonlyMap<number, NextRead>,
   round: Round,
   candidates: readonly OpenIssue[],
+  overtaken: ReadonlyMap<number, number>,
 ): Picked => {
   if (round.free === 0 || round.deps === "going") {
-    return { starts: [], shared: [] };
+    return { starts: [], shared: [], unpicked: [] };
   }
   if (round.deps === "start") {
-    return { starts: [DEPS_START], shared: [] };
+    return { starts: [DEPS_START], shared: [], unpicked: [] };
   }
   const ranks = new Map(
     state.issues.map((issue) => [issue.number, rankOf(issue, round.standings.get(issue.number))]),
   );
-  const filesIn = (...wanted: readonly Rank[]): readonly (readonly FileTouch[])[] =>
-    state.issues.filter((issue) => wanted.includes(ranks.get(issue.number) ?? "none")).map(filesOf);
-  const pick = (rank: Rank, above: readonly Rank[], limit: number): readonly RunStart[] =>
+  const heldBy = (above: readonly Rank[], picked: readonly RunStart[]): HeldFiles => {
+    const started = new Set(picked.map((start) => start.issue));
+    const holding = state.issues.filter((issue) =>
+      above.includes(ranks.get(issue.number) ?? "none"),
+    );
+    const isRun = (issue: OpenIssue): boolean => started.has(issue.number) || runsUnderDrive(issue);
+    return {
+      running: holding.filter(isRun).map(filesOf),
+      lasting: holding.filter((issue) => !isRun(issue)).map(filesOf),
+    };
+  };
+  const ready = readyOf(candidates, nexts);
+  const pick = (
+    rank: Rank,
+    above: readonly Rank[],
+    picked: readonly RunStart[],
+    limit: number,
+  ): readonly RunStart[] =>
     startable(
-      candidates.filter((issue) => ranks.get(issue.number) === rank),
-      nexts,
-      filesIn(...above),
+      ready.filter((issue) => ranks.get(issue.number) === rank),
+      heldBy(above, picked),
       state.settledFiles,
+      overtaken,
+      state.nowMs,
       limit,
     );
-  const starts = pick("orphan", ["held"], round.free);
+  const starts = pick("orphan", ["held"], [], round.free);
   const left = round.free - starts.length;
   const limit = left === 0 ? 0 : state.others.reduce((sum, other) => sum + other.free, left);
-  const begun = pick("begun", ["held", "orphan"], limit);
-  const fresh = pick("new", ["held", "orphan", "begun"], limit - begun.length);
-  return { starts, shared: [...begun, ...fresh] };
+  const begun = pick("begun", ["held", "orphan"], starts, limit);
+  const fresh = pick(
+    "new",
+    ["held", "orphan", "begun"],
+    [...starts, ...begun],
+    limit - begun.length,
+  );
+  const shared = [...begun, ...fresh];
+  const sharedNumbers = new Set(shared.map((start) => start.issue));
+  return {
+    starts,
+    shared,
+    unpicked: ready
+      .map((issue) => issue.number)
+      .filter((n) => ranks.get(n) !== "orphan" && !sharedNumbers.has(n)),
+  };
 };
 
 export const plan = (state: TickState, nexts: ReadonlyMap<number, NextRead>): Plan => {
@@ -398,16 +499,36 @@ export const plan = (state: TickState, nexts: ReadonlyMap<number, NextRead>): Pl
   const candidates = candidatesOf(state, round);
   const open = numbersOf(candidates);
   const going = round.judged.some((j) => j.outcome === "going");
-  const { starts, shared } = pickedOf(state, nexts, round, candidates);
+  const waiting = numbersOf(standingAs(state, round, ["free", "silent"]));
+  const overtaken = new Map(
+    [...state.overtaken].filter(([issue]: readonly [number, number]) => waiting.has(issue)),
+  );
+  const { starts, shared, unpicked } = pickedOf(state, nexts, round, candidates, overtaken);
   return {
     round,
     starts,
     shared,
+    unpicked,
     passed: new Map(
       [...state.passed].filter(([issue]: readonly [number, number]) => open.has(issue)),
     ),
+    overtaken,
     idle: starts.length === 0 && shared.length === 0 && !going,
   };
+};
+
+export const overtakenAfter = (
+  planned: Plan,
+  started: readonly number[],
+  nowMs: number,
+): ReadonlyMap<number, number> => {
+  const highest = Math.max(...started);
+  return new Map([
+    ...planned.unpicked.filter((issue) => issue < highest).map((issue) => [issue, nowMs] as const),
+    ...[...planned.overtaken].filter(
+      ([issue]: readonly [number, number]) => !started.includes(issue),
+    ),
+  ]);
 };
 
 const siblingUrl = (url: string, n: number): string => url.replace(/\/[0-9]+$/u, `/${n}`);

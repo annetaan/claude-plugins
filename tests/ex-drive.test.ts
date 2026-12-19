@@ -34,6 +34,7 @@ import {
 import type { LabelEvent } from "../plugins/annetaan/skills/ex-drive/scripts/pure/label-repair.ts";
 import type { LetGo } from "../plugins/annetaan/skills/ex-drive/scripts/pure/let-go.ts";
 import type { Weekly } from "../plugins/annetaan/skills/ex-drive/scripts/pure/deal.ts";
+import { OVERTAKEN_LIMIT_MS } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
   STOP_MEANINGS,
   stopMessage,
@@ -859,6 +860,7 @@ const heartbeatBody = (
     weekly: null,
     going: runs.map(goingRun),
     passed: new Map(),
+    overtaken: new Map(),
     updatedAtIso: "2026-12-01T00:00:00.000Z",
     ...more,
   });
@@ -2769,6 +2771,51 @@ test("a round takes an issue it left 15 minutes ago", () => {
   assert.deepEqual(startedIssues(got.out), [6]);
   assert.deepEqual(leftOf(got.out), ['5 "rival"']);
   assert.match(ownComment(), /^Left to others: #5 \(since [^)]+\)$/mu);
+});
+
+const HUB_FILES = { 5: ["a", "b"], 6: ["a"], 7: ["b"] };
+
+const hubIssues = (): FakeIssue[] =>
+  judged([plain(5), plain(6), plain(7), dashboardIssue(50)], HUB_FILES);
+
+const overtakenLine = (): string | undefined => /^Overtaken: .*$/mu.exec(ownComment())?.[0];
+
+test("a round writes the issues it overtook into its machine comment and keeps the first time in the next round", () => {
+  withMembers([], { issues: hubIssues() });
+  const before = Date.now();
+  assert.deepEqual(startedIssues(serveAsked().out), [6, 7]);
+  const first = overtakenLine();
+  const since = /^Overtaken: #5 \(since ([^)]+)\)$/u.exec(first ?? "")?.[1];
+  ranBetween(Date.parse(since ?? ""), before, Date.now(), 0);
+  serveAsked();
+  assert.equal(overtakenLine(), first);
+});
+
+test("a round starts first an issue another machine's comment shows as overtaken 12 hours ago", () => {
+  const rival = (agoMs: number): Note =>
+    member("rival", { free: 0, overtaken: new Map([[5, Date.now() - agoMs]]) });
+  withMembers([rival(OVERTAKEN_LIMIT_MS)], { issues: hubIssues() });
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
+  assert.equal(overtakenLine(), undefined);
+  withMembers([rival(OVERTAKEN_LIMIT_MS - 60_000)], { issues: hubIssues() });
+  assert.deepEqual(startedIssues(serveAsked().out), [6, 7]);
+});
+
+test("a round held for usage and a round while ex-deps runs keep the overtaken issues and add none", () => {
+  const overtaken = new Map([[5, Date.now() - 3_600_000]]);
+  const kept = `Overtaken: #5 (since ${new Date(overtaken.get(5) ?? 0).toISOString()})`;
+  const issues = judged([plain(4), plain(5), plain(6), plain(7), dashboardIssue(50)], {
+    ...HUB_FILES,
+    4: ["a", "b"],
+  });
+  withMembers([ownNote([], { overtaken })], { issues, usage: FULL });
+  assert.equal(serveAsked().out["status"], "held");
+  assert.equal(overtakenLine(), kept);
+  withMembers([ownNote([], { overtaken }), depsLock(3, 60, "rival", 60_000)], {
+    issues: [...issues, depsDashboardIssue(60)],
+  });
+  assert.deepEqual(startedIssues(serveAsked().out), []);
+  assert.equal(overtakenLine(), kept);
 });
 
 test("a round starts its orphan at once while another member has more to spare", () => {

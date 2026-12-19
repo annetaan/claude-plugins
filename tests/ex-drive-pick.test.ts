@@ -21,6 +21,8 @@ import {
   candidatesOf,
   dashboardParentsToRead,
   dashboardWaitsOf,
+  OVERTAKEN_LIMIT_MS,
+  overtakenAfter,
   parentsToRead,
   outcomeOf,
   stopOf,
@@ -383,6 +385,8 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   passed: new Map(),
   contested: new Map(),
   settledFiles: [],
+  overtaken: new Map(),
+  nowMs: T0,
   ...more,
 });
 
@@ -707,7 +711,7 @@ test("two candidates that both change a file widely never start in one tick, eve
       files(8, ["docs/a.md"]),
     ],
   });
-  assert.deepEqual(startedNumbers(s), [5, 7, 8]);
+  assert.deepEqual(startedNumbers(s), [8, 5, 7]);
   assert.deepEqual(
     startedNumbers(state({ runs: 1, issues: [files(5, ["a"]), files(6, ["b"])] })),
     [5],
@@ -754,7 +758,7 @@ test("issues whose records share only a settled file start together, and a pair 
       files(7, ["plugins/a/plugin.json", "src/x.ts"]),
     ],
   });
-  assert.deepEqual(startedNumbers(candidates), [5, 6]);
+  assert.deepEqual(startedNumbers(candidates), [6, 5]);
   assert.deepEqual(startedNumbers({ ...candidates, settledFiles: [] }), [5]);
   const beside = state({
     runs: 4,
@@ -1325,7 +1329,7 @@ test("a begun issue that cannot start now holds back a conflicting new issue, an
   assert.deepEqual(startedNumbers(state({ issues: [files(5, ["src/x.ts"]), sub] })), [5]);
 });
 
-test("the begun issues are shared before the new ones, each in number order, under one limit", () => {
+test("the begun issues are shared before the new ones, ties by number, under one limit", () => {
   const gone = { assignees: ["gone"], labels: ["driving"] };
   const s = state({
     runs: 3,
@@ -1412,6 +1416,220 @@ test("the shared issues reach as far as the free slots of every candidate", () =
     new Map(),
   );
   assert.deepEqual(busy.shared, []);
+});
+
+const HUB = files(1, ["a", "b", "c"]);
+
+const SPOKES = [files(2, ["a"]), files(3, ["b"]), files(4, ["c"])];
+
+const LONG_AGO = T0 - OVERTAKEN_LIMIT_MS;
+
+test("an issue that conflicts with three others lets the three start instead", () => {
+  const s = state({ runs: 4, issues: [HUB, ...SPOKES] });
+  assert.deepEqual(startedNumbers(s), [2, 3, 4]);
+  assert.deepEqual(plan(s, new Map()).unpicked, [1]);
+});
+
+test("the conflicts are counted again after each issue taken, and ties go by number", () => {
+  const issues = [
+    files(3, ["t"]),
+    files(4, ["m"]),
+    files(5, ["a"]),
+    files(6, ["a", "m"]),
+    files(7, ["m"]),
+    files(8, ["t"]),
+    files(9, ["t"]),
+  ];
+  assert.deepEqual(startedNumbers(state({ runs: 2, issues })), [5, 4]);
+  const apart = [files(9, ["x"]), files(7, ["y"]), files(8, ["z"]), files(6, [])];
+  assert.deepEqual(startedNumbers(state({ runs: 3, issues: apart })), [6, 7, 8]);
+});
+
+test("an issue overtaken 12 hours ago goes first, and one overtaken a moment later does not", () => {
+  const hubSince = (sinceMs: number) =>
+    startedNumbers(
+      state({ runs: 4, issues: [HUB, ...SPOKES], overtaken: new Map([[1, sinceMs]]) }),
+    );
+  assert.deepEqual(hubSince(LONG_AGO), [1]);
+  assert.deepEqual(hubSince(LONG_AGO + 1), [2, 3, 4]);
+  const two = (sinceFive: number, sinceSix: number) =>
+    startedNumbers(
+      state({
+        issues: [files(4, []), files(5, ["x"]), files(6, ["y"])],
+        overtaken: new Map([
+          [6, sinceSix],
+          [5, sinceFive],
+        ]),
+      }),
+    );
+  assert.deepEqual(two(LONG_AGO, LONG_AGO - 1), [6, 5]);
+  assert.deepEqual(two(LONG_AGO, LONG_AGO), [5, 6]);
+});
+
+test("an overdue issue keeps its place behind a drive's run, and not behind a person's work, a waiting project or another overdue issue", () => {
+  const overdue = new Map([[1, LONG_AGO]]);
+  const behind = (
+    holder: OpenIssue,
+    more: Partial<TickState> = {},
+    nexts: ReadonlyMap<number, NextRead> = new Map(),
+  ) =>
+    startedNumbers(
+      state({
+        runs: 6,
+        issues: [HUB, holder, files(3, ["b"]), files(4, ["c"]), files(5, ["z"])],
+        overtaken: overdue,
+        ...more,
+      }),
+      nexts,
+    );
+  const driven = { assignees: [ME], labels: ["driving"] };
+  const running = {
+    terminals: [finishedDeps, term("t1", 2, "working")],
+    ends: ends(end(2)),
+  };
+  assert.deepEqual(behind(files(2, ["a"], driven), running), [5]);
+  assert.deepEqual(behind(files(2, ["a"], { assignees: ["other"], labels: ["driving"] })), [5]);
+  assert.deepEqual(behind(files(2, ["a"], { assignees: [ME], labels: ["doing"] })), [3, 4, 5]);
+  const halfway = { assignees: [ME], labels: ["ask", "driving"], inSet: false, hold: true };
+  assert.deepEqual(behind(files(2, ["a"], halfway)), [3, 4, 5]);
+  const waiting = files(2, ["a"], { project: true, started: true, labels: ["project"] });
+  assert.deepEqual(behind(waiting, {}, new Map([[2, next("user", "held")]])), [3, 4, 5]);
+  const second = state({
+    runs: 6,
+    ...running,
+    issues: [
+      files(1, ["a", "b"]),
+      files(2, ["a"], driven),
+      files(3, ["b"]),
+      files(4, ["c"]),
+      files(6, ["a", "b", "c"]),
+    ],
+    overtaken: new Map([
+      [1, LONG_AGO - 1],
+      [6, LONG_AGO],
+    ]),
+  });
+  assert.deepEqual(startedNumbers(second), [4]);
+});
+
+test("an issue that keeps being passed over starts", () => {
+  const HOUR_MS = 60 * 60_000;
+  const RUN_HOURS = 2;
+  type Run = { readonly issue: OpenIssue; readonly startedAt: number };
+  const hub = files(1, ["hub/"]);
+  const hubStartsAt = (hours: number, remembers: boolean): number | null => {
+    let runs: readonly Run[] = [];
+    let waiting: readonly OpenIssue[] = [hub, files(2, ["hub/2"])];
+    let overtaken: ReadonlyMap<number, number> = new Map();
+    for (let hour = 0; hour < hours; hour += 1) {
+      const nowMs = T0 + hour * HOUR_MS;
+      waiting = [...waiting, files(hour + 3, [`hub/${hour + 3}`])];
+      runs = runs.filter((r) => hour - r.startedAt < RUN_HOURS);
+      const planned = plan(
+        state({
+          runs: hour === 0 ? 1 : 2,
+          nowMs,
+          overtaken,
+          issues: [
+            ...waiting,
+            ...runs.map((r) => ({ ...r.issue, assignees: [ME], labels: ["driving"] })),
+          ],
+          terminals: [
+            finishedDeps,
+            ...runs.map((r) => term(`t${r.issue.number}`, r.issue.number, "working")),
+          ],
+          ends: ends(...runs.map((r) => end(r.issue.number))),
+        }),
+        new Map(),
+      );
+      const started = planned.shared.map((start) => start.issue);
+      if (started.includes(hub.number)) {
+        return hour;
+      }
+      overtaken = remembers ? overtakenAfter(planned, started, nowMs) : new Map();
+      runs = [
+        ...runs,
+        ...waiting
+          .filter((i) => started.includes(i.number))
+          .map((i) => ({ issue: i, startedAt: hour })),
+      ];
+      waiting = waiting.filter((i) => !started.includes(i.number));
+    }
+    return null;
+  };
+  const startedAt = hubStartsAt(100, true);
+  assert.ok(
+    startedAt !== null && startedAt * HOUR_MS <= OVERTAKEN_LIMIT_MS + RUN_HOURS * HOUR_MS,
+    `the hub started at hour ${startedAt}`,
+  );
+  assert.equal(hubStartsAt(100, false), null);
+});
+
+test("overtakenAfter marks only an unpicked ready issue below the highest number started, keeps the first time and drops one that started", () => {
+  const s = state({
+    runs: 2,
+    issues: [
+      files(1, ["a", "b"]),
+      files(2, ["a", "b"]),
+      files(3, ["a"]),
+      files(4, ["b"]),
+      files(5, ["a", "b"]),
+      files(6, ["c"], { blockedBy: [99] }),
+      files(7, ["c"], { labels: ["doing"] }),
+    ],
+    overtaken: new Map([
+      [2, T0 - 5],
+      [3, T0 - 6],
+      [6, T0 - 7],
+      [7, T0 - 8],
+      [99, T0 - 9],
+    ]),
+  });
+  const planned = plan(s, new Map());
+  assert.deepEqual(
+    planned.shared.map((start) => start.issue),
+    [3, 4],
+  );
+  assert.deepEqual(planned.unpicked, [1, 2, 5]);
+  const kept = [
+    [2, T0 - 5],
+    [6, T0 - 7],
+  ] as const;
+  assert.deepEqual(overtakenAfter(planned, [3, 4], T0), new Map([[1, T0], ...kept]));
+  assert.deepEqual(overtakenAfter(planned, [], T0), new Map([...kept, [3, T0 - 6]]));
+  const locked = plan({ ...s, depsLocked: true }, new Map());
+  assert.deepEqual(locked.unpicked, []);
+  assert.deepEqual(locked.overtaken, planned.overtaken);
+  assert.deepEqual(plan({ ...s, runs: 0 }, new Map()).unpicked, []);
+});
+
+test("two drives that read the same state share the same issues in the same order", () => {
+  const sharedBy = (login: string, other: string, held: readonly OpenIssue[]): readonly number[] =>
+    plan(
+      state({
+        runs: 3,
+        login,
+        others: [{ login: other, free: 3, weekly: null }],
+        issues: [HUB, files(3, ["b"]), files(4, ["c"]), files(5, ["z"]), ...held],
+        overtaken: new Map([[1, LONG_AGO]]),
+      }),
+      new Map(),
+    ).shared.map((start) => start.issue);
+  const halfway = files(8, ["a"], {
+    assignees: ["ann"],
+    labels: ["ask", "driving"],
+    inSet: false,
+    hold: true,
+  });
+  const orphan = files(8, ["a", "q"], { assignees: ["ann"], labels: ["driving"] });
+  const third = files(9, ["q"], { assignees: ["cat"], labels: ["driving"] });
+  for (const [held, expected] of [
+    [[halfway], [3, 4, 5]],
+    [[orphan, third], [5]],
+  ] as const) {
+    assert.deepEqual(sharedBy("ann", "bob", held), expected);
+    assert.deepEqual(sharedBy("bob", "ann", held), expected);
+  }
 });
 
 test("dashboardParentsToRead lists project parents with no free slot", () => {
