@@ -186,7 +186,7 @@ drawn, writes no second design, and may redraw the issue's body and the order of
 whole run. That run has no approval and no questions. When only you can settle what the detail found, the run
 adds that decision to the issue, stops, and leaves the box for you to tick. When the issue holds three parts or more
 that a reviewer can judge each on its own, the run stops with the issue marked `blocker` and the parts in a comment,
-and pj-auto's doctor step has the issue split.
+and pj-auto's doctor step has the issue split or records why it stays one.
 
 The pull request body is `log.md`, which begins with a head of `Implements` and `Part of`. The run pushes and opens
 the pull request as a draft against the project's base branch. pj-auto merges it.

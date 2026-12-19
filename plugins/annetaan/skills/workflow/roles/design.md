@@ -138,7 +138,8 @@ checked decisions. The language is the one the repository settles or the parent'
      parent's sentence as it would read, included), one `(recommended)`, no box checked. Nothing else in the body
      changes. The lint prints `decisions-open` alone.
    - `split`: the issue holds three parts or more, counted as part 7 of **What to return** counts them, and a file list
-     of 20 files or more is looked at again the same way. The numbered parts follow, each with what a reviewer can judge
+     of 20 files or more is looked at again the same way. An issue is one part when its `### Model decisions` says that
+     its parts stay one task, or its `Keep one task` is ticked. The numbered parts follow, each with what a reviewer can judge
      in it on its own and its paths. Nothing else follows: the project's doctor step takes the issue back.
 2. `Body:` `unchanged`, or the whole body in the sub-issue shape of `shared/format.md` with one line per change.
    - `## Goal` is copied byte for byte, and so is every existing entry of `## Decisions`, boxes as ticked.

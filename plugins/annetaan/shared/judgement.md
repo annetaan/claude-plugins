@@ -94,6 +94,8 @@ A review seat of workflow. Each section asks this of it:
 
 A question about how something looks or feels may carry `Try it: <what would be built for each option>` after its `Only you know:` line, such as a small HTML page per option with the draft screen, and then holds three options at most: the human may try each option before choosing, and the `try-it` skill builds them.
 
+**In an express run, how readable a pull request is for review is never an `Only you know:` line**, because nobody reviews those pull requests before they merge. A prompt of an express run carries a line that starts with `Express:`.
+
 Never questions on their own: a name other code will depend on, a trade-off between speed and simplicity, two ways the repository already does one thing.
 
 **A choice that touches the user's machine or habits is still a preference**: the package manager, the lowest runtime version, git hooks, a new feature's default, a human approval step. Bad: picking npm for a pnpm user because a `package-lock.json` is there.
@@ -277,6 +279,8 @@ Getting it wrong: a task adds `docs/decisions/0007-cache-keys.md` to record why 
 - `decision`: a decision only a person can make sits between the parts.
 - `risk`: the parts carry different risk, and one should reach users first.
 - `parallel`: the parts can run in parallel, each in a worktree or a project of its own. Parts that each wait on the one before them cannot.
+
+A decision the model ticks `(by model)` is no reason to cut, because nothing waits on it.
 
 Everything else stays one project or one sub-issue, however large. Every part carries its reason: `whole` when nothing was cut, or the reason and why. A part with no such reason is not a part.
 

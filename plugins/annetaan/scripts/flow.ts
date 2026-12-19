@@ -135,8 +135,8 @@ flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <sou
   Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
   name it <stamp>-<start>, with -2 and on when the work-reports/ of a worktree of the clone, the main one
   included, already holds that name, under the clone lock. Write the start, every flag and the phases (a standalone run opens design) to run.json. standalone takes
-  --issue and --decisions and may take --express, pr --pr and --head, issue --issue, --parent, --tmp and
-  --decisions, sync --parent, --from and --tmp. express is true with --express and false without; --express
+  --issue and --decisions, pr --pr and --head, issue --issue, --parent, --tmp and --decisions, sync --parent,
+  --from and --tmp. standalone and issue may take --express. express is true with --express and false without; --express
   does not go with --decisions ask. decisions is null for pr and sync.
   ok    {"status":"ok","start","workdir",<every flag>,"express","decisions","phases"}
   stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)

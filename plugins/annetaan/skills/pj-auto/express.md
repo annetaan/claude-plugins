@@ -4,7 +4,8 @@
 
 The `mode=express` token sets the mode of this drive only, as `level=<level>` sets its level. An express drive asks
 the user nothing. An open decision on a sub-issue holds back that issue and the issues that wait on it, and the drive
-goes on with every other ready issue. Each section below replaces the step or section of the same name in `SKILL.md`.
+goes on with every other ready issue. Each section below replaces the step or section of the same name in `SKILL.md`,
+except **The prompts**, which adds to the step files.
 Every other step runs as written: a parent's open or contradictory decision, the round cap, `no-progress`,
 `doctor-cap`, a step that ends `stop` and the user saying stop still stop the drive, and the drive still never
 merges the project's pull request.
@@ -46,6 +47,15 @@ Print the summary of step 4 of **The drive** as the start message, with what exp
 - the drive does not merge the project's pull request; `/annetaan:ex-pj-auto` does, after the drive
 
 Ask nothing. Then print `drive #<P> express`, or `drive #<P> express once` with `once`.
+
+## The prompts
+
+The prompt of the planner, of the project reviewer and of every issue writer, in the split step and in the doctor
+step, on `agy` too, ends with one more line, after a blank one:
+`Express: nobody reviews a pull request of this drive before it merges.`
+
+The `flow.sh begin` command of `steps/run-issue.md` carries `--express`, so that the prompt of the run's design
+session says the same of its pull request.
 
 ## The decision wait
 

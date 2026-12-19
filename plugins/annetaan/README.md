@@ -291,10 +291,12 @@ it needs you. `/annetaan:pj-auto <P> once` runs one step. The project moves thro
 - **Decisions to tick.** A reviewer session reads the whole project against the boxes you ticked, the code, and each
   issue in it, and one issue writer per issue with a finding redraws it. The reviewer runs on `agy` when its
   runner is `agy`, the default, and on `annetaan:pj-reviewer` when `agy` cannot take its first turn. A later turn
-  that fails on `agy` stops the step with nothing written. A question only you can answer, a split it
-  proposes and a ticked option the code rules out become new decisions to tick, a question that can be taken back
+  that fails on `agy` stops the step with nothing written. A question only you can answer
+  and a ticked option the code rules out become new decisions to tick, a question that can be taken back
   going to the parent ticked `(by model)` instead, and two boxes ticked in one decision
-  are listed for you to leave one. Then it rewrites the run order and labels `ready` every issue that came out clear.
+  are listed for you to leave one. An issue that turns out to be two tasks is split in the same step when the parts
+  can run in parallel, carry different risk or wait on a decision that cannot be taken back, and stays one otherwise.
+  With `decisions: ask` the split is a decision to tick too. Then it rewrites the run order and labels `ready` every issue that came out clear.
   The drive stops while a decision is open, and you run `/annetaan:pj-auto <P>` again after ticking.
 - **Issues run and merged.** Each `ready` issue of the run order goes through workflow in a git worktree of its own
   under `.claude/worktrees/`, so you can keep working in your clone. The `ready` issues that wait on no other open

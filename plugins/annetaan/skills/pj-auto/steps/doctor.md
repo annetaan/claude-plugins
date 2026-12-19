@@ -89,19 +89,25 @@ and the run order may still change. A sub-issue whose only findings are `two-tic
 This phase asks the user nothing. **Never ask a task decision in the conversation.** An open decision is ticked on
 GitHub, and a question the reviewer raised that passes **What a human is asked** in `shared/judgement.md` becomes a
 new decision in the issue (`question` in `roles/review.md`). A question a model can settle is settled by the writer
-(`settleable`) and never asked. The three findings that need the user end as follows.
+(`settleable`) and never asked. Two findings need the user, `two-ticked` and `ruled-out`, and with `decisions` `ask`
+`two-tasks` is a third. They and the ones next to them end as follows.
 
 - **`two-ticked`** goes to no writer. The step's report line lists it, as **Ending the step** says. The issue gets no `ready`,
   because its lint fails with `decisions-contradictory` (`shared/format.md`, **What the lint checks**), and
   `project.sh <P> --next` reads it as `user` / `contradictory` (`shared/state.md`, **What comes next**).
-- **`ruled-out`** and **`two-tasks`** on a sub-issue go to the issue's writer with the other findings on it. The
-  writer appends one open decision for each, as `roles/issue.md` says. The issue gets no `ready`, because
+- **`ruled-out`** on a sub-issue goes to the issue's writer with the other findings on it. The
+  writer appends one open decision for it, as `roles/issue.md` says. The issue gets no `ready`, because
   its lint fails with `decisions-open`, and an issue that had `ready` loses it with a marked comment, as phase 4 step
   6 says.
   The report lists the new decision among the decisions left for the user.
-- After the user ticks `Split as proposed`, the next doctor step's reviewer reports `ticked-not-held` on the issue. Its writer
-  returns the split as **What to return** in `roles/issue.md` says, and phase 4 files parts 2 to N and
-  their edges.
+- **`two-tasks`** goes to the issue's writer too, and needs no user. The writer returns the split, whose parts 2 to N
+  and edges phase 4 files in this step, or one body whose `### Model decisions` says that the parts stay one task
+  (`two-tasks` in `roles/issue.md`). A decision that cannot be taken back sits open in the one part that needs it,
+  and that part alone waits for the tick, without `blocker` (phase 4 step 6).
+- **`two-tasks` with `decisions` `ask`**: a finding that gives a reason ends as `ruled-out` does, with the open split
+  decision the writer appends. After the user ticks `Split as proposed`, the next doctor step's reviewer reports
+  `ticked-not-held` on the issue, its writer returns the split as **What to return** in `roles/issue.md` says, and
+  phase 4 files parts 2 to N and their edges.
 - **`decision-changed`** needs no user: the user already answered by ticking. It goes to the parent's writer, which
   redraws `## Design` for the new option, takes `(by model)` off the old one, and returns a rework stub for each
   closed sub-issue the finding names. The open sub-issues it reaches go to their writers with their findings. Once
@@ -133,11 +139,13 @@ Agent(subagent_type: "annetaan:pj-issue-writer", description: "revise #<n>", run
 **Each writer writes its own issue only.** A finding a writer says belongs to another issue goes to that issue's
 writer with `SendMessage`. Start one when that issue has none yet.
 
-**Lint each body that comes back.** Write it to `$TMP/<n>.md`. A sub-issue body takes the lint, and a parent body the
-parent lint.
+**Lint each body that comes back.** Write it to `$TMP/<n>.md`, and of a split part 1 to `$TMP/<n>.md` and each part
+2 to N to `$TMP/<n>-part<k>.md`. A sub-issue body, each part's included, takes the lint, and a parent body the parent
+lint.
 
 ```bash
 <plugin>/scripts/project.sh --lint "$TMP/<n>.md"
+<plugin>/scripts/project.sh --lint "$TMP/<n>-part<k>.md"
 <plugin>/scripts/project.sh --parent-lint "$TMP/<n>.md"
 ```
 
@@ -151,12 +159,14 @@ code for: no line numbers, its `From:` line and its `Roadmap:` line reading as t
 **When a writer could not fix something**, it goes into the report as a finding left, and that issue gets no `ready`.
 
 When every writer has returned, send the rewritten bodies to the reviewer, as **Sending to the reviewer** in phase 1
-step 3 says. Its return is review 2. Then run the check of phase 1 step 4.
+step 3 says, together with the `Parent decisions:` their writers returned and the parts of each split, each part named
+`#<n> part <k>` with its title and the edges its writer gave it. The reviewer uses the same name in its findings and
+under **clear**, and a finding on `#<n> part <k>` goes to the writer of `#<n>`. Its return is review 2. Then run the check of phase 1 step 4.
 
 **The reviewer reads at most five times in a step** (phase 1 is the first). When review k (2 <= k < 5) has findings for a
 writer, send them to each issue's writer with `SendMessage` (start one with the `Agent` call above when there is none),
-lint the bodies that come back as above, and send **only the bodies changed since the reviewer last got them**, as
-**Sending to the reviewer** in phase 1 step 3 says, making review k+1. Then run the check of phase 1 step 4.
+lint the bodies that come back as above, and send **only the bodies, parts and `Parent decisions:` changed since the
+reviewer last got them**, as **Sending to the reviewer** in phase 1 step 3 says, making review k+1. Then run the check of phase 1 step 4.
 
 It ends on a return with no finding for a writer, or on the fifth return. **The fifth return is the last word for this
 step.** Findings left stay open; that issue goes into the report line without `ready`, and the next doctor step picks it up.
@@ -190,15 +200,16 @@ without a merge and never merges. Drop that edge too, and say so. Keep `parent.m
   one more line: the issue step does not start this project until `#<Q>` is merged
 - the blockers to close
 - the titles to change, as `#<n> <title> -> <wantedTitle>`. An issue rewritten or filed in this step has no
-  `wantedTitle` yet: its title takes ` (<settled>/<total>)` from `decisions` in the output of `project.sh --lint
-  "$TMP/<n>.md"`, while `settled` is below `total` (`shared/format.md`, **The title**)
-- `ready` to add and `ready` to take off, each with why
+  `wantedTitle` yet: its title takes ` (<settled>/<total>)` from `decisions` in the output of `project.sh --lint`
+  on its body file, while `settled` is below `total` (`shared/format.md`, **The title**)
+- `ready` to add, and `ready` and `blocker` to take off, each with why
 - the new `## Order`, one line per issue as it will read
 
 **`ready` goes on an issue** when it is open and all of these hold:
 
 - the step 6 `--check` has a clear lint, no premise failure (`premises.mode` `none` has none), no entry in `breakage.unclosed`, and an empty `roadmap.several-tasks`
-- no review finding is left on it: the reviewer's last return lists it as clear
+- no review finding is left on it: the reviewer's last return lists it as clear, a part filed in this step as
+  `#<n> part <k>`
 
 `ready` stays on an issue that still meets this. **`ready` comes off** an issue that had it and no longer meets this.
 
@@ -239,7 +250,7 @@ with the numbers.
    title its writer returned. Step 5 gives it its count.
 
    ```bash
-   <plugin>/scripts/issue.sh sub <P> --title "<title>" --body "$TMP/part<k>.md"
+   <plugin>/scripts/issue.sh sub <P> --title "<title>" --body "$TMP/<n>-part<k>.md"
    <plugin>/scripts/issue.sh sub <P> --title "<title>" --blocking <n> --body "$TMP/stub.md"
    <plugin>/scripts/issue.sh sub <P> --title "<title>" --body "$TMP/rework<k>.md"
    ```
@@ -301,6 +312,14 @@ with the numbers.
 
    **An issue that carries `blocker` loses it in the same call.** A check whose lint or premises fail, or
    whose `breakage.unclosed` or `roadmap.several-tasks` is not empty, leaves `ready` off, and the report names the failures.
+
+   **An issue that carries `blocker` and waits only on the user's tick loses `blocker` alone**: the only lint reason is
+   `decisions-open`, and everything else **`ready` goes on an issue** asks for holds. The user comes first there, and
+   while `blocker` stays, `--next` stops at the issue instead of going on with the others.
+
+   ```bash
+   <plugin>/scripts/issue.sh label <k> --remove blocker
+   ```
 
    **Whoever takes `ready` off leaves a comment** (`shared/between-skills.md`, **Labels**). It starts with
    `**[pj-auto]**` and says what changed and why.

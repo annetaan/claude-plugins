@@ -189,7 +189,7 @@ hands on to `run.json` there. A worktree holds one run.
 
 - `<entry>` is `standalone`, `pr`, `issue` or `sync`, and `--base` the branch the run's pull request or merge goes
   into. The other flags each entry takes: `standalone` `--issue`, the issue **The issue** in `standalone.md` filed or took, `--decisions` and `--express`; `pr`
-  `--pr` and `--head`; `issue` `--issue`, `--parent`, `--tmp` and `--decisions`; `sync` `--parent`, `--from` and `--tmp`. Any other
+  `--pr` and `--head`; `issue` `--issue`, `--parent`, `--tmp` and `--decisions`, and `--express` in an express drive; `sync` `--parent`, `--from` and `--tmp`. Any other
   combination is a usage error, exit 1, whose last line names the entry's flags, and so is `--express` with `--decisions ask`.
 - `<level>`, `<source>` and `<decisions>` are `level`, `source` and `decisions` of the `level.sh show` JSON the entry
   holds (**The level**), so `run.json` and the agents' model and effort come from one read.

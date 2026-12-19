@@ -231,12 +231,19 @@ Each finding says what is wrong. Fix all of them in one body.
   the highest `D<n>` in the body, with no box checked. Its question names `D<k>` and the ticked option and asks what
   to do instead, with its `Only you know:` line. Its options are the 2 to 4 the code leaves, with one `(recommended)`
   (`shared/format.md`, **Decisions**), and `## Design` is redrawn for that option.
-- **`two-tasks`, an issue that is two tasks**: append a decision numbered after the highest `D<n>` in the body, with no
-  box checked, whose question asks whether to split `#<n>` into the parts the finding names, with its `Only you
-  know:` line. Its options are `Split as proposed` (recommended) and `Keep one task`. Under `Split as proposed` go
-  the reason the finding names (`decision`, `risk` or `parallel`) and why, each part's title, its paths, that part 1 keeps `#<n>`, and the edges between the parts, as `part k blocked by
-  #<n>` or the other way round. Under `Keep one task` goes that `#<n>` stays as drawn and nothing is filed.
-  `## Design` stays as one task until the box is ticked.
+- **`two-tasks`, an issue that is two tasks**, by the reason the finding gives:
+  - `parallel` or `risk`: return **A split** (see **What to return**) and append no decision on the cut.
+  - `decision`, and it can be taken back: return one body. The decision goes under `Parent decisions:` as drafting
+    step 3 says, and `### Model decisions` says that the parts stay one task and why.
+  - `decision`, and it cannot be taken back: return **A split**, with the decision open in the part that needs it.
+  - none of the three holds: return one body, whose `### Model decisions` says that the parts stay one task and why.
+  - **With `Decisions: ask` in the prompt**, a finding that gives a reason, whichever it is, is answered by an appended
+    decision instead, numbered after the highest `D<n>` in the body, with no
+    box checked, whose question asks whether to split `#<n>` into the parts the finding names, with its `Only you
+    know:` line. Its options are `Split as proposed` (recommended) and `Keep one task`. Under `Split as proposed` go
+    the reason and why, each part's title, its paths, that part 1 keeps `#<n>`, and the edges between the parts, as
+    `part k blocked by #<n>` or the other way round. Under `Keep one task` goes that `#<n>` stays as drawn and nothing
+    is filed. `## Design` stays as one task until the box is ticked.
 - **Several findings that append decisions** are numbered in the order the findings list them.
 - **A decision with two boxes ticked** is left as it is, and not reported. The doctor reports it.
 - **For a parent**: keep its shape from `shared/format.md`, its `From:` line, its `Roadmap:` line and its `## Order` as they are. Change
@@ -256,8 +263,12 @@ impossible, the `ruled-out` bullet above says what to do.
 - **Parent decisions**, when a reversible question went to the parent, as in drafting.
 - **Rework stubs**, for a `decision-changed` finding on the parent that names closed sub-issues: each one's title and
   body.
-- **A split**, instead, only when the issue's split decision has `Split as proposed` ticked: each part's title, without the count, and body, part 1 keeping
-  `n`'s number, and how the edges move. **Return a split only where a decision only a person can make sits between the parts, the parts carry different risk, or they can run in parallel** (**Where to split** in `shared/judgement.md`).
+- **A split**, instead of one body, only when the `two-tasks` bullet above says so or the issue's split decision has
+  `Split as proposed` ticked: each part's title, without the count, and body, part 1 keeping `n`'s number
+  with the `updatedAt` you read, and how the edges move. Part 1's `### Model decisions` records the cut, its reason and the evidence. A split answers every other
+  finding on `n` too. An open decision sits in the part that needs it, with no box ticked, numbered after the highest
+  `D<n>` of that part's body, and no other part is blocked by that part. One a finding gives a number `D<k>` keeps it
+  and stays in part 1, because the parent points at it as `decided in #<n> D<k>`.
 - **Edges to add or remove**, one per line as `#a blocked by #b`, with `part k` for a new part, only between
   sub-issues of this project. When the project needs another project's work and `baseExists` is false, return
   `#<P> blocked by #<Q>` instead, and never make the projects wait on each other (`shared/format.md`, **Projects**). Once

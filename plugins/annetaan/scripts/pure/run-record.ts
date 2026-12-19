@@ -115,7 +115,7 @@ const EXPRESS = "--express";
 const ENTRY_SWITCHES: Readonly<Record<Entry, readonly string[]>> = {
   standalone: [EXPRESS],
   pr: [],
-  issue: [],
+  issue: [EXPRESS],
   sync: [],
 };
 

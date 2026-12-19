@@ -231,7 +231,10 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
       [...STANDALONE, ...common, "--parent", "3"],
       "begin --entry standalone takes --issue and --decisions [--express]",
     ],
-    [[...issue, ...common], "begin --entry issue takes --issue, --parent, --tmp and --decisions"],
+    [
+      [...issue, ...common],
+      "begin --entry issue takes --issue, --parent, --tmp and --decisions [--express]",
+    ],
     [
       [...STANDALONE.slice(0, -2), "--decisions", "maybe", ...common],
       "begin needs --decisions issue, pr or ask",
@@ -268,6 +271,23 @@ test("begin: --express on a standalone run writes express true and status prints
   assert.equal(flowJson("status", wt).express, true);
 });
 
+test("begin: --express on an issue run writes express true and status prints it", () => {
+  setup();
+  const out = flowJson(
+    "begin",
+    wt,
+    ...issueFlags("12", "88"),
+    "--express",
+    "--level",
+    "high",
+    "--source",
+    "file",
+  );
+  assert.deepEqual([out.status, out.entry, out.express], ["ok", "issue", true]);
+  assert.equal(JSON.parse(read(join(out.workdir, "run.json"))).express, true);
+  assert.equal(flowJson("status", wt).express, true);
+});
+
 test("begin: --express with --decisions pr writes express true and decisions pr", () => {
   setup();
   const out = flowJson(
@@ -298,31 +318,13 @@ test("begin: without --express run.json holds express false", () => {
   assert.equal(flowJson("status", wt).express, false);
 });
 
-test("begin: --express with another entry exits 1 naming the entry's flags", () => {
+test("begin: --express with a pr or a sync entry, or given twice, exits 1 naming the entry's flags", () => {
   setup();
   const common = ["--level", "high", "--source", "default", "--express"] as const;
   const cases: readonly (readonly [readonly string[], string])[] = [
     [
       ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "f", ...common],
       "begin --entry pr takes --pr and --head",
-    ],
-    [
-      [
-        "--entry",
-        "issue",
-        "--base",
-        "pj/88",
-        "--issue",
-        "12",
-        "--parent",
-        "88",
-        "--tmp",
-        tmp,
-        "--decisions",
-        "issue",
-        ...common,
-      ],
-      "begin --entry issue takes --issue, --parent, --tmp and --decisions",
     ],
     [
       [
@@ -368,7 +370,7 @@ test("begin: standalone without --decisions is a usage error", () => {
   assert.equal(issue.status, 1);
   assert.equal(
     lines(issue.stderr).at(-1),
-    "flow: begin --entry issue takes --issue, --parent, --tmp and --decisions",
+    "flow: begin --entry issue takes --issue, --parent, --tmp and --decisions [--express]",
   );
   assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
 });

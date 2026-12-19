@@ -241,10 +241,6 @@ test("a decision ticked (by model) on its recommended option is model-picked, an
     [human?.option, human?.byModel, human?.modelPicked, human?.overturned],
     [null, 0, false, false],
   );
-  for (const text of [MODEL, OVERTURNED]) {
-    assert.deepEqual(lint(parseBody(body("- `src/app.ts` (changed): foo", text))).reasons, []);
-    assert.deepEqual(parentLint(parseBody(parent("1. #8").replace("None.", text))).reasons, []);
-  }
   assert.deepEqual(decisionCounts(decisions(`${MODEL}\n${OVERTURNED.replace("D1.", "D2.")}`)), {
     total: 2,
     settled: 2,
@@ -253,6 +249,21 @@ test("a decision ticked (by model) on its recommended option is model-picked, an
     byModel: 1,
     overturned: 1,
   });
+});
+
+test("a (by model) decision, ticked or overturned, fails the sub-issue lint with decision-by-model alone and passes the parent lint", () => {
+  for (const text of [MODEL, OVERTURNED]) {
+    assert.deepEqual(
+      codesOf(lint(parseBody(body("- `src/app.ts` (changed): foo", text))).reasons),
+      ["decision-by-model"],
+      text,
+    );
+    assert.deepEqual(
+      parentLint(parseBody(parent("1. #8").replace("None.", text))).reasons,
+      [],
+      text,
+    );
+  }
 });
 
 test("(by model) off the recommended option or on two options fails decision-shape, and neither picks nor overturns", () => {
@@ -265,7 +276,7 @@ test("(by model) off the recommended option or on two options fails decision-sha
     assert.deepEqual([d?.byModelBad, d?.modelPicked, d?.overturned], [true, false, false], text);
     assert.deepEqual(
       codesOf(lint(parseBody(body("- `src/app.ts` (changed): foo", text))).reasons),
-      ["decision-shape"],
+      ["decision-by-model", "decision-shape"],
       text,
     );
     assert.equal(decisionCounts(decisions(text)).byModel, 0, text);
