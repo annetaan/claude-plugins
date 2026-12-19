@@ -21,6 +21,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "entry-exits.test.ts": "ci",
   "ex-deps-dashboard.test.ts": "ci",
   "ex-deps-graph.test.ts": "ci",
+  "ex-deps-judge.test.ts": "ci",
   "ex-deps-record.test.ts": "ci",
   "ex-deps.test.ts": "full",
   "ex-drive-coordination.test.ts": "ci",

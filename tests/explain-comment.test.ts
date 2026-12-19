@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EXPLANATION, markerProblem } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
+import { refusalOf, structuredOf } from "../plugins/annetaan/scripts/pure/claude-answer.ts";
 import {
   answerOf,
   commentOf,
@@ -10,7 +11,6 @@ import {
   isWholeImage,
   nextOf,
   promptFor,
-  refusalOf,
   selectionOf,
   takenOf,
   type DecisionIssue,
@@ -41,13 +41,18 @@ test("an @ in the line notifies nobody", () => {
   assert.doesNotMatch(text, /@\w/u);
 });
 
-test("answerOf takes the structured output with its line on one line, and is null without one", () => {
-  assert.deepEqual(
-    answerOf(JSON.stringify({ structured_output: { verdict: "close", line: " a\n\n# b " } })),
-    { verdict: "close", line: "a # b" },
-  );
-  assert.equal(answerOf(JSON.stringify({ is_error: true })), null);
-  assert.equal(answerOf("no JSON"), null);
+test("answerOf puts the line of the structured output on one line", () => {
+  assert.deepEqual(answerOf({ verdict: "close", line: " a\n\n# b " }), {
+    verdict: "close",
+    line: "a # b",
+  });
+});
+
+test("structuredOf takes the structured output, and is null without one", () => {
+  const answer = { verdict: "close", line: "a" };
+  assert.deepEqual(structuredOf(JSON.stringify({ structured_output: answer })), answer);
+  assert.equal(structuredOf(JSON.stringify({ is_error: true })), null);
+  assert.equal(structuredOf("no JSON"), null);
 });
 
 test("refusalOf takes what claude said instead of an answer", () => {

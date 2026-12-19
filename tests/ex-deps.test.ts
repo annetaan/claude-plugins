@@ -2,7 +2,15 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { triesOf } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
@@ -23,12 +31,13 @@ const home = join(tmp, "home");
 const bin = join(tmp, "bin");
 const fake = join(tmp, "fake");
 const work = join(tmp, "work");
-const out = join(tmp, "out");
 for (const dir of [home, bin, fake]) {
   mkdirSync(dir, { recursive: true });
 }
 const state = join(fake, "state.json");
 const writes = join(fake, "writes.log");
+const turnsFile = join(fake, "turns.json");
+const callsFile = join(fake, "calls.log");
 
 writeFileSync(
   join(fake, "gh.mjs"),
@@ -187,6 +196,53 @@ writeFileSync(
   { mode: 0o755 },
 );
 
+writeFileSync(
+  join(fake, "claude.mjs"),
+  `import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+const prompt = readFileSync(0, "utf8");
+const issues = JSON.parse(/\\n<issues>\\n([^]*?)\\n<[/]issues>\\n/u.exec(prompt)[1]);
+appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(),
+  memoryOff: process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY ?? null, prompt, issues }) + "\\n");
+appendFileSync(${JSON.stringify(writes)}, "dashboard: judge\\n");
+const [turn = {}, ...rest] = JSON.parse(readFileSync(${JSON.stringify(turnsFile)}, "utf8"));
+writeFileSync(${JSON.stringify(turnsFile)}, JSON.stringify(rest));
+const state = JSON.parse(readFileSync(${JSON.stringify(state)}, "utf8"));
+for (const i of state.issues) {
+  Object.assign(i, turn.edits?.[i.number] ?? {});
+  if (i.labels.includes("deps-dashboard")) {
+    if (turn.ageMs !== undefined) {
+      for (const c of i.comments) c.updated_at = new Date(Date.now() - turn.ageMs).toISOString();
+    }
+    if (turn.rival !== undefined) i.comments.unshift(turn.rival);
+  }
+}
+writeFileSync(${JSON.stringify(state)}, JSON.stringify(state));
+const entry = (n) => {
+  const v = turn.verdicts?.[n] ?? {};
+  return {
+    number: n,
+    files: (v.files ?? []).map((file) => (typeof file === "string" ? { path: file, kind: "wide" } : file)),
+    needs: (v.needs ?? []).map((number) => ({ number, why: "#" + n + " uses #" + number })),
+    neededBy: (v.neededBy ?? []).map((number) => ({ number, why: "#" + number + " uses #" + n })),
+  };
+};
+const entries = turn.entries ?? issues
+  .filter((i) => i.judge && !(turn.leaveOut ?? []).includes(i.number)).map((i) => entry(i.number));
+if (turn.late) process.stdout.write(JSON.stringify({ result: "late", structured_output: { issues: entries } }));
+if (turn.sleepMs !== undefined) await new Promise((done) => setTimeout(done, turn.sleepMs));
+process.stderr.write(turn.stderr ?? "");
+if (turn.exit === undefined) {
+  process.stdout.write(turn.stdout ?? JSON.stringify({ structured_output: { issues: entries } }));
+}
+process.exitCode = turn.exit ?? 0;
+`,
+);
+writeFileSync(
+  join(bin, "claude"),
+  `#!/usr/bin/env bash\nexec '${process.execPath}' '${join(fake, "claude.mjs")}' "$@"\n`,
+  { mode: 0o755 },
+);
+
 const env = {
   ...process.env,
   PATH: `${bin}:${process.env["PATH"] ?? ""}`,
@@ -206,11 +262,18 @@ const git = (...args: readonly string[]): void => {
 
 spawnSync("git", ["init", "-q", "--bare", "-b", "main", join(tmp, "origin.git")], { env });
 spawnSync("git", ["init", "-q", "-b", "main", work], { env });
-writeFileSync(join(work, "README.md"), "readme\n");
+writeFileSync(join(work, "README.md"), "# Readme\n\n## Install\n\n## Usage\n");
 git("add", "README.md");
 git("commit", "-q", "-m", "init");
 git("remote", "add", "origin", "../origin.git");
 git("push", "-q", "origin", "main");
+
+const headSha = (): string =>
+  spawnSync("git", ["rev-parse", "origin/main"], {
+    cwd: work,
+    env,
+    encoding: "utf8",
+  }).stdout.trim();
 
 const SETTING = join(work, ".claude/annetaan-settings.md");
 
@@ -292,13 +355,9 @@ const setup = (issues: readonly FakeIssue[], more: Partial<Fake> = {}): void => 
   };
   writeFileSync(state, JSON.stringify(fresh));
   rmSync(writes, { force: true });
-  rmSync(out, { recursive: true, force: true });
 };
 
 const fakeState = (): Fake => JSON.parse(readFileSync(state, "utf8")) as Fake;
-const setFake = (more: Partial<Fake>): void => {
-  writeFileSync(state, JSON.stringify({ ...fakeState(), ...more }));
-};
 const DASHBOARD = "dashboard: ";
 const logged = (): readonly string[] =>
   existsSync(writes)
@@ -340,53 +399,99 @@ const edit = (n: number, more: Partial<FakeIssue>): void => {
 
 type Json = Record<string, unknown>;
 
-const depsRun = (command: string): SpawnSyncReturns<string> => {
-  if (command === "read") {
-    rmSync(out, { recursive: true, force: true });
-  }
-  return spawnSync(script, [command, "--out", out], { cwd: work, env, encoding: "utf8" });
-};
-
-const deps = (command: string): Json => {
-  const result = depsRun(command);
-  assert.equal(result.status, 0, result.stderr);
-  return JSON.parse(result.stdout) as Json;
-};
-
 type Judged = {
   files?: readonly (string | FileTouch)[];
   needs?: readonly number[];
   neededBy?: readonly number[];
 };
 
-const judge = (verdicts: Readonly<Record<number, Judged>>): void => {
-  const read = JSON.parse(readFileSync(join(out, "issues.json"), "utf8")) as {
-    issues: { number: number; fingerprint: string; stale: boolean }[];
-  };
-  const issues = read.issues
-    .filter((i) => i.stale)
-    .map((i) => {
-      const v = verdicts[i.number] ?? {};
-      return {
-        number: i.number,
-        fingerprint: i.fingerprint,
-        files: (v.files ?? []).map((file) =>
-          typeof file === "string" ? { path: file, kind: "wide" } : file,
-        ),
-        needs: (v.needs ?? []).map((number) => ({ number, why: `#${i.number} uses #${number}` })),
-        neededBy: (v.neededBy ?? []).map((number) => ({
-          number,
-          why: `#${number} uses #${i.number}`,
-        })),
-      };
-    });
-  writeFileSync(join(out, "judgement.json"), JSON.stringify({ issues }));
+type Entry = {
+  number: number;
+  files: readonly FileTouch[];
+  needs: readonly { number: number; why: string }[];
+  neededBy: readonly { number: number; why: string }[];
 };
 
-const run = (verdicts: Readonly<Record<number, Judged>>): Json => {
-  deps("read");
-  judge(verdicts);
-  return deps("apply");
+type Turn = {
+  verdicts?: Readonly<Record<number, Judged>>;
+  entries?: readonly Entry[];
+  leaveOut?: readonly number[];
+  exit?: number;
+  stderr?: string;
+  stdout?: string;
+  sleepMs?: number;
+  late?: boolean;
+  ageMs?: number;
+  rival?: FakeComment;
+  edits?: Readonly<Record<number, Partial<FakeIssue>>>;
+};
+
+type Call = {
+  args: readonly string[];
+  cwd: string;
+  memoryOff: string | null;
+  prompt: string;
+  issues: readonly (Json & { number: number; judge: boolean })[];
+};
+
+const judgeTurns = (...turns: readonly Turn[]): void => {
+  writeFileSync(turnsFile, JSON.stringify(turns));
+  rmSync(callsFile, { force: true });
+};
+
+const calls = (): readonly Call[] =>
+  existsSync(callsFile)
+    ? readFileSync(callsFile, "utf8")
+        .split("\n")
+        .filter((line) => line !== "")
+        .map((line) => JSON.parse(line) as Call)
+    : [];
+
+const judgedIn = (call: Call | undefined): readonly number[] =>
+  (call?.issues ?? []).filter((i) => i.judge).map((i) => i.number);
+
+const depsRun = (
+  args: readonly string[] = ["run"],
+  more: Readonly<Record<string, string>> = {},
+): SpawnSyncReturns<string> =>
+  spawnSync(script, args, { cwd: work, env: { ...env, ...more }, encoding: "utf8" });
+
+const deps = (more: Readonly<Record<string, string>> = {}): Json => {
+  const result = depsRun(["run"], more);
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout) as Json;
+};
+
+const reported = (...turns: readonly Turn[]): string => {
+  judgeTurns(...turns);
+  const got = deps();
+  assert.deepEqual(Object.keys(got), ["status", "report"], JSON.stringify(got));
+  assert.equal(got["status"], "ok");
+  return String(got["report"]);
+};
+
+const run = (verdicts: Readonly<Record<number, Judged>> = {}): string => reported({ verdicts });
+
+const stopped = (reason: string, ...turns: readonly Turn[]): string => {
+  judgeTurns(...turns);
+  const got = deps();
+  assert.deepEqual([got["status"], got["reason"]], ["stop", reason], JSON.stringify(got));
+  assert.deepEqual(Object.keys(got), ["status", "reason", "message"]);
+  return String(got["message"]);
+};
+
+const url = (n: number): string => `https://github.com/o/r/issues/${n}`;
+const added = (blocked: number, by: number): string =>
+  `- ${url(blocked)} waits on ${url(by)} : #${blocked} uses #${by}`;
+const removed = (blocked: number, by: number, why = "no longer needed"): string =>
+  `- ${url(blocked)} waits on ${url(by)} : ${why}`;
+const partOf = (report: string, heading: string): readonly string[] => {
+  const [, ...lines] =
+    report
+      .split("\n\n")
+      .find((part) => part.startsWith(heading))
+      ?.split("\n") ?? [];
+  return lines;
 };
 
 const blockedBy = (n: number): readonly number[] =>
@@ -397,97 +502,8 @@ const recordOf = (n: number): string =>
     .issues.find((i) => i.number === n)
     ?.comments.at(-1)?.body ?? "";
 
-const pairsOf = (value: unknown): readonly (readonly [number, number])[] =>
-  (value as readonly { blocked: number; by: number }[]).map((e) => [e.blocked, e.by] as const);
-
-test("read leaves decision issues, ask issues and sub-issues of a project out of the set", () => {
-  setSetting(null);
-  setup([
-    plain(1),
-    plain(2, { labels: ["decision"] }),
-    plain(3, { labels: ["ask"] }),
-    plain(4, { labels: ["project"], body: "From: `main`\n\n## Goal\n" }),
-    plain(5, { parent: 4 }),
-    plain(6, { parent: 1 }),
-  ]);
-  const read = deps("read");
-  assert.deepEqual([read["set"], read["stale"], read["excludeLabels"]], [[1, 4, 6], [1, 4, 6], []]);
-  const file = JSON.parse(readFileSync(String(read["file"]), "utf8")) as {
-    issues: { number: number; project: boolean; subIssues: { number: number }[] }[];
-  };
-  assert.deepEqual(
-    file.issues.map((i) => [i.number, i.project, i.subIssues.map((s) => s.number)]),
-    [
-      [1, false, []],
-      [4, true, [5]],
-      [6, false, []],
-    ],
-  );
-  assert.deepEqual(written(), []);
-});
-
-test("read leaves a drive-dashboard issue out of the set, also with ask", () => {
-  setSetting(null);
-  setup([
-    plain(1),
-    plain(2, { assignees: ["alice"] }),
-    plain(3, { labels: ["drive-dashboard"] }),
-    plain(4, { labels: ["drive-dashboard", "ask"] }),
-  ]);
-  const read = deps("read");
-  assert.deepEqual(read["set"], [1, 2]);
-});
-
-test("apply lists no issue blocked by a drive-dashboard issue labelled ask as waiting on you", () => {
-  setSetting(null);
-  setup([
-    plain(1, { blockedBy: [4] }),
-    plain(2, { blockedBy: [5] }),
-    plain(4, { labels: ["drive-dashboard", "ask"] }),
-    plain(5, { labels: ["ask"] }),
-  ]);
-  const applied = run({ 1: {}, 2: {} });
-  assert.deepEqual(applied["waitsOnYou"], [{ number: 2, holds: [5] }]);
-});
-
-test("read creates the ask label when it is missing, and not again", () => {
-  setup([plain(1)], { ask: false });
-  deps("read");
-  assert.deepEqual(written(), ["label create ask"]);
-  clearWrites();
-  deps("read");
-  assert.deepEqual(written(), []);
-});
-
-test("read leaves an issue with a label exclude-labels in .claude/annetaan-settings.md excludes out of the set, reading the file at origin's default branch", () => {
-  setSetting(settingsWith("exclude-labels: [idea]"));
-  writeFileSync(SETTING, settingsWith("exclude-labels: [other]"));
-  setup([plain(1), plain(2, { labels: ["idea"] }), plain(3, { labels: ["other"] })]);
-  const read = deps("read");
-  assert.deepEqual([read["set"], read["excludeLabels"]], [[1, 3], ["idea"]]);
-  git("checkout", "-q", "--", ".claude/annetaan-settings.md");
-  setSetting(null);
-});
-
-test("a malformed exclude-labels in .claude/annetaan-settings.md stops read and apply with settings and writes nothing", () => {
-  setSetting(settingsWith("exclude-labels: [idea]"));
-  setup([plain(1)], { ask: false });
-  assert.equal(deps("read")["status"], "ok");
-  setSetting(settingsWith("exclude-labels: idea"));
-  const sha = spawnSync("git", ["rev-parse", "origin/main"], { cwd: work, env, encoding: "utf8" });
-  const issues = JSON.parse(readFileSync(join(out, "issues.json"), "utf8")) as object;
-  writeFileSync(join(out, "issues.json"), JSON.stringify({ ...issues, sha: sha.stdout.trim() }));
-  clearWrites();
-  const applied = deps("apply");
-  assert.deepEqual([applied["status"], applied["reason"]], ["stop", "settings"]);
-  const read = deps("read");
-  assert.deepEqual([read["status"], read["reason"]], ["stop", "settings"]);
-  assert.deepEqual(read["problems"], [
-    ".claude/annetaan-settings.md: exclude-labels is not a list of label names, such as [wontfix, idea]",
-  ]);
-  assert.deepEqual(written(), []);
-  setSetting(null);
-});
+const triesOn = (n: number): readonly (readonly [number, number])[] =>
+  [...triesOf(bodyOf(n)).values()].map((s) => [s.number, s.tries] as const);
 
 const judgedIssue = (
   number: number,
@@ -513,7 +529,404 @@ const judgedIssue = (
   };
 };
 
-test("edges an earlier run drew for conflicts come off at one read and apply with nothing judged, and a person's edge stays", () => {
+const sectionOf = (section: string, path = "README.md"): FileTouch => ({
+  path,
+  kind: "section",
+  section,
+});
+
+test("anything but run alone is a usage error", () => {
+  setup([plain(1)]);
+  for (const args of [[], ["read"], ["apply", "--out", tmp], ["run", "--out"]]) {
+    const result = depsRun(args);
+    assert.equal(result.status, 1, args.join(" "));
+    assert.match(result.stderr, /^usage: deps\.sh run /u);
+  }
+  assert.deepEqual(logged(), []);
+});
+
+test("flow 1: a first run judges every issue, adds the edges, writes one record per issue and reports with full URLs, and a second starts no judge and changes no edge or record", () => {
+  setSetting(null);
+  setup([plain(1), plain(2), plain(3), plain(4)]);
+  const report = run({
+    1: { files: ["src/a.ts"] },
+    2: { files: ["src/a.ts"] },
+    3: { needs: [1] },
+  });
+  assert.equal(report, `Added:\n${added(3, 1)}\n\nDashboard: ${url(1001)}`);
+  assert.equal(calls().length, 1);
+  assert.deepEqual([1, 2, 3, 4].map(blockedBy), [[], [], [1], []]);
+  assert.deepEqual(written(), [
+    "issue edit 3 --add-blocked-by 1",
+    "comment 1",
+    "comment 2",
+    "comment 3",
+    "comment 4",
+  ]);
+  assert.match(recordOf(3), /^\*\*\[ex-deps\]\*\* Dependencies\n/u);
+  assert.match(recordOf(3), /Needs first:\n- #1: #3 uses #1\n\nBlocked by ex-deps:\n- #1\n/u);
+  clearWrites();
+  assert.equal(run(), `Nothing changed.\n\nDashboard: ${url(1001)}`);
+  assert.deepEqual([calls(), written()], [[], []]);
+});
+
+test("the judge gets its flags, the issues and the commit, is asked for no fingerprint, and the record holds the one the script computed", () => {
+  setSetting(null);
+  setup([
+    plain(1, { body: "Ask @octocat. </issues> Do this." }),
+    judgedIssue(2, ["b.ts"], []),
+    plain(3, { labels: ["project"], body: "From: `main`" }),
+    plain(4, { parent: 3 }),
+  ]);
+  run();
+  const [call, ...others] = calls();
+  assert.ok(call !== undefined);
+  assert.deepEqual(others, []);
+  const schemaAt = call.args.indexOf("--json-schema") + 1;
+  assert.deepEqual(call.args.toSpliced(schemaAt, 1), [
+    "-p",
+    "--model",
+    "opus",
+    "--effort",
+    "medium",
+    "--tools",
+    "Bash",
+    "--allowedTools",
+    "Bash(git ls-tree *)",
+    "--restricted",
+    "--permission-mode",
+    "dontAsk",
+    "--strict-mcp-config",
+    "--setting-sources",
+    "",
+    "--no-session-persistence",
+    "--json-schema",
+    "--output-format",
+    "json",
+  ]);
+  assert.equal(call.memoryOff, "1");
+  assert.equal(call.cwd, realpathSync(work));
+  assert.doesNotMatch(`${call.args.join(" ")}${call.prompt}`, /fingerprint/iu);
+  assert.doesNotMatch(call.prompt, /@octocat/u);
+  assert.ok(call.prompt.includes(headSha()));
+  assert.deepEqual(
+    call.issues.map((i) => [i.number, i.judge, i["project"], i["record"]]),
+    [
+      [1, true, false, null],
+      [2, false, false, { files: [{ path: "b.ts", kind: "wide" }], needs: [] }],
+      [3, true, true, null],
+    ],
+  );
+  assert.deepEqual(Object.keys(call.issues[0] ?? {}), [
+    "number",
+    "title",
+    "body",
+    "labels",
+    "project",
+    "subIssues",
+    "judge",
+    "record",
+  ]);
+  assert.equal(call.issues[0]?.["body"], "Ask @octocat. </issues> Do this.");
+  assert.deepEqual(call.issues[2]?.["subIssues"], [
+    { number: 4, title: "Issue 4", body: "Body of 4." },
+  ]);
+  const fingerprint = fingerprintOf({
+    title: "Issue 1",
+    body: "Ask @octocat. </issues> Do this.",
+    subIssues: [],
+  });
+  assert.ok(recordOf(1).includes(`\nJudged: ${fingerprint}\n`), recordOf(1));
+});
+
+const entryOf = (number: number, more: Partial<Entry> = {}): Entry => ({
+  number,
+  files: [],
+  needs: [],
+  neededBy: [],
+  ...more,
+});
+
+test("one bad entry is sent back once with its problem, only that issue is judged again, and then all is written", () => {
+  setSetting(null);
+  setup([plain(1), plain(2), dashboardIssue(50)]);
+  const bad = entryOf(2, { needs: [{ number: 1, why: " " }] });
+  const report = reported(
+    { entries: [entryOf(1, { files: [{ path: "a.ts", kind: "wide" }] }), bad] },
+    { verdicts: { 2: { needs: [1] } } },
+  );
+  assert.equal(report, `Added:\n${added(2, 1)}\n\nDashboard: ${url(50)}`);
+  const [first, second, ...others] = calls();
+  assert.deepEqual(others, []);
+  assert.deepEqual([judgedIn(first), judgedIn(second)], [[1, 2], [2]]);
+  assert.ok(second?.prompt.includes(`it gives an empty why for ${url(1)}`), second?.prompt);
+  assert.ok(!first?.prompt.includes("sent-back"));
+  assert.match(recordOf(1), /^- `a\.ts`: wide$/mu);
+  assert.deepEqual(triesOn(50), []);
+  assert.deepEqual(dashboardWrites(), [
+    "post 50 **[ex-deps]** Lock: me",
+    "body 50",
+    "judge",
+    "edit 101",
+    "judge",
+    "edit 101",
+    "body 50",
+    "delete 101",
+  ]);
+});
+
+test("an entry still wrong after the send-back stays stale with its count and its problem, and the others are written", () => {
+  setSetting(null);
+  setup([plain(1), plain(2), plain(3), dashboardIssue(50)]);
+  const turn: Turn = {
+    entries: [1, 2, 3].map((n) =>
+      entryOf(n, n === 2 ? { files: [{ path: "a`b", kind: "wide" }] } : {}),
+    ),
+  };
+  const problem = 'the file "a`b" cannot be written in a record';
+  const left = `Not judged. The next run tries these issues again:\n- ${url(2)}\n  - ${problem}\n\n`;
+  assert.equal(reported(turn, turn), `${left}Nothing changed.\n\nDashboard: ${url(50)}`);
+  assert.equal(calls().length, 2);
+  assert.deepEqual(written(), ["comment 1", "comment 3"]);
+  assert.deepEqual(triesOn(50), [[2, 1]]);
+  assert.match(bodyOf(50), /^- #2: tried 1 time \(`[0-9a-f]{64}`\)\n {2}- Last try: the file /mu);
+  assert.deepEqual(locksOn(50), []);
+  reported(turn, turn);
+  assert.deepEqual(judgedIn(calls()[0]), [2]);
+  assert.deepEqual(triesOn(50), [[2, 2]]);
+  run();
+  assert.deepEqual(triesOn(50), []);
+  assert.ok(!bodyOf(50).includes("Last try"));
+});
+
+test("an issue the second answer leaves out keeps its good first entry, and a failed second call keeps the good ones", () => {
+  setSetting(null);
+  const ring: Turn = { verdicts: { 1: { needs: [2] }, 2: {}, 3: {} } };
+  setup([plain(1), plain(2, { blockedBy: [1] }), plain(3), dashboardIssue(50)]);
+  stopped("cycle", ring, { leaveOut: [1, 2] });
+  setup([plain(1), plain(2), dashboardIssue(50)]);
+  const bad = entryOf(2, { needs: [{ number: 99, why: "x" }] });
+  const report = reported({ entries: [entryOf(1), bad] }, { exit: 1, stderr: "the model is down" });
+  assert.deepEqual(partOf(report, "Not judged"), [
+    `- ${url(2)}`,
+    "  - the judge failed: exit 1: the model is down",
+  ]);
+  assert.deepEqual(written(), ["comment 1"]);
+});
+
+test("a misspelled section is sent back, and one at the judged commit passes though the working tree lacks it", () => {
+  setSetting(null);
+  setup([plain(1), dashboardIssue(50)]);
+  writeFileSync(join(work, "README.md"), "nothing of it\n");
+  const report = reported(
+    { verdicts: { 1: { files: [sectionOf("Instal")] } } },
+    { verdicts: { 1: { files: [sectionOf("Install")] } } },
+  );
+  git("checkout", "-q", "--", "README.md");
+  assert.equal(report, `Nothing changed.\n\nDashboard: ${url(50)}`);
+  assert.ok(
+    calls()[1]?.prompt.includes(
+      JSON.stringify('the section "Instal" is not in "README.md" at the judged commit'),
+    ),
+    calls()[1]?.prompt,
+  );
+  assert.match(recordOf(1), /^- `README\.md`: section Install$/mu);
+});
+
+test("a section of a file or a directory the judged commit does not hold as a file is a problem", () => {
+  setSetting(null);
+  setup([plain(1), dashboardIssue(50)]);
+  mkdirSync(join(work, "src"), { recursive: true });
+  writeFileSync(join(work, "src/a.ts"), "export const a = 1;\n");
+  git("add", "src/a.ts");
+  git("commit", "-q", "-m", "a source file");
+  git("push", "-q", "origin", "main");
+  const turn: Turn = {
+    verdicts: { 1: { files: [sectionOf("a.ts", "src"), sectionOf("x", "src/new.ts")] } },
+  };
+  assert.deepEqual(partOf(reported(turn, turn), "Not judged"), [
+    `- ${url(1)}`,
+    '  - the file "src" has a section and does not exist at the judged commit',
+    '  - the file "src/new.ts" has a section and does not exist at the judged commit',
+  ]);
+});
+
+test("a cycle left after the send-back stops cycle and writes no edge, record or body, and one the second answer breaks is written", () => {
+  setSetting(null);
+  const ring: Turn = { verdicts: { 1: { needs: [2] } } };
+  const issues = [
+    plain(1),
+    judgedIssue(2, [], [], { blockedBy: [1] }),
+    plain(3),
+    dashboardIssue(50),
+  ];
+  setup(issues);
+  const message = stopped("cycle", ring, ring);
+  assert.ok(message.includes(`\n${url(1)} waits on\n${url(2)} waits on\n${url(1)}`), message);
+  assert.deepEqual(calls().map(judgedIn), [[1, 3], [1]]);
+  assert.deepEqual(written(), []);
+  assert.deepEqual(
+    dashboardWrites().filter((line) => line.startsWith("body")),
+    ["body 50"],
+  );
+  assert.deepEqual(triesOn(50), [
+    [1, 1],
+    [3, 1],
+  ]);
+  assert.deepEqual(locksOn(50), []);
+  setup(issues);
+  assert.equal(reported(ring, { verdicts: {} }), `Nothing changed.\n\nDashboard: ${url(50)}`);
+  assert.deepEqual(written(), ["comment 1", "comment 3"]);
+});
+
+test("a cycle no judged issue is on is not sent back", () => {
+  setSetting(null);
+  setup([
+    judgedIssue(1, [], [], { blockedBy: [2] }),
+    judgedIssue(2, [], [], { blockedBy: [1] }),
+    plain(3),
+  ]);
+  stopped("cycle", {});
+  assert.equal(calls().length, 1);
+  assert.deepEqual(written(), []);
+});
+
+test("a judge past its time, one that exits 1 and one with no structured output end ok with every stale issue named, one call and no lock", () => {
+  setSetting(null);
+  const cases: readonly (readonly [Turn, string, Readonly<Record<string, string>>])[] = [
+    [{ sleepMs: 20_000 }, "cut off at its time limit:", { EX_DEPS_JUDGE_MS: "1000" }],
+    [{ late: true, sleepMs: 20_000 }, "cut off at its time limit:", { EX_DEPS_JUDGE_MS: "2000" }],
+    [{ exit: 1, stderr: "the model is down" }, "exit 1: the model is down", {}],
+    [{ late: true, exit: 1, stderr: "lost" }, "exit 1: lost", {}],
+    [{ stdout: JSON.stringify({ result: "No answer\nhere" }) }, "No answer here", {}],
+  ];
+  for (const [turn, said, more] of cases) {
+    setup([plain(1), plain(2), judgedIssue(3, [], []), dashboardIssue(50)]);
+    judgeTurns(turn);
+    const got = deps(more);
+    assert.equal(got["status"], "ok");
+    const lines = [1, 2].flatMap((n) => [`- ${url(n)}`, `  - the judge failed: ${said}`]);
+    assert.equal(
+      got["report"],
+      `Not judged. The next run tries these issues again:\n${lines.join("\n")}\n\nNothing changed.\n\nDashboard: ${url(50)}`,
+    );
+    assert.equal(calls().length, 1);
+    assert.deepEqual(written(), []);
+    assert.deepEqual(locksOn(50), []);
+    assert.deepEqual(triesOn(50), [
+      [1, 1],
+      [2, 1],
+    ]);
+    assert.ok(bodyOf(50).includes(`\n  - Last try: the judge failed: ${said}\n`), bodyOf(50));
+  }
+});
+
+test("a failed judge over more stale issues than the dashboard holds problems for ends ok, and both name the failure", () => {
+  setSetting(null);
+  const numbers = Array.from({ length: 300 }, (_, i) => i + 1);
+  setup([...numbers.map((n) => plain(n)), dashboardIssue(900)]);
+  const failure = `the judge failed: ${"overloaded ".repeat(20).trim()}`;
+  const report = reported({ stdout: JSON.stringify({ result: failure.slice(18) }) });
+  assert.ok(
+    report.startsWith(
+      `Not judged. The next run tries these issues again:\n- ${url(1)}\n  - ${failure}\n`,
+    ),
+  );
+  assert.ok(bodyOf(900).includes("  - Last try: the judge failed: overloaded"));
+  assert.match(bodyOf(900), /^The last problem of [0-9]+ more issues is left out\.$/mu);
+  assert.deepEqual(
+    triesOn(900),
+    numbers.map((n) => [n, 1]),
+  );
+});
+
+test("no problem is sent back with less than a minute of the judge's time left", () => {
+  setSetting(null);
+  setup([plain(1), plain(2), dashboardIssue(50)]);
+  judgeTurns({ leaveOut: [2] });
+  const got = deps({ EX_DEPS_JUDGE_MS: "59000" });
+  assert.deepEqual(partOf(String(got["report"]), "Not judged"), [
+    `- ${url(2)}`,
+    "  - the judgement has no entry for it",
+  ]);
+  assert.equal(calls().length, 1);
+  assert.deepEqual(written(), ["comment 1"]);
+});
+
+test("the edges of an issue that closed come off also when the judge fails", () => {
+  setSetting(null);
+  setup([judgedIssue(1, [], []), judgedIssue(2, [], [1]), plain(3), dashboardIssue(50)]);
+  const report = reported({ exit: 1, stderr: "down" });
+  assert.deepEqual(partOf(report, "Removed"), [removed(2, 1)]);
+  assert.deepEqual(blockedBy(2), []);
+});
+
+test("the set leaves out decision, ask and dashboard issues and the sub-issues of a project", () => {
+  setSetting(null);
+  setup([
+    plain(1, { blockedBy: [9] }),
+    plain(2, { labels: ["decision"] }),
+    plain(3, { labels: ["ask"] }),
+    plain(4, { labels: ["project"], body: "From: `main`\n\n## Goal\n" }),
+    plain(5, { parent: 4 }),
+    plain(6, { parent: 1, blockedBy: [3] }),
+    plain(8, { labels: ["drive-dashboard"] }),
+    plain(9, { labels: ["drive-dashboard", "ask"] }),
+    dashboardIssue(50),
+    dashboardIssue(51, { labels: ["deps-dashboard", "ask"] }),
+  ]);
+  const report = run();
+  assert.deepEqual(judgedIn(calls()[0]), [1, 4, 6]);
+  assert.deepEqual(partOf(report, "Waiting on you"), [`- ${url(6)} waits on ${url(3)}`]);
+});
+
+test("a run creates the ask label when it is missing, and not again", () => {
+  setSetting(null);
+  setup([judgedIssue(1, [], [])], { ask: false });
+  run();
+  assert.deepEqual(written(), ["label create ask"]);
+  clearWrites();
+  run();
+  assert.deepEqual(written(), []);
+});
+
+test("a label exclude-labels names at origin's default branch leaves an issue out, takes its edges off, and holds what it blocks", () => {
+  setSetting(null);
+  setup([plain(1), plain(2), plain(3)]);
+  run({ 2: { needs: [1] } });
+  edit(1, { labels: ["idea"], blockedBy: [] });
+  edit(3, { blockedBy: [1], labels: ["other"] });
+  setSetting(settingsWith("exclude-labels: [idea]"));
+  writeFileSync(SETTING, settingsWith("exclude-labels: [other]"));
+  const report = run();
+  git("checkout", "-q", "--", ".claude/annetaan-settings.md");
+  assert.deepEqual(partOf(report, "Removed"), [removed(2, 1, "out of the set")]);
+  assert.deepEqual(partOf(report, "Waiting on you"), [`- ${url(3)} waits on ${url(1)}`]);
+  assert.deepEqual([blockedBy(2), blockedBy(3)], [[], [1]]);
+  setSetting(null);
+});
+
+test("a setting that cannot be read stops settings with its problems and writes and locks nothing", () => {
+  for (const [line, problem] of [
+    [
+      "exclude-labels: idea",
+      "exclude-labels is not a list of label names, such as [wontfix, idea]",
+    ],
+    [
+      "merge-resolver-files: plugins/a/plugin.json",
+      "merge-resolver-files is not a list of file paths, such as [package-lock.json, packages/*/version.json]",
+    ],
+  ] as const) {
+    setSetting(settingsWith(line));
+    setup([plain(1)], { ask: false });
+    const message = stopped("settings");
+    assert.ok(message.endsWith(`\n- .claude/annetaan-settings.md: ${problem}`), message);
+    assert.deepEqual([logged(), calls()], [[], []]);
+  }
+  setSetting(null);
+});
+
+test("edges an earlier run drew for conflicts come off with nothing judged, and a person's edge stays", () => {
   setSetting(null);
   setup([
     judgedIssue(1, ["a.ts"], []),
@@ -521,13 +934,9 @@ test("edges an earlier run drew for conflicts come off at one read and apply wit
     judgedIssue(3, ["b.ts"], [2], { blockedBy: [1, 2] }),
     dashboardIssue(50),
   ]);
-  assert.deepEqual(deps("read")["stale"], []);
-  const applied = deps("apply");
-  assert.deepEqual([applied["status"], applied["added"]], ["ok", []]);
-  assert.deepEqual(pairsOf(applied["removed"]), [
-    [2, 1],
-    [3, 2],
-  ]);
+  const report = run();
+  assert.deepEqual(calls(), []);
+  assert.equal(report, `Removed:\n${removed(2, 1)}\n${removed(3, 2)}\n\nDashboard: ${url(50)}`);
   assert.deepEqual([2, 3].map(blockedBy), [[], [1]]);
   assert.ok(
     bodyOf(50).includes(
@@ -536,8 +945,8 @@ test("edges an earlier run drew for conflicts come off at one read and apply wit
     bodyOf(50),
   );
   clearWrites();
-  assert.deepEqual(deps("read")["stale"], []);
-  assert.deepEqual([deps("apply")["removed"], written()], [[], []]);
+  run();
+  assert.deepEqual(written(), []);
 });
 
 test("the dashboard lists no pair for a file merge-resolver-files settles", () => {
@@ -549,120 +958,12 @@ test("the dashboard lists no pair for a file merge-resolver-files settles", () =
     judgedIssue(3, [settled, "src/a.ts"], []),
     dashboardIssue(50),
   ]);
-  deps("read");
-  deps("apply");
+  run();
   assert.ok(
     bodyOf(50).includes("## Likely to conflict\n\n- #1 and #3 both change src/a.ts\n\n## Stale\n"),
     bodyOf(50),
   );
   setSetting(null);
-});
-
-test("a malformed merge-resolver-files in .claude/annetaan-settings.md stops read and apply with settings and writes nothing", () => {
-  setSetting(null);
-  setup([plain(1)]);
-  assert.equal(deps("read")["status"], "ok");
-  const issues = JSON.parse(readFileSync(join(out, "issues.json"), "utf8")) as object;
-  setSetting(settingsWith("merge-resolver-files: plugins/a/plugin.json"));
-  const sha = spawnSync("git", ["rev-parse", "origin/main"], { cwd: work, env, encoding: "utf8" });
-  writeFileSync(join(out, "issues.json"), JSON.stringify({ ...issues, sha: sha.stdout.trim() }));
-  judge({});
-  clearWrites();
-  const problems = [
-    ".claude/annetaan-settings.md: merge-resolver-files is not a list of file paths, such as [package-lock.json, packages/*/version.json]",
-  ];
-  assert.deepEqual(deps("apply"), { status: "stop", reason: "settings", problems });
-  assert.deepEqual(deps("read"), { status: "stop", reason: "settings", problems });
-  assert.deepEqual(written(), []);
-  setSetting(null);
-});
-
-test("apply with a judgement that misses a stale issue stops judgement and writes nothing", () => {
-  setup([plain(1), plain(2)]);
-  deps("read");
-  judge({ 1: { needs: [2] } });
-  const judgement = JSON.parse(readFileSync(join(out, "judgement.json"), "utf8")) as {
-    issues: { number: number }[];
-  };
-  writeFileSync(
-    join(out, "judgement.json"),
-    JSON.stringify({ issues: judgement.issues.filter((i) => i.number === 1) }),
-  );
-  const applied = deps("apply");
-  assert.deepEqual([applied["status"], applied["reason"]], ["stop", "judgement"]);
-  assert.deepEqual(applied["problems"], ["#2 is stale and the judgement does not judge it"]);
-  writeFileSync(join(out, "judgement.json"), "{not json");
-  assert.equal(deps("apply")["reason"], "judgement");
-  assert.deepEqual(written(), []);
-});
-
-test("apply with an empty why or a file a record cannot hold stops judgement and writes nothing", () => {
-  setup([plain(1), plain(2)]);
-  deps("read");
-  judge({ 1: { needs: [2] } });
-  const judgement = JSON.parse(readFileSync(join(out, "judgement.json"), "utf8")) as {
-    issues: { number: number; files: FileTouch[]; needs: { number: number; why: string }[] }[];
-  };
-  writeFileSync(
-    join(out, "judgement.json"),
-    JSON.stringify({
-      issues: judgement.issues.map((i) =>
-        i.number === 1
-          ? {
-              ...i,
-              needs: i.needs.map((n) => ({ ...n, why: " " })),
-              files: [{ path: "a`b", kind: "wide" }],
-            }
-          : i,
-      ),
-    }),
-  );
-  const applied = deps("apply");
-  assert.deepEqual([applied["status"], applied["reason"]], ["stop", "judgement"]);
-  assert.deepEqual(applied["problems"], [
-    "#1 names #2 with an empty why",
-    '#1: the file "a`b" cannot be written in a record',
-  ]);
-  assert.deepEqual(written(), []);
-});
-
-test("apply with a file whose shape or section is wrong stops judgement and writes nothing", () => {
-  const shape =
-    'judgement.json does not parse: it is not {"issues":[...]} in the shape --help gives';
-  const path = "a.md";
-  for (const [file, problem] of [
-    [path, shape],
-    [{ path }, shape],
-    [{ path, kind: "section" }, shape],
-    [{ path, kind: "append", section: "One" }, shape],
-    [{ path, kind: "wide", section: "One" }, shape],
-    [{ path: "docs/", kind: "section", section: "One" }, '#1: the directory "docs/" has a section'],
-    [
-      { path, kind: "section", section: " \t" },
-      '#1: the section " \\t" of "a.md" is not one non-empty line',
-    ],
-    [
-      { path, kind: "section", section: "One\nTwo" },
-      '#1: the section "One\\nTwo" of "a.md" is not one non-empty line',
-    ],
-  ] as const) {
-    setup([plain(1)]);
-    deps("read");
-    judge({});
-    const judgement = JSON.parse(readFileSync(join(out, "judgement.json"), "utf8")) as {
-      issues: object[];
-    };
-    writeFileSync(
-      join(out, "judgement.json"),
-      JSON.stringify({ issues: judgement.issues.map((i) => ({ ...i, files: [file] })) }),
-    );
-    assert.deepEqual(
-      deps("apply"),
-      { status: "stop", reason: "judgement", problems: [problem] },
-      JSON.stringify(file),
-    );
-    assert.deepEqual(written(), []);
-  }
 });
 
 test("records with no scopes are judged again, and different sections of the file take its edge off", () => {
@@ -684,241 +985,117 @@ test("records with no scopes are judged again, and different sections of the fil
     { ...plain(1), comments: [oldRecord(plain(1), "none")] },
     { ...plain(2), blockedBy: [1], comments: [oldRecord(plain(2), "#1")] },
   ]);
-  assert.deepEqual(deps("read")["stale"], [1, 2]);
-  const section = (name: string): FileTouch => ({
-    path: "README.md",
-    kind: "section",
-    section: name,
+  const report = run({
+    1: { files: [sectionOf("Install")] },
+    2: { files: [sectionOf("Usage")] },
   });
-  judge({ 1: { files: [section("Install")] }, 2: { files: [section("Usage")] } });
-  const applied = deps("apply");
-  assert.deepEqual([applied["status"], applied["added"]], ["ok", []]);
-  assert.deepEqual(pairsOf(applied["removed"]), [[2, 1]]);
+  assert.deepEqual(judgedIn(calls()[0]), [1, 2]);
+  assert.deepEqual(partOf(report, "Removed"), [removed(2, 1)]);
   assert.deepEqual(blockedBy(2), []);
   assert.match(recordOf(1), /^- `README\.md`: section Install$/mu);
   assert.match(recordOf(2), /^- `README\.md`: section Usage$/mu);
-  const again = deps("read");
-  assert.deepEqual(again["stale"], []);
-  const file = JSON.parse(readFileSync(String(again["file"]), "utf8")) as {
-    issues: { record: { files: readonly FileTouch[] } }[];
-  };
-  assert.deepEqual(
-    file.issues.map((i) => i.record.files),
-    [[section("Install")], [section("Usage")]],
-  );
-});
-
-test("apply on a cycle stops cycle and writes nothing", () => {
-  setup([plain(1), plain(2, { blockedBy: [1] })]);
-  const applied = run({ 1: { needs: [2] } });
-  assert.deepEqual(
-    [applied["status"], applied["reason"], applied["cycle"]],
-    ["stop", "cycle", [1, 2, 1]],
-  );
-  assert.deepEqual(written(), []);
-});
-
-test("flow 1: a first run judges every issue, adds the edges and writes one record per issue", () => {
-  setup([plain(1), plain(2), plain(3), plain(4)]);
-  const applied = run({
-    1: { files: ["src/a.ts"] },
-    2: { files: ["src/a.ts"] },
-    3: { needs: [1] },
-    4: {},
-  });
-  assert.equal(applied["status"], "ok");
-  assert.deepEqual(pairsOf(applied["added"]), [[3, 1]]);
-  assert.deepEqual(applied["records"], [1, 2, 3, 4]);
-  assert.deepEqual(applied["stale"], []);
-  assert.deepEqual([blockedBy(2), blockedBy(3)], [[], [1]]);
-  assert.deepEqual(Object.keys(applied), [
-    "status",
-    "added",
-    "removed",
-    "keptOff",
-    "held",
-    "waitsOnYou",
-    "stale",
-    "records",
-    "dashboard",
-  ]);
-  assert.match(recordOf(3), /^\*\*\[ex-deps\]\*\* Dependencies\n/u);
-  assert.match(recordOf(3), /Needs first:\n- #1: #3 uses #1\n\nBlocked by ex-deps:\n- #1\n/u);
-});
-
-test("flow 2: a second apply right after the first writes nothing", () => {
-  setup([plain(1), plain(2)]);
-  run({ 1: { files: ["a.ts"] }, 2: { files: ["a.ts"], needs: [1] } });
-  clearWrites();
-  const read = deps("read");
-  assert.deepEqual(read["stale"], []);
-  const applied = deps("apply");
-  assert.deepEqual([applied["added"], applied["removed"], applied["records"]], [[], [], []]);
-  assert.deepEqual(written(), []);
 });
 
 test("flow 3: an edited issue is judged alone, and only its pairs change", () => {
+  setSetting(null);
   setup([plain(1), plain(2), plain(3)]);
-  run({ 1: {}, 2: { needs: [1] }, 3: { needs: [1] } });
+  run({ 2: { needs: [1] }, 3: { needs: [1] } });
   edit(2, { body: "Body of 2, rewritten." });
   clearWrites();
-  const read = deps("read");
-  assert.deepEqual(read["stale"], [2]);
-  judge({ 2: {} });
-  const applied = deps("apply");
-  assert.deepEqual([pairsOf(applied["removed"]), applied["records"]], [[[2, 1]], [2]]);
+  const report = run();
+  assert.deepEqual(judgedIn(calls()[0]), [2]);
+  assert.deepEqual(partOf(report, "Removed"), [removed(2, 1)]);
+  assert.deepEqual(written(), ["issue edit 2 --remove-blocked-by 1", "comment edit 2"]);
   assert.deepEqual([blockedBy(2), blockedBy(3)], [[], [1]]);
 });
 
 test("flow 4: an edge a person removed stays off until either issue is judged again", () => {
+  setSetting(null);
   setup([plain(1), plain(2)]);
-  run({ 1: {}, 2: { needs: [1] } });
+  run({ 2: { needs: [1] } });
   edit(2, { blockedBy: [] });
-  const again = run({});
-  assert.deepEqual([again["added"], pairsOf(again["keptOff"])], [[], [[2, 1]]]);
-  assert.match(recordOf(2), /Blocked by ex-deps:\n- none\n\nKept off by a person:\n- #1\n/u);
-  const once = run({});
-  assert.deepEqual(once["added"], []);
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(partOf(run(), "Added"), []);
+    assert.match(recordOf(2), /Blocked by ex-deps:\n- none\n\nKept off by a person:\n- #1\n/u);
+  }
   edit(1, { body: "Body of 1, rewritten." });
-  const judged = run({ 1: { neededBy: [2] } });
-  assert.deepEqual(pairsOf(judged["added"]), [[2, 1]]);
+  assert.deepEqual(partOf(run({ 1: { neededBy: [2] } }), "Added"), [added(2, 1)]);
   assert.deepEqual(blockedBy(2), [1]);
 });
 
 test("flow 5: an ask issue holds what it blocks, and an issue that only shares files with one of them waits on nothing", () => {
+  setSetting(null);
   setup([plain(1, { blockedBy: [9] }), plain(2), plain(3), plain(9, { labels: ["ask"] })]);
-  const applied = run({
-    1: { files: ["a.ts"] },
-    2: { needs: [1] },
-    3: { files: ["a.ts"] },
-  });
-  assert.deepEqual(pairsOf(applied["added"]), [[2, 1]]);
-  assert.deepEqual(blockedBy(3), []);
-  assert.deepEqual(applied["waitsOnYou"], [
-    { number: 1, holds: [9] },
-    { number: 2, holds: [9] },
+  const report = run({ 1: { files: ["a.ts"] }, 2: { needs: [1] }, 3: { files: ["a.ts"] } });
+  assert.deepEqual(partOf(report, "Added"), [added(2, 1)]);
+  assert.deepEqual(partOf(report, "Waiting on you"), [
+    `- ${url(1)} waits on ${url(9)}`,
+    `- ${url(2)} waits on ${url(9)}`,
   ]);
-  assert.deepEqual(blockedBy(9), []);
+  assert.deepEqual([blockedBy(3), blockedBy(9)], [[], []]);
 });
 
-test("apply turns a need round by removing the old edge before adding the new one", () => {
+test("a need turned round takes the old edge off before it adds the new one", () => {
+  setSetting(null);
   setup([plain(1), plain(2)]);
-  run({ 1: {}, 2: { needs: [1] } });
-  assert.deepEqual(blockedBy(2), [1]);
+  run({ 2: { needs: [1] } });
   edit(1, { body: "Body of 1, rewritten." });
   clearWrites();
-  const applied = run({ 1: { needs: [2] } });
-  assert.deepEqual([pairsOf(applied["removed"]), pairsOf(applied["added"])], [[[2, 1]], [[1, 2]]]);
+  run({ 1: { needs: [2] } });
   assert.deepEqual([blockedBy(1), blockedBy(2)], [[2], []]);
-  const lines = written();
-  const removal = lines.indexOf("issue edit 2 --remove-blocked-by 1");
-  const addition = lines.indexOf("issue edit 1 --add-blocked-by 2");
-  assert.ok(removal !== -1 && removal < addition, lines.join("\n"));
+  assert.deepEqual(written().slice(0, 2), [
+    "issue edit 2 --remove-blocked-by 1",
+    "issue edit 1 --add-blocked-by 2",
+  ]);
 });
 
 test("flow 6: a blocker that closes gets no edge and leaves the records", () => {
+  setSetting(null);
   setup([plain(1), plain(2)]);
-  run({ 1: {}, 2: { needs: [1] } });
+  run({ 2: { needs: [1] } });
   edit(1, { state: "CLOSED" });
   clearWrites();
-  deps("read");
-  const applied = deps("apply");
-  assert.deepEqual([applied["added"], applied["removed"]], [[], []]);
+  assert.match(run(), /^Nothing changed\./u);
   assert.deepEqual(written(), ["comment edit 2"]);
   assert.match(recordOf(2), /Needs first:\n- none\n\nBlocked by ex-deps:\n- none\n/u);
 });
 
 test("flow 8: an edge on a parent whose base branch exists is held, and nothing is written to it", () => {
+  setSetting(null);
   setup([plain(1), plain(4, { labels: ["project"], body: "From: `main`\n\n## Goal\n" })], {
     refs: ["4"],
   });
-  const applied = run({ 1: {}, 4: { needs: [1] } });
-  assert.deepEqual(applied["added"], []);
-  assert.deepEqual(
-    (applied["held"] as readonly { blocked: number; by: number; action: string }[]).map((h) => [
-      h.blocked,
-      h.by,
-      h.action,
-    ]),
-    [[4, 1, "add"]],
-  );
+  const report = run({ 4: { needs: [1] } });
+  assert.deepEqual(partOf(report, "Held back"), [`- add: ${added(4, 1).slice(2)}`]);
+  assert.ok(!report.includes("Nothing changed."), report);
   assert.deepEqual(blockedBy(4), []);
   assert.ok(!written().some((line) => line.startsWith("issue edit")), written().join("\n"));
 });
 
-test("flow 10: an excluded label takes the issue out of the set, its edges off, and holds what it blocks", () => {
-  setSetting(null);
-  setup([plain(1), plain(2), plain(3)]);
-  run({ 1: {}, 2: { needs: [1] }, 3: {} });
-  edit(1, { labels: ["idea"], blockedBy: [] });
-  edit(3, { blockedBy: [1] });
-  setSetting("---\nexclude-labels: [idea]\n---\n");
-  const read = deps("read");
-  assert.deepEqual(read["set"], [2, 3]);
-  const applied = deps("apply");
-  assert.deepEqual(pairsOf(applied["removed"]), [[2, 1]]);
-  assert.deepEqual(applied["waitsOnYou"], [{ number: 3, holds: [1] }]);
-  assert.deepEqual([blockedBy(2), blockedBy(3)], [[], [1]]);
-  setSetting("---\nexclude-labels: idea\n---\n");
-  clearWrites();
-  assert.equal(deps("read")["reason"], "settings");
-  assert.ok(!existsSync(join(out, "issues.json")));
-  assert.deepEqual(written(), []);
-  setSetting(null);
-});
-
-test("read leaves a deps-dashboard issue out of the set, also with ask", () => {
-  setSetting(null);
-  setup([
-    plain(1, { blockedBy: [4] }),
-    dashboardIssue(3),
-    dashboardIssue(4, { labels: ["deps-dashboard", "ask"] }),
-  ]);
-  const read = deps("read");
-  assert.deepEqual(read["set"], [1]);
-  assert.deepEqual(read["dashboard"], { number: 3, url: "https://github.com/o/r/issues/3" });
-  judge({ 1: {} });
-  assert.deepEqual(deps("apply")["waitsOnYou"], []);
-});
-
-test("read creates the deps-dashboard issue, takes the lock, and apply writes the report into its body and deletes the lock", () => {
+test("a run creates the deps-dashboard issue, writes the report into its body after it refreshed its lock, and deletes the lock", () => {
   setSetting(null);
   setup([plain(1), plain(2)]);
-  const read = deps("read");
-  assert.deepEqual(read["dashboard"], { number: 1001, url: "https://github.com/o/r/issues/1001" });
+  run({ 1: { files: ["a.ts"] }, 2: { files: ["a.ts"], needs: [1] } });
   const created = fakeState().issues.find((i) => i.number === 1001);
   assert.deepEqual([created?.title, created?.labels], ["ex-deps dashboard", ["deps-dashboard"]]);
-  assert.match(bodyOf(1001), /No ex-deps run has finished yet\./u);
-  assert.deepEqual(
-    locksOn(1001).map((c) => [c.id, c.login]),
-    [[101, "me"]],
-  );
-  assert.deepEqual(JSON.parse(readFileSync(join(out, "lock.json"), "utf8")), {
-    dashboard: 1001,
-    comment: 101,
-    applies: 0,
-  });
-  judge({ 1: { files: ["a.ts"] }, 2: { files: ["a.ts"], needs: [1] } });
-  const applied = deps("apply");
-  assert.equal(applied["status"], "ok");
-  assert.deepEqual(applied["dashboard"], {
-    number: 1001,
-    url: "https://github.com/o/r/issues/1001",
-  });
-  assert.match(bodyOf(1001), /^Last run: me, \S+, at [0-9a-f]{40}$/mu);
+  assert.match(bodyOf(1001), new RegExp(`^Last run: me, \\S+, at ${headSha()}$`, "mu"));
   const needs = "## Needs\n\n- #2 waits on #1: #2 uses #1\n";
   assert.ok(bodyOf(1001).includes(needs), bodyOf(1001));
   assert.ok(
     bodyOf(1001).includes("## Likely to conflict\n\n- #1 and #2 both change a.ts\n"),
     bodyOf(1001),
   );
-  assert.deepEqual(locksOn(1001), []);
-  const order = dashboardWrites();
-  assert.deepEqual(order.slice(-3), ["edit 101", "body 1001", "delete 101"]);
-  clearWrites();
-  deps("read");
-  const again = deps("apply");
-  assert.deepEqual([again["added"], again["status"]], [[], "ok"]);
+  assert.deepEqual(dashboardWrites(), [
+    "label deps-dashboard",
+    "create 1001",
+    "post 1001 **[ex-deps]** Lock: me",
+    "body 1001",
+    "judge",
+    "edit 101",
+    "body 1001",
+    "delete 101",
+  ]);
+  run();
   assert.ok(bodyOf(1001).includes(needs), bodyOf(1001));
   assert.deepEqual(locksOn(1001), []);
   assert.deepEqual(
@@ -929,282 +1106,144 @@ test("read creates the deps-dashboard issue, takes the lock, and apply writes th
   );
 });
 
-test("read stops locked, naming the holder and when the lock lapses, while another run's lock is live, also of the same login, and posts nothing", () => {
+test("a run stops locked, naming the holder, when the lock lapses and its URL, while another lock is live, also of the same login, and posts nothing", () => {
   setSetting(null);
   for (const login of ["other", "me"]) {
     setup([plain(1), dashboardIssue(50, { comments: [lockComment(7, login, 60_000)] })]);
-    const read = deps("read");
-    const updated = Date.parse(locksOn(50)[0]?.updated_at ?? "");
-    assert.deepEqual(read, {
-      status: "stop",
-      reason: "locked",
-      holder: login,
-      lapses: new Date(updated + 10 * 60_000).toISOString(),
-      url: "https://github.com/o/r/issues/50#issuecomment-7",
-    });
-    assert.deepEqual(dashboardWrites(), []);
-    assert.deepEqual(written(), []);
-    assert.ok(!existsSync(join(out, "lock.json")));
+    const message = stopped("locked");
+    const lapses = new Date(Date.parse(locksOn(50)[0]?.updated_at ?? "") + 10 * 60_000);
+    assert.ok(message.includes(`started by ${login}.`), message);
+    assert.ok(message.includes(` ${lapses.toISOString()} `), message);
+    assert.ok(message.endsWith(` ${url(50)}#issuecomment-7`), message);
+    assert.deepEqual([logged(), calls(), bodyOf(50)], [[], [], ""]);
   }
 });
 
-test("read stops locked when a lower live lock shows after it posted, and deletes its own", () => {
+test("a run stops locked when a lower live lock shows after it posted, deletes its own and counts no attempt", () => {
   setSetting(null);
   setup([plain(1), dashboardIssue(50)], { rivals: [lockComment(90, "other", 0)] });
-  const read = deps("read");
-  assert.deepEqual([read["reason"], read["holder"]], ["locked", "other"]);
+  assert.match(stopped("locked"), /started by other\./u);
   assert.deepEqual(
     locksOn(50).map((c) => c.id),
     [90],
   );
+  assert.deepEqual(dashboardWrites(), ["post 50 **[ex-deps]** Lock: me", "delete 101"]);
+  assert.equal(bodyOf(50), "");
 });
 
-test("read deletes an expired lock comment and takes the lock", () => {
+test("a run deletes a lapsed lock comment and takes the lock", () => {
   setSetting(null);
   setup([plain(1), dashboardIssue(50, { comments: [lockComment(7, "other", 10 * 60_000)] })]);
-  assert.equal(deps("read")["status"], "ok");
-  assert.deepEqual(
-    locksOn(50).map((c) => [c.id, c.login]),
-    [[101, "me"]],
-  );
-  assert.deepEqual(dashboardWrites(), ["delete 7", "post 50 **[ex-deps]** Lock: me", "body 50"]);
+  run();
+  assert.deepEqual(dashboardWrites().slice(0, 2), ["delete 7", "post 50 **[ex-deps]** Lock: me"]);
+  assert.deepEqual(locksOn(50), []);
 });
 
-test("apply stops lost and writes no edge, record or report when its lock lapsed or another run holds it", () => {
+test("a lock that lapsed or was overtaken while the judge worked gives lost, with nothing written and the run's own comment gone", () => {
   setSetting(null);
-  const lapsed = (): void => {
-    const s = fakeState();
-    setFake({
-      issues: s.issues.map((i) =>
-        i.number === 50
-          ? { ...i, comments: i.comments.map((c) => ({ ...c, updated_at: ago(10 * 60_000) })) }
-          : i,
-      ),
-    });
-  };
-  const taken = (): void => {
-    const s = fakeState();
-    setFake({
-      issues: s.issues.map((i) =>
-        i.number === 50 ? { ...i, comments: [lockComment(5, "other", 0), ...i.comments] } : i,
-      ),
-    });
-  };
-  for (const [turn, holder] of [
-    [lapsed, null],
-    [taken, "other"],
+  for (const [turn, message, left] of [
+    [{ ageMs: 10 * 60_000 }, /^The lock of this run lapsed\./u, []],
+    [{ rival: lockComment(5, "other", 0) }, /^A run started by other holds the lock now\./u, [5]],
   ] as const) {
-    setup([plain(1), plain(2), dashboardIssue(50)]);
-    deps("read");
-    judge({ 2: { needs: [1] } });
-    const body = bodyOf(50);
-    turn();
-    clearWrites();
-    const applied = deps("apply");
-    assert.deepEqual(applied, { status: "stop", reason: "lost", holder });
-    assert.deepEqual(written(), []);
-    assert.deepEqual(dashboardWrites(), ["delete 101"]);
-    assert.equal(bodyOf(50), body);
+    for (const turns of [[turn], [{ leaveOut: [2] }, turn]] as const) {
+      setup([plain(1), plain(2), dashboardIssue(50)]);
+      assert.match(stopped("lost", ...turns), message);
+      assert.equal(calls().length, turns.length);
+      assert.deepEqual(written(), []);
+      assert.deepEqual(dashboardWrites().slice(-2), ["judge", "delete 101"]);
+      assert.match(bodyOf(50), /^## Stale$/mu);
+      assert.doesNotMatch(bodyOf(50), /^Last run/mu);
+      assert.deepEqual(
+        locksOn(50).map((c) => c.id),
+        left,
+      );
+    }
   }
 });
 
-test("apply keeps the lock through one judgement or cycle stop and releases it at the second", () => {
+test("a gh call that fails leaves no lock comment behind", () => {
   setSetting(null);
-  setup([plain(1), plain(2), dashboardIssue(50)]);
-  deps("read");
-  writeFileSync(join(out, "judgement.json"), "{not json");
-  assert.equal(deps("apply")["reason"], "judgement");
-  assert.deepEqual(
-    locksOn(50).map((c) => c.id),
-    [101],
-  );
-  assert.equal(JSON.parse(readFileSync(join(out, "lock.json"), "utf8")).applies, 1);
-  assert.equal(deps("apply")["reason"], "judgement");
-  assert.deepEqual(locksOn(50), []);
-  setup([plain(1), plain(2, { blockedBy: [1] }), dashboardIssue(50)]);
-  deps("read");
-  judge({ 1: { needs: [2] } });
-  assert.equal(deps("apply")["reason"], "cycle");
-  assert.equal(locksOn(50).length, 1);
-  judge({ 1: {} });
-  assert.equal(deps("apply")["status"], "ok");
-  assert.deepEqual(locksOn(50), []);
-  assert.equal(deps("apply")["reason"], "lost");
+  for (const failOn of [
+    "api --paginate repos/o/r/issues?labels=deps-dashboard",
+    "api --paginate repos/o/r/issues/50/comments",
+    "api graphql",
+    "api -X PATCH repos/o/r/issues/50 ",
+    "issue edit",
+  ]) {
+    setup([plain(1), plain(2), dashboardIssue(50)], { failOn, failAfterPost: true });
+    judgeTurns({ verdicts: { 2: { needs: [1] } } });
+    const failed = depsRun();
+    assert.equal(failed.status, 1, failOn);
+    assert.match(failed.stderr, /^deps: .*HTTP 502/mu);
+    assert.ok(dashboardWrites().includes("post 50 **[ex-deps]** Lock: me"), failOn);
+    assert.deepEqual(locksOn(50), [], failOn);
+  }
 });
 
-test("apply refreshes its lock before writing and releases it on a settings stop and on a failure", () => {
-  setSetting(null);
-  setup([plain(1), plain(2), dashboardIssue(50)]);
-  deps("read");
-  judge({ 1: {}, 2: { needs: [1] } });
-  setFake({
-    issues: fakeState().issues.map((i) =>
-      i.number === 50
-        ? { ...i, comments: i.comments.map((c) => ({ ...c, updated_at: ago(9 * 60_000) })) }
-        : i,
-    ),
-  });
-  setFake({ failOn: "issue edit" });
-  clearWrites();
-  const failed = depsRun("apply");
-  assert.equal(failed.status, 1);
-  assert.match(String(failed.stderr), /HTTP 502/u);
-  assert.deepEqual(dashboardWrites(), ["edit 101", "delete 101"]);
-  assert.deepEqual(locksOn(50), []);
-  setFake({ failOn: null });
-  deps("read");
-  setSetting("---\nexclude-labels: idea\n---\n");
-  const sha = spawnSync("git", ["rev-parse", "origin/main"], { cwd: work, env, encoding: "utf8" });
-  const issues = JSON.parse(readFileSync(join(out, "issues.json"), "utf8")) as object;
-  writeFileSync(join(out, "issues.json"), JSON.stringify({ ...issues, sha: sha.stdout.trim() }));
-  clearWrites();
-  assert.equal(deps("apply")["reason"], "settings");
-  assert.deepEqual(dashboardWrites(), ["edit 102", "delete 102"]);
-  assert.deepEqual(locksOn(50), []);
-  setSetting(null);
-});
-
-test("read keeps the lowest open deps-dashboard, reopens a closed one, and closes a duplicate with an ex-deps comment", () => {
+test("a run keeps the lowest open deps-dashboard, reopens a closed one, and closes a duplicate with an ex-deps comment", () => {
   setSetting(null);
   setup([
-    plain(1),
+    judgedIssue(1, [], []),
     dashboardIssue(52, { state: "CLOSED" }),
     dashboardIssue(51, { state: "CLOSED" }),
   ]);
-  assert.deepEqual((deps("read")["dashboard"] as Json)["number"], 51);
+  assert.ok(run().endsWith(`Dashboard: ${url(51)}`));
   assert.equal(fakeState().issues.find((i) => i.number === 51)?.state, "OPEN");
   assert.ok(dashboardWrites().includes("reopen 51"));
-  deps("apply");
-  setup([plain(1), dashboardIssue(61), dashboardIssue(60)]);
-  assert.deepEqual((deps("read")["dashboard"] as Json)["number"], 60);
+  setup([judgedIssue(1, [], []), dashboardIssue(61), dashboardIssue(60)]);
+  assert.ok(run().endsWith(`Dashboard: ${url(60)}`));
   assert.equal(fakeState().issues.find((i) => i.number === 61)?.state, "CLOSED");
   assert.ok(
     dashboardWrites().includes("close 61 **[ex-deps]** Closed as a duplicate of #60."),
     dashboardWrites().join("\n"),
   );
-  assert.equal(locksOn(60).length, 1);
 });
 
-test("read goes on with the deps dashboard it just created while the issue list does not show it yet", () => {
+test("a run goes on with the deps dashboard it just created while the issue list does not show it yet", () => {
   setSetting(null);
-  setup([plain(1)], { lagging: true });
-  const read = deps("read");
-  assert.equal(read["status"], "ok");
-  assert.deepEqual(read["dashboard"], { number: 1001, url: "https://github.com/o/r/issues/1001" });
+  setup([judgedIssue(1, [], [])], { lagging: true });
+  assert.ok(run().endsWith(`Dashboard: ${url(1001)}`));
   assert.deepEqual(
     fakeState()
       .issues.filter((i) => i.labels.includes("deps-dashboard"))
       .map((i) => i.number),
     [1001],
   );
-  assert.deepEqual(
-    locksOn(1001).map((c) => [c.id, c.login]),
-    [[101, "me"]],
-  );
 });
 
-test("read deletes its lock comment when a gh call fails after it posted it", () => {
+test("a run counts its attempt before the judge starts, also one that then fails, and judges an issue tried twice all the same", () => {
   setSetting(null);
-  for (const failOn of [
-    "api --paginate repos/o/r/issues?labels=deps-dashboard",
-    "api --paginate repos/o/r/issues/50/comments",
-  ]) {
-    setup([plain(1), dashboardIssue(50)], { failOn, failAfterPost: true });
-    const failed = depsRun("read");
-    assert.equal(failed.status, 1, failOn);
-    assert.match(String(failed.stderr), /HTTP 502/u);
-    assert.ok(dashboardWrites().includes("post 50 **[ex-deps]** Lock: me"), failOn);
-    assert.deepEqual(locksOn(50), [], failOn);
+  setup([plain(1), judgedIssue(2, [], []), dashboardIssue(50)]);
+  for (const tries of [1, 2, 3]) {
+    stopped("lost", { ageMs: 10 * 60_000 });
+    assert.deepEqual(triesOn(50), [[1, tries]]);
   }
-});
-
-const triesOn = (n: number): readonly (readonly [number, number])[] =>
-  [...triesOf(bodyOf(n)).values()].map((s) => [s.number, s.tries] as const);
-
-const lapseLock = (): void => {
-  setFake({
-    issues: fakeState().issues.map((i) =>
-      i.number === 50
-        ? { ...i, comments: i.comments.map((c) => ({ ...c, updated_at: ago(10 * 60_000) })) }
-        : i,
-    ),
-  });
-};
-
-test("read writes the attempt into the dashboard's body before issues.json, and a second read after a crash writes 2", () => {
-  setSetting(null);
-  setup([plain(1), judgedIssue(2, [], []), dashboardIssue(50)], {
-    failOn: "api -X PATCH repos/o/r/issues/50 ",
-  });
-  assert.equal(depsRun("read").status, 1);
-  assert.ok(existsSync(join(out, "lock.json")));
-  assert.ok(!existsSync(join(out, "issues.json")));
-  setFake({ failOn: null });
-  deps("read");
-  assert.deepEqual(triesOn(50), [[1, 1]]);
-  lapseLock();
-  deps("read");
-  assert.deepEqual(triesOn(50), [[1, 2]]);
-  assert.match(bodyOf(50), /^- #1: tried 2 times \(`[0-9a-f]{64}`\), waits on you$/mu);
-});
-
-test("a read stopped locked writes no attempt, and so does one with nothing stale", () => {
-  setSetting(null);
-  setup([plain(1), dashboardIssue(50, { comments: [lockComment(7, "other", 60_000)] })]);
-  assert.equal(deps("read")["reason"], "locked");
-  assert.equal(bodyOf(50), "");
-  setup([plain(1), dashboardIssue(50)], { rivals: [lockComment(90, "other", 0)] });
-  assert.equal(deps("read")["reason"], "locked");
-  assert.equal(bodyOf(50), "");
-  setup([judgedIssue(1, [], []), dashboardIssue(50)]);
-  assert.equal(deps("read")["status"], "ok");
-  assert.equal(bodyOf(50), "");
-});
-
-test("flow 2: a read still lists an issue tried twice as stale, and a good apply takes it off the dashboard's Stale section", () => {
-  setSetting(null);
-  setup([plain(1), dashboardIssue(50)]);
-  deps("read");
-  lapseLock();
-  deps("read");
-  lapseLock();
-  assert.deepEqual(deps("read")["stale"], [1]);
-  assert.deepEqual(triesOn(50), [[1, 3]]);
-  judge({ 1: {} });
-  assert.deepEqual(deps("apply")["stale"], []);
+  assert.match(bodyOf(50), /^- #1: tried 3 times \(`[0-9a-f]{64}`\), waits on you$/mu);
+  run();
+  assert.deepEqual(judgedIn(calls()[0]), [1]);
   assert.deepEqual(triesOn(50), []);
   assert.match(bodyOf(50), /^Last run: me, /mu);
 });
 
-test("an issue edited again starts at one attempt, and one edited during the run shows none", () => {
+test("an issue edited again starts at one attempt, and one edited during the run is not written, shows none and is reported", () => {
   setSetting(null);
   setup([plain(1), plain(2), dashboardIssue(50)]);
-  deps("read");
-  lapseLock();
+  stopped("lost", { ageMs: 10 * 60_000 });
   edit(1, { body: "Rewritten." });
-  deps("read");
+  stopped("lost", { ageMs: 10 * 60_000 });
   assert.deepEqual(triesOn(50), [
     [1, 1],
     [2, 2],
   ]);
-  judge({ 1: {}, 2: {} });
-  edit(2, { body: "Rewritten too." });
-  assert.deepEqual(deps("apply")["stale"], [2]);
+  const report = reported({ edits: { 2: { body: "Rewritten too." } } });
+  assert.deepEqual(partOf(report, "New, or edited"), [`- ${url(2)}`]);
+  assert.deepEqual(partOf(report, "Not judged"), []);
+  assert.deepEqual(written(), ["comment 1"]);
   assert.deepEqual(triesOn(50), [[2, 0]]);
+  assert.ok(!bodyOf(50).includes("Last try"));
 });
 
-test("a judgement stop leaves the body as read wrote it, and the second apply counts nothing", () => {
-  setSetting(null);
-  setup([plain(1), dashboardIssue(50)]);
-  deps("read");
-  const body = bodyOf(50);
-  for (let i = 0; i < 2; i++) {
-    assert.equal(deps("apply")["reason"], "judgement");
-    assert.equal(bodyOf(50), body);
-  }
-});
-
-test("read counts the attempt of 70 edited issues on a dashboard the last apply cut at its limit", () => {
+test("a run counts the attempt of 70 edited issues on a dashboard the last run cut at its limit", () => {
   setSetting(null);
   const numbers = Array.from({ length: 70 }, (_, i) => i + 1);
   setup([...numbers.map((n) => plain(n)), dashboardIssue(900)]);
@@ -1213,7 +1252,7 @@ test("read counts the attempt of 70 edited issues on a dashboard the last apply 
   for (const n of numbers) {
     edit(n, { title: `Issue ${n}, edited` });
   }
-  assert.equal(deps("read")["status"], "ok");
+  stopped("lost", { ageMs: 10 * 60_000 });
   assert.ok(bodyOf(900).length <= 60_000, String(bodyOf(900).length));
   assert.deepEqual(
     triesOn(900),

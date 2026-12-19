@@ -58,25 +58,7 @@ ${namingNoFile(`# ${issue.title}\n\n${issue.body}`)}
 </issue>
 `;
 
-export const answerOf = (resultJson: string): Answer | null => {
-  try {
-    const { structured_output: answer } = JSON.parse(resultJson) as {
-      readonly structured_output?: Answer;
-    };
-    return answer === undefined ? null : { verdict: answer.verdict, line: squeeze(answer.line) };
-  } catch {
-    return null;
-  }
-};
-
-export const refusalOf = (resultJson: string): string | null => {
-  try {
-    const { result } = JSON.parse(resultJson) as { readonly result?: unknown };
-    return typeof result === "string" ? squeeze(result) : null;
-  } catch {
-    return null;
-  }
-};
+export const answerOf = ({ verdict, line }: Answer): Answer => ({ verdict, line: squeeze(line) });
 
 const FIRST_WORDS: Readonly<Record<Answer["verdict"], string>> = {
   close: "Safe to close",

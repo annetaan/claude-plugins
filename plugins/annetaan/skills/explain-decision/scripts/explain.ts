@@ -1,13 +1,14 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { askClaude } from "../../../scripts/ask-claude.ts";
 import { pause } from "../../../scripts/clock.ts";
-import { environment, run } from "../../../scripts/command.ts";
+import { run, saidBy } from "../../../scripts/command.ts";
 import { runOk } from "../../../scripts/open-issues.ts";
 import { macSleep, type MacSleep } from "../../../scripts/pmset.ts";
 import { requiredGh } from "../../../scripts/pure/gh-version.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
-import { drawPage, measurePage, saidBy } from "./chrome.ts";
+import { drawPage, measurePage } from "./chrome.ts";
 import {
   altOf,
   ANSWER_SCHEMA,
@@ -17,7 +18,6 @@ import {
   PAGE,
   nextOf,
   promptFor,
-  refusalOf,
   selectionOf,
   takenOf,
   type Answer,
@@ -154,44 +154,31 @@ const waitMinutes = (why: string, minutes: number): void => {
 };
 
 const writePage = (issue: DecisionIssue, eli5: string, dir: string): Answer => {
-  const result = run(
-    [
-      "claude",
-      "-p",
+  const asked = askClaude({
+    flags: [
       "--model",
       "sonnet",
       "--tools",
       "Write",
       "--permission-mode",
       "acceptEdits",
-      "--strict-mcp-config",
-      "--setting-sources",
-      "",
-      "--no-session-persistence",
       "--plugin-dir",
       eli5,
       "--max-budget-usd",
       "1",
-      "--json-schema",
-      ANSWER_SCHEMA,
-      "--output-format",
-      "json",
     ],
-    {
-      cwd: dir,
-      input: promptFor(issue),
-      env: environment({ CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }),
-      timeoutMs: EXPLAIN_MINUTES * MINUTE_MS,
-    },
-  );
-  const answer = result.code === 0 ? answerOf(result.stdout) : null;
-  if (answer === null) {
-    throw new Failure(`claude gave no explanation: ${refusalOf(result.stdout) ?? saidBy(result)}`);
+    schema: ANSWER_SCHEMA,
+    prompt: promptFor(issue),
+    cwd: dir,
+    timeoutMs: EXPLAIN_MINUTES * MINUTE_MS,
+  });
+  if ("failure" in asked) {
+    throw new Failure(`claude gave no explanation: ${asked.failure}`);
   }
   if (!existsSync(join(dir, PAGE))) {
     throw new Failure(`claude wrote no ${PAGE}`);
   }
-  return answer;
+  return answerOf(asked.answer as Answer);
 };
 
 const drawImage = (dir: string): void => {

@@ -20,6 +20,8 @@ const timedOut = (error: Error | undefined): boolean =>
 
 const signalCode = (signal: NodeJS.Signals): number => 128 + (constants.signals[signal] ?? 0);
 
+const CUT_OFF = signalCode("SIGTERM");
+
 export const environment = (
   extra: Readonly<Record<string, string>>,
 ): Readonly<Record<string, string>> => ({
@@ -46,7 +48,7 @@ export const run = (argv: readonly string[], options: RunOptions = {}): RunResul
   });
   if (timedOut(result.error)) {
     return {
-      code: signalCode("SIGTERM"),
+      code: CUT_OFF,
       stdout: decoded(result.stdout),
       stderr: decoded(result.stderr),
     };
@@ -57,6 +59,11 @@ export const run = (argv: readonly string[], options: RunOptions = {}): RunResul
   const code = result.signal === null ? (result.status ?? 0) : signalCode(result.signal);
   return { code, stdout: decoded(result.stdout), stderr: decoded(result.stderr) };
 };
+
+export const wasCutOff = (result: RunResult): boolean => result.code === CUT_OFF;
+
+export const saidBy = (result: RunResult): string =>
+  `${wasCutOff(result) ? "cut off at its time limit" : `exit ${result.code}`}: ${(result.stderr.trim() || result.stdout.trim()).slice(-500)}`;
 
 export const git = (where: string, args: readonly string[], options: RunOptions = {}): string => {
   const result = run(["git", "-C", where, ...args], options);
