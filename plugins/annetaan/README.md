@@ -553,11 +553,14 @@ it stays in the run's work report, or in a temporary directory.
 ### ex-deps
 
 `/annetaan:ex-deps` ([details](skills/ex-deps/SKILL.md)) keeps the blocked-by relationships between your open issues
-true to what each one needs merged first, and records the files each one changes. A judge agent reads each issue whose
-text changed since its last judgement, and the code at origin's default branch. The skill records what it found in one
+true to what each one needs merged first, and records the files each one changes. One command does it all. It starts a
+judge, a Claude session of its own on opus, that reads each issue whose text changed since its last judgement, and the
+code at origin's default branch. The command checks the answer, such as that each section the judge names is in the
+file, and sends what is wrong back once. It records what the judge found in one
 `**[ex-deps]** Dependencies` comment per issue, draws the edges that follow from the needs, and lists what it added
-and removed and the issues that wait on you. Run again with nothing changed, it spawns no agent and changes no edge or
-record.
+and removed and the issues that wait on you. An issue it could not judge keeps its old record and is named with the
+reason, and the others are written all the same. Run again with nothing changed, it starts no judge and changes no
+edge or record.
 
 Two issues whose changes are likely to conflict get no edge. Changes are likely to conflict when both issues change
 the same section of a file, or one changes it widely, and not when they only add to it or change different sections.
@@ -566,11 +569,12 @@ you when you pick by hand. The list is a prediction from the issues' texts, so i
 
 The skill keeps one open issue labelled `deps-dashboard`, `ex-deps dashboard`, which it creates when it is missing.
 Its body shows the state the last run that ended well left: what each issue needs, what waits on you, the edges it
-held back, the pairs likely to conflict, and the issues not judged yet with how often a run tried. A run holds a lock
-there, one `**[ex-deps]** Lock: <login>` comment, from its read to its last write, so one ex-deps run works at a time,
-whether you started it or a drive did. A run that finds the lock held stops, naming who holds it and when it lapses,
-and writes nothing. A run deletes its lock when it ends; the lock of a run whose machine stopped lapses 10 minutes
-after its last refresh. A run whose judge took longer than that lost its lock, and writes nothing.
+held back, the pairs likely to conflict, and the issues not judged yet with how often a run tried and what went wrong
+the last time, as far as the body has room. A run holds a lock there, one `**[ex-deps]** Lock: <login>` comment, from
+its read to its last write, so one ex-deps run works at a time, whether you started it or a drive did. A run that
+finds the lock held stops, naming who holds it and when it lapses, and writes nothing. A run deletes its lock when it
+ends; the lock of a run whose machine stopped lapses 10 minutes after its last refresh. The judge gets 8 minutes: one
+that takes longer counts as failed, and the issues it was asked about stay unjudged.
 
 It judges every open issue except those labelled `decision` or `ask`, the two dashboards (its own `deps-dashboard` and
 the `drive-dashboard` of [ex-drive](#ex-drive)), and the sub-issues of a pj project, which `pj-auto` orders. A
@@ -596,7 +600,8 @@ is read and checked as `exclude-labels` is:
 merge-resolver-files: [package-lock.json, packages/*/version.json]
 ```
 
-What it needs: gh logged in, with access to edit the repository's issues and labels.
+What it needs: gh logged in, with access to edit the repository's issues and labels, and the `claude` command on your
+`PATH`.
 
 ```
 /annetaan:ex-deps
@@ -837,15 +842,14 @@ review, `annetaan:pj-planner`, in `pj-plan` and in `pj-auto`'s split step, and `
 | `annetaan:pr-humans-writer` | sonnet | medium | one comment for `pr-humans`. reads only the gathered files. drafts how people took part in one pull request |
 | `annetaan:try-it-builder` | opus | medium | one option for `try-it`. builds the smallest page or command that shows it, and changes nothing in the repository |
 | `annetaan:settings-evaluator` | opus | high | evaluation for `settings`. reads the code and the review counts and proposes a level |
-| `annetaan:ex-deps-judge` | opus | medium | the judgement for `ex-deps`. reads the issues whose text changed and the code, and returns the files each one changes, how much of each, and the issues it needs first |
 
 `annetaan:workflow-design`, `annetaan:pj-planner` and `annetaan:pj-issue-writer` can write files, and their roles confine that to a scratch directory, and for `annetaan:workflow-design` also to the run's files in the work directory. The reviewers write only their probes and their seat file, and run code only through `flow.sh`.
 
 `pj-auto` runs the three pj agents and workflow's. `try-it` runs one `annetaan:try-it-builder` per option, and its
-role confines the files it writes to that option's directory. `ex-deps` runs one `annetaan:ex-deps-judge` when an issue's text
-changed, and its role confines what it writes to the judgement file.
+role confines the files it writes to that option's directory.
 
-`pj-roadmap` and `cleanup` have no agents of their own.
+`pj-roadmap`, `cleanup` and `ex-deps` have no agents of their own. The judge of `ex-deps` is a Claude session its script
+starts, with commands that only read.
 
 The agent definitions are thin. The substance of each role lives in the skill's `roles/*.md`, and an agent reads
 that path out of the prompt the main session hands it.
