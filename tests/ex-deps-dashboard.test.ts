@@ -93,7 +93,7 @@ test("renderDepsDashboard renders each list in order and None. for an empty one"
     held: [{ blocked: 4, by: 1, why: "#4 uses #1", action: "add" }],
     conflicts: [{ a: 5, b: 6, files: ["a.ts", "b.ts"] }],
     waitsOnYou: [{ number: 7, holds: [8, 9] }],
-    stale: [{ number: 10, fingerprint: FP, tries: 0 }],
+    stale: [{ number: 10, fingerprint: FP, tries: 0, problem: null }],
   });
   for (const line of [
     "## Needs\n\n- #2 waits on #1: #2 uses #1\n",
@@ -106,13 +106,15 @@ test("renderDepsDashboard renders each list in order and None. for an empty one"
   }
 });
 
-const three = [0, 1, 2, 3].map((tries) => ({ number: 10 + tries, fingerprint: FP, tries }));
+const counted = [0, 1, 2, 3].map((tries) => ({ number: 10 + tries, fingerprint: FP, tries }));
+
+const three = counted.map((issue) => ({ ...issue, problem: null }));
 
 test("triesOf reads back what withStale wrote, also from a body with CRLF, and skips a line it cannot read", () => {
   for (const body of ["", "A report.\n", renderDepsDashboard(EMPTY)]) {
     const written = withStale(body, three);
-    assert.deepEqual([...triesOf(written).values()], three);
-    assert.deepEqual([...triesOf(written.replaceAll("\n", "\r\n")).values()], three);
+    assert.deepEqual([...triesOf(written).values()], counted);
+    assert.deepEqual([...triesOf(written.replaceAll("\n", "\r\n")).values()], counted);
     assert.equal(withStale(written, three), written);
     assert.deepEqual(triesOf(withStale(written, [])), new Map());
   }
@@ -130,7 +132,7 @@ test("withStale keeps the report part and replaces only what follows the last St
 });
 
 test("attempted starts a new number or a new text at 1, adds 1 to a known one and drops the others", () => {
-  const before = new Map(three.map((s) => [s.number, s] as const));
+  const before = new Map(counted.map((s) => [s.number, s] as const));
   const other = "b".repeat(64);
   assert.deepEqual(
     attempted(
@@ -142,9 +144,9 @@ test("attempted starts a new number or a new text at 1, adds 1 to a known one an
       before,
     ),
     [
-      { number: 11, fingerprint: FP, tries: 2 },
-      { number: 12, fingerprint: other, tries: 1 },
-      { number: 20, fingerprint: FP, tries: 1 },
+      { number: 11, fingerprint: FP, tries: 2, problem: null },
+      { number: 12, fingerprint: other, tries: 1, problem: null },
+      { number: 20, fingerprint: FP, tries: 1, problem: null },
     ],
   );
 });
@@ -168,7 +170,11 @@ test("200 issues that all conflict render within 60,000 characters, with whole l
     numbers.slice(a).map((b) => ({ a, b, files: ["plugins/annetaan/README.md"] })),
   );
   const stale = numbers.map((number) => ({ number, fingerprint: FP, tries: 2 }));
-  const body = renderDepsDashboard({ ...EMPTY, conflicts, stale });
+  const body = renderDepsDashboard({
+    ...EMPTY,
+    conflicts,
+    stale: stale.map((issue) => ({ ...issue, problem: null })),
+  });
   assert.ok(body.length <= 60_000 && body.length > 59_800, String(body.length));
   assert.deepEqual([...triesOf(body).values()], stale);
   const shown = body.match(/^- #\d+ and #\d+ both change plugins\/annetaan\/README\.md$/gmu) ?? [];
@@ -184,7 +190,10 @@ test("withStale cuts more pairs of a body already cut so that a grown Stale sect
   const stale = numbers.map((number) => ({ number, fingerprint: FP, tries: 1 }));
   const before = renderDepsDashboard({ ...EMPTY, conflicts });
   for (const body of [before, before.replaceAll("\n", "\r\n")]) {
-    const grown = withStale(body, stale);
+    const grown = withStale(
+      body,
+      stale.map((issue) => ({ ...issue, problem: null })),
+    );
     assert.ok(grown.length <= 60_000, String(grown.length));
     assert.deepEqual([...triesOf(grown).values()], stale);
     const shown =
@@ -193,6 +202,69 @@ test("withStale cuts more pairs of a body already cut so that a grown Stale sect
     assert.deepEqual(grown.match(/^- and \d+ more pairs$/gmu), [
       `- and ${conflicts.length - shown.length} more pairs`,
     ]);
-    assert.equal(withStale(grown, stale), grown);
+    assert.equal(
+      withStale(
+        grown,
+        stale.map((issue) => ({ ...issue, problem: null })),
+      ),
+      grown,
+    );
   }
+});
+
+test("a stale issue's problem shows under its line on one line, cut to 120 characters, and changes no count", () => {
+  const problem = `the judge\nfailed: ${"x".repeat(200)}`;
+  const body = withStale("", [
+    { number: 1, fingerprint: FP, tries: 1, problem },
+    { number: 2, fingerprint: FP, tries: 2, problem: null },
+    { number: 3, fingerprint: FP, tries: 2, problem: "- #4: tried 1 time (`x`)\n## Stale" },
+  ]);
+  assert.ok(
+    body.endsWith(
+      [
+        `- #1: tried 1 time (\`${FP}\`)`,
+        `  - Last try: the judge failed: ${"x".repeat(120 - "the judge failed: ".length)}`,
+        `- #2: tried 2 times (\`${FP}\`), waits on you`,
+        `- #3: tried 2 times (\`${FP}\`), waits on you`,
+        "  - Last try: - #4: tried 1 time (`x`) ## Stale\n",
+      ].join("\n"),
+    ),
+    body,
+  );
+  const without = withStale("", [
+    { number: 1, fingerprint: FP, tries: 1, problem: null },
+    { number: 2, fingerprint: FP, tries: 2, problem: null },
+    { number: 3, fingerprint: FP, tries: 2, problem: null },
+  ]);
+  assert.deepEqual(triesOf(body), triesOf(without));
+  assert.equal(triesOf(body).size, 3);
+});
+
+test("200 stale issues with problems render within 60,000 characters", () => {
+  const numbers = Array.from({ length: 200 }, (_, i) => i + 1);
+  const conflicts = numbers.slice(1).map((b) => ({ a: 1, b, files: ["x".repeat(200)] }));
+  const stale = numbers.map((number) => ({
+    number,
+    fingerprint: FP,
+    tries: 2,
+    problem: "p".repeat(500),
+  }));
+  const body = renderDepsDashboard({ ...EMPTY, conflicts, stale });
+  assert.ok(body.length <= 60_000, String(body.length));
+  assert.equal(triesOf(body).size, 200);
+});
+
+test("a Stale section too long for every problem keeps each issue and its count, shows the first problems and counts the others", () => {
+  const numbers = Array.from({ length: 400 }, (_, i) => i + 1);
+  const counts = numbers.map((number) => ({ number, fingerprint: FP, tries: 2 }));
+  const conflicts = numbers.slice(1).map((b) => ({ a: 1, b, files: ["a.ts"] }));
+  const stale = counts.map((issue) => ({ ...issue, problem: "p".repeat(120) }));
+  const body = renderDepsDashboard({ ...EMPTY, conflicts, stale });
+  assert.ok(body.length <= 60_000, String(body.length));
+  assert.deepEqual([...triesOf(body).values()], counts);
+  const shown = body.match(/^ {2}- Last try: p{120}$/gmu)?.length ?? 0;
+  assert.ok(shown > 0 && shown < 400, String(shown));
+  assert.ok(body.endsWith(`\n\nThe last problem of ${400 - shown} more issues is left out.\n`));
+  const bare = counts.map((issue) => ({ ...issue, problem: null }));
+  assert.ok(!withStale(body, bare).includes("left out"));
 });

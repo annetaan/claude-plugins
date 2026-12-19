@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { run, type RunResult } from "../../../scripts/command.ts";
+import { run, saidBy, type RunResult } from "../../../scripts/command.ts";
 import { Failure } from "../../../scripts/status.ts";
 import {
   framedPage,
@@ -14,16 +14,12 @@ import {
 } from "./pure/explanation.ts";
 
 const LIMIT_MS = 60_000;
-const CUT_OFF = 143;
 
 export type Page = {
   readonly program: string;
   readonly dir: string;
   readonly html: string;
 };
-
-export const saidBy = (result: RunResult): string =>
-  `${result.code === CUT_OFF ? "cut off at its time limit" : `exit ${result.code}`}: ${(result.stderr.trim() || result.stdout.trim()).slice(-500)}`;
 
 const chrome = ({ program, dir, html }: Page, height: number, action: string): RunResult =>
   run(
