@@ -66,7 +66,7 @@ module coordination {
     | FinishClaim({ terminal: int, issue: int })
     | FinishEdit({ terminal: int, issue: int })
     | TakeoverAnnounce({ issue: int, gone: Set[str] })
-    | TakeoverCheck({ issue: int, gone: Set[str] })
+    | TakeoverCheck({ issue: int, gone: Set[str], path: str })
     | ClaimRead({ issue: int, gone: Set[str], path: str })
     | ClaimRemoveDead({ issue: int, gone: Set[str] })
     | ClaimAdd(int)
@@ -79,8 +79,27 @@ module coordination {
     | DepsStart
     | HeartbeatEdit
 
+  type Standing = Out | Running | Released | Elsewhere | Person | Announced | Free | Orphan | Silent
+
+  type DepsLock = { holder: Lock, expiredIds: Set[int] }
+
+  type Judged = { terminal: Terminal, outcome: str }
+
+  type Round = {
+    lock: DepsLock,
+    silent: int -> Set[str],
+    contested: int -> Set[str],
+    judged: Set[Judged],
+    standings: int -> Standing,
+    takenByHand: Set[int],
+    stale: Set[int],
+    free: int,
+    deps: str,
+  }
+
   type Tick = {
     now: int,
+    round: Round,
     ops: List[Op],
     finaled: bool,
     seen: Set[int],
@@ -225,7 +244,7 @@ module coordination {
 
   pure def expired(lock: Lock, now: int): bool = now - lock.updated >= LOCK_TTL
 
-  pure def depsLockOf(locks: Set[Lock], now: int): { holder: Lock, expiredIds: Set[int] } =
+  pure def depsLockOf(locks: Set[Lock], now: int): DepsLock =
     val live = locks.filter(l => not(expired(l, now)))
     {
       holder: live.fold({ id: -1, login: "", updated: -1, byHand: false }, (best, l) =>
@@ -266,8 +285,6 @@ module coordination {
 
   type Here = { running: Set[int], released: Set[int] }
 
-  type Standing = Out | Running | Released | Elsewhere | Person | Announced | Free | Orphan | Silent
-
   pure def standingOf(issue: Issue, i: int, login: str, here: Here, silent: Set[str], contested: Set[str]): Standing =
     val mine = issue.assignees.contains(login)
     if (here.running.contains(i)) Running
@@ -302,39 +319,52 @@ module coordination {
 
   pure def startOps(issue: int, gone: Set[str], path: str): List[Op] =
     if (gone.size() > 0)
-      List(TakeoverAnnounce({ issue: issue, gone: gone }), TakeoverCheck({ issue: issue, gone: gone }))
+      List(TakeoverAnnounce({ issue: issue, gone: gone }), TakeoverCheck({ issue: issue, gone: gone, path: path }))
     else List(ClaimRead({ issue: issue, gone: gone, path: path }))
 
   pure val FINALE: List[Op] = List(HeartbeatEdit)
 
-  pure def tickOf(world: World, read: Comments, login: str, passed: Set[int]): { world: World, tick: Tick } =
-    val m = world.machines.get(login)
-    val now = read.now
-    val lock = depsLockOf(read.locks, now)
-    val locked = lock.holder.id != -1
+  pure def roundOf(world: World, read: Comments, login: str): Round =
+    val lock = depsLockOf(read.locks, read.now)
     val contested = contestedIssuesOf(read.heartbeats, login)
-    val judged = m.terminals.map(t => {
+    val judged = world.machines.get(login).terminals.map(t => {
       terminal: t,
       outcome: outcomeOf(t, if (t.deps) freshIssue else world.issues.get(t.issue), login, contested),
     })
     val held = judged.filter(j => isRun(j.terminal) and holdsIssue(j.outcome)).map(j => j.terminal.issue)
     val released = judged.filter(j => isRun(j.terminal) and j.outcome == "released").map(j => j.terminal.issue)
-    val silent = ISSUES.mapBy(i => silentLogins(read.heartbeats, now, login, i))
+    val silent = ISSUES.mapBy(i => silentLogins(read.heartbeats, read.now, login, i))
     val standings = ISSUES.mapBy(i =>
       standingOf(world.issues.get(i), i, login, { running: held, released: released }, silent.get(i), contested.get(i))
     )
+    val goingRuns = judged.filter(j => isRun(j.terminal) and j.outcome == "going").size()
+    val stale = world.stale.filter(i => inSet(world.issues.get(i)) and standings.get(i) != Running)
+    val depsGoing = judged.exists(j => j.terminal.deps and j.outcome == "going")
+    val deps =
+      if (lock.holder.id != -1 or depsGoing) "going"
+      else if (judged.exists(j => j.terminal.deps)) "pick"
+      else if (stale.exists(i => world.tries.get(i).total < DEPS_TRIES)) "start"
+      else "pick"
+    {
+      lock: lock,
+      silent: silent,
+      contested: contested,
+      judged: judged,
+      standings: standings,
+      takenByHand: ISSUES.filter(i => world.issues.get(i).open and world.issues.get(i).doing and world.issues.get(i).driving),
+      stale: stale,
+      free: if (RUNS - goingRuns > 0) RUNS - goingRuns else 0,
+      deps: deps,
+    }
+
+  pure def tickOf(world: World, read: Comments, login: str, passed: Set[int]): { world: World, tick: Tick } =
+    val round = roundOf(world, read, login)
+    val judged = round.judged
+    val standings = round.standings
+    val takenByHand = round.takenByHand
+    val free = round.free
     pure def standing(kinds: Set[Standing]): Set[int] = ISSUES.filter(i => kinds.contains(standings.get(i)))
     val ownOrphans = standing(Set(Orphan))
-    val goingRuns = judged.filter(j => isRun(j.terminal) and j.outcome == "going").size()
-    val free = if (RUNS - goingRuns > 0) RUNS - goingRuns else 0
-    val staleSet = world.stale.filter(i => inSet(world.issues.get(i)) and standings.get(i) != Running)
-    val depsGoing = judged.exists(j => j.terminal.deps and j.outcome == "going")
-    val phase =
-      if (locked or depsGoing) "going"
-      else if (judged.exists(j => j.terminal.deps)) "pick"
-      else if (staleSet.exists(i => world.tries.get(i).total < DEPS_TRIES)) "start"
-      else "pick"
-    val takenByHand = ISSUES.filter(i => world.issues.get(i).open and world.issues.get(i).doing and world.issues.get(i).driving)
     val unmarks = takenByHand.fold(List(), (acc, i) => acc.append(DropDriving(i)))
     val candidates = standing(Set(Free, Orphan, Silent)).filter(i => not(world.stale.contains(i)))
     val left = candidates.intersect(passed).exclude(ownOrphans)
@@ -356,12 +386,12 @@ module coordination {
       if (startable.contains(i) and not(left.contains(i)) and acc.length() < free) acc.append(i) else acc
     )
     val starts =
-      if (free > 0 and phase == "start") List(DepsStart)
-      else if (free > 0 and phase == "pick")
+      if (free > 0 and round.deps == "start") List(DepsStart)
+      else if (free > 0 and round.deps == "pick")
         picked.foldl(List(), (acc, i) =>
           acc.concat(startOps(
             i,
-            world.issues.get(i).assignees.intersect(silent.get(i)),
+            world.issues.get(i).assignees.intersect(round.silent.get(i)),
             match standings.get(i) {
               | Silent => "takeover"
               | Orphan => "orphan"
@@ -372,14 +402,15 @@ module coordination {
       else List()
     val judgedOps = judged.fold(List(), (acc, j) => acc.concat(judgedOp(j.terminal, j.outcome, if (isRun(j.terminal)) world.issues.get(j.terminal.issue) else freshIssue)))
     val tags =
-      (if (lock.holder.byHand) Set("depsByHand") else Set())
+      (if (round.lock.holder.byHand) Set("depsByHand") else Set())
         .union(if (judged.exists(j => isRun(j.terminal) and j.outcome == "superseded")) Set("runSuperseded") else Set())
         .union(if (judged.exists(j => isRun(j.terminal) and j.terminal.live and takenByHand.contains(j.terminal.issue))) Set("runEndedByTake") else Set())
-        .union(if (free > 0 and phase == "pick" and left.size() > 0) Set("leftToOther") else Set())
+        .union(if (free > 0 and round.deps == "pick" and left.size() > 0) Set("leftToOther") else Set())
         .union(if (standing(Set(Announced)).exists(i => world.issues.get(i).assignees.contains(login))) Set("yielded") else Set())
-        .union(if (free > 0 and phase == "pick" and staleSet.exists(i => world.tries.get(i).total >= DEPS_TRIES)) Set("depsGivenUp") else Set())
+        .union(if (free > 0 and round.deps == "pick" and round.stale.exists(i => world.tries.get(i).total >= DEPS_TRIES)) Set("depsGivenUp") else Set())
     val tick: Tick = {
-      now: now,
+      now: read.now,
+      round: round,
       ops: unmarks.concat(judgedOps).concat(starts),
       finaled: false,
       seen: taken.union(ownOrphans).union(silentOnes),
@@ -527,10 +558,10 @@ module coordination {
       | TakeoverCheck(c) =>
           if (c.gone.subseteq(silentLogins(world.heartbeats, tick.now, login, c.issue)))
             {
-              world: world,
+              world: if (c.path == "orphan") tagged(world, "orphanTakeover") else world,
               tick: {
                 ...tick,
-                ops: List(ClaimRead({ issue: c.issue, gone: c.gone, path: "takeover" })).concat(tick.ops),
+                ops: List(ClaimRead(c)).concat(tick.ops),
               },
             }
           else { world: tagged(world, "takeoverDropped"), tick: tick }
@@ -1470,6 +1501,8 @@ module coordination {
   invariant returnedToPeople = ISSUES.forall(i => stillReturned(i))
 
   invariant noWriteOnLostIssue = not(w.wroteOnLost)
+
+  val orphanTakeover = w.happened.contains("orphanTakeover")
 
   observation leftToOther = w.happened.contains("leftToOther")
   observation claimLost = w.happened.contains("claimLost")

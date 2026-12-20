@@ -1,0 +1,416 @@
+import type { DashboardComment } from "../plugins/annetaan/scripts/pure/dashboards.ts";
+import { renderDepsLock } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
+import type { AgentState } from "../plugins/annetaan/scripts/pure/drive-terminal.ts";
+import { claimWinner, type Claim } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
+import {
+  heartbeatAt,
+  HEARTBEAT_STALE_MS,
+  parseHeartbeats,
+  renderHeartbeat,
+  type Announcement,
+  type MachineHeartbeat,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
+import type { DriveTerminal } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
+import type {
+  IssueEnd,
+  OpenIssue,
+  TickState,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+
+type Decode<T> = (value: unknown) => T;
+
+type Decoded<D> = D extends Decode<infer T> ? T : never;
+
+const entriesOf = (value: unknown): ReadonlyMap<string, unknown> =>
+  new Map(typeof value === "object" && value !== null ? Object.entries(value) : []);
+
+const refused = (wanted: string, value: unknown): Error =>
+  new Error(`the trace holds no ${wanted} at ${JSON.stringify(value)?.slice(0, 200)}`);
+
+const text: Decode<string> = (value) => {
+  if (typeof value !== "string") {
+    throw refused("text", value);
+  }
+  return value;
+};
+
+const truth: Decode<boolean> = (value) => {
+  if (typeof value !== "boolean") {
+    throw refused("truth value", value);
+  }
+  return value;
+};
+
+const int: Decode<number> = (value) => Number(text(entriesOf(value).get("#bigint")));
+
+const list =
+  <T>(item: Decode<T>): Decode<readonly T[]> =>
+  (value) => {
+    if (!Array.isArray(value)) {
+      throw refused("list", value);
+    }
+    return value.map((each: unknown) => item(each));
+  };
+
+const set = <T>(item: Decode<T>): Decode<readonly T[]> => {
+  const items = list(item);
+  return (value) => items(entriesOf(value).get("#set"));
+};
+
+const pair =
+  <K, V>(key: Decode<K>, item: Decode<V>): Decode<readonly [K, V]> =>
+  (value) => {
+    const [k, v] = list((each) => each)(value);
+    return [key(k), item(v)];
+  };
+
+const map = <K, V>(key: Decode<K>, item: Decode<V>): Decode<ReadonlyMap<K, V>> => {
+  const pairs = list(pair(key, item));
+  return (value) => new Map(pairs(entriesOf(value).get("#map")));
+};
+
+type Fields = Readonly<Record<string, Decode<unknown>>>;
+
+type Row<F extends Fields> = { readonly [K in keyof F]: Decoded<F[K]> };
+
+const record =
+  <F extends Fields>(fields: F): Decode<Row<F>> =>
+  (value) => {
+    const found = entriesOf(value);
+    return Object.fromEntries(
+      Object.entries(fields).map(([name, decode]) => [name, decode(found.get(name))]),
+    ) as Row<F>;
+  };
+
+type Choice<F extends Fields> = {
+  readonly [K in keyof F & string]: { readonly tag: K; readonly value: Decoded<F[K]> };
+}[keyof F & string];
+
+const choice =
+  <F extends Fields>(cases: F): Decode<Choice<F>> =>
+  (value) => {
+    const found = entriesOf(value);
+    const tag = text(found.get("tag"));
+    const decode = cases[tag];
+    if (decode === undefined) {
+      throw refused(`known case, but ${tag},`, value);
+    }
+    return { tag, value: decode(found.get("value")) } as Choice<F>;
+  };
+
+const unread: Decode<null> = () => null;
+
+const issue = record({
+  open: truth,
+  assignees: set(text),
+  assigned: map(text, int),
+  doing: truth,
+  driving: truth,
+  ask: truth,
+});
+
+const lock = record({ id: int, login: text, updated: int });
+
+const heartbeat = record({
+  updated: int,
+  takingOver: set(int),
+  takingFrom: set(text),
+  givingBack: set(int),
+});
+
+const status = choice({
+  Starting: unread,
+  Working: unread,
+  Checked: unread,
+  Dirty: unread,
+  Resolving: unread,
+  Merged: unread,
+  Blocked: unread,
+  Erred: unread,
+  Done: unread,
+  DoneAfterClose: unread,
+});
+
+const terminal = record({
+  id: int,
+  issue: int,
+  deps: truth,
+  status,
+  live: truth,
+  shown: truth,
+  told: truth,
+});
+
+const onTerminal = record({ terminal: int, issue: int });
+
+const claimStart = record({ issue: int, gone: set(text), path: text });
+
+const deadLogins = record({ issue: int, gone: set(text) });
+
+const op = choice({
+  Removed: int,
+  GiveBackAnnounce: int,
+  GiveBackCheck: record({
+    terminal: int,
+    issue: int,
+    kind: choice({ Release: unread, Return: unread, Finish: unread }),
+  }),
+  ReleaseClaim: onTerminal,
+  ReleaseEdit: unread,
+  ReturnClaim: onTerminal,
+  ReturnUnassign: unread,
+  ReturnComment: unread,
+  ReturnAsk: unread,
+  ReturnRelease: unread,
+  FinishClaim: onTerminal,
+  FinishEdit: unread,
+  TakeoverAnnounce: deadLogins,
+  TakeoverCheck: claimStart,
+  ClaimRead: claimStart,
+  ClaimRemoveDead: deadLogins,
+  ClaimAdd: unread,
+  ClaimCheck: record({ issue: int }),
+  ClaimUndo: unread,
+  ClaimDriving: record({ marked: truth }),
+  RecoverRead: int,
+  RecoverUndo: unread,
+  DropDriving: unread,
+  DepsStart: unread,
+  HeartbeatEdit: unread,
+});
+
+const standing = choice({
+  Out: unread,
+  Running: unread,
+  Released: unread,
+  Elsewhere: unread,
+  Person: unread,
+  Announced: unread,
+  Free: unread,
+  Orphan: unread,
+  Silent: unread,
+});
+
+const round = record({
+  lock: record({ holder: lock, expiredIds: set(int) }),
+  silent: map(int, set(text)),
+  contested: map(int, set(text)),
+  judged: set(record({ terminal, outcome: text })),
+  standings: map(int, standing),
+  takenByHand: set(int),
+  stale: set(int),
+  free: int,
+  deps: text,
+});
+
+const heartbeats = map(text, heartbeat);
+
+const commentsRead = record({ now: int, heartbeats, locks: set(lock) });
+
+const ticking = record({ now: int, round, ops: list(op) });
+
+const machine = record({
+  phase: choice({ Idle: unread, Refreshed: unread, CommentsRead: commentsRead, Ticking: ticking }),
+  terminals: set(terminal),
+});
+
+const world = record({
+  issues: map(int, issue),
+  heartbeats,
+  stale: set(int),
+  tries: map(int, record({ total: int })),
+  machines: map(text, machine),
+});
+
+const picks = record({ login: choice({ Some: text, None: unread }) });
+
+const state = record({ "mbt::actionTaken": text, "mbt::nondetPicks": picks, w: world });
+
+const trace = record({ states: list(state) });
+
+export type ModelIssue = Decoded<typeof issue>;
+export type ModelLock = Decoded<typeof lock>;
+export type ModelHeartbeats = Decoded<typeof heartbeats>;
+export type ModelTerminal = Decoded<typeof terminal>;
+export type ModelOp = Decoded<typeof op>;
+export type ModelMachine = Decoded<typeof machine>;
+export type CommentsRead = Decoded<typeof commentsRead>;
+export type Ticking = Decoded<typeof ticking>;
+export type World = Decoded<typeof world>;
+
+export type State = {
+  readonly action: string;
+  readonly login: string | null;
+  readonly world: World;
+};
+
+export const statesOf = (itf: unknown): readonly State[] =>
+  trace(itf).states.map((each) => ({
+    action: each["mbt::actionTaken"],
+    login: each["mbt::nondetPicks"].login.value,
+    world: each.w,
+  }));
+
+export const CLOCK_STEP_MS = 5 * 60_000;
+
+const CLOSED_AT_MS = 1;
+const DONE_BEFORE_CLOSE_MS = 0;
+const DONE_AFTER_CLOSE_MS = 2;
+
+const RUNS = 2;
+
+export const msOf = (clock: number): number => clock * CLOCK_STEP_MS;
+
+const isoOf = (clock: number): string => new Date(msOf(clock)).toISOString();
+
+export const terminalName = (id: number): string => String(id);
+
+const labelsOf = (found: ModelIssue): readonly string[] => [
+  ...(found.doing ? ["doing"] : []),
+  ...(found.driving ? ["driving"] : []),
+  ...(found.ask ? ["ask"] : []),
+];
+
+const urlOf = (number: number): string => `https://github.com/o/r/issues/${number}`;
+
+export const claimFrom = (found: ModelIssue): Claim => ({
+  open: found.open,
+  labels: labelsOf(found),
+  assignees: found.assignees,
+  winner: claimWinner(
+    found.assignees,
+    [...found.assigned]
+      .filter(([, serial]) => serial >= 0)
+      .map(([assignee, serial]) => ({ id: serial, createdAtMs: serial, assignee })),
+  ),
+});
+
+const announcementOf = ({
+  takingOver,
+  takingFrom,
+  givingBack,
+}: Decoded<typeof heartbeat>): Announcement | null => {
+  if (takingOver[0] !== undefined) {
+    return { kind: "taking-over", issue: takingOver[0], from: takingFrom };
+  }
+  return givingBack[0] === undefined ? null : { kind: "giving-back", issue: givingBack[0] };
+};
+
+export const heartbeatsFrom = (
+  written: ModelHeartbeats,
+  now: number,
+): readonly MachineHeartbeat[] =>
+  parseHeartbeats(
+    [...written]
+      .filter(([, { updated }]) => updated >= 0)
+      .map(([login, found], index): DashboardComment => {
+        const updatedAtIso = isoOf(found.updated);
+        const body = renderHeartbeat({
+          login,
+          runs: RUNS,
+          free: 0,
+          heldUntil: null,
+          weekly: null,
+          going: [],
+          passed: new Map(),
+          overtaken: new Map(),
+          updatedAtIso,
+        });
+        return {
+          id: index + 1,
+          login,
+          body: heartbeatAt(body, updatedAtIso, announcementOf(found)),
+          createdAtMs: 0,
+          updatedAtMs: msOf(found.updated),
+        };
+      }),
+    msOf(now),
+    HEARTBEAT_STALE_MS,
+  );
+
+export const lockCommentsFrom = (locks: readonly ModelLock[]): readonly DashboardComment[] =>
+  locks.map(({ id, login, updated }) => ({
+    id,
+    login,
+    body: renderDepsLock(login, isoOf(updated)),
+    createdAtMs: 0,
+    updatedAtMs: msOf(updated),
+  }));
+
+const AGENT_STATES: Readonly<Record<ModelTerminal["status"]["tag"], AgentState>> = {
+  Starting: "working",
+  Working: "working",
+  Checked: "working",
+  Dirty: "working",
+  Resolving: "working",
+  Merged: "working",
+  Blocked: "blocked",
+  Erred: "error",
+  Done: "done",
+  DoneAfterClose: "done",
+};
+
+const terminalFrom = (found: ModelTerminal): DriveTerminal => ({
+  terminal: terminalName(found.id),
+  kind: found.deps ? "deps" : "workflow",
+  issue: found.deps ? null : found.issue,
+  live: found.live,
+  status: AGENT_STATES[found.status.tag],
+  statusMs: found.status.tag === "DoneAfterClose" ? DONE_AFTER_CLOSE_MS : DONE_BEFORE_CLOSE_MS,
+  createdMs: 0,
+});
+
+const endFrom = (number: number, found: ModelIssue): IssueEnd => ({
+  number,
+  url: urlOf(number),
+  open: found.open,
+  closedAtMs: found.open ? null : CLOSED_AT_MS,
+  prs: [],
+  assignees: found.assignees,
+  labels: labelsOf(found),
+});
+
+const openFrom = (number: number, found: ModelIssue, stale: boolean): OpenIssue => ({
+  number,
+  title: "",
+  url: urlOf(number),
+  labels: labelsOf(found),
+  assignees: found.assignees,
+  project: false,
+  started: false,
+  inProject: false,
+  inSet: !found.ask,
+  hold: false,
+  blockedBy: [],
+  fingerprint: "now",
+  record: { fingerprint: stale ? "before" : "now", files: [] },
+});
+
+export const tickStateFrom = (
+  found: World,
+  { terminals }: ModelMachine,
+  login: string,
+  read: Pick<TickState, "silent" | "contested" | "depsLocked" | "nowMs">,
+): TickState => ({
+  ...read,
+  login,
+  runs: RUNS,
+  terminals: terminals.map(terminalFrom),
+  ends: new Map([...found.issues].map(([number, each]) => [number, endFrom(number, each)])),
+  shown: new Set(terminals.filter((each) => each.shown).map((each) => terminalName(each.id))),
+  issues: [...found.issues]
+    .filter(([, each]) => each.open)
+    .map(([number, each]) => openFrom(number, each, found.stale.includes(number))),
+  tries: new Map(
+    [...found.tries].map(([number, { total }]) => [
+      number,
+      { number, fingerprint: "now", tries: total },
+    ]),
+  ),
+  others: [],
+  passed: new Map(),
+  settledFiles: [],
+  overtaken: new Map(),
+  unstarted: new Map(),
+  unclosed: new Set(),
+});

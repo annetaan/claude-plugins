@@ -198,7 +198,7 @@ test("giveBackStep: a finish goes on only with a return comment of this run", ()
   });
   assert.deepEqual(giveBackStep({ step: "FinishRead", commented: false }, ME_ISSUE), {
     actions: LET_GO,
-    end: "superseded",
+    end: "unreturned",
   });
 });
 
@@ -315,6 +315,31 @@ test("wayOf tells nothing of a closed tab whose release took only the login off,
   assert.deepEqual(told({ labels: ["doing"] }), lost);
   assert.deepEqual(told({}, ["t3"]), lost);
   assert.deepEqual(told({}, [], { ...terminal, live: true }), lost);
+});
+
+test("wayOf finishes the return of a run whose last edit left driving, and tells nothing of a closed tab that returned nothing", () => {
+  const terminal: DriveTerminal = {
+    terminal: "t3",
+    kind: "workflow",
+    issue: 5,
+    live: false,
+    status: null,
+    statusMs: 1,
+    createdMs: 1,
+  };
+  const end: IssueEnd = {
+    number: 5,
+    url: "https://github.com/o/r/issues/5",
+    open: true,
+    closedAtMs: null,
+    prs: [],
+    assignees: [],
+    labels: ["ask", "driving"],
+  };
+  const finish = { to: "give-back", kind: "Finish", run: terminal, outcome: "exited" };
+  const lost = { terminal, outcome: "superseded" } as const;
+  assert.deepEqual(wayOf(lost, end, new Set()), { ...finish, unreturned: null });
+  assert.deepEqual(wayOf(lost, end, new Set(["t3"])), { ...finish, unreturned: "superseded" });
 });
 
 test("resolveDashboard keeps the lowest open, else reopens the lowest closed, else creates", () => {

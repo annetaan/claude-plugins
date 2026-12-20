@@ -3,9 +3,9 @@
 `coordination.qnt` is a [Quint](https://quint-lang.org) model of how ex-drive's drives on several machines share one
 repository through GitHub. Two machines (`a`, `b`, each its drive's login), one person (`p`) and two issues (`1`,
 `2`) are enough to reach every path below. `bash tests/model-check.sh` searches it with Quint's random simulator.
-`bash tests/run.sh` and `bash tests/run.sh ci` run that search when the branch changes a `.qnt` model,
-`pnpm-lock.yaml`, `tests/model-*` or `.github/actions/quint-evaluator/`. The search is random, so running
-`bash tests/model-check.sh` by hand looks at new traces.
+`bash tests/run.sh`, `bash tests/run.sh ci` and `bash tests/run.sh pr` run that search when the branch changes a `.qnt`
+model, `pnpm-lock.yaml`, `tests/model-*` or `.github/actions/quint-evaluator/`. The search is random, so running
+`bash tests/model-check.sh` by hand looks at new traces. [The replay](#the-replay) compares the model with the code.
 
 ## What the model covers
 
@@ -249,7 +249,46 @@ races:
   `tests/ex-drive-pick.test.ts` checks them.
 - The order between the ranks of the pick, and the rule that the round closing an ex-deps tab starts no other. The
   model follows both, and no promise breaks without them. `tests/ex-drive-pick.test.ts` checks them.
-- A replay of the model's traces against the code.
+
+## The replay
+
+`bash tests/ex-drive-replay.sh` lets Quint write traces of the model, gives the state before each decision to the
+function that makes it in the code, and fails when the answers differ. It replays 50 traces from a pinned seed, and one
+trace for each rare path, from a seed pinned for the definition that names it. `tests/ex-drive-replay.ts` holds the
+seeds. Each such definition is an observation but `orphanTakeover` (a drive taking a dead login off its own orphan and
+starting it again). That one is a `val`, because some searches of `tests/model-check.sh` never reach it, and an
+observation would fail them.
+
+It compares, from the same comments and issues:
+
+- What a tick decides before its first call, which the model keeps as the `round` of the tick: the holder and the
+  lapsed comments of the ex-deps lock (`depsLockOf`), the silent machines and the contested issues (`silentMachinesOf`,
+  `takeable`, `contestedIssuesOf`), and the outcome of each terminal, the standing of each open issue, the free slots,
+  the ex-deps phase, the issues to judge again and the ones taken by hand (`roundOf` in `scripts/pure/pick.ts`).
+- What the tick queues from it: what happens to each terminal (`wayOf`) and how each claim starts (`claimStep`).
+- What each read inside a claim or a give-back leads to (`claimStep`, `claimWinner` and `giveBackStep`).
+
+`tests/ex-drive-replay-state.ts` holds the only translation from the model's state to the code's types. Heartbeats and
+locks go through the text the code writes and parses. A failure prints the seed, the step, the machine, the decision,
+its input, the model's answer, the code's answer, and a `Replay:` line. Run as printed, it replays that one trace and
+exits 1 while the two still differ. `--seed=<0x...>` with any other seed replays a new trace.
+
+The replay also fails, with the name, when no trace reaches one of the answers `REQUIRED` in
+`tests/ex-drive-replay-decisions.ts` lists. Give the batch another seed, or aim a trace at that answer. When a change to
+the model moves a rare path to another trace, the replay searches on and prints the seed it found, to pin instead.
+
+`bash tests/run.sh`, before a push, and `bash tests/run.sh pr`, in CI, run it when the branch changes a `.qnt` model,
+`pnpm-lock.yaml`, `.github/actions/quint-evaluator/`, `tests/ex-drive-replay*`, `scripts/pure/` or a file of the
+plugin's `scripts/pure/` the replay imports. The pre-commit hook never runs it.
+
+It leaves out:
+
+- The pick and its order, the touches, a run's start check and owner check, and ex-deps's own steps.
+- What a `gh` call writes, and the order of the calls.
+- The return comment a return tries again. The code finds the comment of its first try and writes no second one, and
+  the model repeats the step, because a second comment changes nothing any promise reads.
+- Inputs no trace gives: two live locks in one read, because the model's `Take` reads and posts in one step, several
+  assign events of one login, logins in other letter cases, project parents, and a run that works again after it asked.
 
 ## Running it
 

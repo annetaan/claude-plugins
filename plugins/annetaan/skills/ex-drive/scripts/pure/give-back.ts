@@ -46,7 +46,7 @@ export type GiveBackAction =
         | "FinishEdit";
     };
 
-export type GiveBackEnd = "returned" | "released" | "superseded";
+export type GiveBackEnd = "returned" | "released" | "superseded" | "unreturned";
 
 const LET_GO: readonly ClosingAction[] = [{ do: "LetGo" }, { do: "Removed" }];
 
@@ -71,7 +71,7 @@ export const giveBackStep = (
             actions: [{ do: "GiveBackAnnounce" }],
             next: { step: "GiveBackCheck", kind: "Finish" },
           }
-        : { actions: LET_GO, end: "superseded" };
+        : { actions: LET_GO, end: "unreturned" };
     case "GiveBackCheck":
       return at.contested
         ? { actions: LET_GO, end: "superseded" }
@@ -143,25 +143,33 @@ export type Way =
   | { readonly to: "give-back"; readonly kind: "Release"; readonly run: Run }
   | {
       readonly to: "give-back";
-      readonly kind: "Return" | "Finish";
+      readonly kind: "Return";
       readonly run: Run;
       readonly outcome: ReturnOutcome;
+    }
+  | {
+      readonly to: "give-back";
+      readonly kind: "Finish";
+      readonly run: Run;
+      readonly outcome: ReturnOutcome;
+      readonly unreturned: "superseded" | null;
     };
 
 const wayOfLost = (terminal: DriveTerminal, end: IssueEnd | undefined, shown: Shown): Way => {
   const run = runOf(terminal);
   const project = terminal.kind === "pj-auto";
-  const outcome = stopOf(terminal, end, shown);
-  if (run !== null && end !== undefined && outcome !== null && givenBack(end, project)) {
-    return { to: "give-back", kind: "Finish", run, outcome };
-  }
   const releasedByHalf =
     !terminal.live &&
     !shown.has(terminal.terminal) &&
     end?.open === true &&
     end.assignees.length === 0 &&
     !byHand(project, end.labels);
-  return { to: "close", actions: LET_GO, told: releasedByHalf ? null : "superseded" };
+  const told = releasedByHalf ? null : "superseded";
+  const outcome = stopOf(terminal, end, shown) ?? (terminal.live ? null : "exited");
+  if (run !== null && end !== undefined && outcome !== null && givenBack(end, project)) {
+    return { to: "give-back", kind: "Finish", run, outcome, unreturned: told };
+  }
+  return { to: "close", actions: LET_GO, told };
 };
 
 export const wayOf = (

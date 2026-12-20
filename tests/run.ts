@@ -19,7 +19,7 @@ const git = (args: readonly string[]): string | null => {
   return result.status === 0 ? result.stdout : null;
 };
 
-const EVERYTHING: Touched = { verify: true, model: true };
+const EVERYTHING: Touched = { verify: true, model: true, replay: true };
 
 const touchedOnBranch = (): Touched => {
   const defaultBranch =
@@ -121,7 +121,7 @@ const run = async (mode: Mode): Promise<number> => {
 
 const mode = modeOf(process.argv.slice(2));
 if (mode === null) {
-  process.stderr.write("usage: bash tests/run.sh [ci|full|all]\n");
+  process.stderr.write("usage: bash tests/run.sh [ci|pr|full|all]\n");
   process.exitCode = 1;
 } else {
   process.exitCode = await run(mode);
