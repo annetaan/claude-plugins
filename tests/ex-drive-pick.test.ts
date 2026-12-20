@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {
   FAILING_GAP_MS,
   FAILING_LABEL,
+  UNSTARTED_LABEL,
+  unstartedLine,
+  unstartedOf,
   FAILING_LIMIT_MS,
   failingOf,
   failingStep,
@@ -23,6 +26,7 @@ import {
   dashboardWaitsOf,
   OVERTAKEN_LIMIT_MS,
   overtakenAfter,
+  stillUnstarted,
   parentsToRead,
   outcomeOf,
   stopOf,
@@ -250,6 +254,7 @@ const idleReport = (since: string, merged: readonly number[]): GoodReport => ({
   returned: [],
   superseded: [],
   letGo: [],
+  failed: [],
   dashboard: SHOWN,
   digest: {
     since,
@@ -278,6 +283,7 @@ const heldReport = (more: Partial<Record<string, unknown>> = {}): GoodReport =>
     returned: [],
     superseded: [],
     letGo: [],
+    failed: [],
     going: [],
     dashboard: SHOWN,
     ...more,
@@ -329,6 +335,7 @@ test("reportKeyOf states the status, left, the held reason, keep and usage until
     returned: [],
     superseded: [],
     letGo: [],
+    failed: [],
     going: [{ ...LISTED, status }],
     dashboard: SHOWN,
   });
@@ -386,6 +393,8 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   contested: new Map(),
   settledFiles: [],
   overtaken: new Map(),
+  unstarted: new Map(),
+  unclosed: new Set(),
   nowMs: T0,
   ...more,
 });
@@ -1546,7 +1555,7 @@ test("an issue that keeps being passed over starts", () => {
       if (started.includes(hub.number)) {
         return hour;
       }
-      overtaken = remembers ? overtakenAfter(planned, started, nowMs) : new Map();
+      overtaken = remembers ? overtakenAfter(planned, started, [], nowMs) : new Map();
       runs = [
         ...runs,
         ...waiting
@@ -1563,6 +1572,73 @@ test("an issue that keeps being passed over starts", () => {
     `the hub started at hour ${startedAt}`,
   );
   assert.equal(hubStartsAt(100, false), null);
+});
+
+const failedClaims = (...issues: readonly number[]): TickState["unstarted"] =>
+  new Map(issues.map((n) => [n, `error of ${n}`] as const));
+
+test("a failed claim stays until it is tried again or its issue can start no more", () => {
+  const s = state({
+    runs: 0,
+    issues: [
+      files(1, ["a"]),
+      files(2, ["a"]),
+      files(3, ["a"], { blockedBy: [99] }),
+      files(4, ["a"], { labels: ["doing"] }),
+      files(5, ["a"], { assignees: ["rival"] }),
+      files(6, ["a"], { record: null }),
+    ],
+    unstarted: failedClaims(1, 2, 3, 4, 5, 6, 99),
+  });
+  const planned = plan(s, new Map());
+  assert.deepEqual(stillUnstarted(s, planned, new Set([2])), failedClaims(1, 6));
+});
+
+test("an issue whose lost run could not be closed is not picked, and holds its files", () => {
+  const of = (unclosed: readonly number[]): readonly number[] =>
+    plan(
+      state({
+        issues: [files(1, ["a"]), files(2, ["a"]), files(3, ["b"])],
+        unclosed: new Set(unclosed),
+      }),
+      new Map(),
+    ).shared.map((start) => start.issue);
+  assert.deepEqual(of([]), [3, 1]);
+  assert.deepEqual(of([1]), [3]);
+});
+
+test("unstartedOf reads what unstartedLine writes, and nothing from other text", () => {
+  const of = (text: string): ReadonlyMap<number, string> =>
+    unstartedOf({ address: "t1", created_ms: 1, labels: { [UNSTARTED_LABEL]: text } });
+  assert.deepEqual(of(unstartedLine(failedClaims(5, 12))), failedClaims(5, 12));
+  assert.equal(unstartedLine(new Map()), "");
+  for (const text of ["", "x", "null", "5", '{"x":"e","7":1}']) {
+    assert.deepEqual(of(text), new Map(), text);
+  }
+});
+
+test("plan adds a slot for each ready issue whose claim failed, and none while no slot is free", () => {
+  const of = (more: Partial<TickState>): readonly [number, readonly number[]] => {
+    const planned = plan(
+      state({
+        runs: 1,
+        issues: [
+          files(1, ["a"]),
+          files(2, ["b"]),
+          files(3, ["c"]),
+          files(4, ["d"], { blockedBy: [99] }),
+        ],
+        ...more,
+      }),
+      new Map(),
+    );
+    return [planned.slots, planned.shared.map((start) => start.issue)];
+  };
+  assert.deepEqual(of({}), [1, [1]]);
+  assert.deepEqual(of({ unstarted: failedClaims(1) }), [2, [1, 2]]);
+  assert.deepEqual(of({ unstarted: failedClaims(1, 2) }), [3, [1, 2, 3]]);
+  assert.deepEqual(of({ unstarted: failedClaims(4, 99) }), [1, [1]]);
+  assert.deepEqual(of({ runs: 0, unstarted: failedClaims(1) }), [0, []]);
 });
 
 test("overtakenAfter marks only an unpicked ready issue below the highest number started, keeps the first time and drops one that started", () => {
@@ -1595,8 +1671,9 @@ test("overtakenAfter marks only an unpicked ready issue below the highest number
     [2, T0 - 5],
     [6, T0 - 7],
   ] as const;
-  assert.deepEqual(overtakenAfter(planned, [3, 4], T0), new Map([[1, T0], ...kept]));
-  assert.deepEqual(overtakenAfter(planned, [], T0), new Map([...kept, [3, T0 - 6]]));
+  assert.deepEqual(overtakenAfter(planned, [3, 4], [], T0), new Map([[1, T0], ...kept]));
+  assert.deepEqual(overtakenAfter(planned, [], [], T0), new Map([...kept, [3, T0 - 6]]));
+  assert.deepEqual(overtakenAfter(planned, [4], [3], T0), new Map([[1, T0], ...kept, [3, T0 - 6]]));
   const locked = plan({ ...s, depsLocked: true }, new Map());
   assert.deepEqual(locked.unpicked, []);
   assert.deepEqual(locked.overtaken, planned.overtaken);

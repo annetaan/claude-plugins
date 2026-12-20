@@ -68,6 +68,8 @@ export type TickState = {
   readonly contested: ReadonlyMap<number, ReadonlySet<string>>;
   readonly settledFiles: readonly string[];
   readonly overtaken: ReadonlyMap<number, number>;
+  readonly unstarted: ReadonlyMap<number, string>;
+  readonly unclosed: ReadonlySet<number>;
   readonly nowMs: number;
 };
 
@@ -88,6 +90,7 @@ export type Round = {
 
 export type Plan = {
   readonly round: Round;
+  readonly slots: number;
   readonly starts: readonly Start[];
   readonly shared: readonly RunStart[];
   readonly unpicked: readonly number[];
@@ -211,6 +214,8 @@ const depsPhase = (
 const numbersOf = (issues: readonly { readonly number: number }[]): ReadonlySet<number> =>
   new Set(issues.map((issue) => issue.number));
 
+const STARTABLE: readonly Standing[] = ["free", "orphan", "silent"];
+
 export const roundOf = (state: TickState): Round => {
   const judged: readonly Judged[] = state.terminals.map((terminal) => ({
     terminal,
@@ -236,7 +241,11 @@ export const roundOf = (state: TickState): Round => {
     contested: state.contested,
   };
   const standings = new Map(
-    state.issues.map((issue) => [issue.number, standingOf(issue, holds)] as const),
+    state.issues.map((issue) => {
+      const standing = standingOf(issue, holds);
+      const heldByTab = state.unclosed.has(issue.number) && STARTABLE.includes(standing);
+      return [issue.number, heldByTab ? "running" : standing] as const;
+    }),
   );
   const goingRuns = judged.filter(
     (j) => j.terminal.kind !== "deps" && j.outcome === "going",
@@ -268,9 +277,12 @@ const standingAs = (
     return standing !== undefined && kinds.includes(standing);
   });
 
+const unblocked = (state: TickState, round: Round): readonly OpenIssue[] =>
+  standingAs(state, round, STARTABLE).filter((issue) => issue.blockedBy.length === 0);
+
 export const candidatesOf = (state: TickState, round: Round): readonly OpenIssue[] =>
-  standingAs(state, round, ["free", "orphan", "silent"])
-    .filter((issue) => issue.blockedBy.length === 0 && !isStale(issue))
+  unblocked(state, round)
+    .filter((issue) => !isStale(issue))
     .toSorted(byNumber);
 
 const projectNumbers = (state: TickState, round: Round): readonly number[] =>
@@ -433,12 +445,12 @@ const runsUnderDrive = ({ project, labels }: OpenIssue): boolean =>
 
 const pickedOf = (
   state: TickState,
-  nexts: ReadonlyMap<number, NextRead>,
   round: Round,
-  candidates: readonly OpenIssue[],
+  ready: readonly Ready[],
+  slots: number,
   overtaken: ReadonlyMap<number, number>,
 ): Picked => {
-  if (round.free === 0 || round.deps === "going") {
+  if (slots === 0 || round.deps === "going") {
     return { starts: [], shared: [], unpicked: [] };
   }
   if (round.deps === "start") {
@@ -458,7 +470,6 @@ const pickedOf = (
       lasting: holding.filter((issue) => !isRun(issue)).map(filesOf),
     };
   };
-  const ready = readyOf(candidates, nexts);
   const pick = (
     rank: Rank,
     above: readonly Rank[],
@@ -473,8 +484,8 @@ const pickedOf = (
       state.nowMs,
       limit,
     );
-  const starts = pick("orphan", ["held"], [], round.free);
-  const left = round.free - starts.length;
+  const starts = pick("orphan", ["held"], [], slots);
+  const left = slots - starts.length;
   const limit = left === 0 ? 0 : state.others.reduce((sum, other) => sum + other.free, left);
   const begun = pick("begun", ["held", "orphan"], starts, limit);
   const fresh = pick(
@@ -503,9 +514,15 @@ export const plan = (state: TickState, nexts: ReadonlyMap<number, NextRead>): Pl
   const overtaken = new Map(
     [...state.overtaken].filter(([issue]: readonly [number, number]) => waiting.has(issue)),
   );
-  const { starts, shared, unpicked } = pickedOf(state, nexts, round, candidates, overtaken);
+  const ready = readyOf(candidates, nexts);
+  const slots =
+    round.free === 0
+      ? 0
+      : round.free + ready.filter(({ number }) => state.unstarted.has(number)).length;
+  const { starts, shared, unpicked } = pickedOf(state, round, ready, slots, overtaken);
   return {
     round,
+    slots,
     starts,
     shared,
     unpicked,
@@ -517,14 +534,30 @@ export const plan = (state: TickState, nexts: ReadonlyMap<number, NextRead>): Pl
   };
 };
 
+export const stillUnstarted = (
+  state: TickState,
+  { round }: Plan,
+  tried: ReadonlySet<number>,
+): ReadonlyMap<number, string> => {
+  const open = numbersOf(unblocked(state, round));
+  return new Map(
+    [...state.unstarted].filter(
+      ([issue]: readonly [number, string]) => open.has(issue) && !tried.has(issue),
+    ),
+  );
+};
+
 export const overtakenAfter = (
   planned: Plan,
   started: readonly number[],
+  unreached: readonly number[],
   nowMs: number,
 ): ReadonlyMap<number, number> => {
   const highest = Math.max(...started);
   return new Map([
-    ...planned.unpicked.filter((issue) => issue < highest).map((issue) => [issue, nowMs] as const),
+    ...[...planned.unpicked, ...unreached]
+      .filter((issue) => issue < highest)
+      .map((issue) => [issue, nowMs] as const),
     ...[...planned.overtaken].filter(
       ([issue]: readonly [number, number]) => !started.includes(issue),
     ),

@@ -65,24 +65,41 @@ type Events = {
   readonly letGo: readonly LetGoNews[];
 };
 
-export type GoodReport =
-  | ({
-      readonly status: "going";
-      readonly runs: number;
-      readonly started: readonly Started[];
-      readonly left: readonly LeftIssue[];
-    } & Events & { readonly going: readonly Going[]; readonly dashboard: Shown })
-  | ({
-      readonly status: "waiting";
-      readonly runs: number;
-      readonly left: readonly LeftIssue[];
-    } & Events & { readonly dashboard: Shown })
-  | ({ readonly status: "held"; readonly runs: number; readonly keep: number } & HeldWhy &
-      Events & { readonly going: readonly Going[]; readonly dashboard: Shown })
-  | ({ readonly status: "idle"; readonly runs: number; readonly started: readonly [] } & Events & {
-        readonly dashboard: Shown;
-        readonly digest: Digest;
-      });
+export type FailedStep = "unmark" | "labels" | "close" | "return" | "release" | "cleanup" | "claim";
+
+export type FailedItem = {
+  readonly step: FailedStep;
+  readonly issue: number | null;
+  readonly url: string | null;
+  readonly error: string;
+};
+
+type Failures = { readonly failed: readonly FailedItem[] };
+
+export type GoodReport = Failures &
+  (
+    | ({
+        readonly status: "going";
+        readonly runs: number;
+        readonly started: readonly Started[];
+        readonly left: readonly LeftIssue[];
+      } & Events & { readonly going: readonly Going[]; readonly dashboard: Shown })
+    | ({
+        readonly status: "waiting";
+        readonly runs: number;
+        readonly left: readonly LeftIssue[];
+      } & Events & { readonly dashboard: Shown })
+    | ({ readonly status: "held"; readonly runs: number; readonly keep: number } & HeldWhy &
+        Events & { readonly going: readonly Going[]; readonly dashboard: Shown })
+    | ({
+        readonly status: "idle";
+        readonly runs: number;
+        readonly started: readonly [];
+      } & Events & {
+          readonly dashboard: Shown;
+          readonly digest: Digest;
+        })
+  );
 
 export type RoundEvents = { readonly started: readonly Started[] } & Events;
 
@@ -91,11 +108,12 @@ export type FailingReport = {
   readonly since: string;
   readonly stopsAt: string;
   readonly error: string;
-} & RoundEvents;
+} & Failures &
+  RoundEvents;
 
 export type Report = GoodReport | FailingReport;
 
-const stateOf = (report: GoodReport): unknown => {
+const statedOf = (report: GoodReport): Readonly<Record<string, unknown>> => {
   switch (report.status) {
     case "going":
     case "waiting":
@@ -116,6 +134,18 @@ const stateOf = (report: GoodReport): unknown => {
       };
   }
 };
+
+type FailedPair = Pick<FailedItem, "step" | "issue">;
+
+const byIssueAndStep = (a: FailedPair, b: FailedPair): number =>
+  (a.issue ?? 0) - (b.issue ?? 0) || (a.step < b.step ? -1 : a.step > b.step ? 1 : 0);
+
+const stateOf = (report: GoodReport): unknown => ({
+  ...statedOf(report),
+  failed: report.failed
+    .map(({ step, issue }): FailedPair => ({ step, issue }))
+    .toSorted(byIssueAndStep),
+});
 
 export const reportKeyOf = (report: GoodReport): string =>
   createHash("sha256")
@@ -181,6 +211,22 @@ const letGoLine = (news: LetGoNews): string => {
 
 const leftLine = (left: LeftIssue): string =>
   `- Left ${left.url} to the member ${quoted(left.to)}, who has more weekly usage to spare.`;
+
+const FAILED_STEPS: Readonly<Record<FailedStep, string>> = {
+  unmark: "take driving off",
+  labels: "repair the labels of",
+  close: "close the tab on",
+  return: "hand back the run on",
+  release: "give back",
+  cleanup: "clean up after the lost run on",
+  claim: "start a run on",
+};
+
+const againOf = (step: FailedStep): string =>
+  step === "claim" ? "whenever it can start a run" : "in every round";
+
+const failedLine = ({ step, issue, url, error }: FailedItem): string =>
+  `- Could not ${FAILED_STEPS[step]} ${url ?? (issue === null ? "no issue" : `#${issue}`)} this time, and the drive tries again ${againOf(step)}: ${quoted(error)}.`;
 
 const eventLines = (report: Report): readonly string[] => [
   ...("started" in report ? report.started.map(startedLine) : []),
@@ -296,7 +342,14 @@ export const reportText = (report: Report, telling: Telling): string => {
     report.status !== "failing" && (telling === "first" || report.status === "idle")
       ? [`Dashboard: ${report.dashboard.url}`]
       : [];
-  return [...headlineOf(report), ...events, ...left, ...digest, ...dashboard].join("\n");
+  return [
+    ...headlineOf(report),
+    ...events,
+    ...report.failed.map(failedLine),
+    ...left,
+    ...digest,
+    ...dashboard,
+  ].join("\n");
 };
 
 export type StartReport =

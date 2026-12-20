@@ -17,6 +17,7 @@ export const HELD_LABEL = "annetaan.ex-drive.held";
 export const SHOWN_LABEL = "annetaan.ex-drive.shown";
 export const ANSWERED_LABEL = "annetaan.ex-drive.answered";
 export const FAILING_LABEL = "annetaan.ex-drive.failing";
+export const UNSTARTED_LABEL = "annetaan.ex-drive.unstarted";
 
 export const WINDOW_SILENT = "the window did not answer";
 
@@ -214,6 +215,19 @@ export const failingStep = (
     failing,
   };
 };
+
+export const unstartedOf = (detail: CoreDetail): ReadonlyMap<number, string> =>
+  new Map(
+    Object.entries(objectOf(detail.labels?.[UNSTARTED_LABEL] ?? "{}") ?? {}).flatMap(
+      ([text, error]: readonly [string, unknown]) => {
+        const issue = countOf(text);
+        return issue === null || typeof error !== "string" ? [] : [[issue, error] as const];
+      },
+    ),
+  );
+
+export const unstartedLine = (unstarted: ReadonlyMap<number, string>): string =>
+  unstarted.size === 0 ? "" : JSON.stringify(Object.fromEntries(unstarted));
 
 export const turnOf = (detail: CoreDetail): string => String(detail.turn ?? "none");
 

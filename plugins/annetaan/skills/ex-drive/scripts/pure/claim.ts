@@ -68,9 +68,37 @@ export const stillOrphan = (claim: Claim, login: string, project: boolean): bool
   !claim.labels.includes("ask") &&
   !byHand(project, claim.labels);
 
-export type ClaimStep = "leave" | "undo" | "start";
+export const holds = (claim: Claim, login: string): boolean =>
+  claim.open && sameLogin(claim.winner, login);
 
-export const claimStep = (claim: Claim, login: string, project: boolean): ClaimStep => {
+export type Move<Next, Action, End> =
+  | { readonly actions: readonly Action[]; readonly next: Next }
+  | { readonly actions: readonly Action[]; readonly end: End };
+
+export type Who = { readonly login: string; readonly project: boolean };
+
+type Target = { readonly gone: readonly string[]; readonly orphan: boolean };
+
+export type ClaimNext =
+  | ({ readonly step: "Claim" } & Target)
+  | ({ readonly step: "TakeoverCheck" } & Target)
+  | ({ readonly step: "ClaimRead" } & Target)
+  | { readonly step: "ClaimCheck" | "RecoverRead" };
+
+export type ClaimAt =
+  | ({ readonly step: "Claim" } & Target)
+  | ({ readonly step: "TakeoverCheck"; readonly takeable: boolean } & Target)
+  | ({ readonly step: "ClaimRead"; readonly claim: Claim } & Target)
+  | { readonly step: "ClaimCheck" | "RecoverRead"; readonly claim: Claim };
+
+export type ClaimAction =
+  | { readonly do: "TakeoverAnnounce"; readonly from: readonly string[] }
+  | { readonly do: "ClaimRemoveDead"; readonly logins: readonly string[] }
+  | { readonly do: "ClaimAdd" | "ClaimUndo" | "ClaimDriving" | "RecoverUndo" };
+
+export type ClaimEnd = "started" | "dropped";
+
+const verdictOf = (claim: Claim, { login, project }: Who): "leave" | "undo" | "start" => {
   if (!assignedTo(claim.assignees, login)) {
     return "leave";
   }
@@ -81,4 +109,53 @@ export const claimStep = (claim: Claim, login: string, project: boolean): ClaimS
     return "leave";
   }
   return claim.labels.includes("ask") ? "undo" : "start";
+};
+
+export const claimStep = (at: ClaimAt, who: Who): Move<ClaimNext, ClaimAction, ClaimEnd> => {
+  switch (at.step) {
+    case "Claim": {
+      const { gone, orphan } = at;
+      return gone.length > 0
+        ? {
+            actions: [{ do: "TakeoverAnnounce", from: gone }],
+            next: { step: "TakeoverCheck", gone, orphan },
+          }
+        : { actions: [], next: { step: "ClaimRead", gone, orphan } };
+    }
+    case "TakeoverCheck":
+      return at.takeable
+        ? { actions: [], next: { step: "ClaimRead", gone: at.gone, orphan: at.orphan } }
+        : { actions: [], end: "dropped" };
+    case "ClaimRead": {
+      const { claim, gone, orphan } = at;
+      if (
+        orphan ? !stillOrphan(claim, who.login, who.project) : byHand(who.project, claim.labels)
+      ) {
+        return { actions: [], end: "dropped" };
+      }
+      return {
+        actions: [
+          ...(gone.length > 0 ? [{ do: "ClaimRemoveDead", logins: gone } as const] : []),
+          { do: "ClaimAdd" },
+        ],
+        next: { step: "ClaimCheck" },
+      };
+    }
+    case "ClaimCheck": {
+      const verdict = verdictOf(at.claim, who);
+      if (verdict !== "start") {
+        return { actions: verdict === "undo" ? [{ do: "ClaimUndo" }] : [], end: "dropped" };
+      }
+      return {
+        actions: at.claim.labels.includes("driving") ? [] : [{ do: "ClaimDriving" }],
+        end: "started",
+      };
+    }
+    case "RecoverRead": {
+      const verdict = verdictOf(at.claim, who);
+      const takesOff =
+        verdict === "undo" || (verdict === "start" && !at.claim.labels.includes("driving"));
+      return { actions: takesOff ? [{ do: "RecoverUndo" }] : [], end: "dropped" };
+    }
+  }
 };

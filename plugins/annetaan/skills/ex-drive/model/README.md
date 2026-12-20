@@ -12,14 +12,16 @@ reads the issues and plans from both reads as the code does, and then makes its 
 its own, so the other drive, the person and the machines can act between any two of them. The protocol parts and the
 code each step stands for:
 
-- **The claim** (`claimed` and `claimOf` in `drive.ts`, `claimWinner` in `scripts/pure/claim.ts`): in a takeover,
+- **The claim** (`claimStep` and `claimWinner` in `scripts/pure/claim.ts`, `claimOf` in `drive.ts`): in a takeover,
   announce it and check it. Then read the issue, and write nothing when it carries `doing`, because a person took it
   since the tick read it. For an orphan, also write nothing unless this read still shows it open, assigned to the login
-  and labelled `driving`, with no `ask` (`stillOrphan` in `scripts/pure/claim.ts`). Otherwise remove the dead assignees in a takeover, add itself, and nothing else, and read the
-  issue again. When its login is not on the issue any more, write nothing. When another login was assigned first, remove
-  itself and nothing else. When the issue carries `doing`, a person took it: write nothing. When it carries `ask`,
-  because another drive returned it meanwhile, remove itself and nothing else. Otherwise add `driving` when that
-  read did not show it, and start the run.
+  and labelled `driving`, with no `ask` (`stillOrphan` in `scripts/pure/claim.ts`). Otherwise remove the dead assignees
+  in a takeover, add itself, and nothing else, and read the issue again. When its login is not on the issue any more,
+  write nothing. When another login was assigned first, remove itself and nothing else. When the issue carries `doing`,
+  a person took it: write nothing. When it carries `ask`, because another drive returned it meanwhile, remove itself and
+  nothing else. Otherwise add `driving` when that read did not show it, and start the run. When a call from the one that
+  adds itself on fails (`RecoverRead`), read the issue once more and remove itself, unless this read shows the claim
+  complete, with `driving`, or a person's `doing`.
 - **The ex-deps lock** (`depsLockOf` in `scripts/pure/deps-dashboard.ts`, `lockTaken` and `lockKept` in
   `skills/ex-deps/scripts/deps.ts`): an ex-deps run is held by a machine, opened in a tab by that machine's drive or
   run by the person by hand under that machine's login. It takes the lock in two steps: read the comments, stop when a
@@ -44,7 +46,7 @@ code each step stands for:
   its login and `driving`. The `Issues:` line of a machine comment is for people, no step reads it, and the model leaves
   it out.
 - **The heartbeat and the takeover** (`heartbeatAt`, `silentMachinesOf`, `takeable` and `contestedIssuesOf` in
-  `scripts/pure/dashboard.ts`, `takeoverConfirmed` in `drive.ts`): each tick starts by refreshing its heartbeat and ends
+  `scripts/pure/dashboard.ts`, `claimStep` in `scripts/pure/claim.ts`): each tick starts by refreshing its heartbeat and ends
   by writing it. A heartbeat older than 15 minutes, three steps, marks its machine dead, and every issue that carries
   `driving` and only dead logins can be taken over. The other drive announces the takeover in its
   own heartbeat, reads the heartbeats again, and only when the machine is still dead, and its heartbeat does not give
@@ -59,14 +61,21 @@ code each step stands for:
   issue that carries `doing` is superseded.
   Before a tick judges, it takes `driving` off every issue that carries both labels, and no drive starts or takes over
   an issue that carries `doing`.
-- **The return and the release** (`tick` in `drive.ts`): both first announce the give-back in the drive's own heartbeat
-  and read the heartbeats. When the other heartbeat announces it takes the issue from this login, the drive writes
-  nothing on the issue and closes the tab. Otherwise it checks `claimOf`. The return then
-  comments, adds `ask`, and removes itself and `driving`. When that last edit failed halfway and the issue is assigned
-  to nobody, the next tick announces the give-back again and removes the `driving` that is left. One that lost the issue removes only itself. The release
-  removes itself and `driving` in one edit and adds no `ask`. On an issue that carries `doing` both write nothing and
-  close the tab. The other drive takes over no issue a silent heartbeat gives back, and both sides write before they
-  read, so at least one of them sees the other.
+- **The return, the release and the finish** (`giveBackStep` in `scripts/pure/give-back.ts`): the return and the release
+  first announce the give-back in the drive's own heartbeat and read the heartbeats. When the other heartbeat announces
+  it takes the issue from this login, the drive writes nothing on the issue and closes the tab. Otherwise it checks
+  `claimOf`. The return then comments, adds `ask`, and removes itself and `driving`. One that lost the issue removes
+  only itself. The release removes itself and `driving` in one edit and adds no `ask`. Each removes its terminal last,
+  so one that failed has a terminal left and the next tick tries it again. When the last edit of a return failed halfway
+  and the issue carries `ask` and is assigned to nobody, the next tick finishes it: once it finds the comment of this
+  run's return, it announces the give-back again, reads the issue and removes the `driving` that is left. A release
+  whose edit took only its login off leaves nothing to write, and the next tick removes the terminal. On an issue that
+  carries `doing` all three write nothing and close the tab. The other drive takes over no issue a silent heartbeat
+  gives back, and both sides write before they read, so at least one of them sees the other.
+- **A `gh` call that fails** (`attempted` in `drive.ts`): the next call of a drive fails, with nothing of it applied,
+  all of it applied, or only the assignee or only `driving` of an edit that changes both. What is left of that issue's
+  steps is dropped, the tick goes on with the next issue, and a claim is taken back as above. A failed edit of the
+  heartbeat ends the tick.
 - **The run's start check** (`takeWrite` in `scripts/issue.ts`): a drive's run writes nothing. It works only on an open
   issue that is assigned to its login alone and carries `driving` and not `doing`, and stops on any other.
 - **The owner check and the merge** (`heldAlone` in `scripts/pure/drive-terminal.ts`, `stillHeld` in
@@ -137,7 +146,10 @@ ex-deps run that stopped before it wrote because its lock lapsed), `depsRetried`
 earlier run
 failed on), `depsGivenUp` (a tick that goes on picking while an issue has used up its attempts), `depsByHand` (a
 person's ex-deps run holding the lock while a drive starts nothing), `runSuperseded` (a run superseded on its
-machine), `returned` (a stopped run returned), `released` (a run released by closing its tab), `claimReturned` (a
+machine), `returned` (a stopped run returned), `released` (a run released by closing its tab), `returnFailed`,
+`releaseFailed` and `claimFailed` (a return, a release and a claim cut short by a call that failed), `returnFinished`
+(a return that failed in its last edit finished by a later tick), `claimRecovered` (a claim that failed taken back),
+`takeoverFailed` (a takeover that failed after the dead login was off), `claimReturned` (a
 claim undone because the issue carries `ask`), `orphanGone` (an orphan left as it is because the claim's first read no
 longer shows it as one) and `leftToOther` (a tick with a free slot leaving an issue it could start), `runsOverlap`
 (two machines running one issue), `runMerged` (a run merged after its owner check), `mergeRefused` (a run that ended
@@ -186,6 +198,7 @@ races:
   `Wide`.
 - A merge puts the other runs on its file in conflict one time in two. A resolution ends without a push one time in
   `PUSH_ODDS`.
+- `callsFail`, listed once, makes the next `gh` call of one drive fail.
 - `othersMerge`, listed once, is a merge from outside that meets any run. `othersMergeAgain`, listed twice, meets only a
   run that already resolved a conflict, so that the search reaches the cap.
 - At most one machine is down (crashed or asleep) at a time.
@@ -202,7 +215,7 @@ races:
 - The cleaning after a lost run (`scripts/let-go.ts`), which touches only what one machine's run made, and the label
   repair of a run that goes on (`scripts/pure/label-repair.ts`), which only a read that lags behind writes makes
   necessary. `tests/ex-drive.test.ts` and `tests/ex-drive-let-go.test.ts` check them.
-- A `gh` call that fails. Two ex-deps runs deleting the same lapsed lock comment get a 404 from GitHub, which
+- A `gh` call of ex-deps that fails. Two ex-deps runs deleting the same lapsed lock comment get a 404 from GitHub, which
   `deps.sh` takes as deleted.
 - The judge's one retry, a second call of the judge under the same lock, after which the run checks the lock again as
   after the first.
@@ -229,8 +242,9 @@ races:
 - Project parents. A parent that is begun, started or labelled `doing`, holds back the conflicting issues that are
   not, also while it waits on a person. `tests/ex-drive-pick.test.ts` checks it.
 - The order inside a rank of the pick: the fewest conflicts first, an issue overtaken 12 hours ago before the others,
-  and the place it keeps behind a drive's run. The model's two issues are drawn alike, so which goes first changes no
-  promise, and a kept place only starts less. `tests/ex-drive-pick.test.ts` checks them.
+  the place it keeps behind a drive's run, and the slot that an issue whose claim failed leaves to the next one. The
+  model's two issues are drawn alike, so which goes first changes no promise, and a kept place only starts less.
+  `tests/ex-drive-pick.test.ts` checks them.
 - The order between the ranks of the pick, and the rule that the round closing an ex-deps tab starts no other. The
   model follows both, and no promise breaks without them. `tests/ex-drive-pick.test.ts` checks them.
 - A replay of the model's traces against the code.
