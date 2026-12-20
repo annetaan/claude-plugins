@@ -3225,6 +3225,37 @@ test("a release whose edit failed keeps its terminal and is finished in the next
   }
 });
 
+test("a closed tab on an issue labelled ask, whose half release took the login off, is told as nothing", () => {
+  for (const releaseApplied of ["assignee", "both"] as const) {
+    stoppedRun({
+      terminals: [drive(), child("t3", "run", 5, false, null)],
+      tabs: { "ex-drive": ["t1"] },
+      issues: judged([
+        plain(5, { assignees: [ME], labels: ["driving", "ask"] }),
+        dashboardIssue(50),
+      ]),
+      failsOnce: [],
+      releaseApplied,
+    });
+    assert.deepEqual(couldNot(serveAsked().out), ["give back 5"]);
+    const next = serveAsked();
+    assert.deepEqual(hcCalls(next.calls, "rm"), [["rm", "--json", "t3"]]);
+    assert.deepEqual(eventsOf(next.out).superseded, [], releaseApplied);
+    assert.deepEqual(eventsOf(next.out).returned, [], releaseApplied);
+  }
+});
+
+test("a return whose last edit took only the login off is finished after its tab was closed", () => {
+  stoppedRun({ failsOnce: "", releaseApplied: "assignee" });
+  assert.deepEqual(couldNot(serveAsked().out), ["hand back the run on 5"]);
+  assert.deepEqual(issueNow(5)?.labels.toSorted(), ["ask", "driving"]);
+  changed("t3", (t) => ({ ...t, state: "finished" }));
+  const got = serveAsked();
+  assert.deepEqual(eventsOf(got.out).returned, ["the run's Claude Code exited 5"]);
+  assert.deepEqual(eventsOf(got.out).superseded, []);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
+});
+
 const UNSTARTED = "annetaan.ex-drive.unstarted";
 const DRIVING_EDIT = "issue edit 5 --add-label driving";
 

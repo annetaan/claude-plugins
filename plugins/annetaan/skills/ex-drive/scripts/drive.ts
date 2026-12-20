@@ -1332,9 +1332,10 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         attempted(way.kind === "Release" ? "release" : "return", n, () => {
           const body = way.kind === "Return" ? returnBody(main, way.run, way.outcome, end) : "";
           const ended = gaveBack(place, main, way.run, way.kind, body, askEnsured);
-          if (ended === "superseded") {
+          const told = ended === "unreturned" && way.kind === "Finish" ? way.unreturned : ended;
+          if (told === "superseded") {
             superseded.push(listing(terminal));
-          } else if (ended === "returned" && way.kind !== "Release") {
+          } else if (told === "returned" && way.kind !== "Release") {
             returned.push({ ...listing(terminal), outcome: way.outcome });
           }
         });
