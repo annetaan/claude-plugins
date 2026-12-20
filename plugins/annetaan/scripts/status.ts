@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import type { RunResult } from "./command.ts";
 
 export type StatusObject = Readonly<Record<string, unknown>> & { readonly status: string };
 
@@ -42,40 +43,53 @@ const started = (url: string): boolean => {
   }
 };
 
+export const ended = (
+  name: string,
+  usage: string,
+  main: (args: readonly string[]) => Output,
+  args: readonly string[],
+  codes: ExitCodes = { usage: 1, failure: 1 },
+): RunResult => {
+  try {
+    const output = main(args);
+    return typeof output === "string"
+      ? { code: 0, stdout: output, stderr: "" }
+      : { code: output.code, stdout: output.out, stderr: "" };
+  } catch (error) {
+    if (error instanceof Stopped) {
+      return { code: 0, stdout: statusLine(error.fields), stderr: "" };
+    }
+    if (error instanceof UsageError) {
+      const reason = error.message === "" ? "" : `${name}: ${error.message}\n`;
+      return {
+        code: codes.usage,
+        stdout: "",
+        stderr: `${usage.endsWith("\n") ? usage : `${usage}\n`}${reason}`,
+      };
+    }
+    if (error instanceof Failure) {
+      return { code: codes.failure, stdout: "", stderr: `${name}: ${error.message}\n` };
+    }
+    throw error;
+  }
+};
+
 export const entry = (
   url: string,
   name: string,
   usage: string,
   main: (args: readonly string[]) => Output,
-  codes: ExitCodes = { usage: 1, failure: 1 },
+  codes?: ExitCodes,
 ): void => {
   if (!started(url)) {
     return;
   }
-  try {
-    const output = main(process.argv.slice(2));
-    if (typeof output === "string") {
-      process.stdout.write(output);
-      process.exitCode = 0;
-    } else {
-      process.stdout.write(output.out);
-      process.exitCode = output.code;
-    }
-  } catch (error) {
-    if (error instanceof Stopped) {
-      process.stdout.write(statusLine(error.fields));
-      process.exitCode = 0;
-    } else if (error instanceof UsageError) {
-      process.stderr.write(usage.endsWith("\n") ? usage : `${usage}\n`);
-      if (error.message !== "") {
-        process.stderr.write(`${name}: ${error.message}\n`);
-      }
-      process.exitCode = codes.usage;
-    } else if (error instanceof Failure) {
-      process.stderr.write(`${name}: ${error.message}\n`);
-      process.exitCode = codes.failure;
-    } else {
-      throw error;
-    }
+  const result = ended(name, usage, main, process.argv.slice(2), codes);
+  if (result.stdout !== "") {
+    process.stdout.write(result.stdout);
   }
+  if (result.stderr !== "") {
+    process.stderr.write(result.stderr);
+  }
+  process.exitCode = result.code;
 };

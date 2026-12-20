@@ -13,7 +13,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { flow as runFlow } from "../plugins/annetaan/scripts/flow.ts";
 import { codesOf, type Reason } from "./lint-codes.ts";
 
 process.env["TZ"] = "Asia/Tokyo";
@@ -74,15 +75,38 @@ export const lines = (text: string): string[] => {
 export const isDir = (path: string): boolean =>
   statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 
-export const printed = (result: SpawnSyncReturns<string>): string => {
+type Exited = { readonly status: number | null; readonly stdout: string; readonly stderr: string };
+
+export const printed = (result: Exited): string => {
   assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
   return result.stdout;
 };
 
-export const flow = (...args: readonly string[]) =>
-  spawnSync("bash", [script, ...args], { cwd: main, env, encoding: "utf8" });
+const within = <T>(cwd: string, given: Readonly<NodeJS.ProcessEnv>, body: () => T): T => {
+  const cwdBefore = process.cwd();
+  const envBefore = process.env;
+  process.chdir(cwd);
+  process.env = { ...given };
+  try {
+    return body();
+  } finally {
+    process.env = envBefore;
+    process.chdir(cwdBefore);
+  }
+};
+
+export const flow = (...args: readonly string[]): Exited => {
+  const { code, stdout, stderr } = within(main, env, () => runFlow(args));
+  return { status: code, stdout, stderr };
+};
 
 export const flowJson = (...args: readonly string[]) => JSON.parse(printed(flow(...args)));
+
+export const startFlow = (...args: readonly string[]): Exited =>
+  spawnSync("bash", [script, ...args], { cwd: main, env, encoding: "utf8" });
+
+export const startFlowJson = (...args: readonly string[]) =>
+  JSON.parse(printed(startFlow(...args)));
 
 export const refused = (...args: readonly string[]): void => {
   const result = flow(...args);

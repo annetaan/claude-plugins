@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, normalize } from "node:path";
-import { environment, git, run, type RunOptions } from "./command.ts";
+import { environment, git, run, type RunOptions, type RunResult } from "./command.ts";
 import { excludePaths, realPath, worktreeList } from "./clone.ts";
 import { withCloneLock } from "./fetch.ts";
 import { tryLock, unlock } from "./lock.ts";
@@ -28,6 +28,7 @@ import { diffLines, headingsOf, type Mention, phraseHits, retiredNames } from ".
 import { firstFree, stampOf } from "./pure/reports.ts";
 import { DIGIT, splitLines, squeeze } from "./pure/text.ts";
 import {
+  ended,
   entry,
   Failure,
   statusLine,
@@ -1501,5 +1502,7 @@ const main = (args: readonly string[]): string => {
   checked(args);
   return statusLine(dispatch(args));
 };
+
+export const flow = (args: readonly string[]): RunResult => ended("flow", USAGE, main, args);
 
 entry(import.meta.url, "flow", USAGE, main);

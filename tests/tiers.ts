@@ -43,6 +43,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "fake-commands.test.ts": "ci",
   "flow-begin.test.ts": "full",
   "flow-decisions.test.ts": "full",
+  "flow-entry.test.ts": "full",
   "flow-find.test.ts": "full",
   "flow-impossible.test.ts": "full",
   "flow-lint.test.ts": "full",
