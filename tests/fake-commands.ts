@@ -1,6 +1,8 @@
 import {
   accessSync,
+  appendFileSync,
   constants,
+  existsSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -9,6 +11,8 @@ import {
 import { syncBuiltinESMExports } from "node:module";
 import { basename, delimiter, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { RunResult } from "../plugins/annetaan/scripts/command.ts";
+import { within } from "./within.ts";
 
 export type FakeCall = {
   readonly args: readonly string[];
@@ -27,10 +31,19 @@ export type FakeAnswer = {
 export type Fake = (call: FakeCall) => FakeAnswer;
 export type Fakes = Readonly<Record<string, Fake>>;
 
+export type Script = (args: readonly string[]) => RunResult;
+export type Scripts = Readonly<Record<string, Script>>;
+
 export type FakeCommands = {
+  readonly bin: string;
+  readonly strays: () => readonly string[];
   readonly inProcess: Readonly<Record<string, string>>;
   readonly asExecutables: Readonly<Record<string, string>>;
 };
+
+const EXECUTABLES = "FAKES_AS_EXECUTABLES";
+
+const straysPath = (dir: string): string => join(dir, "strays.log");
 
 const answerOf = (fakes: Fakes, name: string, call: FakeCall): FakeAnswer => {
   const fake = fakes[name];
@@ -72,14 +85,22 @@ export const fakeCommands = (
       { mode: 0o755 },
     );
   }
-  const asExecutables = {
+  const shared = {
     PATH: `${bin}${delimiter}${process.env["PATH"] ?? ""}`,
     FAKE_DIR: dir,
   };
+  const strays = straysPath(dir);
   return {
-    asExecutables,
+    bin,
+    strays: () =>
+      existsSync(strays)
+        ? readFileSync(strays, "utf8")
+            .split("\n")
+            .filter((line) => line !== "")
+        : [],
+    asExecutables: { ...shared, [EXECUTABLES]: "1" },
     inProcess: {
-      ...asExecutables,
+      ...shared,
       NODE_OPTIONS: `--import=${pathToFileURL(preload).href}`,
       BUN_OPTIONS: `--preload=${preload}`,
     },
@@ -109,11 +130,21 @@ type SpawnOptions = {
   readonly env?: Readonly<Record<string, string | undefined>>;
 };
 
-export const answerInProcess = (bin: string, fakes: Fakes): void => {
+export const answerInProcess = (bin: string, fakes: Fakes, scripts: Scripts = {}): void => {
   const childProcess = process.getBuiltinModule("node:child_process");
   const start = childProcess.spawnSync;
   const spawnSync = (command: string, args: readonly string[], options: SpawnOptions) => {
     const env = options.env ?? process.env;
+    const script = scripts[command];
+    if (script !== undefined) {
+      const result = within(options.cwd ?? process.cwd(), env, () => script(args));
+      return {
+        status: result.code,
+        signal: null,
+        stdout: Buffer.from(result.stdout),
+        stderr: Buffer.from(result.stderr),
+      };
+    }
     const file = resolved(command, env["PATH"] ?? "");
     if (file === undefined || dirname(file) !== bin) {
       return start(command, args, options);
@@ -140,6 +171,14 @@ export const answerInProcess = (bin: string, fakes: Fakes): void => {
 };
 
 export const answerAsExecutable = (fakes: Fakes, name: string): void => {
+  if (process.env[EXECUTABLES] === undefined) {
+    appendFileSync(straysPath(process.env["FAKE_DIR"] ?? ""), `${name}\n`);
+    process.stderr.write(
+      `${name} was started as a process, but its environment answers in process\n`,
+    );
+    process.exitCode = 1;
+    return;
+  }
   const answer = answerOf(fakes, name, {
     args: process.argv.slice(2),
     input: readFileSync(0, "utf8"),

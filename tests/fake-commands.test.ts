@@ -122,3 +122,14 @@ test("holdMs throws in process, and keeps an executable until its time limit aft
   const outside = called({ argv: ["held"], timeoutMs: 5_000 }, commands.asExecutables).result;
   assert.deepEqual([outside.code, outside.stdout], [143, "before the hold"]);
 });
+
+test("a fake started as a process is refused and recorded when its environment answers in process", () => {
+  assert.deepEqual(commands.strays(), []);
+  const { result } = called(
+    { argv: ["pid"] },
+    { ...commands.inProcess, NODE_OPTIONS: "", BUN_OPTIONS: "" },
+  );
+  assert.deepEqual([result.code, result.stdout], [1, ""]);
+  assert.match(result.stderr, /^pid was started as a process/u);
+  assert.deepEqual(commands.strays(), ["pid"]);
+});

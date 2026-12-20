@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { flow as runFlow } from "../plugins/annetaan/scripts/flow.ts";
 import { codesOf, type Reason } from "./lint-codes.ts";
+import { within } from "./within.ts";
 
 process.env["TZ"] = "Asia/Tokyo";
 
@@ -80,19 +81,6 @@ type Exited = { readonly status: number | null; readonly stdout: string; readonl
 export const printed = (result: Exited): string => {
   assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
   return result.stdout;
-};
-
-const within = <T>(cwd: string, given: Readonly<NodeJS.ProcessEnv>, body: () => T): T => {
-  const cwdBefore = process.cwd();
-  const envBefore = process.env;
-  process.chdir(cwd);
-  process.env = { ...given };
-  try {
-    return body();
-  } finally {
-    process.env = envBefore;
-    process.chdir(cwdBefore);
-  }
 };
 
 export const flow = (...args: readonly string[]): Exited => {
