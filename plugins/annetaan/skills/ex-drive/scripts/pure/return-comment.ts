@@ -1,7 +1,8 @@
-import { stripVTControlCharacters } from "node:util";
 import { DRIVE_MARKER } from "../../../../scripts/pure/comment-markers.ts";
 import type { DashboardComment } from "../../../../scripts/pure/dashboards.ts";
 import { sameLogin } from "./claim.ts";
+import type { Run } from "./give-back.ts";
+import type { StopKind } from "./herdr.ts";
 import type { PrRef } from "./pick.ts";
 
 export const RETURNED_PREFIX = `${DRIVE_MARKER} Returned:`;
@@ -20,39 +21,48 @@ export const returnedSince = (
 
 export const MAX_COMMENT_CHARS = 65_000;
 
-export const EXCERPT_LINES = 40;
-
 export type ReturnOutcome = "asks" | "error" | "ended" | "exited";
 
 type Impossible = { readonly reason: string; readonly check: string };
 
 export type ReturnContext = {
   readonly outcome: ReturnOutcome;
-  readonly kind: "workflow" | "pj-auto";
+  readonly kind: Run["kind"];
+  readonly stop: StopKind | null;
+  readonly session: string | null;
   readonly prs: readonly PrRef[];
   readonly unansweredQuestions: string | null;
   readonly notApproved: string | null;
   readonly impossible: Impossible | null;
-  readonly terminalExcerpt: string | null;
 };
 
 export type ReturnSources = {
   readonly prs: readonly PrRef[];
   readonly designMd: string | null;
+  readonly questionsMd: string | null;
   readonly notApproved: string | null;
   readonly impossible: Impossible | null;
-  readonly screen: string | null;
 };
 
 const HEADING = /^(#+) /u;
 
 const QUESTION = /^### /u;
 
-export const extractUnansweredQuestions = (designMd: string): string | null => {
+const unansweredIn = (lines: readonly string[]): readonly string[] => {
+  const starts = lines.flatMap((line, i) => (QUESTION.test(line) ? [i] : []));
+  const blocks: readonly (readonly string[])[] = starts.map((from, k) =>
+    lines.slice(from, starts[k + 1] ?? lines.length),
+  );
+  return blocks
+    .filter((block) => !block.some((line) => line.startsWith("Answered:")))
+    .map((block) => block.join("\n").trim());
+};
+
+export const extractUnansweredQuestions = (designMd: string): readonly string[] => {
   const lines = designMd.split("\n");
   const at = lines.findIndex((line) => /^#+ .*Open questions/u.test(line));
   if (at === -1) {
-    return null;
+    return [];
   }
   const level = HEADING.exec(lines[at] ?? "")?.[1]?.length ?? 0;
   const rest = lines.slice(at + 1);
@@ -60,71 +70,43 @@ export const extractUnansweredQuestions = (designMd: string): string | null => {
     const depth = HEADING.exec(line)?.[1]?.length;
     return depth !== undefined && depth <= level;
   });
-  const section = stop === -1 ? rest : rest.slice(0, stop);
-  const starts = section.flatMap((line, i) => (QUESTION.test(line) ? [i] : []));
-  const blocks: readonly (readonly string[])[] = starts.map((from, k) =>
-    section.slice(from, starts[k + 1] ?? section.length),
-  );
-  const kept = blocks
-    .filter((block) => !block.some((line) => line.startsWith("Answered:")))
-    .map((block) => block.join("\n").trim());
-  return kept.length === 0 ? null : kept.join("\n\n");
-};
-
-export const formatTerminalExcerpt = (screenText: string, maxLines: number): string | null => {
-  const lines = stripVTControlCharacters(screenText)
-    .split("\n")
-    .map((line) => line.trimEnd());
-  const first = lines.findIndex((line) => line !== "");
-  if (first === -1) {
-    return null;
-  }
-  const last = lines.findLastIndex((line) => line !== "");
-  return lines
-    .slice(first, last + 1)
-    .slice(-maxLines)
-    .join("\n");
+  return unansweredIn(stop === -1 ? rest : rest.slice(0, stop));
 };
 
 export const returnContextOf = (
   outcome: ReturnOutcome,
-  kind: "workflow" | "pj-auto",
+  run: Pick<Run, "kind" | "stop" | "session">,
   sources: ReturnSources,
 ): ReturnContext => {
   const prs = sources.prs.filter((pr) => pr.state === "OPEN");
-  const excerpt =
-    sources.screen === null ? null : formatTerminalExcerpt(sources.screen, EXCERPT_LINES);
-  const none = { unansweredQuestions: null, notApproved: null, impossible: null };
-  const base = { outcome, kind, prs, terminalExcerpt: excerpt };
+  const unanswered = [
+    ...extractUnansweredQuestions(sources.designMd ?? ""),
+    ...unansweredIn((sources.questionsMd ?? "").split("\n")),
+  ];
+  const base = {
+    outcome,
+    kind: run.kind,
+    stop: run.stop,
+    session: run.session,
+    prs,
+    unansweredQuestions: unanswered.length === 0 ? null : unanswered.join("\n\n"),
+    notApproved: null,
+    impossible: null,
+  };
   switch (outcome) {
     case "asks":
-      return {
-        ...base,
-        ...none,
-        unansweredQuestions:
-          sources.designMd === null ? null : extractUnansweredQuestions(sources.designMd),
-      };
+      return base;
     case "ended":
-      if (kind === "pj-auto") {
-        return { ...base, ...none };
+      if (run.kind === "pj-auto") {
+        return base;
       }
       return prs.some((pr) => pr.draft)
-        ? {
-            ...base,
-            ...none,
-            notApproved: sources.notApproved,
-            terminalExcerpt: sources.notApproved === null ? excerpt : null,
-          }
-        : { ...base, ...none, impossible: sources.impossible };
+        ? { ...base, notApproved: sources.notApproved }
+        : { ...base, impossible: sources.impossible };
     case "error":
-      return { ...base, ...none, impossible: sources.impossible };
+      return { ...base, impossible: sources.impossible };
     case "exited":
-      return {
-        ...base,
-        ...none,
-        notApproved: sources.notApproved,
-        impossible: sources.impossible,
-      };
+      return { ...base, notApproved: sources.notApproved, impossible: sources.impossible };
   }
 };
 
@@ -135,29 +117,39 @@ const SENTENCES: Readonly<Record<ReturnOutcome, string>> = {
   exited: "Claude Code exited while the issue was still open.",
 };
 
+const STOP_SENTENCES: Readonly<Record<StopKind, string>> = {
+  question: "It asked a question.",
+  permission: "It waits on a permission for a command or a tool.",
+  auth: "It waits on a login to Claude Code.",
+  "usage-limit": "It hit an error: the usage limit was reached.",
+  asleep: "It hit an error: the computer went to sleep in the middle of an answer.",
+  api: "It hit an error: the Claude API failed or did not answer.",
+  model: "It hit an error: the model is not available.",
+};
+
+const whereTheRestIs = (ctx: ReturnContext): string =>
+  [
+    ctx.session === null
+      ? "The details are in the run's session on the machine that ran it."
+      : `The details are in the run's session. To open it, run \`claude --resume ${ctx.session}\` in this repository's clone on the machine that ran it.`,
+    ...(ctx.stop === "question" && ctx.unansweredQuestions === null
+      ? [
+          "The run did not write its question down, and the session may not hold it: ask the session what it needs.",
+        ]
+      : []),
+  ].join(" ");
+
 const CLOSING =
   "Answer here or update the issue body, then remove the `ask` label, and a drive picks the issue up again.";
 
-const fenceOf = (text: string): string => {
-  const longest = Math.max(0, ...[...text.matchAll(/`+/gu)].map((m) => m[0].length));
-  return "`".repeat(Math.max(3, longest + 1));
-};
-
-type Part = {
-  readonly heading: string;
-  readonly content: string;
-  readonly keep: "start" | "end";
-  readonly fence: boolean;
-};
+type Part = { readonly heading: string; readonly content: string };
 
 const leftOut = (k: number): string => `… (${k} characters left out)`;
 
 const SEP = "\n\n";
 
-const partText = (part: Part, content: string): string => {
-  const fence = fenceOf(part.content);
-  return `${SEP}### ${part.heading}${SEP}${part.fence ? `${fence}\n${content}\n${fence}` : content}`;
-};
+const partText = (part: Part, content: string): string =>
+  `${SEP}### ${part.heading}${SEP}${content}`;
 
 const noteAlone = (part: Part): string =>
   `${SEP}${leftOut(partText(part, part.content).length - SEP.length)}`;
@@ -178,8 +170,7 @@ const cutPart = (part: Part, room: number): string => {
   if (kept === 0) {
     return noteAlone(part);
   }
-  const content = part.keep === "start" ? part.content.slice(0, kept) : part.content.slice(-kept);
-  return `${partText(part, content)}${SEP}${leftOut(k)}`;
+  return `${partText(part, part.content.slice(0, kept))}${SEP}${leftOut(k)}`;
 };
 
 export const renderReturnComment = (
@@ -188,7 +179,7 @@ export const renderReturnComment = (
 ): string => {
   const head = [
     `${RETURNED_PREFIX} the ${ctx.kind} run stopped.`,
-    SENTENCES[ctx.outcome],
+    ctx.stop === null ? SENTENCES[ctx.outcome] : STOP_SENTENCES[ctx.stop],
     ...(ctx.prs.length === 0
       ? []
       : [
@@ -203,38 +194,14 @@ export const renderReturnComment = (
           `### Why it stopped${SEP}Reason: \`${ctx.impossible.reason}\`\nCheck: ${ctx.impossible.check}`,
         ]),
   ].join(SEP);
-  const tail = `${SEP}${CLOSING}`;
+  const tail = `${SEP}${whereTheRestIs(ctx)}${SEP}${CLOSING}`;
   const parts: readonly Part[] = [
     ...(ctx.unansweredQuestions === null
       ? []
-      : [
-          {
-            heading: "Open questions",
-            content: ctx.unansweredQuestions,
-            keep: "start",
-            fence: false,
-          } as const,
-        ]),
+      : [{ heading: "Open questions", content: ctx.unansweredQuestions }]),
     ...(ctx.notApproved === null
       ? []
-      : [
-          {
-            heading: "Review findings left open",
-            content: ctx.notApproved,
-            keep: "start",
-            fence: false,
-          } as const,
-        ]),
-    ...(ctx.terminalExcerpt === null
-      ? []
-      : [
-          {
-            heading: "Last lines of the terminal",
-            content: ctx.terminalExcerpt,
-            keep: "end",
-            fence: true,
-          } as const,
-        ]),
+      : [{ heading: "Review findings left open", content: ctx.notApproved }]),
   ];
   const whole = `${head}${parts.map((part) => partText(part, part.content)).join("")}${tail}`;
   if (whole.length <= maxChars) {

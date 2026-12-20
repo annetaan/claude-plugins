@@ -356,8 +356,10 @@ const terminalFrom = (found: ModelTerminal): DriveTerminal => ({
   issue: found.deps ? null : found.issue,
   live: found.live,
   status: AGENT_STATES[found.status.tag],
+  stop: null,
   statusMs: found.status.tag === "DoneAfterClose" ? DONE_AFTER_CLOSE_MS : DONE_BEFORE_CLOSE_MS,
   createdMs: 0,
+  session: null,
 });
 
 const endFrom = (number: number, found: ModelIssue): IssueEnd => ({

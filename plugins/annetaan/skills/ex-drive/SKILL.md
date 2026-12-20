@@ -81,4 +81,5 @@ belongs in a session of its own.
   takes off an `ask` that another machine's late return added.
 - When another machine took a run's issue, the drive closes that run's open pull request, deletes its branches and
   removes its worktrees, with the work reports moved to the main clone. When a person took it, all of these stay.
-- Each run starts with the user's own settings and permissions, and nothing is added to its command line.
+- Each run starts with the user's own settings and permissions, and its command line adds only Remote Control and the
+  session's id, no setting or permission.

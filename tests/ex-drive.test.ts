@@ -19,6 +19,7 @@ import {
   DEFAULT_RUNS,
   DRIVE_BASH_MAX_MS,
   driveLabels,
+  driveTerminalOf,
   POLL_SECONDS,
   serveArgv,
   WAIT_CEILING_SECONDS,
@@ -416,8 +417,17 @@ const takenOf = (out: Json): readonly string[] =>
     ].join(" "),
   );
 
+const SESSION = "00000000-0000-4000-8000-000000000000";
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
+
+const withFixedSession = (args: readonly string[]): readonly string[] =>
+  args.map((arg, i) => (args[i - 1] === "--session-id" && UUID.test(arg) ? SESSION : arg));
+
 const hcCalls = (calls: readonly (readonly string[])[], command: string) =>
-  calls.filter((call) => call[0] === "hc" && call[1] === command).map((call) => call.slice(1));
+  calls
+    .filter((call) => call[0] === "hc" && call[1] === command)
+    .map((call) => withFixedSession(call.slice(1)));
 
 const withJson = (args: readonly string[]): readonly string[] => [
   args[0] ?? "",
@@ -426,7 +436,7 @@ const withJson = (args: readonly string[]): readonly string[] => [
 ];
 
 const runArgs = (start: Start): readonly string[] =>
-  withJson(childRun(work, SPACE, start, drivePath));
+  withJson(childRun(work, SPACE, start, drivePath, SESSION));
 
 test("childRun passes the drive's PATH to claude", () => {
   const cases: readonly (readonly [Start, string, string])[] = [
@@ -443,16 +453,44 @@ test("childRun passes the drive's PATH to claude", () => {
     ],
   ];
   for (const [start, name, prompt] of cases) {
-    const argv = childRun("/w", SPACE, start, "/a:/b");
+    const argv = childRun("/w", SPACE, start, "/a:/b", SESSION);
     assert.deepEqual(argv.slice(argv.indexOf("env")), [
       "env",
       "PATH=/a:/b",
       "claude",
       "--remote-control",
       name,
+      "--session-id",
+      SESSION,
       "--",
       prompt,
     ]);
+  }
+});
+
+test("childRun gives claude its session id", () => {
+  const start: Start = { kind: "workflow", issue: 5, url: issueUrl(5) };
+  const argv = childRun("/w", SPACE, start, "/a:/b", SESSION);
+  assert.deepEqual(argv.slice(-4), ["--session-id", SESSION, "--", argv.at(-1)]);
+  const detail = { address: "t3", created_ms: 1, labels: { "annetaan.ex-drive": "run" } };
+  assert.equal(driveTerminalOf({ ...detail, argv })?.session, SESSION);
+  assert.equal(
+    driveTerminalOf({ ...detail, argv: ["claude", "--", "--session-id", "x"] })?.session,
+    null,
+  );
+  assert.equal(driveTerminalOf(detail)?.session, null);
+});
+
+test("a round gives each run it starts a session id of its own", () => {
+  afterDeps({ issues: judged([plain(5), plain(6)]) });
+  const got = serveAsked();
+  const ids = got.calls
+    .filter((call) => call[0] === "hc" && call[1] === "run")
+    .map((call) => call[call.indexOf("--session-id") + 1] ?? "");
+  assert.equal(ids.length, 2);
+  assert.equal(new Set(ids).size, 2);
+  for (const id of ids) {
+    assert.match(id, UUID);
   }
 });
 
@@ -639,8 +677,8 @@ test("start opens the ex-drive tab with the restricted serve argv", () => {
     ["label", "--json", "t9", ...driveLabels(work, 3, 10)],
   ]);
   assert.ok(
-    !childRun(work, SPACE, { kind: "workflow", issue: 5, url: "u" }, drivePath).some((arg) =>
-      arg.includes("BASH_MAX_TIMEOUT_MS"),
+    !childRun(work, SPACE, { kind: "workflow", issue: 5, url: "u" }, drivePath, SESSION).some(
+      (arg) => arg.includes("BASH_MAX_TIMEOUT_MS"),
     ),
   );
 });
@@ -906,7 +944,14 @@ test("a round after deps claims and starts runs that end with the drive, with th
     assert.deepEqual(args.slice(0, 4), ["run", "--json", "--bg", "--no-notify"]);
     assert.ok(args.includes("herdr.space=s1"));
   }
-  assert.deepEqual(runs[0]?.slice(-5, -1), ["claude", "--remote-control", "proj: #5", "--"]);
+  assert.deepEqual(runs[0]?.slice(-7, -1), [
+    "claude",
+    "--remote-control",
+    "proj: #5",
+    "--session-id",
+    SESSION,
+    "--",
+  ]);
   assert.equal(runs[0]?.at(-1), "/annetaan:ex-workflow https://github.com/o/r/issues/5");
   assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t2"]]);
   assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t2"]]);
@@ -2019,7 +2064,7 @@ test("a round returns a stopped run with a comment, ask, and no assignee or driv
     assert.ok(body.startsWith("**[ex-drive]** Returned: the workflow run stopped."));
     assert.match(body, /^- https:\/\/github\.com\/o\/r\/pull\/50 \(draft\)$/mu);
     assert.match(body, /### Open questions\n\n### 1\. Which store\?/u);
-    assert.match(body, /^Do you want to proceed\?$/mu);
+    assert.doesNotMatch(body, /Do you want to proceed/u);
     assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
     const [announcedAt = -1, commentsAt = -1, issueAt = -1, editAt = -1] = giveBackCalls(got.calls);
     inOrder([
@@ -2036,17 +2081,85 @@ test("a round returns a stopped run with a comment, ask, and no assignee or driv
       got.calls.filter((call) => call.join(" ") === "gh api repos/o/r/issues/5").length,
       1,
     );
-    assert.deepEqual(hcCalls(got.calls, "read"), [["read", "--json", "t3"]]);
+    assert.deepEqual(hcCalls(got.calls, "read"), []);
     assert.deepEqual(hcCalls(got.calls, "kill"), [
       ["kill", "--json", "t2"],
       ["kill", "--json", "t3"],
     ]);
-    const readAt = got.calls.findIndex((call) => call[0] === "hc" && call[1] === "read");
-    const killAt = got.calls.findIndex((call) => call.join(" ") === "hc kill --json t3");
-    assert.ok(readAt < killAt, "the screen is read before the kill");
     assert.ok(hcCalls(got.calls, "rm").some((call) => call[2] === "t3"));
     assert.match(ownComment(), /^Issues: none$/mu);
     assert.doesNotMatch(ownComment(), /^Giving back: /mu);
+  } finally {
+    rmSync(join(work, ".claude/worktrees"), { recursive: true, force: true });
+  }
+});
+
+const returnedBody = (stopped: Terminal): { readonly body: string; readonly reads: number } => {
+  setup({
+    terminals: [drive(), stopped],
+    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
+  });
+  const got = serveAsked();
+  const posted = fakeState().notes.filter((n) => n.issue === 5);
+  assert.equal(posted.length, 1);
+  return { body: posted[0]?.body ?? "", reads: hcCalls(got.calls, "read").length };
+};
+
+const STATES = {
+  asks: { state: "blocked", kind: "permission" },
+  error: { state: "error" },
+  ended: { state: "done" },
+  exited: null,
+} as const;
+
+test("a return comment holds nothing of the terminal", () => {
+  const seen = "answer: どうしますか /Users/someone/private";
+  const sentences = {
+    asks: "It waits on a permission for a command or a tool.",
+    error: "It hit an error.",
+    ended: "It ended without merging.",
+    exited: "Claude Code exited while the issue was still open.",
+  };
+  for (const outcome of ["asks", "error", "ended", "exited"] as const) {
+    const status = STATES[outcome];
+    const { body, reads } = returnedBody({
+      ...child("t3", "run", 5, status !== null, null),
+      status: status === null ? null : { ...status, msg: seen },
+      screen: `\u001b[1m${seen}\u001b[0m\n`,
+      argv: ["claude", "--session-id", SESSION, "--", "/annetaan:ex-workflow https://x/5"],
+    });
+    assert.deepEqual(body.split("\n\n").slice(0, 3), [
+      "**[ex-drive]** Returned: the workflow run stopped.",
+      sentences[outcome],
+      `The details are in the run's session. To open it, run \`claude --resume ${SESSION}\` in this repository's clone on the machine that ran it.`,
+    ]);
+    assert.doesNotMatch(body, /どうしますか|\/Users\/someone\/private/u, outcome);
+    assert.equal(reads, 0, outcome);
+  }
+});
+
+test("a question written to questions.md is in the return comment", () => {
+  const workdir = join(work, ".claude/worktrees/run-x/work-reports/2026-12-17-0000-abc");
+  mkdirSync(workdir, { recursive: true });
+  writeFileSync(join(workdir, "run.json"), RUN_JSON(5));
+  writeFileSync(
+    join(workdir, "questions.md"),
+    "### The design is not feasible. What happens to the issue?\n\nOnly you know: whether it is still wanted.\n\n- Close it (recommended): nothing is built\n- Rewrite it: a new run starts\n\n### Which branch?\n\n- main\n\nAnswered: main\n",
+  );
+  try {
+    for (const status of [
+      { state: "blocked", kind: "question" },
+      { state: "done" },
+      { state: "error" },
+    ]) {
+      const { body } = returnedBody({ ...child("t3", "run", 5, true, null), status });
+      assert.match(
+        body,
+        /### Open questions\n\n### The design is not feasible\. What happens to the issue\?\n\nOnly you know: whether it is still wanted\.\n\n- Close it \(recommended\): nothing is built\n- Rewrite it: a new run starts\n\nThe details are in/u,
+      );
+      assert.doesNotMatch(body, /Which branch|Answered:|did not write its question down/u);
+    }
   } finally {
     rmSync(join(work, ".claude/worktrees"), { recursive: true, force: true });
   }

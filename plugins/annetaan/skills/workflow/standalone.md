@@ -108,7 +108,7 @@ When the design comes back:
   take **Ending with nothing changed** in `worktree.md`: no branch, no pull request, and no entry in
   `IMPOSSIBLE.md`, because the request is not one a level or a model failed, it is one for pj-plan. The run ends
   there.
-- **If feasibility is "no" or "conditional"**, hand that to the user and wait. Do not walk past it.
+- **If feasibility is "no" or "conditional"**, hand that to the user, as **A question to the user** in `SKILL.md` says, and wait. Do not walk past it.
 - **An open question with no `Only you know:` line goes back.** Ask the design session through **Sending to the design session** in `SKILL.md` to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`.
 - **The design is `<WORKDIR>/design.md`.** When it is missing, make the design session write it through **Sending to the design session** in `SKILL.md`.
 
@@ -146,7 +146,7 @@ pull request on its own.
 
 **Ask the open questions**, when the design has any. They go to the user with `AskUserQuestion`. **One call holds
 four questions at most**, so ask in as many calls as it takes, in the order the design gives them. Send the answers
-back through **Sending to the design session** in `SKILL.md` so the design session can settle them: it keeps each question in `<WORKDIR>/design.md` with the user's answer on an `Answered:` line,
+back through **Sending to the design session** in `SKILL.md` so the design session can settle them: it keeps each question in `<WORKDIR>/design.md` with the user's answer, in the repository's language, on an `Answered:` line,
 and rewrites the design for that answer. Each question carries its `Only you know:` line. A question that also
 carries a `Try it:` line is asked as **A question to try** in `<plugin>/shared/between-skills.md` says, read only then.
 With no open question, ask nothing.
@@ -192,7 +192,7 @@ The shared steps run as written, with these settled here.
 
 - **The branch** runs right after the start message. **Begin** in `SKILL.md` already ran before **Design**.
 - **After the commit** (**Commit** in `loop.md`), go to **Bringing the base in**. The implementation session and the seats go on to it alive.
-- **The round cap** of any scope, and **When no seat reports** under **Review** in `loop.md` when none reports again: when `cap` of `<plugin>/scripts/flow.sh status <WT>` is true, stop and report to the user. Lay out what is still open and what each side said, and ask for a decision. **The changes are sitting uncommitted in `<WT>`.** Say that, say that the worktree stays as it is, and say that `/annetaan:cleanup` removes it, discarding the work, once the user decides. If the user says keep going after the cap, run `<plugin>/scripts/flow.sh prompt <WT> respond <scope>` and go to **Respond** in `loop.md`: `cap` stays true from then on, and no longer stops the run.
+- **The round cap** of any scope, and **When no seat reports** under **Review** in `loop.md` when none reports again: when `cap` of `<plugin>/scripts/flow.sh status <WT>` is true, stop and report to the user. Lay out what is still open and what each side said, and ask for a decision, as **A question to the user** in `SKILL.md` says. **The changes are sitting uncommitted in `<WT>`.** Say that, say that the worktree stays as it is, and say that `/annetaan:cleanup` removes it, discarding the work, once the user decides. If the user says keep going after the cap, run `<plugin>/scripts/flow.sh prompt <WT> respond <scope>` and go to **Respond** in `loop.md`: `cap` stays true from then on, and no longer stops the run.
 - **A change to the design itself** under **When the design breaks** in `loop.md` goes back to the user the same way a "no" or "conditional" in **Design** does.
 - **When the user says stop** at any point, stop and report.
 
@@ -231,7 +231,8 @@ that `/annetaan:settings` can offer it again once the level, the runner or the m
 A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet. Neither does `Split: pj-plan` in
 **Design**: the request goes to pj-plan, and no level or model failed it.
 
-1. **Ask what was missing**, unless the user already said it in this conversation. One `AskUserQuestion`:
+1. **Ask what was missing**, unless the user already said it in this conversation, as **A question to the user** in
+   `SKILL.md` says. One `AskUserQuestion`:
 
    ```
    AskUserQuestion: The run stopped without a pull request. What was missing?
@@ -243,7 +244,8 @@ A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet. N
 
    The answers give `--missing vague`, `--missing check` and `--missing model`. `Skip` gives no `--missing`. An answer
    under Other goes as `--missing "<the answer>"`, and what the user already said goes the same way.
-2. **Record it**, with the reason of the stop:
+2. **Record it**, with the reason of the stop, and `--check` in the repository's language, because `ex-drive` posts it
+   on the issue:
 
    ```bash
    <plugin>/scripts/flow.sh impossible <WT> --reason <reason> [--check "<what stopped it>"] [--missing <answer>]

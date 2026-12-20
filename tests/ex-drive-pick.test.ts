@@ -68,8 +68,10 @@ const term = (
   issue,
   live: true,
   status,
+  stop: null,
   statusMs: 100,
   createdMs: 1,
+  session: null,
   ...more,
 });
 

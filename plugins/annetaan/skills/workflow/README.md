@@ -345,6 +345,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
   checks.md      the check wanted: lines of the commit reports, written by the main session
   restarts.md    one line each time the implementation session's context ran out, written by the main session
   merge.md       the design of a merge task, written by the main session
+  questions.md   each question the run asked the user that design.md does not hold, with its `Answered:` line once the
+                 answer came, written by the main session before it asks, and read by ex-drive when the run stops
   prompts/       the prompt of each sub-agent call, written by flow.sh prompt, seats and round, and the design-reply-<n>.md
                  turns, written by the main session
   decisions.md   the design decisions seat a judged at the finish, or `None.`

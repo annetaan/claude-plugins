@@ -12,7 +12,7 @@ export type Terminal = {
   address: string;
   agent: string | null;
   state: "live" | "finished";
-  status: { state: string } | null;
+  status: { state: string; kind?: string; msg?: string } | null;
   status_ms?: number;
   created_ms?: number;
   labels: Record<string, string>;
