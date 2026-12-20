@@ -12,6 +12,7 @@ import {
   parseLevelFile,
   runIssues,
   showFields,
+  type LevelFields,
   type LevelRead,
   type MergedPr,
 } from "./pure/level-file.ts";
@@ -86,10 +87,11 @@ const today = (): string => {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 };
 
-const show = (dir: string, override: string | null): string => {
-  const where = cloneDir(dir);
-  return statusLine({ status: "ok", ...showFields(readFile(where), override, today()) });
-};
+export const levelOf = (dir: string, override: string | null): LevelFields =>
+  showFields(readFile(cloneDir(dir)), override, today());
+
+const show = (dir: string, override: string | null): string =>
+  statusLine({ status: "ok", ...levelOf(dir, override) });
 
 const evaluatedDate = (where: string): string | null => {
   const read = readFile(where);

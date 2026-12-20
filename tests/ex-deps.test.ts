@@ -19,6 +19,22 @@ import {
   renderRecord,
   type FileTouch,
 } from "../plugins/annetaan/scripts/pure/deps-record.ts";
+import {
+  callsPath,
+  DASHBOARD,
+  fakes,
+  statePath,
+  turnsPath,
+  writesPath,
+  type Call,
+  type Entry,
+  type FakeComment,
+  type FakeIssue,
+  type FakeState,
+  type Judged,
+  type Turn,
+} from "./ex-deps-fakes.ts";
+import { fakeCommands } from "./fake-commands.ts";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/skills/ex-deps/scripts/deps.sh");
 
@@ -28,224 +44,21 @@ after(() => {
 });
 
 const home = join(tmp, "home");
-const bin = join(tmp, "bin");
-const fake = join(tmp, "fake");
 const work = join(tmp, "work");
-for (const dir of [home, bin, fake]) {
-  mkdirSync(dir, { recursive: true });
-}
-const state = join(fake, "state.json");
-const writes = join(fake, "writes.log");
-const turnsFile = join(fake, "turns.json");
-const callsFile = join(fake, "calls.log");
+mkdirSync(home);
+const state = statePath(tmp);
+const writes = writesPath(tmp);
+const turnsFile = turnsPath(tmp);
+const callsFile = callsPath(tmp);
 
-writeFileSync(
-  join(fake, "gh.mjs"),
-  `import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
-const args = process.argv.slice(2);
-const state = JSON.parse(readFileSync(${JSON.stringify(state)}, "utf8"));
-const save = () => writeFileSync(${JSON.stringify(state)}, JSON.stringify(state));
-const log = (line) => appendFileSync(${JSON.stringify(writes)}, line + "\\n");
-const byNo = (n) => state.issues.find((i) => i.number === n);
-const names = (labels) => ({ nodes: labels.map((name) => ({ name })) });
-const said = args.join(" ");
-const url = (n) => "https://github.com/o/r/issues/" + n;
-const field = (name) => (args.find((a) => a.startsWith(name + "=")) ?? "").slice(name.length + 1);
-const flag = (name) => args[args.indexOf(name) + 1];
-const listed = args.find((a) => a.startsWith("repos/o/r/issues?labels="));
-const commentPath = args.find((a) => /^repos[/]o[/]r[/]issues[/](?:[0-9]+[/]comments|comments[/][0-9]+)$/u.test(a));
-const issuePath = args.find((a) => /^repos[/]o[/]r[/]issues[/][0-9]+$/u.test(a));
-const at = () => new Date().toISOString();
-const commentById = (id) => state.issues.flatMap((i) => i.comments.map((c) => [i, c])).find(([, c]) => c.id === id);
-if (state.failOn !== null && said.startsWith(state.failOn) && (!state.failAfterPost || state.posted)) {
-  process.stderr.write("HTTP 502\\n");
-  process.exit(1);
-}
-if (said === "repo view --json nameWithOwner") {
-  process.stdout.write(JSON.stringify({ nameWithOwner: "o/r" }));
-} else if (said === "api user --jq .login") {
-  process.stdout.write(state.login + "\\n");
-} else if (args[0] === "api" && listed !== undefined) {
-  const query = new URLSearchParams(listed.split("?")[1]);
-  for (const i of state.issues) {
-    if (i.labels.includes(query.get("labels")) && i.state === query.get("state").toUpperCase() && !state.unlisted.includes(i.number)) {
-      process.stdout.write(i.number + "\\n");
-    }
-  }
-} else if (args[0] === "api" && commentPath !== undefined && !args.includes("--input")) {
-  const method = args.includes("-X") ? flag("-X") : args.includes("-f") ? "POST" : "GET";
-  const parts = commentPath.split("/");
-  if (method === "GET") {
-    for (const c of byNo(Number(parts[4])).comments) {
-      process.stdout.write(JSON.stringify({ id: c.id, login: c.login ?? state.login, body: c.body,
-        created_at: c.updated_at ?? at(), updated_at: c.updated_at ?? at() }) + "\\n");
-    }
-  } else if (method === "POST") {
-    const n = Number(parts[4]);
-    state.nextId += 1;
-    state.posted = true;
-    byNo(n).comments.push({ id: state.nextId, login: state.login, body: field("body"), updated_at: at() });
-    for (const rival of state.rivals.splice(0)) byNo(n).comments.push(rival);
-    log("dashboard: post " + n + " " + field("body").split(" (")[0]);
-    process.stdout.write(state.nextId + "\\n");
-  } else {
-    const found = commentById(Number(parts[5]));
-    if (found === undefined) {
-      process.stderr.write("gh: Not Found (HTTP 404)\\n");
-      process.exit(1);
-    }
-    const [issue, c] = found;
-    if (method === "DELETE") {
-      issue.comments = issue.comments.filter((other) => other !== c);
-      log("dashboard: delete " + c.id);
-    } else {
-      c.body = field("body");
-      c.updated_at = at();
-      log("dashboard: edit " + c.id);
-    }
-  }
-} else if (args[0] === "api" && issuePath !== undefined) {
-  const n = Number(issuePath.split("/")[4]);
-  if (field("body").length > 65536) {
-    process.stderr.write("gh: Validation Failed: body is too long (HTTP 422)\\n");
-    process.exit(1);
-  }
-  byNo(n).body = field("body");
-  log("dashboard: body " + n);
-  process.stdout.write(url(n) + "\\n");
-} else if (args[0] === "issue" && args[1] === "create") {
-  state.nextIssue += 1;
-  const n = state.nextIssue;
-  if (state.lagging) state.unlisted.push(n);
-  state.issues.push({ number: n, title: flag("--title"), body: flag("--body"), labels: [flag("--label")],
-    assignees: [], parent: null, state: "OPEN", blockedBy: [], comments: [] });
-  log("dashboard: create " + n);
-  process.stdout.write(url(n) + "\\n");
-} else if (args[0] === "issue" && args[1] === "reopen") {
-  byNo(Number(args[2])).state = "OPEN";
-  log("dashboard: reopen " + args[2]);
-} else if (args[0] === "issue" && args[1] === "close") {
-  const n = Number(args[2]);
-  byNo(n).state = "CLOSED";
-  state.nextId += 1;
-  byNo(n).comments.push({ id: state.nextId, login: state.login, body: flag("--comment"), updated_at: at() });
-  log("dashboard: close " + n + " " + flag("--comment"));
-} else if (args[0] === "issue" && args[1] === "view") {
-  const i = byNo(Number(args[2]));
-  process.stdout.write(JSON.stringify({ number: i.number, url: url(i.number), body: i.body }));
-} else if (args[0] === "label" && args[1] === "create" && args[2] !== "ask") {
-  log("dashboard: label " + args[2]);
-} else if (args[0] === "api" && args[1] === "graphql") {
-  const open = state.issues.filter((i) => i.state === "OPEN");
-  process.stdout.write(JSON.stringify({ data: { repository: {
-    label: state.ask ? { name: "ask" } : null,
-    refs: { nodes: state.refs.map((name) => ({ name })) },
-    issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: open.map((i) => ({
-      number: i.number, title: i.title, url: "https://github.com/o/r/issues/" + i.number, body: i.body,
-      labels: names(i.labels),
-      assignees: { nodes: i.assignees.map((login) => ({ login })) },
-      parent: i.parent === null ? null : { number: i.parent, labels: names(byNo(i.parent).labels) },
-      subIssues: { nodes: state.issues.filter((s) => s.parent === i.number)
-        .map((s) => ({ number: s.number, title: s.title, body: s.body, state: s.state })) },
-      blockedBy: { nodes: i.blockedBy.map((n) => ({ number: n, state: byNo(n).state })) },
-      comments: { nodes: i.comments.map((c) => ({ databaseId: c.id, body: c.body })) },
-    })) },
-  } } }));
-} else if (args[0] === "label" && args[1] === "create") {
-  state.ask = true;
-  log("label create " + args[2]);
-} else if (args[0] === "issue" && args[1] === "edit") {
-  const issue = byNo(Number(args[2]));
-  const by = Number(args[4]);
-  const reaches = (from, to, seen = new Set()) =>
-    from === to || (!seen.has(from) && (seen.add(from), byNo(from).blockedBy.some((n) => reaches(n, to, seen))));
-  if (args[3] === "--add-blocked-by" && reaches(by, issue.number)) {
-    process.stderr.write("this dependency would create a cycle (addBlockedBy)\\n");
-    process.exit(1);
-  }
-  issue.blockedBy = args[3] === "--add-blocked-by"
-    ? [...issue.blockedBy, by] : issue.blockedBy.filter((n) => n !== by);
-  log("issue edit " + args.slice(2).join(" "));
-} else if (args[0] === "api" && args[1] === "-X") {
-  const body = JSON.parse(readFileSync(0, "utf8")).body;
-  const path = args[3];
-  if (args[2] === "POST") {
-    const n = Number(path.split("/")[4]);
-    state.nextId += 1;
-    byNo(n).comments.push({ id: state.nextId, body });
-    log("comment " + n);
-  } else {
-    const id = Number(path.split("/").at(-1));
-    for (const i of state.issues) {
-      for (const c of i.comments) {
-        if (c.id === id) { c.body = body; log("comment edit " + i.number); }
-      }
-    }
-  }
-  process.stdout.write("{}");
-} else {
-  process.stderr.write("fake gh: unexpected " + said + "\\n");
-  process.exit(1);
-}
-save();
-`,
-);
-writeFileSync(
-  join(bin, "gh"),
-  `#!/usr/bin/env bash\nexec '${process.execPath}' '${join(fake, "gh.mjs")}' "$@"\n`,
-  { mode: 0o755 },
+const commands = fakeCommands(
+  tmp,
+  join(import.meta.dirname, "ex-deps-fakes.ts"),
+  Object.keys(fakes),
 );
 
-writeFileSync(
-  join(fake, "claude.mjs"),
-  `import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-const prompt = readFileSync(0, "utf8");
-const issues = JSON.parse(/\\n<issues>\\n([^]*?)\\n<[/]issues>\\n/u.exec(prompt)[1]);
-appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(),
-  memoryOff: process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY ?? null, prompt, issues }) + "\\n");
-appendFileSync(${JSON.stringify(writes)}, "dashboard: judge\\n");
-const [turn = {}, ...rest] = JSON.parse(readFileSync(${JSON.stringify(turnsFile)}, "utf8"));
-writeFileSync(${JSON.stringify(turnsFile)}, JSON.stringify(rest));
-const state = JSON.parse(readFileSync(${JSON.stringify(state)}, "utf8"));
-for (const i of state.issues) {
-  Object.assign(i, turn.edits?.[i.number] ?? {});
-  if (i.labels.includes("deps-dashboard")) {
-    if (turn.ageMs !== undefined) {
-      for (const c of i.comments) c.updated_at = new Date(Date.now() - turn.ageMs).toISOString();
-    }
-    if (turn.rival !== undefined) i.comments.unshift(turn.rival);
-  }
-}
-writeFileSync(${JSON.stringify(state)}, JSON.stringify(state));
-const entry = (n) => {
-  const v = turn.verdicts?.[n] ?? {};
-  return {
-    number: n,
-    files: (v.files ?? []).map((file) => (typeof file === "string" ? { path: file, kind: "wide" } : file)),
-    needs: (v.needs ?? []).map((number) => ({ number, why: "#" + n + " uses #" + number })),
-    neededBy: (v.neededBy ?? []).map((number) => ({ number, why: "#" + number + " uses #" + n })),
-  };
-};
-const entries = turn.entries ?? issues
-  .filter((i) => i.judge && !(turn.leaveOut ?? []).includes(i.number)).map((i) => entry(i.number));
-if (turn.late) process.stdout.write(JSON.stringify({ result: "late", structured_output: { issues: entries } }));
-if (turn.sleepMs !== undefined) await new Promise((done) => setTimeout(done, turn.sleepMs));
-process.stderr.write(turn.stderr ?? "");
-if (turn.exit === undefined) {
-  process.stdout.write(turn.stdout ?? JSON.stringify({ structured_output: { issues: entries } }));
-}
-process.exitCode = turn.exit ?? 0;
-`,
-);
-writeFileSync(
-  join(bin, "claude"),
-  `#!/usr/bin/env bash\nexec '${process.execPath}' '${join(fake, "claude.mjs")}' "$@"\n`,
-  { mode: 0o755 },
-);
-
-const env = {
+const base = {
   ...process.env,
-  PATH: `${bin}:${process.env["PATH"] ?? ""}`,
   HOME: home,
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_CEILING_DIRECTORIES: tmp,
@@ -254,6 +67,9 @@ const env = {
   GIT_COMMITTER_NAME: "t",
   GIT_COMMITTER_EMAIL: "t@example.com",
 };
+type Env = Readonly<Record<string, string | undefined>>;
+const env: Env = { ...base, ...commands.inProcess };
+const executables: Env = { ...base, ...commands.asExecutables };
 
 const git = (...args: readonly string[]): void => {
   const result = spawnSync("git", args, { cwd: work, env, encoding: "utf8" });
@@ -295,35 +111,6 @@ const setSetting = (text: string | null): void => {
 const settingsWith = (excludeLabels: string): string =>
   `---\nlevel: standard\nrunners:\n  workflow-design: claude\nexpress: true\n${excludeLabels}\nmerge-resolver: bash resolve.sh\nevaluated: 2026-12-07\nreview-by: 2099-01-01\n---\n\nHeld back.\n`;
 
-type FakeIssue = {
-  number: number;
-  title: string;
-  body: string;
-  labels: string[];
-  assignees: string[];
-  parent: number | null;
-  state: string;
-  blockedBy: number[];
-  comments: FakeComment[];
-};
-
-type FakeComment = { id: number; body: string; login?: string; updated_at?: string };
-
-type Fake = {
-  ask: boolean;
-  refs: string[];
-  nextId: number;
-  nextIssue: number;
-  login: string;
-  failOn: string | null;
-  failAfterPost: boolean;
-  posted: boolean;
-  lagging: boolean;
-  unlisted: number[];
-  rivals: FakeComment[];
-  issues: FakeIssue[];
-};
-
 const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
   number,
   title: `Issue ${number}`,
@@ -337,8 +124,8 @@ const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
   ...more,
 });
 
-const setup = (issues: readonly FakeIssue[], more: Partial<Fake> = {}): void => {
-  const fresh: Fake = {
+const setup = (issues: readonly FakeIssue[], more: Partial<FakeState> = {}): void => {
+  const fresh: FakeState = {
     ask: true,
     refs: [],
     nextId: 100,
@@ -357,8 +144,7 @@ const setup = (issues: readonly FakeIssue[], more: Partial<Fake> = {}): void => 
   rmSync(writes, { force: true });
 };
 
-const fakeState = (): Fake => JSON.parse(readFileSync(state, "utf8")) as Fake;
-const DASHBOARD = "dashboard: ";
+const fakeState = (): FakeState => JSON.parse(readFileSync(state, "utf8")) as FakeState;
 const logged = (): readonly string[] =>
   existsSync(writes)
     ? readFileSync(writes, "utf8")
@@ -399,41 +185,6 @@ const edit = (n: number, more: Partial<FakeIssue>): void => {
 
 type Json = Record<string, unknown>;
 
-type Judged = {
-  files?: readonly (string | FileTouch)[];
-  needs?: readonly number[];
-  neededBy?: readonly number[];
-};
-
-type Entry = {
-  number: number;
-  files: readonly FileTouch[];
-  needs: readonly { number: number; why: string }[];
-  neededBy: readonly { number: number; why: string }[];
-};
-
-type Turn = {
-  verdicts?: Readonly<Record<number, Judged>>;
-  entries?: readonly Entry[];
-  leaveOut?: readonly number[];
-  exit?: number;
-  stderr?: string;
-  stdout?: string;
-  sleepMs?: number;
-  late?: boolean;
-  ageMs?: number;
-  rival?: FakeComment;
-  edits?: Readonly<Record<number, Partial<FakeIssue>>>;
-};
-
-type Call = {
-  args: readonly string[];
-  cwd: string;
-  memoryOff: string | null;
-  prompt: string;
-  issues: readonly (Json & { number: number; judge: boolean })[];
-};
-
 const judgeTurns = (...turns: readonly Turn[]): void => {
   writeFileSync(turnsFile, JSON.stringify(turns));
   rmSync(callsFile, { force: true });
@@ -450,14 +201,11 @@ const calls = (): readonly Call[] =>
 const judgedIn = (call: Call | undefined): readonly number[] =>
   (call?.issues ?? []).filter((i) => i.judge).map((i) => i.number);
 
-const depsRun = (
-  args: readonly string[] = ["run"],
-  more: Readonly<Record<string, string>> = {},
-): SpawnSyncReturns<string> =>
-  spawnSync(script, args, { cwd: work, env: { ...env, ...more }, encoding: "utf8" });
+const depsRun = (args: readonly string[] = ["run"], from: Env = env): SpawnSyncReturns<string> =>
+  spawnSync(script, args, { cwd: work, env: from, encoding: "utf8" });
 
-const deps = (more: Readonly<Record<string, string>> = {}): Json => {
-  const result = depsRun(["run"], more);
+const deps = (from: Env = env): Json => {
+  const result = depsRun(["run"], from);
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout) as Json;
 };
@@ -803,7 +551,7 @@ test("a judge past its time, one that exits 1 and one with no structured output 
   for (const [turn, said, more] of cases) {
     setup([plain(1), plain(2), judgedIssue(3, [], []), dashboardIssue(50)]);
     judgeTurns(turn);
-    const got = deps(more);
+    const got = deps({ ...executables, ...more });
     assert.equal(got["status"], "ok");
     const lines = [1, 2].flatMap((n) => [`- ${url(n)}`, `  - the judge failed: ${said}`]);
     assert.equal(
@@ -844,7 +592,7 @@ test("no problem is sent back with less than a minute of the judge's time left",
   setSetting(null);
   setup([plain(1), plain(2), dashboardIssue(50)]);
   judgeTurns({ leaveOut: [2] });
-  const got = deps({ EX_DEPS_JUDGE_MS: "59000" });
+  const got = deps({ ...env, EX_DEPS_JUDGE_MS: "59000" });
   assert.deepEqual(partOf(String(got["report"]), "Not judged"), [
     `- ${url(2)}`,
     "  - the judgement has no entry for it",

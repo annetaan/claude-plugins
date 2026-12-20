@@ -969,6 +969,11 @@ The model check, `bash tests/model-check.sh`, searches the Quint models (`*.qnt`
 files (`tests/model-*`) and `.github/actions/quint-evaluator/`. A broken invariant prints a `Replay:` command that shows
 the trace. The first search downloads Quint's evaluator into `~/.quint`.
 
+Test a decision as a pure function. A test that runs the whole script is for the calls it makes and their order, for what
+it writes, and for a call that fails. Getting it wrong: a new rule for which issue goes first gets another round in
+`tests/ex-drive.test.ts`. It belongs in `tests/ex-drive-pick.test.ts`. The fake commands of a script test go through
+`tests/fake-commands.ts`, which answers them in the process that calls them.
+
 On each pull request, CI runs `bash tests/run.sh ci` under Node.js, `bash tests/run.sh full` on Linux under Bun, and the
 `old-node` check. On each push to `main`, it runs `bash tests/run.sh all` on Linux and macOS under Node.js and Bun. A
 pull request that changes `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig.json`, `ts.sh`, the

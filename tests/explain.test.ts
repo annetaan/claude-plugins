@@ -4,6 +4,15 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  callsPath,
+  fakes,
+  statePath,
+  type Call,
+  type FakeIssue,
+  type FakeState,
+} from "./explain-fakes.ts";
+import { fakeCommands } from "./fake-commands.ts";
 
 const root = join(import.meta.dirname, "..");
 const script = join(root, "plugins/annetaan/skills/explain-decision/scripts/explain.sh");
@@ -12,106 +21,16 @@ const tmp = mkdtempSync(join(tmpdir(), "explain-"));
 after(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
-const bin = join(tmp, "bin");
-const fake = join(tmp, "fake");
 const work = join(tmp, "work");
-for (const dir of [bin, fake, work]) {
-  mkdirSync(dir);
-}
-const stateFile = join(fake, "state.json");
-const callsFile = join(fake, "calls.log");
+mkdirSync(work);
+const stateFile = statePath(tmp);
+const callsFile = callsPath(tmp);
 
-const fakeBin = (name: string, body: string): void => {
-  writeFileSync(
-    join(fake, `${name}.mjs`),
-    `import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-const args = process.argv.slice(2);
-const said = args.join(" ");
-const state = JSON.parse(readFileSync(${JSON.stringify(stateFile)}, "utf8"));
-const save = () => writeFileSync(${JSON.stringify(stateFile)}, JSON.stringify(state));
-const out = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
-const fail = (message) => { process.stderr.write(message + "\\n"); process.exit(1); };
-const input = ${name === "claude"} && said.includes("sonnet") ? readFileSync(0, "utf8") : "";
-appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({ name: ${JSON.stringify(name)}, args, cwd: process.cwd(), input, memoryOff: process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY ?? null }) + "\\n");
-${body}
-`,
-  );
-  writeFileSync(
-    join(bin, name),
-    `#!/usr/bin/env bash\nexec '${process.execPath}' '${join(fake, `${name}.mjs`)}' "$@"\n`,
-    { mode: 0o755 },
-  );
-};
-
-fakeBin(
-  "pmset",
-  `if (said === "-g custom") {
-  process.stdout.write("Battery Power:\\n sleep                1\\n" + (state.ac === null ? "" : "AC Power:\\n displaysleep 180\\n sleep                " + state.ac + "\\n"));
-} else if (said === "-g batt") {
-  process.stdout.write("Now drawing from '" + state.source + "'\\n -InternalBattery-0\\t100%\\n");
-} else fail("unexpected pmset " + said);`,
+const commands = fakeCommands(
+  tmp,
+  join(import.meta.dirname, "explain-fakes.ts"),
+  Object.keys(fakes),
 );
-
-fakeBin(
-  "gh",
-  `if (said === "--version") {
-  process.stdout.write("gh version " + state.gh + " (2026-09-15)\\n");
-} else if (said === "auth status") {
-  if (!state.auth) fail("You are not logged into any GitHub hosts.");
-} else if (said === "repo view --json nameWithOwner") {
-  if (!state.repo) fail("no git remotes found");
-  out({ nameWithOwner: "o/r" });
-} else if (args[0] === "issue" && args[1] === "list") {
-  out(state.issues);
-} else if (args[0] === "issue" && args[1] === "comment") {
-  const body = readFileSync(args[args.indexOf("--body-file") + 1], "utf8");
-  const [image] = args[args.indexOf("--attach") + 1].split("#");
-  if (!readFileSync(image).subarray(1, 4).equals(Buffer.from("PNG"))) fail("no image");
-  const issue = state.issues.find((i) => i.url === args[2]);
-  issue.comments.push({ body: body.replace(image, "https://github.com/user-attachments/assets/1") });
-  save();
-} else fail("unexpected gh " + said);`,
-);
-
-fakeBin(
-  "claude",
-  `if (said === "plugin list --json") {
-  out(state.eli5 ? [{ id: "other@x", installPath: "/x" }, { id: "eli5@claude-community", installPath: "/plugins/eli5" }] : [{ id: "other@x", installPath: "/x" }]);
-} else if (said.includes("--model sonnet")) {
-  const title = /# (.*)/.exec(input)[1];
-  if (title.includes("broken")) fail("the model is down");
-  writeFileSync("explanation.html", "<!DOCTYPE html><title>t</title><p>" + title);
-  out({ structured_output: { verdict: title.includes("risky") ? "look" : "close", line: "Because of " + title } });
-} else fail("unexpected claude " + said);`,
-);
-
-fakeBin(
-  "chrome",
-  `const shot = args.find((a) => a.startsWith("--screenshot="));
-const height = Number(args.find((a) => a.startsWith("--window-size=")).split(",")[1]);
-process.exitCode = state.chromeExit;
-if (state.chromeExit !== 0) process.stderr.write("Teardown watchdog expired; recording dump and terminating.");
-if (args.includes("--dump-dom")) {
-  const dom = "<html><head><title>" + state.height + "</title></head></html>";
-  process.stdout.write(state.cuts === "dom" ? dom.slice(0, -9) : dom);
-}
-else if (shot !== undefined) {
-  const size = Buffer.alloc(8);
-  size.writeUInt32BE(960, 0);
-  size.writeUInt32BE(height * 2, 4);
-  const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"), size, Buffer.from("08020000000000000000000000" + "49454e44ae426082", "hex")]);
-  if (state.cuts !== "no image") writeFileSync(shot.slice("--screenshot=".length), state.cuts === "image" ? png.subarray(0, -6) : png);
-}
-else fail("unexpected chrome " + said);`,
-);
-
-type FakeIssue = {
-  readonly number: number;
-  readonly title: string;
-  readonly url: string;
-  readonly body: string;
-  readonly comments: readonly { readonly body: string }[];
-};
 
 const decision = (number: number, title = `Title ${number}`): FakeIssue => ({
   number,
@@ -121,8 +40,8 @@ const decision = (number: number, title = `Title ${number}`): FakeIssue => ({
   comments: [],
 });
 
-const usual = {
-  ac: 0 as number | null,
+const usual: FakeState = {
+  ac: 0,
   source: "AC Power",
   gh: "2.101.0",
   auth: true,
@@ -130,21 +49,13 @@ const usual = {
   eli5: true,
   height: "900",
   chromeExit: 0,
-  cuts: "nothing" as "nothing" | "dom" | "image" | "no image",
-  issues: [] as readonly FakeIssue[],
+  cuts: "nothing",
+  issues: [],
 };
 
-const setup = (more: Partial<typeof usual>): void => {
+const setup = (more: Partial<FakeState>): void => {
   writeFileSync(stateFile, JSON.stringify({ ...usual, ...more }));
   writeFileSync(callsFile, "");
-};
-
-type Call = {
-  readonly name: string;
-  readonly args: readonly string[];
-  readonly cwd: string;
-  readonly input: string;
-  readonly memoryOff: string | null;
 };
 
 const calls = (): readonly Call[] =>
@@ -153,25 +64,21 @@ const calls = (): readonly Call[] =>
     .filter((line) => line !== "")
     .map((line) => JSON.parse(line) as Call);
 
-const env = {
-  ...process.env,
-  PATH: `${bin}:${process.env["PATH"] ?? ""}`,
-  EXPLAIN_CHROME: join(bin, "chrome"),
-};
+type Env = Readonly<Record<string, string | undefined>>;
+const base: Env = { ...process.env, EXPLAIN_CHROME: join(tmp, "bin/chrome") };
+const env: Env = { ...base, ...commands.inProcess };
+const executables: Env = { ...base, ...commands.asExecutables };
 
-const ran = (args: readonly string[], more: Readonly<Record<string, string>> = {}) =>
+const ran = (args: readonly string[], from: Env = env) =>
   spawnSync(script, args, {
     cwd: work,
-    env: { ...env, ...more },
+    env: from,
     encoding: "utf8",
     timeout: 60_000,
   });
 
-const printed = (
-  args: readonly string[],
-  more: Readonly<Record<string, string>> = {},
-): Readonly<Record<string, unknown>> => {
-  const result = ran(args, more);
+const printed = (args: readonly string[], from: Env = env): Readonly<Record<string, unknown>> => {
+  const result = ran(args, from);
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout) as Readonly<Record<string, unknown>>;
 };
@@ -194,8 +101,8 @@ test("check gives the count, the sleep value and the power source", () => {
 });
 
 test("check stops with the reason of the first check that fails", () => {
-  const missing = { EXPLAIN_CHROME: join(tmp, "no-chrome") };
-  const cases: readonly (readonly [string, Partial<typeof usual>])[] = [
+  const missing = { ...env, EXPLAIN_CHROME: join(tmp, "no-chrome") };
+  const cases: readonly (readonly [string, Partial<FakeState>])[] = [
     ["macos", { ac: null, gh: "2.98.0", auth: false, repo: false, eli5: false }],
     ["gh", { gh: "2.98.0", auth: false, repo: false, eli5: false }],
     ["gh-auth", { auth: false, repo: false, eli5: false }],
@@ -225,7 +132,7 @@ test("run refuses while the Mac sleeps on AC power and issues are left", () => {
 
 test("run explains the issues in order, reads no usage, and closes none", () => {
   setup({ issues: [decision(12, "risky move"), decision(4)] });
-  assert.deepEqual(printed(["run"]), {
+  assert.deepEqual(printed(["run"], executables), {
     status: "done",
     explained: [
       {

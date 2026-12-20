@@ -268,7 +268,7 @@ test("showFields gives the file's runners, and the defaults when there is no fil
   };
   assert.deepEqual(showFields(read, null, today)["runners"], given);
   assert.deepEqual(showFields(read, "standard", today)["runners"], given);
-  assert.equal(showFields(read, null, today)["runner"], undefined);
+  assert.equal(Object.hasOwn(showFields(read, null, today), "runner"), false);
   assert.deepEqual(
     showFields({ problem: null, ref: "origin/main", text: null }, null, today)["runners"],
     DEFAULTS,

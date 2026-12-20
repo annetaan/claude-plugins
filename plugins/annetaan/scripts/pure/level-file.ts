@@ -202,11 +202,28 @@ const keptLines = (text: string | null): readonly string[] =>
     ?.filter((entry) => !OWNED_KEYS.has(entry.key))
     .flatMap((entry) => entry.lines) ?? [];
 
+export type LevelFields = {
+  readonly level: string;
+  readonly source: string;
+  readonly evaluated: string | null;
+  readonly reviewBy: string | null;
+  readonly runners: Runners;
+  readonly express: boolean;
+  readonly decisions: Decisions;
+  readonly kept: readonly string[];
+  readonly line: string;
+  readonly agents: ReturnType<typeof showAgents>;
+  readonly seats: ReturnType<typeof showSeats>;
+} & (
+  | { readonly ref: null; readonly warning: string }
+  | { readonly ref: string; readonly warning: string | null }
+);
+
 export const showFields = (
   read: LevelRead,
   override: string | null,
   today: string,
-): Readonly<Record<string, unknown>> => {
+): LevelFields => {
   let level = DEFAULT_LEVEL;
   let source = "default";
   let evaluated: string | null = null;
@@ -215,9 +232,7 @@ export const showFields = (
   let express = false;
   let decisions: Decisions = DEFAULT_DECISIONS;
   let warning: string | null = null;
-  if (read.problem !== null) {
-    warning = `cannot read origin's default branch: ${read.problem}; level ${DEFAULT_LEVEL} unless overridden`;
-  } else if (read.text !== null) {
+  if (read.problem === null && read.text !== null) {
     const file = parseLevelFile(read.text);
     if (file.invalid !== null) {
       warning = `${read.ref}:${SETTINGS_PATH}: ${file.invalid}; ignored`;
@@ -238,21 +253,23 @@ export const showFields = (
     level = override;
     source = "override";
   }
-  return {
-    level,
-    source,
-    ref: read.problem === null ? read.ref : null,
-    evaluated,
-    reviewBy,
-    runners,
-    express,
-    decisions,
-    warning,
+  const settled = { level, source };
+  const settings = { evaluated, reviewBy, runners, express, decisions };
+  const given = {
     kept: keptLines(read.problem === null ? read.text : null),
     line: `level ${level} (${source})`,
     agents: showAgents(level),
     seats: showSeats(level),
   };
+  return read.problem === null
+    ? { ...settled, ref: read.ref, ...settings, warning, ...given }
+    : {
+        ...settled,
+        ref: null,
+        ...settings,
+        warning: `cannot read origin's default branch: ${read.problem}; level ${DEFAULT_LEVEL} unless overridden`,
+        ...given,
+      };
 };
 
 const SCALE = 100;
