@@ -77,9 +77,9 @@ the request, followed by the parts. The main session posts the parts on that iss
    - changes: `git grep -n "fetchUser(" -- .` prints nothing
    ```
 4. **Out of scope**: things the request might be read to include that this change leaves alone.
-5. **Open questions**: only the forks that pass the test in **What a human is asked**, each with its `Only you know: <that thing>` line, the options and your recommendation. A fork whose line cannot be written is settled by you and goes under **Model decisions**. Write "none" when there are none.
+5. **Open questions**: only the forks that pass the test in **What a human is asked**, each with its `Only you know: <that thing>` line, the options and your recommendation. A fork whose line cannot be written is settled by you and goes under **Model decisions**. Each is a `### ` heading under a heading that holds `Open questions`, because `ex-drive` finds it by that. Write "none" when there are none.
 
-   Once the answers come back, each answered question stays here with its `Only you know:` line and its options, followed by a line of its own, `Answered: <the user's answer>`, and the rest of the design is written as if that answer had been there from the start. An answered question is never dropped and never moved under **Model decisions**, because the user settled it, not you.
+   Once the answers come back, each answered question stays here with its `Only you know:` line and its options, followed by a line of its own, `Answered: <the user's answer>`, in the repository's language only, with no quote of the user's words in another one, and the rest of the design is written as if that answer had been there from the start. An answered question is never dropped and never moved under **Model decisions**, because the user settled it, not you.
 
    With `Express:` in your prompt, each open question is written as above and then followed by one line of its own. A question you can take back gets `Answered: <the recommended option> (by model)`, and the design is written for that answer, as for a user's. A question whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract people outside the work rely on, gets `Cannot be taken back: <what>` and stays open for the user.
 

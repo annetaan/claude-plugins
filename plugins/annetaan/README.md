@@ -647,9 +647,10 @@ speaks only when something changed: a run started, closed or was handed back, th
 turn ended, or the time a hold for usage ends came. A run that ends its turn after its issue
 closed has merged and cleaned up, unless the issue is assigned to another account by then: the drive closes its tab.
 A run that asks a question, stops on an error, ends with its issue open, or whose Claude Code exits is handed back to you on its issue. When the issue is still yours, the drive
-posts one `**[ex-drive]**` comment there with what the run needs from you: the open questions from its design, the
-open review findings and the draft pull request, the reason it wrote into `IMPOSSIBLE.md`, and the last lines of its
-terminal. Then it adds `ask`, takes your account and `driving` off the issue and closes the tab, leaving draft pull
+posts one `**[ex-drive]**` comment there with what the run needs from you: the questions it wrote down and nobody
+answered, the open review findings and the draft pull request, the reason it wrote into `IMPOSSIBLE.md`, which kind of
+stop it was, such as a permission prompt or the usage limit, and the `claude --resume` command that opens its session.
+Nothing on its screen is copied. Then it adds `ask`, takes your account and `driving` off the issue and closes the tab, leaving draft pull
 requests and branches as they are. Answer on the issue and remove `ask` to give it back to the drives. When nothing
 can start, the drive prints a digest: the pull requests merged in the last 24 hours, each with the titles of its
 `## Run decisions`, the decision issues filed in that time, and what waits on you, then goes on looking. Say anything

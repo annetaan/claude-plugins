@@ -14,7 +14,7 @@ The start message also says that each decision in technology, infrastructure, da
 
 This adds to step 3 of **Review** in `loop.md`. Each seat raises a decision the change makes that the design does not settle as a finding titled `Decision: <what was decided>`, whose probe fails while the decision stands, so `flow.sh verify` puts it under `## New findings`.
 
-1. **Ask the user**, not the intent, about each new finding titled `Decision:`. Findings of two seats with one root cause are one question. Ask with `AskUserQuestion`, **four questions at most per call**, in as many calls as it takes. Each question carries the seat's `Required:` and what its `Printed:` shows, and two options:
+1. **Ask the user**, not the intent, about each new finding titled `Decision:`. Findings of two seats with one root cause are one question. Ask as **A question to the user** in `SKILL.md` says, with `AskUserQuestion`, **four questions at most per call**, in as many calls as it takes. Each question carries the seat's `Required:` and what its `Printed:` shows, and two options:
    - `Approve`: the decision stays in the change
    - `Reject`: the change takes it out
 

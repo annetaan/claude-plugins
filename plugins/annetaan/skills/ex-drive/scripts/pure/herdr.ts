@@ -49,14 +49,46 @@ export type AppSpace = {
   readonly tabs: readonly AppTab[];
 };
 
+export type StopKind =
+  | "question"
+  | "permission"
+  | "auth"
+  | "usage-limit"
+  | "asleep"
+  | "api"
+  | "model";
+
+const errorKindOf = (msg: string): StopKind | null => {
+  if (/^You've hit your .*\blimit\b/u.test(msg)) {
+    return "usage-limit";
+  }
+  if (msg.startsWith("API Error: Your computer went to sleep")) {
+    return "asleep";
+  }
+  if (msg.startsWith("API Error") || msg.startsWith("Request timed out")) {
+    return "api";
+  }
+  return msg.startsWith("There's an issue with the selected model") ? "model" : null;
+};
+
+export const stopKindOf = (status: CoreDetail["status"]): StopKind | null => {
+  const kind = status?.kind;
+  if (status?.state === "blocked") {
+    return kind === "question" || kind === "permission" || kind === "auth" ? kind : null;
+  }
+  return status?.state === "error" ? errorKindOf(status.msg ?? "") : null;
+};
+
 export type DriveTerminal = {
   readonly terminal: string;
   readonly kind: Kind;
   readonly issue: number | null;
   readonly live: boolean;
   readonly status: AgentState | null;
+  readonly stop: StopKind | null;
   readonly statusMs: number | null;
   readonly createdMs: number;
+  readonly session: string | null;
 };
 
 export type Start =
@@ -84,6 +116,15 @@ export const countOf = (text: string | undefined): number | null =>
 
 const PJ_AUTO = "/annetaan:ex-pj-auto ";
 
+const SESSION_FLAG = "--session-id";
+
+const sessionOf = (argv: readonly string[]): string | null => {
+  const end = argv.indexOf("--");
+  const flags = end === -1 ? argv : argv.slice(0, end);
+  const at = flags.indexOf(SESSION_FLAG);
+  return at === -1 ? null : (flags[at + 1] ?? null);
+};
+
 export const driveTerminalOf = (detail: CoreDetail): DriveTerminal | null => {
   const role = roleOf(detail);
   if (role === null || role === "drive") {
@@ -96,8 +137,10 @@ export const driveTerminalOf = (detail: CoreDetail): DriveTerminal | null => {
     issue: role === "deps" ? null : countOf(detail.labels?.[ISSUE_LABEL]),
     live: detail.state === "live",
     status: detail.status?.state ?? null,
+    stop: stopKindOf(detail.status),
     statusMs: detail.status_ms ?? null,
     createdMs: detail.created_ms,
+    session: sessionOf(detail.argv ?? []),
   };
 };
 
@@ -294,6 +337,7 @@ export const childRun = (
   space: Pick<AppSpace, "id" | "name">,
   start: Start,
   path: string,
+  session: string,
 ): readonly ["run", ...string[]] => [
   "run",
   "--bg",
@@ -312,6 +356,8 @@ export const childRun = (
   "claude",
   "--remote-control",
   remoteName(space.name, topicOf(start)),
+  SESSION_FLAG,
+  session,
   "--",
   promptOf(start),
 ];

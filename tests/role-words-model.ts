@@ -294,6 +294,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
           "Sending to the design session",
           "Begin",
           "The run's files",
+          "A question to the user",
           "Rules for the whole flow",
         ],
       },

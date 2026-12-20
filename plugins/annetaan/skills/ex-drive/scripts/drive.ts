@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { mainWorktree } from "../../../scripts/clone.ts";
@@ -1116,7 +1117,6 @@ const returnBody = (
   outcome: ReturnOutcome,
   end: IssueEnd | undefined,
 ): string => {
-  const screen = coreResult<{ readonly text: string }>(["read", terminal.terminal]);
   const workdir = workdirOf(main, terminal.issue, terminal.createdMs);
   const report = workdir === null ? null : `work-reports/${basename(workdir)}`;
   const entry =
@@ -1126,12 +1126,12 @@ const returnBody = (
           (found) => found.report === report,
         );
   return renderReturnComment(
-    returnContextOf(outcome, terminal.kind, {
+    returnContextOf(outcome, terminal, {
       prs: end?.prs ?? [],
       designMd: workdir === null ? null : textAt(join(workdir, "design.md")),
+      questionsMd: workdir === null ? null : textAt(join(workdir, "questions.md")),
       notApproved: workdir === null ? null : textAt(join(workdir, "not-approved.md")),
       impossible: entry === undefined ? null : { reason: entry.reason, check: entry.check },
-      screen: "error" in screen ? null : screen.ok.text,
     }),
   );
 };
@@ -1431,7 +1431,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
           started.push({
             ...s,
             terminal: core<{ readonly address: string }>(
-              childRun(main, space, s, process.env["PATH"] ?? ""),
+              childRun(main, space, s, process.env["PATH"] ?? "", randomUUID()),
             ).address,
             session: remoteName(space.name, topicOf(s)),
           });
