@@ -1,6 +1,5 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -12,7 +11,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addWorktree } from "../plugins/annetaan/scripts/worktrees.ts";
 import { fingerprintOf, renderRecord } from "../plugins/annetaan/scripts/pure/deps-record.ts";
 import {
   childRun,
@@ -56,7 +54,10 @@ import {
   type Terminal,
   type Usage,
 } from "./ex-drive-fakes.ts";
-import { fakeCommands } from "./fake-commands.ts";
+import { answerInProcess, fakeCommands } from "./fake-commands.ts";
+import { within } from "./within.ts";
+
+process.env["TZ"] = "UTC";
 
 const root = join(import.meta.dirname, "..");
 const plugin = join(root, "plugins/annetaan");
@@ -80,10 +81,19 @@ const commands = fakeCommands(
   Object.keys(fakes),
 );
 
+const { spawnSync } = process.getBuiltinModule("node:child_process");
+answerInProcess(commands.bin, fakes, {
+  [join(plugin, "scripts/cleanup.sh")]: (args) => cleanup(args),
+  [join(plugin, "scripts/room.sh")]: (args) => room(args),
+});
+const { cleanup } = await import("../plugins/annetaan/scripts/cleanup.ts");
+const { room } = await import("../plugins/annetaan/scripts/room.ts");
+const { addWorktree } = await import("../plugins/annetaan/scripts/worktrees.ts");
+const { drive: runDrive } = await import("../plugins/annetaan/skills/ex-drive/scripts/drive.ts");
+
 const base = {
   ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HC_"))),
   HOME: home,
-  TZ: "UTC",
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_CEILING_DIRECTORIES: realpathSync(tmp),
   GIT_AUTHOR_NAME: "t",
@@ -296,10 +306,27 @@ const readLog = <T>(file: string): readonly T[] => {
 
 type Json = Record<string, unknown>;
 
+type Exited = { readonly status: number | null; readonly stdout: string; readonly stderr: string };
+type Way = (args: readonly string[], self: string | null) => Exited;
+
+const asTerminal = (from: Env, self: string | null): Env => ({
+  ...from,
+  ...(self === null ? {} : { HC_TERMINAL_ID: self }),
+});
+
+const called: Way = (args, self) => {
+  const { code, stdout, stderr } = within(work, asTerminal(env, self), () => runDrive(args));
+  assert.deepEqual(commands.strays(), [], "these fakes were started as processes");
+  return { status: code, stdout, stderr };
+};
+
+const started: Way = (args, self) =>
+  spawnSync(script, args, { cwd: work, env: asTerminal(executables, self), encoding: "utf8" });
+
 const ran = (
   args: readonly string[],
   self: string | null = "t1",
-  from: Env = env,
+  way: Way = called,
 ): {
   readonly out: Json;
   readonly calls: readonly (readonly string[])[];
@@ -307,11 +334,7 @@ const ran = (
 } => {
   rmSync(callsFile, { force: true });
   rmSync(idsFile, { force: true });
-  const result = spawnSync(script, args, {
-    cwd: work,
-    env: { ...from, ...(self === null ? {} : { HC_TERMINAL_ID: self }) },
-    encoding: "utf8",
-  });
+  const result = way(args, self);
   assert.equal(result.status, 0, result.stderr);
   return {
     out: JSON.parse(result.stdout) as Json,
@@ -330,17 +353,17 @@ const changed = (address: string, change: (terminal: Terminal) => Terminal): voi
   });
 };
 
-const serveAsked = (self: string | null = "t1", from: Env = env): ReturnType<typeof ran> => {
+const serveAsked = (self: string | null = "t1", way: Way = called): ReturnType<typeof ran> => {
   changed(self ?? "", (t) => ({ ...t, turn: (t.turn ?? 0) + 1 }));
-  return ran(["serve"], self, from);
+  return ran(["serve"], self, way);
 };
 
-const serveAnswered = (self: string | null = "t1", from: Env = env): ReturnType<typeof ran> => {
+const serveAnswered = (self: string | null = "t1", way: Way = called): ReturnType<typeof ran> => {
   changed(self ?? "", (t) => ({
     ...t,
     labels: { ...t.labels, [ANSWERED]: String(t.turn ?? "none") },
   }));
-  return ran(["serve"], self, from);
+  return ran(["serve"], self, way);
 };
 
 const reportOf = (out: Json): string => {
@@ -640,7 +663,7 @@ test("a round with express true and decisions pr goes on", () => {
 
 test("start opens the ex-drive tab with the restricted serve argv", () => {
   setup({ tabs: { main: ["t0"] } });
-  const got = ran(["start"], "t0", executables);
+  const got = ran(["start"], "t0", started);
   assert.deepEqual(Object.keys(got.out), ["status", "report"]);
   assert.equal(got.out["status"], "started");
   const told = reportOf(got.out);
@@ -1214,6 +1237,72 @@ const waitsOf = (ids: readonly (readonly (string | null)[])[]) =>
     .filter((call) => call[1] === "wait")
     .map(([id, , , , parent, , timeout]) => [id, parent, timeout]);
 
+const ENDINGS = [
+  {
+    ending: "ok",
+    args: ["start"],
+    self: "t0",
+    reachable: true,
+    status: 0,
+    stdout: /^\{"status":"started"/u,
+    stderr: /^$/u,
+  },
+  {
+    ending: "stop",
+    args: ["serve"],
+    self: "t3",
+    reachable: true,
+    status: 0,
+    stdout: /^\{"status":"stop"/u,
+    stderr: /^$/u,
+  },
+  {
+    ending: "usage error",
+    args: ["start", "keep=x"],
+    self: "t0",
+    reachable: true,
+    status: 1,
+    stdout: /^$/u,
+    stderr: /^usage: drive\.sh [^]*\ndrive: .+\n$/u,
+  },
+  {
+    ending: "failure",
+    args: ["start"],
+    self: "t0",
+    reachable: false,
+    status: 1,
+    stdout: /^$/u,
+    stderr: /^drive: cannot read origin's default branch: /u,
+  },
+] as const;
+
+for (const { ending, args, self, reachable, status, stdout, stderr } of ENDINGS) {
+  test(`drive.sh and the drive the tests call end alike: ${ending}`, () => {
+    const given = (): void => {
+      setup({ tabs: { main: ["t0"] }, terminals: [child("t3", "run", 5, true, "working")] });
+    };
+    const origin = gitOut(work, "remote", "get-url", "origin");
+    if (!reachable) {
+      gitOut(work, "remote", "set-url", "origin", join(tmp, "missing.git"));
+    }
+    try {
+      given();
+      const script = started(args, self);
+      assert.equal(script.status, status, script.stderr);
+      assert.match(script.stdout, stdout);
+      assert.match(script.stderr, stderr);
+      given();
+      assert.deepEqual(called(args, self), {
+        status: script.status,
+        stdout: script.stdout,
+        stderr: script.stderr,
+      });
+    } finally {
+      gitOut(work, "remote", "set-url", "origin", origin);
+    }
+  });
+}
+
 test("serve outside the drive terminal stops not-drive", () => {
   setup({ terminals: [drive(), child("t3", "run", 5, true, "working")] });
   for (const self of [null, "t3"]) {
@@ -1428,7 +1517,7 @@ test("serve prints a round whose digest changed in full and keeps its key", () =
 test("serve reads its own terminal without an identity before each look", () => {
   idleDrive();
   waitingWith("message");
-  const got = serveAnswered("t1", executables);
+  const got = serveAnswered("t1", started);
   const at = (command: string): number => got.ids.findIndex((call) => call[1] === command);
   assert.ok(at("get") < at("wait"));
   const reads = got.ids.filter(([, command]) => command === "ls" || command === "get");
@@ -1457,7 +1546,7 @@ test("the Bash timeout of drive.sh serve in the serve section is above serve's c
 });
 
 test("the Stops part of drive.sh --help names each stop reason once and nothing else", () => {
-  const result = spawnSync(script, ["--help"], { cwd: work, env, encoding: "utf8" });
+  const result = started(["--help"], null);
   const help = `${result.stdout}${result.stderr}`;
   const stops = help
     .slice(help.indexOf("\nStops: ") + 1)
@@ -1520,14 +1609,14 @@ test("a round with room starts the planned runs after one room check with the dr
     terminals: [drive({}, 5), child("t2", "deps", null, true, "done")],
     usage: roomAtKeep5,
   });
-  const got = serveAsked("t1", executables);
+  const got = serveAsked("t1", started);
   assert.equal(got.out["status"], "going");
   assert.equal(hcCalls(got.calls, "run").length, 2);
   const claude = claudeCalls(got.calls);
   assert.equal(claude.length, 1);
   assert.ok(claude[0]?.join(" ").includes("--model haiku"));
   afterDeps({ usage: roomAtKeep5 });
-  const atDefault = serveAsked("t1", executables);
+  const atDefault = serveAsked("t1", started);
   assert.equal(atDefault.out["status"], "held");
   assert.match(reportOf(atDefault.out), /and 10% of the 7-day one unused\.$/mu);
 });
@@ -1794,11 +1883,7 @@ test("start rejects a value out of range, a repeated argument and any other word
     ["--runs", "3"],
     ["3"],
   ]) {
-    const result = spawnSync(script, ["start", ...args], {
-      cwd: work,
-      env: { ...env, HC_TERMINAL_ID: "t0" },
-      encoding: "utf8",
-    });
+    const result = started(["start", ...args], "t0");
     assert.equal(result.status, 1, args.join(" "));
     assert.match(result.stderr, /^drive: .*runs=<n>.*keep=<n>/mu, args.join(" "));
   }
@@ -3134,11 +3219,7 @@ test("serve with an origin that does not answer fails the round, refreshes its h
       ghWrites(got.calls).map((line) => line.split(" -f ")[0]),
       ["api -X PATCH repos/o/r/issues/comments/1"],
     );
-    const start = spawnSync(script, ["start"], {
-      cwd: work,
-      env: { ...env, HC_TERMINAL_ID: "t0" },
-      encoding: "utf8",
-    });
+    const start = started(["start"], "t0");
     assert.equal(start.status, 1, start.stdout);
     assert.match(start.stderr, /^drive: cannot read origin's default branch: /mu);
   } finally {

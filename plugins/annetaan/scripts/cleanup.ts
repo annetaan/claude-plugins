@@ -25,7 +25,7 @@ import {
 } from "./pure/cleanup-steps.ts";
 import { oldReports, REPORTS_KEPT } from "./pure/reports.ts";
 import { nulSplit } from "./pure/include-rules.ts";
-import { entry, Failure, statusLine, stop, Stopped, UsageError } from "./status.ts";
+import { ended, entry, Failure, statusLine, stop, Stopped, UsageError } from "./status.ts";
 import { deleteReports, incomingReports, reportsIn, stampedIn } from "./work-reports.ts";
 import { uncommittedIn } from "./uncommitted.ts";
 import { listedNames, located, removeWorktree, WORKTREES, type StepError } from "./worktrees.ts";
@@ -754,7 +754,7 @@ const removed = (main: string, tree: Tree, target: string | null, discard: boole
   }
 };
 
-const cleanup = (name: string, discard: boolean): string => {
+const runCleanup = (name: string, discard: boolean): string => {
   const out = plan(name);
   if (out.loses.length > 0 && !discard) {
     stop("discard", `${name} holds work that nothing else holds: ${out.loses.join(", ")}`, out);
@@ -813,7 +813,7 @@ const main = (args: readonly string[]): string => {
     name !== undefined &&
     (args.length === 2 || (args.length === 3 && flag === "--discard"))
   ) {
-    return cleanup(name, args.length === 3);
+    return runCleanup(name, args.length === 3);
   }
   if (
     sub === "close" &&
@@ -826,5 +826,7 @@ const main = (args: readonly string[]): string => {
   }
   throw new UsageError("");
 };
+
+export const cleanup = (args: readonly string[]): RunResult => ended("cleanup", USAGE, main, args);
 
 entry(import.meta.url, "cleanup", USAGE, main);

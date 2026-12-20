@@ -1,9 +1,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { run } from "./command.ts";
+import { run, type RunResult } from "./command.ts";
 import { keepArgsOf, readingOf, roomOf, type Reading, type Window } from "./pure/room.ts";
-import { entry, statusLine, UsageError } from "./status.ts";
+import { ended, entry, statusLine, UsageError } from "./status.ts";
 
 const USAGE = `usage: room.sh check [--keep <n>]    whether a task may start now, from the 5-hour and 7-day usage windows
 
@@ -93,5 +93,7 @@ const main = (argv: readonly string[]): string => {
   }
   return check(keep);
 };
+
+export const room = (args: readonly string[]): RunResult => ended("room", USAGE, main, args);
 
 entry(import.meta.url, "room", USAGE, main);

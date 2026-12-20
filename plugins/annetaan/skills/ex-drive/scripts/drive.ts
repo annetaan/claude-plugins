@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { mainWorktree } from "../../../scripts/clone.ts";
-import { environment, run, type RunOptions } from "../../../scripts/command.ts";
+import { environment, run, type RunOptions, type RunResult } from "../../../scripts/command.ts";
 import {
   bodyEdited,
   commentDeleted,
@@ -48,7 +48,7 @@ import {
 } from "../../../scripts/pure/room.ts";
 import { IMPOSSIBLE_FILE, parseImpossibleFile } from "../../../scripts/pure/impossible.ts";
 import { parseRecord } from "../../../scripts/pure/run-record.ts";
-import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
+import { ended, entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import {
   childRun,
   CLONE_LABEL,
@@ -1672,13 +1672,13 @@ const waitOn = (self: string, seconds: number): HcAnswer => {
   return result.ok.children.length > 0 ? "news" : "empty";
 };
 
-const nobody: RunOptions = {
+const nobody = (): RunOptions => ({
   env: Object.fromEntries(
     Object.entries(process.env).flatMap(([key, value]) =>
       key === "HC_TERMINAL_ID" || value === undefined ? [] : [[key, value]],
     ),
   ),
-};
+});
 
 type Look = { readonly by: WokeBy; readonly answers: readonly WaitAnswer[] };
 
@@ -1709,7 +1709,7 @@ const serve = (args: readonly string[]): string => {
   const began = Date.now();
   let spent: readonly WaitAnswer[] = [];
   for (;;) {
-    const { own } = driveOf(self, nobody);
+    const { own } = driveOf(self, nobody());
     const { by, answers }: Look =
       turnOf(own) === own.labels?.[ANSWERED_LABEL]
         ? look(self, own, failingOf(own) === null)
@@ -1757,5 +1757,7 @@ const main = (argv: readonly string[]): string => {
     return stop(error.reason, error.events === "" ? message : `${message}\n${error.events}`);
   }
 };
+
+export const drive = (args: readonly string[]): RunResult => ended("drive", USAGE, main, args);
 
 entry(import.meta.url, "drive", USAGE, main);
