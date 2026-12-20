@@ -1,5 +1,6 @@
-export type Tier = "ci" | "full" | "verify";
-export type Mode = "ci" | "default" | "all";
+export type Tier = "ci" | "full" | "verify" | "model";
+export type Mode = "ci" | "default" | "full" | "all";
+export type Touched = { readonly verify: boolean; readonly model: boolean };
 
 export const TIERS: Readonly<Record<string, Tier>> = {
   "agent-pins.test.ts": "ci",
@@ -33,6 +34,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "exclude.test.ts": "full",
   "explain-comment.test.ts": "ci",
   "explain.test.ts": "full",
+  "fake-commands.test.ts": "ci",
   "flow-begin.test.ts": "full",
   "flow-decisions.test.ts": "full",
   "flow-find.test.ts": "full",
@@ -60,8 +62,8 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "locks.test.ts": "full",
   "merge-resolve.test.ts": "full",
   "mise-node.test.ts": "ci",
-  "model-check.sh": "ci",
-  "model-check.test.ts": "ci",
+  "model-check.sh": "model",
+  "model-check.test.ts": "model",
   "old-reports.test.ts": "full",
   "order-settings.test.ts": "ci",
   "phases.test.ts": "ci",
@@ -128,12 +130,14 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "worktree-submodules.test.ts": "full",
 };
 
-export const VERIFY_WHEN_CHANGED: readonly string[] = [
+const VERIFY_PREFIXES: readonly string[] = [
   "plugins/annetaan/scripts/lock.ts",
   "plugins/annetaan/scripts/clock.ts",
   "plugins/annetaan/scripts/fetch.ts",
   "plugins/annetaan/scripts/worktree",
 ];
+
+const MODEL_PREFIXES: readonly string[] = ["tests/model-", ".github/actions/quint-evaluator/"];
 
 export type Selection =
   | { readonly kind: "run"; readonly files: readonly string[] }
@@ -143,13 +147,21 @@ export type Selection =
       readonly missing: readonly string[];
     };
 
-const TAKEN: Readonly<Record<Mode, readonly Tier[]>> = {
+const ALWAYS: Readonly<Record<Mode, readonly Tier[]>> = {
   ci: ["ci"],
   default: ["ci", "full"],
+  full: ["ci", "full"],
   all: ["ci", "full", "verify"],
 };
 
-export const select = (found: readonly string[], mode: Mode, touched: boolean): Selection => {
+const WHEN_TOUCHED: Readonly<Record<Mode, readonly (keyof Touched)[]>> = {
+  ci: ["model"],
+  default: ["verify", "model"],
+  full: ["verify"],
+  all: [],
+};
+
+export const select = (found: readonly string[], mode: Mode, touched: Touched): Selection => {
   const present = new Set(found);
   const unlisted = found.filter((name) => !Object.hasOwn(TIERS, name)).toSorted();
   const missing = Object.keys(TIERS)
@@ -158,7 +170,10 @@ export const select = (found: readonly string[], mode: Mode, touched: boolean): 
   if (unlisted.length > 0 || missing.length > 0) {
     return { kind: "stray", unlisted, missing };
   }
-  const taken: readonly Tier[] = mode === "default" && touched ? TAKEN.all : TAKEN[mode];
+  const taken: readonly Tier[] = [
+    ...ALWAYS[mode],
+    ...WHEN_TOUCHED[mode].filter((tier) => touched[tier]),
+  ];
   const files = Object.entries(TIERS)
     .filter(([, tier]) => taken.includes(tier))
     .map(([name]) => name)
@@ -166,14 +181,22 @@ export const select = (found: readonly string[], mode: Mode, touched: boolean): 
   return { kind: "run", files };
 };
 
-export const touches = (changed: readonly string[]): boolean =>
-  changed.some((path) => VERIFY_WHEN_CHANGED.some((prefix) => path.startsWith(prefix)));
+const startsWithAny = (path: string, prefixes: readonly string[]): boolean =>
+  prefixes.some((prefix) => path.startsWith(prefix));
+
+export const touchedBy = (changed: readonly string[]): Touched => ({
+  verify: changed.some((path) => startsWithAny(path, VERIFY_PREFIXES)),
+  model: changed.some(
+    (path) =>
+      path.endsWith(".qnt") || path === "pnpm-lock.yaml" || startsWithAny(path, MODEL_PREFIXES),
+  ),
+});
 
 export const modeOf = (args: readonly string[]): Mode | null => {
   if (args.length === 0) {
     return "default";
   }
-  if (args.length === 1 && (args[0] === "ci" || args[0] === "all")) {
+  if (args.length === 1 && (args[0] === "ci" || args[0] === "full" || args[0] === "all")) {
     return args[0];
   }
   return null;

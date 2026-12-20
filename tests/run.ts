@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { cpus } from "node:os";
 import { performance } from "node:perf_hooks";
 import { spawn, spawnSync } from "node:child_process";
-import { modeOf, select, touches, type Mode } from "./tiers.ts";
+import { modeOf, select, touchedBy, type Mode, type Touched } from "./tiers.ts";
 
 const TESTS = import.meta.dirname;
 const ROOT = join(TESTS, "..");
@@ -19,18 +19,20 @@ const git = (args: readonly string[]): string | null => {
   return result.status === 0 ? result.stdout : null;
 };
 
-const branchTouched = (): boolean => {
+const EVERYTHING: Touched = { verify: true, model: true };
+
+const touchedOnBranch = (): Touched => {
   const defaultBranch =
     git(["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"])?.trim() || "origin/main";
   const base = git(["merge-base", "HEAD", defaultBranch])?.trim();
   if (base === undefined) {
-    return true;
+    return EVERYTHING;
   }
   const changed = git(["diff", "--name-only", base]);
   if (changed === null) {
-    return true;
+    return EVERYTHING;
   }
-  return touches(changed.split("\n").filter((line) => line !== ""));
+  return touchedBy(changed.split("\n").filter((line) => line !== ""));
 };
 
 const runCheck = (check: Check): Promise<boolean> =>
@@ -82,7 +84,7 @@ const run = async (mode: Mode): Promise<number> => {
   const found = readdirSync(TESTS).filter(
     (name) => name.endsWith(".test.ts") || (name.endsWith(".sh") && name !== "run.sh"),
   );
-  const selection = select(found, mode, mode === "default" && branchTouched());
+  const selection = select(found, mode, touchedOnBranch());
   if (selection.kind === "stray") {
     process.stdout.write(
       [
@@ -119,7 +121,7 @@ const run = async (mode: Mode): Promise<number> => {
 
 const mode = modeOf(process.argv.slice(2));
 if (mode === null) {
-  process.stderr.write("usage: bash tests/run.sh [ci|all]\n");
+  process.stderr.write("usage: bash tests/run.sh [ci|full|all]\n");
   process.exitCode = 1;
 } else {
   process.exitCode = await run(mode);

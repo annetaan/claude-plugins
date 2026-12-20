@@ -956,19 +956,30 @@ it. A plugin new on the branch passes with the version it was created with. Nobo
 
 `bash tests/run.sh` installs the dev dependencies when `node_modules` lacks them, then runs the type check, oxlint,
 oxfmt and the tests in parallel. With no argument it runs the `ci` and `full` tiers, plus the race tests
-(`race-*.test.ts`) when the branch changes the lock, clock, fetch or worktree scripts. `bash tests/run.sh ci` runs the
-quick tier, and `bash tests/run.sh all` runs everything. Every `tests/*.test.ts` and check script needs an entry in
-`tests/tiers.ts`, or the run fails and names it. `pnpm exec oxfmt` formats the `.ts` files. The tests run through
+(`race-*.test.ts`) when the branch changes the lock, clock, fetch or worktree scripts, and the model check when the
+branch changes what it reads. `bash tests/run.sh ci` runs the quick tier, plus the model check under the same condition.
+`bash tests/run.sh full` runs what no argument runs but never the model check, and `bash tests/run.sh all` runs every
+test but the model check. Every `tests/*.test.ts` and check script needs an entry in `tests/tiers.ts`, or the run fails
+and names it. `pnpm exec oxfmt` formats the `.ts` files. The tests run through
 `plugins/annetaan/scripts/ts.sh --test`, which gives each test 600 s under Bun (`bun test --timeout 600000`). A test
-file sets no timeout of its own. The `ci` tier also searches the Quint models (`*.qnt`, such as
-`skills/ex-drive/model/coordination.qnt`) with `bash tests/model-check.sh`. A broken invariant prints a `Replay:`
-command that shows the trace. The first search downloads Quint's evaluator into `~/.quint`.
+file sets no timeout of its own.
 
-On each pull request, CI runs `bash tests/run.sh ci` under Node.js, `bash tests/run.sh` on Linux under Bun, and the
+The model check, `bash tests/model-check.sh`, searches the Quint models (`*.qnt`, such as
+`skills/ex-drive/model/coordination.qnt`). It reads the models, `pnpm-lock.yaml`, which holds Quint's version, its own
+files (`tests/model-*`) and `.github/actions/quint-evaluator/`. A broken invariant prints a `Replay:` command that shows
+the trace. The first search downloads Quint's evaluator into `~/.quint`.
+
+Test a decision as a pure function. A test that runs the whole script is for the calls it makes and their order, for what
+it writes, and for a call that fails. Getting it wrong: a new rule for which issue goes first gets another round in
+`tests/ex-drive.test.ts`. It belongs in `tests/ex-drive-pick.test.ts`. The fake commands of a script test go through
+`tests/fake-commands.ts`, which answers them in the process that calls them.
+
+On each pull request, CI runs `bash tests/run.sh ci` under Node.js, `bash tests/run.sh full` on Linux under Bun, and the
 `old-node` check. On each push to `main`, it runs `bash tests/run.sh all` on Linux and macOS under Node.js and Bun. A
 pull request that changes `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig.json`, `ts.sh`, the
-workflows or the test runner also runs `bash tests/run.sh` on Linux under Node.js. CI fetches Quint's evaluator before
-the tests with the workflow run's token, because Quint's own download sends none.
+workflows or the test runner also runs `bash tests/run.sh full` on Linux under Node.js. Only the `ci` job can select the
+model check. It fetches Quint's evaluator before the tests with the workflow run's token, because Quint's own download
+sends none.
 
 mise is optional, and neither the plugin nor `tests/run.sh` calls it. With mise, `mise install` at the repository root
 installs lefthook and the Node.js that `mise.toml` pins, the version CI's jobs set up, which `tests/mise-node.test.ts`

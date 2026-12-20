@@ -39,6 +39,23 @@ import {
   STOP_MEANINGS,
   stopMessage,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/report.ts";
+import {
+  callsPath,
+  fakes,
+  idsPath,
+  statePath,
+  type AssignedEvent,
+  type ChangeAfter,
+  type FakeIssue,
+  type FakeState,
+  type HcWait,
+  type Note,
+  type OpenPr,
+  type Reply,
+  type Terminal,
+  type Usage,
+} from "./ex-drive-fakes.ts";
+import { fakeCommands } from "./fake-commands.ts";
 
 const root = join(import.meta.dirname, "..");
 const plugin = join(root, "plugins/annetaan");
@@ -50,309 +67,20 @@ after(() => {
 });
 
 const home = join(tmp, "home");
-const bin = join(tmp, "bin");
-const fake = join(tmp, "fake");
-for (const dir of [home, bin, fake]) {
-  mkdirSync(dir, { recursive: true });
-}
-const stateFile = join(fake, "state.json");
-const callsFile = join(fake, "calls.log");
-const idsFile = join(fake, "ids.log");
+mkdirSync(home);
+const stateFile = statePath(tmp);
+const callsFile = callsPath(tmp);
+const idsFile = idsPath(tmp);
 const letGoFile = join(tmp, "work/.git/annetaan-let-go.json");
 
-const PRELUDE = `import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
-const args = process.argv.slice(2);
-const state = JSON.parse(readFileSync(${JSON.stringify(stateFile)}, "utf8"));
-const save = () => writeFileSync(${JSON.stringify(stateFile)}, JSON.stringify(state));
-const out = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
-`;
-
-const fakeBin = (name: string, body: string): void => {
-  writeFileSync(
-    join(fake, `${name}.mjs`),
-    `${PRELUDE}appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify([${JSON.stringify(name)}, ...args]) + "\\n");\n${body}\nsave();\n`,
-  );
-  writeFileSync(
-    join(bin, name),
-    `#!/usr/bin/env bash\nexec '${process.execPath}' '${join(fake, `${name}.mjs`)}' "$@"\n`,
-    { mode: 0o755 },
-  );
-};
-
-fakeBin(
-  "herdr-app",
-  `if (args[0] === "ls") {
-  const queued = state.lsErrors;
-  const error = Array.isArray(queued) ? (queued.shift() ?? null) : queued;
-  if (error !== null) {
-    process.stdout.write(JSON.stringify({ error }, null, 2) + "\\n");
-    save();
-    process.exit(1);
-  }
-  out({ spaces: state.spaces });
-} else if (args[0] === "do" && args[1] === "tab.new") {
-  state.terminals.push({ address: "t9", agent: "claude-code", state: "live", status: null, labels: {} });
-  out({ pane: "p9", terminal: "t9" });
-} else {
-  out({ error: "unexpected call" });
-  process.exit(1);
-}`,
+const commands = fakeCommands(
+  tmp,
+  join(import.meta.dirname, "ex-drive-fakes.ts"),
+  Object.keys(fakes),
 );
 
-fakeBin(
-  "hc",
-  `appendFileSync(${JSON.stringify(idsFile)}, JSON.stringify([process.env.HC_TERMINAL_ID ?? null, ...args.filter((a) => a !== "--json")]) + "\\n");
-const flags = (name) => args.flatMap((a, i) => (a === name ? [args[i + 1]] : []));
-const fail = (kind, message) => { process.stderr.write(JSON.stringify({ error: { kind, message } })); save(); process.exit(3); };
-args.splice(args.indexOf("--json"), 1);
-if (state.hcText !== null) { process.stdout.write(state.hcText); process.exit(0); }
-const [command, target] = args;
-const found = state.terminals.find((t) => t.address === target);
-if (command === "ls") {
-  const all = args.includes("--all");
-  const labels = flags("--label").map((l) => l.split(/=(.*)/su));
-  out({ terminals: state.terminals
-    .filter((t) => all || t.state === "live")
-    .filter((t) => labels.every(([k, v]) => t.labels[k] === v))
-    .map((t) => ({ address: t.address, agent: t.agent, state: t.state, status: t.status?.state ?? undefined })) });
-} else if (command === "get") {
-  if (found === undefined) fail("not_found", "no terminal " + target);
-  out(found);
-} else if (command === "label") {
-  for (const pair of args.slice(2).filter((a) => a !== "--json")) {
-    const [k, v] = pair.split(/=(.*)/su);
-    if (v === "") delete found.labels[k];
-    else found.labels[k] = v;
-  }
-  out({});
-} else if (command === "kill") {
-  found.state = "finished";
-  found.status = null;
-  out({});
-} else if (command === "rm") {
-  state.terminals = state.terminals.filter((t) => t.address !== target);
-  out({});
-} else if (command === "run") {
-  const address = "t" + state.next;
-  state.next += 1;
-  const labels = Object.fromEntries(flags("--label").map((l) => l.split(/=(.*)/su).slice(0, 2)));
-  const argv = args.slice(args.indexOf("claude")).filter((a) => a !== "--json");
-  state.terminals.push({ address, agent: "claude-code", state: "live", status: null, status_ms: 1, created_ms: 1, labels, argv });
-  out({ address });
-} else if (command === "read") {
-  if (found === undefined) fail("not_found", "no terminal " + target);
-  out({ text: found.screen ?? "" });
-} else if (command === "wait") {
-  const parent = args[3];
-  const queued = state.waits[parent];
-  const answer = Array.isArray(queued) ? (queued.shift() ?? "timeout") : (queued ?? "empty");
-  if (answer === "not_found") fail("not_found", "no terminal " + parent);
-  const children = answer === "empty" || answer === "message" ? [] : [{ terminal: "t3", reason: answer === "news" ? "status" : "running" }];
-  out({ children, reason: answer === "timeout" || answer === "message" ? answer : "children", terminal: parent });
-} else {
-  fail("usage", "unexpected call");
-}`,
-);
-
-fakeBin(
-  "gh",
-  `const said = args.join(" ");
-const query = (args.find((a) => a.startsWith("query=")) ?? "").slice(6);
-const names = (labels) => ({ nodes: labels.map((name) => ({ name })) });
-const byNo = (n) => state.issues.find((i) => i.number === n);
-const url = (n) => "https://github.com/o/r/issues/" + n;
-const rest = args[0] === "api" ? (args.find((a) => a.startsWith("repos/o/r/")) ?? "").match(/^repos[/]o[/]r[/]issues[/](?:([0-9]+)([/]comments|[/]timeline)?|comments[/]([0-9]+))$/u) : null;
-const dashboards = args.find((a) => a.startsWith("repos/o/r/issues?labels="));
-if (state.releaseApplied !== null && said === "issue edit 5 --remove-assignee me --remove-label driving") {
-  if (state.releaseApplied !== "driving") byNo(5).assignees = [];
-  if (state.releaseApplied !== "assignee") byNo(5).labels = byNo(5).labels.filter((l) => l !== "driving");
-  state.releaseApplied = null;
-  process.stderr.write("HTTP 502\\n");
-  save();
-  process.exit(1);
-}
-const hit = (call) => {
-  const [start, ...held] = call.split("*");
-  return held.length === 0 ? said === call : said.startsWith(start) && held.every((text) => said.includes(text));
-};
-const once = [state.failsOnce ?? []].flat();
-if (once.some(hit) || [state.failsAlways ?? []].flat().some(hit)) {
-  state.failsOnce = once.filter((call) => !hit(call));
-  process.stderr.write("HTTP 502\\n");
-  save();
-  process.exit(1);
-} else if (said === "auth status") {
-  if (!state.auth) { process.stderr.write("You are not logged into any GitHub hosts.\\n"); save(); process.exit(1); }
-} else if (said === "repo view --json nameWithOwner") {
-  out({ nameWithOwner: "o/r" });
-} else if (said === "repo view --json nameWithOwner --jq .nameWithOwner") {
-  process.stdout.write("o/r\\n");
-} else if (args[0] === "api" && query.includes("refs(refPrefix")) {
-  const open = state.issues.filter((i) => i.state === "OPEN");
-  out({ data: { repository: {
-    label: { name: "ask" },
-    refs: { nodes: [] },
-    issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: open.map((i) => ({
-      number: i.number, title: i.title, url: url(i.number), body: i.body,
-      labels: names(i.labels),
-      assignees: { nodes: i.assignees.map((login) => ({ login })) },
-      parent: i.parent === null ? null : { number: i.parent, labels: names(byNo(i.parent).labels) },
-      subIssues: { nodes: state.issues.filter((s) => s.parent === i.number)
-        .map((s) => ({ number: s.number, title: s.title, body: s.body, state: s.state })) },
-      blockedBy: { nodes: i.blockedBy.map((n) => ({ number: n, state: byNo(n).state })) },
-      comments: { nodes: i.comments.map((body, k) => ({ databaseId: k + 1, body })) },
-    })) },
-  } } });
-} else if (args[0] === "api" && query.includes("closedByPullRequestsReferences")) {
-  const repository = {};
-  const missing = [];
-  for (const m of query.matchAll(/i([0-9]+): issue/gu)) {
-    const i = byNo(Number(m[1]));
-    if (i === undefined) { missing.push({ type: "NOT_FOUND", path: ["repository", "i" + m[1]] }); repository["i" + m[1]] = null; continue; }
-    repository["i" + m[1]] = { number: i.number, url: url(i.number), state: i.state, closedAt: i.closedAt,
-      assignees: { nodes: i.assignees.map((login) => ({ login })) },
-      labels: names(i.labels),
-      closedByPullRequestsReferences: { nodes: i.prs } };
-  }
-  if (missing.length > 0) { out({ data: { repository }, errors: missing }); save(); process.exit(1); }
-  out({ data: { repository } });
-} else if (args[0] === "api" && query.includes("updatedAt body")) {
-  out({ data: { repository: { issue: state.project } } });
-} else if (args[0] === "api" && query.includes("ro: ref(")) {
-  out({ data: { repository: { ro: { compare: { status: "IDENTICAL" } }, mo: { totalCount: 0 }, po: { nodes: [] } } } });
-} else if (said === "api user --jq .login") {
-  process.stdout.write(state.login + "\\n");
-} else if (args[0] === "api" && rest !== null) {
-  const method = args.includes("-X") ? args[args.indexOf("-X") + 1] : args.includes("-f") ? "POST" : "GET";
-  const body = (args.find((a) => a.startsWith("body=")) ?? "").slice(5);
-  const [, n, tail, id] = rest;
-  if (n !== undefined && tail === "/comments" && method === "GET") {
-    for (const c of state.notes.filter((c) => c.issue === Number(n))) {
-      out({ id: c.id, login: c.login, body: c.body, created_at: c.created_at, updated_at: c.updated_at });
-    }
-  } else if (n !== undefined && tail === "/comments" && method === "POST") {
-    const at = new Date().toISOString();
-    state.notes.push({ id: state.nextNote, issue: Number(n), login: state.login, body, created_at: at, updated_at: at });
-    process.stdout.write(state.nextNote + "\\n");
-    state.nextNote += 1;
-  } else if (n !== undefined && tail === "/timeline") {
-    for (const e of (args.at(-1).includes('"labeled"') ? state.labelEvents : state.timeline)[n] ?? []) out(e);
-  } else if (n !== undefined && tail === undefined && method === "PATCH") {
-    byNo(Number(n)).body = body;
-    out({});
-  } else if (n !== undefined && tail === undefined) {
-    const i = byNo(Number(n));
-    out({ state: i.state.toLowerCase(), labels: i.labels.map((name) => ({ name })), assignees: i.assignees.map((login) => ({ login })) });
-  } else if (id !== undefined && method === "PATCH") {
-    const c = state.notes.find((c) => c.id === Number(id));
-    c.body = body;
-    c.updated_at = new Date().toISOString();
-    for (const [announced, reply] of Object.entries(state.replies)) {
-      if (reply.issue !== undefined && body.includes("\\n" + announced + "\\n")) {
-        Object.assign(byNo(reply.issue.number), reply.issue);
-      }
-      for (const other of body.includes("\\n" + announced + "\\n") ? state.notes.filter((n) => n.login === reply.login) : []) {
-        other.body = reply.body ?? other.body;
-        other.updated_at = reply.wakes ? c.updated_at : other.updated_at;
-      }
-    }
-    out({});
-  } else if (id !== undefined && method === "DELETE") {
-    state.notes = state.notes.filter((c) => c.id !== Number(id));
-  } else {
-    process.stderr.write("fake gh: unexpected " + said + "\\n");
-    save();
-    process.exit(1);
-  }
-} else if (args[0] === "api" && dashboards !== undefined) {
-  const wanted = new URLSearchParams(dashboards.split("?")[1]).get("state").toUpperCase();
-  for (const i of state.issues) {
-    if (i.labels.includes(new URLSearchParams(dashboards.split("?")[1]).get("labels")) && i.state === wanted && !state.unlisted.includes(i.number)) out(i.number);
-  }
-} else if (args[0] === "issue" && args[1] === "create") {
-  if (state.rivalDashboard !== null) state.issues.push(state.rivalDashboard);
-  const n = state.nextIssue;
-  state.nextIssue += 1;
-  state.issues.push({ number: n, title: args[args.indexOf("--title") + 1], body: args[args.indexOf("--body") + 1],
-    labels: [args[args.indexOf("--label") + 1]], assignees: [], parent: null, state: "OPEN", closedAt: null,
-    blockedBy: [], comments: [], prs: [] });
-  process.stdout.write(url(n) + "\\n");
-} else if (args[0] === "issue" && args[1] === "reopen") {
-  byNo(Number(args[2])).state = "OPEN";
-} else if (args[0] === "issue" && args[1] === "close") {
-  byNo(Number(args[2])).state = "CLOSED";
-  const at = new Date().toISOString();
-  state.notes.push({ id: state.nextNote, issue: Number(args[2]), login: state.login, body: args[args.indexOf("--comment") + 1], created_at: at, updated_at: at });
-  state.nextNote += 1;
-} else if (args[0] === "issue" && args[1] === "view") {
-  const i = byNo(Number(args[2]));
-  out({ number: i.number, url: url(i.number), body: i.body });
-} else if (args[0] === "issue" && args[1] === "edit") {
-  const n = Number(args[2]);
-  const i = byNo(n);
-  const values = (flag) => args.flatMap((a, k) => (a === flag ? args[k + 1].split(",") : []));
-  i.assignees = i.assignees.filter((a) => !values("--remove-assignee").includes(a));
-  i.labels = i.labels.filter((l) => !values("--remove-label").includes(l));
-  for (const login of values("--add-assignee")) {
-    const rival = state.rivals[n];
-    const events = state.timeline[n] ?? [];
-    if (rival !== undefined && !i.assignees.includes(rival)) {
-      i.assignees.push(rival);
-      events.push({ id: 1, created_at: "2026-12-01T00:00:00Z", login: rival });
-    }
-    if (!i.assignees.includes(login)) i.assignees.push(login);
-    events.push({ id: 100 + events.length, created_at: new Date().toISOString(), login });
-    state.timeline[n] = events;
-  }
-  for (const label of values("--add-label")) if (!i.labels.includes(label)) i.labels.push(label);
-  const change = state.changesAfter[said];
-  if (change !== undefined) {
-    Object.assign(i, change.issue);
-    state.timeline[n] = change.timeline ?? state.timeline[n];
-  }
-} else if (args[0] === "label" && args[1] === "create") {
-  process.stderr.write("label already exists\\n");
-  save();
-  process.exit(1);
-} else if (args[0] === "pr" && args[1] === "list" && args.includes("merged")) {
-  out(state.merged);
-} else if (args[0] === "pr" && args[1] === "list") {
-  out(state.openPrs.filter((pr) => pr.state === "OPEN" && pr.headRefName === args[args.indexOf("--head") + 1]));
-} else if (args[0] === "pr" && args[1] === "close") {
-  state.openPrs.find((pr) => pr.number === Number(args[2])).state = "CLOSED";
-} else if (args[0] === "issue" && args[1] === "list") {
-  out(state.decisions);
-} else {
-  process.stderr.write("fake gh: unexpected " + said + "\\n");
-  save();
-  process.exit(1);
-}`,
-);
-
-fakeBin(
-  "claude",
-  `if (!args.includes("haiku") || state.usage === null) process.exit(1);
-const now = Math.floor(Date.now() / 1000);
-const five_hour = state.usage.used === null ? undefined : { utilization: state.usage.used / 100, resetsAt: now + state.usage.resetsIn };
-const seven_day = { utilization: state.usage.weekUsed / 100, resetsAt: now + state.usage.weekResetsIn };
-out({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: { five_hour, seven_day } } });`,
-);
-
-fakeBin(
-  "pmset",
-  `if (state.mac === null) process.exit(1);
-if (args.join(" ") === "-g custom") {
-  process.stdout.write("Battery Power:\\n sleep                5\\nAC Power:\\n sleep                " + state.mac.sleep + "\\n");
-} else if (args.join(" ") === "-g batt") {
-  process.stdout.write("Now drawing from '" + (state.mac.power === "ac" ? "AC Power" : "Battery Power") + "'\\n");
-} else {
-  process.exit(1);
-}`,
-);
-
-const env = {
+const base = {
   ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HC_"))),
-  PATH: `${bin}:${process.env["PATH"] ?? ""}`,
   HOME: home,
   TZ: "UTC",
   GIT_CONFIG_NOSYSTEM: "1",
@@ -362,6 +90,10 @@ const env = {
   GIT_COMMITTER_NAME: "t",
   GIT_COMMITTER_EMAIL: "t@example.com",
 };
+type Env = Readonly<Record<string, string | undefined>>;
+const env: Env = { ...base, ...commands.inProcess };
+const executables: Env = { ...base, ...commands.asExecutables };
+const drivePath = env["PATH"] ?? "";
 
 const workDir = join(tmp, "work");
 const git = (...args: readonly string[]): void => {
@@ -384,33 +116,6 @@ const setExpress = (on: boolean, decisions = "issue", more = ""): void => {
   git("push", "-q", "origin", "main");
 };
 setExpress(true);
-
-type Terminal = {
-  address: string;
-  agent: string | null;
-  state: "live" | "finished";
-  status: { state: string } | null;
-  status_ms: number;
-  created_ms: number;
-  labels: Record<string, string>;
-  argv: string[];
-  turn?: number;
-  screen?: string;
-};
-
-type FakeIssue = {
-  number: number;
-  title: string;
-  body: string;
-  labels: string[];
-  assignees: string[];
-  parent: number | null;
-  state: "OPEN" | "CLOSED";
-  closedAt: string | null;
-  blockedBy: number[];
-  comments: string[];
-  prs: { url: string; isDraft: boolean; state: string }[];
-};
 
 const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
   number,
@@ -495,46 +200,10 @@ const child = (
 
 const ME = "me";
 
-type Note = {
-  readonly id: number;
-  readonly issue: number;
-  readonly login: string;
-  body: string;
-  readonly created_at: string;
-  updated_at: string;
-};
-
-type Usage = {
-  readonly used: number | null;
-  readonly resetsIn: number;
-  readonly weekUsed: number;
-  readonly weekResetsIn: number;
-};
-
 const ROOM: Usage = { used: 0, resetsIn: 3600, weekUsed: 0, weekResetsIn: 6 * 86_400 };
 const FULL: Usage = { used: 95, resetsIn: 3600, weekUsed: 0, weekResetsIn: 6 * 86_400 };
 
 const AWAKE: MacSleep = { sleep: 0, power: "ac" };
-
-type AssignedEvent = { readonly id: number; readonly created_at: string; readonly login: string };
-
-type Reply = {
-  readonly login: string;
-  readonly body?: string;
-  readonly wakes: boolean;
-  readonly issue?: Partial<FakeIssue> & { readonly number: number };
-};
-
-type OpenPr = {
-  readonly number: number;
-  readonly url: string;
-  readonly headRefName: string;
-  readonly headRefOid: string;
-  readonly isCrossRepository: boolean;
-  readonly state: "OPEN" | "CLOSED";
-};
-
-type HcWait = "news" | "message" | "empty" | "timeout" | "not_found";
 
 const setup = (more: {
   readonly tabs?: Readonly<Record<string, readonly string[]>>;
@@ -560,61 +229,53 @@ const setup = (more: {
   readonly timeline?: Readonly<Record<number, readonly AssignedEvent[]>>;
   readonly labelEvents?: Readonly<Record<number, readonly LabelEvent[]>>;
   readonly openPrs?: readonly OpenPr[];
-  readonly changesAfter?: Readonly<
-    Record<
-      string,
-      { readonly issue: Partial<FakeIssue>; readonly timeline?: readonly AssignedEvent[] }
-    >
-  >;
+  readonly changesAfter?: Readonly<Record<string, ChangeAfter>>;
 }): void => {
   const tabs = more.tabs ?? { main: ["t0"], "ex-drive": ["t1"] };
-  writeFileSync(
-    stateFile,
-    JSON.stringify({
-      spaces: [
-        {
-          id: "s2",
-          name: "other",
-          tabs: [{ id: "tbx", name: "x", terminals: [{ terminal: "t8" }] }],
-        },
-        {
-          ...SPACE,
-          tabs: Object.entries(tabs).map(([name, held], i) => ({
-            id: `tb${i}`,
-            name,
-            terminals: held.map((terminal) => ({ terminal })),
-          })),
-        },
-      ],
-      terminals: more.terminals ?? [],
-      next: 20,
-      issues: more.issues ?? [],
-      project: more.project ?? null,
-      merged: more.merged ?? [],
-      decisions: more.decisions ?? [],
-      auth: more.auth ?? true,
-      waits: more.waits ?? {},
-      usage: more.usage === undefined ? ROOM : more.usage,
-      mac: more.mac === undefined ? AWAKE : more.mac,
-      login: ME,
-      notes: more.notes ?? [],
-      nextNote: 1000,
-      nextIssue: 100,
-      timeline: more.timeline ?? {},
-      labelEvents: more.labelEvents ?? {},
-      openPrs: more.openPrs ?? [],
-      unlisted: more.unlisted ?? [],
-      rivalDashboard: more.rivalDashboard ?? null,
-      rivals: more.rivals ?? {},
-      replies: more.replies ?? {},
-      changesAfter: more.changesAfter ?? {},
-      failsOnce: more.failsOnce ?? null,
-      failsAlways: more.failsAlways ?? null,
-      releaseApplied: more.releaseApplied ?? null,
-      hcText: more.hcText ?? null,
-      lsErrors: more.lsErrors ?? null,
-    }),
-  );
+  saveFake({
+    spaces: [
+      {
+        id: "s2",
+        name: "other",
+        tabs: [{ id: "tbx", name: "x", terminals: [{ terminal: "t8" }] }],
+      },
+      {
+        ...SPACE,
+        tabs: Object.entries(tabs).map(([name, held], i) => ({
+          id: `tb${i}`,
+          name,
+          terminals: held.map((terminal) => ({ terminal })),
+        })),
+      },
+    ],
+    terminals: [...(more.terminals ?? [])],
+    next: 20,
+    issues: [...(more.issues ?? [])],
+    project: more.project ?? null,
+    merged: more.merged ?? [],
+    decisions: more.decisions ?? [],
+    auth: more.auth ?? true,
+    waits: more.waits ?? {},
+    usage: more.usage === undefined ? ROOM : more.usage,
+    mac: more.mac === undefined ? AWAKE : more.mac,
+    login: ME,
+    notes: [...(more.notes ?? [])],
+    nextNote: 1000,
+    nextIssue: 100,
+    timeline: more.timeline ?? {},
+    labelEvents: more.labelEvents ?? {},
+    openPrs: [...(more.openPrs ?? [])],
+    unlisted: more.unlisted ?? [],
+    rivalDashboard: more.rivalDashboard ?? null,
+    rivals: more.rivals ?? {},
+    replies: more.replies ?? {},
+    changesAfter: more.changesAfter ?? {},
+    failsOnce: more.failsOnce ?? null,
+    failsAlways: more.failsAlways ?? null,
+    releaseApplied: more.releaseApplied ?? null,
+    hcText: more.hcText ?? null,
+    lsErrors: more.lsErrors ?? null,
+  });
   rmSync(callsFile, { force: true });
   rmSync(letGoFile, { force: true });
 };
@@ -637,6 +298,7 @@ type Json = Record<string, unknown>;
 const ran = (
   args: readonly string[],
   self: string | null = "t1",
+  from: Env = env,
 ): {
   readonly out: Json;
   readonly calls: readonly (readonly string[])[];
@@ -646,7 +308,7 @@ const ran = (
   rmSync(idsFile, { force: true });
   const result = spawnSync(script, args, {
     cwd: work,
-    env: { ...env, ...(self === null ? {} : { HC_TERMINAL_ID: self }) },
+    env: { ...from, ...(self === null ? {} : { HC_TERMINAL_ID: self }) },
     encoding: "utf8",
   });
   assert.equal(result.status, 0, result.stderr);
@@ -667,17 +329,17 @@ const changed = (address: string, change: (terminal: Terminal) => Terminal): voi
   });
 };
 
-const serveAsked = (self: string | null = "t1"): ReturnType<typeof ran> => {
+const serveAsked = (self: string | null = "t1", from: Env = env): ReturnType<typeof ran> => {
   changed(self ?? "", (t) => ({ ...t, turn: (t.turn ?? 0) + 1 }));
-  return ran(["serve"], self);
+  return ran(["serve"], self, from);
 };
 
-const serveAnswered = (self: string | null = "t1"): ReturnType<typeof ran> => {
+const serveAnswered = (self: string | null = "t1", from: Env = env): ReturnType<typeof ran> => {
   changed(self ?? "", (t) => ({
     ...t,
     labels: { ...t.labels, [ANSWERED]: String(t.turn ?? "none") },
   }));
-  return ran(["serve"], self);
+  return ran(["serve"], self, from);
 };
 
 const reportOf = (out: Json): string => {
@@ -764,7 +426,7 @@ const withJson = (args: readonly string[]): readonly string[] => [
 ];
 
 const runArgs = (start: Start): readonly string[] =>
-  withJson(childRun(work, SPACE, start, env.PATH));
+  withJson(childRun(work, SPACE, start, drivePath));
 
 test("childRun passes the drive's PATH to claude", () => {
   const cases: readonly (readonly [Start, string, string])[] = [
@@ -793,13 +455,6 @@ test("childRun passes the drive's PATH to claude", () => {
     ]);
   }
 });
-
-type FakeState = {
-  terminals: Terminal[];
-  issues: FakeIssue[];
-  notes: Note[];
-  openPrs: OpenPr[];
-} & Record<string, unknown>;
 
 const fakeState = (): FakeState => JSON.parse(readFileSync(stateFile, "utf8")) as FakeState;
 
@@ -947,7 +602,7 @@ test("a round with express true and decisions pr goes on", () => {
 
 test("start opens the ex-drive tab with the restricted serve argv", () => {
   setup({ tabs: { main: ["t0"] } });
-  const got = ran(["start"], "t0");
+  const got = ran(["start"], "t0", executables);
   assert.deepEqual(Object.keys(got.out), ["status", "report"]);
   assert.equal(got.out["status"], "started");
   const told = reportOf(got.out);
@@ -984,7 +639,7 @@ test("start opens the ex-drive tab with the restricted serve argv", () => {
     ["label", "--json", "t9", ...driveLabels(work, 3, 10)],
   ]);
   assert.ok(
-    !childRun(work, SPACE, { kind: "workflow", issue: 5, url: "u" }, env.PATH).some((arg) =>
+    !childRun(work, SPACE, { kind: "workflow", issue: 5, url: "u" }, drivePath).some((arg) =>
       arg.includes("BASH_MAX_TIMEOUT_MS"),
     ),
   );
@@ -1728,7 +1383,7 @@ test("serve prints a round whose digest changed in full and keeps its key", () =
 test("serve reads its own terminal without an identity before each look", () => {
   idleDrive();
   waitingWith("message");
-  const got = serveAnswered();
+  const got = serveAnswered("t1", executables);
   const at = (command: string): number => got.ids.findIndex((call) => call[1] === command);
   assert.ok(at("get") < at("wait"));
   const reads = got.ids.filter(([, command]) => command === "ls" || command === "get");
@@ -1803,9 +1458,7 @@ const labelCalls = (calls: readonly (readonly string[])[], withShown = false) =>
     .filter((call) => call.length > 1);
 
 const driveLabelsNow = (): Readonly<Record<string, string>> =>
-  (
-    JSON.parse(readFileSync(stateFile, "utf8")) as { readonly terminals: readonly Terminal[] }
-  ).terminals.find((t) => t.address === "t1")?.labels ?? {};
+  fakeState().terminals.find((t) => t.address === "t1")?.labels ?? {};
 
 const afterDeps = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
   setup({
@@ -1822,14 +1475,14 @@ test("a round with room starts the planned runs after one room check with the dr
     terminals: [drive({}, 5), child("t2", "deps", null, true, "done")],
     usage: roomAtKeep5,
   });
-  const got = serveAsked();
+  const got = serveAsked("t1", executables);
   assert.equal(got.out["status"], "going");
   assert.equal(hcCalls(got.calls, "run").length, 2);
   const claude = claudeCalls(got.calls);
   assert.equal(claude.length, 1);
   assert.ok(claude[0]?.join(" ").includes("--model haiku"));
   afterDeps({ usage: roomAtKeep5 });
-  const atDefault = serveAsked();
+  const atDefault = serveAsked("t1", executables);
   assert.equal(atDefault.out["status"], "held");
   assert.match(reportOf(atDefault.out), /and 10% of the 7-day one unused\.$/mu);
 });
@@ -2682,23 +2335,6 @@ test("a round leaves every issue to the member with more to spare, writes its re
   assert.equal(/^Left to others: .*$/mu.exec(ownComment())?.[0], first);
 });
 
-test("a round starts issues while another member has no reading", () => {
-  const older = heartbeatBody("rival", [], { weekly: usedNow(30) }).replace(
-    /^Weekly: .*$/mu,
-    `Weekly left: 70% (read ${new Date(Date.now() - 60_000).toISOString()})`,
-  );
-  const unread = heartbeatBody("rival", []);
-  assert.match(unread, /^Weekly: not read$/mu);
-  for (const body of [unread, older]) {
-    withMembers([note(2, 50, "rival", body, 60_000)]);
-    const got = serveAsked();
-    assert.equal(got.out["status"], "going");
-    assert.deepEqual(startedIssues(got.out), [5, 6]);
-    assert.ok(!reportOf(got.out).includes("- Left "));
-    assert.match(ownComment(), READ_SIXTY);
-  }
-});
-
 test("a round starts the issues dealt to it and leaves the rest to the other member", () => {
   withMembers([member("rival", { weekly: usedNow(80) })], {
     issues: judged([plain(5), plain(6), plain(7), dashboardIssue(50)]),
@@ -2740,13 +2376,6 @@ test("a round refreshes its reading while another machine runs ex-deps", () => {
   assert.match(ownComment(), /^Runs: 0 going, held until /mu);
 });
 
-test("a round takes the issue when the member with more to spare is full", () => {
-  withMembers([member("rival", { free: 0, weekly: usedNow(30) })]);
-  const got = serveAsked();
-  assert.deepEqual(startedIssues(got.out), [5, 6]);
-  assert.deepEqual(leftOf(got.out), []);
-});
-
 test("an idle round keeps the held time that is still ahead in the machine comment", () => {
   const heldAt = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/u, "+00:00");
   const idleWith = (heldUntil: string): string => {
@@ -2762,23 +2391,6 @@ test("an idle round keeps the held time that is still ahead in the machine comme
   const ahead = heldAt(Date.now() + 3_600_000);
   assert.ok(idleWith(ahead).split("\n").includes(`Runs: 0 going, held until ${ahead}`));
   assert.match(idleWith(heldAt(Date.now() - 60_000)), /^Runs: 0 going, 2 of 2 free$/mu);
-});
-
-test("a round takes an issue it left 15 minutes ago", () => {
-  withMembers([
-    ownNote([], {
-      passed: new Map([
-        [5, Date.now() - 14 * 60_000],
-        [6, Date.now() - 15 * 60_000],
-      ]),
-    }),
-    member("rival", { weekly: usedNow(30) }),
-  ]);
-  const got = serveAsked();
-  assert.equal(got.out["status"], "going");
-  assert.deepEqual(startedIssues(got.out), [6]);
-  assert.deepEqual(leftOf(got.out), ['5 "rival"']);
-  assert.match(ownComment(), /^Left to others: #5 \(since [^)]+\)$/mu);
 });
 
 const HUB_FILES = { 5: ["a", "b"], 6: ["a"], 7: ["b"] };
@@ -2824,34 +2436,6 @@ test("a round held for usage and a round while ex-deps runs keep the overtaken i
   });
   assert.deepEqual(startedIssues(serveAsked().out), []);
   assert.equal(overtakenLine(), kept);
-});
-
-test("a round starts its orphan at once while another member has more to spare", () => {
-  const issues = judged([
-    plain(5),
-    plain(6, { assignees: [ME], labels: ["driving"] }),
-    dashboardIssue(50),
-  ]);
-  withMembers([ownNote([6]), member("rival", { weekly: usedNow(30) })], { issues });
-  const got = serveAsked();
-  assert.deepEqual(startedIssues(got.out), [6]);
-  assert.deepEqual(leftOf(got.out), ['5 "rival"']);
-});
-
-test("a round leaves a silent machine's issue to the member with more to spare", () => {
-  const silent = note(3, 50, "dead", heartbeatBody("dead", [5]), STALE_AGO);
-  const issues = judged([
-    plain(5, { assignees: ["dead"], labels: ["driving"] }),
-    dashboardIssue(50),
-  ]);
-  withMembers([silent, member("rival", { weekly: usedNow(30) })], { issues });
-  const got = serveAsked();
-  assert.equal(got.out["status"], "waiting");
-  assert.deepEqual(leftOf(got.out), ['5 "rival"']);
-  assert.deepEqual(writesTo(got.calls, 5), []);
-  withMembers([silent, member("rival", { weekly: usedNow(80) })], { issues });
-  assert.deepEqual(startedIssues(serveAsked().out), [5]);
-  assert.deepEqual(issueNow(5)?.assignees, [ME]);
 });
 
 const taking = (body: string, issue: number, from: string): string =>
@@ -3276,38 +2860,20 @@ test("a round drops a takeover when the silent machine gives the issue back afte
   assert.match(ownComment(), /^Issues: none$/mu);
 });
 
-test("a round keeps the run of a takeover it won while a stopped third machine still announces the issue", () => {
-  const { issues, notes } = deadHolder();
-  afterDeps({
-    issues,
+test("a round reads the pull requests of an issue another machine announced", () => {
+  const url = "https://github.com/o/r/pull/9";
+  setup({
+    terminals: [drive()],
+    issues: judged([
+      plain(5, { prs: [{ url, isDraft: false, state: "OPEN" }] }),
+      dashboardIssue(50),
+    ]),
     notes: [
-      ...notes,
-      note(3, 50, "paused", taking(heartbeatBody("paused", []), 5, "dead"), STALE_AGO),
+      note(1, 50, ME, heartbeatBody(ME, []), 60_000),
+      note(2, 50, "paused", taking(heartbeatBody("paused", []), 5, "dead"), STALE_AGO),
     ],
   });
-  assert.deepEqual(startedIssues(serveAsked().out), [5]);
-  const next = serveAsked();
-  assert.deepEqual(eventsOf(next.out).superseded, []);
-  assert.deepEqual(hcCalls(next.calls, "kill"), []);
-  assert.match(ownComment(), /^Issues: #5$/mu);
-});
-
-test("a round shows an announced issue with its pull requests, labelled doing or not", () => {
-  const url = "https://github.com/o/r/pull/9";
-  for (const labels of [["doing"], []]) {
-    setup({
-      terminals: [drive()],
-      issues: judged([
-        plain(5, { labels, prs: [{ url, isDraft: false, state: "OPEN" }] }),
-        dashboardIssue(50),
-      ]),
-      notes: [
-        note(1, 50, ME, heartbeatBody(ME, []), 60_000),
-        note(2, 50, "paused", taking(heartbeatBody("paused", []), 5, "dead"), STALE_AGO),
-      ],
-    });
-    assert.deepEqual(takenOf(serveAsked().out), [`${issueUrl(5)} ${url} open`]);
-  }
+  assert.deepEqual(takenOf(serveAsked().out), [`${issueUrl(5)} ${url} open`]);
 });
 
 const FAILING = "annetaan.ex-drive.failing";

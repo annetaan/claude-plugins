@@ -65,15 +65,13 @@ jobs:
       - if: steps.paths.outputs.full == 'true'
         run: pnpm install --frozen-lockfile
       - if: steps.paths.outputs.full == 'true'
-        uses: ./.github/actions/quint-evaluator
-      - if: steps.paths.outputs.full == 'true'
         env:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = push ]; then
             bash tests/run.sh all
           else
-            bash tests/run.sh
+            bash tests/run.sh full
           fi
 
   old-node:

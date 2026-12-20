@@ -24,6 +24,7 @@ import {
   settingsAt,
   type Issue,
 } from "../../../scripts/open-issues.ts";
+import { levelOf } from "../../../scripts/level.ts";
 import { macSleep } from "../../../scripts/pmset.ts";
 import { readExpressNext } from "../../../scripts/project.ts";
 import { pause } from "../../../scripts/clock.ts";
@@ -472,17 +473,18 @@ const spaces = (): readonly AppSpace[] => app<Spaces>(["ls"]).spaces;
 
 const plugin = resolve(import.meta.dirname, "../../..");
 
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 type Express = { readonly on: boolean } | { readonly unread: string };
 
 const expressOf = (main: string): Express => {
-  const result = run([join(plugin, "scripts/level.sh"), "show", main]);
-  if (result.code !== 0) {
-    return { unread: result.stderr.trim() };
+  try {
+    const shown = levelOf(main, null);
+    return shown.ref === null ? { unread: shown.warning } : { on: shown.express };
+  } catch (error) {
+    return { unread: messageOf(error) };
   }
-  const shown = parsed(result.stdout, "level.sh show") as
-    | { readonly ref: null; readonly warning: string }
-    | { readonly ref: string; readonly express: boolean };
-  return shown.ref === null ? { unread: shown.warning } : { on: shown.express };
 };
 
 const askedOf = (
@@ -929,9 +931,6 @@ const walked = <Next, Action, End>(
     move = stepFor(move.next);
   }
 };
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 const claimTried = (
   place: Place,

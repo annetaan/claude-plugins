@@ -2,8 +2,10 @@
 
 `coordination.qnt` is a [Quint](https://quint-lang.org) model of how ex-drive's drives on several machines share one
 repository through GitHub. Two machines (`a`, `b`, each its drive's login), one person (`p`) and two issues (`1`,
-`2`) are enough to reach every path below. `bash tests/model-check.sh` searches it with Quint's random simulator on
-every `ci` run of `tests/run.sh`.
+`2`) are enough to reach every path below. `bash tests/model-check.sh` searches it with Quint's random simulator.
+`bash tests/run.sh` and `bash tests/run.sh ci` run that search when the branch changes a `.qnt` model,
+`pnpm-lock.yaml`, `tests/model-*` or `.github/actions/quint-evaluator/`. The search is random, so running
+`bash tests/model-check.sh` by hand looks at new traces.
 
 ## What the model covers
 
