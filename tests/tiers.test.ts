@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join, posix } from "node:path";
 import { TIERS, modeOf, select, touchedBy, type Mode, type Tier, type Touched } from "./tiers.ts";
+
+const ROOT = join(import.meta.dirname, "..");
 
 const ALL = Object.keys(TIERS);
 const keysOf = (tiers: readonly Tier[]): readonly string[] =>
@@ -8,9 +12,9 @@ const keysOf = (tiers: readonly Tier[]): readonly string[] =>
     .filter(([, tier]) => tiers.includes(tier))
     .map(([name]) => name)
     .toSorted();
-const MODES: readonly Mode[] = ["ci", "default", "full", "all"];
-const NEITHER: Touched = { verify: false, model: false };
-const BOTH: Touched = { verify: true, model: true };
+const MODES: readonly Mode[] = ["ci", "pr", "default", "full", "all"];
+const NONE: Touched = { verify: false, model: false, replay: false };
+const EACH: Touched = { verify: true, model: true, replay: true };
 
 const filesOf = (mode: Mode, touched: Touched): readonly string[] => {
   const selection = select(ALL, mode, touched);
@@ -18,19 +22,26 @@ const filesOf = (mode: Mode, touched: Touched): readonly string[] => {
   return selection.kind === "run" ? selection.files : [];
 };
 
-test("each mode runs its own tiers, and the verify and model tiers only as its row says", () => {
+test("each mode runs its own tiers, and the verify, model and replay tiers only as its row says", () => {
   const rows: readonly (readonly [Mode, Touched, readonly Tier[]])[] = [
-    ["ci", NEITHER, ["ci"]],
-    ["ci", { verify: true, model: false }, ["ci"]],
-    ["ci", BOTH, ["ci", "model"]],
-    ["default", NEITHER, ["ci", "full"]],
-    ["default", { verify: true, model: false }, ["ci", "full", "verify"]],
-    ["default", { verify: false, model: true }, ["ci", "full", "model"]],
-    ["default", BOTH, ["ci", "full", "verify", "model"]],
-    ["full", NEITHER, ["ci", "full"]],
-    ["full", BOTH, ["ci", "full", "verify"]],
-    ["all", NEITHER, ["ci", "full", "verify"]],
-    ["all", BOTH, ["ci", "full", "verify"]],
+    ["ci", NONE, ["ci"]],
+    ["ci", { ...NONE, verify: true }, ["ci"]],
+    ["ci", { ...NONE, replay: true }, ["ci"]],
+    ["ci", EACH, ["ci", "model"]],
+    ["pr", NONE, ["ci"]],
+    ["pr", { ...NONE, verify: true }, ["ci"]],
+    ["pr", { ...NONE, model: true }, ["ci", "model"]],
+    ["pr", { ...NONE, replay: true }, ["ci", "replay"]],
+    ["pr", EACH, ["ci", "model", "replay"]],
+    ["default", NONE, ["ci", "full"]],
+    ["default", { ...NONE, verify: true }, ["ci", "full", "verify"]],
+    ["default", { ...NONE, model: true }, ["ci", "full", "model"]],
+    ["default", { ...NONE, replay: true }, ["ci", "full", "replay"]],
+    ["default", EACH, ["ci", "full", "verify", "model", "replay"]],
+    ["full", NONE, ["ci", "full"]],
+    ["full", EACH, ["ci", "full", "verify"]],
+    ["all", NONE, ["ci", "full", "verify"]],
+    ["all", EACH, ["ci", "full", "verify"]],
   ];
   for (const [mode, touched, tiers] of rows) {
     assert.deepEqual(filesOf(mode, touched), keysOf(tiers), `${mode} ${JSON.stringify(touched)}`);
@@ -41,9 +52,13 @@ test("the model tier holds the model check and its test", () => {
   assert.deepEqual(keysOf(["model"]), ["model-check.sh", "model-check.test.ts"]);
 });
 
+test("the replay tier holds the replay alone", () => {
+  assert.deepEqual(keysOf(["replay"]), ["ex-drive-replay.sh"]);
+});
+
 test("a file with no entry is unlisted in every mode", () => {
   for (const mode of MODES) {
-    assert.deepEqual(select([...ALL, "x.test.ts"], mode, NEITHER), {
+    assert.deepEqual(select([...ALL, "x.test.ts"], mode, NONE), {
       kind: "stray",
       unlisted: ["x.test.ts"],
       missing: [],
@@ -56,7 +71,7 @@ test("an entry with no file is missing", () => {
     select(
       ALL.filter((name) => name !== "ts.test.ts"),
       "default",
-      NEITHER,
+      NONE,
     ),
     { kind: "stray", unlisted: [], missing: ["ts.test.ts"] },
   );
@@ -65,35 +80,79 @@ test("an entry with no file is missing", () => {
 test("touchedBy gives verify for the lock, clock, fetch and worktree paths and nothing else", () => {
   for (const name of ["lock.ts", "clock.ts", "fetch.ts", "worktrees.ts"]) {
     assert.deepEqual(touchedBy([`plugins/annetaan/scripts/${name}`]), {
+      ...NONE,
       verify: true,
-      model: false,
     });
   }
-  assert.deepEqual(touchedBy(["plugins/annetaan/scripts/flow.ts"]), NEITHER);
-  assert.deepEqual(touchedBy([]), NEITHER);
+  assert.deepEqual(touchedBy(["plugins/annetaan/scripts/flow.ts"]), NONE);
+  assert.deepEqual(touchedBy([]), NONE);
 });
 
-test("touchedBy gives model for what the model check reads and nothing else", () => {
+test("touchedBy gives model for what the model check reads, and replay too for what both read", () => {
   for (const path of [
     "plugins/annetaan/skills/ex-drive/model/coordination.qnt",
     "pnpm-lock.yaml",
-    "tests/model-check.ts",
     ".github/actions/quint-evaluator/action.yml",
   ]) {
-    assert.deepEqual(touchedBy([path]), { verify: false, model: true }, path);
+    assert.deepEqual(touchedBy([path]), { ...NONE, model: true, replay: true }, path);
   }
+  assert.deepEqual(touchedBy(["tests/model-check.ts"]), { ...NONE, model: true });
   for (const path of [
     "package.json",
     "tests/run.ts",
     "plugins/annetaan/skills/ex-drive/model/README.md",
   ]) {
-    assert.deepEqual(touchedBy([path]), NEITHER, path);
+    assert.deepEqual(touchedBy([path]), NONE, path);
   }
 });
 
-test("modeOf takes nothing, ci, full or all, and refuses the rest", () => {
+const IMPORT = /^(?:import|export) (?!type )[^;]*?from "(\.[^"]+)";/gmu;
+
+const valueImportsOf = (path: string): readonly string[] =>
+  [...readFileSync(join(ROOT, path), "utf8").matchAll(IMPORT)].map(([, target]) =>
+    posix.join(posix.dirname(path), target ?? ""),
+  );
+
+const closureOf = (entries: readonly string[]): readonly string[] => {
+  const reached = new Set(entries);
+  for (const path of reached) {
+    for (const target of valueImportsOf(path)) {
+      reached.add(target);
+    }
+  }
+  return [...reached].toSorted();
+};
+
+test("touchedBy gives replay for each file the replay runs", () => {
+  const reached = closureOf(["tests/ex-drive-replay.ts"]);
+  for (const name of ["claim", "dashboard", "give-back", "pick", "standing"]) {
+    assert.ok(reached.includes(`plugins/annetaan/skills/ex-drive/scripts/pure/${name}.ts`), name);
+  }
+  assert.deepEqual(
+    reached.filter((path) => !touchedBy([path]).replay),
+    [],
+  );
+  assert.deepEqual(touchedBy(["tests/ex-drive-replay.sh"]), { ...NONE, replay: true });
+  assert.deepEqual(touchedBy(["plugins/annetaan/skills/ex-drive/scripts/pure/report.ts"]), {
+    ...NONE,
+    replay: true,
+  });
+});
+
+test("touchedBy gives no replay for a plugin script the replay does not run", () => {
+  for (const path of [
+    "plugins/annetaan/scripts/pure/pmset.ts",
+    "plugins/annetaan/skills/ex-drive/scripts/drive.ts",
+    "tests/ex-drive-pick.test.ts",
+  ]) {
+    assert.deepEqual(touchedBy([path]), NONE, path);
+  }
+});
+
+test("modeOf takes nothing, ci, pr, full or all, and refuses the rest", () => {
   assert.equal(modeOf([]), "default");
   assert.equal(modeOf(["ci"]), "ci");
+  assert.equal(modeOf(["pr"]), "pr");
   assert.equal(modeOf(["full"]), "full");
   assert.equal(modeOf(["all"]), "all");
   assert.equal(modeOf(["model"]), null);

@@ -1,6 +1,10 @@
-export type Tier = "ci" | "full" | "verify" | "model";
-export type Mode = "ci" | "default" | "full" | "all";
-export type Touched = { readonly verify: boolean; readonly model: boolean };
+export type Tier = "ci" | "full" | "verify" | "model" | "replay";
+export type Mode = "ci" | "pr" | "default" | "full" | "all";
+export type Touched = {
+  readonly verify: boolean;
+  readonly model: boolean;
+  readonly replay: boolean;
+};
 
 export const TIERS: Readonly<Record<string, Tier>> = {
   "agent-pins.test.ts": "ci",
@@ -29,6 +33,8 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "ex-drive-deal.test.ts": "ci",
   "ex-drive-let-go.test.ts": "ci",
   "ex-drive-pick.test.ts": "ci",
+  "ex-drive-replay.sh": "replay",
+  "ex-drive-replay.test.ts": "ci",
   "ex-drive-report.test.ts": "ci",
   "ex-drive.test.ts": "full",
   "exclude.test.ts": "full",
@@ -137,7 +143,18 @@ const VERIFY_PREFIXES: readonly string[] = [
   "plugins/annetaan/scripts/worktree",
 ];
 
-const MODEL_PREFIXES: readonly string[] = ["tests/model-", ".github/actions/quint-evaluator/"];
+const QUINT_PREFIX = ".github/actions/quint-evaluator/";
+
+const MODEL_PREFIXES: readonly string[] = ["tests/model-", QUINT_PREFIX];
+
+const REPLAY_PREFIXES: readonly string[] = [
+  QUINT_PREFIX,
+  "tests/ex-drive-replay",
+  "plugins/annetaan/skills/ex-drive/scripts/pure/",
+  ...["comment-markers", "deps-dashboard", "deps-graph", "drive-terminal", "room", "text"].map(
+    (name) => `plugins/annetaan/scripts/pure/${name}.ts`,
+  ),
+];
 
 export type Selection =
   | { readonly kind: "run"; readonly files: readonly string[] }
@@ -149,6 +166,7 @@ export type Selection =
 
 const ALWAYS: Readonly<Record<Mode, readonly Tier[]>> = {
   ci: ["ci"],
+  pr: ["ci"],
   default: ["ci", "full"],
   full: ["ci", "full"],
   all: ["ci", "full", "verify"],
@@ -156,7 +174,8 @@ const ALWAYS: Readonly<Record<Mode, readonly Tier[]>> = {
 
 const WHEN_TOUCHED: Readonly<Record<Mode, readonly (keyof Touched)[]>> = {
   ci: ["model"],
-  default: ["verify", "model"],
+  pr: ["model", "replay"],
+  default: ["verify", "model", "replay"],
   full: ["verify"],
   all: [],
 };
@@ -184,20 +203,20 @@ export const select = (found: readonly string[], mode: Mode, touched: Touched): 
 const startsWithAny = (path: string, prefixes: readonly string[]): boolean =>
   prefixes.some((prefix) => path.startsWith(prefix));
 
+const isQuint = (path: string): boolean => path.endsWith(".qnt") || path === "pnpm-lock.yaml";
+
 export const touchedBy = (changed: readonly string[]): Touched => ({
   verify: changed.some((path) => startsWithAny(path, VERIFY_PREFIXES)),
-  model: changed.some(
-    (path) =>
-      path.endsWith(".qnt") || path === "pnpm-lock.yaml" || startsWithAny(path, MODEL_PREFIXES),
-  ),
+  model: changed.some((path) => isQuint(path) || startsWithAny(path, MODEL_PREFIXES)),
+  replay: changed.some((path) => isQuint(path) || startsWithAny(path, REPLAY_PREFIXES)),
 });
 
 export const modeOf = (args: readonly string[]): Mode | null => {
   if (args.length === 0) {
     return "default";
   }
-  if (args.length === 1 && (args[0] === "ci" || args[0] === "full" || args[0] === "all")) {
-    return args[0];
-  }
-  return null;
+  const [name] = args;
+  return args.length === 1 && (name === "ci" || name === "pr" || name === "full" || name === "all")
+    ? name
+    : null;
 };

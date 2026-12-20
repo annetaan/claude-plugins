@@ -24,7 +24,7 @@ jobs:
       - run: "! command -v bun"
       - run: pnpm install --frozen-lockfile
       - uses: ./.github/actions/quint-evaluator
-      - run: bash tests/run.sh ci
+      - run: bash tests/run.sh pr
 
   test:
     strategy:
