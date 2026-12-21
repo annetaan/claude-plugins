@@ -159,13 +159,6 @@ test("withDecisionSection puts the section after the head lines and rewrites it 
     withDecisionSection(once, issues.slice(0, 1)),
     "Closes #5\n\n## Decision issues\n\n- #7 Keep it\n\n## Summary\n\nWhat changed.\n\nLevel: standard (file)\n",
   );
-  const project = "Implements #12\nPart of #88\n\nProse first.\n";
-  const linked = withDecisionSection(project, issues.slice(0, 1));
-  assert.equal(
-    linked,
-    "Implements #12\nPart of #88\n\n## Decision issues\n\n- #7 Keep it\n\nProse first.\n",
-  );
-  assert.equal(withDecisionSection(linked, issues.slice(0, 1)), linked);
   assert.equal(
     withDecisionSection("No head.\n", issues.slice(0, 1)),
     "## Decision issues\n\n- #7 Keep it\n\nNo head.\n",
@@ -290,10 +283,6 @@ test("withRunDecisions puts every entry in full after the head lines and rewrite
     withRunDecisions(once, runEntries.slice(1)),
     `Closes #5\n\n## Run decisions\n\n${runSection.slice(runSection.indexOf("### Keep"))}# Title\n\n## Why\n\nBecause.\n\nPhase: design a..b\nLevel: standard (file)\n`,
   );
-  const project = "Implements #12\nPart of #88\n\n## Summary\n";
-  const put = withRunDecisions(project, runEntries);
-  assert.equal(put, `Implements #12\nPart of #88\n\n${runSection}## Summary\n`);
-  assert.equal(withRunDecisions(put, runEntries), put);
   assert.equal(withRunDecisions("## Summary\n", runEntries), `${runSection}## Summary\n`);
 });
 

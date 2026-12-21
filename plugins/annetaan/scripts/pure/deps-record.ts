@@ -43,7 +43,7 @@ const withoutCr = (text: string | null): string => (text ?? "").replaceAll("\r",
 
 export const fingerprintOf = (issue: Fingerprinted): string =>
   createHash("sha256")
-    .update(JSON.stringify([FINGERPRINT_VERSION, issue.title, withoutCr(issue.body), []]))
+    .update(JSON.stringify([FINGERPRINT_VERSION, issue.title, withoutCr(issue.body)]))
     .digest("hex");
 
 const listed = (lines: readonly string[]): readonly string[] =>

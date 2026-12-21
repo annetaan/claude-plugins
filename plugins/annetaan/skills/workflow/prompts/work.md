@@ -10,9 +10,6 @@ Detail for this task: <WORKDIR>/detail/task-<k>.md
 <if merge>
 Design: <WORKDIR>/merge.md
 <end>
-<if notes>
-Handover notes: <WORKDIR>/notes.md
-<end>
 
 <if task>
 Start point START: <START>
@@ -49,10 +46,6 @@ Resolve the conflicts, and `git add` each file you resolve. Write `merge-evidenc
 <if restart>
 The merge is under review. `git add` each file you change. If you did not take part in the earlier rounds, the session that did is gone, and the uncommitted changes in `<WT>` are its work.
 <end>
-<end>
-
-<if issue>
-This run comes from issue #<n>. Follow **Work outside the task** in `<skills>/workflow/roles/work.md`.
 <end>
 
 If this change shows on screen, take screenshots. When an existing screen changes how it looks or behaves, **take the current state (before) first, before you touch anything**, then implement, then take the after shot. When you only add a new screen or component, the after shot alone is enough. Save them in <WORKDIR>. **Do not create files anywhere else** (`work-reports/` is ignored, and anything outside it ends up in a commit). Report the path of each file and what it shows.

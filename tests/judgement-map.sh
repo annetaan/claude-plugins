@@ -7,7 +7,6 @@ SKILLS="${SKILLS:-$PLUGIN/skills}"
 JUDGEMENT="$PLUGIN/shared/judgement.md"
 PREAMBLE="Reading this file"
 LISTS="For design
-For project review
 For implementation
 For review"
 
@@ -17,8 +16,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 list_files() {
   case "$1" in
-    "For design") echo "workflow/roles/design.md pj-plan/roles/plan.md pj-auto/roles/split.md pj-auto/roles/issue.md" ;;
-    "For project review") echo "pj-auto/roles/review.md" ;;
+    "For design") echo "workflow/roles/design.md pj-plan/roles/plan.md" ;;
     "For implementation") echo "workflow/roles/work.md" ;;
     "For review") echo "workflow/roles/review.md" ;;
     *) fail "judgement.md has a list the test does not know: $1" ;;

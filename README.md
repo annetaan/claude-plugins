@@ -35,20 +35,16 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 
 | Plugin | Install | Skills |
 | --- | --- | --- |
-| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [15 skills](plugins/annetaan/README.md#skills) |
+| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [13 skills](plugins/annetaan/README.md#skills) |
 | [remote-launcher](plugins/remote-launcher) | `/plugin install remote-launcher@annetaan` | [1 skill](plugins/remote-launcher/README.md#skills) |
 
 - [workflow](plugins/annetaan/skills/workflow) runs one implementation, from design to pull request, in a worktree of its own, and
   [cleanup](plugins/annetaan/README.md#cleanup) tidies up after it.
   [ex-workflow](plugins/annetaan/README.md#ex-workflow) runs it in express mode, asking only what cannot be taken
   back, and merges and cleans up once the checks pass, in a repository that turned express mode on.
-- [pj-plan and pj-auto](plugins/annetaan/README.md#pj-plan-and-pj-auto)
-  run larger work as projects on GitHub, each task implemented through workflow, and
-  [cleanup](plugins/annetaan/README.md#cleanup) tidies up once you have merged it.
-  [ex-pj-auto](plugins/annetaan/README.md#ex-pj-auto) runs pj-auto in express mode, holding back only the tasks that
-  wait on your decision, then merges the project and cleans up once the checks pass, in a repository that turned
-  express mode on.
-  [pj-roadmap](plugins/annetaan/README.md#pj-roadmap) brings your roadmap file into the format they read, through a pull request.
+- [pj-plan](plugins/annetaan/README.md#pj-plan) cuts larger work into projects on GitHub, each an issue that one
+  workflow run carries in one pull request.
+  [pj-roadmap](plugins/annetaan/README.md#pj-roadmap) brings your roadmap file into the format it reads, through a pull request.
 - [settings](plugins/annetaan/README.md#settings) proposes the repository's settings, through a pull request: the
   level, which sets how much model the design, the implementation and the review get, the runners and express mode.
 - [experience-video](plugins/annetaan/README.md#experience-video) interviews you about your customer's experience and
@@ -73,8 +69,8 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
   sessions in a Herdr.app space from the Claude app on your phone, and the same sessions show in Herdr.app when you
   are back.
 
-[How the skills fit together](plugins/annetaan/README.md#how-the-skills-fit-together) explains how workflow and the
-pj skills relate.
+[How the skills fit together](plugins/annetaan/README.md#how-the-skills-fit-together) explains how workflow, pj-plan
+and the others relate.
 
 ## License
 

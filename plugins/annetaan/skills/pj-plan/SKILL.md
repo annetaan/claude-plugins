@@ -1,15 +1,15 @@
 ---
 name: pj-plan
-description: Starts a project on GitHub. Has a planner cut a large request, usually one initiative from the repository's roadmap file, into projects shown in stages that can run in parallel, asks the plan-level questions, and files one parent issue labelled `project` per project, holding its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships. Files no sub-issue; pj-auto splits each project later. Use it only when the user names this skill or invokes /annetaan:pj-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
+description: Starts a project on GitHub. Has a planner cut a large request, usually one initiative from the repository's roadmap file, into projects shown in stages that can run in parallel, asks the plan-level questions, and files one issue labelled `project` per project, holding its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships. Each project is then carried by one workflow run. Use it only when the user names this skill or invokes /annetaan:pj-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
 ---
 
 # pj-plan
 
-This skill turns a large request, usually one initiative from the repository's roadmap file (`shared/format.md`, **The roadmap file**), into one or more projects, each a parent issue, with the
-dependencies between them. `pj-auto` splits each project into sub-issues later.
+This skill turns a large request, usually one initiative from the repository's roadmap file (`shared/format.md`, **The roadmap file**), into one or more projects, each one issue, with the
+dependencies between them. One `workflow` run carries each project later, and cuts it into tasks then.
 
 You are the main session. **You do not write code, and you do not design on your own.** A planner draws the whole,
-and you carry its output to the user and onto GitHub. No issue writer runs in this skill.
+and you carry its output to the user and onto GitHub.
 
 ## Paths: `$PLAN`
 
@@ -30,7 +30,7 @@ Read these sections before anything else:
 
 - **Projects** in `<plugin>/shared/format.md`
 - **Relationships** in `<plugin>/shared/format.md`
-- **The parent issue body** in `<plugin>/shared/format.md`
+- **The project issue body** in `<plugin>/shared/format.md`
 - **Writing bodies** in `<plugin>/shared/format.md`
 - **Commands** in `<plugin>/shared/between-skills.md`
 - **Issues in a report** in `<plugin>/shared/between-skills.md`
@@ -53,7 +53,7 @@ This skill creates issues, relationships and labels on GitHub. **Start it only w
   `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message.
 - On `ok`, keep `defaultBranch` and `currentBranch` for phase 2. `currentBranch` is null on a detached HEAD.
 - A dirty working tree does not matter. This skill reads the code and changes nothing in it. It creates no branch
-  either: `pj-auto` creates each project's base branch (`shared/between-skills.md`, **The base branch**).
+  either.
 - Run `mktemp -d` once. `$TMP` below is the directory it printed. A shell variable does not outlive one command, so
   write the path in full each time.
 - Run `git status --porcelain` and keep its output. Phase 1 compares against it.
@@ -115,8 +115,8 @@ When the plan comes back:
 - **Ask the open questions now**, with `AskUserQuestion`, **four to a call**, in as many calls as it takes, in the
   order the planner gives them, and a question that carries a `Try it:` line as **A question to try** in
   `<plugin>/shared/between-skills.md` says. These are the plan-level questions, the ones that change the cut into projects, an
-  edge between projects, or a parent's `## Design`. The questions that split a project into tasks wait for `pj-auto`'s split step. Send the answers to the
-  planner. The revised report carries each answer as a settled decision in the `## Decisions` of the parent of
+  edge between projects, or a project's `## Design`. The questions on how one project is built wait for its `workflow` run. Send the answers to the
+  planner. The revised report carries each answer as a settled decision in the `## Decisions` of
   the project it belongs to, as `roles/plan.md` assigns it.
 
 **Keep the planner alive until phase 3 ends**: the agent, or on `agy` its `conversationId`.
@@ -139,7 +139,7 @@ Show:
 
 - the goal of the whole request, in a few lines
 - the plan-level decisions the user settled in phase 1, one line each
-- the model decisions of every parent's `### Model decisions`, one line each with the project it belongs to, and one
+- the model decisions of every project's `### Model decisions`, one line each with the project it belongs to, and one
   line saying that "Change something first" overturns any of them
 - each project as `PJ<j> <title>`, its goal in one line, and its cut reason as the planner returned it, in one line:
   `whole`, or `decision`, `risk` or `parallel` with why. Then one line saying that "Change something first" can still
@@ -152,14 +152,12 @@ Show:
   Stage 3: PJ4 ...           (waits on PJ2, PJ3 — conflict: src/worker/)
   ```
 
-  and one line saying that the reasons stay in this conversation. Only the relationship between the parents is
+  and one line saying that the reasons stay in this conversation. Only the relationship between the issues is
   filed
-- one line saying that each project's base branch `pj/<P>` is created by `pj-auto` on its first start on that
-  project, from the tip of the branch picked below, and that `pj-auto` splits a project into tasks only once every
-  project it waits on is merged into that branch. Once every sub-issue of a project is closed, `pj-auto` opens
-  the pull request that takes its base branch back, and merging it is the user's job, or `/annetaan:ex-pj-auto`'s
-  in a repository that turned express mode on
-- one line on the roadmap: `PJ<j>` carries the roadmap entry `<heading>` of `<path>`, and its last task removes the
+- one line saying that each project becomes one pull request into the branch picked below, opened by one `workflow` run,
+  that a project can start only once every project it waits on is merged, and that merging is the user's job, or
+  `/annetaan:ex-workflow`'s in a repository that turned express mode on
+- one line on the roadmap: `PJ<j>` carries the roadmap entry `<heading>` of `<path>`, and the last task of its run removes the
   entry; or that the request is no roadmap entry
 - the label this run will create, `project` (**Labels** in `shared/between-skills.md`), or that the repository already
   has it and it will be reused
@@ -199,79 +197,70 @@ codes. Keep `path` from this output.
 
 ## Phase 3: filing
 
-`$TMP` is the directory from **Before you start**. Write the planner's parent body of each project there as `$TMP/PJ<j>.md`. Then
-file the parents in the file order from phase 2, one call each.
+`$TMP` is the directory from **Before you start**. Write the planner's body of each project there as `$TMP/PJ<j>.md`. Then
+file the projects in the file order from phase 2, one call each.
 
 ```bash
-<plugin>/scripts/issue.sh parent --title "<project title>" --from <from> --blocked-by <Q>,<R> --body "$TMP/PJ<j>.md"
+<plugin>/scripts/issue.sh project --title "<project title>" --from <from> --blocked-by <Q>,<R> --body "$TMP/PJ<j>.md"
 ```
 
-`--blocked-by` names the parents of the projects it waits on. Leave it out when it waits on nothing. On the carrier,
+`--blocked-by` names the issues of the projects it waits on. Leave it out when it waits on nothing. On the carrier,
 add `--roadmap "<path>" "<heading>"`, the heading quoted as one argument. `issue.sh` (`shared/between-skills.md`, **Writing
-to GitHub**) files the parent labelled `project` with the line ``From: `<from>` ``, and on the carrier the line
+to GitHub**) files the issue labelled `project` with the line ``From: `<from>` ``, and on the carrier the line
 ``Roadmap: `<path>` <heading>`` under it, above the planner's body, in one write, and prints `number` and `url`.
 Keep the mapping from `PJ<j>` to `number` as you go, because the next `--blocked-by` needs it.
 
-**Every parent a project waits on is filed first.** `--blocked-by` names a parent that is already filed, and
-`project.sh` reads an open blocker of a parent as a project only when it carries the `project` label and its body has
-the `From:` line. No branch is created here.
+**Every project another one waits on is filed first.** `--blocked-by` names an issue that is already filed. No branch is
+created here.
 
-**A `lint` stop** filed nothing for that parent: the body with its two lines fails `project.sh --parent-lint`. Send
+**A `lint` stop** filed nothing for that project: the body with its lines fails `project.sh --lint`. Send
 its `reasons` to the planner, write the body that comes back to `$TMP/PJ<j>.md`, and run the call
 again.
 
-No issue gets `ready` here, and no title carries a count. A parent's title never does.
-
 **When a command fails halfway**, or `issue.sh` stops on a reason this phase does not name, stop and tell the user
-what was filed and what was not, with the numbers, which parent has its `Roadmap:` line, and which relationships
+what was filed and what was not, with the numbers, which project has its `Roadmap:` line, and which relationships
 were added. Never retry the whole run, or the issues double.
 
-Then check the result once per parent, against the plan the user approved:
+Then check the result once per project, against the plan the user approved:
 
 ```bash
 <plugin>/scripts/project.sh <P>
-<plugin>/scripts/project.sh <P> --order
 ```
 
-`project.sh --help` gives the fields. `parent.base` is `pj/<P>`, `parent.from` is
-`<from>`, `parent.baseExists` is false, and `issues` is `[]`. The numbers in `parent.waitsOn` are the parents of the
-projects this one waits on in the plan. `parent.startable` is true exactly for the projects of stage 1. `--order`
-succeeds and prints empty lists. `parent.roadmap` has that `path` and `entry` on the carrier, with `tasks` empty,
-`task` null and `onBase` null, because the base branch does not exist yet, and is null on every other parent. Report
-anything that does not match.
+`project.sh --help` gives the fields. `labels` holds `project` and `lint` is `[]`. The numbers in `waitsOn` are the
+issues of the projects this one waits on in the plan. `startable` is true exactly for the projects of stage 1. `roadmap`
+has that `path` and `entry` on the carrier and is null on every other project. Report anything that does not match.
 
 ## Report to the user
 
 One block per project, in the file order:
 
-- the parent issue URL
-- the base branch `pj/<P>` and `<from>`, saying the branch is not created yet
-- the parents of the projects it waits on, as `#<Q>`
-- on the carrier: it carries the roadmap entry `<heading>`, and its last task removes the entry from `<path>` in the
+- the issue URL
+- `<from>`, the branch it starts from
+- the projects it waits on, as `#<Q>`
+- on the carrier: it carries the roadmap entry `<heading>`, and the last task of its run removes the entry from `<path>` in the
   project's pull request, so the roadmap needs no edit by hand
 
-Then the stages again, with the parent issue URLs in place of the `PJ` ids.
+Then the stages again, with the issue URLs in place of the `PJ` ids.
 
 Then the next steps, in this order:
 
-1. `/annetaan:pj-auto <P>` for each project that can start. The projects of stage 1 can go in any order. The drive
-   splits the project and files its sub-issues, and stops for the user only on a decision only the user can settle
-   that cannot be taken back, ticked on the parent, going ahead on its recommendation for one that can, then goes on
-   until it needs the user.
-2. Once a project's pull request into `<from>` is merged, `/annetaan:cleanup <P>` closes the parent and names the
-   projects that can start next, as `/annetaan:pj-auto <P>`.
+1. `/annetaan:workflow #<P>` for each project that can start. The projects of stage 1 can go in any order. The run asks
+   the decisions still open, builds the project in one pull request, and leaves its merge to the user.
+2. Once a project's pull request is merged, which closes its issue, `/annetaan:cleanup <n>`, `<n>` the number of that
+   pull request, tidies up what the run left behind. The projects that waited on it can start then, each with
+   `/annetaan:workflow #<P>`.
 
 ## Rules
 
 - **You do not design and you do not write issue bodies.** The planner does. A body you write yourself never passed
-  through anyone who read the code. The `From:` line and the `Roadmap:` line that `issue.sh parent` writes are the lines you add, and you add
+  through anyone who read the code. The `From:` line and the `Roadmap:` line that `issue.sh project` writes are the lines you add, and you add
   nothing else.
 - **Nothing reaches GitHub before the phase 2 approval.** Labels included.
-- **You create no branch.** `pj-auto` creates every base branch (`shared/between-skills.md`, **The base branch**).
-- **You file no sub-issue.** `pj-auto` splits each project.
+- **You create no branch and no issue but the projects.** A `workflow` run cuts its project into tasks.
 - **Only you write to GitHub, and only through `issue.sh`.** The planner only reads it, so the order and the numbers stay in one
   place.
-- **Dependencies between projects go into blocked-by between the parents only**, never into a body
+- **Dependencies between projects go into blocked-by between their issues only**, never into a body
   (**Relationships** in `shared/format.md`).
 - After a context summary, run `<plugin>/scripts/project.sh --start` again for `main`, then `level.sh show <root>`.
   When the planner runs on `agy`, take `conversationId` from the conversation.

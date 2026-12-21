@@ -1,6 +1,6 @@
 ---
 name: workflow
-description: Runs one implementation end to end: design and a plan of tasks, then for each task an implementation session with review rounds and one commit once the review approves, or at an express round cap, then a finish that merges the base in and resolves its conflicts under review, pushes, opens a pull request, and files each design decision review seat a finds as an issue labelled `decision`, or with `decisions: pr` in the settings writes each one into the pull request body, or with `decisions: ask` asks the user to approve each one during review instead. Also resolves the conflicts of a pull request that is already open with the same review rounds, hands a conflict in a project's pull request from `pj/<n>` to pj-auto, and resumes a run whose session ended. A standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`. Use it only when the user names this skill or invokes /annetaan:workflow, when /annetaan:ex-workflow loads it, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), or to resume or finish a workflow run whose session ended ("resume the workflow run", "ワークフローを再開して"), because it spawns several sub-sessions, adds commits, opens pull requests, files the request of a standalone run as an issue or takes the one issue the request names, labelled `doing` and assigned to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
+description: Runs one implementation end to end: design and a plan of tasks, then for each task an implementation session with review rounds and one commit once the review approves, or at an express round cap, then a finish that merges the base in and resolves its conflicts under review, pushes, opens a pull request, and files each design decision review seat a finds as an issue labelled `decision`, or with `decisions: pr` in the settings writes each one into the pull request body, or with `decisions: ask` asks the user to approve each one during review instead. Also resolves the conflicts of a pull request that is already open with the same review rounds, and resumes a run whose session ended. A standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`. Use it only when the user names this skill or invokes /annetaan:workflow, when /annetaan:ex-workflow loads it, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), or to resume or finish a workflow run whose session ended ("resume the workflow run", "ワークフローを再開して"), because it spawns several sub-sessions, adds commits, opens pull requests, files the request of a standalone run as an issue or takes the one issue the request names, labelled `doing` and assigned to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
 ---
 
 # workflow
@@ -104,7 +104,7 @@ When no seat reported, step 1 of **Review** in `loop.md` starts them again.
 
 ## The prompts
 
-**You write no prompt of the loop, the finish, the merge task, the standalone design, its design review, the detail of a task or the detail pass from an issue.** One command writes
+**You write no prompt of the loop, the finish, the merge task, the standalone design, its design review or the detail of a task.** One command writes
 each one, and the call that sends it is one line naming that file.
 
 ```bash
@@ -113,7 +113,7 @@ each one, and the call that sends it is one line naming that file.
 
 It fills the template `$FLOW/prompts/<kind>.md` with the run's paths, the start point, the branch, the progress
 (`git log --oneline <START>..HEAD`, or `none`), the scope's round from `flow.sh status`, the issue lines of a standalone
-run and of a run from an issue, and the worktree line last, which keeps every session in `<WT>` and away from `<MAIN>`. It writes the result
+run, and the worktree line last, which keeps every session in `<WT>` and away from `<MAIN>`. It writes the result
 to `<WORKDIR>/prompts/<kind>[-<scope>].md`, overwriting an earlier one, makes the `Scratch:` directory it names, and prints
 `{"status": "ok", "path": ..., "agent": ..., "model": ..., "effort": ..., "fallback": ...}`. `agent`, `model`,
 `effort` and `fallback` are null where the table says so. `model`, `effort` and `fallback` are those of `seats.<seat>`
@@ -164,7 +164,7 @@ Every turn after the first reaches the design session this one way, in every ent
   start a fresh one with `Agent(subagent_type: "annetaan:workflow-design", ...)` and its `fallback`, as **The
   prompts** above says. The turn is Written to `<WORKDIR>/prompts/design-reply-<n>.md`,
   numbered as below, opening with `Read <the absolute path of $FLOW>/roles/design.md first and follow the role it
-  describes.` and naming `<WORKDIR>/design.md`, `<WORKDIR>/plan.md`, `<WORKDIR>/notes.md` in a run from an issue, on a standalone run the issue that holds
+  describes.` and naming `<WORKDIR>/design.md`, `<WORKDIR>/plan.md`, the issue that holds
   the request, `#<n>` with `<n>` the `issue` of `flow.sh status <WT>`, and its read,
   `gh issue view <n> --json title,body,labels,comments`, the `Work directory:` and
   `Scratch: <WORKDIR>/scratch/design`, ending with the text of `$FLOW/prompts/worktree-line.md`, the real paths
@@ -174,8 +174,7 @@ Every turn after the first reaches the design session this one way, in every ent
   `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <WT>`. A failed turn or a changed tree stops: a standalone
   run before **The branch** in `standalone.md` takes **Ending with nothing changed** in `worktree.md`, and after it
   stops the loop and goes to **Report to the user** in `standalone.md`, both recording the stop first with the reason
-  `agy-failed` (**Recording a stop** in `standalone.md`). A run from `pj-auto`'s issue step takes **The stop
-  procedure** in `pj-auto/steps/run-issue.md` with the reason `user`.
+  `agy-failed` (**Recording a stop** in `standalone.md`).
 
 ## Begin
 
@@ -185,12 +184,12 @@ makes the work directory with `review/` and `seats/` in it, and writes the start
 hands on to `run.json` there. A worktree holds one run.
 
 ```bash
-<plugin>/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--tmp <dir>] [--decisions <issue|pr|ask>] [--express]
+<plugin>/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--decisions <issue|pr|ask>] [--express]
 ```
 
-- `<entry>` is `standalone`, `pr`, `issue` or `sync`, and `--base` the branch the run's pull request or merge goes
+- `<entry>` is `standalone` or `pr`, and `--base` the branch the run's pull request or merge goes
   into. The other flags each entry takes: `standalone` `--issue`, the issue **The issue** in `standalone.md` filed or took, `--decisions` and `--express`; `pr`
-  `--pr` and `--head`; `issue` `--issue`, `--parent`, `--tmp` and `--decisions`, and `--express` in an express drive; `sync` `--parent`, `--from` and `--tmp`. Any other
+  `--pr` and `--head`. Any other
   combination is a usage error, exit 1, whose last line names the entry's flags, and so is `--express` with `--decisions ask`.
 - `<level>`, `<source>` and `<decisions>` are `level`, `source` and `decisions` of the `level.sh show` JSON the entry
   holds (**The level**), so `run.json` and the agents' model and effort come from one read.
@@ -204,18 +203,16 @@ hands on to `run.json` there. A worktree holds one run.
 
 ## The run's files
 
-The design, the plan and its details, the handover notes, the adaptations, the `check wanted:` lines, the restarts and the merge's design are
+The design, the plan and its details, the `check wanted:` lines, the restarts and the merge's design are
 files of `<WORKDIR>`, each with one writer.
 
 | File | Writer | Written |
 | --- | --- | --- |
 | `<WORKDIR>/run.json` | `flow.sh begin`, `flow.sh design-session` for its `designSession`, and `begin`, `design-session`, `prompt`, `seats`, `round` and `record` for its `phases` | once, at **Begin**, its `designSession` when the design session starts, and its `phases` when a phase starts or ends |
-| `<WORKDIR>/design.md` | standalone: the design session; from an issue: the main session | standalone: **Design** in `standalone.md`, and again when the answers come back; from an issue: right after `begin`, with `project.sh --design`, and after each redraw that goes on |
+| `<WORKDIR>/design.md` | the design session | **Design** in `standalone.md`, and again when the answers come back |
 | `<WORKDIR>/plan.md` | the design session | with the design, and again when **When the plan breaks** in `loop.md` redraws the remaining tasks |
-| `<WORKDIR>/detail/task-<k>.md` | the design session, standalone only | task 1 with the design, each later task during the commit of the task before (**Commit** in `loop.md`) |
+| `<WORKDIR>/detail/task-<k>.md` | the design session | task 1 with the design, each later task during the commit of the task before (**Commit** in `loop.md`) |
 | `<WORKDIR>/design-review.md` | the main session, from the design reviewer's answer | standalone: once, in **Design review** in `standalone.md` |
-| `<WORKDIR>/notes.md` | the main session | from an issue and a sync, right after `begin` |
-| `<WORKDIR>/adaptations.md` | the main session, from an issue | on each adaptation the implementation session reports |
 | `<WORKDIR>/checks.md` | the main session | on each `check wanted:` line of a commit report |
 | `<WORKDIR>/restarts.md` | the main session | when the implementation session's context runs out and a new one takes over |
 | `<WORKDIR>/merge.md` | the main session | when **The merge task** starts |
@@ -223,7 +220,7 @@ files of `<WORKDIR>`, each with one writer.
 | `<WORKDIR>/not-approved.md` | the main session | **The round cap** in `express.md` |
 
 **A prompt names a file and never carries its content**, with `<WORKDIR>` written out as an absolute path. A file that
-does not exist means none: no notes yet, no adaptation, no `check wanted:` line. To append to a file of the run is to
+does not exist means none: no restart, no `check wanted:` line. To append to a file of the run is to
 Read it when it exists and Write it whole with the earlier lines kept, because Write overwrites.
 
 ## A question to the user
@@ -266,6 +263,5 @@ The return comment can only say that it asked.
 - **The standalone flow never touches `<MAIN>`, except for the lines `include.sh` adds to `<MAIN>/.worktreeinclude`.** Never switch, stash, commit or clean there. Everything runs in `<WT>`. `include.sh share` only reads `<MAIN>`: the file reaches the default branch through a pull request of its own.
 - **Do not move anything under `<WORKDIR>` into version control.** The report, the screenshots and the diff are worth more untracked. Move them only when the user asks.
 - Report a failure when it happens: a failing test, a design that falls apart. **The change in flight is uncommitted in the working tree.** Say so.
-- Standalone, the main session pushes and opens the pull request. A run from an issue, the main session also pushes and opens the draft pull request. Nothing is merged here. pj-auto
-  merges. From a pull request, the main session pushes the merge commit to the pull request's branch, as a
-  fast-forward. A sync pushes nothing. pj-auto pushes the merge commit.
+- Standalone, the main session pushes and opens the pull request. Nothing is merged here. From a pull request, the main
+  session pushes the merge commit to the pull request's branch, as a fast-forward.

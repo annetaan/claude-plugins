@@ -51,7 +51,7 @@ const entriesOf = (root: string): readonly string[] => {
   }
 };
 
-export type WorktreeMark = {
+type WorktreeMark = {
   readonly terminal: string;
   readonly at: number;
   readonly branch: string | null;
@@ -70,7 +70,7 @@ export const markOf = (path: string): WorktreeMark | null => {
   return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as WorktreeMark) : null;
 };
 
-export const branchMarked = (path: string, branch: string): void => {
+const branchMarked = (path: string, branch: string): void => {
   const mark = markOf(path);
   if (mark !== null) {
     marked(path, { ...mark, branch });
@@ -142,10 +142,9 @@ const settledByResolver = (wt: string, resolver: string, files: readonly string[
   unmergedIn(wt).length === 0 &&
   run(["git", "-C", wt, "commit", "--no-edit", "--cleanup=strip"]).code === 0;
 
-export const mergeIn = (wt: string, ref: string, message: string | null): MergeResult => {
+export const mergeIn = (wt: string, ref: string): MergeResult => {
   const start = revParse(wt, "HEAD");
-  const merge = () =>
-    run(["git", "-C", wt, "merge", "--no-ff", ...(message === null ? [] : ["-m", message]), ref]);
+  const merge = () => run(["git", "-C", wt, "merge", "--no-ff", ref]);
   const merged = merge();
   if (merged.code === 0) {
     return { kind: "merged", sha: revParse(wt, "HEAD"), settled: [] };

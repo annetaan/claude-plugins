@@ -30,49 +30,12 @@ const home = join(tmp, "home");
 const bin = join(tmp, "bin");
 mkdirSync(home);
 mkdirSync(bin);
-const issueJson = join(tmp, "issue.json");
-writeFileSync(
-  issueJson,
-  `${JSON.stringify({
-    data: {
-      repository: {
-        issue: {
-          number: 1,
-          url: "https://github.com/test/repo/issues/1",
-          title: "P",
-          state: "CLOSED",
-          stateReason: "COMPLETED",
-          updatedAt: "2000-01-01T00:00:00Z",
-          body: "From: `main`\n\n## Goal\n\nx\n",
-          labels: { nodes: [{ name: "project" }] },
-          blockedBy: { nodes: [] },
-          blocking: { nodes: [] },
-          subIssues: { totalCount: 0, nodes: [] },
-        },
-      },
-    },
-  })}\n`,
-);
 writeFileSync(
   join(bin, "gh"),
   `#!/usr/bin/env bash
-if [ "$1 $2" = "repo view" ]; then
-  echo test/repo
-  exit 0
-fi
 if [ "$1 $2" = "pr list" ]; then
   echo '[]'
   exit 0
-fi
-if [ "$1 $2" = "api graphql" ]; then
-  for arg in "$@"; do
-    case "$arg" in
-      query=*"updatedAt body"*) cat '${issueJson}'; exit 0 ;;
-      query=*"ro: ref("*) echo '{"data":{"repository":{"ro":null,"mo":{"totalCount":1},"po":{"nodes":[]}}}}'; exit 0 ;;
-    esac
-  done
-  echo "fake gh: unexpected query" >&2
-  exit 1
 fi
 echo "fake gh: unexpected call: $*" >&2
 exit 1
@@ -159,28 +122,24 @@ const incoming = (wt: string): void => {
 
 type Clone = { readonly main: string; readonly wt: string; readonly reports: string };
 
-const clone = (dir: string, name: string, withOrigin: boolean): Clone => {
-  rmSync(join(tmp, dir), { recursive: true, force: true });
-  mkdirSync(join(tmp, dir));
-  git(join(tmp, dir), "init", "-q", "-b", "main", "work");
-  const main = realpathSync(join(tmp, dir, "work"));
+const setup = (): Clone => {
+  const root = join(tmp, "work-run");
+  rmSync(root, { recursive: true, force: true });
+  mkdirSync(root);
+  git(root, "init", "-q", "-b", "main", "work");
+  const main = realpathSync(join(root, "work"));
   writeFileSync(join(main, ".gitignore"), "work-reports/\n.claude/worktrees/\n");
   writeFileSync(join(main, "README.md"), "readme\n");
   git(main, "add", ".gitignore", "README.md");
   git(main, "commit", "-q", "-m", "init");
-  if (withOrigin) {
-    git(join(tmp, dir), "init", "-q", "--bare", "origin.git");
-    git(main, "remote", "add", "origin", join(tmp, dir, "origin.git"));
-    git(main, "push", "-q", "origin", "main");
-  }
-  git(main, "worktree", "add", "-q", "--detach", `.claude/worktrees/${name}`, "HEAD");
+  git(root, "init", "-q", "--bare", "origin.git");
+  git(main, "remote", "add", "origin", join(root, "origin.git"));
+  git(main, "push", "-q", "origin", "main");
+  git(main, "worktree", "add", "-q", "--detach", ".claude/worktrees/run-test", "HEAD");
   const reports = join(main, "work-reports");
   seedReports(reports);
-  return { main, wt: join(main, ".claude/worktrees", name), reports };
+  return { main, wt: join(main, ".claude/worktrees/run-test"), reports };
 };
-
-const setup = (): Clone => clone("work-run", "run-test", true);
-const setupPj = (): Clone => clone("pj", "pj-1-2-2026-01-01-0000", true);
 
 const count = (reports: string): number => readdirSync(reports).length;
 
@@ -203,6 +162,11 @@ test("cleanup deletes what check listed, an incoming report past the cut include
   assert.equal(out.status, "done");
   assert.deepEqual(out.oldReports.deleted, listed);
   assert.deepEqual(out.errors, []);
+  assert.deepEqual(out.worktrees[0]?.moved, [
+    join(reports, OLD_IN),
+    join(reports, `${OLDEST}-2`),
+    join(reports, NEW_IN),
+  ]);
   for (const gone of [OLD_IN, OLDEST, `${OLDEST}-2`, SECOND]) {
     assert.equal(exists(join(reports, gone)), false, gone);
   }
@@ -250,41 +214,4 @@ test("cleanup.sh run records a report it cannot delete in errors and deletes the
   assert.equal(exists(join(reports, OLDEST)), false);
   assert.equal(exists(locked), true);
   chmodSync(locked, 0o755);
-});
-
-test("cleanup.sh check #1 lists what run #1 deletes", () => {
-  const { main, wt, reports } = setupPj();
-  incoming(wt);
-  const checked = printed(main, cleanupSh, "check", "#1");
-  assert.equal(checked.status, "ok");
-  const listed = checked.oldReports.names;
-  assert.deepEqual(listed, [OLD_IN, OLDEST, `${OLDEST}-2`, SECOND]);
-  assert.equal(checked.oldReports.keep, 100);
-  assert.equal(checked.oldReports.path, reports);
-  assert.equal("deleted" in checked.oldReports, false);
-  assert.equal(count(reports), 105);
-  const out = printed(main, cleanupSh, "run", "#1");
-  assert.equal(out.status, "done");
-  assert.equal(out.worktrees[0]?.action, "removed");
-  assert.deepEqual(out.oldReports.deleted, listed);
-  assert.deepEqual(out.errors, []);
-  assert.equal(exists(join(reports, OLD_IN)), false);
-  assert.equal(exists(join(reports, `${OLDEST}-2`)), false);
-  assert.deepEqual(out.worktrees[0]?.moved, [
-    join(reports, OLD_IN),
-    join(reports, `${OLDEST}-2`),
-    join(reports, NEW_IN),
-  ]);
-  for (const kept of [NEW_IN, "notes", ".DS_Store", "2000-01-01-0000-link"]) {
-    assert.equal(exists(join(reports, kept)), true, kept);
-  }
-});
-
-test("cleanup.sh run #1 refused for discard deletes nothing", () => {
-  const { main, wt, reports } = setupPj();
-  writeFileSync(join(wt, "untracked.txt"), "dirty\n");
-  const out = printed(main, cleanupSh, "run", "#1");
-  assert.equal(out.status, "stop");
-  assert.equal(out.reason, "discard");
-  assert.equal(count(reports), 105);
 });

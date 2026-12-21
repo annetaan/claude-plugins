@@ -106,7 +106,6 @@ export type Wait =
   | { readonly why: "cleanup"; readonly target: number | string; readonly url: string | null };
 
 export type CleanupTarget = {
-  readonly kind: string;
   readonly name: string;
   readonly state: string;
   readonly pr: { readonly number: number; readonly url: string } | null;
@@ -549,7 +548,7 @@ export const cleanupWaits = (targets: readonly CleanupTarget[]): readonly Wait[]
     .filter((target) => target.state === "merged")
     .map((target) => ({
       why: "cleanup",
-      target: target.kind === "project" ? target.name : (target.pr?.number ?? target.name),
+      target: target.pr?.number ?? target.name,
       url: target.pr?.url ?? null,
     }));
 

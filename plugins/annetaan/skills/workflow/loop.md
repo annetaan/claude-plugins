@@ -24,8 +24,7 @@ detail, the start point, the branch, the progress, the review files and a `Scrat
 `<WORKDIR>` for **The work report** in `finish.md`.
 
 **Task 1 needs no detailing.** The design session wrote `<WORKDIR>/detail/task-1.md` against the repository in the
-state task 1 starts from. A run from an issue has no detail file: the issue body in `<WORKDIR>/design.md` is the
-detail of its one task.
+state task 1 starts from.
 
 **From task 2 on, the design session details the task first.** You asked for that detail in **Commit** of the task
 before, in the same message as the commit, so it runs while the commit does. Wait until both have reported. When
@@ -77,14 +76,13 @@ Go back to **Review**.
 
 The line of the `commit` prompt `flow.sh round` wrote goes to the implementation session by
 `SendMessage`, or by `Agent` with the `model`, `effort` and `fallback` it printed when no session is left. A task
-becomes one commit, and the empty `git status --porcelain` is checked. In a run from an issue or a sync the report
-ends with the handover notes.
+becomes one commit, and the empty `git status --porcelain` is checked.
 
 **When tasks are left, ask the design session for the next detail in the same message**: on a standalone run, run
 `<plugin>/scripts/flow.sh prompt <WT> detail task-<k+1>` as well, and send its line to the design session through
 **Sending to the design session** in `SKILL.md`, beside the `commit` line in the same message, so the detail runs
 while the commit does. The approved change is what the commit takes, so the working tree already holds the code task
-`<k+1>` starts from. A run from an issue has one task and asks for no detail.
+`<k+1>` starts from.
 
 Check it yourself with `<plugin>/scripts/flow.sh status <WT>`: `progress` holds one commit per task done since `<START>`, `dirty` is false, and `branch` has not moved. Anything left in the working tree needs an explanation from the implementation session. Screenshots inside `<WORKDIR>` are ignored by git and can stay.
 
@@ -98,7 +96,7 @@ The implementation session and the seats stay alive for the next task, and the s
 
 When the detail pass says a boundary no longer holds, or the implementation session reports that the design will not work for the task at hand, stop that task and have the design session **redraw the remaining tasks**: one line through **Sending to the design session** in `SKILL.md` that names `<WORKDIR>/plan.md` and what broke. The design session rewrites the tasks not yet committed in that file, with their details, and reports the new task names. Tell the user the new plan in one message and go on without waiting: `flow.sh status <WT>` walks the rewritten plan. A change to the design itself ends the loop as the entry's file says.
 
-When the implementation session reports a before-run that does not match its label, a `changes` check that passes before the change or a `keeps` check that fails before it, no code of the task has been written yet. Send the criterion, the command and what it printed to the design session in one line through **Sending to the design session** in `SKILL.md`, naming `<WORKDIR>/detail/task-<k>.md`, or `<WORKDIR>/design.md` for a criterion of the design. The design session fixes the criterion, or redraws as above, and the task starts again from the new detail in the live implementation session. On a standalone run whose `<WORKDIR>/design.md` changed, run `issue.sh design <issue> --design <WORKDIR>/design.md` again, as **The open questions and the start message** in `standalone.md` says. In a run from an issue, the mismatch comes as `Diverged:` and goes where the entry's file sends a `Diverged:` report. A merge takes no before-run (`roles/work.md`, **Implementing**).
+When the implementation session reports a before-run that does not match its label, a `changes` check that passes before the change or a `keeps` check that fails before it, no code of the task has been written yet. Send the criterion, the command and what it printed to the design session in one line through **Sending to the design session** in `SKILL.md`, naming `<WORKDIR>/detail/task-<k>.md`, or `<WORKDIR>/design.md` for a criterion of the design. The design session fixes the criterion, or redraws as above, and the task starts again from the new detail in the live implementation session. On a standalone run whose `<WORKDIR>/design.md` changed, run `issue.sh design <issue> --design <WORKDIR>/design.md` again, as **The open questions and the start message** in `standalone.md` says. A merge takes no before-run (`roles/work.md`, **Implementing**).
 
 ## The round cap
 

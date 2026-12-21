@@ -9,7 +9,6 @@ import {
   env,
   fakePath,
   git,
-  issueFlags,
   lines,
   main,
   read,
@@ -41,7 +40,7 @@ writeFileSync(
 printf '%s\\n' "$*" >> '${fake}/gh.log'
 case "$1 $2" in
   "repo view") echo '{"nameWithOwner":"o/r","squashMergeAllowed":false,"mergeCommitAllowed":true,"rebaseMergeAllowed":true}' ;;
-  "api repos/o/r/rules/branches/main") echo '[]' ;;
+  "api repos/o/r/rules/branches/main") cat '${fake}/ruleset' ;;
   "api repos/o/r/branches/main") echo '{"protected":false}' ;;
   "api graphql") echo '{"data":{"repository":{"ref":{"branchProtectionRule":null}}}}' ;;
   "pr view")
@@ -52,17 +51,23 @@ case "$1 $2" in
     cat '${fake}/pr-view' ;;
   "pr checks")
     checks="$(cat '${fake}/checks')"
+    none() { echo "no checks reported on the '${BRANCH}' branch" >&2; exit 1; }
+    row() { echo '[{"name":"test","bucket":"'"$1"'","link":"https://example.com/test"}]'; }
     if [ "$5" = name ]; then
-      if [ "$checks" = later ] && [ ! -e '${fake}/polled' ]; then
-        touch '${fake}/polled'
-        echo "no checks reported on the '${BRANCH}' branch" >&2
-        exit 1
-      fi
+      case "$checks" in
+        none) none ;;
+        later) [ -e '${fake}/polled' ] || { touch '${fake}/polled'; none; } ;;
+      esac
       echo '[{"name":"test"}]'
     else
-      bucket=pass
-      [ "$checks" = fail ] && bucket=fail
-      echo '[{"name":"test","bucket":"'"$bucket"'","link":"https://example.com/test"}]'
+      case "$checks" in
+        none) none ;;
+        fail) row fail; exit 1 ;;
+        cancel) row cancel; exit 1 ;;
+        pending) row pending; exit 8 ;;
+        slow) [ -e '${fake}/settled' ] || { touch '${fake}/settled'; row pending; exit 8; } ;;
+      esac
+      row pass
     fi ;;
   "pr ready") ;;
   "pr merge")
@@ -95,11 +100,18 @@ const prView = (fields: Readonly<Record<string, unknown>>): void => {
   );
 };
 
-const ready = (checks: string, ...flags: readonly string[]): void => {
+const ON_PR = "on:\n  pull_request:\n  push:\n    branches: [main]\n";
+const ON_DEVELOP = "on:\n  pull_request:\n    branches: [develop]\n";
+const REQUIRED = '[{"type":"required_status_checks"}]';
+
+type Repo = { readonly workflow: string | null; readonly ruleset: string };
+
+const readyIn = (repo: Repo, checks: string, ...flags: readonly string[]): void => {
   rmSync(fake, { recursive: true, force: true });
   rmSync(origin, { recursive: true, force: true });
   mkdirSync(fake, { recursive: true });
   writeFileSync(join(fake, "gh.log"), "");
+  writeFileSync(join(fake, "ruleset"), `${repo.ruleset}\n`);
   writeFileSync(join(fake, "checks"), `${checks}\n`);
   prView({});
   setup();
@@ -107,14 +119,17 @@ const ready = (checks: string, ...flags: readonly string[]): void => {
   git(main, "remote", "add", "origin", origin);
   git(main, "push", "-q", "origin", "HEAD:refs/heads/main");
   git(wt, "switch", "-q", "-c", BRANCH);
-  write(
-    join(wt, ".github/workflows/test.yml"),
-    "on:\n  pull_request:\n  push:\n    branches: [main]\n",
-  );
-  git(wt, "add", ".github/workflows/test.yml");
-  git(wt, "commit", "-q", "-m", "the change");
+  if (repo.workflow !== null) {
+    write(join(wt, ".github/workflows/test.yml"), repo.workflow);
+    git(wt, "add", ".github/workflows/test.yml");
+  }
+  git(wt, "commit", "-q", "--allow-empty", "-m", "the change");
   git(wt, "push", "-q", "origin", `HEAD:refs/heads/${BRANCH}`);
   begun(...flags);
+};
+
+const ready = (checks: string, ...flags: readonly string[]): void => {
+  readyIn({ workflow: ON_PR, ruleset: "[]" }, checks, ...flags);
 };
 
 const mergingWith = (more: Readonly<Record<string, string>>, ...extra: readonly string[]) =>
@@ -164,6 +179,15 @@ const mergeRefused = (viewAgain: string, exit = 0): void => {
   writeFileSync(join(fake, "pr-view-again-exit"), String(exit));
 };
 
+const polls = (): number => calls().filter((line) => line === "pr checks 3 --json name").length;
+
+const settles = (): number =>
+  calls().filter((line) => line === "pr checks 3 --json name,bucket,link").length;
+
+const PR_RUN = "--entry pr --base main --pr 7 --head feat/x --level standard --source file".split(
+  " ",
+);
+
 const standalone = [...STANDALONE, "--express", "--level", "standard", "--source", "file"];
 
 test("merge: waits for the checks and merges with the first method the repository allows", () => {
@@ -189,6 +213,72 @@ test("merge: failed checks stop checks-failed and merge nothing", () => {
   const out = merged();
   assert.deepEqual([out.status, out.reason, out.pr], ["stop", "checks-failed", 3]);
   assert.match(out.message, /test https:\/\/example\.com\/test/u);
+  assert.ok(!wrote("pr merge"), calls().join("\n"));
+});
+
+test("merge: a failing check the base branch does not require stops checks-failed", () => {
+  ready("fail", ...standalone);
+  assert.equal(merged().reason, "checks-failed");
+  assert.ok(wrote("api repos/o/r/rules/branches/main"), calls().join("\n"));
+  assert.ok(!calls().some((line) => line.includes("--required")), calls().join("\n"));
+  assert.ok(!wrote("pr ready") && !wrote("pr merge"), calls().join("\n"));
+});
+
+test("merge: does not poll when the pull_request workflow names only other branches", () => {
+  readyIn({ workflow: ON_DEVELOP, ruleset: "[]" }, "pass", ...standalone);
+  assert.equal(merged().status, "merged");
+  assert.deepEqual([polls(), settles()], [0, 1], calls().join("\n"));
+});
+
+test("merge: merges with no workflow and no check, without polling", () => {
+  readyIn({ workflow: null, ruleset: "[]" }, "none", ...standalone);
+  assert.equal(merged().status, "merged");
+  assert.deepEqual([polls(), settles()], [0, 1], calls().join("\n"));
+});
+
+test("merge: a check still pending past --ceiling stops checks-timeout", () => {
+  ready("pending", ...standalone);
+  const out = merged("--ceiling", "1");
+  assert.deepEqual([out.status, out.reason], ["stop", "checks-timeout"]);
+  assert.match(out.message, /test https:\/\/example\.com\/test/u);
+  assert.ok(!wrote("pr ready") && !wrote("pr merge"), calls().join("\n"));
+});
+
+test("merge: the driver's background wait caps the ceiling", () => {
+  ready("pending", ...standalone);
+  const began = performance.now();
+  const result = mergingWith({ [DRIVER_WAIT]: String(5 * 60 * 1000 + 1000) });
+  assert.equal(result.status, 0, result.stderr);
+  const out = JSON.parse(result.stdout);
+  assert.deepEqual([out.status, out.reason], ["stop", "checks-timeout"]);
+  assert.ok(performance.now() - began < 30_000, `took ${performance.now() - began} ms`);
+  assert.ok(!wrote("pr merge"), calls().join("\n"));
+});
+
+test("merge: merges once a pending check passes", () => {
+  ready("slow", ...standalone);
+  assert.equal(merged("--ceiling", "30").status, "merged");
+  assert.equal(settles(), 2, calls().join("\n"));
+});
+
+test("merge: a cancelled check stops checks-failed", () => {
+  ready("cancel", ...standalone);
+  const out = merged();
+  assert.deepEqual([out.status, out.reason], ["stop", "checks-failed"]);
+  assert.match(out.message, /test https:\/\/example\.com\/test/u);
+  assert.ok(!wrote("pr merge"), calls().join("\n"));
+});
+
+test("merge: goes on when a pull_request workflow registers nothing within --wait", () => {
+  ready("none", ...standalone);
+  assert.equal(merged("--wait", "1").status, "merged");
+  assert.ok(polls() > 1, calls().join("\n"));
+});
+
+test("merge: a base that requires a check with none registered stops no-checks", () => {
+  readyIn({ workflow: null, ruleset: REQUIRED }, "none", ...standalone);
+  const out = merged("--wait", "1");
+  assert.deepEqual([out.status, out.reason], ["stop", "no-checks"]);
   assert.ok(!wrote("pr merge"), calls().join("\n"));
 });
 
@@ -245,7 +335,7 @@ test("merge: a pull request whose head is not the run's branch stops not-the-pr"
 });
 
 test("merge: a run that is not standalone exits 1", () => {
-  ready("pass", ...issueFlags("12", "88"), "--level", "standard", "--source", "file");
+  ready("pass", ...PR_RUN);
   const result = merging();
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stderr, /merge needs a run begun with --entry standalone/u);

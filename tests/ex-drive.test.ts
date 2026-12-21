@@ -2046,16 +2046,13 @@ test("a round leaves an own orphan waiting in a held round and starts it in the 
 const RUN_JSON = (issue: number): string =>
   JSON.stringify({
     start: "abc",
-    entry: "issue",
+    entry: "standalone",
     base: "main",
     head: null,
     level: "standard",
     source: "default",
     issue,
-    parent: null,
     pr: null,
-    from: null,
-    tmp: null,
     express: true,
     decisions: "issue",
     designSession: null,

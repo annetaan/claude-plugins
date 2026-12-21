@@ -20,7 +20,7 @@ import { ceilingSeconds, jobTimeouts, type JobTimeout } from "./pure/workflow-ti
 import { triggers } from "./pure/workflow-triggers.ts";
 import { Failure, stop } from "./status.ts";
 
-export const repoView = (where: string): JsonObject => {
+const repoView = (where: string): JsonObject => {
   const result = run(
     [
       "gh",
@@ -41,9 +41,9 @@ export const repoView = (where: string): JsonObject => {
   return view;
 };
 
-export const nameWithOwner = (view: JsonObject): string => String(view["nameWithOwner"]);
+const nameWithOwner = (view: JsonObject): string => String(view["nameWithOwner"]);
 
-export const apiJson = (where: string, args: readonly string[]): unknown => {
+const apiJson = (where: string, args: readonly string[]): unknown => {
   const result = run(["gh", "api", ...args], { cwd: where });
   return result.code === 0 ? (parseJson(result.stdout) ?? null) : null;
 };
@@ -53,7 +53,7 @@ const CLASSIC_QUERY =
   "ref(qualifiedName: $q) { branchProtectionRule { requiredApprovingReviewCount " +
   "requiresCodeOwnerReviews requiresStatusChecks } } } }";
 
-export const rules = (repo: string, base: string, view: JsonObject, main: string): MergeRules => {
+const rules = (repo: string, base: string, view: JsonObject, main: string): MergeRules => {
   const owner = repo.slice(0, repo.indexOf("/"));
   const name = repo.slice(repo.indexOf("/") + 1);
   const ruleset = apiJson(main, [`repos/${repo}/rules/branches/${base}`]);
@@ -200,7 +200,7 @@ const checkNames = (checks: readonly Check[], buckets: readonly string[]): strin
     .map((c) => `${c.name} ${c.link}`.trim())
     .join(", ");
 
-export type MergeRead = {
+type MergeRead = {
   readonly view: JsonObject;
   readonly rules: MergeRules;
   readonly pr: unknown;
@@ -226,7 +226,7 @@ export const readMerge = (main: string, m: number, base: string): MergeRead => {
   return { view, rules: found, pr: parseJson(read.stdout) };
 };
 
-export type MergeTarget = {
+type MergeTarget = {
   readonly main: string;
   readonly m: number;
   readonly base: string;

@@ -50,7 +50,7 @@ the work.
 
 - In pstack: `poteto-mode`, its `playbooks/`, `figure-it-out`, `poteto-help`, `docs/guide/10-recipes-and-pitfalls.md`
 - Here: Not adopted. The plugin has no router. Each skill starts only when the user names it or invokes it, and
-  `workflow` and `pj-auto` also take a request to resolve a pull request's conflicts. `workflow` runs one fixed flow
+  `workflow` also takes a request to resolve a pull request's conflicts. It runs one fixed flow
   (design, then the change implemented with review rounds, then the finish) rather than a choice among playbooks. See the
   descriptions in [`plugins/annetaan/skills/workflow/SKILL.md`](../plugins/annetaan/skills/workflow/SKILL.md).
 
@@ -115,8 +115,8 @@ tests move to the new contract in the same wave.
 
 - In pstack: `principle-outcome-oriented-execution`, `principle-migrate-callers-then-delete-legacy-apis`
 - Here: Adopted. [No transitional code](../plugins/annetaan/shared/judgement.md#no-transitional-code): the callers move
-  and the old API leaves in the same task, a split that stays green only with a shim is one task, and a pj project's
-  base branch may hold breakage only when an issue declares it under `### Left broken` and a later task closes it.
+  and the old API leaves in the same task, a split that stays green only with a shim is one task, and no breakage is
+  planned: the tests pass at the end of every task.
 
 ### Fewer features, finished
 
@@ -144,8 +144,8 @@ dangers.
   criteria before any code: what must hold when the change is done, never which files to edit, which the
   implementation session picks from the code. The design splits the request into an ordered plan of tasks, each one a
   reviewer can judge on its own, and each task is implemented, reviewed and committed in turn
-  ([`roles/design.md`](../plugins/annetaan/skills/workflow/roles/design.md)). `pj-plan` and `pj-auto` plan whole
-  projects on GitHub. What is shared is the habit of settling a fork by running something
+  ([`roles/design.md`](../plugins/annetaan/skills/workflow/roles/design.md)). `pj-plan` cuts larger
+  work into projects on GitHub. What is shared is the habit of settling a fork by running something
   ([Experiments](../plugins/annetaan/shared/judgement.md#experiments)).
 
 ## Shape before code
@@ -218,10 +218,10 @@ stopped. pstack reads what is actually there and does only what is missing, igno
 run leaves behind recognisable as stale, and writes to a temporary path before renaming into place.
 
 - In pstack: `principle-make-operations-idempotent`
-- Here: Partly. It is not a rule for the code a change writes. The pj skills are built on it: GitHub holds all the
-  state, a project can stop anywhere and resume from another session, and the next run of an issue ends a worktree a
-  killed run left behind before it makes a new one
-  ([`between-skills.md`](../plugins/annetaan/shared/between-skills.md#principle)).
+- Here: Partly. It is not a rule for the code a change writes. The skills themselves lean on it: GitHub holds
+  which issue is open, taken and waited on ([`between-skills.md`](../plugins/annetaan/shared/between-skills.md#principle)),
+  and a `workflow` run whose session ended is read back from its worktree and goes on at the step that comes next
+  ([`recover.md`](../plugins/annetaan/skills/workflow/recover.md)).
 
 ### Separate before you lock
 
@@ -233,10 +233,9 @@ an instruction to take turns is not concurrency control.
 - In pstack: `principle-separate-before-serializing-shared-state`
 - Here: Partly. The plugin's own runs follow it: each run works in a worktree of its own, and each review seat runs
   its probes in a worktree of its own through `flow.sh run`
-  ([`roles/review.md`](../plugins/annetaan/skills/workflow/roles/review.md)). The sub-issues pj-auto runs side by
-  side each get a worktree and a branch of their own, and only what they truly share, the project's base branch and
-  its handover comment, takes one writer at a time: one merge and one fold after another
-  ([`steps/issue.md`](../plugins/annetaan/skills/pj-auto/steps/issue.md)). For the code a change writes,
+  ([`roles/review.md`](../plugins/annetaan/skills/workflow/roles/review.md)). The drives of
+  `ex-drive` each write their own comment on the dashboard issue, and only the run of `ex-deps` takes a lock
+  ([`annetaan/README.md`](../plugins/annetaan/README.md#several-members)). For the code a change writes,
   [Assumptions](../plugins/annetaan/shared/judgement.md#assumptions) handles shared state from the readers' side: list
   every reader of a write whose reach or meaning changes. No rule asks to remove the sharing first.
 
@@ -302,10 +301,9 @@ ahead of the new one.
 - In pstack: `principle-sequence-verifiable-units`
 - Here: Partly. One workflow run is an ordered plan of tasks, each reviewed on its own and committed once the review
   approves, one commit per task, and the tests pass at the end of every task.
-  The sub-issues of a pj project that wait on no other run side by side, each reviewed in its own pull request, and
-  merge into the project's branch one at a time. But [Where to
-  split](../plugins/annetaan/shared/judgement.md#where-to-split) cuts a pj plan into projects and a project into
-  sub-issues only for a decision only a person can make, a difference in risk or work that can run in parallel. Never
+  The projects of a `pj-plan` run that wait on no other can run side by side, each reviewed in its own pull request. But
+  [Where to split](../plugins/annetaan/shared/judgement.md#where-to-split) cuts a request into projects only for a
+  decision only a person can make, a difference in risk or work that can run in parallel. Never
   by size, so work coupled in code is one task however large.
 
 ### Test what callers can observe
@@ -457,9 +455,8 @@ share, shipping to production, destroying data, or writing to people outside the
   asked](../plugins/annetaan/shared/judgement.md#what-a-human-is-asked)). After the open questions, a standalone run asks
   for no approval
   ([`standalone.md`](../plugins/annetaan/skills/workflow/standalone.md#the-open-questions-and-the-start-message)). The
-  questions are asked before the build. Inside a project, `pj-auto` waits for a person's tick on GitHub only for a
-  decision that cannot be taken back. Any other goes ahead on its recommendation, ticked `(by model)` in the parent
-  issue, where the person overturns it until the project's pull request merges and the next drive works the answer in.
+  questions are asked before the build. An express run asks only a question that
+  cannot be taken back, and files its answer to any other as an issue labelled `decision` for a person to read.
 
 ### Say no when no is right
 
@@ -571,10 +568,8 @@ existing skill, after the user approves. `automate-me` turns a user's habits int
 could enforce goes to a backlog rather than into prose.
 
 - In pstack: `reflect`, `automate-me`
-- Here: Partly. In a run from a pj issue or a sync, an implementation session ends its commit report with handover
-  notes for the next issue, five lines at most, and a trap the notes already carry is reported as `Unplanned:` with
-  `later`, naming the check that would catch it, instead
-  ([`roles/work.md`](../plugins/annetaan/skills/workflow/roles/work.md#handover-notes)). A run that stops with no
+- Here: Partly. Within a run, the design session writes each task's detail against the code the tasks before it
+  left ([`roles/design.md`](../plugins/annetaan/skills/workflow/roles/design.md#detailing-a-task)). A run that stops with no
   pull request leaves an entry in the clone's `IMPOSSIBLE.md`, kept out of git through `/IMPOSSIBLE.md` in
   `.git/info/exclude`, with what was missing and the models it ran on, and `/annetaan:settings` lists the entries again
   when the level, the runner or the models change
@@ -610,12 +605,9 @@ to merge-ready, and pausing and resuming cleanly.
   `skills/poteto-mode/playbooks/autopilot-full.md`, `skills/poteto-mode/playbooks/autopilot-stack.md`,
   `skills/poteto-mode/playbooks/shipping.md`, `skills/poteto-mode/playbooks/babysit.md`,
   `skills/poteto-mode/playbooks/pause-safely.md`, `skills/poteto-mode/playbooks/session-pickup.md`
-- Here: Partly. A run's acceptance criteria are its finish condition, and a review round cap stops it. `pj-auto`
-  carries a project step by step and stops when a person is needed, and never merges the project's pull request
-  ([`pj-auto/SKILL.md`](../plugins/annetaan/skills/pj-auto/SKILL.md#rules)). In a repository that turned express mode
-  on, `ex-pj-auto` drives a project without questions, holding back only the issues that wait on a person's decision,
-  and merges the project's pull request once its checks pass
-  ([`ex-pj-auto/SKILL.md`](../plugins/annetaan/skills/ex-pj-auto/SKILL.md)). `ex-drive` keeps starting `ex-workflow` runs
+- Here: Partly. A run's acceptance criteria are its finish condition, and a review round cap stops it. A run
+  never merges its pull request, except `ex-workflow`'s in a repository that turned express mode on, once the checks pass
+  ([`ex-workflow/SKILL.md`](../plugins/annetaan/skills/ex-workflow/SKILL.md)). `ex-drive` keeps starting `ex-workflow` runs
   and, instead of stopping when nothing can start, looks again every 2 minutes. Each member's drive shares one
   dashboard issue with the others and takes over the issues of a machine that went silent, and a run that stops goes
   back to a person on its issue, with what they need to act

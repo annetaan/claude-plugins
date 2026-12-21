@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import {
   checkedOutIn,
@@ -12,7 +12,7 @@ import {
   worktreeList,
   type SubmoduleWork,
 } from "./clone.ts";
-import { projectWorktree, type WorktreeEntry } from "./pure/worktree-list.ts";
+import type { WorktreeEntry } from "./pure/worktree-list.ts";
 import { git, run, type RunResult } from "./command.ts";
 import { fetchBranch, fetchFromOrigin } from "./fetch.ts";
 import {
@@ -25,35 +25,17 @@ import {
 } from "./pure/cleanup-steps.ts";
 import { oldReports, REPORTS_KEPT } from "./pure/reports.ts";
 import { nulSplit } from "./pure/include-rules.ts";
-import { ended, entry, Failure, statusLine, stop, Stopped, UsageError } from "./status.ts";
+import { ended, entry, Failure, statusLine, stop, UsageError } from "./status.ts";
 import { deleteReports, incomingReports, reportsIn, stampedIn } from "./work-reports.ts";
 import { uncommittedIn } from "./uncommitted.ts";
 import { listedNames, located, removeWorktree, WORKTREES, type StepError } from "./worktrees.ts";
-import { closeIssue } from "./issue.ts";
-import { readProject, startableAfter } from "./project.ts";
-import type { Project } from "./pure/project-view.ts";
-import {
-  localBaseStep,
-  notMerged,
-  projectPull,
-  projectTarget,
-  type CleanupParent,
-  type ProjectPull,
-} from "./pure/project-cleanup.ts";
 
-const USAGE = `usage: cleanup.sh list                     the run-* and propose-* worktrees of this clone with the state of their pull request,
-                                           and one #<P> target per project with pj-<P>-* worktrees, with the state of the project
-       cleanup.sh check <name>|#<P>        what run would do for the worktree <name>, or for project <P>, which must be merged
-       cleanup.sh run <name>|#<P> [--discard]
-                                           move the work reports out, remove the worktree, delete the branch locally and on origin,
-                                           fast-forward the base. For #<P>: every pj-<P>-* worktree, the base branch, and <from>.
-                                           A branch kept as unpushed keeps its copy on origin.
+const USAGE = `usage: cleanup.sh list                     the run-* and propose-* worktrees of this clone with the state of their pull request
+       cleanup.sh check <name>             what run would do for the worktree <name>
+       cleanup.sh run <name> [--discard]   move the work reports out, remove the worktree, delete the branch locally and on origin,
+                                           fast-forward the base. A branch kept as unpushed keeps its copy on origin.
                                            --discard removes work that nothing else holds. It also deletes the work reports
                                            in <MAIN>/work-reports/ beyond the 100 newest by their stamp
-       cleanup.sh close <P> --comment <file>
-                                           close the parent #<P> of a merged project as completed, with <file> as its comment,
-                                           which has to start with **[cleanup]**; a closed parent is left as it is (already).
-                                           Prints the projects that can be split now (startable)
 Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message".
 Exit 1 means a usage error or an unexpected failure.
 `;
@@ -67,7 +49,9 @@ type Pr = {
   readonly headSha: string;
 };
 
-type Kind = "run" | "propose" | "project";
+type PullSummary = Pick<Pr, "number" | "title" | "url" | "state">;
+
+type Kind = "run" | "propose";
 
 type Tree = {
   readonly name: string;
@@ -96,12 +80,11 @@ type Plan = {
   readonly main: string;
   readonly kind: Kind;
   readonly target: string | null;
-  readonly pr: (ProjectPull & { readonly state?: string }) | null;
+  readonly pr: PullSummary | null;
   readonly worktrees: readonly Tree[];
   readonly branches: readonly Branch[];
   readonly loses: readonly string[];
   readonly update: Update;
-  readonly parent?: { readonly number: number; readonly state: string };
   readonly oldReports: {
     readonly path: string;
     readonly keep: number;
@@ -182,41 +165,10 @@ const targetOf = (
 ): { readonly kind: Kind; readonly path: string; readonly branch: string | null } => {
   const kind = targetKind(name);
   if (kind === null || !listedNames(main, `${kind}-`).includes(name)) {
-    return stop("unknown", `${name} is no run-* or propose-* worktree of this clone, or #<P>`);
+    return stop("unknown", `${name} is no run-* or propose-* worktree of this clone`);
   }
   const path = join(main, WORKTREES, name);
   return { kind, path, branch: branchAt(worktreeList(main), path) };
-};
-
-const projectTargets = (main: string): readonly Readonly<Record<string, unknown>>[] => {
-  const byProject = Map.groupBy(
-    listedNames(main, "pj-").flatMap((name) => {
-      const found = projectWorktree(name);
-      return found === null ? [] : [{ p: found.p, name }];
-    }),
-    (e) => e.p,
-  );
-  return [...byProject.entries()]
-    .toSorted(([a], [b]) => a - b)
-    .map(([p, entries]) => {
-      const names = entries.map((e) => e.name);
-      try {
-        return projectTarget(readProject(p, main).parent, names);
-      } catch (error) {
-        if (error instanceof Failure) {
-          return {
-            kind: "project",
-            name: `#${p}`,
-            worktrees: names,
-            branch: null,
-            pr: null,
-            state: "error",
-            message: `project: ${error.message}`,
-          };
-        }
-        throw error;
-      }
-    });
 };
 
 const list = (): string => {
@@ -240,7 +192,7 @@ const list = (): string => {
       ? { ...base, pr: null, state: "no-pr" }
       : { ...base, pr: { number: pr.number, title: pr.title, url: pr.url }, state: pr.state };
   });
-  return statusLine({ status: "ok", main, targets: [...targets, ...projectTargets(main)] });
+  return statusLine({ status: "ok", main, targets });
 };
 
 const detachedCommits = (path: string): readonly string[] =>
@@ -413,7 +365,7 @@ const updateOf = (main: string, into: MergedInto | null, paths: readonly string[
   };
 };
 
-const runPlan = (name: string): Plan => {
+const plan = (name: string): Plan => {
   const main = located();
   const { kind, path, branch } = targetOf(main, name);
   const trees = worktreeList(main);
@@ -462,125 +414,6 @@ const runPlan = (name: string): Plan => {
       ),
     },
   };
-};
-
-const MARKER = "**[cleanup]**";
-
-const mergedProject = (p: number, main: string): Project => {
-  let proj: Project;
-  try {
-    proj = readProject(p, main);
-  } catch (error) {
-    if (error instanceof Failure) {
-      return stop("unknown", `project: ${error.message}`);
-    }
-    throw error;
-  }
-  const refused = notMerged(p, proj.parent);
-  if (refused !== null) {
-    throw new Stopped(refused);
-  }
-  return proj;
-};
-
-const baseBranch = (main: string, parent: CleanupParent, paths: readonly string[]): Branch => {
-  const { base, from } = parent;
-  const remote = onOrigin(main, base);
-  if (remote === null) {
-    return stop("fetch-failed", "cannot read the branches on origin");
-  }
-  const onRemote = remote ? "present" : "absent";
-  if (!hasBranch(main, base)) {
-    return { name: base, local: "delete", why: null, remote: onRemote };
-  }
-  const holder = checkedOutIn(main, base);
-  const otherHolder = holder !== null && !isOneOf(holder, paths) ? holder : null;
-  const held = [
-    `origin/${from}`,
-    ...(remote && fetchBranch(main, base).code === 0 ? [`origin/${base}`] : []),
-  ];
-  const step = localBaseStep({
-    otherHolder,
-    contained: otherHolder === null && held.some((ref) => isAncestor(main, base, ref)),
-  });
-  return step.action === "delete"
-    ? { name: base, local: "delete", why: null, remote: onRemote }
-    : { name: base, local: "keep", why: step.why, remote: onRemote };
-};
-
-const heldOnOrigin = (main: string, tip: string): boolean =>
-  run([
-    "git",
-    "-C",
-    main,
-    "for-each-ref",
-    "--format=%(refname)",
-    "--contains",
-    tip,
-    "refs/remotes/origin",
-  ]).stdout.trim() !== "";
-
-const runBranch = (main: string, branch: string): Branch => {
-  const remote = onOrigin(main, branch);
-  if (remote === null) {
-    return stop("fetch-failed", "cannot read the branches on origin");
-  }
-  const unpushed = !heldOnOrigin(main, revParse(main, `refs/heads/${branch}`));
-  return {
-    name: branch,
-    local: unpushed ? "keep" : "delete",
-    why: unpushed ? "unpushed" : null,
-    remote: remote ? "present" : "absent",
-  };
-};
-
-const projectPlan = (p: number): Plan => {
-  const main = located();
-  const parent = mergedProject(p, main).parent;
-  const into = fetched(main, parent.from);
-  const trees = listedNames(main, "pj-")
-    .filter((name) => projectWorktree(name)?.p === p)
-    .map((name) => treeOf(main, name, join(main, WORKTREES, name), into.target));
-  const paths = trees.map((t) => t.path);
-  const listing = worktreeList(main);
-  const checkedOut = [...new Set(paths.flatMap((path) => branchAt(listing, path) ?? []))].filter(
-    (b) => b !== parent.base,
-  );
-  const reportsRoot = join(main, "work-reports");
-  return {
-    main,
-    kind: "project",
-    target: into.target,
-    pr: projectPull(parent),
-    worktrees: trees,
-    branches: [baseBranch(main, parent, paths), ...checkedOut.map((b) => runBranch(main, b))],
-    loses: losses({
-      dirty: trees.some((t) => t.state === "dirty"),
-      submodules: trees.some((t) => t.submodules.length > 0),
-      branch: null,
-      detached: trees.some((t) => t.commits.length > 0),
-    }),
-    update: updateOf(main, into, paths),
-    parent: { number: p, state: parent.state },
-    oldReports: {
-      path: reportsRoot,
-      keep: REPORTS_KEPT,
-      names: oldReports(
-        stampedIn(reportsRoot),
-        trees.filter((t) => t.state !== "prunable").flatMap((t) => incomingReports(main, t.path)),
-      ),
-    },
-  };
-};
-
-const projectOf = (name: string): number | null => {
-  const found = /^#([0-9]+)$/u.exec(name);
-  return found === null ? null : Number(found[1]);
-};
-
-const plan = (name: string): Plan => {
-  const p = projectOf(name);
-  return p === null ? runPlan(name) : projectPlan(p);
 };
 
 const check = (name: string): string => statusLine({ status: "ok", ...plan(name) });
@@ -779,50 +612,21 @@ const runCleanup = (name: string, discard: boolean): string => {
   });
 };
 
-const closeParent = (p: number, commentFile: string): string => {
-  if (!readFileSync(commentFile, "utf8").startsWith(MARKER)) {
-    stop("no-marker", `${commentFile} does not start with ${MARKER}`);
-  }
-  const main = located();
-  const proj = mergedProject(p, main);
-  const already = proj.parent.state === "CLOSED";
-  if (!already) {
-    const out = closeIssue(p, "completed", commentFile);
-    if (out.status === "stop") {
-      throw new Stopped(out);
-    }
-  }
-  return statusLine({
-    status: "closed",
-    number: p,
-    already,
-    startable: startableAfter(proj, main),
-  });
-};
+const WORKTREE_NAME = /^[A-Za-z0-9._-]+$/u;
 
 const main = (args: readonly string[]): string => {
-  const [sub, name, flag, file] = args;
+  const [sub, name, flag] = args;
   if (sub === "list" && args.length === 1) {
     return list();
   }
-  if (sub === "check" && name !== undefined && args.length === 2) {
+  if (name === undefined || !WORKTREE_NAME.test(name)) {
+    throw new UsageError("");
+  }
+  if (sub === "check" && args.length === 2) {
     return check(name);
   }
-  if (
-    sub === "run" &&
-    name !== undefined &&
-    (args.length === 2 || (args.length === 3 && flag === "--discard"))
-  ) {
+  if (sub === "run" && (args.length === 2 || (args.length === 3 && flag === "--discard"))) {
     return runCleanup(name, args.length === 3);
-  }
-  if (
-    sub === "close" &&
-    args.length === 4 &&
-    /^[0-9]+$/u.test(name ?? "") &&
-    flag === "--comment" &&
-    file !== undefined
-  ) {
-    return closeParent(Number(name), file);
   }
   throw new UsageError("");
 };

@@ -58,7 +58,7 @@ test("a fingerprint differs from the one of the same text without the version", 
   const issue = { title: "T", body: "B" };
   const sha = (value: unknown): string =>
     createHash("sha256").update(JSON.stringify(value)).digest("hex");
-  const hashed = ["T", "B", []];
+  const hashed = ["T", "B"];
   assert.notEqual(fingerprintOf(issue), sha(hashed));
   assert.equal(fingerprintOf(issue), sha([2, ...hashed]));
 });
@@ -96,7 +96,7 @@ test("a fingerprint comes from the title and the body alone, with CRLF read as L
   const issue = { title: "Project", body: "## Goal\r\n" };
   const before = fingerprintOf(issue);
   assert.match(before, /^[0-9a-f]{64}$/u);
-  const more = { ...issue, labels: ["project"], subIssues: [{ number: 12, body: "two" }] };
+  const more = { ...issue, labels: ["project"], updatedAt: "2026-01-01T00:00:00Z" };
   assert.equal(fingerprintOf(more), before);
   assert.equal(fingerprintOf({ ...issue, body: "## Goal\n" }), before);
   assert.notEqual(fingerprintOf({ ...issue, title: "Other" }), before);

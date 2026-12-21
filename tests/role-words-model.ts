@@ -56,11 +56,9 @@ const PLUGIN = "plugins/annetaan";
 const SKILLS = `${PLUGIN}/skills`;
 const SH = `${PLUGIN}/shared`;
 const WF = `${SKILLS}/workflow`;
-const PA = `${SKILLS}/pj-auto`;
 const PP = `${SKILLS}/pj-plan`;
 const PR = `${SKILLS}/pj-roadmap`;
 const EX = `${SKILLS}/ex-workflow`;
-const EPA = `${SKILLS}/ex-pj-auto`;
 
 const JUDGEMENT_FOR_WORKFLOW: ReadTarget = {
   path: `${SH}/judgement.md`,
@@ -98,7 +96,7 @@ const JUDGEMENT_DESIGN: ReadTarget = {
   ],
 };
 
-const ROLE_LIST: readonly RoleSpec[] = [
+export const ROLES: readonly RoleSpec[] = [
   {
     name: "workflow standalone",
     entry: `${WF}/SKILL.md`,
@@ -121,15 +119,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
         sections: ["Commands", "Issues in a report", "Labels", "A question to try"],
       },
     ],
-    notRead: [
-      `${WF}/from-pr.md`,
-      `${WF}/from-resume.md`,
-      `${WF}/roles/work.md`,
-      `${PA}/SKILL.md`,
-      `${PA}/steps/run-issue.md`,
-      `${PA}/steps/run-sync.md`,
-      `${SH}/state.md`,
-    ],
+    notRead: [`${WF}/from-pr.md`, `${WF}/from-resume.md`, `${WF}/roles/work.md`],
   },
   {
     name: "ex-workflow main",
@@ -155,14 +145,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
       },
       { path: `${SKILLS}/cleanup/SKILL.md`, sections: ["Report to the user"] },
     ],
-    notRead: [
-      `${WF}/ask.md`,
-      `${WF}/from-resume.md`,
-      `${WF}/roles/work.md`,
-      `${PA}/steps/run-issue.md`,
-      `${PA}/steps/run-sync.md`,
-      `${SH}/state.md`,
-    ],
+    notRead: [`${WF}/ask.md`, `${WF}/from-resume.md`, `${WF}/roles/work.md`],
   },
   {
     name: "workflow from-pr",
@@ -187,8 +170,6 @@ const ROLE_LIST: readonly RoleSpec[] = [
       `${WF}/from-resume.md`,
       `${WF}/finish.md`,
       `${WF}/roles/work.md`,
-      `${PA}/steps/run-issue.md`,
-      `${PA}/steps/run-sync.md`,
     ],
   },
   {
@@ -215,128 +196,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
         sections: ["Commands", "Issues in a report", "Labels", "A question to try"],
       },
     ],
-    notRead: [
-      `${WF}/roles/work.md`,
-      `${PA}/SKILL.md`,
-      `${PA}/steps/run-issue.md`,
-      `${PA}/steps/run-sync.md`,
-      `${SH}/state.md`,
-    ],
-  },
-  {
-    name: "pj-auto main",
-    entry: `${PA}/SKILL.md`,
-    always: [
-      { path: `${SH}/level.md` },
-      {
-        path: `${SH}/between-skills.md`,
-        sections: ["Commands", "Picking the project", "Comments", "Issues in a report"],
-      },
-    ],
-    may: [
-      {
-        path: `${SH}/between-skills.md`,
-        sections: [
-          "The base branch",
-          "Labels",
-          "Titles",
-          "The handover comment",
-          "Pull requests",
-          "Writing to GitHub",
-        ],
-      },
-      {
-        path: `${SH}/state.md`,
-        sections: [
-          "Reading a project",
-          "When a project is merged",
-          "When an issue is ready",
-          "When an issue is workable",
-          "What comes next",
-          "Is the body still current?",
-        ],
-      },
-      {
-        path: `${SH}/format.md`,
-        sections: [
-          "Projects",
-          "Relationships",
-          "The parent issue body",
-          "The run order",
-          "The sub-issue body",
-          "The file list",
-          "Declared breakage",
-          "The title",
-          "Decisions",
-          "Stubs",
-          "The roadmap task",
-          "What the lint checks",
-          "The split",
-          "Fixed tokens",
-          "Writing bodies",
-        ],
-      },
-      { path: `${PA}/express.md` },
-      { path: `${PA}/steps/split.md` },
-      { path: `${PA}/steps/doctor.md` },
-      { path: `${PA}/steps/issue.md` },
-      { path: `${PA}/steps/project-pr.md` },
-      { path: `${PA}/steps/run-issue.md` },
-      { path: `${PA}/steps/run-sync.md` },
-      { path: `${WF}/ask.md` },
-      {
-        path: `${WF}/SKILL.md`,
-        sections: [
-          "Paths: $FLOW",
-          "The level",
-          "Agents",
-          "The prompts",
-          "Sending to the design session",
-          "Begin",
-          "The run's files",
-          "A question to the user",
-          "Rules for the whole flow",
-        ],
-      },
-      { path: `${WF}/recover.md` },
-      { path: `${WF}/loop.md` },
-      { path: `${WF}/finish.md` },
-      { path: `${WF}/merge-task.md` },
-      { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
-      {
-        path: `${WF}/worktree.md`,
-        sections: [
-          "The start check",
-          "The worktree",
-          "Files .worktreeinclude does not name",
-          "Sharing .worktreeinclude",
-          "Ending with nothing changed",
-        ],
-      },
-      {
-        path: `${SH}/judgement.md`,
-        sections: [
-          "A refused command",
-          "After two failed fixes",
-          "Assumptions",
-          "What a human is asked",
-          "Where to split",
-          "Why existing behaviour is there",
-          "No transitional code",
-        ],
-      },
-    ],
-    notRead: [
-      `${PA}/roles/split.md`,
-      `${PA}/roles/review.md`,
-      `${PA}/roles/issue.md`,
-      `${WF}/roles/design.md`,
-      `${WF}/roles/work.md`,
-      `${WF}/standalone.md`,
-      `${WF}/express.md`,
-      `${WF}/from-pr.md`,
-      `${WF}/from-resume.md`,
-    ],
+    notRead: [`${WF}/roles/work.md`],
   },
   {
     name: "pj-plan main",
@@ -344,7 +204,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
     always: [
       {
         path: `${SH}/format.md`,
-        sections: ["Projects", "Relationships", "The parent issue body", "Writing bodies"],
+        sections: ["Projects", "Relationships", "The project issue body", "Writing bodies"],
       },
       { path: `${SH}/between-skills.md`, sections: ["Commands", "Issues in a report"] },
       { path: `${SH}/level.md` },
@@ -353,7 +213,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
       { path: `${SH}/format.md`, sections: ["The roadmap file"] },
       {
         path: `${SH}/between-skills.md`,
-        sections: ["The base branch", "Labels", "Writing to GitHub", "A question to try"],
+        sections: ["Labels", "Writing to GitHub", "A question to try"],
       },
       {
         path: `${SH}/judgement.md`,
@@ -366,7 +226,7 @@ const ROLE_LIST: readonly RoleSpec[] = [
         ],
       },
     ],
-    notRead: [`${PP}/roles/plan.md`, `${SH}/state.md`, `${PA}/steps/issue.md`],
+    notRead: [`${PP}/roles/plan.md`],
   },
   {
     name: "pj-roadmap main",
@@ -389,18 +249,14 @@ const ROLE_LIST: readonly RoleSpec[] = [
         ],
       },
     ],
-    notRead: [`${WF}/SKILL.md`, `${WF}/standalone.md`, `${WF}/recover.md`, `${SH}/state.md`],
+    notRead: [`${WF}/SKILL.md`, `${WF}/standalone.md`, `${WF}/recover.md`],
   },
   {
     name: "design",
     entry: `${WF}/roles/design.md`,
     always: [JUDGEMENT_DESIGN],
-    may: [
-      { path: `${SH}/format.md` },
-      { path: `${SH}/typescript.md` },
-      { path: `${WF}/roles/work.md`, sections: ["Work outside the task"] },
-    ],
-    notRead: [`${SH}/between-skills.md`, `${SH}/state.md`, `${PA}/steps/project-pr.md`],
+    may: [{ path: `${SH}/format.md` }, { path: `${SH}/typescript.md` }],
+    notRead: [`${SH}/between-skills.md`],
   },
   {
     name: "design review",
@@ -488,10 +344,9 @@ const ROLE_LIST: readonly RoleSpec[] = [
       {
         path: `${SH}/format.md`,
         sections: [
-          "Where each section applies",
           "Projects",
-          "The parent issue body",
-          "Behaviour kept under a changed assumption",
+          "The project issue body",
+          "Behaviour kept",
           "Shared state and model decisions",
           "Decisions",
           "Fixed tokens",
@@ -501,155 +356,9 @@ const ROLE_LIST: readonly RoleSpec[] = [
       JUDGEMENT_DESIGN,
     ],
     may: [{ path: `${SH}/typescript.md` }],
-    notRead: [`${SH}/between-skills.md`, `${SH}/state.md`],
-  },
-  {
-    name: "split planner",
-    entry: `${PA}/roles/split.md`,
-    always: [
-      {
-        path: `${SH}/format.md`,
-        sections: [
-          "Where each section applies",
-          "Projects",
-          "The parent issue body",
-          "Behaviour kept under a changed assumption",
-          "Shared state and model decisions",
-          "Declared breakage",
-          "Decisions",
-          "The roadmap task",
-          "The split",
-          "Fixed tokens",
-          "Writing bodies",
-        ],
-      },
-      JUDGEMENT_DESIGN,
-    ],
-    may: [
-      {
-        path: `${SH}/between-skills.md`,
-        sections: ["Comments", "The base branch", "Pull requests"],
-      },
-      { path: `${SH}/typescript.md` },
-    ],
-    notRead: [`${SH}/state.md`, `${PA}/SKILL.md`, `${PA}/steps/project-pr.md`, `${PA}/express.md`],
-  },
-  {
-    name: "issue writer",
-    entry: `${PA}/roles/issue.md`,
-    always: [
-      {
-        path: `${SH}/format.md`,
-        sections: [
-          "Where each section applies",
-          "Projects",
-          "The parent issue body",
-          "Behaviour kept under a changed assumption",
-          "The sub-issue body",
-          "The file list",
-          "Shared state and model decisions",
-          "Declared breakage",
-          "The title",
-          "Decisions",
-          "Stubs",
-          "The roadmap task",
-          "What the lint checks",
-          "The split",
-          "Fixed tokens",
-          "Writing bodies",
-        ],
-      },
-      JUDGEMENT_DESIGN,
-    ],
-    may: [{ path: `${SH}/typescript.md` }],
-    notRead: [`${SH}/between-skills.md`, `${SH}/state.md`, `${PA}/steps/project-pr.md`],
-  },
-  {
-    name: "project reviewer",
-    entry: `${PA}/roles/review.md`,
-    always: [
-      {
-        path: `${SH}/format.md`,
-        sections: [
-          "Where each section applies",
-          "Projects",
-          "Relationships",
-          "The parent issue body",
-          "Behaviour kept under a changed assumption",
-          "The run order",
-          "The sub-issue body",
-          "The file list",
-          "Shared state and model decisions",
-          "Declared breakage",
-          "The title",
-          "Decisions",
-          "Stubs",
-          "The roadmap task",
-          "What the lint checks",
-          "The split",
-          "Fixed tokens",
-          "Writing bodies",
-        ],
-      },
-      { path: `${SH}/state.md` },
-      {
-        path: `${SH}/judgement.md`,
-        sections: [
-          "Reading this file",
-          "For project review",
-          "What a human is asked",
-          "Model decisions",
-          "Assumptions",
-          "Why existing behaviour is there",
-          "As if it was always required",
-          "Comments",
-          "Where to split",
-          "No transitional code",
-          "Root cause",
-          "A lesson becomes a check",
-        ],
-      },
-    ],
-    may: [
-      {
-        path: `${SH}/between-skills.md`,
-        sections: [
-          "Blockers",
-          "Writing to GitHub",
-          "The base branch",
-          "Titles",
-          "Labels",
-          "Comments",
-          "Pull requests",
-          "Commands",
-        ],
-      },
-    ],
-    notRead: [
-      `${SH}/typescript.md`,
-      `${PA}/SKILL.md`,
-      `${PA}/steps/doctor.md`,
-      `${PA}/steps/issue.md`,
-      `${PA}/steps/project-pr.md`,
-      `${PA}/express.md`,
-    ],
+    notRead: [`${SH}/between-skills.md`],
   },
 ];
-
-const exPjAuto = (pjAuto: RoleSpec): RoleSpec => ({
-  name: "ex-pj-auto main",
-  entry: `${EPA}/SKILL.md`,
-  always: [{ path: `${PA}/SKILL.md` }, { path: `${PA}/express.md` }, ...pjAuto.always],
-  may: [
-    ...pjAuto.may.filter(({ path }) => path !== `${PA}/express.md`),
-    { path: `${SKILLS}/cleanup/SKILL.md`, sections: ["The cleanup", "Report to the user"] },
-  ],
-  notRead: pjAuto.notRead,
-});
-
-export const ROLES: readonly RoleSpec[] = ROLE_LIST.flatMap((role) =>
-  role.name === "pj-auto main" ? [role, exPjAuto(role)] : [role],
-);
 
 const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const PATH = "[A-Za-z0-9._/-]";

@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { due, type DueFacts } from "../plugins/annetaan/skills/pj-auto/scripts/pure/run-steps.ts";
 import {
   checkList,
   mergeFlags,
@@ -123,24 +122,6 @@ test("linear history and allowed methods narrow the merge method", () => {
     }),
   );
   assert.equal(none.mergeMethod, null);
-});
-
-const project: DueFacts = {
-  issues: [
-    { number: 2, state: "OPEN", pr: { state: "MERGED" } },
-    { number: 3, state: "OPEN", pr: { state: "OPEN" } },
-    { number: 4, state: "CLOSED", pr: null },
-    { number: 7, state: "OPEN", pr: null },
-  ],
-};
-
-test("due tells a sub-issue that is due, already closed, not due or unknown", () => {
-  assert.equal(due(project, 2), "due");
-  assert.equal(due(project, 3), "not-due");
-  assert.equal(due(project, 4), "already");
-  assert.equal(due(project, 7), "not-due");
-  assert.equal(due(project, 9), "unknown");
-  assert.equal(due(project, 1), "unknown");
 });
 
 const check = (name: string, bucket: string): Check => ({

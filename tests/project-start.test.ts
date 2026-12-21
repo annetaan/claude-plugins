@@ -138,8 +138,8 @@ test("project.sh --start exits 1 when gh repo view fails", () => {
   assert.ok(result.stderr.includes("cannot read the repository"), result.stderr);
 });
 
-test("project.sh --start takes no parent", () => {
+test("project.sh --start takes no issue number", () => {
   const result = projectSh(clone, ["1", "--start"]);
   assert.equal(result.status, 1);
-  assert.ok(result.stderr.includes("--start takes no parent"), result.stderr);
+  assert.ok(result.stderr.includes("--start takes no issue number"), result.stderr);
 });

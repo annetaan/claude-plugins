@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EXPLANATION, markerProblem } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
+import { EXPLANATION } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
 import { refusalOf, structuredOf } from "../plugins/annetaan/scripts/pure/claude-answer.ts";
 import {
   answerOf,
@@ -32,7 +32,7 @@ test("the first line says what the verdict means, after the marker", () => {
   );
   const look = commentOf(7, { verdict: "look", line: "It deletes data." });
   assert.equal(look.split("\n")[0], "**[explain-decisions]** Please look: It deletes data.");
-  assert.equal(markerProblem("c.md", look), null);
+  assert.ok(look.startsWith(EXPLANATION));
 });
 
 test("an @ in the line notifies nobody", () => {

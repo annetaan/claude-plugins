@@ -27,50 +27,12 @@ const home = join(tmp, "home");
 const bin = join(tmp, "bin");
 mkdirSync(home);
 mkdirSync(bin);
-const issueJson = join(tmp, "issue.json");
-writeFileSync(
-  issueJson,
-  `${JSON.stringify({
-    data: {
-      repository: {
-        issue: {
-          number: 1,
-          url: "https://github.com/test/repo/issues/1",
-          title: "P",
-          state: "CLOSED",
-          stateReason: "COMPLETED",
-          updatedAt: "2000-01-01T00:00:00Z",
-          body: "From: `main`\n\n## Goal\n\nx\n",
-          labels: { nodes: [{ name: "project" }] },
-          blockedBy: { nodes: [] },
-          blocking: { nodes: [] },
-          subIssues: { totalCount: 0, nodes: [] },
-          comments: { nodes: [] },
-        },
-      },
-    },
-  })}\n`,
-);
 writeFileSync(
   join(bin, "gh"),
   `#!/usr/bin/env bash
-if [ "$1 $2" = "repo view" ]; then
-  echo test/repo
-  exit 0
-fi
 if [ "$1 $2" = "pr list" ]; then
   echo '[]'
   exit 0
-fi
-if [ "$1 $2" = "api graphql" ]; then
-  for arg in "$@"; do
-    case "$arg" in
-      query=*"updatedAt body"*) cat '${issueJson}'; exit 0 ;;
-      query=*"ro: ref("*) echo '{"data":{"repository":{"ro":null,"mo":{"totalCount":1},"po":{"nodes":[]}}}}'; exit 0 ;;
-    esac
-  done
-  echo "fake gh: unexpected query" >&2
-  exit 1
 fi
 echo "fake gh: unexpected call: $*" >&2
 exit 1
@@ -135,8 +97,9 @@ const REPORT = "2026-01-01-0000-aaaaaaa";
 
 type Clone = { readonly main: string; readonly wt: string; readonly name: string };
 
-const clone = (dir: string, name: string, withOrigin: boolean, init: boolean): Clone => {
-  const root = join(tmp, dir);
+const setup = (init: boolean): Clone => {
+  const name = "run-test";
+  const root = join(tmp, "run");
   rmSync(root, { recursive: true, force: true });
   mkdirSync(root);
   const subsrc = join(root, "subsrc");
@@ -152,11 +115,9 @@ const clone = (dir: string, name: string, withOrigin: boolean, init: boolean): C
   git(main, "submodule", "-q", "add", subsrc, "sub");
   git(main, "add", ".gitignore", "README.md");
   git(main, "commit", "-q", "-m", "init");
-  if (withOrigin) {
-    git(root, "init", "-q", "--bare", "origin.git");
-    git(main, "remote", "add", "origin", join(root, "origin.git"));
-    git(main, "push", "-q", "origin", "main");
-  }
+  git(root, "init", "-q", "--bare", "origin.git");
+  git(main, "remote", "add", "origin", join(root, "origin.git"));
+  git(main, "push", "-q", "origin", "main");
   git(main, "worktree", "add", "-q", "--detach", `.claude/worktrees/${name}`, "HEAD");
   const wt = join(main, ".claude/worktrees", name);
   if (init) {
@@ -166,9 +127,6 @@ const clone = (dir: string, name: string, withOrigin: boolean, init: boolean): C
   writeFileSync(join(wt, "work-reports", REPORT, "log.md"), "x\n");
   return { main, wt, name };
 };
-
-const setup = (init: boolean): Clone => clone("run", "run-test", true, init);
-const setupPj = (init: boolean): Clone => clone("pj", "pj-1-2-2026-01-01-0000", true, init);
 
 const commitInSub = (wt: string): void => {
   git(join(wt, "sub"), "commit", "-q", "--allow-empty", "-m", "local");
@@ -282,48 +240,4 @@ test("cleanup.sh check on a run worktree prints the submodules that hold work", 
     out.worktrees[0]?.submodules.map((s) => [s.path, s.commits]),
     [["sub", 1]],
   );
-});
-
-test("cleanup.sh run #1 removes a worktree with an initialized clean submodule", () => {
-  const c = setupPj(true);
-  const out = printed(c.main, cleanupSh, "run", "#1");
-  assert.equal(out.status, "done");
-  assert.equal(out.worktrees[0]?.action, "removed");
-  assert.ok(gone(c));
-  assert.ok(exists(join(c.main, "work-reports", REPORT)));
-  assert.deepEqual(out.errors, []);
-});
-
-test("cleanup.sh run #1 refuses with discard when a submodule has a commit on no remote, and removes nothing", () => {
-  const c = setupPj(true);
-  commitInSub(c.wt);
-  const out = printed(c.main, cleanupSh, "run", "#1");
-  assert.equal(out.status, "stop");
-  assert.equal(out.reason, "discard");
-  assert.deepEqual(out.loses, ["submodules", "commits"]);
-  assert.equal(out.worktrees[0]?.state, "clean");
-  assert.equal(out.worktrees[0]?.submodules[0]?.commits, 1);
-  assert.ok(exists(c.wt));
-  assert.ok(statSync(join(c.wt, "work-reports", REPORT)).isDirectory());
-  assert.equal(exists(join(c.main, "work-reports")), false);
-});
-
-test("cleanup.sh run #1 --discard removes a worktree whose submodule holds work", () => {
-  const c = setupPj(true);
-  commitInSub(c.wt);
-  assert.equal(printed(c.main, cleanupSh, "run", "#1", "--discard").status, "done");
-  assert.ok(gone(c));
-});
-
-test("cleanup.sh run #1 removes the seats beside a worktree with a submodule", () => {
-  const c = setupPj(true);
-  seatRun(c, "b");
-  const before = printed(c.main, cleanupSh, "check", "#1");
-  assert.equal(before.status, "ok");
-  assert.deepEqual(before.loses, []);
-  const out = printed(c.main, cleanupSh, "run", "#1");
-  assert.equal(out.status, "done");
-  assert.deepEqual(out.errors, []);
-  assert.ok(gone(c));
-  assert.ok(seatsGone(c));
 });

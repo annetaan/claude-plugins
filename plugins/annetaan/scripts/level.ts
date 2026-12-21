@@ -17,7 +17,6 @@ import {
   type MergedPr,
 } from "./pure/level-file.ts";
 import { SETTINGS_PATH } from "./pure/settings-file.ts";
-import { summarizeDecisionWaits, type ProjectComments } from "./pure/decision-waits.ts";
 import { DESIGN_COMMENT } from "./pure/comment-markers.ts";
 import { detectPrSignals, parseUnifiedZeroDiff, type PrSignalInput } from "./pure/reverts.ts";
 
@@ -25,7 +24,7 @@ const USAGE = `usage: level.sh show <dir> [<level>]                the level of 
                                                     origin's default branch, the line to print, and the model, effort and
                                                     fallback it gives each levelled agent and each review seat, and
                                                     runners, agy or claude per role (workflow-design,
-                                                    workflow-design-reviewer, pj-planner, pj-reviewer), read from the
+                                                    workflow-design-reviewer, pj-planner), read from the
                                                     runners: block of the same file: a role the block leaves out, or
                                                     every role when the file is missing or ignored, gets its default,
                                                     claude for workflow-design and agy for the others, and
@@ -42,9 +41,8 @@ const USAGE = `usage: level.sh show <dir> [<level>]                the level of 
                                                     line names and designReview, the taken and rejected answers of
                                                     that issue's design comment and the rejected ones a fix pull
                                                     request changed a path of within 14 days (missed); the time per phase from their Phase: lines, the revert
-                                                    rate, the rate of fix pull requests that change the same lines within
-                                                    14 days, and the pj-auto decision waits from the project parents,
-                                                    each with a sample-size note at ten or fewer, and
+                                                    rate, and the rate of fix pull requests that change the same lines within
+                                                    14 days, each with a sample-size note at ten or fewer, and
                                                     impossible: {path, entries, signatures}, the entries of
                                                     IMPOSSIBLE.md in the main worktree, [] when it is missing,
                                                     and the Model: each level gives under agy and claude
@@ -206,23 +204,6 @@ const history = (dir: string, sinceArg: string | null): string => {
     "gh pr list",
   );
   const signals = detectPrSignals(prs.map((pr) => signalInput(where, pr)));
-  const projects = ghList<readonly ProjectComments[]>(
-    where,
-    [
-      "gh",
-      "issue",
-      "list",
-      "--label",
-      "project",
-      "--state",
-      "all",
-      "--limit",
-      "1000",
-      "--json",
-      "number,comments",
-    ],
-    "gh issue list",
-  );
   const designComments = new Map(
     runIssues(prs).flatMap((issue) => {
       const body = designComment(where, issue);
@@ -234,7 +215,7 @@ const history = (dir: string, sinceArg: string | null): string => {
     status: "ok",
     since,
     prs: prs.length,
-    ...historyGroups(prs, signals, summarizeDecisionWaits(projects, since), designComments),
+    ...historyGroups(prs, signals, designComments),
     impossible: {
       path,
       entries: existsSync(path) ? parseImpossibleFile(readFileSync(path, "utf8")) : [],
