@@ -7,6 +7,7 @@ export type Need = { readonly number: number; readonly why: string };
 export type FileTouch =
   | { readonly path: string; readonly kind: "append" }
   | { readonly path: string; readonly kind: "section"; readonly section: string }
+  | { readonly path: string; readonly kind: "unknown" }
   | { readonly path: string; readonly kind: "wide" };
 
 export type DepsRecord = {
@@ -33,7 +34,7 @@ const HEX = /^[0-9a-f]{64}$/u;
 
 const FILE = /^- `([^`]+)`(?:: (append|wide|section (.+)))?$/u;
 
-const FINGERPRINT_VERSION = 2;
+const FINGERPRINT_VERSION = 3;
 
 const NEED = /^- #([1-9][0-9]*):(?: (.+))?$/u;
 
@@ -49,8 +50,18 @@ export const fingerprintOf = (issue: Fingerprinted): string =>
 const listed = (lines: readonly string[]): readonly string[] =>
   lines.length === 0 ? ["- none"] : lines;
 
-const scopeOf = (touch: FileTouch): string =>
-  touch.kind === "section" ? `section ${squeeze(touch.section)}` : touch.kind;
+const fileLine = (touch: FileTouch): string => {
+  const file = `- \`${touch.path}\``;
+  switch (touch.kind) {
+    case "unknown":
+      return file;
+    case "section":
+      return `${file}: section ${squeeze(touch.section)}`;
+    case "append":
+    case "wide":
+      return `${file}: ${touch.kind}`;
+  }
+};
 
 export const renderRecord = (record: DepsRecord): string =>
   [
@@ -59,7 +70,7 @@ export const renderRecord = (record: DepsRecord): string =>
     `Judged: ${record.fingerprint}`,
     "",
     HEADINGS[0],
-    ...listed(record.files.map((touch) => `- \`${touch.path}\`: ${scopeOf(touch)}`)),
+    ...listed(record.files.map(fileLine)),
     "",
     HEADINGS[1],
     ...listed(record.needs.map((need) => `- #${need.number}: ${squeeze(need.why)}`)),
@@ -87,10 +98,12 @@ const captures = (
     : out.flatMap((m: readonly string[] | null) => (m === null ? [] : [m]));
 };
 
-const touchOf = ([path = "", scope, section]: readonly string[]): FileTouch =>
-  section === undefined
-    ? { path, kind: scope === "append" ? "append" : "wide" }
-    : { path, kind: "section", section };
+const touchOf = ([path = "", scope, section]: readonly string[]): FileTouch => {
+  if (section !== undefined) {
+    return { path, kind: "section", section };
+  }
+  return { path, kind: scope === "append" || scope === "wide" ? scope : "unknown" };
+};
 
 const blocksOf = (lines: readonly string[]): readonly (readonly string[])[] =>
   lines

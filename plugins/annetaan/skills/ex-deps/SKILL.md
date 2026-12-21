@@ -43,8 +43,9 @@ interpreter in front. `deps.sh --help` gives the details.
   answered.
 - **The record**: one comment per judged issue that starts with `**[ex-deps]** Dependencies`. It says what the
   judgement was made from, the files the issue changes and how much of each, the issues it needs first and why, the
-  edges this skill drew, and the edges a person removed, which stay off until either issue is judged again. Only
-  `deps.sh` writes it.
+  edges this skill drew, and the edges a person removed, which stay off until either issue is judged again. A file
+  with nothing after its path changes in a part the issue's text does not say, and is likely to conflict only with a
+  wide change. Only `deps.sh` writes it.
 - **The dashboard** is one open issue labelled `deps-dashboard`, titled `ex-deps dashboard`. Its body shows the state
   the last run that ended `ok` left: the needs, what waits on the user, the pairs likely to conflict,
   and under `Stale` the issues not judged yet, each with what went wrong at the last try, as far as the body has room.

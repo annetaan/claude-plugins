@@ -295,30 +295,37 @@ test("reachOf counts each number once, through others and in a cycle, and never 
 
 const SETTLED = ["plugins/*/plugin.json", "ceilings.json"];
 
-test("conflictingFiles names a file only when one side is wide or both change the same section", () => {
+test("of the 16 pairs of kinds on one path, wide conflicts with every kind, a section with the same section, and nothing else conflicts", () => {
   const path = "a.md";
-  const both = (x: FileTouch, y: FileTouch) => [
-    conflictingFiles([x], [y], []),
-    conflictingFiles([y], [x], []),
-  ];
-  const one = section(path, "One");
-  const whole: FileTouch = { path, kind: "wide" };
-  for (const [x, y] of [
-    [append(path), append(path)],
-    [append(path), one],
-    [one, section(path, "Two")],
-  ] as const) {
-    assert.deepEqual(both(x, y), [[], []], JSON.stringify([x, y]));
-  }
-  for (const [x, y] of [
-    [whole, whole],
-    [whole, append(path)],
-    [whole, one],
-    [section(path, "What is ordered"), section(path, " What  is\tordered ")],
-  ] as const) {
-    assert.deepEqual(both(x, y), [[path], [path]], JSON.stringify([x, y]));
-  }
-  assert.deepEqual(both(whole, { path: "b.md", kind: "wide" }), [[], []]);
+  const touches: Readonly<Record<FileTouch["kind"], FileTouch>> = {
+    append: append(path),
+    section: section(path, "One"),
+    unknown: { path, kind: "unknown" },
+    wide: { path, kind: "wide" },
+  };
+  const table: Readonly<Record<FileTouch["kind"], readonly FileTouch["kind"][]>> = {
+    append: ["wide"],
+    section: ["section", "wide"],
+    unknown: ["wide"],
+    wide: ["append", "section", "unknown", "wide"],
+  };
+  const conflicting = Object.fromEntries(
+    Object.entries(touches).map(([kind, x]) => [
+      kind,
+      Object.values(touches)
+        .filter((y) => conflictingFiles([x], [y], []).length > 0)
+        .map((y) => y.kind),
+    ]),
+  );
+  assert.deepEqual(conflicting, table);
+});
+
+test("two sections of one path conflict only under the same name, spaces aside, and two paths never do", () => {
+  const files = (x: FileTouch, y: FileTouch) => conflictingFiles([x], [y], []);
+  const ordered = section("a.md", "What is ordered");
+  assert.deepEqual(files(ordered, section("a.md", " What  is\tordered ")), ["a.md"]);
+  assert.deepEqual(files(ordered, section("a.md", "The lock")), []);
+  assert.deepEqual(files({ path: "a.md", kind: "wide" }, { path: "b.md", kind: "wide" }), []);
 });
 
 test("conflictingFiles sets a directory against the files under it and drops a settled file", () => {

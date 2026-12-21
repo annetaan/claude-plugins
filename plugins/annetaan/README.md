@@ -399,6 +399,8 @@ edge or record.
 
 Two issues whose changes are likely to conflict get no edge. Changes are likely to conflict when both issues change
 the same section of a file, or one changes it widely, and not when they only add to it or change different sections.
+When an issue's text does not say which part of a file changes, its record names the file alone, and that conflicts
+only with a wide change.
 [ex-drive](#ex-drive) compares the records and does not run such a pair at once, and the dashboard lists the pairs for
 you when you pick by hand. The list is a prediction from the issues' texts, so it can miss a conflict.
 
@@ -474,8 +476,10 @@ and the next longest wait gets it.
 
 It never starts an issue whose ex-deps record shows changes likely to conflict with those of an issue that is worked
 on, was begun when it was not, or was picked before it (both change the same section of a file, or one changes it
-widely), other than in a file `merge-resolver-files` lists. This saves merge work and is no guarantee: the records are
-predictions, and two drives can pick from different reads. Each run starts with your own settings and permissions.
+widely), other than in a file `merge-resolver-files` lists. A file recorded without the part that changes
+holds an issue back only when the other one changes that file widely. This saves merge work and is no guarantee: the
+records are predictions, and two drives can pick from different reads. Each run starts with your own settings and
+permissions.
 
 Between reports a script runs the drive's rounds itself, every 2 minutes and whenever a run's turn ends, and the drive
 speaks only when something changed: a run started, closed or was handed back, the report says something new, a run's

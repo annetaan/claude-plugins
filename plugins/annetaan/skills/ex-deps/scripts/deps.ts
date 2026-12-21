@@ -118,7 +118,8 @@ a person or another skill drew stays.
 
 Likely conflicts: the pairs of the set whose changes to a file are likely to conflict: both change the same section of
 it, or one changes it widely. A directory covers every path under it. Two changes that only add to a file, an addition
-beside a section, and two different sections do not conflict. A file a merge-resolver-files pattern in
+beside a section, and two different sections do not conflict. A file a record names with no scope changes in a part
+the issue's text does not say, and conflicts only with a wide change. A file a merge-resolver-files pattern in
 ${SETTINGS_PATH} on origin's default branch matches conflicts for no pair. A pattern matches a whole path, * any run of
 characters except /, such as merge-resolver-files: [package-lock.json, packages/*/version.json]. The records keep every
 file. The dashboard lists the pairs, and ex-drive keeps them apart when it picks.

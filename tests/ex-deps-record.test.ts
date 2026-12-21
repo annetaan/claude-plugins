@@ -14,6 +14,7 @@ const full: DepsRecord = {
     { path: "plugins/annetaan/skills/ex-deps/", kind: "append" },
     { path: "README.md", kind: "section", section: "The record" },
     { path: "README.md", kind: "section", section: "wide" },
+    { path: "plugins/annetaan/scripts/issue.ts", kind: "unknown" },
     { path: "plugins/annetaan/scripts/planned-issue.ts", kind: "wide" },
   ],
   needs: [{ number: 448, why: "it reads the setting #448 adds" }],
@@ -46,12 +47,13 @@ test("a file is written with its scope, a section's whitespace squeezed", () => 
   });
 });
 
-test("a file line with no scope reads as wide, and the record keeps the edges ex-deps drew", () => {
-  const text = renderRecord({ ...full, files: [{ path: "src/a.ts", kind: "wide" }] });
-  assert.deepEqual(parseRecord(text.replace("- `src/a.ts`: wide", "- `src/a.ts`")), {
-    ...full,
-    files: [{ path: "src/a.ts", kind: "wide" }],
-  });
+test("a file line with no scope reads as an unknown part and is written back the same", () => {
+  const wide = renderRecord({ ...full, files: [{ path: "src/a.ts", kind: "wide" }] });
+  const text = wide.replace("- `src/a.ts`: wide", "- `src/a.ts`");
+  const record: DepsRecord = { ...full, files: [{ path: "src/a.ts", kind: "unknown" }] };
+  assert.notEqual(text, wide);
+  assert.deepEqual(parseRecord(text), record);
+  assert.equal(renderRecord(record), text);
 });
 
 test("a fingerprint differs from the one of the same text without the version", () => {
@@ -60,7 +62,7 @@ test("a fingerprint differs from the one of the same text without the version", 
     createHash("sha256").update(JSON.stringify(value)).digest("hex");
   const hashed = ["T", "B"];
   assert.notEqual(fingerprintOf(issue), sha(hashed));
-  assert.equal(fingerprintOf(issue), sha([2, ...hashed]));
+  assert.equal(fingerprintOf(issue), sha([3, ...hashed]));
 });
 
 test("an empty list is written - none", () => {
@@ -83,6 +85,7 @@ test("a comment that does not parse reads as no record", () => {
     text.replace("Judged: ", "Judged: x"),
     text.replace("Needs first:", "Needs:"),
     text.replace(": append", ": added"),
+    text.replace(": append", ": unknown"),
     text.replace(": section The record", ": section "),
     text.replace("- #448: it reads", "- 448: it reads"),
     text.replace("Kept off by a person:\n- #460\n", ""),

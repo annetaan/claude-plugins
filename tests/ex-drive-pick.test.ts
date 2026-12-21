@@ -702,6 +702,20 @@ test("two candidates that touch different sections of one file start in one tick
   assert.deepEqual(started({ path, kind: "wide" }, one), [5]);
 });
 
+test("an issue recorded with an unknown part of a file starts beside one with a section of it, and not beside a wide one", () => {
+  const path = "README.md";
+  const unknown = touching(6, [{ path, kind: "unknown" }]);
+  const startedBeside = (worked: FileTouch) =>
+    startedNumbers(
+      state({
+        terminals: [finishedDeps, term("t1", 4, "working")],
+        issues: [touching(4, [worked]), unknown],
+      }),
+    );
+  assert.deepEqual(startedBeside({ path, kind: "section", section: "One" }), [6]);
+  assert.deepEqual(startedBeside({ path, kind: "wide" }), []);
+});
+
 test("a candidate sharing a file with an issue a drive terminal holds does not start", () => {
   for (const t of [term("t1", 4, "working"), term("t1", 4, "blocked"), term("t1", 4, "done")]) {
     const s = state({

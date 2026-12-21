@@ -30,10 +30,11 @@ For each issue whose `judge` is true, once:
     under a directory ending in `/`.
   - **`section`**: the change stays inside one part of the file. `section` is the exact heading text without `#`, or
     the name of the function or symbol, whole and as the file at the commit has it, so that two issues name one part
-    the same way. Write one entry per part when there are several. Never on a directory. A part or a file that does
-    not exist at the commit yet is no section: give `wide` on the file, or `append` on its directory.
-  - **`wide`**: the change rewrites, renames, restructures or touches many parts. Also the answer when the text does
-    not say which part.
+    the same way. Write one entry per part when there are several. Never on a directory. A part that does not exist
+    at the commit yet is no section: give `unknown` on its file, or `append` when it goes at the end. A file that does
+    not exist yet is `append` on its directory.
+  - **`unknown`**: the file changes, and the text does not say which part.
+  - **`wide`**: the text shows a rewrite, a rename, a restructuring or changes in many parts of the file.
 - **`needs`**: the issues of the set this issue needs merged first, each with `why` in one line. `X` needs `Y` when
   `X` uses something `Y` makes, a name, a file or a behaviour, or when `X`'s text is drawn on top of `Y`'s result.
   **Sharing files is no need**: ex-drive keeps apart, on its own, the issues whose changes to a file are likely to
@@ -44,6 +45,9 @@ For each issue whose `judge` is true, once:
 Getting it wrong: two issues edit different headings of one README, so the judgement says the later one needs the
 earlier. That is a shared file, not a need: give each one `section` entry with its heading and no need. The script
 draws no edge, also where both are `wide` or name the same heading: ex-drive then does not run the two at once.
+
+Getting it wrong: the text asks for a change in a file and names no part of it, so the judgement says `wide`. That
+holds back every other issue on the file. It is `unknown`.
 
 ## What you answer
 

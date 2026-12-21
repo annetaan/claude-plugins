@@ -709,16 +709,27 @@ test("the dashboard lists no pair for a file merge-resolver-files settles", () =
   setSetting(null);
 });
 
-test("records with no scopes are judged again, and different sections of the file take its edge off", () => {
+test("a judged unknown part gives a record line with no scope and no pair with an issue that changes a section of the file", () => {
+  setSetting(null);
+  setup([plain(1), plain(2), dashboardIssue(50)]);
+  run({
+    1: { files: [{ path: "README.md", kind: "unknown" }] },
+    2: { files: [sectionOf("Install")] },
+  });
+  assert.match(recordOf(1), /^- `README\.md`$/mu);
+  assert.ok(bodyOf(50).includes("## Likely to conflict\n\nNone.\n"), bodyOf(50));
+});
+
+test("records of fingerprint version 2 are judged again once, and different sections of the file take its edge off", () => {
   setSetting(null);
   const oldRecord = (issue: FakeIssue, owned: string): FakeComment => ({
     id: issue.number,
     body: [
       "**[ex-deps]** Dependencies",
       `Judged: ${createHash("sha256")
-        .update(JSON.stringify([issue.title, issue.body, []]))
+        .update(JSON.stringify([2, issue.title, issue.body]))
         .digest("hex")}`,
-      "Files it changes:\n- `README.md`",
+      "Files it changes:\n- `README.md`: wide",
       "Needs first:\n- none",
       `Blocked by ex-deps:\n- ${owned}`,
       "Kept off by a person:\n- none\n",
@@ -737,6 +748,8 @@ test("records with no scopes are judged again, and different sections of the fil
   assert.deepEqual(blockedBy(2), []);
   assert.match(recordOf(1), /^- `README\.md`: section Install$/mu);
   assert.match(recordOf(2), /^- `README\.md`: section Usage$/mu);
+  run();
+  assert.deepEqual(calls(), []);
 });
 
 test("flow 3: an edited issue is judged alone, and only its pairs change", () => {

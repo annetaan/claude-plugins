@@ -41,7 +41,7 @@ export const JUDGE_SCHEMA = JSON.stringify(
         files: listOf({
           anyOf: [
             objectOf({ path: STRING, kind: { enum: ["section"] }, section: STRING }),
-            objectOf({ path: STRING, kind: { enum: ["append", "wide"] } }),
+            objectOf({ path: STRING, kind: { enum: ["append", "unknown", "wide"] } }),
           ],
         }),
         needs: NEEDS,
