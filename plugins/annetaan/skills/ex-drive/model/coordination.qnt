@@ -571,6 +571,10 @@ module coordination {
             { world: tagged(world, "orphanGone"), tick: tick }
           else if (found.doing)
             { world: tagged(world, if (c.path == "takeover") "takeoverByHand" else "claimSkipped"), tick: tick }
+          else if (found.assignees.exclude(c.gone.union(Set(login))) != Set())
+            { world: tagged(world, "claimForestalled"), tick: tick }
+          else if (not(inSet(found)))
+            { world: tagged(world, "claimGone"), tick: tick }
           else
             val removal = if (c.gone.size() > 0) List(ClaimRemoveDead({ issue: c.issue, gone: c.gone })) else List()
             {
@@ -1505,6 +1509,8 @@ module coordination {
   val orphanTakeover = w.happened.contains("orphanTakeover")
 
   observation leftToOther = w.happened.contains("leftToOther")
+  observation claimForestalled = w.happened.contains("claimForestalled")
+  observation claimGone = w.happened.contains("claimGone")
   observation claimLost = w.happened.contains("claimLost")
   observation claimByHand = w.happened.contains("claimByHand")
   observation claimSkipped = w.happened.contains("claimSkipped")

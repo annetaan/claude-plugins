@@ -15,15 +15,16 @@ its own, so the other drive, the person and the machines can act between any two
 code each step stands for:
 
 - **The claim** (`claimStep` and `claimWinner` in `scripts/pure/claim.ts`, `claimOf` in `drive.ts`): in a takeover,
-  announce it and check it. Then read the issue, and write nothing when it carries `doing`, because a person took it
-  since the tick read it. For an orphan, also write nothing unless this read still shows it open, assigned to the login
-  and labelled `driving`, with no `ask` (`stillOrphan` in `scripts/pure/claim.ts`). Otherwise remove the dead assignees
-  in a takeover, add itself, and nothing else, and read the issue again. When its login is not on the issue any more,
-  write nothing. When another login was assigned first, remove itself and nothing else. When the issue carries `doing`,
-  a person took it: write nothing. When it carries `ask`, because another drive returned it meanwhile, remove itself and
-  nothing else. Otherwise add `driving` when that read did not show it, and start the run. When a call from the one that
-  adds itself on fails (`RecoverRead`), read the issue once more and remove itself, unless this read shows the claim
-  complete, with `driving`, or a person's `doing`.
+  announce it and check it. Then read the issue, and write nothing unless this read shows it open, with neither `ask`
+  nor `doing`, and assigned to no login but its own and the dead ones it takes over from. For an orphan, also write
+  nothing unless this read still shows it assigned to the login and labelled `driving`. Otherwise remove the dead
+  assignees in a takeover, add itself, and nothing else, and read the issue again. When its login is not on the issue
+  any more, write nothing. When another login was assigned first, because both drives read the issue before either
+  assigned itself, remove itself and nothing else. When the issue carries `doing`, a person took it: write nothing. When
+  it carries `ask`, because another drive returned it meanwhile, remove itself and nothing else. Otherwise add `driving`
+  when that read did not show it, and start the run. When a call from the one that adds itself on fails (`RecoverRead`),
+  read the issue once more and remove itself, unless this read shows the claim complete, with `driving`, or a person's
+  `doing`.
 - **The ex-deps lock** (`depsLockOf` in `scripts/pure/deps-dashboard.ts`, `lockTaken` and `lockKept` in
   `skills/ex-deps/scripts/deps.ts`): an ex-deps run is held by a machine, opened in a tab by that machine's drive or
   run by the person by hand under that machine's login. It takes the lock in two steps: read the comments, stop when a
@@ -137,29 +138,29 @@ The promises are invariants:
   drive whose ex-deps tab was already open. Runs a person starts by hand are not counted here.
 
 The paths are observations, so a model that drifts away from one fails the check: `claimLost` (a claim lost and taken
-back), `claimByHand` (a claim dropped because a person took the issue), `claimSkipped` and `takeoverByHand` (a claim
-and a takeover dropped before any write on the issue, because a person took it), `runEndedByTake` (a run ended because
-a person took its issue), `tookOver` (a silent machine's issue taken over), `takeoverDropped` (an announced takeover
-dropped because the silent machine came back or gives the issue back), `giveBackDropped` (a give-back dropped because
-the other machine announced the takeover), `yielded` (a machine back from silence leaving an issue to the takeover
-under way), `orphanRestarted` (a drive started again claiming its own orphan), `lockLapsed` (a lapsed lock taken by
-another run), `depsLockedOut` (an ex-deps run stopped at its take because another run held the lock), `depsLost` (an
-ex-deps run that stopped before it wrote because its lock lapsed), `depsRetried` (an ex-deps run trying a text an
-earlier run
-failed on), `depsGivenUp` (a tick that goes on picking while an issue has used up its attempts), `depsByHand` (a
-person's ex-deps run holding the lock while a drive starts nothing), `runSuperseded` (a run superseded on its
-machine), `returned` (a stopped run returned), `released` (a run released by closing its tab), `returnFailed`,
-`releaseFailed` and `claimFailed` (a return, a release and a claim cut short by a call that failed), `returnFinished`
-(a return that failed in its last edit finished by a later tick), `claimRecovered` (a claim that failed taken back),
-`takeoverFailed` (a takeover that failed after the dead login was off), `claimReturned` (a
-claim undone because the issue carries `ask`), `orphanGone` (an orphan left as it is because the claim's first read no
-longer shows it as one) and `leftToOther` (a tick with a free slot leaving an issue it could start), `runsOverlap`
-(two machines running one issue), `runMerged` (a run merged after its owner check), `mergeRefused` (a run that ended
-at its owner check), `mergedInGap` (a merge of an issue that moved between the check and the merge, which no read can
-prevent), `narrowRunsTogether` (two runs that touch one file without a conflict), `mergedOnRetry` (a run merged after
-it resolved a conflict), `capExceeded` (a run that handed back at the cap of 3), `notPushed` (a run that handed back
-because its resolution did not push), and `conflictingRunsStale`, `conflictingRunsRaced` and `conflictingRunsMoved`
-(the three kinds of conflicting runs below).
+back), `claimByHand` (a claim dropped because a person took the issue), `claimSkipped` and `takeoverByHand` (a claim and
+a takeover dropped before any write on the issue, because a person took it), `claimForestalled` and `claimGone` (a claim
+dropped before any write on the issue, because another login is assigned, and because the issue is closed or carries
+`ask`), `runEndedByTake` (a run ended because a person took its issue), `tookOver` (a silent machine's issue taken
+over), `takeoverDropped` (an announced takeover dropped because the silent machine came back or gives the issue back),
+`giveBackDropped` (a give-back dropped because the other machine announced the takeover), `yielded` (a machine back from
+silence leaving an issue to the takeover under way), `orphanRestarted` (a drive started again claiming its own orphan),
+`lockLapsed` (a lapsed lock taken by another run), `depsLockedOut` (an ex-deps run stopped at its take because another
+run held the lock), `depsLost` (an ex-deps run that stopped before it wrote because its lock lapsed), `depsRetried` (an
+ex-deps run trying a text an earlier run failed on), `depsGivenUp` (a tick that goes on picking while an issue has used
+up its attempts), `depsByHand` (a person's ex-deps run holding the lock while a drive starts nothing), `runSuperseded`
+(a run superseded on its machine), `returned` (a stopped run returned), `released` (a run released by closing its tab),
+`returnFailed`, `releaseFailed` and `claimFailed` (a return, a release and a claim cut short by a call that failed),
+`returnFinished` (a return that failed in its last edit finished by a later tick), `claimRecovered` (a claim that failed
+taken back), `takeoverFailed` (a takeover that failed after the dead login was off), `claimReturned` (a claim undone
+because the issue carries `ask`), `orphanGone` (an orphan left as it is because the claim's first read no longer shows
+it as one) and `leftToOther` (a tick with a free slot leaving an issue it could start), `runsOverlap` (two machines
+running one issue), `runMerged` (a run merged after its owner check), `mergeRefused` (a run that ended at its owner
+check), `mergedInGap` (a merge of an issue that moved between the check and the merge, which no read can prevent),
+`narrowRunsTogether` (two runs that touch one file without a conflict), `mergedOnRetry` (a run merged after it resolved
+a conflict), `capExceeded` (a run that handed back at the cap of 3), `notPushed` (a run that handed back because its
+resolution did not push), and `conflictingRunsStale`, `conflictingRunsRaced` and `conflictingRunsMoved` (the three kinds
+of conflicting runs below).
 
 Conflicting runs that are accepted: two runs on issues that conflict may work at once in three cases. No promise of
 the code breaks, because such a pair costs a merge conflict, which the loop resolves or hands back.

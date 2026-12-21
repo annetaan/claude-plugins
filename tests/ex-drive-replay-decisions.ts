@@ -68,7 +68,9 @@ export const REQUIRED: Readonly<Record<string, readonly string[]>> = {
   TakeoverCheck: ["goes on", "orphan goes on", "dropped"],
   ClaimRead: [
     "free goes on",
-    "free dropped",
+    "free taken by a person",
+    "free forestalled",
+    "free gone",
     "orphan goes on",
     "orphan dropped",
     "takeover goes on",
@@ -400,6 +402,27 @@ const checkRow = (issue: ModelIssue, put: readonly ModelOp[], login: string): st
   return issue.assignees.includes(login) ? "left to a person" : "not assigned any more";
 };
 
+const claimReadRow = (
+  issue: ModelIssue,
+  path: string,
+  gone: readonly string[],
+  put: readonly ModelOp[],
+  login: string,
+): string => {
+  if (put.length > 0) {
+    return `${path} goes on`;
+  }
+  if (path !== "free") {
+    return `${path} dropped`;
+  }
+  if (issue.doing) {
+    return "free taken by a person";
+  }
+  return issue.assignees.some((each) => each !== login && !gone.includes(each))
+    ? "free forestalled"
+    : "free gone";
+};
+
 const stepCompared = (world: World, next: World, login: string): readonly Compared[] => {
   const machine = found(world.machines, login);
   const { now, ops, round } = tickingOf(machine);
@@ -440,7 +463,7 @@ const stepCompared = (world: World, next: World, login: string): readonly Compar
       const { gone, path } = op.value;
       const issue = found(world.issues, op.value.issue);
       return compared(
-        `${path} ${goesOn}`,
+        claimReadRow(issue, path, gone, put, login),
         { ...op.value, read: issue },
         claimSteps(
           claimStep(

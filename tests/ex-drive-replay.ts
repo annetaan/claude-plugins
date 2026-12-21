@@ -23,12 +23,13 @@ const AIMED_SAMPLES = 5000;
 const AIMED: Readonly<Record<string, string>> = {
   tookOver: "0x952fc",
   takeoverDropped: "0x1",
-  orphanTakeover: "0x1bc4165",
+  orphanTakeover: "0x38c6bb4",
+  claimGone: "0x74979",
   yielded: "0x4cacf0",
   orphanGone: "0x646eaa",
-  giveBackDropped: "0x9f5b61",
-  claimReturned: "0x282339",
-  returnFinished: "0x625aa",
+  giveBackDropped: "0xa0db78",
+  claimReturned: "0x56df5b",
+  returnFinished: "0x1465cb",
 };
 
 const USAGE = `usage: bash tests/ex-drive-replay.sh [--seed=<0x...> [--trace=<1-${BATCH_TRACES}>]]`;

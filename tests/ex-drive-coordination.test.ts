@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   claimStep,
   claimWinner,
-  stillOrphan,
   type Claim,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
 import { giveBackStep, wayOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/give-back.ts";
@@ -126,21 +125,81 @@ test("claimStep: a claim announces only a takeover, and goes on only while every
   }
 });
 
-test("claimStep: the read before the claim drops what a person took and an orphan that is none any more, else removes the silent logins and adds its own", () => {
-  const read = (more: Partial<Claim>, orphan: boolean, gone: readonly string[] = []): unknown =>
-    claimStep({ step: "ClaimRead", gone, orphan, claim: claim(more) }, ME_LOGIN);
-  const free = { assignees: [], winner: null };
-  const added = { actions: [{ do: "ClaimAdd" }], next: { step: "ClaimCheck" } };
-  assert.deepEqual(read(free, false), added);
-  assert.deepEqual(read({ ...free, labels: ["doing"] }, false), CLAIM_DROPPED);
-  assert.deepEqual(read({ labels: ["driving"] }, true), added);
-  assert.deepEqual(read({ labels: ["driving", "ask"] }, true), CLAIM_DROPPED);
-  assert.deepEqual(read({ ...free, labels: ["driving"] }, true), CLAIM_DROPPED);
-  const dead = { assignees: ["dead"], winner: "dead", labels: ["driving"] };
-  assert.deepEqual(read(dead, false, ["dead"]), {
-    actions: [{ do: "ClaimRemoveDead", logins: ["dead"] }, { do: "ClaimAdd" }],
-    next: { step: "ClaimCheck" },
-  });
+const claimRead = (
+  more: Partial<Claim>,
+  { orphan = false, gone = [] }: { readonly orphan?: boolean; readonly gone?: readonly string[] },
+  login = ME_LOGIN,
+): unknown => claimStep({ step: "ClaimRead", gone, orphan, claim: claim(more) }, login);
+
+const FREE: Partial<Claim> = { assignees: [], winner: null };
+const DEAD: Partial<Claim> = { assignees: ["dead"], winner: "dead", labels: ["driving"] };
+const CLAIM_ADDED = { actions: [{ do: "ClaimAdd" }], next: { step: "ClaimCheck" } };
+const CLAIM_TAKES_OVER = {
+  actions: [{ do: "ClaimRemoveDead", logins: ["dead"] }, { do: "ClaimAdd" }],
+  next: { step: "ClaimCheck" },
+};
+
+test("claimStep: the read before the claim goes on while only the login and the silent logins are assigned, in any letter case", () => {
+  assert.deepEqual(claimRead(FREE, {}), CLAIM_ADDED);
+  assert.deepEqual(claimRead({ ...FREE, labels: ["project"] }, {}), CLAIM_ADDED);
+  assert.deepEqual(claimRead({ assignees: ["ME"], winner: "ME" }, {}), CLAIM_ADDED);
+  const takeover = { gone: ["dead"] };
+  assert.deepEqual(claimRead(DEAD, takeover), CLAIM_TAKES_OVER);
+  assert.deepEqual(claimRead({ ...DEAD, assignees: ["Dead"] }, takeover), CLAIM_TAKES_OVER);
+  assert.deepEqual(claimRead({ ...DEAD, assignees: ["dead", "Me"] }, takeover), CLAIM_TAKES_OVER);
+  assert.deepEqual(claimRead({ ...DEAD, ...FREE }, takeover), CLAIM_TAKES_OVER);
+  const orphan = { orphan: true };
+  assert.deepEqual(claimRead({ labels: ["driving"] }, orphan, "ME"), CLAIM_ADDED);
+  assert.deepEqual(claimRead({ labels: ["project", "driving"] }, orphan), CLAIM_ADDED);
+  assert.deepEqual(
+    claimRead({ ...DEAD, assignees: ["dead", "Me"] }, { orphan: true, gone: ["dead"] }),
+    CLAIM_TAKES_OVER,
+  );
+});
+
+test("claimStep: the read before the claim drops an issue that is no longer free, with nothing written", () => {
+  const dropped: Readonly<
+    Record<string, readonly [Parameters<typeof claimRead>[1], readonly Partial<Claim>[]]>
+  > = {
+    free: [
+      {},
+      [
+        { assignees: ["rival"], winner: "rival" },
+        { assignees: ["Me", "rival"] },
+        { ...FREE, labels: ["ask"] },
+        { ...FREE, open: false },
+        { ...FREE, labels: ["doing"] },
+      ],
+    ],
+    takeover: [
+      { gone: ["dead"] },
+      [
+        { ...DEAD, assignees: ["rival"], winner: "rival" },
+        { ...DEAD, assignees: ["dead", "rival"] },
+        { ...DEAD, labels: ["driving", "ask"] },
+        { ...DEAD, open: false },
+        { ...DEAD, labels: ["driving", "doing"] },
+      ],
+    ],
+    orphan: [
+      { orphan: true },
+      [
+        { assignees: ["Me", "rival"], labels: ["driving"] },
+        { assignees: ["rival"], winner: "rival", labels: ["driving"] },
+        { ...FREE, labels: ["driving"] },
+        { labels: ["driving"], open: false },
+        { labels: [] },
+        { labels: ["driving", "ask"] },
+        { labels: ["driving", "doing"] },
+        { labels: ["project", "driving", "doing"] },
+      ],
+    ],
+  };
+  for (const [path, [target, reads]] of Object.entries(dropped)) {
+    for (const read of reads) {
+      assert.deepEqual(claimRead(read, target), CLAIM_DROPPED, `${path} ${JSON.stringify(read)}`);
+    }
+  }
 });
 
 test("claimStep: a claim whose reread does not show the login writes nothing", () => {
@@ -669,23 +728,6 @@ test("silentMachinesOf maps the silent machines of other logins to the issue eac
   ];
   for (const [login, issue, expected] of cases) {
     assert.equal(takeable(silent, issue, login), expected, `${login} #${issue}`);
-  }
-});
-
-test("stillOrphan holds only for an open issue of the login labelled driving, with no ask and not taken by hand", () => {
-  const held = claim({ labels: ["driving"] });
-  assert.equal(stillOrphan(held, "ME"), true);
-  assert.equal(stillOrphan({ ...held, labels: ["project", "driving"] }, "me"), true);
-  for (const gone of [
-    { ...held, open: false },
-    { ...held, assignees: [], winner: null },
-    { ...held, assignees: ["rival"], winner: "rival" },
-    { ...held, labels: [] },
-    { ...held, labels: ["driving", "ask"] },
-    { ...held, labels: ["driving", "doing"] },
-    { ...held, labels: ["project", "driving", "doing"] },
-  ]) {
-    assert.equal(stillOrphan(gone, "me"), false, JSON.stringify(gone));
   }
 });
 

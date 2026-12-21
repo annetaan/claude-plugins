@@ -2824,6 +2824,33 @@ test("a round assigns itself to no free issue a person labels doing by hand afte
   assert.deepEqual([issueNow(6)?.assignees, issueNow(6)?.labels], [[], ["doing"]]);
 });
 
+test("a round writes nothing on a free issue that another login took, that waits for a person or that closed after the round read it, and starts the others", () => {
+  const changes: readonly Partial<FakeIssue>[] = [
+    { assignees: ["rival"] },
+    { labels: ["ask"] },
+    { state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" },
+  ];
+  for (const change of changes) {
+    const { issues, notes } = deadHolder();
+    afterDeps({
+      issues: judged([...issues, plain(6)]),
+      notes,
+      replies: {
+        "Taking over: #5 from dead": {
+          login: "dead",
+          wakes: false,
+          issue: { number: 6, ...change },
+        },
+      },
+    });
+    const got = serveAsked();
+    const what = JSON.stringify(change);
+    assert.notEqual(callAt(got.calls, "gh api repos/o/r/issues/6"), -1, what);
+    assert.deepEqual(writesTo(got.calls, 6), [], what);
+    assert.deepEqual(startedIssues(got.out), [5], what);
+  }
+});
+
 test("a round leaves a claim that finds itself unassigned as it is, and opens no tab", () => {
   const claim = "issue edit 5 --add-assignee me";
   for (const assignees of [[], ["rival"]]) {
