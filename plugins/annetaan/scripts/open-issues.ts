@@ -1,5 +1,6 @@
 import { run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
+import { readCutMark } from "./pure/cut.ts";
 import { DEPS_RECORD, DESIGN_COMMENT } from "./pure/comment-markers.ts";
 import { type DepsRecord, type FileTouch, fingerprintOf, parseRecord } from "./pure/deps-record.ts";
 import { designFilesOf } from "./pure/design-review.ts";
@@ -70,6 +71,7 @@ export type Issue = {
   readonly comment: { readonly id: number; readonly body: string } | null;
   readonly record: DepsRecord | null;
   readonly designed: readonly FileTouch[] | null;
+  readonly cut: boolean;
 };
 
 export type GithubState = {
@@ -158,6 +160,7 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
       comment,
       record: comment === null ? null : parseRecord(comment.body),
       designed: designFilesOf(design?.body ?? "", fingerprint),
+      cut: node.comments.nodes.some((c) => readCutMark(c.body ?? "") !== null),
     };
   });
   return { askExists: first?.label !== null && first?.label !== undefined, issues };

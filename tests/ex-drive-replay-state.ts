@@ -107,6 +107,8 @@ const issue = record({
   doing: truth,
   driving: truth,
   ask: truth,
+  cut: truth,
+  blocked: truth,
 });
 
 const lock = record({ id: int, login: text, updated: int });
@@ -129,6 +131,7 @@ const status = choice({
   Erred: unread,
   Done: unread,
   DoneAfterClose: unread,
+  CutDone: unread,
 });
 
 const terminal = record({
@@ -347,6 +350,7 @@ const AGENT_STATES: Readonly<Record<ModelTerminal["status"]["tag"], AgentState>>
   Erred: "error",
   Done: "done",
   DoneAfterClose: "done",
+  CutDone: "done",
 };
 
 const terminalFrom = (found: ModelTerminal): DriveTerminal => ({
@@ -357,11 +361,27 @@ const terminalFrom = (found: ModelTerminal): DriveTerminal => ({
   status: AGENT_STATES[found.status.tag],
   stop: null,
   statusMs: found.status.tag === "DoneAfterClose" ? DONE_AFTER_CLOSE_MS : DONE_BEFORE_CLOSE_MS,
-  createdMs: 0,
+  createdMs: found.id,
   session: null,
 });
 
-const endFrom = (number: number, found: ModelIssue): IssueEnd => ({
+const BEFORE_EVERY_TERMINAL_MS = -1;
+
+const cutAtFrom = (
+  number: number,
+  found: ModelIssue,
+  terminals: readonly ModelTerminal[],
+): number | null =>
+  found.cut
+    ? (terminals.find((each) => each.issue === number && each.status.tag === "CutDone")?.id ??
+      BEFORE_EVERY_TERMINAL_MS)
+    : null;
+
+const endFrom = (
+  number: number,
+  found: ModelIssue,
+  terminals: readonly ModelTerminal[],
+): IssueEnd => ({
   number,
   url: urlOf(number),
   open: found.open,
@@ -369,7 +389,10 @@ const endFrom = (number: number, found: ModelIssue): IssueEnd => ({
   prs: [],
   assignees: found.assignees,
   labels: labelsOf(found),
+  cutAtMs: cutAtFrom(number, found, terminals),
 });
+
+const PLANNED_ISSUE = 9;
 
 const openFrom = (number: number, found: ModelIssue, stale: boolean): OpenIssue => ({
   number,
@@ -379,10 +402,11 @@ const openFrom = (number: number, found: ModelIssue, stale: boolean): OpenIssue 
   assignees: found.assignees,
   inSet: !found.ask,
   hold: false,
-  blockedBy: [],
+  blockedBy: found.blocked ? [PLANNED_ISSUE] : [],
   fingerprint: "now",
   record: { fingerprint: stale ? "before" : "now", files: [] },
   designed: null,
+  cut: found.cut,
 });
 
 export const tickStateFrom = (
@@ -395,7 +419,9 @@ export const tickStateFrom = (
   login,
   runs: RUNS,
   terminals: terminals.map(terminalFrom),
-  ends: new Map([...found.issues].map(([number, each]) => [number, endFrom(number, each)])),
+  ends: new Map(
+    [...found.issues].map(([number, each]) => [number, endFrom(number, each, terminals)]),
+  ),
   shown: new Set(terminals.filter((each) => each.shown).map((each) => terminalName(each.id))),
   issues: [...found.issues]
     .filter(([, each]) => each.open)

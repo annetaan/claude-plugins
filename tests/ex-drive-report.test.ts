@@ -27,10 +27,17 @@ const DASHBOARD = { number: 100, url: issue(100) };
 
 type Events = Pick<
   Extract<Report, { readonly status: "going" }>,
-  "closed" | "returned" | "superseded" | "letGo" | "failed"
+  "closed" | "returned" | "superseded" | "cut" | "letGo" | "failed"
 >;
 
-const NO_EVENTS = { closed: [], returned: [], superseded: [], letGo: [], failed: [] } as const;
+const NO_EVENTS = {
+  closed: [],
+  returned: [],
+  superseded: [],
+  cut: [],
+  letGo: [],
+  failed: [],
+} as const;
 
 const listing = (n: number): Listing => ({
   kind: "workflow",
@@ -45,6 +52,7 @@ const EVENTS = {
   closed: [listing(11), DEPS],
   returned: [{ ...listing(12), outcome: "asks" }],
   superseded: [listing(13)],
+  cut: [listing(17)],
   letGo: [
     {
       url: issue(14),
@@ -249,6 +257,7 @@ const EVENT_LINES = [
   `- Handed back the run on ${issue(12)} with the label ask: the run asked a question.`,
   "  Read the **[ex-drive]** comment on it, update the issue and remove ask to give it back to the drives.",
   `- Closed the tab on ${issue(13)} because another machine or a person holds that issue now, or another machine is taking it over.`,
+  `- The run on ${issue(17)} cut the issue into planned issues. The **[plan-issues]** comment on it lists them, and it starts again once they are merged.`,
   `- Cleaned up the run on ${issue(14)} that another machine took over. Its work report is in work-reports/ of the main clone.`,
   `  Closed its pull request ${pull(15)}`,
   '  Deleted its branch "feat/14".',
@@ -256,7 +265,7 @@ const EVENT_LINES = [
   `- Could not finish cleaning up the run on ${issue(16)} that another machine took over, and the drive tries again in every round: "git push failed".`,
 ];
 
-test("the events telling says only the started, closed, returned, superseded and cleaned lines", () => {
+test("the events telling says only the started, closed, returned, superseded, cut and cleaned lines", () => {
   for (const report of [waiting(EVENTS), heldUsage(EVENTS), idle(FULL_DIGEST, EVENTS)]) {
     assert.equal(reportText(report, "events"), EVENT_LINES.join("\n"));
   }
@@ -269,6 +278,16 @@ test("the events telling says only the started, closed, returned, superseded and
       ...EVENT_LINES,
     ].join("\n"),
   );
+});
+
+test("a run that cut its issue is told in one line that names its comment and when it starts again", () => {
+  const report = waiting({ ...NO_EVENTS, cut: [listing(17)] });
+  assert.equal(
+    reportText(report, "events"),
+    `- The run on ${issue(17)} cut the issue into planned issues. The **[plan-issues]** comment on it lists them, and it starts again once they are merged.`,
+  );
+  assert.equal(hasEvents(report), true);
+  assert.equal(reportKeyOf(report), reportKeyOf(waiting()));
 });
 
 test("the events telling of a report with no event is empty", () => {

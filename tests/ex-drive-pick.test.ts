@@ -23,6 +23,7 @@ import type { AgentState } from "../plugins/annetaan/scripts/pure/drive-terminal
 import {
   cleanupWaits,
   candidatesOf,
+  cutAtOf,
   LONG_WAIT_MS,
   readinessOf,
   stillUnstarted,
@@ -42,6 +43,7 @@ import {
   type Standing,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/standing.ts";
 import type { FileTouch } from "../plugins/annetaan/scripts/pure/deps-record.ts";
+import { wayOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/give-back.ts";
 import {
   reportKeyOf,
   type GoodReport,
@@ -251,6 +253,7 @@ const idleReport = (since: string, merged: readonly number[]): GoodReport => ({
   closed: [],
   returned: [],
   superseded: [],
+  cut: [],
   letGo: [],
   failed: [],
   dashboard: SHOWN,
@@ -280,6 +283,7 @@ const heldReport = (more: Partial<Record<string, unknown>> = {}): GoodReport =>
     closed: [],
     returned: [],
     superseded: [],
+    cut: [],
     letGo: [],
     failed: [],
     going: [],
@@ -311,6 +315,7 @@ test("reportKeyOf states the status, left, the held reason, keep and usage until
         closed: [LISTED],
         returned: [{ ...LISTED, outcome: "asks" }],
         superseded: [LISTED],
+        cut: [LISTED],
         letGo: [],
       }),
     ),
@@ -332,6 +337,7 @@ test("reportKeyOf states the status, left, the held reason, keep and usage until
     closed: [],
     returned: [],
     superseded: [],
+    cut: [],
     letGo: [],
     failed: [],
     going: [{ ...LISTED, status }],
@@ -350,6 +356,7 @@ const end = (number: number, closedAtMs: number | null = null): IssueEnd => ({
   prs: [],
   assignees: [ME],
   labels: ["driving"],
+  cutAtMs: null,
 });
 
 const issue = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({
@@ -364,6 +371,7 @@ const issue = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({
   fingerprint: `f${number}`,
   record: { fingerprint: `f${number}`, files: [] },
   designed: null,
+  cut: false,
   ...more,
 });
 
@@ -1126,6 +1134,102 @@ test("the sweep takes driving only off an open issue taken by hand that carries 
     ],
   });
   assert.deepEqual([...roundOf(s).takenByHand], [7, 8, 9]);
+});
+
+const CUT_AT_MS = 1_000;
+
+const cutEnd = (more: Partial<IssueEnd> = {}): IssueEnd => ({
+  ...end(5),
+  cutAtMs: CUT_AT_MS,
+  ...more,
+});
+
+const STOPPED: readonly DriveTerminal[] = [
+  term("t1", 5, "blocked"),
+  term("t1", 5, "error"),
+  term("t1", 5, "done"),
+  term("t1", 5, null, { live: false }),
+];
+
+test("cutAtOf takes only a complete mark of the own login, at the time its comment was created", () => {
+  const complete = {
+    login: "Me",
+    body: "**[plan-issues]** Cut: complete\n\n- #6\n",
+    createdAtMs: CUT_AT_MS,
+  };
+  const filing = { ...complete, body: "**[plan-issues]** Cut: filing 1 of 2\n\n- #6\n" };
+  assert.equal(cutAtOf([{ ...complete, body: "Fine." }, complete], ME), CUT_AT_MS);
+  for (const other of [filing, { ...complete, login: "rival" }, { ...complete, login: null }]) {
+    assert.equal(cutAtOf([other], ME), null);
+  }
+});
+
+test("a run that cut its issue is cut, whether it asks, erred, is done or its session exited", () => {
+  const shown = new Set(["t1"]);
+  for (const t of STOPPED) {
+    const s = state({
+      terminals: [finishedDeps, t],
+      ends: ends(cutEnd()),
+      shown,
+      issues: [issue(5, { assignees: [ME], labels: ["driving"], cut: true, blockedBy: [6] })],
+    });
+    const judged = roundOf(s).judged[1];
+    assert.equal(judged?.outcome, "cut", t.status ?? "exited");
+    assert.deepEqual(standingsOf(s), { 5: "released" });
+    assert.deepEqual(wayOf({ terminal: t, outcome: "cut" }, cutEnd(), shown), {
+      to: "give-back",
+      kind: "Release",
+      run: t,
+      told: "cut",
+    });
+  }
+  assert.equal(outcomeOf(run("t1", 5, "working"), cutEnd(), shown, ME, NO_ISSUE), "going");
+  const closedTab = term("t1", 5, null, { live: false });
+  assert.equal(outcomeOf(closedTab, cutEnd(), new Set(), ME, NO_ISSUE), "released");
+});
+
+test("a run on an issue cut before its terminal was created is ended, not cut", () => {
+  const outcomeAt = (createdMs: number) =>
+    outcomeOf(term("t1", 5, "done", { createdMs }), cutEnd(), new Set(), ME, NO_ISSUE);
+  assert.equal(outcomeAt(CUT_AT_MS + 1), "ended");
+  assert.equal(outcomeAt(CUT_AT_MS), "cut");
+});
+
+test("a cut issue another login or a person holds is superseded, and a closed one finished", () => {
+  const shown = new Set(["t1"]);
+  for (const t of STOPPED) {
+    for (const held of [{ assignees: ["rival"] }, { labels: ["driving", "doing"] }]) {
+      assert.equal(outcomeOf(t, cutEnd(held), shown, ME, NO_ISSUE), "superseded");
+    }
+  }
+  const closed = cutEnd({ open: false, closedAtMs: 50 });
+  assert.equal(outcomeOf(run("t1", 5, "done"), closed, shown, ME, NO_ISSUE), "finished");
+});
+
+test("an issue that was cut starts only once no planned issue of it is open", () => {
+  const started = (blockedBy: readonly number[]) =>
+    startedNumbers(state({ issues: [files(5, ["src/x.ts"], { cut: true, blockedBy })] }));
+  assert.deepEqual(started([6, 7]), []);
+  assert.deepEqual(started([7]), []);
+  assert.deepEqual(started([]), [5]);
+});
+
+test("a blocked orphan that was cut holds back none of its planned issues", () => {
+  const started = (login: string, more: Partial<OpenIssue>) =>
+    startedNumbers(
+      state({
+        issues: [
+          files(5, ["src/x.ts"], { assignees: [login], labels: ["driving"], ...more }),
+          files(6, ["src/x.ts"], { labels: ["planned"] }),
+        ],
+        silent: new Map([["gone", null]]),
+      }),
+    );
+  for (const login of [ME, "gone"]) {
+    assert.deepEqual(started(login, { cut: true, blockedBy: [6] }), [6], login);
+    assert.deepEqual(started(login, { cut: false, blockedBy: [6] }), [], login);
+    assert.deepEqual(started(login, { cut: true }), [5], login);
+  }
 });
 
 test("a released issue is neither a candidate nor an own orphan in that round", () => {

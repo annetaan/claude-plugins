@@ -133,10 +133,12 @@ const REPLAY_PREFIXES: readonly string[] = [
   "plugins/annetaan/skills/ex-drive/scripts/pure/",
   ...[
     "comment-markers",
+    "cut",
     "dashboards",
     "deps-dashboard",
     "deps-graph",
     "drive-terminal",
+    "pr-checks",
     "room",
     "text",
   ].map((name) => `plugins/annetaan/scripts/pure/${name}.ts`),

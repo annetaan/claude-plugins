@@ -107,6 +107,7 @@ export type FakeState = {
   readonly failsAlways: string | readonly string[] | null;
   releaseApplied: "assignee" | "driving" | "both" | null;
   readonly hcText: string | null;
+  rmFailsOnce: boolean;
   lsErrors: string | null | readonly (string | null)[];
 };
 
@@ -251,6 +252,10 @@ const hc: Fake = (call) => {
     return done();
   }
   if (command === "rm") {
+    if (state.rmFailsOnce) {
+      state.rmFailsOnce = false;
+      return fail("busy", `terminal ${target} cannot be removed`);
+    }
     state.terminals = state.terminals.filter((t) => t.address !== target);
     out({});
     return done();
@@ -321,6 +326,9 @@ const issueIn = (state: FakeState, n: number): FakeIssue => {
   return found;
 };
 
+const notesOn = (state: FakeState, n: number): readonly Note[] =>
+  state.notes.filter((note) => note.issue === n);
+
 const openIssues = (state: FakeState): unknown => ({
   data: {
     repository: {
@@ -340,7 +348,12 @@ const openIssues = (state: FakeState): unknown => ({
             blockedBy: {
               nodes: i.blockedBy.map((n) => ({ number: n, state: issueIn(state, n).state })),
             },
-            comments: { nodes: i.comments.map((body, k) => ({ databaseId: k + 1, body })) },
+            comments: {
+              nodes: [
+                ...i.comments.map((body, k) => ({ databaseId: k + 1, body })),
+                ...notesOn(state, i.number).map(({ id, body }) => ({ databaseId: id, body })),
+              ],
+            },
           })),
       },
     },
@@ -368,6 +381,13 @@ const issuesByAlias = (
               closedAt: issue.closedAt,
               assignees: loginsOf(issue.assignees),
               labels: namesOf(issue.labels),
+              comments: {
+                nodes: notesOn(state, issue.number).map(({ login, body, created_at }) => ({
+                  author: { login },
+                  body,
+                  createdAt: created_at,
+                })),
+              },
               closedByPullRequestsReferences: { nodes: issue.prs },
             },
       ]),
@@ -492,9 +512,7 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
       return done();
     }
     if (tail === "/comments" && method === "GET") {
-      for (const { id, login, body: text, created_at, updated_at } of state.notes.filter(
-        (note) => note.issue === n,
-      )) {
+      for (const { id, login, body: text, created_at, updated_at } of notesOn(state, n)) {
         out({ id, login, body: text, created_at, updated_at });
       }
       return done();

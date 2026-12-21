@@ -21,15 +21,15 @@ const BATCH_SEED = "0x2";
 const AIMED_SAMPLES = 5000;
 
 const AIMED: Readonly<Record<string, string>> = {
-  tookOver: "0x349873",
-  takeoverDropped: "0xb9b12",
-  orphanTakeover: "0x22a7663",
-  claimGone: "0x14eef2",
-  yielded: "0x7c5ac1",
-  orphanGone: "0x153cdac",
-  giveBackDropped: "0x112fde8",
-  claimReturned: "0x101e477",
-  returnFinished: "0x733fc2",
+  tookOver: "0x4cf003",
+  takeoverDropped: "0x222b7a",
+  orphanTakeover: "0x24175fb",
+  claimGone: "0x521e7b",
+  yielded: "0xce983e",
+  orphanGone: "0x21bb7db",
+  giveBackDropped: "0x26c55fa",
+  claimReturned: "0x12262e4",
+  returnFinished: "0xf09c8a",
 };
 
 const USAGE = `usage: bash tests/ex-drive-replay.sh [--seed=<0x...> [--trace=<1-${BATCH_TRACES}>]]`;

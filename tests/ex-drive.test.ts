@@ -16,6 +16,7 @@ import {
   renderRecord,
   type FileTouch,
 } from "../plugins/annetaan/scripts/pure/deps-record.ts";
+import { cutComment } from "../plugins/annetaan/scripts/pure/cut.ts";
 import { designComment } from "../plugins/annetaan/scripts/pure/design-review.ts";
 import {
   childRun,
@@ -235,6 +236,7 @@ const setup = (more: {
   readonly failsAlways?: string | readonly string[];
   readonly releaseApplied?: "assignee" | "driving" | "both";
   readonly hcText?: string;
+  readonly rmFailsOnce?: boolean;
   readonly lsErrors?: string | null | readonly (string | null)[];
   readonly timeline?: Readonly<Record<number, readonly AssignedEvent[]>>;
   readonly labelEvents?: Readonly<Record<number, readonly LabelEvent[]>>;
@@ -283,6 +285,7 @@ const setup = (more: {
     failsAlways: more.failsAlways ?? null,
     releaseApplied: more.releaseApplied ?? null,
     hcText: more.hcText ?? null,
+    rmFailsOnce: more.rmFailsOnce ?? false,
     lsErrors: more.lsErrors ?? null,
   });
   rmSync(callsFile, { force: true });
@@ -387,6 +390,7 @@ const EVENT_PATTERNS = {
     "gmu",
   ),
   superseded: new RegExp(String.raw`^- Closed the tab${ON_ISSUE} because`, "gmu"),
+  cut: new RegExp(String.raw`^- The run${ON_ISSUE} cut the issue into planned issues\.`, "gmu"),
 } as const;
 
 const eventsOf = (out: Json): Readonly<Record<keyof typeof EVENT_PATTERNS, readonly string[]>> => {
@@ -405,6 +409,7 @@ const eventsOf = (out: Json): Readonly<Record<keyof typeof EVENT_PATTERNS, reado
     closed: listed(EVENT_PATTERNS.closed),
     returned: listed(EVENT_PATTERNS.returned),
     superseded: listed(EVENT_PATTERNS.superseded),
+    cut: listed(EVENT_PATTERNS.cut),
   };
 };
 
@@ -1187,6 +1192,7 @@ test("an idle round prints the digest", () => {
     closed: ["deps"],
     returned: [],
     superseded: [],
+    cut: [],
   });
   assert.equal(
     reportOf(got.out),
@@ -1536,13 +1542,14 @@ test("the Bash timeout of drive.sh serve in the serve section is above serve's c
 
 test("the Stops part of drive.sh --help names each stop reason once and nothing else", () => {
   const result = started(["--help"], null);
-  const help = `${result.stdout}${result.stderr}`;
+  assert.deepEqual([result.status, result.stderr], [0, ""]);
+  const help = result.stdout;
   const stops = help
     .slice(help.indexOf("\nStops: ") + 1)
     .split("\n")
     .slice(1);
   const named = stops
-    .filter((line) => line.trim() !== "" && !line.startsWith("drive: "))
+    .filter((line) => line.trim() !== "")
     .map((line) => /^ {2}(?<reason>\S+) +(?<meaning>.+)$/u.exec(line)?.groups);
   assert.deepEqual(
     named.map((found) => found?.["reason"]),
@@ -3568,6 +3575,149 @@ test("a release whose edit failed keeps its terminal and is finished in the next
     assert.deepEqual([...startedIssues(next.out), ...startedIssues(later.out)], [5]);
     assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
   }
+});
+
+const CUT = cutComment({ state: "complete", issues: [6, 7] }, 2);
+
+const cutRun = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
+  stoppedRun({
+    terminals: [drive(), { ...stoppedAgo("t3", 5), status: { state: "done" } }],
+    issues: judged(
+      [
+        plain(5, { assignees: [ME], labels: ["driving"], blockedBy: [6, 7] }),
+        plain(6, { labels: ["planned"] }),
+        plain(7, { labels: ["planned"] }),
+        dashboardIssue(50),
+      ],
+      { 5: ["src/a.ts", "src/b.ts"], 6: ["src/a.ts"], 7: ["src/b.ts"] },
+    ),
+    notes: [note(7, 5, ME, CUT, 60_000)],
+    failsOnce: [],
+    ...more,
+  });
+};
+
+const CUT_TOLD = { closed: [], returned: [], superseded: [], cut: ["5"] };
+
+const endsOf = (out: Json): Omit<ReturnType<typeof eventsOf>, "started"> => {
+  const { started: _, ...ended } = eventsOf(out);
+  return ended;
+};
+
+test("a run that cut its issue is released with no Returned comment and no ask", () => {
+  cutRun();
+  const got = serveAsked();
+  assert.deepEqual(endsOf(got.out), CUT_TOLD);
+  assert.deepEqual(writesTo(got.calls, 5), [RELEASE_EDIT]);
+  assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], []]);
+  assert.deepEqual(
+    fakeState()
+      .notes.filter((n) => n.issue === 5)
+      .map((n) => n.id),
+    [7],
+  );
+  assert.deepEqual(startedIssues(got.out), [6, 7]);
+  assert.deepEqual(endsOf(serveAsked().out), { ...CUT_TOLD, cut: [] });
+});
+
+test("the tab of a run that cut its issue, closed by hand, is released with no line", () => {
+  cutRun({
+    terminals: [drive(), { ...stoppedAgo("t3", 5), state: "finished", status: null }],
+    tabs: { "ex-drive": ["t1"] },
+  });
+  const got = serveAsked();
+  assert.deepEqual(endsOf(got.out), { ...CUT_TOLD, cut: [] });
+  assert.deepEqual(writesTo(got.calls, 5), [RELEASE_EDIT]);
+  assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
+});
+
+test("a run that asked a question before the cut is returned with ask and the question", () => {
+  const workdir = join(work, ".claude/worktrees/run-x/work-reports/2026-12-17-0000-abc");
+  mkdirSync(workdir, { recursive: true });
+  writeFileSync(join(workdir, "run.json"), RUN_JSON(5));
+  writeFileSync(
+    join(workdir, "questions.md"),
+    "### Is the old format still read?\n\n- Yes\n- No\n",
+  );
+  try {
+    cutRun({ notes: [], issues: judged([plain(5, { assignees: [ME], labels: ["driving"] })]) });
+    const got = serveAsked();
+    assert.deepEqual(eventsOf(got.out).returned, ["the run ended with its issue still open 5"]);
+    assert.deepEqual(eventsOf(got.out).cut, []);
+    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
+    const posted = fakeState().notes.filter((n) => n.issue === 5);
+    assert.equal(posted.length, 1);
+    assert.match(posted[0]?.body ?? "", /### Is the old format still read\?\n\n- Yes\n- No/u);
+  } finally {
+    rmSync(join(work, ".claude/worktrees"), { recursive: true, force: true });
+  }
+});
+
+test("a run whose mark is still filing, or was written by another login, is returned with ask", () => {
+  const filing = cutComment({ state: "filing", issues: [6] }, 2);
+  for (const mark of [note(7, 5, ME, filing, 60_000), note(7, 5, "rival", CUT, 60_000)]) {
+    cutRun({ notes: [mark] });
+    const got = serveAsked();
+    assert.deepEqual(eventsOf(got.out).returned, ["the run ended with its issue still open 5"]);
+    assert.deepEqual(eventsOf(got.out).cut, []);
+    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
+    assert.ok(fakeState().notes.some((n) => n.issue === 5 && n.body.startsWith(RETURN)));
+  }
+});
+
+test("a release after a cut whose terminal could not be removed ends in the next round, told as cut", () => {
+  cutRun({ rmFailsOnce: true });
+  const failed = serveAsked();
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], []]);
+  assert.ok(fakeState().terminals.some((t) => t.address === "t3"));
+  assert.doesNotMatch(JSON.stringify(failed.out), /cut the issue/u);
+  const next = serveAsked();
+  assert.deepEqual(endsOf(next.out), CUT_TOLD);
+  assert.deepEqual(writesTo(next.calls, 5), []);
+  assert.ok(!fakeState().terminals.some((t) => t.address === "t3"));
+  assert.deepEqual(startedIssues(next.out), [6, 7]);
+});
+
+test("a release after a cut whose edit was applied only in part ends in the next round, told as cut", () => {
+  for (const releaseApplied of ["assignee", "driving", "both"] as const) {
+    cutRun({ releaseApplied });
+    const failed = serveAsked();
+    assert.deepEqual(couldNot(failed.out), ["give back 5"]);
+    assert.deepEqual(eventsOf(failed.out).cut, []);
+    const next = serveAsked();
+    assert.deepEqual(endsOf(next.out), CUT_TOLD, releaseApplied);
+    assert.deepEqual(hcCalls(next.calls, "rm"), [["rm", "--json", "t3"]]);
+    assert.ok(!issueNow(5)?.labels.includes("ask"));
+  }
+});
+
+test("after a drive died between the cut and the release, the planned issues start first and the issue once none is open", () => {
+  cutRun({ terminals: [drive()], tabs: { "ex-drive": ["t1"] } });
+  const got = serveAsked();
+  assert.deepEqual(startedIssues(got.out), [6, 7]);
+  assert.deepEqual(writesTo(got.calls, 5), []);
+  const merged = fakeState();
+  saveFake({
+    ...merged,
+    terminals: merged.terminals.filter((t) => t.address === "t1"),
+    issues: merged.issues.map((i) =>
+      [6, 7].includes(i.number) ? { ...i, state: "CLOSED", closedAt: new Date().toISOString() } : i,
+    ),
+  });
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
+});
+
+test("a run started again on an issue that was cut comes back with ask when it stops, and is not started again", () => {
+  cutRun({
+    issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
+    notes: [note(7, 5, ME, CUT, 3_600_000)],
+  });
+  const got = serveAsked();
+  assert.deepEqual(eventsOf(got.out).returned, ["the run ended with its issue still open 5"]);
+  assert.deepEqual(eventsOf(got.out).cut, []);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
+  assert.deepEqual(startedIssues(serveAsked().out), []);
 });
 
 test("a closed tab on an issue labelled ask, whose half release took the login off, is told as nothing", () => {

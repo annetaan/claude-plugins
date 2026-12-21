@@ -89,6 +89,8 @@ const heldByBoth = (assigned: { readonly a: number; readonly b: number }): unkno
   doing: false,
   driving: false,
   ask: false,
+  cut: false,
+  blocked: false,
 });
 
 const NO_ROUND = {

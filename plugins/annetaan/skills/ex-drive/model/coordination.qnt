@@ -19,6 +19,8 @@ module coordination {
     doing: bool,
     driving: bool,
     ask: bool,
+    cut: bool,
+    blocked: bool,
     touches: Set[Touch],
     judged: Set[Touch],
     recorded: Set[Touch],
@@ -29,7 +31,7 @@ module coordination {
 
   type Heartbeat = { updated: int, takingOver: Set[int], takingFrom: Set[str], givingBack: Set[int] }
 
-  type Status = Starting | Working | Checked | Dirty | Resolving | Merged | Blocked | Erred | Done | DoneAfterClose
+  type Status = Starting | Working | Checked | Dirty | Resolving | Merged | Blocked | Erred | Done | DoneAfterClose | CutDone
 
   type HandBack = NotHandedBack | CapExceeded | NoPush
 
@@ -140,6 +142,8 @@ module coordination {
     wroteOnLost: bool,
     mergedLost: bool,
     mergedDirty: bool,
+    cuts: int -> int,
+    askedAfterCut: bool,
     tries: int -> Tries,
     raced: Set[int],
     moved: Set[int],
@@ -157,6 +161,8 @@ module coordination {
     doing: false,
     driving: false,
     ask: false,
+    cut: false,
+    blocked: false,
     touches: Set(),
     judged: Set(),
     recorded: Set(),
@@ -246,6 +252,8 @@ module coordination {
       wroteOnLost: false,
       mergedLost: false,
       mergedDirty: false,
+      cuts: ISSUES.mapBy(_ => 0),
+      askedAfterCut: false,
       tries: UNTRIED,
       raced: Set(),
       moved: Set(),
@@ -297,11 +305,13 @@ module coordination {
         | Erred => "error"
         | Done => if (t.deps) "finished" else "ended"
         | DoneAfterClose => if (not(issue.open)) "finished" else "ended"
+        | CutDone => if (issue.open) "cut" else "ended"
         | _ => "going"
       }
     else if (t.deps or not(issue.open)) "finished"
-    else if (t.shown) "exited"
-    else "released"
+    else if (not(t.shown)) "released"
+    else if (t.status == CutDone) "cut"
+    else "exited"
 
   type Here = { running: Set[int], released: Set[int] }
 
@@ -318,7 +328,7 @@ module coordination {
     else if (issue.driving) Orphan
     else Person
 
-  pure def holdsIssue(outcome: str): bool = not(Set("finished", "released", "superseded").contains(outcome))
+  pure def holdsIssue(outcome: str): bool = not(Set("finished", "released", "cut", "superseded").contains(outcome))
 
   pure def isRun(t: Terminal): bool = not(t.deps)
 
@@ -328,6 +338,8 @@ module coordination {
   pure def givenBack(issue: Issue): bool =
     issue.open and issue.assignees == Set() and issue.ask and not(issue.doing)
 
+  pure def isReleased(outcome: str): bool = Set("released", "cut").contains(outcome)
+
   pure def giveBackOps(t: Terminal, kind: GiveBack): List[Op] =
     List(GiveBackAnnounce(t.issue), GiveBackCheck({ terminal: t.id, issue: t.issue, kind: kind }))
 
@@ -335,7 +347,7 @@ module coordination {
     if (outcome == "going") List()
     else if (t.deps or outcome == "finished") List(Removed(t.id))
     else if (outcome == "superseded") if (t.told and givenBack(issue)) giveBackOps(t, Finish) else List(Removed(t.id))
-    else giveBackOps(t, if (outcome == "released") Release else Return)
+    else giveBackOps(t, if (isReleased(outcome)) Release else Return)
 
   pure def startOps(issue: int, gone: Set[str], path: str): List[Op] =
     if (gone.size() > 0)
@@ -352,7 +364,7 @@ module coordination {
       outcome: outcomeOf(t, if (t.deps) freshIssue else world.issues.get(t.issue), login, contested),
     })
     val held = judged.filter(j => isRun(j.terminal) and holdsIssue(j.outcome)).map(j => j.terminal.issue)
-    val released = judged.filter(j => isRun(j.terminal) and j.outcome == "released").map(j => j.terminal.issue)
+    val released = judged.filter(j => isRun(j.terminal) and isReleased(j.outcome)).map(j => j.terminal.issue)
     val silent = ISSUES.mapBy(i => silentLogins(read.heartbeats, read.now, login, i))
     val standings = ISSUES.mapBy(i =>
       standingOf(world.issues.get(i), i, login, { running: held, released: released }, silent.get(i), contested.get(i))
@@ -377,6 +389,8 @@ module coordination {
       deps: deps,
     }
 
+  pure def waitsForItsParts(issue: Issue): bool = issue.cut and issue.blocked
+
   pure def tickOf(world: World, read: Comments, login: str, passed: Set[int]): { world: World, tick: Tick } =
     val round = roundOf(world, read, login)
     val judged = round.judged
@@ -386,9 +400,11 @@ module coordination {
     pure def standing(kinds: Set[Standing]): Set[int] = ISSUES.filter(i => kinds.contains(standings.get(i)))
     val ownOrphans = standing(Set(Orphan))
     val unmarks = takenByHand.fold(List(), (acc, i) => acc.append(DropDriving(i)))
-    val candidates = standing(Set(Free, Orphan, Silent)).filter(i => not(world.stale.contains(i)))
+    val candidates = standing(Set(Free, Orphan, Silent)).filter(i => not(world.stale.contains(i)) and not(world.issues.get(i).blocked))
     val left = candidates.intersect(passed).exclude(ownOrphans)
     val silentOnes = standing(Set(Silent))
+    val begun = ownOrphans.union(silentOnes)
+    val waiting = begun.filter(i => waitsForItsParts(world.issues.get(i)))
     pure def rankOf(i: int): int = if (ownOrphans.contains(i)) 0 else if (silentOnes.contains(i)) 1 else 2
     val inOrder = List(0, 1, 2).foldl(List(), (acc, rank) => acc.concat(BY_NUMBER.select(i => rankOf(i) == rank)))
     val workedOutside = standing(Set(Out)).filter(i =>
@@ -397,7 +413,7 @@ module coordination {
     )
     val taken = standing(Set(Running, Elsewhere, Person, Announced)).union(workedOutside)
     val startable = inOrder.foldl(Set(), (acc, i) =>
-      val others = taken.union(acc).union(ownOrphans.union(silentOnes).filter(j => rankOf(j) < rankOf(i)))
+      val others = taken.union(acc).union(begun.exclude(waiting).filter(j => rankOf(j) < rankOf(i)))
       if (candidates.contains(i) and others.forall(j => not(conflictingTouches(plannedOf(world.issues.get(i)), plannedOf(world.issues.get(j))))))
         acc.union(Set(i))
       else acc
@@ -428,12 +444,13 @@ module coordination {
         .union(if (free > 0 and round.deps == "pick" and left.size() > 0) Set("leftToOther") else Set())
         .union(if (standing(Set(Announced)).exists(i => world.issues.get(i).assignees.contains(login))) Set("yielded") else Set())
         .union(if (free > 0 and round.deps == "pick" and round.stale.exists(i => world.tries.get(i).total >= DEPS_TRIES)) Set("depsGivenUp") else Set())
+        .union(if (waiting != Set()) Set("cutOrphaned") else Set())
     val tick: Tick = {
       now: read.now,
       round: round,
       ops: unmarks.concat(judgedOps).concat(starts),
       finaled: false,
-      seen: taken.union(ownOrphans).union(silentOnes),
+      seen: taken.union(begun).exclude(waiting),
       foretold: ISSUES.filter(i => foretold(world.issues.get(i))),
       afterWake: read.afterWake,
     }
@@ -505,6 +522,9 @@ module coordination {
       returned: if (givenBack(world.issues.get(r.issue))) world.returned.set(r.issue, login) else world.returned,
     }, "returnFinished")
 
+  pure def terminalOf(world: World, login: str, id: int): Set[Terminal] =
+    world.machines.get(login).terminals.filter(t => t.id == id)
+
   pure def exec(world: World, login: str, tick: Tick, op: Op): { world: World, tick: Tick } =
     match op {
       | Removed(id) => { world: removed(world, login, id), tick: tick }
@@ -529,7 +549,7 @@ module coordination {
       | ReleaseEdit(r) => {
           world: tagged(
             removed(withIssue(lostCheck(world, login, r.issue), r.issue, x => { ...unassigned(x, login), driving: false }), login, r.terminal),
-            "released"
+            if (terminalOf(world, login, r.terminal).exists(t => t.status == CutDone and t.shown)) "cutReleased" else "released"
           ),
           tick: tick,
         }
@@ -546,10 +566,13 @@ module coordination {
           tick: tick,
         }
       | ReturnComment(r) => {
-          world: withMachine(lostCheck(world, login, r.issue), login, m => {
-            ...m,
-            terminals: m.terminals.map(t => if (t.id == r.terminal) { ...t, told: true } else t),
-          }),
+          world: {
+            ...withMachine(lostCheck(world, login, r.issue), login, m => {
+              ...m,
+              terminals: m.terminals.map(t => if (t.id == r.terminal) { ...t, told: true } else t),
+            }),
+            askedAfterCut: world.askedAfterCut or terminalOf(world, login, r.terminal).exists(t => t.status == CutDone),
+          },
           tick: tick,
         }
       | ReturnAsk(i) => { world: withIssue(lostCheck(world, login, i), i, x => { ...x, ask: true }), tick: tick }
@@ -627,7 +650,9 @@ module coordination {
             }
           else { world: world, tick: { ...tick, ops: List(ClaimDriving({ issue: c.issue, path: c.path, marked: issue.driving })).concat(tick.ops) } }
       | ClaimDriving(c) =>
-          val labelled = if (c.marked) world else withIssue(world, c.issue, x => { ...x, driving: true })
+          val claimed = world.issues.get(c.issue)
+          val resumed = if (claimed.cut and not(claimed.blocked)) tagged(world, "cutResumed") else world
+          val labelled = if (c.marked) resumed else withIssue(resumed, c.issue, x => { ...x, driving: true })
           val raced = ISSUES.exists(j =>
             val other = world.issues.get(j)
             j != c.issue and not(tick.seen.contains(j)) and other.assignees != Set()
@@ -1000,6 +1025,32 @@ module coordination {
     w' = withIssue(w, t.issue, x => { ...x, designed: t.touches }),
   }
 
+  action cuts(login: str, t: Terminal): bool = all {
+    val issue = w.issues.get(t.issue)
+    all {
+      w.machines.get(login).awake,
+      t.live,
+      isRun(t),
+      t.status == Working,
+      issue.open,
+      heldAlone(issue, login),
+      not(issue.cut),
+      w' = {
+        ...withIssue(
+          withTerminal(w, login, t.id, x => { ...x, status: CutDone }),
+          t.issue,
+          x => { ...x, cut: true, blocked: true }
+        ),
+        cuts: w.cuts.setBy(t.issue, n => n + 1),
+      },
+    },
+  }
+
+  action partsMerge(i: int): bool = all {
+    w.issues.get(i).blocked,
+    w' = withIssue(w, i, x => { ...x, blocked: false }),
+  }
+
   pure def stopped(world: World, login: str, t: Terminal, status: Status): World =
     val changed = withTerminal(world, login, t.id, x => { ...x, status: status })
     if (t.deps) withMachine(changed, login, m => { ...m, depsRuns: m.depsRuns.filter(r => r.tab != t.id) })
@@ -1294,6 +1345,20 @@ module coordination {
     }
   }
 
+  action runsCut = {
+    nondet login = MACHINES.oneOf()
+    all {
+      w.machines.get(login).terminals.size() > 0,
+      nondet t = w.machines.get(login).terminals.oneOf()
+      cuts(login, t),
+    }
+  }
+
+  action partsEnd = {
+    nondet i = ISSUES.oneOf()
+    partsMerge(i)
+  }
+
   action runsEnd = {
     nondet login = MACHINES.oneOf()
     all {
@@ -1423,6 +1488,8 @@ module coordination {
     runsStart, runsStart, runsStart, runsStart, runsStart, runsStart,
     depsRunsAct, depsRunsAct, depsRunsAct, depsRunsAct, depsRunsAct, depsRunsAct,
     runsDesign, runsDesign,
+    runsCut,
+    partsEnd,
     runsEnd,
     runsMerge, runsMerge,
     runsResolve, runsResolve, runsResolve,
@@ -1558,6 +1625,10 @@ module coordination {
 
   invariant noWriteOnLostIssue = not(w.wroteOnLost)
 
+  invariant cutOnce = ISSUES.forall(i => w.cuts.get(i) <= 1)
+
+  invariant cutNotAsked = not(w.askedAfterCut)
+
   val orphanTakeover = w.happened.contains("orphanTakeover")
 
   observation leftToOther = w.happened.contains("leftToOther")
@@ -1584,6 +1655,9 @@ module coordination {
   observation giveBackDropped = w.happened.contains("giveBackDropped")
   observation claimReturned = w.happened.contains("claimReturned")
   observation released = w.happened.contains("released")
+  observation cutReleased = w.happened.contains("cutReleased")
+  observation cutResumed = w.happened.contains("cutResumed")
+  observation cutOrphaned = w.happened.contains("cutOrphaned")
   observation takeoverFailed = w.happened.contains("takeoverFailed")
   observation returnFailed = w.happened.contains("returnFailed")
   observation releaseFailed = w.happened.contains("releaseFailed")

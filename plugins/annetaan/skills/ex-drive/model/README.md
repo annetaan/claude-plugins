@@ -59,11 +59,17 @@ code each step stands for:
   one the other heartbeat announces it takes from this login: it closes its run on it and starts none. No
   drive starts an announced issue that is assigned to nobody, because the announcing drive may still remove the login it
   named. Each side writes before it reads the other's heartbeat, so at least one of them sees the other.
-- **The judging of terminals** (`outcomeOf` in `scripts/pure/pick.ts`): finished, superseded, released, asks, error,
-  ended and exited, from the terminal's state and the issue's. An ex-deps tab is judged by its state alone. A run on an
+- **The judging of terminals** (`outcomeOf` in `scripts/pure/pick.ts`): finished, superseded, released, cut, asks,
+  error, ended and exited, from the terminal's state and the issue's. An ex-deps tab is judged by its state alone. A run on an
   issue that carries `doing` is superseded.
   Before a tick judges, it takes `driving` off every issue that carries both labels, and no drive starts or takes over
   an issue that carries `doing`.
+- **The cut** (`cutItsIssue` and `waitsForItsParts` in `scripts/pure/pick.ts`, `issue.sh cut`): a run that works on an
+  issue its login holds alone may cut it into planned issues, once per issue, and is done then (`CutDone`). In the model
+  this is one step, which marks the issue as cut and blocks it. The drive judges such a run `cut` when it is done or its
+  session exited, and releases it as it releases a closed tab, with no comment and no `ask`. No tick starts a blocked
+  issue. A cut issue that is blocked holds back no files, also as an orphan or a silent machine's issue. One step merges
+  all of its planned issues (`partsMerge`), and any drive can start it again from there.
 - **The return, the release and the finish** (`giveBackStep` in `scripts/pure/give-back.ts`): the return and the release
   first announce the give-back in the drive's own heartbeat and read the heartbeats. When the other heartbeat announces
   it takes the issue from this login, the drive writes nothing on the issue and closes the tab. Otherwise it checks
@@ -141,6 +147,8 @@ The promises are invariants:
   not what its run changes. Like the other promises about runs, it counts only machines whose drive has ticked since they woke.
 - `noDepsLoop`: the drives together try one text of an issue fewer than 4 times: `DEPS_TRIES`, plus one for a second
   drive whose ex-deps tab was already open. Runs a person starts by hand are not counted here.
+- `cutOnce`: an issue is cut at most once.
+- `cutNotAsked`: no run that cut its issue is returned with a comment and `ask`.
 
 The paths are observations, so a model that drifts away from one fails the check: `claimLost` (a claim lost and taken
 back), `claimByHand` (a claim dropped because a person took the issue), `claimSkipped` and `takeoverByHand` (a claim and
@@ -155,6 +163,9 @@ run held the lock), `depsLost` (an ex-deps run that stopped before it wrote beca
 ex-deps run trying a text an earlier run failed on), `depsGivenUp` (a tick that goes on picking while an issue has used
 up its attempts), `depsByHand` (a person's ex-deps run holding the lock while a drive starts nothing), `runSuperseded`
 (a run superseded on its machine), `returned` (a stopped run returned), `released` (a run released by closing its tab),
+`cutReleased` (a run released because it cut its issue), `cutResumed` (a claim of an issue that was cut, once its
+planned issues are merged), `cutOrphaned` (a tick that meets a cut and still blocked issue as its own orphan or a
+silent machine's),
 `returnFailed`, `releaseFailed` and `claimFailed` (a return, a release and a claim cut short by a call that failed),
 `returnFinished` (a return that failed in its last edit finished by a later tick), `claimRecovered` (a claim that failed
 taken back), `takeoverFailed` (a takeover that failed after the dead login was off), `claimReturned` (a claim undone
@@ -211,6 +222,8 @@ races:
   them and `Wide` in one.
 - A merge puts the other runs on its file in conflict one time in two. A resolution ends without a push one time in
   `PUSH_ODDS`.
+- `runsCut`, listed once, lets a run that works cut its issue, and `partsEnd`, listed once, merges the planned issues of
+  one issue.
 - `callsFail`, listed once, makes the next `gh` call of one drive fail.
 - `othersMerge`, listed once, is a merge from outside that meets any run. `othersMergeAgain`, listed twice, meets only a
   run that already resolved a conflict, so that the search reaches the cap.
@@ -226,6 +239,11 @@ races:
   either keeps the oldest. A drive that reads an issue between another drive's claim and its undoing ends the wait, which
   then starts again. `tests/ex-drive-pick.test.ts`, `tests/ex-drive-coordination.test.ts` and `tests/ex-drive.test.ts`
   check them.
+- The order of the writes inside `issue.sh cut`, and a cut that stops halfway, whose run ends for the drive like any
+  other stopped run. `tests/issue-cut.test.ts` checks the writes.
+- The planned issues themselves. The model knows only whether one of them still blocks the issue. That they start while
+  the issue waits, and that a mark older than a run's terminal is not that run's cut, is checked by
+  `tests/ex-drive-pick.test.ts`.
 - The order between the members: the weekly spare, the age of a reading and the 15 minutes. `tests/ex-drive-deal.test.ts`
   checks them.
 - A third drive, which may take over an issue while a stopped machine still announces it. `tests/ex-drive-pick.test.ts`

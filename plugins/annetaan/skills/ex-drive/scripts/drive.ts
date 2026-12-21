@@ -29,7 +29,11 @@ import {
 import { levelOf } from "../../../scripts/level.ts";
 import { macSleep } from "../../../scripts/pmset.ts";
 import { pause } from "../../../scripts/clock.ts";
-import { DRIVE_HEARTBEAT_PREFIX, DRIVE_MARKER } from "../../../scripts/pure/comment-markers.ts";
+import {
+  CUT_COMMENT,
+  DRIVE_HEARTBEAT_PREFIX,
+  DRIVE_MARKER,
+} from "../../../scripts/pure/comment-markers.ts";
 import {
   DEPS_LOCK_TTL_MS,
   DEPS_TRIES,
@@ -133,6 +137,7 @@ import {
 } from "./pure/deal.ts";
 import {
   cleanupWaits,
+  cutAtOf,
   holdWaits,
   LONG_WAIT_MS,
   plan,
@@ -233,7 +238,7 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         It returns the report of a round
         - asked for by a new turn or a message: told in full
         - after news of a run or the held time of reason usage, when the round did not fail
-        - that started, closed, returned, superseded or cleaned up after a run
+        - that started, closed, returned, released after a cut, superseded or cleaned up after a run
         - that did not fail and states something else than ${SHOWN_LABEL} says
         and otherwise looks again. Before ${WAIT_CEILING_SECONDS} seconds have passed it returns the last round's status
         with an empty report.
@@ -304,8 +309,14 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         round, which takes driving off, removes the tab and tells it as handed back, while the issue carries ask and
         is still assigned to nobody. When a person took the issue and labelled it doing by then, it writes nothing on the
         issue and removes the tab. A run whose tab was closed is released: the drive announces the give-back, reads the
-        issue, takes its login and driving off in one edit while it still holds it, and then removes the terminal. An issue labelled ask and driving that is assigned to the drive's login and that no
-        drive terminal holds is a return that stopped halfway: it starts again once ask is removed.
+        issue, takes its login and driving off in one edit while it still holds it, and then removes the terminal. A run
+        that cut its issue into planned issues is released the same way once it ended, asked, erred or exited, and
+        nothing else is written on the issue: it cut it when the comment ${CUT_COMMENT} on the issue says complete and
+        the drive's login wrote it no earlier than the run's terminal was created. The planned issues block the
+        issue, so it starts again only once none of them is open. A release that failed after its login was off the
+        issue is finished in the next round, which removes the terminal and tells the run as one that cut its issue.
+        An issue labelled ask and driving that is assigned to the drive's login and that no drive terminal holds is
+        a return that stopped halfway: it starts again once ask is removed.
         When a run goes on whose issue lacks driving or carries ask, the drive reads the issue again and, while it
         still holds it, adds driving back, and removes ask when another login added it right after its own comment
         that starts **[ex-drive]** Returned:. An ask anyone else added stays.
@@ -324,7 +335,9 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         can start now and are likely to conflict with them, counted again after each one taken, then by number.
         An issue starts only when its files are likely to conflict neither with those of an issue worked on now,
         in the set or outside it, nor with those of one that comes before it: the drive's own orphans, then the
-        begun ones, whether or not they can start, then the new ones picked in this round. An issue's files are
+        begun ones, whether or not they can start, then the new ones picked in this round. An orphan or a begun issue
+        that was cut and that an open issue still blocks holds back none: its planned issues touch the same files and
+        have to be merged first. An issue's files are
         those of its design comment while its title and body are the ones the design was posted for, and those of
         its ex-deps record otherwise. A file the record names with no part conflicts only with a wide change. A
         design starts no issue ex-deps has not judged.
@@ -371,8 +384,9 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         A run that reports done after its issue closed is finished, unless the issue is assigned to other logins
         by then: the drive lost that one.
         Each report names the runs started, the runs that finished, the runs that stopped and were returned on
-        their issue, and the runs whose issue another login holds now, whose issue a person took and
-        labelled doing, or whose issue another login announced it takes from this one, each killed and removed.
+        their issue, the runs that cut their issue into planned issues, and the runs whose issue another
+        login holds now, whose issue a person took and labelled doing, or whose issue another login announced it
+        takes from this one, each killed and removed.
         A run whose tab was closed counts with the last when its give-back met such an announcement or a person's
         take, and a run that stopped also when its issue was lost or closed before its return: the drive takes its
         login off when it is still there, unless a person took the issue. Nothing else is written on their
@@ -636,6 +650,13 @@ type EndNode = {
   readonly closedAt: string | null;
   readonly assignees: { readonly nodes: readonly { readonly login: string }[] };
   readonly labels: { readonly nodes: readonly { readonly name: string }[] };
+  readonly comments: {
+    readonly nodes: readonly {
+      readonly author: { readonly login: string } | null;
+      readonly body: string;
+      readonly createdAt: string;
+    }[];
+  };
   readonly closedByPullRequestsReferences: {
     readonly nodes: readonly {
       readonly url: string;
@@ -654,13 +675,17 @@ const onlyMissing = (stdout: string): boolean => {
   );
 };
 
-const readEnds = (full: string, numbers: readonly number[]): ReadonlyMap<number, IssueEnd> => {
+const readEnds = (
+  full: string,
+  login: string,
+  numbers: readonly number[],
+): ReadonlyMap<number, IssueEnd> => {
   if (numbers.length === 0) {
     return new Map();
   }
   const fields = numbers.map(
     (n) =>
-      `i${n}: issue(number: ${n}) { number url state closedAt assignees(first: 20) { nodes { login } } labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { url isDraft state } } }`,
+      `i${n}: issue(number: ${n}) { number url state closedAt assignees(first: 20) { nodes { login } } labels(first: 100) { nodes { name } } comments(last: 100) { nodes { author { login } body createdAt } } closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { url isDraft state } } }`,
   );
   const slash = full.indexOf("/");
   const result = run([
@@ -699,6 +724,14 @@ const readEnds = (full: string, numbers: readonly number[]): ReadonlyMap<number,
                 })),
                 assignees: node.assignees.nodes.map((assignee) => assignee.login),
                 labels: node.labels.nodes.map((label) => label.name),
+                cutAtMs: cutAtOf(
+                  node.comments.nodes.map(({ author, body, createdAt }) => ({
+                    login: author?.login ?? null,
+                    body,
+                    createdAtMs: Date.parse(createdAt),
+                  })),
+                  login,
+                ),
               },
             ] as const,
           ],
@@ -1187,6 +1220,7 @@ type FailedRound = {
 const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
   const closed: Listing[] = [];
   const superseded: Listing[] = [];
+  const cut: Listing[] = [];
   const returned: Returned[] = [];
   const cleaned: LetGoNews[] = [];
   const started: Started[] = [];
@@ -1243,7 +1277,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
             assignedTo(issue.assignees, login)),
       )
       .map((issue) => issue.number);
-    const ends = readEnds(full, [
+    const ends = readEnds(full, login, [
       ...new Set([
         ...terminals.flatMap((t) => (t.issue === null ? [] : [t.issue])),
         ...taken,
@@ -1309,6 +1343,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         gh(["issue", "edit", String(n), "--remove-label", "driving"]);
       });
     }
+    const toldAs = { closed, superseded, cut };
     for (const judged of round.judged) {
       const { terminal } = judged;
       const n = terminal.issue;
@@ -1330,7 +1365,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
             closing(main, terminal, action);
           }
           if (way.told !== null) {
-            (way.told === "closed" ? closed : superseded).push(listing(terminal));
+            toldAs[way.told].push(listing(terminal));
           }
         });
       } else {
@@ -1342,6 +1377,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
             superseded.push(listing(terminal));
           } else if (told === "returned" && way.kind !== "Release") {
             returned.push({ ...listing(terminal), outcome: way.outcome });
+          } else if (told === "released" && way.kind === "Release" && way.told === "cut") {
+            cut.push(listing(terminal));
           }
         });
       }
@@ -1545,6 +1582,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         closed,
         returned,
         superseded,
+        cut,
         letGo: cleaned,
         failed,
         going,
@@ -1564,6 +1602,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         closed,
         returned,
         superseded,
+        cut,
         letGo: cleaned,
         failed,
         dashboard: shown,
@@ -1578,6 +1617,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         closed,
         returned,
         superseded,
+        cut,
         letGo: cleaned,
         failed,
         going,
@@ -1591,6 +1631,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       closed,
       returned,
       superseded,
+      cut,
       letGo: cleaned,
       failed,
       dashboard: shown,
@@ -1608,7 +1649,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     return {
       status: "failed",
       error: messageOf(error),
-      events: { started, closed, returned, superseded, letGo: cleaned },
+      events: { started, closed, returned, superseded, cut, letGo: cleaned },
       failed,
     };
   }
@@ -1763,6 +1804,9 @@ const isSubcommand = (command: string | undefined): command is Subcommand =>
   command !== undefined && Object.hasOwn(SUBCOMMANDS, command);
 
 const main = (argv: readonly string[]): string => {
+  if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) {
+    return USAGE;
+  }
   const [command, ...rest] = argv;
   if (!isSubcommand(command)) {
     throw new UsageError(command === undefined ? "" : `unknown subcommand: ${command}`);
