@@ -15,27 +15,27 @@ import {
 const USAGE = `usage: issue.sh take <n>|<url>     assign #<n> to you, read it again, then label it doing, writing nothing when you hold it already; in the terminal of a run ex-drive started on #<n>, write nothing and only check that its drive still holds the issue; stop on another repository, a pull request, a closed issue, an issue assigned to someone else or an unassigned issue labelled ask
        issue.sh open --title <t> --body <file>
                                    file an issue labelled doing and assigned to @me in one write, making sure doing exists
-       issue.sh project --title <t> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>
-                                   lint the project issue body, with the Roadmap: line and an empty line above it when --roadmap is given, and file it labelled planned in one write
+       issue.sh planned --title <t> [--blocked-by <issue>,<issue>] [--roadmap <path> <heading>] --body <file>
+                                   lint the planned issue body, with the Roadmap: line and an empty line above it when --roadmap is given, and file it labelled planned in one write
        issue.sh design <n> --design <file>
                                    post the design comment of #<n>: **[workflow]** Design, an empty line and <file> as it is, then an empty
                                    line, ## Design review, an empty line and None. when <file> holds no such section; or rewrite the one
                                    already there in place; action is created or updated. Its last ## Design review section holds None.
                                    alone or lines - DR<k> taken|rejected (<path>, <path>): <title> — <reason>; otherwise stop malformed
                                    with "lines", the lines that are neither, and write nothing
-A body or a design is read from a file written with Write. Reads stay with gh and project.sh.
+A body or a design is read from a file written with Write. Reads stay with gh and planned-issue.sh.
 
 Every subcommand prints one JSON object and exits 0, on a write and on a stop. Exit 1 means a usage error or an
 unexpected failure, with "issue: <message>" on stderr.
 A write prints {"status":"ok"}, and adds:
-  take, open, project      "number","url"
+  take, open, planned      "number","url"
   design                   "action", created or updated
 A stop prints {"status":"stop","reason","message"} and changes nothing on GitHub, except assigned after the first
 write of take, where only the assignment stays. Each reason, with what it adds:
   closed        the issue written to is closed
   malformed     "lines": design found these lines in the ## Design review section that are neither an answer line nor
                 None. alone
-  lint          "reasons":[{"code","fix"}...] from project.sh: project refused the body
+  lint          "reasons":[{"code","fix"}...] from planned-issue.sh: planned refused the body
   other-repo    take was given the URL of an issue of another repository than gh repo view reads here
   not-an-issue  take was given the number of a pull request
   assigned      "login","assignees","self": take found someone else assigned to #<n>, before its write or, with self
@@ -232,14 +232,14 @@ const openWrite = (title: string, body: string): StatusObject => {
   return { status: "ok", number, url };
 };
 
-type ProjectArgs = {
+type PlannedArgs = {
   readonly title: string;
   readonly blockedBy: readonly number[];
   readonly roadmap: readonly [string, string] | null;
   readonly body: string;
 };
 
-const projectWrite = (a: ProjectArgs): StatusObject => {
+const plannedWrite = (a: PlannedArgs): StatusObject => {
   const planned = textOf(a.body);
   const body =
     a.roadmap === null ? planned : `Roadmap: \`${a.roadmap[0]}\` ${a.roadmap[1]}\n\n${planned}`;
@@ -421,7 +421,7 @@ const title = (s: string): string => {
   return s;
 };
 
-const COMMANDS = ["take", "open", "project", "design"] as const;
+const COMMANDS = ["take", "open", "planned", "design"] as const;
 
 const subcommand = (name: string, rest: readonly string[]): StatusObject => {
   const args = (positionals: readonly string[], options: Readonly<Record<string, number>>): Args =>
@@ -435,14 +435,14 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
       const a = args([], { "--title": 1, "--body": 1 });
       return openWrite(a.required("--title", title), a.required("--body", existingFile));
     }
-    case "project": {
+    case "planned": {
       const a = args([], {
         "--title": 1,
         "--blocked-by": 1,
         "--roadmap": 2,
         "--body": 1,
       });
-      return projectWrite({
+      return plannedWrite({
         title: a.required("--title", text),
         blockedBy: a.optional("--blocked-by", numberList) ?? [],
         roadmap: a.pair("--roadmap"),

@@ -3,10 +3,10 @@
   "ex-workflow main": 14129,
   "workflow from-pr": 6727,
   "workflow from-resume": 6994,
-  "pj-plan main": 4048,
-  "design": 8102,
+  "plan-issues main": 4060,
+  "design": 8104,
   "design review": 886,
-  "implementation": 6909,
-  "seat": 6944,
-  "pj planner": 7941
+  "implementation": 6906,
+  "seat": 6941,
+  "issue planner": 7972
 }

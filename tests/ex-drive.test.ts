@@ -1030,7 +1030,7 @@ test("a round releases a run tab closed by hand with one edit that takes the log
   assert.doesNotMatch(ownComment(), /^Giving back: /mu);
   assert.equal(heartbeatOf(ME)?.id, 1);
 });
-test("a round starts ex-workflow on a project issue, labels it driving and never reads its project", () => {
+test("a round starts ex-workflow on a planned issue, labels it driving and never reads its body", () => {
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
     issues: judged([plain(7, { labels: ["planned"] })]),
@@ -1042,7 +1042,7 @@ test("a round starts ex-workflow on a project issue, labels it driving and never
   ]);
   assert.equal(hcCalls(got.calls, "run")[0]?.at(-1), `/annetaan:ex-workflow ${issueUrl(7)}`);
   assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["planned", "driving"]]);
-  assert.ok(!ghLines(got.calls).some((line) => /updatedAt body|pj\//u.test(line)));
+  assert.ok(!ghLines(got.calls).some((line) => /updatedAt body/u.test(line)));
 });
 
 test("a round with a malformed exclude-labels beside express: true stops settings and starts nothing", () => {
@@ -2888,7 +2888,7 @@ test("a round closes the tab when a person takes the issue of a working run, and
   assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["doing"]]);
 });
 
-test("a round closes the tab when a person takes the project issue its run works on, and leaves them the assignee and doing", () => {
+test("a round closes the tab when a person takes the planned issue its run works on, and leaves them the assignee and doing", () => {
   setup({
     terminals: [drive()],
     issues: judged([plain(7, { labels: ["planned"] }), dashboardIssue(50)]),
@@ -2909,7 +2909,7 @@ test("a round closes the tab when a person takes the project issue its run works
   assert.deepEqual(hcCalls(serveAsked().calls, "run"), []);
 });
 
-test("a round returns a stopped run on a project issue with ask, and starts it again once the label is off", () => {
+test("a round returns a stopped run on a planned issue with ask, and starts it again once the label is off", () => {
   setup({
     terminals: [drive()],
     issues: judged([plain(7, { labels: ["planned"] }), dashboardIssue(50)]),
@@ -3950,7 +3950,7 @@ test("a run that stops after another machine closed its issue is told as lost an
   assert.deepEqual(openNow(), []);
 });
 
-test("a run a person took with doing keeps its worktree, branch and pull request, on a project issue too", () => {
+test("a run a person took with doing keeps its worktree, branch and pull request, on a planned issue too", () => {
   const cases = [ME, "ann", "rival"].flatMap((login) =>
     [[], ["planned"]].map((own) => ({ login, own })),
   );

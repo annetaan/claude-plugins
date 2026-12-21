@@ -42,8 +42,8 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
   [cleanup](plugins/annetaan/README.md#cleanup) tidies up after it.
   [ex-workflow](plugins/annetaan/README.md#ex-workflow) runs it in express mode, asking only what cannot be taken
   back, and merges and cleans up once the checks pass, in a repository that turned express mode on.
-- [pj-plan](plugins/annetaan/README.md#pj-plan) cuts larger work into projects on GitHub, each an issue that one
-  workflow run carries in one pull request.
+- [plan-issues](plugins/annetaan/README.md#plan-issues) cuts larger work into planned issues on GitHub, and one
+  workflow run carries each in one pull request.
 - [settings](plugins/annetaan/README.md#settings) proposes the repository's settings, through a pull request: the
   level, which sets how much model the design, the implementation and the review get, the runners and express mode.
 - [experience-video](plugins/annetaan/README.md#experience-video) interviews you about your customer's experience and
@@ -69,7 +69,7 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
   sessions in a Herdr.app space from the Claude app on your phone, and the same sessions show in Herdr.app when you
   are back.
 
-[How the skills fit together](plugins/annetaan/README.md#how-the-skills-fit-together) explains how workflow, pj-plan
+[How the skills fit together](plugins/annetaan/README.md#how-the-skills-fit-together) explains how workflow, plan-issues
 and the others relate.
 
 ## License

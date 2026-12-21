@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { codesOf } from "./lint-codes.ts";
 
-const script = join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh");
+const script = join(import.meta.dirname, "../plugins/annetaan/scripts/planned-issue.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "project-roadmap-"));
+const tmp = mkdtempSync(join(tmpdir(), "planned-issue-roadmap-"));
 after(() => {
   rmSync(tmp, { recursive: true, force: true });
 });

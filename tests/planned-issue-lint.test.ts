@@ -4,12 +4,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import type { Project } from "../plugins/annetaan/scripts/pure/project-view.ts";
+import type { PlannedIssue } from "../plugins/annetaan/scripts/pure/planned-issue-view.ts";
 import { codesOf } from "./lint-codes.ts";
 
-const script = join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh");
+const script = join(import.meta.dirname, "../plugins/annetaan/scripts/planned-issue.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "project-lint-"));
+const tmp = mkdtempSync(join(tmpdir(), "planned-issue-lint-"));
 after(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
@@ -27,13 +27,13 @@ const printed = (result: ReturnType<typeof run>): string => {
   return result.stdout;
 };
 
-test("project.sh --help exits 0 and gives the output of each lint and the shape of each file", () => {
+test("planned-issue.sh --help exits 0 and gives the output of each lint and the shape of each file", () => {
   for (const flag of ["--help", "-h"]) {
     const help = printed(run([flag]));
     for (const shown of [
       'printing {"ok","reasons":[{"code","fix"}...]}',
       '"reasons":[{"code","fix","line",',
-      "project issue body, for --lint",
+      "planned issue body, for --lint",
       "roadmap file, for --roadmap: one of roadmap.md,",
     ]) {
       assert.ok(help.includes(shown), shown);
@@ -41,7 +41,7 @@ test("project.sh --help exits 0 and gives the output of each lint and the shape 
   }
 });
 
-const FIELDS: Record<keyof Project, true> = {
+const FIELDS: Record<keyof PlannedIssue, true> = {
   number: true,
   title: true,
   url: true,
@@ -54,7 +54,7 @@ const FIELDS: Record<keyof Project, true> = {
   lint: true,
 };
 
-test("project.sh --help explains every field project.sh <P> prints", () => {
+test("planned-issue.sh --help explains every field planned-issue.sh <issue> prints", () => {
   const help = printed(run(["--help"]));
   const [, after = ""] = help.split("prints one object:\n");
   const [fields = ""] = after.split("\n--lint ");
@@ -97,7 +97,7 @@ ${decisions}
 Nothing.
 `;
 
-test("--lint names each broken rule and passes a project body in the format", () => {
+test("--lint names each broken rule and passes a planned issue body in the format", () => {
   const good = body();
   assert.deepEqual(lintOf(good), { ok: true, reasons: [] });
   const cases: readonly (readonly [string, string, readonly string[]])[] = [
@@ -142,7 +142,7 @@ test("--lint reads a file as it reads standard input", () => {
   assert.match(missing.stderr, /no such file/u);
 });
 
-test("an option project.sh does not have, and a number beside --lint, exit 1", () => {
+test("an option planned-issue.sh does not have, and a number beside --lint, exit 1", () => {
   assert.equal(run(["1", "--next"]).status, 1);
   assert.equal(run(["1", "--lint", "-"], body()).status, 1);
 });

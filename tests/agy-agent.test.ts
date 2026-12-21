@@ -219,7 +219,7 @@ chmodSync(join(bin, "agy"), 0o755);
 symlinkSync(process.execPath, join(nodeOnly, basename(process.execPath)));
 
 const promptFile = join(tmp, "prompt.md");
-const PROMPT = "-- Plan the project.\nScratch: /tmp/x\n";
+const PROMPT = "-- Plan the request.\nScratch: /tmp/x\n";
 writeFileSync(promptFile, PROMPT);
 
 const env: Readonly<NodeJS.ProcessEnv> = {

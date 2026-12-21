@@ -95,7 +95,7 @@ const levelFile = (level: string, evaluated: string, reviewBy: string, runners =
 const DEFAULT_RUNNERS = {
   "workflow-design": "claude",
   "workflow-design-reviewer": "agy",
-  "pj-planner": "agy",
+  "issue-planner": "agy",
 };
 
 type Setting = {
@@ -264,21 +264,21 @@ test("show: runners come per role from the file, the rest from the defaults, and
       "high",
       "2026-11-20",
       "2099-02-18",
-      "runners:\n  workflow-design: agy\n  workflow-design-reviewer: claude\n  pj-planner: claude\n",
+      "runners:\n  workflow-design: agy\n  workflow-design-reviewer: claude\n  issue-planner: claude\n",
     ),
   );
   const full = {
     "workflow-design": "agy",
     "workflow-design-reviewer": "claude",
-    "pj-planner": "claude",
+    "issue-planner": "claude",
   };
   assert.deepEqual(show().runners, full);
   assert.deepEqual(show("standard").runners, full);
   assert.equal(levelSource(show()), "high file");
-  publish(levelFile("high", "2026-11-20", "2099-02-18", "runners:\n  pj-planner: claude\n"));
+  publish(levelFile("high", "2026-11-20", "2099-02-18", "runners:\n  issue-planner: claude\n"));
   const partial = show();
   assert.equal(levelSource(partial), "high file");
-  assert.deepEqual(partial.runners, { ...DEFAULT_RUNNERS, "pj-planner": "claude" });
+  assert.deepEqual(partial.runners, { ...DEFAULT_RUNNERS, "issue-planner": "claude" });
   assert.equal("runner" in partial, false);
 });
 
@@ -287,8 +287,11 @@ test("show: a legacy runner line, an unknown role or a bad value ignores the fil
     ["runner: claude\n", "runner is replaced by runners"],
     ["runners: agy\n", "runners must be a role mapping"],
     ["runners:\n  workflow-worker: agy\n", "unknown runner role: workflow-worker"],
-    ["runners:\n  pj-planner: codex\n", "runner for pj-planner is not agy or claude"],
-    ["runners:\n  pj-planner: agy\n  pj-planner: agy\n", "duplicate runner role: pj-planner"],
+    ["runners:\n  issue-planner: codex\n", "runner for issue-planner is not agy or claude"],
+    [
+      "runners:\n  issue-planner: agy\n  issue-planner: agy\n",
+      "duplicate runner role: issue-planner",
+    ],
   ] as const;
   for (const [block, why] of cases) {
     publish(levelFile("high", "2026-11-20", "2099-02-18", block));
@@ -351,13 +354,13 @@ test("show: agents holds the levelled agents with the table's values at standard
     standard: {
       "workflow-design": ["opus", "medium"],
       "workflow-design-reviewer": ["opus", "medium"],
-      "pj-planner": ["opus", "medium"],
+      "issue-planner": ["opus", "medium"],
       "workflow-worker": ["opus", "medium"],
     },
     high: {
       "workflow-design": ["fable", "medium"],
       "workflow-design-reviewer": ["fable", "medium"],
-      "pj-planner": ["fable", "medium"],
+      "issue-planner": ["fable", "medium"],
       "workflow-worker": ["opus", "high"],
     },
   };
@@ -424,7 +427,7 @@ test("history: evaluated on origin gives --search merged:>2026-11-01 and since",
 });
 
 test("history: a bad runner ignores the file and gives since null and no --search", () => {
-  publish(levelFile("standard", "2026-11-01", "2099-02-18", "runners:\n  pj-planner: codex\n"));
+  publish(levelFile("standard", "2026-11-01", "2099-02-18", "runners:\n  issue-planner: codex\n"));
   const d = listHistory({ json: "[]" });
   assert.equal(d.status, "ok");
   assert.equal(d.since, null);

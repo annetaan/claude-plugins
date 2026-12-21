@@ -1,6 +1,6 @@
 ---
 name: try-it
-description: Builds one small thing per option of a question about how something looks or feels, such as an HTML page with the draft screen or a command to run, so the user can try each option before choosing. Takes a question workflow or pj-plan hands over in the conversation and ends with the user's pick, or a decision of a project issue on GitHub, `/annetaan:try-it <issue number or URL> D<n>`, and ends by naming the box to tick there. Writes nothing to GitHub and nothing into the repository. Use it only when the user names this skill or invokes /annetaan:try-it, or when workflow or pj-plan hands it a question whose `Try it before deciding` the user picked, because it spawns one builder agent per option.
+description: Builds one small thing per option of a question about how something looks or feels, such as an HTML page with the draft screen or a command to run, so the user can try each option before choosing. Takes a question workflow or plan-issues hands over in the conversation and ends with the user's pick, or a decision of a planned issue on GitHub, `/annetaan:try-it <issue number or URL> D<n>`, and ends by naming the box to tick there. Writes nothing to GitHub and nothing into the repository. Use it only when the user names this skill or invokes /annetaan:try-it, or when workflow or plan-issues hands it a question whose `Try it before deciding` the user picked, because it spawns one builder agent per option.
 ---
 
 # try-it
@@ -23,7 +23,7 @@ terminal opens it in one click.
 
 The args say where the question comes from.
 
-- **`<dir>`**, from workflow or pj-plan, after the user picked `Try it before deciding`: `<dir>/question.md` holds
+- **`<dir>`**, from workflow or plan-issues, after the user picked `Try it before deciding`: `<dir>/question.md` holds
   the question as its writer gave it. Read it.
 - **`<issue number or URL> D<n>`**, from the user: run `mktemp -d` once. `<dir>` below is the directory it printed.
   Read the issue:
@@ -75,5 +75,5 @@ Show every option, in order:
 
 - Never write to GitHub, and never change the repository. The builders write only under `<dir>/<k>`.
 - Never commit what the builders made. It stays under `<dir>`: the run's ignored work report in workflow, the run's
-  temporary directory in pj-plan, the `mktemp -d` directory in the issue entry.
+  temporary directory in plan-issues, the `mktemp -d` directory in the issue entry.
 - Open nothing in a browser yourself. The user opens what they want to try.

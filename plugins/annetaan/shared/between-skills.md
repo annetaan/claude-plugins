@@ -1,16 +1,16 @@
 # How the skills work together on GitHub
 
 This file holds what the skills that work on GitHub agree on between them: the labels, the comments, how they name an
-issue to the user, the commands and how they write to GitHub. It also holds how `pj-plan`, `workflow` and `try-it`
+issue to the user, the commands and how they write to GitHub. It also holds how `plan-issues`, `workflow` and `try-it`
 agree to ask a question the user can try before deciding. The skills read the sections their files name.
-The project issue and its body are in `format.md`, next to this file.
+The planned issue and its body are in `format.md`, next to this file.
 
 ## The skills
 
 | Skill | What it does |
 | --- | --- |
-| `pj-plan` | designs one initiative or other large request in broad strokes, cuts it into projects, and files one issue per project, with blocked-by relationships between them, and, for a request that is a roadmap entry, the `Roadmap:` line on one project of the last stage |
-| `workflow` | carries one issue, a project or any other, in one run and one pull request that closes it |
+| `plan-issues` | designs one initiative or other large request in broad strokes, cuts it into planned issues, and files them, with blocked-by relationships between them, and, for a request that is a roadmap entry, the `Roadmap:` line on one planned issue of the last stage |
+| `workflow` | carries one issue, planned or any other, in one run and one pull request that closes it |
 | `ex-workflow` | runs `workflow` in express mode, merges its pull request and cleans up |
 | `ex-deps` | keeps the blocked-by relationships between the open issues true |
 | `ex-drive` | starts `ex-workflow` runs on the open issues that wait on nothing |
@@ -29,10 +29,10 @@ started it, until its pull request opens.
 - `gh` logged in. Stop reason `gh-auth`.
 - Issues turned on in the repository. Stop reason `issues-off`.
 
-`project.sh --start` checks all three and the clone (`project.sh --help`):
+`planned-issue.sh --start` checks all three and the clone (`planned-issue.sh --help`):
 
 ```bash
-project.sh --start
+planned-issue.sh --start
 ```
 
 ## Labels
@@ -45,11 +45,11 @@ project.sh --start
 
 `deps-dashboard`, `drive-dashboard` and `queue-dashboard` issues are no work: skills reading open issues leave them out.
 
-**`issue.sh take`, `open` and `project` make sure a label exists before they first add it**, with the color
+**`issue.sh take`, `open` and `planned` make sure a label exists before they first add it**, with the color
 and the description `issue.ts` holds. A label the repository already has is reused as it is and never overwritten.
 
 A standalone `workflow` run adds `doing` to its one issue: with `issue.sh take` on the issue its request names, which also assigns that issue to the person running it and
-takes a project issue as any other; or with `issue.sh open`, which files the request as a new issue labelled `doing`
+takes a planned issue as any other; or with `issue.sh open`, which files the request as a new issue labelled `doing`
 and assigned to that person. `take` assigns the issue first, reads it again, and only then adds `doing`. It stops
 `assigned` on an issue someone else is assigned to, stops `ask` on one labelled `ask` that is assigned to nobody, and
 writes nothing on one the person is assigned to that already carries `doing`. A person may add it by hand. Nothing else
@@ -81,7 +81,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 `issue.sh design` takes a file whose last `## Design review` section holds `None.` alone or one
 `- DR<k> taken|rejected (<path>, <path>): <title> — <reason>` line per finding, and writes the marker line itself.
 
-`pj-plan` files issues and posts no comments. The review of a pull request lives in the review files
+`plan-issues` files issues and posts no comments. The review of a pull request lives in the review files
 of its work report (the `workflow` skill), so a pull request carries no review-thread markers.
 
 ## Issues in a report
@@ -101,9 +101,9 @@ main)`, never `https://github.com/<owner>/<repo>/pull/466(fix/212 into main)` or
 The rule also holds where a report format in a skill puts punctuation right after `#<n>` or a URL: the output puts a
 space between them, as in `(waits on https://github.com/<owner>/<repo>/issues/7 , closed without a merge)`.
 
-Every URL comes from `project.sh` or from the command that names the issue, never from one put together by hand:
+Every URL comes from `planned-issue.sh` or from the command that names the issue, never from one put together by hand:
 
-- `url` of the project and of each entry of `waitsOn` in `project.sh <P>` (`project.sh --help`)
+- `url` of the planned issue and of each entry of `waitsOn` in `planned-issue.sh <issue>` (`planned-issue.sh --help`)
 - the `url` that each write of `issue.sh` prints
 - `pr.url` of an entry of `cleanup.sh`
 
@@ -112,7 +112,7 @@ The progress lines a run prints, such as `run <name>` or `conflict try 1 of 3 on
 
 ## A question to try
 
-`workflow`'s standalone flow and `pj-plan`'s phase 1 ask their open questions in the conversation. A question that
+`workflow`'s standalone flow and `plan-issues`'s phase 1 ask their open questions in the conversation. A question that
 carries a `Try it: <what would be built for each option>` line is asked as any other, with one more option,
 `Try it before deciding`, whose description is the `Try it:` text.
 
@@ -121,7 +121,7 @@ carries a `Try it: <what would be built for each option>` line is asked as any o
   one `AskUserQuestion`, which holds four options at most.
 - **When the user picks `Try it before deciding`**, Write the question, as the writer gave it, to
   `<dir>/question.md`, then load `Skill(skill: "annetaan:try-it", args: "<dir>")` and follow it. `<dir>` is
-  `<WORKDIR>/scratch/try-it/<n>` in `workflow` and `$TMP/scratch/try-it/<n>` in `pj-plan`, `<n>` the question's place
+  `<WORKDIR>/scratch/try-it/<n>` in `workflow` and `$TMP/scratch/try-it/<n>` in `plan-issues`, `<n>` the question's place
   in the order the writer gave, from 1.
 - **The `Picked: <answer>` line the skill prints is that question's answer.** It goes back to the writer with the
   answers to the other questions, the way those are sent. The run does not stop and starts nothing new.
@@ -135,7 +135,7 @@ single commands, which a rule can match.
   written out in full.
 - **What a call never holds.** Shell variables, `$(...)` or `<(...)`; loops or heredoc scripts; chaining with `;`,
   `&&`, `||` or `|`. The exception is an allowlisted script reading a quoted heredoc, such as
-  `project.sh --lint - <<'EOF'`. A `|` inside the quoted `--jq` expression of a `gh` command is part of that one
+  `planned-issue.sh --lint - <<'EOF'`. A `|` inside the quoted `--jq` expression of a `gh` command is part of that one
   command.
 - **Reading output.** Read a command's output whole. Never filter it with `jq`, `awk`, `sed`, `grep` or `python`.
   When the output is too long and saved to a file, read that file with Read.
@@ -145,7 +145,7 @@ single commands, which a rule can match.
 ## Writing to GitHub
 
 **Every write to an issue, a relationship, a label or a comment goes through `issue.sh`**, which is
-`<plugin>/scripts/issue.sh`, next to `project.sh`. Reads stay with `gh` and `project.sh`. `issue.sh --help` gives each
+`<plugin>/scripts/issue.sh`, next to `planned-issue.sh`. Reads stay with `gh` and `planned-issue.sh`. `issue.sh --help` gives each
 subcommand, the output of each write, each stop with what it adds, and the order of the checks.
 
 **What a stop asks of the model.** A stop prints `status` `stop` with a `reason`; exit 1 is handled as a command that

@@ -18,7 +18,7 @@ worktree `<WT>` to read the code in.
 
 ## What the levels mean
 
-The level picks how much model the design session, the design reviewer, the planner of pj-plan, the implementation session
+The level picks how much model the design session, the design reviewer, the planner of plan-issues, the implementation session
 and the review seats get. The `agents` and `seats` of each level in your prompt say which model and
 effort each of those agents and each review seat gets. They are the only place to read them from. A level whose `seats`
 hold no `b` reviews with one seat.

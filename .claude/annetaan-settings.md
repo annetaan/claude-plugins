@@ -3,7 +3,6 @@ level: standard
 runners:
   workflow-design: claude
   workflow-design-reviewer: agy
-  pj-planner: agy
 express: true
 evaluated: 2026-12-07
 review-by: 2027-03-07

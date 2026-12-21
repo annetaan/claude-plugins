@@ -56,7 +56,7 @@ const PLUGIN = "plugins/annetaan";
 const SKILLS = `${PLUGIN}/skills`;
 const SH = `${PLUGIN}/shared`;
 const WF = `${SKILLS}/workflow`;
-const PP = `${SKILLS}/pj-plan`;
+const PP = `${SKILLS}/plan-issues`;
 const EX = `${SKILLS}/ex-workflow`;
 
 const JUDGEMENT_FOR_WORKFLOW: ReadTarget = {
@@ -198,12 +198,12 @@ export const ROLES: readonly RoleSpec[] = [
     notRead: [`${WF}/roles/work.md`],
   },
   {
-    name: "pj-plan main",
+    name: "plan-issues main",
     entry: `${PP}/SKILL.md`,
     always: [
       {
         path: `${SH}/format.md`,
-        sections: ["Projects", "Relationships", "The project issue body", "Writing bodies"],
+        sections: ["Planned issues", "Relationships", "The planned issue body", "Writing bodies"],
       },
       { path: `${SH}/between-skills.md`, sections: ["Commands", "Issues in a report"] },
       { path: `${SH}/level.md` },
@@ -314,14 +314,14 @@ export const ROLES: readonly RoleSpec[] = [
     notRead: [],
   },
   {
-    name: "pj planner",
+    name: "issue planner",
     entry: `${PP}/roles/plan.md`,
     always: [
       {
         path: `${SH}/format.md`,
         sections: [
-          "Projects",
-          "The project issue body",
+          "Planned issues",
+          "The planned issue body",
           "Behaviour kept",
           "Shared state and model decisions",
           "Decisions",

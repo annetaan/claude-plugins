@@ -2,11 +2,11 @@
 
 ## Reading this file
 
-> This file is read by every role of the workflow skill and by the planner of `pj-plan`, after the repository's own instructions. Each role reads this section, its own list below, and only the sections that list names. The role file says where each record goes and how a human overturns it. **The repository's conventions outrank this file.** Roles of the workflow skill find it as `<plugin>/shared/judgement.md`, with `<plugin>` read as their own opening line says. The planner gets its absolute path in its prompt. A file this one names by its bare name, such as `typescript.md`, sits next to it.
+> This file is read by every role of the workflow skill and by the planner of `plan-issues`, after the repository's own instructions. Each role reads this section, its own list below, and only the sections that list names. The role file says where each record goes and how a human overturns it. **The repository's conventions outrank this file.** Roles of the workflow skill find it as `<plugin>/shared/judgement.md`, with `<plugin>` read as their own opening line says. The planner gets its absolute path in its prompt. A file this one names by its bare name, such as `typescript.md`, sits next to it.
 
 ## For design
 
-The design session of workflow and the planner of pj-plan. Each section asks this of them:
+The design session of workflow and the planner of plan-issues. Each section asks this of them:
 
 - **What a human is asked**: every open question
 - **Model decisions**: every fork it settles
@@ -22,7 +22,7 @@ The design session of workflow and the planner of pj-plan. Each section asks thi
 - **Comments**: a design that needs one is redrawn; the comments in a task's files leave with it
 - **Documents**: no explaining document the request did not ask for
 - **Every call has a row**: a design that replaces or routes every X: the search, and each X found with its row
-- **Where to split**: the plan, the split into tasks, the cut into projects
+- **Where to split**: the plan, the split into tasks, the cut into planned issues
 - **Interfaces between tasks**: what one task makes and another uses, written out in full where both are drawn from
 - **No transitional code**: a split that stays green only with it is one task
 - **Existing workarounds**: never a pattern to ride on; one in the task's files leaves
@@ -85,7 +85,7 @@ Never questions on their own: a name other code will depend on, a trade-off betw
 
 **A choice that touches the user's machine or habits is still a preference**: the package manager, the lowest runtime version, git hooks, a new feature's default, a human approval step. Bad: picking npm for a pnpm user because a `package-lock.json` is there.
 
-In `pj-plan` and a `workflow` run every question is asked, except in an express run of `workflow`, which asks only one that cannot be taken back: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see.
+In `plan-issues` and a `workflow` run every question is asked, except in an express run of `workflow`, which asks only one that cannot be taken back: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see.
 
 **With `Decisions: ask` in the prompt, no question counts as one that can be taken back**, so each one waits for the human. A workflow design session also turns a fork in technology, infrastructure, database or delivery that the request and the code leave open into an open question, with the line `Only you know: whether this repository takes <the option>`.
 
@@ -151,9 +151,9 @@ A layer the change itself adds is measured under **Reader load**, not here.
 
 **A new requirement is drawn as the code would look had it been required from the first day**, not attached to the shape that was there. Ask what in the existing shape is there only because the requirement was absent: a type that cannot say the new case, a name that now says too little, a special case beside the general path. The design changes those.
 
-**Existing code never limits the shape.** Breaking changes are always accepted: the design moves a contract that other code relies on, and its callers with it. A contract that code outside the repository relies on (a published API, a file format, a command line) is named in the design with what breaks for its users. In a project that `pj-plan` files, that is the issue's `## Design`, the one place a person reads it.
+**Existing code never limits the shape.** Breaking changes are always accepted: the design moves a contract that other code relies on, and its callers with it. A contract that code outside the repository relies on (a published API, a file format, a command line) is named in the design with what breaks for its users. In a planned issue, that is its `## Design`, the one place a person reads it.
 
-Two things do limit how far the change reaches. A request that itself asks for the smallest change, such as a hotfix or "just make it work", is designed to that size. A role working under a given design (a project issue's `## Design`, a run's design) moves what that design moves and no more.
+Two things do limit how far the change reaches. A request that itself asks for the smallest change, such as a hotfix or "just make it work", is designed to that size. A role working under a given design (a planned issue's `## Design`, a run's design) moves what that design moves and no more.
 
 Getting it wrong: a design keeps a flag parameter and adds an optional one beside it, because three callers outside the change pass the flag. From a blank slate the flag would not exist, so the design drops it and moves the three callers.
 
@@ -261,19 +261,19 @@ Getting it wrong: a task adds `docs/decisions/0007-cache-keys.md` to record why 
 
 **The tasks of a workflow plan are cut only where a reviewer can judge each task without reading the others.** Each carries that as its `Reason:` line, `whole` in a plan of one task. The tests pass at the end of every task, no task keeps an old path to stay green, and a task that removes goes before the task that builds on what is left.
 
-**The projects of a `pj-plan` run are cut for three reasons only**:
+**The planned issues of a `plan-issues` run are cut for three reasons only**:
 
 - `decision`: a decision only a person can make sits between the parts.
 - `risk`: the parts carry different risk, and one should reach users first.
 - `parallel`: the parts can run in parallel, each in a run of its own. Parts that each wait on the one before them cannot.
 
-Everything else stays one project, however large. Every part carries its reason: `whole` when nothing was cut, or the reason and why. A part with no such reason is not a part.
+Everything else stays one planned issue, however large. Every part carries its reason: `whole` when nothing was cut, or the reason and why. A part with no such reason is not a part.
 
 Getting it wrong: a rename that reaches 80 files, cut into four tasks "to keep the diffs small". Each diff passes on its own, and no reviewer sees that the callers in task 3 no longer match the name task 1 chose. It is one task, because the callers cannot be judged without the name.
 
 ## Interfaces between tasks
 
-**What one task makes and another task uses is written out in full where every task is drawn from**: the boundaries of `<WORKDIR>/design.md` in a workflow run, whose details are drawn in turn, each against the code the tasks before it left, and the `## Design` of a project issue, for what a later project uses.
+**What one task makes and another task uses is written out in full where every task is drawn from**: the boundaries of `<WORKDIR>/design.md` in a workflow run, whose details are drawn in turn, each against the code the tasks before it left, and the `## Design` of a planned issue, for what a later one uses.
 
 - a function another task calls: its name, each argument, and what it returns in each case
 - an output another task reads: every field, with its type
@@ -281,7 +281,7 @@ Getting it wrong: a rename that reaches 80 files, cut into four tasks "to keep t
 
 The detail of a task copies these and designs none of them. A boundary written as "the check moves into a shared function" leaves each reader to finish it, and two readers finish it differently.
 
-Getting it wrong: the design of one project says the stop path "uses the shared marker check". Its run writes `check(path)` returning a message, and the run of a second project, in parallel, calls `check(text, kind)` for a code. Each reads well alone, and the second pull request to merge breaks against the first.
+Getting it wrong: the design of one planned issue says the stop path "uses the shared marker check". Its run writes `check(path)` returning a message, and the run of a second one, in parallel, calls `check(text, kind)` for a code. Each reads well alone, and the second pull request to merge breaks against the first.
 
 ## No transitional code
 

@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 
-const script = join(import.meta.dirname, "../plugins/annetaan/scripts/project.sh");
+const script = join(import.meta.dirname, "../plugins/annetaan/scripts/planned-issue.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "project-start-"));
+const tmp = mkdtempSync(join(tmpdir(), "planned-issue-start-"));
 after(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
@@ -62,7 +62,7 @@ const cloneOf = (name: string): string => {
   return realpathSync(join(tmp, name));
 };
 
-const projectSh = (
+const plannedIssueSh = (
   cwd: string,
   args: readonly string[],
   extra: Readonly<Record<string, string>> = {},
@@ -70,14 +70,14 @@ const projectSh = (
   spawnSync("bash", [script, ...args], { cwd, env: { ...env, ...extra }, encoding: "utf8" });
 
 const startLine = (cwd: string, extra: Readonly<Record<string, string>> = {}): unknown => {
-  const result = projectSh(cwd, ["--start"], extra);
+  const result = plannedIssueSh(cwd, ["--start"], extra);
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout);
 };
 
 const clone = cloneOf("clone");
 
-test("project.sh --start prints the facts on a branch", () => {
+test("planned-issue.sh --start prints the facts on a branch", () => {
   assert.deepEqual(startLine(clone), {
     status: "ok",
     main: clone,
@@ -88,7 +88,7 @@ test("project.sh --start prints the facts on a branch", () => {
   });
 });
 
-test("project.sh --start prints the same facts on a detached HEAD", () => {
+test("planned-issue.sh --start prints the same facts on a detached HEAD", () => {
   const detached = cloneOf("detached");
   git(detached, "checkout", "-q", "--detach");
   assert.deepEqual(startLine(detached), {
@@ -101,7 +101,7 @@ test("project.sh --start prints the same facts on a detached HEAD", () => {
   });
 });
 
-test("project.sh --start stops with not-a-repo outside a repository", () => {
+test("planned-issue.sh --start stops with not-a-repo outside a repository", () => {
   const outside = join(tmp, "outside");
   mkdirSync(outside);
   assert.deepEqual(startLine(outside), {
@@ -111,7 +111,7 @@ test("project.sh --start stops with not-a-repo outside a repository", () => {
   });
 });
 
-test("project.sh --start stops with no-origin in a clone without origin", () => {
+test("planned-issue.sh --start stops with no-origin in a clone without origin", () => {
   const bare = cloneOf("no-origin");
   git(bare, "remote", "remove", "origin");
   assert.deepEqual(startLine(bare), {
@@ -121,7 +121,7 @@ test("project.sh --start stops with no-origin in a clone without origin", () => 
   });
 });
 
-test("project.sh --start stops with issues-off when issues are turned off", () => {
+test("planned-issue.sh --start stops with issues-off when issues are turned off", () => {
   assert.deepEqual(startLine(clone, { FAKE_ISSUES: "false" }), {
     status: "stop",
     reason: "issues-off",
@@ -129,15 +129,15 @@ test("project.sh --start stops with issues-off when issues are turned off", () =
   });
 });
 
-test("project.sh --start exits 1 when gh repo view fails", () => {
-  const result = projectSh(clone, ["--start"], { FAKE_VIEW: "fail" });
+test("planned-issue.sh --start exits 1 when gh repo view fails", () => {
+  const result = plannedIssueSh(clone, ["--start"], { FAKE_VIEW: "fail" });
   assert.equal(result.status, 1);
   assert.equal(result.stdout, "");
   assert.ok(result.stderr.includes("cannot read the repository"), result.stderr);
 });
 
-test("project.sh --start takes no issue number", () => {
-  const result = projectSh(clone, ["1", "--start"]);
+test("planned-issue.sh --start takes no issue number", () => {
+  const result = plannedIssueSh(clone, ["1", "--start"]);
   assert.equal(result.status, 1);
   assert.ok(result.stderr.includes("--start takes no issue number"), result.stderr);
 });

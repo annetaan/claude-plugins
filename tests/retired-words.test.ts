@@ -106,6 +106,10 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["labelled project", anywhere],
   ["label project", anywhere],
   ["project label", anywhere],
+  ["pj-plan", anywhere],
+  ["pj-planner", anywhere],
+  ["project.sh", anywhere],
+  ["issue.sh project", anywhere],
 ]);
 
 const SCOPE = ["plugins", "README.md", ".claude-plugin/marketplace.json"];

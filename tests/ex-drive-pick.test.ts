@@ -485,26 +485,26 @@ test("an issue labelled doing is taken and never startable", () => {
       },
     ],
   );
-  const project = state({ issues: [issue(7, { labels: ["doing", "planned"] })] });
-  assert.deepEqual(startedNumbers(project), []);
-  assert.deepEqual(waitsOf(project), [{ why: "taken", url: `${URL}/7`, prs: [] }]);
+  const taken = state({ issues: [issue(7, { labels: ["doing", "planned"] })] });
+  assert.deepEqual(startedNumbers(taken), []);
+  assert.deepEqual(waitsOf(taken), [{ why: "taken", url: `${URL}/7`, prs: [] }]);
   const beside = [files(5, ["src/x.ts"], { labels: ["doing"] }), files(6, ["src/x.ts"])];
   assert.deepEqual(startedNumbers(state({ issues: beside })), []);
 });
 
-const PROJECT = { labels: ["planned"] };
+const PLANNED = { labels: ["planned"] };
 
-test("a project issue is picked by the rules of every issue: its workflow run starts, a blocker, a conflict or an older issue keeps it back", () => {
-  assert.deepEqual(plannedRuns(state({ issues: [issue(7, PROJECT)] })), [
+test("a planned issue is picked by the rules of every issue: its workflow run starts, a blocker, a conflict or an older issue keeps it back", () => {
+  assert.deepEqual(plannedRuns(state({ issues: [issue(7, PLANNED)] })), [
     { kind: "workflow", issue: 7, url: `${URL}/7` },
   ]);
-  const blocked = issue(7, { ...PROJECT, blockedBy: [99] });
+  const blocked = issue(7, { ...PLANNED, blockedBy: [99] });
   assert.deepEqual(startedNumbers(state({ issues: [blocked] })), []);
-  const conflicting = [files(5, ["src/x.ts"]), files(7, ["src/x.ts"], PROJECT)];
+  const conflicting = [files(5, ["src/x.ts"]), files(7, ["src/x.ts"], PLANNED)];
   assert.deepEqual(startedNumbers(state({ issues: conflicting })), [5]);
-  const older = [issue(5), issue(6), issue(7, PROJECT)];
+  const older = [issue(5), issue(6), issue(7, PLANNED)];
   assert.deepEqual(startedNumbers(state({ runs: 2, issues: older })), [5, 6]);
-  const unjudged = state({ issues: [issue(7, { ...PROJECT, record: null })] });
+  const unjudged = state({ issues: [issue(7, { ...PLANNED, record: null })] });
   assert.deepEqual(startedNumbers(unjudged), []);
 });
 
@@ -1162,7 +1162,7 @@ const STANDINGS: readonly (readonly [string, Standing, Partial<OpenIssue>, Parti
   ["nobody, with driving", "free", { labels: ["driving"] }, {}],
   ["a silent machine", "silent", { assignees: ["Dead"], labels: ["driving"] }, {}],
   [
-    "a silent machine's project issue",
+    "a silent machine's planned issue",
     "silent",
     { assignees: ["Dead"], labels: ["planned", "driving"] },
     {},
@@ -1175,7 +1175,7 @@ const STANDINGS: readonly (readonly [string, Standing, Partial<OpenIssue>, Parti
     {},
   ],
   [
-    "a project issue with doing and driving",
+    "a planned issue with doing and driving",
     "person",
     { ...DRIVEN, labels: ["planned", "doing", "driving"] },
     {},

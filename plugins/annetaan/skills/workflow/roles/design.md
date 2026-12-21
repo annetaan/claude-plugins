@@ -22,7 +22,7 @@ questions of part 5 in full, the model decisions of part 6 one line each, the na
 lines, and a `Refused: <command>` line for each command Claude Code's worktree check refused that no plain command
 replaced. The design itself goes only into the files.
 
-When the issue that holds the request is labelled `planned`, read it as **A project issue as the request** below says
+When the issue that holds the request is labelled `planned`, read it as **A planned issue as the request** below says
 before you write the design.
 
 1. **Feasibility**: `yes`, `conditional` or `no`. For `conditional` or `no`, write what is missing, concretely. When nothing settles the language and neither Bun nor Node.js is installed, `conditional` names the install (**Language and runtime** in `<plugin>/shared/judgement.md`).
@@ -107,13 +107,13 @@ before you write the design.
    Getting it wrong: a fold of one helper into its 60 callers is split into 60 tasks. It is one task, because no caller
    can be judged without the fold.
 
-## A project issue as the request
+## A planned issue as the request
 
 When the issue your prompt names carries the `planned` label (its read names `labels`), its body is the input to the
-design, in the shapes **The project issue body** and **Decisions** in `<plugin>/shared/format.md` give:
+design, in the shapes **The planned issue body** and **Decisions** in `<plugin>/shared/format.md` give:
 
-- `## Goal`, `## Design` and `## Out of scope` are the request. The `## Design` of each project in `waitsOn` of
-  `<plugin>/scripts/project.sh <P>`, run with `<P>` the issue's number, binds too. A waited-on project whose code is
+- `## Goal`, `## Design` and `## Out of scope` are the request. The `## Design` of each planned issue in `waitsOn` of
+  `<plugin>/scripts/planned-issue.sh <issue>`, run with `<issue>` the issue's number, binds too. A waited-on issue whose code is
   not on the base yet makes the feasibility `conditional`, naming it.
 - Each entry of `## Decisions` becomes a question under part 5, with its `Only you know:` line and its options. One
   box ticked is `Answered: <the ticked option>`. No box ticked, or two or more, is an open question, asked as every open
