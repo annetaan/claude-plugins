@@ -157,8 +157,9 @@ test("merge: a drive's run on a sub-issue whose parent moved stops not-driven be
   );
 });
 
-test("merge: doing on a parent the drive holds does not stop the merge", () => {
+test("merge: doing on a project issue the drive held stops not-driven before gh pr merge", () => {
   setup(ON_PR, "[]", "pass");
-  assert.equal(driveMerge("me", ["project", "driving", "doing"]).status, "merged");
-  assert.ok(logged("pr merge 3 --squash"), calls().join("\n"));
+  const out = driveMerge("me", ["project", "driving", "doing"]);
+  assert.deepEqual([out.status, out.reason], ["stop", "not-driven"]);
+  assert.ok(!calls().some((line) => line.startsWith("pr merge")), calls().join("\n"));
 });

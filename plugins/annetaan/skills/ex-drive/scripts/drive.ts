@@ -27,7 +27,6 @@ import {
 } from "../../../scripts/open-issues.ts";
 import { levelOf } from "../../../scripts/level.ts";
 import { macSleep } from "../../../scripts/pmset.ts";
-import { readExpressNext } from "../../../scripts/project.ts";
 import { pause } from "../../../scripts/clock.ts";
 import { DRIVE_HEARTBEAT_PREFIX, DRIVE_MARKER } from "../../../scripts/pure/comment-markers.ts";
 import {
@@ -134,18 +133,15 @@ import {
 } from "./pure/deal.ts";
 import {
   cleanupWaits,
-  dashboardParentsToRead,
-  dashboardWaitsOf,
+  holdWaits,
   OVERTAKEN_LIMIT_MS,
   overtakenAfter,
-  parentsToRead,
   plan,
   roundOf,
   stillUnstarted,
   waitsOf,
   type CleanupTarget,
   type IssueEnd,
-  type NextRead,
   type TickState,
 } from "./pure/pick.ts";
 import {
@@ -263,8 +259,8 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         heartbeat untouched for ${HEARTBEAT_STALE_MS / 60_000} minutes is taken over by another login; one assigned to the drive's login and
         labelled driving that no drive terminal holds is an orphan, and the drive takes it over itself, once a fresh
         read of the issue still shows it open, assigned to it and labelled driving, with no ask and not taken by a
-        person. Otherwise it writes nothing on it. A plain issue labelled doing is a person's: no
-        drive takes it over, starts it or goes on running it. Each round takes driving off every open plain issue that
+        person. Otherwise it writes nothing on it. An issue labelled doing is a person's: no
+        drive takes it over, starts it or goes on running it. Each round takes driving off every open issue that
         carries both. A takeover from another login first writes "Taking over: #<n> from <login>" into the drive's
         own heartbeat, reads the comments again, and is dropped with nothing written on the issue when the other
         heartbeat was edited or gives the issue back meanwhile. Before the drive gives an issue back, it writes
@@ -280,11 +276,11 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         round that closes an ex-deps terminal. The drive edits the dashboard's body whenever it differs from what it
         renders, with no lock. A run starts only after the
         drive's login won the claim on its issue. The drive reads the issue again, and drops the claim or the takeover
-        with nothing written on it when a person labelled the plain issue doing since the round read it. Then it takes
+        with nothing written on it when a person labelled the issue doing since the round read it. Then it takes
         the silent login off in a takeover, assigns the issue to its own and reads the issue once more. When
         another login's assigned event is the earliest, or the issue carries ask by then, because another drive
         returned it meanwhile, it takes its login off. When its login is not on the issue any more, or a person took
-        the plain issue and labelled it doing, it writes nothing more and starts nothing. Otherwise it adds driving
+        the issue and labelled it doing, it writes nothing more and starts nothing. Otherwise it adds driving
         and starts the run. When a call fails from the assignment on, the drive reads the issue once more and takes its
         login off, unless that read shows the issue labelled driving and won by its login, or taken by a person. An
         issue whose claim failed keeps no slot: ${UNSTARTED_LABEL} keeps, as JSON, each one whose last claim
@@ -295,7 +291,7 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         run's terminal was created, adds the label ask, takes its login and driving off and
         removes the tab. A return that failed after its login was already off the issue is finished in the next
         round, which takes driving off, removes the tab and tells it as handed back, while the issue carries ask and
-        is still assigned to nobody. When a person took the plain issue and labelled it doing by then, it writes nothing on the
+        is still assigned to nobody. When a person took the issue and labelled it doing by then, it writes nothing on the
         issue and removes the tab. A run whose tab was closed is released: the drive announces the give-back, reads the
         issue, takes its login and driving off in one edit while it still holds it, and then removes the terminal. An issue labelled ask and driving that is assigned to the drive's login and that no
         drive terminal holds is a return that stopped halfway: it starts again once ask is removed.
@@ -306,25 +302,24 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         git directory. Each later round reads that issue again. Once a login with a heartbeat holds it, closed or
         labelled driving, the drive cleans up what the run left: it closes the run's open pull requests, deletes
         its branches on origin and here, and removes its worktrees after moving their work reports to the main
-        clone. It leaves pj/<n>, the default branch and a branch whose commit on origin is not the run's. When a
+        clone. It leaves the default branch and a branch whose commit on origin is not the run's. When a
         person took the issue, or it is this login's again, it deletes nothing and drops the note. Otherwise the
         note waits. A step that fails is tried again in every round. A run's worktrees are those whose
         annetaan-run.json, which the worktree's creation writes into its git directory, names the run's terminal.
         Issues go to the member with the most weekly usage to spare. The drive starts ex-deps and its own orphans
-        whatever is left. Every other issue that can start is dealt out, first the ones begun (a silent machine's issue,
-        and a project parent whose base branch is there or that is labelled doing), then the new ones. Within each of
-        these, and within the drive's own orphans, the issue likely to conflict with the fewest others that can start
-        now goes first, counted again after each one taken, and equal ones go by number. An issue starts only when its
-        ex-deps record is likely to conflict neither with an issue worked on now, in the set or outside it, nor with one
-        that comes before it: the drive's own orphans, then the begun ones, whether or not they can start, then the new
-        ones picked in this round.
+        whatever is left. Every other issue that can start is dealt out, first the ones begun (a silent machine's
+        issues), then the new ones. Within each of these, and within the drive's own orphans, the issue likely to
+        conflict with the fewest others that can start now goes first, counted again after each one taken, and equal
+        ones go by number. An issue starts only when its ex-deps record is likely to conflict neither with an issue
+        worked on now, in the set or outside it, nor with one that comes before it: the drive's own orphans, then the
+        begun ones, whether or not they can start, then the new ones picked in this round.
         An issue is overtaken when a higher-numbered one starts while it could start and was not picked. Each drive
         writes the overtaken issues, and since when, into its heartbeat as Overtaken: #<n> (since <time>), and every
         drive goes by the earliest time in the heartbeats that are not silent. An issue overtaken
         ${OVERTAKEN_LIMIT_MS / 3_600_000} hours ago or more goes before the others of its group, the longest overtaken
         first. While only a drive's run or an issue picked before it is in its way, it keeps its place: no issue of its
-        group that is likely to conflict with it starts. It keeps none behind a person's work, a project that waits on
-        the user, an issue labelled ask or another issue that keeps its place.
+        group that is likely to conflict with it starts. It keeps none behind a person's work, an issue labelled ask or
+        another issue that keeps its place.
         The member with the most spare takes as many as its free slots, then the next one, equal spares by login. A
         member's spare is (100 - keep - the percent of the 7-day window used) divided by the hours from its reading
         to the window's reset, at least 1, in percent per hour. The members are this drive and every other one
@@ -353,7 +348,7 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         A run that reports done after its issue closed is finished, unless the issue is assigned to other logins
         by then: the drive lost that one.
         Each report names the runs started, the runs that finished, the runs that stopped and were returned on
-        their issue, and the runs whose issue another login holds now, whose plain issue a person took and
+        their issue, and the runs whose issue another login holds now, whose issue a person took and
         labelled doing, or whose issue another login announced it takes from this one, each killed and removed.
         A run whose tab was closed counts with the last when its give-back met such an announcement or a person's
         take, and a run that stopped also when its issue was lost or closed before its return: the drive takes its
@@ -363,10 +358,9 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         after, with the pull requests, branches and worktrees it removed, and a cleaning that failed, once per error.
         What waits on the user in a digest: issues of the set whose present text ex-deps tried ${DEPS_TRIES} times
         and did not judge, left out of the pick until they are edited or the user runs ex-deps; an open ask, decision or
-        excluded issue and the issues it holds back; a parent free to start whose project.sh --next --express
-        names no step for ex-pj-auto, or stops; an issue no drive terminal holds, with its pull requests: a plain
-        one labelled doing that is unassigned or assigned to the drive's login, or a plain issue or a parent
-        assigned to that login without driving, by hand or as a claim cut short leaves it, or one that another
+        excluded issue and the issues it holds back; an issue no drive terminal holds, with its pull requests: one
+        labelled doing that is unassigned or assigned to the drive's login, one assigned to that login without driving,
+        by hand or as a claim cut short leaves it, or one that another
         heartbeat announces, taken from this login or assigned to nobody; and a merged target cleanup.sh list
         still holds.
 Stops: {"status":"stop","reason","message"}, message saying what the stop means and what to do, with reason
@@ -689,17 +683,6 @@ const readEnds = (full: string, numbers: readonly number[]): ReadonlyMap<number,
   );
 };
 
-const readNext = (parent: number, main: string): NextRead => {
-  try {
-    return readExpressNext(parent, main);
-  } catch (error) {
-    if (error instanceof Failure) {
-      return { failure: error.message };
-    }
-    throw error;
-  }
-};
-
 type Ref = { readonly url: string };
 
 const mergedSince = (branch: string, since: string): readonly Merged[] =>
@@ -886,9 +869,9 @@ const labelEventsOf = (full: string, n: number): readonly LabelEvent[] =>
     "gh api timeline",
   );
 
-const labelsRepaired = (full: string, login: string, n: number, project: boolean): void => {
+const labelsRepaired = (full: string, login: string, n: number): void => {
   const claim = claimOf(full, n);
-  if (!holds(claim, login) || byHand(project, claim.labels)) {
+  if (!holds(claim, login) || byHand(claim.labels)) {
     return;
   }
   if (!claim.labels.includes("driving")) {
@@ -980,7 +963,7 @@ const claimTried = (
     }
   };
   const walk = (first: ClaimNext): ClaimEnd =>
-    walked(first, (next) => claimStep(readAt(next), { login, project: issue.project }), act);
+    walked(first, (next) => claimStep(readAt(next), login), act);
   try {
     return walk({
       step: "Claim",
@@ -1077,10 +1060,9 @@ const gaveBack = (
         return;
     }
   };
-  const who = { login, project: run.kind === "pj-auto" };
   return walked<GiveBackNext, GiveBackAction, GiveBackEnd>(
     { step: "GiveBack", kind },
-    (next) => giveBackStep(readAt(next), who),
+    (next) => giveBackStep(readAt(next), login),
     act,
   );
 };
@@ -1105,9 +1087,7 @@ const workdirOf = (main: string, n: number, sinceMs: number): string | null =>
       }
       const mtime = statSync(path).mtimeMs;
       const record = parseRecord(readFileSync(path, "utf8"));
-      return mtime >= sinceMs && record !== null && (record.issue === n || record.parent === n)
-        ? [{ dir, mtime }]
-        : [];
+      return mtime >= sinceMs && record !== null && record.issue === n ? [{ dir, mtime }] : [];
     })
     .toSorted((a, b) => b.mtime - a.mtime)[0]?.dir ?? null;
 
@@ -1228,7 +1208,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       .filter(
         (issue) =>
           issue.inSet &&
-          (byHand(issue.project, issue.labels) ||
+          (byHand(issue.labels) ||
             contested.has(issue.number) ||
             assignedTo(issue.assignees, login)),
       )
@@ -1259,11 +1239,6 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       unclosed: new Set(),
       nowMs: now,
     };
-    const nexts = new Map(
-      [...new Set([...parentsToRead(state), ...dashboardParentsToRead(state)])].map(
-        (n) => [n, readNext(n, main)] as const,
-      ),
-    );
     const round = roundOf(state);
     const urlOf = (issue: number | null): string | null =>
       issue === null
@@ -1316,7 +1291,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
           (!end.labels.includes("driving") || end.labels.includes("ask"))
         ) {
           attempted("labels", n, () => {
-            labelsRepaired(full, login, n, terminal.kind === "pj-auto");
+            labelsRepaired(full, login, n);
           });
         }
       } else if (way.to === "close") {
@@ -1361,7 +1336,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         failed.flatMap(({ step, issue }) => (step === "close" && issue !== null ? [issue] : [])),
       ),
     };
-    const planned = plan(handled, nexts);
+    const planned = plan(handled);
     const goingJudged = planned.round.judged.filter((j) => j.outcome === "going");
     const going = goingJudged.map(({ terminal }): Going => ({
       ...listing(terminal),
@@ -1479,7 +1454,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     const body = renderDashboardBody(
       snapshotOf(
         github.issues.filter((issue) => !issue.dashboard),
-        dashboardWaitsOf(handled, nexts),
+        holdWaits(handled.issues),
         merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
       ),
     );
@@ -1575,7 +1550,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         since,
         merged,
         decisions: decisionsSince(since),
-        waits: [...waitsOf(handled, nexts), ...cleanupWaits(cleanupTargets(main))],
+        waits: [...waitsOf(handled), ...cleanupWaits(cleanupTargets(main))],
       },
     };
   } catch (error) {

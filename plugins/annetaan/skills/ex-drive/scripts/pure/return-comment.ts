@@ -27,7 +27,6 @@ type Impossible = { readonly reason: string; readonly check: string };
 
 export type ReturnContext = {
   readonly outcome: ReturnOutcome;
-  readonly kind: Run["kind"];
   readonly stop: StopKind | null;
   readonly session: string | null;
   readonly prs: readonly PrRef[];
@@ -75,7 +74,7 @@ export const extractUnansweredQuestions = (designMd: string): readonly string[] 
 
 export const returnContextOf = (
   outcome: ReturnOutcome,
-  run: Pick<Run, "kind" | "stop" | "session">,
+  run: Pick<Run, "stop" | "session">,
   sources: ReturnSources,
 ): ReturnContext => {
   const prs = sources.prs.filter((pr) => pr.state === "OPEN");
@@ -85,7 +84,6 @@ export const returnContextOf = (
   ];
   const base = {
     outcome,
-    kind: run.kind,
     stop: run.stop,
     session: run.session,
     prs,
@@ -97,9 +95,6 @@ export const returnContextOf = (
     case "asks":
       return base;
     case "ended":
-      if (run.kind === "pj-auto") {
-        return base;
-      }
       return prs.some((pr) => pr.draft)
         ? { ...base, notApproved: sources.notApproved }
         : { ...base, impossible: sources.impossible };
@@ -178,7 +173,7 @@ export const renderReturnComment = (
   maxChars: number = MAX_COMMENT_CHARS,
 ): string => {
   const head = [
-    `${RETURNED_PREFIX} the ${ctx.kind} run stopped.`,
+    `${RETURNED_PREFIX} the workflow run stopped.`,
     ctx.stop === null ? SENTENCES[ctx.outcome] : STOP_SENTENCES[ctx.stop],
     ...(ctx.prs.length === 0
       ? []

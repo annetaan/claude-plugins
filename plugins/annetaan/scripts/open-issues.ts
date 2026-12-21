@@ -15,14 +15,11 @@ export const DASHBOARD_LABELS: readonly string[] = [DRIVE_DASHBOARD_LABEL, DEPS_
 
 const ISSUES_QUERY = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){
   label(name:"ask"){name}
-  refs(refPrefix:"refs/heads/pj/",first:100){nodes{name}}
   issues(states:OPEN,first:50,after:$after,orderBy:{field:CREATED_AT,direction:ASC}){
     pageInfo{hasNextPage endCursor}
     nodes{number title url body
       labels(first:50){nodes{name}}
       assignees(first:20){nodes{login}}
-      parent{number labels(first:50){nodes{name}}}
-      subIssues(first:100){nodes{number title body state}}
       blockedBy(first:50){nodes{number state}}
       comments(last:100){nodes{databaseId body}}}}}}`;
 
@@ -35,15 +32,6 @@ type IssueNode = {
   readonly body: string | null;
   readonly labels: Names;
   readonly assignees: { readonly nodes: readonly { readonly login: string }[] };
-  readonly parent: { readonly number: number; readonly labels: Names } | null;
-  readonly subIssues: {
-    readonly nodes: readonly {
-      readonly number: number;
-      readonly title: string;
-      readonly body: string | null;
-      readonly state: string;
-    }[];
-  };
   readonly blockedBy: {
     readonly nodes: readonly { readonly number: number; readonly state: string }[];
   };
@@ -54,7 +42,6 @@ type IssueNode = {
 
 type Page = {
   readonly label: { readonly name: string } | null;
-  readonly refs: Names;
   readonly issues: {
     readonly pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null };
     readonly nodes: readonly IssueNode[];
@@ -69,16 +56,8 @@ export type Issue = {
   readonly labels: readonly string[];
   readonly assignees: readonly string[];
   readonly dashboard: boolean;
-  readonly project: boolean;
-  readonly started: boolean;
-  readonly inProject: boolean;
   readonly inSet: boolean;
   readonly hold: boolean;
-  readonly subIssues: readonly {
-    readonly number: number;
-    readonly title: string;
-    readonly body: string;
-  }[];
   readonly fingerprint: string;
   readonly blockedBy: readonly number[];
   readonly comment: { readonly id: number; readonly body: string } | null;
@@ -142,22 +121,13 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
     }
     after = got.issues.pageInfo.endCursor;
   }
-  const refs = new Set((first?.refs.nodes ?? []).map((ref) => ref.name));
   const issues = nodes.map((node): Issue => {
     const labels = node.labels.nodes.map((label) => label.name);
     const assignees = node.assignees.nodes.map((assignee) => assignee.login);
     const dashboard = labels.some((label) => DASHBOARD_LABELS.includes(label));
-    const project = labels.includes("project");
-    const started = project && refs.has(String(node.number));
     const hold =
       !dashboard &&
       labels.some((label) => HOLD_LABELS.includes(label) || excludeLabels.includes(label));
-    const inProject = node.parent?.labels.nodes.some((label) => label.name === "project") === true;
-    const subIssues = project
-      ? node.subIssues.nodes
-          .filter((sub) => sub.state === "OPEN")
-          .map((sub) => ({ number: sub.number, title: sub.title, body: sub.body ?? "" }))
-      : [];
     const comment =
       node.comments.nodes
         .filter((c) => (c.body ?? "").startsWith(DEPS_RECORD))
@@ -171,13 +141,9 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
       labels,
       assignees,
       dashboard,
-      project,
-      started,
-      inProject,
-      inSet: !hold && !inProject && !dashboard,
+      inSet: !hold && !dashboard,
       hold,
-      subIssues,
-      fingerprint: fingerprintOf({ title: node.title, body: node.body, subIssues }),
+      fingerprint: fingerprintOf({ title: node.title, body: node.body }),
       blockedBy: node.blockedBy.nodes.filter((b) => b.state === "OPEN").map((b) => b.number),
       comment,
       record: comment === null ? null : parseRecord(comment.body),

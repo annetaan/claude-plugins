@@ -29,7 +29,7 @@ export const takenFrom = (
 
 export const standingOf = (issue: OpenIssue, holds: Holds): Standing => {
   const { number, assignees, labels } = issue;
-  const manual = byHand(issue.project, labels);
+  const manual = byHand(labels);
   const driving = labels.includes("driving");
   if (holds.running.has(number)) {
     return "running";

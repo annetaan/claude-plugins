@@ -43,7 +43,7 @@ import { readCheck, readOrder, readParent, readProject } from "./project.ts";
 
 const USAGE = `usage: issue.sh label <n> [--add <name>,...] [--remove <name>,...]
                                    add and remove labels on #<n> in one call, at least one of the two; make sure each added label exists
-       issue.sh take <n>|<url>     assign #<n> to you, read it again, then label it doing, writing nothing when you hold it already; in the terminal of a run ex-drive started on #<n>, write nothing and only check that its drive still holds the issue; stop on another repository, a pull request, a closed issue, a pj issue, an issue assigned to someone else or an unassigned issue labelled ask
+       issue.sh take <n>|<url>     assign #<n> to you, read it again, then label it doing, writing nothing when you hold it already; in the terminal of a run ex-drive started on #<n>, write nothing and only check that its drive still holds the issue; stop on another repository, a pull request, a closed issue, an issue assigned to someone else or an unassigned issue labelled ask
        issue.sh open --title <t> --body <file>
                                    file an issue labelled doing and assigned to @me in one write, making sure doing exists
        issue.sh parent --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>
@@ -115,8 +115,6 @@ only the assignment stays. Each reason, with what it adds:
                 --check fails: its lint beyond what redraw allows, a premise, or breakage.unclosed
   other-repo    take was given the URL of an issue of another repository than gh repo view reads here
   not-an-issue  take was given the number of a pull request
-  project       take was given an issue labelled project that has a sub-issue, or a sub-issue whose parent is
-                labelled project: pj-auto drives that project. A project with no sub-issue is taken as any issue
   assigned      "login","assignees","self": take found someone else assigned to #<n>, before its write or, with self
                 true, after it; the user's own assignment stays, and take adds no doing
   not-driven    take ran in the terminal of a run ex-drive started on #<n>, and #<n> is assigned to nobody, is not
@@ -129,7 +127,7 @@ moved; sub and relate check cycle after the write they take back. redraw checks 
 its first write, so a human's edit reads as moved, then cycle after its edges and check last. edit on a parent whose
 only lint failure is decisions-open reads the parent within lint. decisions reads the parent once, then checks lint,
 closed, the project label (exit 1 when missing) and moved. take checks usage, other-repo, not-an-issue, closed,
-project on #<n>, ask, project on its parent, assigned and, in the terminal of a run ex-drive started, not-driven before
+ask, assigned and, in the terminal of a run ex-drive started, not-driven before
 its first write, the assignment, and assigned and ask again between that and its second, doing.
 `;
 
@@ -297,7 +295,6 @@ type TakeView = {
   readonly state: string;
   readonly labels: readonly string[];
   readonly assignees: readonly string[];
-  readonly subIssues: number;
 };
 
 const askMessage = (n: number): string =>
@@ -309,9 +306,6 @@ const takeRefusal = (n: number, issue: Readonly<TakeView>): readonly [string, st
   }
   if (issue.state === "CLOSED") {
     return ["closed", `#${n} is closed`];
-  }
-  if (issue.labels.includes("project") && issue.subIssues > 0) {
-    return ["project", `#${n} is labelled project and has sub-issues: pj-auto drives that project`];
   }
   if (issue.labels.includes("ask") && issue.assignees.length === 0) {
     return ["ask", askMessage(n)];
@@ -371,36 +365,19 @@ const takeWrite = (ref: IssueRef): StatusObject => {
     }
   }
   const raw = JSON.parse(
-    gh([
-      "issue",
-      "view",
-      String(n),
-      "--json",
-      "number,url,state,labels,parent,assignees,subIssuesSummary",
-    ]),
-  ) as Omit<TakeView, "labels" | "assignees" | "subIssues"> & {
+    gh(["issue", "view", String(n), "--json", "number,url,state,labels,assignees"]),
+  ) as Omit<TakeView, "labels" | "assignees"> & {
     readonly labels: Named;
     readonly assignees: Logins;
-    readonly parent: { readonly number: number; readonly url: string } | null;
-    readonly subIssuesSummary: { readonly total: number };
   };
   const issue: TakeView = {
     ...raw,
     labels: names(raw.labels),
     assignees: logins(raw.assignees),
-    subIssues: raw.subIssuesSummary.total,
   };
   const refusal = takeRefusal(n, issue);
   if (refusal !== null) {
     stop(refusal[0], refusal[1]);
-  }
-  if (raw.parent !== null) {
-    const parent = JSON.parse(gh(["issue", "view", raw.parent.url, "--json", "labels"])) as {
-      readonly labels: Named;
-    };
-    if (names(parent.labels).includes("project")) {
-      stop("project", `#${n} belongs to a pj project (#${raw.parent.number} is labelled project)`);
-    }
   }
   const login = gh(["api", "user", "--jq", ".login"]).trim();
   refuseAssigned(n, login, issue.assignees, false);

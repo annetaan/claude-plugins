@@ -55,10 +55,10 @@ test("a file line with no scope reads as wide, and the record keeps the edges ex
 });
 
 test("a fingerprint differs from the one of the same text without the version", () => {
-  const issue = { title: "T", body: "B", subIssues: [{ number: 3, title: "S", body: null }] };
+  const issue = { title: "T", body: "B" };
   const sha = (value: unknown): string =>
     createHash("sha256").update(JSON.stringify(value)).digest("hex");
-  const hashed = ["T", "B", [["#3", "S", ""]]];
+  const hashed = ["T", "B", []];
   assert.notEqual(fingerprintOf(issue), sha(hashed));
   assert.equal(fingerprintOf(issue), sha([2, ...hashed]));
 });
@@ -92,28 +92,13 @@ test("a comment that does not parse reads as no record", () => {
   }
 });
 
-test("a parent's fingerprint changes when an open sub-issue's body changes", () => {
-  const parent = {
-    title: "Project",
-    body: "From: `main`\r\n\r\n## Goal\r\n",
-    subIssues: [
-      { number: 12, title: "B", body: "two" },
-      { number: 11, title: "A", body: "one" },
-    ],
-  };
-  const before = fingerprintOf(parent);
+test("a fingerprint comes from the title and the body alone, with CRLF read as LF", () => {
+  const issue = { title: "Project", body: "## Goal\r\n" };
+  const before = fingerprintOf(issue);
   assert.match(before, /^[0-9a-f]{64}$/u);
-  assert.equal(fingerprintOf({ ...parent, subIssues: parent.subIssues.toReversed() }), before);
-  assert.equal(fingerprintOf({ ...parent, body: "From: `main`\n\n## Goal\n" }), before);
-  assert.notEqual(
-    fingerprintOf({
-      ...parent,
-      subIssues: [
-        { number: 12, title: "B", body: "two" },
-        { number: 11, title: "A", body: "one, changed" },
-      ],
-    }),
-    before,
-  );
-  assert.notEqual(fingerprintOf({ ...parent, subIssues: [] }), before);
+  const more = { ...issue, labels: ["project"], subIssues: [{ number: 12, body: "two" }] };
+  assert.equal(fingerprintOf(more), before);
+  assert.equal(fingerprintOf({ ...issue, body: "## Goal\n" }), before);
+  assert.notEqual(fingerprintOf({ ...issue, title: "Other" }), before);
+  assert.notEqual(fingerprintOf({ ...issue, body: "## Goal\n\nMore.\n" }), before);
 });

@@ -20,11 +20,6 @@ export type DepsRecord = {
 export type Fingerprinted = {
   readonly title: string;
   readonly body: string | null;
-  readonly subIssues: readonly {
-    readonly number: number;
-    readonly title: string;
-    readonly body: string | null;
-  }[];
 };
 
 const HEADINGS = [
@@ -48,16 +43,7 @@ const withoutCr = (text: string | null): string => (text ?? "").replaceAll("\r",
 
 export const fingerprintOf = (issue: Fingerprinted): string =>
   createHash("sha256")
-    .update(
-      JSON.stringify([
-        FINGERPRINT_VERSION,
-        issue.title,
-        withoutCr(issue.body),
-        issue.subIssues
-          .toSorted((a, b) => a.number - b.number)
-          .map((sub) => [`#${sub.number}`, sub.title, withoutCr(sub.body)]),
-      ]),
-    )
+    .update(JSON.stringify([FINGERPRINT_VERSION, issue.title, withoutCr(issue.body), []]))
     .digest("hex");
 
 const listed = (lines: readonly string[]): readonly string[] =>

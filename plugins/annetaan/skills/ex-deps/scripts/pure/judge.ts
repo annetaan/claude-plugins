@@ -60,12 +60,6 @@ export type SetIssue = {
   readonly title: string;
   readonly body: string;
   readonly labels: readonly string[];
-  readonly project: boolean;
-  readonly subIssues: readonly {
-    readonly number: number;
-    readonly title: string;
-    readonly body: string;
-  }[];
   readonly record: Pick<DepsRecord, "files" | "needs"> | null;
 };
 
@@ -98,13 +92,11 @@ The open issues of the set follow as JSON. Judge each one whose \`judge\` is tru
 
 ${inTag(
   "issues",
-  issues.map(({ number, title, body, labels, project, subIssues, record }) => ({
+  issues.map(({ number, title, body, labels, record }) => ({
     number,
     title,
     body,
     labels,
-    project,
-    subIssues,
     judge: asked.includes(number),
     record: record === null ? null : { files: record.files, needs: record.needs },
   })),

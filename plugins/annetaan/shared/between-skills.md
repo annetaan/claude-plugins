@@ -130,23 +130,21 @@ The parent never gets `ready` and is never worked on.
 
 The split step adds `doing` to the parent once its sub-issues are filed. A standalone `workflow` run adds it to its one
 issue: with `issue.sh take` on the issue its request names, which also assigns that issue to the person running it and
-takes a project issue that has no sub-issue as any other, carried in one run as a plan of tasks; it stops `project` on a project issue that has a sub-issue and on a sub-issue of a project, because pj-auto drives those; or with `issue.sh open`, which
-files the request as a new issue labelled `doing` and assigned to that person. `take` assigns the issue first, reads it
-again, and only then adds `doing`. It stops `assigned` on an issue someone else is assigned to, stops `ask` on one
-labelled `ask` that is assigned to nobody, and writes nothing on one the person is assigned to that already carries
-`doing`. A person may add it by hand. Nothing else adds it, no skill takes it off, and it stays on a closed issue. On a
-plain issue it means a person took it, so `ex-drive` neither starts nor goes on running it.
+takes a project issue as any other; or with `issue.sh open`, which files the request as a new issue labelled `doing`
+and assigned to that person. `take` assigns the issue first, reads it again, and only then adds `doing`. It stops
+`assigned` on an issue someone else is assigned to, stops `ask` on one labelled `ask` that is assigned to nobody, and
+writes nothing on one the person is assigned to that already carries `doing`. A person may add it by hand. Nothing else
+adds it, no skill takes it off, and it stays on a closed issue. It means a person took the issue, so `ex-drive` neither
+starts nor goes on running it, whatever its other labels.
 
-`ex-drive` adds `driving` to a plain issue or a parent before it starts a run on it, after it assigned the drive's login
-and read that the issue carries no `ask` and, when plain, no `doing`. In that run `take` writes nothing, and stops
-`not-driven` when the drive no longer holds the issue. Right before a merge, `flow.sh merge`, `run.sh merge` and
-`run.sh merge-project` read that issue again, which for a project is the parent, and stop `not-driven` unless it is
-assigned to the drive's login alone, carries `driving` and, when plain, no `doing`. While the run goes on, the drive
-puts a missing `driving` back, and takes off an `ask` that another drive's late return added. The drive takes `driving`
-off with its assignee when it returns a stopped run to a human, adding `ask` and a comment, and when the user closes a
-run's tab by hand, adding nothing.
-`doing` outranks it: the drive takes `driving` alone off a plain issue that carries both. It stays on a closed issue
-too.
+`ex-drive` adds `driving` to an issue before it starts a run on it, after it assigned the drive's login and read that
+the issue carries neither `ask` nor `doing`. In that run `take` writes nothing, and stops `not-driven` when the drive
+no longer holds the issue. Right before a merge, `flow.sh merge`, `run.sh merge` and `run.sh merge-project` read that
+issue again, which for a project is the parent, and stop `not-driven` unless it is assigned to the drive's login alone,
+carries `driving` and no `doing`. While the run goes on, the drive puts a missing `driving` back, and takes off an
+`ask` that another drive's late return added. The drive takes `driving` off with its assignee when it returns a stopped
+run to a human, adding `ask` and a comment, and when the user closes a run's tab by hand, adding nothing. `doing`
+outranks it: the drive takes `driving` alone off an issue that carries both. It stays on a closed issue too.
 
 A project counts as split by having a sub-issue (**Picking the project**), not by `doing`.
 

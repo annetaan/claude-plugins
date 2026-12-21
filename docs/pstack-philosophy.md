@@ -615,7 +615,7 @@ to merge-ready, and pausing and resuming cleanly.
   ([`pj-auto/SKILL.md`](../plugins/annetaan/skills/pj-auto/SKILL.md#rules)). In a repository that turned express mode
   on, `ex-pj-auto` drives a project without questions, holding back only the issues that wait on a person's decision,
   and merges the project's pull request once its checks pass
-  ([`ex-pj-auto/SKILL.md`](../plugins/annetaan/skills/ex-pj-auto/SKILL.md)). `ex-drive` keeps starting such runs
+  ([`ex-pj-auto/SKILL.md`](../plugins/annetaan/skills/ex-pj-auto/SKILL.md)). `ex-drive` keeps starting `ex-workflow` runs
   and, instead of stopping when nothing can start, looks again every 2 minutes. Each member's drive shares one
   dashboard issue with the others and takes over the issues of a machine that went silent, and a run that stops goes
   back to a person on its issue, with what they need to act

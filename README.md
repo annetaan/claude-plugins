@@ -61,7 +61,7 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
   what each one needs merged first, and records the files each one changes. Its dashboard issue lists the pairs whose
   changes are likely to conflict, because both change the same section of a file or one changes it widely, and
   ex-drive does not run those at once. The files your merge-resolver settles are the exception.
-- [ex-drive](plugins/annetaan/README.md#ex-drive) keeps starting ex-deps, ex-workflow and ex-pj-auto in Herdr.app
+- [ex-drive](plugins/annetaan/README.md#ex-drive) keeps starting ex-deps and ex-workflow in Herdr.app
   tabs and looks at GitHub again every 2 minutes, in a repository that turned express mode on, starting runs only while
   your usage windows have room to spare. Each member can run one on their own machine, around one dashboard issue. It
   hands a run that stopped back to you on its issue, and tells you what merged and what waits on you.

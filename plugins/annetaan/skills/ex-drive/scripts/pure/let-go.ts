@@ -10,7 +10,6 @@ export type Owned = {
 
 export type LetGo = {
   readonly terminal: string;
-  readonly kind: "workflow" | "pj-auto";
   readonly issue: number;
   readonly createdMs: number;
   readonly owned: readonly Owned[] | null;
@@ -24,7 +23,6 @@ export const letGoOf = (terminal: DriveTerminal): LetGo | null =>
     ? null
     : {
         terminal: terminal.terminal,
-        kind: terminal.kind,
         issue: terminal.issue,
         createdMs: terminal.createdMs,
         owned: null,
@@ -44,7 +42,7 @@ export const letGoStep = (
   if (end === undefined) {
     return "wait";
   }
-  if (byHand(entry.kind === "pj-auto", end.labels)) {
+  if (byHand(end.labels)) {
     return "drop";
   }
   if (assignedTo(end.assignees, login)) {
@@ -61,10 +59,5 @@ export const letGoStep = (
   return "drop";
 };
 
-export const worktreePrefix = (entry: LetGo): string =>
-  entry.kind === "pj-auto" ? `pj-${entry.issue}-` : "run-";
-
-const PROJECT_BASE = /^pj\/[0-9]+$/u;
-
 export const ownBranch = (branch: string | null, defaultBranch: string): string | null =>
-  branch === null || branch === defaultBranch || PROJECT_BASE.test(branch) ? null : branch;
+  branch === null || branch === defaultBranch ? null : branch;

@@ -26,7 +26,6 @@ export type FakeIssue = {
 
 export type FakeState = {
   ask: boolean;
-  refs: string[];
   nextId: number;
   nextIssue: number;
   login: string;
@@ -166,7 +165,6 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
         data: {
           repository: {
             label: state.ask ? { name: "ask" } : null,
-            refs: { nodes: state.refs.map((name) => ({ name })) },
             issues: {
               pageInfo: { hasNextPage: false, endCursor: null },
               nodes: state.issues
@@ -182,16 +180,6 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
                     i.parent === null
                       ? null
                       : { number: i.parent, labels: namesOf(byNo(i.parent).labels) },
-                  subIssues: {
-                    nodes: state.issues
-                      .filter((s) => s.parent === i.number)
-                      .map((s) => ({
-                        number: s.number,
-                        title: s.title,
-                        body: s.body,
-                        state: s.state,
-                      })),
-                  },
                   blockedBy: {
                     nodes: i.blockedBy.map((n) => ({ number: n, state: byNo(n).state })),
                   },

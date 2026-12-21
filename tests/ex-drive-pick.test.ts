@@ -22,20 +22,15 @@ import { givenBack } from "../plugins/annetaan/skills/ex-drive/scripts/pure/clai
 import type { AgentState } from "../plugins/annetaan/scripts/pure/drive-terminal.ts";
 import {
   candidatesOf,
-  dashboardParentsToRead,
-  dashboardWaitsOf,
   OVERTAKEN_LIMIT_MS,
   overtakenAfter,
   stillUnstarted,
-  parentsToRead,
   outcomeOf,
   stopOf,
   plan,
   roundOf,
-  startsProject,
   waitsOf,
   type IssueEnd,
-  type NextRead,
   type OpenIssue,
   type TickState,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
@@ -45,7 +40,6 @@ import {
   type Standing,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/standing.ts";
 import type { FileTouch } from "../plugins/annetaan/scripts/pure/deps-record.ts";
-import type { Next } from "../plugins/annetaan/scripts/pure/project-view.ts";
 import {
   reportKeyOf,
   type GoodReport,
@@ -187,12 +181,12 @@ test("stopOf names how a run stopped whoever holds its issue, and null for one t
 
 test("givenBack takes only an open issue labelled ask that nobody holds and no person took by hand", () => {
   const issue = { open: true, assignees: [], labels: ["ask", "driving"] };
-  assert.equal(givenBack(issue, false), true);
-  assert.equal(givenBack({ ...issue, open: false }, false), false);
-  assert.equal(givenBack({ ...issue, assignees: [ME] }, false), false);
-  assert.equal(givenBack({ ...issue, labels: ["driving"] }, false), false);
-  assert.equal(givenBack({ ...issue, labels: ["ask", "doing"] }, false), false);
-  assert.equal(givenBack({ ...issue, labels: ["ask", "doing"] }, true), true);
+  assert.equal(givenBack(issue), true);
+  assert.equal(givenBack({ ...issue, open: false }), false);
+  assert.equal(givenBack({ ...issue, assignees: [ME] }), false);
+  assert.equal(givenBack({ ...issue, labels: ["driving"] }), false);
+  assert.equal(givenBack({ ...issue, labels: ["ask", "doing"] }), false);
+  assert.equal(givenBack({ ...issue, labels: ["project", "ask", "doing"] }), false);
 });
 
 const T0 = Date.parse("2026-12-19T02:00:00.000Z");
@@ -362,9 +356,6 @@ const issue = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({
   url: `${URL}/${number}`,
   labels: [],
   assignees: [],
-  project: false,
-  started: false,
-  inProject: false,
   inSet: true,
   hold: false,
   blockedBy: [],
@@ -407,22 +398,12 @@ const standingsOf = (s: TickState): Readonly<Record<number, Standing>> =>
 const ends = (...list: readonly IssueEnd[]): ReadonlyMap<number, IssueEnd> =>
   new Map(list.map((e) => [e.number, e]));
 
-const next = (step: Next["next"], why: string, issues: readonly number[] = []): Next => ({
-  next: step,
-  why,
-  issues,
-  url: null,
-  fingerprint: "",
-  held: [],
-});
-
-const plannedRuns = (s: TickState, nexts: ReadonlyMap<number, NextRead> = new Map()) => {
-  const { starts, shared } = plan(s, nexts);
+const plannedRuns = (s: TickState) => {
+  const { starts, shared } = plan(s);
   return [...starts, ...shared];
 };
 
-const startedNumbers = (s: TickState, nexts: ReadonlyMap<number, NextRead> = new Map()) =>
-  plannedRuns(s, nexts).map((start) => start.issue);
+const startedNumbers = (s: TickState) => plannedRuns(s).map((start) => start.issue);
 
 test("a run whose done report comes after its issue closed is finished", () => {
   const shown = new Set(["t1"]);
@@ -483,7 +464,7 @@ test("a blocked, errored, ended or exited run is judged by its outcome alone and
   }
 });
 
-test("a plain issue labelled doing is taken and never startable", () => {
+test("an issue labelled doing is taken and never startable", () => {
   const s = state({
     issues: [issue(5, { labels: ["doing"] }), issue(6)],
     ends: ends({
@@ -493,7 +474,7 @@ test("a plain issue labelled doing is taken and never startable", () => {
   });
   assert.deepEqual(startedNumbers(s), [6]);
   assert.deepEqual(
-    waitsOf(s, new Map()).filter((w) => w.why === "taken"),
+    waitsOf(s).filter((w) => w.why === "taken"),
     [
       {
         why: "taken",
@@ -502,42 +483,27 @@ test("a plain issue labelled doing is taken and never startable", () => {
       },
     ],
   );
-  const parent = state({ issues: [issue(7, { labels: ["doing", "project"], project: true })] });
-  assert.deepEqual(startedNumbers(parent, new Map([[7, next("issue", "workable", [8])]])), [7]);
+  const project = state({ issues: [issue(7, { labels: ["doing", "project"] })] });
+  assert.deepEqual(startedNumbers(project), []);
+  assert.deepEqual(waitsOf(project), [{ why: "taken", url: `${URL}/7`, prs: [] }]);
   const beside = [files(5, ["src/x.ts"], { labels: ["doing"] }), files(6, ["src/x.ts"])];
   assert.deepEqual(startedNumbers(state({ issues: beside })), []);
 });
 
-test("a project parent starts only on split, doctor, issue, project-pr, or user with merge-project-pr or cleanup", () => {
-  const starts: readonly Next[] = [
-    next("split", "file"),
-    next("doctor", "order"),
-    next("issue", "workable", [8]),
-    next("project-pr", "open"),
-    next("user", "merge-project-pr"),
-    next("user", "cleanup"),
-  ];
-  const waits: readonly Next[] = [
-    next("user", "held", [8]),
-    next("user", "decisions", [7]),
-    next("user", "waits"),
-    next("done", "closed"),
-  ];
-  const s = state({ issues: [issue(7, { project: true, labels: ["project"] })] });
-  for (const n of starts) {
-    assert.equal(startsProject(n), true, `${n.next} ${n.why}`);
-    assert.deepEqual(plannedRuns(s, new Map([[7, n]])), [
-      { kind: "pj-auto", issue: 7, url: `${URL}/7` },
-    ]);
-  }
-  for (const n of waits) {
-    assert.equal(startsProject(n), false, `${n.next} ${n.why}`);
-    assert.deepEqual(plannedRuns(s, new Map([[7, n]])), []);
-  }
-  assert.equal(startsProject({ failure: "#7 has no From: line" }), false);
-  assert.deepEqual(waitsOf(s, new Map([[7, next("user", "held", [8])]])), [
-    { why: "project", url: `${URL}/7`, next: "user", reason: "held", issues: [`${URL}/8`] },
+const PROJECT = { labels: ["project"] };
+
+test("a project issue is picked by the rules of every issue: its workflow run starts, a blocker, a conflict or an older issue keeps it back", () => {
+  assert.deepEqual(plannedRuns(state({ issues: [issue(7, PROJECT)] })), [
+    { kind: "workflow", issue: 7, url: `${URL}/7` },
   ]);
+  const blocked = issue(7, { ...PROJECT, blockedBy: [99] });
+  assert.deepEqual(startedNumbers(state({ issues: [blocked] })), []);
+  const conflicting = [files(5, ["src/x.ts"]), files(7, ["src/x.ts"], PROJECT)];
+  assert.deepEqual(startedNumbers(state({ issues: conflicting })), [5]);
+  const older = [issue(5), issue(6), issue(7, PROJECT)];
+  assert.deepEqual(startedNumbers(state({ runs: 2, issues: older })), [5, 6]);
+  const unjudged = state({ issues: [issue(7, { ...PROJECT, record: null })] });
+  assert.deepEqual(startedNumbers(unjudged), []);
 });
 
 const random = (seed: number): (() => number) => {
@@ -609,17 +575,11 @@ test("no run starts in a round while its deps run goes", () => {
 });
 
 test("the drive is idle only when no terminal is going and nothing can start", () => {
-  assert.equal(plan(state({ issues: [] }), new Map()).idle, true);
-  assert.equal(plan(state({ issues: [issue(5)] }), new Map()).idle, false);
+  assert.equal(plan(state({ issues: [] })).idle, true);
+  assert.equal(plan(state({ issues: [issue(5)] })).idle, false);
+  assert.equal(plan(state({ terminals: [], issues: [issue(5, { record: null })] })).idle, false);
   assert.equal(
-    plan(state({ terminals: [], issues: [issue(5, { record: null })] }), new Map()).idle,
-    false,
-  );
-  assert.equal(
-    plan(
-      state({ terminals: [finishedDeps, term("t1", 1, "working")], ends: ends(end(1)) }),
-      new Map(),
-    ).idle,
+    plan(state({ terminals: [finishedDeps, term("t1", 1, "working")], ends: ends(end(1)) })).idle,
     false,
   );
   assert.equal(
@@ -629,11 +589,10 @@ test("the drive is idle only when no terminal is going and nothing can start", (
         ends: ends(end(1)),
         issues: [issue(1)],
       }),
-      new Map(),
     ).idle,
     true,
   );
-  assert.equal(plan(state({ terminals: [term("td", null, "blocked")] }), new Map()).idle, true);
+  assert.equal(plan(state({ terminals: [term("td", null, "blocked")] })).idle, true);
 });
 
 test("a done or finished deps terminal is removed and never held, and its stale issues are left out of the pick", () => {
@@ -662,15 +621,15 @@ test("a done or finished deps terminal is removed and never held, and its stale 
     tries: new Map([...tried(2, stale), ...tried(3, other), ...tried(1, issue(8))]),
   });
   assert.deepEqual(
-    waitsOf(s, new Map()).filter((w) => w.why === "unjudged"),
+    waitsOf(s).filter((w) => w.why === "unjudged"),
     [{ why: "unjudged", issues: [`${URL}/5`, `${URL}/7`] }],
   );
-  const pjAuto = term("t1", 7, "working", { kind: "pj-auto" });
+  const running = term("t1", 7, "working");
   const held = roundOf(
     state({
-      terminals: [term("td", null, "done"), pjAuto],
+      terminals: [term("td", null, "done"), running],
       ends: ends(end(7)),
-      issues: [issue(7, { project: true, fingerprint: "changed" }), issue(8)],
+      issues: [issue(7, { fingerprint: "changed" }), issue(8)],
     }),
   );
   assert.deepEqual(
@@ -787,7 +746,7 @@ test("issues whose records share only a settled file start together, and a pair 
 
 test("with nothing going and an unheld stale issue, ex-deps starts instead of idle, also beside a run", () => {
   const stale = issue(9, { record: null });
-  const planned = plan(state({ terminals: [], issues: [stale] }), new Map());
+  const planned = plan(state({ terminals: [], issues: [stale] }));
   assert.deepEqual(planned.starts, [{ kind: "deps", issue: null, url: null }]);
   assert.equal(planned.idle, false);
   const busy = state({
@@ -795,8 +754,8 @@ test("with nothing going and an unheld stale issue, ex-deps starts instead of id
     ends: ends(end(4)),
     issues: [stale, files(4, [])],
   });
-  assert.deepEqual(plan(busy, new Map()).starts, [{ kind: "deps", issue: null, url: null }]);
-  assert.equal(plan(busy, new Map()).idle, false);
+  assert.deepEqual(plan(busy).starts, [{ kind: "deps", issue: null, url: null }]);
+  assert.equal(plan(busy).idle, false);
 });
 
 test("with nothing going and a stale issue ex-deps tried twice, the drive goes idle and lists it unjudged", () => {
@@ -806,11 +765,11 @@ test("with nothing going and a stale issue ex-deps tried twice, the drive goes i
     issues: [stale, issue(10, { blockedBy: [9] })],
     tries: tried(2, stale),
   });
-  const planned = plan(s, new Map());
+  const planned = plan(s);
   assert.deepEqual([...planned.starts, ...planned.shared], []);
   assert.equal(planned.idle, true);
   assert.deepEqual(
-    waitsOf(s, new Map()).filter((w) => w.why === "unjudged"),
+    waitsOf(s).filter((w) => w.why === "unjudged"),
     [{ why: "unjudged", issues: [`${URL}/9`] }],
   );
   const held = state({
@@ -818,7 +777,7 @@ test("with nothing going and a stale issue ex-deps tried twice, the drive goes i
     ends: ends(end(9)),
     issues: [stale],
   });
-  assert.equal(plan(held, new Map()).idle, true);
+  assert.equal(plan(held).idle, true);
 });
 
 const run = (terminal: string, issue: number, status: AgentState | null): DriveTerminal =>
@@ -915,7 +874,7 @@ test("an issue assigned to another active holder is never a candidate and its fi
   );
   assert.deepEqual(startedNumbers(s), [7]);
   assert.deepEqual(
-    waitsOf(s, new Map()).filter((w) => w.why === "taken"),
+    waitsOf(s).filter((w) => w.why === "taken"),
     [],
   );
 });
@@ -933,7 +892,7 @@ test("an issue labelled driving whose assignees are all silent is a takeover tar
   assert.deepEqual(standingsOf(s), { 5: "silent", 6: "elsewhere", 7: "free", 8: "person" });
   assert.deepEqual(startedNumbers(s), [5, 7]);
   assert.deepEqual(
-    waitsOf(s, new Map()).filter((w) => w.why === "taken"),
+    waitsOf(s).filter((w) => w.why === "taken"),
     [{ why: "taken", url: `${URL}/8`, prs: [] }],
   );
 });
@@ -949,7 +908,7 @@ test("an issue assigned to the own login and labelled driving is an orphan, and 
   assert.deepEqual(standingsOf(s), { 5: "orphan", 6: "person", 7: "free" });
   assert.deepEqual(startedNumbers(s), [5]);
   assert.deepEqual(
-    waitsOf(s, new Map()).filter((w) => w.why === "taken"),
+    waitsOf(s).filter((w) => w.why === "taken"),
     [{ why: "taken", url: `${URL}/6`, prs: [] }],
   );
 });
@@ -967,7 +926,7 @@ test("a contested own issue never starts, its files hold back others, and a live
   assert.deepEqual(standingsOf(s), { 5: "announced", 6: "orphan", 7: "free" });
   assert.deepEqual(startedNumbers(s), [6]);
   assert.deepEqual(
-    waitsOf(s, new Map()).filter((w) => w.why === "taken"),
+    waitsOf(s).filter((w) => w.why === "taken"),
     [{ why: "taken", url: `${URL}/5`, prs: [] }],
   );
   const none = new Set<string>();
@@ -992,27 +951,26 @@ test("an announced issue assigned to nobody never starts, holds back its files a
   assert.deepEqual(standingsOf(s), { 5: "announced", 6: "free", 7: "free" });
   assert.deepEqual(startedNumbers(s), [7]);
   assert.deepEqual(
-    waitsOf(s, new Map()).filter((w) => w.why === "taken"),
+    waitsOf(s).filter((w) => w.why === "taken"),
     [{ why: "taken", url: `${URL}/5`, prs: [] }],
   );
 });
 
-test("a project an announcement holds back shows as taken with its pull requests, unassigned or taken from this login", () => {
+test("an issue an announcement holds back shows as taken with its pull requests, unassigned or taken from this login", () => {
   const prs = [{ url: "https://github.com/o/r/pull/9", draft: false, state: "OPEN" }] as const;
-  const nexts = new Map([[5, next("issue", "ready", [6])]]);
   const unassigned = state({
     ends: ends({ ...end(5), prs }),
-    issues: [issue(5, { project: true })],
+    issues: [issue(5)],
     contested: new Map([[5, new Set(["dead"])]]),
   });
   const yielded = state({
     ends: unassigned.ends,
-    issues: [issue(5, { project: true, assignees: [ME], labels: ["driving"] })],
+    issues: [issue(5, { assignees: [ME], labels: ["driving"] })],
     contested: new Map([[5, new Set([ME])]]),
   });
   for (const s of [unassigned, yielded]) {
-    assert.deepEqual(startedNumbers(s, nexts), []);
-    assert.deepEqual(waitsOf(s, nexts), [{ why: "taken", url: `${URL}/5`, prs }]);
+    assert.deepEqual(startedNumbers(s), []);
+    assert.deepEqual(waitsOf(s), [{ why: "taken", url: `${URL}/5`, prs }]);
   }
 });
 
@@ -1037,9 +995,14 @@ test("an announcement binds only the login it takes from: a third drive takes ov
   assert.deepEqual(startedNumbers(named), []);
 });
 
-const TAKEN_LABELS: readonly (readonly string[])[] = [["doing"], ["driving", "doing"]];
+const TAKEN_LABELS: readonly (readonly string[])[] = [
+  ["doing"],
+  ["driving", "doing"],
+  ["project", "doing"],
+  ["project", "driving", "doing"],
+];
 
-test("a plain issue a person took by hand is no takeover target, no own orphan and no start", () => {
+test("an issue a person took by hand is no takeover target, no own orphan and no start", () => {
   for (const labels of TAKEN_LABELS) {
     const s = state({
       runs: 5,
@@ -1063,7 +1026,7 @@ test("a plain issue a person took by hand is no takeover target, no own orphan a
     });
     assert.deepEqual(startedNumbers(s), []);
     assert.deepEqual(
-      waitsOf(s, new Map()).filter((w) => w.why === "taken"),
+      waitsOf(s).filter((w) => w.why === "taken"),
       [
         { why: "taken", url: `${URL}/6`, prs: [] },
         { why: "taken", url: `${URL}/7`, prs: [] },
@@ -1093,33 +1056,18 @@ test("a run on an issue a person took by hand is superseded, or finished when it
   assert.deepEqual(startedNumbers(s), [6]);
 });
 
-test("the sweep takes driving only off an open plain issue taken by hand that carries both labels", () => {
+test("the sweep takes driving only off an open issue taken by hand that carries both labels", () => {
   const s = state({
     issues: [
       issue(5, { labels: ["doing"] }),
       issue(6, { labels: ["driving"] }),
       issue(7, { labels: ["driving", "doing"] }),
       issue(8, { labels: ["ask", "driving", "doing"], inSet: false, hold: true }),
-      issue(9, { labels: ["project", "driving", "doing"], project: true }),
+      issue(9, { labels: ["project", "driving", "doing"] }),
       issue(10),
     ],
   });
-  assert.deepEqual([...roundOf(s).takenByHand], [7, 8]);
-});
-
-test("a run on a parent labelled doing and driving goes on, and such an own orphan starts again", () => {
-  const labels = ["project", "doing", "driving"];
-  const parent = issue(5, { project: true, assignees: [ME], labels });
-  const going = state({
-    terminals: [finishedDeps, term("t1", 5, "working", { kind: "pj-auto" })],
-    ends: ends({ ...end(5), labels }),
-    issues: [parent],
-  });
-  assert.equal(roundOf(going).judged.at(-1)?.outcome, "going");
-  assert.deepEqual(standingsOf(going), { 5: "running" });
-  const orphan = { ...going, terminals: [finishedDeps] };
-  assert.deepEqual(standingsOf(orphan), { 5: "orphan" });
-  assert.deepEqual(startedNumbers(orphan, new Map([[5, next("issue", "ready", [6])]])), [5]);
+  assert.deepEqual([...roundOf(s).takenByHand], [7, 8, 9]);
 });
 
 test("a released issue is neither a candidate nor an own orphan in that round", () => {
@@ -1133,6 +1081,19 @@ test("a released issue is neither a candidate nor an own orphan in that round", 
   assert.deepEqual(standingsOf(s), { 5: "released" });
   assert.deepEqual(candidatesOf(s, round), []);
   assert.deepEqual(startedNumbers(s), []);
+});
+
+test("a released issue a person took by hand holds back a conflicting issue, and one nobody took does not", () => {
+  const picked = (labels: readonly string[]) =>
+    startedNumbers(
+      state({
+        terminals: [finishedDeps, term("t1", 5, null, { live: false })],
+        ends: ends({ ...end(5), labels }),
+        issues: [files(5, ["a"], { assignees: [ME], labels }), files(6, ["a"])],
+      }),
+    );
+  assert.deepEqual(picked(["driving"]), [6]);
+  assert.deepEqual(picked(["driving", "doing"]), []);
 });
 
 test("an own issue with ask and driving that no terminal runs is a return under way: it is out while ask is there, and an orphan after", () => {
@@ -1198,6 +1159,12 @@ const STANDINGS: readonly (readonly [string, Standing, Partial<OpenIssue>, Parti
   ["nobody", "free", {}, {}],
   ["nobody, with driving", "free", { labels: ["driving"] }, {}],
   ["a silent machine", "silent", { assignees: ["Dead"], labels: ["driving"] }, {}],
+  [
+    "a silent machine's project issue",
+    "silent",
+    { assignees: ["Dead"], labels: ["project", "driving"] },
+    {},
+  ],
   ["this login with driving", "orphan", DRIVEN, {}],
   [
     "this login and a silent one with driving",
@@ -1206,9 +1173,9 @@ const STANDINGS: readonly (readonly [string, Standing, Partial<OpenIssue>, Parti
     {},
   ],
   [
-    "a parent with doing and driving",
-    "orphan",
-    { ...DRIVEN, project: true, labels: ["doing", "driving"] },
+    "a project issue with doing and driving",
+    "person",
+    { ...DRIVEN, labels: ["project", "doing", "driving"] },
     {},
   ],
   ["this login without driving", "person", { assignees: ["Me"] }, {}],
@@ -1222,12 +1189,12 @@ for (const [name, standing, more, holds] of STANDINGS) {
 
 test("depsPhase is going while depsLocked", () => {
   for (const issues of [[issue(5, { record: null }), issue(6)], [issue(6)]]) {
-    const planned = plan(state({ terminals: [], issues, depsLocked: true }), new Map());
+    const planned = plan(state({ terminals: [], issues, depsLocked: true }));
     assert.equal(planned.round.deps, "going");
     assert.deepEqual([...planned.starts, ...planned.shared], []);
   }
   const free = state({ terminals: [], issues: [issue(5, { record: null }), issue(6)] });
-  assert.deepEqual(plan(free, new Map()).starts, [{ kind: "deps", issue: null, url: null }]);
+  assert.deepEqual(plan(free).starts, [{ kind: "deps", issue: null, url: null }]);
 });
 
 test("an idle ex-deps tab with no live lock holds no pick", () => {
@@ -1244,13 +1211,13 @@ test("an idle ex-deps tab with no live lock holds no pick", () => {
 
 test("ex-deps starts for a stale issue tried 0 times or once, not twice, and again once its text changed", () => {
   const stale = issue(5, { record: null });
-  const phase = (s: TickState) => plan(s, new Map()).round.deps;
+  const phase = (s: TickState) => plan(s).round.deps;
   const fresh = state({ terminals: [], issues: [issue(6)] });
   assert.equal(phase(fresh), "pick");
   assert.deepEqual(startedNumbers(fresh), [6]);
   const s = state({ terminals: [], issues: [stale, issue(6)] });
   assert.equal(phase(s), "start");
-  assert.deepEqual(plan(s, new Map()).starts, [{ kind: "deps", issue: null, url: null }]);
+  assert.deepEqual(plan(s).starts, [{ kind: "deps", issue: null, url: null }]);
   assert.equal(phase({ ...s, tries: tried(1, stale) }), "start");
   for (const tries of [2, 3]) {
     const over = { ...s, tries: tried(tries, stale) };
@@ -1272,7 +1239,7 @@ test("the round that closes an ex-deps terminal picks and starts no other ex-dep
   ]) {
     const s = state({ terminals: [deps], issues: [stale, issue(6)] });
     assert.equal(roundOf(s).deps, "pick");
-    assert.deepEqual(plan(s, new Map()).starts, []);
+    assert.deepEqual(plan(s).starts, []);
     assert.deepEqual(startedNumbers(s), [6]);
     assert.equal(roundOf({ ...s, terminals: [] }).deps, "start");
   }
@@ -1286,58 +1253,28 @@ test("flow 5: of three issues where the middle one conflicts with both others, t
   assert.deepEqual(startedNumbers(s), [5, 7]);
 });
 
-const parent = (number: number, more: Partial<OpenIssue> = {}): OpenIssue =>
-  files(number, ["src/x.ts"], { project: true, started: true, labels: ["project"], ...more });
-
-const READY: NextRead = next("issue", "");
-
-test("flow 6: a started parent that waits on the user holds back a conflicting new issue and not a conflicting started parent", () => {
-  const plainOne = files(5, ["src/x.ts"]);
-  const nexts = new Map<number, NextRead>([
-    [8, next("user", "held")],
-    [9, READY],
-  ]);
-  const returned = parent(8, { inSet: false, hold: true, labels: ["project", "ask"] });
-  for (const waiting of [parent(8), returned]) {
-    const alone = state({ runs: 3, issues: [plainOne, waiting, files(6, ["src/y.ts"])] });
-    assert.deepEqual(startedNumbers(alone, nexts), [6]);
-    const beside = state({ runs: 3, issues: [plainOne, waiting, parent(9)] });
-    assert.deepEqual(startedNumbers(beside, nexts), [9]);
-  }
-  const answered = state({ runs: 3, issues: [plainOne, parent(8)] });
-  assert.deepEqual(startedNumbers(answered, new Map([[8, READY]])), [8]);
-});
-
-test("a begun issue that cannot start now holds back a conflicting new issue, and one worked on outside the set holds back every one", () => {
+test("a begun issue that cannot start now holds back a conflicting new issue, and one worked on outside the set too", () => {
   const started = (begun: OpenIssue, more: Partial<TickState> = {}) =>
     startedNumbers(
-      state({ runs: 3, issues: [files(5, ["src/x.ts"]), begun, parent(9)], ...more }),
-      new Map([
-        [8, READY],
-        [9, READY],
-      ]),
+      state({ runs: 3, issues: [files(5, ["src/x.ts"]), begun, files(9, ["src/y.ts"])], ...more }),
     );
   const blocked = { blockedBy: [99] };
   const silent = { silent: new Map([["gone", null]]) };
   const driven = { assignees: ["gone"], labels: ["driving"] };
   assert.deepEqual(started(files(8, ["src/x.ts"], { ...driven, ...blocked }), silent), [9]);
-  assert.deepEqual(started(files(8, ["src/x.ts"], driven), silent), [8]);
-  assert.deepEqual(started(parent(8, blocked)), [9]);
-  const labelled = { started: false, labels: ["project", "doing"], ...blocked };
-  assert.deepEqual(started(parent(8, labelled)), [9]);
+  assert.deepEqual(started(files(8, ["src/x.ts"], driven), silent), [8, 9]);
+  assert.deepEqual(started(files(8, ["src/x.ts"], blocked)), [5, 9]);
   const outside = { inSet: false, hold: true };
   for (const working of [
     files(8, ["src/x.ts"], { ...outside, assignees: ["other"], labels: ["ask", "driving"] }),
     files(8, ["src/x.ts"], { ...outside, labels: ["ask", "doing"] }),
-    parent(8, { ...outside, labels: ["project", "ask", "doing"] }),
+    files(8, ["src/x.ts"], { ...outside, labels: ["project", "ask", "doing"] }),
   ]) {
-    assert.deepEqual(started(working), []);
+    assert.deepEqual(started(working), [9]);
   }
   const idle = files(8, ["src/x.ts"], { ...outside, labels: ["ask"] });
-  assert.deepEqual(started({ ...idle, labels: ["ask", "driving"] }), [9]);
+  assert.deepEqual(started({ ...idle, labels: ["ask", "driving"] }), [5, 9]);
   assert.deepEqual(startedNumbers(state({ issues: [files(5, ["src/x.ts"]), idle] })), [5]);
-  const sub = { ...idle, inProject: true, labels: ["doing"], assignees: ["other"] };
-  assert.deepEqual(startedNumbers(state({ issues: [files(5, ["src/x.ts"]), sub] })), [5]);
 });
 
 test("the begun issues are shared before the new ones, ties by number, under one limit", () => {
@@ -1345,15 +1282,10 @@ test("the begun issues are shared before the new ones, ties by number, under one
   const s = state({
     runs: 3,
     silent: new Map([["gone", null]]),
-    issues: [
-      files(5, ["a"]),
-      files(6, ["b"]),
-      files(7, ["c"], gone),
-      files(8, ["d"], { project: true, started: true }),
-    ],
+    issues: [files(5, ["a"]), files(6, ["b"]), files(7, ["c"], gone), files(8, ["d"], gone)],
   });
-  assert.deepEqual(startedNumbers(s, new Map([[8, READY]])), [7, 8, 5]);
-  assert.deepEqual(startedNumbers({ ...s, runs: 1 }, new Map([[8, READY]])), [7]);
+  assert.deepEqual(startedNumbers(s), [7, 8, 5]);
+  assert.deepEqual(startedNumbers({ ...s, runs: 1 }), [7]);
 });
 
 test("own orphans start first and are never shared", () => {
@@ -1368,13 +1300,13 @@ test("own orphans start first and are never shared", () => {
     ],
     others: [{ login: "other", free: 2, weekly: null }],
   });
-  const both = plan(s, new Map());
+  const both = plan(s);
   assert.deepEqual(
     both.starts.map((start) => start.issue),
     [7, 8],
   );
   assert.deepEqual(both.shared, []);
-  const more = plan({ ...s, runs: 3 }, new Map());
+  const more = plan({ ...s, runs: 3 });
   assert.deepEqual(
     more.starts.map((start) => start.issue),
     [7, 8],
@@ -1383,7 +1315,7 @@ test("own orphans start first and are never shared", () => {
     more.shared.map((start) => start.issue),
     [6],
   );
-  const one = plan({ ...s, runs: 1 }, new Map());
+  const one = plan({ ...s, runs: 1 });
   assert.deepEqual(
     one.starts.map((start) => start.issue),
     [7],
@@ -1404,7 +1336,7 @@ test("the shared issues reach as far as the free slots of every candidate", () =
       [4, 2],
     ]),
   });
-  const planned = plan(s, new Map());
+  const planned = plan(s);
   assert.deepEqual(planned.starts, []);
   assert.deepEqual(
     planned.shared.map((start) => start.issue),
@@ -1412,20 +1344,17 @@ test("the shared issues reach as far as the free slots of every candidate", () =
   );
   assert.equal(planned.idle, false);
   assert.deepEqual(planned.passed, new Map([[6, 1]]));
-  const alone = plan({ ...s, others: [] }, new Map());
+  const alone = plan({ ...s, others: [] });
   assert.deepEqual(
     alone.shared.map((start) => start.issue),
     [5],
   );
-  const busy = plan(
-    {
-      ...s,
-      terminals: [finishedDeps, term("t1", 4, "working")],
-      ends: ends(end(4)),
-      issues: [...s.issues, issue(4)],
-    },
-    new Map(),
-  );
+  const busy = plan({
+    ...s,
+    terminals: [finishedDeps, term("t1", 4, "working")],
+    ends: ends(end(4)),
+    issues: [...s.issues, issue(4)],
+  });
   assert.deepEqual(busy.shared, []);
 });
 
@@ -1438,7 +1367,7 @@ const LONG_AGO = T0 - OVERTAKEN_LIMIT_MS;
 test("an issue that conflicts with three others lets the three start instead", () => {
   const s = state({ runs: 4, issues: [HUB, ...SPOKES] });
   assert.deepEqual(startedNumbers(s), [2, 3, 4]);
-  assert.deepEqual(plan(s, new Map()).unpicked, [1]);
+  assert.deepEqual(plan(s).unpicked, [1]);
 });
 
 test("the conflicts are counted again after each issue taken, and ties go by number", () => {
@@ -1477,13 +1406,9 @@ test("an issue overtaken 12 hours ago goes first, and one overtaken a moment lat
   assert.deepEqual(two(LONG_AGO, LONG_AGO), [5, 6]);
 });
 
-test("an overdue issue keeps its place behind a drive's run, and not behind a person's work, a waiting project or another overdue issue", () => {
+test("an overdue issue keeps its place behind a drive's run, and not behind a person's work or another overdue issue", () => {
   const overdue = new Map([[1, LONG_AGO]]);
-  const behind = (
-    holder: OpenIssue,
-    more: Partial<TickState> = {},
-    nexts: ReadonlyMap<number, NextRead> = new Map(),
-  ) =>
+  const behind = (holder: OpenIssue, more: Partial<TickState> = {}) =>
     startedNumbers(
       state({
         runs: 6,
@@ -1491,7 +1416,6 @@ test("an overdue issue keeps its place behind a drive's run, and not behind a pe
         overtaken: overdue,
         ...more,
       }),
-      nexts,
     );
   const driven = { assignees: [ME], labels: ["driving"] };
   const running = {
@@ -1503,8 +1427,9 @@ test("an overdue issue keeps its place behind a drive's run, and not behind a pe
   assert.deepEqual(behind(files(2, ["a"], { assignees: [ME], labels: ["doing"] })), [3, 4, 5]);
   const halfway = { assignees: [ME], labels: ["ask", "driving"], inSet: false, hold: true };
   assert.deepEqual(behind(files(2, ["a"], halfway)), [3, 4, 5]);
-  const waiting = files(2, ["a"], { project: true, started: true, labels: ["project"] });
-  assert.deepEqual(behind(waiting, {}, new Map([[2, next("user", "held")]])), [3, 4, 5]);
+  const begun = { assignees: ["gone"], labels: ["driving"], blockedBy: [99] };
+  const silent = { silent: new Map([["gone", null]]) };
+  assert.deepEqual(behind(files(2, ["a"], begun), silent), [5]);
   const second = state({
     runs: 6,
     ...running,
@@ -1551,7 +1476,6 @@ test("an issue that keeps being passed over starts", () => {
           ],
           ends: ends(...runs.map((r) => end(r.issue.number))),
         }),
-        new Map(),
       );
       const started = planned.shared.map((start) => start.issue);
       if (started.includes(hub.number)) {
@@ -1592,7 +1516,7 @@ test("a failed claim stays until it is tried again or its issue can start no mor
     ],
     unstarted: failedClaims(1, 2, 3, 4, 5, 6, 99),
   });
-  const planned = plan(s, new Map());
+  const planned = plan(s);
   assert.deepEqual(stillUnstarted(s, planned, new Set([2])), failedClaims(1, 6));
 });
 
@@ -1603,7 +1527,6 @@ test("an issue whose lost run could not be closed is not picked, and holds its f
         issues: [files(1, ["a"]), files(2, ["a"]), files(3, ["b"])],
         unclosed: new Set(unclosed),
       }),
-      new Map(),
     ).shared.map((start) => start.issue);
   assert.deepEqual(of([]), [3, 1]);
   assert.deepEqual(of([1]), [3]);
@@ -1632,7 +1555,6 @@ test("plan adds a slot for each ready issue whose claim failed, and none while n
         ],
         ...more,
       }),
-      new Map(),
     );
     return [planned.slots, planned.shared.map((start) => start.issue)];
   };
@@ -1663,7 +1585,7 @@ test("overtakenAfter marks only an unpicked ready issue below the highest number
       [99, T0 - 9],
     ]),
   });
-  const planned = plan(s, new Map());
+  const planned = plan(s);
   assert.deepEqual(
     planned.shared.map((start) => start.issue),
     [3, 4],
@@ -1676,10 +1598,10 @@ test("overtakenAfter marks only an unpicked ready issue below the highest number
   assert.deepEqual(overtakenAfter(planned, [3, 4], [], T0), new Map([[1, T0], ...kept]));
   assert.deepEqual(overtakenAfter(planned, [], [], T0), new Map([...kept, [3, T0 - 6]]));
   assert.deepEqual(overtakenAfter(planned, [4], [3], T0), new Map([[1, T0], ...kept, [3, T0 - 6]]));
-  const locked = plan({ ...s, depsLocked: true }, new Map());
+  const locked = plan({ ...s, depsLocked: true });
   assert.deepEqual(locked.unpicked, []);
   assert.deepEqual(locked.overtaken, planned.overtaken);
-  assert.deepEqual(plan({ ...s, runs: 0 }, new Map()).unpicked, []);
+  assert.deepEqual(plan({ ...s, runs: 0 }).unpicked, []);
 });
 
 test("two drives that read the same state share the same issues in the same order", () => {
@@ -1692,7 +1614,6 @@ test("two drives that read the same state share the same issues in the same orde
         issues: [HUB, files(3, ["b"]), files(4, ["c"]), files(5, ["z"]), ...held],
         overtaken: new Map([[1, LONG_AGO]]),
       }),
-      new Map(),
     ).shared.map((start) => start.issue);
   const halfway = files(8, ["a"], {
     assignees: ["ann"],
@@ -1709,19 +1630,4 @@ test("two drives that read the same state share the same issues in the same orde
     assert.deepEqual(sharedBy("ann", "bob", held), expected);
     assert.deepEqual(sharedBy("bob", "ann", held), expected);
   }
-});
-
-test("dashboardParentsToRead lists project parents with no free slot", () => {
-  const s = state({
-    runs: 1,
-    terminals: [finishedDeps, term("t1", 5, "working")],
-    ends: ends(end(5)),
-    issues: [issue(5), issue(7, { project: true, labels: ["project"] })],
-  });
-  assert.equal(roundOf(s).free, 0);
-  assert.deepEqual(parentsToRead(s), []);
-  assert.deepEqual(dashboardParentsToRead(s), [7]);
-  assert.deepEqual(dashboardWaitsOf(s, new Map([[7, next("user", "held", [8])]])), [
-    { why: "project", url: `${URL}/7`, next: "user", reason: "held", issues: [`${URL}/8`] },
-  ]);
 });

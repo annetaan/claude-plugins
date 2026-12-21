@@ -160,7 +160,6 @@ const quoted = (text: string): string => JSON.stringify(text);
 
 const COMMANDS: Readonly<Record<DriveTerminal["kind"], string>> = {
   workflow: "/annetaan:ex-workflow",
-  "pj-auto": "/annetaan:ex-pj-auto",
   deps: "/annetaan:ex-deps",
 };
 
@@ -284,13 +283,6 @@ const waitLines = (wait: Wait): readonly string[] => {
       ];
     case "hold":
       return [`- ${wait.url} holds back ${wait.blocks.join(" ")}`, "  Answer it and close it."];
-    case "project":
-      return [
-        wait.next === "user"
-          ? `- The project ${wait.url} waits on you for ${quoted(wait.reason)}.`
-          : `- project.sh stopped on the project ${wait.url} with ${quoted(wait.reason)}.`,
-        ...(wait.issues.length > 0 ? [`  Its issues: ${wait.issues.join(" ")}`] : []),
-      ];
     case "taken":
       return [
         `- No drive runs ${wait.url} because it is labelled doing and unassigned, assigned to you, or announced by another machine.`,

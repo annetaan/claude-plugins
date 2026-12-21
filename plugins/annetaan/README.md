@@ -60,7 +60,7 @@ Which skill to start with:
   then `/annetaan:pj-auto` per project, or `/annetaan:ex-pj-auto` to have it run without questions and the project
   merged once its checks pass, in a repository that turned [express mode](#ex-pj-auto) on.
 - Everything open on GitHub, run without you, in a repository that turned express mode on: `/annetaan:ex-drive`
-  from a session in Herdr.app. It starts `ex-deps`, then `ex-workflow` or `ex-pj-auto` on each issue that nothing
+  from a session in Herdr.app. It starts `ex-deps`, then `ex-workflow` on each issue that nothing
   blocks, and keeps looking every 2 minutes; each member can run one on their own machine.
 
 `try-it` serves the questions of workflow and the pj skills: when a question is about how something looks or feels,
@@ -184,7 +184,7 @@ Every run works from one issue. Given one, the run takes it, and stops when the 
 labelled `ask` and assigned to nobody. Otherwise it files your request as a new issue, in the repository's language,
 without asking. The run labels the issue `doing`, assigns it to you and closes it from the pull request, which is
 assigned to you too. In a run that [ex-drive](#ex-drive) started, the drive has assigned the issue and labelled it
-`driving` before, and the run changes neither. Given a `project` issue with no sub-issue, the run takes it the same way,
+`driving` before, and the run changes neither. Given a `project` issue, the run takes it the same way,
 starts from the branch on its `From:` line, and carries the project in one run, one commit per task.
 
 A run that stops with no pull request leaves one entry in `IMPOSSIBLE.md` at the root of your clone, kept out of git
@@ -568,20 +568,19 @@ the same section of a file, or one changes it widely, and not when they only add
 you when you pick by hand. The list is a prediction from the issues' texts, so it can miss a conflict.
 
 The skill keeps one open issue labelled `deps-dashboard`, `ex-deps dashboard`, which it creates when it is missing.
-Its body shows the state the last run that ended well left: what each issue needs, what waits on you, the edges it
-held back, the pairs likely to conflict, and the issues not judged yet with how often a run tried and what went wrong
+Its body shows the state the last run that ended well left: what each issue needs, what waits on you, the pairs
+likely to conflict, and the issues not judged yet with how often a run tried and what went wrong
 the last time, as far as the body has room. A run holds a lock there, one `**[ex-deps]** Lock: <login>` comment, from
 its read to its last write, so one ex-deps run works at a time, whether you started it or a drive did. A run that
 finds the lock held stops, naming who holds it and when it lapses, and writes nothing. A run deletes its lock when it
 ends; the lock of a run whose machine stopped lapses 10 minutes after its last refresh. The judge gets 8 minutes: one
 that takes longer counts as failed, and the issues it was asked about stay unjudged.
 
-It judges every open issue except those labelled `decision` or `ask`, the two dashboards (its own `deps-dashboard` and
-the `drive-dashboard` of [ex-drive](#ex-drive)), and the sub-issues of a pj project, which `pj-auto` orders. A
-project's parent counts as one issue. To hold an issue back, block it by an issue labelled `ask`, which the skill
-creates when the repository lacks it, and close that issue once you have answered it. It removes only the edges it
-drew itself, keeps off an edge you removed until either issue changes, and never changes an edge on a parent whose
-base branch exists.
+It judges every open issue except those labelled `decision` or `ask` and the two dashboards (its own `deps-dashboard`
+and the `drive-dashboard` of [ex-drive](#ex-drive)). An issue labelled `project` is judged as any other. To hold an
+issue back, block it by an issue labelled `ask`, which the skill creates when the repository lacks it, and close that
+issue once you have answered it. It removes only the edges it drew itself, and keeps off an edge you removed until
+either issue changes.
 
 To leave issues out by label, add an `exclude-labels` line to the front matter of `.claude/annetaan-settings.md`, the
 file that also holds the [level](#levels), and merge it into the default branch. It is read only there, and a value
@@ -618,29 +617,26 @@ from stays free.
 When an issue changed since ex-deps last judged it, the drive starts `/annetaan:ex-deps` in a tab, so that the
 blocked-by relationships and the records are current, and picks nothing until that ex-deps has ended. When ex-deps
 fails to judge an issue, the drive first starts what else is ready, then tries ex-deps once more. After 2 failed tries
-on one text it leaves that issue to you and goes on with the others: the digest and the `deps-dashboard` issue name
-it, and the drive tries again once you edit it. While any ex-deps run holds its lock, whether a drive or you started
-it, the drive starts neither ex-deps nor a run. Before a run starts, the drive claims its issue: it assigns the issue
-to your account, reads it again and labels it `driving`. A plain issue you took by hand meanwhile carries `doing`, and
-the drive leaves it to you as it is. When your account was taken off the issue meanwhile, the drive writes nothing
-more on it. Then it starts up to `runs` runs at once, three by default, each in a tab of its own with Remote Control
-named `<space>: #<n>`: `/annetaan:ex-workflow` for a plain issue and `/annetaan:ex-pj-auto` for a project parent. It
-picks only issues that no open issue blocks, and leaves alone a plain issue labelled `doing`, and a project parent
-whose next step waits on you. Work already begun goes first: its own runs to take up again, then a silent machine's
-issues and project parents that were started, then the rest. Within each of these the issue likely to conflict with
-the fewest others that can start now goes first, so that more runs fit side by side, and equal ones go by number.
+on one text it leaves that issue to you and goes on with the others: the digest and the `deps-dashboard` issue name it,
+and the drive tries again once you edit it. While any ex-deps run holds its lock, whether a drive or you started it,
+the drive starts neither ex-deps nor a run. Before a run starts, the drive claims its issue: it assigns the issue to
+your account, reads it again and labels it `driving`. An issue you took by hand meanwhile carries `doing`, and the
+drive leaves it to you as it is. When your account was taken off the issue meanwhile, the drive writes nothing more on
+it. Then it starts up to `runs` runs at once, three by default, each in a tab of its own with Remote Control named
+`<space>: #<n>`: `/annetaan:ex-workflow` with the issue, also for one labelled `project`. It picks only issues that no
+open issue blocks, and leaves alone an issue labelled `doing`. Work already begun goes first: its own runs to take up
+again, then a silent machine's issues, then the rest. Within each of these the issue likely to conflict with the fewest
+others that can start now goes first, so that more runs fit side by side, and equal ones go by number.
 
 An issue that conflicts with many others could wait for ever that way. So once a higher-numbered issue started before
-it 12 hours ago or more, it goes before the others of its group, and while a drive's run is in its way, no issue of
-the group likely to conflict with it starts. It holds nothing back while it waits for a person's work, a project that
-waits on you, an issue labelled `ask` or another issue that keeps its place this way.
+it 12 hours ago or more, it goes before the others of its group, and while a drive's run is in its way, no issue of the
+group likely to conflict with it starts. It holds nothing back while it waits for a person's work, an issue labelled
+`ask` or another issue that keeps its place this way.
 
 It never starts an issue whose ex-deps record shows changes likely to conflict with those of an issue that is worked
 on, was begun when it was not, or was picked before it (both change the same section of a file, or one changes it
-widely), other than in a file `merge-resolver-files` lists. A started project parent holds back such issues also while
-it waits on you, because its branch holds work that is not merged. This saves merge work and is no guarantee: the
-records are predictions, and two drives can pick from different reads. Each run starts with your own settings and
-permissions.
+widely), other than in a file `merge-resolver-files` lists. This saves merge work and is no guarantee: the records are
+predictions, and two drives can pick from different reads. Each run starts with your own settings and permissions.
 
 Between reports a script runs the drive's rounds itself, every 2 minutes and whenever a run's turn ends, and the drive
 speaks only when something changed: a run started, closed or was handed back, the report says something new, a run's
@@ -673,12 +669,12 @@ the issue by hand meanwhile, it only closes the tab. When GitHub does not take t
 its next look. Closing the drive's tab ends its runs too. A drive started again takes over the open issues assigned to
 your account and labelled `driving`, and leaves work you started by hand alone.
 
-You can take an issue a drive runs: start `/annetaan:workflow` on it, or label it `doing`. `doing` outranks
-`driving`. The drive that runs it closes its tab at its next look, within about 2 minutes, and leaves the issue to you,
-assigned to you and labelled `doing`, and every look takes `driving` off a plain issue that carries `doing`. The run's
-worktree, branch and pull request stay, for you to use or to remove with [cleanup](#cleanup). When the run was about to
-merge, it reads the issue first and merges nothing once the issue is yours. No drive starts such an issue. To give it back, take your account and `doing`
-off it. On a project parent `doing` only says that the project was split.
+You can take an issue a drive runs: start `/annetaan:workflow` on it, or label it `doing`. `doing` outranks `driving`.
+The drive that runs it closes its tab at its next look, within about 2 minutes, and leaves the issue to you, assigned
+to you and labelled `doing`, and every look takes `driving` off an issue that carries `doing`. The run's worktree,
+branch and pull request stay, for you to use or to remove with [cleanup](#cleanup). When the run was about to merge, it
+reads the issue first and merges nothing once the issue is yours. No drive starts such an issue. To give it back, take
+your account and `doing` off it.
 
 While a run goes on, the drive keeps its issue's labels right: it puts `driving` back when it is missing, and takes off
 an `ask` that another machine's drive added in a return that came too late. An `ask` you add stays.
@@ -741,7 +737,7 @@ issue, or one can change the labels of an issue the other runs.
 
 Who holds an issue shows on the issue itself: its assignee and `driving`. A machine whose comment has not changed for 15
 minutes is silent, and another drive takes over the issues assigned to its account and labelled `driving`, whatever the
-comment shows, but never a plain issue labelled `doing`, which a member took up by hand. It announces each takeover
+comment shows, but never an issue labelled `doing`, which a member took up by hand. It announces each takeover
 first, as `Taking over: #<n> from <login>` in its own comment, and drops it, writing nothing on the issue, when the
 silent machine came back or began to give the issue back meanwhile, or a person took the issue by hand. When the silent
 machine comes back, it closes the tabs of the issues it no longer holds or another machine is taking over from it, and
@@ -755,8 +751,7 @@ assignee decides which of them goes on. Each run reads its issue once more right
 when the drive that started it no longer holds the issue. GitHub has no conditional merge, so an issue that moves in
 the moment between that read and the merge is still merged. From the tick after it closed the tab, the machine that
 lost the issue cleans up after its run: it closes the run's pull request, deletes its branches and removes its
-worktrees, with the work reports moved to the main clone. For a project it leaves the base branch `pj/<n>` and its
-pull request, which the other machine goes on with. It deletes no branch that holds a commit of another run, and
+worktrees, with the work reports moved to the main clone. It deletes no branch that holds a commit of another run, and
 nothing when a person took the issue. What it could not finish it tries again at every tick, also after a restart.
 
 A drive that gives an issue back, for a stopped run or a closed tab, announces that first too, as `Giving back: #<n>` in

@@ -148,12 +148,7 @@ const judged = (
   filesOf: Readonly<Record<number, readonly string[]>> = {},
 ): FakeIssue[] =>
   issues.map((i) => {
-    const subIssues = i.labels.includes("project")
-      ? issues
-          .filter((s) => s.parent === i.number && s.state === "OPEN")
-          .map((s) => ({ number: s.number, title: s.title, body: s.body }))
-      : [];
-    const fingerprint = fingerprintOf({ title: i.title, body: i.body, subIssues });
+    const fingerprint = fingerprintOf({ title: i.title, body: i.body });
     return {
       ...i,
       comments: [
@@ -220,7 +215,6 @@ const setup = (more: {
   readonly tabs?: Readonly<Record<string, readonly string[]>>;
   readonly terminals?: readonly Terminal[];
   readonly issues?: readonly FakeIssue[];
-  readonly project?: unknown;
   readonly merged?: unknown;
   readonly decisions?: unknown;
   readonly auth?: boolean;
@@ -262,7 +256,6 @@ const setup = (more: {
     terminals: [...(more.terminals ?? [])],
     next: 20,
     issues: [...(more.issues ?? [])],
-    project: more.project ?? null,
     merged: more.merged ?? [],
     decisions: more.decisions ?? [],
     auth: more.auth ?? true,
@@ -373,7 +366,6 @@ const reportOf = (out: Json): string => {
 
 const KINDS: Readonly<Record<string, string>> = {
   "ex-workflow": "workflow",
-  "ex-pj-auto": "pj-auto",
   "ex-deps": "deps",
 };
 
@@ -468,11 +460,6 @@ test("childRun passes the drive's PATH to claude", () => {
       { kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" },
       "proj: #5",
       "/annetaan:ex-workflow https://github.com/o/r/issues/5",
-    ],
-    [
-      { kind: "pj-auto", issue: 7, url: "https://github.com/o/r/issues/7" },
-      "proj: #7",
-      "/annetaan:ex-pj-auto 7",
     ],
   ];
   for (const [start, name, prompt] of cases) {
@@ -854,7 +841,7 @@ test("flow 1: a failed judgement is tried once more, and the drive then goes on 
     issues: [plain(5), other, dashboardIssue(50), depsDashboardIssue(60)],
   });
   const deps = [runArgs({ kind: "deps", issue: null, url: null })];
-  const fingerprint = fingerprintOf({ title: "Issue 5", body: "Body of 5.", subIssues: [] });
+  const fingerprint = fingerprintOf({ title: "Issue 5", body: "Body of 5." });
   const round = () => {
     const got = serveAsked();
     assert.deepEqual(labelCalls(got.calls), []);
@@ -1041,57 +1028,19 @@ test("a round releases a run tab closed by hand with one edit that takes the log
   assert.doesNotMatch(ownComment(), /^Giving back: /mu);
   assert.equal(heartbeatOf(ME)?.id, 1);
 });
-const subIssue = (number: number, decision: "open" | "none") => ({
-  number,
-  url: `https://github.com/o/r/issues/${number}`,
-  title: `Task ${number}`,
-  state: "OPEN",
-  stateReason: null,
-  updatedAt: "2000-01-01T00:00:00Z",
-  body: `## Goal\n\nRename foo.\n\n## Design\n\n- \`src/app.ts\` (changed): rename \`foo\`.\n\n## Acceptance criteria\n\n- \`foo\` is renamed.\n\n## Decisions\n\n${
-    decision === "open"
-      ? "### D1. Which name?\n\nIt changes the export.\n\nOnly you know: the name the callers use.\n\n- [ ] `bar` (recommended)\n  - the export is `bar`\n- [ ] `baz`\n  - the export is `baz`\n"
-      : "None.\n"
-  }\n## Out of scope\n\nNothing.\n`,
-  labels: { nodes: [{ name: "ready" }] },
-  blockedBy: { nodes: [] },
-  blocking: { nodes: [] },
-});
-
-const projectOf = (decision: "open" | "none") => ({
-  number: 7,
-  url: "https://github.com/o/r/issues/7",
-  title: "Project",
-  state: "OPEN",
-  stateReason: null,
-  updatedAt: "2000-01-01T00:00:00Z",
-  body: "From: `main`\n\n## Goal\n\nx\n\n## Order\n\n1. #8\n",
-  labels: { nodes: [{ name: "project" }] },
-  blockedBy: { nodes: [] },
-  blocking: { nodes: [] },
-  subIssues: { totalCount: 1, nodes: [subIssue(8, decision)] },
-});
-
-test("a round reads a parent's next with express and starts ex-pj-auto on user held only when another step is named", () => {
-  const issues = judged([
-    plain(7, { labels: ["project"], body: "From: `main`\n\n## Goal\n\nx\n\n## Order\n\n1. #8\n" }),
-    plain(8, { parent: 7, labels: ["ready"] }),
+test("a round starts ex-workflow on a project issue, labels it driving and never reads its project", () => {
+  setup({
+    terminals: [drive(), child("t2", "deps", null, true, "done")],
+    issues: judged([plain(7, { labels: ["project"] })]),
+    tabs: { "ex-drive": ["t1"] },
+  });
+  const got = serveAsked();
+  assert.deepEqual(hcCalls(got.calls, "run"), [
+    runArgs({ kind: "workflow", issue: 7, url: issueUrl(7) }),
   ]);
-  const terminals = [drive(), child("t2", "deps", null, true, "done")];
-  setup({ terminals, issues, project: projectOf("open"), tabs: { "ex-drive": ["t1"] } });
-  const held = serveAsked();
-  assert.equal(held.out["status"], "idle");
-  assert.deepEqual(hcCalls(held.calls, "run"), []);
-  assert.match(
-    reportOf(held.out),
-    /^Waits on you:\n- The project https:\/\/github\.com\/o\/r\/issues\/7 waits on you for "held"\.\n {2}Its issues: https:\/\/github\.com\/o\/r\/issues\/8\nThe drive goes on/mu,
-  );
-  setup({ terminals, issues, project: projectOf("none"), tabs: { "ex-drive": ["t1"] } });
-  const going = serveAsked();
-  assert.deepEqual(hcCalls(going.calls, "run"), [
-    runArgs({ kind: "pj-auto", issue: 7, url: "https://github.com/o/r/issues/7" }),
-  ]);
-  assert.equal(hcCalls(going.calls, "run")[0]?.at(-1), "/annetaan:ex-pj-auto 7");
+  assert.equal(hcCalls(got.calls, "run")[0]?.at(-1), `/annetaan:ex-workflow ${issueUrl(7)}`);
+  assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["project", "driving"]]);
+  assert.ok(!ghLines(got.calls).some((line) => /updatedAt body|pj\//u.test(line)));
 });
 
 test("a round with a malformed exclude-labels beside express: true stops settings and starts nothing", () => {
@@ -1378,7 +1327,7 @@ test("serve on a message runs a full round and tells it, also when the report st
   assert.equal(got.out["status"], "idle");
   assert.match(reportOf(got.out), /^Nothing works and nothing can start\.$/mu);
   assert.equal(hcCalls(got.calls, "wait").length, 1);
-  assert.ok(ghLines(got.calls).some((line) => line.includes("refs(refPrefix")));
+  assert.ok(ghLines(got.calls).some((line) => line.includes("issues(states:OPEN")));
   assert.equal(commentPatches(got.calls), 2);
   assert.equal(shownNow(), shown);
 });
@@ -2284,7 +2233,6 @@ test("a round shows an issue whose claim was cut short after its assignment, wit
     setup({
       terminals: [drive()],
       issues: judged([plain(5, { labels, prs: [{ url, isDraft: true, state: "OPEN" }] })]),
-      project: projectOf("none"),
       failsOnce: ["issue edit 5 --add-label driving", "issue edit 5 --remove-assignee me"],
     });
     assert.match(
@@ -2338,7 +2286,7 @@ test("a round kills a superseded run and writes nothing to GitHub", () => {
   assert.deepEqual(hcCalls(got.calls, "run"), []);
 });
 
-test("a round writes the dashboard body with project waits while no slot is free", () => {
+test("a round writes the dashboard body while no slot is free", () => {
   setup({
     terminals: [
       drive(),
@@ -2349,20 +2297,15 @@ test("a round writes the dashboard body with project waits while no slot is free
     issues: judged([
       plain(5, { assignees: [ME], labels: ["driving"] }),
       plain(6, { assignees: [ME], labels: ["driving"] }),
-      plain(7, {
-        labels: ["project"],
-        body: "From: `main`\n\n## Goal\n\nx\n\n## Order\n\n1. #8\n",
-      }),
-      plain(8, { parent: 7, labels: ["ready"] }),
+      plain(7, { labels: ["project"] }),
       dashboardIssue(50),
     ]),
-    project: projectOf("open"),
   });
   const got = serveAsked();
   assert.equal(got.out["status"], "going");
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   const body = issueNow(50)?.body ?? "";
-  assert.match(body, /^- project: https:\/\/github\.com\/o\/r\/issues\/7 waits on you: held$/mu);
+  assert.doesNotMatch(body, /project|issues\/7/u);
   assert.match(body, /^- #5 Issue 5 \(`me`\)$/mu);
   assert.deepEqual(lockNotes(), []);
   assert.match(heartbeatOf(ME)?.body ?? "", /^Runs: 2 going, 0 of 2 free$/mu);
@@ -2777,6 +2720,52 @@ test("a round closes the tab when a person takes the issue of a working run, and
   assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["doing"]]);
 });
 
+test("a round closes the tab when a person takes the project issue its run works on, and leaves them the assignee and doing", () => {
+  setup({
+    terminals: [drive()],
+    issues: judged([plain(7, { labels: ["project"] }), dashboardIssue(50)]),
+  });
+  assert.deepEqual(startedIssues(serveAsked().out), [7]);
+  const taken = fakeState();
+  saveFake({
+    ...taken,
+    issues: taken.issues.map((i) =>
+      i.number === 7 ? { ...i, labels: [...i.labels, "doing"] } : i,
+    ),
+  });
+  const got = serveAsked();
+  assert.deepEqual(eventsOf(got.out).superseded, ["7"]);
+  assert.equal(hcCalls(got.calls, "rm").length, 1);
+  assert.deepEqual(writesTo(got.calls, 7), ["issue edit 7 --remove-label driving"]);
+  assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["project", "doing"]]);
+  assert.deepEqual(hcCalls(serveAsked().calls, "run"), []);
+});
+
+test("a round returns a stopped run on a project issue with ask, and starts it again once the label is off", () => {
+  setup({
+    terminals: [drive()],
+    issues: judged([plain(7, { labels: ["project"] }), dashboardIssue(50)]),
+  });
+  assert.deepEqual(startedIssues(serveAsked().out), [7]);
+  const blocked = fakeState();
+  saveFake({
+    ...blocked,
+    terminals: blocked.terminals.map((t) =>
+      t.address === "t1" ? t : { ...t, status: { state: "blocked" } },
+    ),
+  });
+  const back = serveAsked();
+  assert.deepEqual(eventsOf(back.out).returned, ["the run asked a question 7"]);
+  assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[], ["project", "ask"]]);
+  assert.deepEqual(hcCalls(serveAsked().calls, "run"), []);
+  const answered = fakeState();
+  saveFake({
+    ...answered,
+    issues: answered.issues.map((i) => (i.number === 7 ? { ...i, labels: ["project"] } : i)),
+  });
+  assert.deepEqual(startedIssues(serveAsked().out), [7]);
+});
+
 test("a round writes nothing on an issue a person takes as its give-back starts, and the next round takes driving off", () => {
   for (const terminal of [
     child("t3", "run", 5, true, "blocked"),
@@ -2806,50 +2795,6 @@ test("a round writes nothing on an issue a person takes as its give-back starts,
     assert.deepEqual(writesTo(next.calls, 5), ["issue edit 5 --remove-label driving"]);
     assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["doing"]]);
   }
-});
-
-test("a round claims a parent with driving, keeps its run once the split adds doing, and returns it with doing left", () => {
-  setup({
-    terminals: [drive()],
-    issues: judged([plain(7, { labels: ["project"] }), dashboardIssue(50)]),
-    project: projectOf("none"),
-  });
-  assert.deepEqual(startedIssues(serveAsked().out), [7]);
-  assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["project", "driving"]]);
-  const split = fakeState();
-  saveFake({
-    ...split,
-    issues: split.issues.map((i) =>
-      i.number === 7 ? { ...i, labels: [...i.labels, "doing"] } : i,
-    ),
-  });
-  const working = serveAsked();
-  assert.equal(working.out["status"], "going");
-  assert.match(reportOf(working.out), /^1 of 2 runs are going\.$/mu);
-  assert.deepEqual(eventsOf(working.out), {
-    started: [],
-    closed: [],
-    returned: [],
-    superseded: [],
-  });
-  assert.deepEqual(writesTo(working.calls, 7), []);
-  const blocked = fakeState();
-  saveFake({
-    ...blocked,
-    terminals: blocked.terminals.map((t) =>
-      t.address === "t1" ? t : { ...t, status: { state: "blocked" } },
-    ),
-  });
-  const back = serveAsked();
-  assert.deepEqual(eventsOf(back.out).returned, ["the run asked a question 7"]);
-  assert.deepEqual(
-    writesTo(back.calls, 7).filter((line) => line.startsWith("issue edit ")),
-    ["issue edit 7 --add-label ask", "issue edit 7 --remove-assignee me --remove-label driving"],
-  );
-  assert.deepEqual(
-    [issueNow(7)?.assignees, issueNow(7)?.labels],
-    [[], ["project", "doing", "ask"]],
-  );
 });
 
 test("a round closes a run on an issue another machine announced and writes nothing on it, and starts it again once the announcement is gone", () => {
@@ -2916,7 +2861,7 @@ test("a round announces a takeover before it removes the dead assignee, and its 
 });
 
 test("a round edits its machine comment before it reads the comments and then the assignees it decides from", () => {
-  const issuesRead = (line: string): boolean => line.includes("refs(refPrefix");
+  const issuesRead = (line: string): boolean => line.includes("issues(states:OPEN");
   const endsRead = (line: string): boolean => line.includes("closedByPullRequestsReferences");
   const orderOf = (lines: readonly string[], wrote: string): readonly number[] => {
     const written = lines.findIndex((line) => line.startsWith(wrote));
@@ -3200,7 +3145,7 @@ test("a round whose window does not answer fails, refreshes only its heartbeat a
     assert.deepEqual(hcCalls(got.calls, command), []);
   }
   assert.deepEqual(claudeCalls(got.calls), []);
-  assert.ok(!ghLines(got.calls).some((line) => line.includes("refs(refPrefix")));
+  assert.ok(!ghLines(got.calls).some((line) => line.includes("issues(states:OPEN")));
 });
 
 test("serve with an origin that does not answer fails the round, refreshes its heartbeat and does not stop express-off", () => {
@@ -3556,7 +3501,6 @@ test("a failed label repair, a failed driving removal and a failed clean-up each
   });
   const entry: LetGo = {
     terminal: "t4",
-    kind: "workflow",
     issue: 7,
     createdMs: 1,
     owned: null,
@@ -3770,8 +3714,8 @@ test("a run another machine took leaves no tab, worktree, branch or open pull re
   assert.ok(existsSync(made.path), "the round that closes the tab deletes nothing");
   assert.deepEqual(openNow(), [9, 10]);
   assert.deepEqual(
-    letGoes().map((entry) => [entry.terminal, entry.kind, entry.issue, entry.owned]),
-    [["t3", "workflow", 5, null]],
+    letGoes().map((entry) => [entry.terminal, entry.issue, entry.owned]),
+    [["t3", 5, null]],
   );
   const second = serveAsked();
   assert.equal(CLEANED.exec(reportOf(second.out))?.[1], issueUrl(5));
@@ -3838,12 +3782,15 @@ test("a run that stops after another machine closed its issue is told as lost an
   assert.deepEqual(openNow(), []);
 });
 
-test("a run a person took with doing keeps its worktree, branch and pull request", () => {
-  for (const [i, login] of [ME, "ann", "rival"].entries()) {
+test("a run a person took with doing keeps its worktree, branch and pull request, on a project issue too", () => {
+  const cases = [ME, "ann", "rival"].flatMap((login) =>
+    [[], ["project"]].map((own) => ({ login, own })),
+  );
+  for (const [i, { login, own }] of cases.entries()) {
     const branch = `feat/person-${i}`;
     const made = madeBy("t3", "run", branch);
     letGoRun({
-      issue: { assignees: [login], labels: ["driving", "doing"] },
+      issue: { assignees: [login], labels: [...own, "driving", "doing"] },
       openPrs: [prFrom(9, branch, made.tip)],
     });
     assert.deepEqual(eventsOf(serveAsked().out).superseded, ["5"], login);
@@ -3855,46 +3802,6 @@ test("a run a person took with doing keeps its worktree, branch and pull request
     assert.deepEqual(openNow(), [9]);
     assert.equal(gitOut(made.path, "status", "--porcelain"), "?? uncommitted");
   }
-});
-
-test("cleaning a pj run keeps pj/<n>, its pull request and the worktrees of other runs", () => {
-  const open = madeBy("t3", "pj-5-6", "feat/6");
-  const ended = madeBy("t3", "pj-5-7", "feat/7");
-  const base = madeBy("t3", "pj-5-sync", "pj/5");
-  const earlier = madeBy("t4", "pj-5-8", "feat/8");
-  const project = madeBy("t3", "pj-50-9", "feat/9");
-  const plainRun = madeBy("t3", "run", "feat/plain");
-  const run = spawnSync(
-    join(plugin, "skills/pj-auto/scripts/run.sh"),
-    ["end", "5", ended.name, "--since", "origin/main"],
-    { cwd: work, env, encoding: "utf8" },
-  );
-  assert.equal((JSON.parse(run.stdout) as Json)["status"], "kept", run.stdout + run.stderr);
-  assert.equal(hasLocal("feat/7"), false);
-  letGoRun({
-    issue: { labels: ["project", "driving", "doing"] },
-    terminal: child("t3", "run", 5, true, "working", 1000, "/annetaan:ex-pj-auto 5"),
-    openPrs: [
-      prFrom(6, "feat/6", open.tip),
-      prFrom(7, "feat/7", ended.tip),
-      prFrom(5, "pj/5", base.tip),
-      prFrom(8, "feat/8", earlier.tip),
-    ],
-  });
-  serveAsked();
-  assert.match(reportOf(serveAsked().out), CLEANED);
-  for (const made of [open, ended, base]) {
-    assert.ok(!existsSync(made.path) && reportIn(made), made.name);
-  }
-  for (const made of [earlier, project, plainRun]) {
-    assert.ok(existsSync(made.path), made.name);
-  }
-  assert.deepEqual([onOrigin("feat/6"), onOrigin("feat/7")], ["", ""]);
-  assert.equal(hasLocal("feat/6"), false);
-  assert.equal(onOrigin("pj/5"), base.tip);
-  assert.ok(hasLocal("pj/5"));
-  assert.equal(onOrigin("feat/8"), earlier.tip);
-  assert.deepEqual(openNow(), [5, 8]);
 });
 
 test("cleaning leaves a branch of the same name whose commit on origin is not the run's", () => {

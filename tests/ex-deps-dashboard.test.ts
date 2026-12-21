@@ -63,7 +63,6 @@ const EMPTY: DepsReport = {
   sha: "abc",
   needs: [],
   waitsOnYou: [],
-  held: [],
   conflicts: [],
   stale: [],
 };
@@ -79,18 +78,11 @@ test("renderDepsDashboard renders each list in order and None. for an empty one"
   assert.deepEqual(headingsOf(before), ["Stale"]);
   const empty = renderDepsDashboard(EMPTY);
   assert.match(empty, /^Last run: me, 2026-12-18T12:00:00.000Z, at abc$/mu);
-  assert.deepEqual(headingsOf(empty), [
-    "Needs",
-    "Waiting on you",
-    "Held",
-    "Likely to conflict",
-    "Stale",
-  ]);
-  assert.equal(empty.match(/^None\.$/gmu)?.length, 5);
+  assert.deepEqual(headingsOf(empty), ["Needs", "Waiting on you", "Likely to conflict", "Stale"]);
+  assert.equal(empty.match(/^None\.$/gmu)?.length, 4);
   const full = renderDepsDashboard({
     ...EMPTY,
     needs: [{ blocked: 2, by: 1, why: "#2 uses #1" }],
-    held: [{ blocked: 4, by: 1, why: "#4 uses #1", action: "add" }],
     conflicts: [{ a: 5, b: 6, files: ["a.ts", "b.ts"] }],
     waitsOnYou: [{ number: 7, holds: [8, 9] }],
     stale: [{ number: 10, fingerprint: FP, tries: 0, problem: null }],
@@ -98,7 +90,6 @@ test("renderDepsDashboard renders each list in order and None. for an empty one"
   for (const line of [
     "## Needs\n\n- #2 waits on #1: #2 uses #1\n",
     "## Waiting on you\n\n- #7 waits on #8, #9\n",
-    "## Held\n\n- add: #4 waits on #1: #4 uses #1\n",
     "## Likely to conflict\n\n- #5 and #6 both change a.ts, b.ts\n",
     `- #10: tried 0 times (\`${FP}\`)\n`,
   ]) {

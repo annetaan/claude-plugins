@@ -5,7 +5,6 @@ import {
   claimWinner,
   stillOrphan,
   type Claim,
-  type Who,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
 import { giveBackStep, wayOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/give-back.ts";
 import {
@@ -84,14 +83,13 @@ const claim = (more: Partial<Claim> = {}): Claim => ({
   ...more,
 });
 
-const ME_ISSUE = { login: "me", project: false };
-const ME_PROJECT = { login: "me", project: true };
+const ME_LOGIN = "me";
 
-const claimCheck = (read: Claim, who: Who = ME_ISSUE): unknown =>
-  claimStep({ step: "ClaimCheck", claim: read }, who);
+const claimCheck = (read: Claim): unknown =>
+  claimStep({ step: "ClaimCheck", claim: read }, ME_LOGIN);
 
-const recoverRead = (read: Claim, who: Who = ME_ISSUE): unknown =>
-  claimStep({ step: "RecoverRead", claim: read }, who);
+const recoverRead = (read: Claim): unknown =>
+  claimStep({ step: "RecoverRead", claim: read }, ME_LOGIN);
 
 const CLAIM_DROPPED = { actions: [], end: "dropped" };
 const CLAIM_UNDONE = { actions: [{ do: "ClaimUndo" }], end: "dropped" };
@@ -100,19 +98,19 @@ const CLAIM_RECOVERED = { actions: [{ do: "RecoverUndo" }], end: "dropped" };
 test("claimStep: a claim announces only a takeover, and goes on only while every silent login is still takeable", () => {
   for (const orphan of [true, false]) {
     const taking = { gone: ["dead", "gone"], orphan };
-    assert.deepEqual(claimStep({ step: "Claim", ...taking }, ME_ISSUE), {
+    assert.deepEqual(claimStep({ step: "Claim", ...taking }, ME_LOGIN), {
       actions: [{ do: "TakeoverAnnounce", from: ["dead", "gone"] }],
       next: { step: "TakeoverCheck", ...taking },
     });
-    assert.deepEqual(claimStep({ step: "Claim", gone: [], orphan }, ME_ISSUE), {
+    assert.deepEqual(claimStep({ step: "Claim", gone: [], orphan }, ME_LOGIN), {
       actions: [],
       next: { step: "ClaimRead", gone: [], orphan },
     });
     assert.deepEqual(
-      claimStep({ step: "TakeoverCheck", ...taking, takeable: false }, ME_ISSUE),
+      claimStep({ step: "TakeoverCheck", ...taking, takeable: false }, ME_LOGIN),
       CLAIM_DROPPED,
     );
-    assert.deepEqual(claimStep({ step: "TakeoverCheck", ...taking, takeable: true }, ME_ISSUE), {
+    assert.deepEqual(claimStep({ step: "TakeoverCheck", ...taking, takeable: true }, ME_LOGIN), {
       actions: [],
       next: { step: "ClaimRead", ...taking },
     });
@@ -121,7 +119,7 @@ test("claimStep: a claim announces only a takeover, and goes on only while every
 
 test("claimStep: the read before the claim drops what a person took and an orphan that is none any more, else removes the silent logins and adds its own", () => {
   const read = (more: Partial<Claim>, orphan: boolean, gone: readonly string[] = []): unknown =>
-    claimStep({ step: "ClaimRead", gone, orphan, claim: claim(more) }, ME_ISSUE);
+    claimStep({ step: "ClaimRead", gone, orphan, claim: claim(more) }, ME_LOGIN);
   const free = { assignees: [], winner: null };
   const added = { actions: [{ do: "ClaimAdd" }], next: { step: "ClaimCheck" } };
   assert.deepEqual(read(free, false), added);
@@ -149,21 +147,20 @@ test("claimStep: a claim another assignee won takes the login off, labelled doin
 });
 
 test("claimStep: a claim won on an issue a person took by hand writes nothing, with ask or driving too", () => {
-  for (const labels of [["doing"], ["doing", "ask"], ["doing", "driving"]]) {
+  for (const labels of [["doing"], ["doing", "ask"], ["doing", "driving"], ["project", "doing"]]) {
     assert.deepEqual(claimCheck(claim({ labels })), CLAIM_DROPPED, labels.join());
   }
 });
 
 test("claimStep: a claim won on an issue labelled ask takes the login off", () => {
   assert.deepEqual(claimCheck(claim({ labels: ["ask"] })), CLAIM_UNDONE);
-  assert.deepEqual(claimCheck(claim({ labels: ["ask", "doing"] }), ME_PROJECT), CLAIM_UNDONE);
 });
 
-test("claimStep: a claim won with neither labels the issue driving once and starts the run, and doing on a parent holds nothing back", () => {
+test("claimStep: a claim won with neither labels the issue driving once and starts the run", () => {
   const labelled = { actions: [{ do: "ClaimDriving" }], end: "started" };
   assert.deepEqual(claimCheck(claim()), labelled);
   assert.deepEqual(claimCheck(claim({ labels: ["driving"] })), { actions: [], end: "started" });
-  assert.deepEqual(claimCheck(claim({ labels: ["project", "doing"] }), ME_PROJECT), labelled);
+  assert.deepEqual(claimCheck(claim({ labels: ["project"] })), labelled);
 });
 
 test("claimStep: the recovery takes the login off a claim that is lost or incomplete, and leaves a complete one and a person's", () => {
@@ -182,23 +179,23 @@ const LET_GO = [{ do: "LetGo" }, { do: "Removed" }];
 
 test("giveBackStep: a release and a return announce themselves first, and a finish reads first", () => {
   for (const kind of ["Release", "Return"] as const) {
-    assert.deepEqual(giveBackStep({ step: "GiveBack", kind }, ME_ISSUE), {
+    assert.deepEqual(giveBackStep({ step: "GiveBack", kind }, ME_LOGIN), {
       actions: [{ do: "GiveBackAnnounce" }],
       next: { step: "GiveBackCheck", kind },
     });
   }
-  assert.deepEqual(giveBackStep({ step: "GiveBack", kind: "Finish" }, ME_ISSUE), {
+  assert.deepEqual(giveBackStep({ step: "GiveBack", kind: "Finish" }, ME_LOGIN), {
     actions: [],
     next: { step: "FinishRead" },
   });
 });
 
 test("giveBackStep: a finish goes on only with a return comment of this run", () => {
-  assert.deepEqual(giveBackStep({ step: "FinishRead", commented: true }, ME_ISSUE), {
+  assert.deepEqual(giveBackStep({ step: "FinishRead", commented: true }, ME_LOGIN), {
     actions: [{ do: "GiveBackAnnounce" }],
     next: { step: "GiveBackCheck", kind: "Finish" },
   });
-  assert.deepEqual(giveBackStep({ step: "FinishRead", commented: false }, ME_ISSUE), {
+  assert.deepEqual(giveBackStep({ step: "FinishRead", commented: false }, ME_LOGIN), {
     actions: LET_GO,
     end: "unreturned",
   });
@@ -210,11 +207,11 @@ test("giveBackStep: a give-back another login is taking over is let go, and else
     ["Return", "ReturnClaim"],
     ["Finish", "FinishClaim"],
   ] as const) {
-    assert.deepEqual(giveBackStep({ step: "GiveBackCheck", kind, contested: true }, ME_ISSUE), {
+    assert.deepEqual(giveBackStep({ step: "GiveBackCheck", kind, contested: true }, ME_LOGIN), {
       actions: LET_GO,
       end: "superseded",
     });
-    assert.deepEqual(giveBackStep({ step: "GiveBackCheck", kind, contested: false }, ME_ISSUE), {
+    assert.deepEqual(giveBackStep({ step: "GiveBackCheck", kind, contested: false }, ME_LOGIN), {
       actions: [],
       next: { step },
     });
@@ -222,12 +219,14 @@ test("giveBackStep: a give-back another login is taking over is let go, and else
 });
 
 test("giveBackStep: a release edits only an issue it holds, removes the tab after the edit, and lets a person's go", () => {
-  const released = (read: Claim, who: Who = ME_ISSUE): unknown =>
-    giveBackStep({ step: "ReleaseClaim", claim: read }, who);
+  const released = (read: Claim): unknown =>
+    giveBackStep({ step: "ReleaseClaim", claim: read }, ME_LOGIN);
   const edited = { actions: [{ do: "ReleaseEdit" }, { do: "Removed" }], end: "released" };
   assert.deepEqual(released(claim({ labels: ["driving"] })), edited);
-  assert.deepEqual(released(claim({ labels: ["project", "doing"] }), ME_PROJECT), edited);
-  assert.deepEqual(released(claim({ labels: ["doing"] })), { actions: LET_GO, end: "superseded" });
+  assert.deepEqual(released(claim({ labels: ["project", "driving"] })), edited);
+  for (const labels of [["doing"], ["project", "doing"]]) {
+    assert.deepEqual(released(claim({ labels })), { actions: LET_GO, end: "superseded" });
+  }
   for (const more of [
     { open: false },
     { assignees: [], winner: null },
@@ -239,7 +238,7 @@ test("giveBackStep: a release edits only an issue it holds, removes the tab afte
 
 test("giveBackStep: a return goes on only with an issue it holds, and takes its login off one it lost but not off a person's", () => {
   const returned = (more: Partial<Claim>): unknown =>
-    giveBackStep({ step: "ReturnClaim", claim: claim(more) }, ME_ISSUE);
+    giveBackStep({ step: "ReturnClaim", claim: claim(more) }, ME_LOGIN);
   const unassigned = {
     actions: [{ do: "ReturnUnassign" }, ...LET_GO],
     end: "superseded",
@@ -257,11 +256,11 @@ test("giveBackStep: a return goes on only with an issue it holds, and takes its 
 
 test("giveBackStep: a return comments once, then adds ask, then releases, then removes the tab", () => {
   const rest = [{ do: "ReturnAsk" }, { do: "ReturnRelease" }, { do: "Removed" }];
-  assert.deepEqual(giveBackStep({ step: "ReturnComment", commented: false }, ME_ISSUE), {
+  assert.deepEqual(giveBackStep({ step: "ReturnComment", commented: false }, ME_LOGIN), {
     actions: [{ do: "ReturnComment" }, ...rest],
     end: "returned",
   });
-  assert.deepEqual(giveBackStep({ step: "ReturnComment", commented: true }, ME_ISSUE), {
+  assert.deepEqual(giveBackStep({ step: "ReturnComment", commented: true }, ME_LOGIN), {
     actions: rest,
     end: "returned",
   });
@@ -269,7 +268,7 @@ test("giveBackStep: a return comments once, then adds ask, then releases, then r
 
 test("giveBackStep: a finish takes a left driving off an issue given back, and lets every other go", () => {
   const finished = (more: Partial<Claim>): unknown =>
-    giveBackStep({ step: "FinishClaim", claim: claim(more) }, ME_ISSUE);
+    giveBackStep({ step: "FinishClaim", claim: claim(more) }, ME_LOGIN);
   const free = { assignees: [], winner: null };
   assert.deepEqual(finished({ ...free, labels: ["ask", "driving"] }), {
     actions: [{ do: "FinishEdit" }, { do: "Removed" }],
@@ -394,7 +393,7 @@ test("renderHeartbeat writes the issues of the runs that go in ascending order, 
       going: [
         { kind: "workflow", issue: 12, url: `${URL}/12` },
         { kind: "deps", issue: null, url: null },
-        { kind: "pj-auto", issue: 7, url: `${URL}/7` },
+        { kind: "workflow", issue: 7, url: `${URL}/7` },
       ],
     }),
   );
@@ -407,7 +406,7 @@ test("renderHeartbeat writes the issues of the runs that go in ascending order, 
       "Issues: #7, #12",
       `- workflow #12 ${URL}/12`,
       "- ex-deps",
-      `- pj-auto #7 ${URL}/7`,
+      `- workflow #7 ${URL}/7`,
       "Updated: 2026-12-17T12:00:00.000Z",
     ].join("\n"),
   );
@@ -592,8 +591,8 @@ test("silentMachinesOf maps the silent machines of other logins to the issue eac
 
 test("stillOrphan holds only for an open issue of the login labelled driving, with no ask and not taken by hand", () => {
   const held = claim({ labels: ["driving"] });
-  assert.equal(stillOrphan(held, "ME", false), true);
-  assert.equal(stillOrphan({ ...held, labels: ["driving", "doing"] }, "me", true), true);
+  assert.equal(stillOrphan(held, "ME"), true);
+  assert.equal(stillOrphan({ ...held, labels: ["project", "driving"] }, "me"), true);
   for (const gone of [
     { ...held, open: false },
     { ...held, assignees: [], winner: null },
@@ -601,8 +600,9 @@ test("stillOrphan holds only for an open issue of the login labelled driving, wi
     { ...held, labels: [] },
     { ...held, labels: ["driving", "ask"] },
     { ...held, labels: ["driving", "doing"] },
+    { ...held, labels: ["project", "driving", "doing"] },
   ]) {
-    assert.equal(stillOrphan(gone, "me", false), false, JSON.stringify(gone));
+    assert.equal(stillOrphan(gone, "me"), false, JSON.stringify(gone));
   }
 });
 
@@ -690,9 +690,6 @@ const open = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({
   url: `${URL}/${number}`,
   labels: [],
   assignees: [],
-  project: false,
-  started: false,
-  inProject: false,
   inSet: true,
   hold: false,
   blockedBy: [],
@@ -709,18 +706,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
       open(9, { labels: ["ask"], title: "Pick a name" }),
       open(10, { labels: ["ask"] }),
     ],
-    [
-      { why: "hold", url: `${URL}/10`, blocks: [`${URL}/11`] },
-      {
-        why: "project",
-        url: `${URL}/7`,
-        next: "user",
-        reason: "held",
-        issues: [`${URL}/8`],
-      },
-      { why: "project", url: `${URL}/12`, next: "stop", reason: "no From: line", issues: [] },
-      { why: "taken", url: `${URL}/13`, prs: [] },
-    ],
+    [{ why: "hold", url: `${URL}/10`, blocks: [`${URL}/11`] }],
     [{ number: 40, title: "Done", url: "https://github.com/o/r/pull/40" }],
   );
   assert.deepEqual(
@@ -729,8 +715,6 @@ test("renderDashboardBody holds no time and no @ mention", () => {
   );
   assert.deepEqual(snapshot.waits, [
     { label: "hold", url: `${URL}/10`, detail: `holds back ${URL}/11` },
-    { label: "project", url: `${URL}/7`, detail: "waits on you: held" },
-    { label: "project", url: `${URL}/12`, detail: "stopped: no From: line" },
     { label: "ask", url: `${URL}/9`, detail: "Pick a name" },
   ]);
   const body = renderDashboardBody(snapshot);
@@ -842,7 +826,6 @@ const CLOSING =
 
 const BARE: ReturnContext = {
   outcome: "asks",
-  kind: "workflow",
   stop: null,
   session: null,
   prs: [],
@@ -893,7 +876,6 @@ test("renderReturnComment names the stop and the session", () => {
 test("renderReturnComment of oversized sections stays within MAX_COMMENT_CHARS and keeps the header, PRs, reason and closing line", () => {
   const ctx: ReturnContext = {
     outcome: "exited",
-    kind: "workflow",
     stop: null,
     session: "1-2",
     prs: [{ url: "https://github.com/o/r/pull/9", draft: true, state: "OPEN" }],
@@ -948,33 +930,28 @@ const SOURCES: ReturnSources = {
   impossible: { reason: "feasibility", check: "none" },
 };
 
-const WORKFLOW = { kind: "workflow", stop: "question", session: "1-2" } as const;
-const PJ_AUTO = { ...WORKFLOW, kind: "pj-auto" } as const;
+const RUN = { stop: "question", session: "1-2" } as const;
 
 test("returnContextOf picks the sources per outcome", () => {
   const open9 = [{ url: "https://github.com/o/r/pull/9", draft: true, state: "OPEN" }];
   const pick = (ctx: ReturnContext) => [ctx.notApproved, ctx.impossible?.reason ?? null];
-  const asks = returnContextOf("asks", PJ_AUTO, SOURCES);
+  const asks = returnContextOf("asks", RUN, SOURCES);
   assert.deepEqual(asks.prs, open9);
-  assert.deepEqual([asks.kind, asks.stop, asks.session], ["pj-auto", "question", "1-2"]);
+  assert.deepEqual([asks.stop, asks.session], ["question", "1-2"]);
   assert.deepEqual(pick(asks), [null, null]);
-  assert.deepEqual(pick(returnContextOf("ended", WORKFLOW, SOURCES)), ["a finding", null]);
+  assert.deepEqual(pick(returnContextOf("ended", RUN, SOURCES)), ["a finding", null]);
   assert.deepEqual(
     pick(
-      returnContextOf("ended", WORKFLOW, {
+      returnContextOf("ended", RUN, {
         ...SOURCES,
         prs: [{ url: "https://github.com/o/r/pull/7", draft: false, state: "OPEN" }],
       }),
     ),
     [null, "feasibility"],
   );
-  assert.deepEqual(pick(returnContextOf("ended", PJ_AUTO, SOURCES)), [null, null]);
-  assert.deepEqual(pick(returnContextOf("error", WORKFLOW, SOURCES)), [null, "feasibility"]);
-  assert.deepEqual(pick(returnContextOf("exited", WORKFLOW, SOURCES)), [
-    "a finding",
-    "feasibility",
-  ]);
-  assert.equal(returnContextOf("exited", PJ_AUTO, SOURCES).outcome, "exited");
+  assert.deepEqual(pick(returnContextOf("error", RUN, SOURCES)), [null, "feasibility"]);
+  assert.deepEqual(pick(returnContextOf("exited", RUN, SOURCES)), ["a finding", "feasibility"]);
+  assert.equal(returnContextOf("exited", RUN, SOURCES).outcome, "exited");
 });
 
 test("returnContextOf gives the unanswered questions of design.md, then those of questions.md, for every outcome", () => {
@@ -984,12 +961,10 @@ test("returnContextOf gives the unanswered questions of design.md, then those of
     "### Drop the issue?\n\n- Drop",
   ].join("\n\n");
   for (const outcome of ["asks", "error", "ended", "exited"] as const) {
-    for (const run of [WORKFLOW, PJ_AUTO]) {
-      assert.equal(returnContextOf(outcome, run, SOURCES).unansweredQuestions, questions);
-    }
+    assert.equal(returnContextOf(outcome, RUN, SOURCES).unansweredQuestions, questions);
   }
   assert.equal(
-    returnContextOf("asks", WORKFLOW, { ...SOURCES, designMd: null, questionsMd: null })
+    returnContextOf("asks", RUN, { ...SOURCES, designMd: null, questionsMd: null })
       .unansweredQuestions,
     null,
   );

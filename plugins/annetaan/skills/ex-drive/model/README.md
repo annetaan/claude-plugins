@@ -208,8 +208,8 @@ races:
 
 ## What the model does not cover
 
-- The dashboard bodies' content and rendering, which the drive edits with no lock, ex-deps's own judging, `room.sh` and the usage windows, pj-auto's own
-  steps, and Herdr.app.
+- The dashboard bodies' content and rendering, which the drive edits with no lock, ex-deps's own judging, `room.sh` and the usage
+  windows, and Herdr.app.
 - The order between the members: the weekly spare, the age of a reading and the 15 minutes. `tests/ex-drive-deal.test.ts`
   checks them.
 - A third drive, which may take over an issue while a stopped machine still announces it. `tests/ex-drive-pick.test.ts`
@@ -241,8 +241,6 @@ races:
   and its assignment. The drive starts nothing, but its login stays assigned.
 - More than one file, a directory that covers a path, the files the `merge-resolver` settles, and the needs between
   issues. `tests/ex-deps-graph.test.ts` checks them.
-- Project parents. A parent that is begun, started or labelled `doing`, holds back the conflicting issues that are
-  not, also while it waits on a person. `tests/ex-drive-pick.test.ts` checks it.
 - The order inside a rank of the pick: the fewest conflicts first, an issue overtaken 12 hours ago before the others,
   the place it keeps behind a drive's run, and the slot that an issue whose claim failed leaves to the next one. The
   model's two issues are drawn alike, so which goes first changes no promise, and a kept place only starts less.
@@ -288,7 +286,7 @@ It leaves out:
 - The return comment a return tries again. The code finds the comment of its first try and writes no second one, and
   the model repeats the step, because a second comment changes nothing any promise reads.
 - Inputs no trace gives: two live locks in one read, because the model's `Take` reads and posts in one step, several
-  assign events of one login, logins in other letter cases, project parents, and a run that works again after it asked.
+  assign events of one login, logins in other letter cases, and a run that works again after it asked.
 
 ## Running it
 

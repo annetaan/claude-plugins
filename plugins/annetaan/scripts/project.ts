@@ -26,7 +26,6 @@ import {
   type BlockerNode,
   type Graph,
   type IssueView,
-  type Next,
   type ParentNode,
   type Project,
   type PullRequest,
@@ -866,9 +865,6 @@ export const readParent = (parent: number, where: string): ParentNode =>
 
 export const readProject = (parent: number, where: string): Project =>
   viewOf(loadIn(parent, where), false).view;
-
-export const readExpressNext = (parent: number, where: string): Next =>
-  nextStep(viewOf(loadIn(parent, where), true).view);
 
 export const startableAfter = (
   proj: Project,

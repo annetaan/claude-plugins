@@ -17,13 +17,10 @@ export type GraphIssue = {
   readonly number: number;
   readonly inSet: boolean;
   readonly hold: boolean;
-  readonly started: boolean;
   readonly record: DepsRecord | null;
 };
 
 export type Change = { readonly blocked: number; readonly by: number; readonly why: string };
-
-export type Held = Change & { readonly action: "add" | "remove" };
 
 export type Conflict = {
   readonly a: number;
@@ -46,7 +43,6 @@ export type OkPlan = {
   readonly added: readonly Change[];
   readonly removed: readonly Change[];
   readonly keptOff: readonly Edge[];
-  readonly held: readonly Held[];
   readonly waitsOnYou: readonly Wait[];
   readonly records: readonly RecordLists[];
 };
@@ -221,7 +217,6 @@ export const derive = (issues: readonly GraphIssue[], github: readonly Edge[]): 
   const byNo = new Map(issues.map((issue) => [issue.number, issue]));
   const open = (n: number): boolean => byNo.has(n);
   const inSet = (n: number): boolean => byNo.get(n)?.inSet === true;
-  const started = (n: number): boolean => byNo.get(n)?.started === true;
   const holds = new Set(issues.filter((issue) => issue.hold).map((issue) => issue.number));
   const onGithub = new Set(github.map(keyOf));
   const owned = new Set(
@@ -249,7 +244,7 @@ export const derive = (issues: readonly GraphIssue[], github: readonly Edge[]): 
     )
     .filter((need) => !keptOff.has(keyOf(need)))
     .toSorted((x, y) => x.blocked - y.blocked || x.by - y.by);
-  const kept = github.filter((edge) => !owned.has(keyOf(edge)) || started(edge.blocked));
+  const kept = github.filter((edge) => !owned.has(keyOf(edge)));
   const cycle = findCycle([...kept, ...needs]);
   if (cycle.length > 0) {
     return { status: "cycle", cycle };
@@ -257,7 +252,6 @@ export const derive = (issues: readonly GraphIssue[], github: readonly Edge[]): 
   const wanted = new Set(needs.map(keyOf));
   const added: Change[] = [];
   const removed: Change[] = [];
-  const held: Held[] = [];
   const ownedAfter = new Map<number, number[]>();
   const own = (edge: Edge): void => {
     ownedAfter.set(edge.blocked, [...(ownedAfter.get(edge.blocked) ?? []), edge.by]);
@@ -267,8 +261,6 @@ export const derive = (issues: readonly GraphIssue[], github: readonly Edge[]): 
       if (owned.has(keyOf(need))) {
         own(need);
       }
-    } else if (started(need.blocked)) {
-      held.push({ ...need, action: "add" });
     } else {
       added.push(need);
       own(need);
@@ -280,13 +272,10 @@ export const derive = (issues: readonly GraphIssue[], github: readonly Edge[]): 
       if (!open(by) || !onGithub.has(keyOf(edge)) || wanted.has(keyOf(edge))) {
         continue;
       }
-      const why = inSet(issue.number) && inSet(by) ? "no longer needed" : "out of the set";
-      if (started(issue.number)) {
-        held.push({ ...edge, why, action: "remove" });
-        own(edge);
-      } else {
-        removed.push({ ...edge, why });
-      }
+      removed.push({
+        ...edge,
+        why: inSet(issue.number) && inSet(by) ? "no longer needed" : "out of the set",
+      });
     }
   }
   const finalEdges = [
@@ -324,7 +313,6 @@ export const derive = (issues: readonly GraphIssue[], github: readonly Edge[]): 
     added,
     removed: removed.toSorted((x, y) => x.blocked - y.blocked || x.by - y.by),
     keptOff: keptOffAfter,
-    held,
     waitsOnYou,
     records,
   };

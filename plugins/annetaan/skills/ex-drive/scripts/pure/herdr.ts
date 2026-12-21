@@ -8,7 +8,7 @@ import {
 import { KEEP_DEFAULT, keepOf, type Percent } from "../../../../scripts/pure/room.ts";
 import type { HeldWhy } from "./report.ts";
 
-export type Kind = "workflow" | "pj-auto" | "deps";
+export type Kind = "workflow" | "deps";
 
 export const CLONE_LABEL = "annetaan.ex-drive.clone";
 export const RUNS_LABEL = "annetaan.ex-drive.runs";
@@ -93,7 +93,7 @@ export type DriveTerminal = {
 
 export type Start =
   | { readonly kind: "deps"; readonly issue: null; readonly url: null }
-  | { readonly kind: "workflow" | "pj-auto"; readonly issue: number; readonly url: string };
+  | { readonly kind: "workflow"; readonly issue: number; readonly url: string };
 
 export const DEPS_START: Start = { kind: "deps", issue: null, url: null };
 
@@ -114,8 +114,6 @@ const POSITIVE = /^[1-9][0-9]*$/u;
 export const countOf = (text: string | undefined): number | null =>
   text !== undefined && POSITIVE.test(text) ? Number(text) : null;
 
-const PJ_AUTO = "/annetaan:ex-pj-auto ";
-
 const SESSION_FLAG = "--session-id";
 
 const sessionOf = (argv: readonly string[]): string | null => {
@@ -130,10 +128,9 @@ export const driveTerminalOf = (detail: CoreDetail): DriveTerminal | null => {
   if (role === null || role === "drive") {
     return null;
   }
-  const prompt = detail.argv?.at(-1) ?? "";
   return {
     terminal: detail.address,
-    kind: role === "deps" ? "deps" : prompt.startsWith(PJ_AUTO) ? "pj-auto" : "workflow",
+    kind: role === "deps" ? "deps" : "workflow",
     issue: role === "deps" ? null : countOf(detail.labels?.[ISSUE_LABEL]),
     live: detail.state === "live",
     status: detail.status?.state ?? null,
@@ -295,16 +292,8 @@ export const remoteName = (space: string, topic: string): string => `${space}: $
 export const topicOf = (start: Start): string =>
   start.kind === "deps" ? "ex-deps" : `#${start.issue}`;
 
-const promptOf = (start: Start): string => {
-  switch (start.kind) {
-    case "deps":
-      return "/annetaan:ex-deps";
-    case "pj-auto":
-      return `${PJ_AUTO}${start.issue}`;
-    case "workflow":
-      return `/annetaan:ex-workflow ${start.url}`;
-  }
-};
+const promptOf = (start: Start): string =>
+  start.kind === "deps" ? "/annetaan:ex-deps" : `/annetaan:ex-workflow ${start.url}`;
 
 export const serveArgv = (space: string, plugin: string, script: string): readonly string[] => [
   "env",

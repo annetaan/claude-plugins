@@ -33,7 +33,7 @@ run takes it. Otherwise the run files your request as a new issue, in the reposi
 shows you its URL before the design starts. Either way the issue is assigned to you, labelled `doing`, or `driving` when
 a drive started the run, and is the request from then on: the design session and the review read it there. The pull
 request body starts with `Closes #<n>`, so the merge into the default branch closes it. The run stops before anything
-else when the issue you name is closed, a pull request, of another repository, part of a pj project, assigned to someone
+else when the issue you name is closed, a pull request, of another repository, assigned to someone
 else, or labelled `ask` and assigned to nobody. Such an `ask` issue waits on an answer: remove the label once it is
 answered, then start the run again. An issue already assigned to you and labelled `doing` is taken without writing
 anything to it. An issue your own [ex-drive](../ex-drive/SKILL.md) runs gets `doing` too, and the drive then ends its
@@ -67,7 +67,7 @@ tasks left; when a boundary of the plan no longer holds, it redraws the tasks le
 The start message lists the tasks, so you can say stop. The last task's evidence holds every acceptance criterion of
 the design, because its tree is the whole change.
 
-Given an issue labelled `project` with no sub-issue, the run carries the whole project: the issue's goal, design and
+Given an issue labelled `project`, the run carries the whole project: the issue's goal, design and
 out of scope are the request, its decisions become the design's questions, ticked ones answered, the run starts from
 the branch on its `From:` line, and a `Roadmap:` line gets a last task that takes the roadmap entry out.
 

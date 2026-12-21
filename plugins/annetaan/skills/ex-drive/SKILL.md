@@ -8,9 +8,9 @@ description: Keeps express runs going on the repository's open issues, in Herdr.
 Keeps express runs going in tabs of a Herdr.app space, and looks at GitHub again every 2 minutes, until its tab
 closes. The drive is one Claude Code session in a tab of its own, `ex-drive`. It starts `/annetaan:ex-deps` when an
 issue changed since ex-deps last judged it, at most 2 times for one text, then up to `runs` runs, each in a tab of its
-own: `/annetaan:ex-workflow` for a plain issue and `/annetaan:ex-pj-auto` for a project parent. It starts anything
-only while the usage windows have room, keeping 20% of the 5-hour window and `keep` percent of the 7-day one unused,
-and never stops a run already going. One script, `drive.sh`, makes every decision; the plugin README describes them.
+own: `/annetaan:ex-workflow` with the issue, also for one labelled `project`. It starts anything only while the usage
+windows have room, keeping 20% of the 5-hour window and `keep` percent of the 7-day one unused, and never stops a run
+already going. One script, `drive.sh`, makes every decision; the plugin README describes them.
 
 The drive does not run two issues at once when their ex-deps records show changes that are likely to conflict. That
 saves merge work and is no guarantee: the judge predicts the files from the issue's text and cannot name all of them,
@@ -77,7 +77,7 @@ belongs in a session of its own.
   run back on its issue, or when another machine or person holds the issue now or is taking it over.
 - On GitHub the drive writes only its claims, the dashboard issue's body, its own machine comment, and a
   stopped run's return comment and labels, and nothing on an issue another machine or person holds, except that it takes
-  `driving` off a plain issue labelled `doing`. On an issue it holds and runs, it puts a missing `driving` back and
+  `driving` off an issue labelled `doing`. On an issue it holds and runs, it puts a missing `driving` back and
   takes off an `ask` that another machine's late return added.
 - When another machine took a run's issue, the drive closes that run's open pull request, deletes its branches and
   removes its worktrees, with the work reports moved to the main clone. When a person took it, all of these stay.
