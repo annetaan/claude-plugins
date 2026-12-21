@@ -2,7 +2,7 @@
 
 > This file is read by the main session of a standalone run invoked with `mode=express` in its args, as `/annetaan:ex-workflow` invokes it, and again after a context summary while `express` of `flow.sh status <WT>` is true. The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
 
-The `mode=express` token sets the mode of this run only, and it is not part of the request, as `level=<level>` is not: **The issue** in `standalone.md` leaves it out. An express run asks the user only a question that cannot be taken back, and takes the recommended answer of every other. **The opt-in** comes before every step, and each later section replaces the step of the same name in `standalone.md` or `worktree.md`. Every other step runs as written: a feasibility of "no" or "conditional", a change to the design itself, `Split: pj-plan`, the design review and the resume check-in question stay as they are.
+The `mode=express` token sets the mode of this run only, and it is not part of the request, as `level=<level>` is not: **The issue** in `standalone.md` leaves it out. An express run asks the user only a question that cannot be taken back, and takes the recommended answer of every other. **The opt-in** comes before every step, and each later section replaces the step of the same name in `standalone.md` or `worktree.md`. Every other step runs as written: a feasibility of "no" or "conditional", a change to the design itself, a redraw of the remaining tasks, the design review and the resume check-in question stay as they are.
 
 ## The opt-in
 
@@ -28,10 +28,10 @@ The start message also lists each answer the run took, as `<question>: <option> 
 
 ## The round cap
 
-At the cap of scope `work`, or when no seat reports again in `work`, in any round, the run asks nothing.
+At the cap of a scope `task-<k>`, or when no seat reports again in it, in any round, the run asks nothing, and the cap ends the plan at that task: the tasks after it do not run.
 
-1. Write `<WORKDIR>/not-approved.md`: one line `- <id>: <title>` per finding in `open` of `flow.sh status <WT>`, its title from the round file that raised it, or `- No seat reported in round <r>.` when no seat reported, and nothing else.
-2. Run `<plugin>/scripts/flow.sh prompt <WT> commit work` and go to **Commit** in `loop.md` with it. The commit prompt now says that the change did not pass review.
+1. Write `<WORKDIR>/not-approved.md`: one line `- <id>: <title>` per finding in `open` of `flow.sh status <WT>`, its title from the round file that raised it, or `- No seat reported in round <r>.` when no seat reported, then one line `- Not started: task <j>, <name>` per task of `<WORKDIR>/plan.md` after task `<k>`, and nothing else.
+2. Run `<plugin>/scripts/flow.sh prompt <WT> commit task-<k>` and go to **Commit** in `loop.md` with it, asking for no detail. The commit prompt now says that the task did not pass review. `next` of `flow.sh status <WT>` goes to the finish once that commit is in.
 3. **Bringing the base in**, **The work report**, **The pull request** and **The decisions** run as for an approved change. `gh pr create` gets `--draft`, and the work report opens with `## Not approved`.
 
 `ex-workflow` merges no draft. At the cap of scope `merge` the run stops as `standalone.md` says: a half merge cannot be committed.

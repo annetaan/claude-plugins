@@ -17,9 +17,9 @@ root. **The repository's conventions outrank this file.**
 1. **Read the issue before the design.** Run `gh issue view <n> --json title,body,comments` with the number your
    prompt gives, and write `## From the issue`: what done looks like, from the issue alone. Do not open
    `<WORKDIR>/design.md` before this part is written.
-2. Read `<WORKDIR>/design.md`, and the code in the worktree it names.
+2. Read `<WORKDIR>/design.md`, `<WORKDIR>/plan.md` and `<WORKDIR>/detail/task-1.md`, and the code in the worktree it names.
 3. Write `## Findings`, or `None.` alone under it when there are none. Look for two things only.
-   - **`misread`**: the design answers another question than the issue asks, or drops or contradicts a requirement
+   - **`misread`**: the design or the plan answers another question than the issue asks, or drops or contradicts a requirement
      of the issue. Quote the issue and the design.
    - **`false-premise`**: a premise of the design about the code does not hold. Prove it with a command and what it
      printed, as `Command:` and `Printed:`. What you did not run is no finding.

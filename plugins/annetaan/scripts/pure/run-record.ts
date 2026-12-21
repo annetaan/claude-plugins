@@ -1,7 +1,7 @@
 import { LEVEL_SEATS } from "./agent-table.ts";
 import { isDecisions, showAgents, showSeats, type Decisions, type Runner } from "./level-file.ts";
 import type { PhaseEntry } from "./phases.ts";
-import { scopeState, type ReviewDir, type ScopeState } from "./review-file.ts";
+import { scopesIn, scopeState, type ReviewDir, type ScopeState } from "./review-file.ts";
 import { DIGIT } from "./text.ts";
 
 const ENTRIES = ["standalone", "pr", "issue", "sync"] as const;
@@ -32,6 +32,8 @@ export type RunRecord = {
 
 export type RunFiles = {
   readonly design: string | null;
+  readonly plan: string | null;
+  readonly details: readonly string[];
   readonly notes: string | null;
   readonly adaptations: string | null;
   readonly merge: string | null;
@@ -46,6 +48,8 @@ export type NextStep =
   | "design-file"
   | "design-review"
   | "open-questions"
+  | "plan-file"
+  | "detail"
   | "bring-base-in"
   | "merge-task"
   | "implement"
@@ -59,7 +63,7 @@ export type NextStep =
   | "decisions"
   | "done";
 
-export type RunScope = "work" | "merge";
+export type RunScope = `task-${number}` | "merge";
 
 export type Step = { readonly next: NextStep; readonly scope: RunScope | null };
 
@@ -69,6 +73,7 @@ export type RunFacts = {
   readonly progress: readonly string[];
   readonly dirty: boolean;
   readonly merging: boolean;
+  readonly tasks: readonly string[] | null;
   readonly step: Step;
   readonly files: RunFiles;
 };
@@ -79,6 +84,7 @@ export type RunState = {
   readonly dirty: boolean;
   readonly merging: boolean;
   readonly pushed: boolean;
+  readonly tasks: readonly string[] | null;
   readonly files: Readonly<RunFiles>;
   readonly review: ReviewDir;
 };
@@ -357,13 +363,21 @@ export const statusFields = (record: RunRecord, facts: RunFacts) => ({
   progress: [...facts.progress],
   dirty: facts.dirty,
   merging: facts.merging,
+  tasks: facts.tasks === null ? null : [...facts.tasks],
   next: facts.step.next,
-  files: { ...facts.files },
+  files: { ...facts.files, details: [...facts.files.details] },
   scope: facts.step.scope,
 });
 
 const approves = (review: ReviewDir, scope: RunScope): boolean =>
   scopeState(review, scope).verdict === "approve";
+
+const taskScope = (k: number): RunScope => `task-${k}`;
+
+const isTaskScope = (scope: string): scope is RunScope => /^task-[1-9][0-9]*$/u.test(scope);
+
+const hasDetail = (files: Readonly<RunFiles>, k: number): boolean =>
+  files.details.some((path) => path.endsWith(`detail/task-${k}.md`));
 
 const roundStep = (state: Readonly<ScopeState>, seats: readonly string[]): NextStep => {
   const { verdict, open, cap, seatFiles, evidence } = state;
@@ -395,18 +409,24 @@ const inScope = (
 const outside = (next: NextStep): Step => ({ next, scope: null });
 
 const designStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): NextStep | null => {
-  const { files, branch } = state;
+  const { files, branch, tasks } = state;
   if (record.entry === "issue") {
     if (files.design === null) {
       return "design-file";
     }
-    return record.designSession === null ? "design" : null;
+    if (record.designSession === null) {
+      return "design";
+    }
+    return tasks === null ? "plan-file" : null;
   }
   if (record.designSession === null) {
     return "design";
   }
   if (files.design === null) {
     return "design-file";
+  }
+  if (tasks === null || !hasDetail(files, 1)) {
+    return "plan-file";
   }
   if (branch === null) {
     return files.designReview === null ? "design-review" : "open-questions";
@@ -429,7 +449,7 @@ const finishStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): Nex
 };
 
 export const nextStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): Step => {
-  const { progress, dirty, merging, review, pushed, files } = state;
+  const { progress, dirty, merging, review, pushed, files, tasks } = state;
   if (record.entry === "pr" || record.entry === "sync") {
     if (merging) {
       return inScope(record, state, "merge");
@@ -446,11 +466,21 @@ export const nextStep = (record: Readonly<RunRecord>, state: Readonly<RunState>)
   if (merging) {
     return inScope(record, state, "merge");
   }
-  const settled = approves(review, "work") || files.notApproved !== null;
-  if (settled && !dirty && progress.length > 0) {
-    return outside(finishStep(record, state));
+  const approved = [...scopesIn(review)].filter(
+    (scope) => isTaskScope(scope) && approves(review, scope),
+  ).length;
+  const done = Math.min(approved, progress.length);
+  const count = tasks?.length ?? 0;
+  if (files.notApproved !== null) {
+    return dirty
+      ? { next: "commit", scope: taskScope(done + 1) }
+      : outside(finishStep(record, state));
   }
-  return files.notApproved === null
-    ? inScope(record, state, "work")
-    : { next: "commit", scope: "work" };
+  if (done >= count) {
+    return dirty ? inScope(record, state, taskScope(count)) : outside(finishStep(record, state));
+  }
+  const k = done + 1;
+  return k >= 2 && !hasDetail(files, k)
+    ? { next: "detail", scope: taskScope(k) }
+    : inScope(record, state, taskScope(k));
 };

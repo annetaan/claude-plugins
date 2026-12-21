@@ -67,23 +67,23 @@ test("status prints scope and the scope's round, cap, verdict and open while the
   assert.deepEqual(Object.keys(d), ["status", ...RECORD_KEYS, ...FACT_KEYS]);
   assert.deepEqual([d.next, d.scope], ["design", null]);
   inWork(W);
-  d = scoped("work");
+  d = scoped("task-1");
   assert.deepEqual(Object.keys(d), ["status", ...RECORD_KEYS, ...FACT_KEYS, ...SCOPE_KEYS]);
   assert.deepEqual(
     [d.scope, d.round, d.cap, d.verdict, d.open, d.seatFiles, d.evidence],
-    ["work", 1, false, null, [], [], false],
+    ["task-1", 1, false, null, [], [], false],
   );
   assert.deepEqual(
     [d.start, d.level, d.source],
     [captured(git(wt, "rev-parse", "HEAD")), "high", "default"],
   );
   roundFile(
-    join(R, "work-round-1.md"),
+    join(R, "task-1-round-1.md"),
     "None.",
     `${captured(finding("R1.1"))}\n${captured(finding("R1.2"))}`,
     "changes-requested",
   );
-  d = scoped("work");
+  d = scoped("task-1");
   assert.deepEqual(
     [d.round, d.cap, d.verdict, d.open],
     [
@@ -97,41 +97,41 @@ test("status prints scope and the scope's round, cap, verdict and open while the
     ],
   );
   replyFile(
-    join(R, "work-round-1-reply.md"),
+    join(R, "task-1-round-1-reply.md"),
     `- R1.1 ${FIXED}`,
     "- R1.2 disagree: the value is meant to stay",
   );
-  assert.deepEqual(scoped("work").open, [
+  assert.deepEqual(scoped("task-1").open, [
     { id: "R1.1", stood: 0, reply: "fixed" },
     { id: "R1.2", stood: 0, reply: "disagree" },
   ]);
   roundFile(
-    join(R, "work-round-2.md"),
+    join(R, "task-1-round-2.md"),
     `- R1.1 resolved\n- R1.2 stands: ran: ${CMD}; saw: exit 1; the value has to go.`,
     "None.",
     "changes-requested",
   );
-  d = scoped("work");
+  d = scoped("task-1");
   assert.deepEqual(
     [d.round, d.verdict, d.open],
     [3, "changes-requested", [{ id: "R1.2", stood: 1, reply: null }]],
   );
-  replyFile(join(R, "work-round-2-reply.md"), "- R1.2 disagree: the value is meant to stay");
+  replyFile(join(R, "task-1-round-2-reply.md"), "- R1.2 disagree: the value is meant to stay");
   roundFile(
-    join(R, "work-round-3.md"),
+    join(R, "task-1-round-3.md"),
     `- R1.2 stands again: ran: ${CMD}; saw: exit 1; the value still has to go.`,
     "None.",
     "changes-requested",
   );
-  d = scoped("work");
+  d = scoped("task-1");
   assert.deepEqual([d.round, d.cap, d.open], [4, false, [{ id: "R1.2", stood: 2, reply: null }]]);
   refused("status", "relative/wt");
 });
 
-test("status takes no scope: status <WT> work exits 1 with the usage", () => {
+test("status takes no scope: status <WT> task-1 exits 1 with the usage", () => {
   setup();
   inWork(begun(...STANDALONE, "--level", "high", "--source", "default"));
-  for (const extra of [["work"], ["merge"], ["work", "merge"]]) {
+  for (const extra of [["task-1"], ["merge"], ["task-1", "merge"]]) {
     const result = flow("status", wt, ...extra);
     assert.equal(result.status, 1, `status ${extra.join(" ")}: ${result.stdout}`);
     assert.ok(result.stderr.startsWith("usage: flow.sh"), result.stderr);
@@ -148,19 +148,19 @@ test("status reports seatFiles and evidence of the next round for a scope", () =
     const d = scoped(scope);
     return [d.round, d.seatFiles, d.evidence];
   };
-  assert.deepEqual(progressOf("work"), [1, [], false]);
-  evidenceFile(join(R, "work-evidence.md"));
-  assert.deepEqual(progressOf("work"), [1, [], true]);
-  seatFile(join(R, "work-round-1-b.md"), "none");
-  assert.deepEqual(progressOf("work"), [1, ["b"], true]);
-  seatFile(join(R, "work-round-1-a.md"), "one");
-  assert.deepEqual(progressOf("work"), [1, ["a", "b"], true]);
-  roundFile(join(R, "work-round-1.md"), "None.", captured(finding("R1.1")), "changes-requested");
-  assert.deepEqual(progressOf("work"), [2, [], false]);
-  evidenceFile(join(R, "work-round-1-evidence.md"));
-  assert.deepEqual(progressOf("work"), [2, [], true]);
-  seatFile(join(R, "work-round-2-a.md"), "none");
-  assert.deepEqual(progressOf("work"), [2, ["a"], true]);
+  assert.deepEqual(progressOf("task-1"), [1, [], false]);
+  evidenceFile(join(R, "task-1-evidence.md"));
+  assert.deepEqual(progressOf("task-1"), [1, [], true]);
+  seatFile(join(R, "task-1-round-1-b.md"), "none");
+  assert.deepEqual(progressOf("task-1"), [1, ["b"], true]);
+  seatFile(join(R, "task-1-round-1-a.md"), "one");
+  assert.deepEqual(progressOf("task-1"), [1, ["a", "b"], true]);
+  roundFile(join(R, "task-1-round-1.md"), "None.", captured(finding("R1.1")), "changes-requested");
+  assert.deepEqual(progressOf("task-1"), [2, [], false]);
+  evidenceFile(join(R, "task-1-round-1-evidence.md"));
+  assert.deepEqual(progressOf("task-1"), [2, [], true]);
+  seatFile(join(R, "task-1-round-2-a.md"), "none");
+  assert.deepEqual(progressOf("task-1"), [2, ["a"], true]);
   mergeInProgress();
   assert.deepEqual(progressOf("merge"), [1, [], false]);
   evidenceFile(join(R, "merge-evidence.md"));
@@ -178,12 +178,12 @@ const rounds = (R: string, scope: string, from: number, to: number): void => {
   }
 };
 
-test("status counts the cap the same for work and merge", () => {
+test("status counts the cap the same for a task and merge", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
-  for (const scope of ["work", "merge"]) {
+  for (const scope of ["task-1", "merge"]) {
     if (scope === "merge") {
       mergeInProgress();
     }
@@ -238,17 +238,17 @@ test("verify sorts the findings of both seats by the probe's exit", () => {
   const later = probe("a", "later", "echo fine");
   const other = probe("b", "other", "echo b sees it; exit 2");
   findingsFile(
-    join(R, "work-round-1-a.md"),
+    join(R, "task-1-round-1-a.md"),
     ["the value is two", ranLine("a", fails)],
     ["the value is fine", ranLine("a", later)],
   );
-  findingsFile(join(R, "work-round-1-b.md"), ["b sees it", ranLine("b", other)]);
-  passes(join(R, "work-round-1-a.md"), "seat");
-  passes(join(R, "work-round-1-b.md"), "seat");
-  let d = verified("work");
+  findingsFile(join(R, "task-1-round-1-b.md"), ["b sees it", ranLine("b", other)]);
+  passes(join(R, "task-1-round-1-a.md"), "seat");
+  passes(join(R, "task-1-round-1-b.md"), "seat");
+  let d = verified("task-1");
   assert.deepEqual(
     [d.status, d.scope, d.round, d.draft, d.dropouts, d.earlier],
-    ["ok", "work", 1, `${W}/drafts/work-round-1.md`, [], []],
+    ["ok", "task-1", 1, `${W}/drafts/task-1-round-1.md`, [], []],
   );
   assert.deepEqual(
     d.new.map((f: { id: string; seat: string; number: number; title: string; exit: number }) => [
@@ -279,10 +279,10 @@ test("verify sorts the findings of both seats by the probe's exit", () => {
     ),
     [["a", 2, "the value is fine", `${script} run ${wt} a ${later}`, "exit-0"]],
   );
-  const draft = join(W, "drafts/work-round-1.md");
+  const draft = join(W, "drafts/task-1-round-1.md");
   assert.equal(
     read(draft),
-    `# work, round 1, draft
+    `# task-1, round 1, draft
 
 ## Earlier findings
 
@@ -309,7 +309,7 @@ Printed: exit 2, \`b sees it\`
 `,
   );
   writeFileSync(join(later, "run.sh"), "echo now it fails; exit 1\n");
-  d = verified("work");
+  d = verified("task-1");
   assert.deepEqual(
     [
       ...d.new.map((f: { id: string; seat: string; number: number }) => [f.id, f.seat, f.number]),
@@ -319,7 +319,7 @@ Printed: exit 2, \`b sees it\`
   );
   assert.ok(hasLine(draft, "### R1.3 b sees it"), "the second verify did not overwrite the draft");
   assert.ok(hasLine(draft, "- a: none"), "the second verify kept the old dropped line");
-  roundFromJudgement("work");
+  roundFromJudgement("task-1");
 });
 
 const ids = (findings: readonly { id: string }[]) => findings.map((f) => f.id);
@@ -329,14 +329,14 @@ test("verify lists a seat with no file as a dropout", () => {
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
-  findingsFile(join(R, "work-round-1-a.md"), [
+  findingsFile(join(R, "task-1-round-1-a.md"), [
     "the value is two",
     ranLine("a", probe("a", "fails", "echo two; exit 1")),
   ]);
-  let d = verified("work");
+  let d = verified("task-1");
   assert.deepEqual([d.dropouts, ids(d.new), d.dropped], [["b"], ["R1.1"], []]);
-  assert.ok(hasLine(join(W, "drafts/work-round-1.md"), "- b: no seat file"));
-  roundFromJudgement("work");
+  assert.ok(hasLine(join(W, "drafts/task-1-round-1.md"), "- b: no seat file"));
+  roundFromJudgement("task-1");
   d = verified("merge");
   assert.deepEqual(
     [d.scope, d.round, d.draft, d.dropouts, d.new, d.dropped],
@@ -357,17 +357,17 @@ test("verify at standard reads seat a alone", () => {
   const W = begun(...STANDALONE, "--level", "standard", "--source", "default");
   const R = join(W, "review");
   inWork(W);
-  findingsFile(join(R, "work-round-1-a.md"), [
+  findingsFile(join(R, "task-1-round-1-a.md"), [
     "the value is two",
     ranLine("a", probe("a", "fails", "echo two; exit 1")),
   ]);
-  const d = verified("work");
+  const d = verified("task-1");
   assert.deepEqual([d.dropouts, ids(d.new), d.dropped], [[], ["R1.1"], []]);
   assert.equal(
-    excerpt(read(join(W, "drafts/work-round-1.md")), /^## Dropped/),
+    excerpt(read(join(W, "drafts/task-1-round-1.md")), /^## Dropped/),
     "## Dropped\n\n- a: none",
   );
-  roundFromJudgement("work");
+  roundFromJudgement("task-1");
   assert.deepEqual(verified("merge").dropouts, ["a"]);
   assert.ok(
     !lines(read(join(W, "drafts/merge-round-1.md"))).some((line) => line.startsWith("- b:")),
@@ -384,13 +384,13 @@ test("verify drops a command that cannot be run again", () => {
   mkdirSync(empty, { recursive: true });
   const bare = `${script} run ${wt} a ${probe("a", "bare", "exit 1")}`;
   findingsFile(
-    join(R, "work-round-1-a.md"),
+    join(R, "task-1-round-1-a.md"),
     ["no script", ranLine("a", empty)],
     ["no backticks", bare],
     ["it fails", ranLine("a", probe("a", "fails", "echo two; exit 1"))],
     ["no script again", ranLine("a", empty)],
   );
-  const d = verified("work");
+  const d = verified("task-1");
   assert.deepEqual(
     d.dropped.map((f: { number: number; command: string; why: string }) => [
       f.number,
@@ -408,10 +408,10 @@ test("verify drops a command that cannot be run again", () => {
     [["R1.1", 3]],
   );
   assert.equal(
-    excerpt(read(join(W, "drafts/work-round-1.md")), /^## Dropped/),
+    excerpt(read(join(W, "drafts/task-1-round-1.md")), /^## Dropped/),
     "## Dropped\n\n- a: 2, the command could not be run again, no-script (findings 1, 4)\n- a: 1, the command could not be run again, command (finding 2)\n- b: no seat file",
   );
-  roundFromJudgement("work");
+  roundFromJudgement("task-1");
 });
 
 test("verify marks earlier findings resolved, stands and stands again", () => {
@@ -423,25 +423,25 @@ test("verify marks earlier findings resolved, stands and stands again", () => {
   const still = probe("a", "still", "echo still broken; exit 1");
   const meant = probe("a", "meant", "echo meant to be; exit 1");
   findingsFile(
-    join(R, "work-round-1-a.md"),
+    join(R, "task-1-round-1-a.md"),
     ["a is not fixed", ranLine("a", fixme)],
     ["still broken", ranLine("a", still)],
     ["meant to be", ranLine("a", meant)],
   );
-  findingsFile(join(R, "work-round-1-b.md"));
-  assert.deepEqual(ids(verified("work").new), ["R1.1", "R1.2", "R1.3"]);
-  roundFromJudgement("work");
-  evidenceFile(join(R, "work-round-1-evidence.md"));
+  findingsFile(join(R, "task-1-round-1-b.md"));
+  assert.deepEqual(ids(verified("task-1").new), ["R1.1", "R1.2", "R1.3"]);
+  roundFromJudgement("task-1");
+  evidenceFile(join(R, "task-1-round-1-evidence.md"));
   replyFile(
-    join(R, "work-round-1-reply.md"),
+    join(R, "task-1-round-1-reply.md"),
     `- R1.1 ${FIXED}`,
     `- R1.2 ${FIXED}`,
     "- R1.3 disagree: the value is meant to stay",
   );
   write(join(wt, "a"), "fixed\n");
-  findingsFile(join(R, "work-round-2-a.md"));
-  findingsFile(join(R, "work-round-2-b.md"));
-  let d = verified("work");
+  findingsFile(join(R, "task-1-round-2-a.md"));
+  findingsFile(join(R, "task-1-round-2-b.md"));
+  let d = verified("task-1");
   assert.deepEqual(
     [
       d.round,
@@ -464,7 +464,7 @@ test("verify marks earlier findings resolved, stands and stands again", () => {
     ],
   );
   assert.equal(
-    excerpt(read(join(W, "drafts/work-round-2.md")), /^## Earlier findings/, /^## New findings/),
+    excerpt(read(join(W, "drafts/task-1-round-2.md")), /^## Earlier findings/, /^## New findings/),
     `## Earlier findings
 
 - R1.1 resolved: ran: ${ranLine("a", fixme)}; saw: exit 0
@@ -473,16 +473,16 @@ test("verify marks earlier findings resolved, stands and stands again", () => {
 
 ## New findings`,
   );
-  roundFromJudgement("work");
-  evidenceFile(join(R, "work-round-2-evidence.md"));
+  roundFromJudgement("task-1");
+  evidenceFile(join(R, "task-1-round-2-evidence.md"));
   replyFile(
-    join(R, "work-round-2-reply.md"),
+    join(R, "task-1-round-2-reply.md"),
     `- R1.2 fixed: assumed: the value came from the cache; ran: ${CMD}; saw: exit 0; ${SIBLINGS}`,
     "- R1.3 disagree: the value is meant to stay",
   );
-  findingsFile(join(R, "work-round-3-a.md"));
-  findingsFile(join(R, "work-round-3-b.md"));
-  d = verified("work");
+  findingsFile(join(R, "task-1-round-3-a.md"));
+  findingsFile(join(R, "task-1-round-3-b.md"));
+  d = verified("task-1");
   assert.deepEqual(
     [
       d.round,
@@ -497,7 +497,7 @@ test("verify marks earlier findings resolved, stands and stands again", () => {
     ],
   );
   assert.equal(
-    excerpt(read(join(W, "drafts/work-round-3.md")), /^## Earlier findings/, /^## New findings/),
+    excerpt(read(join(W, "drafts/task-1-round-3.md")), /^## Earlier findings/, /^## New findings/),
     `## Earlier findings
 
 - R1.2 stands again: ran: ${ranLine("a", still)}; saw: exit 1, \`still broken\`
@@ -505,20 +505,20 @@ test("verify marks earlier findings resolved, stands and stands again", () => {
 
 ## New findings`,
   );
-  roundFromJudgement("work");
-  passes(join(R, "work-round-1-reply.md"), "reply");
-  passes(join(R, "work-round-2-reply.md"), "reply");
+  roundFromJudgement("task-1");
+  passes(join(R, "task-1-round-1-reply.md"), "reply");
+  passes(join(R, "task-1-round-2-reply.md"), "reply");
   replyFile(
-    join(R, "work-round-3-reply.md"),
+    join(R, "task-1-round-3-reply.md"),
     "- R1.2 disagree: the value is meant to stay",
     "- R1.3 disagree: the value is meant to stay",
   );
-  gives(join(R, "work-round-3-reply.md"), ["assumed"]);
+  gives(join(R, "task-1-round-3-reply.md"), ["assumed"]);
   replyFile(
-    join(R, "work-round-3-reply.md"),
+    join(R, "task-1-round-3-reply.md"),
     "- R1.2 disagree: assumed: both took the cache for the source; the value is meant to stay",
   );
-  gives(join(R, "work-round-3-reply.md"), ["missing"]);
+  gives(join(R, "task-1-round-3-reply.md"), ["missing"]);
 });
 
 test("verify exits 1 when an earlier finding's probe is gone", () => {
@@ -527,29 +527,29 @@ test("verify exits 1 when an earlier finding's probe is gone", () => {
   const R = join(W, "review");
   inWork(W);
   const gone = probe("a", "gone", "echo two; exit 1");
-  findingsFile(join(R, "work-round-1-a.md"), ["the value is two", ranLine("a", gone)]);
-  verified("work");
-  roundFromJudgement("work");
+  findingsFile(join(R, "task-1-round-1-a.md"), ["the value is two", ranLine("a", gone)]);
+  verified("task-1");
+  roundFromJudgement("task-1");
   rmSync(gone, { recursive: true });
-  const result = flow("verify", wt, "work");
+  const result = flow("verify", wt, "task-1");
   assert.equal(result.status, 1, result.stdout);
   assert.ok(result.stderr.startsWith("flow: R1."), result.stderr);
   assert.ok(
-    !existsSync(join(W, "drafts/work-round-2.md")),
+    !existsSync(join(W, "drafts/task-1-round-2.md")),
     "verify wrote a draft after an earlier probe was gone",
   );
 });
 
 test("verify refuses a bad scope before begin, and stops with no-run on a good one", () => {
   setup();
-  const d = flowJson("verify", wt, "work");
+  const d = flowJson("verify", wt, "task-1");
   assert.deepEqual([d.status, d.reason], ["stop", "no-run"]);
   noSuchScope("verify", wt, "integration");
   refused("verify", wt);
-  refused("verify", wt, "work", "x");
-  refused("verify", wt, "work", "--fallback");
-  refused("verify", wt, "work", "--fallback", "c");
-  refused("verify", "relative/wt", "work");
+  refused("verify", wt, "task-1", "x");
+  refused("verify", wt, "task-1", "--fallback");
+  refused("verify", wt, "task-1", "--fallback", "c");
+  refused("verify", "relative/wt", "task-1");
 });
 
 const emptyJudgement = (seats: string): string =>
@@ -560,30 +560,30 @@ test("verify judges a round with nothing to judge: it writes the all-None. judge
   const W = begun(...STANDALONE, "--level", "standard", "--source", "default");
   const R = join(W, "review");
   inWork(W);
-  const judgement = join(W, "drafts/work-round-1-judgement.md");
-  findingsFile(join(R, "work-round-1-a.md"));
-  let d = verified("work");
+  const judgement = join(W, "drafts/task-1-round-1-judgement.md");
+  findingsFile(join(R, "task-1-round-1-a.md"));
+  let d = verified("task-1");
   assert.deepEqual(
     [d.judged.status, d.judged.reason, d.judged.file],
-    ["stop", "no-evidence", join(R, "work-evidence.md")],
+    ["stop", "no-evidence", join(R, "task-1-evidence.md")],
   );
   assert.equal(read(judgement), emptyJudgement("Seats: a opus/high"));
-  assert.ok(!existsSync(join(R, "work-round-1.md")), "a stopped round wrote the round file");
-  evidenceFile(join(R, "work-evidence.md"));
-  d = verified("work");
+  assert.ok(!existsSync(join(R, "task-1-round-1.md")), "a stopped round wrote the round file");
+  evidenceFile(join(R, "task-1-evidence.md"));
+  d = verified("task-1");
   assert.deepEqual(
     [d.judged.status, d.judged.round, d.judged.verdict, d.judged.cap],
-    ["ok", join(R, "work-round-1.md"), "approve", false],
+    ["ok", join(R, "task-1-round-1.md"), "approve", false],
   );
   assert.deepEqual(
     [d.judged.prompt.kind, d.judged.prompt.path],
-    ["commit", join(W, "prompts/commit-work.md")],
+    ["commit", join(W, "prompts/commit-task-1.md")],
   );
   assert.ok(existsSync(d.judged.prompt.path), "verify wrote no commit prompt");
-  assert.ok(hasLine(join(R, "work-round-1.md"), "Seats: a opus/high"));
-  assert.equal(scoped("work").verdict, "approve");
-  refused("verify", wt, "work", "--fallback", "a");
-  refused("verify", wt, "work", "--fallback", "b");
+  assert.ok(hasLine(join(R, "task-1-round-1.md"), "Seats: a opus/high"));
+  assert.equal(scoped("task-1").verdict, "approve");
+  refused("verify", wt, "task-1", "--fallback", "a");
+  refused("verify", wt, "task-1", "--fallback", "b");
 });
 
 test("verify --fallback b at high names seat b's fallback in Seats:, and judges a round whose earlier findings all resolved", () => {
@@ -592,27 +592,27 @@ test("verify --fallback b at high names seat b's fallback in Seats:, and judges 
   const R = join(W, "review");
   inWork(W);
   const fixme = probe("a", "fixme", 'test "$(cat a)" = fixed || exit 1');
-  findingsFile(join(R, "work-round-1-a.md"), ["a is not fixed", ranLine("a", fixme)]);
-  findingsFile(join(R, "work-round-1-b.md"));
-  assert.equal(verified("work").judged, null);
-  roundFromJudgement("work");
-  evidenceFile(join(R, "work-evidence.md"));
-  evidenceFile(join(R, "work-round-1-evidence.md"));
-  replyFile(join(R, "work-round-1-reply.md"), `- R1.1 ${FIXED}`);
+  findingsFile(join(R, "task-1-round-1-a.md"), ["a is not fixed", ranLine("a", fixme)]);
+  findingsFile(join(R, "task-1-round-1-b.md"));
+  assert.equal(verified("task-1").judged, null);
+  roundFromJudgement("task-1");
+  evidenceFile(join(R, "task-1-evidence.md"));
+  evidenceFile(join(R, "task-1-round-1-evidence.md"));
+  replyFile(join(R, "task-1-round-1-reply.md"), `- R1.1 ${FIXED}`);
   write(join(wt, "a"), "fixed\n");
-  findingsFile(join(R, "work-round-2-a.md"));
-  findingsFile(join(R, "work-round-2-b.md"));
-  refused("verify", wt, "work", "--fallback", "a");
-  refused("verify", wt, "work", "--fallback", "b", "--fallback", "b");
-  const d = flowJson("verify", wt, "work", "--fallback", "b");
+  findingsFile(join(R, "task-1-round-2-a.md"));
+  findingsFile(join(R, "task-1-round-2-b.md"));
+  refused("verify", wt, "task-1", "--fallback", "a");
+  refused("verify", wt, "task-1", "--fallback", "b", "--fallback", "b");
+  const d = flowJson("verify", wt, "task-1", "--fallback", "b");
   assert.deepEqual([d.judged.status, d.judged.verdict], ["ok", "approve"]);
   assert.equal(
-    read(join(W, "drafts/work-round-2-judgement.md")),
+    read(join(W, "drafts/task-1-round-2-judgement.md")),
     emptyJudgement("Seats: a opus/high, b opus/medium (fallback)"),
   );
   assert.ok(
     hasLine(
-      join(R, "work-round-2.md"),
+      join(R, "task-1-round-2.md"),
       "- R1.1 resolved: ran: " + ranLine("a", fixme) + "; saw: exit 0",
     ),
   );
@@ -632,31 +632,31 @@ test("verify leaves the judgement to the main session on a new finding, a standi
   let W = begun(...STANDALONE, "--level", "high", "--source", "default");
   let R = join(W, "review");
   inWork(W);
-  evidenceFile(join(R, "work-evidence.md"));
-  findingsFile(join(R, "work-round-1-a.md"));
-  leaves(W, "work", 1);
+  evidenceFile(join(R, "task-1-evidence.md"));
+  findingsFile(join(R, "task-1-round-1-a.md"));
+  leaves(W, "task-1", 1);
   write(
-    join(R, "work-round-1-b.md"),
+    join(R, "task-1-round-1-b.md"),
     "# Seat\n\n## Findings\n\nNone.\n\n## Not run\n\n- `npm run e2e`: no browser here\n",
   );
-  leaves(W, "work", 1);
-  findingsFile(join(R, "work-round-1-b.md"), [
+  leaves(W, "task-1", 1);
+  findingsFile(join(R, "task-1-round-1-b.md"), [
     "b sees it",
     ranLine("b", probe("b", "fails", "echo b; exit 1")),
   ]);
-  leaves(W, "work", 1);
+  leaves(W, "task-1", 1);
   setup();
   W = begun(...STANDALONE, "--level", "standard", "--source", "default");
   R = join(W, "review");
   inWork(W);
-  evidenceFile(join(R, "work-evidence.md"));
-  findingsFile(join(R, "work-round-1-a.md"), [
+  evidenceFile(join(R, "task-1-evidence.md"));
+  findingsFile(join(R, "task-1-round-1-a.md"), [
     "still broken",
     ranLine("a", probe("a", "still", "echo still; exit 1")),
   ]);
-  verified("work");
-  roundFromJudgement("work");
-  replyFile(join(R, "work-round-1-reply.md"), "- R1.1 disagree: the value is meant to stay");
-  findingsFile(join(R, "work-round-2-a.md"));
-  leaves(W, "work", 2);
+  verified("task-1");
+  roundFromJudgement("task-1");
+  replyFile(join(R, "task-1-round-1-reply.md"), "- R1.1 disagree: the value is meant to stay");
+  findingsFile(join(R, "task-1-round-2-a.md"));
+  leaves(W, "task-1", 2);
 });

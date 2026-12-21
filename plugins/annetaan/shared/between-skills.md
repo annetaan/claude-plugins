@@ -114,7 +114,7 @@ does, and then closes the parent through `cleanup.sh close` as `cleanup` does.
 | `ready` | Every decision is settled and the body is complete for its day. pj-auto can work on it. |
 | `blocker` | pj-auto stopped on this. Settle it before anything else. |
 | `project` | The parent issue of a pj project. Its sub-issues are the project's tasks. |
-| `doing` | Work has started: a pj parent split into tasks, or an issue a person's run took. |
+| `doing` | Work has started: a pj parent split into sub-issues, or an issue or a project a person's run took. |
 | `driving` | An ex-drive machine runs this issue. Its drive adds and removes this label. |
 
 `deps-dashboard` and `drive-dashboard` issues are no work: skills reading open issues leave them out.
@@ -130,7 +130,7 @@ The parent never gets `ready` and is never worked on.
 
 The split step adds `doing` to the parent once its sub-issues are filed. A standalone `workflow` run adds it to its one
 issue: with `issue.sh take` on the issue its request names, which also assigns that issue to the person running it and
-refuses a parent or a sub-issue of one (`project`), because the pj skills own those, or with `issue.sh open`, which
+takes a project issue that has no sub-issue as any other, carried in one run as a plan of tasks; it stops `project` on a project issue that has a sub-issue and on a sub-issue of a project, because pj-auto drives those; or with `issue.sh open`, which
 files the request as a new issue labelled `doing` and assigned to that person. `take` assigns the issue first, reads it
 again, and only then adds `doing`. It stops `assigned` on an issue someone else is assigned to, stops `ask` on one
 labelled `ask` that is assigned to nobody, and writes nothing on one the person is assigned to that already carries
@@ -282,7 +282,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | --- | --- |
 | `**[pj-auto]**` | every step of `pj-auto` |
 | `**[cleanup]**` | `cleanup` |
-| `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place, and the parts of a design that stopped with `Split: pj-plan` |
+| `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place |
 | `**[ex-deps]**` | `ex-deps`: one `**[ex-deps]** Dependencies` comment per issue it judges, a parent included, a duplicate dashboard's closing comment, and the `**[ex-deps]** Lock: <login>` on `deps-dashboard`, lapsing 10 minutes after its last refresh |
 | `**[explain-decisions]**` | `explain-decision`, one comment with a picture per open `decision` issue |
 | `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, a duplicate dashboard's closing comment, and on the `drive-dashboard` issue one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its runs, issues, announced takeover or give-back, weekly usage reading and issues left or overtaken |

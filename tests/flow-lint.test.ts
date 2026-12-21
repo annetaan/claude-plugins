@@ -72,7 +72,7 @@ Required: the retry stops at zero attempts (acceptance criterion 1)
 - \`npm run e2e -- signin\`: needs a browser that is not here
 `;
 
-const DRAFT = `# work, round 2, draft
+const DRAFT = `# task-1, round 2, draft
 
 ## Earlier findings
 
@@ -120,7 +120,7 @@ None.
 - \`npm run e2e -- signout\`: no browser here, in any seat
 `;
 
-const ROUND = `# work, round 2
+const ROUND = `# task-1, round 2
 
 Seats: a on opus, b on fable
 
@@ -163,24 +163,29 @@ test("round writes the round file from a draft and a judgement, and the files of
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const R = join(W, "review");
-  roundFile(join(R, "work-round-1.md"), "None.", twoFindings("R1.1", "R1.2"), "changes-requested");
-  const judgement = join(W, "drafts/work-round-2-judgement.md");
-  write(join(R, "work-evidence.md"), EVIDENCE);
-  write(join(R, "work-round-1-a.md"), SEAT);
-  write(join(W, "drafts/work-round-2.md"), DRAFT);
+  roundFile(
+    join(R, "task-1-round-1.md"),
+    "None.",
+    twoFindings("R1.1", "R1.2"),
+    "changes-requested",
+  );
+  const judgement = join(W, "drafts/task-1-round-2-judgement.md");
+  write(join(R, "task-1-evidence.md"), EVIDENCE);
+  write(join(R, "task-1-round-1-a.md"), SEAT);
+  write(join(W, "drafts/task-1-round-2.md"), DRAFT);
   write(judgement, JUDGEMENT);
-  const d = flowJson("round", wt, "work", judgement);
+  const d = flowJson("round", wt, "task-1", judgement);
   assert.deepEqual(
     [d.status, d.verdict, d.open],
     ["ok", "changes-requested", ["R1.2", "R2.1"]],
     JSON.stringify(d),
   );
   assert.equal(read(d.round), ROUND);
-  write(join(R, "work-round-2-reply.md"), REPLY);
-  passes(join(R, "work-evidence.md"), "evidence");
-  passes(join(R, "work-round-1-a.md"), "seat");
-  copyFileSync(join(R, "work-evidence.md"), join(R, "work-round-2-evidence.md"));
-  passes(join(R, "work-round-2-reply.md"), "reply");
+  write(join(R, "task-1-round-2-reply.md"), REPLY);
+  passes(join(R, "task-1-evidence.md"), "evidence");
+  passes(join(R, "task-1-round-1-a.md"), "seat");
+  copyFileSync(join(R, "task-1-evidence.md"), join(R, "task-1-round-2-evidence.md"));
+  passes(join(R, "task-1-round-2-reply.md"), "reply");
 });
 
 test("flow.sh --help exits 0 and names every subcommand with its output, its stops and the files lint checks", () => {
@@ -226,8 +231,8 @@ test("flow.sh --help exits 0 and names every subcommand with its output, its sto
 
 test("lint names each reason of a seat file", () => {
   const D = join(tmp, "lint/seat/review");
-  const one = join(D, "work-round-1-a.md");
-  const none = join(D, "work-round-1-b.md");
+  const one = join(D, "task-1-round-1-a.md");
+  const none = join(D, "task-1-round-1-b.md");
   seatFile(one);
   passes(one, "seat");
   seatFile(none, "none");
@@ -251,17 +256,22 @@ test("lint names each reason of a seat file", () => {
 
 test("lint names each reason of a reply", () => {
   const D = join(tmp, "lint/reply/review");
-  const first = join(D, "work-round-1-reply.md");
-  const second = join(D, "work-round-2-reply.md");
-  roundFile(join(D, "work-round-1.md"), "None.", twoFindings("R1.1", "R1.2"), "changes-requested");
+  const first = join(D, "task-1-round-1-reply.md");
+  const second = join(D, "task-1-round-2-reply.md");
   roundFile(
-    join(D, "work-round-2.md"),
+    join(D, "task-1-round-1.md"),
+    "None.",
+    twoFindings("R1.1", "R1.2"),
+    "changes-requested",
+  );
+  roundFile(
+    join(D, "task-1-round-2.md"),
     `- R1.1 resolved\n- R1.2 stands again: ran: ${CMD}; saw: exit 1; the value still stays`,
     "None.",
     "changes-requested",
   );
-  evidenceFile(join(D, "work-round-1-evidence.md"));
-  evidenceFile(join(D, "work-round-2-evidence.md"));
+  evidenceFile(join(D, "task-1-round-1-evidence.md"));
+  evidenceFile(join(D, "task-1-round-2-evidence.md"));
   replyFile(
     first,
     `- R1.1 ${FIXED}`,
@@ -279,8 +289,8 @@ test("lint names each reason of a reply", () => {
     "the value is meant to stay\n\n## Notes",
   ]);
   assert.match(breaks(first, "sections", ["# Reply", "Reply"]), /no `## ` section/u);
-  replyFile(join(D, "work-round-9-reply.md"), "- R9.1 disagree: there is no such round");
-  gives(join(D, "work-round-9-reply.md"), ["no-round"]);
+  replyFile(join(D, "task-1-round-9-reply.md"), "- R9.1 disagree: there is no such round");
+  gives(join(D, "task-1-round-9-reply.md"), ["no-round"]);
   breaks(first, "line", [
     "- R1.2 disagree:",
     "R1.3 disagree: a line with no dash\n- R1.2 disagree:",
@@ -301,7 +311,7 @@ test("lint names each reason of a reply", () => {
     ["- R1.2 disagree:", "- R1.1 disagree: the rest of it\n- R1.2 disagree:"],
   );
   breaks(second, "assumed", ["assumed: both fixes took the value to come from the cache; ", ""]);
-  rmSync(join(D, "work-round-1-evidence.md"));
+  rmSync(join(D, "task-1-round-1-evidence.md"));
   gives(first, ["no-evidence"]);
   replyFile(
     first,
@@ -313,7 +323,7 @@ test("lint names each reason of a reply", () => {
 
 test("lint names each reason of an evidence file", () => {
   const D = join(tmp, "lint/evidence/review");
-  const file = join(D, "work-evidence.md");
+  const file = join(D, "task-1-evidence.md");
   evidenceFile(file);
   evidenceFile(join(D, "merge-round-2-evidence.md"));
   passes(file, "evidence");
@@ -342,31 +352,55 @@ test("lint names each reason of an evidence file", () => {
   breaks(file, "label", ["- keeps: the tests pass", "- keeps:"]);
 });
 
+test("lint names each reason of a plan.md: a task with no Reason: line, a numbering gap, and no ## Tasks", () => {
+  const file = join(tmp, "lint/plan/plan.md");
+  write(
+    file,
+    "## Tasks\n\n### 1. Add the reader\n\nReason: the reader is judged alone\n\n### 2. Use the reader\n\nReason: the callers are judged alone\n\n```markdown\n### 9. Inside a fence\n```\n",
+  );
+  passes(file, "plan");
+  assert.match(
+    breaks(file, "reason", ["Reason: the callers are judged alone\n", "Uses it.\n"]),
+    /`Reason: whole`/u,
+  );
+  breaks(file, "reason", [
+    "Reason: the reader is judged alone",
+    "reason: the reader is judged alone",
+  ]);
+  breaks(file, "number", ["### 2. Use the reader", "### 3. Use the reader"]);
+  breaks(file, "number", ["### 1. Add the reader", "### 0. Add the reader"]);
+  breaks(file, "tasks", ["## Tasks", "## Steps"]);
+  write(file, "## Tasks\n\n### 1. Fix the cache\n\nReason: whole\n");
+  passes(file, "plan");
+  write(file, "## Tasks\n\nNothing yet.\n");
+  gives(file, ["tasks"]);
+});
+
 test("lint passes each file of a two-round review in the order it is written", () => {
   const D = join(tmp, "lint/flow/review");
-  evidenceFile(join(D, "work-evidence.md"));
-  passes(join(D, "work-evidence.md"), "evidence");
-  seatFile(join(D, "work-round-1-a.md"));
-  passes(join(D, "work-round-1-a.md"), "seat");
-  seatFile(join(D, "work-round-1-b.md"), "none");
-  passes(join(D, "work-round-1-b.md"), "seat");
-  roundFile(join(D, "work-round-1.md"), "None.", captured(finding("R1.1")), "changes-requested");
-  evidenceFile(join(D, "work-round-1-evidence.md"));
-  passes(join(D, "work-round-1-evidence.md"), "evidence");
-  replyFile(join(D, "work-round-1-reply.md"), `- R1.1 ${FIXED}`);
-  passes(join(D, "work-round-1-reply.md"), "reply");
-  seatFile(join(D, "work-round-2-a.md"), "none");
-  passes(join(D, "work-round-2-a.md"), "seat");
-  seatFile(join(D, "work-round-2-b.md"), "none");
-  passes(join(D, "work-round-2-b.md"), "seat");
+  evidenceFile(join(D, "task-1-evidence.md"));
+  passes(join(D, "task-1-evidence.md"), "evidence");
+  seatFile(join(D, "task-1-round-1-a.md"));
+  passes(join(D, "task-1-round-1-a.md"), "seat");
+  seatFile(join(D, "task-1-round-1-b.md"), "none");
+  passes(join(D, "task-1-round-1-b.md"), "seat");
+  roundFile(join(D, "task-1-round-1.md"), "None.", captured(finding("R1.1")), "changes-requested");
+  evidenceFile(join(D, "task-1-round-1-evidence.md"));
+  passes(join(D, "task-1-round-1-evidence.md"), "evidence");
+  replyFile(join(D, "task-1-round-1-reply.md"), `- R1.1 ${FIXED}`);
+  passes(join(D, "task-1-round-1-reply.md"), "reply");
+  seatFile(join(D, "task-1-round-2-a.md"), "none");
+  passes(join(D, "task-1-round-2-a.md"), "seat");
+  seatFile(join(D, "task-1-round-2-b.md"), "none");
+  passes(join(D, "task-1-round-2-b.md"), "seat");
 });
 
 test("lint stops on a missing file and names a file outside Names", () => {
   const D = join(tmp, "lint/names/review");
-  const missing = flowJson("lint", join(D, "work-evidence.md"));
+  const missing = flowJson("lint", join(D, "task-1-evidence.md"));
   assert.deepEqual([missing.status, missing.reason], ["stop", "no-file"]);
-  mkdirSync(join(D, "work-round-2.md"), { recursive: true });
-  const directory = flowJson("lint", join(D, "work-round-2.md"));
+  mkdirSync(join(D, "task-1-round-2.md"), { recursive: true });
+  const directory = flowJson("lint", join(D, "task-1-round-2.md"));
   assert.deepEqual([directory.status, directory.reason], ["stop", "no-file"]);
   write(join(D, "notes.md"), "# Notes\n");
   const notes = flowJson("lint", join(D, "notes.md"));
@@ -376,8 +410,8 @@ test("lint stops on a missing file and names a file outside Names", () => {
   );
   evidenceFile(join(D, "integration-evidence.md"));
   gives(join(D, "integration-evidence.md"), ["name"]);
-  roundFile(join(D, "work-round-1.md"), "None.", captured(finding("R1.1")), "changes-requested");
-  const round = flowJson("lint", join(D, "work-round-1.md"));
+  roundFile(join(D, "task-1-round-1.md"), "None.", captured(finding("R1.1")), "changes-requested");
+  const round = flowJson("lint", join(D, "task-1-round-1.md"));
   assert.deepEqual(
     [round.status, round.ok, round.kind, codesOf(round.reasons)],
     ["ok", false, null, ["name"]],

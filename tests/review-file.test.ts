@@ -35,7 +35,7 @@ test("sectionsFix names the sections of each kind", () => {
 const command = "`/x/flow.sh run /wt a /wt/work-reports/2026-01-01-0000-aaaaaaa/seats/a/p`";
 
 const seatFile = [
-  "# work, round 1, seat a",
+  "# task-1, round 1, seat a",
   "",
   "## Findings",
   "",
@@ -53,7 +53,7 @@ const seatFile = [
 
 const roundFile = (r: number, earlier: readonly string[], title: string): string =>
   [
-    `# work, round ${r}`,
+    `# task-1, round ${r}`,
     "",
     "Seats: a",
     "",
@@ -86,22 +86,22 @@ const roundFile = (r: number, earlier: readonly string[], title: string): string
   ].join("\n");
 
 test("lintReasons passes a seat file whose finding title is written in Japanese", () => {
-  const dir: ReviewDir = { "review/work-round-1-a.md": seatFile };
-  assert.deepEqual(lintReasons(dir, "review/work-round-1-a.md"), { kind: "seat", reasons: [] });
+  const dir: ReviewDir = { "review/task-1-round-1-a.md": seatFile };
+  assert.deepEqual(lintReasons(dir, "review/task-1-round-1-a.md"), { kind: "seat", reasons: [] });
 });
 
 test("lintReasons names a file that is no review file, and a round file", () => {
   assert.deepEqual(lintReasons({}, "review/notes.md"), NAMED);
-  for (const old of ["task-1-evidence.md", "task-1-round-1-a.md", "integration-round-1-a.md"]) {
+  for (const old of ["work-evidence.md", "work-round-1-a.md", "integration-round-1-a.md"]) {
     assert.deepEqual(lintReasons({}, `review/${old}`), NAMED, old);
   }
-  const dir: ReviewDir = { "review/work-round-1.md": roundFile(1, [], "日本語のタイトル") };
-  assert.deepEqual(lintReasons(dir, "review/work-round-1.md"), NAMED);
+  const dir: ReviewDir = { "review/task-1-round-1.md": roundFile(1, [], "日本語のタイトル") };
+  assert.deepEqual(lintReasons(dir, "review/task-1-round-1.md"), NAMED);
 });
 
 const evidenceFile = (...criteria: readonly string[]): ReviewDir => ({
-  "review/work-evidence.md": [
-    "# work, evidence",
+  "review/task-1-evidence.md": [
+    "# task-1, evidence",
     "",
     "## Acceptance criteria",
     "",
@@ -111,7 +111,9 @@ const evidenceFile = (...criteria: readonly string[]): ReviewDir => ({
 });
 
 const evidenceReasons = (...criteria: readonly string[]): readonly string[] =>
-  lintReasons(evidenceFile(...criteria), "review/work-evidence.md").reasons.map(({ code }) => code);
+  lintReasons(evidenceFile(...criteria), "review/task-1-evidence.md").reasons.map(
+    ({ code }) => code,
+  );
 
 test("lintReasons passes labelled criteria with an optional before-run and an after-run", () => {
   assert.deepEqual(
@@ -156,17 +158,17 @@ test("lintReasons names both entry and label when a criterion has neither", () =
 
 test("scopeState reads a finding titled in Japanese, its stands mark and the reply", () => {
   const dir: ReviewDir = {
-    "review/work-round-1.md": roundFile(1, [], "日本語のタイトル"),
-    "review/work-round-2.md": roundFile(2, ["- R1.1 stands: まだ壊れる"], "別の指摘"),
-    "review/work-round-2-reply.md": [
-      "# work, round 2, reply",
+    "review/task-1-round-1.md": roundFile(1, [], "日本語のタイトル"),
+    "review/task-1-round-2.md": roundFile(2, ["- R1.1 stands: まだ壊れる"], "別の指摘"),
+    "review/task-1-round-2-reply.md": [
+      "# task-1, round 2, reply",
       "",
       "- R1.1 fixed: 空の入力を通した。ran: `bash t.sh`; saw: ok",
       "- R2.1 disagree: 設計どおり",
       "",
     ].join("\n"),
   };
-  const state = scopeState(dir, "work");
+  const state = scopeState(dir, "task-1");
   assert.equal(state.round, 3);
   assert.equal(state.verdict, "changes-requested");
   assert.equal(state.cap, false);
@@ -179,11 +181,11 @@ test("scopeState reads a finding titled in Japanese, its stands mark and the rep
 test("scopeState sorts rounds as numbers", () => {
   const dir: ReviewDir = Object.fromEntries(
     Array.from({ length: 10 }, (_, i) => [
-      `review/work-round-${i + 1}.md`,
+      `review/task-1-round-${i + 1}.md`,
       roundFile(i + 1, [], "指摘"),
     ]),
   );
-  const state = scopeState(dir, "work");
+  const state = scopeState(dir, "task-1");
   assert.equal(state.round, 11);
   assert.equal(state.cap, true);
   assert.deepEqual(
@@ -193,29 +195,29 @@ test("scopeState sorts rounds as numbers", () => {
 });
 
 test("scopeState lists the seats that wrote a file for the next round, in seat order", () => {
-  const before: ReviewDir = { "review/work-round-1-b.md": seatFile };
-  assert.deepEqual(scopeState(before, "work").seatFiles, ["b"]);
-  const both: ReviewDir = { ...before, "review/work-round-1-a.md": seatFile };
-  assert.deepEqual(scopeState(both, "work").seatFiles, ["a", "b"]);
-  const next: ReviewDir = { ...both, "review/work-round-1.md": roundFile(1, [], "指摘") };
-  assert.deepEqual(scopeState(next, "work").seatFiles, []);
-  const second: ReviewDir = { ...next, "review/work-round-2-a.md": seatFile };
-  assert.deepEqual(scopeState(second, "work").seatFiles, ["a"]);
+  const before: ReviewDir = { "review/task-1-round-1-b.md": seatFile };
+  assert.deepEqual(scopeState(before, "task-1").seatFiles, ["b"]);
+  const both: ReviewDir = { ...before, "review/task-1-round-1-a.md": seatFile };
+  assert.deepEqual(scopeState(both, "task-1").seatFiles, ["a", "b"]);
+  const next: ReviewDir = { ...both, "review/task-1-round-1.md": roundFile(1, [], "指摘") };
+  assert.deepEqual(scopeState(next, "task-1").seatFiles, []);
+  const second: ReviewDir = { ...next, "review/task-1-round-2-a.md": seatFile };
+  assert.deepEqual(scopeState(second, "task-1").seatFiles, ["a"]);
   assert.deepEqual(scopeState(second, "merge").seatFiles, []);
 });
 
 test("scopeState reports the evidence file the next round reads", () => {
   const evidence = "# Evidence\n";
-  assert.equal(scopeState({}, "work").evidence, false);
-  assert.equal(scopeState({ "review/work-evidence.md": evidence }, "work").evidence, true);
+  assert.equal(scopeState({}, "task-1").evidence, false);
+  assert.equal(scopeState({ "review/task-1-evidence.md": evidence }, "task-1").evidence, true);
   assert.equal(scopeState({ "review/merge-evidence.md": evidence }, "merge").evidence, true);
   const round: ReviewDir = {
-    "review/work-evidence.md": evidence,
-    "review/work-round-1.md": roundFile(1, [], "指摘"),
+    "review/task-1-evidence.md": evidence,
+    "review/task-1-round-1.md": roundFile(1, [], "指摘"),
   };
-  assert.equal(scopeState(round, "work").evidence, false);
+  assert.equal(scopeState(round, "task-1").evidence, false);
   assert.equal(
-    scopeState({ ...round, "review/work-round-1-evidence.md": evidence }, "work").evidence,
+    scopeState({ ...round, "review/task-1-round-1-evidence.md": evidence }, "task-1").evidence,
     true,
   );
 });

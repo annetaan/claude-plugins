@@ -23,7 +23,7 @@ It prints `status: ok` with `main`, `mainBranch`, `defaultBranch` and `gh`, the 
 
 The standalone flow works in a git worktree of its own, `.claude/worktrees/run-<stamp>` inside `<MAIN>`, detached at the tip of the base branch on origin. `<MAIN>` stays as the user left it, except for the lines the answers of **Files `.worktreeinclude` does not name** add to `<MAIN>/.worktreeinclude`. That file goes to the default branch through a pull request of its own (**Sharing `.worktreeinclude`**), for which `<MAIN>` is only read. Run these steps before **Design** in `standalone.md`, so that design reads the code in `<WT>`.
 
-1. **The base.** The branch the request names, otherwise `defaultBranch`.
+1. **The base.** The branch the request names, otherwise `defaultBranch`. A request that names exactly one issue names a branch when that issue is labelled `project`: read it with `gh issue view <n> --json labels,body` before step 3, and when `labels` holds `project`, the branch on the body's `From: <branch>` line is the branch the request names.
 2. **The base question.** Only when the repository's instructions in context (`CLAUDE.md`) ask for the base branch to be confirmed on every run. They are free-form, so you judge whether they do. Ask one `AskUserQuestion` with these options in this order, leaving out any that repeat an earlier one: the branch the request names `(Recommended)`; `defaultBranch` (`(Recommended)` when it comes first); `mainBranch` when it is set and differs from the default branch. The tool adds Other on its own. The answer is the base. **When fewer than two options remain**, ask a two-option confirm question instead: `Use <base> (Recommended)` and `Another branch - type its name under Other`, where `<base>` is the one candidate. An answer under Other is the base.
 3. **Create it.**
 
@@ -108,7 +108,7 @@ A non-zero exit is quoted and the run goes on too. Unlike `worktree.sh`, nothing
 
 When the run ends before it creates its branch (**The branch** in `standalone.md`), leave the worktree and remove it.
 In a standalone run whose `flow.sh begin` printed `ok`, take **Recording a stop** in `standalone.md` first, while
-`<WT>` and its `run.json` are still there, except after `Split: pj-plan` (**Design** in `standalone.md`).
+`<WT>` and its `run.json` are still there.
 
 1. When you have entered `<WT>` (**The worktree** step 4), `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available.
 2. Remove it:

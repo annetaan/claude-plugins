@@ -26,8 +26,8 @@ with `level=<level>` among them when the user gives one.
    and follow it to its **Report to the user** in `<plugin>/skills/workflow/standalone.md`. Keep the pull request URL, its number `<m>`, the
    worktree `<WT>` and its name `<name>`.
 2. **No pull request, or a draft one**: end with workflow's report, and say why nothing was merged: workflow stopped
-   before a pull request, or the review did not approve the change and its draft waits for you. `Split: pj-plan` and
-   every other stop of workflow end here too.
+   before a pull request, or the review did not approve a task and its draft waits for you. Every other stop of
+   workflow ends here too.
 3. **Merge it.** Keep the count of conflict tries, from 0, and the `level=<level>` of the args. Run this with
    `run_in_background`, because waiting on the checks can outlast a foreground command, and wait for it to exit:
 

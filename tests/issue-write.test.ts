@@ -187,12 +187,14 @@ const takeView = (
     labels = [],
     assignees = [],
     parent = null,
+    subIssues = 0,
     url = `https://github.com/o/r/issues/${n}`,
   }: {
     readonly state?: string;
     readonly labels?: readonly string[];
     readonly assignees?: readonly string[];
     readonly parent?: string | null;
+    readonly subIssues?: number;
     readonly url?: string;
   } = {},
   file = `view-${n}`,
@@ -209,6 +211,7 @@ const takeView = (
         parent === null
           ? null
           : { number: Number.parseInt(parent.slice(parent.lastIndexOf("/") + 1), 10), url: parent },
+      subIssuesSummary: { completed: 0, percentCompleted: 0, total: subIssues },
     })}\n`,
   );
 };
@@ -427,7 +430,7 @@ test("label adds and removes in one call and reuses an existing label", () => {
 });
 
 const doingDescription =
-  "Work has started: a pj parent split into tasks, or an issue a person's run took.";
+  "Work has started: a pj parent split into sub-issues, or an issue or a project a person's run took.";
 
 const assignThenLabel = (n: number): readonly string[] => [
   `issue edit ${n} --add-assignee me`,
@@ -479,14 +482,14 @@ test("take stops closed, not-an-issue and project, and writes nothing", () => {
   setup();
   takeView(12, { state: "CLOSED" });
   takeView(13, { url: "https://github.com/o/r/pull/13" });
-  takeView(14, { labels: ["project"] });
+  takeView(14, { labels: ["project"], subIssues: 2 });
   takeView(15, { parent: "https://github.com/o/r/issues/1" });
   takeView(16, { url: "https://github.com/o/issues/pull/16" });
   takeView(17, { url: "https://github.com/issues/r/pull/17" });
   const cases: readonly (readonly [string, string, string])[] = [
     ["12", "closed", "#12 is closed"],
     ["13", "not-an-issue", "#13 is a pull request"],
-    ["14", "project", "#14 is labelled project"],
+    ["14", "project", "#14 is labelled project and has sub-issues: pj-auto drives that project"],
     ["15", "project", "#15 belongs to a pj project (#1 is labelled project)"],
     ["16", "not-an-issue", "#16 is a pull request"],
     ["17", "not-an-issue", "#17 is a pull request"],
@@ -504,7 +507,7 @@ test("take stops closed, not-an-issue and project on the issue before it reads t
   const parent = "https://github.com/x/private/issues/2";
   takeView(12, { state: "CLOSED", parent });
   takeView(13, { url: "https://github.com/o/r/pull/13", parent });
-  takeView(14, { labels: ["project"], parent });
+  takeView(14, { labels: ["project"], subIssues: 1, parent });
   const cases: readonly (readonly [string, string])[] = [
     ["12", "closed"],
     ["13", "not-an-issue"],
@@ -515,6 +518,31 @@ test("take stops closed, not-an-issue and project on the issue before it reads t
     assert.deepEqual([out["status"], out["reason"]], ["stop", reason]);
   }
   assert.ok(!logged(`issue view ${parent} --json labels`));
+});
+
+test("take on a project issue with no sub-issue assigns it to the user and adds doing, as for any issue", () => {
+  setup();
+  takeView(14, { labels: ["project"] });
+  const out = printed(issue("take", "14"));
+  assert.deepEqual(
+    [out["status"], out["number"], out["url"]],
+    ["ok", 14, "https://github.com/o/r/issues/14"],
+  );
+  assert.ok(
+    logged("issue view 14 --json number,url,state,labels,parent,assignees,subIssuesSummary"),
+  );
+  assert.deepEqual(edits(), assignThenLabel(14));
+});
+
+test("take stops project on a project issue that has a sub-issue, and writes nothing", () => {
+  setup();
+  takeView(14, { labels: ["project"], subIssues: 1 });
+  const out = printed(issue("take", "14"));
+  assert.deepEqual(
+    [out["status"], out["reason"], out["message"]],
+    ["stop", "project", "#14 is labelled project and has sub-issues: pj-auto drives that project"],
+  );
+  assert.deepEqual(writes(), []);
 });
 
 test("take on a sub-issue of a parent not labelled project writes", () => {
@@ -541,7 +569,7 @@ test("take assigns the login gh api user reads, reads the assignees and labels a
   takeView(12);
   assert.equal(printed(issue("take", "12"))["status"], "ok");
   assert.deepEqual(ghLog(), [
-    "issue view 12 --json number,url,state,labels,parent,assignees",
+    "issue view 12 --json number,url,state,labels,parent,assignees,subIssuesSummary",
     "issue edit 12 --add-assignee octo",
     "issue view 12 --json assignees,labels",
     `label create doing --color 1D76DB --description ${doingDescription}`,
@@ -612,7 +640,9 @@ test("take on an issue the user alone is assigned to and labelled doing prints o
   takeView(12, { assignees: ["Me"], labels: ["doing"] });
   const out = printed(issue("take", "12"));
   assert.deepEqual(out, { status: "ok", number: 12, url: "https://github.com/o/r/issues/12" });
-  assert.deepEqual(ghLog(), ["issue view 12 --json number,url,state,labels,parent,assignees"]);
+  assert.deepEqual(ghLog(), [
+    "issue view 12 --json number,url,state,labels,parent,assignees,subIssuesSummary",
+  ]);
 });
 
 test("take on an issue missing only doing or only the user's assignment writes only that one", () => {

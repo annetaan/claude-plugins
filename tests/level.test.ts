@@ -188,14 +188,21 @@ const merged = (number: number, mergedAt: string, body: string) => ({
 const listHistory = (fx: Fixture) => JSON.parse(printed(history(clone, fx)));
 
 const dot = "·";
-const line = (level: string, source: string, r: number, f: number, runner = "claude"): string =>
-  `Level: ${level} (${source}) ${dot} design ${runner} ${dot} rounds ${r} ${dot} findings ${f}`;
+const line = (
+  level: string,
+  source: string,
+  r: number,
+  f: number,
+  runner = "claude",
+  t = 1,
+): string =>
+  `Level: ${level} (${source}) ${dot} design ${runner} ${dot} tasks ${t} ${dot} rounds ${r} ${dot} findings ${f}`;
 
 const prs = JSON.stringify([
   merged(
     1,
     "2026-11-10T00:00:00Z",
-    `Implements #3\nPart of #1\n\n${line("high", "default", 9, 9)}\n\nbody\n\n${line("standard", "file", 3, 4)}\n`,
+    `Implements #3\nPart of #1\n\n${line("high", "default", 9, 9)}\n\nbody\n\n${line("standard", "file", 3, 4, "claude", 2)}\n`,
   ),
   merged(2, "2026-11-05T00:00:00Z", `x\n\n${line("high", "override", 2, 3)}`),
   merged(3, "2026-11-06T00:00:00Z", "no line here"),
@@ -447,7 +454,7 @@ test("history: a bad runner ignores the file and gives since null and no --searc
   assert.ok(lines(args).includes(`pr list --state merged --limit 1000 --json ${PR_FIELDS}`), args);
 });
 
-test("history: runs and groups split by level and source, standard before high, sendBacks = rounds - runs", () => {
+test("history: runs and groups split by level and source, standard before high, sendBacks = rounds - tasks", () => {
   const d = listHistory({ json: prs });
   assert.equal(d.prs, 6);
   assert.deepEqual(
@@ -461,6 +468,7 @@ test("history: runs and groups split by level and source, standard before high, 
     level: "standard",
     source: "file",
     designRunner: "claude",
+    tasks: 2,
     rounds: 3,
     findings: 4,
     reverted: false,
@@ -477,10 +485,11 @@ test("history: runs and groups split by level and source, standard before high, 
       level: "standard",
       source: "file",
       runs: 2,
+      tasks: 3,
       rounds: 7,
       findings: 5,
-      sendBacks: 5,
-      sendBacksPerRun: 2.5,
+      sendBacks: 4,
+      sendBacksPerRun: 2,
       findingsPerRun: 2.5,
       ...quiet,
       sampleNote: note(2),
@@ -489,6 +498,7 @@ test("history: runs and groups split by level and source, standard before high, 
       level: "standard",
       source: "override",
       runs: 1,
+      tasks: 1,
       rounds: 1,
       findings: 0,
       sendBacks: 0,
@@ -501,6 +511,7 @@ test("history: runs and groups split by level and source, standard before high, 
       level: "high",
       source: "override",
       runs: 1,
+      tasks: 1,
       rounds: 2,
       findings: 3,
       sendBacks: 1,
@@ -601,7 +612,7 @@ test("history: one run reports phases, decision waits, reverts and 14-day same-l
       [
         "body",
         "Phase: design 2026-11-09T00:00:00Z..2026-11-09T00:30:00Z",
-        "Phase: work 2026-11-09T00:30:00Z..2026-11-09T01:30:00Z",
+        "Phase: task-1 2026-11-09T00:30:00Z..2026-11-09T01:30:00Z",
         level,
       ].join("\n"),
     ),

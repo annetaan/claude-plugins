@@ -230,6 +230,7 @@ export const FACT_KEYS = [
   "progress",
   "dirty",
   "merging",
+  "tasks",
   "next",
   "files",
   "scope",
@@ -342,8 +343,22 @@ export const scoped = (scope: string) => {
   return d;
 };
 
+export const planText = (...names: readonly string[]): string =>
+  `## Tasks\n\n${names
+    .map(
+      (name, i) =>
+        `### ${i + 1}. ${name}\n\nReason: ${names.length === 1 ? "whole" : `${name} is judged alone`}\n`,
+    )
+    .join("\n")}`;
+
+export const planned = (workdir: string, ...names: readonly string[]): void => {
+  write(join(workdir, "plan.md"), planText(...names));
+  write(join(workdir, "detail/task-1.md"), "# Task 1\n");
+};
+
 export const inWork = (workdir: string): void => {
   write(join(workdir, "design.md"), "# Design\n");
+  planned(workdir, "Fix the cache");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   git(wt, "switch", "-q", "-c", "feat");
 };

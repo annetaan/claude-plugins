@@ -21,8 +21,9 @@ The run goes in this order:
    settled it, and take **Ending with nothing changed** in `worktree.md`, since no branch exists yet.
 5. **Design** below.
 6. **The branch** below, right after the start message.
-7. **Implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md` and **Commit** in `loop.md`, with the
-   scope `work`, as **The shared steps in the standalone flow** below settles them.
+7. **Implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md` and **Commit** in `loop.md`, for each
+   task of `<WORKDIR>/plan.md` in turn with the scope `task-<k>`, as **The shared steps in the standalone flow** below
+   settles them.
 8. **Bringing the base in** below.
 9. **The work report** in `finish.md`, **The pull request** in `finish.md` and, with `decisions` `issue` or `pr`, **The
    decisions** in `finish.md`.
@@ -94,25 +95,11 @@ A non-zero exit or a `stop` of `flow.sh design-session` is quoted and takes **En
 
 When the design comes back:
 
-- **`Split: pj-plan`**: the request holds three parts or more that a reviewer can judge each on its own, and no code
-  was written. Write `<WORKDIR>/split-comment.md` in the repository's language, starting with `**[workflow]**`, with
-  the numbered parts and the recommendation to run `/annetaan:pj-plan` on them, and post it on the issue:
-
-  ```bash
-  <plugin>/scripts/issue.sh comment <issue> --body <WORKDIR>/split-comment.md
-  ```
-
-  A `no-marker` stop is fixed in the file and posted once more. Any other `stop` or exit 1 is quoted, and the run
-  goes on. The issue stays open. Show the user the issue URL, the numbered parts, and the handover text the report
-  carries, the issue's URL and the parts, in a fenced block the user can paste into `/annetaan:pj-plan` as it is. Then
-  take **Ending with nothing changed** in `worktree.md`: no branch, no pull request, and no entry in
-  `IMPOSSIBLE.md`, because the request is not one a level or a model failed, it is one for pj-plan. The run ends
-  there.
 - **If feasibility is "no" or "conditional"**, hand that to the user, as **A question to the user** in `SKILL.md` says, and wait. Do not walk past it.
 - **An open question with no `Only you know:` line goes back.** Ask the design session through **Sending to the design session** in `SKILL.md` to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`.
-- **The design is `<WORKDIR>/design.md`.** When it is missing, make the design session write it through **Sending to the design session** in `SKILL.md`.
+- **The design is `<WORKDIR>/design.md`, the plan `<WORKDIR>/plan.md` and the first task's detail `<WORKDIR>/detail/task-1.md`.** When `next` of `<plugin>/scripts/flow.sh status <WT>` is `design-file` or `plan-file`, one of them is missing or the plan does not pass `flow.sh lint`: make the design session write it through **Sending to the design session** in `SKILL.md`.
 
-Once `<WORKDIR>/design.md` is there, and the report is neither `Split: pj-plan` nor a feasibility of "no" or
+Once those files are there, and the report is not a feasibility of "no" or
 "conditional", run **Design review** below before the open questions.
 
 ### Design review
@@ -135,7 +122,7 @@ finding the design session rejects stays a disagreement, which the start message
 4. When its `## Findings` is not `None.`, send the design session one line naming `<WORKDIR>/design-review.md`
    through **Sending to the design session** in `SKILL.md`. It answers each finding in `<WORKDIR>/design.md` and
    reports one `Rejected:` line per finding it rejects; keep those lines for the start message. Its report is read as
-   the first one is, under **When the design comes back** above: `Split: pj-plan`, a feasibility of "no" or
+   the first one is, under **When the design comes back** above: a feasibility of "no" or
    "conditional", and an open question with no `Only you know:` line are handled the same way.
 
 ### The open questions and the start message
@@ -166,14 +153,14 @@ go on to **The branch** in the same turn, without waiting for an answer. The sta
 
 - the Model decisions, one line each
 - each design review finding the design session rejected, as `DR<k> <title>: <reason>`, when it rejected any, and that the design and how it answered the review are posted on the issue
-- when the design found two parts, the two lines of the report, each saying what a reviewer can judge in it on its own, and that the run goes on with both as one change unless the user says stop
+- the tasks of `<WORKDIR>/plan.md`, one line each with its `Reason:` line, and that each task becomes one commit on the branch, reviewed on its own
 - the name of the new branch, and `base: <base>`
 - the worktree `<WT>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`. When **Sharing `.worktreeinclude`** in `worktree.md` opened or updated a pull request, its URL, and that it is the user's to merge
 - that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `ready` copied and the ones the Copy answers copied, and that the worker prepares the rest the tests need, such as dependencies, and records the steps in its evidence file
 - `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it. When `designSession.runner` is `agy`, also that the design session runs on the Antigravity CLI, and when the design reviewer ran on `agy`, that it did, and that the level's model and effort do not apply to either on `agy`
 - the issue's URL, that it carries `doing` (`driving` under `ex-drive`) and is assigned to you, and that `Closes #<n>`
   heads the pull request body, which closes it when the pull request merges into the default branch
-- the round cap: five rounds per scope, fixed
+- the round cap: five rounds per task, fixed, and that a cap ends the run at that task
 - that everything after this runs on its own: the implementation and the review rounds, the push and the pull request, and that saying stop ends the run
 
 **You pick the branch name yourself.** Match the naming the repository already uses (`git branch -a`), choose one that `git branch -a` does not list yet, and write it into the start message. Do not spend a question on it.
@@ -191,9 +178,9 @@ The name is the one you put in the start message. When git refuses because the n
 The shared steps run as written, with these settled here.
 
 - **The branch** runs right after the start message. **Begin** in `SKILL.md` already ran before **Design**.
-- **After the commit** (**Commit** in `loop.md`), go to **Bringing the base in**. The implementation session and the seats go on to it alive.
+- **After each commit** (**Commit** in `loop.md`), the next task of `<WORKDIR>/plan.md` starts at **Implement** in `loop.md`. After the last task's commit, go to **Bringing the base in**. The implementation session and the seats go on alive.
 - **The round cap** of any scope, and **When no seat reports** under **Review** in `loop.md` when none reports again: when `cap` of `<plugin>/scripts/flow.sh status <WT>` is true, stop and report to the user. Lay out what is still open and what each side said, and ask for a decision, as **A question to the user** in `SKILL.md` says. **The changes are sitting uncommitted in `<WT>`.** Say that, say that the worktree stays as it is, and say that `/annetaan:cleanup` removes it, discarding the work, once the user decides. If the user says keep going after the cap, run `<plugin>/scripts/flow.sh prompt <WT> respond <scope>` and go to **Respond** in `loop.md`: `cap` stays true from then on, and no longer stops the run.
-- **A change to the design itself** under **When the design breaks** in `loop.md` goes back to the user the same way a "no" or "conditional" in **Design** does.
+- **A change to the design itself** under **When the plan breaks** in `loop.md` goes back to the user the same way a "no" or "conditional" in **Design** does.
 - **When the user says stop** at any point, stop and report.
 
 ## Bringing the base in
@@ -228,8 +215,7 @@ by the repository's merge-resolver or under review, before anything is pushed.
 **A run that `flow.sh begin` began and that ends with no pull request leaves one entry in `<MAIN>/IMPOSSIBLE.md`**, so
 that `/annetaan:settings` can offer it again once the level, the runner or the models change. Take this step before
 **Ending with nothing changed** in `worktree.md` or **Report to the user**, while `<WORKDIR>/run.json` is still there.
-A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet. Neither does `Split: pj-plan` in
-**Design**: the request goes to pj-plan, and no level or model failed it.
+A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet.
 
 1. **Ask what was missing**, unless the user already said it in this conversation, as **A question to the user** in
    `SKILL.md` says. One `AskUserQuestion`:
@@ -253,7 +239,7 @@ A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet. N
 
    | The stop | `<reason>` | `--check` |
    | --- | --- | --- |
-   | a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, a `stop` of `flow.sh design-session`, a change to the design itself (**When the design breaks** in `loop.md`) the user does not go on with | `design-failed` | the feasibility's condition, the answer, or what broke the design |
+   | a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, a `stop` of `flow.sh design-session`, a change to the design itself (**When the plan breaks** in `loop.md`) the user does not go on with | `design-failed` | the feasibility's condition, the answer, or what broke the design |
    | a design session or a design reviewer on `agy` that failed or changed the tree (**Design** and **Design review** above, **Sending to the design session** in `SKILL.md`) | `agy-failed` | the reason or the paths it quoted |
    | the round cap, or no seat reporting again, and the user does not go on | `round-cap` | left out: the open findings of `review/` stand in |
    | the user saying stop | `user-stop` | left out |

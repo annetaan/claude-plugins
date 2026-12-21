@@ -336,6 +336,7 @@ export type Group = {
   readonly level: string;
   readonly source: string;
   readonly runs: number;
+  readonly tasks: number;
   readonly rounds: number;
   readonly findings: number;
   readonly sendBacks: number;
@@ -515,6 +516,7 @@ export const historyGroups = (
       level: run.level,
       source: run.source,
       runs: 0,
+      tasks: 0,
       rounds: 0,
       findings: 0,
       reverted: 0,
@@ -523,6 +525,7 @@ export const historyGroups = (
     totals.set(key, {
       ...g,
       runs: g.runs + 1,
+      tasks: g.tasks + run.tasks,
       rounds: g.rounds + run.rounds,
       findings: g.findings + run.findings,
       reverted: g.reverted + (run.reverted ? 1 : 0),
@@ -536,7 +539,7 @@ export const historyGroups = (
       return al - bl || as - bs;
     })
     .map((g) => {
-      const sendBacks = g.rounds - g.runs;
+      const sendBacks = g.rounds - g.tasks;
       return {
         ...g,
         sendBacks,

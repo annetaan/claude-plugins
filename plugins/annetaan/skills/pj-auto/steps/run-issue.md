@@ -63,7 +63,7 @@ This run asks nothing. Its ending is **The endings** below, which replaces any r
   from **The handover notes** to `<WORKDIR>/notes.md` with Write, and nothing when they are empty.
 - **The detail pass** and the loop run as **The detail pass** and **The loop** below say.
 - **The round cap** in `workflow/loop.md`, the user saying stop, and a change to the design itself under **When the
-  design breaks** in `workflow/loop.md` end in **The stop procedure**, with no question to the user.
+  plan breaks** in `workflow/loop.md` end in **The stop procedure**, with no question to the user.
 
 ## The detail pass
 
@@ -127,15 +127,15 @@ By what comes back, the design session's report, the `Agent` result or `text` on
 - **A `Body:`, an `Order:` or a `Notes:` that is not `unchanged` or `none`**: hand it to **A redrawn issue** in
   `steps/issue.md`. It comes back as go on, as `reordered` (return it), as the stop `detail`, or as the stop `user` (a
   human edited the issue during the pass).
-- **Otherwise** go on.
+- **Otherwise** go on. The design session wrote `<WORKDIR>/plan.md`, a plan of one task with `Reason: whole`; when `next` of `<plugin>/scripts/flow.sh status <WT>` is `plan-file`, ask it for that file once through **Sending to the design session** in `workflow/SKILL.md`.
 
 ## The design
 
 - **The design**, for every prompt of the loop, is `<WORKDIR>/design.md`. Write it again with the same
   `project.sh <P> --design <n>` command as right after `begin` after every pass of **A redrawn issue** in `steps/issue.md`
   that answers go on, so that it holds the issue as it now reads on GitHub.
-- **The commit**: the `commit` prompt of **Commit** in `workflow/loop.md` asks for subjects that follow the
-  repository's style, the last of them naming the issue title, the first line of `<WORKDIR>/design.md`.
+- **The commit**: the `commit` prompt of **Commit** in `workflow/loop.md` asks for one commit in the
+  repository's style, its subject naming the issue title, the first line of `<WORKDIR>/design.md`.
 
 ## Reports from the implementation session
 
@@ -151,8 +151,8 @@ By what comes back, the design session's report, the `Agent` result or `text` on
 
 ## The loop
 
-The sections of `workflow/loop.md` run as written with the scope `work`. The implementation session and the review
-seats live for the run, five rounds, then the commit. **When the design breaks** in `workflow/loop.md` and a
+The sections of `workflow/loop.md` run as written with the one task of the plan, scope `task-1`. The implementation session and the review
+seats live for the run, five rounds, then the commit. **When the plan breaks** in `workflow/loop.md` and a
 `Diverged:` report go to the design session through **Sending to the design session** in `workflow/SKILL.md`. A new
 `Body:` and a `Stop: ask` from it both go through **A redrawn issue** in `steps/issue.md`, and a `Stop: ask` comes back
 as the stop `decision`, `user` or `detail`, as in **The detail pass**. Existing
@@ -190,7 +190,7 @@ Keep the handover lines from **Commit** in `workflow/loop.md` for **When a run r
 ## The stop procedure
 
 It runs on the round cap, an `Unplanned:` with `blocking`, a `Stop: ask`, a `Stop: split` or a redraw that did not
-pass (**The detail pass**, **The loop**), a change to the design itself that **When the design breaks** in
+pass (**The detail pass**, **The loop**), a change to the design itself that **When the plan breaks** in
 `workflow/loop.md` hands to this file (the stop `decision`), a human edit that **A redrawn issue** in `steps/issue.md`
 found or a non-zero exit of `project.sh --design` (the stop `user`), a failed `agy` turn of the design session (a
 non-zero exit of `agy-agent.sh start`, a failed `resume` that **Sending to the design session** in `workflow/SKILL.md`

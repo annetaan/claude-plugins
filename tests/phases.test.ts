@@ -40,7 +40,7 @@ test("openPhase, closePhase and closeOpenPhases leave the given array alone and 
     Object.freeze({ phase: "design", start: at(0), end: null }),
   ]);
   assert.equal(openPhase(given, "design", at(1)), given);
-  assert.equal(closePhase(given, "work", at(1)), given);
+  assert.equal(closePhase(given, "task-1", at(1)), given);
   const closed = closeOpenPhases(given, at(2));
   assert.deepEqual(closed, [{ phase: "design", start: at(0), end: at(2) }]);
   assert.equal(closeOpenPhases(closed, at(3)), closed);
@@ -55,14 +55,14 @@ test("a standalone run walks design, the work, its rounds, a respond and the fin
   const phases = walk(
     [
       { kind: "design-session" },
-      prompt("work", "work"),
-      prompt("seat", "work", 1),
-      prompt("seat", "work", 1),
-      { kind: "round", scope: "work", round: 1 },
-      prompt("respond", "work", 2),
-      prompt("again", "work", 2),
-      { kind: "round", scope: "work", round: 2 },
-      prompt("commit", "work"),
+      prompt("work", "task-1"),
+      prompt("seat", "task-1", 1),
+      prompt("seat", "task-1", 1),
+      { kind: "round", scope: "task-1", round: 1 },
+      prompt("respond", "task-1", 2),
+      prompt("again", "task-1", 2),
+      { kind: "round", scope: "task-1", round: 2 },
+      prompt("commit", "task-1"),
       prompt("report"),
       { kind: "record" },
       { kind: "record" },
@@ -71,12 +71,41 @@ test("a standalone run walks design, the work, its rounds, a respond and the fin
   );
   assert.deepEqual(shape(phases), [
     `design ${at(0)}..${at(1)}`,
-    `work ${at(2)}..${at(3)}`,
-    `work-round-1 ${at(3)}..${at(5)}`,
-    `work-respond-1 ${at(6)}..${at(7)}`,
-    `work-round-2 ${at(7)}..${at(8)}`,
+    `task-1 ${at(2)}..${at(3)}`,
+    `task-1-round-1 ${at(3)}..${at(5)}`,
+    `task-1-respond-1 ${at(6)}..${at(7)}`,
+    `task-1-round-2 ${at(7)}..${at(8)}`,
     `finish ${at(10)}..${at(11)}`,
   ]);
+});
+
+test("a plan of two tasks walks task-1 and its round, then task-2 and task-2-round-1, and the detail prompt opens and closes nothing", () => {
+  const phases = walk([
+    prompt("work", "task-1"),
+    prompt("seat", "task-1", 1),
+    { kind: "round", scope: "task-1", round: 1 },
+    prompt("commit", "task-1"),
+    prompt("detail", "task-2"),
+    prompt("work", "task-2"),
+    prompt("seat", "task-2", 1),
+    prompt("detail", "task-3"),
+    { kind: "round", scope: "task-2", round: 1 },
+  ]);
+  assert.deepEqual(shape(phases), [
+    `task-1 ${at(1)}..${at(2)}`,
+    `task-1-round-1 ${at(2)}..${at(3)}`,
+    `task-2 ${at(6)}..${at(7)}`,
+    `task-2-round-1 ${at(7)}..${at(9)}`,
+  ]);
+  assert.deepEqual(
+    summarizePhases([phases.filter((entry): entry is ClosedPhase => entry.end !== null)]).map(
+      (one) => [one.phase, one.entries],
+    ),
+    [
+      ["implement", 2],
+      ["review", 2],
+    ],
+  );
 });
 
 test("a standalone run with a design review opens design-review on its prompt and closes it on the work prompt", () => {
@@ -86,14 +115,14 @@ test("a standalone run with a design review opens design-review on its prompt an
       { kind: "design-session" },
       prompt("design-review"),
       prompt("design-review"),
-      prompt("work", "work"),
+      prompt("work", "task-1"),
     ],
     transitionPhase([], { kind: "begin", entry: "standalone" }, at(0)),
   );
   assert.deepEqual(shape(phases), [
     `design ${at(0)}..${at(2)}`,
     `design-review ${at(3)}..${at(5)}`,
-    `work ${at(5)}..`,
+    `task-1 ${at(5)}..`,
   ]);
 });
 
@@ -113,16 +142,16 @@ test("a run from an issue opens design only on its design prompt", () => {
     prompt("design"),
     prompt("design"),
     { kind: "design-session" },
-    prompt("work", "work"),
-    prompt("seat", "work", 1),
-    { kind: "round", scope: "work", round: 1 },
-    prompt("commit", "work"),
+    prompt("work", "task-1"),
+    prompt("seat", "task-1", 1),
+    { kind: "round", scope: "task-1", round: 1 },
+    prompt("commit", "task-1"),
     prompt("decisions"),
   ]);
   assert.deepEqual(shape(phases), [
     `design ${at(1)}..${at(3)}`,
-    `work ${at(4)}..${at(5)}`,
-    `work-round-1 ${at(5)}..${at(6)}`,
+    `task-1 ${at(4)}..${at(5)}`,
+    `task-1-round-1 ${at(5)}..${at(6)}`,
   ]);
 });
 
@@ -144,8 +173,8 @@ test("a merge walks its work, its rounds and a respond", () => {
 });
 
 test("record closes the finish alone and leaves an abandoned phase open", () => {
-  const phases = walk([prompt("work", "work"), { kind: "record" }]);
-  assert.deepEqual(shape(phases), [`work ${at(1)}..`]);
+  const phases = walk([prompt("work", "task-1"), { kind: "record" }]);
+  assert.deepEqual(shape(phases), [`task-1 ${at(1)}..`]);
 });
 
 test("a prompt without the scope or round it needs changes nothing", () => {
@@ -154,14 +183,14 @@ test("a prompt without the scope or round it needs changes nothing", () => {
     assert.equal(transitionPhase(given, prompt(kind), at(1)), given, kind);
   }
   for (const kind of ["seat", "again", "respond"]) {
-    assert.equal(transitionPhase(given, prompt(kind, "work"), at(1)), given, kind);
+    assert.equal(transitionPhase(given, prompt(kind, "task-1"), at(1)), given, kind);
   }
 });
 
 test("phaseLine and parsePhaseLine read each other back, and parsePhaseLine refuses anything else", () => {
-  const entry: ClosedPhase = { phase: "work-round-2", start: at(1), end: at(3) };
+  const entry: ClosedPhase = { phase: "task-1-round-2", start: at(1), end: at(3) };
   const line = phaseLine(entry);
-  assert.equal(line, `Phase: work-round-2 ${at(1)}..${at(3)}`);
+  assert.equal(line, `Phase: task-1-round-2 ${at(1)}..${at(3)}`);
   assert.deepEqual(parsePhaseLine(line), entry);
   assert.deepEqual(parsePhaseLine(`Phase: design ${at(1)}..${at(1)}`), {
     phase: "design",
@@ -169,13 +198,13 @@ test("phaseLine and parsePhaseLine read each other back, and parsePhaseLine refu
     end: at(1),
   });
   for (const bad of [
-    `Phase: work ${at(3)}..${at(1)}`,
+    `Phase: task-1 ${at(3)}..${at(1)}`,
     `Phase: Work ${at(1)}..${at(3)}`,
-    `Phase: work ${at(1)}..`,
-    `Phase: work ${at(1)}..${at(3)} `,
-    ` Phase: work ${at(1)}..${at(3)}`,
-    `Phase: work 2026-13-40T99:00:00Z..${at(3)}`,
-    `Phase: work 2026-12-03T01:00:00.000Z..${at(3)}`,
+    `Phase: task-1 ${at(1)}..`,
+    `Phase: task-1 ${at(1)}..${at(3)} `,
+    ` Phase: task-1 ${at(1)}..${at(3)}`,
+    `Phase: task-1 2026-13-40T99:00:00Z..${at(3)}`,
+    `Phase: task-1 2026-12-03T01:00:00.000Z..${at(3)}`,
     "The phase of this change",
   ]) {
     assert.equal(parsePhaseLine(bad), null, bad);
@@ -186,19 +215,26 @@ test("phaseBucket sorts each phase name into its bucket, and an unknown name int
   const cases: readonly (readonly [string, string | null])[] = [
     ["design", "design"],
     ["design-review", "design"],
-    ["work", "implement"],
-    ["work-respond-3", "implement"],
-    ["work-round-1", "review"],
+    ["task-1", "implement"],
+    ["task-1-respond-3", "implement"],
+    ["task-1-round-1", "review"],
     ["merge", "merge"],
     ["merge-round-1", "merge"],
     ["merge-respond-1", "merge"],
     ["finish", "finish"],
-    ["task-1", null],
-    ["task-1-round-1", null],
+    ["task-2", "implement"],
+    ["task-2-respond-1", "implement"],
+    ["task-2-round-1", "review"],
+    ["task-12-round-3", "review"],
+    ["work", null],
+    ["work-respond-1", null],
+    ["work-round-1", null],
+    ["task-0", null],
+    ["task-0-round-1", null],
     ["integration", null],
     ["integration-round-2", null],
-    ["work-round", null],
-    ["work-round-0", null],
+    ["task-1-round", null],
+    ["task-1-round-0", null],
     ["designs", null],
     ["design-reviews", null],
     ["design-review-1", null],
@@ -225,9 +261,9 @@ test("summarizePhases sums each run per bucket and gives the median, the mean an
   const runs: readonly (readonly ClosedPhase[])[] = [
     [
       { phase: "design", start: at(0), end: at(10) },
-      { phase: "work", start: at(10), end: at(20) },
-      { phase: "work-respond-1", start: at(30), end: at(35) },
-      { phase: "work-round-1", start: at(20), end: at(30) },
+      { phase: "task-1", start: at(10), end: at(20) },
+      { phase: "task-1-respond-1", start: at(30), end: at(35) },
+      { phase: "task-1-round-1", start: at(20), end: at(30) },
       { phase: "unknown", start: at(0), end: at(59) },
     ],
     [{ phase: "design", start: at(0), end: at(20) }],

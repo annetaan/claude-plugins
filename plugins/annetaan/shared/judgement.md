@@ -274,6 +274,8 @@ Getting it wrong: a task adds `docs/decisions/0007-cache-keys.md` to record why 
 
 **Size is never a reason.** No count of tasks or files is a limit or a target. **Work coupled in code is one task with one owner, however large**: a schema and its readers, a type and its callers, an API and every caller that moves to it.
 
+**The tasks of a workflow plan are cut only where a reviewer can judge each task without reading the others.** Each carries that as its `Reason:` line, `whole` in a plan of one task. The tests pass at the end of every task, no task keeps an old path to stay green, and a task that removes goes before the task that builds on what is left.
+
 **The projects of a pj plan and the sub-issues of a pj project are cut for three reasons only**:
 
 - `decision`: a decision only a person can make sits between the parts.
@@ -288,7 +290,7 @@ Getting it wrong: a rename that reaches 80 files, cut into four tasks "to keep t
 
 ## Interfaces between tasks
 
-**What one task makes and another task uses is written out in full where every task is drawn from**: the parent's `## Design` in a project of the pj skills. The tasks include those drawn at the same time by other writers and the tasks of a later project.
+**What one task makes and another task uses is written out in full where every task is drawn from**: the boundaries of `<WORKDIR>/design.md` in a workflow run, whose details are drawn in turn, each against the code the tasks before it left, and the parent's `## Design` in a project of the pj skills, whose tasks include those drawn at the same time by other writers and the tasks of a later project.
 
 - a function another task calls: its name, each argument, and what it returns in each case
 - an output another task reads: every field, with its type

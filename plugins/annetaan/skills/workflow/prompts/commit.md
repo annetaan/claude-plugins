@@ -4,16 +4,19 @@ Read `<skills>/workflow/roles/work.md` first and follow the role it describes.
 Handover notes: <WORKDIR>/notes.md
 <end>
 
-<if work>
+<if task>
 <if approved>
-The change passed review.
+Task <k> of the plan in <WORKDIR>/plan.md passed review.
 <end>
 <if capped>
-The change did not pass review: the run left review without approve, and <WORKDIR>/not-approved.md lists what it left open. Commit it as it stands all the same, for a draft pull request, and say in the message that review did not approve it.
+Task <k> of the plan in <WORKDIR>/plan.md did not pass review: the run left review without approve, and <WORKDIR>/not-approved.md lists what it left open and the tasks it did not start. Commit it as it stands all the same, for a draft pull request, and say in the message that review did not approve it.
 <end>
-Follow **Committing** in `<skills>/workflow/roles/work.md`. Turn it into one commit, or into several when that helps a reader, each message in the style this repository already uses. Check that `git status --porcelain` is empty afterwards and report back.
+Follow **Committing** in `<skills>/workflow/roles/work.md`. Turn it into **one commit**, in the style this repository already uses. Check that `git status --porcelain` is empty afterwards and report back.
+<if standalone>
+The subject is the name of task <k> in <WORKDIR>/plan.md.
+<end>
 <if issue>
-The subject of the commit, or of the last one when there are several, names the issue's title, which the first line of <WORKDIR>/design.md holds after `# Issue #<n>: `.
+The subject names the issue's title, which the first line of <WORKDIR>/design.md holds after `# Issue #<n>: `.
 <end>
 <end>
 <if merge>
