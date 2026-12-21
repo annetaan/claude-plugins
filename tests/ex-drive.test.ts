@@ -33,7 +33,7 @@ import {
 import type { LabelEvent } from "../plugins/annetaan/skills/ex-drive/scripts/pure/label-repair.ts";
 import type { LetGo } from "../plugins/annetaan/skills/ex-drive/scripts/pure/let-go.ts";
 import type { Weekly } from "../plugins/annetaan/skills/ex-drive/scripts/pure/deal.ts";
-import { OVERTAKEN_LIMIT_MS } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+import { LONG_WAIT_MS } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
   STOP_MEANINGS,
   stopMessage,
@@ -510,6 +510,9 @@ const saveFake = (value: FakeState): void => {
   writeFileSync(stateFile, JSON.stringify(value));
 };
 
+const queueIssue = (number: number, more: Partial<FakeIssue> = {}): FakeIssue =>
+  plain(number, { title: "ex-drive queue dashboard", labels: ["queue-dashboard"], ...more });
+
 const DEPS_LOCK = "**[ex-deps]** Lock: ";
 
 const lockNotes = (): readonly Note[] =>
@@ -568,7 +571,6 @@ const heartbeatBody = (
     weekly: null,
     going: runs.map(goingRun),
     passed: new Map(),
-    overtaken: new Map(),
     updatedAtIso: "2026-12-01T00:00:00.000Z",
     ...more,
   });
@@ -794,7 +796,7 @@ test("a round starts ex-deps with no lock comment and picks nothing while ex-dep
   assert.deepEqual(labelCalls(got.calls), []);
   assert.deepEqual(lockNotes(), []);
   assert.ok(
-    commentWrites(got.calls).every((line) => line.includes("Machine: ")),
+    commentWrites(got.calls).every((line) => /Machine: |Ready: #/u.test(line)),
     commentWrites(got.calls).join("\n"),
   );
   const tab = fakeState();
@@ -812,7 +814,7 @@ test("a round starts ex-deps with no lock comment and picks nothing while ex-dep
     const locked = serveAsked();
     assert.deepEqual(hcCalls(locked.calls, "run"), [], holder);
     assert.deepEqual(
-      commentWrites(locked.calls).filter((line) => !line.includes("Machine: ")),
+      commentWrites(locked.calls).filter((line) => !/Machine: |Ready: #/u.test(line)),
       [],
     );
     assert.deepEqual(
@@ -2335,8 +2337,8 @@ test("a round goes on with the dashboard it just created while the issue list do
       line.startsWith("api --paginate repos/o/r/issues/100/comments"),
     ),
   );
-  const created = ghLines([...first.calls, ...second.calls]).filter((line) =>
-    line.startsWith("issue create"),
+  const created = ghLines([...first.calls, ...second.calls]).filter(
+    (line) => line.startsWith("issue create") && line.includes("--label drive-dashboard"),
   );
   assert.equal(created.length, 1);
 });
@@ -2355,6 +2357,7 @@ test("a round reopens a closed dashboard and closes a duplicate", () => {
       plain(9, { labels: ["ask"] }),
       dashboardIssue(52, { state: "CLOSED" }),
       dashboardIssue(51, { state: "CLOSED" }),
+      queueIssue(70),
     ]),
   });
   const reopened = serveAsked();
@@ -2536,44 +2539,185 @@ const HUB_FILES = { 5: ["a", "b"], 6: ["a"], 7: ["b"] };
 const hubIssues = (): FakeIssue[] =>
   judged([plain(5), plain(6), plain(7), dashboardIssue(50)], HUB_FILES);
 
-const overtakenLine = (): string | undefined => /^Overtaken: .*$/mu.exec(ownComment())?.[0];
+const readyOn = (id: number, issue: number, agoMs: number, login = ME): Note =>
+  note(id, 70, login, `**[ex-drive]** Ready: #${issue}`, agoMs);
 
-test("a round writes the issues it overtook into its machine comment and keeps the first time in the next round", () => {
+const readyNotes = (queue = 70): readonly (readonly [number, string])[] =>
+  fakeState()
+    .notes.filter((n) => n.issue === queue)
+    .map((n) => [n.id, n.body] as const);
+
+const readyIssues = (queue = 70): readonly string[] =>
+  readyNotes(queue).map(([, body]) => body.replace("**[ex-drive]** Ready: ", ""));
+
+const queueRows = (queue = 70): readonly string[] =>
+  (issueNow(queue)?.body ?? "").split("\n").filter((line) => line.startsWith("- "));
+
+const countLine = (): string | undefined =>
+  /^Ready, not started: .*$/mu.exec(issueNow(50)?.body ?? "")?.[0];
+
+const queued = (
+  waits: readonly Note[],
+  more: Parameters<typeof withMembers>[1] = {},
+  issues: readonly FakeIssue[] = hubIssues(),
+): void => {
+  withMembers(waits, { issues: [...issues, queueIssue(70)], ...more });
+};
+
+test("a round posts a Ready comment for an issue it could start and did not, and deletes it once the issue starts", () => {
   withMembers([], { issues: hubIssues() });
   const before = Date.now();
   assert.deepEqual(startedIssues(serveAsked().out), [6, 7]);
-  const first = overtakenLine();
-  const since = /^Overtaken: #5 \(since ([^)]+)\)$/u.exec(first ?? "")?.[1];
-  ranBetween(Date.parse(since ?? ""), before, Date.now(), 0);
+  assert.deepEqual(issueNow(100)?.labels, ["queue-dashboard"]);
+  assert.deepEqual(readyIssues(100), ["#5"]);
+  const since = /^- #5 Issue 5 \(since (\S+)\)$/u.exec(queueRows(100)[0] ?? "")?.[1] ?? "";
+  ranBetween(Date.parse(since), before, Date.now(), 0);
+  assert.equal(countLine(), "Ready, not started: 1 (#100)");
+  const kept = readyNotes(100);
   serveAsked();
-  assert.equal(overtakenLine(), first);
-});
-
-test("a round starts first an issue another machine's comment shows as overtaken 12 hours ago", () => {
-  const rival = (agoMs: number): Note =>
-    member("rival", { free: 0, overtaken: new Map([[5, Date.now() - agoMs]]) });
-  withMembers([rival(OVERTAKEN_LIMIT_MS)], { issues: hubIssues() });
+  assert.deepEqual(readyNotes(100), kept);
+  const state = fakeState();
+  saveFake({
+    ...state,
+    issues: state.issues.map((i) =>
+      i.number === 6 || i.number === 7 ? { ...i, state: "CLOSED" as const } : i,
+    ),
+    terminals: state.terminals.filter((t) => t.labels["annetaan.ex-drive"] !== "run"),
+  });
   assert.deepEqual(startedIssues(serveAsked().out), [5]);
-  assert.equal(overtakenLine(), undefined);
-  withMembers([rival(OVERTAKEN_LIMIT_MS - 60_000)], { issues: hubIssues() });
-  assert.deepEqual(startedIssues(serveAsked().out), [6, 7]);
+  assert.deepEqual(readyIssues(100), []);
+  assert.deepEqual(queueRows(100), []);
+  assert.equal(countLine(), "Ready, not started: 0 (#100)");
 });
 
-test("a round held for usage and a round while ex-deps runs keep the overtaken issues and add none", () => {
-  const overtaken = new Map([[5, Date.now() - 3_600_000]]);
-  const kept = `Overtaken: #5 (since ${new Date(overtaken.get(5) ?? 0).toISOString()})`;
-  const issues = judged([plain(4), plain(5), plain(6), plain(7), dashboardIssue(50)], {
-    ...HUB_FILES,
-    4: ["a", "b"],
-  });
-  withMembers([ownNote([], { overtaken })], { issues, usage: FULL });
+test("a round starts first the issue whose Ready comment is 12 hours old, whoever wrote it", () => {
+  queued([readyOn(5, 5, LONG_WAIT_MS, "rival")]);
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
+  assert.deepEqual(readyIssues(), ["#6", "#7"]);
+  queued([readyOn(5, 5, LONG_WAIT_MS - 60_000, "rival")]);
+  assert.deepEqual(startedIssues(serveAsked().out), [6, 7]);
+  assert.deepEqual(readyIssues(), ["#5"]);
+});
+
+test("a wait ends when an open issue blocks its issue, and a new one begins once that is gone", () => {
+  const issues = judged([
+    plain(5, { blockedBy: [9] }),
+    plain(9, { labels: ["ask"] }),
+    dashboardIssue(50),
+  ]);
+  queued([readyOn(5, 5, 3_600_000)], { usage: FULL }, issues);
+  serveAsked();
+  assert.deepEqual(readyNotes(), []);
+  queued([], { usage: FULL }, judged([plain(5), dashboardIssue(50)]));
+  const before = Date.now();
+  serveAsked();
+  assert.deepEqual(readyIssues(), ["#5"]);
+  const since = /since (\S+)\)$/u.exec(queueRows()[0] ?? "")?.[1] ?? "";
+  ranBetween(Date.parse(since), before, Date.now(), 0);
+});
+
+test("an issue whose text changed keeps its Ready comment and its row until ex-deps judged it", () => {
+  const issues = hubIssues().map((i) => (i.number === 5 ? { ...i, body: "Other text." } : i));
+  queued([readyOn(5, 5, 3_600_000), depsLock(3, 60, "rival", 60_000)], {}, [
+    ...issues,
+    depsDashboardIssue(60),
+  ]);
+  serveAsked();
+  assert.deepEqual(readyNotes()[0], [5, "**[ex-drive]** Ready: #5"]);
+  assert.match(queueRows()[0] ?? "", /^- #5 Issue 5 /u);
+});
+
+test("a round keeps the oldest of the Ready comments two drives posted for one issue", () => {
+  queued([readyOn(6, 5, 60_000), readyOn(5, 5, 120_000, "rival")]);
+  serveAsked();
+  assert.deepEqual(readyNotes(), [[5, "**[ex-drive]** Ready: #5"]]);
+});
+
+test("a drive that goes on after another one stopped keeps its Ready comment", () => {
+  queued([
+    note(2, 50, "rival", heartbeatBody("rival", []), STALE_AGO),
+    readyOn(5, 5, 3 * 3_600_000, "rival"),
+  ]);
+  assert.deepEqual(startedIssues(serveAsked().out), [6, 7]);
+  assert.deepEqual(readyNotes(), [[5, "**[ex-drive]** Ready: #5"]]);
+});
+
+test("a Ready comment that cannot be written does not fail the round", () => {
+  queued([], { failsAlways: "api *repos/o/r/issues/70/comments*Ready: #5*" });
+  const got = serveAsked();
+  assert.deepEqual(startedIssues(got.out), [6, 7]);
+  assert.match(
+    reportOf(got.out),
+    /^- Could not keep the wait of https:\/\/github\.com\/o\/r\/issues\/5\b/mu,
+  );
+  assert.deepEqual(readyNotes(), []);
+  assert.equal(countLine(), "Ready, not started: 0 (#70)");
+  queued([readyOn(5, 6, 60_000)], { failsAlways: "api -X DELETE repos/o/r/issues/comments/5*" });
+  const kept = serveAsked();
+  assert.deepEqual(startedIssues(kept.out), [6, 7]);
+  assert.match(reportOf(kept.out), /^- Could not keep the wait of \S+\/issues\/6\b/mu);
+  assert.deepEqual(readyIssues(), ["#6", "#5"]);
+  assert.equal(countLine(), "Ready, not started: 1 (#70)");
+});
+
+test("a round held for usage and a round while ex-deps runs still keep the waits", () => {
+  const waits = [readyOn(5, 5, 3_600_000), readyOn(6, 99, 3_600_000)];
+  queued(waits, { usage: FULL });
   assert.equal(serveAsked().out["status"], "held");
-  assert.equal(overtakenLine(), kept);
-  withMembers([ownNote([], { overtaken }), depsLock(3, 60, "rival", 60_000)], {
-    issues: [...issues, depsDashboardIssue(60)],
-  });
+  assert.deepEqual(readyIssues(), ["#5", "#6", "#7"]);
+  assert.equal(readyNotes()[0]?.[0], 5);
+  queued([...waits, depsLock(3, 60, "rival", 60_000)], {}, [
+    ...hubIssues(),
+    depsDashboardIssue(60),
+  ]);
   assert.deepEqual(startedIssues(serveAsked().out), []);
-  assert.equal(overtakenLine(), kept);
+  assert.deepEqual(readyIssues(), ["#5", "#6", "#7"]);
+  assert.equal(readyNotes()[0]?.[0], 5);
+});
+
+test("the queue dashboard lists the longest wait first, and the drive dashboard counts the waits", () => {
+  queued([readyOn(5, 5, 60_000), readyOn(6, 7, 180_000), readyOn(7, 6, 120_000)], { usage: FULL });
+  const first = serveAsked();
+  assert.deepEqual(
+    queueRows().map((row) => row.replace(/ \(since \S+Z\)$/u, "")),
+    ["- #7 Issue 7", "- #6 Issue 6", "- #5 Issue 5"],
+  );
+  assert.equal(countLine(), "Ready, not started: 3 (#70)");
+  const edits = (calls: readonly (readonly string[])[]): readonly string[] =>
+    ghLines(calls)
+      .map((line) => /^api -X PATCH repos\/o\/r\/issues\/(\d+) /u.exec(line)?.[1] ?? "")
+      .filter((n) => n !== "");
+  assert.deepEqual(edits(first.calls), ["70", "50"]);
+  assert.deepEqual(edits(serveAsked().calls), []);
+});
+
+test("a round opens a closed queue dashboard again with its Ready comments", () => {
+  withMembers([readyOn(5, 5, 3_600_000)], {
+    issues: [...hubIssues(), queueIssue(70, { state: "CLOSED" })],
+  });
+  serveAsked();
+  assert.equal(issueNow(70)?.state, "OPEN");
+  assert.deepEqual(readyNotes(), [[5, "**[ex-drive]** Ready: #5"]]);
+  assert.match(queueRows()[0] ?? "", /^- #5 Issue 5 /u);
+});
+
+test("a round starts no run on an open queue dashboard and posts no Ready comment for it", () => {
+  queued([], {}, judged([dashboardIssue(50)]));
+  const got = serveAsked();
+  assert.deepEqual(startedIssues(got.out), []);
+  assert.deepEqual(readyNotes(), []);
+});
+
+test("a round reads the comments of the queue dashboard before the issues", () => {
+  queued([]);
+  const lines = ghLines(serveAsked().calls);
+  const comments = lines.findIndex((line) =>
+    line.startsWith("api --paginate repos/o/r/issues/70/comments"),
+  );
+  const issues = lines.findIndex(
+    (line) => line.startsWith("api graphql") && line.includes("blockedBy"),
+  );
+  assert.ok(comments >= 0 && issues > comments, `${comments} ${issues}`);
 });
 
 const taking = (body: string, issue: number, from: string): string =>

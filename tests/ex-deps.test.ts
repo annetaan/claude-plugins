@@ -603,7 +603,7 @@ test("the edges of an issue that closed come off also when the judge fails", () 
   assert.deepEqual(blockedBy(2), []);
 });
 
-test("the set leaves out decision, ask and dashboard issues, and keeps a project and its sub-issues", () => {
+test("the set leaves out decision, ask and every dashboard issue, and keeps a project and its sub-issues", () => {
   setSetting(null);
   setup([
     plain(1, { blockedBy: [9] }),
@@ -614,6 +614,7 @@ test("the set leaves out decision, ask and dashboard issues, and keeps a project
     plain(6, { parent: 1, blockedBy: [3] }),
     plain(8, { labels: ["drive-dashboard"] }),
     plain(9, { labels: ["drive-dashboard", "ask"] }),
+    plain(10, { labels: ["queue-dashboard"] }),
     dashboardIssue(50),
     dashboardIssue(51, { labels: ["deps-dashboard", "ask"] }),
   ]);

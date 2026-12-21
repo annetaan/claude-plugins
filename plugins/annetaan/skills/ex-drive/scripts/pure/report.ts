@@ -65,7 +65,15 @@ type Events = {
   readonly letGo: readonly LetGoNews[];
 };
 
-export type FailedStep = "unmark" | "labels" | "close" | "return" | "release" | "cleanup" | "claim";
+export type FailedStep =
+  | "unmark"
+  | "labels"
+  | "close"
+  | "return"
+  | "release"
+  | "cleanup"
+  | "claim"
+  | "queue";
 
 export type FailedItem = {
   readonly step: FailedStep;
@@ -219,6 +227,7 @@ const FAILED_STEPS: Readonly<Record<FailedStep, string>> = {
   release: "give back",
   cleanup: "clean up after the lost run on",
   claim: "start a run on",
+  queue: "keep the wait of",
 };
 
 const againOf = (step: FailedStep): string =>

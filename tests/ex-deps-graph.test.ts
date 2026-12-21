@@ -8,6 +8,7 @@ import {
   type GraphIssue,
   mergeJudgement,
   type Plan,
+  reachOf,
 } from "../plugins/annetaan/scripts/pure/deps-graph.ts";
 import type { DepsRecord, FileTouch, Need } from "../plugins/annetaan/scripts/pure/deps-record.ts";
 
@@ -273,6 +274,23 @@ test("a judgement replaces the needs of every pair with the judged issue on one 
   assert.deepEqual([numbers(1), numbers(2), numbers(3), numbers(4)], [[2], [], [], [3]]);
   assert.deepEqual(merged.get(3)?.files, wide("x.ts"));
   assert.equal(merged.get(3)?.fingerprint, "e".repeat(64));
+});
+
+test("reachOf counts each number once, through others and in a cycle, and never the start", () => {
+  const next = new Map([
+    [1, [2, 3]],
+    [2, [4]],
+    [3, [4]],
+    [4, [5]],
+    [6, [7]],
+    [7, [8, 6]],
+    [8, [7]],
+  ]);
+  const reached = (from: number) => [...reachOf(next, from)].toSorted((a, b) => a - b);
+  assert.deepEqual(reached(1), [2, 3, 4, 5]);
+  assert.deepEqual(reached(5), []);
+  assert.deepEqual(reached(6), [7, 8]);
+  assert.deepEqual(reached(7), [6, 8]);
 });
 
 const SETTLED = ["plugins/*/plugin.json", "ceilings.json"];

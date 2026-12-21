@@ -6,6 +6,22 @@ export type DashboardComment = {
   readonly updatedAtMs: number;
 };
 
+export const BODY_LIMIT = 60_000;
+
+const moreLine = (leftOut: number): string => `- and ${leftOut} more`;
+
+export const linesWithin = (lines: readonly string[], room: number): readonly string[] => {
+  if (lines.join("\n").length <= room) {
+    return lines;
+  }
+  let left = room - moreLine(lines.length).length;
+  const shown = lines.findIndex((line) => {
+    left -= line.length + 1;
+    return left < 0;
+  });
+  return [...lines.slice(0, shown), moreLine(lines.length - shown)];
+};
+
 export type KeptDashboard = { readonly keep: number; readonly close: readonly number[] };
 
 export type DashboardResolution =

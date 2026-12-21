@@ -44,7 +44,7 @@ project.sh --start
 | `doing` | Work has started: a person's run took this issue. |
 | `driving` | An ex-drive machine runs this issue. Its drive adds and removes this label. |
 
-`deps-dashboard` and `drive-dashboard` issues are no work: skills reading open issues leave them out.
+`deps-dashboard`, `drive-dashboard` and `queue-dashboard` issues are no work: skills reading open issues leave them out.
 
 **`issue.sh take`, `open` and `project` make sure a label exists before they first add it**, with the color
 and the description `issue.ts` holds. A label the repository already has is reused as it is and never overwritten.
@@ -75,7 +75,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place |
 | `**[ex-deps]**` | `ex-deps`: one `**[ex-deps]** Dependencies` comment per issue it judges, a duplicate dashboard's closing comment, and the `**[ex-deps]** Lock: <login>` on `deps-dashboard`, lapsing 10 minutes after its last refresh |
 | `**[explain-decisions]**` | `explain-decision`, one comment with a picture per open `decision` issue |
-| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, a duplicate dashboard's closing comment, and on the `drive-dashboard` issue one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its runs, issues, announced takeover or give-back, weekly usage reading and issues left or overtaken |
+| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, a duplicate dashboard's closing comment, and on the `drive-dashboard` issue one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its runs, issues, announced takeover or give-back, weekly usage reading and issues left, and on the `queue-dashboard` issue one `**[ex-drive]** Ready: #<n>` per issue that a drive could start and has not |
 
 **A comment with no marker is from a human.** A skill reads it as one.
 

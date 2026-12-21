@@ -17,6 +17,7 @@ import {
 import {
   DEPS_DASHBOARD_LABEL,
   DRIVE_DASHBOARD_LABEL,
+  QUEUE_DASHBOARD_LABEL,
   type Issue,
   originDefault,
   readGithub,
@@ -99,10 +100,11 @@ Stops: {"status":"stop","reason","message"}, each with no edge and no record wri
   lost      the run's lock lapsed, or another run holds it now
   cycle     the needs close a cycle with the edges on GitHub
 
-The set: the open issues, except those labelled decision, ask, ${DEPS_DASHBOARD_LABEL} or ${DRIVE_DASHBOARD_LABEL},
-and those with a label exclude-labels names in ${SETTINGS_PATH} on origin's default branch. A hold is an open issue
-labelled ask or decision, or with an excluded label, and never a dashboard issue: an issue it blocks, directly or
-through open blockers, waits on the user. The label ask is created when the repository lacks it.
+The set: the open issues, except those labelled decision, ask, ${DEPS_DASHBOARD_LABEL}, ${DRIVE_DASHBOARD_LABEL}
+or ${QUEUE_DASHBOARD_LABEL}, and those with a label exclude-labels names in ${SETTINGS_PATH} on origin's
+default branch. A hold is an open issue labelled ask or decision, or with an excluded label, and never a dashboard
+issue: an issue it blocks, directly or through open blockers, waits on the user. The label ask is created when the
+repository lacks it.
 
 The judge: a Claude session of its own (opus, effort medium) that reads the issues and the code at origin's default
 branch with read-only git commands. It starts when an issue is stale: no record, or a record of another text. It

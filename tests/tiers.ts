@@ -130,9 +130,15 @@ const REPLAY_PREFIXES: readonly string[] = [
   QUINT_PREFIX,
   "tests/ex-drive-replay",
   "plugins/annetaan/skills/ex-drive/scripts/pure/",
-  ...["comment-markers", "deps-dashboard", "deps-graph", "drive-terminal", "room", "text"].map(
-    (name) => `plugins/annetaan/scripts/pure/${name}.ts`,
-  ),
+  ...[
+    "comment-markers",
+    "dashboards",
+    "deps-dashboard",
+    "deps-graph",
+    "drive-terminal",
+    "room",
+    "text",
+  ].map((name) => `plugins/annetaan/scripts/pure/${name}.ts`),
 ];
 
 export type Selection =

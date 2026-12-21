@@ -129,25 +129,26 @@ export const findCycle = (edges: readonly Edge[]): readonly number[] => {
   return [];
 };
 
+export const reachOf = (
+  next: ReadonlyMap<number, readonly number[]>,
+  from: number,
+): ReadonlySet<number> => {
+  const reached = new Set<number>();
+  const todo = [...(next.get(from) ?? [])];
+  for (let n = todo.pop(); n !== undefined; n = todo.pop()) {
+    if (n !== from && !reached.has(n)) {
+      reached.add(n);
+      todo.push(...(next.get(n) ?? []));
+    }
+  }
+  return reached;
+};
+
 export const holdsOf = (
   blockers: ReadonlyMap<number, readonly number[]>,
   holds: ReadonlySet<number>,
   from: number,
-): readonly number[] => {
-  const seen = new Set<number>([from]);
-  const found: number[] = [];
-  const todo = [...(blockers.get(from) ?? [])];
-  for (let n = todo.pop(); n !== undefined; n = todo.pop()) {
-    if (!seen.has(n)) {
-      seen.add(n);
-      if (holds.has(n)) {
-        found.push(n);
-      }
-      todo.push(...(blockers.get(n) ?? []));
-    }
-  }
-  return unique(found);
-};
+): readonly number[] => unique([...reachOf(blockers, from)].filter((n) => holds.has(n)));
 
 const addNeeds = (needs: readonly Need[], more: readonly Need[]): readonly Need[] => {
   const out = [...needs];
