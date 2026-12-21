@@ -1,5 +1,9 @@
 import { DRIVE_HEARTBEAT_PREFIX } from "../../../../scripts/pure/comment-markers.ts";
-import type { DashboardComment } from "../../../../scripts/pure/dashboards.ts";
+import {
+  BODY_LIMIT,
+  linesWithin,
+  type DashboardComment,
+} from "../../../../scripts/pure/dashboards.ts";
 import { sameLogin } from "./claim.ts";
 import { spareOf, type Member, type Weekly } from "./deal.ts";
 import type { Kind } from "./herdr.ts";
@@ -24,7 +28,6 @@ export type MachineHeartbeat = {
   readonly heldUntil: string | null;
   readonly weekly: Weekly | null;
   readonly passed: ReadonlyMap<number, number>;
-  readonly overtaken: ReadonlyMap<number, number>;
   readonly takingOver: Takeover | null;
   readonly givingBack: number | null;
 };
@@ -41,7 +44,6 @@ export type HeartbeatInput = {
     readonly url: string | null;
   }[];
   readonly passed: ReadonlyMap<number, number>;
-  readonly overtaken: ReadonlyMap<number, number>;
   readonly updatedAtIso: string;
 };
 
@@ -66,8 +68,6 @@ const WEEKLY_LINE =
 
 const PASSED_LINE = "Left to others: ";
 
-const OVERTAKEN_LINE = "Overtaken: ";
-
 const SINCE_ISSUE = /#([1-9]\d*) \(since (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)/gu;
 
 const weeklyOf = (body: string): Weekly | null => {
@@ -82,8 +82,8 @@ const weeklyOf = (body: string): Weekly | null => {
       };
 };
 
-const sincesOf = (body: string, start: string): ReadonlyMap<number, number> => {
-  const line = body.split("\n").find((text) => text.startsWith(start)) ?? "";
+const passedOf = (body: string): ReadonlyMap<number, number> => {
+  const line = body.split("\n").find((text) => text.startsWith(PASSED_LINE)) ?? "";
   return new Map(
     [...line.matchAll(SINCE_ISSUE)].map(([, issue, since]) => [
       Number(issue),
@@ -119,8 +119,7 @@ export const parseHeartbeats = (
       free: Number(FREE_LINE.exec(comment.body)?.[1] ?? 0),
       heldUntil: HELD_LINE.exec(comment.body)?.[1] ?? null,
       weekly: weeklyOf(comment.body),
-      passed: sincesOf(comment.body, PASSED_LINE),
-      overtaken: sincesOf(comment.body, OVERTAKEN_LINE),
+      passed: passedOf(comment.body),
       takingOver: takingOverOf(comment.body),
       givingBack: givingBackOf(comment.body),
     }));
@@ -195,17 +194,6 @@ export const contestedIssuesOf = (
   );
 };
 
-export const overtakenOf = (
-  heartbeats: readonly MachineHeartbeat[],
-): ReadonlyMap<number, number> => {
-  const maps = heartbeats.filter((hb) => !hb.stale).map((hb) => hb.overtaken);
-  return new Map(
-    maps
-      .flatMap((map) => [...map.keys()])
-      .map((issue) => [issue, Math.min(...maps.map((map) => map.get(issue) ?? Infinity))]),
-  );
-};
-
 const isoOf = (ms: number): string => new Date(ms).toISOString();
 
 const issuesLineOf = (going: HeartbeatInput["going"]): string => {
@@ -220,11 +208,11 @@ const issuesLineOf = (going: HeartbeatInput["going"]): string => {
   }`;
 };
 
-const sincesLineOf = (start: string, sinces: ReadonlyMap<number, number>): readonly string[] =>
-  sinces.size === 0
+const passedLineOf = (passed: ReadonlyMap<number, number>): readonly string[] =>
+  passed.size === 0
     ? []
     : [
-        `${start}${[...sinces]
+        `${PASSED_LINE}${[...passed]
           .toSorted((a: readonly [number, number], b: readonly [number, number]) => a[0] - b[0])
           .map(
             ([issue, sinceMs]: readonly [number, number]) => `#${issue} (since ${isoOf(sinceMs)})`,
@@ -242,8 +230,7 @@ export const renderHeartbeat = (input: HeartbeatInput): string =>
       ? "Weekly: not read"
       : `Weekly: spare ${spareOf(input.weekly).toFixed(2)}%/h, used ${input.weekly.usedPercent}%, resets ${isoOf(input.weekly.resetsAtMs)}, keep ${input.weekly.keep} (read ${isoOf(input.weekly.readAtMs)})`,
     issuesLineOf(input.going),
-    ...sincesLineOf(PASSED_LINE, input.passed),
-    ...sincesLineOf(OVERTAKEN_LINE, input.overtaken),
+    ...passedLineOf(input.passed),
     ...input.going.map((run) =>
       run.kind === "deps" ? "- ex-deps" : `- ${run.kind} #${run.issue ?? ""} ${run.url ?? ""}`,
     ),
@@ -265,12 +252,14 @@ export type DashboardSnapshot = {
     readonly detail: string;
   }[];
   readonly merged: readonly MergedPr[];
+  readonly queue: { readonly count: number; readonly number: number } | null;
 };
 
 export const snapshotOf = (
   issues: readonly OpenIssue[],
   holds: readonly HoldWait[],
   merged: readonly MergedPr[],
+  queue: DashboardSnapshot["queue"],
 ): DashboardSnapshot => {
   const byNumber = issues.toSorted((a, b) => a.number - b.number);
   const holdUrls = new Set(holds.map((hold) => hold.url));
@@ -294,33 +283,38 @@ export const snapshotOf = (
         .map((issue) => ({ label: "ask", url: issue.url, detail: issue.title })),
     ],
     merged,
+    queue,
   };
 };
 
-const NONE = ["None."];
+const SECTION_LIMIT = BODY_LIMIT / 3 - 200;
+
+const section = (heading: string, lines: readonly string[]): readonly string[] => [
+  `## ${heading}`,
+  "",
+  ...(lines.length === 0 ? ["None."] : linesWithin(lines, SECTION_LIMIT)),
+  "",
+];
 
 export const renderDashboardBody = (snapshot: DashboardSnapshot): string =>
   [
     "This issue shows what the ex-drive drives of this repository work on. The drives keep it current; their comments below are their heartbeats.",
     "",
-    "## Working",
-    "",
-    ...(snapshot.working.length === 0
-      ? NONE
-      : snapshot.working.map(
-          (w) => `- #${w.number} ${w.title} (${w.assignees.map((a) => `\`${a}\``).join(", ")})`,
-        )),
-    "",
-    "## Waiting on you",
-    "",
-    ...(snapshot.waits.length === 0
-      ? NONE
-      : snapshot.waits.map((w) => `- ${w.label}: ${w.url} ${w.detail}`)),
-    "",
-    "## Merged in the last 24 hours",
-    "",
-    ...(snapshot.merged.length === 0
-      ? NONE
-      : snapshot.merged.map((pr) => `- #${pr.number} ${pr.title} ${pr.url}`)),
-    "",
+    ...(snapshot.queue === null
+      ? []
+      : [`Ready, not started: ${snapshot.queue.count} (#${snapshot.queue.number})`, ""]),
+    ...section(
+      "Working",
+      snapshot.working.map(
+        (w) => `- #${w.number} ${w.title} (${w.assignees.map((a) => `\`${a}\``).join(", ")})`,
+      ),
+    ),
+    ...section(
+      "Waiting on you",
+      snapshot.waits.map((w) => `- ${w.label}: ${w.url} ${w.detail}`),
+    ),
+    ...section(
+      "Merged in the last 24 hours",
+      snapshot.merged.map((pr) => `- #${pr.number} ${pr.title} ${pr.url}`),
+    ),
   ].join("\n");

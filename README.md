@@ -59,8 +59,9 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
   ex-drive does not run those at once. The files your merge-resolver settles are the exception.
 - [ex-drive](plugins/annetaan/README.md#ex-drive) keeps starting ex-deps and ex-workflow in Herdr.app
   tabs and looks at GitHub again every 2 minutes, in a repository that turned express mode on, starting runs only while
-  your usage windows have room to spare. Each member can run one on their own machine, around one dashboard issue. It
-  hands a run that stopped back to you on its issue, and tells you what merged and what waits on you.
+  your usage windows have room to spare. Each member can run one on their own machine; the drives share two issues, one
+  with what each works on and one with the issues that are ready and not started. It hands a run that stopped back to
+  you on its issue, and tells you what merged and what waits on you.
 - [explain-decision](plugins/annetaan/README.md#explain-decision) puts a picture explanation on every open
   `decision` issue, one you name or the oldest or newest few, so you can tell at a glance which ones to close.
 - [spare-run](plugins/annetaan/README.md#spare-run) waits until your usage windows have room to spare, then starts

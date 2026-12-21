@@ -234,7 +234,9 @@ an instruction to take turns is not concurrency control.
 - Here: Partly. The plugin's own runs follow it: each run works in a worktree of its own, and each review seat runs
   its probes in a worktree of its own through `flow.sh run`
   ([`roles/review.md`](../plugins/annetaan/skills/workflow/roles/review.md)). The drives of
-  `ex-drive` each write their own comment on the dashboard issue, and only the run of `ex-deps` takes a lock
+  `ex-drive` each write their own comment about their runs on the `drive-dashboard` issue. The comments on the
+  `queue-dashboard` issue, one per issue that is ready and not started, belong to no drive: every drive posts and
+  deletes them with no lock, and of two for one issue the oldest stays. Only the run of `ex-deps` takes a lock
   ([`annetaan/README.md`](../plugins/annetaan/README.md#several-members)). For the code a change writes,
   [Assumptions](../plugins/annetaan/shared/judgement.md#assumptions) handles shared state from the readers' side: list
   every reader of a write whose reach or meaning changes. No rule asks to remove the sharing first.
@@ -608,9 +610,10 @@ to merge-ready, and pausing and resuming cleanly.
 - Here: Partly. A run's acceptance criteria are its finish condition, and a review round cap stops it. A run
   never merges its pull request, except `ex-workflow`'s in a repository that turned express mode on, once the checks pass
   ([`ex-workflow/SKILL.md`](../plugins/annetaan/skills/ex-workflow/SKILL.md)). `ex-drive` keeps starting `ex-workflow` runs
-  and, instead of stopping when nothing can start, looks again every 2 minutes. Each member's drive shares one
-  dashboard issue with the others and takes over the issues of a machine that went silent, and a run that stops goes
-  back to a person on its issue, with what they need to act
+  and, instead of stopping when nothing can start, looks again every 2 minutes. The drives of several members share the
+  `drive-dashboard` and `queue-dashboard` issues. A drive takes over the issues of a machine that went silent, an
+  issue's wait to start goes on when the drive that recorded it stops, and a run that stops goes back to a person on
+  its issue, with what they need to act
   ([`annetaan/README.md`](../plugins/annetaan/README.md#several-members)).
 
 ### Loops that start themselves
@@ -622,9 +625,9 @@ the line and each handing over evidence. `make-bot-ui` builds a page whose butto
 - In pstack: `automations/benny/`, `make-bot-ui`
 - Here: Partly. Every skill of the plugin starts when a person invokes it. Once started, `ex-drive` starts the next
   runs itself: the end of one run, or 2 minutes passing, wakes the drive, which starts ex-deps when an issue changed
-  and then the issues it leaves free. The drives of several members share one dashboard issue, take over the issues of
-  a machine that went silent, and hand a run that stopped back to a person on its issue
-  ([`annetaan/README.md`](../plugins/annetaan/README.md#several-members)).
+  and then the issues it leaves free. The drives of several members share the `drive-dashboard` and `queue-dashboard`
+  issues, take over the issues of a machine that went silent, and hand a run that stopped back to a person on its
+  issue ([`annetaan/README.md`](../plugins/annetaan/README.md#several-members)).
 
 ## Refreshing this document
 

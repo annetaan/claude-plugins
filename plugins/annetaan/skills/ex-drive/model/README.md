@@ -208,8 +208,13 @@ races:
 
 ## What the model does not cover
 
-- The dashboard bodies' content and rendering, which the drive edits with no lock, ex-deps's own judging, `room.sh` and the usage
-  windows, and Herdr.app.
+- The dashboard bodies' content and rendering, which the drive edits with no lock, ex-deps's own judging, `room.sh` and
+  the usage windows, and Herdr.app.
+- The Ready comments on the `queue-dashboard` issue (`scripts/pure/queue.ts`), which every drive writes with no lock.
+  They change only which issue goes first. Two drives that post one at the same time leave two, and the next round of
+  either keeps the oldest. A drive that reads an issue between another drive's claim and its undoing ends the wait, which
+  then starts again. `tests/ex-drive-pick.test.ts`, `tests/ex-drive-coordination.test.ts` and `tests/ex-drive.test.ts`
+  check them.
 - The order between the members: the weekly spare, the age of a reading and the 15 minutes. `tests/ex-drive-deal.test.ts`
   checks them.
 - A third drive, which may take over an issue while a stopped machine still announces it. `tests/ex-drive-pick.test.ts`
@@ -225,7 +230,7 @@ races:
   an edit of one issue and a run that lost its lock leave.
 - An ex-deps run whose machine sleeps between its check of the lock and its writes. Its lock lapses while it sleeps,
   another run takes it, and both write. GitHub has no conditional write. `oneDepsRun` leaves such a run out by name.
-- GitHub reads that lag behind writes: every read in the model sees every earlier write. A trial copy of the model let one kind of read at a time return GitHub as it stood a few writes earlier in the same step of the clock, as a whole earlier state. Where every read shows the earlier writes of its own process, a drive's tick, a run or an ex-deps run, the comments of both dashboards and a run's start check broke nothing. `claimOf` broke `takerStaysAssigned` the way the take of a person who adds `doing` below does, over a window longer by the lag. Where a read can also miss the writes of its own process, the heartbeats broke `noWriteOnLostIssue` and `returnedToPeople`, and the issues read broke `returnedToPeople` too. `oldRunStops` and `mergesOnlyHeld` held with every one of these reads late, its own writes missed or not: a late issues read only keeps the older run for a tick longer, and a late owner check can still let it merge, as in `mergedInGap`. GitHub documents neither the lag nor whether a read shows its reader's own writes. An orphan is claimed only after a fresh read of the issue shows the hold, so a late issues read alone writes nothing on an issue that is no orphan any more. #537 holds the trial and its replays.
+- GitHub reads that lag behind writes: every read in the model sees every earlier write. A trial copy of the model let one kind of read at a time return GitHub as it stood a few writes earlier in the same step of the clock, as a whole earlier state. Where every read shows the earlier writes of its own process, a drive's tick, a run or an ex-deps run, the comments of the `drive-dashboard` and `deps-dashboard` issues and a run's start check broke nothing. `claimOf` broke `takerStaysAssigned` the way the take of a person who adds `doing` below does, over a window longer by the lag. Where a read can also miss the writes of its own process, the heartbeats broke `noWriteOnLostIssue` and `returnedToPeople`, and the issues read broke `returnedToPeople` too. `oldRunStops` and `mergesOnlyHeld` held with every one of these reads late, its own writes missed or not: a late issues read only keeps the older run for a tick longer, and a late owner check can still let it merge, as in `mergedInGap`. GitHub documents neither the lag nor whether a read shows its reader's own writes. An orphan is claimed only after a fresh read of the issue shows the hold, so a late issues read alone writes nothing on an issue that is no orphan any more. #537 holds the trial and its replays.
 - A drive session that hangs while its runs keep working, which no comment on GitHub can tell from a dead machine.
 - The window between a machine waking and its drive's first tick, which no protocol on GitHub can close. The
   promises about runs count only machines whose drive has ticked since they woke.
@@ -241,10 +246,10 @@ races:
   and its assignment. The drive starts nothing, but its login stays assigned.
 - More than one file, a directory that covers a path, the files the `merge-resolver` settles, and the needs between
   issues. `tests/ex-deps-graph.test.ts` checks them.
-- The order inside a rank of the pick: the issue that unlocks the most first, then the fewest conflicts, an issue
-  overtaken 12 hours ago before the others, the place it keeps behind a drive's run, and the slot that an issue whose
-  claim failed leaves to the next one. The model's two issues are drawn alike, so which goes first changes no promise,
-  and a kept place only starts less. `tests/ex-drive-pick.test.ts` checks them.
+- The order inside a rank of the pick: the issue that unlocks the most first, then the fewest conflicts, the one issue
+  that waited longest, once that is 12 hours, before the others, the place it keeps behind a drive's run, and the slot
+  that an issue whose claim failed leaves to the next one. The model's two issues are drawn alike, so which goes first
+  changes no promise, and a kept place only starts less. `tests/ex-drive-pick.test.ts` checks them.
 - The order between the ranks of the pick, and the rule that the round closing an ex-deps tab starts no other. The
   model follows both, and no promise breaks without them. `tests/ex-drive-pick.test.ts` checks them.
 

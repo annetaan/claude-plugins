@@ -9,6 +9,7 @@ import {
   DESIGN_COMMENT,
   DRIVE_HEARTBEAT_PREFIX,
   DRIVE_MARKER,
+  DRIVE_READY_PREFIX,
   EXPLANATION,
 } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
 
@@ -17,6 +18,7 @@ test("each comment a skill posts starts with the text its reader looks for", () 
   assert.equal(DEPS_RECORD, "**[ex-deps]** Dependencies");
   assert.equal(DEPS_LOCK_PREFIX, "**[ex-deps]** Lock: ");
   assert.equal(DRIVE_HEARTBEAT_PREFIX, "**[ex-drive]** Machine: ");
+  assert.equal(DRIVE_READY_PREFIX, "**[ex-drive]** Ready: ");
 });
 
 test("the Comments table of between-skills.md lists exactly the markers", () => {

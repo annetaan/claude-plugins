@@ -433,11 +433,11 @@ finds the lock held stops, naming who holds it and when it lapses, and writes no
 ends; the lock of a run whose machine stopped lapses 10 minutes after its last refresh. The judge gets 8 minutes: one
 that takes longer counts as failed, and the issues it was asked about stay unjudged.
 
-It judges every open issue except those labelled `decision` or `ask` and the two dashboards (its own `deps-dashboard`
-and the `drive-dashboard` of [ex-drive](#ex-drive)). An issue labelled `project` is judged as any other. To hold an
-issue back, block it by an issue labelled `ask`, which the skill creates when the repository lacks it, and close that
-issue once you have answered it. It removes only the edges it drew itself, and keeps off an edge you removed until
-either issue changes.
+It judges every open issue except those labelled `decision` or `ask` and the dashboards (its own `deps-dashboard`, and
+the `drive-dashboard` and the `queue-dashboard` of [ex-drive](#ex-drive)). An issue labelled `project` is judged as any
+other. To hold an issue back, block it by an issue labelled `ask`, which the skill creates when the repository lacks it,
+and close that issue once you have answered it. It removes only the edges it drew itself, and keeps off an edge you
+removed until either issue changes.
 
 To leave issues out by label, add an `exclude-labels` line to the front matter of `.claude/annetaan-settings.md`, the
 file that also holds the [level](#levels), and merge it into the default branch. It is read only there, and a value
@@ -486,10 +486,11 @@ again, then a silent machine's issues, then the rest. Within each of these the i
 directly or through others, goes first. Equal ones go by the fewest others that can start now and are likely to conflict
 with them, so that more runs fit side by side, then by number.
 
-An issue that few others wait for, or that conflicts with many, could wait for ever that way. So once a higher-numbered
-issue started before it 12 hours ago or more, it goes before the others of its group, and while a drive's run is in its
-way, no issue of the group likely to conflict with it starts. It holds nothing back while it waits for a person's work,
-an issue labelled `ask` or another issue that keeps its place this way.
+An issue that few others wait for, or that conflicts with many, could wait for ever that way. So in each round one
+issue, the one that has waited longest, goes before the others of its group once it has waited 12 hours, and while a
+drive's run is in its way, no issue of the group likely to conflict with it starts. All others keep the order above,
+however long they waited. An issue that waits for a person's work or an issue labelled `ask` does not take that place,
+and the next longest wait gets it.
 
 It never starts an issue whose ex-deps record shows changes likely to conflict with those of an issue that is worked
 on, was begun when it was not, or was picked before it (both change the same section of a file, or one changes it
@@ -518,9 +519,13 @@ by default, for you. On a plan with no 5-hour limit the 7-day window alone decid
 says why and until when, and looks again at that time; runs already going go on and are never stopped. A merged run's
 tab still closes. While it is held it reads the usage again every 10 minutes.
 
-The drive keeps one open issue labelled `drive-dashboard`, which shows what is in progress, what waits on you, and the
-pull requests merged in the last 24 hours. The drive creates it, or opens it again when someone closed it, and edits
-its body whenever it changed.
+The drive keeps one open issue labelled `drive-dashboard`, which shows how many issues are ready and not started, what
+is in progress, what waits on you, and the pull requests merged in the last 24 hours. A second one, labelled
+`queue-dashboard`, lists the issues that are ready and not started, the longest wait first, each with the time its wait
+began. A wait goes on while the drives are stopped, hold for usage or are full, and ends when a run starts on the issue
+or it can start no more, such as when another issue blocks it or you take it. It is one `**[ex-drive]** Ready: #<n>`
+comment there: when you delete one, the wait begins again. The drive creates both issues, or opens them again when
+someone closed them, and edits their bodies whenever they changed.
 
 Closing a run's tab by hand gives its issue back: the drive takes your account and `driving` off it, and when you took
 the issue by hand meanwhile, it only closes the tab. When GitHub does not take that edit, the drive tries it again at
@@ -548,9 +553,9 @@ cannot start leaves its place to the next issue and is tried again once there is
 
 A whole round can fail too: GitHub or the network does not answer, or Herdr.app's window does not. The drive then keeps
 its runs going and tries again 2 minutes later, without a word unless you ask or the round had started or closed
-something before it failed. While GitHub answers, a failed round still keeps the drive's comment on the dashboard fresh,
-so no other drive takes over its issues. Once the rounds have failed for 30 minutes, the drive stops and tells the first
-error. Say anything to it once that is fixed, and it goes on.
+something before it failed. While GitHub answers, a failed round still keeps the drive's comment on the
+`drive-dashboard` issue fresh, so no other drive takes over its issues. Once the rounds have failed for 30 minutes, the
+drive stops and tells the first error. Say anything to it once that is fixed, and it goes on.
 
 The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its
 [settings file](#levels), and stops starting runs when that is turned off. One drive runs per clone. Run the skill
@@ -567,15 +572,16 @@ labels and comment, and the machine awake and online while it runs.
 #### Several members
 
 Each member of a team can run one drive, in their own clone on their own machine, under their own GitHub account, with
-gh logged in there; two drives on one account are not supported. The drives build no server and share no file: what
-they share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is in progress. Each
-machine keeps one `**[ex-drive]** Machine: <login>` comment there with its runs, the issues they work on, its free
-slots, the issues it left to other members, the issues that a higher-numbered one overtook and since when, and the
-member's 7-day usage window, the spare first, then the values it is computed from: how many percent is used, when it
-resets and the member's `keep`, updated every tick. Anyone who can read the repository sees them. With a free slot a
-drive also reads the usage while ex-deps runs, at most every 10 minutes, so that the other members' drives know it. The
-drive takes no lock: it reads the lock of [ex-deps](#ex-deps) on the `deps-dashboard` issue. A drive of an older plugin
-version still takes a lock of its own and runs ex-deps without the ex-deps lock, so each member updates the plugin.
+gh logged in there; two drives on one account are not supported. The drives build no server and share no file: what they
+share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is in progress, and on the
+`queue-dashboard` issue, whose waits belong to no machine and outlast the drive that wrote them. Each machine keeps one
+`**[ex-drive]** Machine: <login>` comment on the `drive-dashboard` issue with its runs, the issues they work on, its
+free slots, the issues it left to other members, and the member's 7-day usage window, the spare first, then the values
+it is computed from: how many percent is used, when it resets and the member's `keep`, updated every tick. Anyone who
+can read the repository sees them. With a free slot a drive also reads the usage while ex-deps runs, at most every 10
+minutes, so that the other members' drives know it. The drive takes no lock: it reads the lock of [ex-deps](#ex-deps) on
+the `deps-dashboard` issue. A drive of an older plugin version still takes a lock of its own and runs ex-deps without
+the ex-deps lock, so each member updates the plugin.
 
 When two machines claim one issue at once, the earlier assignment wins and the other drive takes itself off. An issue
 another drive returned meanwhile carries `ask`, and the drive takes your account off it and starts nothing there.
@@ -583,14 +589,14 @@ another drive returned meanwhile carries `ask`, and the drive takes your account
 When several members could start an issue, it goes to the one with the most weekly usage to spare: that member takes
 as many issues as it has free slots, in the order [above](#ex-drive), then the next one. The spare is what the member
 may still use of the 7-day window, `100 - keep - used` percent, divided by the hours left until the window resets, at
-least 1: a member at 50% with 1.7 hours to its reset goes before one at 0% with 3.5 days to go. A member that is
-silent, full or over its usage line is skipped, equal spares go by login, and the percents are compared as they are,
-whatever plan each member has. A member whose usage reading is missing or older than 10 minutes gets no issue until
-its drive reads the usage again, and the others go on without it. An issue nobody took 15 minutes after a drive first
-left it starts on that drive. A drive started again takes its own issues back at once. Update the plugin on every
-machine: the others cannot read the usage of a drive of an older version and pass over it. An older drive also ignores
-a takeover or a give-back another machine announced, so both can run one issue, or one can change the labels of an
-issue the other runs.
+least 1: a member at 50% with 1.7 hours to its reset goes before one at 0% with 3.5 days to go. A member that is silent,
+full or over its usage line is skipped, equal spares go by login, and the percents are compared as they are, whatever
+plan each member has. A member whose usage reading is missing or older than 10 minutes gets no issue until its drive
+reads the usage again, and the others go on without it. An issue nobody took 15 minutes after a drive first left it
+starts on that drive. A drive started again takes its own issues back at once. Update the plugin on every machine: the
+others cannot read the usage of a drive of an older version and pass over it. An older drive or ex-deps also takes the
+`queue-dashboard` issue for an issue to work on. An older drive also ignores a takeover or a give-back another machine
+announced, so both can run one issue, or one can change the labels of an issue the other runs.
 
 Who holds an issue shows on the issue itself: its assignee and `driving`. A machine whose comment has not changed for 15
 minutes is silent, and another drive takes over the issues assigned to its account and labelled `driving`, whatever the

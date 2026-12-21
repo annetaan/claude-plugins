@@ -11,7 +11,13 @@ export const DRIVE_DASHBOARD_LABEL = "drive-dashboard";
 
 export const DEPS_DASHBOARD_LABEL = "deps-dashboard";
 
-export const DASHBOARD_LABELS: readonly string[] = [DRIVE_DASHBOARD_LABEL, DEPS_DASHBOARD_LABEL];
+export const QUEUE_DASHBOARD_LABEL = "queue-dashboard";
+
+export const DASHBOARD_LABELS: readonly string[] = [
+  DRIVE_DASHBOARD_LABEL,
+  DEPS_DASHBOARD_LABEL,
+  QUEUE_DASHBOARD_LABEL,
+];
 
 const ISSUES_QUERY = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){
   label(name:"ask"){name}

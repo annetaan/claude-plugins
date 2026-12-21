@@ -1,5 +1,5 @@
 import { DEPS_LOCK_PREFIX } from "./comment-markers.ts";
-import type { DashboardComment } from "./dashboards.ts";
+import { BODY_LIMIT, type DashboardComment } from "./dashboards.ts";
 import type { Change, Conflict, Wait } from "./deps-graph.ts";
 import { splitLines, squeeze } from "./text.ts";
 
@@ -52,8 +52,6 @@ export type DepsReport = {
   readonly conflicts: readonly Conflict[];
   readonly stale: readonly UnjudgedIssue[];
 };
-
-const BODY_LIMIT = 60_000;
 
 const PROBLEM_LIMIT = 120;
 

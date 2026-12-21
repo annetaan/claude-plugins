@@ -75,10 +75,11 @@ belongs in a session of its own.
 - One drive per clone and per GitHub account. `start` keeps the one that runs, in any space.
 - The drive never types into a run's session. It closes a run's tab when the run merged, when it handed the stopped
   run back on its issue, or when another machine or person holds the issue now or is taking it over.
-- On GitHub the drive writes only its claims, the dashboard issue's body, its own machine comment, and a
-  stopped run's return comment and labels, and nothing on an issue another machine or person holds, except that it takes
-  `driving` off an issue labelled `doing`. On an issue it holds and runs, it puts a missing `driving` back and
-  takes off an `ask` that another machine's late return added.
+- On GitHub the drive writes only its claims, the `drive-dashboard` issue's body and its own machine comment there, the
+  `queue-dashboard` issue's body and the `**[ex-drive]** Ready:` comments there, and a stopped run's return comment and
+  labels, and nothing on an issue another machine or person holds, except that it takes `driving` off an issue labelled
+  `doing`. On an issue it holds and runs, it puts a missing `driving` back and takes off an `ask` that another machine's
+  late return added.
 - When another machine took a run's issue, the drive closes that run's open pull request, deletes its branches and
   removes its worktrees, with the work reports moved to the main clone. When a person took it, all of these stay.
 - Each run starts with the user's own settings and permissions, and its command line adds only Remote Control and the

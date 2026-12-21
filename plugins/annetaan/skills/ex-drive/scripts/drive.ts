@@ -18,6 +18,7 @@ import { LABELS } from "../../../scripts/issue.ts";
 import {
   DEPS_DASHBOARD_LABEL,
   DRIVE_DASHBOARD_LABEL,
+  QUEUE_DASHBOARD_LABEL,
   originDefault,
   readGithub,
   repo,
@@ -113,7 +114,6 @@ import {
   HEARTBEAT_STALE_MS,
   MERGED_WINDOW_MS,
   othersOf,
-  overtakenOf,
   parseHeartbeats,
   renderDashboardBody,
   renderHeartbeat,
@@ -134,9 +134,9 @@ import {
 import {
   cleanupWaits,
   holdWaits,
-  OVERTAKEN_LIMIT_MS,
-  overtakenAfter,
+  LONG_WAIT_MS,
   plan,
+  readinessOf,
   roundOf,
   stillUnstarted,
   waitsOf,
@@ -144,6 +144,15 @@ import {
   type IssueEnd,
   type TickState,
 } from "./pure/pick.ts";
+import {
+  queueChanges,
+  queueOf,
+  queueRowsOf,
+  QUEUE_POSTS_PER_ROUND,
+  readyComment,
+  readySinceOf,
+  renderQueueBody,
+} from "./pure/queue.ts";
 import {
   giveBackStep,
   wayOf,
@@ -246,9 +255,10 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         when, the first error and when the drive stops, or when it has events, with these alone. One that was asked
         for removes ${SHOWN_LABEL}.
         A step of one issue that fails does not fail the round: taking driving off, the label repair, closing a tab, the
-        return, the release, the cleaning after a lost run and the claim. The round goes on with the next issue, and
-        the next round tries the failed one again, for as long as it fails. The terminal of a return or a release that
-        failed stays until then, and while a tab could not be closed no run starts on its issue. Every report told in full, failing ones too, names each such issue with what the drive
+        return, the release, the cleaning after a lost run, the claim and a comment that keeps a wait. The round goes
+        on with the next issue, and the next round tries the failed one again, for as long as it fails. The terminal
+        of a return or a release that failed stays until then, and while a tab could not be closed no run starts on
+        its issue. Every report told in full, failing ones too, names each such issue with what the drive
         could not do and the error.
         Any other error of herdr-app, and any of hc, stops herdr at once.
         A round keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
@@ -314,13 +324,21 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         An issue starts only when its ex-deps record is likely to conflict neither with an issue worked on now,
         in the set or outside it, nor with one that comes before it: the drive's own orphans, then the begun
         ones, whether or not they can start, then the new ones picked in this round.
-        An issue is overtaken when a higher-numbered one starts while it could start and was not picked. Each drive
-        writes the overtaken issues, and since when, into its heartbeat as Overtaken: #<n> (since <time>), and every
-        drive goes by the earliest time in the heartbeats that are not silent. An issue overtaken
-        ${OVERTAKEN_LIMIT_MS / 3_600_000} hours ago or more goes before the others of its group, the longest overtaken
-        first. While only a drive's run or an issue picked before it is in its way, it keeps its place: no issue of its
-        group that is likely to conflict with it starts. It keeps none behind a person's work, an issue labelled ask or
-        another issue that keeps its place.
+        An issue waits from the time a drive could first start it and did not until a run starts on it or it can start
+        no more, whatever stops the drives meanwhile: the usage, a running ex-deps, no free slot or a likely conflict.
+        The wait is one comment, **[ex-drive]** Ready: #<n>, on one open issue labelled ${QUEUE_DASHBOARD_LABEL},
+        which the drive keeps as it keeps the dashboard, and it starts when GitHub created the comment. Each round
+        reads these comments before it reads the issues. After its claims it posts a comment for each issue that waits
+        and has none, at most ${QUEUE_POSTS_PER_ROUND} in a round and the lowest numbers first, deletes those of the
+        issues that wait no more and keeps the oldest of several on one issue. A comment stays while the drive cannot
+        tell: ex-deps has not judged the issue's present text, its claim was tried and no run started, its lost run's
+        tab could not be closed, or another heartbeat announces it. The body of that issue lists the waits, the
+        longest first and as many as fit into it, and the dashboard counts all of them in its line Ready, not started.
+        The dashboard, too, cuts a list that is too long and says how many lines it left out. In each round one issue
+        at most, the one of the begun and the new ones that waited longest, and at least ${LONG_WAIT_MS / 3_600_000}
+        hours, goes before the others of its group. While only a drive's run or an issue picked before it is in its
+        way, it keeps its place: no issue of its group that is likely to conflict with it starts. One behind a
+        person's work or an issue labelled ask is passed over, and the next longest wait takes the place.
         The member with the most spare takes as many as its free slots, then the next one, equal spares by login. A
         member's spare is (100 - keep - the percent of the 7-day window used) divided by the hours from its reading
         to the window's reset, at least 1, in percent per hour. The members are this drive and every other one
@@ -781,7 +799,16 @@ const DRIVE_DASHBOARD: DashboardSpec = {
   color: "C5DEF5",
   description: "Live status dashboard for ex-drive.",
   marker: DRIVE_MARKER,
-  body: renderDashboardBody({ working: [], waits: [], merged: [] }),
+  body: renderDashboardBody({ working: [], waits: [], merged: [], queue: null }),
+};
+
+const QUEUE_DASHBOARD: DashboardSpec = {
+  label: QUEUE_DASHBOARD_LABEL,
+  title: "ex-drive queue dashboard",
+  color: "C5DEF5",
+  description: "The issues ex-drive could start and has not started.",
+  marker: DRIVE_MARKER,
+  body: renderQueueBody([]),
 };
 
 const depsLocked = (full: string, now: number): boolean => {
@@ -816,7 +843,6 @@ const machineRefreshed = (full: string, n: number, login: string, now: number): 
       weekly: null,
       going: [],
       passed: new Map(),
-      overtaken: new Map(),
       updatedAtIso,
     });
     return { id: commentPosted(full, n, body), body };
@@ -1201,6 +1227,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     const heartbeats = parseHeartbeats(comments, now, HEARTBEAT_STALE_MS);
     const heartbeat = heartbeats.find((hb) => hb.commentId === machine.id);
     const contested = contestedIssuesOf(heartbeats, login);
+    const queueDashboard = keptDashboard(full, QUEUE_DASHBOARD);
+    const entries = queueOf(commentsOf(full, queueDashboard.number));
     const github = readGithub(full, settings.excludeLabels);
     const terminals = listed([`${CLONE_LABEL}=${main}`], true)
       .filter((found) => found.address !== self)
@@ -1235,7 +1263,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       passed: heartbeat?.passed ?? new Map(),
       contested,
       settledFiles: settings.settledFiles,
-      overtaken: overtakenOf(heartbeats),
+      readySince: readySinceOf(entries),
       unstarted: unstartedOf(own),
       unclosed: new Set(),
       nowMs: now,
@@ -1450,6 +1478,30 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         error,
       })),
     );
+    const startedRuns = started.flatMap((s) => (s.kind === "deps" ? [] : [s.issue]));
+    const readiness = readinessOf(handled, planned.round, tried, new Set(startedRuns));
+    const { posts, deletes } = queueChanges(entries, readiness);
+    for (const { issue, commentId } of deletes) {
+      attempted("queue", issue, () => {
+        commentDeleted(full, commentId);
+      });
+    }
+    let posted = false;
+    for (const issue of posts) {
+      attempted("queue", issue, () => {
+        commentPosted(full, queueDashboard.number, readyComment(issue));
+        posted = true;
+      });
+    }
+    const rows = queueRowsOf(
+      posted ? queueOf(commentsOf(full, queueDashboard.number)) : entries,
+      readiness,
+      handled.issues,
+    );
+    const queueBody = renderQueueBody(rows);
+    if (queueBody !== queueDashboard.body) {
+      bodyEdited(full, queueDashboard.number, queueBody);
+    }
     const since = new Date(now - MERGED_WINDOW_MS).toISOString();
     const merged = mergedSince(origin.branch, since);
     const body = renderDashboardBody(
@@ -1457,12 +1509,12 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         github.issues.filter((issue) => !issue.dashboard),
         holdWaits(handled.issues),
         merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
+        { count: rows.length, number: queueDashboard.number },
       ),
     );
     if (body !== dashboard.body) {
       bodyEdited(full, dashboard.number, body);
     }
-    const startedRuns = started.flatMap((s) => (s.kind === "deps" ? [] : [s.issue]));
     const holding = [...going, ...started];
     const heartbeatBody = renderHeartbeat({
       login,
@@ -1471,12 +1523,6 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       heldUntil: room === null ? (keptHeld?.until ?? keptHeldUntil) : waitUntil,
       weekly,
       passed: deal.passed,
-      overtaken: overtakenAfter(
-        planned,
-        startedRuns,
-        deal.starts.map((s) => s.issue).filter((n) => !tried.has(n)),
-        now,
-      ),
       going: holding.map((t) => ({ kind: t.kind, issue: t.issue, url: t.url })),
       updatedAtIso: new Date(now).toISOString(),
     });
