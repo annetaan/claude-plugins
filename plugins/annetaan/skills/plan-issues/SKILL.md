@@ -1,6 +1,6 @@
 ---
 name: plan-issues
-description: Plans a large request on GitHub. Has a planner cut it, usually one initiative from the repository's roadmap file, into planned issues shown in stages that can run in parallel, asks the plan-level questions, and files each as an issue labelled `planned`, holding its Goal, Design, Decisions and Out of scope, with the dependencies between them as native blocked-by relationships. Each planned issue is then carried by one workflow run. Use it only when the user names this skill or invokes /annetaan:plan-issues, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
+description: Plans a large request on GitHub. Has a planner cut it, usually one initiative from the repository's roadmap file, into planned issues shown in stages that can run in parallel, asks the plan-level questions, and files each as an issue labelled `planned`, holding its Goal, Design, Decisions and Out of scope, with the dependencies between them as native blocked-by relationships. Each planned issue is then carried by one workflow run. Use it only when the user names this skill or invokes /annetaan:plan-issues, or when a workflow run that ex-drive started loads it with `mode=express` to cut its issue without an approval, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
 ---
 
 # plan-issues
@@ -43,7 +43,9 @@ bodies** in `shared/format.md`).
 ## Before you start
 
 This skill creates issues, relationships and labels on GitHub. **Start it only when the user names it or invokes
-`/annetaan:plan-issues`.**
+`/annetaan:plan-issues`, or when a `workflow` run that `ex-drive` started loads it with `mode=express` in the args.**
+With `mode=express`, read `$PLAN/express.md` now, and again after a context summary: its sections replace the steps of
+the same name here, and it files without an approval.
 
 ```bash
 <plugin>/scripts/planned-issue.sh --start
@@ -244,7 +246,8 @@ Then the next steps, in this order:
 
 - **You do not design and you do not write issue bodies.** The planner does. A body you write yourself never passed
   through anyone who read the code. The `Roadmap:` line that `issue.sh planned` writes on the carrier is the one line you add.
-- **Nothing reaches GitHub before the phase 2 approval.** Labels included.
+- **Nothing reaches GitHub before the phase 2 approval**, except in express mode (`$PLAN/express.md`), which has no
+  approval. Labels included.
 - **You create no branch and no issue but the planned ones.** A `workflow` run cuts its issue into tasks.
 - **Only you write to GitHub, and only through `issue.sh`.** The planner only reads it, so the order and the numbers stay in one
   place.

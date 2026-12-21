@@ -9,8 +9,8 @@ The planned issue and its body are in `format.md`, next to this file.
 
 | Skill | What it does |
 | --- | --- |
-| `plan-issues` | designs one initiative or other large request in broad strokes, cuts it into planned issues, and files them, with blocked-by relationships between them, and, for a request that is a roadmap entry, the `Roadmap:` line on one planned issue of the last stage |
-| `workflow` | carries one issue, planned or any other, in one run and one pull request that closes it |
+| `plan-issues` | designs one initiative or other large request in broad strokes, cuts it into planned issues, and files them, with blocked-by relationships between them, and, for a request that is a roadmap entry, the `Roadmap:` line on one planned issue of the last stage; in a run that `ex-drive` started, cuts that run's issue into planned issues that can run in parallel, with no approval |
+| `workflow` | carries one issue, planned or any other, in one run and one pull request that closes it; a run that `ex-drive` started may have `plan-issues` cut the issue instead |
 | `ex-workflow` | runs `workflow` in express mode, merges its pull request and cleans up |
 | `ex-deps` | keeps the blocked-by relationships between the open issues true |
 | `ex-drive` | starts `ex-workflow` runs on the open issues that wait on nothing |
@@ -42,10 +42,11 @@ planned-issue.sh --start
 | `planned` | Planned before it was filed. Its body holds the goal, the design and the decisions. |
 | `doing` | Work has started: a person's run took this issue. |
 | `driving` | An ex-drive machine runs this issue. Its drive adds and removes this label. |
+| `ask` | A decision only you can make. The issues it blocks wait until you close it. |
 
 `deps-dashboard`, `drive-dashboard` and `queue-dashboard` issues are no work: skills reading open issues leave them out.
 
-**`issue.sh take`, `open` and `planned` make sure a label exists before they first add it**, with the color
+**`issue.sh take`, `open`, `planned` and `cut` make sure a label exists before they first add it**, with the color
 and the description `issue.ts` holds. A label the repository already has is reused as it is and never overwritten.
 
 A standalone `workflow` run adds `doing` to its one issue: with `issue.sh take` on the issue its request names, which also assigns that issue to the person running it and
@@ -62,8 +63,14 @@ no longer holds the issue. Right before a merge, `flow.sh merge` reads that
 issue again and stops `not-driven` unless it is assigned to the drive's login alone,
 carries `driving` and no `doing`. While the run goes on, the drive puts a missing `driving` back, and takes off an
 `ask` that another drive's late return added. The drive takes `driving` off with its assignee when it returns a stopped
-run to a human, adding `ask` and a comment, and when the user closes a run's tab by hand, adding nothing. `doing`
+run to a human, adding `ask` and a comment. It does so too when a run cut its issue into planned issues, and when the
+user closes a run's tab by hand, both times adding nothing. `doing`
 outranks it: the drive takes `driving` alone off an issue that carries both. It stays on a closed issue too.
+
+`ask` means an issue waits on the user: one that asks a decision, one a drive returned, or a planned issue whose filing
+by `issue.sh cut` is not complete. No drive starts such an issue, and `ex-deps` leaves it out. `cut` files each planned
+issue with `ask` and takes it off once the issue that was cut is blocked by all of them. After a cut that failed
+halfway it stays until the user removes it.
 
 ## Comments
 
@@ -71,7 +78,8 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 
 | Marker | Posted by |
 | --- | --- |
-| `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place |
+| `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place; and one starting with `**[workflow]** Nothing left` that `issue.sh nothing-left` posts before it closes an issue that was cut and has nothing left to build |
+| `**[plan-issues]**` | `plan-issues`, on an issue it cut in an express run: one comment starting with `**[plan-issues]** Cut` that lists the planned issues, which `issue.sh cut` posts and rewrites in place |
 | `**[ex-deps]**` | `ex-deps`: one `**[ex-deps]** Dependencies` comment per issue it judges, a duplicate dashboard's closing comment, and the `**[ex-deps]** Lock: <login>` on `deps-dashboard`, lapsing 10 minutes after its last refresh |
 | `**[explain-decisions]**` | `explain-decision`, one comment with a picture per open `decision` issue |
 | `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, a duplicate dashboard's closing comment, and on the `drive-dashboard` issue one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its runs, issues, announced takeover or give-back, weekly usage reading and issues left, and on the `queue-dashboard` issue one `**[ex-drive]** Ready: #<n>` per issue that a drive could start and has not |
@@ -85,7 +93,10 @@ marker line and, below it, `Issue text: <fingerprint>`, the fingerprint of the i
 issue's text, `ex-deps` and `ex-drive` compare the issue by the design's files, and by its `**[ex-deps]** Dependencies`
 record otherwise. Only `issue.sh design` writes the design comment, and only `ex-deps` the record.
 
-`plan-issues` files issues and posts no comments. The review of a pull request lives in the review files
+An issue that carries the `**[plan-issues]** Cut` comment, `filing <k> of <total>` or `complete`, is never cut again.
+Only `issue.sh cut` writes that comment, and nothing deletes it.
+
+The review of a pull request lives in the review files
 of its work report (the `workflow` skill), so a pull request carries no review-thread markers.
 
 ## Issues in a report
@@ -155,8 +166,9 @@ subcommand, the output of each write, each stop with what it adds, and the order
 **What a stop asks of the model.** A stop prints `status` `stop` with a `reason`; exit 1 is handled as a command that
 failed.
 
-- `malformed`: the section its `lines` belong to, `## Files` or `## Design review`, goes back to the design session, and
+- `malformed` of `design`: the section its `lines` belong to, `## Files` or `## Design review`, goes back to the design session, and
   the call runs again.
+- `malformed` of `cut`: the plan goes back to the planner with the problems in `lines`, and the call runs again.
 - `lint`: the body goes back to the planner, and the call runs again with the body that
   comes back.
 

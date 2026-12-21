@@ -371,6 +371,7 @@ test("wayOf tells nothing of a closed tab whose release took only the login off,
     prs: [],
     assignees: [],
     labels: ["driving"],
+    cutAtMs: null,
   };
   const told = (
     more: Partial<IssueEnd>,
@@ -386,6 +387,40 @@ test("wayOf tells nothing of a closed tab whose release took only the login off,
   assert.deepEqual(told({ labels: ["doing"] }), lost);
   assert.deepEqual(told({}, ["t3"]), lost);
   assert.deepEqual(told({}, [], { ...terminal, live: true }), lost);
+});
+
+test("wayOf tells a half-released run that cut its issue as cut, unless its tab was closed or someone holds the issue", () => {
+  const terminal: DriveTerminal = {
+    terminal: "t3",
+    kind: "workflow",
+    issue: 5,
+    live: true,
+    status: "done",
+    stop: null,
+    statusMs: 1,
+    createdMs: 1,
+    session: null,
+  };
+  const end: IssueEnd = {
+    number: 5,
+    url: "https://github.com/o/r/issues/5",
+    open: true,
+    closedAtMs: null,
+    prs: [],
+    assignees: [],
+    labels: ["driving"],
+    cutAtMs: 1,
+  };
+  const toldOf = (more: Partial<IssueEnd>, run: DriveTerminal, shown: readonly string[]) =>
+    wayOf({ terminal: run, outcome: "superseded" }, { ...end, ...more }, new Set(shown));
+  const exited = { ...terminal, live: false, status: null };
+  const closed = { to: "close", actions: LET_GO };
+  assert.deepEqual(toldOf({}, terminal, ["t3"]), { ...closed, told: "cut" });
+  assert.deepEqual(toldOf({ labels: [] }, exited, ["t3"]), { ...closed, told: "cut" });
+  assert.deepEqual(toldOf({}, exited, []), { ...closed, told: null });
+  for (const held of [{ assignees: ["rival"] }, { labels: ["doing"] }]) {
+    assert.deepEqual(toldOf(held, terminal, ["t3"]), { ...closed, told: "superseded" });
+  }
 });
 
 test("wayOf finishes the return of a run whose last edit left driving, and tells nothing of a closed tab that returned nothing", () => {
@@ -408,6 +443,7 @@ test("wayOf finishes the return of a run whose last edit left driving, and tells
     prs: [],
     assignees: [],
     labels: ["ask", "driving"],
+    cutAtMs: null,
   };
   const finish = { to: "give-back", kind: "Finish", run: terminal, outcome: "exited" };
   const lost = { terminal, outcome: "superseded" } as const;
@@ -820,6 +856,7 @@ const open = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({
   fingerprint: "",
   record: null,
   designed: null,
+  cut: false,
   ...more,
 });
 

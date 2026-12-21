@@ -85,7 +85,7 @@ Never questions on their own: a name other code will depend on, a trade-off betw
 
 **A choice that touches the user's machine or habits is still a preference**: the package manager, the lowest runtime version, git hooks, a new feature's default, a human approval step. Bad: picking npm for a pnpm user because a `package-lock.json` is there.
 
-In `plan-issues` and a `workflow` run every question is asked, except in an express run of `workflow`, which asks only one that cannot be taken back: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see.
+In `plan-issues` and a `workflow` run every question is asked, except in an express run of either, which asks only one that cannot be taken back: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see.
 
 **With `Decisions: ask` in the prompt, no question counts as one that can be taken back**, so each one waits for the human. A workflow design session also turns a fork in technology, infrastructure, database or delivery that the request and the code leave open into an open question, with the line `Only you know: whether this repository takes <the option>`.
 
@@ -266,6 +266,8 @@ Getting it wrong: a task adds `docs/decisions/0007-cache-keys.md` to record why 
 - `decision`: a decision only a person can make sits between the parts.
 - `risk`: the parts carry different risk, and one should reach users first.
 - `parallel`: the parts can run in parallel, each in a run of its own. Parts that each wait on the one before them cannot.
+
+**A run that `ex-drive` started may have its own issue cut for `parallel` alone**: two or more parts that do not wait on each other, each of which can be merged alone.
 
 Everything else stays one planned issue, however large. Every part carries its reason: `whole` when nothing was cut, or the reason and why. A part with no such reason is not a part.
 

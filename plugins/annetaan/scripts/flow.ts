@@ -24,6 +24,7 @@ import {
   type ImpossibleEntry,
   type ImpossibleFlags,
 } from "./pure/impossible.ts";
+import { cutStanceOf, readCutMark, type CutStance } from "./pure/cut.ts";
 import { diffLines, headingsOf, type Mention, phraseHits, retiredNames } from "./pure/mentions.ts";
 import { firstFree, stampOf } from "./pure/reports.ts";
 import { DIGIT, splitLines, squeeze } from "./pure/text.ts";
@@ -72,6 +73,7 @@ import {
   type PhaseEvent,
 } from "./pure/phases.ts";
 import { withFallback } from "./pure/level-file.ts";
+import { driveIssue } from "./drive-run.ts";
 import { mergeAfterChecks, readMerge } from "./pr-merge.ts";
 import { field, mergeFlags } from "./pure/pr-checks.ts";
 import {
@@ -230,6 +232,12 @@ flow.sh prompt <WT> <kind> [<scope>]
   Scratch: directory it names, scratch/design or scratch/work. report, design, design-review and decisions take
   no scope; work, again, respond, commit and detail take one. detail needs task-<k> with k of 2 or more,
   design-review a standalone run, decisions a run begun with --decisions issue or pr.
+  design reads the labels and the comments of the run's issue with gh, and in a Herdr.app terminal with hc whether
+  ex-drive started the run, and exits 1 with no prompt when a read fails; no other kind reads GitHub. Its prompt
+  carries the line
+  Cut: allowed      in an express run ex-drive started on the issue, when the issue is not labelled planned and
+                    was never cut
+  Cut once:         in any run, when the issue carries the comment **[plan-issues]** Cut
   It opens and closes the phases the kind starts and ends; detail opens and closes none.
   ok    {"status":"ok","path","agent","model","effort","fallback"}; agent, model, effort and fallback are
         null for again and respond, which only a live session takes; design and design-review add "tree",
@@ -1021,6 +1029,26 @@ const requireDecisionsStep = (record: Readonly<RunRecord>): void => {
   }
 };
 
+type IssueView = {
+  readonly labels: readonly { readonly name: string }[];
+  readonly comments: readonly { readonly body: string }[];
+};
+
+const readCutStance = (wt: string, record: Readonly<RunRecord>): CutStance => {
+  const n = String(record.issue);
+  const read = run(["gh", "issue", "view", n, "--json", "labels,comments"], { cwd: wt });
+  if (read.code !== 0) {
+    throw new Failure(`gh issue view ${n} failed: ${read.stderr.trim()}`);
+  }
+  const issue = JSON.parse(read.stdout) as IssueView;
+  return cutStanceOf({
+    express: record.express,
+    driven: driveIssue() === record.issue,
+    planned: issue.labels.some(({ name }) => name === "planned"),
+    marked: issue.comments.some(({ body }) => readCutMark(body) !== null),
+  });
+};
+
 const writePrompt = (
   wt: string,
   kind: string,
@@ -1095,6 +1123,10 @@ const writePrompt = (
   }
   if (record.decisions === "ask") {
     holds.push("ask");
+  }
+  if (kind === "design") {
+    const stance = readCutStance(wt, record);
+    holds.push(...(stance === "may" ? ["cut"] : stance === "after" ? ["after"] : []));
   }
   holds.push(files.notApproved === null ? "approved" : "capped");
   if (scope !== undefined && state !== null) {

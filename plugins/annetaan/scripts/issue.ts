@@ -3,8 +3,21 @@ import { run } from "./command.ts";
 import { driveIssue } from "./drive-run.ts";
 import { Failure, UsageError, entry, statusLine, stop, type StatusObject } from "./status.ts";
 import { splitLines } from "./pure/text.ts";
-import { DESIGN_COMMENT } from "./pure/comment-markers.ts";
+import { CUT_COMMENT, DESIGN_COMMENT, NOTHING_LEFT_COMMENT } from "./pure/comment-markers.ts";
+import {
+  cutComment,
+  filedSince,
+  filingOrder,
+  halfwayMessage,
+  readCutMark,
+  readCutPlan,
+  runsInParallel,
+  type CutMark,
+  type CutPart,
+  type ListedIssue,
+} from "./pure/cut.ts";
 import { fingerprintOf, type Fingerprinted } from "./pure/deps-record.ts";
+import { heldAlone } from "./pure/drive-terminal.ts";
 import { lint } from "./pure/issue-body.ts";
 import {
   ANSWER_SHAPE,
@@ -31,31 +44,57 @@ const USAGE = `usage: issue.sh take <n>|<url>     assign #<n> to you, read it ag
                                    ## Design review section holds None. alone or lines
                                    - DR<k> taken|rejected (<path>, <path>): <title> — <reason>; otherwise stop malformed with "lines", the
                                    lines that are none of these, and write nothing
-A body or a design is read from a file written with Write. Reads stay with gh and planned-issue.sh.
+       issue.sh cut <n> --plan <file>
+                                   in the terminal of a run ex-drive started on #<n>, file the parts of <file> as planned issues, each
+                                   labelled planned and ask and blocking #<n>, by stage and then by id, and take ask off them once #<n> is
+                                   blocked by all of them. One comment on #<n>, ${CUT_COMMENT}: filing <k> of <total>, then
+                                   ${CUT_COMMENT}: complete, lists them, and an issue that carries it is never cut again.
+                                   <file> is {"parts":[{"id":"PI<k>","title","body":"<absolute path>","waitsOn":["PI<j>"...]}...]}
+       issue.sh nothing-left <n> --evidence <file>
+                                   post ${NOTHING_LEFT_COMMENT}, an empty line and <file> on #<n>, an issue that was cut, and close
+                                   it as completed
+A body, a design, a plan or an evidence file is read from a file written with Write. Reads stay with gh and planned-issue.sh.
 
 Every subcommand prints one JSON object and exits 0, on a write and on a stop. Exit 1 means a usage error or an
 unexpected failure, with "issue: <message>" on stderr.
 A write prints {"status":"ok"}, and adds:
   take, open, planned      "number","url"
   design                   "action", created or updated
+  cut                      "issues":[{"id","number","url"}...], in the order they were filed
+  nothing-left             "number","url"
 A stop prints {"status":"stop","reason","message"} and changes nothing on GitHub, except assigned after the first
-write of take, where only the assignment stays. Each reason, with what it adds:
+write of take, where only the assignment stays, and halfway. Each reason, with what it adds:
   closed        the issue written to is closed
   malformed     "lines": design found these lines in the ## Files section that name no file with its part, or in the
                 ## Design review section that are neither an answer line nor None. alone. A ## Files or ## Design review
-                heading among them is a section that is empty, or, for ## Files, missing
-  lint          "reasons":[{"code","fix"}...] from planned-issue.sh: planned refused the body
+                heading among them is a section that is empty, or, for ## Files, missing.
+                "lines": cut found these problems in the plan: another shape, an id twice, an empty title, an id in
+                waitsOn that is not in the plan, or parts that wait on each other
+  lint          "reasons":[{"code","fix"}...] from planned-issue.sh: planned refused the body, or cut the body of
+                "part", its id
   other-repo    take was given the URL of an issue of another repository than gh repo view reads here
   not-an-issue  take was given the number of a pull request
   assigned      "login","assignees","self": take found someone else assigned to #<n>, before its write or, with self
                 true, after it; the user's own assignment stays, and take adds no doing
   not-driven    take ran in the terminal of a run ex-drive started on #<n>, and #<n> is assigned to nobody, is not
-                labelled driving, or is labelled doing because a person took it; nothing was written
+                labelled driving, or is labelled doing because a person took it; nothing was written.
+                cut ran anywhere else than in the terminal of a run ex-drive started on #<n>, or cut or nothing-left
+                ran there and #<n> is not assigned to your login alone, is not labelled driving, or is labelled doing
   ask           take found #<n> labelled ask and assigned to nobody, before its write, or labelled ask after it, and
                 then took the user's own assignment back off
+  not-parallel  no two parts of the plan of cut can run in parallel
+  planned       cut was given an issue labelled planned
+  cut-before    "issues": #<n> was cut before, into these numbers
+  halfway       "filed":[{"id","number","url"}...],"error": cut failed after its first write to #<n>. What was filed
+                stays, an issue gh filed before it failed to add a relationship among it, and message says how to keep
+                it and how to drop it
+  not-cut       nothing-left was given an issue that was never cut
+  blocked       "issues": these open issues still block the issue nothing-left was given
 Checks, all before the first write: usage, malformed, lint, closed. take checks usage, other-repo, not-an-issue,
 closed, ask, assigned and, in the terminal of a run ex-drive started, not-driven before its first write, the
-assignment, and assigned and ask again between that and its second, doing.
+assignment, and assigned and ask again between that and its second, doing. cut checks usage, malformed, lint,
+not-parallel, not-driven, closed, planned and cut-before. nothing-left checks usage, closed, not-cut, blocked and,
+in the terminal of a run ex-drive started on #<n>, not-driven.
 `;
 
 export const LABELS = {
@@ -68,6 +107,7 @@ export const LABELS = {
     "006B75",
     "An ex-drive machine runs this issue. Its drive adds and removes this label.",
   ],
+  ask: ["d93f0b", "A decision only you can make. The issues it blocks wait until you close it."],
 } as const satisfies Readonly<Record<string, readonly [string, string]>>;
 
 type LabelName = keyof typeof LABELS;
@@ -268,16 +308,21 @@ const plannedWrite = (a: PlannedArgs): StatusObject => {
 
 type MarkedComment = { readonly id: number; readonly body: string };
 
-const markedComment = (n: number, marker: string): MarkedComment | null => {
-  const out = gh([
-    "api",
-    `repos/{owner}/{repo}/issues/${n}/comments`,
-    "--paginate",
-    "--jq",
-    `.[] | select(.body | startswith("${marker}")) | {id, body}`,
-  ]);
-  const first = splitLines(out).find((line) => line.trim() !== "");
-  return first === undefined ? null : (JSON.parse(first) as MarkedComment);
+const markedComments = (n: number, marker: string): readonly MarkedComment[] =>
+  splitLines(
+    gh([
+      "api",
+      `repos/{owner}/{repo}/issues/${n}/comments`,
+      "--paginate",
+      "--jq",
+      `.[] | select(.body | startswith("${marker}")) | {id, body}`,
+    ]),
+  )
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as MarkedComment);
+
+const commentRewritten = (id: number, body: string): void => {
+  gh(["api", "-X", "PATCH", `repos/{owner}/{repo}/issues/comments/${id}`, "-F", "body=@-"], body);
 };
 
 const designWrite = (n: number, design: string): StatusObject => {
@@ -302,16 +347,235 @@ const designWrite = (n: number, design: string): StatusObject => {
     });
   }
   const text = designComment(written, fingerprintOf(openIssueText(n)));
-  const found = markedComment(n, DESIGN_COMMENT);
-  if (found === null) {
+  const [found] = markedComments(n, DESIGN_COMMENT);
+  if (found === undefined) {
     gh(["issue", "comment", String(n), "--body-file", "-"], text);
     return { status: "ok", action: "created" };
   }
-  gh(
-    ["api", "-X", "PATCH", `repos/{owner}/{repo}/issues/comments/${found.id}`, "-F", "body=@-"],
-    text,
-  );
+  commentRewritten(found.id, text);
   return { status: "ok", action: "updated" };
+};
+
+const cutMarkOf = (n: number): CutMark | null =>
+  markedComments(n, CUT_COMMENT)
+    .map(({ body }) => readCutMark(body))
+    .find((mark) => mark !== null) ?? null;
+
+const viewed = <T>(n: number, fields: string): T =>
+  JSON.parse(gh(["issue", "view", String(n), "--json", fields])) as T;
+
+type HolderView = {
+  readonly state: string;
+  readonly labels: Named;
+  readonly assignees: Logins;
+};
+
+const heldByMe = (issue: HolderView): boolean =>
+  heldAlone(
+    { assignees: logins(issue.assignees), labels: names(issue.labels) },
+    gh(["api", "user", "--jq", ".login"]).trim(),
+  );
+
+type BlockersView = {
+  readonly blockedBy: {
+    readonly nodes: readonly { readonly number: number; readonly state: string }[];
+  };
+};
+
+type LintedPart = { readonly part: CutPart; readonly body: string };
+
+const lintedParts = (planFile: string): readonly LintedPart[] => {
+  const read = readCutPlan(textOf(planFile));
+  if ("problems" in read) {
+    return stop("malformed", `${planFile}: ${read.problems.join("; ")}`, { lines: read.problems });
+  }
+  const parts = filingOrder(read.plan).map((part) => ({
+    part,
+    body: textOf(typed(`--plan: body of ${part.id}`, part.body, existingFile)),
+  }));
+  for (const { part, body } of parts) {
+    const result = lint(body);
+    if (!result.ok) {
+      stop("lint", `the body of ${part.id} fails the lint`, {
+        part: part.id,
+        reasons: result.reasons,
+      });
+    }
+  }
+  if (!runsInParallel(read.plan)) {
+    stop("not-parallel", "no two parts of the plan can run in parallel");
+  }
+  return parts;
+};
+
+const refuseCut = (n: number): void => {
+  const message = `#${n} is not held by a run ex-drive started in this terminal`;
+  if (!startedByDrive(n)) {
+    stop("not-driven", message);
+  }
+  const issue = viewed<HolderView>(n, "state,labels,assignees");
+  if (!heldByMe(issue)) {
+    stop("not-driven", message);
+  }
+  if (issue.state === "CLOSED") {
+    stop("closed", `#${n} is closed`);
+  }
+  if (names(issue.labels).includes("planned")) {
+    stop("planned", `#${n} is a planned issue, which is never cut`);
+  }
+  const mark = cutMarkOf(n);
+  if (mark !== null) {
+    stop("cut-before", `#${n} was cut before`, { issues: mark.issues });
+  }
+};
+
+type CutIssue = { readonly id: string; readonly number: number; readonly url: string };
+
+const partFiled = (n: number, { part, body }: LintedPart, done: readonly CutIssue[]): CutIssue => {
+  const waitsOn = done.filter(({ id }) => part.waitsOn.includes(id)).map((issue) => issue.number);
+  const created = gh(
+    [
+      "issue",
+      "create",
+      "--label",
+      "planned",
+      "--label",
+      "ask",
+      "--blocking",
+      String(n),
+      "--title",
+      part.title,
+      "--body-file",
+      "-",
+      ...(waitsOn.length === 0 ? [] : ["--blocked-by", waitsOn.join(",")]),
+    ],
+    body,
+  );
+  return { id: part.id, ...filed(created) };
+};
+
+const newestIssue = (): number => {
+  const [newest] = JSON.parse(
+    gh(["issue", "list", "--state", "all", "--limit", "1", "--json", "number"]),
+  ) as readonly { readonly number: number }[];
+  return newest?.number ?? 0;
+};
+
+const myNewestIssues = (): readonly ListedIssue[] =>
+  JSON.parse(
+    gh([
+      "issue",
+      "list",
+      "--state",
+      "all",
+      "--author",
+      "@me",
+      "--limit",
+      "100",
+      "--json",
+      "number,title,body,url",
+    ]),
+  ) as readonly ListedIssue[];
+
+const orFailure = <T>(act: () => T): T | Failure => {
+  try {
+    return act();
+  } catch (error) {
+    if (error instanceof Failure) {
+      return error;
+    }
+    throw error;
+  }
+};
+
+const cutWrite = (n: number, planFile: string): StatusObject => {
+  const parts = lintedParts(planFile);
+  refuseCut(n);
+  const newestBefore = newestIssue();
+  ensureLabel("planned");
+  ensureLabel("ask");
+  let done: readonly CutIssue[] = [];
+  let unfound: string | null = null;
+  const markIn = (state: CutMark["state"]): string =>
+    cutComment({ state, issues: done.map((issue) => issue.number) }, parts.length);
+  try {
+    const comment = Number(
+      gh(
+        ["api", `repos/{owner}/{repo}/issues/${n}/comments`, "-F", "body=@-", "--jq", ".id"],
+        markIn("filing"),
+      ),
+    );
+    for (const linted of parts) {
+      const { id, title } = linted.part;
+      const made = orFailure(() => partFiled(n, linted, done));
+      if (made instanceof Failure) {
+        const listed = orFailure(() =>
+          filedSince(newestBefore, title, linted.body, myNewestIssues()),
+        );
+        if (listed === null || listed instanceof Failure) {
+          unfound = title;
+        } else {
+          done = [...done, { id, number: listed.number, url: listed.url }];
+          orFailure(() => {
+            commentRewritten(comment, markIn("filing"));
+          });
+        }
+        throw made;
+      }
+      done = [...done, made];
+      commentRewritten(comment, markIn("filing"));
+    }
+    const blockers = viewed<BlockersView>(n, "blockedBy").blockedBy.nodes.map((b) => b.number);
+    const missing = done.filter((issue) => !blockers.includes(issue.number));
+    if (missing.length > 0) {
+      throw new Failure(
+        `#${n} is not blocked by ${missing.map((issue) => `#${issue.number}`).join(", ")}`,
+      );
+    }
+    for (const issue of done) {
+      gh(["issue", "edit", String(issue.number), "--remove-label", "ask"]);
+    }
+    commentRewritten(comment, markIn("complete"));
+  } catch (error) {
+    if (!(error instanceof Failure)) {
+      throw error;
+    }
+    const message = halfwayMessage(
+      n,
+      done.map((issue) => issue.number),
+      unfound,
+    );
+    stop("halfway", message, { filed: done, error: error.message });
+  }
+  return { status: "ok", issues: done };
+};
+
+const nothingLeftWrite = (n: number, evidence: string): StatusObject => {
+  const issue = viewed<HolderView & BlockersView & { readonly url: string }>(
+    n,
+    "url,state,labels,assignees,blockedBy",
+  );
+  if (issue.state === "CLOSED") {
+    stop("closed", `#${n} is closed`);
+  }
+  if (cutMarkOf(n) === null) {
+    stop("not-cut", `#${n} was never cut into planned issues`);
+  }
+  const open = issue.blockedBy.nodes.filter((b) => b.state === "OPEN").map((b) => b.number);
+  if (open.length > 0) {
+    stop("blocked", `#${n} is still blocked by ${open.map((m) => `#${m}`).join(", ")}`, {
+      issues: open,
+    });
+  }
+  if (startedByDrive(n) && !heldByMe(issue)) {
+    stop("not-driven", `#${n} is no longer held by the drive that started this run`);
+  }
+  gh(
+    ["issue", "comment", String(n), "--body-file", "-"],
+    `${NOTHING_LEFT_COMMENT}\n\n${textOf(evidence)}`,
+  );
+  gh(["issue", "close", String(n), "--reason", "completed"]);
+  return { status: "ok", number: n, url: issue.url };
 };
 
 type Parsed = {
@@ -444,7 +708,7 @@ const title = (s: string): string => {
   return s;
 };
 
-const COMMANDS = ["take", "open", "planned", "design"] as const;
+const COMMANDS = ["take", "open", "planned", "design", "cut", "nothing-left"] as const;
 
 const subcommand = (name: string, rest: readonly string[]): StatusObject => {
   const args = (positionals: readonly string[], options: Readonly<Record<string, number>>): Args =>
@@ -475,6 +739,14 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
     case "design": {
       const a = args(["n"], { "--design": 1 });
       return designWrite(a.at("n", positiveNumber), a.required("--design", existingFile));
+    }
+    case "cut": {
+      const a = args(["n"], { "--plan": 1 });
+      return cutWrite(a.at("n", positiveNumber), a.required("--plan", existingFile));
+    }
+    case "nothing-left": {
+      const a = args(["n"], { "--evidence": 1 });
+      return nothingLeftWrite(a.at("n", positiveNumber), a.required("--evidence", existingFile));
     }
     default:
       throw new UsageError(

@@ -55,6 +55,7 @@ test("the file name is IMPOSSIBLE.md and the reasons are the closed set", () => 
     "finish-failed",
     "user-stop",
     "agy-failed",
+    "cut-failed",
   ]);
 });
 

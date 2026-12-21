@@ -57,6 +57,8 @@ Write these three parts, in this order, and nothing else. The user chose them. M
    the issue or roadmap entry it came from.
 2. **Decisions**: what a person decided. Boxes ticked in Decisions (name the decision and the option ticked, in a
    few words), a design or plan approved, a question answered, a request refused or redirected, a scope cut.
+   A ticked box whose `Decided:` line ends in `(by model)`, and an answer that ends in `(by model)`, are a model's:
+   leave them out, unless a `checkboxEvents` entry with `onlyBoxes: true` shows that a person ticked that box since.
 3. **Hand edits and review**: commits a person wrote, review comments and change requests a person left, a run a
    person interrupted to correct it.
 

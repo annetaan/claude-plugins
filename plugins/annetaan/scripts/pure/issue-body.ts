@@ -140,7 +140,7 @@ export const FIXES: Readonly<Record<LintCode, string>> = {
   "only-you-know":
     "add an `Only you know: <what only the human knows>` line to each decision, before its options",
   "decisions-open":
-    "a human ticks one `- [x]` option of each open decision on GitHub; a model leaves the boxes as they are",
+    "a human ticks one `- [x]` option of each open decision on GitHub; a model ticks one only in an express run, with a `Decided:` line that ends in `(by model)`",
   "decisions-contradictory": "leave exactly one `- [x]` option ticked in each decision",
 };
 

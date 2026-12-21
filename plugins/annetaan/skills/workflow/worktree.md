@@ -108,7 +108,7 @@ A non-zero exit is quoted and the run goes on too. Unlike `worktree.sh`, nothing
 
 When the run ends before it creates its branch (**The branch** in `standalone.md`), leave the worktree and remove it.
 In a standalone run whose `flow.sh begin` printed `ok`, take **Recording a stop** in `standalone.md` first, while
-`<WT>` and its `run.json` are still there.
+`<WT>` and its `run.json` are still there, unless the run cut its issue or closed it with nothing left.
 
 1. When you have entered `<WT>` (**The worktree** step 4), `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available.
 2. Remove it:
@@ -120,4 +120,4 @@ In a standalone run whose `flow.sh begin` printed `ok`, take **Recording a stop*
    - `done`: go on.
    - `stop`, `discard` among them: quote `message`, name `<WT>`, and point to `/annetaan:cleanup`.
 
-The reasons: a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, a design session on `agy` that failed (a non-zero exit of `agy-agent.sh`, a `resume` that did not answer) or changed the tree, and the user saying stop. Design sessions never change code, so the session never passes `--discard` here. The session never decides on `--force` from git's message text or from `git status`: `run` decides, from the submodules of `<WT>`.
+The reasons: a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, a design session on `agy` that failed (a non-zero exit of `agy-agent.sh`, a `resume` that did not answer) or changed the tree, the user saying stop, and the two ends that are no stop: the run cut its issue into planned issues, or closed it because nothing was left (**A cut, or nothing left** in `standalone.md`). Design sessions never change code, so the session never passes `--discard` here. The session never decides on `--force` from git's message text or from `git status`: `run` decides, from the submodules of `<WT>`.

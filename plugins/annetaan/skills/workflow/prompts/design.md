@@ -9,6 +9,14 @@ Express: this run asks the user only a question that cannot be taken back.
 
 Decisions: ask. No question counts as one that can be taken back, and a fork in technology, infrastructure, database or delivery that the request and the code leave open is an open question too.
 <end>
+<if cut>
+
+Cut: allowed. Read **An issue better cut** in your role file before you design.
+<end>
+<if after>
+
+Cut once: a run cut this issue into the planned issues its `**[plan-issues]** Cut` comment lists. Read **An issue that was cut** in your role file before you design.
+<end>
 
 Work directory: <WORKDIR>
 

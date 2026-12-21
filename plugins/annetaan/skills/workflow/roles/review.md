@@ -94,7 +94,7 @@ When you ran no probe in the previous round, attack the whole change as in round
 
 ## Decisions to approve
 
-With `Decisions: ask` in your prompt, nothing files the run's decisions as issues: the user approves each one during review. So besides the breaks, **raise each decision the change makes in the first four areas of **Judging the decisions** (`technology`, `infrastructure`, `database`, `delivery`) that the design does not settle.** The design settles a decision when an answered open question, a checked decision of the issue or the request itself names it.
+With `Decisions: ask` in your prompt, nothing files the run's decisions as issues: the user approves each one during review. So besides the breaks, **raise each decision the change makes in the first four areas of **Judging the decisions** (`technology`, `infrastructure`, `database`, `delivery`) that the design does not settle.** The design settles a decision when an open question the user answered, a checked decision of the issue whose `Decided:` line does not end in `(by model)`, or the request itself names it.
 
 - It is a finding like any other, titled `Decision: <what was decided>`.
 - Its probe exits non-zero while the decision stands in the tree, and 0 once the change takes it out, such as a `run.sh` that exits 1 while `package.json` names the new dependency.
@@ -117,7 +117,7 @@ Read three sources. One is the design's model decisions, with the reasons the wo
 
 Never report:
 
-- what the user settled: an open question the user answered, a checked decision of the issue, what the request itself names
+- what the user settled: an open question the user answered, a checked decision of the issue whose `Decided:` line does not end in `(by model)`, what the request itself names
 - what the repository's conventions dictate, such as a version line a script writes
 - anything outside the five areas
 

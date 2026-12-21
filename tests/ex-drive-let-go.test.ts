@@ -36,6 +36,7 @@ const end = (
   prs: [],
   assignees,
   labels,
+  cutAtMs: null,
 });
 
 const stepOf = (

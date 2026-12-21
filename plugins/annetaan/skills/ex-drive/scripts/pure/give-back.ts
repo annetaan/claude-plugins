@@ -1,6 +1,6 @@
 import { assignedTo, byHand, givenBack, holds, type Claim, type Move } from "./claim.ts";
 import type { DriveTerminal } from "./herdr.ts";
-import { stopOf, type IssueEnd, type Judged, type Shown } from "./pick.ts";
+import { cutItsIssue, stopOf, type IssueEnd, type Judged, type Shown } from "./pick.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
 
 export type GiveBackKind = "Release" | "Return" | "Finish";
@@ -135,9 +135,14 @@ export type Way =
   | {
       readonly to: "close";
       readonly actions: readonly ClosingAction[];
-      readonly told: "closed" | "superseded" | null;
+      readonly told: "closed" | "superseded" | "cut" | null;
     }
-  | { readonly to: "give-back"; readonly kind: "Release"; readonly run: Run }
+  | {
+      readonly to: "give-back";
+      readonly kind: "Release";
+      readonly run: Run;
+      readonly told: "cut" | null;
+    }
   | {
       readonly to: "give-back";
       readonly kind: "Return";
@@ -154,13 +159,12 @@ export type Way =
 
 const wayOfLost = (terminal: DriveTerminal, end: IssueEnd | undefined, shown: Shown): Way => {
   const run = runOf(terminal);
-  const releasedByHalf =
-    !terminal.live &&
-    !shown.has(terminal.terminal) &&
-    end?.open === true &&
-    end.assignees.length === 0 &&
-    !byHand(end.labels);
-  const told = releasedByHalf ? null : "superseded";
+  const tabClosed = !terminal.live && !shown.has(terminal.terminal);
+  const heldByNobody = end?.open === true && end.assignees.length === 0 && !byHand(end.labels);
+  if (heldByNobody && !tabClosed && cutItsIssue(terminal, end)) {
+    return { to: "close", actions: LET_GO, told: "cut" };
+  }
+  const told = heldByNobody && tabClosed ? null : "superseded";
   const outcome = stopOf(terminal, end, shown) ?? (terminal.live ? null : "exited");
   if (run !== null && end !== undefined && outcome !== null && givenBack(end)) {
     return { to: "give-back", kind: "Finish", run, outcome, unreturned: told };
@@ -182,9 +186,10 @@ export const wayOf = (
     case "finished":
       return { to: "close", actions: [{ do: "Removed" }], told: "closed" };
     case "released":
+    case "cut":
       return run === null
         ? { to: "close", actions: [{ do: "Removed" }], told: null }
-        : { to: "give-back", kind: "Release", run };
+        : { to: "give-back", kind: "Release", run, told: outcome === "cut" ? "cut" : null };
     case "asks":
     case "error":
     case "ended":

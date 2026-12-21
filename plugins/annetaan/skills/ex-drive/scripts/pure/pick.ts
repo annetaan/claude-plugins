@@ -7,8 +7,9 @@ import {
   reachOf,
   type Edge,
 } from "../../../../scripts/pure/deps-graph.ts";
+import { readCutMark } from "../../../../scripts/pure/cut.ts";
 import type { FileTouch } from "../../../../scripts/pure/deps-record.ts";
-import { assignedTo, byHand } from "./claim.ts";
+import { assignedTo, byHand, sameLogin } from "./claim.ts";
 import type { Member, RunStart } from "./deal.ts";
 import { DEPS_START, type DriveTerminal, type Start } from "./herdr.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
@@ -24,11 +25,24 @@ export type IssueEnd = {
   readonly prs: readonly PrRef[];
   readonly assignees: readonly string[];
   readonly labels: readonly string[];
+  readonly cutAtMs: number | null;
 };
+
+type OwnedComment = {
+  readonly login: string | null;
+  readonly body: string;
+  readonly createdAtMs: number;
+};
+
+export const cutAtOf = (comments: readonly OwnedComment[], login: string): number | null =>
+  comments.find(
+    (comment) => sameLogin(comment.login, login) && readCutMark(comment.body)?.state === "complete",
+  )?.createdAtMs ?? null;
 
 export type Outcome =
   | "finished"
   | "released"
+  | "cut"
   | "superseded"
   | "going"
   | "asks"
@@ -50,6 +64,7 @@ export type OpenIssue = {
   readonly fingerprint: string;
   readonly record: { readonly fingerprint: string; readonly files: readonly FileTouch[] } | null;
   readonly designed: readonly FileTouch[] | null;
+  readonly cut: boolean;
 };
 
 export type TickState = {
@@ -146,7 +161,18 @@ export const outcomeOf = (
   return runOutcomeOf(t, end, shown);
 };
 
+export const cutItsIssue = (t: DriveTerminal, end: IssueEnd | undefined): boolean =>
+  end !== undefined && end.open && end.cutAtMs !== null && end.cutAtMs >= t.createdMs;
+
 const runOutcomeOf = (t: DriveTerminal, end: IssueEnd | undefined, shown: Shown): Outcome => {
+  const outcome = sessionOutcomeOf(t, end, shown);
+  return isStop(outcome) && cutItsIssue(t, end) ? "cut" : outcome;
+};
+
+const isStop = (outcome: Outcome): outcome is ReturnOutcome =>
+  outcome === "asks" || outcome === "error" || outcome === "ended" || outcome === "exited";
+
+const sessionOutcomeOf = (t: DriveTerminal, end: IssueEnd | undefined, shown: Shown): Outcome => {
   const over = t.kind === "deps" || (end !== undefined && !end.open);
   if (t.live) {
     switch (t.status) {
@@ -181,13 +207,13 @@ export const stopOf = (
   shown: Shown,
 ): ReturnOutcome | null => {
   const outcome = runOutcomeOf(t, end, shown);
-  return outcome === "asks" || outcome === "error" || outcome === "ended" || outcome === "exited"
-    ? outcome
-    : null;
+  return isStop(outcome) ? outcome : null;
 };
 
+const isReleased = (outcome: Outcome): boolean => outcome === "released" || outcome === "cut";
+
 export const holdsIssue = (outcome: Outcome): boolean =>
-  outcome !== "finished" && outcome !== "released" && outcome !== "superseded";
+  outcome !== "finished" && outcome !== "superseded" && !isReleased(outcome);
 
 const triedOut = (tries: TickState["tries"], issue: OpenIssue): boolean =>
   triesAt(tries, issue) >= DEPS_TRIES;
@@ -229,7 +255,7 @@ export const roundOf = (state: TickState): Round => {
   const holds: Holds = {
     login: state.login,
     running: issuesWhere(holdsIssue),
-    released: issuesWhere((outcome) => outcome === "released"),
+    released: issuesWhere(isReleased),
     silent: state.silent,
     contested: state.contested,
   };
@@ -380,6 +406,8 @@ const startable = (
 
 type Rank = "held" | "orphan" | "begun" | "new" | "none";
 
+const waitsForItsParts = ({ cut, blockedBy }: OpenIssue): boolean => cut && blockedBy.length > 0;
+
 const rankOf = (issue: OpenIssue, standing: Standing | undefined): Rank => {
   switch (standing) {
     case "running":
@@ -388,9 +416,9 @@ const rankOf = (issue: OpenIssue, standing: Standing | undefined): Rank => {
     case "announced":
       return "held";
     case "orphan":
-      return "orphan";
+      return waitsForItsParts(issue) ? "none" : "orphan";
     case "silent":
-      return "begun";
+      return waitsForItsParts(issue) ? "none" : "begun";
     case "free":
       return "new";
     case "out":

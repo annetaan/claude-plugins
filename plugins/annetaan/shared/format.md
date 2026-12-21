@@ -17,6 +17,10 @@ planned issue carries its reason: `whole` when the request is one planned issue,
 `parallel: <why>` when it is cut into two or more. At `plan-issues`'s approval, a person can still ask for one to be
 cut smaller.
 
+**A run that `ex-drive` started may cut its own issue**, for `parallel` alone and with no approval. That issue stays open
+and is blocked by each of its planned issues. Once they are merged, a run on it builds what is left, or closes it when
+nothing is. An issue is cut once, and a planned issue never is. None of these planned issues carries a `Roadmap:` line.
+
 **A request that is a roadmap entry leaves the roadmap through one planned issue, the last of its stages.** `plan-issues`
 picks it among the issues of the last stage: the one with the lowest PI id. With several issues in the last stage,
 the entry may leave the roadmap before a sibling merges. That is accepted.
@@ -37,7 +41,8 @@ waits on. Issues in the same stage can run in parallel.
 
 Dependencies live in GitHub's own blocked-by relationships, so the issue page shows them and a command can read them.
 **Never also list them in a body.** Two copies drift apart. `plan-issues` writes the edges between the planned issues of one
-request with `issue.sh planned --blocked-by`, each to one filed before it, and `ex-deps` keeps the edges between
+request with `issue.sh planned --blocked-by`, each to one filed before it. In an express run `issue.sh cut` writes them,
+and blocks the issue that was cut by each planned issue. `ex-deps` keeps the edges between
 all open issues true afterwards.
 
 ## The roadmap file
@@ -99,7 +104,9 @@ Both are optional subsections at the end of `## Design`.
 - `(recommended)` marks the option the writer would pick.
 - **A decision is settled when exactly one of its boxes is checked.** No box checked means open, and two or more
   checked is a contradiction. The design session of the issue's run asks the user about both.
-- **The user settles a decision in `plan-issues`'s conversation, or by ticking its box on GitHub.**
+- **The user settles a decision in `plan-issues`'s conversation, or by ticking its box on GitHub.** In an express run the
+  planner ticks the recommended option of a decision that can be taken back, and its `Decided:` line ends in
+  `(by model)`. The decision is settled, and the issue's run reports it as an answer no user gave.
 - **An answer that is none of the options** is a new option line, ticked.
 - A line starting with `Decided:` may follow the options, with the reason in one or two sentences.
 - `D<n>` is never renumbered, even when a decision is dropped. Elsewhere a decision is referred to as `#<issue> D<n>`.

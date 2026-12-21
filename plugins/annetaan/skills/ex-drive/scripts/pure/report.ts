@@ -62,6 +62,7 @@ type Events = {
   readonly closed: readonly Listing[];
   readonly returned: readonly Returned[];
   readonly superseded: readonly Listing[];
+  readonly cut: readonly Listing[];
   readonly letGo: readonly LetGoNews[];
 };
 
@@ -200,6 +201,9 @@ const returnedLine = (returned: Returned): string =>
 const supersededLine = (superseded: Listing): string =>
   `- Closed the tab${onIssue(superseded)} because another machine or a person holds that issue now, or another machine is taking it over.`;
 
+const cutLine = (cut: Listing): string =>
+  `- The run${onIssue(cut)} cut the issue into planned issues. The **[plan-issues]** comment on it lists them, and it starts again once they are merged.`;
+
 const removedOf = (news: LetGoNews): readonly string[] => [
   ...news.prs.map((url) => `  Closed its pull request ${url}`),
   ...news.branches.map((branch) => `  Deleted its branch ${quoted(branch)}.`),
@@ -241,6 +245,7 @@ const eventLines = (report: Report): readonly string[] => [
   ...report.closed.map(closedLine),
   ...report.returned.map(returnedLine),
   ...report.superseded.map(supersededLine),
+  ...report.cut.map(cutLine),
   ...report.letGo.map(letGoLine),
 ];
 

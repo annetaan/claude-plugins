@@ -25,6 +25,10 @@ replaced. The design itself goes only into the files.
 When the issue that holds the request is labelled `planned`, read it as **A planned issue as the request** below says
 before you write the design.
 
+Two answers take the place of the files and of the report above. `Cut: <the parts>` is allowed only with a `Cut: allowed`
+line in your prompt (**An issue better cut**), and `Nothing left: <one line>` only with a `Cut once:` line (**An issue
+that was cut**).
+
 1. **Feasibility**: `yes`, `conditional` or `no`. For `conditional` or `no`, write what is missing, concretely. When nothing settles the language and neither Bun nor Node.js is installed, `conditional` names the install (**Language and runtime** in `<plugin>/shared/judgement.md`).
 2. **The design**, in two layers.
 
@@ -133,11 +137,50 @@ design, in the shapes **The planned issue body** and **Decisions** in `<plugin>/
   `<plugin>/scripts/planned-issue.sh <issue>`, run with `<issue>` the issue's number, binds too. A waited-on issue whose code is
   not on the base yet makes the feasibility `conditional`, naming it.
 - Each entry of `## Decisions` becomes a question under part 5, with its `Only you know:` line and its options. One
-  box ticked is `Answered: <the ticked option>`. No box ticked, or two or more, is an open question, asked as every open
-  question is.
+  box ticked is `Answered: <the ticked option>`, and `Answered: <the ticked option> (by model)` when its `Decided:`
+  line ends in `(by model)`, because no user gave that answer. No box ticked, or two or more, is an
+  open question, asked as every open question is.
 - A `Roadmap:` line gets one last task that does what **The roadmap task** in `<plugin>/shared/format.md` says, with
   the acceptance criteria that section gives. No other task touches the roadmap file.
 - Nothing is written back into the issue's body: the design comment the main session posts holds the answers.
+
+## An issue better cut
+
+Read this only with a `Cut: allowed` line in your prompt. Decide it before you design, from the issue and the code.
+
+**The one reason is `parallel`** (**Where to split** in `<plugin>/shared/judgement.md`): the issue holds two or more
+parts that do not wait on each other, and each can be merged alone and leaves the default branch whole. A chain of
+parts, a decision between them, a different risk and size are no reason here. When you are not sure, design the issue
+whole.
+
+When it holds, write no file. Report one line, `Cut: <the parts, and why none waits on another>`, and nothing else.
+The main session has a planner cut the issue into planned issues and file them, each run on its own. When it answers
+that the issue is not cut, design it whole.
+
+Getting it wrong: an issue asks for a new setting and for the screen that shows it. The screen reads the setting, so it
+waits on it. That is one design with two tasks, not a cut.
+
+## An issue that was cut
+
+Read this only with a `Cut once:` line in your prompt. An earlier run cut the issue into the planned issues its
+`**[plan-issues]** Cut` comment lists, and they carry most of it. **Never answer `Cut:`**: an issue is cut once.
+
+1. Read each listed issue with `gh issue view <number> --json title,body,state,stateReason`.
+   - One that is open makes the feasibility `conditional`, naming it.
+   - One closed as completed is merged. One closed as not planned is not: what it held counts as left.
+2. Check each point of the issue's goal against the code by a command, and not by the state of the listed issues.
+3. **Something is left**: design only that, as any other request.
+4. **Nothing is left**: write `<WORKDIR>/nothing-left.md` and no other file, then report one line, `Nothing left: <why>`.
+   The file goes on the issue as the evidence that closes it, so write it in the repository's language, with one bullet
+   per point of the goal:
+
+   ```markdown
+   - <the point of the goal>
+     - ran: `<command>`
+     - saw: <the output that shows it>
+   ```
+
+   A point no command shows counts as left, or as an open question when only the user can judge it.
 
 ## Detailing a task
 

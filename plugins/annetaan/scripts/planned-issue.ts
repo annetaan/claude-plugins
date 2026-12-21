@@ -54,6 +54,7 @@ a decision, under ## Decisions
     <why>
   - [ ] <option>
     <why>
+  Decided: <reason>                  optional, once an option is ticked; ends in (by model) when a model ticked it
 roadmap file, for --roadmap: one of ${ROADMAP_PATHS.join(", ")}
   # <title>                          optional, once, above the first entry
   ## <heading>                       one per entry, each heading once
