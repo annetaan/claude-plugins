@@ -12,9 +12,11 @@ own: `/annetaan:ex-workflow` with the issue, also for one labelled `planned`. It
 windows have room, keeping 20% of the 5-hour window and `keep` percent of the 7-day one unused, and never stops a run
 already going. One script, `drive.sh`, makes every decision; the plugin README describes them.
 
-The drive does not run two issues at once when their ex-deps records show changes that are likely to conflict. That
-saves merge work and is no guarantee: the judge predicts the files from the issue's text and cannot name all of them,
-and two drives can pick from different reads. A conflict that still comes is resolved by the run that meets it.
+The drive does not run two issues at once when their changes are likely to conflict: both change the same section of a
+file, or one changes it widely. A file whose part is not known conflicts only with a wide change. It compares the files
+of an issue's posted design while the issue's text is the one the design was posted for, and those of its ex-deps
+record otherwise. That saves merge work and is no guarantee: the judge predicts the files from the issue's text and
+cannot name all of them, a run can change more than its design named, and two drives can pick from different reads. A conflict that still comes is resolved by the run that meets it.
 
 One person needs no setup for this. In a team, each member runs one drive, on their own machine and GitHub account,
 and the drives share what they hold on GitHub.

@@ -4,11 +4,15 @@ import { driveIssue } from "./drive-run.ts";
 import { Failure, UsageError, entry, statusLine, stop, type StatusObject } from "./status.ts";
 import { splitLines } from "./pure/text.ts";
 import { DESIGN_COMMENT } from "./pure/comment-markers.ts";
+import { fingerprintOf, type Fingerprinted } from "./pure/deps-record.ts";
 import { lint } from "./pure/issue-body.ts";
 import {
   ANSWER_SHAPE,
+  DESIGN_FILES_HEADING,
   DESIGN_REVIEW_HEADING,
   designComment,
+  FILE_SHAPE,
+  readDesignFiles,
   readDesignReview,
 } from "./pure/design-review.ts";
 
@@ -18,11 +22,15 @@ const USAGE = `usage: issue.sh take <n>|<url>     assign #<n> to you, read it ag
        issue.sh planned --title <t> [--blocked-by <issue>,<issue>] [--roadmap <path> <heading>] --body <file>
                                    lint the planned issue body, with the Roadmap: line and an empty line above it when --roadmap is given, and file it labelled planned in one write
        issue.sh design <n> --design <file>
-                                   post the design comment of #<n>: **[workflow]** Design, an empty line and <file> as it is, then an empty
-                                   line, ## Design review, an empty line and None. when <file> holds no such section; or rewrite the one
-                                   already there in place; action is created or updated. Its last ## Design review section holds None.
-                                   alone or lines - DR<k> taken|rejected (<path>, <path>): <title> — <reason>; otherwise stop malformed
-                                   with "lines", the lines that are neither, and write nothing
+                                   post the design comment of #<n>: **[workflow]** Design, an empty line, Issue text: <the fingerprint of the
+                                   title and body of #<n>>, an empty line and <file> as it is, then an empty line, ## Design review, an
+                                   empty line and None. when <file> holds no such section; or rewrite the one already there in place;
+                                   action is created or updated. Its last ## Files section holds one line per part of a file the change
+                                   touches, - \`<path>\`: append, - \`<path>\`: section <name> or - \`<path>\`: wide, and ex-deps and
+                                   ex-drive compare those in place of the issue's ex-deps record until its title or body changes. Its last
+                                   ## Design review section holds None. alone or lines
+                                   - DR<k> taken|rejected (<path>, <path>): <title> — <reason>; otherwise stop malformed with "lines", the
+                                   lines that are none of these, and write nothing
 A body or a design is read from a file written with Write. Reads stay with gh and planned-issue.sh.
 
 Every subcommand prints one JSON object and exits 0, on a write and on a stop. Exit 1 means a usage error or an
@@ -33,8 +41,9 @@ A write prints {"status":"ok"}, and adds:
 A stop prints {"status":"stop","reason","message"} and changes nothing on GitHub, except assigned after the first
 write of take, where only the assignment stays. Each reason, with what it adds:
   closed        the issue written to is closed
-  malformed     "lines": design found these lines in the ## Design review section that are neither an answer line nor
-                None. alone
+  malformed     "lines": design found these lines in the ## Files section that name no file with its part, or in the
+                ## Design review section that are neither an answer line nor None. alone. A ## Files or ## Design review
+                heading among them is a section that is empty, or, for ## Files, missing
   lint          "reasons":[{"code","fix"}...] from planned-issue.sh: planned refused the body
   other-repo    take was given the URL of an issue of another repository than gh repo view reads here
   not-an-issue  take was given the number of a pull request
@@ -73,13 +82,14 @@ const gh = (args: readonly string[], input?: string): string => {
   return result.stdout;
 };
 
-const refuseClosed = (n: number): void => {
-  const { state } = JSON.parse(gh(["issue", "view", String(n), "--json", "state"])) as {
-    readonly state: string;
-  };
+const openIssueText = (n: number): Fingerprinted => {
+  const { state, title, body } = JSON.parse(
+    gh(["issue", "view", String(n), "--json", "state,title,body"]),
+  ) as Fingerprinted & { readonly state: string };
   if (state === "CLOSED") {
     stop("closed", `#${n} is closed`);
   }
+  return { title, body };
 };
 
 const ensureLabel = (name: LabelName): void => {
@@ -271,14 +281,27 @@ const markedComment = (n: number, marker: string): MarkedComment | null => {
 };
 
 const designWrite = (n: number, design: string): StatusObject => {
-  const text = designComment(textOf(design));
-  const review = readDesignReview(text);
-  if (review.section && review.malformed.length > 0) {
-    stop("malformed", `${design}: each line under ${DESIGN_REVIEW_HEADING} is ${ANSWER_SHAPE}`, {
-      lines: review.malformed,
+  const written = textOf(design);
+  const review = readDesignReview(written);
+  const failed = [
+    {
+      heading: DESIGN_FILES_HEADING,
+      shape: FILE_SHAPE,
+      lines: readDesignFiles(written).malformed,
+    },
+    {
+      heading: DESIGN_REVIEW_HEADING,
+      shape: ANSWER_SHAPE,
+      lines: review.section ? review.malformed : [],
+    },
+  ].filter(({ lines }) => lines.length > 0);
+  if (failed.length > 0) {
+    const shapes = failed.map(({ heading, shape }) => `each line under ${heading} is ${shape}`);
+    stop("malformed", `${design}: ${shapes.join("; ")}`, {
+      lines: failed.flatMap(({ lines }) => lines),
     });
   }
-  refuseClosed(n);
+  const text = designComment(written, fingerprintOf(openIssueText(n)));
   const found = markedComment(n, DESIGN_COMMENT);
   if (found === null) {
     gh(["issue", "comment", String(n), "--body-file", "-"], text);

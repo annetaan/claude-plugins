@@ -18,6 +18,7 @@ export type GraphIssue = {
   readonly inSet: boolean;
   readonly hold: boolean;
   readonly record: DepsRecord | null;
+  readonly designed: readonly FileTouch[] | null;
 };
 
 export type Change = { readonly blocked: number; readonly by: number; readonly why: string };
@@ -201,14 +202,22 @@ export const mergeJudgement = (
   return out;
 };
 
+export const plannedFiles = ({
+  designed,
+  record,
+}: {
+  readonly designed: readonly FileTouch[] | null;
+  readonly record: { readonly files: readonly FileTouch[] } | null;
+}): readonly FileTouch[] => designed ?? record?.files ?? [];
+
 export const conflictsOf = (
-  issues: readonly Pick<GraphIssue, "number" | "inSet" | "record">[],
+  issues: readonly Pick<GraphIssue, "number" | "inSet" | "record" | "designed">[],
   settledFiles: readonly string[],
 ): readonly Conflict[] => {
   const set = issues.filter((issue) => issue.inSet).toSorted((a, b) => a.number - b.number);
   return set.flatMap((a, i) =>
     set.slice(i + 1).flatMap((b) => {
-      const files = conflictingFiles(a.record?.files ?? [], b.record?.files ?? [], settledFiles);
+      const files = conflictingFiles(plannedFiles(a), plannedFiles(b), settledFiles);
       return files.length === 0 ? [] : [{ a: a.number, b: b.number, files }];
     }),
   );

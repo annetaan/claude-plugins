@@ -105,6 +105,12 @@ const touchOf = ([path = "", scope, section]: readonly string[]): FileTouch => {
   return { path, kind: scope === "append" || scope === "wide" ? scope : "unknown" };
 };
 
+export const scopedTouchOf = (line: string): FileTouch | null => {
+  const found = FILE.exec(line.trimEnd());
+  const touch = found === null ? null : touchOf(found.slice(1));
+  return touch?.kind === "unknown" ? null : touch;
+};
+
 const blocksOf = (lines: readonly string[]): readonly (readonly string[])[] =>
   lines
     .join("\n")

@@ -819,6 +819,7 @@ const open = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({
   blockedBy: [],
   fingerprint: "",
   record: null,
+  designed: null,
   ...more,
 });
 

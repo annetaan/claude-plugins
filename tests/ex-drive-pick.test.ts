@@ -363,6 +363,7 @@ const issue = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({
   blockedBy: [],
   fingerprint: `f${number}`,
   record: { fingerprint: `f${number}`, files: [] },
+  designed: null,
   ...more,
 });
 
@@ -714,6 +715,47 @@ test("an issue recorded with an unknown part of a file starts beside one with a 
     );
   assert.deepEqual(startedBeside({ path, kind: "section", section: "One" }), [6]);
   assert.deepEqual(startedBeside({ path, kind: "wide" }), []);
+});
+
+const besideRunning = (running: OpenIssue, ...waiting: readonly OpenIssue[]) =>
+  startedNumbers(
+    state({
+      terminals: [finishedDeps, term("t1", running.number, "working")],
+      issues: [running, ...waiting],
+    }),
+  );
+
+test("beside a running issue recorded wide on a file, an issue on another section waits until the design names one section", () => {
+  const path = "README.md";
+  const two = touching(6, [{ path, kind: "section", section: "Two" }]);
+  const designed: readonly FileTouch[] = [{ path, kind: "section", section: "One" }];
+  assert.deepEqual(besideRunning(files(4, [path]), two), []);
+  assert.deepEqual(besideRunning(files(4, [path], { designed }), two), [6]);
+});
+
+test("an issue starts beside a running issue whose record lacks its file, and waits once the design names a conflicting touch on it", () => {
+  const waiting = files(6, ["src/queue.ts"]);
+  const designed: readonly FileTouch[] = [{ path: "src/queue.ts", kind: "append" }];
+  assert.deepEqual(besideRunning(files(4, ["README.md"]), waiting), [6]);
+  assert.deepEqual(besideRunning(files(4, ["README.md"], { designed }), waiting), []);
+});
+
+test("a candidate is compared by its own design where it has one", () => {
+  const path = "README.md";
+  const running = touching(4, [{ path, kind: "section", section: "One" }]);
+  const designed: readonly FileTouch[] = [{ path, kind: "section", section: "Two" }];
+  assert.deepEqual(besideRunning(running, files(6, [path])), []);
+  assert.deepEqual(besideRunning(running, files(6, [path], { designed })), [6]);
+});
+
+test("an issue with a design and no current record does not start", () => {
+  const designed: readonly FileTouch[] = [{ path: "src/a.ts", kind: "append" }];
+  for (const record of [null, { fingerprint: "before", files: [] }]) {
+    const unjudged = issue(6, { designed, record });
+    const s = state({ issues: [unjudged], tries: tried(2, unjudged) });
+    assert.equal(roundOf(s).deps, "pick");
+    assert.deepEqual(startedNumbers(s), []);
+  }
 });
 
 test("a candidate sharing a file with an issue a drive terminal holds does not start", () => {

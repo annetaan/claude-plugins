@@ -20,6 +20,7 @@ type Spec = {
   readonly hold?: boolean;
   readonly inSet?: boolean;
   readonly record?: boolean;
+  readonly designed?: readonly FileTouch[];
 };
 
 const wide = (...paths: readonly string[]): readonly FileTouch[] =>
@@ -46,6 +47,7 @@ const issue = (number: number, spec: Spec = {}): GraphIssue => ({
   inSet: spec.inSet ?? !(spec.hold ?? false),
   hold: spec.hold ?? false,
   record: spec.record === false || spec.hold === true ? null : recordOf(spec),
+  designed: spec.designed ?? null,
 });
 
 const edge = (blocked: number, by: number): Edge => ({ blocked, by });
@@ -355,6 +357,27 @@ test("conflictsOf leaves out two issues that change different sections of one fi
     );
   assert.deepEqual(pairsWith("Two"), []);
   assert.deepEqual(pairsWith("One"), [{ a: 1, b: 2, files: ["README.md"] }]);
+});
+
+test("conflictsOf compares the design's files where an issue has them, also with no record, and the record's otherwise", () => {
+  const recorded = issue(1, { files: wide("README.md") });
+  const designed = issue(1, {
+    files: wide("README.md"),
+    designed: [section("README.md", "One"), append("src/new.ts")],
+  });
+  const two = issue(2, { files: [section("README.md", "Two")] });
+  const one = issue(3, { files: [section("README.md", "One")] });
+  const unrecorded = issue(4, { record: false, designed: wide("src/new.ts") });
+  const pairsOf = (...issues: readonly GraphIssue[]) =>
+    conflictsOf(issues, []).map(({ a, b, files }) => [a, b, ...files]);
+  assert.deepEqual(pairsOf(recorded, two, one, unrecorded), [
+    [1, 2, "README.md"],
+    [1, 3, "README.md"],
+  ]);
+  assert.deepEqual(pairsOf(designed, two, one, unrecorded), [
+    [1, 3, "README.md"],
+    [1, 4, "src/new.ts"],
+  ]);
 });
 
 const settledPairs = (
