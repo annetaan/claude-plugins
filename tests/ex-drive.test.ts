@@ -2507,7 +2507,7 @@ const startedIssues = (out: Json): readonly (number | null)[] =>
 
 const ownComment = (): string => heartbeatOf(ME)?.body ?? "";
 
-const READ_SIXTY = /^Weekly: used 60%, resets \S+Z, keep 10, spare \d+\.\d{2}%\/h \(read \S+Z\)$/mu;
+const READ_SIXTY = /^Weekly: spare \d+\.\d{2}%\/h, used 60%, resets \S+Z, keep 10 \(read \S+Z\)$/mu;
 
 test("a round leaves every issue to the member with more to spare, writes its reading and reports waiting without a digest", () => {
   withMembers([member("rival", { weekly: usedNow(30) })]);
@@ -2568,7 +2568,7 @@ test("a round refreshes its reading while another machine runs ex-deps", () => {
   assert.equal(over.out["status"], "idle");
   assert.deepEqual(labelCalls(over.calls), []);
   assert.match(ownComment(), /^Runs: 0 going, held until /mu);
-  assert.match(ownComment(), /^Weekly: used 0%, /mu);
+  assert.match(ownComment(), /^Weekly: spare \d+\.\d{2}%\/h, used 0%, /mu);
   const held = serveAsked();
   assert.deepEqual(claudeCalls(held.calls), []);
   assert.match(ownComment(), /^Runs: 0 going, held until /mu);
@@ -2583,7 +2583,7 @@ test("an idle round keeps the held time that is still ahead in the machine comme
     const got = serveAsked();
     assert.equal(got.out["status"], "idle");
     assert.deepEqual(claudeCalls(got.calls), []);
-    assert.match(ownComment(), /^Weekly: used 95%, /mu);
+    assert.match(ownComment(), /^Weekly: spare -\d+\.\d{2}%\/h, used 95%, /mu);
     return ownComment();
   };
   const ahead = heldAt(Date.now() + 3_600_000);

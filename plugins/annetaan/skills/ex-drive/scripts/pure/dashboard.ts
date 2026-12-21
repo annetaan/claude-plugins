@@ -62,7 +62,7 @@ const FREE_LINE = /^Runs: \d+ going, (\d+) of \d+ free$/mu;
 const HELD_LINE = /^Runs: \d+ going, held until (\S+)$/mu;
 
 const WEEKLY_LINE =
-  /^Weekly: used (\d+)%, resets (\d{4}-\d{2}-\d{2}T[\d:.]+Z), keep (\d+), spare -?\d+\.\d{2}%\/h \(read (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)$/mu;
+  /^Weekly: spare -?\d+\.\d{2}%\/h, used (\d+)%, resets (\d{4}-\d{2}-\d{2}T[\d:.]+Z), keep (\d+) \(read (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)$/mu;
 
 const PASSED_LINE = "Left to others: ";
 
@@ -240,7 +240,7 @@ export const renderHeartbeat = (input: HeartbeatInput): string =>
       : `Runs: ${input.going.length} going, held until ${input.heldUntil}`,
     input.weekly === null
       ? "Weekly: not read"
-      : `Weekly: used ${input.weekly.usedPercent}%, resets ${isoOf(input.weekly.resetsAtMs)}, keep ${input.weekly.keep}, spare ${spareOf(input.weekly).toFixed(2)}%/h (read ${isoOf(input.weekly.readAtMs)})`,
+      : `Weekly: spare ${spareOf(input.weekly).toFixed(2)}%/h, used ${input.weekly.usedPercent}%, resets ${isoOf(input.weekly.resetsAtMs)}, keep ${input.weekly.keep} (read ${isoOf(input.weekly.readAtMs)})`,
     issuesLineOf(input.going),
     ...sincesLineOf(PASSED_LINE, input.passed),
     ...sincesLineOf(OVERTAKEN_LINE, input.overtaken),
