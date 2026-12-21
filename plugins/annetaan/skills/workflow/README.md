@@ -67,8 +67,8 @@ The start message lists the tasks, so you can say stop. The last task's evidence
 the design, because its tree is the whole change.
 
 Given an issue labelled `project`, the run carries the whole project: the issue's goal, design and
-out of scope are the request, its decisions become the design's questions, ticked ones answered, the run starts from
-the branch on its `From:` line, and a `Roadmap:` line gets a last task that takes the roadmap entry out.
+out of scope are the request, its decisions become the design's questions, ticked ones answered,
+and a `Roadmap:` line gets a last task that takes the roadmap entry out.
 
 The design writes each acceptance criterion before any code as a runnable check, a command, a test name or a script
 path, with the output that means pass, and labels it `changes` for behaviour the change makes new or different or
@@ -112,7 +112,8 @@ path, an adapter or a shim so that the tests stay green.
 The start message names the new branch and `base: <branch>`. To start from another base, name it in the request.
 
 The base is the branch your request names, otherwise the repository's default branch. A base that is missing on origin
-stops the run. If you want to be asked every time, put a line like this in `CLAUDE.md`:
+stops the run. GitHub closes the issue only on a merge into the default branch, so after a merge into another one, close
+it by hand. If you want to be asked every time, put a line like this in `CLAUDE.md`:
 
 ```
 Confirm the base branch with me before every workflow run.

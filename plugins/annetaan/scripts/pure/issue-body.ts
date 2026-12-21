@@ -5,7 +5,6 @@ const SECTIONS: readonly string[] = ["Goal", "Design", "Decisions", "Out of scop
 
 const OPTION_RE = /^\s*[-*]\s+\[([ xX])\]\s/u;
 const DECISION_RE = new RegExp(`^###\\s+D${DIGIT}+\\.`, "u");
-const FROM_RE = /^From: `[^`\s]+`\s*$/u;
 const ROADMAP_RE = /^Roadmap:\s*`([^`]+)`\s+(\S.*?)\s*$/su;
 const ONLY_YOU_KNOW_RE = /^Only you know:\s*\S/u;
 const HEADING_RE = /^##\s+(.+?)\s*$/su;
@@ -117,7 +116,6 @@ export const decisions = (text: string): readonly Decision[] => {
 };
 
 export type LintCode =
-  | "from"
   | "roadmap"
   | "sections"
   | "decision-shape"
@@ -135,7 +133,6 @@ const listed = (items: readonly string[]): string => {
 };
 
 export const FIXES: Readonly<Record<LintCode, string>> = {
-  from: "put ``From: `<branch>` `` on a line of its own above the first `## ` heading",
   roadmap: `write the line as \`\`Roadmap: \`<path>\` <heading>\`\` with \`<path>\` one of ${listed(ROADMAP_PATHS)} and \`<heading>\` its \`## \` entry`,
   sections: `use the sections ${SECTIONS.map((s) => `\`## ${s}\``).join(", ")}, in this order and no other \`## \` section`,
   "decision-shape":
@@ -156,7 +153,6 @@ export const lint = (body: string | null): LintResult => {
   const text = sections.get("Decisions") ?? "";
   const decs = decisions(text);
   const broken: readonly (readonly [LintCode, boolean])[] = [
-    ["from", !head.some((line) => FROM_RE.test(line))],
     ["roadmap", head.some((line) => line.startsWith("Roadmap:") && roadmapPath(line) === null)],
     ["sections", !sameList(order, SECTIONS)],
     [

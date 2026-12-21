@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type ProjectNode, projectView } from "../plugins/annetaan/scripts/pure/project-view.ts";
 
 const BODY =
-  "From: `main`\nRoadmap: `docs/roadmap.md` Retry settings\n\n## Goal\n\nx\n\n## Design\n\ny\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nNothing.\n";
+  "Roadmap: `docs/roadmap.md` Retry settings\n\n## Goal\n\nx\n\n## Design\n\ny\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nNothing.\n";
 
 type Blocker = ProjectNode["blockedBy"]["nodes"][number];
 

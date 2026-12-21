@@ -4,13 +4,10 @@ export type RuleFacts = {
   readonly ruleset: readonly unknown[] | null;
   readonly protected: unknown;
   readonly classic: JsonObject | null;
-  readonly codeowners: boolean;
   readonly view: JsonObject;
 };
 
 export type MergeRules = {
-  readonly selfMerge: "ok" | "unknown";
-  readonly blockedBy: readonly string[];
   readonly requiredChecks: "yes" | "no" | "unknown";
   readonly mergeMethod: string | null;
 };
@@ -40,8 +37,6 @@ const truthy = (value: unknown): boolean =>
     (isObject(value) && Object.keys(value).length === 0)
   );
 
-const count = (value: unknown): number => (typeof value === "number" ? value : 0);
-
 const METHODS: readonly (readonly [string, string])[] = [
   ["squash", "squashMergeAllowed"],
   ["merge", "mergeCommitAllowed"],
@@ -49,31 +44,14 @@ const METHODS: readonly (readonly [string, string])[] = [
 ];
 
 export const mergeRules = (facts: RuleFacts): MergeRules => {
-  const rulesRead = facts.ruleset !== null;
   const rules = (facts.ruleset ?? []).map((rule) => (isObject(rule) ? rule : {}));
   const types = rules.map((rule) => rule["type"]);
   const prs = rules
     .filter((rule) => rule["type"] === "pull_request")
     .map((rule) => (isObject(rule["parameters"]) ? rule["parameters"] : {}));
-  const classic = facts.classic !== null && truthy(facts.classic) ? facts.classic : null;
-  const blockedBy = [
-    ...(prs.some((p) => count(p["required_approving_review_count"]) > 0) ? ["rule-approvals"] : []),
-    ...(facts.codeowners && prs.some((p) => truthy(p["require_code_owner_review"]))
-      ? ["rule-code-owners"]
-      : []),
-    ...(types.includes("merge_queue") ? ["merge-queue"] : []),
-    ...(classic !== null && count(classic["requiredApprovingReviewCount"]) > 0
-      ? ["classic-approvals"]
-      : []),
-    ...(classic !== null && facts.codeowners && truthy(classic["requiresCodeOwnerReviews"])
-      ? ["classic-code-owners"]
-      : []),
-  ];
-  const classicKnown = facts.protected === false || facts.classic !== null;
-  const known = rulesRead && classicKnown;
+  const known = facts.ruleset !== null && (facts.protected === false || facts.classic !== null);
   const requiredChecks =
-    types.includes("required_status_checks") ||
-    (classic !== null && truthy(classic["requiresStatusChecks"]))
+    types.includes("required_status_checks") || truthy(field(facts.classic, "requiresStatusChecks"))
       ? "yes"
       : known
         ? "no"
@@ -88,12 +66,7 @@ export const mergeRules = (facts: RuleFacts): MergeRules => {
       methods = methods.filter((m) => allowed.includes(m));
     }
   }
-  return {
-    selfMerge: known ? "ok" : "unknown",
-    blockedBy,
-    requiredChecks,
-    mergeMethod: methods[0] ?? null,
-  };
+  return { requiredChecks, mergeMethod: methods[0] ?? null };
 };
 
 export type Check = { readonly name: string; readonly bucket: string; readonly link: string };

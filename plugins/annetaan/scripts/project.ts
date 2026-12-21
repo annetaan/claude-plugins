@@ -33,15 +33,14 @@ Nothing writes to GitHub.
         start and end are 1-based lines. Without <ref> it reads the work tree, with one git ls-tree and git show. It
         dies outside a work tree and on a ref git cannot read.
 --start runs anywhere in the clone. It prints {"status": "ok", "main", "repo", "url",
-        "defaultBranch", "currentBranch", "gh"}: main the first worktree of git worktree list, repo owner/name,
-        currentBranch null on a detached HEAD, gh the version of gh. Or {"status": "stop", "reason", "message"} at the
-        first check that fails, reason not-a-repo, no-origin (no remote origin), gh (missing or older than 2.99.0),
-        gh-auth or issues-off. It exits 0 on both, and 1 when gh repo view fails.
+        "defaultBranch", "gh"}: main the first worktree of git worktree list, repo owner/name, gh the version of gh. Or
+        {"status": "stop", "reason", "message"} at the first check that fails, reason not-a-repo, no-origin (no remote
+        origin), gh (missing or older than 2.99.0), gh-auth or issues-off. It exits 0 on both, and 1 when gh repo view
+        fails.
 
 Files. Lines inside a code fence are no heading and no entry.
 project issue body, for --lint
-  From: \`<branch>\`
-  Roadmap: \`<path>\` <heading>        optional
+  Roadmap: \`<path>\` <heading>        optional, with an empty line under it
   ## Goal
   ## Design
   ## Decisions
@@ -222,7 +221,6 @@ type StartFacts = {
   readonly repo: string;
   readonly url: string;
   readonly defaultBranch: string;
-  readonly currentBranch: string | null;
   readonly gh: string;
 };
 
@@ -278,13 +276,11 @@ const startFacts = (): StartFacts => {
   if (jsonField(view, "hasIssuesEnabled") !== true) {
     stop("issues-off", `issues are turned off in ${repo}`);
   }
-  const branch = run(["git", "branch", "--show-current"]).stdout.trim();
   return {
     main,
     repo,
     url: stringAt(view, "url"),
     defaultBranch: stringAt(jsonField(view, "defaultBranchRef"), "name"),
-    currentBranch: branch === "" ? null : branch,
     gh: gh.version,
   };
 };

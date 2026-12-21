@@ -23,17 +23,24 @@ test("every lint reason carries a fix that names the shape to write", () => {
 const decision = (box: string): string =>
   `### D1. どちらの名前にするか\n\n呼び出し側が変わる。\n\nOnly you know: 呼び出し側の名前。\n\n- [${box}] \`bar\` (recommended)\n  - 公開名は \`bar\`\n- [ ] \`baz\`\n  - 公開名は \`baz\`\n`;
 
-const body = (decisionsText = "None.", head = "From: `main`", goal = "名前を変える。"): string =>
-  `${head}\n\n## Goal\n\n${goal}\n\n## Design\n\ny\n\n## Decisions\n\n${decisionsText}\n\n## Out of scope\n\nなし。\n`;
+const ROADMAP = "Roadmap: `docs/roadmap.md` Retry settings\n\n";
+
+const body = (decisionsText = "None.", head = "", goal = "名前を変える。"): string =>
+  `${head}## Goal\n\n${goal}\n\n## Design\n\ny\n\n## Decisions\n\n${decisionsText}\n\n## Out of scope\n\nなし。\n`;
 
 test("a body in the format passes the lint, with CRLF line ends too", () => {
-  for (const text of [body(), body(decision("x")), body().replaceAll("\n", "\r\n")]) {
+  for (const text of [
+    body(),
+    body("None.", ROADMAP),
+    body(decision("x")),
+    body().replaceAll("\n", "\r\n"),
+  ]) {
     assert.deepEqual(lint(text), { ok: true, reasons: [] });
   }
 });
 
 test("no body fails every rule an empty text breaks", () => {
-  assert.deepEqual(codesOf(lint(null).reasons), ["from", "sections", "decision-shape"]);
+  assert.deepEqual(codesOf(lint(null).reasons), ["sections", "decision-shape"]);
 });
 
 test("an open decision written in Japanese fails decisions-open", () => {
@@ -57,23 +64,24 @@ Try it: a small HTML page per option with the draft settings screen
   assert.equal(decisions(text)[0]?.options, 3);
 });
 
-test("a heading or a From: line inside a fence is neither", () => {
-  assert.deepEqual(lint(body("None.", "From: `main`", "```markdown\n## Example\n```")), {
+test("a heading or a Roadmap: line inside a fence is neither", () => {
+  assert.deepEqual(lint(body("None.", "", "```markdown\n## Example\n```")), {
     ok: true,
     reasons: [],
   });
-  assert.deepEqual(codesOf(lint(body("None.", "```\nFrom: `main`\n```")).reasons), ["from"]);
+  assert.deepEqual(codesOf(lint(body("None.", "Roadmap: `notes.md` X\n\n")).reasons), ["roadmap"]);
+  assert.deepEqual(lint(body("None.", "```\nRoadmap: `notes.md` X\n```\n\n")).reasons, []);
 });
 
 test("roadmapOf reads the line above the first section, takes a leading ./ off the path and gives null for any other", () => {
-  const line = (text: string): unknown => roadmapOf(body("None.", `From: \`main\`\n${text}`));
+  const line = (text: string): unknown => roadmapOf(body("None.", `${text}\n\n`));
   const entry = { path: "docs/roadmap.md", entry: "Retry settings" };
   assert.deepEqual(line("Roadmap: `docs/roadmap.md` Retry settings"), entry);
   assert.deepEqual(line("Roadmap: `./docs/roadmap.md` Retry settings"), entry);
   assert.equal(line("Roadmap: `notes.md` Retry settings"), null);
   assert.equal(line("Roadmap: `docs/roadmap.md`"), null);
   assert.equal(line(""), null);
-  assert.equal(roadmapOf(body("None.", "From: `main`", "Roadmap: `docs/roadmap.md` X")), null);
+  assert.equal(roadmapOf(body("None.", "", "Roadmap: `docs/roadmap.md` X")), null);
 });
 
 test("a fence closes only at a run of backticks alone at least as long as the one that opened it", () => {

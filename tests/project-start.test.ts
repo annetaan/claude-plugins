@@ -84,12 +84,11 @@ test("project.sh --start prints the facts on a branch", () => {
     repo: "o/r",
     url: "https://github.com/o/r",
     defaultBranch: "main",
-    currentBranch: "main",
     gh: "2.99.0",
   });
 });
 
-test("project.sh --start gives a null currentBranch on a detached HEAD", () => {
+test("project.sh --start prints the same facts on a detached HEAD", () => {
   const detached = cloneOf("detached");
   git(detached, "checkout", "-q", "--detach");
   assert.deepEqual(startLine(detached), {
@@ -98,7 +97,6 @@ test("project.sh --start gives a null currentBranch on a detached HEAD", () => {
     repo: "o/r",
     url: "https://github.com/o/r",
     defaultBranch: "main",
-    currentBranch: null,
     gh: "2.99.0",
   });
 });

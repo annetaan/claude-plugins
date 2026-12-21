@@ -79,8 +79,7 @@ Only you know: what the customer was promised
   Each run costs money.
 `;
 
-const body = (decisions = DECISION): string => `From: \`main\`
-Roadmap: \`docs/roadmap.md\` Retry settings
+const body = (decisions = DECISION): string => `Roadmap: \`docs/roadmap.md\` Retry settings
 
 ## Goal
 
@@ -102,8 +101,6 @@ test("--lint names each broken rule and passes a project body in the format", ()
   const good = body();
   assert.deepEqual(lintOf(good), { ok: true, reasons: [] });
   const cases: readonly (readonly [string, string, readonly string[]])[] = [
-    ["no From: line", good.replace("From: `main`\n", ""), ["from"]],
-    ["From: with no backticks", good.replace("From: `main`", "From: main"), ["from"]],
     ["Roadmap: with no entry", good.replace(" Retry settings", ""), ["roadmap"]],
     ["Roadmap: on another file", good.replace("`docs/roadmap.md`", "`docs/plan.md`"), ["roadmap"]],
     ["a section missing", good.replace("## Out of scope\n\nNothing.\n", ""), ["sections"]],
@@ -130,8 +127,10 @@ test("--lint names each broken rule and passes a project body in the format", ()
   }
 });
 
-test("--lint passes None. and no Roadmap line", () => {
-  assert.deepEqual(codes(body("None.\n").replace(/^Roadmap: .*\n/mu, "")), []);
+test("--lint passes None. and a body that starts at ## Goal", () => {
+  const planned = body("None.\n").replace(/^Roadmap: .*\n\n/u, "");
+  assert.ok(planned.startsWith("## Goal\n"));
+  assert.deepEqual(codes(planned), []);
 });
 
 test("--lint reads a file as it reads standard input", () => {

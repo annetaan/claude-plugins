@@ -538,15 +538,13 @@ test("open exits 1 with gh's message when the issue cannot be filed", () => {
   );
 });
 
-test("project files the project with From: and Roadmap: above the body in one write", () => {
+test("project files the project with the Roadmap: line above the body in one write", () => {
   setup();
   const out = printed(
     issue(
       "project",
       "--title",
       "Retry",
-      "--from",
-      "main",
       "--blocked-by",
       "3,4",
       "--roadmap",
@@ -564,21 +562,21 @@ test("project files the project with From: and Roadmap: above the body in one wr
   assert.ok(logged("issue create --label project --title Retry --body-file - --blocked-by 3,4"));
   assert.equal(
     read(join(fake, "body-7")),
-    `From: \`main\`\nRoadmap: \`docs/roadmap.md\` Retry settings\n\n${read(projectMd)}`,
+    `Roadmap: \`docs/roadmap.md\` Retry settings\n\n${read(projectMd)}`,
   );
 });
 
-test("project without --roadmap files no Roadmap: line and no blocked-by", () => {
+test("project without --roadmap files the body as it is and no blocked-by", () => {
   setup();
-  const out = printed(issue("project", "--title", "Retry", "--from", "main", "--body", projectMd));
+  const out = printed(issue("project", "--title", "Retry", "--body", projectMd));
   assert.equal(out["status"], "ok");
   assert.ok(logged("issue create --label project --title Retry --body-file -"));
-  assert.equal(read(join(fake, "body-7")), `From: \`main\`\n\n${read(projectMd)}`);
+  assert.equal(read(join(fake, "body-7")), read(projectMd));
 });
 
 test("a project body that fails the lint stops lint and writes nothing", () => {
   setup();
-  const out = printed(issue("project", "--title", "Retry", "--from", "main", "--body", nodesignMd));
+  const out = printed(issue("project", "--title", "Retry", "--body", nodesignMd));
   assert.deepEqual(
     [out["status"], out["reason"], codesOf(out["reasons"])],
     ["stop", "lint", ["sections"]],
@@ -677,7 +675,7 @@ test("design --design stops malformed with the lines of a bad Design review sect
 
 test("usage errors exit 1 and write nothing", () => {
   setup();
-  const project = ["project", "--title", "T", "--from", "main"];
+  const project = ["project", "--title", "T"];
   for (const args of [
     [],
     ["frob", "2"],
@@ -687,7 +685,8 @@ test("usage errors exit 1 and write nothing", () => {
     [...project, "--body", join(tmp, "missing.md")],
     [...project, "--blocked-by", "2,x", "--body", projectMd],
     [...project, "--roadmap", "docs/roadmap.md", "--body", projectMd],
-    ["project", "--title", "T", "--body", projectMd],
+    [...project, "--from", "main", "--body", projectMd],
+    ["project", "--body", projectMd],
   ]) {
     const result = issue(...args);
     assert.equal(result.code, 1, args.join(" "));

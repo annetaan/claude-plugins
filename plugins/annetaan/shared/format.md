@@ -6,7 +6,7 @@ and the merge closes it. This file says what the issue holds and how projects re
 ## Projects
 
 One request to `pj-plan`, usually one initiative, can become several projects, `PJ1, PJ2, …` while `pj-plan` plans them, each an issue of its own.
-Every project from one request starts from the same branch.
+Every project starts from the default branch and is merged into it, unless its run's request names another.
 
 **A request becomes several projects for three reasons only** (**Where to split** in `judgement.md`): `decision`, a
 decision only a person can make sits between the projects; `risk`, the projects carry different risk and one should
@@ -63,10 +63,10 @@ does not look at `### Shared state` or at `### Model decisions`. What goes in ea
 `## Design` holds only the boundaries this project defines. A boundary another project defines stays in that
 project's issue. Whoever reads the `## Design` of a project also reads the `## Design` of every project in `waitsOn`.
 
-`From:` names the branch the project starts from and is merged into. The `Roadmap:` line is on one project only, the
-one that carries the initiative's roadmap entry. It names the `path` and the `heading` of one entry from
-`project.sh --roadmap`. `issue.sh project` files the issue with these lines above the body in one call, and nobody
-changes them afterwards. They belong to the main session, and every planner body starts at `## Goal`.
+The `Roadmap:` line is on one project only, the one that carries the initiative's roadmap entry. It names the `path` and
+the `heading` of one entry from `project.sh --roadmap`. `issue.sh project` files the issue with this line above the body
+in one call, and nobody changes it afterwards. It belongs to the main session, and every planner body starts at
+`## Goal`.
 
 ## Behaviour kept
 
@@ -129,7 +129,7 @@ These stay in English whatever language the repository uses, because the skills 
 - the section headings of the body, and `### D<n>.`
 - `(recommended)`, `Decided:`, `Only you know:`, `Try it:` and `None.`
 - `### Model decisions` and `### Shared state`
-- `From:` in the body's first line, and `Roadmap:` in its second line
+- `Roadmap:` in the first line of a body that has it
 - the markers (`between-skills.md`, **Comments**)
 
 Everything else is prose in the repository's language.

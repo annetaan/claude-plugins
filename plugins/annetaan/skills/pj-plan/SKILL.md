@@ -51,7 +51,7 @@ This skill creates issues, relationships and labels on GitHub. **Start it only w
 
 - Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
   `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message.
-- On `ok`, keep `defaultBranch` and `currentBranch` for phase 2. `currentBranch` is null on a detached HEAD.
+- On `ok`, keep `defaultBranch`, written `<default>` below. Every project starts from it and is merged into it.
 - A dirty working tree does not matter. This skill reads the code and changes nothing in it. It creates no branch
   either.
 - Run `mktemp -d` once. `$TMP` below is the directory it printed. A shell variable does not outlive one command, so
@@ -72,14 +72,21 @@ says, with `<dir>` `<root>`. `runners.pj-planner` of the kept JSON decides it.
 
 ### The roadmap
 
+Read it at the default branch on origin, where every project starts, and nowhere else.
+
 ```bash
-<plugin>/scripts/project.sh --roadmap
+git fetch --quiet origin "+refs/heads/<default>:refs/remotes/origin/<default>"
+<plugin>/scripts/project.sh --roadmap origin/<default>
 ```
 
-- `ok` true: keep the JSON for the planner's prompt.
+- A non-zero exit of either stops the skill: quote its message.
+- `ok` true: keep the JSON for the planner's prompt and for phase 3.
 - The only reason is `no-file`: the repository has no roadmap. Keep `none`.
 - Anything else: stop, name the reason codes and point the user to `/annetaan:pj-roadmap`. This holds whatever the
   request is.
+- The request says that it is an entry of the roadmap, and `entries` lacks it or `none` is kept: stop. Say that the
+  roadmap on origin's `<default>` must carry the entry first. An entry only in the working tree or on another branch is
+  not there when the project starts.
 
 ## Phase 1: the overall design
 
@@ -88,7 +95,7 @@ Hand the user's request to the planner as it was written.
 ```
 Agent(subagent_type: "annetaan:pj-planner", description: "project plan",
       model: "<agents.pj-planner.model>", effort: "<agents.pj-planner.effort>",
-      prompt: "Read $PLAN/roles/plan.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. The judgement rules are in <plugin>/shared/judgement.md.\n\nThe request:\n<the user's request, verbatim>\n\nThe roadmap:\n<the --roadmap JSON | none>\n\nScratch: $TMP/scratch/plan")
+      prompt: "Read $PLAN/roles/plan.md first and follow the role it describes. The project format is in <plugin>/shared/format.md. The judgement rules are in <plugin>/shared/judgement.md.\n\nThe request:\n<the user's request, verbatim>\n\nThe roadmap, at origin/<default>:\n<the --roadmap JSON | none>\n\nScratch: $TMP/scratch/plan")
 ```
 
 `annetaan:pj-planner` ships with this plugin and takes its model and effort from the level, `agents.pj-planner` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
@@ -154,46 +161,21 @@ Show:
 
   and one line saying that the reasons stay in this conversation. Only the relationship between the issues is
   filed
-- one line saying that each project becomes one pull request into the branch picked below, opened by one `workflow` run,
-  that a project can start only once every project it waits on is merged, and that merging is the user's job, or
+- one line saying that each project becomes one pull request into `<default>`, the default branch, opened
+  by one `workflow` run, that a project can start only once every project it waits on is merged, and that merging is the user's job, or
   `/annetaan:ex-workflow`'s in a repository that turned express mode on
 - one line on the roadmap: `PJ<j>` carries the roadmap entry `<heading>` of `<path>`, and the last task of its run removes the
   entry; or that the request is no roadmap entry
 - the label this run will create, `project` (**Labels** in `shared/between-skills.md`), or that the repository already
   has it and it will be reused
 
-Ask both questions in one call.
-
 ```
-AskUserQuestion:
-  1. Create these projects on GitHub?
-     - Create them - N projects
-     - Change something first
-  2. Which branch do the projects start from?
-     - <default> (recommended) - the default branch
-     - <current> - the branch checked out here, offered only when there is one and it is another branch
+AskUserQuestion: Create these projects on GitHub?
+  - Create them - N projects
+  - Change something first
 ```
 
-"Change something first" goes to the planner, and the revised plan comes back here. Ask both
-questions again then.
-
-The answer to the second question is `<from>`. "Other" takes any branch name. Check that origin has it before
-anything else runs, and ask again when it does not:
-
-```bash
-git ls-remote --exit-code --heads origin <from>
-```
-
-When there is a heading, read the roadmap on `<from>` as well:
-
-```bash
-git fetch --quiet origin "+refs/heads/<from>:refs/remotes/origin/<from>"
-<plugin>/scripts/project.sh --roadmap origin/<from>
-```
-
-It must print `ok` true and an entry with that heading. Otherwise stop with nothing filed. Say what it printed, and
-that the roadmap on `<from>` must carry the entry first, through `/annetaan:pj-roadmap` when the reasons are format
-codes. Keep `path` from this output.
+"Change something first" goes to the planner, and the revised plan comes back here. Ask again then.
 
 ## Phase 3: filing
 
@@ -201,19 +183,19 @@ codes. Keep `path` from this output.
 file the projects in the file order from phase 2, one call each.
 
 ```bash
-<plugin>/scripts/issue.sh project --title "<project title>" --from <from> --blocked-by <Q>,<R> --body "$TMP/PJ<j>.md"
+<plugin>/scripts/issue.sh project --title "<project title>" --blocked-by <Q>,<R> --body "$TMP/PJ<j>.md"
 ```
 
 `--blocked-by` names the issues of the projects it waits on. Leave it out when it waits on nothing. On the carrier,
-add `--roadmap "<path>" "<heading>"`, the heading quoted as one argument. `issue.sh` (`shared/between-skills.md`, **Writing
-to GitHub**) files the issue labelled `project` with the line ``From: `<from>` ``, and on the carrier the line
-``Roadmap: `<path>` <heading>`` under it, above the planner's body, in one write, and prints `number` and `url`.
+add `--roadmap "<path>" "<heading>"`, `<path>` the `path` of the kept JSON and the heading quoted as one argument.
+`issue.sh` (`shared/between-skills.md`, **Writing to GitHub**) files the issue labelled `project` with the planner's body,
+and on the carrier the line ``Roadmap: `<path>` <heading>`` above it, in one write, and prints `number` and `url`.
 Keep the mapping from `PJ<j>` to `number` as you go, because the next `--blocked-by` needs it.
 
 **Every project another one waits on is filed first.** `--blocked-by` names an issue that is already filed. No branch is
 created here.
 
-**A `lint` stop** filed nothing for that project: the body with its lines fails `project.sh --lint`. Send
+**A `lint` stop** filed nothing for that project: the body fails `project.sh --lint`. Send
 its `reasons` to the planner, write the body that comes back to `$TMP/PJ<j>.md`, and run the call
 again.
 
@@ -236,7 +218,6 @@ has that `path` and `entry` on the carrier and is null on every other project. R
 One block per project, in the file order:
 
 - the issue URL
-- `<from>`, the branch it starts from
 - the projects it waits on, as `#<Q>`
 - on the carrier: it carries the roadmap entry `<heading>`, and the last task of its run removes the entry from `<path>` in the
   project's pull request, so the roadmap needs no edit by hand
@@ -254,13 +235,12 @@ Then the next steps, in this order:
 ## Rules
 
 - **You do not design and you do not write issue bodies.** The planner does. A body you write yourself never passed
-  through anyone who read the code. The `From:` line and the `Roadmap:` line that `issue.sh project` writes are the lines you add, and you add
-  nothing else.
+  through anyone who read the code. The `Roadmap:` line that `issue.sh project` writes on the carrier is the one line you add.
 - **Nothing reaches GitHub before the phase 2 approval.** Labels included.
 - **You create no branch and no issue but the projects.** A `workflow` run cuts its project into tasks.
 - **Only you write to GitHub, and only through `issue.sh`.** The planner only reads it, so the order and the numbers stay in one
   place.
 - **Dependencies between projects go into blocked-by between their issues only**, never into a body
   (**Relationships** in `shared/format.md`).
-- After a context summary, run `<plugin>/scripts/project.sh --start` again for `main`, then `level.sh show <root>`.
+- After a context summary, run `<plugin>/scripts/project.sh --start` again for `main` and `defaultBranch`, then `level.sh show <root>`.
   When the planner runs on `agy`, take `conversationId` from the conversation.

@@ -27,7 +27,7 @@ const repoView = (where: string): JsonObject => {
       "repo",
       "view",
       "--json",
-      "nameWithOwner,viewerPermission,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
+      "nameWithOwner,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
     ],
     { cwd: where },
   );
@@ -50,8 +50,7 @@ const apiJson = (where: string, args: readonly string[]): unknown => {
 
 const CLASSIC_QUERY =
   "query($owner: String!, $name: String!, $q: String!) { repository(owner: $owner, name: $name) { " +
-  "ref(qualifiedName: $q) { branchProtectionRule { requiredApprovingReviewCount " +
-  "requiresCodeOwnerReviews requiresStatusChecks } } } }";
+  "ref(qualifiedName: $q) { branchProtectionRule { requiresStatusChecks } } } }";
 
 const rules = (repo: string, base: string, view: JsonObject, main: string): MergeRules => {
   const owner = repo.slice(0, repo.indexOf("/"));
@@ -72,23 +71,10 @@ const rules = (repo: string, base: string, view: JsonObject, main: string): Merg
   const classic = isObject(q)
     ? field(field(field(q["data"], "repository"), "ref"), "branchProtectionRule")
     : undefined;
-  const owners = run([
-    "git",
-    "-C",
-    main,
-    "ls-tree",
-    "--name-only",
-    `origin/${base}`,
-    "--",
-    "CODEOWNERS",
-    ".github/CODEOWNERS",
-    "docs/CODEOWNERS",
-  ]);
   return mergeRules({
     ruleset: Array.isArray(ruleset) ? ruleset : null,
     protected: isObject(branch) ? branch["protected"] : undefined,
     classic: isObject(classic) ? classic : null,
-    codeowners: owners.code === 0 && owners.stdout.trim() !== "",
     view,
   });
 };

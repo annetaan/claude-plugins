@@ -32,61 +32,24 @@ const facts = (extra: Partial<RuleFacts>): RuleFacts => ({
   ruleset: [],
   protected: false,
   classic: null,
-  codeowners: false,
   view: squashOnly,
   ...extra,
 });
 
-test("an unprotected branch with no rules lets the run merge itself, with no required check", () => {
-  assert.deepEqual(mergeRules(facts({})), {
-    selfMerge: "ok",
-    blockedBy: [],
-    requiredChecks: "no",
-    mergeMethod: "squash",
-  });
+test("an unprotected branch with no rules requires no check", () => {
+  assert.deepEqual(mergeRules(facts({})), { requiredChecks: "no", mergeMethod: "squash" });
 });
 
-test("an unreadable ruleset leaves selfMerge and requiredChecks unknown", () => {
-  const found = mergeRules(facts({ ruleset: null }));
-  assert.equal(found.selfMerge, "unknown");
-  assert.equal(found.requiredChecks, "unknown");
+test("an unreadable ruleset leaves requiredChecks unknown", () => {
+  assert.equal(mergeRules(facts({ ruleset: null })).requiredChecks, "unknown");
 });
 
-test("a protected branch with no readable classic rule is unknown", () => {
-  assert.equal(mergeRules(facts({ protected: true })).selfMerge, "unknown");
+test("a protected branch is unknown with no readable classic rule, and requires no check when the rule asks for none", () => {
+  assert.equal(mergeRules(facts({ protected: true })).requiredChecks, "unknown");
   assert.equal(
-    mergeRules(facts({ protected: true, classic: { requiredApprovingReviewCount: 0 } })).selfMerge,
-    "ok",
+    mergeRules(facts({ protected: true, classic: { requiresStatusChecks: false } })).requiredChecks,
+    "no",
   );
-});
-
-test("ruleset approvals, code owners and a merge queue block the self-merge", () => {
-  const found = mergeRules(
-    facts({
-      codeowners: true,
-      ruleset: [
-        {
-          type: "pull_request",
-          parameters: { required_approving_review_count: 1, require_code_owner_review: true },
-        },
-        { type: "merge_queue" },
-      ],
-    }),
-  );
-  assert.deepEqual(found.blockedBy, ["rule-approvals", "rule-code-owners", "merge-queue"]);
-});
-
-test("a code-owner review blocks only when a CODEOWNERS file exists", () => {
-  const ruleset = [{ type: "pull_request", parameters: { require_code_owner_review: true } }];
-  assert.deepEqual(mergeRules(facts({ ruleset })).blockedBy, []);
-  const classic = { requiresCodeOwnerReviews: true, requiredApprovingReviewCount: 2 };
-  assert.deepEqual(mergeRules(facts({ protected: true, classic })).blockedBy, [
-    "classic-approvals",
-  ]);
-  assert.deepEqual(mergeRules(facts({ protected: true, classic, codeowners: true })).blockedBy, [
-    "classic-approvals",
-    "classic-code-owners",
-  ]);
 });
 
 test("required checks come from the ruleset or the classic rule", () => {

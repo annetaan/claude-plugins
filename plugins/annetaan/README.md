@@ -87,7 +87,8 @@ Keep your initiatives in a roadmap file, and put on GitHub only the projects of 
   exactly one.
 - Each initiative is one `## ` section with a unique heading, and the rest is free
   ([format.md](shared/format.md), The roadmap file).
-- `pj-plan` checks the file with a script. When it is not in that shape, `pj-plan` stops and points to
+- `pj-plan` reads the file on the default branch of `origin` and checks it with a script. When it is
+  not in that shape, `pj-plan` stops and points to
   `/annetaan:pj-roadmap`, which rewrites it through a pull request.
 - When you start an initiative, hand its entry to `/annetaan:pj-plan`, quoted or by its heading.
 - You do not edit the roadmap when the initiative is done. The last task of one of its projects deletes the entry and
@@ -171,7 +172,7 @@ labelled `ask` and assigned to nobody. Otherwise it files your request as a new 
 without asking. The run labels the issue `doing`, assigns it to you and closes it from the pull request, which is
 assigned to you too. In a run that [ex-drive](#ex-drive) started, the drive has assigned the issue and labelled it
 `driving` before, and the run changes neither. Given a `project` issue, the run takes it the same way,
-starts from the branch on its `From:` line, and carries the project in one run, one commit per task.
+and carries the project in one run, one commit per task.
 
 A run that stops with no pull request leaves one entry in `IMPOSSIBLE.md` at the root of your clone, kept out of git
 through `/IMPOSSIBLE.md` in `.git/info/exclude`: what it tried, why it stopped, what was missing, and the models it ran
@@ -223,10 +224,10 @@ parts, the parts carry different risk and one should reach users first, or the p
 drawn as if the request had always been required and moves existing code, contracts included, where that gives the
 better shape, and what moves is in the design you approve.
 
-You answer the plan-level questions and see the projects in stages, with the reason for each wait. You approve them and
-pick the branch the projects start from. Nothing reaches GitHub before that. When the request is a roadmap entry, one
-project of the last stage, the one with the lowest number, carries a `Roadmap:` line naming the file and the entry, and
-the last task of its run takes the entry out.
+You answer the plan-level questions and see the projects in stages, with the reason for each wait. Nothing reaches
+GitHub before you approve them. Every project starts from the default branch and becomes one pull request into it. When
+the request is a roadmap entry, one project of the last stage, the one with the lowest number, carries a
+`Roadmap:` line naming the file and the entry, and the last task of its run takes the entry out.
 
 Each question only you can answer is a decision, a few options as checkboxes with one recommended, and each option says
 what it changes. A decision about how something looks or feels may also say what would be built to try each option, on a
@@ -264,7 +265,8 @@ read two ways (`###` items under a `## `, or initiatives that are not `## ` sect
 an initiative. When the file is not in the format, or you ask for a regroup, it works in a [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), draws the rewrite in the
 format [Task, project, initiative](#task-project-initiative) describes, and shows
 where every piece came from. It asks once. Then it commits the rewritten file on a new branch, pushes it and opens a
-pull request into the branch you picked. `/annetaan:cleanup` removes the worktree and the branch after you
+pull request into the branch you picked. `pj-plan` reads the roadmap on the default branch only, so on another branch
+the rewrite counts once that branch is merged there. `/annetaan:cleanup` removes the worktree and the branch after you
 merge it.
 
 It changes the structure and keeps every sentence. It never merges, never touches your working tree except for adding your answers to `.worktreeinclude`, and never

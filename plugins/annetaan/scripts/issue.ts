@@ -15,8 +15,8 @@ import {
 const USAGE = `usage: issue.sh take <n>|<url>     assign #<n> to you, read it again, then label it doing, writing nothing when you hold it already; in the terminal of a run ex-drive started on #<n>, write nothing and only check that its drive still holds the issue; stop on another repository, a pull request, a closed issue, an issue assigned to someone else or an unassigned issue labelled ask
        issue.sh open --title <t> --body <file>
                                    file an issue labelled doing and assigned to @me in one write, making sure doing exists
-       issue.sh project --title <t> --from <branch> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>
-                                   lint the project issue body with its From: and Roadmap: lines and file it labelled project in one write
+       issue.sh project --title <t> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>
+                                   lint the project issue body, with the Roadmap: line and an empty line above it when --roadmap is given, and file it labelled project in one write
        issue.sh design <n> --design <file>
                                    post the design comment of #<n>: **[workflow]** Design, an empty line and <file> as it is, then an empty
                                    line, ## Design review, an empty line and None. when <file> holds no such section; or rewrite the one
@@ -231,18 +231,15 @@ const openWrite = (title: string, body: string): StatusObject => {
 
 type ProjectArgs = {
   readonly title: string;
-  readonly from: string;
   readonly blockedBy: readonly number[];
   readonly roadmap: readonly [string, string] | null;
   readonly body: string;
 };
 
 const projectWrite = (a: ProjectArgs): StatusObject => {
-  const head = [
-    `From: \`${a.from}\``,
-    ...(a.roadmap === null ? [] : [`Roadmap: \`${a.roadmap[0]}\` ${a.roadmap[1]}`]),
-  ];
-  const body = `${head.join("\n")}\n\n${textOf(a.body)}`;
+  const planned = textOf(a.body);
+  const body =
+    a.roadmap === null ? planned : `Roadmap: \`${a.roadmap[0]}\` ${a.roadmap[1]}\n\n${planned}`;
   const result = lint(body);
   if (!result.ok) {
     stop("lint", "the body fails the lint", { reasons: result.reasons });
@@ -438,14 +435,12 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
     case "project": {
       const a = args([], {
         "--title": 1,
-        "--from": 1,
         "--blocked-by": 1,
         "--roadmap": 2,
         "--body": 1,
       });
       return projectWrite({
         title: a.required("--title", text),
-        from: a.required("--from", text),
         blockedBy: a.optional("--blocked-by", numberList) ?? [],
         roadmap: a.pair("--roadmap"),
         body: a.required("--body", existingFile),
