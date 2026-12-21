@@ -15,7 +15,6 @@ The project issue and its body are in `format.md`, next to this file.
 | `ex-deps` | keeps the blocked-by relationships between the open issues true |
 | `ex-drive` | starts `ex-workflow` runs on the open issues that wait on nothing |
 | `cleanup` | runs once the user has merged a run's pull request, and tidies up what the run left behind |
-| `pj-roadmap` | brings the repository's roadmap file into the format (`format.md`, **The roadmap file**) on a branch of its own and opens a pull request that the user merges. `cleanup` tidies up after it |
 
 ## Principle
 

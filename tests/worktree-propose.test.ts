@@ -181,14 +181,14 @@ test("proposal finds the newest open pull request from <prefix>/*", () => {
       { number: 3, url: pullUrl(3), headRefName: "settings/a" },
       { number: 5, url: pullUrl(5), headRefName: "settings/b" },
       { number: 9, url: pullUrl(9), headRefName: "settings-2026-01-01-0000" },
-      { number: 7, url: pullUrl(7), headRefName: "pj-roadmap/c" },
+      { number: 7, url: pullUrl(7), headRefName: "worktreeinclude/c" },
     ]),
   );
   assert.deepEqual(printed(main, "proposal", "settings", "main"), {
     status: "ok",
     pr: { number: 5, url: pullUrl(5) },
   });
-  assert.deepEqual(printed(main, "proposal", "pj-roadmap", "main"), {
+  assert.deepEqual(printed(main, "proposal", "worktreeinclude", "main"), {
     status: "ok",
     pr: { number: 7, url: pullUrl(7) },
   });
@@ -344,10 +344,13 @@ test("propose carries on with the pull request gh pr view finds", () => {
   writeFileSync(join(wt.worktree, "ROADMAP.md"), "# Roadmap\n\nviewed\n");
   writeFileSync(join(answers, "create-code"), "1");
   writeFileSync(join(answers, "view.json"), JSON.stringify({ number: 31, url: pullUrl(31) }));
-  const out = printed(main, ...proposeArgs(wt.name, "ROADMAP.md", bodyFile(root), "pj-roadmap"));
+  const out = printed(
+    main,
+    ...proposeArgs(wt.name, "ROADMAP.md", bodyFile(root), "worktreeinclude"),
+  );
   assert.deepEqual(out, {
     status: "opened",
-    branch: `pj-roadmap/${stampOf(wt.name)}`,
+    branch: `worktreeinclude/${stampOf(wt.name)}`,
     number: 31,
     url: pullUrl(31),
   });
