@@ -10,7 +10,7 @@ module coordination {
   pure val MERGE_RETRY_CAP = 3
   pure val DEPS_TRIES = 2
 
-  type Touch = Append(str) | Section({ file: str, name: str }) | Wide(str)
+  type Touch = Append(str) | Section({ file: str, name: str }) | Unknown(str) | Wide(str)
 
   type Issue = {
     open: bool,
@@ -20,7 +20,9 @@ module coordination {
     driving: bool,
     ask: bool,
     touches: Set[Touch],
+    judged: Set[Touch],
     recorded: Set[Touch],
+    designed: Set[Touch],
   }
 
   type Lock = { id: int, login: str, updated: int, byHand: bool }
@@ -103,6 +105,7 @@ module coordination {
     ops: List[Op],
     finaled: bool,
     seen: Set[int],
+    foretold: Set[int],
     afterWake: bool,
   }
 
@@ -140,6 +143,7 @@ module coordination {
     tries: int -> Tries,
     raced: Set[int],
     moved: Set[int],
+    guessed: Set[Set[int]],
     happened: Set[str],
     machines: str -> Machine,
   }
@@ -154,13 +158,16 @@ module coordination {
     driving: false,
     ask: false,
     touches: Set(),
+    judged: Set(),
     recorded: Set(),
+    designed: Set(),
   }
 
   pure def fileOf(touch: Touch): str =
     match touch {
       | Append(file) => file
       | Section(s) => s.file
+      | Unknown(file) => file
       | Wide(file) => file
     }
 
@@ -185,7 +192,11 @@ module coordination {
     a.map(x => fileOf(x)).intersect(b.map(y => fileOf(y))) != Set()
 
   pure def judgedIssues(issues: int -> Issue): int -> Issue =
-    ISSUES.mapBy(i => { ...issues.get(i), recorded: issues.get(i).touches })
+    ISSUES.mapBy(i => { ...issues.get(i), recorded: issues.get(i).judged })
+
+  pure def plannedOf(issue: Issue): Set[Touch] = if (issue.designed != Set()) issue.designed else issue.recorded
+
+  pure def foretold(issue: Issue): bool = plannedOf(issue) == issue.touches
 
   pure val UNTRIED: int -> Tries = ISSUES.mapBy(_ => { total: 0, byDrives: 0 })
 
@@ -199,13 +210,20 @@ module coordination {
     lastTick: -1,
   }
 
-  pure val TOUCH_ROLLS = 10
+  pure val TOUCH_ROLLS = 13
 
   pure def touchesOf(roll: int): Set[Touch] =
     if (roll <= 4) Set(Append("f"))
     else if (roll <= 6) Set(Section({ file: "f", name: "s1" }))
     else if (roll <= 8) Set(Section({ file: "f", name: "s2" }))
     else if (roll == 9) Set(Append("f"), Section({ file: "f", name: "s1" }))
+    else if (roll == 10) Set(Wide("f"))
+    else if (roll == 11) Set(Section({ file: "f", name: "s1" }))
+    else Set(Section({ file: "f", name: "s2" }))
+
+  pure def judgedOf(roll: int): Set[Touch] =
+    if (roll <= 10) touchesOf(roll)
+    else if (roll <= 12) Set(Unknown("f"))
     else Set(Wide("f"))
 
   action init = {
@@ -213,6 +231,7 @@ module coordination {
     val issues = judgedIssues(ISSUES.mapBy(i => {
       ...freshIssue,
       touches: touchesOf(touched.get(i)),
+      judged: judgedOf(touched.get(i)),
     }))
     w' = {
       now: 0,
@@ -230,6 +249,7 @@ module coordination {
       tries: UNTRIED,
       raced: Set(),
       moved: Set(),
+      guessed: Set(),
       happened: Set(),
       machines: MACHINES.mapBy(_ => freshMachine),
     }
@@ -378,7 +398,7 @@ module coordination {
     val taken = standing(Set(Running, Elsewhere, Person, Announced)).union(workedOutside)
     val startable = inOrder.foldl(Set(), (acc, i) =>
       val others = taken.union(acc).union(ownOrphans.union(silentOnes).filter(j => rankOf(j) < rankOf(i)))
-      if (candidates.contains(i) and others.forall(j => not(conflictingTouches(world.issues.get(i).recorded, world.issues.get(j).recorded))))
+      if (candidates.contains(i) and others.forall(j => not(conflictingTouches(plannedOf(world.issues.get(i)), plannedOf(world.issues.get(j))))))
         acc.union(Set(i))
       else acc
     )
@@ -414,6 +434,7 @@ module coordination {
       ops: unmarks.concat(judgedOps).concat(starts),
       finaled: false,
       seen: taken.union(ownOrphans).union(silentOnes),
+      foretold: ISSUES.filter(i => foretold(world.issues.get(i))),
       afterWake: read.afterWake,
     }
     val noticed = withMachine(world, login, x => {
@@ -610,12 +631,17 @@ module coordination {
           val raced = ISSUES.exists(j =>
             val other = world.issues.get(j)
             j != c.issue and not(tick.seen.contains(j)) and other.assignees != Set()
-              and conflictingTouches(world.issues.get(c.issue).recorded, other.recorded)
+              and conflictingTouches(plannedOf(world.issues.get(c.issue)), plannedOf(other))
+          )
+          val guessedBeside = ISSUES.filter(j =>
+            j != c.issue and world.issues.get(j).assignees != Set()
+              and not(Set(c.issue, j).subseteq(tick.foretold))
           )
           {
             world: {
               ...tagged(opened(labelled, login, c.issue, false), c.path),
               raced: if (raced) world.raced.union(Set(c.issue)) else world.raced.exclude(Set(c.issue)),
+              guessed: world.guessed.filter(p => not(p.contains(c.issue))).union(guessedBeside.map(j => Set(c.issue, j))),
             },
             tick: tick,
           }
@@ -965,6 +991,15 @@ module coordination {
     }),
   }
 
+  action designs(login: str, t: Terminal): bool = all {
+    w.machines.get(login).awake,
+    t.live,
+    isRun(t),
+    t.status == Working,
+    w.issues.get(t.issue).designed != t.touches,
+    w' = withIssue(w, t.issue, x => { ...x, designed: t.touches }),
+  }
+
   pure def stopped(world: World, login: str, t: Terminal, status: Status): World =
     val changed = withTerminal(world, login, t.id, x => { ...x, status: status })
     if (t.deps) withMachine(changed, login, m => { ...m, depsRuns: m.depsRuns.filter(r => r.tab != t.id) })
@@ -1212,7 +1247,7 @@ module coordination {
     w.issues.get(i).open,
     w.stale == Set(),
     w' = {
-      ...withIssue(w, i, x => { ...x, touches: touchesOf(roll) }),
+      ...withIssue(w, i, x => { ...x, touches: touchesOf(roll), judged: judgedOf(roll), designed: Set() }),
       stale: w.stale.union(Set(i)),
       tries: w.tries.set(i, { total: 0, byDrives: 0 }),
       moved: if (claiming(w, i) or running(w, i)) w.moved.union(Set(i)) else w.moved,
@@ -1247,6 +1282,15 @@ module coordination {
       w.machines.get(login).terminals.size() > 0,
       nondet t = w.machines.get(login).terminals.oneOf()
       takes(login, t),
+    }
+  }
+
+  action runsDesign = {
+    nondet login = MACHINES.oneOf()
+    all {
+      w.machines.get(login).terminals.size() > 0,
+      nondet t = w.machines.get(login).terminals.oneOf()
+      designs(login, t),
     }
   }
 
@@ -1378,6 +1422,7 @@ module coordination {
     advance, advance, advance, advance, advance, advance, advance, advance,
     runsStart, runsStart, runsStart, runsStart, runsStart, runsStart,
     depsRunsAct, depsRunsAct, depsRunsAct, depsRunsAct, depsRunsAct, depsRunsAct,
+    runsDesign, runsDesign,
     runsEnd,
     runsMerge, runsMerge,
     runsResolve, runsResolve, runsResolve,
@@ -1447,8 +1492,10 @@ module coordination {
 
   def movedPair(x: Terminal, y: Terminal): bool = w.moved.contains(x.issue) or w.moved.contains(y.issue)
 
+  def guessedPair(x: Terminal, y: Terminal): bool = w.guessed.contains(Set(x.issue, y.issue))
+
   invariant noConflictingRunsWhenCurrent =
-    w.stale != Set() or conflictingPairs.forall(((x, y)) => racedPair(x, y) or movedPair(x, y))
+    w.stale != Set() or conflictingPairs.forall(((x, y)) => racedPair(x, y) or movedPair(x, y) or guessedPair(x, y))
 
   invariant noDepsLoop =
     ISSUES.forall(i => w.tries.get(i).byDrives < DEPS_TRIES + MACHINES.size())
@@ -1458,6 +1505,11 @@ module coordination {
   observation conflictingRunsRaced = conflictingPairs.exists(((x, y)) => racedPair(x, y))
   observation conflictingRunsMoved =
     w.stale == Set() and conflictingPairs.exists(((x, y)) => movedPair(x, y) and not(racedPair(x, y)))
+  observation conflictingRunsGuessed =
+    w.stale == Set() and conflictingPairs.exists(((x, y)) => guessedPair(x, y) and not(racedPair(x, y)) and not(movedPair(x, y)))
+  observation designFreesWide = pairs((a, b) => not(conflictingTouches(a, b))).exists(((x, y)) =>
+    w.stale == Set() and not(racedPair(x, y)) and not(movedPair(x, y)) and not(guessedPair(x, y))
+      and conflictingTouches(w.issues.get(x.issue).recorded, w.issues.get(y.issue).recorded))
   observation mergedOnRetry = w.happened.contains("mergedOnRetry")
   observation capExceeded = w.happened.contains("capExceeded")
   observation notPushed = w.happened.contains("notPushed")

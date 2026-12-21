@@ -8,9 +8,10 @@ description: Keeps the native blocked-by relationships between the repository's 
 Orders the open issues of the repository with GitHub's own blocked-by relationships. **An issue waits on another only
 when it needs that one merged first.** Two issues whose changes to a file are likely to conflict, because both change
 the same section or one changes the file widely, get no relationship: the skill records the files each issue changes,
-and `ex-drive` compares the records and does not run the two at once. The dashboard lists those pairs for a person who
-picks by hand. That list is a prediction from the issues' texts: it can miss a conflict, and name one that never
-comes.
+and `ex-drive` compares them and does not run the two at once. Once a `workflow` run posted its design on an issue, the
+files of the design count in place of the record's until the issue's text changes. The dashboard lists those pairs for a
+person who picks by hand. That list is a prediction, from the issues' texts and the designs: it can miss a conflict,
+and name one that never comes.
 
 One script, `deps.sh`, does all of it. It starts a judge, a Claude session of its own, for the issues whose text
 changed since their last judgement, checks what the judge answers, and writes the edges, the records and the
@@ -43,11 +44,14 @@ interpreter in front. `deps.sh --help` gives the details.
   answered.
 - **The record**: one comment per judged issue that starts with `**[ex-deps]** Dependencies`. It says what the
   judgement was made from, the files the issue changes and how much of each, the issues it needs first and why, the
-  edges this skill drew, and the edges a person removed, which stay off until either issue is judged again. Only
-  `deps.sh` writes it.
+  edges this skill drew, and the edges a person removed, which stay off until either issue is judged again. A file
+  with nothing after its path changes in a part the issue's text does not say, and is likely to conflict only with a
+  wide change. Only `deps.sh` writes it.
+- **The design comment** starts with `**[workflow]** Design` and is `workflow`'s. This skill reads the files it names and
+  the text it was posted for, and never writes it.
 - **The dashboard** is one open issue labelled `deps-dashboard`, titled `ex-deps dashboard`. Its body shows the state
-  the last run that ended `ok` left: the needs, what waits on the user, the pairs likely to conflict,
-  and under `Stale` the issues not judged yet, each with what went wrong at the last try, as far as the body has room.
+  the last run that ended `ok` left: the needs, what waits on the user, the pairs likely to conflict
+  by the files of each issue's design, or of its record where no design counts, and under `Stale` the issues not judged yet, each with what went wrong at the last try, as far as the body has room.
   A run keeps the lowest open one, reopens a closed one or creates one, and closes any other open one as a duplicate.
 - **The attempts** are counted under `Stale` on the dashboard, per issue and text. A run counts one for every stale
   issue before the judge starts, so a run that fails or crashes is counted too. A drive starts this skill for

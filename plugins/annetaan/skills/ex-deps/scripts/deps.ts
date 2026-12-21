@@ -118,10 +118,13 @@ a person or another skill drew stays.
 
 Likely conflicts: the pairs of the set whose changes to a file are likely to conflict: both change the same section of
 it, or one changes it widely. A directory covers every path under it. Two changes that only add to a file, an addition
-beside a section, and two different sections do not conflict. A file a merge-resolver-files pattern in
+beside a section, and two different sections do not conflict. A file a record names with no scope changes in a part
+the issue's text does not say, and conflicts only with a wide change. A file a merge-resolver-files pattern in
 ${SETTINGS_PATH} on origin's default branch matches conflicts for no pair. A pattern matches a whole path, * any run of
 characters except /, such as merge-resolver-files: [package-lock.json, packages/*/version.json]. The records keep every
-file. The dashboard lists the pairs, and ex-drive keeps them apart when it picks.
+file. An issue whose design comment was posted for its present title and body is compared by the files of the design, and
+any other by its record. A run never writes the design comment. The dashboard lists the pairs as of the run, and
+ex-drive compares the same files when it picks.
 
 The dashboard: one open issue labelled ${DEPS_DASHBOARD_LABEL}, titled "${DEPS_DASHBOARD.title}". A run keeps the lowest open one,
 reopens the lowest closed one when none is open, creates one when none exists, and closes every other open one with
@@ -335,6 +338,7 @@ const planned = (
     inSet: issue.inSet,
     hold: issue.hold,
     record: merged.get(issue.number) ?? null,
+    designed: issue.designed,
   }));
   const edges: readonly Edge[] = issues.flatMap((issue) =>
     issue.blockedBy.filter((by) => now.has(by)).map((by) => ({ blocked: issue.number, by })),

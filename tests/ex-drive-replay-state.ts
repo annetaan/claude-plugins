@@ -382,6 +382,7 @@ const openFrom = (number: number, found: ModelIssue, stale: boolean): OpenIssue 
   blockedBy: [],
   fingerprint: "now",
   record: { fingerprint: stale ? "before" : "now", files: [] },
+  designed: null,
 });
 
 export const tickStateFrom = (

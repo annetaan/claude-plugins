@@ -19,6 +19,7 @@ import {
   renderRecord,
   type FileTouch,
 } from "../plugins/annetaan/scripts/pure/deps-record.ts";
+import { designComment } from "../plugins/annetaan/scripts/pure/design-review.ts";
 import {
   callsPath,
   DASHBOARD,
@@ -709,16 +710,74 @@ test("the dashboard lists no pair for a file merge-resolver-files settles", () =
   setSetting(null);
 });
 
-test("records with no scopes are judged again, and different sections of the file take its edge off", () => {
+test("a judged unknown part gives a record line with no scope and no pair with an issue that changes a section of the file", () => {
+  setSetting(null);
+  setup([plain(1), plain(2), dashboardIssue(50)]);
+  run({
+    1: { files: [{ path: "README.md", kind: "unknown" }] },
+    2: { files: [sectionOf("Install")] },
+  });
+  assert.match(recordOf(1), /^- `README\.md`$/mu);
+  assert.ok(bodyOf(50).includes("## Likely to conflict\n\nNone.\n"), bodyOf(50));
+});
+
+test("a run that judges another issue leaves a design comment as it is, rewrites the record beside it, and lists the pairs from the design until the issue's body changes", () => {
+  setSetting(null);
+  const recorded = judgedIssue(1, ["README.md"], []);
+  const posted: FakeComment = {
+    id: 70,
+    body: designComment(
+      "# Design\r\n\r\n## Files\r\n\r\n- `README.md`: section Install\r\n- `src/queue.ts`: append\r\n",
+      fingerprintOf({ title: recorded.title, body: recorded.body }),
+    ),
+  };
+  const usage = { files: [sectionOf("Usage")] };
+  const orders = [
+    [posted, ...recorded.comments],
+    [...recorded.comments, posted],
+  ];
+  for (const comments of orders) {
+    setup([{ ...recorded, comments }, plain(2), plain(3), dashboardIssue(50)]);
+    run({ 2: { files: ["src/queue.ts"], neededBy: [1] }, 3: usage });
+    assert.deepEqual(judgedIn(calls()[0]), [2, 3]);
+    const after = fakeState().issues.find((i) => i.number === 1)?.comments ?? [];
+    assert.deepEqual(
+      after.map((c) => c.id),
+      comments.map((c) => c.id),
+    );
+    assert.equal(after.find((c) => c.id === 70)?.body, posted.body);
+    assert.match(after.find((c) => c.id === 1)?.body ?? "", /^- `README\.md`: wide$/mu);
+    assert.match(after.find((c) => c.id === 1)?.body ?? "", /^Needs first:\n- #2: /mu);
+    assert.ok(
+      bodyOf(50).includes("## Likely to conflict\n\n- #1 and #2 both change src/queue.ts\n\n"),
+      bodyOf(50),
+    );
+    edit(1, { body: "Body of 1, edited." });
+    run({ 1: { files: ["README.md"] } });
+    assert.deepEqual(judgedIn(calls()[0]), [1]);
+    assert.equal(
+      fakeState()
+        .issues.find((i) => i.number === 1)
+        ?.comments.find((c) => c.id === 70)?.body,
+      posted.body,
+    );
+    assert.ok(
+      bodyOf(50).includes("## Likely to conflict\n\n- #1 and #3 both change README.md\n\n"),
+      bodyOf(50),
+    );
+  }
+});
+
+test("records of fingerprint version 2 are judged again once, and different sections of the file take its edge off", () => {
   setSetting(null);
   const oldRecord = (issue: FakeIssue, owned: string): FakeComment => ({
     id: issue.number,
     body: [
       "**[ex-deps]** Dependencies",
       `Judged: ${createHash("sha256")
-        .update(JSON.stringify([issue.title, issue.body, []]))
+        .update(JSON.stringify([2, issue.title, issue.body]))
         .digest("hex")}`,
-      "Files it changes:\n- `README.md`",
+      "Files it changes:\n- `README.md`: wide",
       "Needs first:\n- none",
       `Blocked by ex-deps:\n- ${owned}`,
       "Kept off by a person:\n- none\n",
@@ -737,6 +796,8 @@ test("records with no scopes are judged again, and different sections of the fil
   assert.deepEqual(blockedBy(2), []);
   assert.match(recordOf(1), /^- `README\.md`: section Install$/mu);
   assert.match(recordOf(2), /^- `README\.md`: section Usage$/mu);
+  run();
+  assert.deepEqual(calls(), []);
 });
 
 test("flow 3: an edited issue is judged alone, and only its pairs change", () => {

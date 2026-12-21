@@ -86,14 +86,18 @@ code each step stands for:
   issue once more. It goes on only when the issue is assigned to its login alone and carries `driving` and not `doing`,
   and otherwise ends with nothing merged. The merge is a step of its own after the read, and closes the issue. A retry
   after a merge conflict goes through the check again.
-- **The touches and the pick's check** (`conflictingFiles` in `scripts/pure/deps-graph.ts`, `pickedOf` in
-  `scripts/pure/pick.ts`): an issue touches a file by adding to its end (`Append`), in one named section (`Section`)
-  or anywhere (`Wide`). Two issues conflict when they touch one file and either is `Wide`, or both name the same
-  section. An ex-deps run that writes records what each issue touches now, and draws no edge for a conflict. A tick
-  picks its own orphans first, then the issues of a silent machine, then the free ones. It starts none whose record
-  conflicts with the record of an issue that is worked on, of one in an earlier rank, whether or not that one can
-  start now, or of one picked before it. Which one goes first inside a rank is left out. An issue worked on counts
-  also when it left the set, such as one labelled `ask` that the other machine still runs.
+- **The touches and the pick's check** (`conflictingFiles` and `plannedFiles` in `scripts/pure/deps-graph.ts`,
+  `pickedOf` in `scripts/pure/pick.ts`): an issue touches a file by adding to its end (`Append`), in one named section
+  (`Section`) or anywhere (`Wide`), and a record can also say that the part is not known (`Unknown`). Two touches of
+  one file conflict when either is `Wide`, or when both name the same section. An issue holds what a run on its text
+  changes (`touches`) and what ex-deps says for that text (`judged`), which for some is `Unknown` or `Wide` while the
+  run changes one section. An ex-deps run that writes records what it says of each issue's text now, and draws no edge
+  for a conflict. A run that works posts its design (`designs`), which names what the run changes (`designed`), and an
+  edit of the issue ends it. An issue is compared by its design when it has one, and by its record otherwise
+  (`plannedOf`). A tick picks its own orphans first, then the issues of a silent machine, then the free ones. It
+  starts none whose files conflict with those of an issue that is worked on, of one in an earlier rank, whether
+  or not that one can start now, or of one picked before it. Which one goes first inside a rank is left out. An issue
+  worked on counts also when it left the set, such as one labelled `ask` that the other machine still runs.
 - **The resolve-and-retry loop of ex-workflow** (`mergeAfterChecks` in `scripts/pr-merge.ts`, step 3 of
   `ex-workflow/SKILL.md`, `workflow/from-pr.md`): a merge may put every other live run that touches the
   same file in conflict (`Dirty`), on either machine. Such a run resolves the conflict (`Resolving`) and pushes, at most
@@ -132,8 +136,9 @@ The promises are invariants:
   when a resolution it tried did not push.
 - `noConflictingRunsWhenCurrent`: while no issue waits for ex-deps to judge it again, no two runs on different issues
   touch files in a way that conflicts, unless one of the issues is in `raced`, opened beside a conflicting issue that
-  was not under way when its tick read the issues, or in `moved`, edited while a drive claimed or ran it. Like the
-  other promises about runs, it counts only machines whose drive has ticked since they woke.
+  was not under way when its tick read the issues, or in `moved`, edited while a drive claimed or ran it, or the two
+  are a pair in `guessed`, opened side by side from a tick that read for either one a design, or with none a record, that is
+  not what its run changes. Like the other promises about runs, it counts only machines whose drive has ticked since they woke.
 - `noDepsLoop`: the drives together try one text of an issue fewer than 4 times: `DEPS_TRIES`, plus one for a second
   drive whose ex-deps tab was already open. Runs a person starts by hand are not counted here.
 
@@ -159,10 +164,11 @@ running one issue), `runMerged` (a run merged after its owner check), `mergeRefu
 check), `mergedInGap` (a merge of an issue that moved between the check and the merge, which no read can prevent),
 `narrowRunsTogether` (two runs that touch one file without a conflict), `mergedOnRetry` (a run merged after it resolved
 a conflict), `capExceeded` (a run that handed back at the cap of 3), `notPushed` (a run that handed back because its
-resolution did not push), and `conflictingRunsStale`, `conflictingRunsRaced` and `conflictingRunsMoved` (the three kinds
-of conflicting runs below).
+resolution did not push), `conflictingRunsStale`, `conflictingRunsRaced`, `conflictingRunsMoved` and
+`conflictingRunsGuessed` (the four kinds of conflicting runs below), and `designFreesWide` (two runs side by side whose
+records conflict and whose changes do not, which no trace reaches when the pick ignores the design).
 
-Conflicting runs that are accepted: two runs on issues that conflict may work at once in three cases. No promise of
+Conflicting runs that are accepted: two runs on issues that conflict may work at once in four cases. No promise of
 the code breaks, because such a pair costs a merge conflict, which the loop resolves or hands back.
 
 - The records are stale (`conflictingRunsStale`): an issue was edited, and ex-deps has not judged it again yet.
@@ -170,6 +176,9 @@ the code breaks, because such a pair costs a merge conflict, which the loop reso
   issues, and the claim reads only its own issue again.
 - The issue moved under a claim or a run (`conflictingRunsMoved`): it was edited while a drive claimed or ran it, and
   ex-deps has judged the new text since.
+- The record did not say what the run changes (`conflictingRunsGuessed`): the text of one of the issues did not say
+  which part, and its run had posted no design when the tick read the issues, so nothing held the two apart, and both
+  change the same section.
 
 ### Pinned races
 
@@ -185,7 +194,7 @@ under **What the model does not cover**.
 Quint's simulator picks among the enabled steps at random, so `step` lists each kind of step as often as it should
 happen: a drive's step twenty-four times, because one tick takes many of them, the clock eight times, a run's start
 and an ex-deps run's step six times each, a step of the conflict loop (`runsResolve`) three times, a run's owner check
-or merge (`runsMerge`) twice, the rest once unless the list below says otherwise. Other choices keep the search on the
+or merge (`runsMerge`) and a run's design (`runsDesign`) twice each, the rest once unless the list below says otherwise. Other choices keep the search on the
 races:
 
 - A machine whose heartbeat is 15 minutes old or more wakes or starts again nine times as often as one whose
@@ -197,8 +206,9 @@ races:
 - `drives` ticks a drive once per step of the clock, or again when a terminal has news. `drivesEarly`, listed once,
   ticks it again in the same step without news.
 - An edit that makes ex-deps judge again happens one time in `EDIT_ODDS` that it is picked.
-- What an issue touches is drawn from `TOUCH_ROLLS` rolls, at the start and at every edit, and one roll of the ten is
-  `Wide`.
+- What an issue touches, and what ex-deps says of it, is drawn from `TOUCH_ROLLS` rolls, at the start and at every
+  edit. One roll of the 13 is `Wide`. In three others the run changes one section, and ex-deps says `Unknown` in two of
+  them and `Wide` in one.
 - A merge puts the other runs on its file in conflict one time in two. A resolution ends without a push one time in
   `PUSH_ODDS`.
 - `callsFail`, listed once, makes the next `gh` call of one drive fail.

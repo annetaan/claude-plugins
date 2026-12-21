@@ -68,6 +68,7 @@ test("a good entry has no problem", () => {
         section("a.ts", "candidatesOf"),
         section("README.md", "判定の 手順"),
         { path: "docs/", kind: "append" },
+        { path: "a.ts", kind: "unknown" },
         { path: "new.ts", kind: "wide" },
       ],
       needs: [{ number: 2, why: "uses it" }],
@@ -170,7 +171,7 @@ test("the schema asks for no fingerprint and allows a section with kind section 
   assert.deepEqual(withSection.required, ["path", "kind", "section"]);
   assert.deepEqual(without.properties, {
     path: { type: "string" },
-    kind: { enum: ["append", "wide"] },
+    kind: { enum: ["append", "unknown", "wide"] },
   });
   for (const shape of [withSection, without, properties.issues.items]) {
     assert.equal(shape.additionalProperties, false);

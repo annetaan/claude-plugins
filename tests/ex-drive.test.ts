@@ -11,7 +11,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fingerprintOf, renderRecord } from "../plugins/annetaan/scripts/pure/deps-record.ts";
+import {
+  fingerprintOf,
+  renderRecord,
+  type FileTouch,
+} from "../plugins/annetaan/scripts/pure/deps-record.ts";
+import { designComment } from "../plugins/annetaan/scripts/pure/design-review.ts";
 import {
   childRun,
   DEFAULT_RUNS,
@@ -1063,6 +1068,39 @@ test("a round with a malformed exclude-labels beside express: true stops setting
   } finally {
     setExpress(true);
   }
+});
+
+const recordedAs = (found: FakeIssue, ...files: readonly FileTouch[]): FakeIssue => ({
+  ...found,
+  comments: [
+    ...found.comments,
+    renderRecord({ fingerprint: fingerprintOf(found), files, needs: [], owned: [], keptOff: [] }),
+  ],
+});
+
+test("a running issue's design comment decides which issue a round starts, until its body is edited, and again once the design is posted for the new text", () => {
+  const design = "# Design\n\n## Files\n\n- `README.md`: section One\n- `src/queue.ts`: wide\n";
+  const startedBeside = (body: string, designedFor: string | null): readonly string[] => {
+    const running = plain(4, { labels: ["driving"], assignees: [ME], body });
+    const posted =
+      designedFor === null
+        ? []
+        : [designComment(design, fingerprintOf({ title: running.title, body: designedFor }))];
+    setup({
+      terminals: [drive(), child("t3", "run", 4, true, "working")],
+      issues: [
+        recordedAs({ ...running, comments: posted }, { path: "README.md", kind: "wide" }),
+        recordedAs(plain(5), { path: "README.md", kind: "section", section: "Two" }),
+        recordedAs(plain(6), { path: "src/queue.ts", kind: "wide" }),
+      ],
+      tabs: { "ex-drive": ["t1"] },
+    });
+    return eventsOf(serveAsked().out).started;
+  };
+  assert.deepEqual(startedBeside("Body.", null), ["workflow 6"]);
+  assert.deepEqual(startedBeside("Body.", "Body."), ["workflow 5"]);
+  assert.deepEqual(startedBeside("Body, edited.", "Body."), ["workflow 6"]);
+  assert.deepEqual(startedBeside("Body, edited.", "Body, edited."), ["workflow 5"]);
 });
 
 test("a round starts an issue that shares only a file merge-resolver-files settles with a running one, and not one that shares another file too", () => {

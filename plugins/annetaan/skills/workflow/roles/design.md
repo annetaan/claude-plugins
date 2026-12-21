@@ -87,8 +87,25 @@ before you write the design.
 
    With `Decisions: ask` in your prompt, every open question stays open for the user, and each fork in technology, infrastructure, database or delivery that the request and the code leave open is one, with `Only you know: whether this repository takes <the option>` (**What a human is asked**).
 6. **Model decisions**: the forks you settled that a reader would notice, as **Model decisions** in `<plugin>/shared/judgement.md` says: what you chose over what, why, and the evidence. A fork that turns on how something behaves is settled by running it in scratch (**Experiments**). The start message shows them, and the user overturns one by stopping the run and asking again. Write "none" when there are none.
-7. **The files and the plan**: the files the change plans to touch, by path, with their count, in
-   `<WORKDIR>/design.md`, and the design split into an ordered list of tasks in `<WORKDIR>/plan.md`. The shape of
+7. **The files and the plan**: the files the change plans to touch, in a section of `<WORKDIR>/design.md` headed
+   exactly `## Files`, one line per part and nothing else, several lines for one file:
+
+   ```markdown
+   ## Files
+
+   - `src/retry.ts`: section retryAfter
+   - `src/queue.ts`: wide
+   - `src/backoff.ts`: append
+   - `README.md`: section Retries
+   ```
+
+   `section` takes the exact heading text without `#`, or the whole name of the function or symbol, as the file has it.
+   `append` only adds to the end of the file, and is also a file the change creates, on its own path. `wide` is changes
+   in many parts, and a file the change deletes, renames or rewrites. `ex-drive` holds back the issues that conflict
+   with these lines, so `wide` for a change to one function stops every other issue on that file. Read the file and name
+   the part.
+
+   Then the design split into an ordered list of tasks in `<WORKDIR>/plan.md`. The shape of
    `<WORKDIR>/plan.md` is the one `<plugin>/scripts/flow.sh --help` gives under Files: one `## Tasks` heading, each task a
    `### <k>. <name>` heading numbered from 1, its name a short line that becomes the commit subject, followed by a
    line `Reason: <what a reviewer can judge in this task without reading the others>`, or `Reason: whole` in a plan of
@@ -156,7 +173,7 @@ swap places with another one is the plan breaking. The main session comes back a
 
 Send one report to the main session. Extra questions can follow once a human has looked at it, and you settle the design: the answers rewrite `<WORKDIR>/design.md`, where each answered question stays under part 5 with its `Answered:` line, and `<WORKDIR>/plan.md` when the plan changes.
 
-Later in the run you may hear that an acceptance criterion disagrees with its label before any code changed. Fix the criterion in the task's detail, or in `<WORKDIR>/design.md` for a criterion of the design, and report what changed. You may also hear that the plan will not survive contact with the code. Leave the committed tasks alone and **redraw only the remaining tasks**: rewrite them in `<WORKDIR>/plan.md`, lint it, write the detail of the next one, and report the new task names. When the design itself has to change, say what first: that goes back to the user.
+Later in the run you may hear that an acceptance criterion disagrees with its label before any code changed. Fix the criterion in the task's detail, or in `<WORKDIR>/design.md` for a criterion of the design, and report what changed. You may also hear that the plan will not survive contact with the code. Leave the committed tasks alone and **redraw only the remaining tasks**: rewrite them in `<WORKDIR>/plan.md`, lint it, rewrite `## Files` in `<WORKDIR>/design.md` when the paths or parts change, write the detail of the next one, and report the new task names. When the design itself has to change, say what first: that goes back to the user.
 
 ### Answering a design review
 

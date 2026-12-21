@@ -20,6 +20,7 @@ type Spec = {
   readonly hold?: boolean;
   readonly inSet?: boolean;
   readonly record?: boolean;
+  readonly designed?: readonly FileTouch[];
 };
 
 const wide = (...paths: readonly string[]): readonly FileTouch[] =>
@@ -46,6 +47,7 @@ const issue = (number: number, spec: Spec = {}): GraphIssue => ({
   inSet: spec.inSet ?? !(spec.hold ?? false),
   hold: spec.hold ?? false,
   record: spec.record === false || spec.hold === true ? null : recordOf(spec),
+  designed: spec.designed ?? null,
 });
 
 const edge = (blocked: number, by: number): Edge => ({ blocked, by });
@@ -295,30 +297,37 @@ test("reachOf counts each number once, through others and in a cycle, and never 
 
 const SETTLED = ["plugins/*/plugin.json", "ceilings.json"];
 
-test("conflictingFiles names a file only when one side is wide or both change the same section", () => {
+test("of the 16 pairs of kinds on one path, wide conflicts with every kind, a section with the same section, and nothing else conflicts", () => {
   const path = "a.md";
-  const both = (x: FileTouch, y: FileTouch) => [
-    conflictingFiles([x], [y], []),
-    conflictingFiles([y], [x], []),
-  ];
-  const one = section(path, "One");
-  const whole: FileTouch = { path, kind: "wide" };
-  for (const [x, y] of [
-    [append(path), append(path)],
-    [append(path), one],
-    [one, section(path, "Two")],
-  ] as const) {
-    assert.deepEqual(both(x, y), [[], []], JSON.stringify([x, y]));
-  }
-  for (const [x, y] of [
-    [whole, whole],
-    [whole, append(path)],
-    [whole, one],
-    [section(path, "What is ordered"), section(path, " What  is\tordered ")],
-  ] as const) {
-    assert.deepEqual(both(x, y), [[path], [path]], JSON.stringify([x, y]));
-  }
-  assert.deepEqual(both(whole, { path: "b.md", kind: "wide" }), [[], []]);
+  const touches: Readonly<Record<FileTouch["kind"], FileTouch>> = {
+    append: append(path),
+    section: section(path, "One"),
+    unknown: { path, kind: "unknown" },
+    wide: { path, kind: "wide" },
+  };
+  const table: Readonly<Record<FileTouch["kind"], readonly FileTouch["kind"][]>> = {
+    append: ["wide"],
+    section: ["section", "wide"],
+    unknown: ["wide"],
+    wide: ["append", "section", "unknown", "wide"],
+  };
+  const conflicting = Object.fromEntries(
+    Object.entries(touches).map(([kind, x]) => [
+      kind,
+      Object.values(touches)
+        .filter((y) => conflictingFiles([x], [y], []).length > 0)
+        .map((y) => y.kind),
+    ]),
+  );
+  assert.deepEqual(conflicting, table);
+});
+
+test("two sections of one path conflict only under the same name, spaces aside, and two paths never do", () => {
+  const files = (x: FileTouch, y: FileTouch) => conflictingFiles([x], [y], []);
+  const ordered = section("a.md", "What is ordered");
+  assert.deepEqual(files(ordered, section("a.md", " What  is\tordered ")), ["a.md"]);
+  assert.deepEqual(files(ordered, section("a.md", "The lock")), []);
+  assert.deepEqual(files({ path: "a.md", kind: "wide" }, { path: "b.md", kind: "wide" }), []);
 });
 
 test("conflictingFiles sets a directory against the files under it and drops a settled file", () => {
@@ -348,6 +357,27 @@ test("conflictsOf leaves out two issues that change different sections of one fi
     );
   assert.deepEqual(pairsWith("Two"), []);
   assert.deepEqual(pairsWith("One"), [{ a: 1, b: 2, files: ["README.md"] }]);
+});
+
+test("conflictsOf compares the design's files where an issue has them, also with no record, and the record's otherwise", () => {
+  const recorded = issue(1, { files: wide("README.md") });
+  const designed = issue(1, {
+    files: wide("README.md"),
+    designed: [section("README.md", "One"), append("src/new.ts")],
+  });
+  const two = issue(2, { files: [section("README.md", "Two")] });
+  const one = issue(3, { files: [section("README.md", "One")] });
+  const unrecorded = issue(4, { record: false, designed: wide("src/new.ts") });
+  const pairsOf = (...issues: readonly GraphIssue[]) =>
+    conflictsOf(issues, []).map(({ a, b, files }) => [a, b, ...files]);
+  assert.deepEqual(pairsOf(recorded, two, one, unrecorded), [
+    [1, 2, "README.md"],
+    [1, 3, "README.md"],
+  ]);
+  assert.deepEqual(pairsOf(designed, two, one, unrecorded), [
+    [1, 3, "README.md"],
+    [1, 4, "src/new.ts"],
+  ]);
 });
 
 const settledPairs = (

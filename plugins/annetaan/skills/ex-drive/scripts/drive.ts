@@ -322,9 +322,12 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         issues), then the new ones. Within each of these, and within the drive's own orphans, the issue that the most
         open issues wait for, directly or through others, goes first. Equal ones go by the fewest others that
         can start now and are likely to conflict with them, counted again after each one taken, then by number.
-        An issue starts only when its ex-deps record is likely to conflict neither with an issue worked on now,
-        in the set or outside it, nor with one that comes before it: the drive's own orphans, then the begun
-        ones, whether or not they can start, then the new ones picked in this round.
+        An issue starts only when its files are likely to conflict neither with those of an issue worked on now,
+        in the set or outside it, nor with those of one that comes before it: the drive's own orphans, then the
+        begun ones, whether or not they can start, then the new ones picked in this round. An issue's files are
+        those of its design comment while its title and body are the ones the design was posted for, and those of
+        its ex-deps record otherwise. A file the record names with no part conflicts only with a wide change. A
+        design starts no issue ex-deps has not judged.
         An issue waits from the time a drive could first start it and did not until a run starts on it or it can start
         no more, whatever stops the drives meanwhile: the usage, a running ex-deps, no free slot or a likely conflict.
         The wait is one comment, **[ex-drive]** Ready: #<n>, on one open issue labelled ${QUEUE_DASHBOARD_LABEL},

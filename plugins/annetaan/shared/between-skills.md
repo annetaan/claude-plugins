@@ -78,8 +78,12 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 
 **A comment with no marker is from a human.** A skill reads it as one.
 
-`issue.sh design` takes a file whose last `## Design review` section holds `None.` alone or one
-`- DR<k> taken|rejected (<path>, <path>): <title> — <reason>` line per finding, and writes the marker line itself.
+`issue.sh design` takes a file whose last `## Files` section holds one line per part of a file the change touches,
+``- `<path>`: append``, ``- `<path>`: section <name>`` or ``- `<path>`: wide``, and whose last `## Design review` section
+holds `None.` alone or one `- DR<k> taken|rejected (<path>, <path>): <title> — <reason>` line per finding. It writes the
+marker line and, below it, `Issue text: <fingerprint>`, the fingerprint of the issue's title and body. While that is the
+issue's text, `ex-deps` and `ex-drive` compare the issue by the design's files, and by its `**[ex-deps]** Dependencies`
+record otherwise. Only `issue.sh design` writes the design comment, and only `ex-deps` the record.
 
 `plan-issues` files issues and posts no comments. The review of a pull request lives in the review files
 of its work report (the `workflow` skill), so a pull request carries no review-thread markers.
@@ -151,7 +155,8 @@ subcommand, the output of each write, each stop with what it adds, and the order
 **What a stop asks of the model.** A stop prints `status` `stop` with a `reason`; exit 1 is handled as a command that
 failed.
 
-- `malformed`: the `## Design review` section goes back to the design session, and the call runs again.
+- `malformed`: the section its `lines` belong to, `## Files` or `## Design review`, goes back to the design session, and
+  the call runs again.
 - `lint`: the body goes back to the planner, and the call runs again with the body that
   comes back.
 

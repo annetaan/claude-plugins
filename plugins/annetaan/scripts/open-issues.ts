@@ -1,7 +1,8 @@
 import { run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
-import { DEPS_RECORD } from "./pure/comment-markers.ts";
-import { type DepsRecord, fingerprintOf, parseRecord } from "./pure/deps-record.ts";
+import { DEPS_RECORD, DESIGN_COMMENT } from "./pure/comment-markers.ts";
+import { type DepsRecord, type FileTouch, fingerprintOf, parseRecord } from "./pure/deps-record.ts";
+import { designFilesOf } from "./pure/design-review.ts";
 import { SETTINGS_PATH } from "./pure/settings-file.ts";
 import { Failure } from "./status.ts";
 
@@ -68,6 +69,7 @@ export type Issue = {
   readonly blockedBy: readonly number[];
   readonly comment: { readonly id: number; readonly body: string } | null;
   readonly record: DepsRecord | null;
+  readonly designed: readonly FileTouch[] | null;
 };
 
 export type GithubState = {
@@ -139,6 +141,8 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
         .filter((c) => (c.body ?? "").startsWith(DEPS_RECORD))
         .map((c) => ({ id: c.databaseId, body: c.body ?? "" }))
         .at(-1) ?? null;
+    const design = node.comments.nodes.find((c) => (c.body ?? "").startsWith(DESIGN_COMMENT));
+    const fingerprint = fingerprintOf({ title: node.title, body: node.body });
     return {
       number: node.number,
       title: node.title,
@@ -149,10 +153,11 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
       dashboard,
       inSet: !hold && !dashboard,
       hold,
-      fingerprint: fingerprintOf({ title: node.title, body: node.body }),
+      fingerprint,
       blockedBy: node.blockedBy.nodes.filter((b) => b.state === "OPEN").map((b) => b.number),
       comment,
       record: comment === null ? null : parseRecord(comment.body),
+      designed: designFilesOf(design?.body ?? "", fingerprint),
     };
   });
   return { askExists: first?.label !== null && first?.label !== undefined, issues };

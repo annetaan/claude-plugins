@@ -3,6 +3,7 @@ import {
   blockersOf,
   conflictingFiles,
   holdsOf,
+  plannedFiles,
   reachOf,
   type Edge,
 } from "../../../../scripts/pure/deps-graph.ts";
@@ -48,6 +49,7 @@ export type OpenIssue = {
   readonly blockedBy: readonly number[];
   readonly fingerprint: string;
   readonly record: { readonly fingerprint: string; readonly files: readonly FileTouch[] } | null;
+  readonly designed: readonly FileTouch[] | null;
 };
 
 export type TickState = {
@@ -274,8 +276,6 @@ export const candidatesOf = (state: TickState, round: Round): readonly OpenIssue
     .filter((issue) => !isStale(issue))
     .toSorted(byNumber);
 
-const filesOf = (issue: OpenIssue): readonly FileTouch[] => issue.record?.files ?? [];
-
 const edgesOf = (issues: readonly OpenIssue[]): readonly Edge[] =>
   issues.flatMap((issue) => issue.blockedBy.map((by) => ({ blocked: issue.number, by })));
 
@@ -298,7 +298,7 @@ const readyOf = (issue: OpenIssue, waiters: ReadonlyMap<number, readonly number[
   number: issue.number,
   unlocks: reachOf(waiters, issue.number).size,
   start: { kind: "workflow", issue: issue.number, url: issue.url },
-  files: filesOf(issue),
+  files: plannedFiles(issue),
 });
 
 type Conflicts = (a: readonly FileTouch[], b: readonly FileTouch[]) => boolean;
@@ -436,8 +436,8 @@ const pickedOf = (
     return {
       ready: ready.filter((issue) => ranks.get(issue.number) === rank),
       held: {
-        running: holding.filter(runsUnderDrive).map(filesOf),
-        lasting: holding.filter((issue) => !runsUnderDrive(issue)).map(filesOf),
+        running: holding.filter(runsUnderDrive).map(plannedFiles),
+        lasting: holding.filter((issue) => !runsUnderDrive(issue)).map(plannedFiles),
       },
     };
   };

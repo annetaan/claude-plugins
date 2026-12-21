@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readDesignReview } from "../plugins/annetaan/scripts/pure/design-review.ts";
+import {
+  designComment,
+  designFilesOf,
+  readDesignFiles,
+  readDesignReview,
+} from "../plugins/annetaan/scripts/pure/design-review.ts";
 
 const comment = (...section: readonly string[]): string =>
   [
@@ -112,4 +117,71 @@ test("readDesignReview reads the last of two headings, up to the next heading", 
     answers: [{ finding: 1, verdict: "rejected", paths: ["new.ts"] }],
     malformed: [],
   });
+});
+
+const FINGERPRINT = "a".repeat(64);
+
+const designWith = (...files: readonly string[]): string =>
+  ["# Design", "", "## Files", "", ...files, "", "## Design review", "", "None.", ""].join("\n");
+
+const GOOD = ["- `src/a.ts`: append", "- `src/a.ts`: section One of", "", "- `src/`: wide"];
+
+test("designFilesOf gives the touches of a comment posted for the same text, also with CRLF", () => {
+  const posted = designComment(designWith(...GOOD), FINGERPRINT);
+  assert.equal(posted.split("\n")[2], `Issue text: ${FINGERPRINT}`);
+  for (const text of [posted, posted.replaceAll("\n", "\r\n")]) {
+    assert.deepEqual(designFilesOf(text, FINGERPRINT), [
+      { path: "src/a.ts", kind: "append" },
+      { path: "src/a.ts", kind: "section", section: "One of" },
+      { path: "src/", kind: "wide" },
+    ]);
+  }
+});
+
+test("designFilesOf gives null for another text, no Issue text: line above the design, no Files, and a line that is no scoped touch", () => {
+  const good = designWith(...GOOD);
+  const cases: readonly (readonly [string, string])[] = [
+    ["another fingerprint", designComment(good, "b".repeat(64))],
+    ["no Issue text: line", `**[workflow]** Design\n\n${good}`],
+    [
+      "an Issue text: line of the design's own",
+      `**[workflow]** Design\n\n# Design\n\nIssue text: ${FINGERPRINT}\n\n${good}`,
+    ],
+    ["no Files", designComment("# Design\n", FINGERPRINT)],
+    ["no scope", designComment(designWith(...GOOD, "- `src/b.ts`"), FINGERPRINT)],
+    ["prose", designComment(designWith(...GOOD, "2 files"), FINGERPRINT)],
+    ["empty", ""],
+  ];
+  for (const [name, text] of cases) {
+    assert.equal(designFilesOf(text, FINGERPRINT), null, name);
+  }
+});
+
+test("readDesignFiles reads the last Files heading outside a code fence, up to the next heading, and lists the lines that are no scoped touch", () => {
+  const text = [
+    "## Files",
+    "",
+    "- `old.ts`: wide",
+    "",
+    "## Files",
+    "",
+    "- `new.ts`: wide",
+    "- `new.ts`: section  ",
+    "- new.ts: wide",
+    "- `new.ts`: unknown",
+    "",
+    "# Afterwards",
+    "",
+    "```markdown",
+    "## Files",
+    "",
+    "- `fenced.ts`: wide",
+    "```",
+    "",
+  ].join("\n");
+  assert.deepEqual(readDesignFiles(text), {
+    files: [{ path: "new.ts", kind: "wide" }],
+    malformed: ["- `new.ts`: section  ", "- new.ts: wide", "- `new.ts`: unknown"],
+  });
+  assert.deepEqual(readDesignFiles("# Design\n").malformed, ["## Files"]);
 });

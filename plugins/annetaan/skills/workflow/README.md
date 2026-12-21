@@ -309,8 +309,10 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  flow.sh design-session, and phases, when each phase of the run started and ended, written by
                  flow.sh begin, design-session, prompt, seats, round and record
   design.md      the design, written by the design session of a standalone run;
-                 issue.sh design posts it on a standalone run's issue, and refuses a `## Design review` line other
-                 than `- DR<k> taken|rejected (<path>, ...): <title> — <reason>` or `None.`
+                 issue.sh design posts it on a standalone run's issue, and refuses a design with no `## Files` line, a
+                 `## Files` line that names no part, and a `## Design review` line other than
+                 `- DR<k> taken|rejected (<path>, ...): <title> — <reason>` or `None.`; ex-deps and ex-drive compare
+                 the posted `## Files` with the other issues' files
   plan.md        the ordered tasks of the run, each with its Reason: line, written by the design session and linted
                  by flow.sh lint
   detail/        task-<k>.md, what has to hold for task k against the code the earlier tasks left, written by the
