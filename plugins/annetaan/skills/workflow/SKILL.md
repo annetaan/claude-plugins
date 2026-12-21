@@ -5,7 +5,7 @@ description: Runs one implementation end to end: design and a plan of tasks, the
 
 # workflow
 
-**A run is an ordered plan of tasks.** The design session writes the design and `<WORKDIR>/plan.md`, the tasks in order, each one a reviewer can judge without reading the others, and a request with nothing to gain from a split is a plan of one task. One implementation session implements the tasks in order, the review rounds read each task on its own, and each approved task becomes one commit (`loop.md`). A request too large for one review is carried as several tasks in one run and one pull request.
+**A run is an ordered plan of tasks.** The design session writes the design and `<WORKDIR>/plan.md`, the tasks in order, each one a reviewer can judge without reading the others, and a request with nothing to gain from a split is a plan of one task. One implementation session implements the tasks in order, the review rounds read each task on its own, and each approved task becomes one commit (`loop.md`). A request too large for one review is carried as several tasks in one run and one pull request. Only a run that `ex-drive` started may hand its issue to `plan-issues` instead, when parts of it can run in parallel (**A cut, or nothing left** in `standalone.md`).
 
 You are the main session, and you are the **orchestrator.** Sub-agents design, implement and review. You pass work between them and you are the only window onto the human.
 
@@ -148,8 +148,8 @@ session goes through **Sending to the design session** below.
 - The calls of one round's `seat` prompts go in one message. `again` is one file, sent to every seat.
 - A call that cannot start and whose `fallback` is not null starts the same file again with `fallback`'s `model`
   and `effort` (`<plugin>/shared/level.md`).
-- A non-zero exit names a call the procedure never makes, such as `again` before round 1:
-  quote it and stop, as for any `flow.sh` exit. A `stop` with `no-run` is a failure too: quote it and stop.
+- A non-zero exit names a call the procedure never makes, such as `again` before round 1, or, for `design`, a failed
+  read of the issue: quote it and stop, as for any `flow.sh` exit. A `stop` with `no-run` is a failure too: quote it and stop.
 
 **The messages that stay.** A short follow-up that asks a live session for one thing and carries none of the run's
 inputs is no kind. You write it as one line naming the file it asks about.
@@ -210,13 +210,14 @@ files of `<WORKDIR>`, each with one writer.
 | --- | --- | --- |
 | `<WORKDIR>/run.json` | `flow.sh begin`, `flow.sh design-session` for its `designSession`, and `begin`, `design-session`, `prompt`, `seats`, `round` and `record` for its `phases` | once, at **Begin**, its `designSession` when the design session starts, and its `phases` when a phase starts or ends |
 | `<WORKDIR>/design.md` | the design session | **Design** in `standalone.md`, and again when the answers come back |
+| `<WORKDIR>/nothing-left.md` | the design session | in place of the design, when nothing is left of an issue that was cut (**A cut, or nothing left** in `standalone.md`) |
 | `<WORKDIR>/plan.md` | the design session | with the design, and again when **When the plan breaks** in `loop.md` redraws the remaining tasks |
 | `<WORKDIR>/detail/task-<k>.md` | the design session | task 1 with the design, each later task during the commit of the task before (**Commit** in `loop.md`) |
 | `<WORKDIR>/design-review.md` | the main session, from the design reviewer's answer | standalone: once, in **Design review** in `standalone.md` |
 | `<WORKDIR>/checks.md` | the main session | on each `check wanted:` line of a commit report |
 | `<WORKDIR>/restarts.md` | the main session | when the implementation session's context runs out and a new one takes over |
 | `<WORKDIR>/merge.md` | the main session | when **The merge task** starts |
-| `<WORKDIR>/questions.md` | the main session | before each question to the user that `<WORKDIR>/design.md` does not hold, and again when its answer comes (**A question to the user**) |
+| `<WORKDIR>/questions.md` | the main session | before each question to the user that `<WORKDIR>/design.md` does not hold, one of plan-issues in express mode among them, and again when its answer comes (**A question to the user**) |
 | `<WORKDIR>/not-approved.md` | the main session | **The round cap** in `express.md` |
 
 **A prompt names a file and never carries its content**, with `<WORKDIR>` written out as an absolute path. A file that

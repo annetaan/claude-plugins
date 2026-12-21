@@ -31,8 +31,49 @@ after(() => {
 
 const home = join(tmp, "home");
 mkdirSync(home);
+
+const issueBin = join(tmp, "issue-bin");
+const issueFile = join(tmp, "issue.json");
+const terminalFile = join(tmp, "terminal.json");
+mkdirSync(issueBin);
+writeFileSync(
+  join(issueBin, "gh"),
+  `#!/usr/bin/env bash
+if [ "$*" != "issue view 5 --json labels,comments" ]; then echo "unexpected gh $*" >&2; exit 1; fi
+if [ ! -e '${issueFile}' ]; then echo "HTTP 503" >&2; exit 1; fi
+cat '${issueFile}'
+`,
+  { mode: 0o755 },
+);
+writeFileSync(
+  join(issueBin, "hc"),
+  `#!/usr/bin/env bash
+if [ "$*" != "get --json t3" ]; then echo "no terminal: $*" >&2; exit 1; fi
+cat '${terminalFile}'
+`,
+  { mode: 0o755 },
+);
+
+export const issueReads = (
+  issue: { readonly labels?: readonly string[]; readonly comments?: readonly string[] } | null,
+): void => {
+  if (issue === null) {
+    rmSync(issueFile, { force: true });
+    return;
+  }
+  const { labels = [], comments = [] } = issue;
+  writeFileSync(
+    issueFile,
+    JSON.stringify({
+      labels: labels.map((name) => ({ name })),
+      comments: comments.map((body) => ({ body })),
+    }),
+  );
+};
+
 export const env = {
-  ...process.env,
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== "HC_TERMINAL_ID")),
+  PATH: `${issueBin}:${process.env["PATH"] ?? ""}`,
   HOME: home,
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_AUTHOR_NAME: "t",
@@ -40,6 +81,19 @@ export const env = {
   GIT_COMMITTER_NAME: "t",
   GIT_COMMITTER_EMAIL: "t@example.com",
 };
+
+export const drivenEnv = (n: number): typeof env & { readonly HC_TERMINAL_ID: string } => {
+  writeFileSync(
+    terminalFile,
+    JSON.stringify({
+      address: "t3",
+      created_ms: 1,
+      labels: { "annetaan.ex-drive": "run", "annetaan.ex-drive.issue": String(n) },
+    }),
+  );
+  return { ...env, HC_TERMINAL_ID: "t3" };
+};
+
 export const bin = join(tmp, "bin");
 export const fakePath = `${bin}:${process.env["PATH"] ?? ""}`;
 
@@ -123,6 +177,7 @@ export const runAsync = (...args: readonly string[]) =>
   });
 
 export const setup = (): void => {
+  issueReads({});
   rmSync(work, { recursive: true, force: true });
   git(tmp, "init", "-q", work);
   write(join(main, "a"), "one\n");

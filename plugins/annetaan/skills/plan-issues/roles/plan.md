@@ -69,6 +69,12 @@ Then read **Reading this file** and **For design** in `shared/judgement.md` at t
    code, what each changes, your recommendation, and the id of the planned issue it belongs to. A question that only
    changes how one issue is built waits for its `workflow` run. Write "none" when there are none.
 
+   With a line that starts with `Express:` in your prompt, each open question is written as above and then followed by
+   one line of its own. A question you can take back gets `Answered: <the recommended option> (by model)`: check that
+   option's box in `## Decisions`, add `Decided: <reason> (by model)`, and write the plan for that answer, as for a
+   user's. A question whose built answer leaves what another answer cannot undo (**What a human is asked** in
+   `shared/judgement.md`) gets `Cannot be taken back: <what>` and stays open for the user, its boxes unchecked.
+
 ## How to cut into planned issues
 
 - **A planned issue is merged into the default branch as one piece**, so it has to leave it whole on its own.
@@ -78,6 +84,8 @@ Then read **Reading this file** and **For design** in `shared/judgement.md` at t
   alone is never a reason, and no count of tasks is a limit. A request with none of the three is one planned issue. A chain
   in which each piece only waits on the one before it stays in one planned issue, whichever kind of edge would join them,
   unless `decision` or `risk` holds at a point of the chain.
+- **With `Express:` in your prompt, only `parallel` is a reason.** A request without two parts that can run in parallel
+  and each be merged alone is one planned issue.
 - **Draw an edge only in two cases.** `PIa` uses something `PIb` makes, or both touch the same area. Issues with no
   edge between them can go in any order.
 - **A planned issue that waits starts only after everything it waits on is merged into the default branch.** So put

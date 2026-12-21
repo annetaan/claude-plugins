@@ -36,6 +36,7 @@ import {
   parseImpossibleFile,
   type ImpossibleEntry,
 } from "../plugins/annetaan/scripts/pure/impossible.ts";
+import { halfwayMessage } from "../plugins/annetaan/scripts/pure/cut.ts";
 import { stampOf } from "../plugins/annetaan/scripts/pure/reports.ts";
 
 const FILE = join(main, "IMPOSSIBLE.md");
@@ -258,6 +259,25 @@ test("impossible: a standalone run puts its issue before the design heading, and
     flowJson("impossible", wt, "--reason", "design-failed").entry.request,
     "#5 Design: add a cache",
   );
+});
+
+test("impossible records cut-failed with the message of the cut", () => {
+  setup();
+  begun(...STANDALONE, "--express", ...LEVEL);
+  const message = halfwayMessage(5, [12], null);
+  const { status, entry } = flowJson(
+    "impossible",
+    wt,
+    "--reason",
+    "cut-failed",
+    "--check",
+    message,
+  );
+  assert.deepEqual(
+    [status, entry.request, entry.reason, entry.check],
+    ["ok", "#5", "cut-failed", message],
+  );
+  assert.deepEqual(parseImpossibleFile(read(FILE)), [entry]);
 });
 
 test("impossible: a worktree with no run stops no-run and one outside a clone stops unknown", () => {

@@ -39,8 +39,9 @@ Run the section `next` names, then go on with the entry's flow from there. A lin
 entry that prints the code.
 
 - `design`: **Design** in `standalone.md`.
-- `design-file`: ask the design session for `<WORKDIR>/design.md` through **Sending to the design session** in
-  `SKILL.md`.
+- `design-file`: in a standalone run, the last part of **A cut, or nothing left** in `standalone.md` first, because the
+  issue may be cut or closed already. When it says to ask for the design, ask the design session for
+  `<WORKDIR>/design.md` through **Sending to the design session** in `SKILL.md`.
 - `plan-file`: ask the design session through **Sending to the design session** in `SKILL.md` for `<WORKDIR>/plan.md`, or for a plan that passes `flow.sh lint`, and for `<WORKDIR>/detail/task-1.md`, whichever `files` shows missing; then `flow.sh status <WT>` again.
 - `design-review`: **Design review** in `standalone.md`.
 - `open-questions`: the open questions of `<WORKDIR>/design.md` that carry no `Answered:` line, then the rest of **The

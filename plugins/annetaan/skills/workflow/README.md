@@ -67,7 +67,7 @@ The start message lists the tasks, so you can say stop. The last task's evidence
 the design, because its tree is the whole change.
 
 Given an issue labelled `planned`, the run carries the whole issue: its goal, design and
-out of scope are the request, its decisions become the design's questions, ticked ones answered,
+out of scope are the request, its decisions become the design's questions, ticked ones answered, by you or, where the box says `(by model)`, by a model,
 and a `Roadmap:` line gets a last task that takes the roadmap entry out.
 
 The design writes each acceptance criterion before any code as a runnable check, a command, a test name or a script
@@ -228,9 +228,9 @@ A run makes decisions of its own along the way, and some of them deserve a perso
 open, review seat a reads the whole change once more, the design and the diff, and names each design decision in
 technology, infrastructure, database or delivery: a library, service or major version added or swapped, hosting,
 queues, caches or secrets, a store, a table or a migration, a deploy or release pipeline. The implementation session
-does not judge its own decisions. Decisions you settled yourself, an answered question, a ticked box in an issue or
-what your request named, are not filed. An open question the run answered for you, in [express mode](#express-mode),
-is filed whatever its subject.
+does not judge its own decisions. Decisions you settled yourself, an answered question, a box you ticked in an issue or
+what your request named, are not filed. A question a model answered for you, in [express mode](#express-mode) or in a
+box of a planned issue marked `(by model)`, is filed whatever its subject.
 
 Each decision becomes one issue labelled `decision`, with four parts: what was decided, the other options and why this
 one, where it landed (the pull request and the files), and how to overturn it. The label is created when the
@@ -262,6 +262,12 @@ Each answer it took is filed as a decision. The base is always the default branc
 `.worktreeinclude` does not name take the recommended answer without a question. At the round cap of the change, the
 run asks nothing: it commits the change as it stands and opens a draft pull request headed `## Not approved` with
 the findings still open. `ex-workflow` merges no draft.
+
+A run that [ex-drive](../../README.md#ex-drive) started may also hand its issue over. When the design session finds
+parts that can run in parallel, [plan-issues](../plan-issues/SKILL.md) files them as planned issues without an approval,
+the issue waits for them, and the run ends with nothing to merge. The next run on the issue, once they are merged,
+builds what is left, or closes the issue with the evidence when nothing is. A run you start yourself never cuts its
+issue.
 
 ## The worktree and cleaning up
 

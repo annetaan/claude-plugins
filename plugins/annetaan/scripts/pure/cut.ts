@@ -155,3 +155,17 @@ export const halfwayMessage = (
   const issues = filed.map((m) => `#${m}`).join(", ");
   return `cutting #${n} failed halfway, with ${issues} filed${maybe}. To keep what was filed, check that #${n} is blocked by ${issues}, then remove ask from ${issues} and from #${n}: once they are merged, a run on #${n} does what is left. To drop it, close ${issues} as not planned and remove ask from #${n}: a run then carries #${n} whole`;
 };
+
+export type CutStance = "may" | "after" | "no";
+
+export const cutStanceOf = (at: {
+  readonly express: boolean;
+  readonly driven: boolean;
+  readonly planned: boolean;
+  readonly marked: boolean;
+}): CutStance => {
+  if (at.marked) {
+    return "after";
+  }
+  return at.express && at.driven && !at.planned ? "may" : "no";
+};

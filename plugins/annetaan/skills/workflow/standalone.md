@@ -60,7 +60,7 @@ By what either command prints:
   `worktree.md`. No run began, so nothing goes to `IMPOSSIBLE.md`.
 
 A run leaves the issue's label and assignee whatever its end, also after **Ending with nothing changed** in
-`worktree.md`. When a run `ex-drive` started stops, or the user closes its tab, the drive takes `driving` and the
+`worktree.md`. When a run `ex-drive` started stops or cuts its issue, or the user closes its tab, the drive takes `driving` and the
 assignee off, after a stop adding `ask` and an `**[ex-drive]**` comment saying why. **Labels** in
 `<plugin>/shared/between-skills.md` explains `doing` and `driving`.
 
@@ -76,7 +76,8 @@ The prompt, `<WORKDIR>/prompts/design.md`, names the issue the design session re
 directory and the scratch directory, which the command makes. Keep its `tree`, the lines of `git status --porcelain`. The `Agent` call is the line of `flow.sh prompt`, `annetaan:workflow-design`
 with the `model` and `effort` its JSON prints (**The prompts** in `SKILL.md`). It is told never to change the
 repository, and to write only the run's files under its `Work directory:` and experiments under its `Scratch:`
-directory, by instruction. When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with the same
+directory, by instruction. An exit 1 of `flow.sh prompt` means that the issue could not be read: quote it and take
+**Ending with nothing changed** in `worktree.md`. When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with the same
 prompt file and the `fallback` `flow.sh prompt` printed.
 
 `runners.workflow-design` of the kept `level.sh show` JSON picks how the design session starts (**The level** in
@@ -95,12 +96,55 @@ A non-zero exit or a `stop` of `flow.sh design-session` is quoted and takes **En
 
 When the design comes back:
 
+- **A report that starts with `Cut:` or `Nothing left:`** goes to **A cut, or nothing left** below. The rest of this list, **Design review** and `issue.sh design` do not run for it.
 - **If feasibility is "no" or "conditional"**, hand that to the user, as **A question to the user** in `SKILL.md` says, and wait. Do not walk past it.
 - **An open question with no `Only you know:` line goes back.** Ask the design session through **Sending to the design session** in `SKILL.md` to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`.
 - **The design is `<WORKDIR>/design.md`, the plan `<WORKDIR>/plan.md` and the first task's detail `<WORKDIR>/detail/task-1.md`.** When `next` of `<plugin>/scripts/flow.sh status <WT>` is `design-file` or `plan-file`, one of them is missing or the plan does not pass `flow.sh lint`: make the design session write it through **Sending to the design session** in `SKILL.md`.
 
 Once those files are there, and the report is not a feasibility of "no" or
 "conditional", run **Design review** below before the open questions.
+
+### A cut, or nothing left
+
+**`Cut:`** says that parts of the issue can run in parallel. When `<WORKDIR>/prompts/design.md` holds no `Cut: allowed`
+line, or plan-issues already ended as `whole` in this run, tell the design session to design the issue whole, through
+**Sending to the design session** in `SKILL.md`.
+Otherwise load plan-issues, which files the parts as planned issues:
+
+```
+Skill(skill: "annetaan:plan-issues", args: "mode=express #<n>")
+```
+
+By how it ends (**How it ends** in `<plugin>/skills/plan-issues/express.md`):
+
+- **`cut`**: the run is over, and it did what it was for. Take **Ending with nothing changed** in `worktree.md`, with no
+  **Recording a stop**. Say which planned issues were filed, and that the issue stays open and starts again once they
+  are merged.
+- **`whole`**: send the design session `The issue is not cut: design it whole` the same way, and go on at "When the design comes
+  back".
+- **`halfway`**: take **Recording a stop** with `cut-failed` and the `message` as `--check`, then **Report to the
+  user**. Remove nothing: `ex-drive` reads the run's record in `<WT>` for its comment on the issue.
+
+**`Nothing left:`** says that the planned issues of an issue that was cut already did all of it. The evidence is
+`<WORKDIR>/nothing-left.md`:
+
+```bash
+<plugin>/scripts/issue.sh nothing-left <n> --evidence <WORKDIR>/nothing-left.md
+```
+
+- **`ok`**: the issue is closed. Take **Ending with nothing changed** in `worktree.md`, with no **Recording a stop**, and
+  say why nothing was left, with the issue URL.
+- **A `stop` or a non-zero exit**: quote it, take **Recording a stop** with `design-failed` and the message as `--check`,
+  then **Report to the user**. `<WT>` stays, with the evidence in it.
+
+**After a context summary**, `flow.sh status <WT>` still names `design-file` in all of this. Before you ask for a design:
+
+- `<WORKDIR>/nothing-left.md` exists: run the `Nothing left:` command above. A `closed` stop, on an issue that carries
+  the `**[workflow]** Nothing left` comment, means it had run already: take its `ok`.
+- `<WORKDIR>/prompts/design.md` holds `Cut: allowed`: take **Whether it was cut** in
+  `<plugin>/skills/plan-issues/express.md`. When nothing was filed and the summary does not say that plan-issues was
+  under way, ask for the design.
+- Otherwise ask for the design.
 
 ### Design review
 
@@ -215,7 +259,8 @@ by the repository's merge-resolver or under review, before anything is pushed.
 **A run that `flow.sh begin` began and that ends with no pull request leaves one entry in `<MAIN>/IMPOSSIBLE.md`**, so
 that `/annetaan:settings` can offer it again once the level, the runner or the models change. Take this step before
 **Ending with nothing changed** in `worktree.md` or **Report to the user**, while `<WORKDIR>/run.json` is still there.
-A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet.
+A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet. A run that cut its issue, or closed it
+because nothing was left, records nothing either: neither is a stop (**A cut, or nothing left** above).
 
 1. **Ask what was missing**, unless the user already said it in this conversation, as **A question to the user** in
    `SKILL.md` says. One `AskUserQuestion`:
@@ -239,7 +284,8 @@ A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet.
 
    | The stop | `<reason>` | `--check` |
    | --- | --- | --- |
-   | a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, a `stop` of `flow.sh design-session`, a change to the design itself (**When the plan breaks** in `loop.md`) the user does not go on with | `design-failed` | the feasibility's condition, the answer, or what broke the design |
+   | a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, an exit 1 of `flow.sh prompt <WT> design`, a `stop` of `flow.sh design-session` or `issue.sh nothing-left`, a change to the design itself (**When the plan breaks** in `loop.md`) the user does not go on with | `design-failed` | the feasibility's condition, the answer, the message, or what broke the design |
+   | plan-issues ended `halfway` (**A cut, or nothing left** above) | `cut-failed` | the `message` of `issue.sh cut` |
    | a design session or a design reviewer on `agy` that failed or changed the tree (**Design** and **Design review** above, **Sending to the design session** in `SKILL.md`) | `agy-failed` | the reason or the paths it quoted |
    | the round cap, or no seat reporting again, and the user does not go on | `round-cap` | left out: the open findings of `review/` stand in |
    | the user saying stop | `user-stop` | left out |
@@ -258,7 +304,7 @@ A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet.
 **First leave the worktree**: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available. A run
 that stopped with no pull request takes **Recording a stop** before it leaves.
 
-Every standalone run that got past the start message ends here, finished or stopped (round cap, user stop, a failed finish). Close with: `START`, the commits stacked on it, the design summary, and what the review changed. Then:
+Every standalone run that got past the start message ends here, finished or stopped (round cap, user stop, a failed finish), and so does one whose cut or whose `Nothing left:` failed (**A cut, or nothing left** above), which has no commit and no design to name. Close with: `START`, the commits stacked on it, the design summary, and what the review changed. Then:
 
 - **that the implementation session's context ran out**, and in which round a new one took over, when `<WORKDIR>/restarts.md` exists
 

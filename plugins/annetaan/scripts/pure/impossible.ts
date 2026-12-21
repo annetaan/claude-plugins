@@ -21,6 +21,7 @@ export const IMPOSSIBLE_REASONS = [
   "finish-failed",
   "user-stop",
   "agy-failed",
+  "cut-failed",
 ] as const;
 
 export type ImpossibleReason = (typeof IMPOSSIBLE_REASONS)[number];

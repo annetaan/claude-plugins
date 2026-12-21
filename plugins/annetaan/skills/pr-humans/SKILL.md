@@ -1,6 +1,6 @@
 ---
 name: pr-humans
-description: Records how people took part in a pull request, open, merged or closed, as one comment on it - where the work came from, what a person decided (boxes ticked in an issue's Decisions, designs approved, questions answered) and what a person edited or reviewed by hand. Reads GitHub, the Claude Code conversation logs on this machine and workflow's work reports, marks each line confirmed or inferred, and says plainly when it cannot tell. Takes one pull request, a list or range, a GitHub search, or every pull request not yet recorded, and rewrites its own comment when run again. Use it only when the user names this skill or invokes /annetaan:pr-humans, because it posts comments on GitHub.
+description: Records how people took part in a pull request, open, merged or closed, as one comment on it - where the work came from, what a person decided (boxes a person ticked in an issue's Decisions, designs approved, questions answered) and what a person edited or reviewed by hand. Reads GitHub, the Claude Code conversation logs on this machine and workflow's work reports, marks each line confirmed or inferred, and says plainly when it cannot tell. Takes one pull request, a list or range, a GitHub search, or every pull request not yet recorded, and rewrites its own comment when run again. Use it only when the user names this skill or invokes /annetaan:pr-humans, because it posts comments on GitHub.
 ---
 
 # pr-humans

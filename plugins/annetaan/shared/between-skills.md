@@ -9,8 +9,8 @@ The planned issue and its body are in `format.md`, next to this file.
 
 | Skill | What it does |
 | --- | --- |
-| `plan-issues` | designs one initiative or other large request in broad strokes, cuts it into planned issues, and files them, with blocked-by relationships between them, and, for a request that is a roadmap entry, the `Roadmap:` line on one planned issue of the last stage |
-| `workflow` | carries one issue, planned or any other, in one run and one pull request that closes it |
+| `plan-issues` | designs one initiative or other large request in broad strokes, cuts it into planned issues, and files them, with blocked-by relationships between them, and, for a request that is a roadmap entry, the `Roadmap:` line on one planned issue of the last stage; in a run that `ex-drive` started, cuts that run's issue into planned issues that can run in parallel, with no approval |
+| `workflow` | carries one issue, planned or any other, in one run and one pull request that closes it; a run that `ex-drive` started may have `plan-issues` cut the issue instead |
 | `ex-workflow` | runs `workflow` in express mode, merges its pull request and cleans up |
 | `ex-deps` | keeps the blocked-by relationships between the open issues true |
 | `ex-drive` | starts `ex-workflow` runs on the open issues that wait on nothing |
@@ -63,7 +63,8 @@ no longer holds the issue. Right before a merge, `flow.sh merge` reads that
 issue again and stops `not-driven` unless it is assigned to the drive's login alone,
 carries `driving` and no `doing`. While the run goes on, the drive puts a missing `driving` back, and takes off an
 `ask` that another drive's late return added. The drive takes `driving` off with its assignee when it returns a stopped
-run to a human, adding `ask` and a comment, and when the user closes a run's tab by hand, adding nothing. `doing`
+run to a human, adding `ask` and a comment. It does so too when a run cut its issue into planned issues, and when the
+user closes a run's tab by hand, both times adding nothing. `doing`
 outranks it: the drive takes `driving` alone off an issue that carries both. It stays on a closed issue too.
 
 `ask` means an issue waits on the user: one that asks a decision, one a drive returned, or a planned issue whose filing

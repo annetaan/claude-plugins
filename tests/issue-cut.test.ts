@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { codesOf } from "./lint-codes.ts";
 import { LABELS } from "../plugins/annetaan/scripts/issue.ts";
-import { cutComment, readCutMark } from "../plugins/annetaan/scripts/pure/cut.ts";
+import { cutComment, cutStanceOf, readCutMark } from "../plugins/annetaan/scripts/pure/cut.ts";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/scripts/issue.sh");
 
@@ -456,4 +456,20 @@ test("nothing-left posts the evidence and closes the issue, and stops not-cut an
   original({ labels: ["doing"] });
   assert.deepEqual(byHand(...args), done);
   assert.deepEqual(writes(), [...wanted, ...wanted]);
+});
+
+test("a run may cut only when it is express, driven, not planned and not marked, and a marked issue is after in any run", () => {
+  const either = [false, true];
+  const all = either.flatMap((express) =>
+    either.flatMap((driven) =>
+      either.flatMap((planned) => either.map((marked) => ({ express, driven, planned, marked }))),
+    ),
+  );
+  assert.equal(all.length, 16);
+  for (const at of all) {
+    const may = at.express && at.driven && !at.planned;
+    assert.equal(cutStanceOf(at), at.marked ? "after" : may ? "may" : "no", JSON.stringify(at));
+  }
+  assert.equal(all.filter((at) => cutStanceOf(at) === "may").length, 1);
+  assert.equal(all.filter((at) => cutStanceOf(at) === "after").length, 8);
 });

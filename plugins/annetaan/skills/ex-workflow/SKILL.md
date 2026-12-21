@@ -27,7 +27,9 @@ with `level=<level>` among them when the user gives one.
    worktree `<WT>` and its name `<name>`.
 2. **No pull request, or a draft one**: end with workflow's report, and say why nothing was merged: workflow stopped
    before a pull request, or the review did not approve a task and its draft waits for you. Every other stop of
-   workflow ends here too.
+   workflow ends here too. Two ends are no stop, and there is nothing to merge: the run cut its issue into planned
+   issues, or closed an issue that was cut because nothing was left (**A cut, or nothing left** in
+   `<plugin>/skills/workflow/standalone.md`).
 3. **Merge it.** Keep the count of conflict tries, from 0, and the `level=<level>` of the args. Run this with
    `run_in_background`, because waiting on the checks can outlast a foreground command, and wait for it to exit:
 

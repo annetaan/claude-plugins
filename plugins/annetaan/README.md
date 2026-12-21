@@ -43,7 +43,8 @@ worktree of its own.
 issue labelled `planned` and blocked by the issues it waits on. It writes no code. From there a planned issue is carried like
 any other: `/annetaan:workflow #<issue>` carries it in one run and one pull request, one commit per task, the merge closes
 the issue, and `/annetaan:cleanup` tidies up after the run. In a repository that turned express mode on, `ex-workflow`
-or a drive of `ex-drive` runs it without you.
+or a drive of `ex-drive` runs it without you. A run that a drive started may also call `plan-issues` itself, to cut its
+issue into parts that run in parallel ([ex-drive](#ex-drive)).
 
 `cleanup` also tidies up after a `settings` or `.worktreeinclude` proposal.
 
@@ -102,7 +103,7 @@ Keep your initiatives in a roadmap file, and put on GitHub only the planned issu
 | --- | --- |
 | a planned issue | an issue, label `planned` ([format.md](shared/format.md)) |
 | the initiative's roadmap entry | the `Roadmap:` line on one planned issue |
-| your decisions on a planned issue | ticked checkboxes in it |
+| your decisions on a planned issue | ticked checkboxes in it; one whose `Decided:` line ends in `(by model)` is a model's |
 | an issue waiting on another | blocked-by |
 | a person's run took it | `doing` label, assigned to that person |
 | a drive runs it | `driving` label, assigned to that member |
@@ -202,7 +203,9 @@ a draft pull request headed `## Not approved`, and nothing merges it. A reposito
 before it makes a worktree. When the pull request conflicts with the default branch, also because that branch moved
 while the checks ran, `ex-workflow` resolves the conflict as `/annetaan:workflow` does for an open pull request, then
 tries the merge again, up to 3 times. After that, or when a resolution pushes nothing, the pull request stays open for
-you. `mode=express` in the args of `/annetaan:workflow` runs express mode without the merge.
+you. `mode=express` in the args of `/annetaan:workflow` runs express mode without the merge. A run that
+[ex-drive](#ex-drive) started may end with nothing to merge, because it cut its issue into planned issues, or because
+those had already done all of it.
 
 What it needs: what `workflow` needs, and push access to the default branch.
 
@@ -224,14 +227,15 @@ drawn as if the request had always been required and moves existing code, contra
 better shape, and what moves is in the design you approve.
 
 You answer the plan-level questions and see the planned issues in stages, with the reason for each wait. Nothing reaches
-GitHub before you approve them. Every one starts from the default branch and becomes one pull request into it. When
+GitHub before you approve them, except when a run that [ex-drive](#ex-drive) started cuts its own issue. Every one starts from the default branch and becomes one pull request into it. When
 the request is a roadmap entry, one planned issue of the last stage, the one with the lowest number, carries a
 `Roadmap:` line naming the file and the entry, and the last task of its run takes the entry out.
 
 Each question only you can answer is a decision, a few options as checkboxes with one recommended, and each option says
 what it changes. A decision about how something looks or feels may also say what would be built to try each option, on a
 `Try it:` line ([try-it](#try-it)). A decision still open in the issue is asked when its run starts, and one
-you ticked on GitHub counts as answered. What a model settled from the code, the history or an experiment is under
+you ticked on GitHub counts as answered. When a run that [ex-drive](#ex-drive) started cuts its issue, the planner ticks
+the recommended option of each decision that can be taken back, with a `Decided:` line that ends in `(by model)`. What a model settled from the code, the history or an experiment is under
 `### Model decisions` in the issue's design. You overturn one with a comment on the issue before its run starts.
 
 `/annetaan:workflow #<issue>` then carries a planned issue. Start it once every issue it waits on is merged, which is when they
@@ -345,7 +349,7 @@ The formats are in [`story-format.md`](skills/experience-video/story-format.md),
 
 `/annetaan:pr-humans` ([details](skills/pr-humans/SKILL.md)) records how people took part in a pull request, open,
 merged or closed, as one comment on it. The comment has three parts: where the work came from, what a person decided
-(boxes ticked in a planned issue's Decisions, a design approved, a question answered) and what a person edited or
+(boxes a person ticked in a planned issue's Decisions, a design approved, a question answered) and what a person edited or
 reviewed by hand. Each line says whether it is confirmed or inferred and from what, and a part with nothing to go on
 says it does not know.
 
@@ -485,11 +489,21 @@ widely. This saves merge work and is no guarantee: the records are predictions, 
 named, and two drives can pick from different reads. Each run starts with your own settings and
 permissions.
 
+A run the drive started may find that its issue holds parts that can run in parallel. It then has `plan-issues` file
+them as planned issues, without asking you: starting the drive is your consent. A question on the cut that cannot be
+taken back still comes to you, before anything is filed. The issue stays open and blocked by the planned issues, and one
+`**[plan-issues]** Cut` comment on it lists them. The drive starts them like any other issue, and once all are merged it
+starts the first one again: that run builds what is left, or closes the issue with the evidence when nothing is. An
+issue is cut once. When the filing fails halfway, the issue comes back to you with `ask` and a comment that says how to
+keep what was filed and how to drop it.
+
 Between reports a script runs the drive's rounds itself, every 2 minutes and whenever a run's turn ends, and the drive
 speaks only when something changed: a run started, closed or was handed back, the report says something new, a run's
 turn ended, or the time a hold for usage ends came. A run that ends its turn after its issue
 closed has merged and cleaned up, unless the issue is assigned to another account by then: the drive closes its tab.
-A run that asks a question, stops on an error, ends with its issue open, or whose Claude Code exits is handed back to you on its issue. When the issue is still yours, the drive
+A run that cut its issue ends with the issue open: the drive takes your account and `driving` off it, closes the tab and
+writes nothing else on it. Any other run that asks a question, stops on an error, ends with its issue open, or whose
+Claude Code exits is handed back to you on its issue. When the issue is still yours, the drive
 posts one `**[ex-drive]**` comment there with what the run needs from you: the questions it wrote down and nobody
 answered, the open review findings and the draft pull request, the reason it wrote into `IMPOSSIBLE.md`, which kind of
 stop it was, such as a permission prompt or the usage limit, and the `claude --resume` command that opens its session.
