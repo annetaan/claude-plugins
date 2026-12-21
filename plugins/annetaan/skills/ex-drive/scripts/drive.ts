@@ -276,7 +276,8 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         round that closes an ex-deps terminal. The drive edits the dashboard's body whenever it differs from what it
         renders, with no lock. A run starts only after the
         drive's login won the claim on its issue. The drive reads the issue again, and drops the claim or the takeover
-        with nothing written on it when a person labelled the issue doing since the round read it. Then it takes
+        with nothing written on it when, since the round read it, the issue was closed, labelled ask or doing, or
+        assigned to a login that is neither the drive's nor a silent one it takes over from. Then it takes
         the silent login off in a takeover, assigns the issue to its own and reads the issue once more. When
         another login's assigned event is the earliest, or the issue carries ask by then, because another drive
         returned it meanwhile, it takes its login off. When its login is not on the issue any more, or a person took

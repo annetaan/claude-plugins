@@ -57,13 +57,6 @@ export const givenBack = (issue: Pick<Claim, "open" | "labels" | "assignees">): 
   issue.labels.includes("ask") &&
   !byHand(issue.labels);
 
-export const stillOrphan = (claim: Claim, login: string): boolean =>
-  claim.open &&
-  assignedTo(claim.assignees, login) &&
-  claim.labels.includes("driving") &&
-  !claim.labels.includes("ask") &&
-  !byHand(claim.labels);
-
 export const holds = (claim: Claim, login: string): boolean =>
   claim.open && sameLogin(claim.winner, login);
 
@@ -72,6 +65,13 @@ export type Move<Next, Action, End> =
   | { readonly actions: readonly Action[]; readonly end: End };
 
 type Target = { readonly gone: readonly string[]; readonly orphan: boolean };
+
+const claimable = (claim: Claim, login: string, { gone, orphan }: Target): boolean =>
+  claim.open &&
+  !claim.labels.includes("ask") &&
+  !byHand(claim.labels) &&
+  claim.assignees.every((each) => sameLogin(each, login) || assignedTo(gone, each)) &&
+  (!orphan || (assignedTo(claim.assignees, login) && claim.labels.includes("driving")));
 
 export type ClaimNext =
   | ({ readonly step: "Claim" } & Target)
@@ -121,8 +121,8 @@ export const claimStep = (at: ClaimAt, login: string): Move<ClaimNext, ClaimActi
         ? { actions: [], next: { step: "ClaimRead", gone: at.gone, orphan: at.orphan } }
         : { actions: [], end: "dropped" };
     case "ClaimRead": {
-      const { claim, gone, orphan } = at;
-      if (orphan ? !stillOrphan(claim, login) : byHand(claim.labels)) {
+      const { claim, gone } = at;
+      if (!claimable(claim, login, at)) {
         return { actions: [], end: "dropped" };
       }
       return {

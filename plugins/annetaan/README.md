@@ -476,14 +476,16 @@ blocked-by relationships and the records are current, and picks nothing until th
 fails to judge an issue, the drive first starts what else is ready, then tries ex-deps once more. After 2 failed tries
 on one text it leaves that issue to you and goes on with the others: the digest and the `deps-dashboard` issue name it,
 and the drive tries again once you edit it. While any ex-deps run holds its lock, whether a drive or you started it,
-the drive starts neither ex-deps nor a run. Before a run starts, the drive claims its issue: it assigns the issue to
-your account, reads it again and labels it `driving`. An issue you took by hand meanwhile carries `doing`, and the
-drive leaves it to you as it is. When your account was taken off the issue meanwhile, the drive writes nothing more on
-it. Then it starts up to `runs` runs at once, three by default, each in a tab of its own with Remote Control named
-`<space>: #<n>`: `/annetaan:ex-workflow` with the issue, also for one labelled `project`. It picks only issues that no
-open issue blocks, and leaves alone an issue labelled `doing`. Work already begun goes first: its own runs to take up
-again, then a silent machine's issues, then the rest. Within each of these the issue likely to conflict with the fewest
-others that can start now goes first, so that more runs fit side by side, and equal ones go by number.
+the drive starts neither ex-deps nor a run. Before a run starts, the drive claims its issue: it reads the issue once
+more, assigns it to your account, reads it again and labels it `driving`. When the first of these reads shows the issue
+closed, labelled `ask` or `doing`, or assigned to anybody but you and a silent member it takes over from, the drive
+writes nothing on it and starts nothing there. An issue you took by hand meanwhile carries `doing`, and the drive leaves
+it to you as it is. When your account was taken off the issue meanwhile, the drive writes nothing more on it. Then it
+starts up to `runs` runs at once, three by default, each in a tab of its own with Remote Control named `<space>: #<n>`:
+`/annetaan:ex-workflow` with the issue, also for one labelled `project`. It picks only issues that no open issue blocks,
+and leaves alone an issue labelled `doing`. Work already begun goes first: its own runs to take up again, then a silent
+machine's issues, then the rest. Within each of these the issue likely to conflict with the fewest others that can start
+now goes first, so that more runs fit side by side, and equal ones go by number.
 
 An issue that conflicts with many others could wait for ever that way. So once a higher-numbered issue started before
 it 12 hours ago or more, it goes before the others of its group, and while a drive's run is in its way, no issue of the
@@ -576,8 +578,10 @@ drive also reads the usage while ex-deps runs, at most every 10 minutes, so that
 drive takes no lock: it reads the lock of [ex-deps](#ex-deps) on the `deps-dashboard` issue. A drive of an older plugin
 version still takes a lock of its own and runs ex-deps without the ex-deps lock, so each member updates the plugin.
 
-When two machines claim one issue at once, the earlier assignment wins and the other drive takes itself off. An issue
-another drive returned meanwhile carries `ask`, and the drive takes your account off it and starts nothing there.
+A drive that finds an issue already taken by another member's drive when it comes to claim it writes nothing there. When
+two machines claim one issue at once, so that both read it before either is assigned, the earlier assignment wins and
+the other drive takes itself off. When another drive returns the issue while yours claims it, the issue carries `ask`,
+and the drive takes your account off it and starts nothing there.
 
 When several members could start an issue, it goes to the one with the most weekly usage to spare: that member takes
 as many issues as it has free slots, in the order [above](#ex-drive), then the next one. The spare is what the member
@@ -593,14 +597,14 @@ issue the other runs.
 
 Who holds an issue shows on the issue itself: its assignee and `driving`. A machine whose comment has not changed for 15
 minutes is silent, and another drive takes over the issues assigned to its account and labelled `driving`, whatever the
-comment shows, but never an issue labelled `doing`, which a member took up by hand. It announces each takeover
-first, as `Taking over: #<n> from <login>` in its own comment, and drops it, writing nothing on the issue, when the
-silent machine came back or began to give the issue back meanwhile, or a person took the issue by hand. When the silent
-machine comes back, it closes the tabs of the issues it no longer holds or another machine is taking over from it, and
-writes nothing on those issues. When the takeover was dropped, it starts the issue again at a later tick. A machine that
-stops in the middle of a takeover leaves its announcement behind. Until that machine's next tick, which clears the line,
-the machine it named does not run the issue, nobody runs it while it is assigned to nobody, and a third drive may still
-take it over. Delete its comment when the machine is gone for good.
+comment shows, but never an issue labelled `doing`, which a member took up by hand. It announces each takeover first, as
+`Taking over: #<n> from <login>` in its own comment, and drops it, writing nothing on the issue, when the silent machine
+came back or began to give the issue back meanwhile, or the issue was closed, labelled `ask`, assigned to another login
+or taken by hand by a person. When the silent machine comes back, it closes the tabs of the issues it no longer holds or
+another machine is taking over from it, and writes nothing on those issues. When the takeover was dropped, it starts the
+issue again at a later tick. A machine that stops in the middle of a takeover leaves its announcement behind. Until that
+machine's next tick, which clears the line, the machine it named does not run the issue, nobody runs it while it is
+assigned to nobody, and a third drive may still take it over. Delete its comment when the machine is gone for good.
 
 So two machines may run one issue for a short time, from the moment the silent one wakes to its first tick. The
 assignee decides which of them goes on. Each run reads its issue once more right before it merges, and merges nothing
