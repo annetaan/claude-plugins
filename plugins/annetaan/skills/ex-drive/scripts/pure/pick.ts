@@ -3,6 +3,7 @@ import {
   blockersOf,
   conflictingFiles,
   holdsOf,
+  reachOf,
   type Edge,
 } from "../../../../scripts/pure/deps-graph.ts";
 import type { FileTouch } from "../../../../scripts/pure/deps-record.ts";
@@ -277,21 +278,34 @@ export const candidatesOf = (state: TickState, round: Round): readonly OpenIssue
 
 const filesOf = (issue: OpenIssue): readonly FileTouch[] => issue.record?.files ?? [];
 
+const edgesOf = (issues: readonly OpenIssue[]): readonly Edge[] =>
+  issues.flatMap((issue) => issue.blockedBy.map((by) => ({ blocked: issue.number, by })));
+
+const waitersOf = (edges: readonly Edge[]): ReadonlyMap<number, readonly number[]> =>
+  new Map(
+    [...Map.groupBy(edges, (edge) => edge.by)].map(
+      ([by, held]: readonly [number, readonly Edge[]]) =>
+        [by, held.map((edge) => edge.blocked)] as const,
+    ),
+  );
+
 type Ready = {
   readonly number: number;
+  readonly unlocks: number;
   readonly start: RunStart;
   readonly files: readonly FileTouch[];
 };
 
-const readyOf = (issue: OpenIssue): Ready => ({
+const readyOf = (issue: OpenIssue, waiters: ReadonlyMap<number, readonly number[]>): Ready => ({
   number: issue.number,
+  unlocks: reachOf(waiters, issue.number).size,
   start: { kind: "workflow", issue: issue.number, url: issue.url },
   files: filesOf(issue),
 });
 
 type Conflicts = (a: readonly FileTouch[], b: readonly FileTouch[]) => boolean;
 
-const fewestConflictsFirst = (
+const mostUnlocksThenFewestConflicts = (
   ready: readonly Ready[],
   conflicts: Conflicts,
   limit: number,
@@ -308,7 +322,9 @@ const fewestConflictsFirst = (
     const left = numbersOf(rest);
     const rivalsLeft = ({ number }: Ready): number =>
       [...(rivals.get(number) ?? [])].filter((n) => left.has(n)).length;
-    const [next] = rest.toSorted((a, b) => rivalsLeft(a) - rivalsLeft(b) || byNumber(a, b));
+    const [next] = rest.toSorted(
+      (a, b) => b.unlocks - a.unlocks || rivalsLeft(a) - rivalsLeft(b) || byNumber(a, b),
+    );
     if (next === undefined) {
       break;
     }
@@ -354,9 +370,10 @@ const startable = (
     }
   }
   const others = ready.filter((issue) => !isOverdue(issue) && isFree(issue));
-  return [...picked, ...fewestConflictsFirst(others, conflicts, limit - picked.length)].map(
-    ({ start }) => start,
-  );
+  return [
+    ...picked,
+    ...mostUnlocksThenFewestConflicts(others, conflicts, limit - picked.length),
+  ].map(({ start }) => start);
 };
 
 type Rank = "held" | "orphan" | "begun" | "new" | "none";
@@ -466,7 +483,8 @@ export const plan = (state: TickState): Plan => {
   const overtaken = new Map(
     [...state.overtaken].filter(([issue]: readonly [number, number]) => waiting.has(issue)),
   );
-  const ready = candidates.map(readyOf);
+  const waiters = waitersOf(edgesOf(state.issues));
+  const ready = candidates.map((issue) => readyOf(issue, waiters));
   const slots =
     round.free === 0
       ? 0
@@ -518,10 +536,7 @@ export const overtakenAfter = (
 
 export const holdWaits = (issues: readonly OpenIssue[]): readonly HoldWait[] => {
   const holds = new Set(issues.filter((issue) => issue.hold).map((issue) => issue.number));
-  const edges: readonly Edge[] = issues.flatMap((issue) =>
-    issue.blockedBy.map((by) => ({ blocked: issue.number, by })),
-  );
-  const blockers = blockersOf(edges);
+  const blockers = blockersOf(edgesOf(issues));
   const urls = new Map(issues.map((issue) => [issue.number, issue.url]));
   const blocked = new Map<number, readonly string[]>();
   for (const issue of issues.filter((i) => i.inSet).toSorted(byNumber)) {

@@ -308,11 +308,12 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         annetaan-run.json, which the worktree's creation writes into its git directory, names the run's terminal.
         Issues go to the member with the most weekly usage to spare. The drive starts ex-deps and its own orphans
         whatever is left. Every other issue that can start is dealt out, first the ones begun (a silent machine's
-        issues), then the new ones. Within each of these, and within the drive's own orphans, the issue likely to
-        conflict with the fewest others that can start now goes first, counted again after each one taken, and equal
-        ones go by number. An issue starts only when its ex-deps record is likely to conflict neither with an issue
-        worked on now, in the set or outside it, nor with one that comes before it: the drive's own orphans, then the
-        begun ones, whether or not they can start, then the new ones picked in this round.
+        issues), then the new ones. Within each of these, and within the drive's own orphans, the issue that the most
+        open issues wait for, directly or through others, goes first. Equal ones go by the fewest others that
+        can start now and are likely to conflict with them, counted again after each one taken, then by number.
+        An issue starts only when its ex-deps record is likely to conflict neither with an issue worked on now,
+        in the set or outside it, nor with one that comes before it: the drive's own orphans, then the begun
+        ones, whether or not they can start, then the new ones picked in this round.
         An issue is overtaken when a higher-numbered one starts while it could start and was not picked. Each drive
         writes the overtaken issues, and since when, into its heartbeat as Overtaken: #<n> (since <time>), and every
         drive goes by the earliest time in the heartbeats that are not silent. An issue overtaken

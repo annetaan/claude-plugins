@@ -241,10 +241,10 @@ races:
   and its assignment. The drive starts nothing, but its login stays assigned.
 - More than one file, a directory that covers a path, the files the `merge-resolver` settles, and the needs between
   issues. `tests/ex-deps-graph.test.ts` checks them.
-- The order inside a rank of the pick: the fewest conflicts first, an issue overtaken 12 hours ago before the others,
-  the place it keeps behind a drive's run, and the slot that an issue whose claim failed leaves to the next one. The
-  model's two issues are drawn alike, so which goes first changes no promise, and a kept place only starts less.
-  `tests/ex-drive-pick.test.ts` checks them.
+- The order inside a rank of the pick: the issue that unlocks the most first, then the fewest conflicts, an issue
+  overtaken 12 hours ago before the others, the place it keeps behind a drive's run, and the slot that an issue whose
+  claim failed leaves to the next one. The model's two issues are drawn alike, so which goes first changes no promise,
+  and a kept place only starts less. `tests/ex-drive-pick.test.ts` checks them.
 - The order between the ranks of the pick, and the rule that the round closing an ex-deps tab starts no other. The
   model follows both, and no promise breaks without them. `tests/ex-drive-pick.test.ts` checks them.
 

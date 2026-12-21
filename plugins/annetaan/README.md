@@ -482,13 +482,14 @@ drive leaves it to you as it is. When your account was taken off the issue meanw
 it. Then it starts up to `runs` runs at once, three by default, each in a tab of its own with Remote Control named
 `<space>: #<n>`: `/annetaan:ex-workflow` with the issue, also for one labelled `project`. It picks only issues that no
 open issue blocks, and leaves alone an issue labelled `doing`. Work already begun goes first: its own runs to take up
-again, then a silent machine's issues, then the rest. Within each of these the issue likely to conflict with the fewest
-others that can start now goes first, so that more runs fit side by side, and equal ones go by number.
+again, then a silent machine's issues, then the rest. Within each of these the issue that the most open issues wait for,
+directly or through others, goes first. Equal ones go by the fewest others that can start now and are likely to conflict
+with them, so that more runs fit side by side, then by number.
 
-An issue that conflicts with many others could wait for ever that way. So once a higher-numbered issue started before
-it 12 hours ago or more, it goes before the others of its group, and while a drive's run is in its way, no issue of the
-group likely to conflict with it starts. It holds nothing back while it waits for a person's work, an issue labelled
-`ask` or another issue that keeps its place this way.
+An issue that few others wait for, or that conflicts with many, could wait for ever that way. So once a higher-numbered
+issue started before it 12 hours ago or more, it goes before the others of its group, and while a drive's run is in its
+way, no issue of the group likely to conflict with it starts. It holds nothing back while it waits for a person's work,
+an issue labelled `ask` or another issue that keeps its place this way.
 
 It never starts an issue whose ex-deps record shows changes likely to conflict with those of an issue that is worked
 on, was begun when it was not, or was picked before it (both change the same section of a file, or one changes it

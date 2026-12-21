@@ -1386,6 +1386,54 @@ test("the conflicts are counted again after each issue taken, and ties go by num
   assert.deepEqual(startedNumbers(state({ runs: 3, issues: apart })), [6, 7, 8]);
 });
 
+const waitingFor = (number: number, ...blockedBy: readonly number[]): OpenIssue =>
+  issue(number, { blockedBy });
+
+test("the issue that unlocks the most, directly and through other issues, goes first", () => {
+  const chain = [waitingFor(20, 9), waitingFor(21, 20), waitingFor(22, 21)];
+  const pair = [waitingFor(23, 5), waitingFor(24, 5)];
+  const s = state({ runs: 1, issues: [issue(4), issue(5), issue(9), ...chain, ...pair] });
+  assert.deepEqual(startedNumbers(s), [9]);
+  assert.deepEqual(startedNumbers({ ...s, runs: 3 }), [9, 5, 4]);
+  const hubUnlocks = state({ runs: 4, issues: [HUB, ...SPOKES, waitingFor(20, 1)] });
+  assert.deepEqual(startedNumbers(hubUnlocks), [1]);
+  const outOfReach = [
+    issue(20, { blockedBy: [9, 5], inSet: false, hold: true, labels: ["ask"] }),
+    issue(21, { blockedBy: [9], assignees: ["other"], labels: ["doing"] }),
+  ];
+  const held = state({ runs: 1, issues: [issue(5), issue(9), ...outOfReach] });
+  assert.deepEqual(startedNumbers(held), [9]);
+});
+
+test("the unlock count orders own orphans and begun issues too, and never moves an issue between groups", () => {
+  const mine = { assignees: [ME], labels: ["driving"] };
+  const gone = { assignees: ["gone"], labels: ["driving"] };
+  const s = state({
+    runs: 6,
+    silent: new Map([["gone", null]]),
+    issues: [
+      issue(1),
+      issue(2),
+      issue(3, gone),
+      issue(4, gone),
+      issue(5, mine),
+      issue(6, mine),
+      waitingFor(20, 6),
+      waitingFor(21, 4),
+      waitingFor(22, 2),
+      waitingFor(23, 2),
+    ],
+  });
+  assert.deepEqual(startedNumbers(s), [6, 5, 4, 3, 2, 1]);
+});
+
+test("equal unlock counts go by the fewest conflicts, then by number", () => {
+  const waiting = [waitingFor(20, 1), waitingFor(21, 2), waitingFor(22, 3), waitingFor(23, 4)];
+  const s = state({ runs: 4, issues: [HUB, ...SPOKES.toReversed(), ...waiting] });
+  assert.deepEqual(startedNumbers(s), [2, 3, 4]);
+  assert.deepEqual(startedNumbers({ ...s, runs: 1 }), [2]);
+});
+
 test("an issue overtaken 12 hours ago goes first, and one overtaken a moment later does not", () => {
   const hubSince = (sinceMs: number) =>
     startedNumbers(
@@ -1612,7 +1660,14 @@ test("two drives that read the same state share the same issues in the same orde
         runs: 3,
         login,
         others: [{ login: other, free: 3, weekly: null }],
-        issues: [HUB, files(3, ["b"]), files(4, ["c"]), files(5, ["z"]), ...held],
+        issues: [
+          HUB,
+          files(3, ["b"]),
+          files(4, ["c"]),
+          files(5, ["z"]),
+          waitingFor(20, 5),
+          ...held,
+        ],
         overtaken: new Map([[1, LONG_AGO]]),
       }),
     ).shared.map((start) => start.issue);
@@ -1625,7 +1680,7 @@ test("two drives that read the same state share the same issues in the same orde
   const orphan = files(8, ["a", "q"], { assignees: ["ann"], labels: ["driving"] });
   const third = files(9, ["q"], { assignees: ["cat"], labels: ["driving"] });
   for (const [held, expected] of [
-    [[halfway], [3, 4, 5]],
+    [[halfway], [5, 3, 4]],
     [[orphan, third], [5]],
   ] as const) {
     assert.deepEqual(sharedBy("ann", "bob", held), expected);
