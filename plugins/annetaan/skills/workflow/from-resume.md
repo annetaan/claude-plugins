@@ -62,7 +62,7 @@ Tell the user in one message where the run stands:
 
 - the worktree `<WT>`, the branch, `base: <base>` and `START`, short
 - the design: the first heading of `<WORKDIR>/design.md`
-- the commits since the start, from `progress`
+- the plan: the task names from `tasks`, numbered, and the commits since the start from `progress`, one per task done
 - what is in flight: `next` and `scope`, whether the working tree holds uncommitted changes, whether a merge is in
   progress, and in a scope its round, its last verdict, the open findings and the seats whose file of the round is in
 - what comes next, in one line: the section **The step** in `recover.md` names for `next`
@@ -81,7 +81,7 @@ removes it, and that anything uncommitted in `<WT>` goes with it.
 ## Changing the design
 
 Send the user's change, as they wrote it, through **Sending to the design session** in `SKILL.md`, naming
-`<WORKDIR>/design.md` and asking the design session to rewrite it where the change touches the design, against the
+`<WORKDIR>/design.md` and `<WORKDIR>/plan.md` and asking the design session to rewrite them where the change touches the design, only the tasks not yet committed, against the
 code as it stands in the working tree, untracked files included. On `agy`, a failed turn starts a fresh design session
 on `claude` instead of stopping; record it with `<plugin>/scripts/flow.sh design-session <WT> claude`. With
 `designSession` null no design exists yet: go on at **The step** in `recover.md`, and send the change once the design

@@ -61,7 +61,7 @@ export type ProbeResult = { readonly exit: number; readonly output: string };
 
 const D = DIGIT;
 const POSITIVE = `[1-9]${D}*`;
-export const SCOPE = "work|merge";
+export const SCOPE = `task-${POSITIVE}|merge`;
 const SCOPE_NAME = new RegExp(`^(?:${SCOPE})$`, "u");
 const ROUND_NAME = new RegExp(
   `^(${SCOPE})-round-(${POSITIVE})(?:-(a|b|reply|evidence))?\\.md$`,
@@ -105,7 +105,10 @@ export type LintCode =
   | "parts"
   | "landed"
   | "overturn"
-  | "questions";
+  | "questions"
+  | "tasks"
+  | "number"
+  | "reason";
 
 export type LintReason = { readonly code: LintCode; readonly fix: string };
 
@@ -114,7 +117,7 @@ export type LintResult = { readonly kind: string | null; readonly reasons: reado
 const NONE_ALONE = "write `None.` alone in a section with nothing in it";
 
 export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
-  name: "name the file `<scope>-round-<r>-a.md` or `<scope>-round-<r>-b.md` (seat), `<scope>-round-<r>-reply.md`, `<scope>-evidence.md` or `<scope>-round-<r>-evidence.md`, or `decisions.md`, with `<scope>` one of `work` or `merge`; a round file `<scope>-round-<r>.md` is written by `flow.sh round` and never linted",
+  name: "name the file `<scope>-round-<r>-a.md` or `<scope>-round-<r>-b.md` (seat), `<scope>-round-<r>-reply.md`, `<scope>-evidence.md` or `<scope>-round-<r>-evidence.md`, or `decisions.md`, with `<scope>` one of `task-<k>` or `merge`; a round file `<scope>-round-<r>.md` is written by `flow.sh round` and never linted",
   id: "number the findings `### 1. <title>`, `### 2. <title>` and on, counting from 1 in order",
   finding: "give each finding exactly one `Command:`, one `Printed:` and one `Required:` line",
   command:
@@ -146,6 +149,11 @@ export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
     "put under `### To overturn it` one fenced block alone whose first line is `/annetaan:workflow <the full request>`, with no placeholder",
   questions:
     "write one `Area: question` entry per `Answered: ... (by model)` line of `design.md`, and no other",
+  tasks:
+    "put the tasks under one `## Tasks` heading, each as `### <k>. <name>`, with at least one task",
+  number: "number the tasks `### 1. <name>`, `### 2. <name>` and on, counting from 1 with no gap",
+  reason:
+    "follow each task heading with a line `Reason: <what a reviewer can judge in this task without reading the others>`, or `Reason: whole` in a plan of one task",
 };
 
 export const sectionsFix = (kind: string): string => {
@@ -178,6 +186,9 @@ const REASONS: readonly Exclude<LintCode, "name">[] = [
   "landed",
   "overturn",
   "questions",
+  "tasks",
+  "number",
+  "reason",
 ];
 const SEAT_NAMES: readonly string[] = SEATS;
 
@@ -644,19 +655,80 @@ export const draftText = (
 ): string =>
   `# ${scope}, round ${r}, draft\n\n## Earlier findings\n\n${earlierLines.join("\n") || "None."}\n\n## New findings\n\n${newBlocks.join("\n\n") || "None."}\n\n## Dropped\n\n${droppedLines.join("\n")}\n`;
 
-export type RecordCounts = { readonly rounds: number; readonly findings: number };
+export type RecordCounts = {
+  readonly tasks: number;
+  readonly rounds: number;
+  readonly findings: number;
+};
 
 export const recordCounts = (dir: ReviewDir): RecordCounts => {
-  const counted = reviewNames(dir).filter((name) => {
+  const counted = reviewNames(dir).flatMap((name) => {
     const kind = reviewKind(name);
-    return kind !== null && kind.kind === "round" && kind.scope === "work";
+    return kind !== null && kind.kind === "round" && kind.scope !== "merge"
+      ? [{ scope: kind.scope, name } as const]
+      : [];
   });
   return {
+    tasks: new Set(counted.map(({ scope }) => scope)).size,
     rounds: counted.length,
     findings: counted.reduce(
-      (sum, name) =>
+      (sum, { name }) =>
         sum + section(parseReview(dir, `review/${name}`), "New findings").blocks.length,
       0,
     ),
   };
 };
+
+const TASK_HEADING = new RegExp(`^### (${D}+)\\.\\s+(\\S.*)$`, "u");
+const REASON_LINE = /^Reason: \S/u;
+
+type PlanTask = { readonly k: number; readonly name: string; readonly reason: boolean };
+
+const planHeadings = (text: string): readonly PlanTask[] | null => {
+  const found: PlanTask[] = [];
+  let fenced = false;
+  let inTasks = false;
+  let seen = false;
+  let waiting = false;
+  for (const line of splitLines(text)) {
+    if (FENCE.test(line)) {
+      fenced = !fenced;
+      waiting = false;
+    } else if (!fenced && line.startsWith("## ")) {
+      inTasks = !seen && line.slice(3).trim() === "Tasks";
+      seen ||= inTasks;
+      waiting = false;
+    } else if (!fenced && inTasks) {
+      const heading = TASK_HEADING.exec(line);
+      if (heading !== null) {
+        found.push({ k: Number(heading[1]), name: (heading[2] ?? "").trim(), reason: false });
+        waiting = true;
+      } else if (waiting && line.trim() !== "") {
+        const last = found.pop();
+        if (last !== undefined) {
+          found.push({ ...last, reason: REASON_LINE.test(line) });
+        }
+        waiting = false;
+      }
+    }
+  }
+  return seen ? found : null;
+};
+
+export const planReasons = (text: string): readonly LintReason[] => {
+  const tasks = planHeadings(text);
+  const found = new Set<LintCode>();
+  if (tasks === null || tasks.length === 0) {
+    found.add("tasks");
+  }
+  if (tasks !== null && !tasks.every((task, i) => task.k === i + 1)) {
+    found.add("number");
+  }
+  if (tasks !== null && !tasks.every((task) => task.reason)) {
+    found.add("reason");
+  }
+  return ordered(found, "");
+};
+
+export const planTasks = (text: string): readonly string[] | null =>
+  planReasons(text).length === 0 ? (planHeadings(text) ?? []).map((task) => task.name) : null;

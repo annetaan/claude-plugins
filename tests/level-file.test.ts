@@ -379,8 +379,9 @@ const record = (
   rounds: number,
   findings: number,
   designRunner = "claude",
+  tasks = 1,
 ) =>
-  `Level: ${level} (${source}) · design ${designRunner} · rounds ${rounds} · findings ${findings}`;
+  `Level: ${level} (${source}) · design ${designRunner} · tasks ${tasks} · rounds ${rounds} · findings ${findings}`;
 
 const merged = (number: number, mergedAt: string, body: string): MergedPr => ({
   number,
@@ -416,6 +417,11 @@ test("historyGroups keeps the last Level: line of each pull request and groups b
     merged(2, "2026-01-02T00:00:00Z", `Level: odd\n${record("standard", "file", 2, 0)}`),
     merged(4, "2026-01-04T00:00:00Z", "no record"),
     merged(5, "2026-01-05T00:00:00Z", "Level: standard (file) · rounds 1 · findings 0"),
+    merged(
+      6,
+      "2026-01-06T00:00:00Z",
+      "Level: standard (file) · design claude · rounds 1 · findings 0",
+    ),
   ]);
   assert.deepEqual(
     history.runs.map((r) => r.pr),
@@ -424,6 +430,7 @@ test("historyGroups keeps the last Level: line of each pull request and groups b
   assert.deepEqual(history.unread, [
     { pr: 2, line: "Level: odd" },
     { pr: 5, line: "Level: standard (file) · rounds 1 · findings 0" },
+    { pr: 6, line: "Level: standard (file) · design claude · rounds 1 · findings 0" },
   ]);
   const note = (n: number): string =>
     `only ${n} run${n === 1 ? "" : "s"}; ten runs is not enough to compare two designs`;
@@ -432,6 +439,7 @@ test("historyGroups keeps the last Level: line of each pull request and groups b
       level: "standard",
       source: "file",
       runs: 2,
+      tasks: 2,
       rounds: 5,
       findings: 1,
       reverted: 0,
@@ -447,6 +455,7 @@ test("historyGroups keeps the last Level: line of each pull request and groups b
       level: "high",
       source: "file",
       runs: 1,
+      tasks: 1,
       rounds: 3,
       findings: 2,
       reverted: 0,
@@ -461,6 +470,25 @@ test("historyGroups keeps the last Level: line of each pull request and groups b
   ]);
   assert.deepEqual(history.phases, []);
   assert.equal(history.decisionWaits.count, 0);
+});
+
+test("historyGroups counts sendBacks as rounds - tasks over a group whose runs have several tasks", () => {
+  const history = historyGroups([
+    merged(1, "2026-01-01T00:00:00Z", record("standard", "file", 3, 2, "claude", 3)),
+    merged(2, "2026-01-02T00:00:00Z", record("standard", "file", 5, 4, "agy", 2)),
+  ]);
+  assert.deepEqual(
+    history.runs.map((r) => [r.pr, r.tasks, r.rounds, r.findings]),
+    [
+      [1, 3, 3, 2],
+      [2, 2, 5, 4],
+    ],
+  );
+  const [group] = history.groups;
+  assert.deepEqual(
+    [group?.runs, group?.tasks, group?.rounds, group?.sendBacks, group?.sendBacksPerRun],
+    [2, 5, 8, 3, 1.5],
+  );
 });
 
 test("historyGroups puts the revert and 14-day fix signals on runs, groups and reverts", () => {
@@ -535,8 +563,8 @@ test("historyGroups reads Phase: lines into runs and phases, a pull request with
       [
         "body",
         "Phase: design 2026-01-01T00:00:00Z..2026-01-01T00:10:00Z",
-        "Phase: work 2026-01-01T00:10:00Z..2026-01-01T00:40:00Z",
-        "Phase: work-round-1 2026-01-01T00:40:00Z..2026-01-01T00:50:00Z",
+        "Phase: task-1 2026-01-01T00:10:00Z..2026-01-01T00:40:00Z",
+        "Phase: task-1-round-1 2026-01-01T00:40:00Z..2026-01-01T00:50:00Z",
         record("standard", "file", 1, 0),
       ].join("\n"),
     ),
@@ -553,8 +581,8 @@ test("historyGroups reads Phase: lines into runs and phases, a pull request with
   ]);
   assert.deepEqual(history.runs[0]?.phases, [
     { phase: "design", start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:10:00Z" },
-    { phase: "work", start: "2026-01-01T00:10:00Z", end: "2026-01-01T00:40:00Z" },
-    { phase: "work-round-1", start: "2026-01-01T00:40:00Z", end: "2026-01-01T00:50:00Z" },
+    { phase: "task-1", start: "2026-01-01T00:10:00Z", end: "2026-01-01T00:40:00Z" },
+    { phase: "task-1-round-1", start: "2026-01-01T00:40:00Z", end: "2026-01-01T00:50:00Z" },
   ]);
   assert.deepEqual(
     history.phases.map((p) => [p.phase, p.runs, p.totalSeconds, p.sampleNote]),

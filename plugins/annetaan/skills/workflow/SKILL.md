@@ -1,11 +1,11 @@
 ---
 name: workflow
-description: Runs one implementation end to end: design, an implementation session with review rounds, the commit once the review approves, or at an express round cap, then a finish that merges the base in and resolves its conflicts under review, pushes, opens a pull request, and files each design decision review seat a finds as an issue labelled `decision`, or with `decisions: pr` in the settings writes each one into the pull request body, or with `decisions: ask` asks the user to approve each one during review instead. Also resolves the conflicts of a pull request that is already open with the same review rounds, hands a conflict in a project's pull request from `pj/<n>` to pj-auto, and resumes a run whose session ended. A standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`. Use it only when the user names this skill or invokes /annetaan:workflow, when /annetaan:ex-workflow loads it, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), or to resume or finish a workflow run whose session ended ("resume the workflow run", "ワークフローを再開して"), because it spawns several sub-sessions, adds commits, opens pull requests, files the request of a standalone run as an issue or takes the one issue the request names, labelled `doing` and assigned to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
+description: Runs one implementation end to end: design and a plan of tasks, then for each task an implementation session with review rounds and one commit once the review approves, or at an express round cap, then a finish that merges the base in and resolves its conflicts under review, pushes, opens a pull request, and files each design decision review seat a finds as an issue labelled `decision`, or with `decisions: pr` in the settings writes each one into the pull request body, or with `decisions: ask` asks the user to approve each one during review instead. Also resolves the conflicts of a pull request that is already open with the same review rounds, hands a conflict in a project's pull request from `pj/<n>` to pj-auto, and resumes a run whose session ended. A standalone run works in a git worktree of its own, `.claude/worktrees/run-<stamp>`. Use it only when the user names this skill or invokes /annetaan:workflow, when /annetaan:ex-workflow loads it, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), or to resume or finish a workflow run whose session ended ("resume the workflow run", "ワークフローを再開して"), because it spawns several sub-sessions, adds commits, opens pull requests, files the request of a standalone run as an issue or takes the one issue the request names, labelled `doing` and assigned to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
 ---
 
 # workflow
 
-**A run is one change.** The design session writes the design into the run's work directory. One implementation session implements all of it, the review rounds read the whole change, and the approved change becomes one commit, or several when that helps a reader. A request of three parts or more that a reviewer can judge each on its own is no run: the design stops before any code and recommends `/annetaan:pj-plan` (**Design** in `standalone.md`).
+**A run is an ordered plan of tasks.** The design session writes the design and `<WORKDIR>/plan.md`, the tasks in order, each one a reviewer can judge without reading the others, and a request with nothing to gain from a split is a plan of one task. One implementation session implements the tasks in order, the review rounds read each task on its own, and each approved task becomes one commit (`loop.md`). A request too large for one review is carried as several tasks in one run and one pull request.
 
 You are the main session, and you are the **orchestrator.** Sub-agents design, implement and review. You pass work between them and you are the only window onto the human.
 
@@ -104,7 +104,7 @@ When no seat reported, step 1 of **Review** in `loop.md` starts them again.
 
 ## The prompts
 
-**You write no prompt of the loop, the finish, the merge task, the standalone design, its design review or the detail pass from an issue.** One command writes
+**You write no prompt of the loop, the finish, the merge task, the standalone design, its design review, the detail of a task or the detail pass from an issue.** One command writes
 each one, and the call that sends it is one line naming that file.
 
 ```bash
@@ -132,8 +132,9 @@ as the same object with its `kind`.
 | `design` | none | `workflow-design` | `Agent`, or `agy-agent.sh start` on `agy` |
 | `design-review` | none, standalone only | `workflow-design-reviewer` | `Agent`, or `agy-agent.sh start` on `agy` |
 | `decisions` | none | `workflow-reviewer` | `SendMessage` to seat a, or `Agent` when no seat a is left |
+| `detail` | `task-<k>`, `k` of 2 or more | `workflow-design` | **Sending to the design session**, beside the `commit` of the task before (**Commit** in `loop.md`) |
 
-The scope is `work`, the run's change, or `merge`. Send each file with one line:
+The scope is `task-<k>`, task `<k>` of `<WORKDIR>/plan.md`, or `merge`. Send each file with one line:
 
 ```
 Agent(subagent_type: "annetaan:<agent>", description: "...", model: "<model>", effort: "<effort>",
@@ -163,9 +164,9 @@ Every turn after the first reaches the design session this one way, in every ent
   start a fresh one with `Agent(subagent_type: "annetaan:workflow-design", ...)` and its `fallback`, as **The
   prompts** above says. The turn is Written to `<WORKDIR>/prompts/design-reply-<n>.md`,
   numbered as below, opening with `Read <the absolute path of $FLOW>/roles/design.md first and follow the role it
-  describes.` and naming `<WORKDIR>/design.md`, `<WORKDIR>/notes.md` in a run from an issue, on a standalone run the issue that holds
+  describes.` and naming `<WORKDIR>/design.md`, `<WORKDIR>/plan.md`, `<WORKDIR>/notes.md` in a run from an issue, on a standalone run the issue that holds
   the request, `#<n>` with `<n>` the `issue` of `flow.sh status <WT>`, and its read,
-  `gh issue view <n> --json title,body,comments`, the `Work directory:` and
+  `gh issue view <n> --json title,body,labels,comments`, the `Work directory:` and
   `Scratch: <WORKDIR>/scratch/design`, ending with the text of `$FLOW/prompts/worktree-line.md`, the real paths
   written for `<WT>` and `<MAIN>`, and goes with `agents.workflow-design` of `flow.sh status <WT>`.
 - When it is `agy`, Write the turn to `<WORKDIR>/prompts/design-reply-<n>.md`, `<n>` one past the highest
@@ -203,13 +204,15 @@ hands on to `run.json` there. A worktree holds one run.
 
 ## The run's files
 
-The design, the handover notes, the adaptations, the `check wanted:` lines, the restarts and the merge's design are
+The design, the plan and its details, the handover notes, the adaptations, the `check wanted:` lines, the restarts and the merge's design are
 files of `<WORKDIR>`, each with one writer.
 
 | File | Writer | Written |
 | --- | --- | --- |
 | `<WORKDIR>/run.json` | `flow.sh begin`, `flow.sh design-session` for its `designSession`, and `begin`, `design-session`, `prompt`, `seats`, `round` and `record` for its `phases` | once, at **Begin**, its `designSession` when the design session starts, and its `phases` when a phase starts or ends |
 | `<WORKDIR>/design.md` | standalone: the design session; from an issue: the main session | standalone: **Design** in `standalone.md`, and again when the answers come back; from an issue: right after `begin`, with `project.sh --design`, and after each redraw that goes on |
+| `<WORKDIR>/plan.md` | the design session | with the design, and again when **When the plan breaks** in `loop.md` redraws the remaining tasks |
+| `<WORKDIR>/detail/task-<k>.md` | the design session, standalone only | task 1 with the design, each later task during the commit of the task before (**Commit** in `loop.md`) |
 | `<WORKDIR>/design-review.md` | the main session, from the design reviewer's answer | standalone: once, in **Design review** in `standalone.md` |
 | `<WORKDIR>/notes.md` | the main session | from an issue and a sync, right after `begin` |
 | `<WORKDIR>/adaptations.md` | the main session, from an issue | on each adaptation the implementation session reports |

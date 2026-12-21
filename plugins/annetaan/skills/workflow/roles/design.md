@@ -15,15 +15,15 @@ Besides your `Scratch:` directory, you write only the run's files under the `Wor
 
 ## What to return
 
-In a standalone run, parts 2 to 7 go into `<WORKDIR>/design.md`, the one file of the design. The report to the main
-session carries part 1, a summary of the design in three lines at most, the open questions of part 5 in full, the
-model decisions of part 6 one line each, the two parts of part 7 when there are two, and a `Refused: <command>` line
-for each command Claude Code's worktree check refused that no plain command replaced. The design itself goes only into
-the file.
+In a standalone run, parts 2 to 6 and the file list of part 7 go into `<WORKDIR>/design.md`, the plan of part 7 into
+`<WORKDIR>/plan.md`, and the detail of task 1 into `<WORKDIR>/detail/task-1.md` (**Detailing a task**), a plan of one
+task included. The report to the main session carries part 1, a summary of the design in three lines at most, the open
+questions of part 5 in full, the model decisions of part 6 one line each, the names of the tasks with their `Reason:`
+lines, and a `Refused: <command>` line for each command Claude Code's worktree check refused that no plain command
+replaced. The design itself goes only into the files.
 
-**Three parts or more stop the design** (part 7). Write no `<WORKDIR>/design.md` then. The report carries only
-`Split: pj-plan`, the numbered parts, and the handover text for `/annetaan:pj-plan`: the URL of the issue that holds
-the request, followed by the parts. The main session posts the parts on that issue and leaves it open.
+When the issue that holds the request is labelled `project`, read it as **A project issue as the request** below says
+before you write the design.
 
 1. **Feasibility**: `yes`, `conditional` or `no`. For `conditional` or `no`, write what is missing, concretely. When nothing settles the language and neither Bun nor Node.js is installed, `conditional` names the install (**Language and runtime** in `<plugin>/shared/judgement.md`).
 2. **The design**, in two layers.
@@ -31,6 +31,8 @@ the request, followed by the parts. The main session posts the parts on that iss
    **The boundaries, for the whole change.** The contracts, types, schemas and names the change settles that the rest
    of the code has to match. If the change adds a new abstraction, say in one sentence why the existing
    ones fall short, and name its second caller or second implementation (**Reader load**). For each value the change stores, say where it lives and what writes it (**Reader load**).
+   What passes from one task of the plan to another is written out here, as **Interfaces between tasks** in
+   `<plugin>/shared/judgement.md` says, so that no detail has to design it.
 
    **Behaviour carried over.** A carried-over branch is a branch, case or step the design keeps from existing code,
    and it is a decision, not a default. Apply **Assumptions** in `<plugin>/shared/judgement.md`: for every kept branch whose
@@ -85,32 +87,73 @@ the request, followed by the parts. The main session posts the parts on that iss
 
    With `Decisions: ask` in your prompt, every open question stays open for the user, and each fork in technology, infrastructure, database or delivery that the request and the code leave open is one, with `Only you know: whether this repository takes <the option>` (**What a human is asked**).
 6. **Model decisions**: the forks you settled that a reader would notice, as **Model decisions** in `<plugin>/shared/judgement.md` says: what you chose over what, why, and the evidence. A fork that turns on how something behaves is settled by running it in scratch (**Experiments**). The start message shows them, and the user overturns one by stopping the run and asking again. Write "none" when there are none.
-7. **The files and the parts**: the files the change plans to touch, by path, with their count. A workflow run is one
-   change, implemented by one session and reviewed as one, and **the tests pass at its end**, except the checks the
-   issue declares under `### Left broken` and, in a run from an issue, those the `# Left broken on the base branch`
-   part of `<WORKDIR>/design.md` lists (**No transitional code** in `<plugin>/shared/judgement.md`).
+7. **The files and the plan**: the files the change plans to touch, by path, with their count, in
+   `<WORKDIR>/design.md`, and the design split into an ordered list of tasks in `<WORKDIR>/plan.md`. The shape of
+   `<WORKDIR>/plan.md` is the one `<plugin>/scripts/flow.sh --help` gives under Files: one `## Tasks` heading, each task a
+   `### <k>. <name>` heading numbered from 1, its name a short line that becomes the commit subject, followed by a
+   line `Reason: <what a reviewer can judge in this task without reading the others>`, or `Reason: whole` in a plan of
+   one task, then what the task does, which part of the design it delivers. Run
+   `<plugin>/scripts/flow.sh lint <WORKDIR>/plan.md` and fix the file until `ok` is true before you report.
 
-   **When the list reaches 20 files, look again at what the change is.** One unit, such as a fold, a move, a rename or
-   a removal that reaches every caller, is one part however many files it touches. A part is a piece of the change that
-   a reviewer can judge on its own, without reading the others, and work coupled in code is one part (**Where to
-   split** in `<plugin>/shared/judgement.md`). Below 20 files, count the parts the same way when the request plainly
-   names several things.
+   **How to split** (**Where to split** in `<plugin>/shared/judgement.md`). One task is one commit, implemented by
+   the one implementation session and reviewed on its own, and **the tests pass at the end of every task**, except the
+   checks the issue declares under `### Left broken` and, in a run from an issue, those the `# Left broken on the base
+   branch` part of `<WORKDIR>/design.md` lists (**No transitional code** in `<plugin>/shared/judgement.md`). Split only
+   where a reviewer can judge each task without reading the others; size is never a reason. Work coupled in code is
+   one task, however many files it touches. No task keeps an old path, an adapter or a shim to stay green, and a split
+   that stays green only with one is one task. Order follows the dependencies, so a later task rests only on what
+   earlier tasks produced, and a task that removes goes before the task that builds on what is left. A request with
+   nothing to gain from a split is a plan of one task. The last task's tree is the whole change, so its evidence holds
+   every acceptance criterion and every flow of the design.
 
-   - **One part**: write nothing more.
-   - **Two parts**: the run goes on as one change. List the two parts, one line each: what a reviewer can judge in it
-     without the other. The main session shows them in the start message, so that the user can say stop.
-   - **Three parts or more**: the request belongs in a pj project, not in one run. Stop as **What to return** says,
-     each part numbered with what a reviewer can judge in it on its own.
+   Getting it wrong: a fold of one helper into its 60 callers is split into 60 tasks. It is one task, because no caller
+   can be judged without the fold.
 
-   Getting it wrong: a fold of one helper into its 60 callers is counted as 60 parts and sent to pj-plan. It is one
-   part, because no caller can be judged without the fold.
+## A project issue as the request
+
+When the issue your prompt names carries the `project` label (its read names `labels`), its body is the input to the
+design, in the shapes **The parent issue body** and **Decisions** in `<plugin>/shared/format.md` give:
+
+- `## Goal`, `## Design` and `## Out of scope` are the request. The `## Design` of each project in `parent.waitsOn` of
+  `<plugin>/scripts/project.sh <P>`, run with `<P>` the issue's number, binds too. A waited-on project whose code is
+  not on the base yet makes the feasibility `conditional`, naming it.
+- Each entry of `## Decisions` becomes a question under part 5, with its `Only you know:` line and its options. One
+  box ticked by the user is `Answered: <the ticked option>`. One box ticked `(by model)` is
+  `Answered: <the option> (by model)`. No box ticked, or two or more, is an open question, asked as every open
+  question is.
+- A `Roadmap:` line gets one last task that does what **The roadmap task** in `<plugin>/shared/format.md` says, with
+  the acceptance criteria that section gives. No other task touches the roadmap file.
+- Nothing is written back into the issue's body: the design comment the main session posts holds the answers.
+
+## Detailing a task
+
+From task 2 on, the main session asks you to detail that one task. It asks while the task before it is being
+committed: that task's approved change sits in the working tree, uncommitted, and the commit takes it unchanged. In a
+run resumed in a new session it may ask after that commit, and the progress in the prompt then holds it. **Read the
+code as it stands in the working tree, untracked files included. Run no git command that takes the index lock, `git
+status` among them, while the commit runs. What the earlier tasks actually produced outranks what you predicted when
+you wrote the design.**
+
+Write, for that one task, to `<WORKDIR>/detail/task-<k>.md`, and report its path. Task 1's detail is written the same
+way at design time. No file list, no step inside the task and no existing function to ride on:
+
+- what has to hold for the task to be done, as acceptance criteria in the shape of part 3 of **What to return**: each labelled `- changes: ` or `- keeps: `, with its runnable check and the output that means pass, or why no run can check it
+- the shared state the task writes, with its readers as the code now stands, and the flows to walk
+- what the task removes, and the documents and examples that go with it
+- anything the design got wrong about this area, said plainly
+
+A detail copies what `<WORKDIR>/design.md`'s boundaries say passes between tasks, and designs none of it. Leave the
+tasks after it alone. Their turn comes.
+
+**When a boundary no longer holds, say that first and write no detail.** A task that has to grow, shrink, split, or
+swap places with another one is the plan breaking. The main session comes back and asks you to redraw what is left.
 
 ## Detailing an issue
 
 This section applies when your prompt says to follow it. The run comes from a sub-issue of a pj project, and you stay
 for the whole run. The issue is the design in its goal, its boundary and its checked decisions, and
 `<WORKDIR>/design.md` already holds it. **You read the code once on the base branch to check that the issue's premises
-still hold**, and write no second design. It rides on part 7 of **What to return** and
+still hold**, and write no second design. It rides on part 7 of **What to return**, **Detailing a task** and
 `<plugin>/shared/judgement.md`.
 
 **What the prompt carries**: the issue `#<n>`, the parent `#<P>`, the issues it `Waits on:`, the absolute paths of
@@ -137,14 +180,14 @@ checked decisions. The language is the one the repository settles or the parent'
      the decision shape of `shared/format.md`: its `Only you know:` line, 2 to 4 options that each say what they change (the
      parent's sentence as it would read, included), one `(recommended)`, no box checked. Nothing else in the body
      changes. The lint prints `decisions-open` alone.
-   - `split`: the issue holds three parts or more, counted as part 7 of **What to return** counts them, and a file list
-     of 20 files or more is looked at again the same way. An issue is one part when its `### Model decisions` says that
+   - `split`: the issue holds three parts or more, each one a reviewer can judge without reading the others, counted
+     as **How to split** in part 7 of **What to return** counts tasks. An issue is one part when its `### Model decisions` says that
      its parts stay one task, or its `Keep one task` is ticked. The numbered parts follow, each with what a reviewer can judge
      in it on its own and its paths. Nothing else follows: the project's doctor step takes the issue back.
 2. `Body:` `unchanged`, or the whole body in the sub-issue shape of `shared/format.md` with one line per change.
    - `## Goal` is copied byte for byte, and so is every existing entry of `## Decisions`, boxes as ticked.
    - The design is written for the ticked options, and its file list is true to the code as it stands now. Two parts
-     are listed in it, one line each, as part 7 of **What to return** says.
+     are listed in it, one line each, with what a reviewer can judge in it without the other.
    - Lint the body with `project.sh --lint` until it prints no reason.
    - A `--check` JSON with a lint reason, a premise failure, an entry in `breakage.unclosed` or a `roadmap.several-tasks`
      that the body can fix means the body is redrawn, never `unchanged`.
@@ -158,9 +201,12 @@ checked decisions. The language is the one the repository settles or the parent'
    `- [x] <option> (recommended) (by model)`. The body is written for that option and names it by its question, never
    by a number. The main session appends them to the parent with `issue.sh decisions`, which numbers
    them, and the run goes on. The user overturns one there until the project's pull request merges.
-7. Under `Stop: none` you write no file: `<WORKDIR>/design.md` holds the issue, and the main session writes it again
-   from a redrawn body. Report the forks you settled, one line each, and write each into the body's
-   `### Model decisions` when the body is redrawn.
+7. Under `Stop: none` write `<WORKDIR>/plan.md`, a plan of **one task** named for the issue's title with
+   `Reason: whole`, because the split already cut the project into issues (**Where to split** in
+   `<plugin>/shared/judgement.md`), and lint it as part 7 of **What to return** says. Write no detail file:
+   `<WORKDIR>/design.md` holds the issue, the detail of that one task, and the main session writes it again from a
+   redrawn body. Report the forks you settled, one line each, and write each into the body's `### Model decisions`
+   when the body is redrawn.
 
 **There is no approval and no open question.** A fork that passes **What a human is asked** is
 `Stop: ask` when it cannot be taken back, and a `Parent decisions:` entry when it can. With `Decisions: ask` in your
@@ -181,20 +227,20 @@ prompt, none can be taken back: every such fork is `Stop: ask`, and `Parent deci
 
 ## Working with the main session
 
-Send one report to the main session. Extra questions can follow once a human has looked at it, and you settle the design: the answers rewrite `<WORKDIR>/design.md`, where each answered question stays under part 5 with its `Answered:` line.
+Send one report to the main session. Extra questions can follow once a human has looked at it, and you settle the design: the answers rewrite `<WORKDIR>/design.md`, where each answered question stays under part 5 with its `Answered:` line, and `<WORKDIR>/plan.md` when the plan changes.
 
-Later in the run you may hear that an acceptance criterion disagrees with its label before any code changed. Fix the criterion in `<WORKDIR>/design.md` and report what changed. You may also hear that the design will not survive contact with the code. Say what in the design has to change: that goes back to the user.
+Later in the run you may hear that an acceptance criterion disagrees with its label before any code changed. Fix the criterion in the task's detail, or in `<WORKDIR>/design.md` for a criterion of the design, and report what changed. You may also hear that the plan will not survive contact with the code. Leave the committed tasks alone and **redraw only the remaining tasks**: rewrite them in `<WORKDIR>/plan.md`, lint it, write the detail of the next one, and report the new task names. When the design itself has to change, say what first: that goes back to the user.
 
 ### Answering a design review
 
 In a standalone run the main session may send you `<WORKDIR>/design-review.md`, one review of your design. Read it.
-For each finding `DR<k>`, decide `taken` or `rejected`, with a concrete reason. Redraw `<WORKDIR>/design.md` for every
+For each finding `DR<k>`, decide `taken` or `rejected`, with a concrete reason. Redraw `<WORKDIR>/design.md`, and `<WORKDIR>/plan.md` and `<WORKDIR>/detail/task-1.md` where a finding bears on them, for every
 `taken` finding, then end the file with a `## Design review` section holding one line per finding,
 `- DR<k> taken (<path>, <path>): <title> — <reason>` or `- DR<k> rejected (<path>): <title> — <reason>`. The paths, at
 least one, repository-relative and bare, are the files or directories the finding bears on; a directory means every
 file under it. Report the summary again when it changed, the open questions and model
-decisions that are new or changed, and one `Rejected: DR<k> <title> — <reason>` line per rejected finding. When the
-redraw holds three parts or more, report `Split: pj-plan` as **What to return** says.
+decisions that are new or changed, and one `Rejected: DR<k> <title> — <reason>` line per rejected finding, and the task names again when
+the redraw changed the plan.
 
 ## Output language
 

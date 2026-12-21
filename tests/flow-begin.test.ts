@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
@@ -21,6 +21,8 @@ import {
   lines,
   main,
   mergeInProgress,
+  planned,
+  planText,
   printed,
   read,
   RECORD_KEYS,
@@ -34,9 +36,6 @@ import {
   write,
   wt,
 } from "./flow-fixtures.ts";
-
-const planText = (...names: readonly string[]): string =>
-  `# Plan\n\n## Tasks\n\n${names.map((name, i) => `### ${i + 1}. ${name}\n\nWhat it does.\n\n`).join("")}## Flows\n\n- the flow\n`;
 
 const approve = (workdir: string, scope: string): void => {
   roundFile(join(workdir, "review", `${scope}-round-1.md`), "None.", "None.", "approve");
@@ -482,25 +481,27 @@ test("status: a committed run with not-approved.md and no approve gives next fin
   setup();
   const workdir = begun(...STANDALONE, "--express", "--level", "high", "--source", "default");
   write(join(workdir, "design.md"), "# Design\n");
+  planned(workdir, "Fix the cache");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   git(wt, "switch", "-q", "-c", "feat");
   write(join(wt, "a"), "the change\n");
   write(join(workdir, "not-approved.md"), "- No seat reported in round 1.\n");
-  assert.deepEqual(stepOf(), ["commit", "work"]);
+  assert.deepEqual(stepOf(), ["commit", "task-1"]);
   commit("the capped commit");
   assert.deepEqual(stepOf(), ["bring-base-in", null]);
   mergeInProgress();
   assert.deepEqual(stepOf(), ["merge-task", "merge"]);
 });
 
-test("status: a committed run with neither approve nor not-approved.md gives next work", () => {
+test("status: a committed run with neither approve nor not-approved.md gives implement in task-1", () => {
   setup();
   const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
   write(join(workdir, "design.md"), "# Design\n");
+  planned(workdir, "Fix the cache");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   git(wt, "switch", "-q", "-c", "feat");
   commit("a commit before any approve");
-  assert.deepEqual(stepOf(), ["implement", "work"]);
+  assert.deepEqual(stepOf(), ["implement", "task-1"]);
 });
 
 test("begin stops with not-ignored and writes nothing when work-reports/ is not ignored", () => {
@@ -701,6 +702,8 @@ test("status prints branch, agents, seats, progress and files from git, the leve
   assert.equal(d.branch, null);
   assert.deepEqual(d.files, {
     design: null,
+    plan: null,
+    details: [],
     notes: null,
     adaptations: null,
     merge: null,
@@ -726,12 +729,17 @@ test("status prints branch, agents, seats, progress and files from git, the leve
     write(join(workdir, name), "# File\n");
   }
   write(join(workdir, "plan.md"), "# Plan\n");
-  write(join(workdir, "detail/task-1.md"), "one\n");
+  write(join(workdir, "detail/task-10.md"), "ten\n");
+  write(join(workdir, "detail/task-2.md"), "two\n");
+  write(join(workdir, "detail/notes.md"), "not a detail\n");
   d = flowJson("status", wt);
   assert.deepEqual(d.progress, [captured(git(wt, "log", "--oneline", "-1"))]);
   assert.equal(d.branch, "b");
+  assert.equal(d.tasks, null, "a plan.md that does not lint gives no tasks");
   assert.deepEqual(d.files, {
     design: join(workdir, "design.md"),
+    plan: join(workdir, "plan.md"),
+    details: [join(workdir, "detail/task-2.md"), join(workdir, "detail/task-10.md")],
     notes: join(workdir, "notes.md"),
     adaptations: join(workdir, "adaptations.md"),
     merge: join(workdir, "merge.md"),
@@ -740,7 +748,8 @@ test("status prints branch, agents, seats, progress and files from git, the leve
     log: join(workdir, "log.md"),
     decisionsRecord: join(workdir, "decisions.json"),
   });
-  assert.ok(!("tasks" in d), JSON.stringify(d));
+  write(join(workdir, "plan.md"), planText("the first", "the second"));
+  assert.deepEqual(flowJson("status", wt).tasks, ["the first", "the second"]);
 });
 
 const PR_FLAGS = [
@@ -784,35 +793,39 @@ test("status names each step of a standalone run and its scope: the design, the 
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   assert.deepEqual(stepOf(), ["design-file", null]);
   write(join(workdir, "design.md"), "# Design\n");
+  assert.deepEqual(stepOf(), ["plan-file", null]);
+  write(join(workdir, "plan.md"), planText("Fix the cache"));
+  assert.deepEqual(stepOf(), ["plan-file", null], "no detail/task-1.md");
+  write(join(workdir, "detail/task-1.md"), "# Task 1\n");
   assert.deepEqual(stepOf(), ["design-review", null]);
   write(join(workdir, "design-review.md"), "# Design review\n");
   assert.deepEqual(stepOf(), ["open-questions", null]);
   git(wt, "switch", "-q", "-c", "feat");
-  assert.deepEqual(stepOf(), ["implement", "work"]);
+  assert.deepEqual(stepOf(), ["implement", "task-1"]);
   write(join(wt, "a"), "the change\n");
-  assert.deepEqual(stepOf(), ["implement", "work"]);
-  evidenceFile(join(R, "work-evidence.md"));
-  assert.deepEqual(stepOf(), ["seats", "work"]);
-  seatFile(join(R, "work-round-1-a.md"), "one");
-  assert.deepEqual(stepOf(), ["seats", "work"]);
-  seatFile(join(R, "work-round-1-b.md"), "none");
-  assert.deepEqual(stepOf(), ["verify", "work"]);
+  assert.deepEqual(stepOf(), ["implement", "task-1"]);
+  evidenceFile(join(R, "task-1-evidence.md"));
+  assert.deepEqual(stepOf(), ["seats", "task-1"]);
+  seatFile(join(R, "task-1-round-1-a.md"), "one");
+  assert.deepEqual(stepOf(), ["seats", "task-1"]);
+  seatFile(join(R, "task-1-round-1-b.md"), "none");
+  assert.deepEqual(stepOf(), ["verify", "task-1"]);
   for (let r = 1; r <= 5; r += 1) {
     roundFile(
-      join(R, `work-round-${r}.md`),
+      join(R, `task-1-round-${r}.md`),
       r === 1 ? "None." : `- R${r - 1}.1 resolved`,
       captured(finding(`R${r}.1`)),
       "changes-requested",
     );
-    assert.deepEqual(stepOf(), [r === 5 ? "round-cap" : "respond", "work"], `round ${r}`);
-    replyFile(join(R, `work-round-${r}-reply.md`), `- R${r}.1 ${FIXED}`);
-    assert.deepEqual(stepOf(), ["seats", "work"], `the reply of round ${r}`);
+    assert.deepEqual(stepOf(), [r === 5 ? "round-cap" : "respond", "task-1"], `round ${r}`);
+    replyFile(join(R, `task-1-round-${r}-reply.md`), `- R${r}.1 ${FIXED}`);
+    assert.deepEqual(stepOf(), ["seats", "task-1"], `the reply of round ${r}`);
   }
-  seatFile(join(R, "work-round-6-a.md"), "none");
-  seatFile(join(R, "work-round-6-b.md"), "none");
-  assert.deepEqual(stepOf(), ["verify", "work"]);
-  roundFile(join(R, "work-round-6.md"), "- R5.1 resolved", "None.", "approve");
-  assert.deepEqual(stepOf(), ["commit", "work"]);
+  seatFile(join(R, "task-1-round-6-a.md"), "none");
+  seatFile(join(R, "task-1-round-6-b.md"), "none");
+  assert.deepEqual(stepOf(), ["verify", "task-1"]);
+  roundFile(join(R, "task-1-round-6.md"), "- R5.1 resolved", "None.", "approve");
+  assert.deepEqual(stepOf(), ["commit", "task-1"]);
   commit("the change");
   assert.deepEqual(stepOf(), ["bring-base-in", null]);
   mergeInProgress();
@@ -853,10 +866,11 @@ test("status: a pushed standalone run with decisions ask is done", () => {
   );
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   write(join(workdir, "design.md"), "# Design\n");
+  planned(workdir, "Fix the cache");
   write(join(workdir, "design-review.md"), "# Design review\n");
   git(wt, "switch", "-q", "-c", "feat");
   write(join(wt, "a"), "the change\n");
-  approve(workdir, "work");
+  approve(workdir, "task-1");
   commit("the change");
   write(join(workdir, "log.md"), "# Log\n");
   assert.deepEqual(stepOf(), ["push", null]);
@@ -868,21 +882,70 @@ test("status: a pushed standalone run with decisions ask is done", () => {
   assert.deepEqual(stepOf(), ["done", null]);
 });
 
-test("status keeps a standalone run with design.md and no design session at design, and ignores plan.md, detail/ and task and integration review files", () => {
+test("status keeps a standalone run with design.md, plan.md and detail/task-1.md and no design session at design", () => {
   setup();
   const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
-  write(join(workdir, "plan.md"), planText("the first", "the second"));
-  write(join(workdir, "detail/task-1.md"), "one\n");
+  planned(workdir, "the first", "the second");
   assert.deepEqual(stepOf(), ["design", null]);
   write(join(workdir, "design.md"), "# Design\n");
   assert.deepEqual(stepOf(), ["design", null]);
+});
+
+test("status walks the plan: plan-file, each task's steps in task-<k>, detail before task 2, then the base", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const R = join(workdir, "review");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
+  write(join(workdir, "design.md"), "# Design\n");
+  assert.deepEqual(stepOf(), ["plan-file", null], "no plan.md");
+  write(join(workdir, "plan.md"), "## Tasks\n\n### 1. the first\n\n### 2. the second\n");
+  write(join(workdir, "detail/task-1.md"), "# Task 1\n");
+  assert.deepEqual(stepOf(), ["plan-file", null], "a plan.md with no Reason: lines");
+  write(join(workdir, "plan.md"), planText("the first", "the second", "the third"));
+  assert.deepEqual(flowJson("status", wt).tasks, ["the first", "the second", "the third"]);
+  write(join(workdir, "design-review.md"), "# Design review\n");
   git(wt, "switch", "-q", "-c", "feat");
+  assert.deepEqual(stepOf(), ["implement", "task-1"]);
+  write(join(wt, "a"), "task 1\n");
+  evidenceFile(join(R, "task-1-evidence.md"));
+  assert.deepEqual(stepOf(), ["seats", "task-1"]);
   approve(workdir, "task-1");
-  approve(workdir, "integration");
-  commit("the first commit");
-  assert.deepEqual(stepOf(), ["implement", "work"]);
-  approve(workdir, "work");
+  assert.deepEqual(stepOf(), ["commit", "task-1"]);
+  commit("the first");
+  assert.deepEqual(stepOf(), ["detail", "task-2"], "task 1 committed, no detail/task-2.md");
+  write(join(workdir, "detail/task-2.md"), "# Task 2\n");
+  assert.deepEqual(stepOf(), ["implement", "task-2"]);
+  write(join(wt, "a"), "task 2\n");
+  approve(workdir, "task-2");
+  assert.deepEqual(stepOf(), ["commit", "task-2"]);
+  commit("the second");
+  assert.deepEqual(stepOf(), ["detail", "task-3"]);
+  write(join(workdir, "detail/task-3.md"), "# Task 3\n");
+  assert.deepEqual(stepOf(), ["implement", "task-3"]);
+  approve(workdir, "task-3");
+  write(join(wt, "a"), "task 3\n");
+  assert.deepEqual(stepOf(), ["commit", "task-3"]);
+  commit("the third");
+  assert.deepEqual(stepOf(), ["bring-base-in", null], "every task committed");
+});
+
+test("status: a capped task ends the plan: commit in the capped task, then the base, and no later task runs", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--express", "--level", "high", "--source", "default");
+  assert.equal(flowJson("design-session", wt, "claude").status, "ok");
+  write(join(workdir, "design.md"), "# Design\n");
+  planned(workdir, "the first", "the second", "the third");
+  write(join(workdir, "detail/task-2.md"), "# Task 2\n");
+  write(join(workdir, "design-review.md"), "# Design review\n");
+  git(wt, "switch", "-q", "-c", "feat");
+  write(join(wt, "a"), "task 1\n");
+  approve(workdir, "task-1");
+  commit("the first");
+  write(join(wt, "a"), "task 2\n");
+  assert.deepEqual(stepOf(), ["implement", "task-2"]);
+  write(join(workdir, "not-approved.md"), "- R5.1 stands.\n- Not started: task 3.\n");
+  assert.deepEqual(stepOf(), ["commit", "task-2"]);
+  commit("the second, not approved");
   assert.deepEqual(stepOf(), ["bring-base-in", null]);
 });
 
@@ -896,11 +959,14 @@ test("status names each step of an issue run: design.md, the detail pass, the lo
   assert.deepEqual(stepOf(), ["design-file", null]);
   write(join(workdir, "design.md"), "# Design\n");
   assert.deepEqual(stepOf(), ["design", null]);
+  rmSync(join(workdir, "plan.md"));
   assert.equal(flowJson("design-session", wt, "agy", "conv-1").status, "ok");
-  assert.deepEqual(stepOf(), ["implement", "work"]);
+  assert.deepEqual(stepOf(), ["plan-file", null]);
+  write(join(workdir, "plan.md"), planText("the only one"));
+  assert.deepEqual(stepOf(), ["implement", "task-1"], "an issue run writes no detail file");
   write(join(wt, "a"), "the change\n");
-  approve(workdir, "work");
-  assert.deepEqual(stepOf(), ["commit", "work"]);
+  approve(workdir, "task-1");
+  assert.deepEqual(stepOf(), ["commit", "task-1"]);
   commit("the change");
   assert.deepEqual(stepOf(), ["report", null]);
   write(join(workdir, "log.md"), "# Log\n");

@@ -152,8 +152,8 @@ export const parsePhaseLine = (line: string): ClosedPhase | null => {
 
 const BUCKET_OF: readonly (readonly [RegExp, PhaseBucket])[] = [
   [/^design(?:-review)?$/u, "design"],
-  [/^work(?:-respond-[1-9][0-9]*)?$/u, "implement"],
-  [/^work-round-[1-9][0-9]*$/u, "review"],
+  [/^task-[1-9][0-9]*(?:-respond-[1-9][0-9]*)?$/u, "implement"],
+  [/^task-[1-9][0-9]*-round-[1-9][0-9]*$/u, "review"],
   [/^merge(?:-(?:round|respond)-[1-9][0-9]*)?$/u, "merge"],
   [/^finish$/u, "finish"],
 ];

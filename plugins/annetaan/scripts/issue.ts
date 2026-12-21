@@ -115,7 +115,8 @@ only the assignment stays. Each reason, with what it adds:
                 --check fails: its lint beyond what redraw allows, a premise, or breakage.unclosed
   other-repo    take was given the URL of an issue of another repository than gh repo view reads here
   not-an-issue  take was given the number of a pull request
-  project       take was given an issue labelled project, or a sub-issue whose parent is
+  project       take was given an issue labelled project that has a sub-issue, or a sub-issue whose parent is
+                labelled project: pj-auto drives that project. A project with no sub-issue is taken as any issue
   assigned      "login","assignees","self": take found someone else assigned to #<n>, before its write or, with self
                 true, after it; the user's own assignment stays, and take adds no doing
   not-driven    take ran in the terminal of a run ex-drive started on #<n>, and #<n> is assigned to nobody, is not
@@ -141,7 +142,7 @@ export const LABELS = {
   project: ["5319E7", "The parent issue of a pj project. Its sub-issues are the project's tasks."],
   doing: [
     "1D76DB",
-    "Work has started: a pj parent split into tasks, or an issue a person's run took.",
+    "Work has started: a pj parent split into sub-issues, or an issue or a project a person's run took.",
   ],
   driving: [
     "006B75",
@@ -296,6 +297,7 @@ type TakeView = {
   readonly state: string;
   readonly labels: readonly string[];
   readonly assignees: readonly string[];
+  readonly subIssues: number;
 };
 
 const askMessage = (n: number): string =>
@@ -308,8 +310,8 @@ const takeRefusal = (n: number, issue: Readonly<TakeView>): readonly [string, st
   if (issue.state === "CLOSED") {
     return ["closed", `#${n} is closed`];
   }
-  if (issue.labels.includes("project")) {
-    return ["project", `#${n} is labelled project`];
+  if (issue.labels.includes("project") && issue.subIssues > 0) {
+    return ["project", `#${n} is labelled project and has sub-issues: pj-auto drives that project`];
   }
   if (issue.labels.includes("ask") && issue.assignees.length === 0) {
     return ["ask", askMessage(n)];
@@ -369,13 +371,25 @@ const takeWrite = (ref: IssueRef): StatusObject => {
     }
   }
   const raw = JSON.parse(
-    gh(["issue", "view", String(n), "--json", "number,url,state,labels,parent,assignees"]),
-  ) as Omit<TakeView, "labels" | "assignees"> & {
+    gh([
+      "issue",
+      "view",
+      String(n),
+      "--json",
+      "number,url,state,labels,parent,assignees,subIssuesSummary",
+    ]),
+  ) as Omit<TakeView, "labels" | "assignees" | "subIssues"> & {
     readonly labels: Named;
     readonly assignees: Logins;
     readonly parent: { readonly number: number; readonly url: string } | null;
+    readonly subIssuesSummary: { readonly total: number };
   };
-  const issue: TakeView = { ...raw, labels: names(raw.labels), assignees: logins(raw.assignees) };
+  const issue: TakeView = {
+    ...raw,
+    labels: names(raw.labels),
+    assignees: logins(raw.assignees),
+    subIssues: raw.subIssuesSummary.total,
+  };
   const refusal = takeRefusal(n, issue);
   if (refusal !== null) {
     stop(refusal[0], refusal[1]);

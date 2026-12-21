@@ -14,7 +14,7 @@ to write. This file holds what takes judgement.
 
 ## Names
 
-`<scope>` is `work`, the run's change, or `merge`, a merge that resolves conflicts.
+`<scope>` is `task-<k>`, task `<k>` of `<WORKDIR>/plan.md`, or `merge`, a merge that resolves conflicts.
 
 | File | Written by |
 | --- | --- |
@@ -33,7 +33,7 @@ Keep these names. Claude Code refuses a Write from a sub-agent when the name of 
 - `## Flows` holds every flow the design names and the flows of each reader in the design's `### Shared state`.
 - `## Reproduced first` is for a bug fix only. `saw:` holds three lines at most.
 - `## Mentions` judges each path and name in the `mentions.json` of `flow.sh mentions`, as the lint's fix says.
-- The newest evidence file of a scope is the one for the latest round. The seats read it first, and `log.md` reads only that one of each scope.
+- The newest evidence file of a scope is the one for the latest round. The seats read it first, and `log.md` reads only that one of each scope. The evidence of a task holds every criterion of its detail, and the evidence of the last task also every acceptance criterion and every flow of `<WORKDIR>/design.md`, because only its tree is the whole change.
 
 ## A probe
 

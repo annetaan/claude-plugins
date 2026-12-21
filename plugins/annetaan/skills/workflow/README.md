@@ -1,6 +1,6 @@
 # workflow
 
-This skill runs one implementation as **design, then the change implemented with review rounds and committed once the
+This skill runs one implementation as **design and a plan of tasks, then each task implemented with review rounds and committed once the
 review approves, then a finish step**, with each role in a session of its own. The review rounds run through Markdown files
 in the run's work report directory, one per round and one reply to each, so the whole review stays readable after the
 run. A standalone run works in a worktree of its own under `.claude/worktrees/`, so your own working tree stays free
@@ -58,13 +58,18 @@ open question, it asks nothing and runs to the pull request. Before any code it 
 a start message with the design summary and the model decisions, and goes on without waiting. Say "stop" to end the
 run, and ask again to overturn a decision.
 
-**A run is one change.** One implementation session implements it all, the review rounds read all of it, and the
-approved change becomes one commit, or several when that helps a reader. When the files the design plans to touch
-reach 20, the design looks again at whether the change is one unit, such as a fold or a removal that reaches every
-caller, or parts that a reviewer can judge each on its own. With two such parts the run goes on, and the start message
-names both so that you can say stop. With three or more the design stops before any code, the run removes its
-worktree, makes no branch and no pull request, posts the parts on the issue and leaves it open, and recommends
-`/annetaan:pj-plan` with the issue and the parts to paste.
+**A run is an ordered plan of tasks.** The design splits the request only where a reviewer can judge each task
+without reading the others, and writes that reason beside each task; a request with nothing to gain from a split is
+one task. One implementation session implements the tasks one at a time, the review rounds read each task on its own
+with the earlier ones committed, and each approved task becomes one commit. The tests pass at the end of every task.
+Before each task from the second on, the design session writes what has to hold for it against the code the earlier
+tasks left; when a boundary of the plan no longer holds, it redraws the tasks left and the run tells you and goes on.
+The start message lists the tasks, so you can say stop. The last task's evidence holds every acceptance criterion of
+the design, because its tree is the whole change.
+
+Given an issue labelled `project` with no sub-issue, the run carries the whole project: the issue's goal, design and
+out of scope are the request, its decisions become the design's questions, ticked ones answered, the run starts from
+the branch on its `From:` line, and a `Roadmap:` line gets a last task that takes the roadmap entry out.
 
 The design writes each acceptance criterion before any code as a runnable check, a command, a test name or a script
 path, with the output that means pass, and labels it `changes` for behaviour the change makes new or different or
@@ -117,14 +122,14 @@ Confirm the base branch with me before every workflow run.
 With that line, the run asks you to confirm the base every time. It offers the branch named in the request, the
 default branch and the branch checked out in your clone.
 
-The change goes through implementation and review rounds, and once the review approves it is committed. Then the run
+Each task goes through implementation and review rounds, and once the review approves it is committed. Then the run
 pushes the branch and opens a pull request into the base.
 
 **The design says what has to hold, as runnable checks, and never which files to edit**: the implementation session
 picks those.
 
-**Five review rounds, fixed.** A change that does not settle in five comes back to you with the open points laid
-out, and its changes stay uncommitted in the run's worktree. Saying "stop" partway through the rounds works too.
+**Five review rounds per task, fixed.** A task that does not settle in five comes back to you with the open points laid
+out, the tasks before it committed and its changes uncommitted in the run's worktree. Saying "stop" partway through the rounds works too.
 
 The implementation session and the review seats **live for the whole run**. A new session starts only when a live one
 runs short of context or is lost, and it starts from the design and the evidence files of the review. When the
@@ -145,32 +150,32 @@ to `/annetaan:pj-auto`.
 
 ```mermaid
 flowchart TD
-    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, or driving when ex-drive started the run,<br/>assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from and tmp"] --> design["design session<br/>boundaries, acceptance criteria,<br/>files and parts, in design.md"]
-    design -->|"three parts or more"| pjplan(["parts posted on the issue, pj-plan recommended<br/>worktree removed, no branch"])
+    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, or driving when ex-drive started the run,<br/>assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from and tmp"] --> design["design session<br/>boundaries, acceptance criteria and files in design.md,<br/>the tasks in plan.md, task 1's detail"]
     design --> dreview["design review<br/>the issue read first, then the design and the code<br/>the design session takes or rejects each finding once"]
-    dreview --> ask["open questions, only when there are any<br/>the design posted on the issue<br/>start message, no approval<br/>branch and base named, two parts named, rejected findings named"]
+    dreview --> ask["open questions, only when there are any<br/>the design posted on the issue<br/>start message, no approval<br/>branch and base named, tasks named, rejected findings named"]
     ask --> setup["branch in the worktree"]
     setup --> impl
 
-    subgraph change["the change"]
+    subgraph change["each task of the plan"]
         direction TB
-        impl["implementation session<br/>alive for the run<br/>writes it, evidence file,<br/>commits nothing"]
+        impl["implementation session<br/>alive for the run<br/>writes the task, evidence file,<br/>commits nothing"]
         review["review seats<br/>alive for the run<br/>read the tree in the run's worktree,<br/>prove each finding by a probe run,<br/>flow.sh reruns and writes the round from the main session's judgement"]
         respond["implementation session<br/>fixes, then writes a reply file"]
-        commit["one commit, or several<br/>when that helps a reader"]
+        commit["one commit per task<br/>the next task's detail written meanwhile"]
+        commit -->|"tasks left"| impl
         impl --> review
         review -->|"changes requested<br/>5 rounds, fixed"| respond
         respond --> review
         review -->|approve| commit
     end
 
-    commit --> sync["base merged in, only on a conflict<br/>settled by the repository's merge-resolver<br/>or resolved under review as a merge"]
+    commit -->|"last task"| sync["base merged in, only on a conflict<br/>settled by the repository's merge-resolver<br/>or resolved under review as a merge"]
     sync --> report["work report<br/>work-reports/2026-09-19-1346-a1b2c3d/"]
     report --> pr["push, then pull request<br/>log.md becomes the body"]
     pr --> decisions["review seat a judges the decisions<br/>one issue labelled decision each,<br/>or the body's ## Run decisions"] --> clean(["you merge it, then<br/>cleanup"])
 
     classDef human fill:#fff,stroke:#888,stroke-dasharray: 5 5
-    class req,clean,pjplan human
+    class req,clean human
 ```
 
 Nothing inside "the change" runs in parallel, because there is one worktree.
@@ -339,6 +344,10 @@ work-reports/2026-09-19-1346-a1b2c3d/
   design.md      the design: the design session's in a standalone run, project.sh --design on a run from an issue;
                  issue.sh design posts it on a standalone run's issue, and refuses a `## Design review` line other
                  than `- DR<k> taken|rejected (<path>, ...): <title> — <reason>` or `None.`
+  plan.md        the ordered tasks of the run, each with its Reason: line, written by the design session and linted
+                 by flow.sh lint
+  detail/        task-<k>.md, what has to hold for task k against the code the earlier tasks left, written by the
+                 design session: task 1 with the design, each later one while the task before it is committed
   design-review.md the design reviewer's review of a standalone run's design, written by the main session
   notes.md       the handover notes of a pj project on a run from an issue or a sync, written by the main session
   adaptations.md the adaptations of a run from an issue, written by the main session
@@ -353,11 +362,11 @@ work-reports/2026-09-19-1346-a1b2c3d/
   decisions.json the decision issues flow.sh decisions filed, so that a second run files none twice, [] once a
                  decisions: pr run put ## Run decisions into the pull request body
   review/        one file per review round, the reply to each, and the evidence files
-    work-evidence.md
-    work-round-1-a.md           what seat a proved in round 1, and `-b` for seat b at `high`
-    work-round-1.md             the round, written by flow.sh round from the draft and the judgement
-    work-round-1-reply.md
-    work-round-1-evidence.md    after a round that changed code
+    task-1-evidence.md          the evidence of task 1, and `task-<k>-` for each task of the plan
+    task-1-round-1-a.md         what seat a proved in round 1 of task 1, and `-b` for seat b at `high`
+    task-1-round-1.md           the round, written by flow.sh round from the draft and the judgement
+    task-1-round-1-reply.md
+    task-1-round-1-evidence.md  after a round that changed code
     merge-round-1.md            the rounds of a merge, the same names under `merge`
   seats/         the probes of the review seats, `a/<name>/run.sh` and its `tree/`
   drafts/        the draft of each round file, under the round file's name, written by flow.sh verify from the reruns,
@@ -388,8 +397,8 @@ that were actually run, and what the review changed.
 
 `log.md` becomes the pull request body. On a run from an issue it starts with the head `Implements #<n>` and
 `Part of #<P>`, and on a standalone run with `Closes #<n>`. Before its last line come the `Phase:` lines,
-one per phase of the run that ended, as `Phase: work-round-1 2026-12-03T01:20:00Z..2026-12-03T01:31:00Z`. It ends with one `Level:` line: the level the run used, its source, the runner of the design session (`agy`, `claude`, or `none` for a run without one), the review rounds and the findings, as
-`Level: standard (file) · design claude · rounds 3 · findings 4`. `flow.sh record` writes all three, the
+one per phase of the run that ended, as `Phase: task-1-round-1 2026-12-03T01:20:00Z..2026-12-03T01:31:00Z`. It ends with one `Level:` line: the level the run used, its source, the runner of the design session (`agy`, `claude`, or `none` for a run without one), the tasks of the plan, the review rounds and the findings, as
+`Level: standard (file) · design claude · tasks 2 · rounds 3 · findings 4`. `flow.sh record` writes all three, the
 head from the issue (and the parent), the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json` and the runner `flow.sh design-session` stored there last.
 `/annetaan:settings` reads these lines from the merged pull requests. `review/` holds how each finding was raised and answered.
 
@@ -406,7 +415,7 @@ was missing, the model could not do it, or skip). A second stop of the same run 
 - Runner: agy
 - Model: design=agy, worker=opus/medium, review=opus/high
 - Reason: round-cap
-- Check: work round 5 left open R5.1 the cache keeps a stale value
+- Check: task-1 round 5 left open R5.1 the cache keeps a stale value
 - Missing: a check was missing
 - Report: work-reports/2026-12-03-1202-4d67fa4
 ```

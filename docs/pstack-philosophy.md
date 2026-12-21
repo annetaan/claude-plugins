@@ -142,8 +142,8 @@ dangers.
   `skills/poteto-mode/playbooks/multi-phase-plan.md`
 - Here: Partly. Every `workflow` run starts with a design session that writes the boundaries and the acceptance
   criteria before any code: what must hold when the change is done, never which files to edit, which the
-  implementation session picks from the code. A request of three parts or more that a reviewer can judge each on its
-  own goes to `pj-plan` instead
+  implementation session picks from the code. The design splits the request into an ordered plan of tasks, each one a
+  reviewer can judge on its own, and each task is implemented, reviewed and committed in turn
   ([`roles/design.md`](../plugins/annetaan/skills/workflow/roles/design.md)). `pj-plan` and `pj-auto` plan whole
   projects on GitHub. What is shared is the habit of settling a fork by running something
   ([Experiments](../plugins/annetaan/shared/judgement.md#experiments)).
@@ -300,8 +300,8 @@ ahead of the change that makes it pass, a deletion ahead of the reshaping it all
 ahead of the new one.
 
 - In pstack: `principle-sequence-verifiable-units`
-- Here: Partly. One workflow run is one change, reviewed as a whole and committed once the review approves. A run
-  whose design finds three parts or more that a reviewer can judge each on its own stops and recommends `pj-plan`.
+- Here: Partly. One workflow run is an ordered plan of tasks, each reviewed on its own and committed once the review
+  approves, one commit per task, and the tests pass at the end of every task.
   The sub-issues of a pj project that wait on no other run side by side, each reviewed in its own pull request, and
   merge into the project's branch one at a time. But [Where to
   split](../plugins/annetaan/shared/judgement.md#where-to-split) cuts a pj plan into projects and a project into

@@ -12,11 +12,12 @@ test("recordLine and parseRecordLine round trip", () => {
     level: "high",
     source: "override",
     designRunner: "agy",
+    tasks: 3,
     rounds: 12,
     findings: 107,
   } as const;
   const line = recordLine(fields);
-  assert.equal(line, "Level: high (override) · design agy · rounds 12 · findings 107");
+  assert.equal(line, "Level: high (override) · design agy · tasks 3 · rounds 12 · findings 107");
   assert.deepEqual(parseRecordLine(line), fields);
 });
 
@@ -25,6 +26,7 @@ test("parseRecordLine refuses an unknown level, an unknown source and a trailing
     level: "standard",
     source: "file",
     designRunner: "claude",
+    tasks: 1,
     rounds: 1,
     findings: 0,
   });
@@ -41,13 +43,17 @@ test("parseRecordLine refuses an unknown level, an unknown source and a trailing
   );
 });
 
-test("parseRecordLine refuses the line without a design runner", () => {
+test("parseRecordLine refuses the line without a design runner, and the line without tasks", () => {
   assert.equal(parseRecordLine("Level: standard (file) · rounds 1 · findings 0"), null);
+  assert.equal(
+    parseRecordLine("Level: standard (file) · design claude · rounds 1 · findings 0"),
+    null,
+  );
 });
 
 test("parseRecordLine reads design none", () => {
   assert.equal(
-    parseRecordLine("Level: standard (default) · design none · rounds 2 · findings 3")
+    parseRecordLine("Level: standard (default) · design none · tasks 1 · rounds 2 · findings 3")
       ?.designRunner,
     "none",
   );
@@ -61,5 +67,19 @@ test("every level seats a, and seat b runs only at high", () => {
   assert.deepEqual(
     Object.keys(AGENTS).filter((name) => name.startsWith("workflow-reviewer")),
     [],
+  );
+});
+
+test("parseRecordLine reads tasks 3 of a run of three tasks", () => {
+  assert.deepEqual(
+    parseRecordLine("Level: standard (file) · design claude · tasks 3 · rounds 5 · findings 2"),
+    {
+      level: "standard",
+      source: "file",
+      designRunner: "claude",
+      tasks: 3,
+      rounds: 5,
+      findings: 2,
+    },
   );
 });

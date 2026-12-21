@@ -1,7 +1,11 @@
 Read `<skills>/workflow/roles/work.md` first and follow the role it describes.
 
-<if work>
+<if task>
 Design: <WORKDIR>/design.md
+Plan: <WORKDIR>/plan.md
+<if detailed>
+Detail for this task: <WORKDIR>/detail/task-<k>.md
+<end>
 <end>
 <if merge>
 Design: <WORKDIR>/merge.md
@@ -10,7 +14,7 @@ Design: <WORKDIR>/merge.md
 Handover notes: <WORKDIR>/notes.md
 <end>
 
-<if work>
+<if task>
 Start point START: <START>
 Branch: <branch>
 <end>
@@ -23,15 +27,18 @@ Scratch: <WORKDIR>/scratch/work
 Progress:
 <progress>
 
-<if work>
+<if task>
 <if first>
 <if dirty>
-The working tree of `<WT>` already holds uncommitted changes from an earlier session of this run, and that session is gone. Keep what fits <WORKDIR>/design.md and finish what is left.
+The working tree of `<WT>` already holds uncommitted changes from an earlier session of this task, and that session is gone. Keep what fits task <k> and finish what is left.
 <end>
-Implement the design in <WORKDIR>/design.md. **Do not commit yet.** Write `work-evidence.md` under the review files. Report back once the tests pass.
+Implement task <k> of the plan in <WORKDIR>/plan.md. The progress above holds the commit of each earlier task. **Do not commit yet.** Write `task-<k>-evidence.md` under the review files. Report back once the tests pass.
+<if final>
+This is the last task of the plan, so its tree is the whole change: the evidence also holds every acceptance criterion and every flow of <WORKDIR>/design.md.
+<end>
 <end>
 <if restart>
-The change of <WORKDIR>/design.md is under review. If you did not take part in the earlier rounds, the session that did is gone, and the uncommitted changes in `<WT>` are its work.
+Task <k> of the plan in <WORKDIR>/plan.md is under review. If you did not take part in the earlier rounds, the session that did is gone, and the uncommitted changes in `<WT>` are its work.
 <end>
 <end>
 <if merge>

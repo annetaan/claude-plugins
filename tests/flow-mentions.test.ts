@@ -79,7 +79,7 @@ test("mentions stops without a run", () => {
 test("an evidence file judges each path and name mentions found", () => {
   before();
   const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
-  const evidence = join(workdir, "review/work-evidence.md");
+  const evidence = join(workdir, "review/task-1-evidence.md");
   evidenceFile(evidence);
   passes(evidence, "evidence");
   change();

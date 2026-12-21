@@ -19,6 +19,7 @@ import {
   lines,
   main,
   mergeInProgress,
+  planned,
   printed,
   read,
   refused,
@@ -74,11 +75,11 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   git(wt, "checkout", "-q", "-b", "feat");
   const W = begun(...issueFlags("12", "88"), "--level", "high", "--source", "default");
   write(join(wt, "a"), "more\n");
-  evidenceFile(join(W, "review/work-evidence.md"));
+  evidenceFile(join(W, "review/task-1-evidence.md"));
   const shown = JSON.parse(
     printed(spawnSync("bash", [levelSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" })),
   );
-  const seated = flowJson("seats", wt, "work");
+  const seated = flowJson("seats", wt, "task-1");
   assert.deepEqual(
     seated.prompts.map((one: Record<string, unknown>) => [
       one["seat"],
@@ -92,7 +93,7 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
     ["a", "b"].map((seat) => [
       seat,
       "seat",
-      `${W}/prompts/seat-work-${seat}.md`,
+      `${W}/prompts/seat-task-1-${seat}.md`,
       "workflow-reviewer",
       shown.seats[seat].model,
       shown.seats[seat].effort,
@@ -102,7 +103,7 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   git(wt, "commit", "-q", "-am", "the first commit");
   const logLine = captured(git(wt, "log", "--oneline", "-1"));
   roundFile(
-    join(W, "review/work-round-1.md"),
+    join(W, "review/task-1-round-1.md"),
     "None.",
     captured(finding("R1.1")),
     "changes-requested",
@@ -113,10 +114,10 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
     fallback: { model: string; effort: string } | null;
   } | null;
   const calls: readonly (readonly [string, string, string, Setting])[] = [
-    ["work work", "work-work", "workflow-worker", shown.agents["workflow-worker"]],
-    ["again work", "again-work", "", null],
-    ["respond work", "respond-work", "", null],
-    ["commit work", "commit-work", "workflow-worker", shown.agents["workflow-worker"]],
+    ["work task-1", "work-task-1", "workflow-worker", shown.agents["workflow-worker"]],
+    ["again task-1", "again-task-1", "", null],
+    ["respond task-1", "respond-task-1", "", null],
+    ["commit task-1", "commit-task-1", "workflow-worker", shown.agents["workflow-worker"]],
     ["report", "report", "workflow-worker", shown.agents["workflow-worker"]],
     ["design", "design", "workflow-design", shown.agents["workflow-design"]],
     ["decisions", "decisions", "workflow-reviewer", shown.seats.a],
@@ -137,33 +138,39 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
     assert.equal(json.tree === undefined, words[0] !== "design", `prompt ${args}`);
   }
   const prompt = (name: string) => read(join(W, `prompts/${name}.md`));
-  for (const name of ["work-work", "report"]) {
+  for (const name of ["work-task-1", "report"]) {
     holds(prompt(name), logLine);
   }
   assert.ok(isDir(join(W, "scratch/work")), "prompt work made no scratch/work");
-  let text = prompt("work-work");
+  let text = prompt("work-task-1");
   holds(text, `Design: ${W}/design.md`);
   holds(text, `Handover notes: ${W}/notes.md`);
   holds(text, "Branch: feat");
   holds(text, "This run comes from issue #12.");
-  lacks(text, "Plan:");
+  holds(text, `Plan: ${W}/plan.md`);
+  holds(text, `Task 1 of the plan in ${W}/plan.md is under review.`);
   lacks(text, "detail/");
-  text = prompt("seat-work-b");
+  text = prompt("seat-task-1-b");
   holds(text, `Run a probe with: ${plugin}/scripts/flow.sh run ${wt} b <probe dir>`);
   holds(text, "The design is issue #12. Its checked decisions bind.");
   holds(text, `Adaptations: ${W}/adaptations.md`);
-  text = prompt("again-work");
+  text = prompt("again-task-1");
   holds(text, `Adaptations: ${W}/adaptations.md`);
-  holds(text, "`work-round-2-a.md`");
-  holds(prompt("respond-work"), `The review is ${W}/review/work-round-1.md.`);
-  holds(prompt("respond-work"), `**After two failed fixes** in \`${plugin}/shared/judgement.md\``);
-  text = prompt("commit-work");
+  holds(text, "`task-1-round-2-a.md`");
+  holds(prompt("respond-task-1"), `The review is ${W}/review/task-1-round-1.md.`);
+  holds(
+    prompt("respond-task-1"),
+    `**After two failed fixes** in \`${plugin}/shared/judgement.md\``,
+  );
+  text = prompt("commit-task-1");
   holds(text, "`# Issue #12: `");
   holds(text, `Read \`${skills}/workflow/roles/work.md\` first`);
   holds(text, `Follow **Committing** in \`${skills}/workflow/roles/work.md\`.`);
   holds(text, `Handover notes: ${W}/notes.md`);
   holds(text, "notes for the next issue, five lines at most");
-  holds(text, "or into several when that helps a reader");
+  holds(text, "Turn it into **one commit**");
+  lacks(text, "or into several");
+  lacks(text, "The subject is the name of task 1");
   lacks(text, "Plan:");
   holds(prompt("report"), "List the adaptations");
   text = prompt("decisions");
@@ -192,22 +199,23 @@ test("prompt picks the merge lines for the merge scope, the work lines for work,
   holds(text, "git commit --no-edit");
   lacks(text, "The change passed review");
   write(join(wt, "a"), "changed\n");
-  evidenceFile(join(W, "review/work-evidence.md"));
-  printed(flow("seats", wt, "work"));
-  text = read(join(W, "prompts/seat-work-b.md"));
+  evidenceFile(join(W, "review/task-1-evidence.md"));
+  printed(flow("seats", wt, "task-1"));
+  text = read(join(W, "prompts/seat-task-1-b.md"));
   holds(text, `Design: ${W}/design.md`);
-  holds(text, `Under review: the change of ${W}/design.md.`);
-  holds(text, "Write your seat file as `work-round-1-b.md`");
+  holds(text, `Under review: task 1 of the plan in ${W}/plan.md.`);
+  holds(text, `Plan: ${W}/plan.md`);
+  holds(text, "Write your seat file as `task-1-round-1-b.md`");
   holds(
     text,
     "The request is issue #5. Read it with `gh issue view 5 --json title,body,comments`.",
   );
   lacks(text, "MERGE_HEAD");
-  ({ text } = prompted("work", "work"));
+  ({ text } = prompted("work", "task-1"));
   holds(text, "Branch: none");
-  ({ text } = prompted("commit", "work"));
-  holds(text, "The change passed review");
-  holds(text, "or into several when that helps a reader");
+  ({ text } = prompted("commit", "task-1"));
+  holds(text, `Task 1 of the plan in ${W}/plan.md passed review.`);
+  holds(text, `The subject is the name of task 1 in ${W}/plan.md.`);
   mergeInProgress();
   evidenceFile(join(W, "review/merge-evidence.md"));
   printed(flow("seats", wt, "merge"));
@@ -219,7 +227,7 @@ test("prompt picks the merge lines for the merge scope, the work lines for work,
   lacks(text, "issue #");
   for (const name of readdirSync(join(W, "prompts")).filter((file) => file.endsWith(".md"))) {
     const each = read(join(W, "prompts", name));
-    if (!name.startsWith("seat-work-")) {
+    if (!name.startsWith("seat-task-1-")) {
       lacks(each, "issue #");
     }
     lacks(each, "Adaptations");
@@ -245,7 +253,7 @@ test("prompt design on a standalone run names the request's issue, the work dire
   );
   holds(
     text,
-    "The request is issue #5. Read it with `gh issue view 5 --json title,body,comments`.",
+    "The request is issue #5. Read it with `gh issue view 5 --json title,body,labels,comments`.",
   );
   holds(text, `Work directory: ${W}\n`);
   holds(text, `Scratch: ${W}/scratch/design`);
@@ -319,10 +327,10 @@ test("prompt: a seat prompt of a decisions ask run carries the Decisions: ask li
   setup();
   const W = begun(...askFlags, "--level", "high", "--source", "default");
   write(join(wt, "a"), "changed\n");
-  evidenceFile(join(W, "review/work-evidence.md"));
-  printed(flow("seats", wt, "work"));
+  evidenceFile(join(W, "review/task-1-evidence.md"));
+  printed(flow("seats", wt, "task-1"));
   for (const seat of ["a", "b"]) {
-    holds(read(join(W, `prompts/seat-work-${seat}.md`)), ASK_SEAT);
+    holds(read(join(W, `prompts/seat-task-1-${seat}.md`)), ASK_SEAT);
   }
 });
 
@@ -362,27 +370,27 @@ test("prompt: no prompt of a decisions issue or pr run carries Decisions: ask, a
     }
     assert.ok(existsSync(join(W, "prompts/decisions.md")), decisions);
     write(join(wt, "a"), "changed\n");
-    evidenceFile(join(W, "review/work-evidence.md"));
-    printed(flow("seats", wt, "work"));
-    lacks(read(join(W, "prompts/seat-work-a.md")), "Decisions: ask");
+    evidenceFile(join(W, "review/task-1-evidence.md"));
+    printed(flow("seats", wt, "task-1"));
+    lacks(read(join(W, "prompts/seat-task-1-a.md")), "Decisions: ask");
   }
 });
 
 test("prompt: commit and report carry the capped paragraphs when not-approved.md exists, also in round 1", () => {
   setup();
   const W = begun(...STANDALONE, "--express", "--level", "high", "--source", "default");
-  const capped = `The change did not pass review: the run left review without approve, and ${W}/not-approved.md lists what it left open.`;
+  const capped = `Task 1 of the plan in ${W}/plan.md did not pass review: the run left review without approve, and ${W}/not-approved.md lists what it left open and the tasks it did not start.`;
   const notApproved = `Open the work report with a heading \`## Not approved\` that copies ${W}/not-approved.md as it is`;
-  holds(prompted("commit", "work").text, "The change passed review.");
-  lacks(prompted("commit", "work").text, capped);
+  holds(prompted("commit", "task-1").text, `Task 1 of the plan in ${W}/plan.md passed review.`);
+  lacks(prompted("commit", "task-1").text, capped);
   lacks(prompted("report").text, notApproved);
   write(join(W, "not-approved.md"), "- No seat reported in round 1.\n");
-  const commit = prompted("commit", "work").text;
+  const commit = prompted("commit", "task-1").text;
   holds(commit, capped);
-  lacks(commit, "The change passed review.");
+  lacks(commit, "passed review.");
   holds(prompted("report").text, notApproved);
-  roundFile(join(W, "review", "work-round-1.md"), "None.", "None.", "changes-requested");
-  holds(prompted("commit", "work").text, capped);
+  roundFile(join(W, "review", "task-1-round-1.md"), "None.", "None.", "changes-requested");
+  holds(prompted("commit", "task-1").text, capped);
   const merge = prompted("commit", "merge").text;
   lacks(merge, capped);
   holds(merge, "The merge passed review.");
@@ -412,7 +420,10 @@ test("prompt design-review on a standalone run names its role, the request's iss
     text,
     "The request is issue #5. Read it with `gh issue view 5 --json title,body,comments` before you open the design.",
   );
-  holds(text, `Design: ${W}/design.md\n`);
+  holds(
+    text,
+    `Design: ${W}/design.md\nPlan: ${W}/plan.md\nDetail of the first task: ${W}/detail/task-1.md\n`,
+  );
   holds(text, `Work directory: ${W}\n`);
   lacks(text, "Scratch:");
   lacks(text, "The parent:");
@@ -424,7 +435,7 @@ test("a standalone run records design, then design-review from its prompt to the
   prompted("design");
   printed(flow("design-session", wt, "claude"));
   prompted("design-review");
-  prompted("work", "work");
+  prompted("work", "task-1");
   const { phases } = JSON.parse(read(join(W, "run.json"))) as {
     readonly phases: readonly { phase: string; start: string; end: string | null }[];
   };
@@ -433,7 +444,7 @@ test("a standalone run records design, then design-review from its prompt to the
     [
       ["design", "closed"],
       ["design-review", "closed"],
-      ["work", "open"],
+      ["task-1", "open"],
     ],
   );
   const [design, review, work] = phases;
@@ -471,25 +482,25 @@ test("seats gives a seat the round 1 wording in round 1 and the restart wording 
     return read(join(W, `prompts/seat-${scope}-a.md`));
   };
   write(join(wt, "a"), "changed\n");
-  evidenceFile(join(W, "review/work-evidence.md"));
-  let text = seatA("work");
-  holds(text, "The evidence is `work-evidence.md`.");
-  holds(text, "Write your seat file as `work-round-1-a.md`");
+  evidenceFile(join(W, "review/task-1-evidence.md"));
+  let text = seatA("task-1");
+  holds(text, "The evidence is `task-1-evidence.md`.");
+  holds(text, "Write your seat file as `task-1-round-1-a.md`");
   lacks(text, "You start in round");
   roundFile(
-    join(W, "review/work-round-1.md"),
+    join(W, "review/task-1-round-1.md"),
     "None.",
     captured(finding("R1.1")),
     "changes-requested",
   );
-  text = seatA("work");
+  text = seatA("task-1");
   holds(
     text,
-    "The reply of the last round is `work-round-1-reply.md`, and the round file of the last round is `work-round-1.md`.",
+    "The reply of the last round is `task-1-round-1-reply.md`, and the round file of the last round is `task-1-round-1.md`.",
   );
   holds(text, "You start in round 2.");
-  holds(text, "Write your seat file as `work-round-2-a.md`");
-  lacks(text, "`work-evidence.md`");
+  holds(text, "Write your seat file as `task-1-round-2-a.md`");
+  lacks(text, "`task-1-evidence.md`");
   mergeInProgress();
   roundFile(
     join(W, "review/merge-round-1.md"),
@@ -503,24 +514,24 @@ test("seats gives a seat the round 1 wording in round 1 and the restart wording 
   lacks(text, "## Walk");
 });
 
-test("prompt tells a fresh worker about uncommitted changes in round 1 of the work, and appends the respond lines to work from round 2 on in every scope", () => {
+test("prompt tells a fresh worker about uncommitted changes in round 1 of a task, and appends the respond lines to work from round 2 on in every scope", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
-  const leftOver = "already holds uncommitted changes from an earlier session of this run";
+  const leftOver = "already holds uncommitted changes from an earlier session of this task";
   const gone = "If you did not take part in the earlier rounds, the session that did is gone";
-  const implement = `Implement the design in ${W}/design.md.`;
-  let { text } = prompted("work", "work");
+  const implement = `Implement task 1 of the plan in ${W}/plan.md.`;
+  let { text } = prompted("work", "task-1");
   holds(text, implement);
   lacks(text, leftOver);
   lacks(text, gone);
   lacks(text, "The review is");
   write(join(wt, "a"), "half done\n");
-  ({ text } = prompted("work", "work"));
+  ({ text } = prompted("work", "task-1"));
   holds(text, `The working tree of \`${wt}\` ${leftOver}`);
-  holds(text, `Keep what fits ${W}/design.md and finish what is left.`);
-  holds(text, "Write `work-evidence.md` under the review files.");
+  holds(text, "Keep what fits task 1 and finish what is left.");
+  holds(text, "Write `task-1-evidence.md` under the review files.");
   lacks(text, "The review is");
-  for (const scope of ["work", "merge"]) {
+  for (const scope of ["task-1", "merge"]) {
     roundFile(
       join(W, `review/${scope}-round-1.md`),
       "None.",
@@ -538,40 +549,97 @@ test("prompt tells a fresh worker about uncommitted changes in round 1 of the wo
   }
 });
 
+test("detail prompt of task-2 names the design, the plan and the details, asks for detail/task-2.md for workflow-design, opens no phase, and detail task-1 exits 1", () => {
+  setup();
+  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  planned(W, "Add the reader", "Use the reader", "Drop the old path");
+  const before = JSON.parse(read(join(W, "run.json"))).phases;
+  const shown = JSON.parse(
+    printed(spawnSync("bash", [levelSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" })),
+  );
+  const { json, path, text } = prompted("detail", "task-2");
+  assert.equal(path, `${W}/prompts/detail-task-2.md`);
+  const designer = shown.agents["workflow-design"];
+  assert.deepEqual(
+    [json.agent, json.model, json.effort, json.fallback],
+    ["workflow-design", designer.model, designer.effort, designer.fallback],
+  );
+  holds(text, `Read \`${skills}/workflow/roles/design.md\` first`);
+  holds(text, "**Detailing a task**");
+  holds(text, `Design: ${W}/design.md\nPlan: ${W}/plan.md\nExisting details: ${W}/detail/\n`);
+  holds(text, "Task 1 passed review.");
+  holds(text, `write ${W}/detail/task-2.md for task 2 of ${W}/plan.md.`);
+  holds(text, "write no detail file and say which boundary and why");
+  assert.ok(isDir(join(W, "scratch/design")), "prompt detail made no scratch/design");
+  assert.deepEqual(JSON.parse(read(join(W, "run.json"))).phases, before);
+  const one = flow("prompt", wt, "detail", "task-1");
+  assert.equal(one.status, 1);
+  assert.equal(lines(one.stderr).at(-1), "flow: detail needs task-<k> with k of 2 or more: task-1");
+  refused("prompt", wt, "detail");
+  refused("prompt", wt, "detail", "merge");
+});
+
+test("prompt work of task-2 names the plan, detail/task-2.md and task-2-evidence.md, and only the last task asks for the whole design's criteria", () => {
+  setup();
+  const W = begun(...STANDALONE, "--level", "standard", "--source", "default");
+  planned(W, "Add the reader", "Use the reader", "Drop the old path");
+  write(join(W, "detail/task-2.md"), "## Acceptance criteria\n");
+  let { text } = prompted("work", "task-2");
+  holds(text, `Plan: ${W}/plan.md\nDetail for this task: ${W}/detail/task-2.md\n`);
+  holds(text, `Implement task 2 of the plan in ${W}/plan.md.`);
+  holds(text, "Write `task-2-evidence.md` under the review files.");
+  lacks(text, "This is the last task of the plan");
+  ({ text } = prompted("work", "task-3"));
+  holds(text, "Write `task-3-evidence.md` under the review files.");
+  holds(text, "This is the last task of the plan");
+  lacks(text, "Detail for this task:");
+  write(join(wt, "a"), "changed\n");
+  evidenceFile(join(W, "review/task-2-evidence.md"));
+  git(wt, "commit", "-q", "-m", "Add the reader", "--allow-empty");
+  printed(flow("seats", wt, "task-2"));
+  text = read(join(W, "prompts/seat-task-2-a.md"));
+  holds(text, `Detail for this task: ${W}/detail/task-2.md`);
+  holds(text, `Under review: task 2 of the plan in ${W}/plan.md.`);
+  holds(text, "The evidence is `task-2-evidence.md`.");
+  holds(text, "Write your seat file as `task-2-round-1-a.md`");
+  lacks(text, "This is the last task of the plan");
+});
+
 test("prompt keeps the text of a placeholder inside a commit subject as it is, and a second call overwrites the file", () => {
   setup();
   begun(...STANDALONE, "--level", "standard", "--source", "default");
   write(join(wt, "a"), "more\n");
   git(wt, "commit", "-q", "-am", "fix <WT> and <k> in the prompt");
-  const { path, text } = prompted("work", "work");
+  const { path, text } = prompted("work", "task-1");
   holds(text, "fix <WT> and <k> in the prompt");
   writeFileSync(path, "stale\n");
-  prompted("work", "work");
+  prompted("work", "task-1");
   assert.equal(read(path), text);
 });
 
-test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argument count, on detail, on a task or integration scope, on seat b at standard, on design in a pr or a sync run, and on again and respond before the scope's first round file", () => {
+test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argument count, on detail of task-1 or of no scope, on the old work scope, task-0 or an integration scope, on seat b at standard, on design in a pr or a sync run, and on again and respond before the scope's first round file", () => {
   setup();
-  const d = flowJson("prompt", wt, "work", "work");
+  const d = flowJson("prompt", wt, "work", "task-1");
   assert.deepEqual([d.status, d.reason], ["stop", "no-run"]);
   printed(flow("begin", wt, ...STANDALONE, "--level", "standard", "--source", "default"));
   refused("prompt", wt);
-  refused("prompt", wt, "bogus", "work");
+  refused("prompt", wt, "bogus", "task-1");
   refused("prompt", wt, "work");
-  refused("prompt", wt, "work", "work", "a");
-  refused("prompt", wt, "report", "work");
-  refused("prompt", wt, "design", "work");
-  refused("prompt", wt, "decisions", "work");
-  refused("prompt", wt, "seat", "work");
-  refused("prompt", wt, "seat", "work", "a");
-  refused("prompt", wt, "seat", "work", "b");
-  refused("prompt", "relative/wt", "work", "work");
-  refused("prompt", wt, "work", "task-1");
+  refused("prompt", wt, "work", "task-1", "a");
+  refused("prompt", wt, "report", "task-1");
+  refused("prompt", wt, "design", "task-1");
+  refused("prompt", wt, "decisions", "task-1");
+  refused("prompt", wt, "seat", "task-1");
+  refused("prompt", wt, "seat", "task-1", "a");
+  refused("prompt", wt, "seat", "task-1", "b");
+  refused("prompt", "relative/wt", "work", "task-1");
+  refused("prompt", wt, "work", "work");
   refused("prompt", wt, "work", "review");
-  refused("prompt", wt, "detail", "work");
-  refused("prompt", wt, "detail", "task-2");
-  refused("prompt", wt, "again", "work");
-  refused("prompt", wt, "respond", "work");
+  refused("prompt", wt, "work", "task-0");
+  refused("prompt", wt, "detail", "task-1");
+  refused("prompt", wt, "detail");
+  refused("prompt", wt, "again", "task-1");
+  refused("prompt", wt, "respond", "task-1");
   refused("prompt", wt, "work", "integration");
   const { workdir } = flowJson("status", wt);
   assert.ok(!existsSync(join(workdir, "prompts")), "a refused prompt wrote prompts/");
@@ -593,7 +661,7 @@ test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argume
 
 test("seats stops no-change on a clean tree, no-evidence with file in round 1, committed after a commit or with no merge in progress, writing no prompt, then writes the seat prompt of each seat of the level without a seat file", () => {
   setup();
-  const none = flowJson("seats", wt, "work");
+  const none = flowJson("seats", wt, "task-1");
   assert.deepEqual([none.status, none.reason], ["stop", "no-run"]);
   const W = begun(...STANDALONE, "--level", "standard", "--source", "default");
   const stops = (scope: string, reason: string) => {
@@ -605,25 +673,25 @@ test("seats stops no-change on a clean tree, no-evidence with file in round 1, c
     );
     return d;
   };
-  stops("work", "no-change");
+  stops("task-1", "no-change");
   stops("merge", "committed");
   write(join(wt, "a"), "changed\n");
-  assert.equal(stops("work", "no-evidence").file, `${W}/review/work-evidence.md`);
-  evidenceFile(join(W, "review/work-evidence.md"));
+  assert.equal(stops("task-1", "no-evidence").file, `${W}/review/task-1-evidence.md`);
+  evidenceFile(join(W, "review/task-1-evidence.md"));
   const shown = JSON.parse(
     printed(
       spawnSync("bash", [levelSh, "show", wt, "standard"], { cwd: main, env, encoding: "utf8" }),
     ),
   );
-  const d = flowJson("seats", wt, "work");
+  const d = flowJson("seats", wt, "task-1");
   assert.deepEqual(d, {
     status: "ok",
-    scope: "work",
+    scope: "task-1",
     round: 1,
     prompts: [
       {
         kind: "seat",
-        path: `${W}/prompts/seat-work-a.md`,
+        path: `${W}/prompts/seat-task-1-a.md`,
         agent: "workflow-reviewer",
         model: shown.seats.a.model,
         effort: shown.seats.a.effort,
@@ -632,26 +700,26 @@ test("seats stops no-change on a clean tree, no-evidence with file in round 1, c
       },
     ],
   });
-  holds(read(`${W}/prompts/seat-work-a.md`), "Write your seat file as `work-round-1-a.md`");
-  seatFile(join(W, "review/work-round-1-a.md"), "none");
-  assert.deepEqual(flowJson("seats", wt, "work").prompts, []);
+  holds(read(`${W}/prompts/seat-task-1-a.md`), "Write your seat file as `task-1-round-1-a.md`");
+  seatFile(join(W, "review/task-1-round-1-a.md"), "none");
+  assert.deepEqual(flowJson("seats", wt, "task-1").prompts, []);
   git(wt, "commit", "-q", "-am", "too early");
   rmSync(join(W, "prompts"), { recursive: true });
-  stops("work", "committed");
+  stops("task-1", "committed");
   setup();
   const H = begun(...STANDALONE, "--level", "high", "--source", "default");
   write(join(wt, "a"), "changed\n");
-  evidenceFile(join(H, "review/work-evidence.md"));
+  evidenceFile(join(H, "review/task-1-evidence.md"));
   assert.deepEqual(
-    flowJson("seats", wt, "work").prompts.map((one: Record<string, unknown>) => one["seat"]),
+    flowJson("seats", wt, "task-1").prompts.map((one: Record<string, unknown>) => one["seat"]),
     ["a", "b"],
   );
-  seatFile(join(H, "review/work-round-1-a.md"), "none");
+  seatFile(join(H, "review/task-1-round-1-a.md"), "none");
   assert.deepEqual(
-    flowJson("seats", wt, "work").prompts.map((one: Record<string, unknown>) => one["path"]),
-    [`${H}/prompts/seat-work-b.md`],
+    flowJson("seats", wt, "task-1").prompts.map((one: Record<string, unknown>) => one["path"]),
+    [`${H}/prompts/seat-task-1-b.md`],
   );
   refused("seats", wt);
-  refused("seats", wt, "work", "a");
-  refused("seats", wt, "task-1");
+  refused("seats", wt, "task-1", "a");
+  refused("seats", wt, "work");
 });

@@ -15,12 +15,12 @@ them back from the run's files and from git, and names the one step to run next.
    `express` true, and `ask.md` too when `decisions` is `ask`.
    - `base`, `head`, `pr`, `issue`, `parent`, `express` and `decisions` come from it, and so do `start` and `workdir`, written out in full as
      `<START>` and `<WORKDIR>`.
-   - Each agent's model and effort come from `agents` and `seats`, the design from `files`, and the progress from
+   - Each agent's model and effort come from `agents` and `seats`, the design, the plan and the details from `files`, the task names from `tasks`, and the progress from
      `progress`.
    - `designSession` comes from it. While it is null, and whenever **Design review** in `standalone.md` starts,
      `runners` come from `<plugin>/scripts/level.sh show <WT>` run again, its `level` and `source` left unused,
      because `run.json` holds them.
-   - `next` is the step to run, and `scope` the scope it runs in, `work` or `merge`, null outside the loop. In a
+   - `next` is the step to run, and `scope` the scope it runs in, `task-<k>` or `merge`, null outside the loop. In a
      scope, `round`, `cap`, `verdict`, `open`, `seatFiles` and `evidence` are the scope's state.
 3. **Which sessions are alive**: after a context summary, each session whose handle the conversation still shows; on
    a resume none, except a design session on `agy`. The first call to a session that is not alive is an `Agent` call
@@ -44,14 +44,16 @@ entry that prints the code.
   session** in `SKILL.md`; from an issue, write `<WORKDIR>/design.md` with `project.sh <P> --design <n>` and the
   handover notes as **What it runs of the shared steps** in `pj-auto/steps/run-issue.md` says, then **The detail
   pass** there.
+- `plan-file`: ask the design session through **Sending to the design session** in `SKILL.md` for `<WORKDIR>/plan.md`, or for a plan that passes `flow.sh lint`, and on a standalone run for `<WORKDIR>/detail/task-1.md`, whichever `files` shows missing; then `flow.sh status <WT>` again.
 - `design-review`: **Design review** in `standalone.md`.
 - `open-questions`: the open questions of `<WORKDIR>/design.md` that carry no `Answered:` line, then the rest of **The
   open questions and the start message** and **The branch** in `standalone.md`.
 - `merge-task`: **The merge task** in `merge-task.md` from **The design**, with the values its caller gives:
   standalone **Bringing the base in** in `standalone.md`, from a pull request **The merge** in `from-pr.md`, a sync
   **The merge task** in `pj-auto/steps/run-sync.md`.
-- `implement`: **Implement** in `loop.md`. When the tree holds a change, the `work` prompt tells the worker to keep
-  what fits the design and finish the rest.
+- `detail`: `flow.sh prompt <WT> detail <scope>` through **Sending to the design session** in `SKILL.md`, then **Implement** in `loop.md` once `<WORKDIR>/detail/task-<k>.md` is there.
+- `implement`: **Implement** in `loop.md` for the task `scope` names. When the tree holds a change, the `work` prompt tells the worker to keep
+  what fits the task and finish the rest.
 - `seats`: step 1 of **Review** in `loop.md`.
 - `verify`: step 2 of **Review** in `loop.md`.
 - `respond`: `flow.sh prompt <WT> respond <scope>`, then **Respond** in `loop.md`. With no implementation session alive, run `flow.sh prompt <WT> work <scope>`

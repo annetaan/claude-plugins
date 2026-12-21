@@ -12,8 +12,8 @@ First write the request:
 <plugin>/scripts/flow.sh prompt <WT> report
 ```
 
-It asks for `<WORKDIR>/log.md`: what changed, how it was verified per acceptance criterion and flow from the newest
-evidence files, what neither the implementation nor the review could run, the `check wanted:` lines of
+It asks for `<WORKDIR>/log.md`: what changed, task by task with the commit that answers each task of `<WORKDIR>/plan.md`, how it was verified per acceptance criterion and flow from the newest
+evidence file of each task, the last task's holding every criterion of the design, what neither the implementation nor the review could run, the `check wanted:` lines of
 `<WORKDIR>/checks.md`, the model decisions, what the review changed, the files a merge resolved, the screenshots, and
 that the implementation session's context ran out, when `<WORKDIR>/restarts.md` says so. `SendMessage` its line to the live implementation session. When no session is left,
 start `annetaan:workflow-worker` with the line and the `model` and `effort` the JSON prints (**The prompts** in

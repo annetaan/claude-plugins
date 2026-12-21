@@ -16,6 +16,7 @@ import {
   lines,
   main,
   passes,
+  planned,
   printed,
   read,
   refused,
@@ -141,7 +142,7 @@ test("lint: decisions.md gives sections, area, parts, landed and overturn, one p
 const fake = join(tmp, "fake");
 
 const PR_BODY =
-  "Closes #5\n\n## Summary\n\nWhat changed.\n\n![shot](https://github.com/user-attachments/assets/1)\n\nLevel: standard (default) · design claude · rounds 1 · findings 0\n";
+  "Closes #5\n\n## Summary\n\nWhat changed.\n\n![shot](https://github.com/user-attachments/assets/1)\n\nLevel: standard (default) · design claude · tasks 1 · rounds 1 · findings 0\n";
 
 const LINKED = PR_BODY.replace(
   "Closes #5\n\n",
@@ -429,11 +430,12 @@ const pushedPrRun = (): string => {
   const W = decided("pr");
   withOrigin();
   write(join(W, "design.md"), "# Design\n");
+  planned(W, "Fix the cache");
   write(join(W, "design-review.md"), "# Design review\n");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   git(wt, "switch", "-q", "-c", "feat");
   write(join(wt, "a"), "the change\n");
-  roundFile(join(W, "review", "work-round-1.md"), "None.", "None.", "approve");
+  roundFile(join(W, "review", "task-1-round-1.md"), "None.", "None.", "approve");
   git(wt, "add", "a");
   git(wt, "commit", "-q", "-m", "the change");
   write(join(W, "log.md"), "# Log\n");

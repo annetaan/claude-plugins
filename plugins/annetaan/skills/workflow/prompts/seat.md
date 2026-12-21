@@ -2,8 +2,12 @@ Read `<skills>/workflow/roles/review.md` first and follow the role it describes.
 
 You are seat <seat>.
 
-<if work>
+<if task>
 Design: <WORKDIR>/design.md
+Plan: <WORKDIR>/plan.md
+<if detailed>
+Detail for this task: <WORKDIR>/detail/task-<k>.md
+<end>
 <if standalone>
 The request is issue #<n>. Read it with `gh issue view <n> --json title,body,comments`.
 <end>
@@ -28,10 +32,13 @@ Review files: <WORKDIR>/review
 Probes: <WORKDIR>/seats/<seat>
 Run a probe with: <plugin>/scripts/flow.sh run <WT> <seat> <probe dir>
 
-<if work>
-Under review: the change of <WORKDIR>/design.md. The diff sits between the working tree and HEAD (`git diff HEAD` plus untracked files).
+<if task>
+Under review: task <k> of the plan in <WORKDIR>/plan.md. The earlier tasks are committed under HEAD, and the diff of this task sits between the working tree and HEAD (`git diff HEAD` plus untracked files).
+<if final>
+This is the last task of the plan, so its tree is the whole change: try every acceptance criterion and every flow of <WORKDIR>/design.md as well.
+<end>
 <if first>
-The evidence is `work-evidence.md`.
+The evidence is `task-<k>-evidence.md`.
 <end>
 <end>
 <if merge>

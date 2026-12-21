@@ -62,14 +62,14 @@ test("round writes the round file from the draft and the judgement", () => {
   const R = join(W, "review");
   inWork(W);
   roundFile(
-    join(R, "work-round-1.md"),
+    join(R, "task-1-round-1.md"),
     "None.",
     `${twoFindings("R1.1", "R1.2")}\n\n${captured(finding("R1.3"))}`,
     "changes-requested",
   );
   draftFile(
     W,
-    "work",
+    "task-1",
     2,
     [
       `- R1.1 resolved: ran: ${CMD}; saw: exit 0`,
@@ -84,7 +84,7 @@ test("round writes the round file from the draft and the judgement", () => {
     ["- a: none", "- b: 1, the command exited 0, so the failure did not show (finding 2)"],
   );
   const judgement = judgementFile(
-    "work",
+    "task-1",
     [
       "Seats: a on opus, b on fable",
       "",
@@ -109,8 +109,8 @@ test("round writes the round file from the draft and the judgement", () => {
       "",
     ].join("\n"),
   );
-  const d = flowJson("round", wt, "work", judgement);
-  const path = join(R, "work-round-2.md");
+  const d = flowJson("round", wt, "task-1", judgement);
+  const path = join(R, "task-1-round-2.md");
   assert.deepEqual(d, {
     status: "ok",
     round: path,
@@ -119,17 +119,17 @@ test("round writes the round file from the draft and the judgement", () => {
     cap: false,
     prompt: {
       kind: "respond",
-      path: join(W, "prompts/respond-work.md"),
+      path: join(W, "prompts/respond-task-1.md"),
       agent: null,
       model: null,
       effort: null,
       fallback: null,
     },
   });
-  samePrompt(d.prompt, "respond", "work");
+  samePrompt(d.prompt, "respond", "task-1");
   assert.equal(
     read(path),
-    `# work, round 2
+    `# task-1, round 2
 
 Seats: a on opus, b on fable
 
@@ -164,7 +164,7 @@ Breaks: the second sign-in never fetches the value
 changes-requested
 `,
   );
-  const s = scoped("work");
+  const s = scoped("task-1");
   assert.deepEqual(
     [s.round, s.verdict, s.open],
     [
@@ -206,8 +206,10 @@ test("round stops with no-evidence naming the file, and gives approve once the f
     assert.equal(scoped(scope).verdict, "approve", scope);
   };
 
-  draftFile(W, "work", 1, [], []);
-  approves("work", "review/work-evidence.md", () => evidenceFile(join(R, "work-evidence.md")));
+  draftFile(W, "task-1", 1, [], []);
+  approves("task-1", "review/task-1-evidence.md", () =>
+    evidenceFile(join(R, "task-1-evidence.md")),
+  );
 
   mergeInProgress();
   evidenceFile(join(R, "merge-evidence.md"));
@@ -224,7 +226,12 @@ test("round stops with no-draft and judgement, with each why", () => {
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
-  roundFile(join(R, "work-round-1.md"), "None.", twoFindings("R1.1", "R1.2"), "changes-requested");
+  roundFile(
+    join(R, "task-1-round-1.md"),
+    "None.",
+    twoFindings("R1.1", "R1.2"),
+    "changes-requested",
+  );
   const good = [
     "Seats: a on opus, b on fable",
     "",
@@ -247,12 +254,12 @@ test("round stops with no-draft and judgement, with each why", () => {
     "None.",
     "",
   ].join("\n");
-  const judgement = judgementFile("work", good);
-  let d = flowJson("round", wt, "work", judgement);
+  const judgement = judgementFile("task-1", good);
+  let d = flowJson("round", wt, "task-1", judgement);
   assert.deepEqual([d.status, d.reason], ["stop", "no-draft"]);
   draftFile(
     W,
-    "work",
+    "task-1",
     2,
     [`- R1.1 stands: ran: ${CMD}; saw: exit 1`, `- R1.2 resolved: ran: ${CMD}; saw: exit 0`],
     [draftFinding("R2.1", "a", "the value is stale"), draftFinding("R2.2", "b", "the log is long")],
@@ -268,18 +275,18 @@ test("round stops with no-draft and judgement, with each why", () => {
   for (const [old, replacement, line, why, id] of cases) {
     assert.equal(good.split(old).length, 2, old);
     write(judgement, good.replace(old, replacement));
-    d = flowJson("round", wt, "work", judgement);
+    d = flowJson("round", wt, "task-1", judgement);
     const fix = JUDGEMENT_FIXES[why];
     assert.match(fix, /`[^`]+`/u, why);
     assert.deepEqual(
       [d.status, d.reason, d.line, d.why, d.fix, d.message],
       ["stop", "judgement", line, why, fix, `${judgement} line ${line}: ${why}${id} — ${fix}`],
     );
-    assert.ok(!existsSync(join(R, "work-round-2.md")), `${why} wrote the round file`);
+    assert.ok(!existsSync(join(R, "task-1-round-2.md")), `${why} wrote the round file`);
   }
   write(judgement, good);
-  assert.equal(flowJson("round", wt, "work", judgement).verdict, "changes-requested");
-  d = flowJson("round", wt, "work", judgement);
+  assert.equal(flowJson("round", wt, "task-1", judgement).verdict, "changes-requested");
+  d = flowJson("round", wt, "task-1", judgement);
   assert.deepEqual([d.status, d.reason], ["stop", "no-draft"]);
 });
 
@@ -288,29 +295,29 @@ test("round prints cap after the fifth round without approve", () => {
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   inWork(W);
   for (let r = 1; r <= 5; r += 1) {
-    draftFile(W, "work", r, r === 1 ? [] : [`- R${r - 1}.1 resolved: ran: ${CMD}; saw: exit 0`], [
+    draftFile(W, "task-1", r, r === 1 ? [] : [`- R${r - 1}.1 resolved: ran: ${CMD}; saw: exit 0`], [
       draftFinding(`R${r}.1`, "a", "the value is stale"),
     ]);
-    const d = roundFromJudgement("work");
+    const d = roundFromJudgement("task-1");
     assert.deepEqual(
       [d.verdict, d.open, d.cap, d.prompt?.kind ?? null],
       ["changes-requested", [`R${r}.1`], r === 5, r === 5 ? null : "respond"],
       `round ${r}`,
     );
   }
-  assert.deepEqual([scoped("work").round, scoped("work").cap], [6, true]);
+  assert.deepEqual([scoped("task-1").round, scoped("task-1").cap], [6, true]);
 });
 
 test("round refuses a wrong argument count and a relative or missing judgement path", () => {
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   inWork(W);
-  const judgement = judgementFile("work", NONE_JUDGED);
-  refused("round", wt, "work");
-  refused("round", wt, "work", judgement, "x");
-  refused("round", "relative/wt", "work", judgement);
-  refused("round", wt, "work", "drafts/work-round-1-judgement.md");
-  const missing = flow("round", wt, "work", join(W, "drafts/none.md"));
+  const judgement = judgementFile("task-1", NONE_JUDGED);
+  refused("round", wt, "task-1");
+  refused("round", wt, "task-1", judgement, "x");
+  refused("round", "relative/wt", "task-1", judgement);
+  refused("round", wt, "task-1", "drafts/task-1-round-1-judgement.md");
+  const missing = flow("round", wt, "task-1", join(W, "drafts/none.md"));
   assert.deepEqual(
     [missing.status, captured(missing.stderr)],
     [1, `flow: no such file: ${join(W, "drafts/none.md")}`],

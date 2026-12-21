@@ -85,6 +85,8 @@ import {
   MENTIONS_FILE,
   openSummary,
   parseReview,
+  planReasons,
+  planTasks,
   printed,
   raisedBlock,
   recordCounts,
@@ -118,7 +120,7 @@ import {
 } from "./pure/run-record.ts";
 
 const USAGE = `usage: flow.sh <subcommand> ...      <WT>, <file>, <probe dir> and <judgement file> are absolute paths;
-                                      <scope> is work or merge; <seat> is a or b
+                                      <scope> is task-<k> or merge; <seat> is a or b
 Every subcommand prints one JSON object with "status" and exits 0. A "stop" carries "reason" and "message".
 Exit 1 means a usage error or an unexpected failure.
 
@@ -145,12 +147,18 @@ flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <sou
 flow.sh status <WT>
   ok    {"status":"ok","start","entry","base","head","level","source","issue","parent","pr","from","tmp",
         "express","decisions","designSession","phases","workdir","branch","agents","seats","progress","dirty",
-        "merging","next","files","scope"}; progress is the commits since the start; dirty is true when git status
-        shows a change, merging when MERGE_HEAD exists; next is the step to run, one of design, design-file,
-        design-review, open-questions, bring-base-in, merge-task, implement, seats, verify, respond,
-        round-cap, commit, report, push, decisions and done, never decisions with decisions ask; once not-approved.md exists the work scope goes
-        to commit, and to the finish steps once committed, without an approve; files.notApproved is its path
-        or null; scope is work or merge while the run is in one,
+        "merging","tasks","next","files","scope"}; progress is the commits since the start; dirty is true when
+        git status shows a change, merging when MERGE_HEAD exists; tasks is the names of the ### <k>. headings
+        under ## Tasks in plan.md, null when plan.md is missing or does not lint; next is the step to run, one of
+        design, design-file, plan-file, design-review, open-questions, detail, bring-base-in, merge-task,
+        implement, seats, verify, respond, round-cap, commit, report, push, decisions and done, never decisions
+        with decisions ask; a task is done once its scope is approved and committed, counted as the smaller of
+        the approved task scopes and the commits since the start; the steps of a task run in task-<k> for the
+        first task not done, detail first when k is 2 or more and detail/task-<k>.md is missing; once
+        not-approved.md exists the first task not done goes to commit while the tree is dirty, and then to the
+        finish steps, and no later task runs; files.notApproved is its path or null, files.plan the path of
+        plan.md or null, files.details the paths of detail/task-<k>.md in order; scope is task-<k> or merge
+        while the run is in one,
         and then also "round" (the next round),"cap","verdict" (the last one),"open":[{"id","stood","reply"}],
         "seatFiles" (the seats whose file of the next round exists) and "evidence" (whether the evidence
         file the next round reads exists)
@@ -161,10 +169,13 @@ flow.sh design-session <WT> <runner> [<conversationId>]
   ok    {"status":"ok","designSession"}
   stop  no-run
 flow.sh lint <file>
-  Check a seat file, a reply, an evidence file or a decisions.md (see Files below). It reads the file, the
-  files beside it (design.md beside a decisions.md) and the work directory's mentions.json, nothing else. Fix the file by each reason's fix until ok is true.
+  Check a seat file, a reply, an evidence file, a decisions.md or a plan.md (see Files below). It reads the
+  file, the files beside it (design.md beside a decisions.md) and the work directory's mentions.json, nothing
+  else. Fix the file by each reason's fix until ok is true.
   ok    {"status":"ok","ok","kind","reasons":[{"code","fix"}...]}; kind is seat, reply, evidence, decisions,
-        or null with the code name for any other file name, a round file among them
+        plan, or null with the code name for any other file name, a round file among them; a plan.md fails
+        with tasks (no ## Tasks, or no task under it), number (the tasks do not count 1, 2 and on) and reason
+        (a task heading not followed by a Reason: line)
   stop  no-file
 flow.sh find <WT> <phrase>...
   Search the Markdown files git tracks or does not ignore in <WT> for each phrase, any run of spaces and line
@@ -181,8 +192,9 @@ flow.sh seats <WT> <scope>
   Check the handover, then write the seat prompt of round <r> of each seat the level runs that has no seat file
   of round <r> yet, seat a's first. An empty prompts means every seat has reported: run verify.
   ok    {"status":"ok","scope","round","prompts":[<prompt entry> with "seat"...]}
-  stop  no-run, committed (work: a commit since the start; merge: MERGE_HEAD is gone), no-change (work: a clean
-        tree), no-evidence with "file" (round 1 only: the evidence file is missing); none writes a prompt
+  stop  no-run, committed (task-<k>: <k> or more commits since the start; merge: MERGE_HEAD is gone),
+        no-change (task-<k>: a clean tree), no-evidence with "file" (round 1 only: the evidence file is
+        missing); none writes a prompt
 flow.sh verify <WT> <scope> [--fallback <seat>]...
   Run again the command of every finding the last round left open and of every finding in the seat files of
   the next round of each seat the level runs, seat a's first, and write drafts/<scope>-round-<r>.md. Exit 0 is
@@ -209,16 +221,17 @@ flow.sh record <WT>
   Write changes.diff, git diff origin/<base>...HEAD, to the work directory. Then write the pull request head when
   the run has an issue (Implements and Part of from an issue, Closes in a standalone run), then one Phase: line
   per closed phase and the Level: line at the end of log.md,
-  Level: <level> (<source>) · design <agy|claude|none> · rounds <n> · findings <n>, where design is the runner
-  design-session recorded last, none without a design session. It closes the finish phase.
+  Level: <level> (<source>) · design <agy|claude|none> · tasks <n> · rounds <n> · findings <n>, where design is
+  the runner design-session recorded last, none without a design session, tasks the task scopes with a round
+  file, rounds their round files and findings the new findings of those rounds. It closes the finish phase.
   ok    {"status":"ok","line","phases","diff"}; diff is the path of changes.diff
   stop  no-run, no-log, no-review
 flow.sh prompt <WT> <kind> [<scope>]
   Write the prompt of one sub-agent call from prompts/<kind>.md to prompts/ of the work directory, and make the
   Scratch: directory it names, scratch/design or scratch/work. report, design, design-review and decisions take
-  no scope; work, again, respond and commit take one. design-review needs a standalone run, decisions a run
-  begun with --decisions issue or pr.
-  It opens and closes the phases the kind starts and ends.
+  no scope; work, again, respond, commit and detail take one. detail needs task-<k> with k of 2 or more,
+  design-review a standalone run, decisions a run begun with --decisions issue or pr.
+  It opens and closes the phases the kind starts and ends; detail opens and closes none.
   ok    {"status":"ok","path","agent","model","effort","fallback"}; agent, model, effort and fallback are
         null for again and respond, which only a live session takes; design and design-review add "tree",
         the lines of git status --porcelain in <WT>
@@ -303,6 +316,12 @@ decisions.md
   \`\`\`text
   /annetaan:workflow <the full request>
   \`\`\`
+plan.md, beside design.md
+  ## Tasks
+  ### 1. <name, the commit subject>
+  Reason: <what a reviewer can judge in this task without reading the others>, or whole for one task
+  <what the task delivers of design.md>
+  ### 2. <name>
 judgement file drafts/<scope>-round-<r>-judgement.md
   Seats: <the model each seat ran on>
   ## Keep
@@ -596,13 +615,31 @@ const gitFacts = (
   };
 };
 
+const PLAN = "plan.md";
+
+const DETAIL = /^task-([1-9][0-9]*)\.md$/u;
+
 const runFiles = (workdir: string): RunFiles => {
   const present = (name: string): string | null => {
     const file = join(workdir, name);
     return isFile(file) ? file : null;
   };
+  const detail = join(workdir, "detail");
+  const details = isDirectory(detail)
+    ? readdirSync(detail)
+        .flatMap((name) => {
+          const k = DETAIL.exec(name)?.[1];
+          return k !== undefined && isFile(join(detail, name))
+            ? [{ k: Number(k), path: join(detail, name) }]
+            : [];
+        })
+        .toSorted((a, b) => a.k - b.k)
+        .map((one) => one.path)
+    : [];
   return {
     design: present("design.md"),
+    plan: present(PLAN),
+    details,
     notes: present("notes.md"),
     adaptations: present("adaptations.md"),
     merge: present("merge.md"),
@@ -683,11 +720,12 @@ const status = (wt: string): StatusObject => {
   const review = workdirReview(workdir);
   const { branch, progress, dirty, merging } = gitFacts(wt, record.start);
   const files = runFiles(workdir);
+  const tasks = files.plan === null ? null : planTasks(readFileSync(files.plan, "utf8"));
   const pushed = pushedTo(wt, branch ?? record.head);
-  const step = nextStep(record, { branch, progress, dirty, merging, pushed, files, review });
+  const step = nextStep(record, { branch, progress, dirty, merging, pushed, tasks, files, review });
   return {
     status: "ok",
-    ...statusFields(record, { workdir, branch, progress, dirty, merging, step, files }),
+    ...statusFields(record, { workdir, branch, progress, dirty, merging, tasks, step, files }),
     ...(step.scope === null ? {} : scopeState(review, step.scope)),
   };
 };
@@ -721,13 +759,15 @@ const lint = (path: string): StatusObject => {
   const found =
     basename(path) === DECISIONS
       ? { kind: "decisions", reasons: decisionsIn(path).reasons }
-      : lintReasons(
-          Object.fromEntries([
-            ...mdFiles(dirname(path), "review"),
-            ...mentionsFile(dirname(dirname(path))),
-          ]),
-          `review/${basename(path)}`,
-        );
+      : basename(path) === PLAN
+        ? { kind: "plan", reasons: planReasons(readFileSync(path, "utf8")) }
+        : lintReasons(
+            Object.fromEntries([
+              ...mdFiles(dirname(path), "review"),
+              ...mentionsFile(dirname(dirname(path))),
+            ]),
+            `review/${basename(path)}`,
+          );
   return { status: "ok", ok: found.reasons.length === 0, kind: found.kind, reasons: found.reasons };
 };
 
@@ -923,6 +963,7 @@ const agentOf = (kind: string): string | null => {
     case "commit":
       return "workflow-worker";
     case "design":
+    case "detail":
       return "workflow-design";
     case "design-review":
       return "workflow-design-reviewer";
@@ -964,7 +1005,18 @@ type PromptEntry = {
   readonly fallback: { readonly model: string; readonly effort: string } | null;
 };
 
-const SCRATCH_KINDS: readonly string[] = ["design", "work"];
+const SCRATCH_OF: Readonly<Record<string, string>> = {
+  design: "design",
+  detail: "design",
+  work: "work",
+};
+
+const TASK = /^task-([1-9][0-9]*)$/u;
+
+const taskNumber = (scope: string | undefined): number | null => {
+  const k = TASK.exec(scope ?? "")?.[1];
+  return k === undefined ? null : Number(k);
+};
 
 const requireDecisionsStep = (record: Readonly<RunRecord>): void => {
   if (record.decisions === "ask") {
@@ -982,6 +1034,10 @@ const writePrompt = (
     requireScope(scope);
   }
   const { workdir, record } = currentRun(wt);
+  const k = taskNumber(scope);
+  if (kind === "detail" && (k === null || k < 2)) {
+    throw new Failure(`detail needs task-<k> with k of 2 or more: ${scope ?? "none"}`);
+  }
   if (kind === "design" && record.entry !== "standalone" && record.entry !== "issue") {
     throw new Failure("design needs a run begun with --entry standalone or --entry issue");
   }
@@ -1018,10 +1074,22 @@ const writePrompt = (
       ["last", String(state.round - 1)],
     );
   }
+  const files = runFiles(workdir);
+  const holds: string[] = [];
+  if (k !== null) {
+    const tasks = files.plan === null ? null : planTasks(readFileSync(files.plan, "utf8"));
+    values.push(["k", String(k)], ["prev", String(k - 1)]);
+    holds.push("task");
+    if (files.details.some((one) => basename(one) === `task-${k}.md`)) {
+      holds.push("detailed");
+    }
+    if (tasks !== null && k === tasks.length) {
+      holds.push("final");
+    }
+  }
   if (seat !== undefined) {
     values.push(["seat", seat]);
   }
-  const holds: string[] = [];
   if (record.entry === "standalone") {
     values.push(["n", String(record.issue)]);
     holds.push("standalone");
@@ -1039,7 +1107,7 @@ const writePrompt = (
   if (record.decisions === "ask") {
     holds.push("ask");
   }
-  holds.push(runFiles(workdir).notApproved === null ? "approved" : "capped");
+  holds.push(files.notApproved === null ? "approved" : "capped");
   if (scope !== undefined && state !== null) {
     holds.push(scope, state.round === 1 ? "first" : "restart");
   }
@@ -1061,8 +1129,9 @@ const writePrompt = (
   );
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${render(parts.join("\n\n"), values, holds)}\n`);
-  if (SCRATCH_KINDS.includes(kind)) {
-    mkdirSync(join(workdir, "scratch", kind), { recursive: true });
+  const scratch = SCRATCH_OF[kind];
+  if (scratch !== undefined) {
+    mkdirSync(join(workdir, "scratch", scratch), { recursive: true });
   }
   updatePhases(workdir, record, {
     kind: "prompt",
@@ -1093,16 +1162,17 @@ const seatPrompts = (wt: string, scope: string): StatusObject => {
   const { workdir, record } = currentRun(wt);
   const state = scopeState(workdirReview(workdir), scope);
   const { progress, dirty, merging } = gitFacts(wt, record.start);
-  if (scope === "work" && progress.length > 0) {
+  const k = taskNumber(scope);
+  if (k !== null && progress.length >= k) {
     stop(
       "committed",
-      `HEAD of ${wt} moved since the start ${record.start}: ${progress.join("; ")}`,
+      `HEAD of ${wt} holds a commit for ${scope} since the start ${record.start}: ${progress.join("; ")}`,
     );
   }
   if (scope === "merge" && !merging) {
     stop("committed", `no merge is in progress in ${wt}: MERGE_HEAD is gone`);
   }
-  if (scope === "work" && !dirty) {
+  if (k !== null && !dirty) {
     stop("no-change", `the working tree of ${wt} holds no change against HEAD`);
   }
   if (state.round === 1 && !state.evidence) {
@@ -1133,6 +1203,7 @@ const record = (wt: string): StatusObject => {
     level: runRecord.level,
     source: runRecord.source,
     designRunner: runRecord.designSession?.runner ?? "none",
+    tasks: counts.tasks,
     rounds: counts.rounds,
     findings: counts.findings,
   });
@@ -1411,6 +1482,7 @@ const checked = (args: readonly string[]): void => {
           case "again":
           case "respond":
           case "commit":
+          case "detail":
             return count === 4;
           default:
             return false;

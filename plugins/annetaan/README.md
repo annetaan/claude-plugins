@@ -31,7 +31,7 @@ other skill uses them.
 
 ### workflow is the core
 
-`workflow` runs one implementation for one request: a design, then the change implemented, reviewed and committed, and
+`workflow` runs one implementation for one request: a design and a plan of tasks, then each task implemented, reviewed and committed, and
 at the end a pull request. Everything in this plugin that writes code goes through it. While it runs, its state lives in
 the session and in its work report under `work-reports/` on disk. Nothing reaches GitHub until the finish step pushes
 and opens a pull request, apart from the run's one issue: the one the request names, or the request filed as a new one,
@@ -80,8 +80,8 @@ The pj skills split work at three levels, from fine to coarse.
 | project | tasks on the base branch `pj/<n>`, which reaches the branch it was made from in one pull request | a parent issue labelled `project` |
 | initiative | the input of one `pj-plan` run, which cuts it into one or more projects | an entry in the roadmap file, a `## ` section. On GitHub only as the `Roadmap:` line of one of its projects |
 
-A standalone `workflow` run is one task, and it becomes one pull request. A request of three parts or more that a
-reviewer can judge each on its own goes to `pj-plan` instead: the run's design stops before any code and says so.
+A standalone `workflow` run is one pull request. Its design splits the request into tasks, each one a reviewer can judge
+on its own, and each task becomes one commit; a request with nothing to gain from a split is one task.
 
 An issue is the GitHub container, not a level: a parent issue holds a project, and a sub-issue holds a task. Stages
 and the run order are orders, not levels. A stage groups the projects of one `pj-plan` run that can run in
@@ -110,7 +110,7 @@ In short, from [format.md](shared/format.md)'s The parts:
 | --- | --- |
 | a project | parent issue, label `project` |
 | the initiative's roadmap entry | the `Roadmap:` line on one parent |
-| work started: split into tasks | `doing` label on the parent |
+| work started: split into sub-issues, or taken whole by a workflow run | `doing` label on the parent |
 | a drive runs it | `driving` label on the parent |
 | a task | a sub-issue |
 | your decisions | ticked checkboxes |
@@ -164,12 +164,12 @@ writes to your clone, git or GitHub, as its own section says, so each skill here
 
 `/annetaan:workflow` ([details](skills/workflow/README.md))
 
-Runs one implementation: a design, then the change implemented, reviewed and committed, then a pull request, and an
+Runs one implementation: a design and a plan of tasks, then each task implemented, reviewed and committed, then a pull request, and an
 issue labelled `decision` for each design decision a person should read, with `decisions: pr` in the
 [settings file](#levels) each one written into the pull request body instead, or with `decisions: ask` your approval
 of each one before the pull request
 ([How a run goes](skills/workflow/README.md#how-a-run-goes), [Decisions](skills/workflow/README.md#decisions)). Use it
-for a change a reviewer can judge as one pull request, and `pj-plan` for more. It asks for no approval, only what it
+for a change that fits one pull request, however many tasks it takes, and `pj-plan` for more. It asks for no approval, only what it
 cannot go on without. It works in `.claude/worktrees/run-<stamp>`, so your clone may be dirty, and it leaves a work
 report that `/annetaan:cleanup` moves into your clone
 ([The worktree and cleaning up](skills/workflow/README.md#the-worktree-and-cleaning-up)). The design session runs on
@@ -184,8 +184,8 @@ Every run works from one issue. Given one, the run takes it, and stops when the 
 labelled `ask` and assigned to nobody. Otherwise it files your request as a new issue, in the repository's language,
 without asking. The run labels the issue `doing`, assigns it to you and closes it from the pull request, which is
 assigned to you too. In a run that [ex-drive](#ex-drive) started, the drive has assigned the issue and labelled it
-`driving` before, and the run changes neither. A design that stops at three parts or more posts them on the issue and
-leaves it open for `pj-plan`.
+`driving` before, and the run changes neither. Given a `project` issue with no sub-issue, the run takes it the same way,
+starts from the branch on its `From:` line, and carries the project in one run, one commit per task.
 
 A run that stops with no pull request leaves one entry in `IMPOSSIBLE.md` at the root of your clone, kept out of git
 through `/IMPOSSIBLE.md` in `.git/info/exclude`: what it tried, why it stopped, what was missing, and the models it ran
@@ -838,10 +838,10 @@ review, `annetaan:pj-planner`, in `pj-plan` and in `pj-auto`'s split step, and `
 
 | Agent | Model | Effort | Role |
 | --- | --- | --- | --- |
-| `annetaan:workflow-design` | opus | medium | design. writes the design, its acceptance criteria and the files it plans to touch into the run's work directory, stops with a `pj-plan` recommendation at three parts a reviewer can judge each on its own, and tries a doubtful point in a throwaway experiment. In a pj run it checks once that a sub-issue's premises hold and may return its body redrawn |
+| `annetaan:workflow-design` | opus | medium | design. writes the design, its acceptance criteria and the files it plans to touch into the run's work directory, with the plan of tasks and the detail of each task in turn, and tries a doubtful point in a throwaway experiment. In a pj run it checks once that a sub-issue's premises hold and may return its body redrawn |
 | `annetaan:workflow-design-reviewer` | opus | medium | design review of a standalone run. reads the issue before the design, then the design and the code, and returns what the design misreads and which of its premises about the code a command shows false. writes no file |
-| `annetaan:workflow-worker` | opus | medium | implementation, one session for the whole run. picks the files and steps of the change, shows each acceptance criterion by running it and writes the evidence file |
-| `annetaan:workflow-reviewer` | opus | high | review, one session per seat the level runs, for the whole run: the change, a merge, and for seat a the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
+| `annetaan:workflow-worker` | opus | medium | implementation, one session for the whole run, through each task of the plan in turn. picks the files and steps of each task, shows each acceptance criterion by running it and writes the evidence file |
+| `annetaan:workflow-reviewer` | opus | high | review, one session per seat the level runs, for the whole run: each task, a merge, and for seat a the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
 | `annetaan:pj-planner` | opus | medium | planning for `pj-plan` and `pj-auto`. the projects, their designs and the waits between them, then one project's split into tasks. tries a doubtful point in a throwaway experiment |
 | `annetaan:pj-issue-writer` | opus | medium | one sub-issue, drawn against the code. drafts it for `pj-auto`'s split step, revises it for its doctor step, and tries a doubtful point in a throwaway experiment |
 | `annetaan:pj-reviewer` | opus | medium | project review for `pj-auto`'s doctor step. reads the whole project against the ticked boxes, the code and each issue |
