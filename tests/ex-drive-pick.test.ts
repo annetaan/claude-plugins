@@ -252,8 +252,11 @@ test("failingOf reads the label failingStep's value was written to, and null fro
 
 const SHOWN = { number: 50, url: `${URL}/50` };
 
+const UNMOVED = { version: "0.2.0", needs: null, movesTo: null, moved: null } as const;
+
 const idleReport = (since: string, merged: readonly number[]): GoodReport => ({
   status: "idle",
+  ...UNMOVED,
   runs: 2,
   started: [],
   closed: [],
@@ -280,6 +283,7 @@ const idleReport = (since: string, merged: readonly number[]): GoodReport => ({
 const heldReport = (more: Partial<Record<string, unknown>> = {}): GoodReport =>
   ({
     status: "held",
+    ...UNMOVED,
     runs: 2,
     keep: 10,
     reason: "usage",
@@ -337,6 +341,7 @@ test("reportKeyOf states the status, left, the held reason, keep and usage until
   assert.notEqual(held, reportKeyOf(unread("2026-12-18T14:01:00+09:00")));
   const going = (left: readonly number[], status: "working" | "idle"): GoodReport => ({
     status: "going",
+    ...UNMOVED,
     runs: 2,
     started: [],
     left: left.map((issue) => ({ issue, url: `${URL}/${issue}`, to: "you" })),
@@ -418,6 +423,7 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   depsStarts: new Map(),
   version: OWN,
   depsVersion: OWN,
+  behind: false,
   login: ME,
   silent: new Map(),
   depsLocked: false,
@@ -2032,4 +2038,28 @@ test("cleanupWaits names a merged worktree by its pull request and leaves out ev
     ]),
     [{ why: "cleanup", target: 50, url }],
   );
+});
+
+test("a drive that is behind starts neither ex-deps nor a run, and judges its terminals as before", () => {
+  const silentIssue = issue(8, { labels: ["driving"], assignees: ["gone"] });
+  const orphan = issue(7, { labels: ["driving"], assignees: [ME] });
+  const seen: readonly TickState[] = [
+    state({ issues: [issue(5)] }),
+    state({ issues: [orphan] }),
+    state({ issues: [silentIssue], silent: new Map([["gone", null]]) }),
+    state({ terminals: [], issues: [issue(5, { record: null })] }),
+    state({
+      terminals: [term("t5", 5, "working"), term("t6", 6, "done")],
+      ends: ends(end(5), end(6, T0)),
+      issues: [issue(5, { labels: ["driving"], assignees: [ME] }), issue(7)],
+    }),
+  ];
+  for (const s of seen) {
+    const before = plan(s);
+    const behind = plan({ ...s, behind: true });
+    assert.notDeepEqual([before.starts, before.shared], [[], []]);
+    assert.deepEqual([behind.starts, behind.shared], [[], []]);
+    assert.deepEqual(behind.round.judged, before.round.judged);
+    assert.deepEqual(behind.round.standings, before.round.standings);
+  }
 });

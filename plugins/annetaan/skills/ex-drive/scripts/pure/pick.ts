@@ -78,6 +78,7 @@ export type TickState = {
   readonly depsStarts: ReadonlyMap<number, StaleIssue>;
   readonly version: PluginVersion;
   readonly depsVersion: PluginVersion | null;
+  readonly behind: boolean;
   readonly login: string;
   readonly silent: ReadonlyMap<string, number | null>;
   readonly depsLocked: boolean;
@@ -482,7 +483,7 @@ const pickedOf = (
   ready: readonly Ready[],
   slots: number,
 ): Picked => {
-  if (slots === 0 || round.deps === "going") {
+  if (state.behind || slots === 0 || round.deps === "going") {
     return { starts: [], shared: [] };
   }
   if (round.deps === "start") {

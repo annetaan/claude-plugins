@@ -6,12 +6,14 @@ import {
 } from "../../../../scripts/pure/dashboards.ts";
 import {
   pluginVersionOf,
+  versionOf,
   versionText,
   type PluginVersion,
 } from "../../../../scripts/pure/version.ts";
 import { sameLogin } from "./claim.ts";
 import { spareOf, type Member, type Weekly } from "./deal.ts";
 import type { Kind } from "./herdr.ts";
+import { whyOf } from "./move.ts";
 import type { HoldWait, OpenIssue } from "./pick.ts";
 
 export const HEARTBEAT_STALE_MS = 15 * 60_000;
@@ -24,10 +26,13 @@ export type Announcement =
   | { readonly kind: "taking-over"; readonly issue: number; readonly from: readonly string[] }
   | { readonly kind: "giving-back"; readonly issue: number };
 
+export type Needs = { readonly version: string; readonly why: string };
+
 export type MachineHeartbeat = {
   readonly commentId: number;
   readonly login: string;
   readonly version: PluginVersion | null;
+  readonly needs: Needs | null;
   readonly updatedAtMs: number;
   readonly stale: boolean;
   readonly free: number;
@@ -41,6 +46,7 @@ export type MachineHeartbeat = {
 export type HeartbeatInput = {
   readonly login: string;
   readonly version: PluginVersion;
+  readonly needs: Needs | null;
   readonly runs: number;
   readonly free: number;
   readonly heldUntil: string | null;
@@ -68,6 +74,8 @@ const UPDATED_LINE = "Updated: ";
 
 const VERSION_LINE = /^Version: (.+)$/mu;
 
+const NEEDS_LINE = /^Needs: ([\d.]+): (.+)$/mu;
+
 const FREE_LINE = /^Runs: \d+ going, (\d+) of \d+ free$/mu;
 
 const HELD_LINE = /^Runs: \d+ going, held until (\S+)$/mu;
@@ -78,6 +86,13 @@ const WEEKLY_LINE =
 const PASSED_LINE = "Left to others: ";
 
 const SINCE_ISSUE = /#([1-9]\d*) \(since (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)/gu;
+
+const needsOf = (body: string): Needs | null => {
+  const [, version, why] = NEEDS_LINE.exec(body) ?? [];
+  return version === undefined || why === undefined || versionOf(version) === null
+    ? null
+    : { version, why: whyOf(why) };
+};
 
 const weeklyOf = (body: string): Weekly | null => {
   const [, used, resetsAt, keep, readAt] = WEEKLY_LINE.exec(body) ?? [];
@@ -124,6 +139,7 @@ export const parseHeartbeats = (
       commentId: comment.id,
       login: comment.login,
       version: pluginVersionOf(VERSION_LINE.exec(comment.body)?.[1] ?? ""),
+      needs: needsOf(comment.body),
       updatedAtMs: comment.updatedAtMs,
       stale: nowMs - comment.updatedAtMs >= staleMs,
       free: Number(FREE_LINE.exec(comment.body)?.[1] ?? 0),
@@ -234,6 +250,7 @@ export const renderHeartbeat = (input: HeartbeatInput): string =>
   [
     `${DRIVE_HEARTBEAT_PREFIX}${input.login}`,
     `Version: ${versionText(input.version)}`,
+    ...(input.needs === null ? [] : [`Needs: ${input.needs.version}: ${whyOf(input.needs.why)}`]),
     input.heldUntil === null
       ? `Runs: ${input.going.length} going, ${input.free} of ${input.runs} free`
       : `Runs: ${input.going.length} going, held until ${input.heldUntil}`,
@@ -250,7 +267,7 @@ export const renderHeartbeat = (input: HeartbeatInput): string =>
 
 export type MergedPr = { readonly number: number; readonly title: string; readonly url: string };
 
-export type Machine = Pick<MachineHeartbeat, "commentId" | "login" | "version" | "stale">;
+export type Machine = Pick<MachineHeartbeat, "commentId" | "login" | "version" | "needs" | "stale">;
 
 export const machinesOf = (
   heartbeats: readonly MachineHeartbeat[],
@@ -323,8 +340,14 @@ const section = (heading: string, lines: readonly string[]): readonly string[] =
   "",
 ];
 
-const versionLine = ({ login, version, stale }: Machine): string =>
-  `- \`${login}\`: ${version === null ? "unknown" : versionText(version)}${stale ? ", silent" : ""}`;
+const versionLine = ({ login, version, needs, stale }: Machine): string =>
+  [
+    `- \`${login}\`: ${version === null ? "unknown" : versionText(version)}`,
+    ...(stale ? ["silent"] : []),
+    ...(needs === null
+      ? []
+      : [`needs ${needs.version} and starts nothing: \`${whyOf(needs.why)}\``]),
+  ].join(", ");
 
 export const renderDashboardBody = (snapshot: DashboardSnapshot): string =>
   [

@@ -104,8 +104,11 @@ const FULL_DIGEST: Digest = {
   waits: WAITS,
 };
 
+const UNMOVED = { version: "0.2.0", needs: null, movesTo: null, moved: null } as const;
+
 const going = (events: Events = NO_EVENTS): GoodReport => ({
   status: "going",
+  ...UNMOVED,
   runs: 3,
   started: [
     { kind: "workflow", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" },
@@ -120,6 +123,7 @@ const going = (events: Events = NO_EVENTS): GoodReport => ({
 
 const waiting = (events: Events = NO_EVENTS): Extract<Report, { readonly status: "waiting" }> => ({
   status: "waiting",
+  ...UNMOVED,
   runs: 3,
   left: [{ issue: 8, url: issue(8), to: "rival" }],
   dashboard: DASHBOARD,
@@ -130,6 +134,7 @@ const UNTIL = "2026-12-19T14:30:00+09:00";
 
 const heldUsage = (events: Events = NO_EVENTS): GoodReport => ({
   status: "held",
+  ...UNMOVED,
   runs: 3,
   keep: 10,
   reason: "usage",
@@ -143,6 +148,7 @@ const heldUsage = (events: Events = NO_EVENTS): GoodReport => ({
 
 const heldWeekly: Report = {
   status: "held",
+  ...UNMOVED,
   runs: 3,
   keep: 15,
   reason: "usage",
@@ -156,6 +162,7 @@ const heldWeekly: Report = {
 
 const heldUnread: GoodReport = {
   status: "held",
+  ...UNMOVED,
   runs: 3,
   keep: 10,
   reason: "unread",
@@ -167,6 +174,7 @@ const heldUnread: GoodReport = {
 
 const idle = (digest: Digest, events: Events = NO_EVENTS): GoodReport => ({
   status: "idle",
+  ...UNMOVED,
   runs: 3,
   started: [],
   dashboard: DASHBOARD,
@@ -231,7 +239,7 @@ const STARTS: readonly StartReport[] = [
 
 const REASONS = Object.keys(STOP_MEANINGS) as readonly StopReason[];
 
-const SUBCOMMANDS: readonly Subcommand[] = ["start", "serve"];
+const SUBCOMMANDS: readonly Subcommand[] = ["start", "serve", "up"];
 
 const everyText = (): readonly string[] => [
   ...REPORTS.flatMap((report) => TELLINGS.map((telling) => reportText(report, telling))),
@@ -592,4 +600,42 @@ test("a failed issue is told in the first and the full telling of every status, 
     assert.notEqual(key, keyOf([]));
     assert.notEqual(key, keyOf(FAILED.slice(1)));
   }
+});
+
+test("a drive that is behind names its version, the needed one, the reason and what to do in every status, and its key changes with them", () => {
+  const needs = { version: "0.3.0", why: 'auto "updates" are off' };
+  for (const report of [going(), waiting(), heldUsage(), heldUnread, idle(FULL_DIGEST)]) {
+    const behind: GoodReport = { ...report, needs };
+    for (const telling of ["first", "full"] as const) {
+      const text = reportText(behind, telling);
+      has(
+        text,
+        'The drive runs plugin version 0.2.0 and starts nothing until it runs 0.3.0, the newest version it knows of: "auto \\"updates\\" are off"',
+      );
+      has(text, "You can also update the plugin on this machine yourself in /plugin");
+      hasNot(text, "nothing can start");
+    }
+    const keys = [
+      report,
+      behind,
+      { ...report, needs: { ...needs, version: "0.4.0" } },
+      { ...report, needs: { ...needs, why: "w" } },
+    ].map(reportKeyOf);
+    assert.equal(new Set(keys).size, 4);
+  }
+});
+
+test("a drive that moves says where to, and one that moved says from where, once as an event", () => {
+  const moving: GoodReport = { ...idle(FULL_DIGEST), movesTo: "0.3.0" };
+  has(
+    reportText(moving, "full"),
+    "The drive moves from plugin version 0.2.0 to 0.3.0 next, and starts nothing before.",
+  );
+  const moved: GoodReport = { ...going(), moved: { from: "0.1.0", to: "0.2.0" } };
+  const line = "The drive moved from plugin 0.1.0 to 0.2.0. Its runs go on.";
+  for (const telling of ["events", "first", "full"] as const) {
+    has(reportText(moved, telling), line);
+  }
+  assert.ok(hasEvents(moved));
+  assert.equal(reportKeyOf(moved), reportKeyOf(going()));
 });

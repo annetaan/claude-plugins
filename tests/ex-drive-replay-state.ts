@@ -1,5 +1,5 @@
 import type { DashboardComment } from "../plugins/annetaan/scripts/pure/dashboards.ts";
-import { renderDepsLock } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
+import { renderDepsLock, type DepsLock } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
 import type { PluginVersion } from "../plugins/annetaan/scripts/pure/version.ts";
 import type { AgentState } from "../plugins/annetaan/scripts/pure/drive-terminal.ts";
 import { claimWinner, type Claim } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
@@ -18,6 +18,12 @@ import {
   shortFingerprint,
   type DriveTerminal,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
+import {
+  newestKnown,
+  stepOf,
+  type Moves,
+  type Step,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/move.ts";
 import type {
   IssueEnd,
   OpenIssue,
@@ -119,10 +125,11 @@ const issue = record({
   version: int,
 });
 
-const lock = record({ id: int, login: text, updated: int });
+const lock = record({ id: int, login: text, updated: int, version: int });
 
 const heartbeat = record({
   updated: int,
+  version: int,
   takingOver: set(int),
   takingFrom: set(text),
   givingBack: set(int),
@@ -212,6 +219,7 @@ const round = record({
   stale: set(int),
   free: int,
   deps: text,
+  behind: truth,
 });
 
 const heartbeats = map(text, heartbeat);
@@ -224,8 +232,10 @@ const machine = record({
   phase: choice({ Idle: unread, Refreshed: unread, CommentsRead: commentsRead, Ticking: ticking }),
   terminals: set(terminal),
   version: int,
+  label: int,
   depsVersion: int,
   starts: map(int, int),
+  counted: int,
 });
 
 const world = record({
@@ -233,6 +243,7 @@ const world = record({
   heartbeats,
   stale: set(int),
   tries: map(int, record({ version: int, total: int })),
+  lastRun: int,
   machines: map(text, machine),
 });
 
@@ -310,7 +321,10 @@ const announcementOf = ({
   return givingBack[0] === undefined ? null : { kind: "giving-back", issue: givingBack[0] };
 };
 
-const VERSION: PluginVersion = { version: "0.1.0", released: true };
+const pluginVersionFrom = (version: number): PluginVersion => ({
+  version: `0.${version}.0`,
+  released: true,
+});
 
 export const heartbeatsFrom = (
   written: ModelHeartbeats,
@@ -323,7 +337,8 @@ export const heartbeatsFrom = (
         const updatedAtIso = isoOf(found.updated);
         const body = renderHeartbeat({
           login,
-          version: VERSION,
+          version: pluginVersionFrom(found.version),
+          needs: null,
           runs: RUNS,
           free: 0,
           heldUntil: null,
@@ -345,10 +360,10 @@ export const heartbeatsFrom = (
   );
 
 export const lockCommentsFrom = (locks: readonly ModelLock[]): readonly DashboardComment[] =>
-  locks.map(({ id, login, updated }) => ({
+  locks.map(({ id, login, updated, version }) => ({
     id,
     login,
-    body: renderDepsLock(login, isoOf(updated), VERSION),
+    body: renderDepsLock(login, isoOf(updated), pluginVersionFrom(version)),
     createdAtMs: 0,
     updatedAtMs: msOf(updated),
   }));
@@ -408,11 +423,6 @@ const endFrom = (
 
 const PLANNED_ISSUE = 9;
 
-const pluginVersionFrom = (version: number): PluginVersion => ({
-  version: `0.${version}.0`,
-  released: true,
-});
-
 const fingerprintIn = (version: number): string => `v${version} reads this text as this`;
 
 const openFrom = (
@@ -435,20 +445,51 @@ const openFrom = (
   cut: found.cut,
 });
 
-const depsStartsFrom = ({ version, starts }: ModelMachine): TickState["depsStarts"] => {
-  const own = pluginVersionFrom(version);
-  const fingerprint = shortFingerprint(fingerprintIn(version));
+const depsStartsFrom = ({
+  version,
+  starts,
+  counted: countedIn,
+}: ModelMachine): TickState["depsStarts"] => {
+  const fingerprint = shortFingerprint(fingerprintIn(countedIn));
   const counted = new Map(
     [...starts].map(([number, tries]) => [number, { number, fingerprint, tries }] as const),
   );
-  return depsStartsOf({ labels: { [DEPS_STARTS_LABEL]: depsStartsLine(counted, own) } }, own);
+  const line = depsStartsLine(counted, pluginVersionFrom(countedIn));
+  return depsStartsOf({ labels: { [DEPS_STARTS_LABEL]: line } }, pluginVersionFrom(version));
 };
+
+const NO_MOVES: Moves = { seen: null, update: null, come: [] };
+
+const dirOf = (version: number): string => `/${version}`;
+
+export const stepFrom = (
+  { lastRun }: World,
+  { version, label, depsVersion }: ModelMachine,
+  heartbeats: readonly MachineHeartbeat[],
+  lock: DepsLock | null,
+  nowMs: number,
+): Step =>
+  stepOf(
+    pluginVersionFrom(version),
+    { ...pluginVersionFrom(label), dir: dirOf(label), there: true },
+    {
+      ...pluginVersionFrom(depsVersion),
+      kind: "installed",
+      id: "",
+      scope: "",
+      dir: dirOf(depsVersion),
+      autoUpdate: true,
+    },
+    newestKnown(heartbeats, lock, lastRun === 0 ? null : { version: pluginVersionFrom(lastRun) }),
+    NO_MOVES,
+    nowMs,
+  );
 
 export const tickStateFrom = (
   found: World,
   machine: ModelMachine,
   login: string,
-  read: Pick<TickState, "silent" | "contested" | "depsLocked" | "nowMs">,
+  read: Pick<TickState, "silent" | "contested" | "depsLocked" | "behind" | "nowMs">,
 ): TickState => ({
   ...read,
   login,

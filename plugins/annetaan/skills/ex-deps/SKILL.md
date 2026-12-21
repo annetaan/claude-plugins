@@ -65,7 +65,8 @@ interpreter in front. `deps.sh --help` gives the details.
   posts it, refreshes it after each call of the judge, and deletes it when the run ends, whatever the end. It lapses 10
   minutes after its last refresh, so a run whose machine stopped holds no one back for longer. The judge gets 8 minutes
   in all, less than that. One run holds the lock at a time, whether a person started it or `ex-drive` did, also among
-  the runs of one login, and a drive starts nothing while the lock is live.
+  the runs of one login, and a drive starts nothing while the lock is live. A drive of an older plugin version reads
+  the newer one from the lock and from the `Last run:` line of the dashboard, and moves to it by itself.
 - **An edge a person or another skill drew is never removed.**
 
 ## Before you start

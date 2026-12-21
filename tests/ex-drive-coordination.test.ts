@@ -21,6 +21,7 @@ import {
   type Announcement,
   type HeartbeatInput,
   type MachineHeartbeat,
+  type Needs,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
 import {
   queueChanges,
@@ -471,6 +472,7 @@ test("lowestKept keeps the lowest and closes each other one once", () => {
 const heartbeatInput = (more: Partial<HeartbeatInput> = {}): HeartbeatInput => ({
   login: "me",
   version: VERSION,
+  needs: null,
   runs: 2,
   free: 1,
   heldUntil: null,
@@ -485,6 +487,7 @@ const beat = (commentId: number, login: string, stale: boolean): MachineHeartbea
   commentId,
   login,
   version: VERSION,
+  needs: null,
   updatedAtMs: 0,
   stale,
   free: 0,
@@ -613,6 +616,51 @@ test("parseHeartbeats reads the plugin version, and null without a line or from 
     assert.notEqual(other, body);
     assert.equal(versionIn(other), null, line);
   }
+});
+
+test("the line of what a drive needs is written and read back, on one capped line, and null when it is missing or malformed", () => {
+  const needsIn = (body: string): Needs | null | undefined =>
+    parseHeartbeats([comment(1, "alice", body, 0)], NOW, HEARTBEAT_STALE_MS)[0]?.needs;
+  const needs: Needs = { version: "0.163.0", why: "auto updates of the plugin are off" };
+  const body = renderHeartbeat(heartbeatInput({ needs, runs: 2, free: 0 }));
+  const line = "Needs: 0.163.0: auto updates of the plugin are off\n";
+  assert.ok(body.includes(`\nVersion: 0.162.0\n${line}Runs: 1 going, 0 of 2 free\n`), body);
+  assert.deepEqual(needsIn(body), needs);
+  assert.deepEqual(needsIn(heartbeatAt(body, "2026-12-17T12:02:00.000Z", null)), needs);
+  assert.equal(needsIn(renderHeartbeat(heartbeatInput())), null);
+  assert.doesNotMatch(renderHeartbeat(heartbeatInput()), /^Needs/mu);
+  for (const other of ["", "Needs: \n", "Needs: v1: x\n", "Needs: 0.1: x\n", "Needs: 0.163.0\n"]) {
+    assert.equal(needsIn(body.replace(line, other)), null, other);
+  }
+  const why = `a \`b\`\nVersion: 9.9.9\n${"x".repeat(300)}`;
+  const long = renderHeartbeat(heartbeatInput({ needs: { ...needs, why } }));
+  const lines = long.split("\n");
+  assert.equal(lines.length, body.split("\n").length);
+  const written = lines.find((each) => each.startsWith("Needs: ")) ?? "";
+  assert.ok(written.startsWith("Needs: 0.163.0: a b Version: 9.9.9 xxx"), written);
+  assert.equal(written.length, "Needs: 0.163.0: ".length + 200);
+  assert.deepEqual(needsIn(long)?.why, written.slice("Needs: 0.163.0: ".length));
+  const foreign = needsIn(body.replace(line, `Needs: 0.163.0: \`${"y".repeat(300)}\`\n`));
+  assert.equal(foreign?.why, "y".repeat(200));
+});
+
+test("two drives render the same Versions section from the same comments, with what each one needs", () => {
+  const needs: Needs = { version: "0.163.0", why: "exit 1: `x`" };
+  const comments = [
+    comment(4, "me", renderHeartbeat(heartbeatInput({ login: "me", needs })), 0),
+    comment(7, "bob", renderHeartbeat(heartbeatInput({ login: "bob" })), 0),
+  ];
+  const heartbeats = parseHeartbeats(comments, NOW, HEARTBEAT_STALE_MS);
+  const sectionOf = (commentId: number, login: string, own: Needs | null): string => {
+    const machines = machinesOf(heartbeats, { commentId, login, version: VERSION, needs: own });
+    const body = renderDashboardBody(snapshotOf([], [], [], null, machines));
+    return body.slice(body.indexOf("## Versions"));
+  };
+  assert.equal(
+    sectionOf(4, "me", needs),
+    "## Versions\n\n- `me`: 0.162.0, needs 0.163.0 and starts nothing: `exit 1: x`\n- `bob`: 0.162.0\n",
+  );
+  assert.equal(sectionOf(7, "bob", null), sectionOf(4, "me", needs));
 });
 
 test("parseHeartbeats ignores a line it does not know", () => {
@@ -938,7 +986,7 @@ test("the Versions section has one line per heartbeat by comment id, the own one
     { ...beat(3, "lost", true), version: null },
   ];
   const versionsOf = (seen: readonly MachineHeartbeat[]): string => {
-    const own = { commentId: 4, login: "me", version: VERSION };
+    const own = { commentId: 4, login: "me", version: VERSION, needs: null };
     const body = renderDashboardBody(snapshotOf([], [], [], null, machinesOf(seen, own)));
     return body.slice(body.indexOf("## Versions"));
   };

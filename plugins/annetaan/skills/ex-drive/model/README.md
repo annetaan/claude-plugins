@@ -43,11 +43,21 @@ code each step stands for:
   goes on with the issues that are judged. The round that closes an ex-deps tab starts no other one.
 - **The plugin versions** (`isStale` in `scripts/pure/pick.ts`, `depsStartsOf` in `scripts/pure/herdr.ts`): each machine
   has the plugin version its drive runs (`version`) and the plugin version of the ex-deps it starts (`depsVersion`),
-  and each issue the version that wrote its record. All of them are drawn at the start, and only an ex-deps run that
-  writes changes one, the record's, to its own. Two versions read one text differently. So a drive reads an issue as not
+  and each issue the version that wrote its record. All of them are drawn at the start. An ex-deps run keeps the version
+  it was started with and writes it into its record. Two versions read one text differently. So a drive reads an issue as not
   judged when its text changed since the last judgement or its record is of another version, and an ex-deps run judges
   what is not judged in its own version, not in the drive's. The count in the dashboard's body is of the version that
-  wrote it, and any other version reads it as 0.
+  wrote it, and any other version reads it as 0. So is the drive's own count (`counted`).
+- **The move to a newer version** (`stepOf`, `candidatesOf` and `newestKnown` in `scripts/pure/move.ts`, `newerCopy` and
+  `servedBy` in `drive.ts`): a heartbeat, an ex-deps lock and what the last finished ex-deps run left each name a plugin
+  version. A tick takes the highest of the ones it reads on heartbeats that are not silent, on the live lock and from
+  the last run, of the installed version and of the version its drive worked in before (`label`). While that one is above
+  the drive's own, the tick starts nothing (`behind`) and judges its terminals as always. The marketplace gets a newer
+  version (`releases`), up to `NEWEST`. A machine gets it installed (`installs`), by its drive's update or by the person.
+  An update that fails changes nothing, so it is that step not happening. Between two ticks a drive goes on in the
+  installed version, or in `label` when that is higher (`movesUp`). When a newer copy does not come up (`comesNotUp`),
+  the copy the session was opened with (`opened`) works, and `label` stays. A drive started again is opened with the
+  installed version.
 - **The issues left to others** (`dealt` in `scripts/pure/deal.ts`): a tick leaves any subset of the issues it could
   start to the other drive. Its own orphans it never leaves, and it starts them first. Every outcome of the order
   between the members, of an issue that keeps its place, of passing over a member with no fresh reading and of the 15
@@ -124,7 +134,7 @@ code each step stands for:
 
 One step of the clock is 5 minutes. A drive ticks one or more times in each step, as it looks every 2 minutes.
 
-Machines crash (their runs die with them), start again, sleep and wake. The person takes an issue nobody holds by hand
+Machines crash (their runs die with them), start again, sleep and wake. Their drives move to newer plugin versions. The person takes an issue nobody holds by hand
 under any login, adds `doing` to an issue a drive holds under the same login, removes `ask`, edits an issue so that
 ex-deps has to judge it again, which may change what the issue touches, and runs ex-deps by hand on a machine, one such
 run at a time.
@@ -160,7 +170,12 @@ The promises are invariants:
   hand are not counted here, and `depsStartsBounded` bounds the drives of another version.
 - `depsStartsBounded`: no drive starts ex-deps more than `DEPS_TRIES` times for one text because of that text alone.
   When a drive starts ex-deps, its own count is below `DEPS_TRIES` for at least one issue it reads as not judged. The
-  count of the others may pass the limit, because each start counts for all of them.
+  count of the others may pass the limit, because each start counts for all of them. The bound is per plugin version of
+  the drive: a drive that moved reads another text in the same words, and counts from 0.
+- `oldStartsNothing`: a tick that read of a newer plugin version than its drive's starts neither ex-deps nor a run. It is
+  about what the tick read: a newer version may appear between its read and its start.
+- `neverLower`: no drive starts anything in a plugin version below one it worked in before.
+- `movesKeepRuns`: a move, and a newer copy that does not come up, changes no terminal of the machine.
 - `cutOnce`: an issue is cut at most once.
 - `cutNotAsked`: no run that cut its issue is returned with a comment and `ask`.
 
@@ -176,7 +191,9 @@ silence leaving an issue to the takeover under way), `orphanRestarted` (a drive 
 run held the lock), `depsLost` (an ex-deps run that stopped before it wrote because its lock lapsed), `depsRetried` (an
 ex-deps run trying a text an earlier run failed on), `depsGivenUp` (a tick that goes on picking while an issue has used
 up its attempts), `mismatchGivenUp` (a tick that goes on picking while only the drive's own count has given an issue
-up), `depsByHand` (a person's ex-deps run holding the lock while a drive starts nothing), `runSuperseded`
+up), `driveMoved` (a drive that went on in a newer plugin version), `moveFailed` (a newer copy that did not come up),
+`heldBack` (a tick that starts nothing because it knows a newer version, though ex-deps or a run was due), `depsByHand`
+(a person's ex-deps run holding the lock while a drive starts nothing), `runSuperseded`
 (a run superseded on its machine), `returned` (a stopped run returned), `released` (a run released by closing its tab),
 `cutReleased` (a run released because it cut its issue), `cutResumed` (a claim of an issue that was cut, once its
 planned issues are merged), `cutOrphaned` (a tick that meets a cut and still blocked issue as its own orphan or a
@@ -243,11 +260,17 @@ races:
 - `othersMerge`, listed once, is a merge from outside that meets any run. `othersMergeAgain`, listed twice, meets only a
   run that already resolved a conflict, so that the search reaches the cap.
 - The plugin versions are drawn from two one time in `VERSION_ODDS`, and are all the same otherwise.
+- `drivesMove`, listed six times, moves a drive that can move, so that few ticks are held back. `versionsChange`, listed
+  once, installs the newest version on a machine, and one time in `VERSION_STEP_ODDS` a newer version is released or a
+  newer copy does not come up.
 - At most one machine is down (crashed or asleep) at a time.
 - A person takes at most one issue by hand per trace, and edits one issue at a time.
 
 ## What the model does not cover
 
+- How a drive moves: `claude plugin list` and `claude plugin update`, the settings of auto updates, `drive.sh up`, the 10
+  minutes between two tries, working trees, and the version a drive writes as needed. An update inside a tick is a step
+  between ticks. `tests/ex-drive-move.test.ts`, `tests/plugin-copy.test.ts` and `tests/ex-drive.test.ts` check them.
 - The dashboard bodies' content and rendering, which the drive edits with no lock, ex-deps's own judging, `room.sh` and
   the usage windows, and Herdr.app.
 - The Ready comments on the `queue-dashboard` issue (`scripts/pure/queue.ts`), which every drive writes with no lock.
@@ -315,6 +338,9 @@ It compares, from the same comments and issues:
   the ex-deps phase, the issues to judge again and the ones taken by hand (`roundOf` in `scripts/pure/pick.ts`). The
   ex-deps phase and the issues to judge again come from the drive's plugin version, the version of each record and of
   each count in the dashboard's body, and the drive's own count.
+- Whether the tick is held back for a newer plugin version (`newestKnown` and `stepOf` in `scripts/pure/move.ts`), from
+  the versions on the heartbeats, the lock and the last run, the installed one and `label`, and that `plan` in
+  `scripts/pure/pick.ts` then starts nothing. `REQUIRED` asks for a tick held back while something is due.
 - What the tick queues from it: what happens to each terminal (`wayOf`) and how each claim starts (`claimStep`).
 - What each read inside a claim or a give-back leads to (`claimStep`, `claimWinner` and `giveBackStep`).
 
@@ -333,7 +359,7 @@ plugin's `scripts/pure/` the replay imports. The pre-commit hook never runs it.
 
 It leaves out:
 
-- The pick and its order, the touches, a run's start check and owner check, and ex-deps's own steps.
+- The pick and its order beyond that, the touches, a run's start check and owner check, and ex-deps's own steps.
 - What a `gh` call writes, and the order of the calls.
 - The return comment a return tries again. The code finds the comment of its first try and writes no second one, and
   the model repeats the step, because a second comment changes nothing any promise reads.

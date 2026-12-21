@@ -20,13 +20,14 @@ import {
   type GiveBackNext,
   type Way,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/give-back.ts";
-import { roundOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+import { plan, roundOf, type Plan } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import { takenFrom } from "../plugins/annetaan/skills/ex-drive/scripts/pure/standing.ts";
 import {
   claimFrom,
   heartbeatsFrom,
   lockCommentsFrom,
   msOf,
+  stepFrom,
   terminalName,
   tickStateFrom,
   type CommentsRead,
@@ -73,6 +74,7 @@ export const REQUIRED: Readonly<Record<string, readonly string[]>> = {
     "ended",
     "exited",
   ],
+  "held back": ["current", "nothing due", "something due"],
   "ex-deps phase": ["start", "going", "pick", "pick by the own count"],
   terminal: ["stays", "removed", "Release", "Return", "Finish"],
   claim: ["free", "orphan", "takeover"],
@@ -199,16 +201,19 @@ const found = <K, V>(items: ReadonlyMap<K, V>, key: K): V => {
 
 const someOf = (items: readonly unknown[]): string => (items.length > 0 ? "some" : "none");
 
+const startsIn = ({ version, starts, counted }: ModelMachine, number: number): number =>
+  counted === version ? found(starts, number) : 0;
+
 const phaseRow = (
   { deps, stale, judged }: Ticking["round"],
   { tries }: World,
-  { version, starts }: ModelMachine,
+  machine: ModelMachine,
 ): string => {
   const onlyOwnCount = stale.some((number) => {
     const shared = found(tries, number);
     return (
-      found(starts, number) >= DEPS_TRIES &&
-      (shared.version !== version || shared.total < DEPS_TRIES)
+      startsIn(machine, number) >= DEPS_TRIES &&
+      (shared.version !== machine.version || shared.total < DEPS_TRIES)
     );
   });
   const closesDeps = judged.some(({ terminal }) => terminal.deps);
@@ -254,6 +259,13 @@ const stepsOfWay = (way: Way, told: boolean, login: string): readonly string[] =
   }
 };
 
+const picksIn = ({ starts, shared }: Plan): string => {
+  if (starts.some(({ kind }) => kind === "deps")) {
+    return "ex-deps";
+  }
+  return starts.length + shared.length === 0 ? "nothing" : "runs";
+};
+
 const tickCompared = (world: World, next: World, login: string): readonly Compared[] => {
   const machine = found(world.machines, login);
   const read = commentsReadOf(machine);
@@ -263,13 +275,16 @@ const tickCompared = (world: World, next: World, login: string): readonly Compar
   const silent = silentMachinesOf(heartbeats, login);
   const contested = contestedIssuesOf(heartbeats, login);
   const lock = depsLockOf(lockCommentsFrom(read.locks), msOf(read.now));
+  const step = stepFrom(world, machine, heartbeats, lock.holder, msOf(read.now));
   const tick = tickStateFrom(world, machine, login, {
     silent,
     contested,
     depsLocked: lock.holder !== null,
+    behind: step.kind !== "current",
     nowMs: msOf(read.now),
   });
   const code = roundOf(tick);
+  const due = picksIn(plan({ ...tick, behind: false }));
   const holder = model.lock.holder.id === -1 ? null : model.lock.holder.id;
   const heartbeatInput = { now: read.now, heartbeats: read.heartbeats };
   const roundInput = { ...heartbeatInput, issues: world.issues, terminals: machine.terminals };
@@ -378,6 +393,20 @@ const tickCompared = (world: World, next: World, login: string): readonly Compar
       code: code.free,
     },
     {
+      decision: "held back",
+      row: model.behind ? (due === "nothing" ? "nothing due" : "something due") : "current",
+      input: {
+        ...readingInput,
+        locks: read.locks,
+        lastRun: world.lastRun,
+        label: machine.label,
+        depsVersion: machine.depsVersion,
+        starts: machine.starts,
+      },
+      model: { behind: model.behind, starts: model.behind ? "nothing" : due },
+      code: { behind: tick.behind, starts: picksIn(plan(tick)) },
+    },
+    {
       decision: "ex-deps phase",
       row: phaseRow(model, world, machine),
       input: {
@@ -386,6 +415,7 @@ const tickCompared = (world: World, next: World, login: string): readonly Compar
         tries: world.tries,
         depsVersion: machine.depsVersion,
         starts: machine.starts,
+        counted: machine.counted,
       },
       model: model.deps,
       code: code.deps,
