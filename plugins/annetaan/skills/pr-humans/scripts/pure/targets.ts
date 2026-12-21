@@ -2,7 +2,6 @@ import { type GraphqlComment, recordedBy } from "./record.ts";
 
 export type Targets = {
   readonly numbers: readonly number[];
-  readonly project: number | null;
   readonly search: string | null;
   readonly all: boolean;
   readonly unrecorded: boolean;
@@ -37,7 +36,6 @@ export const parseNumber = (arg: string): number | null => {
 
 export const parseTargets = (argv: readonly string[]): Targets | { readonly usage: string } => {
   const numbers = new Set<number>();
-  let project: number | null = null;
   let search: string | null = null;
   let all = false;
   let unrecorded = false;
@@ -45,14 +43,7 @@ export const parseTargets = (argv: readonly string[]): Targets | { readonly usag
     const arg = argv[i] ?? "";
     const range = RANGE.exec(arg);
     const single = parseNumber(arg);
-    if (arg === "--project") {
-      i += 1;
-      const value = parseNumber(argv[i] ?? "");
-      if (value === null || value === 0) {
-        return { usage: "--project needs a number" };
-      }
-      project = value;
-    } else if (arg === "--search") {
+    if (arg === "--search") {
       i += 1;
       const value = argv[i] ?? "";
       if (value === "") {
@@ -75,13 +66,13 @@ export const parseTargets = (argv: readonly string[]): Targets | { readonly usag
       return { usage: `unknown argument: ${arg}` };
     }
   }
-  if (numbers.size === 0 && project === null && search === null && !all) {
+  if (numbers.size === 0 && search === null && !all) {
     if (!unrecorded) {
-      return { usage: "name pull requests, --project, --search, --all or --unrecorded" };
+      return { usage: "name pull requests, --search, --all or --unrecorded" };
     }
     all = true;
   }
-  return { numbers: [...numbers].toSorted(byNumber), project, search, all, unrecorded };
+  return { numbers: [...numbers].toSorted(byNumber), search, all, unrecorded };
 };
 
 export const recordRow = (node: PullRequestNode, me: string | null): PullRequestRow => {

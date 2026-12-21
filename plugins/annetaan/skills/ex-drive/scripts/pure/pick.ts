@@ -6,7 +6,6 @@ import {
   type Edge,
 } from "../../../../scripts/pure/deps-graph.ts";
 import type { FileTouch } from "../../../../scripts/pure/deps-record.ts";
-import type { Next } from "../../../../scripts/pure/project-view.ts";
 import { assignedTo, byHand } from "./claim.ts";
 import type { Member, RunStart } from "./deal.ts";
 import { DEPS_START, type DriveTerminal, type Start } from "./herdr.ts";
@@ -43,9 +42,6 @@ export type OpenIssue = {
   readonly url: string;
   readonly labels: readonly string[];
   readonly assignees: readonly string[];
-  readonly project: boolean;
-  readonly started: boolean;
-  readonly inProject: boolean;
   readonly inSet: boolean;
   readonly hold: boolean;
   readonly blockedBy: readonly number[];
@@ -73,8 +69,6 @@ export type TickState = {
   readonly nowMs: number;
 };
 
-export type NextRead = Next | { readonly failure: string };
-
 export type Judged = { readonly terminal: DriveTerminal; readonly outcome: Outcome };
 
 export type DepsPhase = "start" | "going" | "pick";
@@ -99,21 +93,19 @@ export type Plan = {
   readonly idle: boolean;
 };
 
+export type HoldWait = {
+  readonly why: "hold";
+  readonly url: string;
+  readonly blocks: readonly string[];
+};
+
 export type Wait =
   | { readonly why: "unjudged"; readonly issues: readonly string[] }
-  | { readonly why: "hold"; readonly url: string; readonly blocks: readonly string[] }
-  | {
-      readonly why: "project";
-      readonly url: string;
-      readonly next: "user" | "stop";
-      readonly reason: string;
-      readonly issues: readonly string[];
-    }
+  | HoldWait
   | { readonly why: "taken"; readonly url: string; readonly prs: readonly PrRef[] }
   | { readonly why: "cleanup"; readonly target: number | string; readonly url: string | null };
 
 export type CleanupTarget = {
-  readonly kind: string;
   readonly name: string;
   readonly state: string;
   readonly pr: { readonly number: number; readonly url: string } | null;
@@ -135,7 +127,7 @@ export const outcomeOf = (
   if (
     t.kind !== "deps" &&
     end !== undefined &&
-    (byHand(t.kind === "pj-auto", end.labels) ||
+    (byHand(end.labels) ||
       !assignedTo(end.assignees, login) ||
       (t.live && takenFrom(contested, end.number, login)))
   ) {
@@ -259,9 +251,7 @@ export const roundOf = (state: TickState): Round => {
     deps: depsPhase(judged, stale, state),
     standings,
     takenByHand: numbersOf(
-      state.issues.filter(
-        (issue) => byHand(issue.project, issue.labels) && issue.labels.includes("driving"),
-      ),
+      state.issues.filter((issue) => byHand(issue.labels) && issue.labels.includes("driving")),
     ),
     stale,
   };
@@ -285,38 +275,7 @@ export const candidatesOf = (state: TickState, round: Round): readonly OpenIssue
     .filter((issue) => !isStale(issue))
     .toSorted(byNumber);
 
-const projectNumbers = (state: TickState, round: Round): readonly number[] =>
-  candidatesOf(state, round)
-    .filter((issue) => issue.project)
-    .map((issue) => issue.number);
-
-export const parentsToRead = (state: TickState): readonly number[] => {
-  const round = roundOf(state);
-  return round.free > 0 && round.deps === "pick" ? projectNumbers(state, round) : [];
-};
-
-export const dashboardParentsToRead = (state: TickState): readonly number[] =>
-  projectNumbers(state, roundOf(state));
-
-const PROJECT_STEPS: readonly string[] = ["split", "doctor", "issue", "project-pr"];
-
-const USER_STEPS: readonly string[] = ["merge-project-pr", "cleanup"];
-
-export const startsProject = (next: NextRead | undefined): boolean =>
-  next !== undefined &&
-  "next" in next &&
-  (PROJECT_STEPS.includes(next.next) || (next.next === "user" && USER_STEPS.includes(next.why)));
-
 const filesOf = (issue: OpenIssue): readonly FileTouch[] => issue.record?.files ?? [];
-
-const startOf = (issue: OpenIssue, nexts: ReadonlyMap<number, NextRead>): RunStart | null => {
-  if (issue.project) {
-    return startsProject(nexts.get(issue.number))
-      ? { kind: "pj-auto", issue: issue.number, url: issue.url }
-      : null;
-  }
-  return { kind: "workflow", issue: issue.number, url: issue.url };
-};
 
 type Ready = {
   readonly number: number;
@@ -324,14 +283,11 @@ type Ready = {
   readonly files: readonly FileTouch[];
 };
 
-const readyOf = (
-  issues: readonly OpenIssue[],
-  nexts: ReadonlyMap<number, NextRead>,
-): readonly Ready[] =>
-  issues.flatMap((issue) => {
-    const start = startOf(issue, nexts);
-    return start === null ? [] : [{ number: issue.number, start, files: filesOf(issue) }];
-  });
+const readyOf = (issue: OpenIssue): Ready => ({
+  number: issue.number,
+  start: { kind: "workflow", issue: issue.number, url: issue.url },
+  files: filesOf(issue),
+});
 
 type Conflicts = (a: readonly FileTouch[], b: readonly FileTouch[]) => boolean;
 
@@ -406,7 +362,6 @@ const startable = (
 type Rank = "held" | "orphan" | "begun" | "new" | "none";
 
 const rankOf = (issue: OpenIssue, standing: Standing | undefined): Rank => {
-  const doing = issue.labels.includes("doing");
   switch (standing) {
     case "running":
     case "elsewhere":
@@ -418,17 +373,14 @@ const rankOf = (issue: OpenIssue, standing: Standing | undefined): Rank => {
     case "silent":
       return "begun";
     case "free":
-      return issue.started || doing ? "begun" : "new";
-    case "released":
-      return issue.started || doing ? "begun" : "none";
+      return "new";
     case "out":
-      if (issue.inProject) {
-        return "none";
-      }
-      if (doing || (issue.labels.includes("driving") && issue.assignees.length > 0)) {
-        return "held";
-      }
-      return issue.started ? "begun" : "none";
+      return byHand(issue.labels) ||
+        (issue.labels.includes("driving") && issue.assignees.length > 0)
+        ? "held"
+        : "none";
+    case "released":
+      return byHand(issue.labels) ? "begun" : "none";
     case undefined:
       return "none";
   }
@@ -440,8 +392,8 @@ type Picked = {
   readonly unpicked: readonly number[];
 };
 
-const runsUnderDrive = ({ project, labels }: OpenIssue): boolean =>
-  labels.includes("driving") && !labels.includes("ask") && !byHand(project, labels);
+const runsUnderDrive = ({ labels }: OpenIssue): boolean =>
+  labels.includes("driving") && !labels.includes("ask") && !byHand(labels);
 
 const pickedOf = (
   state: TickState,
@@ -505,7 +457,7 @@ const pickedOf = (
   };
 };
 
-export const plan = (state: TickState, nexts: ReadonlyMap<number, NextRead>): Plan => {
+export const plan = (state: TickState): Plan => {
   const round = roundOf(state);
   const candidates = candidatesOf(state, round);
   const open = numbersOf(candidates);
@@ -514,7 +466,7 @@ export const plan = (state: TickState, nexts: ReadonlyMap<number, NextRead>): Pl
   const overtaken = new Map(
     [...state.overtaken].filter(([issue]: readonly [number, number]) => waiting.has(issue)),
   );
-  const ready = readyOf(candidates, nexts);
+  const ready = candidates.map(readyOf);
   const slots =
     round.free === 0
       ? 0
@@ -564,9 +516,7 @@ export const overtakenAfter = (
   ]);
 };
 
-const siblingUrl = (url: string, n: number): string => url.replace(/\/[0-9]+$/u, `/${n}`);
-
-const holdWaits = (issues: readonly OpenIssue[]): readonly Wait[] => {
+export const holdWaits = (issues: readonly OpenIssue[]): readonly HoldWait[] => {
   const holds = new Set(issues.filter((issue) => issue.hold).map((issue) => issue.number));
   const edges: readonly Edge[] = issues.flatMap((issue) =>
     issue.blockedBy.map((by) => ({ blocked: issue.number, by })),
@@ -584,28 +534,6 @@ const holdWaits = (issues: readonly OpenIssue[]): readonly Wait[] => {
     .map((hold) => ({ why: "hold", url: urls.get(hold) ?? "", blocks: blocked.get(hold) ?? [] }));
 };
 
-const projectWaits = (
-  candidates: readonly OpenIssue[],
-  nexts: ReadonlyMap<number, NextRead>,
-): readonly Wait[] =>
-  candidates.flatMap((issue): readonly Wait[] => {
-    const next = nexts.get(issue.number);
-    if (!issue.project || next === undefined || startsProject(next)) {
-      return [];
-    }
-    return "failure" in next
-      ? [{ why: "project", url: issue.url, next: "stop", reason: next.failure, issues: [] }]
-      : [
-          {
-            why: "project",
-            url: issue.url,
-            next: "user",
-            reason: next.why,
-            issues: next.issues.map((n) => siblingUrl(issue.url, n)),
-          },
-        ];
-  });
-
 const takenWaits = (state: TickState, round: Round): readonly Wait[] =>
   standingAs(state, round, ["person", "announced"])
     .toSorted(byNumber)
@@ -620,22 +548,11 @@ export const cleanupWaits = (targets: readonly CleanupTarget[]): readonly Wait[]
     .filter((target) => target.state === "merged")
     .map((target) => ({
       why: "cleanup",
-      target: target.kind === "project" ? target.name : (target.pr?.number ?? target.name),
+      target: target.pr?.number ?? target.name,
       url: target.pr?.url ?? null,
     }));
 
-export const dashboardWaitsOf = (
-  state: TickState,
-  nexts: ReadonlyMap<number, NextRead>,
-): readonly Wait[] => [
-  ...holdWaits(state.issues),
-  ...projectWaits(candidatesOf(state, roundOf(state)), nexts),
-];
-
-export const waitsOf = (
-  state: TickState,
-  nexts: ReadonlyMap<number, NextRead>,
-): readonly Wait[] => {
+export const waitsOf = (state: TickState): readonly Wait[] => {
   const round = roundOf(state);
   const unjudged = round.stale.filter((issue) => triedOut(state.tries, issue));
   return [
@@ -643,7 +560,6 @@ export const waitsOf = (
       ? []
       : [{ why: "unjudged", issues: unjudged.map((issue) => issue.url) } as const]),
     ...holdWaits(state.issues),
-    ...projectWaits(candidatesOf(state, round), nexts),
     ...takenWaits(state, round),
   ];
 };

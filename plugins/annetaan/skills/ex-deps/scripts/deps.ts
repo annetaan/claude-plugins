@@ -91,19 +91,18 @@ const USAGE = `usage: deps.sh run    judge the open issues whose text changed, a
 Run it from inside a clone. It prints one JSON object and exits 0 on ok and on stop. Exit 1 is a usage error or an
 unexpected failure, with "deps: <message>" on stderr.
 
-ok      {"status":"ok","report"}: the finished text, with the issues not judged and why, the edges added, removed and
-        held back, the issues that wait on the user, and the dashboard's URL
+ok      {"status":"ok","report"}: the finished text, with the issues not judged and why, the edges added and removed,
+        the issues that wait on the user, and the dashboard's URL
 Stops: {"status":"stop","reason","message"}, each with no edge and no record written, with reason
   settings  exclude-labels or merge-resolver-files in ${SETTINGS_PATH} cannot be read
   locked    another run holds the lock, or the lock could not be taken
   lost      the run's lock lapsed, or another run holds it now
   cycle     the needs close a cycle with the edges on GitHub
 
-The set: the open issues, except those labelled decision, ask, ${DEPS_DASHBOARD_LABEL} or ${DRIVE_DASHBOARD_LABEL}, the
-sub-issues of a parent labelled project, and those with a label exclude-labels names in ${SETTINGS_PATH} on origin's
-default branch. A hold is an open issue labelled ask or decision, or with an excluded label, and never a dashboard
-issue: an issue it blocks, directly or through open blockers, waits on the user. The label ask is created when the
-repository lacks it.
+The set: the open issues, except those labelled decision, ask, ${DEPS_DASHBOARD_LABEL} or ${DRIVE_DASHBOARD_LABEL},
+and those with a label exclude-labels names in ${SETTINGS_PATH} on origin's default branch. A hold is an open issue
+labelled ask or decision, or with an excluded label, and never a dashboard issue: an issue it blocks, directly or
+through open blockers, waits on the user. The label ask is created when the repository lacks it.
 
 The judge: a Claude session of its own (opus, effort medium) that reads the issues and the code at origin's default
 branch with read-only git commands. It starts when an issue is stale: no record, or a record of another text. It
@@ -125,7 +124,7 @@ file. The dashboard lists the pairs, and ex-drive keeps them apart when it picks
 The dashboard: one open issue labelled ${DEPS_DASHBOARD_LABEL}, titled "${DEPS_DASHBOARD.title}". A run keeps the lowest open one,
 reopens the lowest closed one when none is open, creates one when none exists, and closes every other open one with
 "${DEPS_MARKER} Closed as a duplicate of #<n>.". Its body has the needs, the issues that wait on
-the user, the edges held back and the likely conflicts as the last run that ended ok left them, and ends with
+the user and the likely conflicts as the last run that ended ok left them, and ends with
 ## Stale: the issues whose present text is not judged, each with its fingerprint, how many runs took it up and the
 problem of the last try. A body over 60,000 characters is cut first in the list of the conflicts, then in the
 problems: every stale issue keeps its line, the first ones keep their problem, and a last line counts the problems
@@ -333,7 +332,6 @@ const planned = (
     number: issue.number,
     inSet: issue.inSet,
     hold: issue.hold,
-    started: issue.started,
     record: merged.get(issue.number) ?? null,
   }));
   const edges: readonly Edge[] = issues.flatMap((issue) =>
@@ -461,7 +459,7 @@ const worked = (
   edgesAndRecordsWritten(full, issues, merged, plan);
   const left = leftOf(issues, merged, set, verdicts);
   const tries = triesOf(bodyOf(dashboard));
-  const { needs, added, removed, held, waitsOnYou } = plan;
+  const { needs, added, removed, waitsOnYou } = plan;
   bodyEdited(
     full,
     dashboard,
@@ -471,7 +469,6 @@ const worked = (
       sha,
       needs,
       waitsOnYou,
-      held,
       conflicts: conflictsOf(graph, settings.settledFiles),
       stale: left.map(({ number, fingerprint, problems }) => ({
         number,
@@ -486,7 +483,6 @@ const worked = (
       unjudged: left.filter(({ problems }) => problems.length > 0),
       added,
       removed,
-      held,
       waitsOnYou,
       changed: left.flatMap(({ number, problems }) => (problems.length === 0 ? [number] : [])),
       dashboard: url,

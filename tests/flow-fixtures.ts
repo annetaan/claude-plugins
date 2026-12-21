@@ -174,21 +174,6 @@ export const ASK = [
   "ask",
 ] as const;
 
-export const issueFlags = (issue: string, parent: string): readonly string[] => [
-  "--entry",
-  "issue",
-  "--base",
-  `pj/${parent}`,
-  "--issue",
-  issue,
-  "--parent",
-  parent,
-  "--tmp",
-  tmp,
-  "--decisions",
-  "issue",
-];
-
 export const mergeInProgress = (): string => {
   write(join(wt, "a"), "side\n");
   git(wt, "commit", "-q", "-am", "side");
@@ -210,10 +195,7 @@ export const RECORD_KEYS = [
   "level",
   "source",
   "issue",
-  "parent",
   "pr",
-  "from",
-  "tmp",
   "express",
   "decisions",
   "designSession",

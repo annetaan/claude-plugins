@@ -13,7 +13,7 @@ import {
   runTip,
   WORKTREES,
 } from "../../../scripts/worktrees.ts";
-import { ownBranch, sameRun, worktreePrefix, type LetGo, type Owned } from "./pure/let-go.ts";
+import { ownBranch, sameRun, type LetGo, type Owned } from "./pure/let-go.ts";
 import type { LetGoNews } from "./pure/report.ts";
 
 const fileOf = (main: string): string =>
@@ -62,7 +62,7 @@ export const dropLetGo = (main: string, entry: LetGo): void => {
 };
 
 const ownedOf = (main: string, entry: LetGo, defaultBranch: string): readonly Owned[] =>
-  listedNames(main, worktreePrefix(entry))
+  listedNames(main, "run-")
     .map((name) => join(main, WORKTREES, name))
     .filter((path) => listed(main, path) === false)
     .flatMap((path) => {

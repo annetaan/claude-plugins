@@ -13,13 +13,13 @@ root, and the design documents they name. **Never change anything, and run no co
 Reading commands such as `git log` and `git show` are fine.
 
 The main session hands you the JSON of `level.sh show`, the `agents` and `seats` that `level.sh show` gives at `standard` and `high`,
-the settings file as it stands on origin's default branch (or none), the JSON of `level.sh history`, which holds `unread`, `designRunners`, `reverts`, `phases` and `decisionWaits` beside `runs` and `groups`, today's date, and the
+the settings file as it stands on origin's default branch (or none), the JSON of `level.sh history`, which holds `unread`, `designRunners`, `reverts` and `phases` beside `runs` and `groups`, today's date, and the
 worktree `<WT>` to read the code in.
 
 ## What the levels mean
 
-The level picks how much model the design session, the planners, the project reviewer, the implementation session,
-the review seats and the issue writer get. The `agents` and `seats` of each level in your prompt say which model and
+The level picks how much model the design session, the design reviewer, the planner of pj-plan, the implementation session
+and the review seats get. The `agents` and `seats` of each level in your prompt say which model and
 effort each of those agents and each review seat gets. They are the only place to read them from. A level whose `seats`
 hold no `b` reviews with one seat.
 
@@ -45,9 +45,8 @@ hold no `b` reviews with one seat.
    is not a candidate to go lower. `reverts` gives the same two rates over every pull request read, `Level:` line or not.
    `designRunners` gives them per design runner, with how the designs answered their reviews: a `missed` finding is a
    rejected one a fix pull request later proved right. Read it as you read the groups, and weigh it in the runners.
-   `phases` gives the time per phase (design, implement, review, merge, finish) and `decisionWaits` the
-   time pj-auto waited for a person's decision. Read them as where the time goes, not as a verdict on a level.
-   Each group, each entry of `designRunners`, `reverts`, each phase and `decisionWaits` carry a `sampleNote` when ten or fewer runs or waits stand
+   `phases` gives the time per phase (design, implement, review, merge, finish). Read them as where the time goes, not as a verdict on a level.
+   Each group, each entry of `designRunners`, `reverts` and each phase carry a `sampleNote` when ten or fewer runs stand
    behind them: ten runs is not enough to compare two designs, so name that note wherever you lean on the number.
    `unread` lists `Level:` lines that no level reads. They count as no run at any level. Name those pull requests in the numbers reading and in the body.
 

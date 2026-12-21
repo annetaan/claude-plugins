@@ -1,6 +1,5 @@
 import { sampleNote } from "./samples.ts";
 import { parsePhaseLine, summarizePhases, type ClosedPhase, type PhaseSummary } from "./phases.ts";
-import { summarizeDecisionWaits, type DecisionWaitsSummary } from "./decision-waits.ts";
 import type { LaterFix, PrSignal } from "./reverts.ts";
 import { readDesignReview } from "./design-review.ts";
 import { frontMatter, SETTINGS_PATH, type FrontMatterEntry } from "./settings-file.ts";
@@ -19,12 +18,7 @@ export const DEFAULT_LEVEL = "standard";
 
 export type Runner = "agy" | "claude";
 
-export const RUNNER_ROLES = [
-  "workflow-design",
-  "workflow-design-reviewer",
-  "pj-planner",
-  "pj-reviewer",
-] as const;
+export const RUNNER_ROLES = ["workflow-design", "workflow-design-reviewer", "pj-planner"] as const;
 
 export type RunnerRole = (typeof RUNNER_ROLES)[number];
 
@@ -34,7 +28,6 @@ export const DEFAULT_RUNNERS: Runners = {
   "workflow-design": "claude",
   "workflow-design-reviewer": "agy",
   "pj-planner": "agy",
-  "pj-reviewer": "agy",
 };
 
 export type Decisions = "issue" | "pr" | "ask";
@@ -366,7 +359,6 @@ export type History = {
   readonly designRunners: readonly DesignRunnerGroup[];
   readonly reverts: RevertSummary;
   readonly phases: readonly PhaseSummary[];
-  readonly decisionWaits: DecisionWaitsSummary;
   readonly unread: readonly Unread[];
 };
 
@@ -464,7 +456,6 @@ const byDesignRunner = (runs: readonly Run[]): readonly DesignRunnerGroup[] =>
 export const historyGroups = (
   prs: readonly MergedPr[],
   signals: ReadonlyMap<number, PrSignal> = new Map(),
-  decisionWaits: DecisionWaitsSummary = summarizeDecisionWaits([], null),
   designComments: ReadonlyMap<number, string> = new Map(),
 ): History => {
   const runs: Run[] = [];
@@ -566,7 +557,6 @@ export const historyGroups = (
     designRunners: byDesignRunner(sorted),
     reverts,
     phases: summarizePhases(phaseRuns),
-    decisionWaits,
     unread,
   };
 };

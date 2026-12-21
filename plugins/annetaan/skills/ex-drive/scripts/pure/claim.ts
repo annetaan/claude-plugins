@@ -4,8 +4,7 @@ export const sameLogin = (a: string | null, b: string): boolean =>
 export const assignedTo = (assignees: readonly string[], login: string): boolean =>
   assignees.some((assignee) => sameLogin(assignee, login));
 
-export const byHand = (project: boolean, labels: readonly string[]): boolean =>
-  !project && labels.includes("doing");
+export const byHand = (labels: readonly string[]): boolean => labels.includes("doing");
 
 export type TimelineAssignEvent = {
   readonly id: number;
@@ -52,21 +51,18 @@ export type Claim = {
   readonly winner: string | null;
 };
 
-export const givenBack = (
-  issue: Pick<Claim, "open" | "labels" | "assignees">,
-  project: boolean,
-): boolean =>
+export const givenBack = (issue: Pick<Claim, "open" | "labels" | "assignees">): boolean =>
   issue.open &&
   issue.assignees.length === 0 &&
   issue.labels.includes("ask") &&
-  !byHand(project, issue.labels);
+  !byHand(issue.labels);
 
-export const stillOrphan = (claim: Claim, login: string, project: boolean): boolean =>
+export const stillOrphan = (claim: Claim, login: string): boolean =>
   claim.open &&
   assignedTo(claim.assignees, login) &&
   claim.labels.includes("driving") &&
   !claim.labels.includes("ask") &&
-  !byHand(project, claim.labels);
+  !byHand(claim.labels);
 
 export const holds = (claim: Claim, login: string): boolean =>
   claim.open && sameLogin(claim.winner, login);
@@ -74,8 +70,6 @@ export const holds = (claim: Claim, login: string): boolean =>
 export type Move<Next, Action, End> =
   | { readonly actions: readonly Action[]; readonly next: Next }
   | { readonly actions: readonly Action[]; readonly end: End };
-
-export type Who = { readonly login: string; readonly project: boolean };
 
 type Target = { readonly gone: readonly string[]; readonly orphan: boolean };
 
@@ -98,20 +92,20 @@ export type ClaimAction =
 
 export type ClaimEnd = "started" | "dropped";
 
-const verdictOf = (claim: Claim, { login, project }: Who): "leave" | "undo" | "start" => {
+const verdictOf = (claim: Claim, login: string): "leave" | "undo" | "start" => {
   if (!assignedTo(claim.assignees, login)) {
     return "leave";
   }
   if (!sameLogin(claim.winner, login)) {
     return "undo";
   }
-  if (byHand(project, claim.labels)) {
+  if (byHand(claim.labels)) {
     return "leave";
   }
   return claim.labels.includes("ask") ? "undo" : "start";
 };
 
-export const claimStep = (at: ClaimAt, who: Who): Move<ClaimNext, ClaimAction, ClaimEnd> => {
+export const claimStep = (at: ClaimAt, login: string): Move<ClaimNext, ClaimAction, ClaimEnd> => {
   switch (at.step) {
     case "Claim": {
       const { gone, orphan } = at;
@@ -128,9 +122,7 @@ export const claimStep = (at: ClaimAt, who: Who): Move<ClaimNext, ClaimAction, C
         : { actions: [], end: "dropped" };
     case "ClaimRead": {
       const { claim, gone, orphan } = at;
-      if (
-        orphan ? !stillOrphan(claim, who.login, who.project) : byHand(who.project, claim.labels)
-      ) {
+      if (orphan ? !stillOrphan(claim, login) : byHand(claim.labels)) {
         return { actions: [], end: "dropped" };
       }
       return {
@@ -142,7 +134,7 @@ export const claimStep = (at: ClaimAt, who: Who): Move<ClaimNext, ClaimAction, C
       };
     }
     case "ClaimCheck": {
-      const verdict = verdictOf(at.claim, who);
+      const verdict = verdictOf(at.claim, login);
       if (verdict !== "start") {
         return { actions: verdict === "undo" ? [{ do: "ClaimUndo" }] : [], end: "dropped" };
       }
@@ -152,7 +144,7 @@ export const claimStep = (at: ClaimAt, who: Who): Move<ClaimNext, ClaimAction, C
       };
     }
     case "RecoverRead": {
-      const verdict = verdictOf(at.claim, who);
+      const verdict = verdictOf(at.claim, login);
       const takesOff =
         verdict === "undo" || (verdict === "start" && !at.claim.labels.includes("driving"));
       return { actions: takesOff ? [{ do: "RecoverUndo" }] : [], end: "dropped" };

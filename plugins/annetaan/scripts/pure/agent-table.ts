@@ -15,9 +15,7 @@ export const AGENTS: Readonly<Record<string, Readonly<Record<string, ModelEffort
   "workflow-design": { standard: ["opus", "medium"], high: ["fable", "medium"] },
   "workflow-design-reviewer": { standard: ["opus", "medium"], high: ["fable", "medium"] },
   "pj-planner": { standard: ["opus", "medium"], high: ["fable", "medium"] },
-  "pj-reviewer": { standard: ["opus", "medium"], high: ["fable", "medium"] },
   "workflow-worker": { standard: ["opus", "medium"], high: ["opus", "high"] },
-  "pj-issue-writer": { standard: ["opus", "medium"], high: ["opus", "high"] },
 };
 
 export const DESIGN_RUNNERS = ["agy", "claude", "none"] as const;

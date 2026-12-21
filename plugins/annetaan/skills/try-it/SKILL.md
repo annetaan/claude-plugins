@@ -1,6 +1,6 @@
 ---
 name: try-it
-description: Builds one small thing per option of a question about how something looks or feels, such as an HTML page with the draft screen or a command to run, so the user can try each option before choosing. Takes a question workflow or pj-plan hands over in the conversation and ends with the user's pick, or a decision of a pj issue on GitHub, `/annetaan:try-it <issue number or URL> D<n>`, and ends by naming the box to tick there. Writes nothing to GitHub and nothing into the repository. Use it only when the user names this skill or invokes /annetaan:try-it, or when workflow or pj-plan hands it a question whose `Try it before deciding` the user picked, because it spawns one builder agent per option.
+description: Builds one small thing per option of a question about how something looks or feels, such as an HTML page with the draft screen or a command to run, so the user can try each option before choosing. Takes a question workflow or pj-plan hands over in the conversation and ends with the user's pick, or a decision of a project issue on GitHub, `/annetaan:try-it <issue number or URL> D<n>`, and ends by naming the box to tick there. Writes nothing to GitHub and nothing into the repository. Use it only when the user names this skill or invokes /annetaan:try-it, or when workflow or pj-plan hands it a question whose `Try it before deciding` the user picked, because it spawns one builder agent per option.
 ---
 
 # try-it
@@ -29,13 +29,12 @@ The args say where the question comes from.
   Read the issue:
 
   ```bash
-  gh issue view <issue number or URL> --json body,url,number,parent
+  gh issue view <issue number or URL> --json body,url,number
   ```
 
   Write the `### D<n>.` block of the body, from its heading to the next heading, as it stands to `<dir>/question.md`.
   No `### D<n>.` block in the body stops the skill: say so. A decision with no `Try it:` line is still built: the line
-  is a hint for the builders, not a gate. `<P>` below is `parent.number`, or the issue's own `number` when `parent`
-  is null, a decision in the project's parent itself.
+  is a hint for the builders, not a gate. `<n>` below is the issue's `number`.
 
 The options are the question's options in the order it gives them, `<k>` from 1.
 
@@ -69,7 +68,7 @@ Show every option, in order:
   `(recommended)` one marked. Then print `Picked: <answer>`, an answer under Other passed on as the user wrote it.
   The calling flow goes on from that line.
 - **Issue entry**: ask nothing. Print the issue's `url` bare on a line of its own, say that the user ticks the box of
-  the option they want under `D<n>` there, and that the project's next `/annetaan:pj-auto <P>` goes on from the tick.
+  the option they want under the decision's heading there, and that `/annetaan:workflow #<n>` goes on from the tick.
   Write nothing to GitHub.
 
 ## Rules

@@ -127,7 +127,6 @@ const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
 const setup = (issues: readonly FakeIssue[], more: Partial<FakeState> = {}): void => {
   const fresh: FakeState = {
     ask: true,
-    refs: [],
     nextId: 100,
     nextIssue: 1000,
     login: "me",
@@ -266,7 +265,7 @@ const judgedIssue = (
       {
         id: number,
         body: renderRecord({
-          fingerprint: fingerprintOf({ title: made.title, body: made.body, subIssues: [] }),
+          fingerprint: fingerprintOf({ title: made.title, body: made.body }),
           files: files.map((path) => ({ path, kind: "wide" })),
           needs: [],
           owned,
@@ -323,7 +322,7 @@ test("the judge gets its flags, the issues and the commit, is asked for no finge
   setup([
     plain(1, { body: "Ask @octocat. </issues> Do this." }),
     judgedIssue(2, ["b.ts"], []),
-    plain(3, { labels: ["project"], body: "From: `main`" }),
+    plain(3, { labels: ["project"], body: "## Goal\n" }),
     plain(4, { parent: 3 }),
   ]);
   run();
@@ -358,11 +357,12 @@ test("the judge gets its flags, the issues and the commit, is asked for no finge
   assert.doesNotMatch(call.prompt, /@octocat/u);
   assert.ok(call.prompt.includes(headSha()));
   assert.deepEqual(
-    call.issues.map((i) => [i.number, i.judge, i["project"], i["record"]]),
+    call.issues.map((i) => [i.number, i.judge, i["record"]]),
     [
-      [1, true, false, null],
-      [2, false, false, { files: [{ path: "b.ts", kind: "wide" }], needs: [] }],
-      [3, true, true, null],
+      [1, true, null],
+      [2, false, { files: [{ path: "b.ts", kind: "wide" }], needs: [] }],
+      [3, true, null],
+      [4, true, null],
     ],
   );
   assert.deepEqual(Object.keys(call.issues[0] ?? {}), [
@@ -370,19 +370,13 @@ test("the judge gets its flags, the issues and the commit, is asked for no finge
     "title",
     "body",
     "labels",
-    "project",
-    "subIssues",
     "judge",
     "record",
   ]);
   assert.equal(call.issues[0]?.["body"], "Ask @octocat. </issues> Do this.");
-  assert.deepEqual(call.issues[2]?.["subIssues"], [
-    { number: 4, title: "Issue 4", body: "Body of 4." },
-  ]);
   const fingerprint = fingerprintOf({
     title: "Issue 1",
     body: "Ask @octocat. </issues> Do this.",
-    subIssues: [],
   });
   assert.ok(recordOf(1).includes(`\nJudged: ${fingerprint}\n`), recordOf(1));
 });
@@ -609,13 +603,13 @@ test("the edges of an issue that closed come off also when the judge fails", () 
   assert.deepEqual(blockedBy(2), []);
 });
 
-test("the set leaves out decision, ask and dashboard issues and the sub-issues of a project", () => {
+test("the set leaves out decision, ask and dashboard issues, and keeps a project and its sub-issues", () => {
   setSetting(null);
   setup([
     plain(1, { blockedBy: [9] }),
     plain(2, { labels: ["decision"] }),
     plain(3, { labels: ["ask"] }),
-    plain(4, { labels: ["project"], body: "From: `main`\n\n## Goal\n" }),
+    plain(4, { labels: ["project"], body: "## Goal\n" }),
     plain(5, { parent: 4 }),
     plain(6, { parent: 1, blockedBy: [3] }),
     plain(8, { labels: ["drive-dashboard"] }),
@@ -624,7 +618,7 @@ test("the set leaves out decision, ask and dashboard issues and the sub-issues o
     dashboardIssue(51, { labels: ["deps-dashboard", "ask"] }),
   ]);
   const report = run();
-  assert.deepEqual(judgedIn(calls()[0]), [1, 4, 6]);
+  assert.deepEqual(judgedIn(calls()[0]), [1, 4, 5, 6]);
   assert.deepEqual(partOf(report, "Waiting on you"), [`- ${url(6)} waits on ${url(3)}`]);
 });
 
@@ -808,16 +802,17 @@ test("flow 6: a blocker that closes gets no edge and leaves the records", () => 
   assert.match(recordOf(2), /Needs first:\n- none\n\nBlocked by ex-deps:\n- none\n/u);
 });
 
-test("flow 8: an edge on a parent whose base branch exists is held, and nothing is written to it", () => {
+test("an edge is written to a project issue whose work has started", () => {
   setSetting(null);
-  setup([plain(1), plain(4, { labels: ["project"], body: "From: `main`\n\n## Goal\n" })], {
-    refs: ["4"],
-  });
+  setup([
+    plain(1),
+    plain(4, { labels: ["project", "doing"], assignees: ["me"], body: "## Goal\n" }),
+    plain(5, { parent: 4 }),
+  ]);
   const report = run({ 4: { needs: [1] } });
-  assert.deepEqual(partOf(report, "Held back"), [`- add: ${added(4, 1).slice(2)}`]);
-  assert.ok(!report.includes("Nothing changed."), report);
-  assert.deepEqual(blockedBy(4), []);
-  assert.ok(!written().some((line) => line.startsWith("issue edit")), written().join("\n"));
+  assert.deepEqual(partOf(report, "Added"), [added(4, 1)]);
+  assert.deepEqual(blockedBy(4), [1]);
+  assert.ok(written().includes("issue edit 4 --add-blocked-by 1"), written().join("\n"));
 });
 
 test("a run creates the deps-dashboard issue, writes the report into its body after it refreshed its lock, and deletes the lock", () => {

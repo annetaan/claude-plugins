@@ -2,11 +2,11 @@
 
 ## Reading this file
 
-> This file is read by every role of the workflow skill and of the pj skills, after the repository's own instructions. Each role reads this section, its own list below, and only the sections that list names. The role file says where each record goes and how a human overturns it. **The repository's conventions outrank this file.** Roles of the workflow skill find it as `<plugin>/shared/judgement.md`, with `<plugin>` read as their own opening line says. The pj roles get its absolute path in their prompt. A file this one names by its bare name, such as `typescript.md`, sits next to it.
+> This file is read by every role of the workflow skill and by the planner of `pj-plan`, after the repository's own instructions. Each role reads this section, its own list below, and only the sections that list names. The role file says where each record goes and how a human overturns it. **The repository's conventions outrank this file.** Roles of the workflow skill find it as `<plugin>/shared/judgement.md`, with `<plugin>` read as their own opening line says. The planner gets its absolute path in its prompt. A file this one names by its bare name, such as `typescript.md`, sits next to it.
 
 ## For design
 
-The design session of workflow, the planners of pj-plan and of pj-auto's split step, and the issue writer. Each section asks this of them:
+The design session of workflow and the planner of pj-plan. Each section asks this of them:
 
 - **What a human is asked**: every open question
 - **Model decisions**: every fork it settles
@@ -24,28 +24,13 @@ The design session of workflow, the planners of pj-plan and of pj-auto's split s
 - **Every call has a row**: a design that replaces or routes every X: the search, and each X found with its row
 - **Where to split**: the plan, the split into tasks, the cut into projects
 - **Interfaces between tasks**: what one task makes and another uses, written out in full where both are drawn from
-- **No transitional code**: a split that stays green only with it is one task; breakage a project declares
+- **No transitional code**: a split that stays green only with it is one task
 - **Existing workarounds**: never a pattern to ride on; one in the task's files leaves
 - **Root cause**: the fix sits at the cause
 - **A refused command**: experiments as plain commands; one refused with no plain form is `not run`
 - **After two failed fixes**: a symptom fixed twice before, a lint failing after two fixes
 - **A lesson becomes a check**: a repeated fix, a rule in the request, the strongest check that holds it
 - **Done means shown**: the criteria and the flows
-
-## For project review
-
-The project reviewer of pj-auto's doctor step. Each section asks this of it:
-
-- **What a human is asked**: a question it raises, an open decision a model can settle
-- **Model decisions**: an open decision it settles, with its evidence
-- **Assumptions**: a parent's kept branch, an issue's missing reader
-- **Why existing behaviour is there**: a parent's kept branch nobody is named for
-- **As if it was always required**: an outside contract a body keeps or drops against the parent's design
-- **Comments**: a body that rewrites a comment stating the old shape instead of removing it
-- **Where to split**: an issue that is two tasks
-- **No transitional code**: a shim in a body, a breakage nobody closes
-- **Root cause**: a fix drawn as a guard
-- **A lesson becomes a check**: a "keep in sync" rule a body leaves as prose where a check holds it
 
 ## For implementation
 
@@ -66,7 +51,7 @@ The implementation session of workflow. Each section asks this of it:
 - **Root cause**: no guard in place of the cause, no silenced check
 - **A refused command**: plain commands; a refused one with no plain form is `not run:` and `Refused:`, never a wrapper
 - **After two failed fixes**: a test failing after two fixes, `stands again`
-- **A lesson becomes a check**: a second finding of one kind, a repeated note
+- **A lesson becomes a check**: a second finding of one kind
 - **Done means shown**: the evidence file
 - **Proven by a run**: answers with the finding's command
 
@@ -80,7 +65,7 @@ A review seat of workflow. Each section asks this of it:
 - **Effects at the edges**: an effect inside the logic, shown by a lint run or a test
 - **Arguments stay as given**: a mutated argument, shown by a lint run, the type check or a test on a frozen input
 - **Comments**: a comment outside the four kinds, shown by `comments.sh`; a `@ts-expect-error` outside a type test, shown by a run without it
-- **No transitional code**: an old path a search still finds, a check failing undeclared
+- **No transitional code**: an old path a search still finds, a check the change leaves failing
 - **Existing workarounds**: an `existing` entry of `comments.sh` the design does not account for
 - **Root cause**: the bad state reached past a guard, a silenced check shown by `comments.sh`
 - **A refused command**: reads as plain commands; a refused one with no plain form goes under `## Not run` and `Refused:`
@@ -100,9 +85,9 @@ Never questions on their own: a name other code will depend on, a trade-off betw
 
 **A choice that touches the user's machine or habits is still a preference**: the package manager, the lowest runtime version, git hooks, a new feature's default, a human approval step. Bad: picking npm for a pnpm user because a `package-lock.json` is there.
 
-**Inside a pj project, only a question that cannot be taken back stops the work**: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see. It waits for the human's tick. Any other goes ahead: the model ticks the `(recommended)` option, marks it `(by model)` in the parent issue, and the human may tick another until the project's pull request merges. In `pj-plan` and a standalone `workflow` run every question is asked, except in an express run of `workflow`, which asks only one that cannot be taken back.
+In `pj-plan` and a `workflow` run every question is asked, except in an express run of `workflow`, which asks only one that cannot be taken back: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see.
 
-**With `Decisions: ask` in the prompt, no question counts as one that can be taken back**, inside a pj project too, so each one waits for the human and the model ticks none. A workflow design session also turns a fork in technology, infrastructure, database or delivery that the request and the code leave open into an open question, with the line `Only you know: whether this repository takes <the option>`.
+**With `Decisions: ask` in the prompt, no question counts as one that can be taken back**, so each one waits for the human. A workflow design session also turns a fork in technology, infrastructure, database or delivery that the request and the code leave open into an open question, with the line `Only you know: whether this repository takes <the option>`.
 
 An approval before a step that cannot be taken back is no fork here: it is never dropped.
 
@@ -166,9 +151,9 @@ A layer the change itself adds is measured under **Reader load**, not here.
 
 **A new requirement is drawn as the code would look had it been required from the first day**, not attached to the shape that was there. Ask what in the existing shape is there only because the requirement was absent: a type that cannot say the new case, a name that now says too little, a special case beside the general path. The design changes those.
 
-**Existing code never limits the shape.** Breaking changes are always accepted: the design moves a contract that other code relies on, and its callers with it. A contract that code outside the repository relies on (a published API, a file format, a command line) is named in the design with what breaks for its users. In a pj project that is the parent's `## Design`, the one place a person reads it.
+**Existing code never limits the shape.** Breaking changes are always accepted: the design moves a contract that other code relies on, and its callers with it. A contract that code outside the repository relies on (a published API, a file format, a command line) is named in the design with what breaks for its users. In a project that `pj-plan` files, that is the issue's `## Design`, the one place a person reads it.
 
-Two things do limit how far the change reaches. A request that itself asks for the smallest change, such as a hotfix or "just make it work", is designed to that size. A role working under a given design (a parent's `## Design`, an issue body, a run's design) moves what that design moves and no more.
+Two things do limit how far the change reaches. A request that itself asks for the smallest change, such as a hotfix or "just make it work", is designed to that size. A role working under a given design (a project issue's `## Design`, a run's design) moves what that design moves and no more.
 
 Getting it wrong: a design keeps a flag parameter and adds an optional one beside it, because three callers outside the change pass the flag. From a blank slate the flag would not exist, so the design drops it and moves the three callers.
 
@@ -185,7 +170,7 @@ The design holds the whole shape, and the plan delivers it in tasks that each pa
 
 An X that no row takes is a gap in the design, not a detail for a later task. The table gains the row, or the design says why that X stays as it is, before the plan or the split is drawn.
 
-Getting it wrong: the table says `store.sh` replaces every write to the cache file, with a row for `add` and a row for `update`. Nobody listed the writes, so the cleanup step that deletes an entry fits neither row. Three writers drawing three tasks each find it on their own, and each patches it a different way.
+Getting it wrong: the table says `store.sh` replaces every write to the cache file, with a row for `add` and a row for `update`. Nobody listed the writes, so the cleanup step that deletes an entry fits neither row. Three tasks each find it on their own, and each patches it a different way.
 
 ## Reader load
 
@@ -276,29 +261,27 @@ Getting it wrong: a task adds `docs/decisions/0007-cache-keys.md` to record why 
 
 **The tasks of a workflow plan are cut only where a reviewer can judge each task without reading the others.** Each carries that as its `Reason:` line, `whole` in a plan of one task. The tests pass at the end of every task, no task keeps an old path to stay green, and a task that removes goes before the task that builds on what is left.
 
-**The projects of a pj plan and the sub-issues of a pj project are cut for three reasons only**:
+**The projects of a `pj-plan` run are cut for three reasons only**:
 
 - `decision`: a decision only a person can make sits between the parts.
 - `risk`: the parts carry different risk, and one should reach users first.
-- `parallel`: the parts can run in parallel, each in a worktree or a project of its own. Parts that each wait on the one before them cannot.
+- `parallel`: the parts can run in parallel, each in a run of its own. Parts that each wait on the one before them cannot.
 
-A decision the model ticks `(by model)` is no reason to cut, because nothing waits on it.
-
-Everything else stays one project or one sub-issue, however large. Every part carries its reason: `whole` when nothing was cut, or the reason and why. A part with no such reason is not a part.
+Everything else stays one project, however large. Every part carries its reason: `whole` when nothing was cut, or the reason and why. A part with no such reason is not a part.
 
 Getting it wrong: a rename that reaches 80 files, cut into four tasks "to keep the diffs small". Each diff passes on its own, and no reviewer sees that the callers in task 3 no longer match the name task 1 chose. It is one task, because the callers cannot be judged without the name.
 
 ## Interfaces between tasks
 
-**What one task makes and another task uses is written out in full where every task is drawn from**: the boundaries of `<WORKDIR>/design.md` in a workflow run, whose details are drawn in turn, each against the code the tasks before it left, and the parent's `## Design` in a project of the pj skills, whose tasks include those drawn at the same time by other writers and the tasks of a later project.
+**What one task makes and another task uses is written out in full where every task is drawn from**: the boundaries of `<WORKDIR>/design.md` in a workflow run, whose details are drawn in turn, each against the code the tasks before it left, and the `## Design` of a project issue, for what a later project uses.
 
 - a function another task calls: its name, each argument, and what it returns in each case
 - an output another task reads: every field, with its type
 - a closed set of codes another task branches on, such as reasons, statuses or labels: every code, and when each one applies
 
-A task's writer copies these and designs none of them. A boundary written as "the check moves into a shared function" leaves each writer to finish it, and writers drawn in parallel finish it differently.
+The detail of a task copies these and designs none of them. A boundary written as "the check moves into a shared function" leaves each reader to finish it, and two readers finish it differently.
 
-Getting it wrong: the parent says the stop path "uses the shared marker check". One writer draws `check(path)` returning a message, another draws `check(text, kind)` returning a code, and they count four and five stop reasons. Each body reads well alone, and the second pull request to merge breaks against the first.
+Getting it wrong: the design of one project says the stop path "uses the shared marker check". Its run writes `check(path)` returning a message, and the run of a second project, in parallel, calls `check(text, kind)` for a code. Each reads well alone, and the second pull request to merge breaks against the first.
 
 ## No transitional code
 
@@ -306,7 +289,6 @@ Getting it wrong: the parent says the stop path "uses the shared marker check". 
 
 - **A split that stays green only with such code is one task.**
 - **A contract that code outside the change relies on is not transitional.** It stays or goes as the design decides under **As if it was always required**.
-- **In a project of the pj skills, the base branch holds planned breakage.** A task merged into it may leave a check failing when its issue declares the check under `### Left broken` and a later task of the same project closes it. Nothing undeclared may fail, and every declared check is run again before the project's pull request opens.
 
 ## Existing workarounds
 
@@ -361,7 +343,7 @@ In a review, the gate is a finding whose command still shows the failure after a
 
 ## A lesson becomes a check
 
-**A rule about to be written down a second time becomes something that runs.** The second time is a fix of a kind the history already shows, a finding of a kind the task already had, or a note the handover notes already carry.
+**A rule about to be written down a second time becomes something that runs.** The second time is a fix of a kind the history already shows, or a finding of a kind the task already had.
 
 - **Pick the strongest check that can hold the rule**, in this order: a type; a lint rule, a forbidden dependency direction among them; a test, a property-based one among them; a runtime assertion; prose last. A script that runs with the lint or the tests counts as the one it runs with.
 - **When a check can hold the rule, the check is the whole fix.** Prose that says the same thing is not added, in `CLAUDE.md`, `AGENTS.md` or anywhere else, and prose the check replaces is removed.

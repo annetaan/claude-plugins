@@ -1,4 +1,4 @@
-import { assignedTo, byHand, givenBack, holds, type Claim, type Move, type Who } from "./claim.ts";
+import { assignedTo, byHand, givenBack, holds, type Claim, type Move } from "./claim.ts";
 import type { DriveTerminal } from "./herdr.ts";
 import { stopOf, type IssueEnd, type Judged, type Shown } from "./pick.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
@@ -58,7 +58,7 @@ const CLAIM_STEPS = {
 
 export const giveBackStep = (
   at: GiveBackAt,
-  { login, project }: Who,
+  login: string,
 ): Move<GiveBackNext, GiveBackAction, GiveBackEnd> => {
   switch (at.step) {
     case "GiveBack":
@@ -77,7 +77,7 @@ export const giveBackStep = (
         ? { actions: LET_GO, end: "superseded" }
         : { actions: [], next: { step: CLAIM_STEPS[at.kind] } };
     case "ReleaseClaim":
-      if (byHand(project, at.claim.labels)) {
+      if (byHand(at.claim.labels)) {
         return { actions: LET_GO, end: "superseded" };
       }
       return {
@@ -85,7 +85,7 @@ export const giveBackStep = (
         end: "released",
       };
     case "ReturnClaim": {
-      const person = byHand(project, at.claim.labels);
+      const person = byHand(at.claim.labels);
       if (!person && holds(at.claim, login)) {
         return { actions: [{ do: "AskEnsured" }], next: { step: "ReturnComment" } };
       }
@@ -110,7 +110,7 @@ export const giveBackStep = (
         end: "returned",
       };
     case "FinishClaim":
-      if (!givenBack(at.claim, project)) {
+      if (!givenBack(at.claim)) {
         return { actions: LET_GO, end: "superseded" };
       }
       return {
@@ -123,15 +123,12 @@ export const giveBackStep = (
   }
 };
 
-export type Run = DriveTerminal & {
-  readonly kind: "workflow" | "pj-auto";
-  readonly issue: number;
-};
+export type Run = DriveTerminal & { readonly issue: number };
 
 const runOf = (terminal: DriveTerminal): Run | null =>
   terminal.kind === "deps" || terminal.issue === null
     ? null
-    : { ...terminal, kind: terminal.kind, issue: terminal.issue };
+    : { ...terminal, issue: terminal.issue };
 
 export type Way =
   | { readonly to: "goes-on" }
@@ -157,16 +154,15 @@ export type Way =
 
 const wayOfLost = (terminal: DriveTerminal, end: IssueEnd | undefined, shown: Shown): Way => {
   const run = runOf(terminal);
-  const project = terminal.kind === "pj-auto";
   const releasedByHalf =
     !terminal.live &&
     !shown.has(terminal.terminal) &&
     end?.open === true &&
     end.assignees.length === 0 &&
-    !byHand(project, end.labels);
+    !byHand(end.labels);
   const told = releasedByHalf ? null : "superseded";
   const outcome = stopOf(terminal, end, shown) ?? (terminal.live ? null : "exited");
-  if (run !== null && end !== undefined && outcome !== null && givenBack(end, project)) {
+  if (run !== null && end !== undefined && outcome !== null && givenBack(end)) {
     return { to: "give-back", kind: "Finish", run, outcome, unreturned: told };
   }
   return { to: "close", actions: LET_GO, told };

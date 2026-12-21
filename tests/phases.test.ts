@@ -135,7 +135,7 @@ test("prompt design-review closes any phase still open before it opens", () => {
 });
 
 test("a run from an issue opens design only on its design prompt", () => {
-  for (const entry of ["issue", "pr", "sync"] as const) {
+  for (const entry of ["pr"] as const) {
     assert.deepEqual(transitionPhase([], { kind: "begin", entry }, at(0)), [], entry);
   }
   const phases = walk([

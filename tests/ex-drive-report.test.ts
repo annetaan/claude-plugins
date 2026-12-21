@@ -68,8 +68,6 @@ const EMPTY_DIGEST: Digest = {
 const WAITS: readonly Wait[] = [
   { why: "unjudged", issues: [issue(21), issue(22)] },
   { why: "hold", url: issue(23), blocks: [issue(24)] },
-  { why: "project", url: issue(25), next: "user", reason: "decisions", issues: [issue(26)] },
-  { why: "project", url: issue(27), next: "stop", reason: "no base branch", issues: [] },
   {
     why: "taken",
     url: issue(28),
@@ -103,7 +101,7 @@ const going = (events: Events = NO_EVENTS): GoodReport => ({
   runs: 3,
   started: [
     { kind: "workflow", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" },
-    { kind: "pj-auto", issue: 6, url: issue(6), terminal: "t6", session: "proj: #6" },
+    { kind: "workflow", issue: 6, url: issue(6), terminal: "t6", session: "proj: #6" },
     { kind: "deps", issue: null, url: null, terminal: "t7", session: "proj: ex-deps" },
   ],
   left: [{ issue: 8, url: issue(8), to: "rival" }],
@@ -266,7 +264,7 @@ test("the events telling says only the started, closed, returned, superseded and
     reportText(going(EVENTS), "events"),
     [
       `- Started /annetaan:ex-workflow on ${issue(5)} as "proj: #5" in the Claude app.`,
-      `- Started /annetaan:ex-pj-auto on ${issue(6)} as "proj: #6" in the Claude app.`,
+      `- Started /annetaan:ex-workflow on ${issue(6)} as "proj: #6" in the Claude app.`,
       '- Started /annetaan:ex-deps as "proj: ex-deps" in the Claude app.',
       ...EVENT_LINES,
     ].join("\n"),
@@ -360,9 +358,6 @@ test("the digest tells the merged pull requests, the decisions, each wait and th
     "  The drive starts none of them until ex-deps has judged it, and tries an issue again once it is edited. You can also run /annetaan:ex-deps yourself.",
     `- ${issue(23)} holds back ${issue(24)}`,
     "  Answer it and close it.",
-    `- The project ${issue(25)} waits on you for "decisions".`,
-    `  Its issues: ${issue(26)}`,
-    `- project.sh stopped on the project ${issue(27)} with "no base branch".`,
     `- No drive runs ${issue(28)} because`,
     `  Its pull request ${pull(29)} is open, as a draft.`,
     `  Its pull request ${pull(30)} is merged.`,

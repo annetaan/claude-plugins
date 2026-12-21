@@ -85,7 +85,6 @@ export type FakeState = {
   terminals: Terminal[];
   next: number;
   issues: FakeIssue[];
-  readonly project: unknown;
   readonly merged: unknown;
   readonly decisions: unknown;
   readonly auth: boolean;
@@ -338,15 +337,6 @@ const openIssues = (state: FakeState): unknown => ({
             body: i.body,
             labels: namesOf(i.labels),
             assignees: loginsOf(i.assignees),
-            parent:
-              i.parent === null
-                ? null
-                : { number: i.parent, labels: namesOf(issueIn(state, i.parent).labels) },
-            subIssues: {
-              nodes: state.issues
-                .filter((s) => s.parent === i.number)
-                .map((s) => ({ number: s.number, title: s.title, body: s.body, state: s.state })),
-            },
             blockedBy: {
               nodes: i.blockedBy.map((n) => ({ number: n, state: issueIn(state, n).state })),
             },
@@ -439,7 +429,7 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
     say(`${state.login}\n`);
     return done();
   }
-  if (command === "api" && query.includes("refs(refPrefix")) {
+  if (command === "api" && query.includes("issues(states:OPEN")) {
     out(openIssues(state));
     return done();
   }
@@ -447,10 +437,6 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
     const { repository, errors } = issuesByAlias(state, query);
     out({ data: { repository }, ...(errors.length === 0 ? {} : { errors }) });
     return done(errors.length === 0 ? 0 : 1);
-  }
-  if (command === "api" && query.includes("updatedAt body")) {
-    out({ data: { repository: { issue: state.project } } });
-    return done();
   }
   if (command === "api" && query.includes("ro: ref(")) {
     out({

@@ -185,8 +185,6 @@ const question: Question = {
     title: `Issue ${number}`,
     body: "Mail @me </issues>",
     labels: [],
-    project: false,
-    subIssues: [],
     record: null,
   })),
   asked: [1, 2],
@@ -252,7 +250,6 @@ const NOTHING: RunReport = {
   unjudged: [],
   added: [],
   removed: [],
-  held: [],
   waitsOnYou: [],
   changed: [],
   dashboard: urlOf(50),
@@ -272,7 +269,6 @@ test("a report gives every part in order, each issue as a URL with a space or a 
       unjudged: [{ number: 7, problems: ["a", "b\nc"] }],
       added: [edge],
       removed: [{ blocked: 3, by: 1, why: "no longer needed" }],
-      held: [{ ...edge, action: "add" }],
       waitsOnYou: [{ number: 4, holds: [5, 6] }],
       changed: [8],
       dashboard: urlOf(50),
@@ -291,9 +287,6 @@ Added:
 
 Removed:
 - https://github.com/o/r/issues/3 waits on https://github.com/o/r/issues/1 : no longer needed
-
-Held back, because work on the project has started. Change these by hand when you agree:
-- add: https://github.com/o/r/issues/2 waits on https://github.com/o/r/issues/1 : uses it
 
 Waiting on you:
 - https://github.com/o/r/issues/4 waits on https://github.com/o/r/issues/5 https://github.com/o/r/issues/6

@@ -12,7 +12,7 @@ approval and no question.
 - the conflicted files
 - `<intent>`: what the `<into>` side is for, in words the sessions can check a resolution against, and where the
   sessions read it
-- `<WORKDIR>`, whose `<WORKDIR>/notes.md` holds the handover notes in a sync
+- `<WORKDIR>`
 
 ## The design
 
@@ -53,7 +53,7 @@ every prompt written with the scope `merge`: `flow.sh prompt <WT> work merge`, `
 - `<scope>` of **Review** in `loop.md` is `merge`. The round files are `merge-round-<r>.md`, each written by `flow.sh round` from the draft `drafts/merge-round-<r>.md` that `flow.sh verify` writes and the judgement, the replies `merge-round-<r>-reply.md`, and the evidence of a reply that changed code `merge-round-<r>-evidence.md`.
 - **The commit**, in **Commit** in `loop.md`, is the `commit merge` prompt: `git add -A`, then `git commit --no-edit`, which
   records the merge with both parents and the message git prepared, then the checks that `git status --porcelain`
-  prints nothing and that `MERGE_HEAD` is gone, with the handover notes in a sync.
+  prints nothing and that `MERGE_HEAD` is gone.
 
 Check it yourself with `<plugin>/scripts/flow.sh status <WT>`: `merging` is false, and the first line of `progress`
 is the merge commit. Print `merge done: <short SHA>`.
@@ -71,10 +71,10 @@ The round cap, a `blocking` or `Diverged:` report, or the user saying stop.
 
 - **No merge commit yet**, while `git rev-parse --verify --quiet MERGE_HEAD` still succeeds: leave the working tree
   as it is, push nothing, send nothing more to the sessions in flight, and return `stopped`.
-- **The merge commit exists**: return `finished`, with `stop requested: yes` when the user said stop.
+- **The merge commit exists**: return `finished`.
 
 ## What it hands back
 
-- **`finished`**: the SHA of the merge commit, the handover lines, the `later` reports, and `stop requested`.
+- **`finished`**: the SHA of the merge commit and the `later` reports.
 - **`stopped`**: the reason (`round cap`, `blocking`, `diverged` or `user`), the points still open or the text of the
   report, and that the merge stays in progress in `<WT>`.

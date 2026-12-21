@@ -1,4 +1,4 @@
-import type { Change, Held, Wait } from "../../../../scripts/pure/deps-graph.ts";
+import type { Change, Wait } from "../../../../scripts/pure/deps-graph.ts";
 import { SETTINGS_PATH } from "../../../../scripts/pure/settings-file.ts";
 import { squeeze } from "../../../../scripts/pure/text.ts";
 
@@ -8,7 +8,6 @@ export type RunReport = {
   readonly unjudged: readonly { readonly number: number; readonly problems: readonly string[] }[];
   readonly added: readonly Change[];
   readonly removed: readonly Change[];
-  readonly held: readonly Held[];
   readonly waitsOnYou: readonly Wait[];
   readonly changed: readonly number[];
   readonly dashboard: string;
@@ -23,7 +22,7 @@ const edgeText = ({ blocked, by, why }: Change, urlOf: UrlOf): string =>
 export const reportOf = (report: RunReport, urlOf: UrlOf): string => {
   const edges = (changes: readonly Change[]): readonly string[] =>
     changes.map((change) => `- ${edgeText(change, urlOf)}`);
-  const still = report.added.length + report.removed.length + report.held.length === 0;
+  const still = report.added.length + report.removed.length === 0;
   return [
     ...part(
       "Not judged. The next run tries these issues again:",
@@ -34,10 +33,6 @@ export const reportOf = (report: RunReport, urlOf: UrlOf): string => {
     ),
     ...part("Added:", edges(report.added)),
     ...part("Removed:", edges(report.removed)),
-    ...part(
-      "Held back, because work on the project has started. Change these by hand when you agree:",
-      report.held.map((held) => `- ${held.action}: ${edgeText(held, urlOf)}`),
-    ),
     ...part(
       "Waiting on you:",
       report.waitsOnYou.map(

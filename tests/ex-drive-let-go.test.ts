@@ -16,14 +16,13 @@ const ME = "me";
 
 const MACHINES = new Set(["me", "rival"]);
 
-const entryOf = (kind: LetGo["kind"]): LetGo => ({
+const ENTRY: LetGo = {
   terminal: "t3",
-  kind,
   issue: 5,
   createdMs: 1,
   owned: null,
   error: null,
-});
+};
 
 const end = (
   assignees: readonly string[],
@@ -41,26 +40,25 @@ const end = (
 
 const stepOf = (
   found: IssueEnd | undefined,
-  kind: LetGo["kind"] = "workflow",
   contested: ReadonlyMap<number, ReadonlySet<string>> = new Map(),
-): LetGoStep => letGoStep(entryOf(kind), found, ME, MACHINES, contested);
+): LetGoStep => letGoStep(ENTRY, found, ME, MACHINES, contested);
 
 test("letGoStep 1: an issue that could not be read waits", () => {
   assert.equal(stepOf(undefined), "wait");
 });
 
-test("letGoStep 2: an issue a person took with doing drops, and doing on a project decides nothing", () => {
+test("letGoStep 2: an issue a person took with doing drops, a project issue too", () => {
   assert.equal(stepOf(end(["rival"], ["driving", "doing"])), "drop");
   assert.equal(stepOf(end([], ["doing"])), "drop");
-  assert.equal(stepOf(end(["rival"], ["project", "driving", "doing"]), "pj-auto"), "clean");
+  assert.equal(stepOf(end(["rival"], ["project", "driving", "doing"])), "drop");
 });
 
 test("letGoStep 3: an issue of this login drops, and waits while a takeover from it is announced", () => {
   const fromMe = new Map([[5, new Set(["me"])]]);
   assert.equal(stepOf(end(["Me"])), "drop");
-  assert.equal(stepOf(end(["me"]), "workflow", fromMe), "wait");
-  assert.equal(stepOf(end(["me"]), "workflow", new Map([[5, new Set(["dead"])]])), "drop");
-  assert.equal(stepOf(end(["me"], ["driving"], false), "workflow", fromMe), "drop");
+  assert.equal(stepOf(end(["me"]), fromMe), "wait");
+  assert.equal(stepOf(end(["me"]), new Map([[5, new Set(["dead"])]])), "drop");
+  assert.equal(stepOf(end(["me"], ["driving"], false), fromMe), "drop");
 });
 
 test("letGoStep 4: an issue of nobody waits while it is open and drops once it is closed", () => {
@@ -70,6 +68,7 @@ test("letGoStep 4: an issue of nobody waits while it is open and drops once it i
 
 test("letGoStep 5: an issue of another machine is cleaned once it is driving or closed", () => {
   assert.equal(stepOf(end(["Rival"])), "clean");
+  assert.equal(stepOf(end(["rival"], ["project", "driving"])), "clean");
   assert.equal(stepOf(end(["rival"], [])), "wait");
   assert.equal(stepOf(end(["rival"], [], false)), "clean");
 });
@@ -79,9 +78,9 @@ test("letGoStep 6: an issue of a person with no machine comment drops", () => {
   assert.equal(stepOf(end(["ann"], [], false)), "drop");
 });
 
-test("ownBranch leaves out a project's base branch and the default branch", () => {
+test("ownBranch leaves out the default branch", () => {
   assert.equal(ownBranch("feat/5", "main"), "feat/5");
-  for (const branch of [null, "main", "pj/5"]) {
+  for (const branch of [null, "main"]) {
     assert.equal(ownBranch(branch, "main"), null);
   }
 });

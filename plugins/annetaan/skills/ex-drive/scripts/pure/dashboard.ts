@@ -3,7 +3,7 @@ import type { DashboardComment } from "../../../../scripts/pure/dashboards.ts";
 import { sameLogin } from "./claim.ts";
 import { spareOf, type Member, type Weekly } from "./deal.ts";
 import type { Kind } from "./herdr.ts";
-import type { OpenIssue, Wait } from "./pick.ts";
+import type { HoldWait, OpenIssue } from "./pick.ts";
 
 export const HEARTBEAT_STALE_MS = 15 * 60_000;
 
@@ -269,11 +269,11 @@ export type DashboardSnapshot = {
 
 export const snapshotOf = (
   issues: readonly OpenIssue[],
-  waits: readonly Wait[],
+  holds: readonly HoldWait[],
   merged: readonly MergedPr[],
 ): DashboardSnapshot => {
   const byNumber = issues.toSorted((a, b) => a.number - b.number);
-  const holdUrls = new Set(waits.flatMap((w) => (w.why === "hold" ? [w.url] : [])));
+  const holdUrls = new Set(holds.map((hold) => hold.url));
   return {
     working: byNumber
       .filter((issue) => issue.assignees.length > 0)
@@ -284,22 +284,11 @@ export const snapshotOf = (
         assignees: issue.assignees,
       })),
     waits: [
-      ...waits.flatMap((w) => {
-        switch (w.why) {
-          case "hold":
-            return [{ label: "hold", url: w.url, detail: `holds back ${w.blocks.join(", ")}` }];
-          case "project":
-            return [
-              {
-                label: "project",
-                url: w.url,
-                detail: `${w.next === "user" ? "waits on you: " : "stopped: "}${w.reason}`,
-              },
-            ];
-          default:
-            return [];
-        }
-      }),
+      ...holds.map((hold) => ({
+        label: "hold",
+        url: hold.url,
+        detail: `holds back ${hold.blocks.join(", ")}`,
+      })),
       ...byNumber
         .filter((issue) => issue.labels.includes("ask") && !holdUrls.has(issue.url))
         .map((issue) => ({ label: "ask", url: issue.url, detail: issue.title })),

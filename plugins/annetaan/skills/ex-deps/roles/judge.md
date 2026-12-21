@@ -7,8 +7,8 @@ A script checks it, turns your needs into edges and records the files.
 ## What you read
 
 The prompt ends with the commit to read, the tip of origin's default branch, and the open issues of the set. Each has
-`number`, `title`, `body`, `labels`, `project` (a parent of a pj project), `subIssues` (a parent's open sub-issues),
-`judge` (true for an issue to judge), and `record`, the files and needs of its last judgement or null.
+`number`, `title`, `body`, `labels`, `judge` (true for an issue to judge), and `record`, the files and needs of its
+last judgement or null.
 
 Read every issue, also one whose `judge` is false: an issue to judge can need one that is not, and the other way
 round.
@@ -23,8 +23,8 @@ For each issue whose `judge` is true, once:
 
 - **`files`**: the repository-relative paths the issue's change will touch, found in the code by what its text asks
   for, not only the paths it names. A path ending in `/` is a directory and covers everything under it. Use one when
-  the issue will add files you cannot name yet, and keep it as narrow as the text allows. For a project parent, the
-  files its whole project will change, from its body and its sub-issues. Give each one its `kind`, how much of it the
+  the issue will add files you cannot name yet, and keep it as narrow as the text allows. For an issue labelled
+  `project`, the files its whole project will change, from its body. Give each one its `kind`, how much of it the
   change touches:
   - **`append`**: the change only adds to the end of a list, a table, an export list or a section, or adds new files
     under a directory ending in `/`.

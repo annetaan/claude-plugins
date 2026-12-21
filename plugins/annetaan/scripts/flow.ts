@@ -134,24 +134,23 @@ flow.sh close <WT>
   Remove the seats; safe when there is none, and when <WT> is already gone.
   ok    {"status":"closed","removed":[<path>...]}
 flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source>
-              [--pr <n> --head <branch>] [--issue <n>] [--parent <P>] [--from <branch>] [--tmp <dir>]
-              [--decisions <issue|pr|ask>] [--express]
+              [--pr <n> --head <branch>] [--issue <n>] [--decisions <issue|pr|ask>] [--express]
   Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
   name it <stamp>-<start>, with -2 and on when the work-reports/ of a worktree of the clone, the main one
-  included, already holds that name, under the clone lock. Write the start, every flag and the phases (a standalone run opens design) to run.json. standalone takes
-  --issue and --decisions, pr --pr and --head, issue --issue, --parent, --tmp and --decisions, sync --parent,
-  --from and --tmp. standalone and issue may take --express. express is true with --express and false without; --express
-  does not go with --decisions ask. decisions is null for pr and sync.
+  included, already holds that name, under the clone lock. Write the start, every flag and the phases (a
+  standalone run opens design) to run.json. standalone takes --issue and --decisions, and may take --express,
+  which does not go with --decisions ask; pr takes --pr and --head. express is true with --express and false
+  without. decisions is null for pr.
   ok    {"status":"ok","start","workdir",<every flag>,"express","decisions","phases"}
   stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)
 flow.sh status <WT>
-  ok    {"status":"ok","start","entry","base","head","level","source","issue","parent","pr","from","tmp",
+  ok    {"status":"ok","start","entry","base","head","level","source","issue","pr",
         "express","decisions","designSession","phases","workdir","branch","agents","seats","progress","dirty",
         "merging","tasks","next","files","scope"}; progress is the commits since the start; dirty is true when
         git status shows a change, merging when MERGE_HEAD exists; tasks is the names of the ### <k>. headings
         under ## Tasks in plan.md, null when plan.md is missing or does not lint; next is the step to run, one of
         design, design-file, plan-file, design-review, open-questions, detail, bring-base-in, merge-task,
-        implement, seats, verify, respond, round-cap, commit, report, push, decisions and done, never decisions
+        implement, seats, verify, respond, round-cap, commit, push, decisions and done, never decisions
         with decisions ask; a task is done once its scope is approved and committed, counted as the smaller of
         the approved task scopes and the commits since the start; the steps of a task run in task-<k> for the
         first task not done, detail first when k is 2 or more and detail/task-<k>.md is missing; once
@@ -218,9 +217,9 @@ flow.sh round <WT> <scope> <judgement file>
         twice, not-disagree, no-reason or unjudged; fix that line and run round again), no-evidence with "file";
         none writes a prompt
 flow.sh record <WT>
-  Write changes.diff, git diff origin/<base>...HEAD, to the work directory. Then write the pull request head when
-  the run has an issue (Implements and Part of from an issue, Closes in a standalone run), then one Phase: line
-  per closed phase and the Level: line at the end of log.md,
+  Write changes.diff, git diff origin/<base>...HEAD, to the work directory. Then write the pull request head,
+  Closes #<issue>, when the run has an issue, then one Phase: line per closed phase and the Level: line at the
+  end of log.md,
   Level: <level> (<source>) · design <agy|claude|none> · tasks <n> · rounds <n> · findings <n>, where design is
   the runner design-session recorded last, none without a design session, tasks the task scopes with a round
   file, rounds their round files and findings the new findings of those rounds. It closes the finish phase.
@@ -242,23 +241,23 @@ flow.sh decisions <WT> <pr>
   to decisions.json, and skip the entries decisions.json lists. None. files nothing. Every ok writes
   decisions.json, [] when nothing was filed. Then put the section
   ## Decision issues, one line - #<number> <title> per issue of decisions.json, into the body of #<pr> right
-  after its head lines (Closes, Implements, Part of), or in place of the section it already holds. A run begun
+  after its Closes #<issue> line, or in place of the section it already holds. A run begun
   with --decisions pr files no issue and creates no label: it puts the section ## Run decisions, one
   ### <title> per entry with its Area: line and its four parts as #### headings, into the body of #<pr> the
   same way, in place of the section up to the next # or ## heading or Phase: or Level: line, then writes
   decisions.json as []. None. calls no gh. A run begun with --decisions ask exits 1 before any gh call.
   ok    {"status":"ok","filed":[{"title","number","url"}...],"reported":[<title>...],"body"}, filed with
-        earlier runs included, reported the titles a pr run put in the body, [] on an issue run; body is
+        earlier runs included, reported the titles a pr run put in the body, [] with --decisions issue; body is
         written, unchanged, or none when nothing is filed or reported and gh is not called
   stop  no-run, no-decisions, malformed with "reasons":[{"code","fix"}...] before any gh call, gh (with
         "filed" when gh pr view or gh pr edit failed after the filing; a pr run writes no decisions.json)
 flow.sh merge <WT> <pr> [--wait <seconds>] [--ceiling <seconds>]
-  Merge pull request #<pr> of a standalone run into its base once every check on it passes, as run.sh merge
-  of pj-auto does: --wait is how long to wait for a first check to register, --ceiling how long to wait for
-  every check to finish, by default the job timeouts of the workflows that run on the pull request plus 30
-  minutes, both capped by CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS. It leaves the issue, the worktree and the
-  branches alone. In a run that ex-drive started, it reads the issue once more after the checks settled and
-  stops not-driven, with nothing merged, when the drive no longer holds it. A run that is not standalone exits 1.
+  Merge pull request #<pr> of a standalone run into its base once every check on it passes. --wait is how long to
+  wait for a first check to register, --ceiling how long to wait for every check to finish, by default the job
+  timeouts of the workflows that run on the pull request plus 30 minutes, both capped by
+  CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS. It leaves the issue, the worktree and the branches alone. In a run that
+  ex-drive started, it reads the issue once more after the checks settled and stops not-driven, with nothing
+  merged, when the drive no longer holds it. A run that is not standalone exits 1.
   conflict is a pull request that conflicts with its base before the checks, or once GitHub refused the merge
   because the base moved while the checks ran.
   ok    {"status":"merged","pr","method"}
@@ -640,8 +639,6 @@ const runFiles = (workdir: string): RunFiles => {
     design: present("design.md"),
     plan: present(PLAN),
     details,
-    notes: present("notes.md"),
-    adaptations: present("adaptations.md"),
     merge: present("merge.md"),
     notApproved: present("not-approved.md"),
     designReview: present("design-review.md"),
@@ -1038,8 +1035,8 @@ const writePrompt = (
   if (kind === "detail" && (k === null || k < 2)) {
     throw new Failure(`detail needs task-<k> with k of 2 or more: ${scope ?? "none"}`);
   }
-  if (kind === "design" && record.entry !== "standalone" && record.entry !== "issue") {
-    throw new Failure("design needs a run begun with --entry standalone or --entry issue");
+  if (kind === "design" && record.entry !== "standalone") {
+    throw new Failure("design needs a run begun with --entry standalone");
   }
   if (kind === "design-review" && record.entry !== "standalone") {
     throw new Failure("design-review needs a run begun with --entry standalone");
@@ -1092,14 +1089,6 @@ const writePrompt = (
   }
   if (record.entry === "standalone") {
     values.push(["n", String(record.issue)]);
-    holds.push("standalone");
-  }
-  if (record.entry === "issue") {
-    values.push(["n", String(record.issue)], ["P", String(record.parent)]);
-    holds.push("issue");
-  }
-  if (record.entry === "issue" || record.entry === "sync") {
-    holds.push("notes");
   }
   if (record.express) {
     holds.push("express");

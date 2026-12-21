@@ -48,11 +48,10 @@ const USAGE = `pr-humans.sh: gather what the pr-humans skill needs, and post its
 
 Subcommands (each prints one JSON object on stdout; exit 1 is a usage error or an unexpected failure):
 
-  targets [N | A-B ...] [--project P] [--search Q] [--all] [--unrecorded]
-      Resolve pull requests. Numbers and ranges name them directly. --project P takes the pull requests that close
-      the sub-issues of parent issue P, and those from its base branch pj/P. --search Q passes Q to the GitHub
-      search (for example "author:@me created:>=2026-10-01"). --all takes every pull request. --unrecorded keeps
-      only those with no pr-humans comment, and alone it means --all --unrecorded.
+  targets [N | A-B ...] [--search Q] [--all] [--unrecorded]
+      Resolve pull requests. Numbers and ranges name them directly. --search Q passes Q to the GitHub search (for
+      example "author:@me created:>=2026-10-01"). --all takes every pull request. --unrecorded keeps only those
+      with no pr-humans comment, and alone it means --all --unrecorded.
 
   gather N --out DIR
       Write DIR/github.json (the pull request, its commits, reviews and comments, the issues it closes with their
@@ -111,10 +110,6 @@ const ONE_PULL_REQUEST_QUERY = `query($owner:String!,$name:String!,$n:Int!){view
               repository(owner:$owner,name:$name){
               issueOrPullRequest(number:$n){__typename ... on PullRequest{
                 number title state url comments(last:100){nodes{author{login} body}}}}}}`;
-
-const PROJECT_QUERY = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){
-      issue(number:$n){subIssues(first:50){nodes{number
-        closedByPullRequestsReferences(first:10,includeClosedPrs:true){nodes{number}}}}}}}`;
 
 type Viewer = { readonly viewer?: { readonly login: string | null } | null };
 
@@ -179,34 +174,6 @@ const prNumbers = (args: readonly string[]): readonly number[] =>
     (pr) => pr.number,
   );
 
-const projectPullRequests = (owner: string, name: string, parent: number): readonly number[] => {
-  type Data = {
-    readonly repository?: {
-      readonly issue?: {
-        readonly subIssues: {
-          readonly nodes: readonly {
-            readonly closedByPullRequestsReferences: {
-              readonly nodes: readonly { readonly number: number }[];
-            };
-          }[];
-        };
-      } | null;
-    } | null;
-  };
-  const issue = graphql<Data>(PROJECT_QUERY, { owner, name, n: parent }, true)?.repository?.issue;
-  if (issue === null || issue === undefined) {
-    throw new Failure(`#${parent} is not an issue`);
-  }
-  return [
-    ...issue.subIssues.nodes.flatMap((sub) =>
-      sub.closedByPullRequestsReferences.nodes.map((pr) => pr.number),
-    ),
-    ...["--base", "--head"].flatMap((flag) =>
-      prNumbers(["pr", "list", "--state", "all", "--limit", "200", flag, `pj/${parent}`]),
-    ),
-  ];
-};
-
 const recordedByNumber = (
   owner: string,
   name: string,
@@ -267,11 +234,6 @@ const targets = (argv: readonly string[]): string => {
   }
   const [owner, name] = repo();
   const numbers = new Set(parsed.numbers);
-  if (parsed.project !== null) {
-    for (const n of projectPullRequests(owner, name, parsed.project)) {
-      numbers.add(n);
-    }
-  }
   if (parsed.search !== null) {
     const found = prNumbers([
       "pr",

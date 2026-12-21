@@ -150,7 +150,7 @@ const sync = (name: string, base: string): string => {
   if (tree.code === 0) {
     return statusLine({ status: "clean", sha: head, behind, ...out });
   }
-  const merged = mergeIn(wt, `origin/${base}`, null);
+  const merged = mergeIn(wt, `origin/${base}`);
   if (merged.kind === "conflict") {
     return statusLine({ status: "conflict", start: head, files: merged.files, behind, ...out });
   }
@@ -199,7 +199,6 @@ const prInfo = (main: string, number: number): Readonly<Record<string, unknown>>
     title: p.title,
     head: p.headRefName,
     base: p.baseRefName,
-    project: null as number | null,
   };
   if (p.state !== "OPEN") {
     stop("not-open", `pull request #${p.number} is ${p.state.toLowerCase()}`, { pr: info });
@@ -210,18 +209,6 @@ const prInfo = (main: string, number: number): Readonly<Record<string, unknown>>
       `pull request #${p.number} comes from a fork, and its branch cannot be pushed from here`,
       { pr: info },
     );
-  }
-  const project = /^pj\/(\d+)$/.exec(p.headRefName)?.[1];
-  if (project !== undefined) {
-    const labels = run(["gh", "issue", "view", project, "--json", "labels"], { cwd: main });
-    if (
-      labels.code === 0 &&
-      (
-        JSON.parse(labels.stdout) as { readonly labels: readonly { readonly name: string }[] }
-      ).labels.some((l) => l.name === "project")
-    ) {
-      info.project = Number(project);
-    }
   }
   return info;
 };

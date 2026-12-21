@@ -7,7 +7,6 @@ import { spawnSync } from "node:child_process";
 
 const plugin = join(import.meta.dirname, "../plugins/annetaan");
 const worktreeSh = join(plugin, "scripts/worktree.sh");
-const runSh = join(plugin, "skills/pj-auto/scripts/run.sh");
 const projectSh = join(plugin, "scripts/project.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "start-gh-"));
@@ -71,7 +70,6 @@ const starts = [
     base: { main: clone },
     pastVersion: { gh: "2.99.0" },
   },
-  { name: "run.sh start", script: runSh, args: ["start", "1"], base: {}, pastVersion: {} },
   { name: "project.sh --start", script: projectSh, args: ["--start"], base: {}, pastVersion: {} },
 ] as const;
 

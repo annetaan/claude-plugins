@@ -25,11 +25,13 @@ after(() => {
 const home = join(tmp, "home");
 const bin = join(tmp, "bin");
 const prs = join(tmp, "prs");
+const ghLog = join(tmp, "gh.log");
 mkdirSync(home);
 mkdirSync(bin);
 writeFileSync(
   join(bin, "gh"),
   `#!/usr/bin/env bash
+echo "$*" >> "${ghLog}"
 if [ "$1 $2" = "pr list" ]; then
   head=""
   while [ $# -gt 0 ]; do
@@ -564,4 +566,21 @@ test("check stops with unknown on a name that is no run or propose worktree", ()
     assert.equal(out.status, "stop", `${name}: ${JSON.stringify(out)}`);
     assert.equal(out.reason, "unknown", name);
   }
+});
+
+test("a project number is no target of check, and close is no subcommand", () => {
+  const { main } = setup("usage");
+  writeFileSync(ghLog, "");
+  for (const args of [
+    ["check", "#1"],
+    ["run", "#1"],
+    ["close", "1"],
+    ["close", "1", "--comment", "c.md"],
+  ]) {
+    const result = spawnSync("bash", [cleanupSh, ...args], { cwd: main, env, encoding: "utf8" });
+    assert.equal(result.status, 1, args.join(" "));
+    assert.equal(result.stdout, "", args.join(" "));
+    assert.match(result.stderr, /^usage: cleanup\.sh list /u, args.join(" "));
+  }
+  assert.doesNotMatch(readFileSync(ghLog, "utf8"), /^issue /mu);
 });

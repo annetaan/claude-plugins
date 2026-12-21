@@ -1,6 +1,6 @@
 ---
 name: settings
-description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the pj planner, project reviewer and issue writer get, the runners, whether express mode is on and how a run settles the decisions it makes on its own (`decisions`, `issue`, `pr` or `ask`). Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks four questions in one call, the level (`standard` or `high`), which of the agents that can run on `agy` run there (the runners), whether express mode is on and `decisions`, then writes them into `.claude/annetaan-settings.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
+description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the planner of pj-plan get, the runners, whether express mode is on and how a run settles the decisions it makes on its own (`decisions`, `issue`, `pr` or `ask`). Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks four questions in one call, the level (`standard` or `high`), which of the agents that can run on `agy` run there (the runners), whether express mode is on and `decisions`, then writes them into `.claude/annetaan-settings.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
 ---
 
 # settings
@@ -10,8 +10,7 @@ description: Proposes the repository's settings - the level, which sets the mode
 **The level** in `<skills>/workflow/SKILL.md` says what the level picks. Every workflow run ends its pull request body
 with a `Level:` line that records the level it ran at and how its review went, after `Phase:` lines that record when
 each phase started and ended. This skill reads those lines from the pull requests merged since the last evaluation,
-with which of those pull requests were reverted or fixed on the same lines within 14 days and how long pj-auto waited
-on a person's decision, has an evaluator read the code, and lets the user choose the level, the runners, whether express mode is on and
+with which of those pull requests were reverted or fixed on the same lines within 14 days, has an evaluator read the code, and lets the user choose the level, the runners, whether express mode is on and
 `decisions`, whether a run files the decisions it makes on its own as issues (`issue`), writes them into the pull
 request body (`pr`) or asks the user (`ask`).
 The choice lands as a pull request that the user merges. It also lists the runs `<MAIN>/IMPOSSIBLE.md` holds, the
@@ -88,13 +87,12 @@ with the question of **Files `.worktreeinclude` does not name** when it reports 
 It reads the pull requests merged after the settings file's `evaluated` date. When the user names another start date,
 add `--since <YYYY-MM-DD>`, and that date takes the place of `evaluated`. Beside `groups` and `unread`, the JSON holds
 `reverts`, the revert rate and the rate of fix pull requests that change the same lines within 14 days across every
-pull request it read, `phases`, the time per phase from the `Phase:` lines, and `decisionWaits`, the time pj-auto waited
-for a person to tick a decision. `designRunners` gives the same two rates per runner of the design session (`agy`,
+pull request it read, and `phases`, the time per phase from the `Phase:` lines. `designRunners` gives the same two rates per runner of the design session (`agy`,
 `claude`, `none`), with `reviewed`, the runs whose issue holds a design comment with a `## Design review` section, and
 the `taken`, `rejected` and `missed` answers of those reviews; each run carries `designRunner`, `issue` and
 `designReview`, where `missed` lists each rejected finding a fix pull request changed a named path of within 14 days.
-Each group, `reverts`, each entry of `designRunners`, each phase and `decisionWaits` carry a `sampleNote` when ten or
-fewer runs or waits stand behind them, and `null` otherwise.
+Each group, `reverts`, each entry of `designRunners` and each phase carry a `sampleNote` when ten or
+fewer runs stand behind them, and `null` otherwise.
 
 `impossible` holds the runs that stopped with no pull request: `path`, the clone's `<MAIN>/IMPOSSIBLE.md` that
 `flow.sh impossible` writes and `.git/info/exclude` keeps out of git as `/IMPOSSIBLE.md`, `entries`, one per run with
@@ -143,8 +141,6 @@ Show, before you ask:
   `DR<finding> fixed by #<fixedBy>`
 - one line per entry of `phases`: the phase, the runs, the median and the mean in minutes, and its `sampleNote` when it
   is not null. Nothing when the list is empty
-- one line for `decisionWaits`: `count` waits over `projects` projects, the median and the mean in hours, `open`
-  waits still running, and its `sampleNote` when it is not null
 - the proposal and its three reasons
 - the `unread` entries of `history`, one line each as `#<pr>: <line>`, saying that no level reads them. Nothing when the list is empty
 - the entries of `impossible.entries` whose `model` differs from `impossible.signatures.<proposed level>.<current
@@ -165,24 +161,22 @@ AskUserQuestion:
   2. Which agents should run on agy? (multiSelect)
      - workflow-design - the design session of workflow
      - workflow-design-reviewer - the design review of a standalone workflow run
-     - pj-planner - the planner of pj-plan and pj-auto's split step
-     - pj-reviewer - the project reviewer of pj-auto's doctor step
+     - pj-planner - the planner of pj-plan
   3. Turn on express mode in this repository?
      - Keep off
      - Turn on
   4. How should a run settle the decisions it makes on its own?
-     - issue - file each one as an issue labelled decision, and let pj-auto go ahead on a reversible one
-     - pr - write each one into the pull request body, and let pj-auto go ahead on a reversible one
-     - ask - ask you before the pull request, and have pj-auto wait for your tick; express mode cannot run
+     - issue - file each one as an issue labelled decision
+     - pr - write each one into the pull request body
+     - ask - ask you before the pull request; express mode cannot run
 ```
 
 The proposed level carries `(Recommended)`, and so does each role whose current `runners.<role>` of step 1's JSON is
 `agy`. A role picked in the second question runs on `agy`, on the Antigravity CLI when it can take the run and on
 Claude otherwise, and a role left out runs on `claude`, always on Claude. In the third, the option that keeps
 `express` of step 1's JSON carries `(Recommended)`: `Turn on` lets `/annetaan:ex-workflow` run here, which asks only
-a question that cannot be taken back and merges its pull request once the checks pass, and `/annetaan:ex-pj-auto`,
-which drives a project asking nothing and merges the project's pull request once its checks pass, and
-`/annetaan:ex-drive`, which keeps starting those in Herdr.app tabs and looks at GitHub again every 2 minutes. In the
+a question that cannot be taken back and merges its pull request once the checks pass, and
+`/annetaan:ex-drive`, which keeps starting `/annetaan:ex-workflow` in Herdr.app tabs and looks at GitHub again every 2 minutes. In the
 fourth, the option that keeps `decisions` of step 1's JSON carries `(Recommended)`. Other on any question means stop:
 take **Ending with nothing changed**.
 
@@ -213,7 +207,6 @@ runners:
   workflow-design: <agy or claude>
   workflow-design-reviewer: <agy or claude>
   pj-planner: <agy or claude>
-  pj-reviewer: <agy or claude>
 express: <true or false>
 decisions: <issue, pr or ask>
 evaluated: <today>
@@ -233,7 +226,7 @@ Claude Code asks before it writes under `.claude/`. That is expected. Then show 
 
 Write the body to `$TMP/pr.md`, in the repository's language: the chosen level and the proposed one, the chosen
 runners and the current ones when they differ, the chosen `express` and `decisions` and the current ones when they differ, the three reasons, the groups of `history` as a table with the columns
-step 6 shows, the lines of step 6 for `reverts`, `designRunners`, the runs' design reviews, `phases` and `decisionWaits`, each `sampleNote` that is not null, and
+step 6 shows, the lines of step 6 for `reverts`, `designRunners`, the runs' design reviews and `phases`, each `sampleNote` that is not null, and
 `since`. No line of it starts with `Level: ` or `Phase: `, because those prefixes
 mark a workflow run's record. Write the subject in the repository's commit style, as `git log` shows it.
 
@@ -262,8 +255,8 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
 - the pull request URL, standing between spaces as **Issues in a report** says
 - the chosen level, and the proposed one when they differ
 - the chosen runners, one line per role, `express` and `decisions`
-- the next steps, in order: merge the pull request, after which the next run of `workflow`, `pj-plan`
-  or `pj-auto` reads the new level and runners from the default branch; then
+- the next steps, in order: merge the pull request, after which the next run of `workflow` or `pj-plan`
+  reads the new level and runners from the default branch; then
   `/annetaan:cleanup <PR number>`, which removes the worktree and the branch
 - the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second
   pull request for the user to merge, and `/annetaan:cleanup <its number>` removes its worktree

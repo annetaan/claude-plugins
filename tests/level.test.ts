@@ -68,12 +68,6 @@ mkdirSync(bin);
 writeFileSync(
   join(bin, "gh"),
   `#!/usr/bin/env bash
-if [ "$1 $2" = "issue list" ]; then
-  printf '%s\\n' "$*" >> "$FX_GH_ARGS"
-  if [ -n "\${FX_GH_ISSUES_FAIL:-}" ]; then echo "gh: issues unreachable" >&2; exit 1; fi
-  printf '%s\\n' "\${FX_GH_ISSUES:-[]}"
-  exit 0
-fi
 if [ "$1" = "api" ]; then
   printf '%s\\n' "$*" >> "$FX_GH_ARGS"
   if [ -n "\${FX_GH_COMMENTS_FAIL:-}" ]; then echo "gh: comments unreachable" >&2; exit 1; fi
@@ -102,7 +96,6 @@ const DEFAULT_RUNNERS = {
   "workflow-design": "claude",
   "workflow-design-reviewer": "agy",
   "pj-planner": "agy",
-  "pj-reviewer": "agy",
 };
 
 type Setting = {
@@ -146,8 +139,6 @@ const exitsOne = (...args: readonly string[]): void => {
 type Fixture = {
   json: string;
   fail?: boolean;
-  issues?: string;
-  issuesFail?: boolean;
   comments?: string;
   commentsFail?: boolean;
   args?: readonly string[];
@@ -162,8 +153,6 @@ const history = (dir: string, fx: Fixture) =>
       FX_GH_ARGS: ghArgs,
       FX_GH_JSON: fx.json,
       ...(fx.fail === true ? { FX_GH_FAIL: "1" } : {}),
-      ...(fx.issues === undefined ? {} : { FX_GH_ISSUES: fx.issues }),
-      ...(fx.issuesFail === true ? { FX_GH_ISSUES_FAIL: "1" } : {}),
       ...(fx.comments === undefined ? {} : { FX_GH_COMMENTS: fx.comments }),
       ...(fx.commentsFail === true ? { FX_GH_COMMENTS_FAIL: "1" } : {}),
     },
@@ -171,8 +160,6 @@ const history = (dir: string, fx: Fixture) =>
   });
 
 const PR_FIELDS = "number,url,title,body,mergedAt,mergeCommit,headRefName,labels";
-
-const ISSUE_LIST = "issue list --label project --state all --limit 1000 --json number,comments";
 
 const merged = (number: number, mergedAt: string, body: string) => ({
   number,
@@ -277,22 +264,21 @@ test("show: runners come per role from the file, the rest from the defaults, and
       "high",
       "2026-11-20",
       "2099-02-18",
-      "runners:\n  workflow-design: agy\n  workflow-design-reviewer: claude\n  pj-planner: claude\n  pj-reviewer: claude\n",
+      "runners:\n  workflow-design: agy\n  workflow-design-reviewer: claude\n  pj-planner: claude\n",
     ),
   );
   const full = {
     "workflow-design": "agy",
     "workflow-design-reviewer": "claude",
     "pj-planner": "claude",
-    "pj-reviewer": "claude",
   };
   assert.deepEqual(show().runners, full);
   assert.deepEqual(show("standard").runners, full);
   assert.equal(levelSource(show()), "high file");
-  publish(levelFile("high", "2026-11-20", "2099-02-18", "runners:\n  pj-reviewer: claude\n"));
+  publish(levelFile("high", "2026-11-20", "2099-02-18", "runners:\n  pj-planner: claude\n"));
   const partial = show();
   assert.equal(levelSource(partial), "high file");
-  assert.deepEqual(partial.runners, { ...DEFAULT_RUNNERS, "pj-reviewer": "claude" });
+  assert.deepEqual(partial.runners, { ...DEFAULT_RUNNERS, "pj-planner": "claude" });
   assert.equal("runner" in partial, false);
 });
 
@@ -366,17 +352,13 @@ test("show: agents holds the levelled agents with the table's values at standard
       "workflow-design": ["opus", "medium"],
       "workflow-design-reviewer": ["opus", "medium"],
       "pj-planner": ["opus", "medium"],
-      "pj-reviewer": ["opus", "medium"],
       "workflow-worker": ["opus", "medium"],
-      "pj-issue-writer": ["opus", "medium"],
     },
     high: {
       "workflow-design": ["fable", "medium"],
       "workflow-design-reviewer": ["fable", "medium"],
       "pj-planner": ["fable", "medium"],
-      "pj-reviewer": ["fable", "medium"],
       "workflow-worker": ["opus", "high"],
-      "pj-issue-writer": ["opus", "high"],
     },
   };
   for (const level of levels) {
@@ -430,10 +412,7 @@ test("history: no file on origin gives since null and no --search", () => {
   assert.equal(d.since, null);
   const args = readFileSync(ghArgs, "utf8");
   assert.ok(!args.includes("--search"), args);
-  assert.deepEqual(lines(args), [
-    `pr list --state merged --limit 1000 --json ${PR_FIELDS}`,
-    ISSUE_LIST,
-  ]);
+  assert.deepEqual(lines(args), [`pr list --state merged --limit 1000 --json ${PR_FIELDS}`]);
 });
 
 test("history: evaluated on origin gives --search merged:>2026-11-01 and since", () => {
@@ -523,7 +502,7 @@ test("history: runs and groups split by level and source, standard before high, 
   ]);
   assert.deepEqual(d.reverts, { prs: 6, ...quiet, sampleNote: note(6) });
   assert.deepEqual(d.phases, []);
-  assert.equal(d.decisionWaits.count, 0);
+  assert.equal("decisionWaits" in d, false);
 });
 
 test("history: a numeric Level: line is in unread and in no run", () => {
@@ -541,18 +520,6 @@ test("history: gh failing gives stop gh", () => {
   assert.ok(String(failing.message).includes("gh: not logged in"), JSON.stringify(failing));
   const notJson = listHistory({ json: "not json" });
   assert.equal(`${notJson.status} ${notJson.reason}`, "stop gh");
-});
-
-test("history: gh issue list failing or printing no JSON gives stop gh", () => {
-  const failing = listHistory({ json: "[]", issuesFail: true });
-  assert.equal(`${failing.status} ${failing.reason}`, "stop gh");
-  assert.ok(String(failing.message).includes("gh: issues unreachable"), JSON.stringify(failing));
-  const notJson = listHistory({ json: "[]", issues: "not json" });
-  assert.equal(`${notJson.status} ${notJson.reason}`, "stop gh");
-  assert.ok(
-    String(notJson.message).startsWith("gh issue list printed no JSON"),
-    JSON.stringify(notJson),
-  );
 });
 
 test("history: --since <date> replaces the settings file's evaluated date", () => {
@@ -596,7 +563,7 @@ const pull = (
 const ran = (n: number): string =>
   `only ${n} run${n === 1 ? "" : "s"}; ten runs is not enough to compare two designs`;
 
-test("history: one run reports phases, decision waits, reverts and 14-day same-line fixes with sample notes", () => {
+test("history: one run reports phases, reverts and 14-day same-line fixes with sample notes", () => {
   const widget = commitFile("widget.txt", "a\nb\nc\nd\ne\n", "Add the widget");
   const fix = commitFile("widget.txt", "a\nb\nC\nd\ne\n", "Tidy the widget");
   const gadget = commitFile("gadget.txt", "g\nh\ni\n", "Add the gadget");
@@ -627,20 +594,7 @@ test("history: one run reports phases, decision waits, reverts and 14-day same-l
       "",
     ),
   ]);
-  const issues = JSON.stringify([
-    {
-      number: 20,
-      comments: [
-        {
-          body: "**[pj-auto]** Handover notes\n\n- #20 2026-11-02T00:00:00Z..2026-11-02T09:00:00Z\n",
-        },
-        {
-          body: "**[pj-auto]** Decision waits\n\n- #20 2026-10-14T00:00:00Z..2026-10-15T00:00:00Z\n- #21 2026-11-02T00:00:00Z..2026-11-02T02:00:00Z\n- #22 2026-11-03T00:00:00Z..\n",
-        },
-      ],
-    },
-  ]);
-  const d = listHistory({ json, issues, args: ["--since", "2026-11-01"] });
+  const d = listHistory({ json, args: ["--since", "2026-11-01"] });
   assert.equal(d.since, "2026-11-01");
   assert.deepEqual(
     d.runs.map((r: { pr: number; reverted: boolean; fixWithin14d: boolean }) => [
@@ -688,16 +642,6 @@ test("history: one run reports phases, decision waits, reverts and 14-day same-l
       ["implement", 1, 3600, ran(1)],
     ],
   );
-  const waits = d.decisionWaits;
-  assert.deepEqual(
-    [waits.count, waits.open, waits.totalSeconds, waits.sampleNote],
-    [1, 1, 7200, "only 1 wait; ten waits is not enough to compare two designs"],
-  );
-  assert.deepEqual(
-    waits.waits.map((w: { parent: number; issue: number }) => [w.parent, w.issue]),
-    [[20, 21]],
-  );
-  assert.ok(lines(readFileSync(ghArgs, "utf8")).includes(ISSUE_LIST));
 });
 
 test("history: design runners, and a rejected design review finding a fix pull request changed within 14 days", () => {

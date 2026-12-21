@@ -84,12 +84,11 @@ test("project.sh --start prints the facts on a branch", () => {
     repo: "o/r",
     url: "https://github.com/o/r",
     defaultBranch: "main",
-    currentBranch: "main",
     gh: "2.99.0",
   });
 });
 
-test("project.sh --start gives a null currentBranch on a detached HEAD", () => {
+test("project.sh --start prints the same facts on a detached HEAD", () => {
   const detached = cloneOf("detached");
   git(detached, "checkout", "-q", "--detach");
   assert.deepEqual(startLine(detached), {
@@ -98,7 +97,6 @@ test("project.sh --start gives a null currentBranch on a detached HEAD", () => {
     repo: "o/r",
     url: "https://github.com/o/r",
     defaultBranch: "main",
-    currentBranch: null,
     gh: "2.99.0",
   });
 });
@@ -138,8 +136,8 @@ test("project.sh --start exits 1 when gh repo view fails", () => {
   assert.ok(result.stderr.includes("cannot read the repository"), result.stderr);
 });
 
-test("project.sh --start takes no parent", () => {
+test("project.sh --start takes no issue number", () => {
   const result = projectSh(clone, ["1", "--start"]);
   assert.equal(result.status, 1);
-  assert.ok(result.stderr.includes("--start takes no parent"), result.stderr);
+  assert.ok(result.stderr.includes("--start takes no issue number"), result.stderr);
 });

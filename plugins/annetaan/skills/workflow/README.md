@@ -9,8 +9,7 @@ person should read, or, with `decisions: pr` in the settings file, in a section 
 with `decisions: ask`, in your approval of each one before the pull request.
 
 workflow is the plugin's core skill for one implementation. You run it yourself for a change that fits one pull
-request. For larger work, pj-auto's issue step runs it once per sub-issue of a project (see [Driven from an issue](#driven-from-an-issue) and
-[How the skills fit together](../../README.md#how-the-skills-fit-together)).
+request, or for a project issue that [pj-plan](../../README.md#how-the-skills-fit-together) filed.
 
 ## Install
 
@@ -21,7 +20,7 @@ request. For larger work, pj-auto's issue step runs it once per sub-issue of a p
 
 ## Use it
 
-Name the skill, or invoke `/annetaan:workflow`. It never starts on its own. You name it, pj-auto's issue step runs its loop for one sub-issue of a project, or you ask it to resolve the conflicts of a pull request (see [Conflicts](#conflicts)) or to resume a run whose session ended, because it spawns
+Name the skill, or invoke `/annetaan:workflow`. It never starts on its own. You name it, or you ask it to resolve the conflicts of a pull request (see [Conflicts](#conflicts)) or to resume a run whose session ended, because it spawns
 several sessions and adds commits.
 
 ```
@@ -33,7 +32,7 @@ run takes it. Otherwise the run files your request as a new issue, in the reposi
 shows you its URL before the design starts. Either way the issue is assigned to you, labelled `doing`, or `driving` when
 a drive started the run, and is the request from then on: the design session and the review read it there. The pull
 request body starts with `Closes #<n>`, so the merge into the default branch closes it. The run stops before anything
-else when the issue you name is closed, a pull request, of another repository, part of a pj project, assigned to someone
+else when the issue you name is closed, a pull request, of another repository, assigned to someone
 else, or labelled `ask` and assigned to nobody. Such an `ask` issue waits on an answer: remove the label once it is
 answered, then start the run again. An issue already assigned to you and labelled `doing` is taken without writing
 anything to it. An issue your own [ex-drive](../ex-drive/SKILL.md) runs gets `doing` too, and the drive then ends its
@@ -67,9 +66,9 @@ tasks left; when a boundary of the plan no longer holds, it redraws the tasks le
 The start message lists the tasks, so you can say stop. The last task's evidence holds every acceptance criterion of
 the design, because its tree is the whole change.
 
-Given an issue labelled `project` with no sub-issue, the run carries the whole project: the issue's goal, design and
-out of scope are the request, its decisions become the design's questions, ticked ones answered, the run starts from
-the branch on its `From:` line, and a `Roadmap:` line gets a last task that takes the roadmap entry out.
+Given an issue labelled `project`, the run carries the whole project: the issue's goal, design and
+out of scope are the request, its decisions become the design's questions, ticked ones answered,
+and a `Roadmap:` line gets a last task that takes the roadmap entry out.
 
 The design writes each acceptance criterion before any code as a runnable check, a command, a test name or a script
 path, with the output that means pass, and labels it `changes` for behaviour the change makes new or different or
@@ -113,7 +112,8 @@ path, an adapter or a shim so that the tests stay green.
 The start message names the new branch and `base: <branch>`. To start from another base, name it in the request.
 
 The base is the branch your request names, otherwise the repository's default branch. A base that is missing on origin
-stops the run. If you want to be asked every time, put a line like this in `CLAUDE.md`:
+stops the run. GitHub closes the issue only on a merge into the default branch, so after a merge into another one, close
+it by hand. If you want to be asked every time, put a line like this in `CLAUDE.md`:
 
 ```
 Confirm the base branch with me before every workflow run.
@@ -143,14 +143,13 @@ the working tree, and names the exact step that comes next, such as the design r
 the commit, the push or the decisions. The run shows you that in one message and asks once whether to go on as
 designed or change the design first. A change goes to the design session, resumed on `agy` or started fresh, which
 rewrites the design. Then every session starts fresh and picks the run up at that step, uncommitted changes and
-review rounds included. A context summary in the middle of a run comes back the same way. A run of pj-auto is handed
-to `/annetaan:pj-auto`.
+review rounds included. A context summary in the middle of a run comes back the same way.
 
 ## How a run goes
 
 ```mermaid
 flowchart TD
-    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, or driving when ex-drive started the run,<br/>assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the parent, the pull request, from and tmp"] --> design["design session<br/>boundaries, acceptance criteria and files in design.md,<br/>the tasks in plan.md, task 1's detail"]
+    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, or driving when ex-drive started the run,<br/>assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue and the pull request"] --> design["design session<br/>boundaries, acceptance criteria and files in design.md,<br/>the tasks in plan.md, task 1's detail"]
     design --> dreview["design review<br/>the issue read first, then the design and the code<br/>the design session takes or rejects each finding once"]
     dreview --> ask["open questions, only when there are any<br/>the design posted on the issue<br/>start message, no approval<br/>branch and base named, tasks named, rejected findings named"]
     ask --> setup["branch in the worktree"]
@@ -180,36 +179,6 @@ flowchart TD
 
 Nothing inside "the change" runs in parallel, because there is one worktree.
 
-## Driven from an issue
-
-pj-auto's issue step takes the sub-issues of a project that wait on no other open one side by side, each in a
-worktree of its own, and runs each one through this skill's loop,
-review rounds and finish from its own `pj-auto/steps/run-issue.md`, without loading the skill. The issue's text
-is the design in its goal, its boundary and its decisions you ticked. A design session first **checks once that the
-issue's premises still hold on the project's base branch**, which earlier issues have changed since the issue was
-drawn, writes no second design, and may redraw the issue's body and the order of the issues left. It stays for the
-whole run. That run has no approval and no questions. When only you can settle what the detail found, the run
-adds that decision to the issue, stops, and leaves the box for you to tick. When the issue holds three parts or more
-that a reviewer can judge each on its own, the run stops with the issue marked `blocker` and the parts in a comment,
-and pj-auto's doctor step has the issue split or records why it stays one.
-
-The pull request body is `log.md`, which begins with a head of `Implements` and `Part of`. The run pushes and opens
-the pull request as a draft against the project's base branch. pj-auto merges it.
-
-Each issue runs in a worktree pj-auto made for it, so your own working tree is left alone. A `.worktreeinclude` that differs from the default branch's goes there in a pull request of its own.
-
-A stop before the change is committed pushes nothing. pj-auto keeps that worktree until `/annetaan:cleanup`, and
-the next issue step redoes the issue in a new one. A stop once the change is committed can only come during the
-finish step, so the run finishes it: the report, the push and the draft pull request. A pull request exists only for
-commits that passed review. The shape of the issues is in [shared/format.md](../../shared/format.md), and the shape
-of the pull requests in [shared/between-skills.md](../../shared/between-skills.md).
-
-pj-auto's issue step merges the branch the project came from into the project's branch before its issue when that branch
-has moved, and its project-pr step does it again once every sub-issue is closed, before it opens the project's pull request. When that merge stops on conflicts that the repository's merge-resolver
-(see [Conflicts](#conflicts)) does not settle, pj-auto runs this skill's
-merge task from `pj-auto/steps/run-sync.md`, which resolves them with its review rounds. Its commit is the merge commit, and pj-auto
-pushes it. A stop before that commit leaves the merge in progress in the worktree, and the next sync redoes it.
-
 ## Conflicts
 
 **When the pull request would conflict from the start**, the finish step settles it before the push. The base may have
@@ -223,12 +192,11 @@ review rounds are `merge-round-<r>.md` in the work report.
 "コンフリクト解消して". That request starts this skill, and it asks no approval. A new worktree takes the pull request's
 branch, the same merge task resolves the conflicts under review, the merge commit is pushed to the branch as a
 fast-forward, and the worktree is removed, with its review files moved into your clone's `work-reports/`. With no
-number named, it takes the one conflicting pull request of yours that GitHub reports, or asks which. A project's pull
-request from `pj/<n>` goes to `pj-auto`, which brings the source branch into the project's branch again.
+number named, it takes the one conflicting pull request of yours that GitHub reports, or asks which.
 
 **A repository can settle its own mechanical conflicts** with a merge-resolver, such as a version line both sides
-bumped or numbers a tool writes from the tree. Every merge this skill and pj-auto start (the finish step, a pull
-request that conflicts later, and pj-auto's sync) runs it first, before any merge task:
+bumped or numbers a tool writes from the tree. Every merge this skill starts (the finish step and a pull
+request that conflicts later) runs it first, before any merge task:
 
 - It is the `merge-resolver` line in the front matter of `.claude/annetaan-settings.md`, the file that also holds the
   level, and its value is a shell command line. Without the line, or with an empty value, every merge behaves as
@@ -307,7 +275,7 @@ branch's, the run opens a pull request that holds only that file, or pushes onto
 pull request you closed without merging is not opened again for the same content, and a repository that ignores the
 file keeps it local. `/annetaan:cleanup` removes that pull request's worktree after the merge. The worker prepares what remains, such as
 dependencies. A run that ends before its branch exists removes its worktree. Every other run leaves it, whether it opened a pull request
-or stopped midway. `settings`, `pj-roadmap` and `pj-auto` make their worktrees the same way, with the same
+or stopped midway. `settings` and `pj-roadmap` make their worktrees the same way, with the same
 `.worktreeinclude` and `.git/info/exclude` lines.
 
 The review seats are git worktrees of their own, `review-run-<stamp>-<seat>` beside the run's. No session works
@@ -330,18 +298,17 @@ Every run writes a work report. It lives under the worktree's `work-reports/` un
 
 ```
 work-reports/2026-09-19-1346-a1b2c3d/
-  log.md         on a run from an issue first the `Implements` and `Part of` head, or, on a standalone run,
-                 `Closes #<n>`, then what changed, how it was verified, the checks wanted, what the review
-                 changed, the screenshots, then one `Phase:` line per phase with its start and end, and last one
-                 `Level:` line with the level, its source, the design session's runner and the review counts, the
-                 head and those lines written by flow.sh record
+  log.md         on a standalone run first `Closes #<n>`, then what changed, how it was verified, the checks wanted,
+                 what the review changed, the screenshots, then one `Phase:` line per phase with its start and end,
+                 and last one `Level:` line with the level, its source, the design session's runner and the review
+                 counts, the head and those lines written by flow.sh record
   changes.diff   the diff the pull request shows, git diff origin/<base>...HEAD, written by flow.sh record
   run.json       every value an entry hands on: the start commit, the entry, the base, the head, the level and its
-                 source, the issue, the parent, the pull request, from and tmp, written once by flow.sh begin, and
+                 source, the issue and the pull request, written once by flow.sh begin, and
                  designSession, the design session's runner and on agy its conversation, written by
                  flow.sh design-session, and phases, when each phase of the run started and ended, written by
                  flow.sh begin, design-session, prompt, seats, round and record
-  design.md      the design: the design session's in a standalone run, project.sh --design on a run from an issue;
+  design.md      the design, written by the design session of a standalone run;
                  issue.sh design posts it on a standalone run's issue, and refuses a `## Design review` line other
                  than `- DR<k> taken|rejected (<path>, ...): <title> — <reason>` or `None.`
   plan.md        the ordered tasks of the run, each with its Reason: line, written by the design session and linted
@@ -349,8 +316,6 @@ work-reports/2026-09-19-1346-a1b2c3d/
   detail/        task-<k>.md, what has to hold for task k against the code the earlier tasks left, written by the
                  design session: task 1 with the design, each later one while the task before it is committed
   design-review.md the design reviewer's review of a standalone run's design, written by the main session
-  notes.md       the handover notes of a pj project on a run from an issue or a sync, written by the main session
-  adaptations.md the adaptations of a run from an issue, written by the main session
   checks.md      the check wanted: lines of the commit reports, written by the main session
   restarts.md    one line each time the implementation session's context ran out, written by the main session
   merge.md       the design of a merge task, written by the main session
@@ -395,16 +360,14 @@ Otherwise it follows how recent merged pull requests are written. With nothing t
 picks a structure. Whatever it picks, the report has to answer what changed, how it was verified with the commands
 that were actually run, and what the review changed.
 
-`log.md` becomes the pull request body. On a run from an issue it starts with the head `Implements #<n>` and
-`Part of #<P>`, and on a standalone run with `Closes #<n>`. Before its last line come the `Phase:` lines,
+`log.md` becomes the pull request body. On a standalone run it starts with `Closes #<n>`, so the merge closes the issue. Before its last line come the `Phase:` lines,
 one per phase of the run that ended, as `Phase: task-1-round-1 2026-12-03T01:20:00Z..2026-12-03T01:31:00Z`. It ends with one `Level:` line: the level the run used, its source, the runner of the design session (`agy`, `claude`, or `none` for a run without one), the tasks of the plan, the review rounds and the findings, as
 `Level: standard (file) · design claude · tasks 2 · rounds 3 · findings 4`. `flow.sh record` writes all three, the
-head from the issue (and the parent), the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json` and the runner `flow.sh design-session` stored there last.
+head from the issue, the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json` and the runner `flow.sh design-session` stored there last.
 `/annetaan:settings` reads these lines from the merged pull requests. `review/` holds how each finding was raised and answered.
 
 **A run that stops with no pull request also leaves one entry in `IMPOSSIBLE.md`** at the root of your clone, beside
-`work-reports/`: a stopped round cap, a design that did not hold, a merge or a finish that failed, your stop, and on
-pj-auto an issue that stopped. `flow.sh impossible` writes it, and adds `/IMPOSSIBLE.md` to `.git/info/exclude`, so it is
+`work-reports/`: a stopped round cap, a design that did not hold, a merge or a finish that failed, or your stop. `flow.sh impossible` writes it, and adds `/IMPOSSIBLE.md` to `.git/info/exclude`, so it is
 never committed and no cleanup removes it. A standalone run first asks what was missing (the goal was vague, a check
 was missing, the model could not do it, or skip). A second stop of the same run replaces its entry.
 
@@ -453,13 +416,13 @@ In the pull request the before and after sit side by side, and a portrait shot i
 | `standalone.md` | the standalone run: design, the open questions and the start message, the branch, bringing the base in, recording a stop in `IMPOSSIBLE.md` and the report |
 | `express.md` | what an express run does in place of the base question, the `.worktreeinclude` questions, the open questions, the round cap and the question after a stop |
 | `ask.md` | what a run with `decisions: ask` does: the open questions, the `Decision:` findings asked in review, no decision issues, and the report |
-| `loop.md` | the loop every entry and pj-auto's run of an issue runs: implement, review, respond, commit, a broken design and the round cap |
+| `loop.md` | the loop every entry runs: implement, review, respond, commit, a broken design and the round cap |
 | `from-pr.md` | resolving the conflicts of a pull request that is already open |
 | `from-resume.md` | resuming a standalone run or a run from a pull request in a new session: finding its worktree, the check-in and a change to the design |
 | `recover.md` | bringing a run back after a context summary or on a resume: the values `flow.sh status` gives, which sessions are alive, and the section each step `flow.sh status` names runs |
-| `merge-task.md` | the merge task, which resolves conflicts under review, for the standalone finish, from-pr and pj-auto's run of a sync |
+| `merge-task.md` | the merge task, which resolves conflicts under review, for the standalone finish and from-pr |
 | `worktree.md` | the start check and the run's worktree, for the standalone run and from-pr |
-| `finish.md` | the work report, the pull request and the decision issues or the body's `## Run decisions`, for the standalone run and pj-auto's run of an issue |
+| `finish.md` | the work report, the pull request and the decision issues or the body's `## Run decisions` |
 | `prompts/` | the templates `flow.sh prompt` fills into the prompt of each sub-agent call, one per kind, and `worktree-line.md`, the line every prompt ends with |
 | `roles/design.md` | the role for the design session, which writes the design into the work directory |
 | `roles/design-review.md` | the role for the design reviewer of a standalone run, which returns its review and writes no file |
@@ -474,21 +437,21 @@ Workflow runs these from the plugin's `scripts/`:
 - [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and `cleanup.ts`
 - [include.sh](../../scripts/include.sh): appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`)
 - [include.ts](../../scripts/include.ts): the code `include.sh` runs
-- [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts`, pj-auto's `run.ts` and `include.ts` import it
+- [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts` and `include.ts` import it
 - [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share`
-- [level.sh](../../scripts/level.sh): reads the repository's level from origin's default branch and prints the line a skill prints, and the model and effort it gives the design session, the design reviewer, the implementation session, the review seats and pj's planner, project reviewer and issue writer, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
+- [level.sh](../../scripts/level.sh): reads the repository's level from origin's default branch and prints the line a skill prints, and the model and effort it gives the design session, the design reviewer, the implementation session, the review seats and the planner of pj-plan, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
 - [level.ts](../../scripts/level.ts): the code `level.sh` runs
 - [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
 - [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
 - [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, removes the seats at cleanup, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md` and lists them in the pull request body, or writes them into the body under `## Run decisions`, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
-- [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge` and pj-auto's `run.sh merge`
+- [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge`
 - [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
 - [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns and the design review on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O
 
 The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with one list per role of
 the sections that role applies, and what only a TypeScript change needs in
-[shared/typescript.md](../../shared/typescript.md). Both are shared with the pj skills.
+[shared/typescript.md](../../shared/typescript.md). `pj-plan`'s planner reads them too.
 
 The design, implementation and review sessions run on agents that ship with the plugin (`../../agents/`). Design is
 `annetaan:workflow-design`. The design session runs on `agy` when its [runner](../../README.md#levels) is `agy` and

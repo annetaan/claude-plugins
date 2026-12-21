@@ -4,7 +4,7 @@ import type { PhaseEntry } from "./phases.ts";
 import { scopesIn, scopeState, type ReviewDir, type ScopeState } from "./review-file.ts";
 import { DIGIT } from "./text.ts";
 
-const ENTRIES = ["standalone", "pr", "issue", "sync"] as const;
+const ENTRIES = ["standalone", "pr"] as const;
 
 export type Entry = (typeof ENTRIES)[number];
 
@@ -20,10 +20,7 @@ export type RunRecord = {
   readonly level: string;
   readonly source: string;
   readonly issue: number | null;
-  readonly parent: number | null;
   readonly pr: number | null;
-  readonly from: string | null;
-  readonly tmp: string | null;
   readonly express: boolean;
   readonly decisions: Decisions | null;
   readonly designSession: DesignSession | null;
@@ -34,8 +31,6 @@ export type RunFiles = {
   readonly design: string | null;
   readonly plan: string | null;
   readonly details: readonly string[];
-  readonly notes: string | null;
-  readonly adaptations: string | null;
   readonly merge: string | null;
   readonly notApproved: string | null;
   readonly designReview: string | null;
@@ -58,7 +53,6 @@ export type NextStep =
   | "respond"
   | "round-cap"
   | "commit"
-  | "report"
   | "push"
   | "decisions"
   | "done";
@@ -100,20 +94,15 @@ const VALUE_FLAGS = [
   "--source",
   "--head",
   "--issue",
-  "--parent",
   "--pr",
-  "--from",
-  "--tmp",
   "--decisions",
 ] as const;
 
-const NUMBER_FLAGS = ["--issue", "--parent", "--pr"] as const;
+const NUMBER_FLAGS = ["--issue", "--pr"] as const;
 
 const ENTRY_FLAGS: Readonly<Record<Entry, readonly string[]>> = {
   standalone: ["--issue", "--decisions"],
   pr: ["--pr", "--head"],
-  issue: ["--issue", "--parent", "--tmp", "--decisions"],
-  sync: ["--parent", "--from", "--tmp"],
 };
 
 const EXPRESS = "--express";
@@ -121,8 +110,6 @@ const EXPRESS = "--express";
 const ENTRY_SWITCHES: Readonly<Record<Entry, readonly string[]>> = {
   standalone: [EXPRESS],
   pr: [],
-  issue: [EXPRESS],
-  sync: [],
 };
 
 const COMMON: readonly string[] = ["--entry", "--base", "--level", "--source"];
@@ -167,7 +154,7 @@ export const beginFlags = (
   }
   const entry = given.get("--entry") ?? "";
   if (!isEntry(entry)) {
-    return "begin needs --entry standalone, pr, issue or sync";
+    return "begin needs --entry standalone or pr";
   }
   const base = given.get("--base");
   if (base === undefined) {
@@ -211,10 +198,7 @@ export const beginFlags = (
     level,
     source,
     issue: number("--issue"),
-    parent: number("--parent"),
     pr: number("--pr"),
-    from: text("--from"),
-    tmp: text("--tmp"),
     express: given.has(EXPRESS),
     decisions: decisions ?? null,
     designSession: null,
@@ -232,17 +216,10 @@ export const designSessionArgs = (args: readonly string[]): DesignSession | stri
   return "design-session needs agy <conversationId> or claude";
 };
 
-export const HEAD_LINE = new RegExp(`^(?:Implements|Part of|Closes) #${DIGIT}+\\s*$`, "u");
+export const HEAD_LINE = new RegExp(`^Closes #${DIGIT}+\\s*$`, "u");
 
-export const prHead = (record: Readonly<RunRecord>): readonly string[] => {
-  if (record.entry === "issue") {
-    return [`Implements #${record.issue}`, `Part of #${record.parent}`];
-  }
-  if (record.entry === "standalone") {
-    return [`Closes #${record.issue}`];
-  }
-  return [];
-};
+export const prHead = (record: Readonly<RunRecord>): readonly string[] =>
+  record.entry === "standalone" ? [`Closes #${record.issue}`] : [];
 
 const textOrNull = (value: unknown): value is string | null =>
   value === null || typeof value === "string";
@@ -305,10 +282,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     level,
     source,
     issue,
-    parent,
     pr,
-    from,
-    tmp,
     express,
     decisions,
     designSession,
@@ -323,10 +297,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     typeof level !== "string" ||
     typeof source !== "string" ||
     !numberOrNull(issue) ||
-    !numberOrNull(parent) ||
     !numberOrNull(pr) ||
-    !textOrNull(from) ||
-    !textOrNull(tmp) ||
     typeof express !== "boolean" ||
     !(decisions === null || (typeof decisions === "string" && isDecisions(decisions))) ||
     !designSessionOrNull(designSession) ||
@@ -342,10 +313,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     level,
     source,
     issue,
-    parent,
     pr,
-    from,
-    tmp,
     express,
     decisions,
     designSession,
@@ -410,15 +378,6 @@ const outside = (next: NextStep): Step => ({ next, scope: null });
 
 const designStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): NextStep | null => {
   const { files, branch, tasks } = state;
-  if (record.entry === "issue") {
-    if (files.design === null) {
-      return "design-file";
-    }
-    if (record.designSession === null) {
-      return "design";
-    }
-    return tasks === null ? "plan-file" : null;
-  }
   if (record.designSession === null) {
     return "design";
   }
@@ -440,7 +399,7 @@ const finishStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): Nex
     return "done";
   }
   if (files.log === null) {
-    return record.entry === "issue" ? "report" : "bring-base-in";
+    return "bring-base-in";
   }
   if (!pushed) {
     return "push";
@@ -450,14 +409,14 @@ const finishStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): Nex
 
 export const nextStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): Step => {
   const { progress, dirty, merging, review, pushed, files, tasks } = state;
-  if (record.entry === "pr" || record.entry === "sync") {
+  if (record.entry === "pr") {
     if (merging) {
       return inScope(record, state, "merge");
     }
     if (!approves(review, "merge") && progress.length === 0) {
       return outside("bring-base-in");
     }
-    return outside(record.entry === "sync" || pushed ? "done" : "push");
+    return outside(pushed ? "done" : "push");
   }
   const design = designStep(record, state);
   if (design !== null) {

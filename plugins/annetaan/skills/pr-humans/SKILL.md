@@ -1,6 +1,6 @@
 ---
 name: pr-humans
-description: Records how people took part in a pull request, open, merged or closed, as one comment on it - where the work came from, what a person decided (boxes ticked in a pj sub-issue's Decisions, designs approved, questions answered) and what a person edited or reviewed by hand. Reads GitHub, the Claude Code conversation logs on this machine and workflow's work reports, marks each line confirmed or inferred, and says plainly when it cannot tell. Takes one pull request, a list or range, a pj project, a GitHub search, or every pull request not yet recorded, and rewrites its own comment when run again. Use it only when the user names this skill or invokes /annetaan:pr-humans, because it posts comments on GitHub.
+description: Records how people took part in a pull request, open, merged or closed, as one comment on it - where the work came from, what a person decided (boxes ticked in an issue's Decisions, designs approved, questions answered) and what a person edited or reviewed by hand. Reads GitHub, the Claude Code conversation logs on this machine and workflow's work reports, marks each line confirmed or inferred, and says plainly when it cannot tell. Takes one pull request, a list or range, a GitHub search, or every pull request not yet recorded, and rewrites its own comment when run again. Use it only when the user names this skill or invokes /annetaan:pr-humans, because it posts comments on GitHub.
 ---
 
 # pr-humans
@@ -46,7 +46,6 @@ Turn the request into `targets` arguments:
 | --- | --- |
 | one or more numbers, `#60 #62` | `60 62` |
 | a range, `#60-#73` or "60 to 73" | `60-73` |
-| a pj project, by its parent issue | `--project <P>` |
 | a period, an author, a label: anything GitHub search takes | `--search "<query>"`, for example `--search "author:@me created:>=2026-10-01"` |
 | every pull request | `--all` |
 | only those nobody has recorded yet | add `--unrecorded`; alone it means all of them |

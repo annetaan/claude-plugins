@@ -1,14 +1,14 @@
 ---
 name: pj-roadmap
-description: Brings the repository's roadmap file under the pj skills. Checks it with project.sh --roadmap on the branch the user picks and, when it does not match or the user asks for a regroup, rewrites its structure so that each initiative is one `## ` section with a unique heading, keeping every sentence. Works in a git worktree of its own, asks one approval question, commits the rewrite on a new branch, pushes it, opens a pull request and leaves its merge to the user. Use it only when the user names this skill or invokes /annetaan:pj-roadmap, because it pushes a branch and opens a pull request on GitHub.
+description: Brings the repository's roadmap file into the format pj-plan reads. Checks it with project.sh --roadmap on the branch the user picks and, when it does not match or the user asks for a regroup, rewrites its structure so that each initiative is one `## ` section with a unique heading, keeping every sentence. Works in a git worktree of its own, asks one approval question, commits the rewrite on a new branch, pushes it, opens a pull request and leaves its merge to the user. Use it only when the user names this skill or invokes /annetaan:pj-roadmap, because it pushes a branch and opens a pull request on GitHub.
 ---
 
 # pj-roadmap
 
-`pj-roadmap` runs apart from `pj-plan` and `pj-auto`. It runs on a repository whose roadmap file is not in the format the pj
-skills read (`shared/format.md`, **The roadmap file**). It rewrites that one file so that each initiative is one `## ` section,
-on a branch of its own, and opens a pull request that the user merges. After the merge, `/annetaan:pj-plan` can take an
-entry by its heading.
+`pj-roadmap` runs apart from `pj-plan`. It runs on a repository whose roadmap file is not in the format `pj-plan`
+reads (`shared/format.md`, **The roadmap file**). It rewrites that one file so that each initiative is one `## ` section,
+on a branch of its own, and opens a pull request that the user merges. Once the rewrite is on the default branch,
+`/annetaan:pj-plan` can take an entry by its heading.
 
 **You change the structure of the file and keep every sentence.** The script `project.sh --roadmap` is the only judge of
 the format.
@@ -27,7 +27,7 @@ collapsed, as `<skills>` is.
 
 This skill uses these files:
 
-- the script `<plugin>/scripts/project.sh`, written `project.sh` below, for `--roadmap`, and with `<P>` to read an open parent's `Roadmap:` line
+- the script `<plugin>/scripts/project.sh`, written `project.sh` below, for `--roadmap`, and with `<P>` to read an open project's `Roadmap:` line
 - the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` below, for `start`, `create`, `proposal` and
   `propose`
 - the script `<plugin>/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
@@ -60,7 +60,9 @@ AskUserQuestion: Which branch holds the roadmap?
   - <mainBranch>   (only when it is another branch)
 ```
 
-Other takes any branch name. Say that the pull request goes into `<base>` and that projects start from it.
+Other takes any branch name. Say that the pull request goes into `<base>`. When `<base>` is not `defaultBranch`, say too
+that `/annetaan:pj-plan` reads the roadmap on the default branch, where every project starts, so it finds the rewritten
+entries only once `<base>` is merged there.
 
 ## 2. The check
 
@@ -109,20 +111,20 @@ with the question of **Files `.worktreeinclude` does not name** when it reports 
 
 Draw it, do not write it yet. Read `<WT>/<path>` whole. Work out the entries and where every piece goes.
 
-- First find the headings that open parents name. List the open parents with
+- First find the headings that open projects name. List the open projects with
   `gh issue list --state open --label project --limit 200 --json number`, run `project.sh <P>` on each, and collect
-  every `parent.roadmap.entry` whose `path` is this file. Those headings are **named**. A named heading keeps its text
+  every `roadmap.entry` whose `path` is this file. Those headings are **named**. A named heading keeps its text
   and its place as one entry: it is never dissolved and never renamed, whatever the rules below say. Show each in the
   approval as kept because `#<P>` names it. A named `## ` heading that holds `###` headings stays one entry with them
-  inside. When `project.sh <P>` fails on a parent, quote its error and stop, taking **Ending with nothing changed**: that
-  parent may name a heading, and skipping it could dissolve the heading.
+  inside. When `project.sh <P>` fails on a project, quote its error and stop, taking **Ending with nothing changed**: that
+  project may name a heading, and skipping it could dissolve the heading.
 - Change the structure only. Every sentence stays, in an entry or in the preamble.
 - What a grouping said, such as a `## Later` over `###` items, becomes a line in each entry that was under it.
 - A `## ` heading that stays one initiative keeps its text, unless it is a duplicate. A `## ` heading over `###`
   initiatives is a grouping, and the rule above dissolves it, unless it is named.
 - A duplicate heading: ask what each of them should be called, with `AskUserQuestion`. A named one keeps its text, and
   only the other is asked about. When two duplicates are both named, say so and stop, taking **Ending with nothing changed**: one of
-  the parents has to change.
+  the projects has to change.
 - A leading front matter block stays where it is.
 
 ## 6. The approval
@@ -175,7 +177,8 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
 - the pull request URL, standing between spaces as **Issues in a report** says
 - `<WT>` and the rewritten entries, in order
 - the next steps, in order: merge the pull request; `/annetaan:cleanup <PR number>`, which removes the
-  worktree and the branch and fast-forwards the local `<base>`; then `/annetaan:pj-plan` with an entry's heading
+  worktree and the branch and fast-forwards the local `<base>`; then, once the rewrite is on the default branch, `/annetaan:pj-plan` with an
+  entry's heading
 - the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second
   pull request for the user to merge, and `/annetaan:cleanup <its number>` removes its worktree
 

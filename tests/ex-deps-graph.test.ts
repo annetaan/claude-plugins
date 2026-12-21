@@ -16,7 +16,6 @@ type Spec = {
   readonly needs?: readonly number[];
   readonly owned?: readonly number[];
   readonly keptOff?: readonly number[];
-  readonly started?: boolean;
   readonly hold?: boolean;
   readonly inSet?: boolean;
   readonly record?: boolean;
@@ -45,7 +44,6 @@ const issue = (number: number, spec: Spec = {}): GraphIssue => ({
   number,
   inSet: spec.inSet ?? !(spec.hold ?? false),
   hold: spec.hold ?? false,
-  started: spec.started ?? false,
   record: spec.record === false || spec.hold === true ? null : recordOf(spec),
 });
 
@@ -82,12 +80,12 @@ test("two issues that conflict and need nothing get no edge, and conflictsOf lis
   ]);
 });
 
-test("needs holds every need of the set that is not kept off, on GitHub or not, also on a started parent", () => {
+test("needs holds every need of the set that is not kept off, on GitHub or not", () => {
   const plan = ok(
     derive(
       [
         issue(1, { needs: [2, 3], keptOff: [3] }),
-        issue(2, { needs: [3], started: true }),
+        issue(2, { needs: [3] }),
         issue(3),
         issue(4, { needs: [9] }),
         issue(9, { hold: true }),
@@ -99,7 +97,7 @@ test("needs holds every need of the set that is not kept off, on GitHub or not, 
     { blocked: 1, by: 2, why: "needs #2" },
     { blocked: 2, by: 3, why: "needs #3" },
   ]);
-  assert.deepEqual(plan.added, []);
+  assert.deepEqual(plan.added, [{ blocked: 2, by: 3, why: "needs #3" }]);
 });
 
 test("an owned edge drawn for a conflict is removed, and the same edge not owned is not", () => {
@@ -137,7 +135,6 @@ const generated = (seed: number): { issues: GraphIssue[]; github: Edge[] } => {
         hold,
         files,
         needs,
-        started: next() < 0.1,
       }),
     );
   }
@@ -217,21 +214,6 @@ test("an edge ex-deps set that is gone from GitHub is kept off until either issu
     );
     assert.deepEqual(pairs(plan.added), [[1, 2]], `judged #${judged}`);
   }
-});
-
-test("an add or remove on a parent whose base branch exists is held", () => {
-  const plan = ok(
-    derive([issue(1, { started: true, needs: [2], owned: [3] }), issue(2), issue(3)], [edge(1, 3)]),
-  );
-  assert.deepEqual([plan.added, plan.removed], [[], []]);
-  assert.deepEqual(
-    plan.held.map((h) => [h.blocked, h.by, h.action]),
-    [
-      [1, 2, "add"],
-      [1, 3, "remove"],
-    ],
-  );
-  assert.deepEqual(plan.records.find((r) => r.number === 1)?.owned, [3]);
 });
 
 test("needs that close a cycle with the existing edges stop with the cycle and plan no write", () => {

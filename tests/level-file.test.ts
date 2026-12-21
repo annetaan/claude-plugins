@@ -11,7 +11,6 @@ import {
   withFallback,
   type MergedPr,
 } from "../plugins/annetaan/scripts/pure/level-file.ts";
-import { summarizeDecisionWaits } from "../plugins/annetaan/scripts/pure/decision-waits.ts";
 import type { PrSignal } from "../plugins/annetaan/scripts/pure/reverts.ts";
 
 const file = (level: string, evaluated: string, reviewBy: string, runners = ""): string =>
@@ -21,10 +20,9 @@ const DEFAULTS = {
   "workflow-design": "claude",
   "workflow-design-reviewer": "agy",
   "pj-planner": "agy",
-  "pj-reviewer": "agy",
 };
 
-test("DEFAULT_RUNNERS puts workflow-design on claude and the other three roles on agy", () => {
+test("DEFAULT_RUNNERS puts workflow-design on claude and the other two roles on agy", () => {
   assert.deepEqual(DEFAULT_RUNNERS, DEFAULTS);
   assert.deepEqual(Object.keys(DEFAULT_RUNNERS), [...RUNNER_ROLES]);
 });
@@ -148,14 +146,13 @@ test("parseLevelFile reads the runners block and fills the roles it leaves out f
         "high",
         "2026-01-01",
         "2026-04-01",
-        "runners:\n  workflow-design: agy\n  workflow-design-reviewer: claude\n  pj-planner: claude\n  pj-reviewer: claude\n",
+        "runners:\n  workflow-design: agy\n  workflow-design-reviewer: claude\n  pj-planner: claude\n",
       ),
     ),
     {
       "workflow-design": "agy",
       "workflow-design-reviewer": "claude",
       "pj-planner": "claude",
-      "pj-reviewer": "claude",
     },
   );
   assert.deepEqual(
@@ -165,9 +162,9 @@ test("parseLevelFile reads the runners block and fills the roles it leaves out f
   assert.deepEqual(runnersOf(file("high", "2026-01-01", "2026-04-01", "runners:\n")), DEFAULTS);
   assert.deepEqual(
     runnersOf(
-      "---\nlevel: high\nevaluated: 2026-01-01\nrunners:\n\tpj-reviewer: claude\nreview-by: 2026-04-01\n---\n",
+      "---\nlevel: high\nevaluated: 2026-01-01\nrunners:\n\tpj-planner: claude\nreview-by: 2026-04-01\n---\n",
     ),
-    { ...DEFAULTS, "pj-reviewer": "claude" },
+    { ...DEFAULTS, "pj-planner": "claude" },
   );
 });
 
@@ -193,6 +190,10 @@ test("parseLevelFile names what is wrong", () => {
   assert.deepEqual(
     parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  workflow-worker: agy\n")),
     { invalid: "unknown runner role: workflow-worker" },
+  );
+  assert.deepEqual(
+    parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  pj-reviewer: agy\n")),
+    { invalid: "unknown runner role: pj-reviewer" },
   );
   assert.deepEqual(
     parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  pj-planner: codex\n")),
@@ -259,8 +260,8 @@ test("showFields gives line from the level and source it settles, override inclu
 
 test("showFields gives the file's runners, and the defaults when there is no file, the file is ignored or the branch cannot be read", () => {
   const today = "2026-02-01";
-  const block = "runners:\n  workflow-design: agy\n  pj-reviewer: claude\n";
-  const given = { ...DEFAULTS, "workflow-design": "agy", "pj-reviewer": "claude" };
+  const block = "runners:\n  workflow-design: agy\n  pj-planner: claude\n";
+  const given = { ...DEFAULTS, "workflow-design": "agy", "pj-planner": "claude" };
   const read = {
     problem: null,
     ref: "origin/main",
@@ -469,7 +470,6 @@ test("historyGroups keeps the last Level: line of each pull request and groups b
     },
   ]);
   assert.deepEqual(history.phases, []);
-  assert.equal(history.decisionWaits.count, 0);
 });
 
 test("historyGroups counts sendBacks as rounds - tasks over a group whose runs have several tasks", () => {
@@ -595,26 +595,6 @@ test("historyGroups reads Phase: lines into runs and phases, a pull request with
   assert.deepEqual(history.unread, []);
 });
 
-test("historyGroups passes the decision waits through", () => {
-  const waits = summarizeDecisionWaits(
-    [
-      {
-        number: 7,
-        comments: [
-          {
-            body: "**[pj-auto]** Decision waits\n\n- #7 2026-01-01T00:00:00Z..2026-01-01T01:00:00Z\n",
-          },
-        ],
-      },
-    ],
-    null,
-  );
-  const history = historyGroups([], new Map(), waits);
-  assert.equal(history.decisionWaits, waits);
-  assert.equal(history.decisionWaits.count, 1);
-  assert.equal(history.decisionWaits.totalSeconds, 3600);
-});
-
 const DESIGN = "**[workflow]** Design";
 
 const designComment = (...answers: readonly string[]): string =>
@@ -658,7 +638,7 @@ test("historyGroups gives each run its design runner, its issue and its design r
       ]),
     ],
   ]);
-  const history = historyGroups(prs, signals, undefined, comments);
+  const history = historyGroups(prs, signals, comments);
   assert.deepEqual(
     history.runs.map((r) => [r.pr, r.designRunner, r.issue, r.designReview]),
     [
@@ -700,7 +680,7 @@ test("historyGroups lists designRunners in the order agy, claude, none with rate
     [12, designComment("- DR1 rejected (x.ts): t — r", "- DR2 taken (y.ts): t — r")],
     [15, designComment("None.")],
   ]);
-  const history = historyGroups(prs, signals, undefined, comments);
+  const history = historyGroups(prs, signals, comments);
   const note = (n: number): string =>
     `only ${n} run${n === 1 ? "" : "s"}; ten runs is not enough to compare two designs`;
   assert.deepEqual(history.designRunners, [

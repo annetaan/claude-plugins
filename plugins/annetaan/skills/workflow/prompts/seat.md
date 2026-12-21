@@ -8,21 +8,13 @@ Plan: <WORKDIR>/plan.md
 <if detailed>
 Detail for this task: <WORKDIR>/detail/task-<k>.md
 <end>
-<if standalone>
 The request is issue #<n>. Read it with `gh issue view <n> --json title,body,comments`.
-<end>
 <if ask>
 Decisions: ask. Raise each decision the change makes that the design does not settle, as **Decisions to approve** in `<skills>/workflow/roles/review.md` says.
 <end>
 <end>
 <if merge>
 Design: <WORKDIR>/merge.md
-<end>
-<if notes>
-Handover notes: <WORKDIR>/notes.md
-<end>
-<if issue>
-Adaptations: <WORKDIR>/adaptations.md
 <end>
 
 Progress:
@@ -52,7 +44,3 @@ The reply of the last round is `<scope>-round-<last>-reply.md`, and the round fi
 <end>
 
 Write your seat file as `<scope>-round-<round>-<seat>.md` under the review files.
-
-<if issue>
-The design is issue #<n>. Its checked decisions bind.
-<end>

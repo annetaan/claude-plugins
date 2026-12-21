@@ -13,7 +13,6 @@ import {
   flowJson,
   git,
   gitResult,
-  issueFlags,
   ISO_SECONDS,
   levelSh,
   lines,
@@ -89,13 +88,13 @@ const reviewed = (R: string): void => {
 };
 
 const LINE = "Level: standard (file) · design none · tasks 2 · rounds 3 · findings 2";
-const logWant = `Implements #3\nPart of #1\n\n## What changed\n\nthe body\n\n${LINE}\n`;
+const logWant = `Closes #5\n\n## What changed\n\nthe body\n\n${LINE}\n`;
 let recordW = "";
 let logBefore = "";
 
-test("record: writes the head from --issue and --parent and the Level: line with the counts", () => {
+test("record: writes Closes #<n> from --issue as the head and the Level: line with the counts", () => {
   setup();
-  recordW = begun(...issueFlags("3", "1"), "--level", "standard", "--source", "file");
+  recordW = begun(...STANDALONE, "--level", "standard", "--source", "file");
   reviewed(join(recordW, "review"));
   write(join(recordW, "log.md"), "## What changed\n\nthe body\n\n\n");
   const d = recorded();
@@ -109,7 +108,7 @@ test("record: run twice leaves one head and one Level: line", () => {
   assert.equal(log, logWant);
   assert.deepEqual(
     [
-      lines(log).filter((line) => line.startsWith("Implements ")).length,
+      lines(log).filter((line) => line.startsWith("Closes ")).length,
       lines(log).filter((line) => line.startsWith("Level: ")).length,
     ],
     [1, 1],
@@ -117,13 +116,7 @@ test("record: run twice leaves one head and one Level: line", () => {
 });
 
 test("record: a head copied from another pull request is replaced", () => {
-  write(join(recordW, "log.md"), "Implements #99\n\nPart of #98\n\n## What changed\n\nthe body\n");
-  assert.equal(recorded().status, "ok");
-  assert.equal(read(join(recordW, "log.md")), logWant);
-});
-
-test("record: a run from an issue drops a Closes head at the top", () => {
-  write(join(recordW, "log.md"), "Closes #9\n\nImplements #99\n\n## What changed\n\nthe body\n");
+  write(join(recordW, "log.md"), "Closes #99\n\nCloses #98\n\n## What changed\n\nthe body\n");
   assert.equal(recorded().status, "ok");
   assert.equal(read(join(recordW, "log.md")), logWant);
 });
@@ -132,7 +125,7 @@ test("record: level.sh history reads the recorded log.md back", () => {
   mkdirSync(bin, { recursive: true });
   writeFileSync(
     join(bin, "gh"),
-    '#!/usr/bin/env bash\nif [ "$1 $2" = "issue list" ]; then echo "[]"; exit 0; fi\nif [ "$1" = "api" ]; then exit 0; fi\nprintf "%s\\n" "$FX_GH_JSON"\n',
+    '#!/usr/bin/env bash\nif [ "$1" = "api" ]; then exit 0; fi\nprintf "%s\\n" "$FX_GH_JSON"\n',
     { mode: 0o755 },
   );
   const d = historyOf(read(join(recordW, "log.md")));
@@ -178,23 +171,20 @@ test("record: no log.md gives stop no-log, no review/ gives stop no-review", () 
   assert.ok(!existsSync(join(recordW, "log.md")), "record without log.md wrote one");
 });
 
-test("record: on a pr or a sync run the top of log.md is left alone", () => {
+test("record: on a run from a pull request the top of log.md is left alone", () => {
+  setup();
   const pr = ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "feat/x"];
-  const sync = ["--entry", "sync", "--base", "pj/88", "--parent", "88", "--from", "main"];
-  for (const flags of [pr, [...sync, "--tmp", tmp]]) {
-    setup();
-    const W = begun(...flags, "--level", "high", "--source", "default");
-    write(
-      join(W, "log.md"),
-      "Implements #7\r\n\r\nbody\r\nLevel: high (file) · design claude · tasks 1 · rounds 1 · findings 0\r\n",
-    );
-    const line = "Level: high (default) · design none · tasks 0 · rounds 0 · findings 0";
-    assert.equal(recorded().line, line);
-    assert.deepEqual(
-      readFileSync(join(W, "log.md")),
-      Buffer.from(`Implements #7\r\n\r\nbody\n\n${line}\n`),
-    );
-  }
+  const W = begun(...pr, "--level", "high", "--source", "default");
+  write(
+    join(W, "log.md"),
+    "Closes #7\r\n\r\nbody\r\nLevel: high (file) · design claude · tasks 1 · rounds 1 · findings 0\r\n",
+  );
+  const line = "Level: high (default) · design none · tasks 0 · rounds 0 · findings 0";
+  assert.equal(recorded().line, line);
+  assert.deepEqual(
+    readFileSync(join(W, "log.md")),
+    Buffer.from(`Closes #7\r\n\r\nbody\n\n${line}\n`),
+  );
 });
 
 test("record: the Level: line names the runner design-session recorded last", () => {
@@ -216,40 +206,6 @@ test("record: the Level: line names the runner design-session recorded last", ()
       calls.join(" then "),
     );
   }
-});
-
-const standaloneWant = `Closes #5\n\n## What changed\n\nthe body\n\n${LINE}\n`;
-
-const standaloneTaken = (): string => {
-  setup();
-  const W = begun(...STANDALONE, "--level", "standard", "--source", "file");
-  reviewed(join(W, "review"));
-  return W;
-};
-
-test("record: a standalone run writes Closes #<n> as the head", () => {
-  const W = standaloneTaken();
-  write(join(W, "log.md"), "## What changed\n\nthe body\n");
-  const d = recorded();
-  assert.deepEqual([d.status, d.line], ["ok", LINE]);
-  assert.equal(read(join(W, "log.md")), standaloneWant);
-});
-
-test("record: a standalone run recorded twice leaves one Closes head", () => {
-  const W = standaloneTaken();
-  write(join(W, "log.md"), "## What changed\n\nthe body\n");
-  assert.equal(recorded().status, "ok");
-  assert.equal(recorded().status, "ok");
-  const log = read(join(W, "log.md"));
-  assert.equal(log, standaloneWant);
-  assert.equal(lines(log).filter((line) => line.startsWith("Closes ")).length, 1);
-});
-
-test("record: a standalone run replaces a head already there", () => {
-  const W = standaloneTaken();
-  write(join(W, "log.md"), "Implements #7\n\nCloses #9\n\n## What changed\n\nthe body\n");
-  assert.equal(recorded().status, "ok");
-  assert.equal(read(join(W, "log.md")), standaloneWant);
 });
 
 test("record: no run.json gives stop no-run, and a missing, relative or extra argument exits 1", () => {

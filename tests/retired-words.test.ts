@@ -93,6 +93,16 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["annetaan-ex.md", anywhere],
   ["annetaan-merge.sh", anywhere],
   ["level file", anywhere],
+  ["pj-auto", anywhere],
+  ["pj-reviewer", anywhere],
+  ["pj-issue-writer", anywhere],
+  ["sub-issue", anywhere],
+  ["parent issue", anywhere],
+  ["doctor step", anywhere],
+  ["split step", anywhere],
+  ["project reviewer", anywhere],
+  ["issue writer", anywhere],
+  ["Left broken", anywhere],
 ]);
 
 const SCOPE = ["plugins", "README.md", ".claude-plugin/marketplace.json"];

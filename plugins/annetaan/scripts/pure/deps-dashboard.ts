@@ -1,6 +1,6 @@
 import { DEPS_LOCK_PREFIX } from "./comment-markers.ts";
 import type { DashboardComment } from "./dashboards.ts";
-import type { Change, Conflict, Held, Wait } from "./deps-graph.ts";
+import type { Change, Conflict, Wait } from "./deps-graph.ts";
 import { splitLines, squeeze } from "./text.ts";
 
 export const DEPS_LOCK_TTL_MS = 10 * 60_000;
@@ -49,7 +49,6 @@ export type DepsReport = {
   readonly sha: string;
   readonly needs: readonly Change[];
   readonly waitsOnYou: readonly Wait[];
-  readonly held: readonly Held[];
   readonly conflicts: readonly Conflict[];
   readonly stale: readonly UnjudgedIssue[];
 };
@@ -198,10 +197,6 @@ export const renderDepsDashboard = (report: DepsReport | null): string =>
           section(
             "Waiting on you",
             report.waitsOnYou.map((wait) => `- #${wait.number} waits on ${numbered(wait.holds)}`),
-          ),
-          section(
-            "Held",
-            report.held.map((held) => `- ${held.action}: ${edgeLine(held).slice(2)}`),
           ),
           section(CONFLICTS, report.conflicts.map(conflictLine)),
         ].join("\n"),

@@ -6,7 +6,6 @@ import {
   type ClaimEnd,
   type ClaimNext,
   type Move,
-  type Who,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
 import {
   contestedIssuesOf,
@@ -207,7 +206,7 @@ const terminalRow = (queued: readonly ModelOp[]): string => {
   return last.tag === "GiveBackCheck" ? last.value.kind.tag : "removed";
 };
 
-const stepsOfWay = (way: Way, told: boolean, who: Who): readonly string[] => {
+const stepsOfWay = (way: Way, told: boolean, login: string): readonly string[] => {
   switch (way.to) {
     case "goes-on":
       return [];
@@ -219,7 +218,7 @@ const stepsOfWay = (way: Way, told: boolean, who: Who): readonly string[] => {
           way.kind === "Finish"
             ? { step: "FinishRead", commented: told }
             : { step: "GiveBack", kind: way.kind },
-          who,
+          login,
         ),
         ["LetGo"],
       );
@@ -227,7 +226,6 @@ const stepsOfWay = (way: Way, told: boolean, who: Who): readonly string[] => {
 };
 
 const tickCompared = (world: World, next: World, login: string): readonly Compared[] => {
-  const who: Who = { login, project: false };
   const machine = found(world.machines, login);
   const read = commentsReadOf(machine);
   const { round: model, ops } = tickingOf(found(next.machines, login));
@@ -302,7 +300,7 @@ const tickCompared = (world: World, next: World, login: string): readonly Compar
             : stepsOfWay(
                 wayOf(judged, tick.ends.get(terminal.issue), tick.shown),
                 terminal.told,
-                who,
+                login,
               ),
       },
     ];
@@ -327,7 +325,7 @@ const tickCompared = (world: World, next: World, login: string): readonly Compar
               gone: assignees.filter((each) => takeable(silent, issue, each)),
               orphan: code.standings.get(issue) === "orphan",
             },
-            who,
+            login,
           ),
         ),
       },
@@ -377,10 +375,10 @@ const tickCompared = (world: World, next: World, login: string): readonly Compar
 
 const NOT_IN_A_STEP: readonly GiveBackAction["do"][] = ["LetGo", "Removed", "AskEnsured"];
 
-const returnSteps = (issue: ModelIssue, commented: boolean, who: Who): readonly string[] => {
-  const move = giveBackStep({ step: "ReturnClaim", claim: claimFrom(issue) }, who);
+const returnSteps = (issue: ModelIssue, commented: boolean, login: string): readonly string[] => {
+  const move = giveBackStep({ step: "ReturnClaim", claim: claimFrom(issue) }, login);
   return giveBackSteps(
-    "end" in move ? move : giveBackStep({ step: "ReturnComment", commented }, who),
+    "end" in move ? move : giveBackStep({ step: "ReturnComment", commented }, login),
     NOT_IN_A_STEP,
   );
 };
@@ -403,7 +401,6 @@ const checkRow = (issue: ModelIssue, put: readonly ModelOp[], login: string): st
 };
 
 const stepCompared = (world: World, next: World, login: string): readonly Compared[] => {
-  const who: Who = { login, project: false };
   const machine = found(world.machines, login);
   const { now, ops, round } = tickingOf(machine);
   const isOrphan = (issue: number): boolean => found(round.standings, issue).tag === "Orphan";
@@ -434,7 +431,7 @@ const stepCompared = (world: World, next: World, login: string): readonly Compar
               orphan: isOrphan(issue),
               takeable: gone.every((each) => takeable(silent, issue, each)),
             },
-            who,
+            login,
           ),
         ),
       );
@@ -448,7 +445,7 @@ const stepCompared = (world: World, next: World, login: string): readonly Compar
         claimSteps(
           claimStep(
             { step: op.tag, gone, orphan: isOrphan(op.value.issue), claim: claimFrom(issue) },
-            who,
+            login,
           ),
         ),
       );
@@ -458,7 +455,7 @@ const stepCompared = (world: World, next: World, login: string): readonly Compar
       return compared(
         checkRow(issue, put, login),
         { issue: op.value.issue, read: issue },
-        claimSteps(claimStep({ step: op.tag, claim: claimFrom(issue) }, who)),
+        claimSteps(claimStep({ step: op.tag, claim: claimFrom(issue) }, login)),
       );
     }
     case "RecoverRead": {
@@ -466,7 +463,7 @@ const stepCompared = (world: World, next: World, login: string): readonly Compar
       return compared(
         put.length > 0 ? "undone" : "left",
         { issue: op.value, read: issue },
-        claimSteps(claimStep({ step: op.tag, claim: claimFrom(issue) }, who)),
+        claimSteps(claimStep({ step: op.tag, claim: claimFrom(issue) }, login)),
       );
     }
     case "GiveBackCheck": {
@@ -478,7 +475,7 @@ const stepCompared = (world: World, next: World, login: string): readonly Compar
         giveBackSteps(
           giveBackStep(
             { step: op.tag, kind: kind.tag, contested: takenFrom(contested, issue, login) },
-            who,
+            login,
           ),
           NOT_IN_A_STEP,
         ),
@@ -490,7 +487,10 @@ const stepCompared = (world: World, next: World, login: string): readonly Compar
       return compared(
         put.length > 0 ? "edit" : "nothing to write",
         { ...op.value, read: issue },
-        giveBackSteps(giveBackStep({ step: op.tag, claim: claimFrom(issue) }, who), NOT_IN_A_STEP),
+        giveBackSteps(
+          giveBackStep({ step: op.tag, claim: claimFrom(issue) }, login),
+          NOT_IN_A_STEP,
+        ),
       );
     }
     case "ReturnClaim": {
@@ -503,7 +503,7 @@ const stepCompared = (world: World, next: World, login: string): readonly Compar
             put[0]?.tag === "ReturnComment" ? "returned" : put.length > 0 ? "unassigned" : "left",
           input: { ...op.value, commented, read: issue },
           model: modelSteps(withoutRepeatedComment(put, commented)),
-          code: returnSteps(issue, commented, who),
+          code: returnSteps(issue, commented, login),
         },
       ];
     }

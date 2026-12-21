@@ -49,9 +49,7 @@ Read `recover.md` and run **The values** there. By what `flow.sh status <WT>` pr
 - **`stop`** with `no-run`: the worktree holds no `run.json`, so there is no run to resume. Leave the worktree
   (`ExitWorktree(action: "keep")`, or `cd <MAIN>`), say so and that `/annetaan:cleanup`, picking `<name>`, removes it,
   and stop.
-- **`entry` is `issue` or `sync`**: pj-auto drives this run. Leave the worktree as above, say so in one line, then
-  load `Skill(skill: "annetaan:pj-auto", args: "<parent>")` and follow it.
-- **`entry` is `standalone` or `pr`**: keep each value as **The values** says.
+- **`ok`**: keep each value as **The values** says.
 
 Print `worktree <WT> base <base>` and `level <level> (<source>)` once each, with `level` and `source` of the status.
 `recover.md` reads these lines back after a context summary.

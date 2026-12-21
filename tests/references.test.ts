@@ -33,9 +33,8 @@ const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const PATH = "[A-Za-z0-9._/-]";
 const W = "\\p{L}\\p{N}_";
 const SPAN = /(`+)(.+?)\1/g;
-const RUN_FILE_BODY = `(?<![/.<$${W}-])(?:design|plan|notes|adaptations|checks|restarts|merge|questions)\\.md(?![${W}-])`;
+const RUN_FILE_BODY = `(?<![/.<$${W}-])(?:design|plan|checks|restarts|merge|questions)\\.md(?![${W}-])`;
 const RUN_FILE = new RegExp(RUN_FILE_BODY, "gu");
-const RUN_SKILLS: ReadonlySet<string> = new Set(["workflow", "pj-auto"]);
 const RUN_FILE_WHOLE = new RegExp(`^(?:${RUN_FILE_BODY})$`, "u");
 const SHORT_TARGET = new RegExp(`^\\$(${NAME})/(.*)$`);
 const SKILLS_PATH = new RegExp(`<skills>/(${PATH}+)`, "g");
@@ -220,7 +219,7 @@ const check = (tree: string, plugin: string): readonly string[] => {
       if (fenced) {
         continue;
       }
-      if (own !== null && RUN_SKILLS.has(own)) {
+      if (own === "workflow") {
         for (const m of line.matchAll(RUN_FILE)) {
           find(i, `${m[0]} is a file of the run: write it <WORKDIR>/${m[0]}`);
         }
@@ -239,7 +238,7 @@ const check = (tree: string, plugin: string): readonly string[] => {
           if (!exists(posix.join(SKILLS, s))) {
             find(i, `${s} does not exist`);
           }
-        } else if (own !== null && RUN_SKILLS.has(own) && RUN_FILE_WHOLE.test(s)) {
+        } else if (own === "workflow" && RUN_FILE_WHOLE.test(s)) {
           continue;
         } else if (own !== null && s.endsWith(".md")) {
           const rel = resolve(p, s, roots);
@@ -459,7 +458,6 @@ write(join(S, "two/borrowed.md"), [
   "",
   "Read `$ONE/notes.md`, then **A** in `$ONE/notes.md`.",
 ]);
-write(join(S, "pj-auto/SKILL.md"), ["---", "name: pj-auto", "---", "# Running"]);
 write(join(S, "workflow/SKILL.md"), [
   "---",
   "name: workflow",
@@ -511,8 +509,8 @@ broken(
 broken(
   "run-file",
   "workflow/SKILL.md",
-  "Keep `notes.md`.",
-  "notes.md is a file of the run: write it <WORKDIR>/notes.md",
+  "Keep `plan.md`.",
+  "plan.md is a file of the run: write it <WORKDIR>/plan.md",
 );
 broken(
   "run-restarts",
@@ -533,12 +531,6 @@ broken(
   "checks.md is a file of the run: write it <WORKDIR>/checks.md",
 );
 broken("qualified", "one/SKILL.md", "Read `two/none.md`.", "two/none.md does not exist");
-broken(
-  "run-file-pj-auto",
-  "pj-auto/SKILL.md",
-  "Keep `notes.md`.",
-  "notes.md is a file of the run: write it <WORKDIR>/notes.md",
-);
 broken("borrowed", "two/borrowed.md", "Read `$ONE/none.md`.", "$ONE/none.md does not exist");
 broken(
   "borrowed-section",

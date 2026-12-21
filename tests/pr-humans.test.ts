@@ -843,7 +843,7 @@ test("a usage error exits 1 with the usage text", () => {
     [],
     ["bogus"],
     ["targets", "--bogus"],
-    ["targets", "--project", "x"],
+    ["targets", "--project", "1"],
     ["gather", "7"],
     ["post", "7"],
   ]) {

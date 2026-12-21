@@ -4,7 +4,6 @@ runners:
   workflow-design: claude
   workflow-design-reviewer: agy
   pj-planner: agy
-  pj-reviewer: agy
 express: true
 evaluated: 2026-12-07
 review-by: 2027-03-07
@@ -13,7 +12,7 @@ merge-resolver-files: [plugins/*/.claude-plugin/plugin.json, tests/role-ceilings
 ---
 ## Why this level
 
-This repository stays at standard. Standard puts the design session, the planner, the project reviewer, the worker and the issue writer on opus at medium effort, and reviews with one seat, opus at high effort. The previous evaluation proposed high, and the user chose standard. The runs since then give no sign that one seat lets slips through. Every run converged within two rounds, none was reverted, and none needed a fix. That evidence is still thin, and the problem has not become easier, so the next evaluation should look at the same signals again.
+This repository stays at standard. Standard puts the design session, the planner and the worker on opus at medium effort, and reviews with one seat, opus at high effort. The previous evaluation proposed high, and the user chose standard. The runs since then give no sign that one seat lets slips through. Every run converged within two rounds, none was reverted, and none needed a fix. That evidence is still thin, and the problem has not become easier, so the next evaluation should look at the same signals again.
 
 ## Design tidiness
 
