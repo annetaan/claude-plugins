@@ -50,18 +50,20 @@ interpreter in front. `deps.sh --help` gives the details.
 - **The design comment** starts with `**[workflow]** Design` and is `workflow`'s. This skill reads the files it names and
   the text it was posted for, and never writes it.
 - **The dashboard** is one open issue labelled `deps-dashboard`, titled `ex-deps dashboard`. Its body shows the state
-  the last run that ended `ok` left: the needs, what waits on the user, the pairs likely to conflict
-  by the files of each issue's design, or of its record where no design counts, and under `Stale` the issues not judged yet, each with what went wrong at the last try, as far as the body has room.
-  A run keeps the lowest open one, reopens a closed one or creates one, and closes any other open one as a duplicate.
+  the last run that ended `ok` left: who ran it, when, at which commit and with which plugin version, the needs, what
+  waits on the user, the pairs likely to conflict by the files of each issue's design, or of its record where no design
+  counts, and under `Stale` the issues not judged yet, each with what went wrong at the last try, as far as the body has
+  room. A run keeps the lowest open one, reopens a closed one or creates one, and closes any other open one as a
+  duplicate.
 - **The attempts** are counted under `Stale` on the dashboard, per issue and text. A run counts one for every stale
   issue before the judge starts, so a run that fails or crashes is counted too. A drive starts this skill for
   one text at most 2 times. From then on the issue waits on the user, until it is edited or the user runs this skill.
   Every run judges every stale issue, whatever its count.
-- **The lock** is one comment on the dashboard, `**[ex-deps]** Lock: <login> (updated <time>)`. A run posts it,
-  refreshes it after each call of the judge, and deletes it when the run ends, whatever the end. It lapses 10 minutes
-  after its last refresh, so a run whose machine stopped holds no one back for longer. The judge gets 8 minutes in
-  all, less than that. One run holds the lock at a time, whether a person started it or `ex-drive` did, also among the
-  runs of one login, and a drive starts nothing while the lock is live.
+- **The lock** is one comment on the dashboard, `**[ex-deps]** Lock: <login> (updated <time>, plugin <version>)`. A run
+  posts it, refreshes it after each call of the judge, and deletes it when the run ends, whatever the end. It lapses 10
+  minutes after its last refresh, so a run whose machine stopped holds no one back for longer. The judge gets 8 minutes
+  in all, less than that. One run holds the lock at a time, whether a person started it or `ex-drive` did, also among
+  the runs of one login, and a drive starts nothing while the lock is live.
 - **An edge a person or another skill drew is never removed.**
 
 ## Before you start

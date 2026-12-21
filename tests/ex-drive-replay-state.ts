@@ -1,5 +1,6 @@
 import type { DashboardComment } from "../plugins/annetaan/scripts/pure/dashboards.ts";
 import { renderDepsLock } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
+import type { PluginVersion } from "../plugins/annetaan/scripts/pure/version.ts";
 import type { AgentState } from "../plugins/annetaan/scripts/pure/drive-terminal.ts";
 import { claimWinner, type Claim } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
 import {
@@ -299,6 +300,8 @@ const announcementOf = ({
   return givingBack[0] === undefined ? null : { kind: "giving-back", issue: givingBack[0] };
 };
 
+const VERSION: PluginVersion = { version: "0.1.0", released: true };
+
 export const heartbeatsFrom = (
   written: ModelHeartbeats,
   now: number,
@@ -310,6 +313,7 @@ export const heartbeatsFrom = (
         const updatedAtIso = isoOf(found.updated);
         const body = renderHeartbeat({
           login,
+          version: VERSION,
           runs: RUNS,
           free: 0,
           heldUntil: null,
@@ -334,7 +338,7 @@ export const lockCommentsFrom = (locks: readonly ModelLock[]): readonly Dashboar
   locks.map(({ id, login, updated }) => ({
     id,
     login,
-    body: renderDepsLock(login, isoOf(updated)),
+    body: renderDepsLock(login, isoOf(updated), VERSION),
     createdAtMs: 0,
     updatedAtMs: msOf(updated),
   }));

@@ -21,7 +21,7 @@ record otherwise. That saves merge work and is no guarantee: the judge predicts 
 cannot name all of them, a run can change more than its design named, and two drives can pick from different reads. A conflict that still comes is resolved by the run that meets it.
 
 One person needs no setup for this. In a team, each member runs one drive, on their own machine and GitHub account,
-and the drives share what they hold on GitHub.
+and the drives share what they hold on GitHub. The `drive-dashboard` issue shows the plugin version of each drive.
 
 The skill has two modes. With no argument, `runs=<n>` or `keep=<n>`, it opens the drive. With the argument `serve`,
 it is the drive.

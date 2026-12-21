@@ -35,6 +35,7 @@ export type FakeState = {
   lagging: boolean;
   unlisted: number[];
   rivals: FakeComment[];
+  lockTexts: string[];
   issues: FakeIssue[];
 };
 
@@ -251,6 +252,7 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
         ...state.rivals,
       );
       state.rivals = [];
+      state.lockTexts.push(field("body"));
       log(`${DASHBOARD}post ${n} ${field("body").split(" (")[0]}`);
       say(`${id}\n`);
       return done();
@@ -266,6 +268,7 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
       log(`${DASHBOARD}delete ${id}`);
     } else {
       comment.body = field("body");
+      state.lockTexts.push(field("body"));
       comment.updated_at = now();
       log(`${DASHBOARD}edit ${id}`);
     }

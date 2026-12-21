@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { askClaude } from "../../../scripts/ask-claude.ts";
 import { run } from "../../../scripts/command.ts";
 import {
@@ -27,6 +27,7 @@ import {
   runOk,
   settingsAt,
 } from "../../../scripts/open-issues.ts";
+import { ownVersion } from "../../../scripts/plugin-copy.ts";
 import { DEPS_MARKER } from "../../../scripts/pure/comment-markers.ts";
 import {
   attempted,
@@ -52,6 +53,7 @@ import {
 import { type DepsRecord, renderRecord } from "../../../scripts/pure/deps-record.ts";
 import { parseOrderSettings } from "../../../scripts/pure/order-settings.ts";
 import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
+import type { PluginVersion } from "../../../scripts/pure/version.ts";
 import { Failure, UsageError, entry, statusLine, stop } from "../../../scripts/status.ts";
 import {
   type Answer,
@@ -130,20 +132,25 @@ ex-drive compares the same files when it picks.
 
 The dashboard: one open issue labelled ${DEPS_DASHBOARD_LABEL}, titled "${DEPS_DASHBOARD.title}". A run keeps the lowest open one,
 reopens the lowest closed one when none is open, creates one when none exists, and closes every other open one with
-"${DEPS_MARKER} Closed as a duplicate of #<n>.". Its body has the needs, the issues that wait on
-the user and the likely conflicts as the last run that ended ok left them, and ends with
+"${DEPS_MARKER} Closed as a duplicate of #<n>.". Its body has the line
+"Last run: <login>, <ISO 8601 UTC>, at <commit>, plugin <version>", the needs, the issues that wait on the user and the
+likely conflicts as the last run that ended ok left them, and ends with
 ## Stale: the issues whose present text is not judged, each with its fingerprint, how many runs took it up and the
 problem of the last try. A body over 60,000 characters is cut first in the list of the conflicts, then in the
 problems: every stale issue keeps its line, the first ones keep their problem, and a last line counts the problems
 left out. A run counts one attempt for each stale issue before the judge starts, from 1 for a text not tried yet.
 Every run takes up every stale issue. A drive starts ex-deps only for a text tried fewer than ${DEPS_TRIES} times. Only a run
 that holds the lock writes the body.
-The lock: a comment "${DEPS_MARKER} Lock: <login> (updated <ISO 8601 UTC>)" on the dashboard, which the run that posted
-it deletes on every end. It lapses ${DEPS_LOCK_TTL_MS / 60_000} minutes after its last refresh. The live lock comment with the lowest id holds
+The lock: a comment "${DEPS_MARKER} Lock: <login> (updated <ISO 8601 UTC>, plugin <version>)" on the dashboard, which the
+run that posted it deletes on every end. It lapses ${DEPS_LOCK_TTL_MS / 60_000} minutes after its last refresh. The live lock comment with the lowest id holds
 the lock, whoever wrote it: one run holds it at a time, also among the runs of one login. After each judge call, and
 before anything else is written, the run checks that its comment is still there, live and the holder, refreshes it,
 and reads GitHub again. An issue edited meanwhile is not written and stays stale. A lapsed comment is never refreshed.
+The plugin version, in the lock and in Last run:, is the one of the plugin this script is part of, such as 0.162.0, or
+"0.162.0 (working tree)" when it does not run from an installed copy.
 `;
+
+const plugin = resolve(import.meta.dirname, "../../..");
 
 const topLevel = (): string => {
   const top = run(["git", "rev-parse", "--show-toplevel"]);
@@ -154,6 +161,8 @@ const topLevel = (): string => {
 };
 
 type Lock = { readonly dashboard: Dashboard; readonly comment: number };
+
+type Runner = { readonly login: string; readonly version: PluginVersion };
 
 const lockUrl = (dashboard: Dashboard, lock: DepsLock): string =>
   `${dashboard.url}#issuecomment-${lock.commentId}`;
@@ -181,7 +190,7 @@ const released = <T>(full: string, comment: number, work: () => T): T => {
   }
 };
 
-const lockTaken = (full: string, login: string, nowMs: number): Lock => {
+const lockTaken = (full: string, { login, version }: Runner, nowMs: number): Lock => {
   for (;;) {
     const dashboard = keptDashboard(full, DEPS_DASHBOARD);
     const before = depsLockOf(commentsOf(full, dashboard.number), nowMs);
@@ -194,7 +203,7 @@ const lockTaken = (full: string, login: string, nowMs: number): Lock => {
     const comment = commentPosted(
       full,
       dashboard.number,
-      renderDepsLock(login, new Date(nowMs).toISOString()),
+      renderDepsLock(login, new Date(nowMs).toISOString(), version),
     );
     const checked = released(full, comment, (): Lock | null => {
       const lowest = lowestOpenDashboard(full, DEPS_DASHBOARD_LABEL);
@@ -214,14 +223,18 @@ const lockTaken = (full: string, login: string, nowMs: number): Lock => {
   }
 };
 
-const lockKept = (full: string, { dashboard, comment }: Lock, login: string): string => {
+const lockKept = (
+  full: string,
+  { dashboard, comment }: Lock,
+  { login, version }: Runner,
+): string => {
   const nowMs = Date.now();
   const { holder } = depsLockOf(commentsOf(full, dashboard.number), nowMs);
   if (holder?.commentId !== comment) {
     return stop("lost", lostMessage(holder?.login ?? null));
   }
   const at = new Date(nowMs).toISOString();
-  commentEdited(full, comment, renderDepsLock(login, at));
+  commentEdited(full, comment, renderDepsLock(login, at, version));
   return at;
 };
 
@@ -439,7 +452,7 @@ const leftOf = (
 const worked = (
   top: string,
   full: string,
-  login: string,
+  runner: Runner,
   sha: string,
   settings: { readonly excludeLabels: readonly string[]; readonly settledFiles: readonly string[] },
   lock: Lock,
@@ -454,7 +467,7 @@ const worked = (
     asked: stale.map((issue) => issue.number),
   };
   const { verdicts, now } = decided(top, urlOf, question, (checked) => {
-    const at = lockKept(full, lock, login);
+    const at = lockKept(full, lock, runner);
     return { at, ...planned(readGithub(full, settings.excludeLabels).issues, set, checked) };
   });
   const { at, issues, graph, merged, plan } = now;
@@ -469,7 +482,7 @@ const worked = (
     full,
     dashboard,
     renderDepsDashboard({
-      login,
+      ...runner,
       at,
       sha,
       needs,
@@ -504,9 +517,12 @@ const depsRun = (): string => {
     return stop("settings", settingsMessage(settings.problems));
   }
   const full = repo();
-  const login = runOk(["gh", "api", "user", "--jq", ".login"]).trim();
-  const lock = lockTaken(full, login, Date.now());
-  const report = released(full, lock.comment, () => worked(top, full, login, sha, settings, lock));
+  const runner: Runner = {
+    login: runOk(["gh", "api", "user", "--jq", ".login"]).trim(),
+    version: ownVersion(plugin),
+  };
+  const lock = lockTaken(full, runner, Date.now());
+  const report = released(full, lock.comment, () => worked(top, full, runner, sha, settings, lock));
   commentDeleted(full, lock.comment);
   return statusLine({ status: "ok", report });
 };

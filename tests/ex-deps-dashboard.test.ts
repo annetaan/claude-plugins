@@ -7,11 +7,15 @@ import {
   DEPS_TRIES,
   depsLockOf,
   type DepsReport,
+  lastRunOf,
   renderDepsDashboard,
   renderDepsLock,
   triesOf,
   withStale,
 } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
+import type { PluginVersion } from "../plugins/annetaan/scripts/pure/version.ts";
+
+const VERSION: PluginVersion = { version: "0.162.0", released: true };
 
 const NOW = Date.parse("2026-12-18T12:00:00Z");
 
@@ -24,7 +28,7 @@ const comment = (id: number, login: string, body: string, agoMs: number): Dashbo
 });
 
 const lock = (id: number, login: string, agoMs: number): DashboardComment =>
-  comment(id, login, renderDepsLock(login, new Date(NOW - agoMs).toISOString()), agoMs);
+  comment(id, login, renderDepsLock(login, new Date(NOW - agoMs).toISOString(), VERSION), agoMs);
 
 test("depsLockOf picks the lowest live comment and lists the expired ones, whatever the login", () => {
   const comments = [
@@ -35,7 +39,7 @@ test("depsLockOf picks the lowest live comment and lists the expired ones, whate
     lock(5, "me", 10_000),
   ];
   assert.deepEqual(depsLockOf(comments, NOW), {
-    holder: { commentId: 3, login: "me", updatedAtMs: NOW - 60_000 },
+    holder: { commentId: 3, login: "me", updatedAtMs: NOW - 60_000, version: VERSION },
     expiredIds: [1],
   });
   assert.deepEqual(depsLockOf([lock(7, "me", 1), lock(6, "me", 2)], NOW).holder?.commentId, 6);
@@ -50,17 +54,39 @@ test("depsLockOf counts a lock live until 10 minutes after its last update and e
   assert.deepEqual([lapsed.holder, lapsed.expiredIds], [null, [1]]);
 });
 
-test("renderDepsLock renders the prefix, the login and the update time on one line", () => {
+test("renderDepsLock renders the prefix, the login, the update time and the plugin version on one line", () => {
   assert.equal(
-    renderDepsLock("me", "2026-12-18T12:00:00.000Z"),
-    "**[ex-deps]** Lock: me (updated 2026-12-18T12:00:00.000Z)",
+    renderDepsLock("me", "2026-12-18T12:00:00.000Z", VERSION),
+    "**[ex-deps]** Lock: me (updated 2026-12-18T12:00:00.000Z, plugin 0.162.0)",
   );
+});
+
+test("depsLockOf reads the plugin version of the holder, and null from a lock without one or with a malformed one", () => {
+  const workingTree: PluginVersion = { version: "0.162.0", released: false };
+  const at = "2026-12-18T12:00:00.000Z";
+  const cases: readonly (readonly [string, PluginVersion | null])[] = [
+    [renderDepsLock("me", at, VERSION), VERSION],
+    [renderDepsLock("me", at, workingTree), workingTree],
+    [`${renderDepsLock("me", at, VERSION)}\r\nmore (text)`, VERSION],
+    [`**[ex-deps]** Lock: me (updated ${at})`, null],
+    [`**[ex-deps]** Lock: me (updated ${at}, plugin v0.162)`, null],
+    [`**[ex-deps]** Lock: me (updated ${at}, plugin )`, null],
+    ["**[ex-deps]** Lock: me", null],
+  ];
+  for (const [body, version] of cases) {
+    assert.deepEqual(
+      depsLockOf([comment(1, "me", body, 0)], NOW).holder,
+      { commentId: 1, login: "me", updatedAtMs: NOW, version },
+      body,
+    );
+  }
 });
 
 const EMPTY: DepsReport = {
   login: "me",
   at: "2026-12-18T12:00:00.000Z",
   sha: "abc",
+  version: VERSION,
   needs: [],
   waitsOnYou: [],
   conflicts: [],
@@ -77,7 +103,7 @@ test("renderDepsDashboard renders each list in order and None. for an empty one"
   assert.match(before, /No ex-deps run has finished yet\./u);
   assert.deepEqual(headingsOf(before), ["Stale"]);
   const empty = renderDepsDashboard(EMPTY);
-  assert.match(empty, /^Last run: me, 2026-12-18T12:00:00.000Z, at abc$/mu);
+  assert.match(empty, /^Last run: me, 2026-12-18T12:00:00.000Z, at abc, plugin 0\.162\.0$/mu);
   assert.deepEqual(headingsOf(empty), ["Needs", "Waiting on you", "Likely to conflict", "Stale"]);
   assert.equal(empty.match(/^None\.$/gmu)?.length, 4);
   const full = renderDepsDashboard({
@@ -95,6 +121,24 @@ test("renderDepsDashboard renders each list in order and None. for an empty one"
   ]) {
     assert.ok(full.includes(line), line);
   }
+});
+
+test("lastRunOf reads the plugin version of the last run, null without a readable one, and nothing before a run finished", () => {
+  const body = renderDepsDashboard(EMPTY);
+  assert.deepEqual(lastRunOf(body), { version: VERSION });
+  assert.deepEqual(lastRunOf(body.replaceAll("\n", "\r\n")), { version: VERSION });
+  assert.deepEqual(lastRunOf(withStale(body, [])), { version: VERSION });
+  const workingTree = { version: "0.162.0", released: false };
+  assert.deepEqual(lastRunOf(renderDepsDashboard({ ...EMPTY, version: workingTree })), {
+    version: workingTree,
+  });
+  for (const written of ["", ", plugin 0.162", ", plugin 0.162.0 and more", ", plugin "]) {
+    const older = body.replace(", plugin 0.162.0", written);
+    assert.notEqual(older, body);
+    assert.deepEqual(lastRunOf(older), { version: null }, written);
+  }
+  assert.equal(lastRunOf(renderDepsDashboard(null)), null);
+  assert.equal(lastRunOf(""), null);
 });
 
 const counted = [0, 1, 2, 3].map((tries) => ({ number: 10 + tries, fingerprint: FP, tries }));

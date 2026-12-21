@@ -575,6 +575,7 @@ const heartbeatBody = (
 ): string =>
   renderHeartbeat({
     login,
+    version: { version: "0.1.0", released: true },
     runs: 2,
     free: 2,
     heldUntil: null,
@@ -2353,6 +2354,52 @@ test("a round writes the dashboard body while no slot is free", () => {
   assert.match(body, /^- #5 Issue 5 \(`me`\)$/mu);
   assert.deepEqual(lockNotes(), []);
   assert.match(heartbeatOf(ME)?.body ?? "", /^Runs: 2 going, 0 of 2 free$/mu);
+});
+
+const OWN_VERSION = `${
+  (
+    JSON.parse(readFileSync(join(plugin, ".claude-plugin/plugin.json"), "utf8")) as {
+      readonly version: string;
+    }
+  ).version
+} (working tree)`;
+
+const versionsIn = (dashboard: number): readonly string[] => {
+  const body = issueNow(dashboard)?.body ?? "";
+  return body
+    .slice(body.indexOf("## Versions"))
+    .split("\n")
+    .filter((line) => line.startsWith("- "));
+};
+
+test("the first round writes its plugin version into the heartbeat it creates and into the dashboard, and the next round edits no body", () => {
+  afterDeps({ issues: judged([plain(9, { labels: ["ask"] }), dashboardIssue(50)]) });
+  serveAsked();
+  assert.ok(ownComment().split("\n").includes(`Version: ${OWN_VERSION}`), ownComment());
+  assert.deepEqual(versionsIn(50), [`- \`${ME}\`: ${OWN_VERSION}`]);
+  const second = serveAsked();
+  assert.ok(
+    !ghLines(second.calls).some((line) => line.startsWith("api -X PATCH repos/o/r/issues/50 ")),
+  );
+});
+
+test("the dashboard shows the version each heartbeat names, unknown without one, and its own in place of an older one", () => {
+  const older = heartbeatBody("older", []).replace("Version: 0.1.0\n", "");
+  afterDeps({
+    issues: judged([plain(9, { labels: ["ask"] }), dashboardIssue(50)]),
+    notes: [
+      note(1, 50, "gone", heartbeatBody("gone", []), 60 * 60_000),
+      note(2, 50, ME, heartbeatBody(ME, []), 60_000),
+      note(3, 50, "older", older, 60_000),
+    ],
+  });
+  serveAsked();
+  assert.deepEqual(versionsIn(50), [
+    "- `gone`: 0.1.0, silent",
+    `- \`${ME}\`: ${OWN_VERSION}`,
+    "- `older`: unknown",
+  ]);
+  assert.ok(ownComment().split("\n").includes(`Version: ${OWN_VERSION}`), ownComment());
 });
 
 test("a round edits the dashboard body only when it changed", () => {

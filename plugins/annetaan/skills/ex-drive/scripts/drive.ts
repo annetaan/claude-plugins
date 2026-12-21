@@ -27,6 +27,7 @@ import {
   type Issue,
 } from "../../../scripts/open-issues.ts";
 import { levelOf } from "../../../scripts/level.ts";
+import { ownVersion } from "../../../scripts/plugin-copy.ts";
 import { macSleep } from "../../../scripts/pmset.ts";
 import { pause } from "../../../scripts/clock.ts";
 import {
@@ -52,6 +53,7 @@ import {
 } from "../../../scripts/pure/room.ts";
 import { IMPOSSIBLE_FILE, parseImpossibleFile } from "../../../scripts/pure/impossible.ts";
 import { parseRecord } from "../../../scripts/pure/run-record.ts";
+import type { PluginVersion } from "../../../scripts/pure/version.ts";
 import { ended, entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import {
   childRun,
@@ -116,6 +118,7 @@ import {
   contestedIssuesOf,
   heartbeatAt,
   HEARTBEAT_STALE_MS,
+  machinesOf,
   MERGED_WINDOW_MS,
   othersOf,
   parseHeartbeats,
@@ -268,8 +271,12 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         Any other error of herdr-app, and any of hc, stops herdr at once.
         A round keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
         reopens the lowest closed one or creates one when none is open, and closes every open one but the lowest.
-        Each drive keeps one heartbeat comment there with the issues it runs, for people to read, and edits it first in
-        every round, before it reads the settings, the comments and then the issues it decides from. Who holds an issue
+        Each drive keeps one heartbeat comment there with its plugin version and the issues it runs, for people to read,
+        and edits its time first in every round, before it reads the settings, the comments and then the issues it
+        decides from, and the rest at the end of the round. The section ## Versions of the dashboard lists the plugin
+        version of each heartbeat, such as 0.162.0, "0.162.0 (working tree)" for a drive that does not run from an
+        installed copy, or unknown for a heartbeat without one, with ", silent" once the heartbeat is untouched for
+        ${HEARTBEAT_STALE_MS / 60_000} minutes. Who holds an issue
         is read from the issue alone, its assignee and driving. One labelled driving whose assignees all have a
         heartbeat untouched for ${HEARTBEAT_STALE_MS / 60_000} minutes is taken over by another login; one assigned to the drive's login and
         labelled driving that no drive terminal holds is an orphan, and the drive takes it over itself, once a fresh
@@ -833,7 +840,7 @@ const DRIVE_DASHBOARD: DashboardSpec = {
   color: "C5DEF5",
   description: "Live status dashboard for ex-drive.",
   marker: DRIVE_MARKER,
-  body: renderDashboardBody({ working: [], waits: [], merged: [], queue: null }),
+  body: renderDashboardBody({ working: [], waits: [], merged: [], queue: null, machines: [] }),
 };
 
 const QUEUE_DASHBOARD: DashboardSpec = {
@@ -857,7 +864,13 @@ const depsDashboardBody = (issues: readonly Issue[]): string =>
 
 type OwnComment = { readonly id: number; readonly body: string };
 
-const machineRefreshed = (full: string, n: number, login: string, now: number): OwnComment => {
+const machineRefreshed = (
+  full: string,
+  n: number,
+  login: string,
+  version: PluginVersion,
+  now: number,
+): OwnComment => {
   const updatedAtIso = new Date(now).toISOString();
   const [own, ...extra] = commentsOf(full, n)
     .filter(
@@ -871,6 +884,7 @@ const machineRefreshed = (full: string, n: number, login: string, now: number): 
   if (own === undefined) {
     const body = renderHeartbeat({
       login,
+      version,
       runs: 0,
       free: 0,
       heldUntil: null,
@@ -1244,7 +1258,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     const login = gh(["api", "user", "--jq", ".login"]).trim();
     const now = Date.now();
     const dashboard = keptDashboard(full, DRIVE_DASHBOARD);
-    const machine = machineRefreshed(full, dashboard.number, login, now);
+    const version = ownVersion(plugin);
+    const machine = machineRefreshed(full, dashboard.number, login, version, now);
     if ("unread" in express) {
       throw new Failure(express.unread);
     }
@@ -1548,6 +1563,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         holdWaits(handled.issues),
         merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
         { count: rows.length, number: queueDashboard.number },
+        machinesOf(heartbeats, { commentId: machine.id, login, version }),
       ),
     );
     if (body !== dashboard.body) {
@@ -1556,6 +1572,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     const holding = [...going, ...started];
     const heartbeatBody = renderHeartbeat({
       login,
+      version,
       runs,
       free: Math.max(0, planned.round.free - startedRuns.length),
       heldUntil: room === null ? (keptHeld?.until ?? keptHeldUntil) : waitUntil,

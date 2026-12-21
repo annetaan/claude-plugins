@@ -413,11 +413,12 @@ issues' texts and the designs, so it can miss a conflict.
 The skill keeps one open issue labelled `deps-dashboard`, `ex-deps dashboard`, which it creates when it is missing.
 Its body shows the state the last run that ended well left: what each issue needs, what waits on you, the pairs
 likely to conflict, and the issues not judged yet with how often a run tried and what went wrong
-the last time, as far as the body has room. A run holds a lock there, one `**[ex-deps]** Lock: <login>` comment, from
-its read to its last write, so one ex-deps run works at a time, whether you started it or a drive did. A run that
-finds the lock held stops, naming who holds it and when it lapses, and writes nothing. A run deletes its lock when it
-ends; the lock of a run whose machine stopped lapses 10 minutes after its last refresh. The judge gets 8 minutes: one
-that takes longer counts as failed, and the issues it was asked about stay unjudged.
+the last time, as far as the body has room. Its line `Last run:` says who ran it, when, at which commit and with which
+plugin version. A run holds a lock there, one `**[ex-deps]** Lock: <login>` comment, which also names the plugin
+version, from its read to its last write, so one ex-deps run works at a time, whether you started it or a drive did. A
+run that finds the lock held stops, naming who holds it and when it lapses, and writes nothing. A run deletes its lock
+when it ends; the lock of a run whose machine stopped lapses 10 minutes after its last refresh. The judge gets 8
+minutes: one that takes longer counts as failed, and the issues it was asked about stay unjudged.
 
 It judges every open issue except those labelled `decision` or `ask` and the dashboards (its own `deps-dashboard`, and
 the `drive-dashboard` and the `queue-dashboard` of [ex-drive](#ex-drive)). An issue labelled `planned` is judged as any
@@ -522,12 +523,14 @@ says why and until when, and looks again at that time; runs already going go on 
 tab still closes. While it is held it reads the usage again every 10 minutes.
 
 The drive keeps one open issue labelled `drive-dashboard`, which shows how many issues are ready and not started, what
-is in progress, what waits on you, and the pull requests merged in the last 24 hours. A second one, labelled
-`queue-dashboard`, lists the issues that are ready and not started, the longest wait first, each with the time its wait
-began. A wait goes on while the drives are stopped, hold for usage or are full, and ends when a run starts on the issue
-or it can start no more, such as when another issue blocks it or you take it. It is one `**[ex-drive]** Ready: #<n>`
-comment there: when you delete one, the wait begins again. The drive creates both issues, or opens them again when
-someone closed them, and edits their bodies whenever they changed.
+is in progress, what waits on you, the pull requests merged in the last 24 hours, and under `Versions` the plugin
+version of each member's drive: `unknown` for a drive that writes none, `silent` after a drive that has stopped writing,
+and `(working tree)` after a version that is not an installed copy. A second one, labelled `queue-dashboard`, lists the
+issues that are ready and not started, the longest wait first, each with the time its wait began. A wait goes on while
+the drives are stopped, hold for usage or are full, and ends when a run starts on the issue or it can start no more,
+such as when another issue blocks it or you take it. It is one `**[ex-drive]** Ready: #<n>` comment there: when you
+delete one, the wait begins again. The drive creates both issues, or opens them again when someone closed them, and
+edits their bodies whenever they changed.
 
 Closing a run's tab by hand gives its issue back: the drive takes your account and `driving` off it, and when you took
 the issue by hand meanwhile, it only closes the tab. When GitHub does not take that edit, the drive tries it again at
@@ -577,13 +580,13 @@ Each member of a team can run one drive, in their own clone on their own machine
 gh logged in there; two drives on one account are not supported. The drives build no server and share no file: what they
 share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is in progress, and on the
 `queue-dashboard` issue, whose waits belong to no machine and outlast the drive that wrote them. Each machine keeps one
-`**[ex-drive]** Machine: <login>` comment on the `drive-dashboard` issue with its runs, the issues they work on, its
-free slots, the issues it left to other members, and the member's 7-day usage window, the spare first, then the values
-it is computed from: how many percent is used, when it resets and the member's `keep`, updated every tick. Anyone who
-can read the repository sees them. With a free slot a drive also reads the usage while ex-deps runs, at most every 10
-minutes, so that the other members' drives know it. The drive takes no lock: it reads the lock of [ex-deps](#ex-deps) on
-the `deps-dashboard` issue. A drive of an older plugin version still takes a lock of its own and runs ex-deps without
-the ex-deps lock, so each member updates the plugin.
+`**[ex-drive]** Machine: <login>` comment on the `drive-dashboard` issue with its plugin version, its runs, the issues
+they work on, its free slots, the issues it left to other members, and the member's 7-day usage window, the spare first,
+then the values it is computed from: how many percent is used, when it resets and the member's `keep`, updated every
+tick. Anyone who can read the repository sees them. With a free slot a drive also reads the usage while ex-deps runs, at
+most every 10 minutes, so that the other members' drives know it. The drive takes no lock: it reads the lock of
+[ex-deps](#ex-deps) on the `deps-dashboard` issue. A drive of an older plugin version still takes a lock of its own and
+runs ex-deps without the ex-deps lock, so each member updates the plugin.
 
 A drive that finds an issue already taken by another member's drive when it comes to claim it writes nothing there. When
 two machines claim one issue at once, so that both read it before either is assigned, the earlier assignment wins and

@@ -72,6 +72,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "old-reports.test.ts": "full",
   "order-settings.test.ts": "ci",
   "phases.test.ts": "ci",
+  "plugin-copy.test.ts": "ci",
   "plugin-version.sh": "ci",
   "plugin-version.test.ts": "full",
   "pmset.test.ts": "ci",
@@ -108,6 +109,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "tiers.test.ts": "ci",
   "ts.test.ts": "ci",
   "uncommitted.test.ts": "full",
+  "version.test.ts": "ci",
   "workflow-timeouts.test.ts": "ci",
   "workflow-triggers.test.ts": "ci",
   "worktree-create.test.ts": "full",
@@ -141,6 +143,7 @@ const REPLAY_PREFIXES: readonly string[] = [
     "pr-checks",
     "room",
     "text",
+    "version",
   ].map((name) => `plugins/annetaan/scripts/pure/${name}.ts`),
 ];
 
