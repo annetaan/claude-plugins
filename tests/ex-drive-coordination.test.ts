@@ -463,7 +463,7 @@ test("the weekly reading, the held time and the issues left round-trip through t
     [
       "**[ex-drive]** Machine: alice",
       "Runs: 1 going, 1 of 2 free",
-      "Weekly: used 50%, resets 2026-12-18T11:00:00.000Z, keep 10, spare 23.53%/h (read 2026-12-18T09:18:00.000Z)",
+      "Weekly: spare 23.53%/h, used 50%, resets 2026-12-18T11:00:00.000Z, keep 10 (read 2026-12-18T09:18:00.000Z)",
       "Issues: #12",
       "Left to others: #14 (since 2026-12-17T08:55:00.000Z), #15 (since 2026-12-17T08:57:00.000Z)",
       `- workflow #12 ${URL}/12`,

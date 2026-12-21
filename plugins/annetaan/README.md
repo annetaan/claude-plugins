@@ -717,11 +717,11 @@ gh logged in there; two drives on one account are not supported. The drives buil
 they share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is in progress. Each
 machine keeps one `**[ex-drive]** Machine: <login>` comment there with its runs, the issues they work on, its free
 slots, the issues it left to other members, the issues that a higher-numbered one overtook and since when, and the
-member's 7-day usage window, how many percent is used, when it resets, the member's `keep` and the spare computed from
-them, updated every tick. Anyone who can read the repository sees them. With a free slot a drive also reads the usage
-while ex-deps runs, at most every 10 minutes, so that the other members' drives know it. The drive takes no lock: it
-reads the lock of [ex-deps](#ex-deps) on the `deps-dashboard` issue. A drive of an older plugin version still takes a
-lock of its own and runs ex-deps without the ex-deps lock, so each member updates the plugin.
+member's 7-day usage window, the spare first, then the values it is computed from: how many percent is used, when it
+resets and the member's `keep`, updated every tick. Anyone who can read the repository sees them. With a free slot a
+drive also reads the usage while ex-deps runs, at most every 10 minutes, so that the other members' drives know it. The
+drive takes no lock: it reads the lock of [ex-deps](#ex-deps) on the `deps-dashboard` issue. A drive of an older plugin
+version still takes a lock of its own and runs ex-deps without the ex-deps lock, so each member updates the plugin.
 
 When two machines claim one issue at once, the earlier assignment wins and the other drive takes itself off. An issue
 another drive returned meanwhile carries `ask`, and the drive takes your account off it and starts nothing there.
@@ -734,10 +734,9 @@ silent, full or over its usage line is skipped, equal spares go by login, and th
 whatever plan each member has. A member whose usage reading is missing or older than 10 minutes gets no issue until
 its drive reads the usage again, and the others go on without it. An issue nobody took 15 minutes after a drive first
 left it starts on that drive. A drive started again takes its own issues back at once. Update the plugin on every
-machine: the others pass over a drive of an older version that writes no reading in this form. An older drive that
-does write one still starts nothing new while any member's reading is missing or old, so an issue left to it can wait
-up to 15 minutes. An older drive also ignores a takeover or a give-back another machine announced, so both can run one
-issue, or one can change the labels of an issue the other runs.
+machine: the others cannot read the usage of a drive of an older version and pass over it. An older drive also ignores
+a takeover or a give-back another machine announced, so both can run one issue, or one can change the labels of an
+issue the other runs.
 
 Who holds an issue shows on the issue itself: its assignee and `driving`. A machine whose comment has not changed for 15
 minutes is silent, and another drive takes over the issues assigned to its account and labelled `driving`, whatever the
