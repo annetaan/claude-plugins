@@ -15,7 +15,7 @@ test("newestProposal keeps <prefix>/* and takes the highest number", () => {
     pull(3, "settings/a"),
     pull(5, "settings/b"),
     pull(9, "settings-2026-01-01-0000"),
-    pull(7, "pj-roadmap/c"),
+    pull(7, "worktreeinclude/c"),
     pull(8, "settingsx/d"),
   ]);
   const before = JSON.stringify(prs);
@@ -23,7 +23,7 @@ test("newestProposal keeps <prefix>/* and takes the highest number", () => {
     number: 5,
     url: "https://github.com/o/r/pull/5",
   });
-  assert.deepEqual(newestProposal("pj-roadmap", prs), {
+  assert.deepEqual(newestProposal("worktreeinclude", prs), {
     number: 7,
     url: "https://github.com/o/r/pull/7",
   });
@@ -38,8 +38,8 @@ test("proposalBranch drops propose- and refuses other names", () => {
     "settings/2026-11-26-1837-2",
   );
   assert.equal(
-    proposalBranch("pj-roadmap", "propose-2026-11-26-1837"),
-    "pj-roadmap/2026-11-26-1837",
+    proposalBranch("worktreeinclude", "propose-2026-11-26-1837"),
+    "worktreeinclude/2026-11-26-1837",
   );
   for (const name of ["run-x", "propose-", "xpropose-a"]) {
     assert.equal(proposalBranch("settings", name), null, name);

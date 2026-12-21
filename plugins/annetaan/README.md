@@ -45,8 +45,7 @@ any other: `/annetaan:workflow #<P>` carries it in one run and one pull request,
 the issue, and `/annetaan:cleanup` tidies up after the run. In a repository that turned express mode on, `ex-workflow`
 or a drive of `ex-drive` runs it without you.
 
-`cleanup` also tidies up after a `settings`, `pj-roadmap` or `.worktreeinclude` proposal. `pj-roadmap` brings an
-existing roadmap file into the format `pj-plan` reads, through a pull request.
+`cleanup` also tidies up after a `settings` or `.worktreeinclude` proposal.
 
 Which skill to start with:
 
@@ -88,8 +87,8 @@ Keep your initiatives in a roadmap file, and put on GitHub only the projects of 
 - Each initiative is one `## ` section with a unique heading, and the rest is free
   ([format.md](shared/format.md), The roadmap file).
 - `pj-plan` reads the file on the default branch of `origin` and checks it with a script. When it is
-  not in that shape, `pj-plan` stops and points to
-  `/annetaan:pj-roadmap`, which rewrites it through a pull request.
+  not in that shape, `pj-plan` stops, shows each problem with its fix, and says what a rewrite has to keep.
+  You fix the file, or ask Claude to, and merge it into the default branch before you run `pj-plan` again.
 - When you start an initiative, hand its entry to `/annetaan:pj-plan`, quoted or by its heading.
 - You do not edit the roadmap when the initiative is done. The last task of one of its projects deletes the entry and
   fixes the names in other entries that the initiative renamed or removed, and that reaches your branch in the
@@ -257,27 +256,6 @@ flowchart TD
     class req,approve,done human
 ```
 
-### pj-roadmap
-
-`/annetaan:pj-roadmap` ([details](skills/pj-roadmap/SKILL.md)) brings your roadmap file into the format `pj-plan`
-reads. It checks the file on the branch you pick. It does nothing when the file is in the format and, where it could be
-read two ways (`###` items under a `## `, or initiatives that are not `## ` sections), you confirm that each `## ` is
-an initiative. When the file is not in the format, or you ask for a regroup, it works in a [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), draws the rewrite in the
-format [Task, project, initiative](#task-project-initiative) describes, and shows
-where every piece came from. It asks once. Then it commits the rewritten file on a new branch, pushes it and opens a
-pull request into the branch you picked. `pj-plan` reads the roadmap on the default branch only, so on another branch
-the rewrite counts once that branch is merged there. `/annetaan:cleanup` removes the worktree and the branch after you
-merge it.
-
-It changes the structure and keeps every sentence. It never merges, never touches your working tree except for adding your answers to `.worktreeinclude`, and never
-updates a pull request that is already open, other than the one that proposes `.worktreeinclude`.
-
-What it needs: push access to origin, and gh logged in.
-
-```
-/annetaan:pj-roadmap
-```
-
 ### settings
 
 `/annetaan:settings` ([details](skills/settings/SKILL.md)) proposes your repository's settings: the level it runs at, the
@@ -302,7 +280,7 @@ What it needs: push access to origin, and gh logged in.
 
 ### cleanup
 
-`/annetaan:cleanup` ([details](skills/cleanup/SKILL.md)) cleans up after a workflow run, or a `settings`, `pj-roadmap` or `.worktreeinclude` proposal.
+`/annetaan:cleanup` ([details](skills/cleanup/SKILL.md)) cleans up after a workflow run, or a `settings` or `.worktreeinclude` proposal.
 It takes a pull request number. Without a number, it lists the `run-*` and `propose-*`
 worktrees whose pull request is merged or closed, and those that have none, which is a run that stopped or one still
 going in another session. When the only candidate has a merged or closed pull request, it takes that one. Otherwise, with several candidates or one with no pull request, it asks which, because a run with no pull request may still be going and is cleaned up only when you pick it. It shows what it will do and goes on without asking. Then it moves the work
@@ -714,7 +692,7 @@ Three agents can run on `agy` when their runner is `agy` (see [Levels](#levels))
 `try-it` runs one `annetaan:try-it-builder` per option, and its
 role confines the files it writes to that option's directory.
 
-`pj-roadmap`, `cleanup` and `ex-deps` have no agents of their own. The judge of `ex-deps` is a Claude session its script
+`cleanup` and `ex-deps` have no agents of their own. The judge of `ex-deps` is a Claude session its script
 starts, with commands that only read.
 
 The agent definitions are thin. The substance of each role lives in the skill's `roles/*.md`, and an agent reads

@@ -57,7 +57,6 @@ const SKILLS = `${PLUGIN}/skills`;
 const SH = `${PLUGIN}/shared`;
 const WF = `${SKILLS}/workflow`;
 const PP = `${SKILLS}/pj-plan`;
-const PR = `${SKILLS}/pj-roadmap`;
 const EX = `${SKILLS}/ex-workflow`;
 
 const JUDGEMENT_FOR_WORKFLOW: ReadTarget = {
@@ -227,29 +226,6 @@ export const ROLES: readonly RoleSpec[] = [
       },
     ],
     notRead: [`${PP}/roles/plan.md`],
-  },
-  {
-    name: "pj-roadmap main",
-    entry: `${PR}/SKILL.md`,
-    always: [
-      {
-        path: `${WF}/worktree.md`,
-        sections: ["The start check", "The worktree"],
-      },
-      { path: `${SH}/format.md`, sections: ["The roadmap file", "Writing bodies"] },
-      { path: `${SH}/between-skills.md`, sections: ["Issues in a report"] },
-    ],
-    may: [
-      {
-        path: `${WF}/worktree.md`,
-        sections: [
-          "Files .worktreeinclude does not name",
-          "Sharing .worktreeinclude",
-          "Ending with nothing changed",
-        ],
-      },
-    ],
-    notRead: [`${WF}/SKILL.md`, `${WF}/standalone.md`, `${WF}/recover.md`],
   },
   {
     name: "design",

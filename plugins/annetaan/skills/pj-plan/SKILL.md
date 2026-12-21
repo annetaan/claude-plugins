@@ -82,8 +82,16 @@ git fetch --quiet origin "+refs/heads/<default>:refs/remotes/origin/<default>"
 - A non-zero exit of either stops the skill: quote its message.
 - `ok` true: keep the JSON for the planner's prompt and for phase 3.
 - The only reason is `no-file`: the repository has no roadmap. Keep `none`.
-- Anything else: stop, name the reason codes and point the user to `/annetaan:pj-roadmap`. This holds whatever the
-  request is.
+- Anything else: stop, whatever the request is, and do not rewrite the file yourself. Tell the user:
+  - each entry of `reasons`: its `code`, its `line` and `heading` where it has them, and its `fix` as printed. On
+    `several-files`, name the paths in `files` too.
+  - what a rewrite has to respect, all four every time:
+    - One initiative is one `## ` section with a unique heading.
+    - Only the structure changes, and every sentence stays.
+    - A heading that an open project names on its `Roadmap:` line keeps its text.
+    - The fix has to be on the default branch of origin before `/annetaan:pj-plan` runs again.
+  - how to check it: `<plugin>/scripts/project.sh --roadmap` with no ref, run in the repository, checks the file in the
+    working tree, and the rewrite is done when `ok` is true.
 - The request says that it is an entry of the roadmap, and `entries` lacks it or `none` is kept: stop. Say that the
   roadmap on origin's `<default>` must carry the entry first. An entry only in the working tree or on another branch is
   not there when the project starts.

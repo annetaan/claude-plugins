@@ -275,7 +275,7 @@ branch's, the run opens a pull request that holds only that file, or pushes onto
 pull request you closed without merging is not opened again for the same content, and a repository that ignores the
 file keeps it local. `/annetaan:cleanup` removes that pull request's worktree after the merge. The worker prepares what remains, such as
 dependencies. A run that ends before its branch exists removes its worktree. Every other run leaves it, whether it opened a pull request
-or stopped midway. `settings` and `pj-roadmap` make their worktrees the same way, with the same
+or stopped midway. `settings` makes its worktree the same way, with the same
 `.worktreeinclude` and `.git/info/exclude` lines.
 
 The review seats are git worktrees of their own, `review-run-<stamp>-<seat>` beside the run's. No session works
@@ -432,7 +432,7 @@ In the pull request the before and after sit side by side, and a portrait shot i
 
 Workflow runs these from the plugin's `scripts/`:
 
-- [worktree.sh](../../scripts/worktree.sh): creates the run's worktree and adds its ignore rules, merges the base in on a conflict, reads pull requests, and finds an open `settings` or `pj-roadmap` proposal or commits, pushes and opens a new one
+- [worktree.sh](../../scripts/worktree.sh): creates the run's worktree and adds its ignore rules, merges the base in on a conflict, reads pull requests, and finds an open `settings` proposal or commits, pushes and opens a new one
 - [worktree.ts](../../scripts/worktree.ts): the code `worktree.sh` runs. Every fetch from origin goes through `fetch.ts`, under a lock in the clone's common git directory that every worktree shares
 - [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and `cleanup.ts`
 - [include.sh](../../scripts/include.sh): appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`)

@@ -447,7 +447,7 @@ const overCeiling = (role: string, added: string): string => {
 
 const squash = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-test("the script measures the eleven roles of the repository", () => {
+test("the script measures the ten roles of the repository", () => {
   const result = run();
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(
@@ -458,7 +458,6 @@ test("the script measures the eleven roles of the repository", () => {
       "workflow from-pr",
       "workflow from-resume",
       "pj-plan main",
-      "pj-roadmap main",
       "design",
       "design review",
       "implementation",
@@ -602,7 +601,7 @@ test("--json prints every role with its always and may reads", () => {
 test("--check passes on the repository", () => {
   const result = run("--check");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "ok: 11 roles checked\n");
+  assert.equal(result.stdout, "ok: 10 roles checked\n");
   assert.equal(result.stderr, "");
 });
 
@@ -623,7 +622,7 @@ test("--check passes when only a role's may words grow", () => {
   });
   const result = run("--check", root);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "ok: 11 roles checked\n");
+  assert.equal(result.stdout, "ok: 10 roles checked\n");
 });
 
 test("--check fails on an unclassified reference in a role file, and measuring reads the root given", () => {
