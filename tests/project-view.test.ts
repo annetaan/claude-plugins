@@ -22,7 +22,7 @@ const blocker = (
 const node = (extra: Partial<ProjectNode> = {}): ProjectNode => ({
   ...blocker(1, "OPEN"),
   body: BODY,
-  labels: { nodes: [{ name: "project" }, { name: "doing" }] },
+  labels: { nodes: [{ name: "planned" }, { name: "doing" }] },
   blockedBy: { nodes: [] },
   ...extra,
 });
@@ -36,7 +36,7 @@ test("projectView prints one flat object", () => {
     url: "https://github.com/o/r/issues/1",
     state: "OPEN",
     stateReason: null,
-    labels: ["project", "doing"],
+    labels: ["planned", "doing"],
     waitsOn: [
       {
         number: 5,

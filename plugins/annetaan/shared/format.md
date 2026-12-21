@@ -1,6 +1,6 @@
 # The project issue
 
-One project is one issue labelled **`project`**, filed by `pj-plan`. One `workflow` run carries it in one pull request,
+One project is one issue labelled **`planned`**, filed by `pj-plan`. One `workflow` run carries it in one pull request,
 and the merge closes it. This file says what the issue holds and how projects relate.
 
 ## Projects

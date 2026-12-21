@@ -188,7 +188,7 @@ test("givenBack takes only an open issue labelled ask that nobody holds and no p
   assert.equal(givenBack({ ...issue, assignees: [ME] }), false);
   assert.equal(givenBack({ ...issue, labels: ["driving"] }), false);
   assert.equal(givenBack({ ...issue, labels: ["ask", "doing"] }), false);
-  assert.equal(givenBack({ ...issue, labels: ["project", "ask", "doing"] }), false);
+  assert.equal(givenBack({ ...issue, labels: ["planned", "ask", "doing"] }), false);
 });
 
 const T0 = Date.parse("2026-12-19T02:00:00.000Z");
@@ -485,14 +485,14 @@ test("an issue labelled doing is taken and never startable", () => {
       },
     ],
   );
-  const project = state({ issues: [issue(7, { labels: ["doing", "project"] })] });
+  const project = state({ issues: [issue(7, { labels: ["doing", "planned"] })] });
   assert.deepEqual(startedNumbers(project), []);
   assert.deepEqual(waitsOf(project), [{ why: "taken", url: `${URL}/7`, prs: [] }]);
   const beside = [files(5, ["src/x.ts"], { labels: ["doing"] }), files(6, ["src/x.ts"])];
   assert.deepEqual(startedNumbers(state({ issues: beside })), []);
 });
 
-const PROJECT = { labels: ["project"] };
+const PROJECT = { labels: ["planned"] };
 
 test("a project issue is picked by the rules of every issue: its workflow run starts, a blocker, a conflict or an older issue keeps it back", () => {
   assert.deepEqual(plannedRuns(state({ issues: [issue(7, PROJECT)] })), [
@@ -1000,8 +1000,8 @@ test("an announcement binds only the login it takes from: a third drive takes ov
 const TAKEN_LABELS: readonly (readonly string[])[] = [
   ["doing"],
   ["driving", "doing"],
-  ["project", "doing"],
-  ["project", "driving", "doing"],
+  ["planned", "doing"],
+  ["planned", "driving", "doing"],
 ];
 
 test("an issue a person took by hand is no takeover target, no own orphan and no start", () => {
@@ -1065,7 +1065,7 @@ test("the sweep takes driving only off an open issue taken by hand that carries 
       issue(6, { labels: ["driving"] }),
       issue(7, { labels: ["driving", "doing"] }),
       issue(8, { labels: ["ask", "driving", "doing"], inSet: false, hold: true }),
-      issue(9, { labels: ["project", "driving", "doing"] }),
+      issue(9, { labels: ["planned", "driving", "doing"] }),
       issue(10),
     ],
   });
@@ -1164,7 +1164,7 @@ const STANDINGS: readonly (readonly [string, Standing, Partial<OpenIssue>, Parti
   [
     "a silent machine's project issue",
     "silent",
-    { assignees: ["Dead"], labels: ["project", "driving"] },
+    { assignees: ["Dead"], labels: ["planned", "driving"] },
     {},
   ],
   ["this login with driving", "orphan", DRIVEN, {}],
@@ -1177,7 +1177,7 @@ const STANDINGS: readonly (readonly [string, Standing, Partial<OpenIssue>, Parti
   [
     "a project issue with doing and driving",
     "person",
-    { ...DRIVEN, labels: ["project", "doing", "driving"] },
+    { ...DRIVEN, labels: ["planned", "doing", "driving"] },
     {},
   ],
   ["this login without driving", "person", { assignees: ["Me"] }, {}],
@@ -1270,7 +1270,7 @@ test("a begun issue that cannot start now holds back a conflicting new issue, an
   for (const working of [
     files(8, ["src/x.ts"], { ...outside, assignees: ["other"], labels: ["ask", "driving"] }),
     files(8, ["src/x.ts"], { ...outside, labels: ["ask", "doing"] }),
-    files(8, ["src/x.ts"], { ...outside, labels: ["project", "ask", "doing"] }),
+    files(8, ["src/x.ts"], { ...outside, labels: ["planned", "ask", "doing"] }),
   ]) {
     assert.deepEqual(started(working), [9]);
   }

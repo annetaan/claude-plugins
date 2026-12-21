@@ -50,7 +50,7 @@ test("letGoStep 1: an issue that could not be read waits", () => {
 test("letGoStep 2: an issue a person took with doing drops, a project issue too", () => {
   assert.equal(stepOf(end(["rival"], ["driving", "doing"])), "drop");
   assert.equal(stepOf(end([], ["doing"])), "drop");
-  assert.equal(stepOf(end(["rival"], ["project", "driving", "doing"])), "drop");
+  assert.equal(stepOf(end(["rival"], ["planned", "driving", "doing"])), "drop");
 });
 
 test("letGoStep 3: an issue of this login drops, and waits while a takeover from it is announced", () => {
@@ -68,7 +68,7 @@ test("letGoStep 4: an issue of nobody waits while it is open and drops once it i
 
 test("letGoStep 5: an issue of another machine is cleaned once it is driving or closed", () => {
   assert.equal(stepOf(end(["Rival"])), "clean");
-  assert.equal(stepOf(end(["rival"], ["project", "driving"])), "clean");
+  assert.equal(stepOf(end(["rival"], ["planned", "driving"])), "clean");
   assert.equal(stepOf(end(["rival"], [])), "wait");
   assert.equal(stepOf(end(["rival"], [], false)), "clean");
 });

@@ -16,7 +16,7 @@ const USAGE = `usage: issue.sh take <n>|<url>     assign #<n> to you, read it ag
        issue.sh open --title <t> --body <file>
                                    file an issue labelled doing and assigned to @me in one write, making sure doing exists
        issue.sh project --title <t> [--blocked-by <Q>,<R>] [--roadmap <path> <heading>] --body <file>
-                                   lint the project issue body, with the Roadmap: line and an empty line above it when --roadmap is given, and file it labelled project in one write
+                                   lint the project issue body, with the Roadmap: line and an empty line above it when --roadmap is given, and file it labelled planned in one write
        issue.sh design <n> --design <file>
                                    post the design comment of #<n>: **[workflow]** Design, an empty line and <file> as it is, then an empty
                                    line, ## Design review, an empty line and None. when <file> holds no such section; or rewrite the one
@@ -50,7 +50,10 @@ assignment, and assigned and ask again between that and its second, doing.
 `;
 
 export const LABELS = {
-  project: ["5319E7", "A project pj-plan filed. One workflow run carries it."],
+  planned: [
+    "5319E7",
+    "Planned before it was filed. Its body holds the goal, the design and the decisions.",
+  ],
   doing: ["1D76DB", "Work has started: a person's run took this issue."],
   driving: [
     "006B75",
@@ -244,8 +247,8 @@ const projectWrite = (a: ProjectArgs): StatusObject => {
   if (!result.ok) {
     stop("lint", "the body fails the lint", { reasons: result.reasons });
   }
-  ensureLabel("project");
-  const create = ["issue", "create", "--label", "project", "--title", a.title, "--body-file", "-"];
+  ensureLabel("planned");
+  const create = ["issue", "create", "--label", "planned", "--title", a.title, "--body-file", "-"];
   if (a.blockedBy.length > 0) {
     create.push("--blocked-by", a.blockedBy.join(","));
   }

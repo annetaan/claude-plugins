@@ -24,7 +24,7 @@ For each issue whose `judge` is true, once:
 - **`files`**: the repository-relative paths the issue's change will touch, found in the code by what its text asks
   for, not only the paths it names. A path ending in `/` is a directory and covers everything under it. Use one when
   the issue will add files you cannot name yet, and keep it as narrow as the text allows. For an issue labelled
-  `project`, the files its whole project will change, from its body. Give each one its `kind`, how much of it the
+  `planned`, the files its whole project will change, from its body. Give each one its `kind`, how much of it the
   change touches:
   - **`append`**: the change only adds to the end of a list, a table, an export list or a section, or adds new files
     under a directory ending in `/`.
