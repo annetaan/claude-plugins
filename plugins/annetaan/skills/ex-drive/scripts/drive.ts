@@ -794,9 +794,6 @@ const lines = <T>(text: string, what: string): readonly T[] =>
     .filter((line) => line.trim() !== "")
     .map((line) => parsed(line, what) as T);
 
-const ASK_DESCRIPTION =
-  "A decision only you can make. The issues it blocks wait until you close it.";
-
 const DRIVE_DASHBOARD: DashboardSpec = {
   label: DRIVE_DASHBOARD_LABEL,
   title: "ex-drive dashboard",
@@ -1303,7 +1300,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     let askExists = github.askExists;
     const askEnsured = (): void => {
       if (!askExists) {
-        labelEnsured("ask", "d93f0b", ASK_DESCRIPTION);
+        labelEnsured("ask", ...LABELS.ask);
         askExists = true;
       }
     };

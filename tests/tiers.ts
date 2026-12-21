@@ -59,6 +59,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "include-share.test.ts": "full",
   "include.test.ts": "full",
   "issue-body.test.ts": "ci",
+  "issue-cut.test.ts": "full",
   "issue-write.test.ts": "full",
   "judgement-map.sh": "ci",
   "level-file.test.ts": "ci",

@@ -10,10 +10,12 @@ import {
   commentPosted,
   commentsOf,
   keptDashboard,
+  labelEnsured,
   lowestOpenDashboard,
   type Dashboard,
   type DashboardSpec,
 } from "../../../scripts/dashboards.ts";
+import { LABELS } from "../../../scripts/issue.ts";
 import {
   DEPS_DASHBOARD_LABEL,
   DRIVE_DASHBOARD_LABEL,
@@ -143,9 +145,6 @@ before anything else is written, the run checks that its comment is still there,
 and reads GitHub again. An issue edited meanwhile is not written and stays stale. A lapsed comment is never refreshed.
 `;
 
-const ASK_DESCRIPTION =
-  "A decision only you can make. The issues it blocks wait until you close it.";
-
 const topLevel = (): string => {
   const top = run(["git", "rev-parse", "--show-toplevel"]);
   if (top.code !== 0) {
@@ -234,7 +233,7 @@ type Read = {
 const issuesRead = (full: string, excludeLabels: readonly string[], dashboard: number): Read => {
   const github = readGithub(full, excludeLabels);
   if (!github.askExists) {
-    runOk(["gh", "label", "create", "ask", "--color", "d93f0b", "--description", ASK_DESCRIPTION]);
+    labelEnsured("ask", ...LABELS.ask);
   }
   const set = github.issues.filter((issue) => issue.inSet);
   const stale = set.filter((issue) => issue.record?.fingerprint !== issue.fingerprint);

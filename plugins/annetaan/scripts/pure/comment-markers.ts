@@ -13,3 +13,7 @@ export const DRIVE_READY_PREFIX = `${DRIVE_MARKER} Ready: `;
 export const DESIGN_COMMENT = "**[workflow]** Design";
 
 export const DEPS_RECORD = `${DEPS_MARKER} Dependencies`;
+
+export const NOTHING_LEFT_COMMENT = "**[workflow]** Nothing left";
+
+export const CUT_COMMENT = "**[plan-issues]** Cut";

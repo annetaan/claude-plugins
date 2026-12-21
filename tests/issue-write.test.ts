@@ -761,6 +761,8 @@ test("issue.sh --help exits 0 and gives the output of each write, each stop and 
     for (const shown of [
       'take, open, planned      "number","url"',
       'design                   "action"',
+      'cut                      "issues":[{"id","number","url"}...]',
+      'nothing-left             "number","url"',
       "closed        ",
       'malformed     "lines"',
       'lint          "reasons":[{"code","fix"}...]',
@@ -769,6 +771,12 @@ test("issue.sh --help exits 0 and gives the output of each write, each stop and 
       'assigned      "login","assignees","self"',
       "not-driven    ",
       "ask           ",
+      "not-parallel  ",
+      "planned       ",
+      'cut-before    "issues"',
+      'halfway       "filed":[{"id","number","url"}...],"error"',
+      "not-cut       ",
+      'blocked       "issues"',
       "Checks, all before the first write:",
     ]) {
       assert.ok(help.includes(shown), shown);
