@@ -10,6 +10,7 @@ import {
   contestedIssuesOf,
   heartbeatAt,
   HEARTBEAT_STALE_MS,
+  machinesOf,
   othersOf,
   parseHeartbeats,
   renderDashboardBody,
@@ -20,6 +21,7 @@ import {
   type Announcement,
   type HeartbeatInput,
   type MachineHeartbeat,
+  type Needs,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
 import {
   queueChanges,
@@ -36,6 +38,7 @@ import {
   resolveDashboard,
   type DashboardComment,
 } from "../plugins/annetaan/scripts/pure/dashboards.ts";
+import type { PluginVersion } from "../plugins/annetaan/scripts/pure/version.ts";
 import {
   stopKindOf,
   type DriveTerminal,
@@ -50,6 +53,8 @@ import {
   type ReturnContext,
   type ReturnSources,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/return-comment.ts";
+
+const VERSION: PluginVersion = { version: "0.162.0", released: true };
 
 const NOW = Date.parse("2026-12-17T12:00:00Z");
 
@@ -466,6 +471,8 @@ test("lowestKept keeps the lowest and closes each other one once", () => {
 
 const heartbeatInput = (more: Partial<HeartbeatInput> = {}): HeartbeatInput => ({
   login: "me",
+  version: VERSION,
+  needs: null,
   runs: 2,
   free: 1,
   heldUntil: null,
@@ -479,6 +486,8 @@ const heartbeatInput = (more: Partial<HeartbeatInput> = {}): HeartbeatInput => (
 const beat = (commentId: number, login: string, stale: boolean): MachineHeartbeat => ({
   commentId,
   login,
+  version: VERSION,
+  needs: null,
   updatedAtMs: 0,
   stale,
   free: 0,
@@ -503,6 +512,7 @@ test("renderHeartbeat writes the issues of the runs that go in ascending order, 
     body,
     [
       "**[ex-drive]** Machine: me",
+      "Version: 0.162.0",
       "Runs: 3 going, 1 of 2 free",
       "Weekly: not read",
       "Issues: #7, #12",
@@ -541,7 +551,7 @@ test("renderHeartbeat writes the issues of the runs that go in ascending order, 
       updatedAtMs: NOW - HEARTBEAT_STALE_MS,
       heldUntil: "2026-12-17T13:00:00+09:00",
     },
-    { ...beat(9, "x", false), updatedAtMs: NOW },
+    { ...beat(9, "x", false), version: null, updatedAtMs: NOW },
   ]);
 });
 
@@ -563,6 +573,7 @@ test("the weekly reading, the held time and the issues left round-trip through t
     body,
     [
       "**[ex-drive]** Machine: alice",
+      "Version: 0.162.0",
       "Runs: 1 going, 1 of 2 free",
       "Weekly: spare 23.53%/h, used 50%, resets 2026-12-18T11:00:00.000Z, keep 10 (read 2026-12-18T09:18:00.000Z)",
       "Issues: #12",
@@ -587,6 +598,69 @@ test("the weekly reading, the held time and the issues left round-trip through t
     "**[ex-drive]** Machine: alice\nRuns: 0 going, 2 of 2 free\nWeekly left: 40% (read 2026-12-17T11:58:00.000Z)\nIssues: none\nUpdated: 2026-12-17T12:00:00.000Z",
   );
   assert.deepEqual([oldLine?.free, oldLine?.weekly], [2, null]);
+});
+
+test("parseHeartbeats reads the plugin version, and null without a line or from a malformed one", () => {
+  const versionIn = (body: string): PluginVersion | null | undefined =>
+    parseHeartbeats([comment(1, "alice", body, 0)], NOW, HEARTBEAT_STALE_MS)[0]?.version;
+  const body = renderHeartbeat(heartbeatInput());
+  assert.deepEqual(versionIn(body), VERSION);
+  assert.deepEqual(versionIn(heartbeatAt(body, "2026-12-17T12:02:00.000Z", null)), VERSION);
+  const workingTree = { version: "0.162.0", released: false };
+  assert.deepEqual(
+    versionIn(renderHeartbeat(heartbeatInput({ version: workingTree }))),
+    workingTree,
+  );
+  for (const line of ["", "Version: \n", "Version: v0.162.0\n", "Version: 0.162.0 or so\n"]) {
+    const other = body.replace("Version: 0.162.0\n", line);
+    assert.notEqual(other, body);
+    assert.equal(versionIn(other), null, line);
+  }
+});
+
+test("the line of what a drive needs is written and read back, on one capped line, and null when it is missing or malformed", () => {
+  const needsIn = (body: string): Needs | null | undefined =>
+    parseHeartbeats([comment(1, "alice", body, 0)], NOW, HEARTBEAT_STALE_MS)[0]?.needs;
+  const needs: Needs = { version: "0.163.0", why: "auto updates of the plugin are off" };
+  const body = renderHeartbeat(heartbeatInput({ needs, runs: 2, free: 0 }));
+  const line = "Needs: 0.163.0: auto updates of the plugin are off\n";
+  assert.ok(body.includes(`\nVersion: 0.162.0\n${line}Runs: 1 going, 0 of 2 free\n`), body);
+  assert.deepEqual(needsIn(body), needs);
+  assert.deepEqual(needsIn(heartbeatAt(body, "2026-12-17T12:02:00.000Z", null)), needs);
+  assert.equal(needsIn(renderHeartbeat(heartbeatInput())), null);
+  assert.doesNotMatch(renderHeartbeat(heartbeatInput()), /^Needs/mu);
+  for (const other of ["", "Needs: \n", "Needs: v1: x\n", "Needs: 0.1: x\n", "Needs: 0.163.0\n"]) {
+    assert.equal(needsIn(body.replace(line, other)), null, other);
+  }
+  const why = `a \`b\`\nVersion: 9.9.9\n${"x".repeat(300)}`;
+  const long = renderHeartbeat(heartbeatInput({ needs: { ...needs, why } }));
+  const lines = long.split("\n");
+  assert.equal(lines.length, body.split("\n").length);
+  const written = lines.find((each) => each.startsWith("Needs: ")) ?? "";
+  assert.ok(written.startsWith("Needs: 0.163.0: a b Version: 9.9.9 xxx"), written);
+  assert.equal(written.length, "Needs: 0.163.0: ".length + 200);
+  assert.deepEqual(needsIn(long)?.why, written.slice("Needs: 0.163.0: ".length));
+  const foreign = needsIn(body.replace(line, `Needs: 0.163.0: \`${"y".repeat(300)}\`\n`));
+  assert.equal(foreign?.why, "y".repeat(200));
+});
+
+test("two drives render the same Versions section from the same comments, with what each one needs", () => {
+  const needs: Needs = { version: "0.163.0", why: "exit 1: `x`" };
+  const comments = [
+    comment(4, "me", renderHeartbeat(heartbeatInput({ login: "me", needs })), 0),
+    comment(7, "bob", renderHeartbeat(heartbeatInput({ login: "bob" })), 0),
+  ];
+  const heartbeats = parseHeartbeats(comments, NOW, HEARTBEAT_STALE_MS);
+  const sectionOf = (commentId: number, login: string, own: Needs | null): string => {
+    const machines = machinesOf(heartbeats, { commentId, login, version: VERSION, needs: own });
+    const body = renderDashboardBody(snapshotOf([], [], [], null, machines));
+    return body.slice(body.indexOf("## Versions"));
+  };
+  assert.equal(
+    sectionOf(4, "me", needs),
+    "## Versions\n\n- `me`: 0.162.0, needs 0.163.0 and starts nothing: `exit 1: x`\n- `bob`: 0.162.0\n",
+  );
+  assert.equal(sectionOf(7, "bob", null), sectionOf(4, "me", needs));
 });
 
 test("parseHeartbeats ignores a line it does not know", () => {
@@ -871,6 +945,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
     [{ why: "hold", url: `${URL}/10`, blocks: [`${URL}/11`] }],
     [{ number: 40, title: "Done", url: "https://github.com/o/r/pull/40" }],
     { count: 3, number: 61 },
+    [beat(1, "bob", false)],
   );
   assert.deepEqual(
     snapshot.working.map((w) => w.number),
@@ -889,10 +964,47 @@ test("renderDashboardBody holds no time and no @ mention", () => {
   assert.match(body, /^## Merged in the last 24 hours$/mu);
   assert.match(body, /^- #40 Done https:\/\/github\.com\/o\/r\/pull\/40$/mu);
   assert.match(body, /^Ready, not started: 3 \(#61\)\n\n## Working$/mu);
-  const empty = renderDashboardBody({ working: [], waits: [], merged: [], queue: null });
+  assert.match(body, /^## Versions\n\n- `bob`: 0\.162\.0$/mu);
+  const empty = renderDashboardBody({
+    working: [],
+    waits: [],
+    merged: [],
+    queue: null,
+    machines: [],
+  });
   assert.doesNotMatch(empty, /Ready, not started/u);
-  assert.equal(empty.match(/^None\.$/gmu)?.length, 3);
+  assert.equal(empty.match(/^None\.$/gmu)?.length, 4);
   assert.equal(renderDashboardBody(snapshot), body);
+});
+
+test("the Versions section has one line per heartbeat by comment id, the own one from what this round writes", () => {
+  const heartbeats = [
+    { ...beat(9, "tree", false), version: { version: "0.163.0", released: false } },
+    { ...beat(4, "me", true), version: { version: "0.161.0", released: true } },
+    { ...beat(7, "old", false), version: null },
+    beat(2, "gone", true),
+    { ...beat(3, "lost", true), version: null },
+  ];
+  const versionsOf = (seen: readonly MachineHeartbeat[]): string => {
+    const own = { commentId: 4, login: "me", version: VERSION, needs: null };
+    const body = renderDashboardBody(snapshotOf([], [], [], null, machinesOf(seen, own)));
+    return body.slice(body.indexOf("## Versions"));
+  };
+  assert.equal(
+    versionsOf(heartbeats),
+    [
+      "## Versions",
+      "",
+      "- `gone`: 0.162.0, silent",
+      "- `lost`: unknown, silent",
+      "- `me`: 0.162.0",
+      "- `old`: unknown",
+      "- `tree`: 0.163.0 (working tree)",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(versionsOf(heartbeats.toReversed()), versionsOf(heartbeats));
+  assert.equal(versionsOf([]), "## Versions\n\n- `me`: 0.162.0\n");
 });
 
 const LONG_TITLE = "x".repeat(200);
@@ -913,9 +1025,10 @@ test("the queue body and the dashboard body stay within BODY_LIMIT and say how m
     waits: numbers.map(() => ({ label: "ask", url: URL, detail: LONG_TITLE })),
     merged: numbers.map(() => line),
     queue: { count: 1000, number: 61 },
+    machines: numbers.map((n) => ({ ...beat(n, "m".repeat(39), true), version: null })),
   });
   assert.ok(dashboard.length <= BODY_LIMIT, `${dashboard.length}`);
-  assert.equal(dashboard.match(/^- and [0-9]+ more$/gmu)?.length, 3);
+  assert.equal(dashboard.match(/^- and [0-9]+ more$/gmu)?.length, 4);
 });
 
 const DESIGN = `# Design

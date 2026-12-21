@@ -9,6 +9,8 @@ module coordination {
   pure val LOCK_TTL = 2
   pure val MERGE_RETRY_CAP = 3
   pure val DEPS_TRIES = 2
+  pure val VERSIONS = Set(1, 2)
+  pure val NEWEST = 3
 
   type Touch = Append(str) | Section({ file: str, name: str }) | Unknown(str) | Wide(str)
 
@@ -25,11 +27,12 @@ module coordination {
     judged: Set[Touch],
     recorded: Set[Touch],
     designed: Set[Touch],
+    version: int,
   }
 
-  type Lock = { id: int, login: str, updated: int, byHand: bool }
+  type Lock = { id: int, login: str, updated: int, byHand: bool, version: int }
 
-  type Heartbeat = { updated: int, takingOver: Set[int], takingFrom: Set[str], givingBack: Set[int] }
+  type Heartbeat = { updated: int, version: int, takingOver: Set[int], takingFrom: Set[str], givingBack: Set[int] }
 
   type Status = Starting | Working | Checked | Dirty | Resolving | Merged | Blocked | Erred | Done | DoneAfterClose | CutDone
 
@@ -52,7 +55,7 @@ module coordination {
 
   type DepsStage = Take | Posted | Holding | Writing
 
-  type DepsRun = { id: int, tab: int, byHand: bool, stage: DepsStage, comment: int, sawLapsed: bool, slept: bool }
+  type DepsRun = { id: int, tab: int, byHand: bool, version: int, dueTo: Set[int], stage: DepsStage, comment: int, sawLapsed: bool, slept: bool }
 
   type GiveBack = Release | Return | Finish
 
@@ -97,8 +100,10 @@ module coordination {
     standings: int -> Standing,
     takenByHand: Set[int],
     stale: Set[int],
+    dueTo: Set[int],
     free: int,
     deps: str,
+    behind: bool,
   }
 
   type Tick = {
@@ -123,9 +128,16 @@ module coordination {
     terminals: Set[Terminal],
     depsRuns: Set[DepsRun],
     lastTick: int,
+    version: int,
+    opened: int,
+    label: int,
+    highest: int,
+    depsVersion: int,
+    starts: int -> int,
+    counted: int,
   }
 
-  type Tries = { total: int, byDrives: int }
+  type Tries = { version: int, total: int, byDrives: int }
 
   type Join = { at: int, by: str, inGap: bool }
 
@@ -145,6 +157,12 @@ module coordination {
     cuts: int -> int,
     askedAfterCut: bool,
     tries: int -> Tries,
+    startedTooOften: bool,
+    startedBehind: bool,
+    startedLower: bool,
+    moveTouchedRuns: bool,
+    released: int,
+    lastRun: int,
     raced: Set[int],
     moved: Set[int],
     guessed: Set[Set[int]],
@@ -167,6 +185,7 @@ module coordination {
     judged: Set(),
     recorded: Set(),
     designed: Set(),
+    version: 1,
   }
 
   pure def fileOf(touch: Touch): str =
@@ -197,14 +216,17 @@ module coordination {
   pure def sharesFile(a: Set[Touch], b: Set[Touch]): bool =
     a.map(x => fileOf(x)).intersect(b.map(y => fileOf(y))) != Set()
 
-  pure def judgedIssues(issues: int -> Issue): int -> Issue =
-    ISSUES.mapBy(i => { ...issues.get(i), recorded: issues.get(i).judged })
+  pure def recordedBy(issue: Issue, version: int): Issue = { ...issue, recorded: issue.judged, version: version }
 
   pure def plannedOf(issue: Issue): Set[Touch] = if (issue.designed != Set()) issue.designed else issue.recorded
 
   pure def foretold(issue: Issue): bool = plannedOf(issue) == issue.touches
 
-  pure val UNTRIED: int -> Tries = ISSUES.mapBy(_ => { total: 0, byDrives: 0 })
+  pure val NO_TRY: Tries = { version: 1, total: 0, byDrives: 0 }
+
+  pure val UNTRIED: int -> Tries = ISSUES.mapBy(_ => NO_TRY)
+
+  pure val UNSTARTED: int -> int = ISSUES.mapBy(_ => 0)
 
   pure val freshMachine: Machine = {
     awake: true,
@@ -214,7 +236,19 @@ module coordination {
     terminals: Set(),
     depsRuns: Set(),
     lastTick: -1,
+    version: 1,
+    opened: 1,
+    label: 1,
+    highest: 1,
+    depsVersion: 1,
+    starts: UNSTARTED,
+    counted: 1,
   }
+
+  pure def openedWith(m: Machine, version: int): Machine =
+    { ...m, version: version, opened: version, label: version, highest: version, starts: UNSTARTED, counted: version }
+
+  pure val VERSION_ODDS = 4
 
   pure val TOUCH_ROLLS = 13
 
@@ -234,17 +268,22 @@ module coordination {
 
   action init = {
     nondet touched = ISSUES.setOfMaps(1.to(TOUCH_ROLLS)).oneOf()
-    val issues = judgedIssues(ISSUES.mapBy(i => {
-      ...freshIssue,
-      touches: touchesOf(touched.get(i)),
-      judged: judgedOf(touched.get(i)),
-    }))
+    nondet versions = 1.to(VERSION_ODDS).oneOf()
+    nondet works = MACHINES.setOfMaps(VERSIONS).oneOf()
+    nondet installed = MACHINES.setOfMaps(VERSIONS).oneOf()
+    nondet wrote = ISSUES.setOfMaps(VERSIONS).oneOf()
+    val differ = versions == 1
+    pure def drawn(from: str -> int, login: str): int = if (differ) from.get(login) else 1
+    val issues = ISSUES.mapBy(i => recordedBy(
+      { ...freshIssue, touches: touchesOf(touched.get(i)), judged: judgedOf(touched.get(i)) },
+      if (differ) wrote.get(i) else 1
+    ))
     w' = {
       now: 0,
       serial: 0,
       issues: issues,
       locks: Set(),
-      heartbeats: MACHINES.mapBy(_ => { updated: -1, takingOver: Set(), takingFrom: Set(), givingBack: Set() }),
+      heartbeats: MACHINES.mapBy(login => { updated: -1, version: drawn(works, login), takingOver: Set(), takingFrom: Set(), givingBack: Set() }),
       stale: Set(),
       manual: ISSUES.mapBy(_ => ""),
       returned: ISSUES.mapBy(_ => ""),
@@ -255,11 +294,19 @@ module coordination {
       cuts: ISSUES.mapBy(_ => 0),
       askedAfterCut: false,
       tries: UNTRIED,
+      startedTooOften: false,
+      startedBehind: false,
+      startedLower: false,
+      moveTouchedRuns: false,
+      released: if (differ) 2 else 1,
+      lastRun: 0,
       raced: Set(),
       moved: Set(),
       guessed: Set(),
       happened: Set(),
-      machines: MACHINES.mapBy(_ => freshMachine),
+      machines: MACHINES.mapBy(login =>
+        openedWith({ ...freshMachine, depsVersion: drawn(installed, login) }, drawn(works, login))
+      ),
     }
   }
 
@@ -270,12 +317,21 @@ module coordination {
 
   pure def inSet(issue: Issue): bool = issue.open and not(issue.ask)
 
+  pure def unjudged(world: World, version: int): Set[int] =
+    ISSUES.filter(i => world.stale.contains(i) or world.issues.get(i).version != version)
+
+  pure def triesAt(world: World, version: int, i: int): int =
+    val tries = world.tries.get(i)
+    if (tries.version == version) tries.total else 0
+
+  pure def startsOf(m: Machine, i: int): int = if (m.counted == m.version) m.starts.get(i) else 0
+
   pure def expired(lock: Lock, now: int): bool = now - lock.updated >= LOCK_TTL
 
   pure def depsLockOf(locks: Set[Lock], now: int): DepsLock =
     val live = locks.filter(l => not(expired(l, now)))
     {
-      holder: live.fold({ id: -1, login: "", updated: -1, byHand: false }, (best, l) =>
+      holder: live.fold({ id: -1, login: "", updated: -1, byHand: false, version: 0 }, (best, l) =>
         if (best.id == -1 or l.id < best.id) l else best
       ),
       expiredIds: locks.filter(l => expired(l, now)).map(l => l.id),
@@ -288,6 +344,18 @@ module coordination {
       and now - heartbeats.get(x).updated >= HEARTBEAT_STALE
       and not(heartbeats.get(x).givingBack.contains(i))
     )
+
+  pure def newestOf(versions: Set[int]): int = versions.fold(0, (best, version) => if (version > best) version else best)
+
+  pure def newestKnown(world: World, read: Comments, lock: DepsLock): int =
+    newestOf(
+      MACHINES.map(x => read.heartbeats.get(x))
+        .filter(h => h.updated >= 0 and read.now - h.updated < HEARTBEAT_STALE)
+        .map(h => h.version)
+        .union(Set(lock.holder.version, world.lastRun))
+    )
+
+  pure def usable(m: Machine): int = newestOf(Set(m.depsVersion, m.label))
 
   pure def contestedIssuesOf(heartbeats: str -> Heartbeat, login: str): int -> Set[str] =
     ISSUES.mapBy(i =>
@@ -358,8 +426,9 @@ module coordination {
 
   pure def roundOf(world: World, read: Comments, login: str): Round =
     val lock = depsLockOf(read.locks, read.now)
+    val own = world.machines.get(login)
     val contested = contestedIssuesOf(read.heartbeats, login)
-    val judged = world.machines.get(login).terminals.map(t => {
+    val judged = own.terminals.map(t => {
       terminal: t,
       outcome: outcomeOf(t, if (t.deps) freshIssue else world.issues.get(t.issue), login, contested),
     })
@@ -370,12 +439,13 @@ module coordination {
       standingOf(world.issues.get(i), i, login, { running: held, released: released }, silent.get(i), contested.get(i))
     )
     val goingRuns = judged.filter(j => isRun(j.terminal) and j.outcome == "going").size()
-    val stale = world.stale.filter(i => inSet(world.issues.get(i)) and standings.get(i) != Running)
+    val stale = unjudged(world, own.version).filter(i => inSet(world.issues.get(i)) and standings.get(i) != Running)
+    val dueTo = stale.filter(i => triesAt(world, own.version, i) < DEPS_TRIES and startsOf(own, i) < DEPS_TRIES)
     val depsGoing = judged.exists(j => j.terminal.deps and j.outcome == "going")
     val deps =
       if (lock.holder.id != -1 or depsGoing) "going"
       else if (judged.exists(j => j.terminal.deps)) "pick"
-      else if (stale.exists(i => world.tries.get(i).total < DEPS_TRIES)) "start"
+      else if (dueTo != Set()) "start"
       else "pick"
     {
       lock: lock,
@@ -385,8 +455,10 @@ module coordination {
       standings: standings,
       takenByHand: ISSUES.filter(i => world.issues.get(i).open and world.issues.get(i).doing and world.issues.get(i).driving),
       stale: stale,
+      dueTo: dueTo,
       free: if (RUNS - goingRuns > 0) RUNS - goingRuns else 0,
       deps: deps,
+      behind: newestOf(Set(newestKnown(world, read, lock), usable(own))) > own.version,
     }
 
   pure def waitsForItsParts(issue: Issue): bool = issue.cut and issue.blocked
@@ -397,10 +469,12 @@ module coordination {
     val standings = round.standings
     val takenByHand = round.takenByHand
     val free = round.free
+    val own = world.machines.get(login)
+    val unread = unjudged(world, own.version)
     pure def standing(kinds: Set[Standing]): Set[int] = ISSUES.filter(i => kinds.contains(standings.get(i)))
     val ownOrphans = standing(Set(Orphan))
     val unmarks = takenByHand.fold(List(), (acc, i) => acc.append(DropDriving(i)))
-    val candidates = standing(Set(Free, Orphan, Silent)).filter(i => not(world.stale.contains(i)) and not(world.issues.get(i).blocked))
+    val candidates = standing(Set(Free, Orphan, Silent)).filter(i => not(unread.contains(i)) and not(world.issues.get(i).blocked))
     val left = candidates.intersect(passed).exclude(ownOrphans)
     val silentOnes = standing(Set(Silent))
     val begun = ownOrphans.union(silentOnes)
@@ -421,8 +495,11 @@ module coordination {
     val picked = inOrder.foldl(List(), (acc, i) =>
       if (startable.contains(i) and not(left.contains(i)) and acc.length() < free) acc.append(i) else acc
     )
+    val depsDue = free > 0 and round.deps == "start"
+    val startsDeps = depsDue and not(round.behind)
     val starts =
-      if (free > 0 and round.deps == "start") List(DepsStart)
+      if (round.behind) List()
+      else if (startsDeps) List(DepsStart)
       else if (free > 0 and round.deps == "pick")
         picked.foldl(List(), (acc, i) =>
           acc.concat(startOps(
@@ -443,8 +520,10 @@ module coordination {
         .union(if (judged.exists(j => isRun(j.terminal) and j.terminal.live and takenByHand.contains(j.terminal.issue))) Set("runEndedByTake") else Set())
         .union(if (free > 0 and round.deps == "pick" and left.size() > 0) Set("leftToOther") else Set())
         .union(if (standing(Set(Announced)).exists(i => world.issues.get(i).assignees.contains(login))) Set("yielded") else Set())
-        .union(if (free > 0 and round.deps == "pick" and round.stale.exists(i => world.tries.get(i).total >= DEPS_TRIES)) Set("depsGivenUp") else Set())
+        .union(if (free > 0 and round.deps == "pick" and round.stale.exists(i => triesAt(world, own.version, i) >= DEPS_TRIES)) Set("depsGivenUp") else Set())
+        .union(if (free > 0 and round.deps == "pick" and round.stale.exists(i => triesAt(world, own.version, i) < DEPS_TRIES and startsOf(own, i) >= DEPS_TRIES)) Set("mismatchGivenUp") else Set())
         .union(if (waiting != Set()) Set("cutOrphaned") else Set())
+        .union(if (round.behind and (depsDue or (round.deps == "pick" and picked.length() > 0))) Set("heldBack") else Set())
     val tick: Tick = {
       now: read.now,
       round: round,
@@ -461,8 +540,19 @@ module coordination {
           { ...t, lost: true }
         else t
       ),
+      starts: if (startsDeps) ISSUES.mapBy(i => startsOf(x, i) + (if (round.stale.contains(i)) 1 else 0)) else x.starts,
+      counted: if (startsDeps) x.version else x.counted,
     })
-    { world: { ...noticed, happened: world.happened.union(tags) }, tick: tick }
+    {
+      world: {
+        ...noticed,
+        startedTooOften: world.startedTooOften or (startsDeps and round.stale.forall(i => startsOf(own, i) >= DEPS_TRIES)),
+        startedBehind: world.startedBehind or (round.behind and starts != List()),
+        startedLower: world.startedLower or (own.version < own.highest and starts != List()),
+        happened: world.happened.union(tags),
+      },
+      tick: tick,
+    }
 
   pure def withMachine(world: World, login: str, f: Machine => Machine): World =
     { ...world, machines: world.machines.setBy(login, f) }
@@ -489,10 +579,10 @@ module coordination {
     if (issue.assignees.contains(login)) issue
     else { ...issue, assignees: issue.assignees.union(Set(login)), assigned: issue.assigned.set(login, serial) }
 
-  pure def depsRunOf(id: int, tab: int, byHand: bool): DepsRun =
-    { id: id, tab: tab, byHand: byHand, stage: Take, comment: -1, sawLapsed: false, slept: false }
+  pure def depsRunOf(id: int, tab: int, byHand: bool, version: int, dueTo: Set[int]): DepsRun =
+    { id: id, tab: tab, byHand: byHand, version: version, dueTo: dueTo, stage: Take, comment: -1, sawLapsed: false, slept: false }
 
-  pure def opened(world: World, login: str, issue: int, deps: bool): World =
+  pure def opened(world: World, login: str, issue: int, deps: bool, dueTo: Set[int]): World =
     val t = {
       id: world.serial,
       issue: issue,
@@ -511,7 +601,7 @@ module coordination {
       ...withMachine(world, login, m => {
         ...m,
         terminals: m.terminals.union(Set(t)),
-        depsRuns: if (deps) m.depsRuns.union(Set(depsRunOf(world.serial, world.serial, false))) else m.depsRuns,
+        depsRuns: if (deps) m.depsRuns.union(Set(depsRunOf(world.serial, world.serial, false, m.depsVersion, dueTo))) else m.depsRuns,
       }),
       serial: world.serial + 1,
     }
@@ -664,7 +754,7 @@ module coordination {
           )
           {
             world: {
-              ...tagged(opened(labelled, login, c.issue, false), c.path),
+              ...tagged(opened(labelled, login, c.issue, false, Set()), c.path),
               raced: if (raced) world.raced.union(Set(c.issue)) else world.raced.exclude(Set(c.issue)),
               guessed: world.guessed.filter(p => not(p.contains(c.issue))).union(guessedBeside.map(j => Set(c.issue, j))),
             },
@@ -680,7 +770,7 @@ module coordination {
           else { world: world, tick: tick }
       | RecoverUndo(i) => { world: tagged(withIssue(world, i, x => unassigned(x, login)), "claimRecovered"), tick: tick }
       | DepsStart => {
-          world: opened(world, login, 0, true),
+          world: opened(world, login, 0, true, tick.round.dueTo),
           tick: tick,
         }
       | HeartbeatEdit => {
@@ -688,6 +778,7 @@ module coordination {
             ...world,
             heartbeats: world.heartbeats.set(login, {
               updated: world.now,
+              version: world.machines.get(login).version,
               takingOver: Set(),
               takingFrom: Set(),
               givingBack: Set(),
@@ -1095,6 +1186,8 @@ module coordination {
 
   pure def depsStepped(world: World, login: str, dr: DepsRun): World =
     val lock = depsLockOf(world.locks, world.now)
+    val version = dr.version
+    val readsAlike = world.machines.get(login).version == version
     match dr.stage {
       | Take =>
           if (lock.holder.id != -1) depsEnded(world, login, dr, "depsLockedOut")
@@ -1104,23 +1197,25 @@ module coordination {
               {
                 ...swept,
                 serial: world.serial + 1,
-                locks: swept.locks.union(Set({ id: world.serial, login: login, updated: world.now, byHand: dr.byHand })),
+                locks: swept.locks.union(Set({ id: world.serial, login: login, updated: world.now, byHand: dr.byHand, version: version })),
               },
               login,
               { ...dr, stage: Posted, comment: world.serial, sawLapsed: lock.expiredIds.size() > 0 },
             )
       | Posted =>
           if (lock.holder.id == dr.comment)
-            val attempted = world.stale.filter(i => inSet(world.issues.get(i)))
+            val attempted = unjudged(world, version).filter(i => inSet(world.issues.get(i)))
             val held = {
               ...withDepsRun(world, login, { ...dr, stage: Holding }),
-              tries: ISSUES.mapBy(i =>
-                val tries = world.tries.get(i)
-                if (attempted.contains(i)) { total: tries.total + 1, byDrives: tries.byDrives + (if (dr.byHand) 0 else 1) } else tries
+              tries: if (attempted == Set()) world.tries else ISSUES.mapBy(i =>
+                val tries = if (world.tries.get(i).version == version) world.tries.get(i) else { ...NO_TRY, version: version }
+                if (attempted.contains(i))
+                  { ...tries, total: tries.total + 1, byDrives: tries.byDrives + (if (readsAlike and dr.dueTo.contains(i)) 1 else 0) }
+                else NO_TRY
               ),
               happened: world.happened
                 .union(if (dr.sawLapsed) Set("lockLapsed") else Set())
-                .union(if (attempted.exists(i => world.tries.get(i).total > 0)) Set("depsRetried") else Set()),
+                .union(if (attempted.exists(i => triesAt(world, version, i) > 0)) Set("depsRetried") else Set()),
             }
             held
           else depsEnded(lockDeleted(world, Set(dr.comment)), login, dr, "depsLockedOut")
@@ -1135,8 +1230,9 @@ module coordination {
       | Writing => depsEnded({
           ...lockDeleted(world, Set(dr.comment)),
           stale: Set(),
-          issues: judgedIssues(world.issues),
+          issues: ISSUES.mapBy(i => recordedBy(world.issues.get(i), version)),
           tries: UNTRIED,
+          lastRun: version,
           moved: world.moved.filter(i => claiming(world, i) or running(world, i)),
         }, login, dr, "")
     }
@@ -1196,12 +1292,51 @@ module coordination {
       m.awake,
       not(m.alive),
       w' = withMachine(w, login, x => {
-        ...x,
+        ...openedWith(x, x.depsVersion),
         alive: true,
         settled: false,
         terminals: x.terminals.filter(t => t.live),
         lastTick: -1,
       }),
+    },
+  }
+
+  action releases = all {
+    w.released < NEWEST,
+    w' = { ...w, released: w.released + 1 },
+  }
+
+  action installs(login: str): bool = all {
+    w.machines.get(login).depsVersion < w.released,
+    w' = withMachine(w, login, m => { ...m, depsVersion: w.released }),
+  }
+
+  pure def worksIn(world: World, login: str, tag: str, f: Machine => Machine): World =
+    val before = world.machines.get(login)
+    val changed = tagged(withMachine(world, login, f), tag)
+    {
+      ...changed,
+      moveTouchedRuns: world.moveTouchedRuns or changed.machines.get(login).terminals != before.terminals,
+    }
+
+  action movesUp(login: str): bool = all {
+    val m = w.machines.get(login)
+    val target = usable(m)
+    all {
+      up(m),
+      m.phase == Idle,
+      target > m.version,
+      w' = worksIn(w, login, "driveMoved", x => { ...x, version: target, label: target, highest: newestOf(Set(x.highest, target)) }),
+    },
+  }
+
+  action comesNotUp(login: str): bool = all {
+    val m = w.machines.get(login)
+    all {
+      up(m),
+      m.phase == Idle,
+      usable(m) > m.opened,
+      w' = worksIn(w, login, "moveFailed", x => { ...x, version: x.opened }),
     },
   }
 
@@ -1299,8 +1434,9 @@ module coordination {
     w.stale == Set(),
     w' = {
       ...withIssue(w, i, x => { ...x, touches: touchesOf(roll), judged: judgedOf(roll), designed: Set() }),
+      machines: MACHINES.mapBy(login => { ...w.machines.get(login), starts: w.machines.get(login).starts.set(i, 0) }),
       stale: w.stale.union(Set(i)),
-      tries: w.tries.set(i, { total: 0, byDrives: 0 }),
+      tries: w.tries.set(i, NO_TRY),
       moved: if (claiming(w, i) or running(w, i)) w.moved.union(Set(i)) else w.moved,
     },
   }
@@ -1418,6 +1554,23 @@ module coordination {
     any { restart(login), wake(login) }
   }
 
+  action drivesMove = {
+    nondet login = MACHINES.oneOf()
+    movesUp(login)
+  }
+
+  pure val VERSION_STEP_ODDS = 5
+
+  action versionsChange = {
+    nondet login = MACHINES.oneOf()
+    nondet roll = 1.to(VERSION_STEP_ODDS).oneOf()
+    any {
+      all { roll == 1, releases },
+      installs(login),
+      all { roll == 1, comesNotUp(login) },
+    }
+  }
+
   action machinesCrashBusy = {
     nondet login = MACHINES.oneOf()
     all {
@@ -1441,7 +1594,7 @@ module coordination {
       up(w.machines.get(login)),
       MACHINES.forall(x => w.machines.get(x).depsRuns.forall(r => not(r.byHand))),
       w' = {
-        ...withMachine(w, login, m => { ...m, depsRuns: m.depsRuns.union(Set(depsRunOf(w.serial, -1, true))) }),
+        ...withMachine(w, login, m => { ...m, depsRuns: m.depsRuns.union(Set(depsRunOf(w.serial, -1, true, m.depsVersion, Set()))) }),
         serial: w.serial + 1,
       },
     }
@@ -1495,6 +1648,8 @@ module coordination {
     runsResolve, runsResolve, runsResolve,
     othersMerge,
     othersMergeAgain, othersMergeAgain,
+    drivesMove, drivesMove, drivesMove, drivesMove, drivesMove, drivesMove,
+    versionsChange,
     machinesFall,
     machinesCrashBusy,
     machinesRecover,
@@ -1566,6 +1721,14 @@ module coordination {
 
   invariant noDepsLoop =
     ISSUES.forall(i => w.tries.get(i).byDrives < DEPS_TRIES + MACHINES.size())
+
+  invariant depsStartsBounded = not(w.startedTooOften)
+
+  invariant oldStartsNothing = not(w.startedBehind)
+
+  invariant neverLower = not(w.startedLower)
+
+  invariant movesKeepRuns = not(w.moveTouchedRuns)
 
   observation narrowRunsTogether = pairs((a, b) => sharesFile(a, b) and not(conflictingTouches(a, b))) != Set()
   observation conflictingRunsStale = w.stale != Set() and conflictingPairs != Set()
@@ -1648,6 +1811,10 @@ module coordination {
   observation depsLost = w.happened.contains("depsLost")
   observation depsRetried = w.happened.contains("depsRetried")
   observation depsGivenUp = w.happened.contains("depsGivenUp")
+  observation mismatchGivenUp = w.happened.contains("mismatchGivenUp")
+  observation driveMoved = w.happened.contains("driveMoved")
+  observation moveFailed = w.happened.contains("moveFailed")
+  observation heldBack = w.happened.contains("heldBack")
   observation depsByHand = w.happened.contains("depsByHand")
   observation runSuperseded = w.happened.contains("runSuperseded")
   observation orphanGone = w.happened.contains("orphanGone")

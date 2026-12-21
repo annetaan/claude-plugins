@@ -80,9 +80,9 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | --- | --- |
 | `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place; and one starting with `**[workflow]** Nothing left` that `issue.sh nothing-left` posts before it closes an issue that was cut and has nothing left to build |
 | `**[plan-issues]**` | `plan-issues`, on an issue it cut in an express run: one comment starting with `**[plan-issues]** Cut` that lists the planned issues, which `issue.sh cut` posts and rewrites in place |
-| `**[ex-deps]**` | `ex-deps`: one `**[ex-deps]** Dependencies` comment per issue it judges, a duplicate dashboard's closing comment, and the `**[ex-deps]** Lock: <login>` on `deps-dashboard`, lapsing 10 minutes after its last refresh |
+| `**[ex-deps]**` | `ex-deps`: one `**[ex-deps]** Dependencies` comment per issue it judges, a duplicate dashboard's closing comment, and the `**[ex-deps]** Lock: <login>` on `deps-dashboard`, which names the run's plugin version, lapsing 10 minutes after its last refresh |
 | `**[explain-decisions]**` | `explain-decision`, one comment with a picture per open `decision` issue |
-| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, a duplicate dashboard's closing comment, and on the `drive-dashboard` issue one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its runs, issues, announced takeover or give-back, weekly usage reading and issues left, and on the `queue-dashboard` issue one `**[ex-drive]** Ready: #<n>` per issue that a drive could start and has not |
+| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, a duplicate dashboard's closing comment, and on the `drive-dashboard` issue one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its plugin version, on a line `Needs:` the newer version it could not move to yet and why, its runs, issues, announced takeover or give-back, weekly usage reading and issues left, and on the `queue-dashboard` issue one `**[ex-drive]** Ready: #<n>` per issue that a drive could start and has not |
 
 **A comment with no marker is from a human.** A skill reads it as one.
 

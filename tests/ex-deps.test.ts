@@ -37,7 +37,8 @@ import {
 } from "./ex-deps-fakes.ts";
 import { fakeCommands } from "./fake-commands.ts";
 
-const script = join(import.meta.dirname, "../plugins/annetaan/skills/ex-deps/scripts/deps.sh");
+const plugin = join(import.meta.dirname, "../plugins/annetaan");
+const script = join(plugin, "skills/ex-deps/scripts/deps.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "ex-deps-"));
 after(() => {
@@ -137,6 +138,7 @@ const setup = (issues: readonly FakeIssue[], more: Partial<FakeState> = {}): voi
     lagging: false,
     unlisted: [],
     rivals: [],
+    lockTexts: [],
     issues: [...issues],
     ...more,
   };
@@ -883,7 +885,7 @@ test("a run creates the deps-dashboard issue, writes the report into its body af
   run({ 1: { files: ["a.ts"] }, 2: { files: ["a.ts"], needs: [1] } });
   const created = fakeState().issues.find((i) => i.number === 1001);
   assert.deepEqual([created?.title, created?.labels], ["ex-deps dashboard", ["deps-dashboard"]]);
-  assert.match(bodyOf(1001), new RegExp(`^Last run: me, \\S+, at ${headSha()}$`, "mu"));
+  assert.match(bodyOf(1001), new RegExp(`^Last run: me, \\S+, at ${headSha()}, `, "mu"));
   const needs = "## Needs\n\n- #2 waits on #1: #2 uses #1\n";
   assert.ok(bodyOf(1001).includes(needs), bodyOf(1001));
   assert.ok(
@@ -1014,6 +1016,26 @@ test("a run goes on with the deps dashboard it just created while the issue list
       .map((i) => i.number),
     [1001],
   );
+});
+
+test("a run writes its plugin version into the lock it posts, the lock it refreshes and Last run", () => {
+  setSetting(null);
+  setup([plain(1), dashboardIssue(50)]);
+  run();
+  const { version } = JSON.parse(
+    readFileSync(join(plugin, ".claude-plugin/plugin.json"), "utf8"),
+  ) as { readonly version: string };
+  const written = `plugin ${version} (working tree)`;
+  const locks = fakeState().lockTexts;
+  assert.equal(locks.length, 2);
+  for (const text of locks) {
+    assert.match(text, /^\*\*\[ex-deps\]\*\* Lock: me \(updated \S+, plugin .+\)$/u);
+    assert.ok(text.endsWith(`, ${written})`), text);
+  }
+  const last = bodyOf(50)
+    .split("\n")
+    .find((line) => line.startsWith("Last run: "));
+  assert.ok(last?.endsWith(`, at ${headSha()}, ${written}`), last);
 });
 
 test("a run counts its attempt before the judge starts, also one that then fails, and judges an issue tried twice all the same", () => {

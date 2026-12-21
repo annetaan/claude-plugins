@@ -4,8 +4,10 @@ import type { AgentState } from "../../../../scripts/pure/drive-terminal.ts";
 import type { Percent } from "../../../../scripts/pure/room.ts";
 import { SETTINGS_PATH } from "../../../../scripts/pure/settings-file.ts";
 import { DEPS_TRIES } from "../../../../scripts/pure/deps-dashboard.ts";
+import type { Needs } from "./dashboard.ts";
 import type { LeftIssue } from "./deal.ts";
 import { FAILING_LIMIT_MS, POLL_SECONDS, type DriveTerminal, type Start } from "./herdr.ts";
+import { MOVE_RETRY_MS } from "./move.ts";
 import type { PrRef, Wait } from "./pick.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
 
@@ -85,7 +87,15 @@ export type FailedItem = {
 
 type Failures = { readonly failed: readonly FailedItem[] };
 
+export type Versions = {
+  readonly version: string;
+  readonly needs: Needs | null;
+  readonly movesTo: string | null;
+  readonly moved: { readonly from: string; readonly to: string } | null;
+};
+
 export type GoodReport = Failures &
+  Versions &
   (
     | ({
         readonly status: "going";
@@ -151,6 +161,7 @@ const byIssueAndStep = (a: FailedPair, b: FailedPair): number =>
 
 const stateOf = (report: GoodReport): unknown => ({
   ...statedOf(report),
+  ...(report.needs === null ? {} : { needs: report.needs }),
   failed: report.failed
     .map(({ step, issue }): FailedPair => ({ step, issue }))
     .toSorted(byIssueAndStep),
@@ -240,7 +251,13 @@ const againOf = (step: FailedStep): string =>
 const failedLine = ({ step, issue, url, error }: FailedItem): string =>
   `- Could not ${FAILED_STEPS[step]} ${url ?? (issue === null ? "no issue" : `#${issue}`)} this time, and the drive tries again ${againOf(step)}: ${quoted(error)}.`;
 
+const movedLines = (report: Report): readonly string[] =>
+  report.status === "failing" || report.moved === null
+    ? []
+    : [`The drive moved from plugin ${report.moved.from} to ${report.moved.to}. Its runs go on.`];
+
 const eventLines = (report: Report): readonly string[] => [
+  ...movedLines(report),
   ...("started" in report ? report.started.map(startedLine) : []),
   ...report.closed.map(closedLine),
   ...report.returned.map(returnedLine),
@@ -275,7 +292,11 @@ const headlineOf = (report: Report): readonly string[] => {
     case "held":
       return heldLines(report);
     case "idle":
-      return ["Nothing works and nothing can start."];
+      return [
+        report.needs === null && report.movesTo === null
+          ? "Nothing works and nothing can start."
+          : "Nothing works.",
+      ];
     case "failing":
       return [
         `The drive's rounds have failed since ${localTimeOf(report.since)}. The first error: ${quoted(report.error)}`,
@@ -283,6 +304,23 @@ const headlineOf = (report: Report): readonly string[] => {
         "The runs going go on.",
       ];
   }
+};
+
+const behindLines = (report: Report): readonly string[] => {
+  if (report.status === "failing") {
+    return [];
+  }
+  if (report.movesTo !== null) {
+    return [
+      `The drive moves from plugin version ${report.version} to ${report.movesTo} next, and starts nothing before.`,
+    ];
+  }
+  return report.needs === null
+    ? []
+    : [
+        `The drive runs plugin version ${report.version} and starts nothing until it runs ${report.needs.version}, the newest version it knows of: ${quoted(report.needs.why)}`,
+        `After a failure it tries again every ${MOVE_RETRY_MS / 60_000} minutes. You can also update the plugin on this machine yourself in /plugin, and the drive then moves to it by itself. A drive that runs from a working tree has to be closed and started again from an installed plugin.`,
+      ];
 };
 
 const prLine = (pr: PrRef): string =>
@@ -294,6 +332,15 @@ const waitLines = (wait: Wait): readonly string[] => {
       return [
         `- ex-deps tried ${DEPS_TRIES} times to judge each of these and failed: ${wait.issues.join(" ")}`,
         "  The drive starts none of them until ex-deps has judged it, and tries an issue again once it is edited. You can also run /annetaan:ex-deps yourself.",
+      ];
+    case "unread":
+      return [
+        `- The drive started ex-deps ${DEPS_TRIES} times or more for each of these and still reads them as not judged: ${wait.issues.join(" ")}`,
+        `  This drive runs plugin version ${wait.drive}. The last ex-deps run that finished ran plugin version ${wait.deps ?? "unknown"}.`,
+        wait.drive === wait.deps
+          ? "  Run /annetaan:ex-deps yourself to see why."
+          : "  Two versions can read one text differently. Update the plugin on each machine that runs an older one, and its drive moves to it by itself.",
+        "  The drive starts none of them until it reads them as judged, and tries an issue again once it is edited.",
       ];
     case "hold":
       return [`- ${wait.url} holds back ${wait.blocks.join(" ")}`, "  Answer it and close it."];
@@ -350,6 +397,7 @@ export const reportText = (report: Report, telling: Telling): string => {
       : [];
   return [
     ...headlineOf(report),
+    ...behindLines(report),
     ...events,
     ...report.failed.map(failedLine),
     ...left,
@@ -421,7 +469,7 @@ export type StopReason =
   | "herdr"
   | "failing";
 
-export type Subcommand = "start" | "serve";
+export type Subcommand = "start" | "serve" | "up";
 
 export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
   "not-in-herdr": "this session does not run inside a terminal of a Herdr.app space",

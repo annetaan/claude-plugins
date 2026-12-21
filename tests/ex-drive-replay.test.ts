@@ -91,10 +91,14 @@ const heldByBoth = (assigned: { readonly a: number; readonly b: number }): unkno
   ask: false,
   cut: false,
   blocked: false,
+  version: int(1),
 });
 
 const NO_ROUND = {
-  lock: { holder: { id: int(-1), login: "", updated: int(-1) }, expiredIds: set() },
+  lock: {
+    holder: { id: int(-1), login: "", updated: int(-1), version: int(0) },
+    expiredIds: set(),
+  },
   silent: map(),
   contested: map(),
   judged: set(),
@@ -103,6 +107,7 @@ const NO_ROUND = {
   stale: set(),
   free: int(2),
   deps: "pick",
+  behind: false,
 };
 
 const stateAt = (issue: unknown, ops: readonly unknown[]): unknown => ({
@@ -113,9 +118,18 @@ const stateAt = (issue: unknown, ops: readonly unknown[]): unknown => ({
     heartbeats: map(),
     stale: set(),
     tries: map(),
+    lastRun: int(0),
     machines: map([
       "a",
-      { phase: of("Ticking", { now: int(0), round: NO_ROUND, ops }), terminals: set() },
+      {
+        phase: of("Ticking", { now: int(0), round: NO_ROUND, ops }),
+        terminals: set(),
+        version: int(1),
+        label: int(1),
+        depsVersion: int(1),
+        starts: map(),
+        counted: int(1),
+      },
     ]),
   },
 });

@@ -1,12 +1,14 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-
-type Version = readonly [number, number, number];
+import {
+  compareVersions,
+  versionOf,
+  type Version,
+} from "../plugins/annetaan/scripts/pure/version.ts";
 
 type Outcome = { readonly ok: boolean; readonly line: string };
 
-const THREE_INTEGERS = /^(\d+)\.(\d+)\.(\d+)$/;
 const VERSION_FIELD = /("version"\s*:\s*")[^"]*(")/;
 
 const parseVersion = (text: string): Version | null => {
@@ -20,18 +22,8 @@ const parseVersion = (text: string): Version | null => {
     return null;
   }
   const version: unknown = (data as Readonly<Record<string, unknown>>)["version"];
-  if (typeof version !== "string") {
-    return null;
-  }
-  const parts = THREE_INTEGERS.exec(version);
-  if (parts === null) {
-    return null;
-  }
-  return [Number(parts[1]), Number(parts[2]), Number(parts[3])];
+  return typeof version === "string" ? versionOf(version) : null;
 };
-
-const compareVersions = (a: Version, b: Version): number =>
-  a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 
 const withVersion = (text: string, next: string): string =>
   text.replace(VERSION_FIELD, (_, before: string, after: string) => `${before}${next}${after}`);

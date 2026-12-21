@@ -5,7 +5,10 @@ import {
   type AgentState,
   type CoreDetail,
 } from "../../../../scripts/pure/drive-terminal.ts";
+import type { StaleIssue } from "../../../../scripts/pure/deps-dashboard.ts";
 import { KEEP_DEFAULT, keepOf, type Percent } from "../../../../scripts/pure/room.ts";
+import { versionOf, versionText, type PluginVersion } from "../../../../scripts/pure/version.ts";
+import type { Failed, Moves } from "./move.ts";
 import type { HeldWhy } from "./report.ts";
 
 export type Kind = "workflow" | "deps";
@@ -18,6 +21,10 @@ export const SHOWN_LABEL = "annetaan.ex-drive.shown";
 export const ANSWERED_LABEL = "annetaan.ex-drive.answered";
 export const FAILING_LABEL = "annetaan.ex-drive.failing";
 export const UNSTARTED_LABEL = "annetaan.ex-drive.unstarted";
+export const DEPS_STARTS_LABEL = "annetaan.ex-drive.deps-starts";
+
+export const PLUGIN_LABEL = "annetaan.ex-drive.plugin";
+export const MOVES_LABEL = "annetaan.ex-drive.moves";
 
 export const WINDOW_SILENT = "the window did not answer";
 
@@ -269,6 +276,68 @@ export const unstartedOf = (detail: CoreDetail): ReadonlyMap<number, string> =>
 export const unstartedLine = (unstarted: ReadonlyMap<number, string>): string =>
   unstarted.size === 0 ? "" : JSON.stringify(Object.fromEntries(unstarted));
 
+const KEPT_OF_FINGERPRINT = 12;
+
+export const shortFingerprint = (fingerprint: string): string =>
+  fingerprint.slice(0, KEPT_OF_FINGERPRINT);
+
+export const depsStartsOf = (
+  detail: Pick<CoreDetail, "labels">,
+  own: PluginVersion,
+): ReadonlyMap<number, StaleIssue> => {
+  const kept = objectOf(detail.labels?.[DEPS_STARTS_LABEL] ?? "{}");
+  if (kept?.["version"] !== versionText(own)) {
+    return new Map();
+  }
+  return new Map(
+    Object.entries(kept["texts"] ?? {}).flatMap(([text, entry]: readonly [string, unknown]) => {
+      const number = countOf(text);
+      const { fingerprint, starts } = (entry ?? {}) as Readonly<Record<string, unknown>>;
+      return number === null || typeof fingerprint !== "string" || typeof starts !== "number"
+        ? []
+        : [[number, { number, fingerprint, tries: starts }] as const];
+    }),
+  );
+};
+
+export const depsStartsLine = (
+  starts: ReadonlyMap<number, StaleIssue>,
+  own: PluginVersion,
+): string =>
+  JSON.stringify({
+    version: versionText(own),
+    texts: Object.fromEntries(
+      [...starts.values()].map(({ number, fingerprint, tries }) => [
+        number,
+        { fingerprint, starts: tries },
+      ]),
+    ),
+  });
+
+const failedOf = (value: unknown): readonly Failed[] => {
+  const { to, why, atMs } = (value ?? {}) as Readonly<Record<string, unknown>>;
+  return typeof to === "string" &&
+    versionOf(to) !== null &&
+    typeof why === "string" &&
+    typeof atMs === "number"
+    ? [{ to, why, atMs }]
+    : [];
+};
+
+export const movesOf = (detail: Pick<CoreDetail, "labels">): Moves => {
+  const { seen, update, come } = objectOf(detail.labels?.[MOVES_LABEL] ?? "{}") ?? {};
+  return {
+    seen: typeof seen === "string" && versionOf(seen) !== null ? seen : null,
+    update: failedOf(update)[0] ?? null,
+    come: Array.isArray(come) ? come.flatMap(failedOf) : [],
+  };
+};
+
+export const movesLine = (moves: Moves): string =>
+  moves.seen === null && moves.update === null && moves.come.length === 0
+    ? ""
+    : JSON.stringify(moves);
+
 export const turnOf = (detail: CoreDetail): string => String(detail.turn ?? "none");
 
 export const heldLineOf = (detail: CoreDetail): HeldLine | null => {
@@ -314,11 +383,17 @@ export const serveArgv = (space: string, plugin: string, script: string): readon
   "/annetaan:ex-drive serve",
 ];
 
-export const driveLabels = (main: string, runs: number, keep: number): readonly string[] => [
+export const driveLabels = (
+  main: string,
+  runs: number,
+  keep: number,
+  plugin: string,
+): readonly string[] => [
   `${ROLE_LABEL}=drive`,
   `${CLONE_LABEL}=${main}`,
   `${RUNS_LABEL}=${runs}`,
   `${KEEP_LABEL}=${keep}`,
+  `${PLUGIN_LABEL}=${plugin}`,
 ];
 
 export const childRun = (

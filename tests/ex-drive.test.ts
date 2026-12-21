@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -11,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   fingerprintOf,
   renderRecord,
@@ -29,8 +31,16 @@ import {
   WAIT_CEILING_SECONDS,
   type Start,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
-import { attempted, triesOf, withStale } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
+import {
+  attempted,
+  renderDepsDashboard,
+  renderDepsLock,
+  triesOf,
+  withStale,
+} from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
+import { pause } from "../plugins/annetaan/scripts/clock.ts";
 import type { MacSleep } from "../plugins/annetaan/scripts/pmset.ts";
+import { MOVE_RETRY_MS } from "../plugins/annetaan/skills/ex-drive/scripts/pure/move.ts";
 import {
   heartbeatAt,
   renderHeartbeat,
@@ -52,6 +62,7 @@ import {
   type AssignedEvent,
   type ChangeAfter,
   type FakeIssue,
+  type FakePlugin,
   type FakeState,
   type HcWait,
   type Note,
@@ -61,6 +72,7 @@ import {
   type Usage,
 } from "./ex-drive-fakes.ts";
 import { answerInProcess, fakeCommands } from "./fake-commands.ts";
+import type { RunResult } from "../plugins/annetaan/scripts/command.ts";
 import { within } from "./within.ts";
 
 process.env["TZ"] = "UTC";
@@ -88,14 +100,46 @@ const commands = fakeCommands(
 );
 
 const { spawnSync } = process.getBuiltinModule("node:child_process");
+const OLD = "0.1.0";
+const NEW = "0.2.0";
+const copies = join(realpathSync(tmp), "cache/annetaan/annetaan");
+const copyOf = (version: string): string => join(copies, version);
+const DRIVE_SCRIPT = "skills/ex-drive/scripts/drive.sh";
+for (const version of [OLD, NEW]) {
+  cpSync(plugin, copyOf(version), { recursive: true });
+  writeFileSync(
+    join(copyOf(version), ".claude-plugin/plugin.json"),
+    JSON.stringify({ name: "annetaan", version }),
+  );
+}
+type Answers = Readonly<Record<string, RunResult>>;
+let brokenNew: Answers = {};
+let answeredByNew: readonly (readonly [string, string])[] = [];
 answerInProcess(commands.bin, fakes, {
-  [join(plugin, "scripts/cleanup.sh")]: (args) => cleanup(args),
-  [join(plugin, "scripts/room.sh")]: (args) => room(args),
+  ...Object.fromEntries(
+    [plugin, copyOf(OLD), copyOf(NEW)].flatMap((dir) => [
+      [join(dir, "scripts/cleanup.sh"), (args: readonly string[]) => cleanup(args)],
+      [join(dir, "scripts/room.sh"), (args: readonly string[]) => room(args)],
+    ]),
+  ),
+  [join(copyOf(NEW), DRIVE_SCRIPT)]: (args) => {
+    const command = args.join(" ");
+    const result = brokenNew[command] ?? newDrive(args);
+    answeredByNew = [...answeredByNew, [command, result.stdout]];
+    return result;
+  },
 });
 const { cleanup } = await import("../plugins/annetaan/scripts/cleanup.ts");
 const { room } = await import("../plugins/annetaan/scripts/room.ts");
 const { addWorktree } = await import("../plugins/annetaan/scripts/worktrees.ts");
 const { drive: runDrive } = await import("../plugins/annetaan/skills/ex-drive/scripts/drive.ts");
+type DriveModule = typeof import("../plugins/annetaan/skills/ex-drive/scripts/drive.ts");
+const driveAt = async (version: string): Promise<DriveModule["drive"]> => {
+  const path = join(copyOf(version), "skills/ex-drive/scripts/drive.ts");
+  return ((await import(pathToFileURL(path).href)) as DriveModule).drive;
+};
+const oldDrive = await driveAt(OLD);
+const newDrive = await driveAt(NEW);
 
 const base = {
   ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HC_"))),
@@ -172,7 +216,11 @@ const judged = (
 const SPACE = { id: "s1", name: "proj" };
 const CREATED = Date.parse("2026-12-01T00:00:00.000Z");
 
-const drive = (more: Readonly<Record<string, string>> = {}, keep = 10): Terminal => ({
+const drive = (
+  more: Readonly<Record<string, string>> = {},
+  keep = 10,
+  copy = plugin,
+): Terminal => ({
   address: "t1",
   agent: "claude-code",
   state: "live",
@@ -180,7 +228,9 @@ const drive = (more: Readonly<Record<string, string>> = {}, keep = 10): Terminal
   status_ms: CREATED,
   created_ms: CREATED,
   labels: {
-    ...Object.fromEntries(driveLabels(work, 2, keep).map((l) => l.split(/=(.*)/su).slice(0, 2))),
+    ...Object.fromEntries(
+      driveLabels(work, 2, keep, copy).map((l) => l.split(/=(.*)/su).slice(0, 2)),
+    ),
     ...more,
   },
   argv: [],
@@ -238,6 +288,7 @@ const setup = (more: {
   readonly hcText?: string;
   readonly rmFailsOnce?: boolean;
   readonly lsErrors?: string | null | readonly (string | null)[];
+  readonly plugin?: FakePlugin;
   readonly timeline?: Readonly<Record<number, readonly AssignedEvent[]>>;
   readonly labelEvents?: Readonly<Record<number, readonly LabelEvent[]>>;
   readonly openPrs?: readonly OpenPr[];
@@ -287,6 +338,7 @@ const setup = (more: {
     hcText: more.hcText ?? null,
     rmFailsOnce: more.rmFailsOnce ?? false,
     lsErrors: more.lsErrors ?? null,
+    plugin: more.plugin ?? null,
   });
   rmSync(callsFile, { force: true });
   rmSync(letGoFile, { force: true });
@@ -315,11 +367,15 @@ const asTerminal = (from: Env, self: string | null): Env => ({
   ...(self === null ? {} : { HC_TERMINAL_ID: self }),
 });
 
-const called: Way = (args, self) => {
-  const { code, stdout, stderr } = within(work, asTerminal(env, self), () => runDrive(args));
-  assert.deepEqual(commands.strays(), [], "these fakes were started as processes");
-  return { status: code, stdout, stderr };
-};
+const calledIn =
+  (run: DriveModule["drive"]): Way =>
+  (args, self) => {
+    const { code, stdout, stderr } = within(work, asTerminal(env, self), () => run(args));
+    assert.deepEqual(commands.strays(), [], "these fakes were started as processes");
+    return { status: code, stdout, stderr };
+  };
+
+const called: Way = calledIn(runDrive);
 
 const started: Way = (args, self) =>
   spawnSync(script, args, { cwd: work, env: asTerminal(executables, self), encoding: "utf8" });
@@ -575,6 +631,8 @@ const heartbeatBody = (
 ): string =>
   renderHeartbeat({
     login,
+    version: { version: "0.1.0", released: true },
+    needs: null,
     runs: 2,
     free: 2,
     heldUntil: null,
@@ -696,7 +754,7 @@ test("start opens the ex-drive tab with the restricted serve argv", () => {
     "/annetaan:ex-drive serve",
   ]);
   assert.deepEqual(hcCalls(got.calls, "label"), [
-    ["label", "--json", "t9", ...driveLabels(work, 3, 10)],
+    ["label", "--json", "t9", ...driveLabels(work, 3, 10, plugin)],
   ]);
   assert.ok(
     !childRun(work, SPACE, { kind: "workflow", issue: 5, url: "u" }, drivePath, SESSION).some(
@@ -719,7 +777,7 @@ test("start takes runs=<n> and keep=<n> in any order", () => {
     setup({ tabs: { main: ["t0"] } });
     const got = ran(["start", ...words], "t0");
     assert.deepEqual(hcCalls(got.calls, "label"), [
-      ["label", "--json", "t9", ...driveLabels(work, 4, 20)],
+      ["label", "--json", "t9", ...driveLabels(work, 4, 20, plugin)],
     ]);
     assert.deepEqual([runsOf(got.out), keptOf(got.out)], ["4", "20"]);
   }
@@ -803,7 +861,10 @@ test("a round starts ex-deps with no lock comment and picks nothing while ex-dep
   assert.match(reportOf(got.out), /^Dashboard: https:\/\/github\.com\/o\/r\/issues\/100$/mu);
   assert.deepEqual(hcCalls(got.calls, "run"), [runArgs({ kind: "deps", issue: null, url: null })]);
   assert.ok(hcCalls(got.calls, "run")[0]?.includes("--no-notify"));
-  assert.deepEqual(labelCalls(got.calls), []);
+  assert.deepEqual(
+    labelCalls(got.calls),
+    depsStartsIn(got.calls).map((label) => ["t1", label]),
+  );
   assert.deepEqual(lockNotes(), []);
   assert.ok(
     commentWrites(got.calls).every((line) => /Machine: |Ready: #/u.test(line)),
@@ -856,7 +917,10 @@ test("flow 1: a failed judgement is tried once more, and the drive then goes on 
   const fingerprint = fingerprintOf({ title: "Issue 5", body: "Body of 5." });
   const round = () => {
     const got = serveAsked();
-    assert.deepEqual(labelCalls(got.calls), []);
+    assert.deepEqual(
+      labelCalls(got.calls),
+      depsStartsIn(got.calls).map((label) => ["t1", label]),
+    );
     return { out: got.out, runs: hcCalls(got.calls, "run") };
   };
   const depsFails = (): void => {
@@ -902,6 +966,158 @@ test("flow 1: a failed judgement is tried once more, and the drive then goes on 
   }
   saveFake(edited);
   assert.deepEqual(round().runs, deps);
+});
+
+const DEPS_STARTS = "annetaan.ex-drive.deps-starts";
+
+const depsStartsIn = (calls: readonly (readonly string[])[]): readonly string[] =>
+  labelCalls(calls).flatMap((call) => call.filter((label) => label.startsWith(`${DEPS_STARTS}=`)));
+
+const recordOf = (fingerprint: string): string =>
+  renderRecord({ fingerprint, files: [], needs: [], owned: [], keptOff: [] });
+
+const OTHER_READING = "0".repeat(64);
+
+const OTHER_VERSION = "0.0.1";
+
+const depsRanBy = (version: string): string =>
+  renderDepsDashboard({
+    login: "other",
+    at: "2026-12-01T00:00:00.000Z",
+    sha: "abc1234",
+    version: { version, released: true },
+    needs: [],
+    waitsOnYou: [],
+    conflicts: [],
+    stale: [],
+  });
+
+const readDifferently = (terminal: Terminal = drive()): void => {
+  setup({
+    terminals: [terminal],
+    issues: [
+      plain(5, { comments: [recordOf(OTHER_READING)] }),
+      ...judged([plain(6)]),
+      dashboardIssue(50),
+      { ...depsDashboardIssue(60), body: depsRanBy(OTHER_VERSION) },
+    ],
+  });
+};
+
+const issueChanged = (number: number, change: (issue: FakeIssue) => FakeIssue): void => {
+  const state = fakeState();
+  saveFake({
+    ...state,
+    issues: state.issues.map((found) => (found.number === number ? change(found) : found)),
+  });
+};
+
+const depsEnds = (): void => {
+  const state = fakeState();
+  saveFake({
+    ...state,
+    terminals: state.terminals.map((t) =>
+      t.labels["annetaan.ex-drive"] === "deps" ? { ...t, status: { state: "done" } } : t,
+    ),
+  });
+};
+
+const depsStartsOver = (rounds: number, between: (round: number) => void = depsEnds): number =>
+  Array.from({ length: rounds }, (_, index) => {
+    const { calls } = serveAsked();
+    between(index);
+    return hcCalls(calls, "run").filter((call) => call.includes("annetaan.ex-drive=deps")).length;
+  }).reduce((sum, starts) => sum + starts, 0);
+
+test("ex-deps is not started without end for a text two versions read differently", () => {
+  readDifferently();
+  const rounds = Array.from({ length: 8 }, () => {
+    const { calls, out } = serveAsked();
+    depsEnds();
+    return { runs: hcCalls(calls, "run"), out };
+  });
+  const deps = runArgs({ kind: "deps", issue: null, url: null });
+  assert.deepEqual(
+    rounds.flatMap(({ runs }) => runs).filter((run) => run.at(-1) === deps.at(-1)),
+    [deps, deps],
+  );
+  assert.deepEqual(
+    rounds.flatMap(({ out }) => startedIssues(out)).filter((issue) => issue !== null),
+    [6],
+  );
+  assert.deepEqual([...triesOf(issueNow(60)?.body ?? "")], []);
+  assert.equal(issueNow(60)?.body, depsRanBy(OTHER_VERSION));
+  issueChanged(6, (found) => ({ ...found, state: "CLOSED", closedAt: "2026-12-01T00:00:00Z" }));
+  const merged = fakeState();
+  saveFake({
+    ...merged,
+    terminals: merged.terminals.map((t) => (t.address === "t1" ? t : { ...t, state: "finished" })),
+  });
+  const idle = serveAsked();
+  assert.equal(idle.out["status"], "idle");
+  assert.deepEqual(hcCalls(idle.calls, "run"), []);
+  const told = reportOf(idle.out);
+  assert.match(told, /not judged: https:\/\/github\.com\/o\/r\/issues\/5$/mu);
+  assert.ok(told.includes(OWN_VERSION) && told.includes(OTHER_VERSION), told);
+  assert.doesNotMatch(told, /ex-deps tried/u);
+});
+
+test("a text whose record goes back and forth between two versions starts ex-deps 2 times in all", () => {
+  readDifferently();
+  issueChanged(5, (found) => ({ ...found, blockedBy: [6] }));
+  const own = fingerprintOf({ title: "Issue 5", body: "Body of 5." });
+  const flipped = (round: number): void => {
+    depsEnds();
+    issueChanged(5, (found) => ({
+      ...found,
+      comments: [recordOf(round % 2 === 0 ? own : OTHER_READING)],
+    }));
+  };
+  assert.equal(depsStartsOver(12, flipped), 2);
+});
+
+test("an edit of the issue, or a count of another version of the drive, starts ex-deps again", () => {
+  readDifferently();
+  assert.equal(depsStartsOver(6), 2);
+  issueChanged(5, (found) => ({ ...found, body: "Rewritten." }));
+  assert.equal(depsStartsOver(6), 2);
+  const kept = driveLabelsNow()[DEPS_STARTS] ?? "";
+  assert.ok(kept.includes(`"${OWN_VERSION}"`), kept);
+  changed("t1", (t) => ({
+    ...t,
+    labels: { ...t.labels, [DEPS_STARTS]: kept.replace(OWN_VERSION, OTHER_VERSION) },
+  }));
+  assert.equal(depsStartsOver(6), 2);
+});
+
+test("a round that wants ex-deps and starts none counts no start", () => {
+  setup({ terminals: [drive()], issues: [plain(5), plain(6)], usage: FULL });
+  const held = serveAsked();
+  assert.equal(held.out["status"], "held");
+  assert.deepEqual(depsStartsIn(held.calls), []);
+  setup({
+    terminals: [drive()],
+    issues: [plain(5), plain(6), dashboardIssue(50), depsDashboardIssue(60)],
+    notes: [depsLock(1, 60, "other", 60_000)],
+  });
+  const locked = serveAsked();
+  assert.deepEqual(hcCalls(locked.calls, "run"), []);
+  assert.deepEqual(depsStartsIn(locked.calls), []);
+  const freed = fakeState();
+  saveFake({ ...freed, notes: freed.notes.filter((n) => n.id !== 1) });
+  const starting = serveAsked();
+  assert.equal(depsStartsIn(starting.calls).length, 1);
+  const orders = starting.calls.filter(
+    ([command, verb]) => command === "hc" && (verb === "label" || verb === "run"),
+  );
+  assert.deepEqual(
+    orders
+      .map((call) =>
+        call[1] === "run" ? "run" : call.some((l) => l.startsWith(DEPS_STARTS)) ? "count" : "other",
+      )
+      .filter((kind) => kind !== "other"),
+    ["count", "run"],
+  );
 });
 
 test("a round that closes its ex-deps terminal under another run's live lock starts nothing until the lock is free", () => {
@@ -1837,9 +2053,9 @@ test("start keep=<n> labels the new drive and prints keep", () => {
   const got = ran(["start", "keep=5"], "t0");
   assert.equal(keptOf(got.out), "5");
   assert.deepEqual(hcCalls(got.calls, "label"), [
-    ["label", "--json", "t9", ...driveLabels(work, 3, 5)],
+    ["label", "--json", "t9", ...driveLabels(work, 3, 5, plugin)],
   ]);
-  assert.ok(driveLabels(work, 2, 5).includes("annetaan.ex-drive.keep=5"));
+  assert.ok(driveLabels(work, 2, 5, plugin).includes("annetaan.ex-drive.keep=5"));
   setup({ tabs: { main: ["t0"] } });
   const both = ran(["start", "keep=0", "runs=3"], "t0");
   assert.deepEqual([runsOf(both.out), keptOf(both.out)], ["3", "0"]);
@@ -2353,6 +2569,52 @@ test("a round writes the dashboard body while no slot is free", () => {
   assert.match(body, /^- #5 Issue 5 \(`me`\)$/mu);
   assert.deepEqual(lockNotes(), []);
   assert.match(heartbeatOf(ME)?.body ?? "", /^Runs: 2 going, 0 of 2 free$/mu);
+});
+
+const OWN_VERSION = `${
+  (
+    JSON.parse(readFileSync(join(plugin, ".claude-plugin/plugin.json"), "utf8")) as {
+      readonly version: string;
+    }
+  ).version
+} (working tree)`;
+
+const versionsIn = (dashboard: number): readonly string[] => {
+  const body = issueNow(dashboard)?.body ?? "";
+  return body
+    .slice(body.indexOf("## Versions"))
+    .split("\n")
+    .filter((line) => line.startsWith("- "));
+};
+
+test("the first round writes its plugin version into the heartbeat it creates and into the dashboard, and the next round edits no body", () => {
+  afterDeps({ issues: judged([plain(9, { labels: ["ask"] }), dashboardIssue(50)]) });
+  serveAsked();
+  assert.ok(ownComment().split("\n").includes(`Version: ${OWN_VERSION}`), ownComment());
+  assert.deepEqual(versionsIn(50), [`- \`${ME}\`: ${OWN_VERSION}`]);
+  const second = serveAsked();
+  assert.ok(
+    !ghLines(second.calls).some((line) => line.startsWith("api -X PATCH repos/o/r/issues/50 ")),
+  );
+});
+
+test("the dashboard shows the version each heartbeat names, unknown without one, and its own in place of an older one", () => {
+  const older = heartbeatBody("older", []).replace("Version: 0.1.0\n", "");
+  afterDeps({
+    issues: judged([plain(9, { labels: ["ask"] }), dashboardIssue(50)]),
+    notes: [
+      note(1, 50, "gone", heartbeatBody("gone", []), 60 * 60_000),
+      note(2, 50, ME, heartbeatBody(ME, []), 60_000),
+      note(3, 50, "older", older, 60_000),
+    ],
+  });
+  serveAsked();
+  assert.deepEqual(versionsIn(50), [
+    "- `gone`: 0.1.0, silent",
+    `- \`${ME}\`: ${OWN_VERSION}`,
+    "- `older`: unknown",
+  ]);
+  assert.ok(ownComment().split("\n").includes(`Version: ${OWN_VERSION}`), ownComment());
 });
 
 test("a round edits the dashboard body only when it changed", () => {
@@ -4446,4 +4708,410 @@ test("an issue GitHub no longer has leaves its entry waiting and stops no round"
   saveFake({ ...now, issues: now.issues.filter((i) => i.number !== 5) });
   assert.equal(serveAsked().out["status"], "idle");
   assert.equal(letGoes().length, 1);
+});
+
+const PLUGIN = "annetaan.ex-drive.plugin";
+const MOVES = "annetaan.ex-drive.moves";
+
+const byOld: Way = calledIn(oldDrive);
+
+const UPDATE_CALL = [
+  "claude",
+  "plugin",
+  "update",
+  "annetaan@annetaan",
+  "--scope",
+  "user",
+  "--json",
+] as const;
+
+const updateSaid = (outcome: string, message = "m"): string =>
+  `${JSON.stringify({ command: "update", outcome, message })}\n`;
+
+const UPDATED: FakePlugin["update"] = { code: 0, stdout: updateSaid("ok"), gives: NEW };
+
+const autoUpdatesSet = (autoUpdate: boolean): void => {
+  mkdirSync(join(home, ".claude/plugins"), { recursive: true });
+  writeFileSync(
+    join(home, ".claude/plugins/known_marketplaces.json"),
+    JSON.stringify({ annetaan: { autoUpdate } }),
+  );
+};
+
+type MoveSetup = {
+  readonly versions?: readonly string[];
+  readonly update?: FakePlugin["update"];
+  readonly notes?: readonly Note[];
+  readonly lastRun?: string;
+  readonly broken?: Answers;
+  readonly autoUpdate?: boolean;
+  readonly labels?: Readonly<Record<string, string>>;
+  readonly depsDue?: boolean;
+};
+
+const oldDriveWith = (more: MoveSetup): void => {
+  brokenNew = more.broken ?? {};
+  answeredByNew = [];
+  autoUpdatesSet(more.autoUpdate ?? true);
+  setup({
+    terminals: [drive(more.labels ?? {}, 30, copyOf(OLD)), child("t3", "run", 6, true, "working")],
+    tabs: { "ex-drive": ["t1"], "#6": ["t3"] },
+    issues: [
+      ...judged([plain(5), plain(6, { labels: ["driving"], assignees: [ME] })]),
+      ...(more.depsDue === true ? [plain(7)] : []),
+      dashboardIssue(50),
+      { ...depsDashboardIssue(60), body: depsRanBy(more.lastRun ?? OLD) },
+    ],
+    notes: more.notes ?? [],
+    plugin: {
+      versions: more.versions ?? [OLD],
+      copies,
+      update: more.update ?? UPDATED,
+    },
+  });
+};
+
+const otherOn = (version: string, more: Partial<HeartbeatInput> = {}, agoMs = 60_000): Note =>
+  note(
+    1,
+    50,
+    "other",
+    heartbeatBody("other", [], { version: { version, released: true }, free: 0, ...more }),
+    agoMs,
+  );
+
+const theRun = (): Terminal | undefined => fakeState().terminals.find((t) => t.address === "t3");
+
+const updateCalls = (calls: readonly (readonly string[])[]): readonly (readonly string[])[] =>
+  calls.filter(([command, , verb]) => command === "claude" && verb === "update");
+
+const MOVED = `The drive moved from plugin ${OLD} to ${NEW}. Its runs go on.`;
+
+const minutesPass = (ms: number): void => {
+  changed("t1", (t) => ({
+    ...t,
+    labels: {
+      ...t.labels,
+      [MOVES]: (t.labels[MOVES] ?? "").replaceAll(
+        /"atMs":(\d+)/gu,
+        (_, at: string) => `"atMs":${Number(at) - ms}`,
+      ),
+    },
+  }));
+};
+
+const startsNothing = (got: ReturnType<typeof ran>): void => {
+  assert.deepEqual(hcCalls(got.calls, "run"), []);
+  assert.deepEqual(
+    hcCalls(got.calls, "kill").concat(hcCalls(got.calls, "rm")),
+    [],
+    "the going run is left alone",
+  );
+  assert.equal(theRun()?.state, "live");
+};
+
+const isHeldBack = (got: ReturnType<typeof ran>, why: string, needs = NEW): void => {
+  startsNothing(got);
+  assert.match(ownComment(), /^Runs: 1 going, 0 of 2 free$/mu);
+  assert.ok(ownComment().split("\n").includes(`Needs: ${needs}: ${why}`), ownComment());
+  assert.ok(
+    versionsIn(50).includes(`- \`${ME}\`: ${OLD}, needs ${needs} and starts nothing: \`${why}\``),
+    versionsIn(50).join("\n"),
+  );
+};
+
+test("a drive moves to a newer installed version", () => {
+  oldDriveWith({ versions: [OLD, NEW] });
+  const before = theRun();
+  const found = serveAsked("t1", byOld);
+  startsNothing(found);
+  assert.match(reportOf(found.out), /moves from plugin version 0\.1\.0 to 0\.2\.0 next/u);
+  assert.equal(driveLabelsNow()[PLUGIN], copyOf(OLD));
+  assert.equal(answeredByNew.length, 0);
+  waitingWith("timeout");
+  const moved = serveAnswered("t1", byOld);
+  assert.deepEqual(
+    answeredByNew.map(([command]) => command),
+    ["up", "serve"],
+  );
+  assert.deepEqual(moved.out, JSON.parse(answeredByNew[1]?.[1] ?? ""));
+  assert.deepEqual(startedIssues(moved.out), [5]);
+  const later = serveAsked("t1", byOld);
+  const told = [found, moved, later].map(({ out }) => reportOf(out));
+  assert.deepEqual(
+    told.map((text) => text.split("\n").filter((line) => line === MOVED).length),
+    [0, 1, 0],
+  );
+  assert.deepEqual(theRun(), before);
+  const labels = driveLabelsNow();
+  assert.deepEqual(
+    [
+      labels["annetaan.ex-drive.runs"],
+      labels["annetaan.ex-drive.keep"],
+      labels[PLUGIN],
+      labels[MOVES],
+    ],
+    ["2", "30", copyOf(NEW), undefined],
+  );
+  for (const { calls } of [found, moved, later]) {
+    assert.deepEqual(updateCalls(calls), []);
+    assert.ok(!hcCalls(calls, "label").some((call) => call.includes("t3")));
+  }
+});
+
+test("a round that finds the newer version answers a message, tells what ended, and the next one answers in the newer copy", () => {
+  oldDriveWith({ versions: [OLD, NEW] });
+  issueChanged(6, (found) => ({ ...found, state: "CLOSED", closedAt: "1970-01-01T00:00:00Z" }));
+  changed("t3", (t) => ({ ...t, status: { state: "done" } }));
+  waitingWith("timeout");
+  const found = serveAnswered("t1", byOld);
+  assert.deepEqual(eventsOf(found.out).closed, ["workflow 6"]);
+  assert.deepEqual(hcCalls(found.calls, "run"), []);
+  assert.deepEqual(hcCalls(found.calls, "wait").length, 1);
+  const answered = serveAsked("t1", byOld);
+  assert.ok(reportOf(answered.out).startsWith("1 of 2 runs are going."), reportOf(answered.out));
+  assert.ok(reportOf(answered.out).includes(MOVED));
+  assert.deepEqual(eventsOf(answered.out).closed, []);
+});
+
+test("a going ex-deps outlives a move, and the first round of the newer version that fails leaves the move to the next one", () => {
+  oldDriveWith({ versions: [NEW] });
+  const state = fakeState();
+  saveFake({
+    ...state,
+    terminals: [...state.terminals, child("t4", "deps", null, true, "working")],
+    failsOnce: "repo view --json nameWithOwner",
+  });
+  const failed = serveAsked("t1", byOld);
+  assert.equal(failed.out["status"], "failing");
+  assert.ok(!reportOf(failed.out).includes(MOVED));
+  assert.equal(driveLabelsNow()[PLUGIN], copyOf(OLD));
+  const next = serveAsked("t1", byOld);
+  assert.ok(reportOf(next.out).includes(MOVED), reportOf(next.out));
+  assert.equal(driveLabelsNow()[PLUGIN], copyOf(NEW));
+  assert.equal(fakeState().terminals.find((t) => t.address === "t4")?.state, "live");
+});
+
+test("a newer version on another machine is fetched", () => {
+  const signals: readonly MoveSetup[] = [
+    { notes: [otherOn(NEW)] },
+    {
+      notes: [
+        note(
+          1,
+          60,
+          "other",
+          renderDepsLock("other", new Date().toISOString(), { version: NEW, released: true }),
+          60_000,
+        ),
+      ],
+    },
+    { lastRun: NEW },
+  ];
+  for (const signal of signals) {
+    oldDriveWith(signal);
+    const fetching = serveAsked("t1", byOld);
+    startsNothing(fetching);
+    assert.deepEqual(updateCalls(fetching.calls), [UPDATE_CALL]);
+    assert.equal(answeredByNew.length, 0);
+    const moved = serveAsked("t1", byOld);
+    assert.ok(reportOf(moved.out).includes(MOVED), reportOf(moved.out));
+    assert.deepEqual(updateCalls(moved.calls), []);
+  }
+});
+
+test("a failed update holds the drive back", () => {
+  const failures: readonly (readonly [FakePlugin["update"], string])[] = [
+    [{ code: 1, stdout: updateSaid("failed", "no `git`\nhere"), gives: OLD }, "no git here"],
+    [{ code: 143, stdout: "", gives: OLD }, "cut off at its time limit:"],
+    [{ code: 0, stdout: updateSaid("ok"), gives: OLD }, `the marketplace offers ${OLD}`],
+  ];
+  for (const [update, why] of failures) {
+    oldDriveWith({ notes: [otherOn(NEW)], update, depsDue: true });
+    waitingWith("timeout");
+    const first = serveAnswered("t1", byOld);
+    isHeldBack(first, why);
+    assert.deepEqual(updateCalls(first.calls), [UPDATE_CALL]);
+    const told = reportOf(first.out);
+    assert.ok(told.includes(OLD) && told.includes(NEW) && told.includes(why), told);
+    waitingWith(["timeout", "news"]);
+    changed("t1", (t) => ({ ...t, labels: { ...t.labels, [ANSWERED]: String(t.turn ?? "none") } }));
+    const again = ran(["serve"], "t1", byOld);
+    isHeldBack(again, why);
+    assert.deepEqual(updateCalls(again.calls), []);
+    assert.equal(again.out["status"], "going");
+    minutesPass(MOVE_RETRY_MS - 60_000);
+    assert.deepEqual(updateCalls(serveAsked("t1", byOld).calls), []);
+    minutesPass(60_000);
+    assert.deepEqual(updateCalls(serveAsked("t1", byOld).calls), [UPDATE_CALL]);
+  }
+});
+
+test("a drive held back tells its state once", () => {
+  oldDriveWith({ notes: [otherOn(NEW)], autoUpdate: false });
+  waitingWith(["timeout", "timeout", "message"]);
+  const first = serveAnswered("t1", byOld);
+  assert.ok(reportOf(first.out).includes("auto updates of the plugin are off"));
+  const second = serveAnswered("t1", byOld);
+  assert.equal(hcCalls(second.calls, "wait").length, 2);
+  oldDriveWith({ notes: [otherOn(NEW)], autoUpdate: false });
+  serveAsked("t1", byOld);
+  const state = fakeState();
+  saveFake({ ...state, notes: state.notes.filter((n) => n.login !== "other") });
+  waitingWith("timeout");
+  const free = serveAnswered("t1", byOld);
+  assert.deepEqual(startedIssues(free.out), [5]);
+  assert.ok(!reportOf(free.out).includes("starts nothing"));
+});
+
+test("a new drive that does not come up leaves the old one working", () => {
+  const failures: readonly (readonly [Answers, string])[] = [
+    [{ up: { code: 1, stdout: "", stderr: "drive: broken\n" } }, "exit 1: drive: broken"],
+    [{ up: { code: 143, stdout: "", stderr: "" } }, "cut off at its time limit:"],
+    [{ serve: { code: 1, stdout: "", stderr: "SyntaxError: x\n" } }, "exit 1: SyntaxError: x"],
+  ];
+  for (const [broken, said] of failures) {
+    oldDriveWith({ versions: [NEW], broken, depsDue: true });
+    const state = fakeState();
+    saveFake({
+      ...state,
+      terminals: [...state.terminals, child("t4", "deps", null, true, "done")],
+    });
+    if (broken["serve"] !== undefined) {
+      const crashed = serveAsked("t1", byOld);
+      assert.deepEqual(crashed.out, { status: "failing", report: "" });
+    }
+    const works = serveAsked("t1", byOld);
+    assert.deepEqual(hcCalls(works.calls, "run"), []);
+    assert.deepEqual(eventsOf(works.out).closed, ["deps"]);
+    const why = `plugin ${NEW} did not come up: ${said}`;
+    assert.ok(reportOf(works.out).includes(why), reportOf(works.out));
+    assert.ok(ownComment().split("\n").includes(`Needs: ${NEW}: ${why}`), ownComment());
+    assert.equal(driveLabelsNow()[PLUGIN], copyOf(OLD));
+    const asked = answeredByNew.length;
+    minutesPass(MOVE_RETRY_MS - 60_000);
+    isHeldBack(serveAsked("t1", byOld), why);
+    assert.equal(answeredByNew.length, asked);
+    brokenNew = {};
+    minutesPass(60_000);
+    const moved = serveAsked("t1", byOld);
+    assert.ok(reportOf(moved.out).includes(MOVED), reportOf(moved.out));
+    assert.equal(driveLabelsNow()[MOVES], undefined);
+  }
+});
+
+test("a list that cannot be read lets no drive start runs on a version it saw a newer one than", () => {
+  const unread = "the installed plugins could not be read";
+  const listed = (plugin: FakePlugin | null): void => {
+    saveFake({ ...fakeState(), plugin });
+  };
+  oldDriveWith({ versions: [NEW], broken: { up: { code: 1, stdout: "", stderr: "broken\n" } } });
+  const why = `plugin ${NEW} did not come up: exit 1: broken`;
+  isHeldBack(serveAsked("t1", byOld), why);
+  const { plugin } = fakeState();
+  listed(null);
+  isHeldBack(serveAsked("t1", byOld), why);
+  minutesPass(MOVE_RETRY_MS);
+  startsNothing(serveAsked("t1", byOld));
+  assert.match(ownComment(), new RegExp(`^Needs: ${NEW}: ${unread}`, "mu"));
+  listed(plugin);
+  assert.equal(answeredByNew.length, 1);
+
+  oldDriveWith({ versions: [OLD, NEW] });
+  assert.match(reportOf(serveAsked("t1", byOld).out), /moves from plugin version/u);
+  const { plugin: both } = fakeState();
+  listed(null);
+  startsNothing(serveAsked("t1", byOld));
+  assert.match(ownComment(), new RegExp(`^Needs: ${NEW}: ${unread}`, "mu"));
+  listed(both);
+  serveAnswered("t1", byOld);
+  assert.equal(driveLabelsNow()[PLUGIN], copyOf(NEW));
+});
+
+test("a drive held back by a copy that did not come up returns from its rounds once 10 minutes are over", () => {
+  const failed = { to: NEW, why: "w", atMs: Date.now() - MOVE_RETRY_MS + 1_500 };
+  oldDriveWith({
+    versions: [NEW],
+    labels: { [MOVES]: JSON.stringify({ update: null, come: [failed] }) },
+  });
+  serveAsked("t1", byOld);
+  assert.equal(answeredByNew.length, 0);
+  waitingWith("timeout");
+  changed("t1", (t) => ({ ...t, labels: { ...t.labels, [ANSWERED]: String(t.turn ?? "none") } }));
+  pause(1_600);
+  const moved = ran(["serve"], "t1", byOld);
+  assert.ok(reportOf(moved.out).includes(MOVED), reportOf(moved.out));
+});
+
+test("an older copy that works in place of the one that worked starts nothing", () => {
+  oldDriveWith({
+    labels: { [PLUGIN]: copyOf(NEW) },
+    broken: { up: { code: 1, stdout: "", stderr: "gone" } },
+  });
+  isHeldBack(serveAsked("t1", byOld), `plugin ${NEW} did not come up: exit 1: gone`);
+  assert.equal(driveLabelsNow()[PLUGIN], copyOf(NEW));
+});
+
+test("auto updates off and a working tree update nothing", () => {
+  oldDriveWith({ notes: [otherOn(NEW)], autoUpdate: false });
+  const off = serveAsked("t1", byOld);
+  isHeldBack(off, "auto updates of the plugin are off");
+  assert.deepEqual(updateCalls(off.calls), []);
+  const state = fakeState();
+  saveFake({ ...state, plugin: { versions: [NEW], copies, update: UPDATED } });
+  const byHand = serveAsked("t1", byOld);
+  assert.ok(reportOf(byHand.out).includes(MOVED), reportOf(byHand.out));
+  setup({
+    terminals: [drive()],
+    issues: judged([plain(5), dashboardIssue(50)]),
+    notes: [otherOn("99.0.0")],
+  });
+  const tree = serveAsked();
+  assert.deepEqual(claudeCalls(tree.calls), []);
+  assert.deepEqual(hcCalls(tree.calls, "run"), []);
+  assert.ok(
+    versionsIn(50).includes(
+      `- \`${ME}\`: ${OWN_VERSION}, needs 99.0.0 and starts nothing: \`the drive runs from a working tree\``,
+    ),
+    versionsIn(50).join("\n"),
+  );
+});
+
+test("a lower or an unknown version moves nothing", () => {
+  const said = (line: string): Note => {
+    const other = otherOn(OLD);
+    return { ...other, body: other.body.replace(`Version: ${OLD}\n`, line) };
+  };
+  const signals: readonly MoveSetup[] = [
+    { notes: [otherOn("0.0.9")] },
+    { notes: [otherOn(NEW, {}, 60 * 60_000)] },
+    { versions: ["0.0.9"] },
+    { notes: [said("")] },
+    { notes: [said("Version: v0.2\n")] },
+    { notes: [otherOn(NEW, { version: { version: NEW, released: false } })] },
+  ];
+  mkdirSync(copyOf("0.0.9"), { recursive: true });
+  for (const signal of signals) {
+    oldDriveWith(signal);
+    const got = serveAsked("t1", byOld);
+    assert.deepEqual(startedIssues(got.out), [5], JSON.stringify(signal));
+    assert.deepEqual(updateCalls(got.calls), []);
+    assert.equal(answeredByNew.length, 0);
+    assert.doesNotMatch(ownComment(), /^Needs: /mu);
+  }
+});
+
+test("up answers in a drive's terminal with the version of its copy, and fails anywhere else", () => {
+  oldDriveWith({});
+  assert.deepEqual(ran(["up"], "t1", byOld).out, { status: "up", version: OLD });
+  assert.deepEqual(ran(["up"], "t1", started).out, { status: "up", version: OWN_VERSION });
+  for (const [args, self] of [
+    [["up"], "t3"],
+    [["up"], null],
+    [["up", "now"], "t1"],
+  ] as const) {
+    const got = called(args, self);
+    assert.equal(got.status, 1);
+    assert.equal(got.stdout, "");
+  }
 });

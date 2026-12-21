@@ -2,6 +2,7 @@ import { DEPS_LOCK_PREFIX } from "./comment-markers.ts";
 import { BODY_LIMIT, type DashboardComment } from "./dashboards.ts";
 import type { Change, Conflict, Wait } from "./deps-graph.ts";
 import { splitLines, squeeze } from "./text.ts";
+import { pluginVersionOf, versionText, type PluginVersion } from "./version.ts";
 
 export const DEPS_LOCK_TTL_MS = 10 * 60_000;
 
@@ -9,7 +10,10 @@ export type DepsLock = {
   readonly commentId: number;
   readonly login: string;
   readonly updatedAtMs: number;
+  readonly version: PluginVersion | null;
 };
+
+const LOCK_VERSION = /^[^\r\n]*\(updated \S+, plugin ([^\r\n]+)\)(?=[\r\n]|$)/u;
 
 export type DepsLockState = {
   readonly holder: DepsLock | null;
@@ -25,13 +29,22 @@ export const depsLockOf = (comments: readonly DashboardComment[], nowMs: number)
     holder:
       holder === undefined
         ? null
-        : { commentId: holder.id, login: holder.login, updatedAtMs: holder.updatedAtMs },
+        : {
+            commentId: holder.id,
+            login: holder.login,
+            updatedAtMs: holder.updatedAtMs,
+            version: pluginVersionOf(LOCK_VERSION.exec(holder.body)?.[1] ?? ""),
+          },
     expiredIds: locks.filter(expired).map((comment) => comment.id),
   };
 };
 
-export const renderDepsLock = (login: string, updatedAtIso: string): string =>
-  `${DEPS_LOCK_PREFIX}${login} (updated ${updatedAtIso})`;
+export const renderDepsLock = (
+  login: string,
+  updatedAtIso: string,
+  version: PluginVersion,
+): string =>
+  `${DEPS_LOCK_PREFIX}${login} (updated ${updatedAtIso}, plugin ${versionText(version)})`;
 
 export const DEPS_TRIES = 2;
 
@@ -47,6 +60,7 @@ export type DepsReport = {
   readonly login: string;
   readonly at: string;
   readonly sha: string;
+  readonly version: PluginVersion;
   readonly needs: readonly Change[];
   readonly waitsOnYou: readonly Wait[];
   readonly conflicts: readonly Conflict[];
@@ -59,6 +73,8 @@ const OPENING =
   "This issue shows how the open issues of this repository depend on each other, as the last ex-deps run that finished left them. A run holds its lock with a comment below while it works.";
 
 const STALE_INTRO = `ex-deps has not judged the present text of these issues. A drive tries one text ${DEPS_TRIES} times. An issue that waits on you is judged again once it is edited or you run \`/annetaan:ex-deps\`.`;
+
+const LAST_RUN = /^Last run: \S+, \S+, at [^\s,]+(?:, plugin (.+))?/mu;
 
 const STALE_HEADING = /^## Stale[ \t]*\r?$/gmu;
 
@@ -190,7 +206,7 @@ export const renderDepsDashboard = (report: DepsReport | null): string =>
     : withStale(
         [
           `${OPENING}\n`,
-          `Last run: ${report.login}, ${report.at}, at ${report.sha}\n`,
+          `Last run: ${report.login}, ${report.at}, at ${report.sha}, plugin ${versionText(report.version)}\n`,
           section("Needs", report.needs.map(edgeLine)),
           section(
             "Waiting on you",
@@ -200,3 +216,8 @@ export const renderDepsDashboard = (report: DepsReport | null): string =>
         ].join("\n"),
         report.stale,
       );
+
+export const lastRunOf = (body: string): { readonly version: PluginVersion | null } | null => {
+  const found = LAST_RUN.exec(body);
+  return found === null ? null : { version: pluginVersionOf(found[1] ?? "") };
+};

@@ -80,7 +80,14 @@ export type ChangeAfter = {
   readonly timeline?: readonly AssignedEvent[];
 };
 
+export type FakePlugin = {
+  readonly versions: readonly string[];
+  readonly copies: string;
+  readonly update: { readonly code: number; readonly stdout: string; readonly gives: string };
+};
+
 export type FakeState = {
+  plugin: FakePlugin | null;
   readonly spaces: unknown;
   terminals: Terminal[];
   next: number;
@@ -663,7 +670,26 @@ const gh: Fake = (call) => {
 
 const claude: Fake = (call) => {
   const { state, out, done } = opened("claude", call);
-  const { usage } = state;
+  const { usage, plugin } = state;
+  const [command, verb] = call.args;
+  if (command === "plugin" && plugin !== null) {
+    if (verb === "update") {
+      state.plugin = { ...plugin, versions: [plugin.update.gives] };
+      return { ...done(plugin.update.code), stdout: plugin.update.stdout };
+    }
+    const [version = "", ...later] = plugin.versions;
+    state.plugin = { ...plugin, versions: later.length === 0 ? [version] : later };
+    out([
+      {
+        id: "annetaan@annetaan",
+        version,
+        scope: "user",
+        enabled: true,
+        installPath: join(plugin.copies, version),
+      },
+    ]);
+    return done();
+  }
   if (!call.args.includes("haiku") || usage === null) {
     return done(1);
   }

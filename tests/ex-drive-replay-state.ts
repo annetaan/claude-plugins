@@ -1,5 +1,6 @@
 import type { DashboardComment } from "../plugins/annetaan/scripts/pure/dashboards.ts";
-import { renderDepsLock } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
+import { renderDepsLock, type DepsLock } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
+import type { PluginVersion } from "../plugins/annetaan/scripts/pure/version.ts";
 import type { AgentState } from "../plugins/annetaan/scripts/pure/drive-terminal.ts";
 import { claimWinner, type Claim } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
 import {
@@ -10,7 +11,19 @@ import {
   type Announcement,
   type MachineHeartbeat,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
-import type { DriveTerminal } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
+import {
+  DEPS_STARTS_LABEL,
+  depsStartsLine,
+  depsStartsOf,
+  shortFingerprint,
+  type DriveTerminal,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
+import {
+  newestKnown,
+  stepOf,
+  type Moves,
+  type Step,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/move.ts";
 import type {
   IssueEnd,
   OpenIssue,
@@ -109,12 +122,14 @@ const issue = record({
   ask: truth,
   cut: truth,
   blocked: truth,
+  version: int,
 });
 
-const lock = record({ id: int, login: text, updated: int });
+const lock = record({ id: int, login: text, updated: int, version: int });
 
 const heartbeat = record({
   updated: int,
+  version: int,
   takingOver: set(int),
   takingFrom: set(text),
   givingBack: set(int),
@@ -204,6 +219,7 @@ const round = record({
   stale: set(int),
   free: int,
   deps: text,
+  behind: truth,
 });
 
 const heartbeats = map(text, heartbeat);
@@ -215,13 +231,19 @@ const ticking = record({ now: int, round, ops: list(op) });
 const machine = record({
   phase: choice({ Idle: unread, Refreshed: unread, CommentsRead: commentsRead, Ticking: ticking }),
   terminals: set(terminal),
+  version: int,
+  label: int,
+  depsVersion: int,
+  starts: map(int, int),
+  counted: int,
 });
 
 const world = record({
   issues: map(int, issue),
   heartbeats,
   stale: set(int),
-  tries: map(int, record({ total: int })),
+  tries: map(int, record({ version: int, total: int })),
+  lastRun: int,
   machines: map(text, machine),
 });
 
@@ -299,6 +321,11 @@ const announcementOf = ({
   return givingBack[0] === undefined ? null : { kind: "giving-back", issue: givingBack[0] };
 };
 
+const pluginVersionFrom = (version: number): PluginVersion => ({
+  version: `0.${version}.0`,
+  released: true,
+});
+
 export const heartbeatsFrom = (
   written: ModelHeartbeats,
   now: number,
@@ -310,6 +337,8 @@ export const heartbeatsFrom = (
         const updatedAtIso = isoOf(found.updated);
         const body = renderHeartbeat({
           login,
+          version: pluginVersionFrom(found.version),
+          needs: null,
           runs: RUNS,
           free: 0,
           heldUntil: null,
@@ -331,10 +360,10 @@ export const heartbeatsFrom = (
   );
 
 export const lockCommentsFrom = (locks: readonly ModelLock[]): readonly DashboardComment[] =>
-  locks.map(({ id, login, updated }) => ({
+  locks.map(({ id, login, updated, version }) => ({
     id,
     login,
-    body: renderDepsLock(login, isoOf(updated)),
+    body: renderDepsLock(login, isoOf(updated), pluginVersionFrom(version)),
     createdAtMs: 0,
     updatedAtMs: msOf(updated),
   }));
@@ -394,7 +423,14 @@ const endFrom = (
 
 const PLANNED_ISSUE = 9;
 
-const openFrom = (number: number, found: ModelIssue, stale: boolean): OpenIssue => ({
+const fingerprintIn = (version: number): string => `v${version} reads this text as this`;
+
+const openFrom = (
+  number: number,
+  found: ModelIssue,
+  stale: boolean,
+  version: number,
+): OpenIssue => ({
   number,
   title: "",
   url: urlOf(number),
@@ -403,35 +439,80 @@ const openFrom = (number: number, found: ModelIssue, stale: boolean): OpenIssue 
   inSet: !found.ask,
   hold: false,
   blockedBy: found.blocked ? [PLANNED_ISSUE] : [],
-  fingerprint: "now",
-  record: { fingerprint: stale ? "before" : "now", files: [] },
+  fingerprint: fingerprintIn(version),
+  record: { fingerprint: stale ? "before" : fingerprintIn(found.version), files: [] },
   designed: null,
   cut: found.cut,
 });
 
+const depsStartsFrom = ({
+  version,
+  starts,
+  counted: countedIn,
+}: ModelMachine): TickState["depsStarts"] => {
+  const fingerprint = shortFingerprint(fingerprintIn(countedIn));
+  const counted = new Map(
+    [...starts].map(([number, tries]) => [number, { number, fingerprint, tries }] as const),
+  );
+  const line = depsStartsLine(counted, pluginVersionFrom(countedIn));
+  return depsStartsOf({ labels: { [DEPS_STARTS_LABEL]: line } }, pluginVersionFrom(version));
+};
+
+const NO_MOVES: Moves = { seen: null, update: null, come: [] };
+
+const dirOf = (version: number): string => `/${version}`;
+
+export const stepFrom = (
+  { lastRun }: World,
+  { version, label, depsVersion }: ModelMachine,
+  heartbeats: readonly MachineHeartbeat[],
+  lock: DepsLock | null,
+  nowMs: number,
+): Step =>
+  stepOf(
+    pluginVersionFrom(version),
+    { ...pluginVersionFrom(label), dir: dirOf(label), there: true },
+    {
+      ...pluginVersionFrom(depsVersion),
+      kind: "installed",
+      id: "",
+      scope: "",
+      dir: dirOf(depsVersion),
+      autoUpdate: true,
+    },
+    newestKnown(heartbeats, lock, lastRun === 0 ? null : { version: pluginVersionFrom(lastRun) }),
+    NO_MOVES,
+    nowMs,
+  );
+
 export const tickStateFrom = (
   found: World,
-  { terminals }: ModelMachine,
+  machine: ModelMachine,
   login: string,
-  read: Pick<TickState, "silent" | "contested" | "depsLocked" | "nowMs">,
+  read: Pick<TickState, "silent" | "contested" | "depsLocked" | "behind" | "nowMs">,
 ): TickState => ({
   ...read,
   login,
   runs: RUNS,
-  terminals: terminals.map(terminalFrom),
+  terminals: machine.terminals.map(terminalFrom),
   ends: new Map(
-    [...found.issues].map(([number, each]) => [number, endFrom(number, each, terminals)]),
+    [...found.issues].map(([number, each]) => [number, endFrom(number, each, machine.terminals)]),
   ),
-  shown: new Set(terminals.filter((each) => each.shown).map((each) => terminalName(each.id))),
+  shown: new Set(
+    machine.terminals.filter((each) => each.shown).map((each) => terminalName(each.id)),
+  ),
   issues: [...found.issues]
     .filter(([, each]) => each.open)
-    .map(([number, each]) => openFrom(number, each, found.stale.includes(number))),
+    .map(([number, each]) => openFrom(number, each, found.stale.includes(number), machine.version)),
   tries: new Map(
-    [...found.tries].map(([number, { total }]) => [
+    [...found.tries].map(([number, { version, total }]) => [
       number,
-      { number, fingerprint: "now", tries: total },
+      { number, fingerprint: fingerprintIn(version), tries: total },
     ]),
   ),
+  depsStarts: depsStartsFrom(machine),
+  version: pluginVersionFrom(machine.version),
+  depsVersion: null,
   others: [],
   passed: new Map(),
   settledFiles: [],

@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { mainWorktree } from "../../../scripts/clone.ts";
-import { environment, run, type RunOptions, type RunResult } from "../../../scripts/command.ts";
+import {
+  environment,
+  run,
+  saidBy,
+  type RunOptions,
+  type RunResult,
+} from "../../../scripts/command.ts";
 import {
   bodyEdited,
   commentDeleted,
@@ -27,6 +33,13 @@ import {
   type Issue,
 } from "../../../scripts/open-issues.ts";
 import { levelOf } from "../../../scripts/level.ts";
+import {
+  installedCopy,
+  ownVersion,
+  updated,
+  UPDATE_LIMIT_MS,
+  type Installed,
+} from "../../../scripts/plugin-copy.ts";
 import { macSleep } from "../../../scripts/pmset.ts";
 import { pause } from "../../../scripts/clock.ts";
 import {
@@ -38,11 +51,13 @@ import {
   DEPS_LOCK_TTL_MS,
   DEPS_TRIES,
   depsLockOf,
+  lastRunOf,
   triesOf,
+  type DepsLock,
 } from "../../../scripts/pure/deps-dashboard.ts";
 import { ROLE_LABEL, roleOf, type CoreDetail } from "../../../scripts/pure/drive-terminal.ts";
 import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
-import { field, parseJson } from "../../../scripts/pure/pr-checks.ts";
+import { field, isObject, parseJson } from "../../../scripts/pure/pr-checks.ts";
 import { parseOrderSettings } from "../../../scripts/pure/order-settings.ts";
 import {
   KEEP_DEFAULT,
@@ -52,6 +67,7 @@ import {
 } from "../../../scripts/pure/room.ts";
 import { IMPOSSIBLE_FILE, parseImpossibleFile } from "../../../scripts/pure/impossible.ts";
 import { parseRecord } from "../../../scripts/pure/run-record.ts";
+import { versionOf, versionText, type PluginVersion } from "../../../scripts/pure/version.ts";
 import { ended, entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import {
   childRun,
@@ -81,6 +97,13 @@ import {
   failingOf,
   failingStep,
   turnOf,
+  DEPS_STARTS_LABEL,
+  depsStartsLine,
+  depsStartsOf,
+  movesLine,
+  movesOf,
+  MOVES_LABEL,
+  PLUGIN_LABEL,
   UNSTARTED_LABEL,
   unstartedLine,
   unstartedOf,
@@ -116,6 +139,7 @@ import {
   contestedIssuesOf,
   heartbeatAt,
   HEARTBEAT_STALE_MS,
+  machinesOf,
   MERGED_WINDOW_MS,
   othersOf,
   parseHeartbeats,
@@ -136,6 +160,20 @@ import {
   type Weekly,
 } from "./pure/deal.ts";
 import {
+  candidatesOf,
+  comeFailed,
+  isAbove,
+  MOVE_RETRY_MS,
+  newestKnown,
+  seenIn,
+  stepOf,
+  whyOf,
+  type Copy,
+  type Labelled,
+  type Moves,
+  type Step,
+} from "./pure/move.ts";
+import {
   cleanupWaits,
   cutAtOf,
   holdWaits,
@@ -144,6 +182,7 @@ import {
   readinessOf,
   roundOf,
   stillUnstarted,
+  depsStartCounted,
   waitsOf,
   type CleanupTarget,
   type IssueEnd,
@@ -204,13 +243,17 @@ import {
   type StopReason,
   type Subcommand,
   type Telling,
+  type Versions,
 } from "./pure/report.ts";
+
+const UP_LIMIT_MS = 60_000;
 
 const USAGE = `usage: drive.sh start [runs=<n>] [keep=<n>]   open the drive of this clone in the tab ex-drive of this Herdr.app space
        drive.sh serve                         run rounds until the drive has something to say, run only by the drive session in its own terminal
+       drive.sh up                            say that this copy of the plugin comes up in the drive's terminal, run by the serve of an older copy
 
-Each prints one JSON object and exits 0. Exit 1 is a usage error, or with start an unexpected failure, with
-"drive: <message>" on stderr. Every object but stop is {"status","report"}: report is the
+Each prints one JSON object and exits 0. Exit 1 is a usage error, or with start or up an unexpected failure, with
+"drive: <message>" on stderr. Every object of start and serve but stop is {"status","report"}: report is the
 finished report in English lines, empty when there is nothing to say. Text from GitHub or from another tool stands in
 it as a JSON string literal.
 
@@ -224,12 +267,23 @@ start   {"status":"started"|"restarted","report"}: the drive session runs in a n
         keep is the whole percent, 0 to 100, of the 7-day usage window that room.sh check leaves unused before the
         drive starts anything, ${KEEP_DEFAULT} without keep=<n>. It always leaves 20% of the 5-hour one. On a plan with
         no 5-hour limit the 7-day window alone decides. runs and keep live in the drive terminal's labels
-        ${RUNS_LABEL} and ${KEEP_LABEL}.
+        ${RUNS_LABEL} and ${KEEP_LABEL}. The label ${PLUGIN_LABEL} names the plugin directory
+        the drive works from.
         {"status":"running","report"}: a live drive of this clone runs; runs=<n> and keep=<n> set its runs and keep,
         and keep=<n> also removes ${HELD_LABEL}, so its next round reads the usage at the new keep.
         report also says how to keep this Mac awake, from the minutes of sleep under AC Power in pmset -g custom
         and the power source in pmset -g batt; without pmset the drive starts all the same.
-serve   Runs rounds and returns once there is something to say. It runs a round at once when the turn herdr-core
+serve   First it looks which copy of the plugin works. The session keeps the copy it was opened with, so that copy runs
+        the serve of a newer one and prints its answer unchanged. The copies are the installed one, which claude plugin
+        list names, the one ${PLUGIN_LABEL} names while its directory exists, and its own, the
+        highest plugin version first. None below its own version or below the one in that label is asked. A newer one
+        has to answer up within ${UP_LIMIT_MS / 1000} seconds first. When its up fails, the next copy is asked in the same call. When its
+        serve ends with no JSON object, the call returns failing with an empty report, and the next call asks the next
+        copy. ${MOVES_LABEL} keeps, as JSON, which copy failed when and why, and it is asked
+        again ${MOVE_RETRY_MS / 60_000} minutes later. With no newer copy that comes up, its own copy works.
+        The runs, their tabs and the labels runs and keep stay as they are in a move. The first round of the newer
+        version that does not fail tells the move and writes ${PLUGIN_LABEL}.
+        Then it runs rounds and returns once there is something to say. It runs a round at once when the turn herdr-core
         counts for the terminal is not the one in the label ${ANSWERED_LABEL}: the session was started
         or got a message since the last report. Otherwise it looks first, and so before every later round: it waits
         ${POLL_SECONDS} seconds, or until a run or ex-deps terminal of this clone ended a turn, blocked, erred or exited, a
@@ -240,11 +294,13 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         - after news of a run or the held time of reason usage, when the round did not fail
         - that started, closed, returned, released after a cut, superseded or cleaned up after a run
         - that did not fail and states something else than ${SHOWN_LABEL} says
+        - that found a newer copy to move to: its events alone when nobody asked, so that the next call moves
         and otherwise looks again. Before ${WAIT_CEILING_SECONDS} seconds have passed it returns the last round's status
         with an empty report.
         ${SHOWN_LABEL} is the sha256 of what the last told report of a round that did not fail stated:
-        the status, the issues left, the held reason, keep and the until of usage, or the digest without its time, and
-        which step failed on which issue, without the error.
+        the status, the plugin version the drive needs and why it does not run it, the issues left, the held reason,
+        keep and the until of usage, or the digest without its time, and which step failed on which issue, without the
+        error.
         A report nobody asked for that states what the label says tells only its events, and is empty with none.
         Without the label a report is told in full with the dashboard issue; otherwise a full report names the
         dashboard only with a digest.
@@ -268,8 +324,25 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         Any other error of herdr-app, and any of hc, stops herdr at once.
         A round keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
         reopens the lowest closed one or creates one when none is open, and closes every open one but the lowest.
-        Each drive keeps one heartbeat comment there with the issues it runs, for people to read, and edits it first in
-        every round, before it reads the settings, the comments and then the issues it decides from. Who holds an issue
+        Each drive keeps one heartbeat comment there with its plugin version and the issues it runs, for people to read,
+        and edits its time first in every round, before it reads the settings, the comments and then the issues it
+        decides from, and the rest at the end of the round. The section ## Versions of the dashboard lists the plugin
+        version of each heartbeat, such as 0.162.0, "0.162.0 (working tree)" for a drive that does not run from an
+        installed copy, or unknown for a heartbeat without one, with ", silent" once the heartbeat is untouched for
+        ${HEARTBEAT_STALE_MS / 60_000} minutes.
+        A drive starts nothing on an old plugin version, neither ex-deps nor a run. Each round takes the highest
+        released version of the heartbeats that are not silent, the live lock of ex-deps, the line Last run: of its
+        dashboard, the installed copy and the label ${PLUGIN_LABEL}. A version that is missing,
+        malformed or of a working tree counts for nothing, and no drive moves to a lower one. While that version is above
+        the drive's own, the round starts nothing, offers the other members no free slot and reads no usage. It judges,
+        closes and returns runs as always. When the newer copy is installed here, the next call of serve moves to it.
+        When it is not, and auto updates of the marketplace are on in Claude Code, the round runs
+        claude plugin update for the installed entry, with a limit of ${UPDATE_LIMIT_MS / 60_000} minutes. An update that fails is tried again
+        ${MOVE_RETRY_MS / 60_000} minutes later, and ${MOVES_LABEL} keeps it. With auto updates off, or from a
+        working tree, the round updates nothing. ${MOVES_LABEL} also keeps the newer version claude plugin
+        list named last, which counts as the installed one while the list cannot be read. A drive held back that way writes "Needs: <version>: <why>" into its
+        heartbeat, its line under ## Versions says so, and its report tells it once, with what the user can do.
+        Who holds an issue
         is read from the issue alone, its assignee and driving. One labelled driving whose assignees all have a
         heartbeat untouched for ${HEARTBEAT_STALE_MS / 60_000} minutes is taken over by another login; one assigned to the drive's login and
         labelled driving that no drive terminal holds is an orphan, and the drive takes it over itself, once a fresh
@@ -287,8 +360,14 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         ${DEPS_DASHBOARD_LABEL} and holds none: while that lock is live, whoever holds it, the drive starts nothing,
         neither ex-deps nor a run. ex-deps takes and releases the lock itself, and the lock lapses
         ${DEPS_LOCK_TTL_MS / 60_000} minutes after its last refresh. Otherwise ex-deps starts when an issue's present text is
-        not judged and was tried fewer than ${DEPS_TRIES} times, as ## Stale in the body of that issue counts, but never in the
-        round that closes an ex-deps terminal. The drive edits the dashboard's body whenever it differs from what it
+        not judged and was tried fewer than ${DEPS_TRIES} times by both of two counts, but never in the round that closes an
+        ex-deps terminal. One count is ## Stale in the body of that issue, which ex-deps writes. The other is the
+        drive's own, for a text the drive reads as not judged and ex-deps does not, as two plugin versions can:
+        ${DEPS_STARTS_LABEL} keeps, as JSON, the drive's plugin version and for each issue the start of its
+        text's fingerprint and how often this drive started ex-deps while it read that text as not judged. The drive
+        writes it right before each start. A count ends when the text changes, the issue is closed, the drive's version
+        is another one or the drive is started again in a new terminal, and not when the drive reads the text as judged.
+        The drive edits the dashboard's body whenever it differs from what it
         renders, with no lock. A run starts only after the
         drive's login won the claim on its issue. The drive reads the issue again, and drops the claim or the takeover
         with nothing written on it when, since the round read it, the issue was closed, labelled ask or doing, or
@@ -342,7 +421,7 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         its ex-deps record otherwise. A file the record names with no part conflicts only with a wide change. A
         design starts no issue ex-deps has not judged.
         An issue waits from the time a drive could first start it and did not until a run starts on it or it can start
-        no more, whatever stops the drives meanwhile: the usage, a running ex-deps, no free slot or a likely conflict.
+        no more, whatever stops the drives meanwhile: the usage, an old plugin version, a running ex-deps, no free slot or a likely conflict.
         The wait is one comment, **[ex-drive]** Ready: #<n>, on one open issue labelled ${QUEUE_DASHBOARD_LABEL},
         which the drive keeps as it keeps the dashboard, and it starts when GitHub created the comment. Each round
         reads these comments before it reads the issues. After its claims it posts a comment for each issue that waits
@@ -394,12 +473,20 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         done or idle, and is never counted with the last. A report also names each lost run the drive cleaned up
         after, with the pull requests, branches and worktrees it removed, and a cleaning that failed, once per error.
         What waits on the user in a digest: issues of the set whose present text ex-deps tried ${DEPS_TRIES} times
-        and did not judge, left out of the pick until they are edited or the user runs ex-deps; an open ask, decision or
+        and did not judge, left out of the pick until they are edited or the user runs ex-deps; those this drive started
+        ex-deps ${DEPS_TRIES} times or more for and still reads as not judged, with the plugin version of the drive and the one
+        in the line Last run: of ex-deps's dashboard, left out until the drive reads them as judged; an open ask, decision or
         excluded issue and the issues it holds back; an issue no drive terminal holds, with its pull requests: one
         labelled doing that is unassigned or assigned to the drive's login, one assigned to that login without driving,
         by hand or as a claim cut short leaves it, or one that another
         heartbeat announces, taken from this login or assigned to nobody; and a merged target cleanup.sh list
         still holds.
+up      {"status":"up","version"}: this copy runs, in a terminal of a drive, with this plugin version. It takes no
+        argument, changes nothing and prints no stop: anywhere else it exits 1.
+Between versions: a session keeps the SKILL.md it was opened with, and its serve starts the one of a newer version. So
+every later version keeps these as they are: the subcommands serve and up with no argument, one JSON object on stdout
+with status and report or message, and the labels ${CLONE_LABEL}, ${RUNS_LABEL},
+${KEEP_LABEL} and ${PLUGIN_LABEL} of the drive's terminal.
 Stops: {"status":"stop","reason","message"}, message saying what the stop means and what to do, with reason
 ${Object.entries(STOP_MEANINGS)
   .map(([reason, meaning]) => `  ${reason.padEnd(13)} ${meaning}`)
@@ -625,7 +712,7 @@ const start = (args: readonly string[]): string => {
       focus: false,
     }),
   ]);
-  core(["label", terminal, ...driveLabels(main, runs, keep)]);
+  core(["label", terminal, ...driveLabels(main, runs, keep, plugin)]);
   const status = dead === undefined ? "started" : "restarted";
   return statusLine({
     status,
@@ -833,7 +920,7 @@ const DRIVE_DASHBOARD: DashboardSpec = {
   color: "C5DEF5",
   description: "Live status dashboard for ex-drive.",
   marker: DRIVE_MARKER,
-  body: renderDashboardBody({ working: [], waits: [], merged: [], queue: null }),
+  body: renderDashboardBody({ working: [], waits: [], merged: [], queue: null, machines: [] }),
 };
 
 const QUEUE_DASHBOARD: DashboardSpec = {
@@ -845,9 +932,9 @@ const QUEUE_DASHBOARD: DashboardSpec = {
   body: renderQueueBody([]),
 };
 
-const depsLocked = (full: string, now: number): boolean => {
+const depsLockNow = (full: string, now: number): DepsLock | null => {
   const n = lowestOpenDashboard(full, DEPS_DASHBOARD_LABEL);
-  return n !== null && depsLockOf(commentsOf(full, n), now).holder !== null;
+  return n === null ? null : depsLockOf(commentsOf(full, n), now).holder;
 };
 
 const depsDashboardBody = (issues: readonly Issue[]): string =>
@@ -857,7 +944,13 @@ const depsDashboardBody = (issues: readonly Issue[]): string =>
 
 type OwnComment = { readonly id: number; readonly body: string };
 
-const machineRefreshed = (full: string, n: number, login: string, now: number): OwnComment => {
+const machineRefreshed = (
+  full: string,
+  n: number,
+  login: string,
+  version: PluginVersion,
+  now: number,
+): OwnComment => {
   const updatedAtIso = new Date(now).toISOString();
   const [own, ...extra] = commentsOf(full, n)
     .filter(
@@ -871,6 +964,8 @@ const machineRefreshed = (full: string, n: number, login: string, now: number): 
   if (own === undefined) {
     const body = renderHeartbeat({
       login,
+      version,
+      needs: null,
       runs: 0,
       free: 0,
       heldUntil: null,
@@ -1210,6 +1305,36 @@ const heldLineFrom = (
 
 const localIsoAt = (ms: number): string => localIsoOf(ms, -new Date(ms).getTimezoneOffset());
 
+const labelledOf = (own: CoreDetail): Labelled | null => {
+  const dir = own.labels?.[PLUGIN_LABEL] ?? "";
+  const version = basename(dir);
+  return versionOf(version) === null ? null : { version, dir, there: existsSync(dir) };
+};
+
+type Stepped = { readonly step: Step; readonly moves: Moves };
+
+const updatedTo = (
+  to: string,
+  main: string,
+  copy: Installed & { readonly kind: "installed" },
+  moves: Moves,
+  stepFor: (installed: Installed, moves: Moves) => Step,
+): Stepped => {
+  const { error } = updated(copy, main);
+  const now = installedCopy(plugin, main);
+  const why =
+    error ??
+    (now.kind === "installed" && isAbove(to, now.version)
+      ? `the marketplace offers ${now.version}`
+      : null);
+  const kept = seenIn(
+    now,
+    ownVersion(plugin).version,
+    why === null ? moves : { ...moves, update: { to, why: whyOf(why), atMs: Date.now() } },
+  );
+  return { step: stepFor(now, kept), moves: kept };
+};
+
 type FailedRound = {
   readonly status: "failed";
   readonly error: string;
@@ -1244,7 +1369,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     const login = gh(["api", "user", "--jq", ".login"]).trim();
     const now = Date.now();
     const dashboard = keptDashboard(full, DRIVE_DASHBOARD);
-    const machine = machineRefreshed(full, dashboard.number, login, now);
+    const version = ownVersion(plugin);
+    const machine = machineRefreshed(full, dashboard.number, login, version, now);
     if ("unread" in express) {
       throw new Failure(express.unread);
     }
@@ -1258,7 +1384,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     }
     const letGoes = readLetGo(main);
     const comments = commentsOf(full, dashboard.number);
-    const locked = depsLocked(full, now);
+    const lock = depsLockNow(full, now);
     const heartbeats = parseHeartbeats(comments, now, HEARTBEAT_STALE_MS);
     const heartbeat = heartbeats.find((hb) => hb.commentId === machine.id);
     const contested = contestedIssuesOf(heartbeats, login);
@@ -1284,16 +1410,29 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         ...letGoes.map((entry) => entry.issue),
       ]),
     ]);
+    const depsBody = depsDashboardBody(github.issues);
+    const lastRun = lastRunOf(depsBody);
+    const known = newestKnown(heartbeats, lock, lastRun);
+    const labelled = labelledOf(own);
+    const stepFor = (copy: Installed, moves: Moves): Step =>
+      stepOf(version, labelled, copy, known, moves, Date.now());
+    const installed = installedCopy(plugin, main);
+    const keptMoves = seenIn(installed, version.version, movesOf(own));
+    const due = stepFor(installed, keptMoves);
     const state: TickState = {
       runs,
       terminals,
       ends,
       shown: shownOf(all),
       issues: github.issues,
-      tries: triesOf(depsDashboardBody(github.issues)),
+      tries: triesOf(depsBody),
+      depsStarts: depsStartsOf(own, version),
+      version,
+      depsVersion: lastRun?.version ?? null,
+      behind: due.kind !== "current",
       login,
       silent: silentMachinesOf(heartbeats, login),
-      depsLocked: locked,
+      depsLocked: lock !== null,
       others: othersOf(heartbeats, login),
       passed: heartbeat?.passed ?? new Map(),
       contested,
@@ -1409,6 +1548,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       ...listing(terminal),
       status: terminal.status ?? "none",
     }));
+    const offered = handled.behind ? 0 : planned.round.free;
     const keptWeekly = heartbeat?.weekly ?? null;
     const keptHeldUntil =
       heartbeat !== undefined &&
@@ -1426,7 +1566,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         : null;
     const reads = canStart
       ? keptHeld === null
-      : needsReading(planned.round.free, planned.round.deps, keptWeekly, keptHeldUntil, now);
+      : needsReading(offered, planned.round.deps, keptWeekly, keptHeldUntil, now);
     const room = reads ? roomCheck(keepLabelOf(own)) : null;
     const readAtMs = Date.now();
     const weekly =
@@ -1479,6 +1619,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
           });
         };
         if (s.kind === "deps") {
+          const counted = depsStartsLine(depsStartCounted(handled, planned.round), version);
+          core(["label", self, `${DEPS_STARTS_LABEL}=${counted}`]);
           run();
           continue;
         }
@@ -1540,6 +1682,24 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     if (queueBody !== queueDashboard.body) {
       bodyEdited(full, queueDashboard.number, queueBody);
     }
+    const { step, moves }: Stepped =
+      due.kind === "update" && installed.kind === "installed"
+        ? updatedTo(due.to, main, installed, keptMoves, stepFor)
+        : { step: due, moves: keptMoves };
+    const movesText = step.kind === "current" ? "" : movesLine(moves);
+    if (movesText !== (own.labels?.[MOVES_LABEL] ?? "")) {
+      core(["label", self, `${MOVES_LABEL}=${movesText}`]);
+    }
+    const needs = step.kind === "held" ? { version: step.needs, why: step.why } : null;
+    const versions: Versions = {
+      version: versionText(version),
+      needs,
+      movesTo: step.kind === "move" ? step.to : null,
+      moved:
+        labelled !== null && isAbove(version.version, labelled.version)
+          ? { from: labelled.version, to: version.version }
+          : null,
+    };
     const since = new Date(now - MERGED_WINDOW_MS).toISOString();
     const merged = mergedSince(origin.branch, since);
     const body = renderDashboardBody(
@@ -1548,6 +1708,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         holdWaits(handled.issues),
         merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
         { count: rows.length, number: queueDashboard.number },
+        machinesOf(heartbeats, { commentId: machine.id, login, version, needs }),
       ),
     );
     if (body !== dashboard.body) {
@@ -1556,8 +1717,10 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     const holding = [...going, ...started];
     const heartbeatBody = renderHeartbeat({
       login,
+      version,
+      needs,
       runs,
-      free: Math.max(0, planned.round.free - startedRuns.length),
+      free: Math.max(0, offered - startedRuns.length),
       heldUntil: room === null ? (keptHeld?.until ?? keptHeldUntil) : waitUntil,
       weekly,
       passed: deal.passed,
@@ -1570,6 +1733,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       return {
         status: "held",
         runs,
+        ...versions,
         keep: held.keep,
         ...(held.reason === "usage"
           ? {
@@ -1598,6 +1762,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       return {
         status: "waiting",
         runs,
+        ...versions,
         left: deal.left,
         closed,
         returned,
@@ -1612,6 +1777,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       return {
         status: "going",
         runs,
+        ...versions,
         started,
         left: deal.left,
         closed,
@@ -1627,6 +1793,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     return {
       status: "idle",
       runs,
+      ...versions,
       started: [],
       closed,
       returned,
@@ -1703,12 +1870,13 @@ const tellingOf = (shown: string | undefined, key: string | null, asked: boolean
 
 const toldLine = (self: string, own: CoreDetail, report: Report, asked: boolean): string => {
   const shown = own.labels?.[SHOWN_LABEL];
-  const key = report.status === "failing" ? null : reportKeyOf(report);
+  const key = report.status === "failing" || report.movesTo !== null ? null : reportKeyOf(report);
   const turn = turnOf(own);
   const labels = [
     ...(own.labels?.[ANSWERED_LABEL] === turn ? [] : [`${ANSWERED_LABEL}=${turn}`]),
     ...(key !== null && key !== shown ? [`${SHOWN_LABEL}=${key}`] : []),
-    ...(key === null && asked && shown !== undefined ? [`${SHOWN_LABEL}=`] : []),
+    ...(report.status === "failing" && asked && shown !== undefined ? [`${SHOWN_LABEL}=`] : []),
+    ...(report.status !== "failing" && report.moved !== null ? [`${PLUGIN_LABEL}=${plugin}`] : []),
   ];
   if (labels.length > 0) {
     core(["label", self, ...labels]);
@@ -1765,15 +1933,58 @@ const look = (self: string, own: CoreDetail, heldWakes: boolean): Look => {
   }
 };
 
-const serve = (args: readonly string[]): string => {
-  if (args.length > 0) {
-    throw new UsageError("serve takes no argument");
+const DRIVE_SCRIPT = "skills/ex-drive/scripts/drive.sh";
+
+const upFailure = ({ dir }: Copy): string | null => {
+  const result = run([join(dir, DRIVE_SCRIPT), "up"], { timeoutMs: UP_LIMIT_MS });
+  return result.code === 0 && field(parseJson(result.stdout), "status") === "up"
+    ? null
+    : saidBy(result);
+};
+
+const comeFailedNow = (self: string, moves: Moves, to: string, why: string): Moves => {
+  const failed = comeFailed(moves, {
+    to,
+    why: whyOf(`plugin ${to} did not come up: ${why}`),
+    atMs: Date.now(),
+  });
+  core(["label", self, `${MOVES_LABEL}=${movesLine(failed)}`], nobody());
+  return failed;
+};
+
+const newerCopy = (self: string, { own, main }: Drive): Copy | null => {
+  const copies = candidatesOf(
+    { version: ownVersion(plugin).version, dir: plugin },
+    labelledOf(own),
+    installedCopy(plugin, main),
+    movesOf(own),
+    Date.now(),
+  );
+  let moves = movesOf(own);
+  for (const copy of copies) {
+    const why = copy.dir === plugin ? null : upFailure(copy);
+    if (why === null) {
+      return copy.dir === plugin ? null : copy;
+    }
+    moves = comeFailedNow(self, moves, copy.version, why);
   }
-  const self = selfOf();
+  return null;
+};
+
+const servedBy = (self: string, { version, dir }: Copy): string => {
+  const result = run([join(dir, DRIVE_SCRIPT), "serve"]);
+  if (isObject(parseJson(result.stdout))) {
+    return result.stdout;
+  }
+  comeFailedNow(self, movesOf(driveOf(self, nobody()).own), version, saidBy(result));
+  return statusLine({ status: "failing", report: "" });
+};
+
+const rounds = (self: string, first: CoreDetail): string => {
   const began = Date.now();
   let spent: readonly WaitAnswer[] = [];
+  let own = first;
   for (;;) {
-    const { own } = driveOf(self, nobody());
     const { by, answers }: Look =
       turnOf(own) === own.labels?.[ANSWERED_LABEL]
         ? look(self, own, failingOf(own) === null)
@@ -1783,21 +1994,43 @@ const serve = (args: readonly string[]): string => {
     const news = by === "news" || (by === "held" && heldLineOf(own)?.reason === "usage");
     const drive = driveOf(self);
     const report = roundReport(self, drive);
+    const moving = report.status !== "failing" && report.movesTo !== null;
     const changed =
       report.status !== "failing" &&
+      !moving &&
       (news || reportKeyOf(report) !== drive.own.labels?.[SHOWN_LABEL]);
     if (asked || changed || hasEvents(report)) {
       return toldLine(self, drive.own, report, asked);
     }
-    if (!lookFits(spent, Date.now() - began)) {
+    if (moving || !lookFits(spent, Date.now() - began)) {
       return statusLine({ status: report.status, report: "" });
     }
+    own = driveOf(self, nobody()).own;
   }
+};
+
+const serve = (args: readonly string[]): string => {
+  if (args.length > 0) {
+    throw new UsageError("serve takes no argument");
+  }
+  const self = selfOf();
+  const drive = driveOf(self, nobody());
+  const newer = newerCopy(self, drive);
+  return newer === null ? rounds(self, drive.own) : servedBy(self, newer);
+};
+
+const up = (args: readonly string[]): string => {
+  if (args.length > 0) {
+    throw new UsageError("up takes no argument");
+  }
+  driveOf(selfOf(), nobody());
+  return statusLine({ status: "up", version: versionText(ownVersion(plugin)) });
 };
 
 const SUBCOMMANDS: Readonly<Record<Subcommand, (args: readonly string[]) => string>> = {
   start,
   serve,
+  up,
 };
 
 const isSubcommand = (command: string | undefined): command is Subcommand =>
@@ -1821,6 +2054,9 @@ const main = (argv: readonly string[]): string => {
       run(["hc", "label", "--json", selfOf(), `${FAILING_LABEL}=`]);
     }
     const message = stopMessage(error.reason, command, error.detail);
+    if (command === "up") {
+      throw new Failure(message);
+    }
     return stop(error.reason, error.events === "" ? message : `${message}\n${error.events}`);
   }
 };

@@ -49,12 +49,13 @@ const manifest = (version: string): string =>
 const fixture = (name: string, version: string): string => {
   const work = join(tmp, name);
   mkdirSync(join(work, "tests"), { recursive: true });
-  mkdirSync(join(work, "plugins/annetaan/scripts"), { recursive: true });
+  mkdirSync(join(work, "plugins/annetaan/scripts/pure"), { recursive: true });
   mkdirSync(join(work, "plugins/annetaan/.claude-plugin"), { recursive: true });
   for (const path of [
     "tests/plugin-version.sh",
     "tests/plugin-version.ts",
     "plugins/annetaan/scripts/ts.sh",
+    "plugins/annetaan/scripts/pure/version.ts",
     "package.json",
   ]) {
     copyFileSync(join(repository, path), join(work, path));
