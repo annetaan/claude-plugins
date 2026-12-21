@@ -91,6 +91,7 @@ const heldByBoth = (assigned: { readonly a: number; readonly b: number }): unkno
   ask: false,
   cut: false,
   blocked: false,
+  version: int(1),
 });
 
 const NO_ROUND = {
@@ -115,7 +116,13 @@ const stateAt = (issue: unknown, ops: readonly unknown[]): unknown => ({
     tries: map(),
     machines: map([
       "a",
-      { phase: of("Ticking", { now: int(0), round: NO_ROUND, ops }), terminals: set() },
+      {
+        phase: of("Ticking", { now: int(0), round: NO_ROUND, ops }),
+        terminals: set(),
+        version: int(1),
+        depsVersion: int(1),
+        starts: map(),
+      },
     ]),
   },
 });

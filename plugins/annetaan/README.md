@@ -462,7 +462,10 @@ When an issue changed since ex-deps last judged it, the drive starts `/annetaan:
 blocked-by relationships and the records are current, and picks nothing until that ex-deps has ended. When ex-deps
 fails to judge an issue, the drive first starts what else is ready, then tries ex-deps once more. After 2 failed tries
 on one text it leaves that issue to you and goes on with the others: the digest and the `deps-dashboard` issue name it,
-and the drive tries again once you edit it. While any ex-deps run holds its lock, whether a drive or you started it,
+and the drive tries again once you edit it. The drive and the ex-deps it starts can be two versions of the plugin, and
+two versions can read one text differently, so that the drive still reads as not judged what ex-deps has judged. The
+drive counts its own starts too, and after 2 for one text it does the same: it goes on with the others, and the digest
+names the issue and both versions. While any ex-deps run holds its lock, whether a drive or you started it,
 the drive starts neither ex-deps nor a run. Before a run starts, the drive claims its issue: it reads the issue once
 more, assigns it to your account, reads it again and labels it `driving`. When the first of these reads shows the issue
 closed, labelled `ask` or `doing`, or assigned to anybody but you and a silent member it takes over from, the drive

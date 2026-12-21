@@ -17,19 +17,19 @@ const MODEL = join(ROOT, "plugins/annetaan/skills/ex-drive/model/coordination.qn
 
 const MAX_STEPS = 150;
 const BATCH_TRACES = 50;
-const BATCH_SEED = "0x2";
+const BATCH_SEED = "0x7";
 const AIMED_SAMPLES = 5000;
 
 const AIMED: Readonly<Record<string, string>> = {
-  tookOver: "0x4cf003",
-  takeoverDropped: "0x222b7a",
-  orphanTakeover: "0x24175fb",
-  claimGone: "0x521e7b",
-  yielded: "0xce983e",
-  orphanGone: "0x21bb7db",
-  giveBackDropped: "0x26c55fa",
-  claimReturned: "0x12262e4",
-  returnFinished: "0xf09c8a",
+  tookOver: "0x166fba",
+  takeoverDropped: "0xe2dfb",
+  orphanTakeover: "0x5d0ad87",
+  claimGone: "0x9edd7c",
+  yielded: "0x4743ac",
+  orphanGone: "0x143efb3",
+  giveBackDropped: "0x4cc60e",
+  claimReturned: "0xd66499",
+  returnFinished: "0x5e806d",
 };
 
 const USAGE = `usage: bash tests/ex-drive-replay.sh [--seed=<0x...> [--trace=<1-${BATCH_TRACES}>]]`;

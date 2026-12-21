@@ -9,9 +9,10 @@ import {
 } from "../../../../scripts/pure/deps-graph.ts";
 import { readCutMark } from "../../../../scripts/pure/cut.ts";
 import type { FileTouch } from "../../../../scripts/pure/deps-record.ts";
+import { versionText, type PluginVersion } from "../../../../scripts/pure/version.ts";
 import { assignedTo, byHand, sameLogin } from "./claim.ts";
 import type { Member, RunStart } from "./deal.ts";
-import { DEPS_START, type DriveTerminal, type Start } from "./herdr.ts";
+import { DEPS_START, shortFingerprint, type DriveTerminal, type Start } from "./herdr.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
 import { standingOf, takenFrom, type Holds, type Standing } from "./standing.ts";
 
@@ -74,6 +75,9 @@ export type TickState = {
   readonly shown: Shown;
   readonly issues: readonly OpenIssue[];
   readonly tries: ReadonlyMap<number, StaleIssue>;
+  readonly depsStarts: ReadonlyMap<number, StaleIssue>;
+  readonly version: PluginVersion;
+  readonly depsVersion: PluginVersion | null;
   readonly login: string;
   readonly silent: ReadonlyMap<string, number | null>;
   readonly depsLocked: boolean;
@@ -117,6 +121,12 @@ export type HoldWait = {
 
 export type Wait =
   | { readonly why: "unjudged"; readonly issues: readonly string[] }
+  | {
+      readonly why: "unread";
+      readonly issues: readonly string[];
+      readonly drive: string;
+      readonly deps: string | null;
+    }
   | HoldWait
   | { readonly why: "taken"; readonly url: string; readonly prs: readonly PrRef[] }
   | { readonly why: "cleanup"; readonly target: number | string; readonly url: string | null };
@@ -215,8 +225,33 @@ const isReleased = (outcome: Outcome): boolean => outcome === "released" || outc
 export const holdsIssue = (outcome: Outcome): boolean =>
   outcome !== "finished" && outcome !== "superseded" && !isReleased(outcome);
 
-const triedOut = (tries: TickState["tries"], issue: OpenIssue): boolean =>
+type Tries = Pick<TickState, "tries" | "depsStarts">;
+
+const triedOut = ({ tries }: Tries, issue: OpenIssue): boolean =>
   triesAt(tries, issue) >= DEPS_TRIES;
+
+const shortened = ({ number, fingerprint }: OpenIssue): Omit<StaleIssue, "tries"> => ({
+  number,
+  fingerprint: shortFingerprint(fingerprint),
+});
+
+const startedOut = ({ depsStarts }: Tries, issue: OpenIssue): boolean =>
+  triesAt(depsStarts, shortened(issue)) >= DEPS_TRIES;
+
+const givenUp = (state: Tries, issue: OpenIssue): boolean =>
+  triedOut(state, issue) || startedOut(state, issue);
+
+export const depsStartCounted = (
+  { issues, depsStarts }: Pick<TickState, "issues" | "depsStarts">,
+  { stale }: Pick<Round, "stale">,
+): ReadonlyMap<number, StaleIssue> =>
+  new Map(
+    issues.flatMap((issue) => {
+      const text = shortened(issue);
+      const tries = triesAt(depsStarts, text) + (stale.includes(issue) ? 1 : 0);
+      return tries === 0 ? [] : [[issue.number, { ...text, tries }] as const];
+    }),
+  );
 
 const depsPhase = (
   judged: readonly Judged[],
@@ -227,7 +262,7 @@ const depsPhase = (
     return "going";
   }
   const closesDeps = judged.some((j) => j.terminal.kind === "deps");
-  return !closesDeps && stale.some((issue) => !triedOut(state.tries, issue)) ? "start" : "pick";
+  return !closesDeps && stale.some((issue) => !givenUp(state, issue)) ? "start" : "pick";
 };
 
 const numbersOf = (issues: readonly { readonly number: number }[]): ReadonlySet<number> =>
@@ -584,11 +619,22 @@ export const cleanupWaits = (targets: readonly CleanupTarget[]): readonly Wait[]
 
 export const waitsOf = (state: TickState): readonly Wait[] => {
   const round = roundOf(state);
-  const unjudged = round.stale.filter((issue) => triedOut(state.tries, issue));
+  const unjudged = round.stale.filter((issue) => triedOut(state, issue));
+  const unread = round.stale.filter((issue) => startedOut(state, issue) && !triedOut(state, issue));
   return [
     ...(unjudged.length === 0
       ? []
       : [{ why: "unjudged", issues: unjudged.map((issue) => issue.url) } as const]),
+    ...(unread.length === 0
+      ? []
+      : [
+          {
+            why: "unread",
+            issues: unread.map((issue) => issue.url),
+            drive: versionText(state.version),
+            deps: state.depsVersion === null ? null : versionText(state.depsVersion),
+          } as const,
+        ]),
     ...holdWaits(state.issues),
     ...takenWaits(state, round),
   ];

@@ -39,6 +39,7 @@ import {
   DEPS_LOCK_TTL_MS,
   DEPS_TRIES,
   depsLockOf,
+  lastRunOf,
   triesOf,
 } from "../../../scripts/pure/deps-dashboard.ts";
 import { ROLE_LABEL, roleOf, type CoreDetail } from "../../../scripts/pure/drive-terminal.ts";
@@ -83,6 +84,9 @@ import {
   failingOf,
   failingStep,
   turnOf,
+  DEPS_STARTS_LABEL,
+  depsStartsLine,
+  depsStartsOf,
   UNSTARTED_LABEL,
   unstartedLine,
   unstartedOf,
@@ -147,6 +151,7 @@ import {
   readinessOf,
   roundOf,
   stillUnstarted,
+  depsStartCounted,
   waitsOf,
   type CleanupTarget,
   type IssueEnd,
@@ -294,8 +299,14 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         ${DEPS_DASHBOARD_LABEL} and holds none: while that lock is live, whoever holds it, the drive starts nothing,
         neither ex-deps nor a run. ex-deps takes and releases the lock itself, and the lock lapses
         ${DEPS_LOCK_TTL_MS / 60_000} minutes after its last refresh. Otherwise ex-deps starts when an issue's present text is
-        not judged and was tried fewer than ${DEPS_TRIES} times, as ## Stale in the body of that issue counts, but never in the
-        round that closes an ex-deps terminal. The drive edits the dashboard's body whenever it differs from what it
+        not judged and was tried fewer than ${DEPS_TRIES} times by both of two counts, but never in the round that closes an
+        ex-deps terminal. One count is ## Stale in the body of that issue, which ex-deps writes. The other is the
+        drive's own, for a text the drive reads as not judged and ex-deps does not, as two plugin versions can:
+        ${DEPS_STARTS_LABEL} keeps, as JSON, the drive's plugin version and for each issue the start of its
+        text's fingerprint and how often this drive started ex-deps while it read that text as not judged. The drive
+        writes it right before each start. A count ends when the text changes, the issue is closed, the drive's version
+        is another one or the drive is started again in a new terminal, and not when the drive reads the text as judged.
+        The drive edits the dashboard's body whenever it differs from what it
         renders, with no lock. A run starts only after the
         drive's login won the claim on its issue. The drive reads the issue again, and drops the claim or the takeover
         with nothing written on it when, since the round read it, the issue was closed, labelled ask or doing, or
@@ -401,7 +412,9 @@ serve   Runs rounds and returns once there is something to say. It runs a round 
         done or idle, and is never counted with the last. A report also names each lost run the drive cleaned up
         after, with the pull requests, branches and worktrees it removed, and a cleaning that failed, once per error.
         What waits on the user in a digest: issues of the set whose present text ex-deps tried ${DEPS_TRIES} times
-        and did not judge, left out of the pick until they are edited or the user runs ex-deps; an open ask, decision or
+        and did not judge, left out of the pick until they are edited or the user runs ex-deps; those this drive started
+        ex-deps ${DEPS_TRIES} times or more for and still reads as not judged, with the plugin version of the drive and the one
+        in the line Last run: of ex-deps's dashboard, left out until the drive reads them as judged; an open ask, decision or
         excluded issue and the issues it holds back; an issue no drive terminal holds, with its pull requests: one
         labelled doing that is unassigned or assigned to the drive's login, one assigned to that login without driving,
         by hand or as a claim cut short leaves it, or one that another
@@ -1299,13 +1312,17 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         ...letGoes.map((entry) => entry.issue),
       ]),
     ]);
+    const depsBody = depsDashboardBody(github.issues);
     const state: TickState = {
       runs,
       terminals,
       ends,
       shown: shownOf(all),
       issues: github.issues,
-      tries: triesOf(depsDashboardBody(github.issues)),
+      tries: triesOf(depsBody),
+      depsStarts: depsStartsOf(own, version),
+      version,
+      depsVersion: lastRunOf(depsBody)?.version ?? null,
       login,
       silent: silentMachinesOf(heartbeats, login),
       depsLocked: locked,
@@ -1494,6 +1511,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
           });
         };
         if (s.kind === "deps") {
+          const counted = depsStartsLine(depsStartCounted(handled, planned.round), version);
+          core(["label", self, `${DEPS_STARTS_LABEL}=${counted}`]);
           run();
           continue;
         }

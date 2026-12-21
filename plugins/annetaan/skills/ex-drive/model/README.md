@@ -32,13 +32,22 @@ code each step stands for:
   live comment is its own, otherwise delete it and stop. The judge spans any number of clock steps. Before the
   run writes, it checks that its comment is still there, live and the lowest, or deletes it and stops, then refreshes
   it and writes, and the release deletes it. A comment lapses 10 minutes, two steps of the model's clock, after its last refresh.
-- **The drive's reading of the lock and of the attempts** (`depsLocked` in `drive.ts`, `depsPhase` in
-  `scripts/pure/pick.ts`, `triesOf` in `scripts/pure/deps-dashboard.ts`): a tick reads the lock with the comments and
+- **The drive's reading of the lock and of the attempts** (`depsLocked` in `drive.ts`, `depsPhase` and
+  `depsStartCounted` in `scripts/pure/pick.ts`, `triesOf` in `scripts/pure/deps-dashboard.ts`): a tick reads the lock with the comments and
   starts neither ex-deps nor a run while a lock is live, whoever holds it. It opens an ex-deps tab with no lock of its
   own. An ex-deps run that holds the lock first counts one attempt for every issue it has to judge, in the dashboard's
-  body. An edit of the issue sets the count back to 0, and so does a run that writes, for the issues it judged. A
-  drive starts ex-deps only for an issue tried fewer than `DEPS_TRIES` times, and otherwise goes on with the issues that are judged. The round that closes an
-  ex-deps tab starts no other one.
+  body. An edit of the issue sets the count back to 0, and so does a run that writes, for the issues it judged. The
+  drive keeps a count of its own in its terminal (`starts`): one start for every issue the tick reads as not judged,
+  each time it starts ex-deps, whatever that run then does. Only an edit of the issue, and a drive started again, set it
+  back to 0. A drive starts ex-deps only for an issue that both counts show fewer than `DEPS_TRIES` times, and otherwise
+  goes on with the issues that are judged. The round that closes an ex-deps tab starts no other one.
+- **The plugin versions** (`isStale` in `scripts/pure/pick.ts`, `depsStartsOf` in `scripts/pure/herdr.ts`): each machine
+  has the plugin version its drive runs (`version`) and the plugin version of the ex-deps it starts (`depsVersion`),
+  and each issue the version that wrote its record. All of them are drawn at the start, and only an ex-deps run that
+  writes changes one, the record's, to its own. Two versions read one text differently. So a drive reads an issue as not
+  judged when its text changed since the last judgement or its record is of another version, and an ex-deps run judges
+  what is not judged in its own version, not in the drive's. The count in the dashboard's body is of the version that
+  wrote it, and any other version reads it as 0.
 - **The issues left to others** (`dealt` in `scripts/pure/deal.ts`): a tick leaves any subset of the issues it could
   start to the other drive. Its own orphans it never leaves, and it starts them first. Every outcome of the order
   between the members, of an issue that keeps its place, of passing over a member with no fresh reading and of the 15
@@ -145,8 +154,13 @@ The promises are invariants:
   was not under way when its tick read the issues, or in `moved`, edited while a drive claimed or ran it, or the two
   are a pair in `guessed`, opened side by side from a tick that read for either one a design, or with none a record, that is
   not what its run changes. Like the other promises about runs, it counts only machines whose drive has ticked since they woke.
-- `noDepsLoop`: the drives together try one text of an issue fewer than 4 times: `DEPS_TRIES`, plus one for a second
-  drive whose ex-deps tab was already open. Runs a person starts by hand are not counted here.
+- `noDepsLoop`: the drives that read the count in the dashboard's body, those of the version of the ex-deps they start,
+  together try one text of an issue fewer than 4 times while that count goes on: `DEPS_TRIES`, plus one for a second
+  drive whose ex-deps tab was already open. Counted are the runs started because of that text. Runs a person starts by
+  hand are not counted here, and `depsStartsBounded` bounds the drives of another version.
+- `depsStartsBounded`: no drive starts ex-deps more than `DEPS_TRIES` times for one text because of that text alone.
+  When a drive starts ex-deps, its own count is below `DEPS_TRIES` for at least one issue it reads as not judged. The
+  count of the others may pass the limit, because each start counts for all of them.
 - `cutOnce`: an issue is cut at most once.
 - `cutNotAsked`: no run that cut its issue is returned with a comment and `ask`.
 
@@ -161,7 +175,8 @@ silence leaving an issue to the takeover under way), `orphanRestarted` (a drive 
 `lockLapsed` (a lapsed lock taken by another run), `depsLockedOut` (an ex-deps run stopped at its take because another
 run held the lock), `depsLost` (an ex-deps run that stopped before it wrote because its lock lapsed), `depsRetried` (an
 ex-deps run trying a text an earlier run failed on), `depsGivenUp` (a tick that goes on picking while an issue has used
-up its attempts), `depsByHand` (a person's ex-deps run holding the lock while a drive starts nothing), `runSuperseded`
+up its attempts), `mismatchGivenUp` (a tick that goes on picking while only the drive's own count has given an issue
+up), `depsByHand` (a person's ex-deps run holding the lock while a drive starts nothing), `runSuperseded`
 (a run superseded on its machine), `returned` (a stopped run returned), `released` (a run released by closing its tab),
 `cutReleased` (a run released because it cut its issue), `cutResumed` (a claim of an issue that was cut, once its
 planned issues are merged), `cutOrphaned` (a tick that meets a cut and still blocked issue as its own orphan or a
@@ -227,6 +242,7 @@ races:
 - `callsFail`, listed once, makes the next `gh` call of one drive fail.
 - `othersMerge`, listed once, is a merge from outside that meets any run. `othersMergeAgain`, listed twice, meets only a
   run that already resolved a conflict, so that the search reaches the cap.
+- The plugin versions are drawn from two one time in `VERSION_ODDS`, and are all the same otherwise.
 - At most one machine is down (crashed or asleep) at a time.
 - A person takes at most one issue by hand per trace, and edits one issue at a time.
 
@@ -296,12 +312,14 @@ It compares, from the same comments and issues:
 - What a tick decides before its first call, which the model keeps as the `round` of the tick: the holder and the
   lapsed comments of the ex-deps lock (`depsLockOf`), the silent machines and the contested issues (`silentMachinesOf`,
   `takeable`, `contestedIssuesOf`), and the outcome of each terminal, the standing of each open issue, the free slots,
-  the ex-deps phase, the issues to judge again and the ones taken by hand (`roundOf` in `scripts/pure/pick.ts`).
+  the ex-deps phase, the issues to judge again and the ones taken by hand (`roundOf` in `scripts/pure/pick.ts`). The
+  ex-deps phase and the issues to judge again come from the drive's plugin version, the version of each record and of
+  each count in the dashboard's body, and the drive's own count.
 - What the tick queues from it: what happens to each terminal (`wayOf`) and how each claim starts (`claimStep`).
 - What each read inside a claim or a give-back leads to (`claimStep`, `claimWinner` and `giveBackStep`).
 
-`tests/ex-drive-replay-state.ts` holds the only translation from the model's state to the code's types. Heartbeats and
-locks go through the text the code writes and parses. A failure prints the seed, the step, the machine, the decision,
+`tests/ex-drive-replay-state.ts` holds the only translation from the model's state to the code's types. Heartbeats,
+locks and the drive's own count go through the text the code writes and parses. A failure prints the seed, the step, the machine, the decision,
 its input, the model's answer, the code's answer, and a `Replay:` line. Run as printed, it replays that one trace and
 exits 1 while the two still differ. `--seed=<0x...>` with any other seed replays a new trace.
 

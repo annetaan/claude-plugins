@@ -58,6 +58,8 @@ interpreter in front. `deps.sh --help` gives the details.
 - **The attempts** are counted under `Stale` on the dashboard, per issue and text. A run counts one for every stale
   issue before the judge starts, so a run that fails or crashes is counted too. A drive starts this skill for
   one text at most 2 times. From then on the issue waits on the user, until it is edited or the user runs this skill.
+  A drive of another plugin version can read a text as not judged that a run reads as judged, and `Stale` counts
+  nothing then. So each drive also counts its own starts, and stops after 2 for one text.
   Every run judges every stale issue, whatever its count.
 - **The lock** is one comment on the dashboard, `**[ex-deps]** Lock: <login> (updated <time>, plugin <version>)`. A run
   posts it, refreshes it after each call of the judge, and deletes it when the run ends, whatever the end. It lapses 10

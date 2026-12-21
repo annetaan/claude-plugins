@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEPS_STARTS_LABEL,
+  depsStartsLine,
+  depsStartsOf,
   FAILING_GAP_MS,
   FAILING_LABEL,
   UNSTARTED_LABEL,
@@ -11,6 +14,7 @@ import {
   failingStep,
   lookFits,
   POLL_SECONDS,
+  shortFingerprint,
   WAIT_CEILING_SECONDS,
   WAIT_TURN_SECONDS,
   waitStep,
@@ -24,6 +28,7 @@ import {
   cleanupWaits,
   candidatesOf,
   cutAtOf,
+  depsStartCounted,
   LONG_WAIT_MS,
   readinessOf,
   stillUnstarted,
@@ -43,6 +48,7 @@ import {
   type Standing,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/standing.ts";
 import type { FileTouch } from "../plugins/annetaan/scripts/pure/deps-record.ts";
+import type { PluginVersion } from "../plugins/annetaan/scripts/pure/version.ts";
 import { wayOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/give-back.ts";
 import {
   reportKeyOf,
@@ -380,6 +386,26 @@ const tried = (tries: number, ...issues: readonly OpenIssue[]): TickState["tries
     issues.map(({ number, fingerprint }) => [number, { number, fingerprint, tries }] as const),
   );
 
+const OWN: PluginVersion = { version: "0.2.0", released: true };
+
+const OLDER: PluginVersion = { version: "0.1.0", released: true };
+
+const startedFor = (starts: number, ...issues: readonly OpenIssue[]): TickState["depsStarts"] =>
+  depsStartsOf(
+    {
+      labels: {
+        [DEPS_STARTS_LABEL]: depsStartsLine(
+          tried(
+            starts,
+            ...issues.map((i) => ({ ...i, fingerprint: shortFingerprint(i.fingerprint) })),
+          ),
+          OWN,
+        ),
+      },
+    },
+    OWN,
+  );
+
 const finishedDeps = term("td", null, "done");
 
 const state = (more: Partial<TickState> = {}): TickState => ({
@@ -389,6 +415,9 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   shown: new Set(),
   issues: [],
   tries: new Map(),
+  depsStarts: new Map(),
+  version: OWN,
+  depsVersion: OWN,
   login: ME,
   silent: new Map(),
   depsLocked: false,
@@ -1390,6 +1419,68 @@ test("ex-deps starts for a stale issue tried 0 times or once, not twice, and aga
   assert.equal(phase({ ...s, issues: [edited], tries: tried(2, stale) }), "start");
   const second = issue(7, { record: null });
   assert.equal(phase({ ...s, issues: [stale, second], tries: tried(2, stale) }), "start");
+});
+
+test("a text this drive started ex-deps for 2 times starts none, and the other issues are picked", () => {
+  const text = (start: string): string => `${start.repeat(12)}${"0".repeat(52)}`;
+  const stale = issue(5, { fingerprint: text("a"), record: { fingerprint: "other", files: [] } });
+  const s = state({ terminals: [], issues: [stale, issue(6)], depsVersion: OLDER });
+  const phase = (more: Partial<TickState>) => plan({ ...s, ...more }).round.deps;
+  assert.equal(phase({ depsStarts: startedFor(1, stale) }), "start");
+  for (const starts of [2, 3]) {
+    const over = { ...s, depsStarts: startedFor(starts, stale) };
+    assert.equal(phase(over), "pick");
+    assert.deepEqual(startedNumbers(over), [6]);
+    assert.deepEqual(waitsOf(over), [
+      { why: "unread", issues: [`${URL}/5`], drive: "0.2.0", deps: "0.1.0" },
+    ]);
+    assert.deepEqual(waitsOf({ ...over, depsVersion: null }), [
+      { why: "unread", issues: [`${URL}/5`], drive: "0.2.0", deps: null },
+    ]);
+    assert.deepEqual(waitsOf({ ...over, tries: tried(2, stale) }), [
+      { why: "unjudged", issues: [`${URL}/5`] },
+    ]);
+  }
+  const depsStarts = startedFor(2, stale);
+  const second = issue(7, { fingerprint: text("b"), record: null });
+  assert.equal(phase({ issues: [stale, second], depsStarts }), "start");
+  assert.equal(phase({ issues: [{ ...stale, fingerprint: text("c") }], depsStarts }), "start");
+});
+
+test("a start of ex-deps counts for every issue not judged, and a count stays while its text does", () => {
+  const stale = issue(5, { record: null });
+  const second = issue(7, { record: null });
+  const read = issue(6);
+  const edited = issue(8, { fingerprint: "edited" });
+  const depsStarts = tried(1, stale, read, issue(8), issue(9));
+  const counted = depsStartCounted(
+    { issues: [stale, second, read, edited], depsStarts },
+    { stale: [stale, second, edited] },
+  );
+  assert.deepEqual(
+    [...counted.values()].map(({ number, tries }) => [number, tries]),
+    [
+      [5, 2],
+      [7, 1],
+      [6, 1],
+      [8, 1],
+    ],
+  );
+});
+
+test("the label of the starts is read back, and one that is missing, broken or of another version counts none", () => {
+  const starts = tried(2, issue(5), issue(6));
+  const line = depsStartsLine(starts, OWN);
+  const read = (text: string | null, own = OWN) =>
+    depsStartsOf({ labels: text === null ? {} : { [DEPS_STARTS_LABEL]: text } }, own);
+  assert.deepEqual(read(line), starts);
+  assert.deepEqual(read(line, OLDER), new Map());
+  assert.deepEqual(read(line, { ...OWN, released: false }), new Map());
+  for (const text of [null, "", "{", "null", "[]", '{"version":"0.2.0"}']) {
+    assert.deepEqual(read(text), new Map());
+  }
+  const broken = { x: { fingerprint: "f", starts: 2 }, 5: null, 6: { fingerprint: "f6" } };
+  assert.deepEqual(read(JSON.stringify({ version: "0.2.0", texts: broken })), new Map());
 });
 
 test("the round that closes an ex-deps terminal picks and starts no other ex-deps", () => {

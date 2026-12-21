@@ -295,6 +295,15 @@ const waitLines = (wait: Wait): readonly string[] => {
         `- ex-deps tried ${DEPS_TRIES} times to judge each of these and failed: ${wait.issues.join(" ")}`,
         "  The drive starts none of them until ex-deps has judged it, and tries an issue again once it is edited. You can also run /annetaan:ex-deps yourself.",
       ];
+    case "unread":
+      return [
+        `- The drive started ex-deps ${DEPS_TRIES} times or more for each of these and still reads them as not judged: ${wait.issues.join(" ")}`,
+        `  This drive runs plugin version ${wait.drive}. The last ex-deps run that finished ran plugin version ${wait.deps ?? "unknown"}.`,
+        wait.drive === wait.deps
+          ? "  Run /annetaan:ex-deps yourself to see why."
+          : "  Two versions can read one text differently. Update the plugin on each machine that runs an older one, then close the drive's tab and run /annetaan:ex-drive again.",
+        "  The drive starts none of them until it reads them as judged, and tries an issue again once it is edited.",
+      ];
     case "hold":
       return [`- ${wait.url} holds back ${wait.blocks.join(" ")}`, "  Answer it and close it."];
     case "taken":

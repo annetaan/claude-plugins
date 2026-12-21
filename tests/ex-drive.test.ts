@@ -29,7 +29,12 @@ import {
   WAIT_CEILING_SECONDS,
   type Start,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
-import { attempted, triesOf, withStale } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
+import {
+  attempted,
+  renderDepsDashboard,
+  triesOf,
+  withStale,
+} from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
 import type { MacSleep } from "../plugins/annetaan/scripts/pmset.ts";
 import {
   heartbeatAt,
@@ -804,7 +809,10 @@ test("a round starts ex-deps with no lock comment and picks nothing while ex-dep
   assert.match(reportOf(got.out), /^Dashboard: https:\/\/github\.com\/o\/r\/issues\/100$/mu);
   assert.deepEqual(hcCalls(got.calls, "run"), [runArgs({ kind: "deps", issue: null, url: null })]);
   assert.ok(hcCalls(got.calls, "run")[0]?.includes("--no-notify"));
-  assert.deepEqual(labelCalls(got.calls), []);
+  assert.deepEqual(
+    labelCalls(got.calls),
+    depsStartsIn(got.calls).map((label) => ["t1", label]),
+  );
   assert.deepEqual(lockNotes(), []);
   assert.ok(
     commentWrites(got.calls).every((line) => /Machine: |Ready: #/u.test(line)),
@@ -857,7 +865,10 @@ test("flow 1: a failed judgement is tried once more, and the drive then goes on 
   const fingerprint = fingerprintOf({ title: "Issue 5", body: "Body of 5." });
   const round = () => {
     const got = serveAsked();
-    assert.deepEqual(labelCalls(got.calls), []);
+    assert.deepEqual(
+      labelCalls(got.calls),
+      depsStartsIn(got.calls).map((label) => ["t1", label]),
+    );
     return { out: got.out, runs: hcCalls(got.calls, "run") };
   };
   const depsFails = (): void => {
@@ -903,6 +914,158 @@ test("flow 1: a failed judgement is tried once more, and the drive then goes on 
   }
   saveFake(edited);
   assert.deepEqual(round().runs, deps);
+});
+
+const DEPS_STARTS = "annetaan.ex-drive.deps-starts";
+
+const depsStartsIn = (calls: readonly (readonly string[])[]): readonly string[] =>
+  labelCalls(calls).flatMap((call) => call.filter((label) => label.startsWith(`${DEPS_STARTS}=`)));
+
+const recordOf = (fingerprint: string): string =>
+  renderRecord({ fingerprint, files: [], needs: [], owned: [], keptOff: [] });
+
+const OTHER_READING = "0".repeat(64);
+
+const OTHER_VERSION = "0.0.1";
+
+const depsRanBy = (version: string): string =>
+  renderDepsDashboard({
+    login: "other",
+    at: "2026-12-01T00:00:00.000Z",
+    sha: "abc1234",
+    version: { version, released: true },
+    needs: [],
+    waitsOnYou: [],
+    conflicts: [],
+    stale: [],
+  });
+
+const readDifferently = (terminal: Terminal = drive()): void => {
+  setup({
+    terminals: [terminal],
+    issues: [
+      plain(5, { comments: [recordOf(OTHER_READING)] }),
+      ...judged([plain(6)]),
+      dashboardIssue(50),
+      { ...depsDashboardIssue(60), body: depsRanBy(OTHER_VERSION) },
+    ],
+  });
+};
+
+const issueChanged = (number: number, change: (issue: FakeIssue) => FakeIssue): void => {
+  const state = fakeState();
+  saveFake({
+    ...state,
+    issues: state.issues.map((found) => (found.number === number ? change(found) : found)),
+  });
+};
+
+const depsEnds = (): void => {
+  const state = fakeState();
+  saveFake({
+    ...state,
+    terminals: state.terminals.map((t) =>
+      t.labels["annetaan.ex-drive"] === "deps" ? { ...t, status: { state: "done" } } : t,
+    ),
+  });
+};
+
+const depsStartsOver = (rounds: number, between: (round: number) => void = depsEnds): number =>
+  Array.from({ length: rounds }, (_, index) => {
+    const { calls } = serveAsked();
+    between(index);
+    return hcCalls(calls, "run").filter((call) => call.includes("annetaan.ex-drive=deps")).length;
+  }).reduce((sum, starts) => sum + starts, 0);
+
+test("ex-deps is not started without end for a text two versions read differently", () => {
+  readDifferently();
+  const rounds = Array.from({ length: 8 }, () => {
+    const { calls, out } = serveAsked();
+    depsEnds();
+    return { runs: hcCalls(calls, "run"), out };
+  });
+  const deps = runArgs({ kind: "deps", issue: null, url: null });
+  assert.deepEqual(
+    rounds.flatMap(({ runs }) => runs).filter((run) => run.at(-1) === deps.at(-1)),
+    [deps, deps],
+  );
+  assert.deepEqual(
+    rounds.flatMap(({ out }) => startedIssues(out)).filter((issue) => issue !== null),
+    [6],
+  );
+  assert.deepEqual([...triesOf(issueNow(60)?.body ?? "")], []);
+  assert.equal(issueNow(60)?.body, depsRanBy(OTHER_VERSION));
+  issueChanged(6, (found) => ({ ...found, state: "CLOSED", closedAt: "2026-12-01T00:00:00Z" }));
+  const merged = fakeState();
+  saveFake({
+    ...merged,
+    terminals: merged.terminals.map((t) => (t.address === "t1" ? t : { ...t, state: "finished" })),
+  });
+  const idle = serveAsked();
+  assert.equal(idle.out["status"], "idle");
+  assert.deepEqual(hcCalls(idle.calls, "run"), []);
+  const told = reportOf(idle.out);
+  assert.match(told, /not judged: https:\/\/github\.com\/o\/r\/issues\/5$/mu);
+  assert.ok(told.includes(OWN_VERSION) && told.includes(OTHER_VERSION), told);
+  assert.doesNotMatch(told, /ex-deps tried/u);
+});
+
+test("a text whose record goes back and forth between two versions starts ex-deps 2 times in all", () => {
+  readDifferently();
+  issueChanged(5, (found) => ({ ...found, blockedBy: [6] }));
+  const own = fingerprintOf({ title: "Issue 5", body: "Body of 5." });
+  const flipped = (round: number): void => {
+    depsEnds();
+    issueChanged(5, (found) => ({
+      ...found,
+      comments: [recordOf(round % 2 === 0 ? own : OTHER_READING)],
+    }));
+  };
+  assert.equal(depsStartsOver(12, flipped), 2);
+});
+
+test("an edit of the issue, or a count of another version of the drive, starts ex-deps again", () => {
+  readDifferently();
+  assert.equal(depsStartsOver(6), 2);
+  issueChanged(5, (found) => ({ ...found, body: "Rewritten." }));
+  assert.equal(depsStartsOver(6), 2);
+  const kept = driveLabelsNow()[DEPS_STARTS] ?? "";
+  assert.ok(kept.includes(`"${OWN_VERSION}"`), kept);
+  changed("t1", (t) => ({
+    ...t,
+    labels: { ...t.labels, [DEPS_STARTS]: kept.replace(OWN_VERSION, OTHER_VERSION) },
+  }));
+  assert.equal(depsStartsOver(6), 2);
+});
+
+test("a round that wants ex-deps and starts none counts no start", () => {
+  setup({ terminals: [drive()], issues: [plain(5), plain(6)], usage: FULL });
+  const held = serveAsked();
+  assert.equal(held.out["status"], "held");
+  assert.deepEqual(depsStartsIn(held.calls), []);
+  setup({
+    terminals: [drive()],
+    issues: [plain(5), plain(6), dashboardIssue(50), depsDashboardIssue(60)],
+    notes: [depsLock(1, 60, "other", 60_000)],
+  });
+  const locked = serveAsked();
+  assert.deepEqual(hcCalls(locked.calls, "run"), []);
+  assert.deepEqual(depsStartsIn(locked.calls), []);
+  const freed = fakeState();
+  saveFake({ ...freed, notes: freed.notes.filter((n) => n.id !== 1) });
+  const starting = serveAsked();
+  assert.equal(depsStartsIn(starting.calls).length, 1);
+  const orders = starting.calls.filter(
+    ([command, verb]) => command === "hc" && (verb === "label" || verb === "run"),
+  );
+  assert.deepEqual(
+    orders
+      .map((call) =>
+        call[1] === "run" ? "run" : call.some((l) => l.startsWith(DEPS_STARTS)) ? "count" : "other",
+      )
+      .filter((kind) => kind !== "other"),
+    ["count", "run"],
+  );
 });
 
 test("a round that closes its ex-deps terminal under another run's live lock starts nothing until the lock is free", () => {

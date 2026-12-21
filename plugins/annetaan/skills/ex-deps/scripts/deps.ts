@@ -139,8 +139,9 @@ likely conflicts as the last run that ended ok left them, and ends with
 problem of the last try. A body over 60,000 characters is cut first in the list of the conflicts, then in the
 problems: every stale issue keeps its line, the first ones keep their problem, and a last line counts the problems
 left out. A run counts one attempt for each stale issue before the judge starts, from 1 for a text not tried yet.
-Every run takes up every stale issue. A drive starts ex-deps only for a text tried fewer than ${DEPS_TRIES} times. Only a run
-that holds the lock writes the body.
+Every run takes up every stale issue. A drive starts ex-deps only for a text tried fewer than ${DEPS_TRIES} times, and at
+most ${DEPS_TRIES} times for a text that it reads as not judged and a run does not, as two plugin versions can. Only a run that
+holds the lock writes the body.
 The lock: a comment "${DEPS_MARKER} Lock: <login> (updated <ISO 8601 UTC>, plugin <version>)" on the dashboard, which the
 run that posted it deletes on every end. It lapses ${DEPS_LOCK_TTL_MS / 60_000} minutes after its last refresh. The live lock comment with the lowest id holds
 the lock, whoever wrote it: one run holds it at a time, also among the runs of one login. After each judge call, and

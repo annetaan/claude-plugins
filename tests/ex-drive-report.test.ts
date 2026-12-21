@@ -362,6 +362,36 @@ test("a returned run says its outcome in plain words", () => {
   }
 });
 
+test("the digest names both versions of a text the drive gave up, and speaks of a difference only when there can be one", () => {
+  const difference = "Two versions can read one text differently.";
+  const told = (deps: string | null): string =>
+    reportText(
+      idle({
+        ...EMPTY_DIGEST,
+        waits: [{ why: "unread", issues: [issue(21), issue(22)], drive: "0.2.0", deps }],
+      }),
+      "full",
+    );
+  for (const [deps, named] of [
+    ["0.1.0", "0.1.0"],
+    [null, "unknown"],
+    ["0.2.0", "0.2.0"],
+  ] as const) {
+    const text = told(deps);
+    has(
+      text,
+      `- The drive started ex-deps 2 times or more for each of these and still reads them as not judged: ${issue(21)} ${issue(22)}\n`,
+    );
+    has(
+      text,
+      `  This drive runs plugin version 0.2.0. The last ex-deps run that finished ran plugin version ${named}.\n`,
+    );
+    has(text, "and tries an issue again once it is edited.");
+    assert.equal(text.includes(difference), deps !== "0.2.0");
+  }
+  has(told("0.2.0"), "Run /annetaan:ex-deps yourself to see why.");
+});
+
 test("the digest tells the merged pull requests, the decisions, each wait and that the drive goes on", () => {
   const text = reportText(idle(FULL_DIGEST), "full");
   for (const part of [

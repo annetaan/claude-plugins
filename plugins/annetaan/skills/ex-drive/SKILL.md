@@ -7,7 +7,8 @@ description: Keeps express runs going on the repository's open issues, in Herdr.
 
 Keeps express runs going in tabs of a Herdr.app space, and looks at GitHub again every 2 minutes, until its tab
 closes. The drive is one Claude Code session in a tab of its own, `ex-drive`. It starts `/annetaan:ex-deps` when an
-issue changed since ex-deps last judged it, at most 2 times for one text, then up to `runs` runs, each in a tab of its
+issue changed since ex-deps last judged it, at most 2 times for one text, also when ex-deps runs another plugin
+version and the drive reads the text as not judged after it. Then it starts up to `runs` runs, each in a tab of its
 own: `/annetaan:ex-workflow` with the issue, also for one labelled `planned`. When a run cut its issue into planned
 issues, the drive ends that run and starts the planned issues like any other, and the issue again once they are merged.
 It starts anything only while the usage windows have room, keeping 20% of the 5-hour window and `keep` percent of the

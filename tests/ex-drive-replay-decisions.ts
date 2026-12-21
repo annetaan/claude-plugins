@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { depsLockOf } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
+import { DEPS_TRIES, depsLockOf } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
 import {
   claimStep,
   type ClaimAction,
@@ -73,6 +73,7 @@ export const REQUIRED: Readonly<Record<string, readonly string[]>> = {
     "ended",
     "exited",
   ],
+  "ex-deps phase": ["start", "going", "pick", "pick by the own count"],
   terminal: ["stays", "removed", "Release", "Return", "Finish"],
   claim: ["free", "orphan", "takeover"],
   TakeoverCheck: ["goes on", "orphan goes on", "dropped"],
@@ -198,6 +199,22 @@ const found = <K, V>(items: ReadonlyMap<K, V>, key: K): V => {
 
 const someOf = (items: readonly unknown[]): string => (items.length > 0 ? "some" : "none");
 
+const phaseRow = (
+  { deps, stale, judged }: Ticking["round"],
+  { tries }: World,
+  { version, starts }: ModelMachine,
+): string => {
+  const onlyOwnCount = stale.some((number) => {
+    const shared = found(tries, number);
+    return (
+      found(starts, number) >= DEPS_TRIES &&
+      (shared.version !== version || shared.total < DEPS_TRIES)
+    );
+  });
+  const closesDeps = judged.some(({ terminal }) => terminal.deps);
+  return deps === "pick" && onlyOwnCount && !closesDeps ? "pick by the own count" : deps;
+};
+
 const queuedFor = ({ id }: ModelTerminal, ops: readonly ModelOp[]): readonly ModelOp[] => {
   const at = ops.findIndex(
     (op) =>
@@ -256,6 +273,7 @@ const tickCompared = (world: World, next: World, login: string): readonly Compar
   const holder = model.lock.holder.id === -1 ? null : model.lock.holder.id;
   const heartbeatInput = { now: read.now, heartbeats: read.heartbeats };
   const roundInput = { ...heartbeatInput, issues: world.issues, terminals: machine.terminals };
+  const readingInput = { ...roundInput, stale: world.stale, version: machine.version };
   const perIssue = issues.flatMap(([number, issue]): readonly Compared[] => {
     const modelSilent = sorted(found(model.silent, number));
     const modelContested = sorted(found(model.contested, number));
@@ -361,15 +379,21 @@ const tickCompared = (world: World, next: World, login: string): readonly Compar
     },
     {
       decision: "ex-deps phase",
-      row: model.deps,
-      input: { ...roundInput, locks: read.locks, stale: world.stale, tries: world.tries },
+      row: phaseRow(model, world, machine),
+      input: {
+        ...readingInput,
+        locks: read.locks,
+        tries: world.tries,
+        depsVersion: machine.depsVersion,
+        starts: machine.starts,
+      },
       model: model.deps,
       code: code.deps,
     },
     {
       decision: "stale",
       row: someOf(model.stale),
-      input: { ...roundInput, stale: world.stale },
+      input: readingInput,
       model: sorted(model.stale),
       code: sorted(code.stale.map((issue) => issue.number)),
     },
