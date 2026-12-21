@@ -14,7 +14,7 @@ const full: DepsRecord = {
     { path: "plugins/annetaan/skills/ex-deps/", kind: "append" },
     { path: "README.md", kind: "section", section: "The record" },
     { path: "README.md", kind: "section", section: "wide" },
-    { path: "plugins/annetaan/scripts/project.ts", kind: "wide" },
+    { path: "plugins/annetaan/scripts/planned-issue.ts", kind: "wide" },
   ],
   needs: [{ number: 448, why: "it reads the setting #448 adds" }],
   owned: [448, 452],
@@ -93,7 +93,7 @@ test("a comment that does not parse reads as no record", () => {
 });
 
 test("a fingerprint comes from the title and the body alone, with CRLF read as LF", () => {
-  const issue = { title: "Project", body: "## Goal\r\n" };
+  const issue = { title: "Planned", body: "## Goal\r\n" };
   const before = fingerprintOf(issue);
   assert.match(before, /^[0-9a-f]{64}$/u);
   const more = { ...issue, labels: ["planned"], updatedAt: "2026-01-01T00:00:00Z" };

@@ -16,7 +16,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 list_files() {
   case "$1" in
-    "For design") echo "workflow/roles/design.md pj-plan/roles/plan.md" ;;
+    "For design") echo "workflow/roles/design.md plan-issues/roles/plan.md" ;;
     "For implementation") echo "workflow/roles/work.md" ;;
     "For review") echo "workflow/roles/review.md" ;;
     *) fail "judgement.md has a list the test does not know: $1" ;;

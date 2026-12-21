@@ -144,8 +144,8 @@ dangers.
   criteria before any code: what must hold when the change is done, never which files to edit, which the
   implementation session picks from the code. The design splits the request into an ordered plan of tasks, each one a
   reviewer can judge on its own, and each task is implemented, reviewed and committed in turn
-  ([`roles/design.md`](../plugins/annetaan/skills/workflow/roles/design.md)). `pj-plan` cuts larger
-  work into projects on GitHub. What is shared is the habit of settling a fork by running something
+  ([`roles/design.md`](../plugins/annetaan/skills/workflow/roles/design.md)). `plan-issues` cuts larger
+  work into planned issues on GitHub. What is shared is the habit of settling a fork by running something
   ([Experiments](../plugins/annetaan/shared/judgement.md#experiments)).
 
 ## Shape before code
@@ -303,8 +303,8 @@ ahead of the new one.
 - In pstack: `principle-sequence-verifiable-units`
 - Here: Partly. One workflow run is an ordered plan of tasks, each reviewed on its own and committed once the review
   approves, one commit per task, and the tests pass at the end of every task.
-  The projects of a `pj-plan` run that wait on no other can run side by side, each reviewed in its own pull request. But
-  [Where to split](../plugins/annetaan/shared/judgement.md#where-to-split) cuts a request into projects only for a
+  The planned issues of a `plan-issues` run that wait on no other can run side by side, each reviewed in its own pull request. But
+  [Where to split](../plugins/annetaan/shared/judgement.md#where-to-split) cuts a request into planned issues only for a
   decision only a person can make, a difference in risk or work that can run in parallel. Never
   by size, so work coupled in code is one task however large.
 
@@ -559,7 +559,7 @@ generator, or a skill its delegates follow. The tool is what a reviewer can run 
 leaves a file in the diff.
 
 - In pstack: `principle-build-the-lever`
-- Here: Partly. The plugin's mechanical steps live in scripts the sessions call, such as `flow.sh`, `project.sh` and
+- Here: Partly. The plugin's mechanical steps live in scripts the sessions call, such as `flow.sh`, `planned-issue.sh` and
   `comments.sh` under [`plugins/annetaan/scripts/`](../plugins/annetaan/scripts/). No rule asks a task to build a tool
   for its own edits.
 

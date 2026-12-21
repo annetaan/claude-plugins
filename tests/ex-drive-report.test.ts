@@ -77,7 +77,7 @@ const WAITS: readonly Wait[] = [
     ],
   },
   { why: "cleanup", target: 31, url: pull(31) },
-  { why: "cleanup", target: "pj/32", url: null },
+  { why: "cleanup", target: "other/32", url: null },
 ];
 
 const FULL_DIGEST: Digest = {
@@ -363,7 +363,7 @@ test("the digest tells the merged pull requests, the decisions, each wait and th
     `  Its pull request ${pull(30)} is merged.`,
     "Finish or close the work, or take yourself and doing off the issue to give it to the drives.",
     `- Run /annetaan:cleanup 31 for the merged target ${pull(31)}`,
-    "- Run /annetaan:cleanup pj/32 for the merged target.",
+    "- Run /annetaan:cleanup other/32 for the merged target.",
     "The drive goes on looking every 2 minutes.",
   ]) {
     has(text, part);

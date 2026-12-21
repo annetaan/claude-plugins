@@ -1,6 +1,6 @@
 ---
 name: settings
-description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the planner of pj-plan get, the runners, whether express mode is on and how a run settles the decisions it makes on its own (`decisions`, `issue`, `pr` or `ask`). Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks four questions in one call, the level (`standard` or `high`), which of the agents that can run on `agy` run there (the runners), whether express mode is on and `decisions`, then writes them into `.claude/annetaan-settings.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
+description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the planner of plan-issues get, the runners, whether express mode is on and how a run settles the decisions it makes on its own (`decisions`, `issue`, `pr` or `ask`). Reads the `Level:` lines of the pull requests merged since the last evaluation and has an evaluator read the code, asks four questions in one call, the level (`standard` or `high`), which of the agents that can run on `agy` run there (the runners), whether express mode is on and `decisions`, then writes them into `.claude/annetaan-settings.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
 ---
 
 # settings
@@ -161,7 +161,7 @@ AskUserQuestion:
   2. Which agents should run on agy? (multiSelect)
      - workflow-design - the design session of workflow
      - workflow-design-reviewer - the design review of a standalone workflow run
-     - pj-planner - the planner of pj-plan
+     - issue-planner - the planner of plan-issues
   3. Turn on express mode in this repository?
      - Keep off
      - Turn on
@@ -206,7 +206,7 @@ level: <level>
 runners:
   workflow-design: <agy or claude>
   workflow-design-reviewer: <agy or claude>
-  pj-planner: <agy or claude>
+  issue-planner: <agy or claude>
 express: <true or false>
 decisions: <issue, pr or ask>
 evaluated: <today>
@@ -255,7 +255,7 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
 - the pull request URL, standing between spaces as **Issues in a report** says
 - the chosen level, and the proposed one when they differ
 - the chosen runners, one line per role, `express` and `decisions`
-- the next steps, in order: merge the pull request, after which the next run of `workflow` or `pj-plan`
+- the next steps, in order: merge the pull request, after which the next run of `workflow` or `plan-issues`
   reads the new level and runners from the default branch; then
   `/annetaan:cleanup <PR number>`, which removes the worktree and the branch
 - the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second

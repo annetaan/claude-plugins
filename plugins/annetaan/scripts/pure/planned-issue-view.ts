@@ -12,7 +12,7 @@ type BlockerNode = {
   readonly stateReason: string | null;
 };
 
-export type ProjectNode = BlockerNode & {
+export type PlannedIssueNode = BlockerNode & {
   readonly body: string | null;
   readonly labels: Nodes<{ readonly name: string }>;
   readonly blockedBy: Nodes<BlockerNode>;
@@ -20,7 +20,7 @@ export type ProjectNode = BlockerNode & {
 
 type Waited = BlockerNode & { readonly merged: boolean };
 
-export type Project = {
+export type PlannedIssue = {
   readonly number: number;
   readonly title: string;
   readonly url: string;
@@ -33,7 +33,7 @@ export type Project = {
   readonly lint: readonly LintCode[];
 };
 
-export const projectView = (node: ProjectNode): Project => {
+export const plannedIssueView = (node: PlannedIssueNode): PlannedIssue => {
   const waitsOn = node.blockedBy.nodes
     .map(({ number, title, url, state, stateReason }): Waited => ({
       number,

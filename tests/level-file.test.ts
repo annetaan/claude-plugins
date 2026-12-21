@@ -19,7 +19,7 @@ const file = (level: string, evaluated: string, reviewBy: string, runners = ""):
 const DEFAULTS = {
   "workflow-design": "claude",
   "workflow-design-reviewer": "agy",
-  "pj-planner": "agy",
+  "issue-planner": "agy",
 };
 
 test("DEFAULT_RUNNERS puts workflow-design on claude and the other two roles on agy", () => {
@@ -146,25 +146,25 @@ test("parseLevelFile reads the runners block and fills the roles it leaves out f
         "high",
         "2026-01-01",
         "2026-04-01",
-        "runners:\n  workflow-design: agy\n  workflow-design-reviewer: claude\n  pj-planner: claude\n",
+        "runners:\n  workflow-design: agy\n  workflow-design-reviewer: claude\n  issue-planner: claude\n",
       ),
     ),
     {
       "workflow-design": "agy",
       "workflow-design-reviewer": "claude",
-      "pj-planner": "claude",
+      "issue-planner": "claude",
     },
   );
   assert.deepEqual(
-    runnersOf(file("high", "2026-01-01", "2026-04-01", "runners:\n  pj-planner: claude\n")),
-    { ...DEFAULTS, "pj-planner": "claude" },
+    runnersOf(file("high", "2026-01-01", "2026-04-01", "runners:\n  issue-planner: claude\n")),
+    { ...DEFAULTS, "issue-planner": "claude" },
   );
   assert.deepEqual(runnersOf(file("high", "2026-01-01", "2026-04-01", "runners:\n")), DEFAULTS);
   assert.deepEqual(
     runnersOf(
-      "---\nlevel: high\nevaluated: 2026-01-01\nrunners:\n\tpj-planner: claude\nreview-by: 2026-04-01\n---\n",
+      "---\nlevel: high\nevaluated: 2026-01-01\nrunners:\n\tissue-planner: claude\nreview-by: 2026-04-01\n---\n",
     ),
-    { ...DEFAULTS, "pj-planner": "claude" },
+    { ...DEFAULTS, "issue-planner": "claude" },
   );
 });
 
@@ -192,16 +192,16 @@ test("parseLevelFile names what is wrong", () => {
     { invalid: "unknown runner role: workflow-worker" },
   );
   assert.deepEqual(
-    parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  pj-reviewer: agy\n")),
-    { invalid: "unknown runner role: pj-reviewer" },
+    parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  plan-reviewer: agy\n")),
+    { invalid: "unknown runner role: plan-reviewer" },
   );
   assert.deepEqual(
-    parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  pj-planner: codex\n")),
-    { invalid: "runner for pj-planner is not agy or claude" },
+    parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  issue-planner: codex\n")),
+    { invalid: "runner for issue-planner is not agy or claude" },
   );
   assert.deepEqual(
-    parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  pj-planner:\n")),
-    { invalid: "runner for pj-planner is not agy or claude" },
+    parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  issue-planner:\n")),
+    { invalid: "runner for issue-planner is not agy or claude" },
   );
   assert.deepEqual(
     parseLevelFile(
@@ -209,16 +209,16 @@ test("parseLevelFile names what is wrong", () => {
         "high",
         "2026-01-01",
         "2026-04-01",
-        "runners:\n  pj-planner: agy\n  pj-planner: claude\n",
+        "runners:\n  issue-planner: agy\n  issue-planner: claude\n",
       ),
     ),
-    { invalid: "duplicate runner role: pj-planner" },
+    { invalid: "duplicate runner role: issue-planner" },
   );
 });
 
 test("parseLevelFile reads indented lines as runners only under runners:", () => {
   const parsed = parseLevelFile(
-    "---\nlevel: high\n  pj-planner: claude\nevaluated: 2026-01-01\nreview-by: 2026-04-01\n---\n",
+    "---\nlevel: high\n  issue-planner: claude\nevaluated: 2026-01-01\nreview-by: 2026-04-01\n---\n",
   );
   assert.deepEqual(parsed.invalid === null ? parsed.runners : parsed.invalid, DEFAULTS);
 });
@@ -260,8 +260,8 @@ test("showFields gives line from the level and source it settles, override inclu
 
 test("showFields gives the file's runners, and the defaults when there is no file, the file is ignored or the branch cannot be read", () => {
   const today = "2026-02-01";
-  const block = "runners:\n  workflow-design: agy\n  pj-planner: claude\n";
-  const given = { ...DEFAULTS, "workflow-design": "agy", "pj-planner": "claude" };
+  const block = "runners:\n  workflow-design: agy\n  issue-planner: claude\n";
+  const given = { ...DEFAULTS, "workflow-design": "agy", "issue-planner": "claude" };
   const read = {
     problem: null,
     ref: "origin/main",

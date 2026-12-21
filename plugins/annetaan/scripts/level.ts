@@ -24,7 +24,7 @@ const USAGE = `usage: level.sh show <dir> [<level>]                the level of 
                                                     origin's default branch, the line to print, and the model, effort and
                                                     fallback it gives each levelled agent and each review seat, and
                                                     runners, agy or claude per role (workflow-design,
-                                                    workflow-design-reviewer, pj-planner), read from the
+                                                    workflow-design-reviewer, issue-planner), read from the
                                                     runners: block of the same file: a role the block leaves out, or
                                                     every role when the file is missing or ignored, gets its default,
                                                     claude for workflow-design and agy for the others, and

@@ -18,14 +18,14 @@ const ROOT = join(import.meta.dirname, "..");
 test("frontMatter gives one entry per top-level line, its indented lines kept with it", () => {
   assert.deepEqual(
     frontMatter(
-      "---\nlevel: high\nrunners:\n  workflow-design: claude\n\n  pj-planner: agy\nnotes\nempty:\n---\n\nBody: text\n",
+      "---\nlevel: high\nrunners:\n  workflow-design: claude\n\n  issue-planner: agy\nnotes\nempty:\n---\n\nBody: text\n",
     ),
     [
       { key: "level", value: "high", lines: ["level: high"] },
       {
         key: "runners",
         value: "",
-        lines: ["runners:", "  workflow-design: claude", "  pj-planner: agy"],
+        lines: ["runners:", "  workflow-design: claude", "  issue-planner: agy"],
       },
       { key: "notes", value: "", lines: ["notes"] },
       { key: "empty", value: "", lines: ["empty:"] },

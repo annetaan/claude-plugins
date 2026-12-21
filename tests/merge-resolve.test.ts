@@ -223,21 +223,21 @@ test("a plugin.json with a second conflicting field exits 1 and changes nothing"
 });
 
 test("a version coming in from a branch other than the default branch is never lowered", () => {
-  const origin = originOf("pj");
-  const pj = cloneOf(origin, "pj");
-  git(pj, "switch", "-q", "-c", "pj/1");
-  addWords(pj, "five words from their side", "top");
-  bash(pj, "tests/role-words.sh", "--ceilings");
-  setVersion(pj, "0.99.0");
-  commitAll(pj, "pj");
-  git(pj, "push", "-q", "origin", "pj/1");
-  const ours = cloneOf(origin, "from-pj");
+  const origin = originOf("side");
+  const theirs = cloneOf(origin, "side");
+  git(theirs, "switch", "-q", "-c", "side/1");
+  addWords(theirs, "five words from their side", "top");
+  bash(theirs, "tests/role-words.sh", "--ceilings");
+  setVersion(theirs, "0.99.0");
+  commitAll(theirs, "side");
+  git(theirs, "push", "-q", "origin", "side/1");
+  const ours = cloneOf(origin, "from-side");
   addWords(ours, "three words ours", "bottom");
   bash(ours, "tests/role-words.sh", "--ceilings");
   setVersion(ours, "0.98.0");
   commitAll(ours, "ours");
   assert.equal(versionAt(ours, "origin/main"), "0.97.0");
-  assert.deepEqual(conflictWith(ours, "origin/pj/1"), [MANIFEST, CEILINGS]);
+  assert.deepEqual(conflictWith(ours, "origin/side/1"), [MANIFEST, CEILINGS]);
   const result = resolve(ours);
   assert.equal(result.status, 0, result.stderr);
   const version = versionIn(readFileSync(join(ours, MANIFEST), "utf8"));

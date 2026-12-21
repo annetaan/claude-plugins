@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 
 const plugin = join(import.meta.dirname, "../plugins/annetaan");
 const worktreeSh = join(plugin, "scripts/worktree.sh");
-const projectSh = join(plugin, "scripts/project.sh");
+const plannedIssueSh = join(plugin, "scripts/planned-issue.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "start-gh-"));
 after(() => {
@@ -70,7 +70,13 @@ const starts = [
     base: { main: clone },
     pastVersion: { gh: "2.99.0" },
   },
-  { name: "project.sh --start", script: projectSh, args: ["--start"], base: {}, pastVersion: {} },
+  {
+    name: "planned-issue.sh --start",
+    script: plannedIssueSh,
+    args: ["--start"],
+    base: {},
+    pastVersion: {},
+  },
 ] as const;
 
 for (const { name, script, args, base, pastVersion } of starts) {

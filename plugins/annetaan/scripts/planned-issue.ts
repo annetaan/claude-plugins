@@ -6,19 +6,19 @@ import { splitLines } from "./pure/text.ts";
 import { Failure, UsageError, entry, statusLine, stop } from "./status.ts";
 import { located } from "./worktrees.ts";
 import { lint } from "./pure/issue-body.ts";
-import { type ProjectNode, projectView } from "./pure/project-view.ts";
+import { type PlannedIssueNode, plannedIssueView } from "./pure/planned-issue-view.ts";
 import { ROADMAP_PATHS, roadmapFiles, roadmapParse } from "./pure/roadmap-file.ts";
 
-const USAGE = `usage: project.sh [-R <owner/repo>] <P>     the project issue #<P>, as JSON
-       project.sh --lint <file|->           lint one project issue body, read from a file or standard input
-       project.sh --roadmap [<ref>]         check the roadmap file, in the work tree or at <ref>, as JSON
-       project.sh --start                   check the clone, gh and the repository, and print the facts pj-plan keeps,
-                                            as JSON
+const USAGE = `usage: planned-issue.sh [-R <owner/repo>] <issue>  the planned issue #<issue>, as JSON
+       planned-issue.sh --lint <file|->            lint one planned issue body, read from a file or standard input
+       planned-issue.sh --roadmap [<ref>]          check the roadmap file, in the work tree or at <ref>, as JSON
+       planned-issue.sh --start                    check the clone, gh and the repository, and print the facts plan-issues
+                                                   keeps, as JSON
   -R <owner/repo>   read another repository (default: the repository of the current directory)
 Nothing writes to GitHub.
-<P> reads the issue in one GraphQL query and prints one object:
+<issue> reads the issue in one GraphQL query and prints one object:
   number, title, url, state, stateReason   as GitHub gives them. state is OPEN or CLOSED
-  labels          the names of its labels. The issue is a project when they hold planned
+  labels          the names of its labels. It is a planned issue when they hold planned
   waitsOn         [{"number","title","url","state","stateReason","merged"}...], the issues it is blocked by, by number.
                   merged: closed as completed
   startable       true when the issue is OPEN and every entry of waitsOn is merged
@@ -39,7 +39,7 @@ Nothing writes to GitHub.
         fails.
 
 Files. Lines inside a code fence are no heading and no entry.
-project issue body, for --lint
+planned issue body, for --lint
   Roadmap: \`<path>\` <heading>        optional, with an empty line under it
   ## Goal
   ## Design
@@ -59,7 +59,7 @@ roadmap file, for --roadmap: one of ${ROADMAP_PATHS.join(", ")}
   ## <heading>                       one per entry, each heading once
 `;
 
-const PROJECT_QUERY = `
+const PLANNED_ISSUE_QUERY = `
 query($owner: String!, $name: String!, $n: Int!) {
   repository(owner: $owner, name: $name) {
     issue(number: $n) {
@@ -111,7 +111,9 @@ const repoIn = (where: string): Repo => {
 };
 
 type Answer = {
-  readonly data?: { readonly repository?: { readonly issue?: ProjectNode | null } | null } | null;
+  readonly data?: {
+    readonly repository?: { readonly issue?: PlannedIssueNode | null } | null;
+  } | null;
 };
 
 const parsed = (text: string): Answer | null => {
@@ -122,7 +124,7 @@ const parsed = (text: string): Answer | null => {
   }
 };
 
-const readProject = (repo: Repo, n: number, where: string): ProjectNode => {
+const readPlannedIssue = (repo: Repo, n: number, where: string): PlannedIssueNode => {
   const result = gh(
     [
       "api",
@@ -134,7 +136,7 @@ const readProject = (repo: Repo, n: number, where: string): ProjectNode => {
       "-F",
       `n=${n}`,
       "-f",
-      `query=${PROJECT_QUERY}`,
+      `query=${PLANNED_ISSUE_QUERY}`,
     ],
     where,
   );
@@ -285,7 +287,7 @@ const startFacts = (): StartFacts => {
   };
 };
 
-type Mode = "project" | "lint" | "roadmap" | "start";
+type Mode = "planned-issue" | "lint" | "roadmap" | "start";
 
 type Options = {
   readonly mode: Mode;
@@ -296,7 +298,7 @@ type Options = {
 };
 
 const parseArgs = (args: readonly string[]): Options => {
-  let mode: Mode = "project";
+  let mode: Mode = "planned-issue";
   let repo = "";
   let number = "";
   let file = "";
@@ -335,7 +337,7 @@ const parseArgs = (args: readonly string[]): Options => {
       throw new Failure(`unknown option: ${arg}`);
     } else {
       if (number !== "") {
-        throw new Failure("one project issue at a time");
+        throw new Failure("one planned issue at a time");
       }
       number = arg;
       i += 1;
@@ -352,7 +354,7 @@ const main = (args: readonly string[]): string => {
     return USAGE;
   }
   const o = parseArgs(args);
-  if (o.mode !== "project" && o.number !== "") {
+  if (o.mode !== "planned-issue" && o.number !== "") {
     throw new Failure(`--${o.mode} takes no issue number`);
   }
   switch (o.mode) {
@@ -365,18 +367,18 @@ const main = (args: readonly string[]): string => {
       return roadmapRead(o.ref);
     case "start":
       return statusLine({ status: "ok", ...startFacts() });
-    case "project": {
+    case "planned-issue": {
       if (o.number === "") {
         throw new UsageError("");
       }
       if (!DIGITS.test(o.number)) {
-        throw new Failure(`the project must be an issue number: ${o.number}`);
+        throw new Failure(`the planned issue must be a number: ${o.number}`);
       }
       const where = process.cwd();
       const repo = o.repo === "" ? repoIn(where) : repoOf(o.repo);
-      return line(projectView(readProject(repo, Number(o.number), where)));
+      return line(plannedIssueView(readPlannedIssue(repo, Number(o.number), where)));
     }
   }
 };
 
-entry(import.meta.url, "project", USAGE, main);
+entry(import.meta.url, "planned-issue", USAGE, main);

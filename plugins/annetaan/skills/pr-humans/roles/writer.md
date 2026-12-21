@@ -54,7 +54,7 @@ pr-link for this pull request (found only by `on-branch`, `names-pr` or `names-i
 Write these three parts, in this order, and nothing else. The user chose them. Merging and closing are not recorded.
 
 1. **Origin**: who asked for this work and how. A person's first message or the command that started the session,
-   the issue or roadmap entry it came from, the project it belongs to.
+   the issue or roadmap entry it came from.
 2. **Decisions**: what a person decided. Boxes ticked in Decisions (name the decision and the option ticked, in a
    few words), a design or plan approved, a question answered, a request refused or redirected, a scope cut.
 3. **Hand edits and review**: commits a person wrote, review comments and change requests a person left, a run a

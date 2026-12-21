@@ -558,17 +558,17 @@ test("list gives run and propose targets with their pull requests", () => {
 
 test("check stops with unknown on a name that is no run or propose worktree", () => {
   const { main } = setup("unknown");
-  for (const name of ["pj-1", "review-run-x-a"]) {
+  for (const name of ["task-1", "review-run-x-a"]) {
     git(main, "worktree", "add", "-q", "--detach", `.claude/worktrees/${name}`, "HEAD");
   }
-  for (const name of ["pj-1", "review-run-x-a", "run-nope"]) {
+  for (const name of ["task-1", "review-run-x-a", "run-nope"]) {
     const out = printed(main, "check", name);
     assert.equal(out.status, "stop", `${name}: ${JSON.stringify(out)}`);
     assert.equal(out.reason, "unknown", name);
   }
 });
 
-test("a project number is no target of check, and close is no subcommand", () => {
+test("an issue number is no target of check, and close is no subcommand", () => {
   const { main } = setup("usage");
   writeFileSync(ghLog, "");
   for (const args of [

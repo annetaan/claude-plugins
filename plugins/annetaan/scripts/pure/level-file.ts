@@ -18,7 +18,11 @@ export const DEFAULT_LEVEL = "standard";
 
 export type Runner = "agy" | "claude";
 
-export const RUNNER_ROLES = ["workflow-design", "workflow-design-reviewer", "pj-planner"] as const;
+export const RUNNER_ROLES = [
+  "workflow-design",
+  "workflow-design-reviewer",
+  "issue-planner",
+] as const;
 
 export type RunnerRole = (typeof RUNNER_ROLES)[number];
 
@@ -27,7 +31,7 @@ export type Runners = Readonly<Record<RunnerRole, Runner>>;
 export const DEFAULT_RUNNERS: Runners = {
   "workflow-design": "claude",
   "workflow-design-reviewer": "agy",
-  "pj-planner": "agy",
+  "issue-planner": "agy",
 };
 
 export type Decisions = "issue" | "pr" | "ask";

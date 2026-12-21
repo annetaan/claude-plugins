@@ -186,8 +186,8 @@ const file = (name: string, text: string): string => {
 };
 
 const bodyMd = file("body.md", "## Goal\n\nRetry failed jobs.\n");
-const projectMd = file(
-  "project.md",
+const plannedMd = file(
+  "planned.md",
   "## Goal\n\nRetry failed jobs.\n\n## Design\n\nA retry loop.\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nNothing.\n",
 );
 const nodesignMd = file(
@@ -273,7 +273,7 @@ test("take stops closed and not-an-issue, and writes nothing", () => {
   assert.deepEqual(writes(), []);
 });
 
-test("take on a project issue that has a sub-issue, and on a sub-issue of a project, takes it as any issue and reads neither parent nor sub-issues", () => {
+test("take on a planned issue that has a sub-issue, and on a sub-issue of a planned issue, takes it as any issue and reads neither parent nor sub-issues", () => {
   const cases = [
     ["14", { labels: ["planned"], subIssues: 1 }],
     ["15", { parent: "https://github.com/o/r/issues/1" }],
@@ -538,11 +538,11 @@ test("open exits 1 with gh's message when the issue cannot be filed", () => {
   );
 });
 
-test("project files the project with the Roadmap: line above the body in one write", () => {
+test("planned files the issue with the Roadmap: line above the body in one write", () => {
   setup();
   const out = printed(
     issue(
-      "project",
+      "planned",
       "--title",
       "Retry",
       "--blocked-by",
@@ -551,7 +551,7 @@ test("project files the project with the Roadmap: line above the body in one wri
       "docs/roadmap.md",
       "Retry settings",
       "--body",
-      projectMd,
+      plannedMd,
     ),
   );
   assert.deepEqual(out, { status: "ok", number: 7, url: "https://github.com/o/r/issues/7" });
@@ -562,21 +562,21 @@ test("project files the project with the Roadmap: line above the body in one wri
   assert.ok(logged("issue create --label planned --title Retry --body-file - --blocked-by 3,4"));
   assert.equal(
     read(join(fake, "body-7")),
-    `Roadmap: \`docs/roadmap.md\` Retry settings\n\n${read(projectMd)}`,
+    `Roadmap: \`docs/roadmap.md\` Retry settings\n\n${read(plannedMd)}`,
   );
 });
 
-test("project without --roadmap files the body as it is and no blocked-by", () => {
+test("planned without --roadmap files the body as it is and no blocked-by", () => {
   setup();
-  const out = printed(issue("project", "--title", "Retry", "--body", projectMd));
+  const out = printed(issue("planned", "--title", "Retry", "--body", plannedMd));
   assert.equal(out["status"], "ok");
   assert.ok(logged("issue create --label planned --title Retry --body-file -"));
-  assert.equal(read(join(fake, "body-7")), read(projectMd));
+  assert.equal(read(join(fake, "body-7")), read(plannedMd));
 });
 
-test("a project body that fails the lint stops lint and writes nothing", () => {
+test("a planned issue body that fails the lint stops lint and writes nothing", () => {
   setup();
-  const out = printed(issue("project", "--title", "Retry", "--body", nodesignMd));
+  const out = printed(issue("planned", "--title", "Retry", "--body", nodesignMd));
   assert.deepEqual(
     [out["status"], out["reason"], codesOf(out["reasons"])],
     ["stop", "lint", ["sections"]],
@@ -675,18 +675,18 @@ test("design --design stops malformed with the lines of a bad Design review sect
 
 test("usage errors exit 1 and write nothing", () => {
   setup();
-  const project = ["project", "--title", "T"];
+  const planned = ["planned", "--title", "T"];
   for (const args of [
     [],
     ["frob", "2"],
-    ["sub", "1", "--title", "T", "--body", projectMd],
+    ["sub", "1", "--title", "T", "--body", plannedMd],
     ["label", "2", "--add", "doing"],
     ["comment", "2", "--body", bodyMd],
-    [...project, "--body", join(tmp, "missing.md")],
-    [...project, "--blocked-by", "2,x", "--body", projectMd],
-    [...project, "--roadmap", "docs/roadmap.md", "--body", projectMd],
-    [...project, "--from", "main", "--body", projectMd],
-    ["project", "--body", projectMd],
+    [...planned, "--body", join(tmp, "missing.md")],
+    [...planned, "--blocked-by", "2,x", "--body", plannedMd],
+    [...planned, "--roadmap", "docs/roadmap.md", "--body", plannedMd],
+    [...planned, "--from", "main", "--body", plannedMd],
+    ["planned", "--body", plannedMd],
   ]) {
     const result = issue(...args);
     assert.equal(result.code, 1, args.join(" "));
@@ -704,7 +704,7 @@ test("issue.sh --help exits 0 and gives the output of each write, each stop and 
     assert.equal(result.status, 0, result.stderr);
     const help = result.stdout;
     for (const shown of [
-      'take, open, project      "number","url"',
+      'take, open, planned      "number","url"',
       'design                   "action"',
       "closed        ",
       'malformed     "lines"',

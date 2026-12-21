@@ -603,7 +603,7 @@ test("the edges of an issue that closed come off also when the judge fails", () 
   assert.deepEqual(blockedBy(2), []);
 });
 
-test("the set leaves out decision, ask and every dashboard issue, and keeps a project and its sub-issues", () => {
+test("the set leaves out decision, ask and every dashboard issue, and keeps a planned issue and its sub-issues", () => {
   setSetting(null);
   setup([
     plain(1, { blockedBy: [9] }),
@@ -803,7 +803,7 @@ test("flow 6: a blocker that closes gets no edge and leaves the records", () => 
   assert.match(recordOf(2), /Needs first:\n- none\n\nBlocked by ex-deps:\n- none\n/u);
 });
 
-test("an edge is written to a project issue whose work has started", () => {
+test("an edge is written to a planned issue whose work has started", () => {
   setSetting(null);
   setup([
     plain(1),

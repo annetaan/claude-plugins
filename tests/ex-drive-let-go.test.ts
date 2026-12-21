@@ -47,7 +47,7 @@ test("letGoStep 1: an issue that could not be read waits", () => {
   assert.equal(stepOf(undefined), "wait");
 });
 
-test("letGoStep 2: an issue a person took with doing drops, a project issue too", () => {
+test("letGoStep 2: an issue a person took with doing drops, a planned issue too", () => {
   assert.equal(stepOf(end(["rival"], ["driving", "doing"])), "drop");
   assert.equal(stepOf(end([], ["doing"])), "drop");
   assert.equal(stepOf(end(["rival"], ["planned", "driving", "doing"])), "drop");

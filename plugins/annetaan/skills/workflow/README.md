@@ -9,7 +9,7 @@ person should read, or, with `decisions: pr` in the settings file, in a section 
 with `decisions: ask`, in your approval of each one before the pull request.
 
 workflow is the plugin's core skill for one implementation. You run it yourself for a change that fits one pull
-request, or for a project issue that [pj-plan](../../README.md#how-the-skills-fit-together) filed.
+request, or for a planned issue that [plan-issues](../../README.md#how-the-skills-fit-together) filed.
 
 ## Install
 
@@ -66,7 +66,7 @@ tasks left; when a boundary of the plan no longer holds, it redraws the tasks le
 The start message lists the tasks, so you can say stop. The last task's evidence holds every acceptance criterion of
 the design, because its tree is the whole change.
 
-Given an issue labelled `planned`, the run carries the whole project: the issue's goal, design and
+Given an issue labelled `planned`, the run carries the whole issue: its goal, design and
 out of scope are the request, its decisions become the design's questions, ticked ones answered,
 and a `Roadmap:` line gets a last task that takes the roadmap entry out.
 
@@ -439,7 +439,7 @@ Workflow runs these from the plugin's `scripts/`:
 - [include.ts](../../scripts/include.ts): the code `include.sh` runs
 - [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts` and `include.ts` import it
 - [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share`
-- [level.sh](../../scripts/level.sh): reads the repository's level from origin's default branch and prints the line a skill prints, and the model and effort it gives the design session, the design reviewer, the implementation session, the review seats and the planner of pj-plan, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
+- [level.sh](../../scripts/level.sh): reads the repository's level from origin's default branch and prints the line a skill prints, and the model and effort it gives the design session, the design reviewer, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
 - [level.ts](../../scripts/level.ts): the code `level.sh` runs
 - [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
 - [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
@@ -451,7 +451,7 @@ Workflow runs these from the plugin's `scripts/`:
 
 The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with one list per role of
 the sections that role applies, and what only a TypeScript change needs in
-[shared/typescript.md](../../shared/typescript.md). `pj-plan`'s planner reads them too.
+[shared/typescript.md](../../shared/typescript.md). `plan-issues`'s planner reads them too.
 
 The design, implementation and review sessions run on agents that ship with the plugin (`../../agents/`). Design is
 `annetaan:workflow-design`. The design session runs on `agy` when its [runner](../../README.md#levels) is `agy` and

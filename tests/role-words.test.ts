@@ -457,12 +457,12 @@ test("the script measures the ten roles of the repository", () => {
       "ex-workflow main",
       "workflow from-pr",
       "workflow from-resume",
-      "pj-plan main",
+      "plan-issues main",
       "design",
       "design review",
       "implementation",
       "seat",
-      "pj planner",
+      "issue planner",
     ],
   );
   for (const { name, entry } of ROLES) {
@@ -486,7 +486,7 @@ const JUDGEMENT_LISTS: ReadonlyMap<string, string> = new Map([
   ["design", "For design"],
   ["implementation", "For implementation"],
   ["seat", "For review"],
-  ["pj planner", "For design"],
+  ["issue planner", "For design"],
 ]);
 
 const listed = (list: string): readonly string[] => {
@@ -522,13 +522,13 @@ test("each role with a list in judgement.md names that list in its role file", (
   }
 });
 
-test("pj-plan main always reads the format.md and between-skills.md sections SKILL.md's Read first names", () => {
+test("plan-issues main always reads the format.md and between-skills.md sections SKILL.md's Read first names", () => {
   const readFirst = sectionText(
-    readFileSync(join(ROOT, S, "pj-plan/SKILL.md"), "utf8"),
+    readFileSync(join(ROOT, S, "plan-issues/SKILL.md"), "utf8"),
     "Read first",
   );
   assert.ok(readFirst !== null);
-  const spec = ROLES.find(({ name }) => name === "pj-plan main");
+  const spec = ROLES.find(({ name }) => name === "plan-issues main");
   for (const file of ["format.md", "between-skills.md"]) {
     const named: readonly (string | undefined)[] = [
       ...readFirst.matchAll(
@@ -546,8 +546,8 @@ test("pj-plan main always reads the format.md and between-skills.md sections SKI
   }
 });
 
-test("the pj planner always reads the format.md sections its role file lists", () => {
-  const spec = ROLES.find(({ name }) => name === "pj planner");
+test("the issue planner always reads the format.md sections its role file lists", () => {
+  const spec = ROLES.find(({ name }) => name === "issue planner");
   assert.ok(spec !== undefined);
   const text = readFileSync(join(ROOT, spec.entry), "utf8");
   const [, after = ""] = text.split("Read these sections of `shared/format.md`");
@@ -558,9 +558,9 @@ test("the pj planner always reads the format.md sections its role file lists", (
   );
 });
 
-test("pj-plan main reads format.md and between-skills.md only by section", () => {
+test("plan-issues main reads format.md and between-skills.md only by section", () => {
   const shared = new Set([`${SH}/between-skills.md`, `${SH}/format.md`]);
-  const spec = ROLES.find(({ name }) => name === "pj-plan main");
+  const spec = ROLES.find(({ name }) => name === "plan-issues main");
   assert.ok(spec !== undefined);
   assert.deepEqual(
     [...spec.always, ...spec.may].filter(
@@ -655,7 +655,7 @@ test("--check fails on an unclassified reference one level deeper in a shared fi
   assert.equal(result.status, 1);
   assert.equal(
     result.stderr,
-    ["design", "implementation", "seat", "pj planner"]
+    ["design", "implementation", "seat", "issue planner"]
       .map((role) => `FAIL: ${role}: unclassified ${SH}/deeper.md (from ${SH}/typescript.md)\n`)
       .join(""),
   );
@@ -717,7 +717,7 @@ test("a root without the roles fails on the first missing entry, and --check nam
   );
   assert.match(
     checked.stderr,
-    /^FAIL: pj planner: missing-file plugins\/annetaan\/shared\/format\.md$/m,
+    /^FAIL: issue planner: missing-file plugins\/annetaan\/shared\/format\.md$/m,
   );
 });
 

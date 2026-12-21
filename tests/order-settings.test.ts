@@ -6,7 +6,7 @@ const SETTINGS = `---
 level: standard
 runners:
   workflow-design: claude
-  pj-planner: agy
+  issue-planner: agy
 express: true
 merge-resolver: plugins/annetaan/scripts/ts.sh tests/merge-resolve.ts
 merge-resolver-files: [plugins/*/.claude-plugin/plugin.json, package-lock.json]

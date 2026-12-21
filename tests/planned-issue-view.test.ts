@@ -1,11 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type ProjectNode, projectView } from "../plugins/annetaan/scripts/pure/project-view.ts";
+import {
+  type PlannedIssueNode,
+  plannedIssueView,
+} from "../plugins/annetaan/scripts/pure/planned-issue-view.ts";
 
 const BODY =
   "Roadmap: `docs/roadmap.md` Retry settings\n\n## Goal\n\nx\n\n## Design\n\ny\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nNothing.\n";
 
-type Blocker = ProjectNode["blockedBy"]["nodes"][number];
+type Blocker = PlannedIssueNode["blockedBy"]["nodes"][number];
 
 const blocker = (
   number: number,
@@ -13,13 +16,13 @@ const blocker = (
   stateReason: string | null = null,
 ): Blocker => ({
   number,
-  title: `Project ${number}`,
+  title: `Issue ${number}`,
   url: `https://github.com/o/r/issues/${number}`,
   state,
   stateReason,
 });
 
-const node = (extra: Partial<ProjectNode> = {}): ProjectNode => ({
+const node = (extra: Partial<PlannedIssueNode> = {}): PlannedIssueNode => ({
   ...blocker(1, "OPEN"),
   body: BODY,
   labels: { nodes: [{ name: "planned" }, { name: "doing" }] },
@@ -27,12 +30,12 @@ const node = (extra: Partial<ProjectNode> = {}): ProjectNode => ({
   ...extra,
 });
 
-const waiting = (...nodes: readonly Blocker[]): ProjectNode => node({ blockedBy: { nodes } });
+const waiting = (...nodes: readonly Blocker[]): PlannedIssueNode => node({ blockedBy: { nodes } });
 
-test("projectView prints one flat object", () => {
-  assert.deepEqual(projectView(waiting(blocker(5, "CLOSED", "COMPLETED"))), {
+test("plannedIssueView prints one flat object", () => {
+  assert.deepEqual(plannedIssueView(waiting(blocker(5, "CLOSED", "COMPLETED"))), {
     number: 1,
-    title: "Project 1",
+    title: "Issue 1",
     url: "https://github.com/o/r/issues/1",
     state: "OPEN",
     stateReason: null,
@@ -40,7 +43,7 @@ test("projectView prints one flat object", () => {
     waitsOn: [
       {
         number: 5,
-        title: "Project 5",
+        title: "Issue 5",
         url: "https://github.com/o/r/issues/5",
         state: "CLOSED",
         stateReason: "COMPLETED",
@@ -53,7 +56,7 @@ test("projectView prints one flat object", () => {
   });
 });
 
-test("only an issue closed as completed is merged, and a project starts once each one it waits on is", () => {
+test("only an issue closed as completed is merged, and a planned issue starts once each one it waits on is", () => {
   const cases: readonly (readonly [readonly Blocker[], readonly boolean[], boolean])[] = [
     [[], [], true],
     [[blocker(5, "CLOSED", "COMPLETED")], [true], true],
@@ -64,18 +67,20 @@ test("only an issue closed as completed is merged, and a project starts once eac
     [[blocker(5, "CLOSED", "COMPLETED"), blocker(6, "OPEN")], [true, false], false],
   ];
   for (const [blockers, merged, startable] of cases) {
-    const view = projectView(waiting(...blockers));
+    const view = plannedIssueView(waiting(...blockers));
     assert.deepEqual([view.waitsOn.map((w) => w.merged), view.startable], [merged, startable]);
   }
 });
 
-test("a closed project is not startable", () => {
-  const closed = projectView(node({ state: "CLOSED", stateReason: "COMPLETED" }));
+test("a closed planned issue is not startable", () => {
+  const closed = plannedIssueView(node({ state: "CLOSED", stateReason: "COMPLETED" }));
   assert.equal(closed.startable, false);
 });
 
 test("waitsOn is sorted by number", () => {
-  const view = projectView(waiting(blocker(10, "OPEN"), blocker(9, "OPEN"), blocker(100, "OPEN")));
+  const view = plannedIssueView(
+    waiting(blocker(10, "OPEN"), blocker(9, "OPEN"), blocker(100, "OPEN")),
+  );
   assert.deepEqual(
     view.waitsOn.map((w) => w.number),
     [9, 10, 100],
@@ -83,10 +88,10 @@ test("waitsOn is sorted by number", () => {
 });
 
 test("lint holds the code of each rule the body breaks, and an empty body has no roadmap", () => {
-  assert.deepEqual(projectView(node({ body: BODY.replace("## Design", "## Plan") })).lint, [
+  assert.deepEqual(plannedIssueView(node({ body: BODY.replace("## Design", "## Plan") })).lint, [
     "sections",
   ]);
-  const empty = projectView(node({ body: null }));
+  const empty = plannedIssueView(node({ body: null }));
   assert.equal(empty.roadmap, null);
   assert.ok(empty.lint.includes("sections"));
 });
