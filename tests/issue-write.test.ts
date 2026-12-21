@@ -275,7 +275,7 @@ test("take stops closed and not-an-issue, and writes nothing", () => {
 
 test("take on a project issue that has a sub-issue, and on a sub-issue of a project, takes it as any issue and reads neither parent nor sub-issues", () => {
   const cases = [
-    ["14", { labels: ["project"], subIssues: 1 }],
+    ["14", { labels: ["planned"], subIssues: 1 }],
     ["15", { parent: "https://github.com/o/r/issues/1" }],
   ] as const;
   for (const [n, more] of cases) {
@@ -557,9 +557,9 @@ test("project files the project with the Roadmap: line above the body in one wri
   assert.deepEqual(out, { status: "ok", number: 7, url: "https://github.com/o/r/issues/7" });
   assert.deepEqual(
     writes().map((l) => l.split(" ").slice(0, 3).join(" ")),
-    ["label create project", "issue create --label"],
+    ["label create planned", "issue create --label"],
   );
-  assert.ok(logged("issue create --label project --title Retry --body-file - --blocked-by 3,4"));
+  assert.ok(logged("issue create --label planned --title Retry --body-file - --blocked-by 3,4"));
   assert.equal(
     read(join(fake, "body-7")),
     `Roadmap: \`docs/roadmap.md\` Retry settings\n\n${read(projectMd)}`,
@@ -570,7 +570,7 @@ test("project without --roadmap files the body as it is and no blocked-by", () =
   setup();
   const out = printed(issue("project", "--title", "Retry", "--body", projectMd));
   assert.equal(out["status"], "ok");
-  assert.ok(logged("issue create --label project --title Retry --body-file -"));
+  assert.ok(logged("issue create --label planned --title Retry --body-file -"));
   assert.equal(read(join(fake, "body-7")), read(projectMd));
 });
 

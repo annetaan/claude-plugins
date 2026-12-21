@@ -1033,7 +1033,7 @@ test("a round releases a run tab closed by hand with one edit that takes the log
 test("a round starts ex-workflow on a project issue, labels it driving and never reads its project", () => {
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
-    issues: judged([plain(7, { labels: ["project"] })]),
+    issues: judged([plain(7, { labels: ["planned"] })]),
     tabs: { "ex-drive": ["t1"] },
   });
   const got = serveAsked();
@@ -1041,7 +1041,7 @@ test("a round starts ex-workflow on a project issue, labels it driving and never
     runArgs({ kind: "workflow", issue: 7, url: issueUrl(7) }),
   ]);
   assert.equal(hcCalls(got.calls, "run")[0]?.at(-1), `/annetaan:ex-workflow ${issueUrl(7)}`);
-  assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["project", "driving"]]);
+  assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["planned", "driving"]]);
   assert.ok(!ghLines(got.calls).some((line) => /updatedAt body|pj\//u.test(line)));
 });
 
@@ -2228,7 +2228,7 @@ test("a round reports a stopped run as superseded and writes nothing when anothe
 
 test("a round shows an issue whose claim was cut short after its assignment, with its pull requests", () => {
   const url = "https://github.com/o/r/pull/9";
-  for (const labels of [[], ["project"]]) {
+  for (const labels of [[], ["planned"]]) {
     setup({
       terminals: [drive()],
       issues: judged([plain(5, { labels, prs: [{ url, isDraft: true, state: "OPEN" }] })]),
@@ -2296,7 +2296,7 @@ test("a round writes the dashboard body while no slot is free", () => {
     issues: judged([
       plain(5, { assignees: [ME], labels: ["driving"] }),
       plain(6, { assignees: [ME], labels: ["driving"] }),
-      plain(7, { labels: ["project"] }),
+      plain(7, { labels: ["planned"] }),
       dashboardIssue(50),
     ]),
   });
@@ -2304,7 +2304,7 @@ test("a round writes the dashboard body while no slot is free", () => {
   assert.equal(got.out["status"], "going");
   assert.deepEqual(hcCalls(got.calls, "run"), []);
   const body = issueNow(50)?.body ?? "";
-  assert.doesNotMatch(body, /project|issues\/7/u);
+  assert.doesNotMatch(body, /planned|issues\/7/u);
   assert.match(body, /^- #5 Issue 5 \(`me`\)$/mu);
   assert.deepEqual(lockNotes(), []);
   assert.match(heartbeatOf(ME)?.body ?? "", /^Runs: 2 going, 0 of 2 free$/mu);
@@ -2891,7 +2891,7 @@ test("a round closes the tab when a person takes the issue of a working run, and
 test("a round closes the tab when a person takes the project issue its run works on, and leaves them the assignee and doing", () => {
   setup({
     terminals: [drive()],
-    issues: judged([plain(7, { labels: ["project"] }), dashboardIssue(50)]),
+    issues: judged([plain(7, { labels: ["planned"] }), dashboardIssue(50)]),
   });
   assert.deepEqual(startedIssues(serveAsked().out), [7]);
   const taken = fakeState();
@@ -2905,14 +2905,14 @@ test("a round closes the tab when a person takes the project issue its run works
   assert.deepEqual(eventsOf(got.out).superseded, ["7"]);
   assert.equal(hcCalls(got.calls, "rm").length, 1);
   assert.deepEqual(writesTo(got.calls, 7), ["issue edit 7 --remove-label driving"]);
-  assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["project", "doing"]]);
+  assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["planned", "doing"]]);
   assert.deepEqual(hcCalls(serveAsked().calls, "run"), []);
 });
 
 test("a round returns a stopped run on a project issue with ask, and starts it again once the label is off", () => {
   setup({
     terminals: [drive()],
-    issues: judged([plain(7, { labels: ["project"] }), dashboardIssue(50)]),
+    issues: judged([plain(7, { labels: ["planned"] }), dashboardIssue(50)]),
   });
   assert.deepEqual(startedIssues(serveAsked().out), [7]);
   const blocked = fakeState();
@@ -2924,12 +2924,12 @@ test("a round returns a stopped run on a project issue with ask, and starts it a
   });
   const back = serveAsked();
   assert.deepEqual(eventsOf(back.out).returned, ["the run asked a question 7"]);
-  assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[], ["project", "ask"]]);
+  assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[], ["planned", "ask"]]);
   assert.deepEqual(hcCalls(serveAsked().calls, "run"), []);
   const answered = fakeState();
   saveFake({
     ...answered,
-    issues: answered.issues.map((i) => (i.number === 7 ? { ...i, labels: ["project"] } : i)),
+    issues: answered.issues.map((i) => (i.number === 7 ? { ...i, labels: ["planned"] } : i)),
   });
   assert.deepEqual(startedIssues(serveAsked().out), [7]);
 });
@@ -3952,7 +3952,7 @@ test("a run that stops after another machine closed its issue is told as lost an
 
 test("a run a person took with doing keeps its worktree, branch and pull request, on a project issue too", () => {
   const cases = [ME, "ann", "rival"].flatMap((login) =>
-    [[], ["project"]].map((own) => ({ login, own })),
+    [[], ["planned"]].map((own) => ({ login, own })),
   );
   for (const [i, { login, own }] of cases.entries()) {
     const branch = `feat/person-${i}`;

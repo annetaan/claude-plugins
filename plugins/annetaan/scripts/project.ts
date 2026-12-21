@@ -18,7 +18,7 @@ const USAGE = `usage: project.sh [-R <owner/repo>] <P>     the project issue #<P
 Nothing writes to GitHub.
 <P> reads the issue in one GraphQL query and prints one object:
   number, title, url, state, stateReason   as GitHub gives them. state is OPEN or CLOSED
-  labels          the names of its labels. The issue is a project when they hold project
+  labels          the names of its labels. The issue is a project when they hold planned
   waitsOn         [{"number","title","url","state","stateReason","merged"}...], the issues it is blocked by, by number.
                   merged: closed as completed
   startable       true when the issue is OPEN and every entry of waitsOn is merged

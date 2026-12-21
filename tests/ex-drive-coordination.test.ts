@@ -141,7 +141,7 @@ const CLAIM_TAKES_OVER = {
 
 test("claimStep: the read before the claim goes on while only the login and the silent logins are assigned, in any letter case", () => {
   assert.deepEqual(claimRead(FREE, {}), CLAIM_ADDED);
-  assert.deepEqual(claimRead({ ...FREE, labels: ["project"] }, {}), CLAIM_ADDED);
+  assert.deepEqual(claimRead({ ...FREE, labels: ["planned"] }, {}), CLAIM_ADDED);
   assert.deepEqual(claimRead({ assignees: ["ME"], winner: "ME" }, {}), CLAIM_ADDED);
   const takeover = { gone: ["dead"] };
   assert.deepEqual(claimRead(DEAD, takeover), CLAIM_TAKES_OVER);
@@ -150,7 +150,7 @@ test("claimStep: the read before the claim goes on while only the login and the 
   assert.deepEqual(claimRead({ ...DEAD, ...FREE }, takeover), CLAIM_TAKES_OVER);
   const orphan = { orphan: true };
   assert.deepEqual(claimRead({ labels: ["driving"] }, orphan, "ME"), CLAIM_ADDED);
-  assert.deepEqual(claimRead({ labels: ["project", "driving"] }, orphan), CLAIM_ADDED);
+  assert.deepEqual(claimRead({ labels: ["planned", "driving"] }, orphan), CLAIM_ADDED);
   assert.deepEqual(
     claimRead({ ...DEAD, assignees: ["dead", "Me"] }, { orphan: true, gone: ["dead"] }),
     CLAIM_TAKES_OVER,
@@ -191,7 +191,7 @@ test("claimStep: the read before the claim drops an issue that is no longer free
         { labels: [] },
         { labels: ["driving", "ask"] },
         { labels: ["driving", "doing"] },
-        { labels: ["project", "driving", "doing"] },
+        { labels: ["planned", "driving", "doing"] },
       ],
     ],
   };
@@ -215,7 +215,7 @@ test("claimStep: a claim another assignee won takes the login off, labelled doin
 });
 
 test("claimStep: a claim won on an issue a person took by hand writes nothing, with ask or driving too", () => {
-  for (const labels of [["doing"], ["doing", "ask"], ["doing", "driving"], ["project", "doing"]]) {
+  for (const labels of [["doing"], ["doing", "ask"], ["doing", "driving"], ["planned", "doing"]]) {
     assert.deepEqual(claimCheck(claim({ labels })), CLAIM_DROPPED, labels.join());
   }
 });
@@ -228,7 +228,7 @@ test("claimStep: a claim won with neither labels the issue driving once and star
   const labelled = { actions: [{ do: "ClaimDriving" }], end: "started" };
   assert.deepEqual(claimCheck(claim()), labelled);
   assert.deepEqual(claimCheck(claim({ labels: ["driving"] })), { actions: [], end: "started" });
-  assert.deepEqual(claimCheck(claim({ labels: ["project"] })), labelled);
+  assert.deepEqual(claimCheck(claim({ labels: ["planned"] })), labelled);
 });
 
 test("claimStep: the recovery takes the login off a claim that is lost or incomplete, and leaves a complete one and a person's", () => {
@@ -291,8 +291,8 @@ test("giveBackStep: a release edits only an issue it holds, removes the tab afte
     giveBackStep({ step: "ReleaseClaim", claim: read }, ME_LOGIN);
   const edited = { actions: [{ do: "ReleaseEdit" }, { do: "Removed" }], end: "released" };
   assert.deepEqual(released(claim({ labels: ["driving"] })), edited);
-  assert.deepEqual(released(claim({ labels: ["project", "driving"] })), edited);
-  for (const labels of [["doing"], ["project", "doing"]]) {
+  assert.deepEqual(released(claim({ labels: ["planned", "driving"] })), edited);
+  for (const labels of [["doing"], ["planned", "doing"]]) {
     assert.deepEqual(released(claim({ labels })), { actions: LET_GO, end: "superseded" });
   }
   for (const more of [

@@ -28,7 +28,7 @@ interpreter in front. `deps.sh --help` gives the details.
 
 - **The set** is the open issues, except an issue labelled `decision`, an issue labelled `ask`, an issue labelled
   `deps-dashboard` (this skill's dashboard), `drive-dashboard` or `queue-dashboard` (the issues `ex-drive` keeps), and an
-  issue carrying a label that `exclude-labels` names in `.claude/annetaan-settings.md`. An issue labelled `project` is
+  issue carrying a label that `exclude-labels` names in `.claude/annetaan-settings.md`. An issue labelled `planned` is
   in the set as any other.
 - **The settings** are two lines in the front matter of `.claude/annetaan-settings.md`, read from origin's default
   branch only. `exclude-labels: [wontfix, idea]` leaves issues out by label.

@@ -66,7 +66,7 @@ tasks left; when a boundary of the plan no longer holds, it redraws the tasks le
 The start message lists the tasks, so you can say stop. The last task's evidence holds every acceptance criterion of
 the design, because its tree is the whole change.
 
-Given an issue labelled `project`, the run carries the whole project: the issue's goal, design and
+Given an issue labelled `planned`, the run carries the whole project: the issue's goal, design and
 out of scope are the request, its decisions become the design's questions, ticked ones answered,
 and a `Roadmap:` line gets a last task that takes the roadmap entry out.
 

@@ -1,6 +1,6 @@
 ---
 name: pj-plan
-description: Starts a project on GitHub. Has a planner cut a large request, usually one initiative from the repository's roadmap file, into projects shown in stages that can run in parallel, asks the plan-level questions, and files one issue labelled `project` per project, holding its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships. Each project is then carried by one workflow run. Use it only when the user names this skill or invokes /annetaan:pj-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
+description: Starts a project on GitHub. Has a planner cut a large request, usually one initiative from the repository's roadmap file, into projects shown in stages that can run in parallel, asks the plan-level questions, and files one issue labelled `planned` per project, holding its Goal, Design, Decisions and Out of scope, with the dependencies between projects as native blocked-by relationships. Each project is then carried by one workflow run. Use it only when the user names this skill or invokes /annetaan:pj-plan, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
 ---
 
 # pj-plan
@@ -174,7 +174,7 @@ Show:
   `/annetaan:ex-workflow`'s in a repository that turned express mode on
 - one line on the roadmap: `PJ<j>` carries the roadmap entry `<heading>` of `<path>`, and the last task of its run removes the
   entry; or that the request is no roadmap entry
-- the label this run will create, `project` (**Labels** in `shared/between-skills.md`), or that the repository already
+- the label this run will create, `planned` (**Labels** in `shared/between-skills.md`), or that the repository already
   has it and it will be reused
 
 ```
@@ -196,7 +196,7 @@ file the projects in the file order from phase 2, one call each.
 
 `--blocked-by` names the issues of the projects it waits on. Leave it out when it waits on nothing. On the carrier,
 add `--roadmap "<path>" "<heading>"`, `<path>` the `path` of the kept JSON and the heading quoted as one argument.
-`issue.sh` (`shared/between-skills.md`, **Writing to GitHub**) files the issue labelled `project` with the planner's body,
+`issue.sh` (`shared/between-skills.md`, **Writing to GitHub**) files the issue labelled `planned` with the planner's body,
 and on the carrier the line ``Roadmap: `<path>` <heading>`` above it, in one write, and prints `number` and `url`.
 Keep the mapping from `PJ<j>` to `number` as you go, because the next `--blocked-by` needs it.
 
@@ -217,7 +217,7 @@ Then check the result once per project, against the plan the user approved:
 <plugin>/scripts/project.sh <P>
 ```
 
-`project.sh --help` gives the fields. `labels` holds `project` and `lint` is `[]`. The numbers in `waitsOn` are the
+`project.sh --help` gives the fields. `labels` holds `planned` and `lint` is `[]`. The numbers in `waitsOn` are the
 issues of the projects this one waits on in the plan. `startable` is true exactly for the projects of stage 1. `roadmap`
 has that `path` and `entry` on the carrier and is null on every other project. Report anything that does not match.
 

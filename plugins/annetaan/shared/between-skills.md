@@ -39,7 +39,7 @@ project.sh --start
 
 | Label | What it means |
 | --- | --- |
-| `project` | A project pj-plan filed. One workflow run carries it. |
+| `planned` | Planned before it was filed. Its body holds the goal, the design and the decisions. |
 | `doing` | Work has started: a person's run took this issue. |
 | `driving` | An ex-drive machine runs this issue. Its drive adds and removes this label. |
 

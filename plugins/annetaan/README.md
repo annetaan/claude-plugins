@@ -40,7 +40,7 @@ worktree of its own.
 ### A project is one issue
 
 `pj-plan` is for work that is more than one pull request. It cuts the work into projects and files each one as an
-issue labelled `project`, blocked by the projects it waits on. It writes no code. From there a project is an issue like
+issue labelled `planned`, blocked by the projects it waits on. It writes no code. From there a project is an issue like
 any other: `/annetaan:workflow #<P>` carries it in one run and one pull request, one commit per task, the merge closes
 the issue, and `/annetaan:cleanup` tidies up after the run. In a repository that turned express mode on, `ex-workflow`
 or a drive of `ex-drive` runs it without you.
@@ -71,7 +71,7 @@ Work is split at three levels, from fine to coarse.
 | Level | What it is | Where it lives |
 | --- | --- | --- |
 | task | one implement, review and commit unit | a commit of the run's pull request |
-| project | what one `workflow` run carries, in one pull request | an issue labelled `project` |
+| project | what one `workflow` run carries, in one pull request | an issue labelled `planned` |
 | initiative | the input of one `pj-plan` run, which cuts it into one or more projects | an entry in the roadmap file, a `## ` section. On GitHub only as the `Roadmap:` line of one of its projects |
 
 The design of a `workflow` run splits its request into tasks, each one a reviewer can judge on its own; a request with
@@ -100,7 +100,7 @@ Keep your initiatives in a roadmap file, and put on GitHub only the projects of 
 
 | What | On GitHub |
 | --- | --- |
-| a project | an issue, label `project` ([format.md](shared/format.md)) |
+| a project | an issue, label `planned` ([format.md](shared/format.md)) |
 | the initiative's roadmap entry | the `Roadmap:` line on one project |
 | your decisions on a project | ticked checkboxes in its issue |
 | an issue waiting on another | blocked-by |
@@ -170,7 +170,7 @@ Every run works from one issue. Given one, the run takes it, and stops when the 
 labelled `ask` and assigned to nobody. Otherwise it files your request as a new issue, in the repository's language,
 without asking. The run labels the issue `doing`, assigns it to you and closes it from the pull request, which is
 assigned to you too. In a run that [ex-drive](#ex-drive) started, the drive has assigned the issue and labelled it
-`driving` before, and the run changes neither. Given a `project` issue, the run takes it the same way,
+`driving` before, and the run changes neither. Given a `planned` issue, the run takes it the same way,
 and carries the project in one run, one commit per task.
 
 A run that stops with no pull request leaves one entry in `IMPOSSIBLE.md` at the root of your clone, kept out of git
@@ -213,7 +213,7 @@ What it needs: what `workflow` needs, and push access to the default branch.
 ### pj-plan
 
 `/annetaan:pj-plan` ([details](skills/pj-plan/SKILL.md)) cuts an initiative, a piece of work that is more than one pull
-request, into projects, and files each one as an issue labelled `project` that holds its goal, its design, the
+request, into projects, and files each one as an issue labelled `planned` that holds its goal, its design, the
 decisions you made and what it leaves alone. A project that waits on another is blocked by it, through GitHub's own
 blocked-by relationship, and projects that wait on nothing between them can run in parallel.
 
@@ -247,7 +247,7 @@ issues are closed as completed. [format.md](shared/format.md) describes the issu
 ```mermaid
 flowchart TD
     req(["your request"]) --> plan["pj-plan<br/>planner cuts the work into<br/>projects, cut only for a decision,<br/>a risk or parallel work,<br/>with the waits between them"]
-    plan --> approve(["you approve the projects and their stages"]) --> filed["one issue per project,<br/>labelled project,<br/>blocked-by between them"]
+    plan --> approve(["you approve the projects and their stages"]) --> filed["one issue per project,<br/>labelled planned,<br/>blocked-by between them"]
     filed --> run["workflow, per project<br/>once what it waits on is merged<br/>one commit per task"]
     run --> pr["one pull request"]
     pr --> done(["you merge it,<br/>which closes the issue"]) --> cleanup["cleanup<br/>removes the run's worktree and branch,<br/>brings your branch up to date"]
@@ -412,7 +412,7 @@ ends; the lock of a run whose machine stopped lapses 10 minutes after its last r
 that takes longer counts as failed, and the issues it was asked about stay unjudged.
 
 It judges every open issue except those labelled `decision` or `ask` and the dashboards (its own `deps-dashboard`, and
-the `drive-dashboard` and the `queue-dashboard` of [ex-drive](#ex-drive)). An issue labelled `project` is judged as any
+the `drive-dashboard` and the `queue-dashboard` of [ex-drive](#ex-drive)). An issue labelled `planned` is judged as any
 other. To hold an issue back, block it by an issue labelled `ask`, which the skill creates when the repository lacks it,
 and close that issue once you have answered it. It removes only the edges it drew itself, and keeps off an edge you
 removed until either issue changes.
@@ -460,7 +460,7 @@ closed, labelled `ask` or `doing`, or assigned to anybody but you and a silent m
 writes nothing on it and starts nothing there. An issue you took by hand meanwhile carries `doing`, and the drive leaves
 it to you as it is. When your account was taken off the issue meanwhile, the drive writes nothing more on it. Then it
 starts up to `runs` runs at once, three by default, each in a tab of its own with Remote Control named `<space>: #<n>`:
-`/annetaan:ex-workflow` with the issue, also for one labelled `project`. It picks only issues that no open issue blocks,
+`/annetaan:ex-workflow` with the issue, also for one labelled `planned`. It picks only issues that no open issue blocks,
 and leaves alone an issue labelled `doing`. Work already begun goes first: its own runs to take up again, then a silent
 machine's issues, then the rest. Within each of these the issue that the most open issues wait for, directly or through
 others, goes first. Equal ones go by the fewest others that can start now and are likely to conflict with them, so that

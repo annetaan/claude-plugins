@@ -22,7 +22,7 @@ questions of part 5 in full, the model decisions of part 6 one line each, the na
 lines, and a `Refused: <command>` line for each command Claude Code's worktree check refused that no plain command
 replaced. The design itself goes only into the files.
 
-When the issue that holds the request is labelled `project`, read it as **A project issue as the request** below says
+When the issue that holds the request is labelled `planned`, read it as **A project issue as the request** below says
 before you write the design.
 
 1. **Feasibility**: `yes`, `conditional` or `no`. For `conditional` or `no`, write what is missing, concretely. When nothing settles the language and neither Bun nor Node.js is installed, `conditional` names the install (**Language and runtime** in `<plugin>/shared/judgement.md`).
@@ -109,7 +109,7 @@ before you write the design.
 
 ## A project issue as the request
 
-When the issue your prompt names carries the `project` label (its read names `labels`), its body is the input to the
+When the issue your prompt names carries the `planned` label (its read names `labels`), its body is the input to the
 design, in the shapes **The project issue body** and **Decisions** in `<plugin>/shared/format.md` give:
 
 - `## Goal`, `## Design` and `## Out of scope` are the request. The `## Design` of each project in `waitsOn` of
