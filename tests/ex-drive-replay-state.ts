@@ -313,7 +313,6 @@ export const heartbeatsFrom = (
           weekly: null,
           going: [],
           passed: new Map(),
-          overtaken: new Map(),
           updatedAtIso,
         });
         return {
@@ -409,7 +408,7 @@ export const tickStateFrom = (
   others: [],
   passed: new Map(),
   settledFiles: [],
-  overtaken: new Map(),
+  readySince: new Map(),
   unstarted: new Map(),
   unclosed: new Set(),
 });

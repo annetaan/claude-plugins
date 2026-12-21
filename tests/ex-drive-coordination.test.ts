@@ -11,7 +11,6 @@ import {
   heartbeatAt,
   HEARTBEAT_STALE_MS,
   othersOf,
-  overtakenOf,
   parseHeartbeats,
   renderDashboardBody,
   renderHeartbeat,
@@ -23,6 +22,16 @@ import {
   type MachineHeartbeat,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
 import {
+  queueChanges,
+  queueOf,
+  queueRowsOf,
+  QUEUE_POSTS_PER_ROUND,
+  readyComment,
+  readySinceOf,
+  renderQueueBody,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/queue.ts";
+import {
+  BODY_LIMIT,
   lowestKept,
   resolveDashboard,
   type DashboardComment,
@@ -427,7 +436,6 @@ const heartbeatInput = (more: Partial<HeartbeatInput> = {}): HeartbeatInput => (
   weekly: null,
   going: [{ kind: "workflow", issue: 12, url: `${URL}/12` }],
   passed: new Map(),
-  overtaken: new Map(),
   updatedAtIso: "2026-12-17T12:00:00.000Z",
   ...more,
 });
@@ -441,7 +449,6 @@ const beat = (commentId: number, login: string, stale: boolean): MachineHeartbea
   heldUntil: null,
   weekly: null,
   passed: new Map(),
-  overtaken: new Map(),
   takingOver: null,
   givingBack: null,
 });
@@ -546,56 +553,132 @@ test("the weekly reading, the held time and the issues left round-trip through t
   assert.deepEqual([oldLine?.free, oldLine?.weekly], [2, null]);
 });
 
-test("the overtaken issues round-trip through the heartbeat, and overtakenOf takes the earliest time of the machines that are not silent", () => {
-  const overtaken = new Map([
-    [9, Date.parse("2026-12-17T09:10:00.000Z")],
-    [5, Date.parse("2026-12-17T08:55:00.000Z")],
-  ]);
+test("parseHeartbeats ignores a line it does not know", () => {
   const passed = new Map([[14, NOW]]);
-  const body = renderHeartbeat(heartbeatInput({ passed, overtaken }));
-  assert.deepEqual(body.split("\n").slice(4, 6), [
-    "Left to others: #14 (since 2026-12-17T12:00:00.000Z)",
-    "Overtaken: #5 (since 2026-12-17T08:55:00.000Z), #9 (since 2026-12-17T09:10:00.000Z)",
+  const body = renderHeartbeat(heartbeatInput({ login: "alice", passed }));
+  const parsedOf = (body: string): MachineHeartbeat | undefined =>
+    parseHeartbeats([comment(1, "alice", body, 0)], NOW, HEARTBEAT_STALE_MS)[0];
+  const more = body.replace(
+    "\nUpdated: ",
+    "\nLater: #9 (since 2026-12-17T09:10:00.000Z)\nUpdated: ",
+  );
+  assert.notEqual(more, body);
+  assert.deepEqual(parsedOf(more), parsedOf(body));
+  assert.deepEqual(parsedOf(more)?.passed, passed);
+});
+
+const readyNote = (id: number, issue: number, createdAtMs: number): DashboardComment => ({
+  id,
+  login: "me",
+  body: `**[ex-drive]** Ready: #${issue}`,
+  createdAtMs,
+  updatedAtMs: createdAtMs + 1,
+});
+
+test("queueOf reads only a comment that is a Ready comment and nothing else", () => {
+  const other = (id: number, body: string): DashboardComment => ({ ...readyNote(id, 5, 1), body });
+  const comments = [
+    readyNote(1, 5, 10),
+    other(2, "**[ex-drive]** Ready: #5 now"),
+    other(3, "**[ex-drive]** Ready: #0"),
+    other(4, "> **[ex-drive]** Ready: #5"),
+    other(5, "**[ex-drive]** Machine: me"),
+    other(6, readyComment(7)),
+  ];
+  assert.deepEqual(queueOf(comments), [
+    { commentId: 1, issue: 5, sinceMs: 10 },
+    { commentId: 6, issue: 7, sinceMs: 1 },
   ]);
-  const without = renderHeartbeat(heartbeatInput({ passed }));
-  assert.doesNotMatch(without, /Overtaken/u);
-  const [read, none] = parseHeartbeats(
-    [comment(1, "me", body, 0), comment(2, "other", without, 0)],
-    NOW,
-    HEARTBEAT_STALE_MS,
-  );
-  assert.deepEqual([read?.passed, read?.overtaken], [passed, overtaken]);
-  assert.deepEqual([none?.passed, none?.overtaken], [passed, new Map()]);
-  const machine = (
-    id: number,
-    stale: boolean,
-    entries: readonly (readonly [number, number])[],
-  ) => ({
-    ...beat(id, `m${id}`, stale),
-    overtaken: new Map(entries),
-  });
+});
+
+test("two Ready comments of one issue end up as the oldest one", () => {
+  const entries = queueOf([
+    readyNote(3, 5, 20),
+    readyNote(9, 5, 10),
+    readyNote(4, 5, 10),
+    readyNote(5, 6, 30),
+  ]);
   assert.deepEqual(
-    overtakenOf([
-      machine(1, false, [
-        [5, 30],
-        [6, 10],
-      ]),
-      machine(2, false, [
-        [5, 20],
-        [6, 40],
-        [7, 50],
-      ]),
-      machine(3, true, [
-        [5, 1],
-        [8, 1],
-      ]),
-    ]),
+    readySinceOf(entries),
     new Map([
-      [5, 20],
-      [6, 10],
-      [7, 50],
+      [5, 10],
+      [6, 30],
     ]),
   );
+  for (const state of ["ready", "unknown"] as const) {
+    const { posts, deletes } = queueChanges(
+      entries,
+      new Map([
+        [5, state],
+        [6, state],
+      ]),
+    );
+    assert.deepEqual(posts, []);
+    assert.deepEqual(
+      deletes.map((entry) => entry.commentId),
+      [3, 9],
+    );
+  }
+});
+
+test("a Ready comment stays while its issue's readiness is unknown", () => {
+  const entries = queueOf([readyNote(1, 5, 1), readyNote(2, 6, 2), readyNote(3, 7, 3)]);
+  const { posts, deletes } = queueChanges(
+    entries,
+    new Map([
+      [5, "unknown"],
+      [6, "over"],
+      [8, "unknown"],
+    ]),
+  );
+  assert.deepEqual(posts, []);
+  assert.deepEqual(
+    deletes.map((entry) => entry.issue),
+    [6, 7],
+  );
+});
+
+test("a round posts at most 20 Ready comments, the lowest numbers first", () => {
+  assert.equal(QUEUE_POSTS_PER_ROUND, 20);
+  const numbers = Array.from({ length: 25 }, (_, i) => 25 - i);
+  const { posts, deletes } = queueChanges(
+    queueOf([readyNote(1, 2, 1)]),
+    new Map(numbers.map((n) => [n, "ready"] as const)),
+  );
+  assert.deepEqual(posts, [1, ...Array.from({ length: 19 }, (_, i) => i + 3)]);
+  assert.deepEqual(deletes, []);
+});
+
+test("the queue body lists the longest wait first, equal ones by number, and None. without a wait", () => {
+  const entries = queueOf([
+    readyNote(1, 7, NOW),
+    readyNote(2, 6, NOW),
+    readyNote(3, 9, NOW - 1000),
+    readyNote(4, 8, NOW - 2000),
+    readyNote(5, 99, NOW - 3000),
+  ]);
+  const issues = [6, 7, 8, 9].map((n) => open(n));
+  const rows = queueRowsOf(
+    entries,
+    new Map([
+      [6, "ready"],
+      [7, "ready"],
+      [8, "over"],
+      [9, "unknown"],
+    ]),
+    issues,
+  );
+  assert.deepEqual(
+    renderQueueBody(rows)
+      .split("\n")
+      .filter((line) => line.startsWith("- ")),
+    [
+      "- #9 Issue 9 (since 2026-12-17T11:59:59.000Z)",
+      "- #6 Issue 6 (since 2026-12-17T12:00:00.000Z)",
+      "- #7 Issue 7 (since 2026-12-17T12:00:00.000Z)",
+    ],
+  );
+  assert.match(renderQueueBody([]), /\n\nNone\.\n$/u);
 });
 
 test("othersOf leaves out the own, silent, full and held machines", () => {
@@ -652,7 +735,6 @@ const MACHINE_COMMENT = renderHeartbeat(
   heartbeatInput({
     weekly: { usedPercent: 50, resetsAtMs: NOW + 3_600_000, keep: 10, readAtMs: NOW },
     passed: new Map([[14, NOW]]),
-    overtaken: new Map([[9, NOW]]),
   }),
 ).split("\n");
 
@@ -750,6 +832,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
     ],
     [{ why: "hold", url: `${URL}/10`, blocks: [`${URL}/11`] }],
     [{ number: 40, title: "Done", url: "https://github.com/o/r/pull/40" }],
+    { count: 3, number: 61 },
   );
   assert.deepEqual(
     snapshot.working.map((w) => w.number),
@@ -767,9 +850,34 @@ test("renderDashboardBody holds no time and no @ mention", () => {
   assert.match(body, /^## Waiting on you$/mu);
   assert.match(body, /^## Merged in the last 24 hours$/mu);
   assert.match(body, /^- #40 Done https:\/\/github\.com\/o\/r\/pull\/40$/mu);
-  const empty = renderDashboardBody({ working: [], waits: [], merged: [] });
+  assert.match(body, /^Ready, not started: 3 \(#61\)\n\n## Working$/mu);
+  const empty = renderDashboardBody({ working: [], waits: [], merged: [], queue: null });
+  assert.doesNotMatch(empty, /Ready, not started/u);
   assert.equal(empty.match(/^None\.$/gmu)?.length, 3);
   assert.equal(renderDashboardBody(snapshot), body);
+});
+
+const LONG_TITLE = "x".repeat(200);
+
+test("the queue body and the dashboard body stay within BODY_LIMIT and say how many lines they left out", () => {
+  const numbers = Array.from({ length: 1000 }, (_, i) => i + 1);
+  const row = (n: number) => ({ number: n, title: LONG_TITLE, sinceMs: NOW + n });
+  const listed = (body: string): readonly string[] =>
+    body.split("\n").filter((line) => line.startsWith("- "));
+  const queue = renderQueueBody(numbers.map(row));
+  assert.ok(queue.length <= BODY_LIMIT && queue.length > BODY_LIMIT - 500, `${queue.length}`);
+  const rows = listed(queue);
+  assert.match(rows[0] ?? "", /^- #1 /u);
+  assert.equal(rows.at(-1), `- and ${1000 - (rows.length - 1)} more`);
+  const line = { number: 1, title: LONG_TITLE, url: URL, assignees: ["bob"] };
+  const dashboard = renderDashboardBody({
+    working: numbers.map(() => line),
+    waits: numbers.map(() => ({ label: "ask", url: URL, detail: LONG_TITLE })),
+    merged: numbers.map(() => line),
+    queue: { count: 1000, number: 61 },
+  });
+  assert.ok(dashboard.length <= BODY_LIMIT, `${dashboard.length}`);
+  assert.equal(dashboard.match(/^- and [0-9]+ more$/gmu)?.length, 3);
 });
 
 const DESIGN = `# Design
