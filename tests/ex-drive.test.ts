@@ -724,7 +724,7 @@ test("start opens the ex-drive tab with the restricted serve argv", () => {
   assert.deepEqual(Object.keys(got.out), ["status", "report"]);
   assert.equal(got.out["status"], "started");
   const told = reportOf(got.out);
-  assert.match(told, /^The drive runs in the tab ex-drive, terminal t9, with 3 runs at once\.$/mu);
+  assert.match(told, /^The drive runs in the tab ex-drive, terminal t9, with 2 runs at once\.$/mu);
   assert.match(told, /20% of the 5-hour usage window and 10% of the 7-day one stay unused/u);
   assert.match(told, /in the Claude app as "proj: ex-drive" within seconds/u);
   const tabNew = got.calls.find((call) => call[2] === "tab.new");
@@ -754,7 +754,7 @@ test("start opens the ex-drive tab with the restricted serve argv", () => {
     "/annetaan:ex-drive serve",
   ]);
   assert.deepEqual(hcCalls(got.calls, "label"), [
-    ["label", "--json", "t9", ...driveLabels(work, 3, 10, plugin)],
+    ["label", "--json", "t9", ...driveLabels(work, 2, 10, plugin)],
   ]);
   assert.ok(
     !childRun(work, SPACE, { kind: "workflow", issue: 5, url: "u" }, drivePath, SESSION).some(
@@ -763,10 +763,97 @@ test("start opens the ex-drive tab with the restricted serve argv", () => {
   );
 });
 
-test("start without runs labels the drive with 3 runs", () => {
-  assert.equal(DEFAULT_RUNS, 3);
-  setup({ tabs: { main: ["t0"] } });
-  assert.ok(hcCalls(ran(["start"], "t0").calls, "label")[0]?.includes("annetaan.ex-drive.runs=3"));
+const SETTINGS_FILE = ".claude/annetaan-settings.md";
+
+const withSettings = (lines: string, body: () => void): void => {
+  setExpress(true, "issue", lines);
+  try {
+    body();
+  } finally {
+    setExpress(true);
+  }
+};
+
+test("start takes runs=<n>, then drive-runs, then 2", () => {
+  const opens = (words: readonly string[], runs: number): void => {
+    setup({ tabs: { main: ["t0"] } });
+    const got = ran(["start", ...words], "t0");
+    assert.equal(got.out["status"], "started");
+    assert.deepEqual(hcCalls(got.calls, "label"), [
+      ["label", "--json", "t9", ...driveLabels(work, runs, 10, plugin)],
+    ]);
+    assert.equal(runsOf(got.out), String(runs));
+  };
+  withSettings("drive-runs: 1\n", () => {
+    opens(["runs=4"], 4);
+    opens([], 1);
+  });
+  opens(["runs=4"], 4);
+  opens([], 2);
+  assert.equal(DEFAULT_RUNS, 2);
+});
+
+test("start with a bad drive-runs or one given twice stops settings and opens no drive", () => {
+  const cases = [
+    ["drive-runs: x\n", `${SETTINGS_FILE}: drive-runs is not a whole number from 1`],
+    ["drive-runs: 1\ndrive-runs: 2\n", `${SETTINGS_FILE}: drive-runs is given twice`],
+  ] as const;
+  for (const [lines, problem] of cases) {
+    withSettings(lines, () => {
+      for (const words of [[], ["runs=2"]]) {
+        setup({
+          tabs: { main: ["t0"], "ex-drive": ["t1"] },
+          terminals: [
+            { ...drive(), agent: null },
+            child("t2", "run", 5, false, "done"),
+            child("t3", "deps", null, false, "done"),
+          ],
+        });
+        const before = fakeState().terminals;
+        const got = ran(["start", ...words], "t0");
+        assert.deepEqual(got.out, {
+          status: "stop",
+          reason: "settings",
+          message: stopMessage("settings", "start", problem),
+        });
+        assert.ok(STOP_MEANINGS.settings.includes("drive-runs"));
+        assert.deepEqual(fakeState().terminals, before);
+        assert.equal(existsSync(letGoFile), false);
+        assert.deepEqual(
+          got.calls.filter((call) => call[1] === "do"),
+          [],
+        );
+        for (const verb of ["kill", "rm", "label"]) {
+          assert.deepEqual(hcCalls(got.calls, verb), [], verb);
+        }
+      }
+    });
+  }
+});
+
+test("start with a live drive leaves its runs as they are when drive-runs changed or is bad, and runs=<n> sets them", () => {
+  for (const lines of ["drive-runs: 1\n", "drive-runs: x\n"]) {
+    withSettings(lines, () => {
+      setup({ tabs: { main: ["t0"], "ex-drive": ["t1"] }, terminals: [drive()] });
+      const same = ran(["start"], "t0");
+      assert.deepEqual([same.out["status"], runsOf(same.out)], ["running", "2"]);
+      assert.deepEqual(hcCalls(same.calls, "label"), []);
+      const set = ran(["start", "runs=3"], "t0");
+      assert.deepEqual([set.out["status"], runsOf(set.out)], ["running", "3"]);
+      assert.deepEqual(hcCalls(set.calls, "label"), [
+        ["label", "--json", "t1", "annetaan.ex-drive.runs=3"],
+      ]);
+    });
+  }
+});
+
+test("a round of a live drive goes on with a bad drive-runs and keeps its runs", () => {
+  withSettings("drive-runs: x\n", () => {
+    setup({ terminals: [drive()], issues: judged([plain(5), plain(6), plain(7)]) });
+    const got = serveAsked();
+    assert.equal(got.out["status"], "going");
+    assert.deepEqual(startedIssues(got.out), [5, 6]);
+  });
 });
 
 test("start takes runs=<n> and keep=<n> in any order", () => {
@@ -2053,7 +2140,7 @@ test("start keep=<n> labels the new drive and prints keep", () => {
   const got = ran(["start", "keep=5"], "t0");
   assert.equal(keptOf(got.out), "5");
   assert.deepEqual(hcCalls(got.calls, "label"), [
-    ["label", "--json", "t9", ...driveLabels(work, 3, 5, plugin)],
+    ["label", "--json", "t9", ...driveLabels(work, 2, 5, plugin)],
   ]);
   assert.ok(driveLabels(work, 2, 5, plugin).includes("annetaan.ex-drive.keep=5"));
   setup({ tabs: { main: ["t0"] } });

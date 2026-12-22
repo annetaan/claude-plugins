@@ -471,7 +471,7 @@ more, assigns it to your account, reads it again and labels it `driving`. When t
 closed, labelled `ask` or `doing`, or assigned to anybody but you and a silent member it takes over from, the drive
 writes nothing on it and starts nothing there. An issue you took by hand meanwhile carries `doing`, and the drive leaves
 it to you as it is. When your account was taken off the issue meanwhile, the drive writes nothing more on it. Then it
-starts up to `runs` runs at once, three by default, each in a tab of its own with Remote Control named `<space>: #<n>`:
+starts up to `runs` runs at once, two by default, each in a tab of its own with Remote Control named `<space>: #<n>`:
 `/annetaan:ex-workflow` with the issue, also for one labelled `planned`. It picks only issues that no open issue blocks,
 and leaves alone an issue labelled `doing`. Work already begun goes first: its own runs to take up again, then a silent
 machine's issues, then the rest. Within each of these the issue that the most open issues wait for, directly or through
@@ -590,6 +590,18 @@ labels and comment, and the machine awake and online while it runs.
 ```
 /annetaan:ex-drive runs=3 keep=20
 ```
+
+To give every new drive of the repository another number than 2, add a `drive-runs` line to the front matter of
+`.claude/annetaan-settings.md` and merge it into the default branch, the only place it is read. `runs=<n>` still goes
+first:
+
+```yaml
+drive-runs: 1
+```
+
+A drive that runs already keeps its number until you give it `runs=<n>`: a changed line counts from the next drive. A
+value that is not a whole number from 1, or the line given twice, stops the skill before it opens a drive, also with
+`runs=<n>`, and stops nothing else.
 
 #### Several members
 
@@ -762,7 +774,7 @@ at its design and each such decision the change makes that the design does not s
 request. Express mode needs `decisions: issue` or
 `decisions: pr`: with `express: true` and `decisions: ask`, express mode does not run. Any other value is ignored with a warning.
 The same file carries `exclude-labels` and `merge-resolver-files`, which [ex-deps](#ex-deps) and [ex-drive](#ex-drive)
-read, and `merge-resolver`, which a merge of the base runs (see [the workflow README](skills/workflow/README.md)), and
+read, `drive-runs`, how many runs a new drive of [ex-drive](#ex-drive) starts at once, and `merge-resolver`, which a merge of the base runs (see [the workflow README](skills/workflow/README.md)), and
 `/annetaan:settings` keeps every key it does not set.
 
 ```yaml

@@ -33,6 +33,7 @@ import {
   type Issue,
 } from "../../../scripts/open-issues.ts";
 import { levelOf } from "../../../scripts/level.ts";
+import type { DriveRuns } from "../../../scripts/pure/level-file.ts";
 import {
   installedCopy,
   ownVersion,
@@ -59,6 +60,7 @@ import { ROLE_LABEL, roleOf, type CoreDetail } from "../../../scripts/pure/drive
 import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
 import { field, isObject, parseJson } from "../../../scripts/pure/pr-checks.ts";
 import { parseOrderSettings } from "../../../scripts/pure/order-settings.ts";
+import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import {
   KEEP_DEFAULT,
   keepOf,
@@ -67,12 +69,12 @@ import {
 } from "../../../scripts/pure/room.ts";
 import { IMPOSSIBLE_FILE, parseImpossibleFile } from "../../../scripts/pure/impossible.ts";
 import { parseRecord } from "../../../scripts/pure/run-record.ts";
+import { countOf } from "../../../scripts/pure/text.ts";
 import { versionOf, versionText, type PluginVersion } from "../../../scripts/pure/version.ts";
 import { ended, entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import {
   childRun,
   CLONE_LABEL,
-  countOf,
   DEFAULT_RUNS,
   DRIVE_TAB,
   driveLabels,
@@ -263,7 +265,10 @@ start   {"status":"started"|"restarted","report"}: the drive session runs in a n
         their issues over from their assignee and driving. Each removed run is first noted in annetaan-let-go.json,
         so a round cleans up after it when another machine took its issue meanwhile.
         The two arguments come in any order, each at most once.
-        runs is how many runs go at once, ${DEFAULT_RUNS} without runs=<n>.
+        runs is how many runs go at once. Without runs=<n> it is drive-runs, a whole number from 1 in the front
+        matter of ${SETTINGS_PATH} on origin's default branch, and ${DEFAULT_RUNS} without that line. A drive-runs that
+        cannot be read stops with settings before anything is ended or opened, with runs=<n> too. Only a new drive
+        reads it: a live one keeps its runs, whatever the file says.
         keep is the whole percent, 0 to 100, of the 7-day usage window that room.sh check leaves unused before the
         drive starts anything, ${KEEP_DEFAULT} without keep=<n>. It always leaves 20% of the 5-hour one. On a plan with
         no 5-hour limit the 7-day window alone decides. runs and keep live in the drive terminal's labels
@@ -595,12 +600,16 @@ const plugin = resolve(import.meta.dirname, "../../..");
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-type Express = { readonly on: boolean } | { readonly unread: string };
+type Express =
+  | { readonly on: boolean; readonly driveRuns: DriveRuns }
+  | { readonly unread: string };
 
 const expressOf = (main: string): Express => {
   try {
     const shown = levelOf(main, null);
-    return shown.ref === null ? { unread: shown.warning } : { on: shown.express };
+    return shown.ref === null
+      ? { unread: shown.warning }
+      : { on: shown.express, driveRuns: shown.driveRuns };
   } catch (error) {
     return { unread: messageOf(error) };
   }
@@ -685,6 +694,10 @@ const start = (args: readonly string[]): string => {
       ),
     });
   }
+  const { driveRuns } = express;
+  if (driveRuns.problem !== null) {
+    return halt("settings", driveRuns.problem);
+  }
   const dead = drives[0];
   if (dead !== undefined) {
     core(["kill", dead.address]);
@@ -699,7 +712,7 @@ const start = (args: readonly string[]): string => {
     }
     core(["rm", ended.address]);
   }
-  const runs = asked.runs ?? DEFAULT_RUNS;
+  const runs = asked.runs ?? driveRuns.runs ?? DEFAULT_RUNS;
   const keep = asked.keep ?? KEEP_DEFAULT;
   const { terminal } = app<{ readonly terminal: string }>([
     "do",
