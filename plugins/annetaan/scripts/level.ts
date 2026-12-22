@@ -28,10 +28,12 @@ const USAGE = `usage: level.sh show <dir> [<level>]                the level of 
                                                     runners: block of the same file: a role the block leaves out, or
                                                     every role when the file is missing or ignored, gets its default,
                                                     claude for workflow-design and agy for the others, and
-                                                    driveRuns, {"runs","problem"} of the line drive-runs: runs is
+                                                    driveRuns, {"runs","problem","lines"} of the line drive-runs: runs is
                                                     its whole number from 1, null with no line, and problem says
                                                     what is wrong with a line that cannot be read, with runs null,
-                                                    and changes no other field, and
+                                                    and changes no other field, and lines is every drive-runs
+                                                    line of the front matter, with the indented lines under it,
+                                                    verbatim and in file order, a bad one too, [] with none, and
                                                     kept, the front matter lines of the keys /annetaan:settings does
                                                     not set, such as exclude-labels and merge-resolver, verbatim and in
                                                     file order, [] when there is no file or no front matter. <level>,

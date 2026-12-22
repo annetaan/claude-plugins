@@ -108,6 +108,7 @@ const OWNED_KEYS: ReadonlySet<string> = new Set([
   "runner",
   "express",
   "decisions",
+  "drive-runs",
   "evaluated",
   "review-by",
 ]);
@@ -200,22 +201,29 @@ const keptLines = (text: string | null): readonly string[] =>
     ?.filter((entry) => !OWNED_KEYS.has(entry.key))
     .flatMap((entry) => entry.lines) ?? [];
 
-export type DriveRuns = { readonly runs: number | null; readonly problem: string | null };
+export type DriveRuns = {
+  readonly runs: number | null;
+  readonly problem: string | null;
+  readonly lines: readonly string[];
+};
 
 export const parseDriveRuns = (text: string | null): DriveRuns => {
-  const [entry, ...again] = ((text === null ? null : frontMatter(text)) ?? []).filter(
+  const entries = ((text === null ? null : frontMatter(text)) ?? []).filter(
     (each) => each.key === "drive-runs",
   );
+  const lines = entries.flatMap((each) => each.lines);
+  const [entry, ...again] = entries;
   if (entry === undefined) {
-    return { runs: null, problem: null };
+    return { runs: null, problem: null, lines };
   }
   if (again.length > 0) {
-    return { runs: null, problem: `${SETTINGS_PATH}: drive-runs is given twice` };
+    return { runs: null, problem: `${SETTINGS_PATH}: drive-runs is given twice`, lines };
   }
   const runs = entry.lines.length === 1 ? countOf(entry.value) : null;
   return {
     runs,
     problem: runs === null ? `${SETTINGS_PATH}: drive-runs is not a whole number from 1` : null,
+    lines,
   };
 };
 

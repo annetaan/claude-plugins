@@ -366,27 +366,55 @@ const GIVEN_TWICE = {
   problem: ".claude/annetaan-settings.md: drive-runs is given twice",
 };
 
+const NO_LINE = { runs: null, problem: null, lines: [] };
+
 const driveRunsOf = (lines: string): ReturnType<typeof parseDriveRuns> =>
   parseDriveRuns(`---\nlevel: standard\n${lines}express: true\n---\n`);
 
 test("parseDriveRuns gives no number and no problem with no file, no front matter or no drive-runs line", () => {
   for (const text of [null, "", "drive-runs: 1\n", "---\ndrive-runs: 1\n"]) {
-    assert.deepEqual(parseDriveRuns(text), { runs: null, problem: null }, String(text));
+    assert.deepEqual(parseDriveRuns(text), NO_LINE, String(text));
   }
-  assert.deepEqual(driveRunsOf(""), { runs: null, problem: null });
+  assert.deepEqual(driveRunsOf(""), NO_LINE);
 });
 
 test("parseDriveRuns reads a whole number from 1", () => {
-  assert.deepEqual(driveRunsOf("drive-runs: 1\n"), { runs: 1, problem: null });
-  assert.deepEqual(driveRunsOf("drive-runs: 12\n"), { runs: 12, problem: null });
+  assert.deepEqual(driveRunsOf("drive-runs: 1\n"), {
+    runs: 1,
+    problem: null,
+    lines: ["drive-runs: 1"],
+  });
+  assert.deepEqual(driveRunsOf("drive-runs: 12\n"), {
+    runs: 12,
+    problem: null,
+    lines: ["drive-runs: 12"],
+  });
 });
 
 test("parseDriveRuns gives a problem for any other value and for the key given twice", () => {
   for (const value of [" 0", " -1", " 1.5", " two", ' "2"', "", "\n  2", " 2\n  3"]) {
-    assert.deepEqual(driveRunsOf(`drive-runs:${value}\n`), NOT_A_COUNT, value);
+    assert.deepEqual(
+      driveRunsOf(`drive-runs:${value}\n`),
+      { ...NOT_A_COUNT, lines: `drive-runs:${value}`.split("\n") },
+      value,
+    );
   }
-  assert.deepEqual(driveRunsOf("drive-runs: 1\ndrive-runs: 1\n"), GIVEN_TWICE);
-  assert.deepEqual(driveRunsOf("drive-runs: x\ndrive-runs: 1\n"), GIVEN_TWICE);
+  assert.deepEqual(driveRunsOf("drive-runs: 1\ndrive-runs: 1\n"), {
+    ...GIVEN_TWICE,
+    lines: ["drive-runs: 1", "drive-runs: 1"],
+  });
+  assert.deepEqual(driveRunsOf("drive-runs: x\ndrive-runs: 1\n"), {
+    ...GIVEN_TWICE,
+    lines: ["drive-runs: x", "drive-runs: 1"],
+  });
+});
+
+test("parseDriveRuns gives lines verbatim and in file order, with other keys between them left out", () => {
+  assert.deepEqual(driveRunsOf("drive-runs:   3\n  - a\nnotes: b\n  - c\ndrive-runs: 1\n").lines, [
+    "drive-runs:   3",
+    "  - a",
+    "drive-runs: 1",
+  ]);
 });
 
 test("showFields gives driveRuns, and a bad value changes no other field", () => {
@@ -401,17 +429,16 @@ test("showFields gives driveRuns, and a bad value changes no other field", () =>
       "2026-02-01",
     );
   const good = shown("high", "drive-runs: 1\n");
-  assert.deepEqual(good.driveRuns, { runs: 1, problem: null });
+  assert.deepEqual(good.driveRuns, { runs: 1, problem: null, lines: ["drive-runs: 1"] });
+  assert.deepEqual(good.kept, []);
   assert.deepEqual([good.warning, good.express, good.level], [null, true, "high"]);
   const bad = shown("high", "drive-runs: x\n");
-  assert.deepEqual(bad, { ...good, driveRuns: NOT_A_COUNT, kept: ["drive-runs: x"] });
+  assert.deepEqual(bad, { ...good, driveRuns: { ...NOT_A_COUNT, lines: ["drive-runs: x"] } });
   const ignored = shown("low", "drive-runs: 4\n");
   assert.match(String(ignored.warning), /; ignored$/u);
-  assert.deepEqual(ignored.driveRuns, { runs: 4, problem: null });
-  assert.deepEqual(showFields({ problem: "offline" }, null, "2026-02-01").driveRuns, {
-    runs: null,
-    problem: null,
-  });
+  assert.deepEqual(ignored.driveRuns, { runs: 4, problem: null, lines: ["drive-runs: 4"] });
+  assert.deepEqual(ignored.kept, []);
+  assert.deepEqual(showFields({ problem: "offline" }, null, "2026-02-01").driveRuns, NO_LINE);
 });
 
 test("withFallback gives opus at the same effort for fable and null for any other model", () => {

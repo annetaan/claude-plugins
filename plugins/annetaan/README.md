@@ -263,13 +263,14 @@ flowchart TD
 ### settings
 
 `/annetaan:settings` ([details](skills/settings/SKILL.md)) proposes your repository's settings: the level it runs at, the
-runners, whether express mode is on and `decisions` (see **Levels** under **Agents**).
+runners, whether express mode is on, `decisions` and `drive-runs` (see **Levels** under **Agents**).
 
 With a valid settings file, it shows the current settings and asks right away, in one call: keep the level or research a
 recommendation, which agents run on `agy`, whether express mode is on, and whether a run files its decisions as issues,
-writes them into the pull request body or asks you. It asks once more when you picked both express mode and asking. Keep
-the level, and it writes only what you changed and leaves the `evaluated` and `review-by` dates alone, or ends when
-nothing changed.
+writes them into the pull request body or asks you. It asks once more when you picked both express mode and asking. With
+express mode on after these answers, it then asks how many runs [ex-drive](#ex-drive) starts at once, and writes it as
+`drive-runs`. With express mode off it does not ask, and leaves a `drive-runs` line as it is. Keep the level, and it
+writes only what you changed and leaves the `evaluated` and `review-by` dates alone, or ends when nothing changed.
 
 When you ask for a recommendation, or when there is no valid settings file, it researches the level, which takes
 minutes. It reads the `Level:` and `Phase:` lines of the pull requests merged since the settings file's `evaluated`
@@ -277,7 +278,7 @@ date, which of those pull requests were reverted or fixed on the same lines with
 design session, how each standalone run's design answered its design review and which rejected findings a fix pull
 request proved right within 14 days, and an evaluator reads the code for how tidy the design is and how hard the problems are. Each
 number comes with a note when ten or fewer runs stand behind it, since ten runs is not enough to compare two designs. It shows the proposal with its
-reasons and asks which level to use, with the other questions in the same call when it has not asked them yet. It also
+reasons and asks which level to use, with the other questions when it has not asked them yet. It also
 lists the runs in your clone's `IMPOSSIBLE.md` that stopped on other models than the choice gives, so you can pick some to run again.
 
 It works in a
@@ -613,9 +614,9 @@ labels and comment, and the machine awake and online while it runs.
 /annetaan:ex-drive stop
 ```
 
-To give every new drive of the repository another number than 2, add a `drive-runs` line to the front matter of
-`.claude/annetaan-settings.md` and merge it into the default branch, the only place it is read. `runs=<n>` still goes
-first:
+To give every new drive of the repository another number than 2, run [`/annetaan:settings`](#settings), which asks for
+it when express mode is on, or add a `drive-runs` line to the front matter of `.claude/annetaan-settings.md` yourself.
+It counts once it is merged into the default branch, the only place it is read. `runs=<n>` still goes first:
 
 ```yaml
 drive-runs: 1
@@ -796,8 +797,10 @@ request body under `## Run decisions`. `ask` asks you instead: a workflow run as
 at its design and each such decision the change makes that the design does not settle during review, before the pull
 request. Express mode needs `decisions: issue` or
 `decisions: pr`: with `express: true` and `decisions: ask`, express mode does not run. Any other value is ignored with a warning.
+It may also carry `drive-runs`, how many runs a new drive of [ex-drive](#ex-drive) starts at once, a whole number from 1
+and 2 without the line. `/annetaan:settings` sets it when express mode is on.
 The same file carries `exclude-labels` and `merge-resolver-files`, which [ex-deps](#ex-deps) and [ex-drive](#ex-drive)
-read, `drive-runs`, how many runs a new drive of [ex-drive](#ex-drive) starts at once, and `merge-resolver`, which a merge of the base runs (see [the workflow README](skills/workflow/README.md)), and
+read, and `merge-resolver`, which a merge of the base runs (see [the workflow README](skills/workflow/README.md)), and
 `/annetaan:settings` keeps every key it does not set.
 
 ```yaml
