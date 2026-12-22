@@ -19,7 +19,6 @@ export const RUNS_LABEL = "annetaan.ex-drive.runs";
 export const KEEP_LABEL = "annetaan.ex-drive.keep";
 export const HELD_LABEL = "annetaan.ex-drive.held";
 export const SHOWN_LABEL = "annetaan.ex-drive.shown";
-export const ANSWERED_LABEL = "annetaan.ex-drive.answered";
 export const FAILING_LABEL = "annetaan.ex-drive.failing";
 export const UNSTARTED_LABEL = "annetaan.ex-drive.unstarted";
 export const DEPS_STARTS_LABEL = "annetaan.ex-drive.deps-starts";
@@ -51,8 +50,6 @@ export const DEFAULT_RUNS = 2;
 export const POLL_SECONDS = 120;
 
 export const WAIT_TURN_SECONDS = 30;
-
-export const WAIT_CEILING_SECONDS = 86_400 - 600;
 
 export type AppTab = {
   readonly id: string;
@@ -153,11 +150,11 @@ export const driveTerminalOf = (detail: CoreDetail): DriveTerminal | null => {
   };
 };
 
-export type HcAnswer = "news" | "message" | "empty" | "timeout";
+export type HcAnswer = "news" | "empty" | "timeout";
 
 export type WaitAnswer = { readonly seconds: number; readonly answer: HcAnswer | "paused" };
 
-export type WokeBy = "news" | "message" | "held" | "poll";
+export type WokeBy = "news" | "held" | "poll";
 
 export type WaitStep =
   | { readonly status: "woke"; readonly by: WokeBy }
@@ -177,9 +174,8 @@ export const waitStep = (
   elapsedMs: number,
   heldInMs: number | null,
 ): WaitStep => {
-  const told = answers.find((a) => a.answer === "news" || a.answer === "message")?.answer;
-  if (told === "news" || told === "message") {
-    return { status: "woke", by: told };
+  if (answers.some((a) => a.answer === "news")) {
+    return { status: "woke", by: "news" };
   }
   const leftMs = Math.min(POLL_SECONDS * 1000, heldInMs ?? Infinity) - waitedMs(answers, elapsedMs);
   if (leftMs <= 0) {
@@ -193,9 +189,6 @@ export const waitStep = (
     ? { status: "pause", seconds: Math.min(WAIT_TURN_SECONDS, left) }
     : { status: "wait", seconds: left };
 };
-
-export const lookFits = (answers: readonly WaitAnswer[], elapsedMs: number): boolean =>
-  waitedMs(answers, elapsedMs) + POLL_SECONDS * 1000 <= WAIT_CEILING_SECONDS * 1000;
 
 export type HeldLine = HeldWhy & { readonly keep: number; readonly readAt: string };
 
@@ -342,8 +335,6 @@ export const movesLine = (moves: Moves): string =>
   moves.seen === null && moves.update === null && moves.come.length === 0
     ? ""
     : JSON.stringify(moves);
-
-export const turnOf = (detail: CoreDetail): string => String(detail.turn ?? "none");
 
 export const heldLineOf = (detail: CoreDetail): HeldLine | null => {
   const text = detail.labels?.[HELD_LABEL];

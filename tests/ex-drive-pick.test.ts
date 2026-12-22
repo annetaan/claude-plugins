@@ -12,10 +12,8 @@ import {
   FAILING_LIMIT_MS,
   failingOf,
   failingStep,
-  lookFits,
   POLL_SECONDS,
   shortFingerprint,
-  WAIT_CEILING_SECONDS,
   WAIT_TURN_SECONDS,
   waitStep,
   type HcAnswer,
@@ -149,33 +147,16 @@ test("waitStep with a future held time wakes at that time, and with a past one a
   }
 });
 
-test("waitStep ends a look with by news, message, held and poll", () => {
+test("waitStep ends a look with by news, held and poll", () => {
   assert.deepEqual(waitStep([said("empty"), said("news")], 0, 10_000), {
     status: "woke",
     by: "news",
   });
-  assert.deepEqual(waitStep([said("message")], 0, null), { status: "woke", by: "message" });
   assert.deepEqual(waitStep([said("timeout", 10)], 0, 10_000), { status: "woke", by: "held" });
   assert.deepEqual(waitStep([said("timeout", POLL_SECONDS)], 0, 3_600_000), {
     status: "woke",
     by: "poll",
   });
-});
-
-test("lookFits lets a look start only when it ends by WAIT_CEILING_SECONDS, counting the larger of the clock and the answers", () => {
-  const last = WAIT_CEILING_SECONDS - POLL_SECONDS;
-  assert.equal(lookFits([], 0), true);
-  assert.equal(lookFits([said("timeout", last)], 0), true);
-  assert.equal(lookFits([said("timeout", last + 1)], 0), false);
-  assert.equal(lookFits([paused(last + 1)], 0), false);
-  assert.equal(lookFits([said("empty", last + 1)], 0), true);
-  assert.equal(lookFits([], last * 1000), true);
-  assert.equal(lookFits([], last * 1000 + 1), false);
-  assert.equal(lookFits([said("timeout", 60)], last * 1000 + 1), false);
-  const looks = Math.floor(WAIT_CEILING_SECONDS / POLL_SECONDS);
-  const answers = Array.from({ length: looks }, () => said("timeout", POLL_SECONDS));
-  assert.equal(lookFits(answers.slice(0, looks - 1), 0), true);
-  assert.equal(lookFits(answers, 0), false);
 });
 
 test("stopOf names how a run stopped whoever holds its issue, and null for one that goes on, finished or was closed", () => {

@@ -12,12 +12,11 @@ export type Terminal = {
   address: string;
   agent: string | null;
   state: "live" | "finished";
-  status: { state: string; kind?: string; msg?: string } | null;
+  status: { app?: string; state: string; kind?: string; msg?: string } | null;
   status_ms?: number;
   created_ms?: number;
   labels: Record<string, string>;
   argv?: string[];
-  turn?: number;
   screen?: string;
 };
 
@@ -273,10 +272,10 @@ const hc: Fake = (call) => {
   }
   if (command === "wait") {
     const parent = args[3] ?? "";
-    const queued = state.waits[parent] ?? "empty";
-    const [answer = "timeout", ...later] = typeof queued === "string" ? [queued] : queued;
-    if (typeof queued !== "string") {
-      state.waits = { ...state.waits, [parent]: later };
+    const [answer, ...later] = [state.waits[parent] ?? []].flat();
+    state.waits = { ...state.waits, [parent]: later };
+    if (answer === undefined) {
+      return fail("no_answer", `the test gives no further answer to a wait of ${parent}`);
     }
     if (answer === "not_found") {
       return fail("not_found", `no terminal ${parent}`);

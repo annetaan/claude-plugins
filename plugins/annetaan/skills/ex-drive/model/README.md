@@ -275,8 +275,8 @@ races:
 - How a drive moves: `claude plugin list` and `claude plugin update`, the settings of auto updates, `drive.sh up`, the 10
   minutes between two tries, working trees, and the version a drive writes as needed. An update inside a tick is a step
   between ticks. `tests/ex-drive-move.test.ts`, `tests/plugin-copy.test.ts` and `tests/ex-drive.test.ts` check them.
-- The stop of a drive (`drive.sh stop`): the label that asks for it, the last round, the stop taken back and the
-  message that ends a wait. To the other drives a stopping drive is one that starts nothing, as the model's `behind` is.
+- The stop of a drive (`drive.sh stop`): the label that asks for it, the last round and the stop taken back. To
+  the other drives a stopping drive is one that starts nothing, as the model's `behind` is.
   `tests/ex-drive.test.ts`, `tests/ex-drive-pick.test.ts`, `tests/ex-drive-report.test.ts` and
   `tests/ex-drive-coordination.test.ts` check it.
 - The dashboard bodies' content and rendering, which the drive edits with no lock, ex-deps's own judging, `room.sh` and

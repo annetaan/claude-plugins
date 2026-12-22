@@ -92,18 +92,15 @@ import {
   loopArgv,
   POLL_SECONDS,
   remoteName,
-  lookFits,
   RUNS_LABEL,
   SHOWN_LABEL,
   shownOf,
   spaceOf,
   topicOf,
-  ANSWERED_LABEL,
   FAILING_LABEL,
   FAILING_LIMIT_MS,
   failingOf,
   failingStep,
-  turnOf,
   DEPS_STARTS_LABEL,
   depsStartsLine,
   depsStartsOf,
@@ -118,7 +115,6 @@ import {
   unstartedOf,
   WINDOW_SILENT,
   windowSilent,
-  WAIT_CEILING_SECONDS,
   waitStep,
   type HcAnswer,
   type HeldLine,
@@ -279,10 +275,9 @@ stop    Takes no argument and needs neither Herdr.app nor GitHub nor the setting
         "none"        no live drive of this clone runs, and nothing was written.
         "stopping"    the live drive is asked to stop now, or was already. One that waits after a stop is made
                       to look again.
-serve   Takes no argument. It returns once there is something to say, and within ${WAIT_CEILING_SECONDS} seconds with an empty
-        report otherwise.
-        "message"     a message to the drive's terminal ended the wait and no round ran. The report is always empty,
-                      and the next call runs a round at once.
+serve   Takes no argument. It has no time limit: it returns once there is something to say, and with an empty report
+        when a run's news or the end of a hold brought nothing to say or the drive moves to a newer version next.
+        While nothing was told since the drive opened or last stopped, it runs a round at once and tells it in full.
         "going"       a run or ex-deps works, or a run started now.
         "waiting"     nothing works, and an issue was left to another member.
         "held"        something could start, but the usage has no room.
@@ -292,18 +287,17 @@ serve   Takes no argument. It returns once there is something to say, and within
         "failing"     the round failed, and the next call tries again. The report is empty when the serve of a newer
                       version printed no JSON object.
 up      {"status":"up","version"}: this copy runs in the terminal of a drive, with this plugin version. It takes no
-        argument, changes nothing and prints no stop: anywhere else it exits 1. The serve of an older version gives it
-        ${UP_LIMIT_MS / 1000} seconds to answer.
+        argument, changes nothing and prints no stop: anywhere else, and in a drive opened as a session, it exits 1. The
+        serve of an older version gives it ${UP_LIMIT_MS / 1000} seconds to answer.
 loop    Takes no argument and prints text, each report and message of serve under the local time. It calls serve again
         and again: at once after a report, and after ${POLL_SECONDS / 60} minutes when serve printed no JSON object. It ends with exit 0
         on the stops stopped and not-drive. On any other stop it waits for a line, typed in the tab or sent by start or
         stop, and then calls serve again. The end of input ends it. herdr-core shows it as the agent ${DRIVE_AGENT},
         working, or error while it waits for a line. A git or ssh that wants a login fails and asks nothing in the tab.
         Outside a herdr-core terminal it prints the stop not-drive as JSON.
-Between versions: a loop keeps the code it was opened with, a drive that an older version opened as a Claude Code
-session keeps its SKILL.md, and the serve of both starts the one of a newer version. So every later version keeps these
-as they are: the subcommands serve and up with no argument, one JSON object on stdout with status and report or
-message, the reasons stopped and not-drive of a stop, and the labels ${CLONE_LABEL},
+Between versions: a loop keeps the code it was opened with, and its serve starts the one of a newer version. So every
+later version keeps these as they are: the subcommands serve and up with no argument, one JSON object on stdout with
+status and report or message, the reasons stopped and not-drive of a stop, and the labels ${CLONE_LABEL},
 ${RUNS_LABEL}, ${KEEP_LABEL}, ${PLUGIN_LABEL} and
 ${STOP_LABEL} of the drive's terminal.
 Stops: {"status":"stop","reason","message"}, message saying what the stop means and what to do, with reason
@@ -461,11 +455,18 @@ const driveTerminalsOf = (main: string): readonly Listed[] =>
   listed([`${ROLE_LABEL}=drive`, `${CLONE_LABEL}=${main}`], false);
 
 const liveIn = (drives: readonly Listed[]): Listed | undefined =>
-  drives.find(({ agent }) => agent === DRIVE_AGENT || agent === "claude-code");
+  drives.find(({ agent }) => agent === DRIVE_AGENT);
+
+const SESSION_AGENT = "claude-code";
+
+const refuseSession = (drives: readonly Listed[]): void => {
+  if (drives.some(({ agent }) => agent === SESSION_AGENT)) {
+    halt("session", "");
+  }
+};
 
 const woken = ({ address, status }: CoreDetail): boolean => {
-  const state = status?.state;
-  if (state !== "idle" && state !== "done" && state !== "error") {
+  if (status?.state !== "error") {
     return false;
   }
   core(["send", address, "look again"]);
@@ -547,6 +548,7 @@ const start = (args: readonly string[]): string => {
   if (report !== null) {
     return statusLine({ status: "running", report });
   }
+  refuseSession(drives);
   const { driveRuns } = express;
   if (driveRuns.problem !== null) {
     return halt("settings", driveRuns.problem);
@@ -603,9 +605,11 @@ const stopDrive = (args: readonly string[]): string => {
   if (main === null) {
     return halt("not-a-clone", "");
   }
-  const live = liveIn(driveTerminalsOf(main));
+  const drives = driveTerminalsOf(main);
+  const live = liveIn(drives);
   const detail = live === undefined ? null : core<CoreDetail>(["get", live.address]);
   if (detail === null || roleOf(detail) !== "drive") {
+    refuseSession(drives);
     return statusLine({ status: "none", report: stopText({ status: "none" }) });
   }
   if (stopStateOf(detail) !== "asked") {
@@ -1184,9 +1188,10 @@ const driveOf = (self: string, options: RunOptions = {}): Drive => {
   if (roleOf(own) !== "drive" && stopStateOf(own) === "stopped") {
     return halt("stopped", "");
   }
-  return roleOf(own) !== "drive" || main === undefined
-    ? halt("not-drive", `terminal ${self} is not the drive terminal of a clone`)
-    : { own, main };
+  if (roleOf(own) !== "drive" || main === undefined) {
+    return halt("not-drive", `terminal ${self} is not the drive terminal of a clone`);
+  }
+  return own.status?.app === SESSION_AGENT ? halt("session", "") : { own, main };
 };
 
 const heldLineFrom = (
@@ -1813,21 +1818,24 @@ const roundReport = (self: string, drive: Drive): Report => {
   return round;
 };
 
-const tellingOf = (shown: string | undefined, key: string | null, asked: boolean): Telling => {
-  if (!asked && (key === null || shown === key)) {
+const NONE_SHOWN = "none";
+
+const tellingOf = (shown: string | undefined, key: string | null): Telling => {
+  if (shown === undefined) {
+    return "first";
+  }
+  if (key === null || shown === key) {
     return "events";
   }
-  return shown === undefined ? "first" : "full";
+  return shown === NONE_SHOWN ? "first" : "full";
 };
 
-const toldLine = (self: string, own: CoreDetail, report: Report, asked: boolean): string => {
+const toldLine = (self: string, own: CoreDetail, report: Report): string => {
   const shown = own.labels?.[SHOWN_LABEL];
   const key = report.status === "failing" || report.movesTo !== null ? null : reportKeyOf(report);
-  const turn = turnOf(own);
+  const now = key ?? shown ?? NONE_SHOWN;
   const labels = [
-    ...(own.labels?.[ANSWERED_LABEL] === turn ? [] : [`${ANSWERED_LABEL}=${turn}`]),
-    ...(key !== null && key !== shown ? [`${SHOWN_LABEL}=${key}`] : []),
-    ...(report.status === "failing" && asked && shown !== undefined ? [`${SHOWN_LABEL}=`] : []),
+    ...(now === shown ? [] : [`${SHOWN_LABEL}=${now}`]),
     ...(report.status !== "failing" && report.moved !== null ? [`${PLUGIN_LABEL}=${plugin}`] : []),
   ];
   if (labels.length > 0) {
@@ -1835,7 +1843,7 @@ const toldLine = (self: string, own: CoreDetail, report: Report, asked: boolean)
   }
   return statusLine({
     status: report.status,
-    report: reportText(report, tellingOf(shown, key, asked)),
+    report: reportText(report, tellingOf(shown, key)),
   });
 };
 
@@ -1850,9 +1858,6 @@ const waitOn = (self: string, seconds: number): HcAnswer => {
   if (result.ok.reason === "timeout") {
     return "timeout";
   }
-  if (result.ok.reason === "message") {
-    return "message";
-  }
   return result.ok.children.length > 0 ? "news" : "empty";
 };
 
@@ -1864,9 +1869,7 @@ const nobody = (): RunOptions => ({
   ),
 });
 
-type Look = { readonly by: WokeBy; readonly answers: readonly WaitAnswer[] };
-
-const look = (self: string, own: CoreDetail, heldWakes: boolean): Look => {
+const look = (self: string, own: CoreDetail, heldWakes: boolean): WokeBy => {
   const began = Date.now();
   const held = heldWakes ? heldLineOf(own) : null;
   const heldIn = held === null ? null : Date.parse(held.until) - began;
@@ -1874,7 +1877,7 @@ const look = (self: string, own: CoreDetail, heldWakes: boolean): Look => {
   for (;;) {
     const step = waitStep(answers, Date.now() - began, heldIn);
     if (step.status === "woke") {
-      return { by: step.by, answers };
+      return step.by;
     }
     if (step.status === "pause") {
       pause(step.seconds * 1000);
@@ -1940,26 +1943,17 @@ const lastRound = (self: string, report: Report & { readonly status: "stopped" }
   core([
     "label",
     self,
-    `${ANSWERED_LABEL}=`,
+    `${SHOWN_LABEL}=`,
     ...(report.moved === null ? [] : [`${PLUGIN_LABEL}=${plugin}`]),
   ]);
   return statusLine({ status: "idle", report: reportText(report, "events") });
 };
 
 const rounds = (self: string, first: CoreDetail): string => {
-  const began = Date.now();
-  let spent: readonly WaitAnswer[] = [];
   let own = first;
   for (;;) {
-    const asked = turnOf(own) !== own.labels?.[ANSWERED_LABEL];
-    const { by, answers }: Pick<Look, "answers"> & { readonly by: WokeBy | null } = asked
-      ? { by: null, answers: [] }
-      : look(self, own, failingOf(own) === null);
-    if (by === "message") {
-      core(["label", self, `${ANSWERED_LABEL}=`]);
-      return statusLine({ status: "message", report: "" });
-    }
-    spent = [...spent, ...answers];
+    const fresh = own.labels?.[SHOWN_LABEL] === undefined;
+    const by = fresh ? null : look(self, own, failingOf(own) === null);
     const news = by === "news" || (by === "held" && heldLineOf(own)?.reason === "usage");
     const drive = driveOf(self);
     const report = roundReport(self, drive);
@@ -1971,10 +1965,10 @@ const rounds = (self: string, first: CoreDetail): string => {
       report.status !== "failing" &&
       !moving &&
       (news || reportKeyOf(report) !== drive.own.labels?.[SHOWN_LABEL]);
-    if (asked || changed || hasEvents(report)) {
-      return toldLine(self, drive.own, report, asked);
+    if (fresh || changed || hasEvents(report)) {
+      return toldLine(self, drive.own, report);
     }
-    if (moving || !lookFits(spent, Date.now() - began)) {
+    if (moving) {
       return statusLine({ status: report.status, report: "" });
     }
     own = driveOf(self, nobody()).own;
@@ -2122,8 +2116,8 @@ const main = (argv: readonly string[]): string => {
     if (!(error instanceof Halt)) {
       throw error;
     }
-    if (command === "serve" && error.reason !== "not-drive") {
-      run(["hc", "label", "--json", selfOf(), `${FAILING_LABEL}=`]);
+    if (command === "serve" && error.reason !== "not-drive" && error.reason !== "session") {
+      run(["hc", "label", "--json", selfOf(), `${FAILING_LABEL}=`, `${SHOWN_LABEL}=`]);
     }
     const message = stopMessage(error.reason, command, error.detail);
     if (command === "up") {
