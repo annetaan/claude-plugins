@@ -499,7 +499,6 @@ export type StartReport =
       readonly status: "started" | "restarted";
       readonly terminal: string;
       readonly tab: string;
-      readonly session: string;
       readonly runs: number;
       readonly keep: number;
     }
@@ -510,6 +509,7 @@ export type StartReport =
       readonly runs: number;
       readonly keep: number;
       readonly tookBack: boolean;
+      readonly woken: boolean;
     };
 
 const fenced = (command: string): string => ["```bash", command, "```"].join("\n");
@@ -529,18 +529,24 @@ const macLines = (mac: MacSleep | null): readonly string[] => [
   "Closing a run's tab gives its issue back: the drive takes your account and driving off it, unless another machine is taking it over or a person took it by hand. Closing the drive's tab ends its runs. /annetaan:ex-drive stop lets them finish and then ends the drive.",
 ];
 
+const changesOf = (start: StartReport & { readonly status: "running" }): string =>
+  [
+    ...(start.tookBack ? ["It was stopping, and now it goes on."] : []),
+    ...(start.woken ? ["It had stopped looking, and now it looks again."] : []),
+  ].join(" ") || "Nothing else changed.";
+
 const startLines = (start: StartReport): readonly string[] =>
   start.status === "running"
     ? [
-        `A drive of this clone already runs in terminal ${start.terminal}${start.space === null ? "" : ` of the space ${quoted(start.space)}`}, now with ${start.runs} runs at once and ${start.keep}% of the 7-day usage window kept unused. ${start.tookBack ? "It was stopping, and now it goes on." : "Nothing else changed."}`,
+        `A drive of this clone already runs in terminal ${start.terminal}${start.space === null ? "" : ` of the space ${quoted(start.space)}`}, now with ${start.runs} runs at once and ${start.keep}% of the 7-day usage window kept unused. ${changesOf(start)}`,
       ]
     : [
         `The drive runs in the tab ${start.tab}, terminal ${start.terminal}, with ${start.runs} runs at once.`,
         `It starts anything only while 20% of the 5-hour usage window and ${start.keep}% of the 7-day one stay unused, and by the 7-day window alone on a plan with no 5-hour limit.`,
-        `Its session shows in the Claude app as ${quoted(start.session)} within seconds.`,
+        "It prints its reports in that tab, in English, and the drive-dashboard issue on GitHub shows what goes on. /annetaan:ex-drive stop ends it.",
         ...(start.status === "restarted"
           ? [
-              "A drive terminal of this clone was there, but its Claude Code had ended, so it was ended with its runs. The new drive takes over the issues assigned to this account and labelled driving.",
+              "A drive terminal of this clone was there, but its program had ended, so it was ended with its runs. The new drive takes over the issues assigned to this account and labelled driving.",
             ]
           : []),
       ];
@@ -566,7 +572,7 @@ export const stopText = (report: StopReport): string =>
           : `It ends once these are done: ${report.waitsFor.join(", ")}.`,
         report.looks
           ? `It sees the stop at its next look, within about ${POLL_SECONDS / 60} minutes.`
-          : "Its session runs no round now. Say anything in its tab so that it sees the stop.",
+          : "It runs no round now. Type something in its tab and press Enter so that it sees the stop.",
         "/annetaan:ex-drive takes the stop back.",
       ].join("\n");
 
@@ -581,7 +587,7 @@ export type StopReason =
   | "failing"
   | "stopped";
 
-export type Subcommand = "start" | "stop" | "serve" | "up";
+export type Subcommand = "start" | "stop" | "serve" | "up" | "loop";
 
 export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
   "not-in-herdr": "this session does not run inside a terminal of a Herdr.app space",
@@ -596,11 +602,15 @@ export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
   stopped: "it was asked to stop, and none of its runs is left",
 };
 
+const LOOK_AGAIN =
+  "Fix it, then run /annetaan:ex-drive, or type something in the drive's tab and press Enter, so that it looks again.";
+
 const FIXES: Readonly<Record<Subcommand, string>> = {
   start: "Fix it and run /annetaan:ex-drive again.",
   stop: "Fix it and run /annetaan:ex-drive stop again.",
-  serve: "Fix it and say anything to the drive so that it looks again.",
-  up: "Fix it and say anything to the drive so that it looks again.",
+  serve: LOOK_AGAIN,
+  up: LOOK_AGAIN,
+  loop: LOOK_AGAIN,
 };
 
 const remedyOf = (reason: StopReason, during: Subcommand): string => {
@@ -608,7 +618,7 @@ const remedyOf = (reason: StopReason, during: Subcommand): string => {
     case "not-drive":
       return "Start the drive with /annetaan:ex-drive: serve runs only in its tab.";
     case "stopped":
-      return "/annetaan:ex-drive starts a new drive. Nothing said in this tab starts a round again, and you can close the tab.";
+      return "/annetaan:ex-drive starts a new drive. Nothing typed in this tab starts a round again, and you can close the tab.";
     default:
       return FIXES[during];
   }

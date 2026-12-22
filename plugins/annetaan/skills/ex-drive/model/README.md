@@ -57,7 +57,7 @@ code each step stands for:
   version (`releases`), up to `NEWEST`. A machine gets it installed (`installs`), by its drive's update or by the person.
   An update that fails changes nothing, so it is that step not happening. Between two ticks a drive goes on in the
   installed version, or in `label` when that is higher (`movesUp`). When a newer copy does not come up (`comesNotUp`),
-  the copy the session was opened with (`opened`) works, and `label` stays. A drive started again is opened with the
+  the copy the drive was opened with (`opened`) works, and `label` stays. A drive started again is opened with the
   installed version.
 - **The issues left to others** (`dealt` in `scripts/pure/deal.ts`): a tick leaves any subset of the issues it could
   start to the other drive. Its own orphans it never leaves, and it starts them first. Every outcome of the order
@@ -307,7 +307,7 @@ races:
 - An ex-deps run whose machine sleeps between its check of the lock and its writes. Its lock lapses while it sleeps,
   another run takes it, and both write. GitHub has no conditional write. `oneDepsRun` leaves such a run out by name.
 - GitHub reads that lag behind writes: every read in the model sees every earlier write. A trial copy of the model let one kind of read at a time return GitHub as it stood a few writes earlier in the same step of the clock, as a whole earlier state. Where every read shows the earlier writes of its own process, a drive's tick, a run or an ex-deps run, the comments of the `drive-dashboard` and `deps-dashboard` issues and a run's start check broke nothing. `claimOf` broke `takerStaysAssigned` the way the take of a person who adds `doing` below does, over a window longer by the lag. Where a read can also miss the writes of its own process, the heartbeats broke `noWriteOnLostIssue` and `returnedToPeople`, and the issues read broke `returnedToPeople` too. `oldRunStops` and `mergesOnlyHeld` held with every one of these reads late, its own writes missed or not: a late issues read only keeps the older run for a tick longer, and a late owner check can still let it merge, as in `mergedInGap`. GitHub documents neither the lag nor whether a read shows its reader's own writes. An orphan is claimed only after a fresh read of the issue shows the hold, so a late issues read alone writes nothing on an issue that is no orphan any more. #537 holds the trial and its replays.
-- A drive session that hangs while its runs keep working, which no comment on GitHub can tell from a dead machine.
+- A drive that hangs while its runs keep working, which no comment on GitHub can tell from a dead machine.
 - The window between a machine waking and its drive's first tick, which no protocol on GitHub can close. The
   promises about runs count only machines whose drive has ticked since they woke.
 - A person who only assigns an issue to themselves, with no `doing`, while a drive claims it under the same login. It

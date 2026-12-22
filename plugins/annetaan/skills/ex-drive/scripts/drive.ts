@@ -1,6 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  existsSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { isatty } from "node:tty";
 import { mainWorktree } from "../../../scripts/clone.ts";
 import {
   environment,
@@ -69,6 +80,7 @@ import {
   childRun,
   CLONE_LABEL,
   DEFAULT_RUNS,
+  DRIVE_AGENT,
   DRIVE_TAB,
   driveLabels,
   driveTerminalOf,
@@ -77,10 +89,11 @@ import {
   KEEP_LABEL,
   keepLabelOf,
   localIsoOf,
+  loopArgv,
+  POLL_SECONDS,
   remoteName,
   lookFits,
   RUNS_LABEL,
-  serveArgv,
   SHOWN_LABEL,
   shownOf,
   spaceOf,
@@ -200,6 +213,7 @@ import {
 } from "./pure/give-back.ts";
 import { askOfLostReturn, type LabelEvent } from "./pure/label-repair.ts";
 import { letGoOf, letGoStep } from "./pure/let-go.ts";
+import { loopStep } from "./pure/loop.ts";
 import { takenFrom } from "./pure/standing.ts";
 import { addLetGo, cleanLetGo, dropLetGo, readLetGo } from "./let-go.ts";
 import {
@@ -241,30 +255,34 @@ const UP_LIMIT_MS = 60_000;
 
 const USAGE = `usage: drive.sh start [runs=<n>] [keep=<n>]   open the drive of this clone in the tab ex-drive of this Herdr.app space
        drive.sh stop                          ask the drive of this clone to end once its runs are done, from any session of the clone
-       drive.sh serve                         run rounds until the drive has something to say, run only by the drive session in its own terminal
+       drive.sh serve                         run rounds until the drive has something to say, run only in the drive's own terminal
+       drive.sh loop                          be the drive: the program of its tab, which start opens
        drive.sh up                            say that this copy of the plugin comes up in the drive's terminal, run by the serve of an older copy
 
-Each prints one JSON object and exits 0. Exit 1 is a usage error, or with start, stop or up an unexpected failure, with
-"drive: <message>" on stderr. Every object of start, stop and serve but {"status":"stop"} is {"status","report"}: report is the
-finished report in English lines, empty when there is nothing to say. Text from GitHub or from another tool stands in
-it as a JSON string literal. The statuses of start, stop and serve stand under each.
+Each but loop prints one JSON object and exits 0. Exit 1 is a usage error, or with start, stop, up or loop an
+unexpected failure, with "drive: <message>" on stderr. Every object of start, stop and serve but {"status":"stop"} is
+{"status","report"}: report is the finished report in English lines, empty when there is nothing to say. Text from
+GitHub or from another tool stands in it as a JSON string literal. The statuses of start, stop and serve stand under
+each.
 
-start   Opens the drive session in a new tab, with Remote Control. The two arguments come in any order, each at most once.
+start   Opens the drive in a new tab, a plain process that runs loop. The two arguments come in any order, each at most
+        once.
         runs=<n>  how many runs go at once. Without it drive-runs, a whole number from 1 in the front matter of
                   ${SETTINGS_PATH} on origin's default branch, and ${DEFAULT_RUNS} without that line. A drive-runs
                   that cannot be read stops with settings, with runs=<n> too, unless a live drive runs.
         keep=<n>  the whole percent, 0 to 100, of the 7-day usage window left unused, ${KEEP_DEFAULT} without it.
         "started"     the drive runs in a new tab.
-        "restarted"   the same, after a drive of this clone whose Claude Code had ended was removed.
+        "restarted"   the same, after a drive of this clone whose program had ended was removed.
         "running"     a live drive of this clone runs. The arguments given are set on it, and a stop asked of it is
-                      taken back.
+                      taken back. A drive that waits after a stop is made to look again.
 stop    Takes no argument and needs neither Herdr.app nor GitHub nor the settings.
         "none"        no live drive of this clone runs, and nothing was written.
-        "stopping"    the live drive is asked to stop now, or was already.
+        "stopping"    the live drive is asked to stop now, or was already. One that waits after a stop is made
+                      to look again.
 serve   Takes no argument. It returns once there is something to say, and within ${WAIT_CEILING_SECONDS} seconds with an empty
         report otherwise.
-        "message"     a message to the session ended the wait and no round ran. The report is always empty. The session
-                      reads the message, and the next call runs a round at once.
+        "message"     a message to the drive's terminal ended the wait and no round ran. The report is always empty,
+                      and the next call runs a round at once.
         "going"       a run or ex-deps works, or a run started now.
         "waiting"     nothing works, and an issue was left to another member.
         "held"        something could start, but the usage has no room.
@@ -276,10 +294,18 @@ serve   Takes no argument. It returns once there is something to say, and within
 up      {"status":"up","version"}: this copy runs in the terminal of a drive, with this plugin version. It takes no
         argument, changes nothing and prints no stop: anywhere else it exits 1. The serve of an older version gives it
         ${UP_LIMIT_MS / 1000} seconds to answer.
-Between versions: a session keeps the SKILL.md it was opened with, and its serve starts the one of a newer version. So
-every later version keeps these as they are: the subcommands serve and up with no argument, one JSON object on stdout
-with status and report or message, and the labels ${CLONE_LABEL}, ${RUNS_LABEL},
-${KEEP_LABEL}, ${PLUGIN_LABEL} and ${STOP_LABEL} of the drive's terminal.
+loop    Takes no argument and prints text, each report and message of serve under the local time. It calls serve again
+        and again: at once after a report, and after ${POLL_SECONDS / 60} minutes when serve printed no JSON object. It ends with exit 0
+        on the stops stopped and not-drive. On any other stop it waits for a line, typed in the tab or sent by start or
+        stop, and then calls serve again. The end of input ends it. herdr-core shows it as the agent ${DRIVE_AGENT},
+        working, or error while it waits for a line. A git or ssh that wants a login fails and asks nothing in the tab.
+        Outside a herdr-core terminal it prints the stop not-drive as JSON.
+Between versions: a loop keeps the code it was opened with, a drive that an older version opened as a Claude Code
+session keeps its SKILL.md, and the serve of both starts the one of a newer version. So every later version keeps these
+as they are: the subcommands serve and up with no argument, one JSON object on stdout with status and report or
+message, the reasons stopped and not-drive of a stop, and the labels ${CLONE_LABEL},
+${RUNS_LABEL}, ${KEEP_LABEL}, ${PLUGIN_LABEL} and
+${STOP_LABEL} of the drive's terminal.
 Stops: {"status":"stop","reason","message"}, message saying what the stop means and what to do, with reason
 ${Object.entries(STOP_MEANINGS)
   .map(([reason, meaning]) => `  ${reason.padEnd(13)} ${meaning}`)
@@ -435,7 +461,16 @@ const driveTerminalsOf = (main: string): readonly Listed[] =>
   listed([`${ROLE_LABEL}=drive`, `${CLONE_LABEL}=${main}`], false);
 
 const liveIn = (drives: readonly Listed[]): Listed | undefined =>
-  drives.find((drive) => drive.agent === "claude-code");
+  drives.find(({ agent }) => agent === DRIVE_AGENT || agent === "claude-code");
+
+const woken = ({ address, status }: CoreDetail): boolean => {
+  const state = status?.state;
+  if (state !== "idle" && state !== "done" && state !== "error") {
+    return false;
+  }
+  core(["send", address, "look again"]);
+  return true;
+};
 
 const childrenOf = (main: string, driveAddress: string): readonly DriveTerminal[] =>
   listed([`${CLONE_LABEL}=${main}`], true)
@@ -474,6 +509,7 @@ const runningReport = (
       runs: countOf(detail.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS,
       keep: keepLabelOf(detail),
       tookBack,
+      woken: woken(detail),
     },
     macSleep(),
   );
@@ -538,7 +574,7 @@ const start = (args: readonly string[]): string => {
       space: space.id,
       name: DRIVE_TAB,
       folder: main,
-      argv: serveArgv(space.name, plugin, join(import.meta.dirname, "drive.sh")),
+      argv: loopArgv(join(import.meta.dirname, "drive.sh")),
       focus: false,
     }),
   ]);
@@ -551,7 +587,6 @@ const start = (args: readonly string[]): string => {
         status,
         terminal,
         tab: DRIVE_TAB,
-        session: remoteName(space.name, DRIVE_TAB),
         runs,
         keep,
       },
@@ -581,7 +616,7 @@ const stopDrive = (args: readonly string[]): string => {
     report: stopText({
       status: "stopping",
       waitsFor: waitsForOf(childrenOf(main, detail.address)),
-      looks: detail.status?.state === "working",
+      looks: detail.status?.state === "working" || woken(detail),
     }),
   });
 };
@@ -1964,11 +1999,110 @@ const up = (args: readonly string[]): string => {
   return statusLine({ status: "up", version: versionText(ownVersion(plugin)) });
 };
 
+const labelsNow = (self: string): Readonly<Record<string, unknown>> => {
+  const labels = field(parseJson(run(["hc", "get", "--json", self], nobody()).stdout), "labels");
+  return isObject(labels) ? labels : {};
+};
+
+const LABEL_LOOKS = 60;
+
+const LABEL_LOOK_MS = 500;
+
+const labelAwaited = (self: string): void => {
+  for (let looks = 0; looks < LABEL_LOOKS && labelsNow(self)[ROLE_LABEL] !== "drive"; looks += 1) {
+    pause(LABEL_LOOK_MS);
+  }
+};
+
+const servingCopy = (self: string): string => {
+  if (existsSync(join(plugin, DRIVE_SCRIPT))) {
+    return plugin;
+  }
+  const labelled = labelsNow(self)[PLUGIN_LABEL];
+  return typeof labelled === "string" ? labelled : plugin;
+};
+
+const printed = (text: string): void => {
+  writeFileSync(1, text);
+};
+
+const stateShown = (state: "working" | "error"): void => {
+  printed(`\u001B]7501;app=${DRIVE_AGENT}:state=${state}\u001B\\`);
+};
+
+const readUntilEmpty = (terminal: number): void => {
+  const buffer = Buffer.alloc(4096);
+  try {
+    for (;;) {
+      readSync(terminal, buffer);
+    }
+  } catch (error) {
+    if (field(error, "code") !== "EAGAIN") {
+      throw error;
+    }
+  }
+};
+
+const typedDropped = (): void => {
+  if (!isatty(0)) {
+    return;
+  }
+  const terminal = openSync("/dev/tty", constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    readUntilEmpty(terminal);
+  } finally {
+    closeSync(terminal);
+  }
+};
+
+const lineCame = (): boolean => readSync(0, Buffer.alloc(4096)) > 0;
+
+const askingNobody = (): RunOptions => ({
+  env: environment({
+    GIT_TERMINAL_PROMPT: "0",
+    SSH_ASKPASS: process.env["SSH_ASKPASS"] ?? "false",
+    SSH_ASKPASS_REQUIRE: "force",
+  }),
+});
+
+const loop = (args: readonly string[]): string => {
+  if (args.length > 0) {
+    throw new UsageError("loop takes no argument");
+  }
+  const self = selfOf();
+  stateShown("working");
+  labelAwaited(self);
+  for (;;) {
+    const { next, say } = loopStep(
+      run([join(servingCopy(self), DRIVE_SCRIPT), "serve"], askingNobody()),
+    );
+    if (say !== "") {
+      printed(`${localTimeOf(localIsoAt(Date.now()))}\n${say}\n\n`);
+    }
+    if (next === "retry") {
+      pause(POLL_SECONDS * 1000);
+    }
+    if (next === "end") {
+      typedDropped();
+      return "";
+    }
+    if (next === "wait") {
+      typedDropped();
+      stateShown("error");
+      if (!lineCame()) {
+        return "";
+      }
+      stateShown("working");
+    }
+  }
+};
+
 const SUBCOMMANDS: Readonly<Record<Subcommand, (args: readonly string[]) => string>> = {
   start,
   stop: stopDrive,
   serve,
   up,
+  loop,
 };
 
 const isSubcommand = (command: string | undefined): command is Subcommand =>

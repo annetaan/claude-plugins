@@ -466,8 +466,9 @@ What it needs: gh logged in, with access to edit the repository's issues and lab
 `/annetaan:ex-drive [runs=<n>] [keep=<n>]` ([details](skills/ex-drive/SKILL.md)) keeps express runs going, and looks
 at GitHub again every 2 minutes, also when nothing can start. Run it from a Claude Code session inside a Herdr.app
 space of the clone, at home or one that [remote-launcher](../remote-launcher/README.md) started from your phone. It
-opens the drive, a Claude Code session with Remote Control, in a tab of its own, `ex-drive`, so the session you ran it
-from stays free.
+opens the drive in a tab of its own, `ex-drive`, so the session you ran it from stays free. The drive is a program and no
+Claude Code session, so the Claude app does not list it. It prints its reports in its tab, in English. From a phone, the
+`drive-dashboard` issue on GitHub shows what goes on.
 
 When an issue changed since ex-deps last judged it, the drive starts `/annetaan:ex-deps` in a tab, so that the
 blocked-by relationships and the records are current, and picks nothing until that ex-deps has ended. When ex-deps
@@ -519,28 +520,25 @@ keep what was filed and how to drop it.
 
 Between reports a script runs the drive's rounds itself, every 2 minutes and whenever a run's turn ends, and the drive
 speaks only when something changed: a run started, closed or was handed back, the report says something new, a run's
-turn ended, or the time a hold for usage ends came. A run that ends its turn after its issue
-closed has merged and cleaned up, unless the issue is assigned to another account by then: the drive closes its tab.
-A run that cut its issue ends with the issue open: the drive takes your account and `driving` off it, closes the tab and
-writes nothing else on it. Any other run that asks a question, stops on an error, ends with its issue open, or whose
-Claude Code exits is handed back to you on its issue. When the issue is still yours, the drive
-posts one `**[ex-drive]**` comment there with what the run needs from you: the questions it wrote down and nobody
-answered, the open review findings and the draft pull request, the reason it wrote into `IMPOSSIBLE.md`, which kind of
-stop it was, such as a permission prompt or the usage limit, and the `claude --resume` command that opens its session.
-Nothing on its screen is copied. Then it adds `ask`, takes your account and `driving` off the issue and closes the tab, leaving draft pull
-requests and branches as they are. Answer on the issue and remove `ask` to give it back to the drives. When nothing
-can start, the drive prints a digest: the pull requests merged in the last 24 hours, each with the titles of its
-`## Run decisions`, the decision issues filed in that time, and what waits on you, then goes on looking. It says that
-nothing waits on you only when no issue holds back others that way either. Say anything to the drive, in its tab or in
-the Claude app, and it looks again and answers with a full report, within half a minute when it is waiting and after the
-round when one is running.
+turn ended, or the time a hold for usage ends came. A run that ends its turn after its issue closed has merged and
+cleaned up, unless the issue is assigned to another account by then: the drive closes its tab. A run that cut its issue
+ends with the issue open: the drive takes your account and `driving` off it, closes the tab and writes nothing else on
+it. Any other run that asks a question, stops on an error, ends with its issue open, or whose Claude Code exits is
+handed back to you on its issue. When the issue is still yours, the drive posts one `**[ex-drive]**` comment there with
+what the run needs from you: the questions it wrote down and nobody answered, the open review findings and the draft
+pull request, the reason it wrote into `IMPOSSIBLE.md`, which kind of stop it was, such as a permission prompt or the
+usage limit, and the `claude --resume` command that opens its session. Nothing on its screen is copied. Then it adds
+`ask`, takes your account and `driving` off the issue and closes the tab, leaving draft pull requests and branches as
+they are. Answer on the issue and remove `ask` to give it back to the drives. When nothing can start, the drive prints a
+digest: the pull requests merged in the last 24 hours, each with the titles of its `## Run decisions`, the decision
+issues filed in that time, and what waits on you, then goes on looking. It says that nothing waits on you only when no
+issue holds back others that way either.
 
-To end the drive, run `/annetaan:ex-drive stop` in any Claude Code session of the clone, or tell the drive to stop, in
-its tab or in the Claude app and in any language. From then on it starts neither a run nor ex-deps. It sees its runs
-through, closing, handing back and cleaning up as always, and ends by itself once none is left, with a last report. A
-stop from another session is seen at the drive's next look, within about 2 minutes. Until the drive has ended,
-`/annetaan:ex-drive` takes the stop back. Afterwards it starts a new drive in a new tab, nothing you say in the old tab
-starts anything, and you can close that tab. A stop never ends a run that is going.
+To end the drive, run `/annetaan:ex-drive stop` in any Claude Code session of the clone. From then on it starts neither a
+run nor ex-deps. It sees its runs through, closing, handing back and cleaning up as always, and ends by itself once none
+is left, with a last report. It sees the stop at its next look, within about 2 minutes. Until the drive has ended,
+`/annetaan:ex-drive` takes the stop back. Afterwards it starts a new drive in a new tab. The old tab then holds a plain
+shell, and you can close it. A stop never ends a run that is going.
 
 The drive starts ex-deps and runs only on spare usage. Before a step that would start anything, it reads your 5-hour
 and 7-day usage windows once, and starts only while each is under the same line as in
@@ -552,18 +550,25 @@ tab still closes. While it is held it reads the usage again every 10 minutes.
 The drive moves to a newer version of the plugin by itself, and starts nothing on an old one. At every look it takes the
 newest plugin version it finds: the installed one, and those that the other drives, a running ex-deps and the last
 ex-deps run wrote on GitHub. When the newer version is installed on this machine, the drive goes on in it at its next
-look, in the same tab and session, and says so once. Its runs go on untouched. When it is not installed and auto-update
-is on for the marketplace, in `/plugin` under **Marketplaces**, the drive runs `claude plugin update` first, which
-updates the plugin for all your new sessions. When auto-update is off, the update fails or the new version does not come
-up, the drive starts neither ex-deps nor a run. It still looks after the runs that go, says which version it needs and
-why it is not there, and tries again every 10 minutes after a failure. Update the plugin yourself then, and the drive
-moves to it. A drive from a working tree never moves: close it and start it from an installed plugin. A drive never
-moves to a lower version.
+look, in the same tab, and says so once. Its runs go on untouched. When it is not installed and auto-update is on for
+the marketplace, in `/plugin` under **Marketplaces**, the drive runs `claude plugin update` first, which updates the
+plugin for all your new sessions. When auto-update is off, the update fails or the new version does not come up, the
+drive starts neither ex-deps nor a run. It still looks after the runs that go, says which version it needs and why it is
+not there, and tries again every 10 minutes after a failure. Update the plugin yourself then, and the drive moves to it.
+A drive from a working tree never moves: close it and start it from an installed plugin. A drive never moves to a lower
+version.
 
 A drive opened with 0.162.0 or older does not know how to move. Close its tab once, update the plugin and run
 `/annetaan:ex-drive` again. A drive opened with 0.163.0 moves, but its session does not know the message "stop": use
 `/annetaan:ex-drive stop` there. After that stop, a message in its tab is answered with "serve ran outside the drive
 terminal", and starts nothing either.
+
+Older versions opened the drive as a Claude Code session. Such a drive goes on in its session and moves to newer versions
+as before, and `/annetaan:ex-drive` and `/annetaan:ex-drive stop` find it. The other way round does not work: a Claude
+Code session of the clone that still has such an older version loaded does not know the drive as a program. Its
+`/annetaan:ex-drive stop` says that no drive runs, and its `/annetaan:ex-drive` ends the live drive with its runs and
+opens another. After the update, restart each open session of the clone, or run `/reload-plugins` in it, before you use
+the skill there.
 
 The drive keeps one open issue labelled `drive-dashboard`, which shows how many issues are ready and not started, what
 is in progress, which issues that no drive runs hold back others by a likely conflict, the one that holds back the most
@@ -600,15 +605,22 @@ when sleep on AC power is already off. Keep the lid and Herdr.app open and the p
 
 When something fails on one issue, such as an edit that GitHub does not take, the drive goes on with the others and
 tries that issue again about every 2 minutes, for as long as it fails. It tells you once which issue it could not handle
-and why, again whenever you ask, and once more when it is over. Such an issue never stops the drive, and one whose run
-cannot start leaves its place to the next issue and is tried again once there is room.
+and why, and once more when it is over. Such an issue never stops the drive, and one whose run cannot start leaves its
+place to the next issue and is tried again once there is room.
 
 A whole round can fail too: GitHub or the network does not answer, or Herdr.app's window does not. The drive then keeps
-its runs going and tries again 2 minutes later, without a word unless you ask or the round had started or closed
-something before it failed. While GitHub answers, a failed round still keeps the drive's comment on the
-`drive-dashboard` issue fresh, so no other drive takes over its issues. Once the rounds have failed for 30 minutes, the
-drive stops and tells the first error. An error of Herdr.app or herdr-core other than a window that does not answer
-stops it at once. Say anything to it once that is fixed, and it goes on.
+its runs going and tries again 2 minutes later, without a word in its tab unless it was the first round since the drive
+began to look, or had started or closed something before it failed. While GitHub answers, a failed round still keeps the
+drive's comment on the `drive-dashboard` issue fresh, so no other drive takes over its issues. Once the rounds have
+failed for 30 minutes, the drive stops and tells the first error. An error of Herdr.app or herdr-core other than a
+window that does not answer stops it at once, and so do express mode turned off and settings it cannot read.
+
+After such a stop the drive waits in its tab, where `hc ls` shows the state `error`. Its runs go on, but nobody looks
+after them: no tab is closed, nothing is handed back, and after 15 minutes the drives of other members take its issues
+over. Fix what it names, then run `/annetaan:ex-drive` in any session of the clone, or type something in the drive's tab
+and press Enter. It then looks again and goes on with its runs. `/annetaan:ex-drive stop` makes it look again too, to
+end. Ctrl+C in its tab, or Ctrl+D while it waits, ends the program: the next `/annetaan:ex-drive` then ends its runs and
+opens a new drive.
 
 The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its
 [settings file](#levels), and stops starting runs when that is turned off. One drive runs per clone. Run the skill
