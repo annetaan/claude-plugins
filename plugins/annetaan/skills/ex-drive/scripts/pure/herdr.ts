@@ -27,6 +27,15 @@ export const DEPS_STARTS_LABEL = "annetaan.ex-drive.deps-starts";
 export const PLUGIN_LABEL = "annetaan.ex-drive.plugin";
 export const MOVES_LABEL = "annetaan.ex-drive.moves";
 
+export const STOP_LABEL = "annetaan.ex-drive.stop";
+
+export type StopState = "asked" | "stopped";
+
+export const stopStateOf = (detail: Pick<CoreDetail, "labels">): StopState | null => {
+  const state = detail.labels?.[STOP_LABEL];
+  return state === "asked" || state === "stopped" ? state : null;
+};
+
 export const WINDOW_SILENT = "the window did not answer";
 
 export const FAILING_LIMIT_MS = 30 * 60_000;

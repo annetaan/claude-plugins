@@ -518,6 +518,13 @@ can start, the drive prints a digest: the pull requests merged in the last 24 ho
 to the drive, in its tab or in the Claude app, and it looks again and answers with a full report, within half a minute
 when it is waiting and after the round when one is running.
 
+To end the drive, run `/annetaan:ex-drive stop` in any Claude Code session of the clone, or tell the drive to stop, in
+its tab or in the Claude app and in any language. From then on it starts neither a run nor ex-deps. It sees its runs
+through, closing, handing back and cleaning up as always, and ends by itself once none is left, with a last report. A
+stop from another session is seen at the drive's next look, within about 2 minutes. Until the drive has ended,
+`/annetaan:ex-drive` takes the stop back. Afterwards it starts a new drive in a new tab, nothing you say in the old tab
+starts anything, and you can close that tab. A stop never ends a run that is going.
+
 The drive starts ex-deps and runs only on spare usage. Before a step that would start anything, it reads your 5-hour
 and 7-day usage windows once, and starts only while each is under the same line as in
 [spare-run](#spare-run), which keeps 20% of the 5-hour window and `keep` percent of the 7-day one, 10
@@ -537,22 +544,26 @@ moves to it. A drive from a working tree never moves: close it and start it from
 moves to a lower version.
 
 A drive opened with 0.162.0 or older does not know how to move. Close its tab once, update the plugin and run
-`/annetaan:ex-drive` again.
+`/annetaan:ex-drive` again. A drive opened with 0.163.0 moves, but its session does not know the message "stop": use
+`/annetaan:ex-drive stop` there. After that stop, a message in its tab is answered with "serve ran outside the drive
+terminal", and starts nothing either.
 
 The drive keeps one open issue labelled `drive-dashboard`, which shows how many issues are ready and not started, what
-is in progress, what waits on you, the pull requests merged in the last 24 hours, and under `Versions` the plugin
-version of each member's drive: `unknown` for a drive that writes none, `silent` after a drive that has stopped writing,
-`(working tree)` after a version that is not an installed copy, and which newer version a drive needs and why it starts
-nothing until then. A second one, labelled `queue-dashboard`, lists the issues that are ready and not started, the
-longest wait first, each with the time its wait began. A wait goes on while the drives are stopped, hold for usage or
-are full, and ends when a run starts on the issue or it can start no more, such as when another issue blocks it or you
-take it. It is one `**[ex-drive]** Ready: #<n>` comment there: when you delete one, the wait begins again. The drive
-creates both issues, or opens them again when someone closed them, and edits their bodies whenever they changed.
+is in progress, what waits on you, the pull requests merged in the last 24 hours, and under `Drives` the plugin version
+of each member's drive: `unknown` for a drive that writes none, `silent` after a drive that has stopped writing,
+`(working tree)` after a version that is not an installed copy, which newer version a drive needs and why it starts
+nothing until then, and that a drive is stopping and what it waits for, or has stopped. A second one, labelled
+`queue-dashboard`, lists the issues that are ready and not started, the longest wait first, each with the time its wait
+began. A wait goes on while the drives are stopped, hold for usage or are full, and ends when a run starts on the issue
+or it can start no more, such as when another issue blocks it or you take it. It is one `**[ex-drive]** Ready: #<n>`
+comment there: when you delete one, the wait begins again. The drive creates both issues, or opens them again when
+someone closed them, and edits their bodies whenever they changed.
 
 Closing a run's tab by hand gives its issue back: the drive takes your account and `driving` off it, and when you took
 the issue by hand meanwhile, it only closes the tab. When GitHub does not take that edit, the drive tries it again at
-its next look. Closing the drive's tab ends its runs too. A drive started again takes over the open issues assigned to
-your account and labelled `driving`, and leaves work you started by hand alone.
+its next look. Closing the drive's tab ends its runs too, at once: to let them finish, stop the drive instead. A drive
+started again takes over the open issues assigned to your account and labelled `driving`, and leaves work you started by
+hand alone.
 
 You can take an issue a drive runs: start `/annetaan:workflow` on it, or label it `doing`. `doing` outranks `driving`.
 The drive that runs it closes its tab at its next look, within about 2 minutes, and leaves the issue to you, assigned
@@ -565,8 +576,8 @@ While a run goes on, the drive keeps its issue's labels right: it puts `driving`
 an `ask` that another machine's drive added in a return that came too late. An `ask` you add stays.
 
 A Mac that sleeps stops the drive, so after the start the skill gives you `sudo pmset -c sleep 0` to run in your own
-terminal, with the command that puts your value back after you close the drive's tab. It gives neither when sleep on
-AC power is already off. Keep the lid and Herdr.app open and the power connected while the drive runs.
+terminal, with the command that puts your value back once the drive has stopped or its tab is closed. It gives neither
+when sleep on AC power is already off. Keep the lid and Herdr.app open and the power connected while the drive runs.
 
 When something fails on one issue, such as an edit that GitHub does not take, the drive goes on with the others and
 tries that issue again about every 2 minutes, for as long as it fails. It tells you once which issue it could not handle
@@ -589,6 +600,7 @@ labels and comment, and the machine awake and online while it runs.
 
 ```
 /annetaan:ex-drive runs=3 keep=20
+/annetaan:ex-drive stop
 ```
 
 To give every new drive of the repository another number than 2, add a `drive-runs` line to the front matter of
@@ -610,11 +622,12 @@ gh logged in there; two drives on one account are not supported. The drives buil
 share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is in progress, and on the
 `queue-dashboard` issue, whose waits belong to no machine and outlast the drive that wrote them. Each machine keeps one
 `**[ex-drive]** Machine: <login>` comment on the `drive-dashboard` issue with its plugin version, the newer one it
-needs, its runs, the issues they work on, its free slots, the issues it left to other members, and the member's 7-day
-usage window, the spare first, then the values it is computed from: how many percent is used, when it resets and the
-member's `keep`, updated every tick. Anyone who can read the repository sees them. With a free slot a drive also reads
-the usage while ex-deps runs, at most every 10 minutes, so that the other members' drives know it. The drive takes no
-lock: it reads the lock of [ex-deps](#ex-deps) on the `deps-dashboard` issue.
+needs, whether it is stopping or has stopped, its runs, the issues they work on, its free slots, the issues it left to
+other members, and the member's 7-day usage window, the spare first, then the values it is computed from: how many
+percent is used, when it resets and the member's `keep`, updated every tick. Anyone who can read the repository sees
+them. With a free slot a drive also reads the usage while ex-deps runs, at most every 10 minutes, so that the other
+members' drives know it. The drive takes no lock: it reads the lock of [ex-deps](#ex-deps) on the `deps-dashboard`
+issue.
 
 A drive that finds an issue already taken by another member's drive when it comes to claim it writes nothing there. When
 two machines claim one issue at once, so that both read it before either is assigned, the earlier assignment wins and

@@ -424,6 +424,7 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   version: OWN,
   depsVersion: OWN,
   behind: false,
+  stopping: false,
   login: ME,
   silent: new Map(),
   depsLocked: false,
@@ -2040,26 +2041,31 @@ test("cleanupWaits names a merged worktree by its pull request and leaves out ev
   );
 });
 
-test("a drive that is behind starts neither ex-deps nor a run, and judges its terminals as before", () => {
-  const silentIssue = issue(8, { labels: ["driving"], assignees: ["gone"] });
-  const orphan = issue(7, { labels: ["driving"], assignees: [ME] });
-  const seen: readonly TickState[] = [
-    state({ issues: [issue(5)] }),
-    state({ issues: [orphan] }),
-    state({ issues: [silentIssue], silent: new Map([["gone", null]]) }),
-    state({ terminals: [], issues: [issue(5, { record: null })] }),
-    state({
-      terminals: [term("t5", 5, "working"), term("t6", 6, "done")],
-      ends: ends(end(5), end(6, T0)),
-      issues: [issue(5, { labels: ["driving"], assignees: [ME] }), issue(7)],
-    }),
-  ];
-  for (const s of seen) {
-    const before = plan(s);
-    const behind = plan({ ...s, behind: true });
-    assert.notDeepEqual([before.starts, before.shared], [[], []]);
-    assert.deepEqual([behind.starts, behind.shared], [[], []]);
-    assert.deepEqual(behind.round.judged, before.round.judged);
-    assert.deepEqual(behind.round.standings, before.round.standings);
-  }
-});
+for (const [name, held] of [
+  ["behind", { behind: true }],
+  ["stopping", { stopping: true }],
+] as const) {
+  test(`a drive that is ${name} starts neither ex-deps nor a run, and judges its terminals as before`, () => {
+    const silentIssue = issue(8, { labels: ["driving"], assignees: ["gone"] });
+    const orphan = issue(7, { labels: ["driving"], assignees: [ME] });
+    const seen: readonly TickState[] = [
+      state({ issues: [issue(5)] }),
+      state({ issues: [orphan] }),
+      state({ issues: [silentIssue], silent: new Map([["gone", null]]) }),
+      state({ terminals: [], issues: [issue(5, { record: null })] }),
+      state({
+        terminals: [term("t5", 5, "working"), term("t6", 6, "done")],
+        ends: ends(end(5), end(6, T0)),
+        issues: [issue(5, { labels: ["driving"], assignees: [ME] }), issue(7)],
+      }),
+    ];
+    for (const s of seen) {
+      const before = plan(s);
+      const none = plan({ ...s, ...held });
+      assert.notDeepEqual([before.starts, before.shared], [[], []]);
+      assert.deepEqual([none.starts, none.shared], [[], []]);
+      assert.deepEqual(none.round.judged, before.round.judged);
+      assert.deepEqual(none.round.standings, before.round.standings);
+    }
+  });
+}

@@ -80,6 +80,11 @@ export type ChangeAfter = {
   readonly timeline?: readonly AssignedEvent[];
 };
 
+export type Relabel = {
+  readonly after: string;
+  readonly labels: Readonly<Record<string, string>>;
+};
+
 export type FakePlugin = {
   readonly versions: readonly string[];
   readonly copies: string;
@@ -116,6 +121,7 @@ export type FakeState = {
   readonly hcText: string | null;
   rmFailsOnce: boolean;
   lsErrors: string | null | readonly (string | null)[];
+  relabels: readonly Relabel[];
 };
 
 type Opened = {
@@ -126,6 +132,23 @@ type Opened = {
 };
 
 const dirOf = (call: FakeCall): string => call.env["FAKE_DIR"] ?? "";
+
+const relabelled = (
+  labels: Readonly<Record<string, string>>,
+  changes: readonly (readonly [string, string])[],
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries({ ...labels, ...Object.fromEntries(changes) }).filter(
+      ([, value]) => value !== "",
+    ),
+  );
+
+const matches = (said: string, pattern: string): boolean => {
+  const [start = "", ...held] = pattern.split("*");
+  return held.length === 0
+    ? said === pattern
+    : said.startsWith(start) && held.every((text) => said.includes(text));
+};
 
 const opened = (name: string, call: FakeCall): Opened => {
   const file = statePath(dirOf(call));
@@ -142,6 +165,16 @@ const opened = (name: string, call: FakeCall): Opened => {
       say(`${JSON.stringify(value)}\n`);
     },
     done: (code = 0, stderr = "") => {
+      const said = [name, ...call.args].join(" ");
+      const due = state.relabels.find(({ after }) => matches(said, after));
+      if (due !== undefined) {
+        state.relabels = state.relabels.filter((each) => each !== due);
+        state.terminals = state.terminals.map((terminal) =>
+          terminal.address === "t1"
+            ? { ...terminal, labels: relabelled(terminal.labels, Object.entries(due.labels)) }
+            : terminal,
+        );
+      }
       writeFileSync(file, JSON.stringify(state));
       return { code, stdout: printed.join(""), stderr };
     },
@@ -283,15 +316,7 @@ const hc: Fake = (call) => {
     found.status = null;
     out({});
   } else {
-    const labels = new Map(Object.entries(found.labels));
-    for (const [key, value] of args.slice(2).map(pairOf)) {
-      if (value === "") {
-        labels.delete(key);
-      } else {
-        labels.set(key, value);
-      }
-    }
-    found.labels = Object.fromEntries(labels);
+    found.labels = relabelled(found.labels, args.slice(2).map(pairOf));
     out({});
   }
   return done();
@@ -309,13 +334,6 @@ const loginsOf = (logins: readonly string[]): unknown => ({
 
 const ISSUE_PATH =
   /^repos\/o\/r\/issues\/(?:(?<issue>[0-9]+)(?<tail>\/comments|\/timeline)?|comments\/(?<comment>[0-9]+))$/u;
-
-const matches = (said: string, pattern: string): boolean => {
-  const [start = "", ...held] = pattern.split("*");
-  return held.length === 0
-    ? said === pattern
-    : said.startsWith(start) && held.every((text) => said.includes(text));
-};
 
 const listOf = (calls: string | readonly string[] | null): readonly string[] =>
   calls === null ? [] : [calls].flat();
