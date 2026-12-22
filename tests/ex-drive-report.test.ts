@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { MacSleep } from "../plugins/annetaan/scripts/pmset.ts";
-import type { Wait } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+import type { Holding, Wait } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
   hasEvents,
   reportKeyOf,
@@ -104,7 +104,13 @@ const FULL_DIGEST: Digest = {
   waits: WAITS,
 };
 
-const UNMOVED = { version: "0.2.0", needs: null, movesTo: null, moved: null } as const;
+const UNMOVED = {
+  version: "0.2.0",
+  needs: null,
+  movesTo: null,
+  moved: null,
+  holding: [],
+} as const;
 
 const going = (events: Events = NO_EVENTS): GoodReport => ({
   status: "going",
@@ -718,4 +724,103 @@ test("a drive that moves says where to, and one that moved says from where, once
   }
   assert.ok(hasEvents(moved));
   assert.equal(reportKeyOf(moved), reportKeyOf(going()));
+});
+
+const holder = (more: Partial<Holding> = {}): Holding => ({
+  number: 60,
+  title: "Held",
+  url: issue(60),
+  labels: ["ask", "doing"],
+  assignees: ["bob"],
+  waitsOn: ["bob"],
+  next: "answer-and-finish",
+  blocks: [61, 62].map((number) => ({ number, url: issue(number) })),
+  ...more,
+});
+
+const HOLDING_HEAD =
+  "Each of these holds back issues that could otherwise start, because their changes are likely to conflict, and no drive runs it:";
+
+test("a report tells each holding with its labels, its assignees, what it holds back and what to do", () => {
+  const cells: readonly (readonly [Holding["next"], readonly string[], string])[] = [
+    ["answer", [], "Answer the question on it and remove ask."],
+    ["answer", ["bob"], 'It waits on "bob" to answer the question on it and remove ask.'],
+    [
+      "answer-and-finish",
+      [],
+      "Answer the question on it, remove ask, and finish or close the work.",
+    ],
+    [
+      "answer-and-finish",
+      ["bob"],
+      'It waits on "bob" to answer the question on it, remove ask, and finish or close the work.',
+    ],
+    [
+      "unlabel",
+      [],
+      "A label on it, such as decision, keeps every drive off it. Settle it and take that label off, or close the issue.",
+    ],
+    [
+      "unlabel",
+      ["bob"],
+      'A label on it, such as decision, keeps every drive off it. It waits on "bob" to settle it and take that label off, or to close the issue.',
+    ],
+    [
+      "finish",
+      [],
+      "Finish or close the work, or take yourself and doing off the issue to give it to the drives.",
+    ],
+    ["finish", ["bob", "eve"], 'It waits on "bob", "eve" to finish or close the work.'],
+  ];
+  for (const report of [going(), waiting(), heldUsage(), heldUnread, idle(FULL_DIGEST)]) {
+    for (const [next, waitsOn, toDo] of cells) {
+      const holding = [
+        holder({ next, waitsOn }),
+        holder({ url: issue(63), labels: [], assignees: [] }),
+      ];
+      const told: GoodReport = { ...report, holding };
+      const lines = [
+        HOLDING_HEAD,
+        `- ${issue(60)} holds back 2: ${issue(61)} ${issue(62)}`,
+        '  Labels: "ask", "doing". Assigned to: "bob".',
+        `  ${toDo}`,
+        `- ${issue(63)} holds back 2: ${issue(61)} ${issue(62)}`,
+        "  Labels: none. Assigned to: nobody.",
+      ].join("\n");
+      for (const telling of ["first", "full"] as const) {
+        has(reportText(told, telling), lines);
+        hasNot(reportText(report, telling), HOLDING_HEAD);
+      }
+      assert.equal(reportText(told, "events"), reportText(report, "events"));
+      assert.equal(hasEvents(told), hasEvents(report));
+    }
+  }
+  const text = reportText({ ...idle(FULL_DIGEST), holding: [holder()] }, "full");
+  assert.ok(text.indexOf(HOLDING_HEAD) < text.indexOf("Merged in the last 24 hours:"));
+});
+
+test("a report that tells a holding never says that nothing waits on you", () => {
+  for (const report of REPORTS.filter((each) => each.status !== "failing")) {
+    for (const telling of TELLINGS) {
+      hasNot(reportText({ ...report, holding: [holder()] }, telling), "Nothing waits on you.");
+    }
+  }
+  has(reportText(idle(EMPTY_DIGEST), "full"), "Nothing waits on you.");
+});
+
+test("the key changes with the content of a holding, and is the same for the same one", () => {
+  for (const report of [going(), waiting(), heldUsage(), idle(FULL_DIGEST)]) {
+    const keyOf = (...holding: readonly Holding[]): string => reportKeyOf({ ...report, holding });
+    assert.equal(keyOf(holder()), keyOf(holder()));
+    const keys = [
+      keyOf(),
+      keyOf(holder()),
+      keyOf(holder({ url: issue(64) })),
+      keyOf(holder({ labels: ["doing"] })),
+      keyOf(holder({ assignees: ["eve"] })),
+      keyOf(holder({ blocks: [{ number: 61, url: issue(61) }] })),
+      keyOf(holder(), holder({ url: issue(64) })),
+    ];
+    assert.equal(new Set(keys).size, keys.length);
+  }
 });

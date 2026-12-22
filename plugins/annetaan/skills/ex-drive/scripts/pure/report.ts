@@ -8,7 +8,7 @@ import { waitsForOf, type Needs } from "./dashboard.ts";
 import type { LeftIssue } from "./deal.ts";
 import { FAILING_LIMIT_MS, POLL_SECONDS, type DriveTerminal, type Start } from "./herdr.ts";
 import { MOVE_RETRY_MS } from "./move.ts";
-import type { PrRef, Wait } from "./pick.ts";
+import type { Holding, PrRef, Wait } from "./pick.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
 
 export type Listing = {
@@ -95,8 +95,7 @@ export type Versions = {
 };
 
 export type GoodReport = Failures &
-  Versions &
-  (
+  Versions & { readonly holding: readonly Holding[] } & (
     | ({
         readonly status: "going";
         readonly runs: number;
@@ -174,6 +173,16 @@ const byIssueAndStep = (a: FailedPair, b: FailedPair): number =>
 const stateOf = (report: GoodReport): unknown => ({
   ...statedOf(report),
   ...(report.needs === null ? {} : { needs: report.needs }),
+  ...(report.holding.length === 0
+    ? {}
+    : {
+        holding: report.holding.map(({ url, labels, assignees, blocks }) => ({
+          url,
+          labels,
+          assignees,
+          blocks: blocks.map((block) => block.url),
+        })),
+      }),
   failed: report.failed
     .map(({ step, issue }): FailedPair => ({ step, issue }))
     .toSorted(byIssueAndStep),
@@ -400,7 +409,45 @@ const mergedLines = (merged: Merged): readonly string[] => [
     : []),
 ];
 
-const digestLines = (digest: Digest): readonly string[] => [
+const quotedOr = (none: string, texts: readonly string[]): string =>
+  texts.map(quoted).join(", ") || none;
+
+const TO_DO: Readonly<
+  Record<Holding["next"], { readonly you: string; readonly others: (who: string) => string }>
+> = {
+  answer: {
+    you: "Answer the question on it and remove ask.",
+    others: (who) => `It waits on ${who} to answer the question on it and remove ask.`,
+  },
+  "answer-and-finish": {
+    you: "Answer the question on it, remove ask, and finish or close the work.",
+    others: (who) =>
+      `It waits on ${who} to answer the question on it, remove ask, and finish or close the work.`,
+  },
+  unlabel: {
+    you: "A label on it, such as decision, keeps every drive off it. Settle it and take that label off, or close the issue.",
+    others: (who) =>
+      `A label on it, such as decision, keeps every drive off it. It waits on ${who} to settle it and take that label off, or to close the issue.`,
+  },
+  finish: {
+    you: "Finish or close the work, or take yourself and doing off the issue to give it to the drives.",
+    others: (who) => `It waits on ${who} to finish or close the work.`,
+  },
+};
+
+const holdingLines = (holding: readonly Holding[]): readonly string[] =>
+  holding.length === 0
+    ? []
+    : [
+        "Each of these holds back issues that could otherwise start, because their changes are likely to conflict, and no drive runs it:",
+        ...holding.flatMap(({ url, labels, assignees, waitsOn, next, blocks }) => [
+          `- ${url} holds back ${blocks.length}: ${blocks.map((block) => block.url).join(" ")}`,
+          `  Labels: ${quotedOr("none", labels)}. Assigned to: ${quotedOr("nobody", assignees)}.`,
+          `  ${waitsOn.length === 0 ? TO_DO[next].you : TO_DO[next].others(waitsOn.map(quoted).join(", "))}`,
+        ]),
+      ];
+
+const digestLines = (digest: Digest, holding: readonly Holding[]): readonly string[] => [
   ...(digest.merged.length > 0
     ? ["Merged in the last 24 hours:", ...digest.merged.flatMap(mergedLines)]
     : []),
@@ -412,7 +459,9 @@ const digestLines = (digest: Digest): readonly string[] => [
     : []),
   ...(digest.waits.length > 0
     ? ["Waits on you:", ...digest.waits.flatMap(waitLines)]
-    : ["Nothing waits on you."]),
+    : holding.length > 0
+      ? []
+      : ["Nothing waits on you."]),
 ];
 
 export const reportText = (report: Report, telling: Telling): string => {
@@ -422,7 +471,8 @@ export const reportText = (report: Report, telling: Telling): string => {
   }
   const left =
     report.status === "going" || report.status === "waiting" ? report.left.map(leftLine) : [];
-  const digest = "digest" in report ? digestLines(report.digest) : [];
+  const holding = report.status === "failing" ? [] : holdingLines(report.holding);
+  const digest = "digest" in report ? digestLines(report.digest, report.holding) : [];
   const looksOn =
     report.status === "idle"
       ? [`The drive goes on looking every ${POLL_SECONDS / 60} minutes.`]
@@ -437,6 +487,7 @@ export const reportText = (report: Report, telling: Telling): string => {
     ...events,
     ...report.failed.map((item) => failedLine(item, report.status === "stopped")),
     ...left,
+    ...holding,
     ...digest,
     ...looksOn,
     ...dashboard,

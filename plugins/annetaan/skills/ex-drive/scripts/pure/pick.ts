@@ -339,6 +339,9 @@ export const candidatesOf = (state: TickState, round: Round): readonly OpenIssue
     .filter((issue) => !isStale(issue))
     .toSorted(byNumber);
 
+export const sharedCandidatesOf = (state: TickState, round: Round): readonly OpenIssue[] =>
+  candidatesOf(state, round).filter((issue) => round.standings.get(issue.number) !== "orphan");
+
 const edgesOf = (issues: readonly OpenIssue[]): readonly Edge[] =>
   issues.flatMap((issue) => issue.blockedBy.map((by) => ({ blocked: issue.number, by })));
 
@@ -470,6 +473,28 @@ const rankOf = (issue: OpenIssue, standing: Standing | undefined): Rank => {
   }
 };
 
+const RANKS_ABOVE: Readonly<Record<Rank, readonly Rank[]>> = {
+  held: [],
+  orphan: ["held"],
+  begun: ["held", "orphan"],
+  new: ["held", "orphan", "begun"],
+  none: [],
+};
+
+type RankIn = (issue: { readonly number: number }) => Rank;
+
+const ranksOf = (state: TickState, round: Round): RankIn => {
+  const ranks = new Map(
+    state.issues.map((issue) => [issue.number, rankOf(issue, round.standings.get(issue.number))]),
+  );
+  return ({ number }) => ranks.get(number) ?? "none";
+};
+
+const conflictsWith =
+  (settledFiles: readonly string[]): Conflicts =>
+  (a, b) =>
+    conflictingFiles(a, b, settledFiles).length > 0;
+
 type Picked = {
   readonly starts: readonly Start[];
   readonly shared: readonly RunStart[];
@@ -490,25 +515,21 @@ const pickedOf = (
   if (round.deps === "start") {
     return { starts: [DEPS_START], shared: [] };
   }
-  const conflicts: Conflicts = (a, b) => conflictingFiles(a, b, state.settledFiles).length > 0;
-  const ranks = new Map(
-    state.issues.map((issue) => [issue.number, rankOf(issue, round.standings.get(issue.number))]),
-  );
-  const groupOf = (rank: Rank, above: readonly Rank[]): Group => {
-    const holding = state.issues.filter((issue) =>
-      above.includes(ranks.get(issue.number) ?? "none"),
-    );
+  const conflicts = conflictsWith(state.settledFiles);
+  const rankIn = ranksOf(state, round);
+  const groupOf = (rank: Rank): Group => {
+    const holding = state.issues.filter((issue) => RANKS_ABOVE[rank].includes(rankIn(issue)));
     return {
-      ready: ready.filter((issue) => ranks.get(issue.number) === rank),
+      ready: ready.filter((issue) => rankIn(issue) === rank),
       held: {
         running: holding.filter(runsUnderDrive).map(plannedFiles),
         lasting: holding.filter((issue) => !runsUnderDrive(issue)).map(plannedFiles),
       },
     };
   };
-  const orphans = groupOf("orphan", ["held"]);
-  const begun = groupOf("begun", ["held", "orphan"]);
-  const fresh = groupOf("new", ["held", "orphan", "begun"]);
+  const orphans = groupOf("orphan");
+  const begun = groupOf("begun");
+  const fresh = groupOf("new");
   const longWait = longWaitOf(
     [begun, fresh].flatMap((group) =>
       group.ready.filter((issue) => clearOf(group.held.lasting, issue, conflicts)),
@@ -640,4 +661,61 @@ export const waitsOf = (state: TickState): readonly Wait[] => {
     ...holdWaits(state.issues),
     ...takenWaits(state, round),
   ];
+};
+
+export type Holding = {
+  readonly number: number;
+  readonly title: string;
+  readonly url: string;
+  readonly labels: readonly string[];
+  readonly assignees: readonly string[];
+  readonly waitsOn: readonly string[];
+  readonly next: "answer" | "answer-and-finish" | "unlabel" | "finish";
+  readonly blocks: readonly { readonly number: number; readonly url: string }[];
+};
+
+const nextOf = ({ labels, inSet }: OpenIssue): Holding["next"] => {
+  if (labels.includes("ask")) {
+    return byHand(labels) ? "answer-and-finish" : "answer";
+  }
+  return byHand(labels) || inSet ? "finish" : "unlabel";
+};
+
+export const holdingOf = (
+  state: TickState,
+  round: Round,
+  candidates: readonly OpenIssue[],
+  runElsewhere: ReadonlySet<number>,
+): readonly Holding[] => {
+  const conflicts = conflictsWith(state.settledFiles);
+  const rankIn = ranksOf(state, round);
+  const movedByADrive = (issue: OpenIssue): boolean => {
+    const standing = round.standings.get(issue.number);
+    return (
+      standing === "running" ||
+      runElsewhere.has(issue.number) ||
+      (standing === "announced" && issue.assignees.length === 0) ||
+      (issue.inSet && runsUnderDrive(issue))
+    );
+  };
+  return state.issues
+    .filter((issue) => !movedByADrive(issue))
+    .map((issue): Holding => ({
+      number: issue.number,
+      title: issue.title,
+      url: issue.url,
+      labels: issue.labels,
+      assignees: issue.assignees,
+      waitsOn: issue.assignees.filter((assignee) => !sameLogin(assignee, state.login)),
+      next: nextOf(issue),
+      blocks: candidates
+        .filter(
+          (candidate) =>
+            RANKS_ABOVE[rankIn(candidate)].includes(rankIn(issue)) &&
+            conflicts(plannedFiles(issue), plannedFiles(candidate)),
+        )
+        .map(({ number, url }) => ({ number, url })),
+    }))
+    .filter(({ blocks }) => blocks.length > 0)
+    .toSorted((a, b) => b.blocks.length - a.blocks.length || byNumber(a, b));
 };

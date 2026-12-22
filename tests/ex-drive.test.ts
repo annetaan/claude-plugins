@@ -5511,3 +5511,74 @@ test("up answers in a drive's terminal with the version of its copy, and fails a
     assert.equal(got.stdout, "");
   }
 });
+
+const HOLDING_LINE = /^- \S+\/issues\/(?<by>[0-9]+) holds back (?<count>[0-9]+): (?<held>.+)$/gmu;
+
+const holdingTold = (out: Json): readonly string[] =>
+  [...reportOf(out).matchAll(HOLDING_LINE)].map(
+    ({ groups }) => `${groups?.["by"]} ${groups?.["count"]}: ${groups?.["held"]}`,
+  );
+
+const heldBackIn = (dashboard: number): string =>
+  /^## Holding back others\n\n(?<lines>[\s\S]*?)\n\n## /mu.exec(issueNow(dashboard)?.body ?? "")
+    ?.groups?.["lines"] ?? "";
+
+const withHolder = (runs: readonly number[]): void => {
+  setup({
+    terminals: [drive(), ...runs.map((n) => child(`t${n}`, "run", n, true, "working"))],
+    tabs: { "ex-drive": ["t1"], ...Object.fromEntries(runs.map((n) => [`#${n}`, [`t${n}`]])) },
+    issues: judged(
+      [
+        ...runs.map((n) => plain(n, { labels: ["driving"], assignees: [ME] })),
+        plain(7, { labels: ["ask", "doing"] }),
+        plain(8),
+        dashboardIssue(50),
+      ],
+      { 7: ["src/a.ts"], 8: ["src/a.ts"] },
+    ),
+  });
+};
+
+test("a round with a run going and a free slot tells what holds back others once, and again when it changes", () => {
+  withHolder([5]);
+  const first = serveAsked();
+  assert.equal(first.out["status"], "going");
+  const told = "7 1: https://github.com/o/r/issues/8";
+  assert.deepEqual(holdingTold(first.out), [told]);
+  assert.match(reportOf(first.out), /^ {2}Labels: "ask", "doing"\. Assigned to: nobody\.$/mu);
+  waitingWith(["timeout", "news"]);
+  assert.deepEqual(serveAnswered().out, { status: "going", report: "" });
+  issueChanged(7, (found) => ({ ...found, assignees: ["rival"] }));
+  waitingWith("timeout");
+  const again = serveAnswered();
+  assert.deepEqual(holdingTold(again.out), [told]);
+  assert.match(reportOf(again.out), /^ {2}It waits on "rival" to answer the question on it/mu);
+  issueChanged(7, (found) => ({ ...found, assignees: [], labels: ["ask"] }));
+  const cleared = serveAnswered();
+  assert.deepEqual(eventsOf(cleared.out).started, ["workflow 8"]);
+  assert.deepEqual(holdingTold(cleared.out), []);
+  assert.equal(heldBackIn(50), "None.");
+});
+
+test("a round with no free slot tells no holding and shows it on the dashboard", () => {
+  withHolder([5, 6]);
+  const got = serveAsked();
+  assert.equal(got.out["status"], "going");
+  assert.deepEqual(holdingTold(got.out), []);
+  assert.equal(
+    heldBackIn(50),
+    "- #7 Issue 7 (labels: `ask`, `doing`; assigned to: nobody) holds back 1: #8",
+  );
+});
+
+test("an idle round names an ask issue that holds back another by a likely conflict", () => {
+  withHolder([]);
+  const got = serveAsked();
+  assert.equal(got.out["status"], "idle");
+  assert.deepEqual(holdingTold(got.out), ["7 1: https://github.com/o/r/issues/8"]);
+  assert.match(
+    reportOf(got.out),
+    /^ {2}Answer the question on it, remove ask, and finish or close the work\.$/mu,
+  );
+  assert.doesNotMatch(reportOf(got.out), /Nothing waits on you/u);
+});

@@ -504,6 +504,11 @@ widely. This saves merge work and is no guarantee: the records are predictions, 
 named, and two drives can pick from different reads. Each run starts with your own settings and
 permissions.
 
+An issue that no drive runs can keep others from starting that way, such as one labelled `doing`, one you assigned by
+hand, or one labelled `ask` that also carries `doing`, or `driving` and an assignee. While the drive has room for a run, it names each such issue in its report, also
+while other runs go on: its labels, who is assigned, how many issues it holds back and which, and what you can do about
+it or whom it waits on. It says so once, and again when that changes.
+
 A run the drive started may find that its issue holds parts that can run in parallel. It then has `plan-issues` file
 them as planned issues, without asking you: starting the drive is your consent. A question on the cut that cannot be
 taken back still comes to you, before anything is filed. The issue stays open and blocked by the planned issues, and one
@@ -525,9 +530,10 @@ stop it was, such as a permission prompt or the usage limit, and the `claude --r
 Nothing on its screen is copied. Then it adds `ask`, takes your account and `driving` off the issue and closes the tab, leaving draft pull
 requests and branches as they are. Answer on the issue and remove `ask` to give it back to the drives. When nothing
 can start, the drive prints a digest: the pull requests merged in the last 24 hours, each with the titles of its
-`## Run decisions`, the decision issues filed in that time, and what waits on you, then goes on looking. Say anything
-to the drive, in its tab or in the Claude app, and it looks again and answers with a full report, within half a minute
-when it is waiting and after the round when one is running.
+`## Run decisions`, the decision issues filed in that time, and what waits on you, then goes on looking. It says that
+nothing waits on you only when no issue holds back others that way either. Say anything to the drive, in its tab or in
+the Claude app, and it looks again and answers with a full report, within half a minute when it is waiting and after the
+round when one is running.
 
 To end the drive, run `/annetaan:ex-drive stop` in any Claude Code session of the clone, or tell the drive to stop, in
 its tab or in the Claude app and in any language. From then on it starts neither a run nor ex-deps. It sees its runs
@@ -560,8 +566,9 @@ A drive opened with 0.162.0 or older does not know how to move. Close its tab on
 terminal", and starts nothing either.
 
 The drive keeps one open issue labelled `drive-dashboard`, which shows how many issues are ready and not started, what
-is in progress, what waits on you, the pull requests merged in the last 24 hours, and under `Drives` the plugin version
-of each member's drive: `unknown` for a drive that writes none, `silent` after a drive that has stopped writing,
+is in progress, which issues that no drive runs hold back others by a likely conflict, the one that holds back the most
+first and also while no drive has room, what waits on you, the pull requests merged in the last 24 hours, and under
+`Drives` the plugin version of each member's drive: `unknown` for a drive that writes none, `silent` after a drive that has stopped writing,
 `(working tree)` after a version that is not an installed copy, which newer version a drive needs and why it starts
 nothing until then, and that a drive is stopping and what it waits for, or has stopped. A second one, labelled
 `queue-dashboard`, lists the issues that are ready and not started, the longest wait first, each with the time its wait
