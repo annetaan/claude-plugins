@@ -29,6 +29,7 @@ import {
   candidatesOf,
   cutAtOf,
   depsStartCounted,
+  holdingOf,
   LONG_WAIT_MS,
   readinessOf,
   stillUnstarted,
@@ -36,6 +37,7 @@ import {
   stopOf,
   plan,
   roundOf,
+  sharedCandidatesOf,
   waitsOf,
   type IssueEnd,
   type OpenIssue,
@@ -252,7 +254,13 @@ test("failingOf reads the label failingStep's value was written to, and null fro
 
 const SHOWN = { number: 50, url: `${URL}/50` };
 
-const UNMOVED = { version: "0.2.0", needs: null, movesTo: null, moved: null } as const;
+const UNMOVED = {
+  version: "0.2.0",
+  needs: null,
+  movesTo: null,
+  moved: null,
+  holding: [],
+} as const;
 
 const idleReport = (since: string, merged: readonly number[]): GoodReport => ({
   status: "idle",
@@ -2069,3 +2077,137 @@ for (const [name, held] of [
     }
   });
 }
+
+const holdingIn = (s: TickState, runElsewhere: readonly number[] = []) => {
+  const round = roundOf(s);
+  return holdingOf(s, round, candidatesOf(s, round), new Set(runElsewhere));
+};
+
+test("holdingOf names each issue in the way that no drive runs, whatever its labels, with the issues it holds back", () => {
+  const out = { inSet: false, hold: true };
+  const beside = (more: Partial<OpenIssue>): readonly OpenIssue[] => [
+    files(9, ["a"]),
+    files(1, ["a"], more),
+    files(8, ["a"]),
+    files(7, ["b"]),
+  ];
+  for (const [more, next, waitsOn] of [
+    [{ ...out, labels: ["ask", "doing"] }, "answer-and-finish", []],
+    [{ ...out, labels: ["ask", "doing"], assignees: ["bob"] }, "answer-and-finish", ["bob"]],
+    [{ ...out, labels: ["ask", "driving"], assignees: ["ME"] }, "answer", []],
+    [{ ...out, labels: ["ask", "driving"], assignees: ["bob"] }, "answer", ["bob"]],
+    [{ labels: ["doing"], assignees: ["bob"] }, "finish", ["bob"]],
+    [{ labels: ["doing"], assignees: [ME, "bob"] }, "finish", ["bob"]],
+    [{ labels: ["doing"], assignees: [ME] }, "finish", []],
+    [{ labels: ["doing"] }, "finish", []],
+    [{ assignees: ["bob"] }, "finish", ["bob"]],
+    [{ ...out, labels: ["decision", "driving"], assignees: ["bob"] }, "unlabel", ["bob"]],
+    [{ ...out, hold: false, labels: ["later", "driving"], assignees: [ME] }, "unlabel", []],
+  ] as const) {
+    const [held, ...others] = holdingIn(state({ issues: beside(more) }));
+    assert.deepEqual(others, []);
+    assert.deepEqual(held, {
+      number: 1,
+      title: "Issue 1",
+      url: `${URL}/1`,
+      labels: [],
+      assignees: [],
+      ...("labels" in more ? { labels: more.labels } : {}),
+      ...("assignees" in more ? { assignees: more.assignees } : {}),
+      waitsOn,
+      next,
+      blocks: [
+        { number: 8, url: `${URL}/8` },
+        { number: 9, url: `${URL}/9` },
+      ],
+    });
+  }
+  const running = { terminals: [finishedDeps, term("t1", 1, "working")], ends: ends(end(1)) };
+  const announced = { contested: new Map([[1, new Set(["gone"])]]) };
+  for (const [more, held, elsewhere] of [
+    [{ ...out, labels: ["ask"] }, {}, []],
+    [{ ...out, labels: ["decision"] }, {}, []],
+    [{ labels: ["driving"], assignees: ["bob"] }, {}, []],
+    [{ labels: ["driving"], assignees: [ME] }, running, []],
+    [{ ...out, labels: ["ask", "driving"], assignees: [ME] }, running, []],
+    [{ ...out, labels: ["decision", "driving"], assignees: [ME] }, running, []],
+    [{ ...out, labels: ["ask", "driving"], assignees: ["bob"] }, {}, [1]],
+    [{ ...out, labels: ["decision", "driving"], assignees: ["bob"] }, {}, [1]],
+    [{}, announced, []],
+  ] as const) {
+    assert.deepEqual(
+      holdingIn(state({ issues: beside(more), ...held }), elsewhere),
+      [],
+      JSON.stringify(more),
+    );
+  }
+});
+
+test("holdingOf puts the issue that holds back the most first, then the lowest number", () => {
+  const byHand = { labels: ["doing"] };
+  const held = holdingIn(
+    state({
+      issues: [
+        files(4, ["c"], byHand),
+        files(3, ["a", "b"], byHand),
+        files(2, ["a"], byHand),
+        files(10, ["a"]),
+        files(11, ["b", "c"]),
+      ],
+    }),
+  );
+  assert.deepEqual(
+    held.map(({ number, blocks }) => [number, blocks.map((block) => block.number)]),
+    [
+      [3, [10, 11]],
+      [2, [10]],
+      [4, [11]],
+    ],
+  );
+});
+
+test("an issue held back by one holding alone starts once that holding is gone", () => {
+  const free = files(5, ["a"]);
+  for (const holder of [
+    files(1, ["a"], { inSet: false, hold: true, labels: ["ask", "doing"] }),
+    files(1, ["a"], {
+      inSet: false,
+      hold: true,
+      labels: ["decision", "driving"],
+      assignees: ["bob"],
+    }),
+  ]) {
+    const held = state({ issues: [holder, free] });
+    assert.deepEqual(startedNumbers(held), []);
+    assert.deepEqual(
+      holdingIn(held).map(({ number }) => number),
+      [1],
+    );
+    const cleared = state({ issues: [free] });
+    assert.deepEqual(startedNumbers(cleared), [5]);
+    assert.deepEqual(holdingIn(cleared), []);
+  }
+});
+
+test("holdingOf leaves out blocked, unjudged and settled-file issues, and sharedCandidatesOf an own orphan", () => {
+  const holder = files(1, ["a", "lock"], { labels: ["doing"] });
+  const orphan = files(5, ["a"], { labels: ["driving"], assignees: [ME] });
+  const s = state({
+    issues: [
+      holder,
+      files(2, ["a"], { blockedBy: [99] }),
+      files(3, ["a"], { record: null, designed: [{ path: "a", kind: "wide" }] }),
+      files(4, ["lock"]),
+      orphan,
+      files(6, ["a"]),
+    ],
+    settledFiles: ["lock"],
+  });
+  const round = roundOf(s);
+  const heldBack = (candidates: readonly OpenIssue[]): readonly (readonly number[])[] =>
+    holdingOf(s, round, candidates, new Set()).map(({ blocks }) =>
+      blocks.map(({ number }) => number),
+    );
+  assert.deepEqual(heldBack(candidatesOf(s, round)), [[5, 6]]);
+  assert.deepEqual(heldBack(sharedCandidatesOf(s, round)), [[6]]);
+});

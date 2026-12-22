@@ -16,6 +16,7 @@ import {
   parseHeartbeats,
   renderDashboardBody,
   renderHeartbeat,
+  runElsewhereOf,
   silentMachinesOf,
   snapshotOf,
   takeable,
@@ -46,7 +47,15 @@ import {
   type DriveTerminal,
   type StopKind,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
-import type { IssueEnd, OpenIssue } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+import {
+  holdingOf,
+  roundOf,
+  sharedCandidatesOf,
+  type Holding,
+  type IssueEnd,
+  type OpenIssue,
+  type TickState,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
   extractUnansweredQuestions,
   MAX_COMMENT_CHARS,
@@ -497,6 +506,7 @@ const beat = (commentId: number, login: string, stale: boolean): MachineHeartbea
   free: 0,
   heldUntil: null,
   weekly: null,
+  runs: new Set(),
   passed: new Map(),
   takingOver: null,
   givingBack: null,
@@ -549,6 +559,7 @@ test("renderHeartbeat writes the issues of the runs that go in ascending order, 
       ...beat(7, "Me", false),
       updatedAtMs: NOW - 60_000,
       free: 1,
+      runs: new Set([7, 12]),
     },
     {
       ...beat(8, "dead", true),
@@ -704,7 +715,7 @@ test("the Drives section shows a stop after the version, and a stopped machine i
     needs: null,
     stop: { kind: "stopping", waitsFor: [] },
   } as const;
-  const body = renderDashboardBody(snapshotOf([], [], [], null, machinesOf(heartbeats, own)));
+  const body = renderDashboardBody(snapshotOf([], [], [], [], null, machinesOf(heartbeats, own)));
   assert.equal(
     body.slice(body.indexOf("## Drives")),
     [
@@ -734,7 +745,7 @@ test("two drives render the same Drives section from the same comments, with wha
       needs: own,
       stop: null,
     });
-    const body = renderDashboardBody(snapshotOf([], [], [], null, machines));
+    const body = renderDashboardBody(snapshotOf([], [], [], [], null, machines));
     return body.slice(body.indexOf("## Drives"));
   };
   assert.equal(
@@ -1023,6 +1034,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
       open(9, { labels: ["ask"], title: "Pick a name" }),
       open(10, { labels: ["ask"] }),
     ],
+    [],
     [{ why: "hold", url: `${URL}/10`, blocks: [`${URL}/11`] }],
     [{ number: 40, title: "Done", url: "https://github.com/o/r/pull/40" }],
     { count: 3, number: 61 },
@@ -1048,13 +1060,14 @@ test("renderDashboardBody holds no time and no @ mention", () => {
   assert.match(body, /^## Drives\n\n- `bob`: 0\.162\.0$/mu);
   const empty = renderDashboardBody({
     working: [],
+    holding: [],
     waits: [],
     merged: [],
     queue: null,
     machines: [],
   });
   assert.doesNotMatch(empty, /Ready, not started/u);
-  assert.equal(empty.match(/^None\.$/gmu)?.length, 4);
+  assert.equal(empty.match(/^None\.$/gmu)?.length, 5);
   assert.equal(renderDashboardBody(snapshot), body);
 });
 
@@ -1068,7 +1081,7 @@ test("the Drives section has one line per heartbeat by comment id, the own one f
   ];
   const versionsOf = (seen: readonly MachineHeartbeat[]): string => {
     const own = { commentId: 4, login: "me", version: VERSION, needs: null, stop: null };
-    const body = renderDashboardBody(snapshotOf([], [], [], null, machinesOf(seen, own)));
+    const body = renderDashboardBody(snapshotOf([], [], [], [], null, machinesOf(seen, own)));
     return body.slice(body.indexOf("## Drives"));
   };
   assert.equal(
@@ -1090,6 +1103,167 @@ test("the Drives section has one line per heartbeat by comment id, the own one f
 
 const LONG_TITLE = "x".repeat(200);
 
+const holder = (number: number, more: Partial<Holding> = {}): Holding => ({
+  number,
+  title: `Issue ${number}`,
+  url: `${URL}/${number}`,
+  labels: [],
+  assignees: [],
+  waitsOn: [],
+  next: "finish",
+  blocks: [{ number: 9, url: `${URL}/9` }],
+  ...more,
+});
+
+test("the dashboard lists what holds back others, the most first, with how many and which", () => {
+  const holding = [
+    holder(7, {
+      labels: ["ask", "doing"],
+      assignees: ["bob"],
+      blocks: [8, 9, 10].map((number) => ({ number, url: `${URL}/${number}` })),
+    }),
+    holder(3),
+  ];
+  const body = renderDashboardBody(snapshotOf([], holding, [], [], null, []));
+  assert.ok(
+    body.includes(
+      [
+        "## Holding back others",
+        "",
+        "- #7 Issue 7 (labels: `ask`, `doing`; assigned to: `bob`) holds back 3: #8, #9, #10",
+        "- #3 Issue 3 (labels: none; assigned to: nobody) holds back 1: #9",
+        "",
+        "## Waiting on you",
+      ].join("\n"),
+    ),
+    body,
+  );
+});
+
+test("two drives render one dashboard body for the same issues, with an own orphan and a run labelled ask", () => {
+  const touching = (number: number, more: Partial<OpenIssue> = {}): OpenIssue =>
+    open(number, { record: { fingerprint: "", files: [{ path: "a", kind: "wide" }] }, ...more });
+  const issues = [
+    touching(1, { labels: ["doing"], assignees: ["cat"] }),
+    touching(2, { labels: ["driving"], assignees: ["ann"] }),
+    touching(3, { labels: ["ask", "driving"], assignees: ["ann"], inSet: false, hold: true }),
+    touching(4),
+  ];
+  const heartbeats = parseHeartbeats(
+    [
+      comment(
+        1,
+        "ann",
+        renderHeartbeat(
+          heartbeatInput({
+            login: "ann",
+            going: [{ kind: "workflow", issue: 3, url: `${URL}/3` }],
+          }),
+        ),
+        0,
+      ),
+      comment(2, "bob", renderHeartbeat(heartbeatInput({ login: "bob", going: [] })), 0),
+    ],
+    NOW,
+    HEARTBEAT_STALE_MS,
+  );
+  const run: DriveTerminal = {
+    terminal: "t3",
+    kind: "workflow",
+    issue: 3,
+    live: true,
+    status: "working",
+    stop: null,
+    statusMs: 1,
+    createdMs: 1,
+    session: null,
+  };
+  const end: IssueEnd = {
+    number: 3,
+    url: `${URL}/3`,
+    open: true,
+    closedAtMs: null,
+    prs: [],
+    assignees: ["ann"],
+    labels: ["ask", "driving"],
+    cutAtMs: null,
+  };
+  const seenBy = (login: string, terminals: readonly DriveTerminal[]) => {
+    const state: TickState = {
+      runs: 2,
+      terminals,
+      ends: new Map([[3, end]]),
+      shown: new Set(),
+      issues,
+      tries: new Map(),
+      depsStarts: new Map(),
+      version: VERSION,
+      depsVersion: null,
+      behind: false,
+      stopping: false,
+      login,
+      silent: new Map(),
+      depsLocked: false,
+      others: [],
+      passed: new Map(),
+      contested: new Map(),
+      settledFiles: [],
+      readySince: new Map(),
+      unstarted: new Map(),
+      unclosed: new Set(),
+      nowMs: NOW,
+    };
+    const round = roundOf(state);
+    const holding = holdingOf(
+      state,
+      round,
+      sharedCandidatesOf(state, round),
+      runElsewhereOf(heartbeats, login),
+    );
+    return {
+      standings: [2, 3].map((n) => round.standings.get(n)),
+      body: renderDashboardBody(snapshotOf(issues, holding, [], [], null, heartbeats)),
+    };
+  };
+  const ann = seenBy("ann", [run]);
+  const bob = seenBy("bob", []);
+  assert.deepEqual(ann.standings, ["orphan", "running"]);
+  assert.deepEqual(bob.standings, ["elsewhere", "out"]);
+  assert.equal(ann.body, bob.body);
+  assert.match(
+    ann.body,
+    /^## Holding back others\n\n- #1 Issue 1 \(labels: `doing`; assigned to: `cat`\) holds back 1: #4\n\n## /mu,
+  );
+});
+
+test("parseHeartbeats reads the issues a machine runs, and runElsewhereOf leaves out silent machines and the own one", () => {
+  const goingOf = (...issues: readonly number[]): HeartbeatInput["going"] => [
+    { kind: "deps", issue: null, url: null },
+    ...issues.map((n) => ({ kind: "workflow", issue: n, url: `${URL}/${n}` }) as const),
+  ];
+  const said = (login: string, ...issues: readonly number[]): string =>
+    renderHeartbeat(
+      heartbeatInput({ login, going: goingOf(...issues), passed: new Map([[99, NOW]]) }),
+    );
+  const heartbeats = parseHeartbeats(
+    [
+      comment(1, "Me", said("Me", 1), 0),
+      comment(2, "ann", said("ann", 12, 7), 0),
+      comment(3, "bob", said("bob", 20), 0),
+      comment(4, "gone", said("gone", 30), 0, HEARTBEAT_STALE_MS),
+      comment(5, "none", said("none"), 0),
+      comment(6, "bare", "**[ex-drive]** Machine: bare", 0),
+    ],
+    NOW,
+    HEARTBEAT_STALE_MS,
+  );
+  assert.deepEqual(
+    heartbeats.map(({ runs }) => [...runs]),
+    [[1], [7, 12], [20], [30], [], []],
+  );
+  assert.deepEqual(runElsewhereOf(heartbeats, "me"), new Set([7, 12, 20]));
+});
+
 test("the queue body and the dashboard body stay within BODY_LIMIT and say how many lines they left out", () => {
   const numbers = Array.from({ length: 1000 }, (_, i) => i + 1);
   const row = (n: number) => ({ number: n, title: LONG_TITLE, sinceMs: NOW + n });
@@ -1103,13 +1277,14 @@ test("the queue body and the dashboard body stay within BODY_LIMIT and say how m
   const line = { number: 1, title: LONG_TITLE, url: URL, assignees: ["bob"] };
   const dashboard = renderDashboardBody({
     working: numbers.map(() => line),
+    holding: numbers.map((number) => holder(number, { title: LONG_TITLE })),
     waits: numbers.map(() => ({ label: "ask", url: URL, detail: LONG_TITLE })),
     merged: numbers.map(() => line),
     queue: { count: 1000, number: 61 },
     machines: numbers.map((n) => ({ ...beat(n, "m".repeat(39), true), version: null })),
   });
   assert.ok(dashboard.length <= BODY_LIMIT, `${dashboard.length}`);
-  assert.equal(dashboard.match(/^- and [0-9]+ more$/gmu)?.length, 4);
+  assert.equal(dashboard.match(/^- and [0-9]+ more$/gmu)?.length, 5);
 });
 
 const DESIGN = `# Design

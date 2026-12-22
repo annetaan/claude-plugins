@@ -65,8 +65,9 @@ code each step stands for:
 - **The standing of an issue** (`standingOf` in `scripts/pure/standing.ts`, `roundOf` in `scripts/pure/pick.ts`): each
   tick derives one standing per issue from the issue's assignees and labels, the terminals of its own clone, the silent
   machines and the announcements, and stores it nowhere. Whether a drive holds an issue is read from the issue alone:
-  its login and `driving`. The `Issues:` line of a machine comment is for people, no step reads it, and the model leaves
-  it out.
+  its login and `driving`. The `Issues:` line of a machine comment only keeps a run of another drive out of the
+  list of issues that hold back others (`runElsewhereOf`). No start or write on an issue depends on it, and the model
+  leaves it out.
 - **The heartbeat and the takeover** (`heartbeatAt`, `silentMachinesOf`, `takeable` and `contestedIssuesOf` in
   `scripts/pure/dashboard.ts`, `claimStep` in `scripts/pure/claim.ts`): each tick starts by refreshing its heartbeat and ends
   by writing it. A heartbeat older than 15 minutes, three steps, marks its machine dead, and every issue that carries

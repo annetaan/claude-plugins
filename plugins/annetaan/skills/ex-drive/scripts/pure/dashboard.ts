@@ -14,7 +14,7 @@ import { sameLogin } from "./claim.ts";
 import { spareOf, type Member, type Weekly } from "./deal.ts";
 import type { Kind } from "./herdr.ts";
 import { whyOf } from "./move.ts";
-import type { HoldWait, OpenIssue } from "./pick.ts";
+import type { Holding, HoldWait, OpenIssue } from "./pick.ts";
 
 export const HEARTBEAT_STALE_MS = 15 * 60_000;
 
@@ -43,6 +43,7 @@ export type MachineHeartbeat = {
   readonly free: number;
   readonly heldUntil: string | null;
   readonly weekly: Weekly | null;
+  readonly runs: ReadonlySet<number>;
   readonly passed: ReadonlyMap<number, number>;
   readonly takingOver: Takeover | null;
   readonly givingBack: number | null;
@@ -131,6 +132,11 @@ const weeklyOf = (body: string): Weekly | null => {
       };
 };
 
+const runsOf = (body: string): ReadonlySet<number> => {
+  const line = body.split("\n").find((text) => text.startsWith(ISSUES_LINE)) ?? "";
+  return new Set([...line.matchAll(/#([1-9]\d*)/gu)].map(([, issue]) => Number(issue)));
+};
+
 const passedOf = (body: string): ReadonlyMap<number, number> => {
   const line = body.split("\n").find((text) => text.startsWith(PASSED_LINE)) ?? "";
   return new Map(
@@ -171,6 +177,7 @@ export const parseHeartbeats = (
       free: Number(FREE_LINE.exec(comment.body)?.[1] ?? 0),
       heldUntil: HELD_LINE.exec(comment.body)?.[1] ?? null,
       weekly: weeklyOf(comment.body),
+      runs: runsOf(comment.body),
       passed: passedOf(comment.body),
       takingOver: takingOverOf(comment.body),
       givingBack: givingBackOf(comment.body),
@@ -206,6 +213,16 @@ export const othersOf = (
   heartbeats
     .filter((hb) => hb.login.toLowerCase() !== selfLogin.toLowerCase() && !hb.stale && hb.free > 0)
     .map(({ login, free, weekly }) => ({ login, free, weekly }));
+
+export const runElsewhereOf = (
+  heartbeats: readonly MachineHeartbeat[],
+  selfLogin: string,
+): ReadonlySet<number> =>
+  new Set(
+    heartbeats
+      .filter((hb) => !hb.stale && !sameLogin(hb.login, selfLogin))
+      .flatMap((hb) => [...hb.runs]),
+  );
 
 export const silentMachinesOf = (
   heartbeats: readonly MachineHeartbeat[],
@@ -321,6 +338,7 @@ export type DashboardSnapshot = {
     readonly url: string;
     readonly assignees: readonly string[];
   }[];
+  readonly holding: readonly Holding[];
   readonly waits: readonly {
     readonly label: string;
     readonly url: string;
@@ -333,6 +351,7 @@ export type DashboardSnapshot = {
 
 export const snapshotOf = (
   issues: readonly OpenIssue[],
+  holding: readonly Holding[],
   holds: readonly HoldWait[],
   merged: readonly MergedPr[],
   queue: DashboardSnapshot["queue"],
@@ -349,6 +368,7 @@ export const snapshotOf = (
         url: issue.url,
         assignees: issue.assignees,
       })),
+    holding,
     waits: [
       ...holds.map((hold) => ({
         label: "hold",
@@ -365,7 +385,7 @@ export const snapshotOf = (
   };
 };
 
-const SECTION_LIMIT = BODY_LIMIT / 4 - 200;
+const SECTION_LIMIT = BODY_LIMIT / 5 - 200;
 
 const section = (heading: string, lines: readonly string[]): readonly string[] => [
   `## ${heading}`,
@@ -373,6 +393,12 @@ const section = (heading: string, lines: readonly string[]): readonly string[] =
   ...(lines.length === 0 ? ["None."] : linesWithin(lines, SECTION_LIMIT)),
   "",
 ];
+
+const codesOr = (none: string, texts: readonly string[]): string =>
+  texts.map((text) => `\`${text}\``).join(", ") || none;
+
+const holdingLine = ({ number, title, labels, assignees, blocks }: Holding): string =>
+  `- #${number} ${title} (labels: ${codesOr("none", labels)}; assigned to: ${codesOr("nobody", assignees)}) holds back ${blocks.length}: ${blocks.map((block) => `#${block.number}`).join(", ")}`;
 
 const driveLine = ({ login, version, needs, stop, stale }: Machine): string =>
   [
@@ -397,6 +423,7 @@ export const renderDashboardBody = (snapshot: DashboardSnapshot): string =>
         (w) => `- #${w.number} ${w.title} (${w.assignees.map((a) => `\`${a}\``).join(", ")})`,
       ),
     ),
+    ...section("Holding back others", snapshot.holding.map(holdingLine)),
     ...section(
       "Waiting on you",
       snapshot.waits.map((w) => `- ${w.label}: ${w.url} ${w.detail}`),

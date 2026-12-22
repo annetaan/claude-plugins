@@ -149,6 +149,7 @@ import {
   parseHeartbeats,
   renderDashboardBody,
   renderHeartbeat,
+  runElsewhereOf,
   silentMachinesOf,
   snapshotOf,
   takeable,
@@ -180,13 +181,16 @@ import {
   type Step,
 } from "./pure/move.ts";
 import {
+  candidatesOf as startableIssuesOf,
   cleanupWaits,
   cutAtOf,
+  holdingOf,
   holdWaits,
   LONG_WAIT_MS,
   plan,
   readinessOf,
   roundOf,
+  sharedCandidatesOf,
   stillUnstarted,
   depsStartCounted,
   waitsOf,
@@ -321,8 +325,9 @@ serve   First it looks which copy of the plugin works. The session keeps the cop
         with an empty report.
         ${SHOWN_LABEL} is the sha256 of what the last told report of a round that did not fail stated:
         the status, the plugin version the drive needs and why it does not run it, the issues left, the held reason,
-        keep and the until of usage, or the digest without its time, or what a stopping drive waits for, and which step failed on which issue, without the
-        error.
+        keep and the until of usage, or the digest without its time, or what a stopping drive waits for, the issues told
+        as holding back others, each with its labels, its assignees and what it holds back, and which step failed on
+        which issue, without the error.
         A report nobody asked for that states what the label says tells only its events, and is empty with none.
         Without the label a report is told in full with the dashboard issue; otherwise a full report names the
         dashboard only with a digest.
@@ -346,14 +351,21 @@ serve   First it looks which copy of the plugin works. The session keeps the cop
         Any other error of herdr-app, and any of hc, stops herdr at once.
         A round keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
         reopens the lowest closed one or creates one when none is open, and closes every open one but the lowest.
-        Each drive keeps one heartbeat comment there with its plugin version and the issues it runs, for people to read,
-        and edits its time first in every round, before it reads the settings, the comments and then the issues it
-        decides from, and the rest at the end of the round. The section ## Drives of the dashboard lists the plugin
+        Each drive keeps one heartbeat comment there with its plugin version and the issues it runs, which the other
+        drives read too, and edits its time first in every round, before it reads the settings, the comments and then
+        the issues it decides from, and the rest at the end of the round. The section ## Drives of the dashboard lists the plugin
         version of each heartbeat, such as 0.162.0, "0.162.0 (working tree)" for a drive that does not run from an
         installed copy, or unknown for a heartbeat without one, with ", silent" once the heartbeat is untouched for
         ${HEARTBEAT_STALE_MS / 60_000} minutes. A drive that is stopping writes "Stop: stopping, waits for #<n>, ex-deps" into its heartbeat, or
         "waits for nothing", and "Stop: stopped" in its last round. The section shows the same after the version, and a
         stopped drive is not also called silent.
+        The section ## Holding back others lists each open issue that no drive runs and whose changes are likely to
+        conflict with those of an issue that could otherwise start, the one that holds back the most first, with its
+        labels, its assignees, how many issues it holds back and which. No drive moves such an issue by itself: it is
+        labelled doing, assigned by hand, or labelled driving and assigned while ask, decision or an excluded label keeps
+        every drive off it. An issue in the Issues: line of a heartbeat that is not silent is run by that drive and not
+        listed. The section counts no orphan of a drive among the issues held back, because the other
+        drives cannot tell one from a run, and every drive has to render the same body.
         A drive starts nothing on an old plugin version, neither ex-deps nor a run. Each round takes the highest
         released version of the heartbeats that are not silent, the live lock of ex-deps, the line Last run: of its
         dashboard, the installed copy and the label ${PLUGIN_LABEL}. A version that is missing,
@@ -507,6 +519,10 @@ serve   First it looks which copy of the plugin works. The session keeps the cop
         issues, but driving comes off an issue a person took. An ex-deps terminal finished once its turn is over,
         done or idle, and is never counted with the last. A report also names each lost run the drive cleaned up
         after, with the pull requests, branches and worktrees it removed, and a cleaning that failed, once per error.
+        A report told in full, of any status but stopping and failing, names the issues that hold back others as
+        ## Holding back others does, with the drive's own orphans counted among those held back, while a slot is free
+        after the round's starts. It says for each what to do, or which other login it waits on. "Nothing waits on you."
+        stands in a digest only when it lists no wait and the report names no such issue.
         What waits on the user in a digest: issues of the set whose present text ex-deps tried ${DEPS_TRIES} times
         and did not judge, left out of the pick until they are edited or the user runs ex-deps; those this drive started
         ex-deps ${DEPS_TRIES} times or more for and still reads as not judged, with the plugin version of the drive and the one
@@ -1018,7 +1034,14 @@ const DRIVE_DASHBOARD: DashboardSpec = {
   color: "C5DEF5",
   description: "Live status dashboard for ex-drive.",
   marker: DRIVE_MARKER,
-  body: renderDashboardBody({ working: [], waits: [], merged: [], queue: null, machines: [] }),
+  body: renderDashboardBody({
+    working: [],
+    holding: [],
+    waits: [],
+    merged: [],
+    queue: null,
+    machines: [],
+  }),
 };
 
 const QUEUE_DASHBOARD: DashboardSpec = {
@@ -1826,9 +1849,11 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     };
     const since = new Date(now - MERGED_WINDOW_MS).toISOString();
     const merged = mergedSince(origin.branch, since);
+    const runElsewhere = runElsewhereOf(heartbeats, login);
     const body = renderDashboardBody(
       snapshotOf(
         github.issues.filter((issue) => !issue.dashboard),
+        holdingOf(handled, planned.round, sharedCandidatesOf(handled, planned.round), runElsewhere),
         holdWaits(handled.issues),
         merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
         { count: rows.length, number: queueDashboard.number },
@@ -1838,7 +1863,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     if (body !== dashboard.body) {
       bodyEdited(full, dashboard.number, body);
     }
-    const holding = [...going, ...started];
+    const working = [...going, ...started];
     const heartbeatBody = renderHeartbeat({
       login,
       version,
@@ -1849,11 +1874,15 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       heldUntil: room === null ? (keptHeld?.until ?? keptHeldUntil) : waitUntil,
       weekly,
       passed: deal.passed,
-      going: holding.map((t) => ({ kind: t.kind, issue: t.issue, url: t.url })),
+      going: working.map((t) => ({ kind: t.kind, issue: t.issue, url: t.url })),
       updatedAtIso: new Date(now).toISOString(),
     });
     commentEdited(full, machine.id, heartbeatBody);
     const shown = { number: dashboard.number, url: dashboard.url };
+    const holding =
+      stop?.kind !== "stopping" && planned.round.free > startedRuns.length
+        ? holdingOf(handled, planned.round, startableIssuesOf(handled, planned.round), runElsewhere)
+        : [];
     const digestNow = (): Digest => ({
       since,
       merged,
@@ -1863,6 +1892,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     if (stop !== null) {
       const told = {
         ...versions,
+        holding,
         closed,
         returned,
         superseded,
@@ -1880,6 +1910,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         status: "held",
         runs,
         ...versions,
+        holding,
         keep: held.keep,
         ...(held.reason === "usage"
           ? {
@@ -1909,6 +1940,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         status: "waiting",
         runs,
         ...versions,
+        holding,
         left: deal.left,
         closed,
         returned,
@@ -1924,6 +1956,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         status: "going",
         runs,
         ...versions,
+        holding,
         started,
         left: deal.left,
         closed,
@@ -1940,6 +1973,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       status: "idle",
       runs,
       ...versions,
+      holding,
       started: [],
       closed,
       returned,
