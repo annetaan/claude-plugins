@@ -44,3 +44,8 @@ export const squeeze = (text: string): string =>
   splitOn(text, SPACES)
     .filter((piece) => piece !== "")
     .join(" ");
+
+const POSITIVE = /^[1-9][0-9]*$/u;
+
+export const countOf = (text: string | undefined): number | null =>
+  text !== undefined && POSITIVE.test(text) ? Number(text) : null;

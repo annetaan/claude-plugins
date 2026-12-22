@@ -182,6 +182,26 @@ const idle = (digest: Digest, events: Events = NO_EVENTS): GoodReport => ({
   ...events,
 });
 
+const stopping = (events: Events = NO_EVENTS): GoodReport => ({
+  status: "stopping",
+  ...UNMOVED,
+  going: [
+    { ...listing(12), status: "working" },
+    { kind: "deps", issue: null, url: null, terminal: "t7", status: "working" },
+    { ...listing(10), status: "working" },
+  ],
+  dashboard: DASHBOARD,
+  ...events,
+});
+
+const stopped = (digest: Digest, events: Events = NO_EVENTS): GoodReport => ({
+  status: "stopped",
+  ...UNMOVED,
+  dashboard: DASHBOARD,
+  digest,
+  ...events,
+});
+
 const FAILED: readonly FailedItem[] = [
   { step: "unmark", issue: 50, url: issue(50), error: "e1" },
   { step: "labels", issue: 51, url: issue(51), error: "e2" },
@@ -204,6 +224,10 @@ const REPORTS: readonly Report[] = [
   heldUnread,
   idle(EMPTY_DIGEST),
   idle(FULL_DIGEST, EVENTS),
+  stopping(),
+  stopping(EVENTS),
+  stopped(EMPTY_DIGEST),
+  stopped(FULL_DIGEST, EVENTS),
 ];
 
 const TELLINGS: readonly Telling[] = ["first", "full", "events"];
@@ -233,13 +257,13 @@ const STARTS: readonly StartReport[] = [
     runs: 2,
     keep: 5,
   },
-  { status: "running", terminal: "t3", space: "proj", runs: 4, keep: 20 },
-  { status: "running", terminal: "t3", space: null, runs: 4, keep: 20 },
+  { status: "running", terminal: "t3", space: "proj", runs: 4, keep: 20, tookBack: false },
+  { status: "running", terminal: "t3", space: null, runs: 4, keep: 20, tookBack: true },
 ];
 
 const REASONS = Object.keys(STOP_MEANINGS) as readonly StopReason[];
 
-const SUBCOMMANDS: readonly Subcommand[] = ["start", "serve", "up"];
+const SUBCOMMANDS: readonly Subcommand[] = ["start", "stop", "serve", "up"];
 
 const everyText = (): readonly string[] => [
   ...REPORTS.flatMap((report) => TELLINGS.map((telling) => reportText(report, telling))),
@@ -309,7 +333,7 @@ test("the first telling names the dashboard and the full telling names it only w
   for (const report of REPORTS) {
     has(reportText(report, "first"), `Dashboard: ${DASHBOARD.url}`);
     const full = reportText(report, "full");
-    (report.status === "idle" ? has : hasNot)(full, DASHBOARD.url);
+    ("digest" in report ? has : hasNot)(full, DASHBOARD.url);
     hasNot(reportText(report, "events"), DASHBOARD.url);
   }
 });
@@ -469,19 +493,31 @@ test("start tells the drive, its usage line and the Mac advice for each case", (
     startText(STARTS[2] as StartReport, null),
     'A drive of this clone already runs in terminal t3 of the space "proj", now with 4 runs at once and 20% of the 7-day usage window kept unused. Nothing else changed.',
   );
-  has(startText(STARTS[3] as StartReport, null), "already runs in terminal t3, now with 4 runs");
+  const tookBack = startText(STARTS[3] as StartReport, null);
+  has(tookBack, "already runs in terminal t3, now with 4 runs");
+  has(tookBack, "It was stopping, and now it goes on.");
+  hasNot(tookBack, "Nothing else changed.");
 });
 
 test("each stop says what it means and what to do after start and after serve, with its detail quoted", () => {
   for (const reason of REASONS) {
     for (const during of SUBCOMMANDS) {
       const text = stopMessage(reason, during, 'a "b"\nc');
-      has(text, `The drive stopped: ${STOP_MEANINGS[reason]}.`);
+      has(
+        text,
+        `${during === "stop" ? "The drive was not asked to stop" : "The drive stopped"}: ${STOP_MEANINGS[reason]}.`,
+      );
       has(text, 'Detail: "a \\"b\\"\\nc"');
       if (reason === "not-drive") {
         has(text, "Start the drive with /annetaan:ex-drive: serve runs only in its tab.");
+      } else if (reason === "stopped") {
+        has(text, "/annetaan:ex-drive starts a new drive.");
+        has(text, "Nothing said in this tab starts a round again, and you can close the tab.");
+        hasNot(text, "Fix it");
       } else if (during === "start") {
         has(text, "Fix it and run /annetaan:ex-drive again.");
+      } else if (during === "stop") {
+        has(text, "Fix it and run /annetaan:ex-drive stop again.");
       } else {
         has(text, "Fix it and say anything to the drive so that it looks again.");
       }
@@ -490,6 +526,50 @@ test("each stop says what it means and what to do after start and after serve, w
   hasNot(stopMessage("express-off", "start", ""), "Detail");
   has(STOP_MEANINGS["express-off"], "/annetaan:settings sets both");
   has(STOP_MEANINGS["gh-auth"], "gh auth login");
+});
+
+test("stopping tells what the drive waits for, how to take it back, and once more when that list changes", () => {
+  const some = stopping();
+  assert.ok(some.status === "stopping");
+  assert.equal(
+    reportText(some, "full"),
+    [
+      "The drive is stopping and starts nothing more.",
+      "It still waits for:",
+      `- ${issue(10)}`,
+      `- ${issue(12)}`,
+      "- ex-deps",
+      "/annetaan:ex-drive takes the stop back.",
+    ].join("\n"),
+  );
+  const none: GoodReport = { ...some, going: [] };
+  has(
+    reportText(none, "full"),
+    "Nothing of it works any more, and it ends at its next look.\n/annetaan:ex-drive takes the stop back.",
+  );
+  assert.equal(reportKeyOf(some), reportKeyOf({ ...some, going: some.going.toReversed() }));
+  const lists = [
+    some,
+    { ...some, going: some.going.slice(1) },
+    { ...some, going: some.going.slice(0, 1) },
+    none,
+  ];
+  assert.equal(new Set(lists.map(reportKeyOf)).size, 4);
+});
+
+test("stopped tells the events, the failures, the digest and the dashboard, and that nobody looks on", () => {
+  const text = reportText({ ...stopped(FULL_DIGEST, EVENTS), failed: FAILED } as Report, "full");
+  for (const line of EVENT_LINES) {
+    has(text, line.replace("the drive tries again in every round", "a new drive tries again"));
+  }
+  has(
+    text,
+    `Could not close the tab on ${issue(52)} this time, and a new drive tries again: "e3".`,
+  );
+  has(text, "Merged in the last 24 hours:");
+  has(text, `Dashboard: ${DASHBOARD.url}`);
+  hasNot(text, "The drive goes on looking every 2 minutes.");
+  hasNot(text, "in every round");
 });
 
 test("every URL stands between line starts, line ends and spaces", () => {

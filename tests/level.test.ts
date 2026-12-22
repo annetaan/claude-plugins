@@ -112,6 +112,8 @@ type Shown = {
   evaluated: string;
   reviewBy: string;
   runners: Record<string, string>;
+  driveRuns: { runs: number | null; problem: string | null; lines: readonly string[] };
+  kept: readonly string[];
   line: string;
   agents: Record<string, Setting>;
   seats: Record<string, Setting>;
@@ -280,6 +282,13 @@ test("show: runners come per role from the file, the rest from the defaults, and
   assert.equal(levelSource(partial), "high file");
   assert.deepEqual(partial.runners, { ...DEFAULT_RUNNERS, "issue-planner": "claude" });
   assert.equal("runner" in partial, false);
+});
+
+test("show: drive-runs on the default branch is in driveRuns with its line, and not in kept", () => {
+  publish(levelFile("high", "2026-11-20", "2099-02-18", "drive-runs: 4\n"));
+  const d = show();
+  assert.deepEqual(d.driveRuns, { runs: 4, problem: null, lines: ["drive-runs: 4"] });
+  assert.deepEqual(d.kept, []);
 });
 
 test("show: a legacy runner line, an unknown role or a bad value ignores the file with a warning", () => {

@@ -90,3 +90,10 @@ test("a problem in each key gives both problems", () => {
     ],
   });
 });
+
+test("a bad drive-runs is no problem here, because only a new drive reads the key", () => {
+  assert.deepEqual(parseOrderSettings("---\nexclude-labels: [idea]\ndrive-runs: x\n---\n"), {
+    excludeLabels: ["idea"],
+    settledFiles: [],
+  });
+});

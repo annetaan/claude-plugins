@@ -3,6 +3,7 @@ import { parsePhaseLine, summarizePhases, type ClosedPhase, type PhaseSummary } 
 import type { LaterFix, PrSignal } from "./reverts.ts";
 import { readDesignReview } from "./design-review.ts";
 import { frontMatter, SETTINGS_PATH, type FrontMatterEntry } from "./settings-file.ts";
+import { countOf } from "./text.ts";
 import {
   AGENTS,
   DESIGN_RUNNERS,
@@ -107,6 +108,7 @@ const OWNED_KEYS: ReadonlySet<string> = new Set([
   "runner",
   "express",
   "decisions",
+  "drive-runs",
   "evaluated",
   "review-by",
 ]);
@@ -199,6 +201,32 @@ const keptLines = (text: string | null): readonly string[] =>
     ?.filter((entry) => !OWNED_KEYS.has(entry.key))
     .flatMap((entry) => entry.lines) ?? [];
 
+export type DriveRuns = {
+  readonly runs: number | null;
+  readonly problem: string | null;
+  readonly lines: readonly string[];
+};
+
+export const parseDriveRuns = (text: string | null): DriveRuns => {
+  const entries = ((text === null ? null : frontMatter(text)) ?? []).filter(
+    (each) => each.key === "drive-runs",
+  );
+  const lines = entries.flatMap((each) => each.lines);
+  const [entry, ...again] = entries;
+  if (entry === undefined) {
+    return { runs: null, problem: null, lines };
+  }
+  if (again.length > 0) {
+    return { runs: null, problem: `${SETTINGS_PATH}: drive-runs is given twice`, lines };
+  }
+  const runs = entry.lines.length === 1 ? countOf(entry.value) : null;
+  return {
+    runs,
+    problem: runs === null ? `${SETTINGS_PATH}: drive-runs is not a whole number from 1` : null,
+    lines,
+  };
+};
+
 export type LevelFields = {
   readonly level: string;
   readonly source: string;
@@ -207,6 +235,7 @@ export type LevelFields = {
   readonly runners: Runners;
   readonly express: boolean;
   readonly decisions: Decisions;
+  readonly driveRuns: DriveRuns;
   readonly kept: readonly string[];
   readonly line: string;
   readonly agents: ReturnType<typeof showAgents>;
@@ -252,8 +281,10 @@ export const showFields = (
   }
   const settled = { level, source };
   const settings = { evaluated, reviewBy, runners, express, decisions };
+  const text = read.problem === null ? read.text : null;
   const given = {
-    kept: keptLines(read.problem === null ? read.text : null),
+    driveRuns: parseDriveRuns(text),
+    kept: keptLines(text),
     line: `level ${level} (${source})`,
     agents: showAgents(level),
     seats: showSeats(level),

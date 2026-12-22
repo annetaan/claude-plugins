@@ -4,7 +4,7 @@ import type { AgentState } from "../../../../scripts/pure/drive-terminal.ts";
 import type { Percent } from "../../../../scripts/pure/room.ts";
 import { SETTINGS_PATH } from "../../../../scripts/pure/settings-file.ts";
 import { DEPS_TRIES } from "../../../../scripts/pure/deps-dashboard.ts";
-import type { Needs } from "./dashboard.ts";
+import { waitsForOf, type Needs } from "./dashboard.ts";
 import type { LeftIssue } from "./deal.ts";
 import { FAILING_LIMIT_MS, POLL_SECONDS, type DriveTerminal, type Start } from "./herdr.ts";
 import { MOVE_RETRY_MS } from "./move.ts";
@@ -118,6 +118,14 @@ export type GoodReport = Failures &
           readonly dashboard: Shown;
           readonly digest: Digest;
         })
+    | ({ readonly status: "stopping" } & Events & {
+          readonly going: readonly Going[];
+          readonly dashboard: Shown;
+        })
+    | ({ readonly status: "stopped" } & Events & {
+          readonly dashboard: Shown;
+          readonly digest: Digest;
+        })
   );
 
 export type RoundEvents = { readonly started: readonly Started[] } & Events;
@@ -151,6 +159,10 @@ const statedOf = (report: GoodReport): Readonly<Record<string, unknown>> => {
         decisions: report.digest.decisions,
         waits: report.digest.waits,
       };
+    case "stopping":
+      return { status: report.status, waitsFor: waitsForOf(report.going) };
+    case "stopped":
+      return { status: report.status };
   }
 };
 
@@ -221,12 +233,12 @@ const removedOf = (news: LetGoNews): readonly string[] => [
   ...news.worktrees.map((path) => `  Removed its worktree ${quoted(path)}.`),
 ];
 
-const letGoLine = (news: LetGoNews): string => {
+const letGoLine = (news: LetGoNews, stopped: boolean): string => {
   const run = `the run${news.url === null ? "" : ` on ${news.url}`} that another machine took over`;
   return [
     news.error === null
       ? `- Cleaned up ${run}. Its work report is in work-reports/ of the main clone.`
-      : `- Could not finish cleaning up ${run}, and the drive tries again in every round: ${quoted(news.error)}.`,
+      : `- Could not finish cleaning up ${run}, and ${stopped ? "a new drive tries again" : "the drive tries again in every round"}: ${quoted(news.error)}.`,
     ...removedOf(news),
   ].join("\n");
 };
@@ -248,8 +260,8 @@ const FAILED_STEPS: Readonly<Record<FailedStep, string>> = {
 const againOf = (step: FailedStep): string =>
   step === "claim" ? "whenever it can start a run" : "in every round";
 
-const failedLine = ({ step, issue, url, error }: FailedItem): string =>
-  `- Could not ${FAILED_STEPS[step]} ${url ?? (issue === null ? "no issue" : `#${issue}`)} this time, and the drive tries again ${againOf(step)}: ${quoted(error)}.`;
+const failedLine = ({ step, issue, url, error }: FailedItem, stopped: boolean): string =>
+  `- Could not ${FAILED_STEPS[step]} ${url ?? (issue === null ? "no issue" : `#${issue}`)} this time, and ${stopped ? "a new drive tries again" : `the drive tries again ${againOf(step)}`}: ${quoted(error)}.`;
 
 const movedLines = (report: Report): readonly string[] =>
   report.status === "failing" || report.moved === null
@@ -263,7 +275,7 @@ const eventLines = (report: Report): readonly string[] => [
   ...report.returned.map(returnedLine),
   ...report.superseded.map(supersededLine),
   ...report.cut.map(cutLine),
-  ...report.letGo.map(letGoLine),
+  ...report.letGo.map((news) => letGoLine(news, report.status === "stopped")),
 ];
 
 export const localTimeOf = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
@@ -279,6 +291,23 @@ const heldLines = (report: Report & { readonly status: "held" }): readonly strin
       ? `The 7-day usage window is at ${report.sevenDay.usedPercent}% used, and the drive keeps ${report.keep}% of it unused.`
       : `The 5-hour usage window is at ${report.fiveHour.usedPercent}% used and the 7-day one at ${report.sevenDay.usedPercent}%, and the drive keeps 20% of the 5-hour window and ${report.keep}% of the 7-day one unused.`,
   ...(report.going.length > 0 ? ["The runs going go on."] : []),
+];
+
+const stoppingLines = (report: Report & { readonly status: "stopping" }): readonly string[] => [
+  "The drive is stopping and starts nothing more.",
+  ...(report.going.length === 0
+    ? ["Nothing of it works any more, and it ends at its next look."]
+    : [
+        "It still waits for:",
+        ...report.going
+          .filter(({ kind }) => kind !== "deps")
+          .toSorted((a, b) => (a.issue ?? 0) - (b.issue ?? 0))
+          .map(
+            ({ url, issue, terminal }) => `- ${url ?? (issue === null ? terminal : `#${issue}`)}`,
+          ),
+        ...(report.going.some(({ kind }) => kind === "deps") ? ["- ex-deps"] : []),
+      ]),
+  "/annetaan:ex-drive takes the stop back.",
 ];
 
 const headlineOf = (report: Report): readonly string[] => {
@@ -297,6 +326,10 @@ const headlineOf = (report: Report): readonly string[] => {
           ? "Nothing works and nothing can start."
           : "Nothing works.",
       ];
+    case "stopping":
+      return stoppingLines(report);
+    case "stopped":
+      return [];
     case "failing":
       return [
         `The drive's rounds have failed since ${localTimeOf(report.since)}. The first error: ${quoted(report.error)}`,
@@ -380,7 +413,6 @@ const digestLines = (digest: Digest): readonly string[] => [
   ...(digest.waits.length > 0
     ? ["Waits on you:", ...digest.waits.flatMap(waitLines)]
     : ["Nothing waits on you."]),
-  `The drive goes on looking every ${POLL_SECONDS / 60} minutes.`,
 ];
 
 export const reportText = (report: Report, telling: Telling): string => {
@@ -390,18 +422,23 @@ export const reportText = (report: Report, telling: Telling): string => {
   }
   const left =
     report.status === "going" || report.status === "waiting" ? report.left.map(leftLine) : [];
-  const digest = report.status === "idle" ? digestLines(report.digest) : [];
+  const digest = "digest" in report ? digestLines(report.digest) : [];
+  const looksOn =
+    report.status === "idle"
+      ? [`The drive goes on looking every ${POLL_SECONDS / 60} minutes.`]
+      : [];
   const dashboard =
-    report.status !== "failing" && (telling === "first" || report.status === "idle")
+    report.status !== "failing" && (telling === "first" || "digest" in report)
       ? [`Dashboard: ${report.dashboard.url}`]
       : [];
   return [
     ...headlineOf(report),
     ...behindLines(report),
     ...events,
-    ...report.failed.map(failedLine),
+    ...report.failed.map((item) => failedLine(item, report.status === "stopped")),
     ...left,
     ...digest,
+    ...looksOn,
     ...dashboard,
   ].join("\n");
 };
@@ -421,6 +458,7 @@ export type StartReport =
       readonly space: string | null;
       readonly runs: number;
       readonly keep: number;
+      readonly tookBack: boolean;
     };
 
 const fenced = (command: string): string => ["```bash", command, "```"].join("\n");
@@ -432,18 +470,18 @@ const macLines = (mac: MacSleep | null): readonly string[] => [
     ? [
         `This Mac sleeps after ${mac.sleep} minutes on AC power, and a sleeping Mac stops the drive. Run this in your own terminal:`,
         fenced("sudo pmset -c sleep 0"),
-        "Once the drive's tab is closed, this puts the setting back:",
+        "Once the drive has stopped or its tab is closed, this puts the setting back:",
         fenced(`sudo pmset -c sleep ${mac.sleep}`),
       ]
     : []),
   "While the drive runs, keep the machine online, the lid open and Herdr.app open.",
-  "Closing a run's tab gives its issue back: the drive takes your account and driving off it, unless another machine is taking it over or a person took it by hand. Closing the drive's tab ends its runs.",
+  "Closing a run's tab gives its issue back: the drive takes your account and driving off it, unless another machine is taking it over or a person took it by hand. Closing the drive's tab ends its runs. /annetaan:ex-drive stop lets them finish and then ends the drive.",
 ];
 
 const startLines = (start: StartReport): readonly string[] =>
   start.status === "running"
     ? [
-        `A drive of this clone already runs in terminal ${start.terminal}${start.space === null ? "" : ` of the space ${quoted(start.space)}`}, now with ${start.runs} runs at once and ${start.keep}% of the 7-day usage window kept unused. Nothing else changed.`,
+        `A drive of this clone already runs in terminal ${start.terminal}${start.space === null ? "" : ` of the space ${quoted(start.space)}`}, now with ${start.runs} runs at once and ${start.keep}% of the 7-day usage window kept unused. ${start.tookBack ? "It was stopping, and now it goes on." : "Nothing else changed."}`,
       ]
     : [
         `The drive runs in the tab ${start.tab}, terminal ${start.terminal}, with ${start.runs} runs at once.`,
@@ -459,6 +497,28 @@ const startLines = (start: StartReport): readonly string[] =>
 export const startText = (start: StartReport, mac: MacSleep | null): string =>
   [...startLines(start), ...macLines(mac)].join("\n\n");
 
+export type StopReport =
+  | { readonly status: "none" }
+  | {
+      readonly status: "stopping";
+      readonly waitsFor: readonly string[];
+      readonly looks: boolean;
+    };
+
+export const stopText = (report: StopReport): string =>
+  report.status === "none"
+    ? "No drive of this clone runs, so there is nothing to stop."
+    : [
+        "The drive of this clone is stopping. From now on it starts neither a run nor ex-deps.",
+        report.waitsFor.length === 0
+          ? "Nothing of it works, so it ends without waiting for anything."
+          : `It ends once these are done: ${report.waitsFor.join(", ")}.`,
+        report.looks
+          ? `It sees the stop at its next look, within about ${POLL_SECONDS / 60} minutes.`
+          : "Its session runs no round now. Say anything in its tab so that it sees the stop.",
+        "/annetaan:ex-drive takes the stop back.",
+      ].join("\n");
+
 export type StopReason =
   | "not-in-herdr"
   | "not-a-clone"
@@ -467,9 +527,10 @@ export type StopReason =
   | "not-drive"
   | "settings"
   | "herdr"
-  | "failing";
+  | "failing"
+  | "stopped";
 
-export type Subcommand = "start" | "serve" | "up";
+export type Subcommand = "start" | "stop" | "serve" | "up";
 
 export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
   "not-in-herdr": "this session does not run inside a terminal of a Herdr.app space",
@@ -478,21 +539,35 @@ export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
     "express mode is off in this repository: it needs express: true and decisions: issue or pr, and /annetaan:settings sets both",
   "gh-auth": "gh is not logged in, and gh auth login logs in",
   "not-drive": "serve ran outside the drive terminal",
-  settings: `exclude-labels or merge-resolver-files in ${SETTINGS_PATH} on the default branch cannot be read`,
+  settings: `exclude-labels, merge-resolver-files or drive-runs in ${SETTINGS_PATH} on the default branch cannot be read`,
   herdr: "Herdr.app or herdr-core refused a step, or Herdr.app is not running",
   failing: `its rounds have failed for ${FAILING_LIMIT_MS / 60_000} minutes`,
+  stopped: "it was asked to stop, and none of its runs is left",
 };
 
-const remedyOf = (reason: StopReason, during: Subcommand): string =>
-  reason === "not-drive"
-    ? "Start the drive with /annetaan:ex-drive: serve runs only in its tab."
-    : during === "start"
-      ? "Fix it and run /annetaan:ex-drive again."
-      : "Fix it and say anything to the drive so that it looks again.";
+const FIXES: Readonly<Record<Subcommand, string>> = {
+  start: "Fix it and run /annetaan:ex-drive again.",
+  stop: "Fix it and run /annetaan:ex-drive stop again.",
+  serve: "Fix it and say anything to the drive so that it looks again.",
+  up: "Fix it and say anything to the drive so that it looks again.",
+};
+
+const remedyOf = (reason: StopReason, during: Subcommand): string => {
+  switch (reason) {
+    case "not-drive":
+      return "Start the drive with /annetaan:ex-drive: serve runs only in its tab.";
+    case "stopped":
+      return "/annetaan:ex-drive starts a new drive. Nothing said in this tab starts a round again, and you can close the tab.";
+    default:
+      return FIXES[during];
+  }
+};
 
 export const stopMessage = (reason: StopReason, during: Subcommand, detail: string): string =>
   [
-    `The drive stopped: ${STOP_MEANINGS[reason]}.`,
+    during === "stop"
+      ? `The drive was not asked to stop: ${STOP_MEANINGS[reason]}.`
+      : `The drive stopped: ${STOP_MEANINGS[reason]}.`,
     remedyOf(reason, during),
     ...(detail === "" ? [] : [`Detail: ${quoted(detail)}`]),
   ].join("\n");

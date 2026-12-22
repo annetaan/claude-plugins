@@ -1,13 +1,14 @@
 ---
 name: settings
-description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the planner of plan-issues get, the runners, whether express mode is on and how a run settles the decisions it makes on its own (`decisions`, `issue`, `pr` or `ask`). With a valid settings file it first asks, in one call, whether to keep the level or research a recommendation, which of the agents that can run on `agy` run there (the runners), whether express mode is on and `decisions`. Only when the user asks for research, or when there is no valid file, does it read the `Level:` lines of the pull requests merged since the last evaluation and have an evaluator read the code, and then it asks which level to use, `standard` or `high`. It writes the answers into `.claude/annetaan-settings.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
+description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the planner of plan-issues get, the runners, whether express mode is on and how a run settles the decisions it makes on its own (`decisions`, `issue`, `pr` or `ask`), and how many runs ex-drive starts at once (`drive-runs`). With a valid settings file it first asks, in one call, whether to keep the level or research a recommendation, which of the agents that can run on `agy` run there (the runners), whether express mode is on and `decisions`, and then, when the answers leave express mode on, `drive-runs`. Only when the user asks for research, or when there is no valid file, does it read the `Level:` lines of the pull requests merged since the last evaluation and have an evaluator read the code, and then it asks which level to use, `standard` or `high`. It writes the answers into `.claude/annetaan-settings.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
 ---
 
 # settings
 
-`settings` proposes the repository's settings, the level, the runners, whether express mode is on and `decisions`, which
-`.claude/annetaan-settings.md` on origin's default branch holds. `decisions` says whether a run files the decisions it
-makes on its own as issues (`issue`), writes them into the pull request body (`pr`) or asks the user (`ask`).
+`settings` proposes the repository's settings, the level, the runners, whether express mode is on, `decisions` and
+`drive-runs`, which `.claude/annetaan-settings.md` on origin's default branch holds. `decisions` says whether a run files
+the decisions it makes on its own as issues (`issue`), writes them into the pull request body (`pr`) or asks the user
+(`ask`). `drive-runs` says how many runs a new drive of `/annetaan:ex-drive` starts at once.
 **The level** in `<skills>/workflow/SKILL.md` says what the level picks.
 
 A repository with a valid settings file gets the questions first, and one of them is whether to keep the level or
@@ -107,7 +108,8 @@ worktree**. **The proposal** shows the current values.
 
 ## The questions
 
-Ask all four in one `AskUserQuestion` call. The first one depends on the case.
+Ask these four in one `AskUserQuestion` call. The first one depends on the case. Up to two more calls follow it, the
+follow-up on `decisions: ask` and the question on `drive-runs`.
 
 ```
 AskUserQuestion:
@@ -152,17 +154,35 @@ AskUserQuestion: Express mode and decisions: ask do not go together. Which one?
   - Turn on express, decisions: pr
 ```
 
-**Other on any question of this section, or on the level question of The proposal, means stop.** While `<WT>` does not
-exist, end: there is nothing to remove. Once it exists, take **Ending with nothing changed** in
-`<skills>/workflow/worktree.md`.
+**When express mode is on by these answers, the follow-up's included, ask for `drive-runs`** in a call of its own, before
+anything below. With express mode off, do not ask it.
+
+```
+AskUserQuestion: How many runs should ex-drive start at once?
+  - 1
+  - 2
+  - 3
+  - <the current value> - only when it is above 3
+```
+
+The current value is `driveRuns.runs` of the `show` JSON, or 2 when that is null, and its option carries `(Recommended)`.
+When `driveRuns.problem` is not null, quote it before the question. Other takes any other whole number from 1.
+
+**Other on any question of this section, or on the level question of The proposal, means stop**, except on the question on
+`drive-runs`. There, Other that asks to stop means stop, a whole number from 1 is the answer, and any other text gets the
+question asked again.
+
+On a stop, while `<WT>` does not exist, end: there is nothing to remove. Once it exists, take **Ending with nothing
+changed** in `<skills>/workflow/worktree.md`.
 
 Then go on by the case:
 
 - `file`, `Keep <level>`: hold the answers, after the follow-up, against `runners`, `express` and `decisions` of the
-  `show` JSON. When none differs, say in one line that nothing changes, and end. Otherwise take **The worktree**, then
-  **Write**.
-- `file`, `Research a recommendation`: take **The worktree**, then **The history**. The answers to 2 to 4 stand and are
-  not asked again.
+  `show` JSON. When `drive-runs` was asked, it is a change too when the answer differs from the current value above, or
+  when `driveRuns.problem` is not null, whatever the answer. When it was not asked, nothing about it is a change. With no
+  change at all, say in one line that nothing changes, and end. Otherwise take **The worktree**, then **Write**.
+- `file`, `Research a recommendation`: take **The worktree**, then **The history**. The answers to 2 to 4 and on
+  `drive-runs` stand and are not asked again.
 - `default`: take **Write**.
 
 ## The worktree
@@ -242,7 +262,8 @@ Show:
   these runs stopped on other models than the proposal gives. The runner is the answered one in the `file` case and the
   current one in the `default` case. Nothing when there is none
 - the file `.claude/annetaan-settings.md` as **Write** gives it after research, with the proposed level. `runners`,
-  `express` and `decisions` hold the answers in the `file` case and the current values in the `default` case
+  `express` and `decisions` hold the answers in the `file` case and the current values in the `default` case, where
+  nothing is asked yet and `<the drive-runs lines>` is `driveRuns.lines`
 - the branch `settings/<stamp>`, where `<stamp>` is `<name>` without `propose-`, and `base: <base>`
 
 In the `default` case, take **The questions** next. In the `file` case, ask for the level alone, with the proposed one
@@ -271,12 +292,16 @@ runners:
   issue-planner: <agy or claude>
 express: <true or false>
 decisions: <issue, pr or ask>
+<the drive-runs lines>
 evaluated: <today>
 review-by: <today + 90 days>
 <each line of kept>
 ---
 <the body>
 ```
+
+`<the drive-runs lines>` is `drive-runs: <answer>` with express mode on. With it off, it is every line of
+`driveRuns.lines` of the `show` JSON, verbatim and in its order, a bad one too, and nothing when that is empty.
 
 `<each line of kept>` is every line of `kept` of the `show` JSON, verbatim and in its order, nothing when it is empty.
 They are the keys this skill does not set, such as `exclude-labels` and `merge-resolver`, and the file keeps them.
@@ -287,6 +312,16 @@ answers, and add a line that is missing only where its default is not the answer
 stays as it is and where it is, `level`, `evaluated` and `review-by` among them. Hold the answers against the lines of
 the file, not against the `show` JSON: a file with `express: true` and `decisions: ask` shows `express` `false`, so
 moving `decisions` to `issue` with express `Off` also has to write `express: false`.
+
+`drive-runs` changes in place too, and only when it was asked:
+
+- one good line with another number than the answer: change the number where it is
+- no line: add `drive-runs: <answer>` after `decisions:`, or after `express:` when there is no such line, and only when the
+  answer is not 2, its default
+- `driveRuns.problem` not null: put the one line `drive-runs: <answer>` where the first of `driveRuns.lines` stands, and
+  remove the others, the indented ones included
+
+With express mode off, touch no `drive-runs` line.
 
 **In both forms**:
 
@@ -304,11 +339,15 @@ Claude Code asks before it writes under `.claude/`. That is expected. Then show 
 Run `mktemp -d` once. Its directory is `$TMP`. Write the body to `$TMP/pr.md`, in the repository's language:
 
 - **After research**: the chosen level and the proposed one, the chosen runners and the current ones when they differ,
-  the chosen `express` and `decisions` and the current ones when they differ, the three reasons, the groups of `history`
-  as a table with the columns **The proposal** shows, its lines for `reverts`, `designRunners`, the runs' design reviews
-  and `phases`, each `sampleNote` that is not null, and `since`.
-- **With the level kept**: one line per changed setting, a runner per role, with its old and its new value, and a line
-  saying that the level was not evaluated and stays at `<level>`, with `evaluated` and `review-by` unchanged.
+  the chosen `express` and `decisions` and the current ones when they differ, `drive-runs` the same way when it was
+  asked, the three reasons, the groups of `history` as a table with the columns **The proposal** shows, its lines for
+  `reverts`, `designRunners`, the runs' design reviews and `phases`, each `sampleNote` that is not null, and `since`.
+- **With the level kept**: one line per changed setting, `drive-runs` among them and a runner per role, with its old and
+  its new value, and a line saying that the level was not evaluated and stays at `<level>`, with `evaluated` and
+  `review-by` unchanged.
+
+The old value of `drive-runs` is the current value of **The questions**, and `driveRuns.lines` as the file has them when
+`driveRuns.problem` is not null.
 
 No line of it starts with `Level: ` or `Phase: `, because those prefixes mark a workflow run's record. Write the subject
 in the repository's commit style, as `git log` shows it.
@@ -337,8 +376,9 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
 
 - the pull request URL, standing between spaces as **Issues in a report** says
 - after research, the chosen level, and the proposed one when they differ, then the chosen runners, one line per role,
-  `express` and `decisions`
-- with the level kept, each changed setting with its old and its new value, and that the level was not evaluated
+  `express`, `decisions` and, when it was asked, `drive-runs`
+- with the level kept, each changed setting, `drive-runs` among them, with its old and its new value, as the pull request
+  body gives them, and that the level was not evaluated
 - the next steps, in order: merge the pull request, after which the next run of `workflow` or `plan-issues`
   reads the new settings from the default branch; then
   `/annetaan:cleanup <PR number>`, which removes the worktree and the branch

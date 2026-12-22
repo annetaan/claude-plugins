@@ -33,6 +33,7 @@ import {
   type Issue,
 } from "../../../scripts/open-issues.ts";
 import { levelOf } from "../../../scripts/level.ts";
+import type { DriveRuns } from "../../../scripts/pure/level-file.ts";
 import {
   installedCopy,
   ownVersion,
@@ -59,6 +60,7 @@ import { ROLE_LABEL, roleOf, type CoreDetail } from "../../../scripts/pure/drive
 import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
 import { field, isObject, parseJson } from "../../../scripts/pure/pr-checks.ts";
 import { parseOrderSettings } from "../../../scripts/pure/order-settings.ts";
+import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import {
   KEEP_DEFAULT,
   keepOf,
@@ -67,12 +69,12 @@ import {
 } from "../../../scripts/pure/room.ts";
 import { IMPOSSIBLE_FILE, parseImpossibleFile } from "../../../scripts/pure/impossible.ts";
 import { parseRecord } from "../../../scripts/pure/run-record.ts";
+import { countOf } from "../../../scripts/pure/text.ts";
 import { versionOf, versionText, type PluginVersion } from "../../../scripts/pure/version.ts";
 import { ended, entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import {
   childRun,
   CLONE_LABEL,
-  countOf,
   DEFAULT_RUNS,
   DRIVE_TAB,
   driveLabels,
@@ -104,6 +106,8 @@ import {
   movesOf,
   MOVES_LABEL,
   PLUGIN_LABEL,
+  STOP_LABEL,
+  stopStateOf,
   UNSTARTED_LABEL,
   unstartedLine,
   unstartedOf,
@@ -148,8 +152,10 @@ import {
   silentMachinesOf,
   snapshotOf,
   takeable,
+  waitsForOf,
   type Announcement,
   type MachineHeartbeat,
+  type Stop,
 } from "./pure/dashboard.ts";
 import {
   dealt,
@@ -227,7 +233,9 @@ import {
   startText,
   STOP_MEANINGS,
   stopMessage,
+  stopText,
   type Decision,
+  type Digest,
   type FailedItem,
   type FailedStep,
   type FailingReport,
@@ -249,11 +257,12 @@ import {
 const UP_LIMIT_MS = 60_000;
 
 const USAGE = `usage: drive.sh start [runs=<n>] [keep=<n>]   open the drive of this clone in the tab ex-drive of this Herdr.app space
+       drive.sh stop                          ask the drive of this clone to end once its runs are done, from any session of the clone
        drive.sh serve                         run rounds until the drive has something to say, run only by the drive session in its own terminal
        drive.sh up                            say that this copy of the plugin comes up in the drive's terminal, run by the serve of an older copy
 
-Each prints one JSON object and exits 0. Exit 1 is a usage error, or with start or up an unexpected failure, with
-"drive: <message>" on stderr. Every object of start and serve but stop is {"status","report"}: report is the
+Each prints one JSON object and exits 0. Exit 1 is a usage error, or with start, stop or up an unexpected failure, with
+"drive: <message>" on stderr. Every object of start, stop and serve but {"status":"stop"} is {"status","report"}: report is the
 finished report in English lines, empty when there is nothing to say. Text from GitHub or from another tool stands in
 it as a JSON string literal.
 
@@ -263,7 +272,10 @@ start   {"status":"started"|"restarted","report"}: the drive session runs in a n
         their issues over from their assignee and driving. Each removed run is first noted in annetaan-let-go.json,
         so a round cleans up after it when another machine took its issue meanwhile.
         The two arguments come in any order, each at most once.
-        runs is how many runs go at once, ${DEFAULT_RUNS} without runs=<n>.
+        runs is how many runs go at once. Without runs=<n> it is drive-runs, a whole number from 1 in the front
+        matter of ${SETTINGS_PATH} on origin's default branch, and ${DEFAULT_RUNS} without that line. A drive-runs that
+        cannot be read stops with settings before anything is ended or opened, with runs=<n> too. Only a new drive
+        reads it: a live one keeps its runs, whatever the file says.
         keep is the whole percent, 0 to 100, of the 7-day usage window that room.sh check leaves unused before the
         drive starts anything, ${KEEP_DEFAULT} without keep=<n>. It always leaves 20% of the 5-hour one. On a plan with
         no 5-hour limit the 7-day window alone decides. runs and keep live in the drive terminal's labels
@@ -271,8 +283,16 @@ start   {"status":"started"|"restarted","report"}: the drive session runs in a n
         the drive works from.
         {"status":"running","report"}: a live drive of this clone runs; runs=<n> and keep=<n> set its runs and keep,
         and keep=<n> also removes ${HELD_LABEL}, so its next round reads the usage at the new keep.
+        When that drive is stopping, start takes the stop back by removing ${STOP_LABEL}, and report says so.
+        When the drive ended meanwhile, start opens a new one beside the old tab.
         report also says how to keep this Mac awake, from the minutes of sleep under AC Power in pmset -g custom
         and the power source in pmset -g batt; without pmset the drive starts all the same.
+stop    Takes no argument, needs neither Herdr.app nor GitHub nor the settings, and writes one label.
+        {"status":"none","report"}: no live drive of this clone runs. It writes nothing.
+        {"status":"stopping","report"}: the live drive carries ${STOP_LABEL}=asked now, or did already. The drive
+        starts neither a run nor ex-deps from then on, and ends once its runs and its ex-deps are done. report names
+        what it waits for, says that the drive sees the stop at its next look, within about ${POLL_SECONDS / 60} minutes, or that
+        someone has to say anything in its tab when its session works on nothing, and that start takes the stop back.
 serve   First it looks which copy of the plugin works. The session keeps the copy it was opened with, so that copy runs
         the serve of a newer one and prints its answer unchanged. The copies are the installed one, which claude plugin
         list names, the one ${PLUGIN_LABEL} names while its directory exists, and its own, the
@@ -287,10 +307,12 @@ serve   First it looks which copy of the plugin works. The session keeps the cop
         counts for the terminal is not the one in the label ${ANSWERED_LABEL}: the session was started
         or got a message since the last report. Otherwise it looks first, and so before every later round: it waits
         ${POLL_SECONDS} seconds, or until a run or ex-deps terminal of this clone ended a turn, blocked, erred or exited, a
-        message came, or the until of ${HELD_LABEL} came, at once when it is already past. It waits as the
+        message came to its session, or the until of ${HELD_LABEL} came, at once when it is already past. It waits as the
         drive, and looks again every ${WAIT_TURN_SECONDS} seconds while no run of the drive lives.
+        {"status":"message","report":""}: a message ended the wait. serve runs no round, so that the session reads the
+        message first, and removes ${ANSWERED_LABEL}, so that the next call runs a round at once.
         It returns the report of a round
-        - asked for by a new turn or a message: told in full
+        - asked for by a new turn or a message before it: told in full
         - after news of a run or the held time of reason usage, when the round did not fail
         - that started, closed, returned, released after a cut, superseded or cleaned up after a run
         - that did not fail and states something else than ${SHOWN_LABEL} says
@@ -299,7 +321,7 @@ serve   First it looks which copy of the plugin works. The session keeps the cop
         with an empty report.
         ${SHOWN_LABEL} is the sha256 of what the last told report of a round that did not fail stated:
         the status, the plugin version the drive needs and why it does not run it, the issues left, the held reason,
-        keep and the until of usage, or the digest without its time, and which step failed on which issue, without the
+        keep and the until of usage, or the digest without its time, or what a stopping drive waits for, and which step failed on which issue, without the
         error.
         A report nobody asked for that states what the label says tells only its events, and is empty with none.
         Without the label a report is told in full with the dashboard issue; otherwise a full report names the
@@ -326,10 +348,12 @@ serve   First it looks which copy of the plugin works. The session keeps the cop
         reopens the lowest closed one or creates one when none is open, and closes every open one but the lowest.
         Each drive keeps one heartbeat comment there with its plugin version and the issues it runs, for people to read,
         and edits its time first in every round, before it reads the settings, the comments and then the issues it
-        decides from, and the rest at the end of the round. The section ## Versions of the dashboard lists the plugin
+        decides from, and the rest at the end of the round. The section ## Drives of the dashboard lists the plugin
         version of each heartbeat, such as 0.162.0, "0.162.0 (working tree)" for a drive that does not run from an
         installed copy, or unknown for a heartbeat without one, with ", silent" once the heartbeat is untouched for
-        ${HEARTBEAT_STALE_MS / 60_000} minutes.
+        ${HEARTBEAT_STALE_MS / 60_000} minutes. A drive that is stopping writes "Stop: stopping, waits for #<n>, ex-deps" into its heartbeat, or
+        "waits for nothing", and "Stop: stopped" in its last round. The section shows the same after the version, and a
+        stopped drive is not also called silent.
         A drive starts nothing on an old plugin version, neither ex-deps nor a run. Each round takes the highest
         released version of the heartbeats that are not silent, the live lock of ex-deps, the line Last run: of its
         dashboard, the installed copy and the label ${PLUGIN_LABEL}. A version that is missing,
@@ -341,7 +365,7 @@ serve   First it looks which copy of the plugin works. The session keeps the cop
         ${MOVE_RETRY_MS / 60_000} minutes later, and ${MOVES_LABEL} keeps it. With auto updates off, or from a
         working tree, the round updates nothing. ${MOVES_LABEL} also keeps the newer version claude plugin
         list named last, which counts as the installed one while the list cannot be read. A drive held back that way writes "Needs: <version>: <why>" into its
-        heartbeat, its line under ## Versions says so, and its report tells it once, with what the user can do.
+        heartbeat, its line under ## Drives says so, and its report tells it once, with what the user can do.
         Who holds an issue
         is read from the issue alone, its assignee and driving. One labelled driving whose assignees all have a
         heartbeat untouched for ${HEARTBEAT_STALE_MS / 60_000} minutes is taken over by another login; one assigned to the drive's login and
@@ -456,6 +480,17 @@ serve   First it looks which copy of the plugin works. The session keeps the cop
         reading. While its until is ahead, a round reads the usage again only once readAt is
         ${READING_FRESH_MS / 60_000} minutes old, and reports the kept line until then. Every round that is not held
         removes the label.
+        {"status":"stopping","report"}: ${STOP_LABEL} is asked. The round reads it after the give-backs and the
+        cleaning, and once more before each start, and starts nothing more once it is there; a claim under way is
+        finished. A stopping round offers no free slot, reads no usage, runs no claude plugin update and leaves
+        ${MOVES_LABEL} as it is. serve still moves to a newer copy that is installed. Everything else goes on:
+        closing, returning, releasing, the labels, the cleaning, the waits and the dashboards. The report names what the
+        drive waits for, a terminal whose closing, return or release failed among them. A round that began with no run
+        and no ex-deps terminal, ended ones included, is the last one. After it serve reads the label again. Still
+        asked, it sets the label to stopped, removes ${ROLE_LABEL} and stops with stopped, the last round's report in
+        its message. From then on every serve in that terminal stops with stopped at once, and start opens a new drive.
+        When the stop was taken back meanwhile, it returns idle with the events of the round alone, and the next call
+        runs a round at once. A failed round never ends the drive this way.
         {"status":"idle","report"}: nothing works and nothing can start. The report carries the digest of the
         last 24 hours: the pull requests merged into the default branch, with the issues each closes and the
         titles of its ## Run decisions section, the open issues labelled decision created since then, and what
@@ -486,7 +521,7 @@ up      {"status":"up","version"}: this copy runs, in a terminal of a drive, wit
 Between versions: a session keeps the SKILL.md it was opened with, and its serve starts the one of a newer version. So
 every later version keeps these as they are: the subcommands serve and up with no argument, one JSON object on stdout
 with status and report or message, and the labels ${CLONE_LABEL}, ${RUNS_LABEL},
-${KEEP_LABEL} and ${PLUGIN_LABEL} of the drive's terminal.
+${KEEP_LABEL}, ${PLUGIN_LABEL} and ${STOP_LABEL} of the drive's terminal.
 Stops: {"status":"stop","reason","message"}, message saying what the stop means and what to do, with reason
 ${Object.entries(STOP_MEANINGS)
   .map(([reason, meaning]) => `  ${reason.padEnd(13)} ${meaning}`)
@@ -595,12 +630,16 @@ const plugin = resolve(import.meta.dirname, "../../..");
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-type Express = { readonly on: boolean } | { readonly unread: string };
+type Express =
+  | { readonly on: boolean; readonly driveRuns: DriveRuns }
+  | { readonly unread: string };
 
 const expressOf = (main: string): Express => {
   try {
     const shown = levelOf(main, null);
-    return shown.ref === null ? { unread: shown.warning } : { on: shown.express };
+    return shown.ref === null
+      ? { unread: shown.warning }
+      : { on: shown.express, driveRuns: shown.driveRuns };
   } catch (error) {
     return { unread: messageOf(error) };
   }
@@ -634,6 +673,54 @@ const letGo = (main: string, terminal: DriveTerminal): void => {
   }
 };
 
+const driveTerminalsOf = (main: string): readonly Listed[] =>
+  listed([`${ROLE_LABEL}=drive`, `${CLONE_LABEL}=${main}`], false);
+
+const liveIn = (drives: readonly Listed[]): Listed | undefined =>
+  drives.find((drive) => drive.agent === "claude-code");
+
+const childrenOf = (main: string, driveAddress: string): readonly DriveTerminal[] =>
+  listed([`${CLONE_LABEL}=${main}`], true)
+    .filter((found) => found.address !== driveAddress)
+    .flatMap((found) => driveTerminalOf(core<CoreDetail>(["get", found.address])) ?? []);
+
+const runningReport = (
+  { address }: Listed,
+  asked: ReturnType<typeof askedOf>,
+  all: readonly AppSpace[],
+): string | null => {
+  const isDrive = (detail: CoreDetail): boolean => roleOf(detail) === "drive";
+  const before = core<CoreDetail>(["get", address]);
+  if (!isDrive(before)) {
+    return null;
+  }
+  const tookBack = stopStateOf(before) === "asked";
+  const relabels = [
+    ...(asked.runs === null ? [] : [`${RUNS_LABEL}=${asked.runs}`]),
+    ...(asked.keep === null ? [] : [`${KEEP_LABEL}=${asked.keep}`, `${HELD_LABEL}=`]),
+    ...(tookBack ? [`${STOP_LABEL}=`] : []),
+  ];
+  if (relabels.length > 0) {
+    core(["label", address, ...relabels]);
+  }
+  const detail = core<CoreDetail>(["get", address]);
+  if (!isDrive(detail)) {
+    core(["label", address, `${STOP_LABEL}=stopped`]);
+    return null;
+  }
+  return startText(
+    {
+      status: "running",
+      terminal: address,
+      space: spaceOf(all, address)?.name ?? null,
+      runs: countOf(detail.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS,
+      keep: keepLabelOf(detail),
+      tookBack,
+    },
+    macSleep(),
+  );
+};
+
 const start = (args: readonly string[]): string => {
   const asked = askedOf(args);
   const self = process.env["HC_TERMINAL_ID"];
@@ -660,32 +747,17 @@ const start = (args: readonly string[]): string => {
   if (auth.code !== 0) {
     return halt("gh-auth", (auth.stderr.trim() || auth.stdout.trim()).split("\n")[0] ?? "");
   }
-  const drives = listed([`${ROLE_LABEL}=drive`, `${CLONE_LABEL}=${main}`], false);
-  const live = drives.find((drive) => drive.agent === "claude-code");
-  if (live !== undefined) {
-    const relabels = [
-      ...(asked.runs === null ? [] : [`${RUNS_LABEL}=${asked.runs}`]),
-      ...(asked.keep === null ? [] : [`${KEEP_LABEL}=${asked.keep}`, `${HELD_LABEL}=`]),
-    ];
-    if (relabels.length > 0) {
-      core(["label", live.address, ...relabels]);
-    }
-    const detail = core<CoreDetail>(["get", live.address]);
-    return statusLine({
-      status: "running",
-      report: startText(
-        {
-          status: "running",
-          terminal: live.address,
-          space: spaceOf(all, live.address)?.name ?? null,
-          runs: countOf(detail.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS,
-          keep: keepLabelOf(detail),
-        },
-        macSleep(),
-      ),
-    });
+  const drives = driveTerminalsOf(main);
+  const live = liveIn(drives);
+  const report = live === undefined ? null : runningReport(live, asked, all);
+  if (report !== null) {
+    return statusLine({ status: "running", report });
   }
-  const dead = drives[0];
+  const { driveRuns } = express;
+  if (driveRuns.problem !== null) {
+    return halt("settings", driveRuns.problem);
+  }
+  const dead = drives.find((drive) => drive !== live);
   if (dead !== undefined) {
     core(["kill", dead.address]);
   }
@@ -699,7 +771,7 @@ const start = (args: readonly string[]): string => {
     }
     core(["rm", ended.address]);
   }
-  const runs = asked.runs ?? DEFAULT_RUNS;
+  const runs = asked.runs ?? driveRuns.runs ?? DEFAULT_RUNS;
   const keep = asked.keep ?? KEEP_DEFAULT;
   const { terminal } = app<{ readonly terminal: string }>([
     "do",
@@ -727,6 +799,32 @@ const start = (args: readonly string[]): string => {
       },
       macSleep(),
     ),
+  });
+};
+
+const stopDrive = (args: readonly string[]): string => {
+  if (args.length > 0) {
+    throw new UsageError("stop takes no argument");
+  }
+  const main = mainWorktree();
+  if (main === null) {
+    return halt("not-a-clone", "");
+  }
+  const live = liveIn(driveTerminalsOf(main));
+  const detail = live === undefined ? null : core<CoreDetail>(["get", live.address]);
+  if (detail === null || roleOf(detail) !== "drive") {
+    return statusLine({ status: "none", report: stopText({ status: "none" }) });
+  }
+  if (stopStateOf(detail) !== "asked") {
+    core(["label", detail.address, `${STOP_LABEL}=asked`]);
+  }
+  return statusLine({
+    status: "stopping",
+    report: stopText({
+      status: "stopping",
+      waitsFor: waitsForOf(childrenOf(main, detail.address)),
+      looks: detail.status?.state === "working",
+    }),
   });
 };
 
@@ -966,6 +1064,7 @@ const machineRefreshed = (
       login,
       version,
       needs: null,
+      stop: null,
       runs: 0,
       free: 0,
       heldUntil: null,
@@ -1282,6 +1381,9 @@ const selfOf = (): string => {
 const driveOf = (self: string, options: RunOptions = {}): Drive => {
   const own = core<CoreDetail>(["get", self], options);
   const main = own.labels?.[CLONE_LABEL];
+  if (roleOf(own) !== "drive" && stopStateOf(own) === "stopped") {
+    return halt("stopped", "");
+  }
   return roleOf(own) !== "drive" || main === undefined
     ? halt("not-drive", `terminal ${self} is not the drive terminal of a clone`)
     : { own, main };
@@ -1334,6 +1436,9 @@ const updatedTo = (
   );
   return { step: stepFor(now, kept), moves: kept };
 };
+
+const stopAsked = (self: string): boolean =>
+  stopStateOf(core<CoreDetail>(["get", self], nobody())) === "asked";
 
 type FailedRound = {
   readonly status: "failed";
@@ -1391,9 +1496,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     const queueDashboard = keptDashboard(full, QUEUE_DASHBOARD);
     const entries = queueOf(commentsOf(full, queueDashboard.number));
     const github = readGithub(full, settings.excludeLabels);
-    const terminals = listed([`${CLONE_LABEL}=${main}`], true)
-      .filter((found) => found.address !== self)
-      .flatMap((found) => driveTerminalOf(core<CoreDetail>(["get", found.address])) ?? []);
+    const terminals = childrenOf(main, self);
     const taken = github.issues
       .filter(
         (issue) =>
@@ -1430,6 +1533,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       version,
       depsVersion: lastRun?.version ?? null,
       behind: due.kind !== "current",
+      stopping: false,
       login,
       silent: silentMachinesOf(heartbeats, login),
       depsLocked: lock !== null,
@@ -1455,14 +1559,16 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       url: urlOf(terminal.issue),
       terminal: terminal.terminal,
     });
-    const attempted = (step: FailedStep, issue: number | null, item: () => void): void => {
+    const attempted = (step: FailedStep, issue: number | null, item: () => void): boolean => {
       try {
         item();
+        return true;
       } catch (error) {
         if (error instanceof Halt) {
           throw error;
         }
         failed.push({ step, issue, url: urlOf(issue), error: messageOf(error) });
+        return false;
       }
     };
     const place: Place = {
@@ -1483,6 +1589,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       });
     }
     const toldAs = { closed, superseded, cut };
+    const unfinished: DriveTerminal[] = [];
     for (const judged of round.judged) {
       const { terminal } = judged;
       const n = terminal.issue;
@@ -1499,7 +1606,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
           });
         }
       } else if (way.to === "close") {
-        attempted("close", n, () => {
+        const done = attempted("close", n, () => {
           for (const action of way.actions) {
             closing(main, terminal, action);
           }
@@ -1507,8 +1614,11 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
             toldAs[way.told].push(listing(terminal));
           }
         });
+        if (!done) {
+          unfinished.push(terminal);
+        }
       } else {
-        attempted(way.kind === "Release" ? "release" : "return", n, () => {
+        const done = attempted(way.kind === "Release" ? "release" : "return", n, () => {
           const body = way.kind === "Return" ? returnBody(main, way.run, way.outcome, end) : "";
           const ended = gaveBack(place, main, way.run, way.kind, body, askEnsured);
           const told = ended === "unreturned" && way.kind === "Finish" ? way.unreturned : ended;
@@ -1520,6 +1630,9 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
             cut.push(listing(terminal));
           }
         });
+        if (!done) {
+          unfinished.push(terminal);
+        }
       }
     }
     const machines = new Set(heartbeats.map((hb) => hb.login.toLowerCase()));
@@ -1536,21 +1649,31 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         }
       });
     }
+    const stopping = stopAsked(self);
     const handled: TickState = {
       ...state,
+      stopping,
       unclosed: new Set(
         failed.flatMap(({ step, issue }) => (step === "close" && issue !== null ? [issue] : [])),
       ),
     };
     const planned = plan(handled);
     const goingJudged = planned.round.judged.filter((j) => j.outcome === "going");
-    const going = goingJudged.map(({ terminal }): Going => ({
+    const goingOf = (terminal: DriveTerminal): Going => ({
       ...listing(terminal),
       status: terminal.status ?? "none",
-    }));
-    const offered = handled.behind ? 0 : planned.round.free;
+    });
+    const going = goingJudged.map(({ terminal }) => goingOf(terminal));
+    const waitedFor = [...going, ...unfinished.map(goingOf)];
+    const stop: Stop | null = !stopping
+      ? null
+      : terminals.length === 0
+        ? { kind: "stopped" }
+        : { kind: "stopping", waitsFor: waitsForOf(waitedFor) };
+    const offered = handled.behind || stopping ? 0 : planned.round.free;
     const keptWeekly = heartbeat?.weekly ?? null;
     const keptHeldUntil =
+      !stopping &&
       heartbeat !== undefined &&
       heartbeat.heldUntil !== null &&
       Date.parse(heartbeat.heldUntil) > now
@@ -1559,6 +1682,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     const canStart = planned.starts.length > 0 || planned.shared.length > 0;
     const labelHeld = heldLineOf(own);
     const keptHeld =
+      !stopping &&
       labelHeld !== null &&
       Date.parse(labelHeld.until) > now &&
       now - Date.parse(labelHeld.readAt) < READING_FRESH_MS
@@ -1606,7 +1730,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         core(["label", self, `${HELD_LABEL}=`]);
       }
       for (const s of [...planned.starts, ...deal.starts]) {
-        if (started.length >= planned.round.free) {
+        if (started.length >= planned.round.free || stopAsked(self)) {
           break;
         }
         const run = (): void => {
@@ -1683,18 +1807,18 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       bodyEdited(full, queueDashboard.number, queueBody);
     }
     const { step, moves }: Stepped =
-      due.kind === "update" && installed.kind === "installed"
+      due.kind === "update" && !stopping && installed.kind === "installed"
         ? updatedTo(due.to, main, installed, keptMoves, stepFor)
         : { step: due, moves: keptMoves };
     const movesText = step.kind === "current" ? "" : movesLine(moves);
-    if (movesText !== (own.labels?.[MOVES_LABEL] ?? "")) {
+    if (!stopping && movesText !== (own.labels?.[MOVES_LABEL] ?? "")) {
       core(["label", self, `${MOVES_LABEL}=${movesText}`]);
     }
-    const needs = step.kind === "held" ? { version: step.needs, why: step.why } : null;
+    const needs = !stopping && step.kind === "held" ? { version: step.needs, why: step.why } : null;
     const versions: Versions = {
       version: versionText(version),
       needs,
-      movesTo: step.kind === "move" ? step.to : null,
+      movesTo: !stopping && step.kind === "move" ? step.to : null,
       moved:
         labelled !== null && isAbove(version.version, labelled.version)
           ? { from: labelled.version, to: version.version }
@@ -1708,7 +1832,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         holdWaits(handled.issues),
         merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
         { count: rows.length, number: queueDashboard.number },
-        machinesOf(heartbeats, { commentId: machine.id, login, version, needs }),
+        machinesOf(heartbeats, { commentId: machine.id, login, version, needs, stop }),
       ),
     );
     if (body !== dashboard.body) {
@@ -1719,6 +1843,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       login,
       version,
       needs,
+      stop,
       runs,
       free: Math.max(0, offered - startedRuns.length),
       heldUntil: room === null ? (keptHeld?.until ?? keptHeldUntil) : waitUntil,
@@ -1729,6 +1854,27 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     });
     commentEdited(full, machine.id, heartbeatBody);
     const shown = { number: dashboard.number, url: dashboard.url };
+    const digestNow = (): Digest => ({
+      since,
+      merged,
+      decisions: decisionsSince(since),
+      waits: [...waitsOf(handled), ...cleanupWaits(cleanupTargets(main))],
+    });
+    if (stop !== null) {
+      const told = {
+        ...versions,
+        closed,
+        returned,
+        superseded,
+        cut,
+        letGo: cleaned,
+        failed,
+        dashboard: shown,
+      };
+      return stop.kind === "stopped"
+        ? { status: "stopped", ...told, digest: digestNow() }
+        : { status: "stopping", ...told, going: waitedFor };
+    }
     if (held !== null) {
       return {
         status: "held",
@@ -1802,12 +1948,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       letGo: cleaned,
       failed,
       dashboard: shown,
-      digest: {
-        since,
-        merged,
-        decisions: decisionsSince(since),
-        waits: [...waitsOf(handled), ...cleanupWaits(cleanupTargets(main))],
-      },
+      digest: digestNow(),
     };
   } catch (error) {
     if (error instanceof Halt) {
@@ -1980,20 +2121,40 @@ const servedBy = (self: string, { version, dir }: Copy): string => {
   return statusLine({ status: "failing", report: "" });
 };
 
+const lastRound = (self: string, report: Report & { readonly status: "stopped" }): string => {
+  if (stopAsked(self)) {
+    core(["label", self, `${STOP_LABEL}=stopped`, `${ROLE_LABEL}=`]);
+    throw new Halt("stopped", "", reportText(report, "full"));
+  }
+  core([
+    "label",
+    self,
+    `${ANSWERED_LABEL}=`,
+    ...(report.moved === null ? [] : [`${PLUGIN_LABEL}=${plugin}`]),
+  ]);
+  return statusLine({ status: "idle", report: reportText(report, "events") });
+};
+
 const rounds = (self: string, first: CoreDetail): string => {
   const began = Date.now();
   let spent: readonly WaitAnswer[] = [];
   let own = first;
   for (;;) {
-    const { by, answers }: Look =
-      turnOf(own) === own.labels?.[ANSWERED_LABEL]
-        ? look(self, own, failingOf(own) === null)
-        : { by: "message", answers: [] };
+    const asked = turnOf(own) !== own.labels?.[ANSWERED_LABEL];
+    const { by, answers }: Pick<Look, "answers"> & { readonly by: WokeBy | null } = asked
+      ? { by: null, answers: [] }
+      : look(self, own, failingOf(own) === null);
+    if (by === "message") {
+      core(["label", self, `${ANSWERED_LABEL}=`]);
+      return statusLine({ status: "message", report: "" });
+    }
     spent = [...spent, ...answers];
-    const asked = by === "message";
     const news = by === "news" || (by === "held" && heldLineOf(own)?.reason === "usage");
     const drive = driveOf(self);
     const report = roundReport(self, drive);
+    if (report.status === "stopped") {
+      return lastRound(self, report);
+    }
     const moving = report.status !== "failing" && report.movesTo !== null;
     const changed =
       report.status !== "failing" &&
@@ -2029,6 +2190,7 @@ const up = (args: readonly string[]): string => {
 
 const SUBCOMMANDS: Readonly<Record<Subcommand, (args: readonly string[]) => string>> = {
   start,
+  stop: stopDrive,
   serve,
   up,
 };

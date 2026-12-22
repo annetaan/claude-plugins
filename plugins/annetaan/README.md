@@ -263,13 +263,14 @@ flowchart TD
 ### settings
 
 `/annetaan:settings` ([details](skills/settings/SKILL.md)) proposes your repository's settings: the level it runs at, the
-runners, whether express mode is on and `decisions` (see **Levels** under **Agents**).
+runners, whether express mode is on, `decisions` and `drive-runs` (see **Levels** under **Agents**).
 
 With a valid settings file, it shows the current settings and asks right away, in one call: keep the level or research a
 recommendation, which agents run on `agy`, whether express mode is on, and whether a run files its decisions as issues,
-writes them into the pull request body or asks you. It asks once more when you picked both express mode and asking. Keep
-the level, and it writes only what you changed and leaves the `evaluated` and `review-by` dates alone, or ends when
-nothing changed.
+writes them into the pull request body or asks you. It asks once more when you picked both express mode and asking. With
+express mode on after these answers, it then asks how many runs [ex-drive](#ex-drive) starts at once, and writes it as
+`drive-runs`. With express mode off it does not ask, and leaves a `drive-runs` line as it is. Keep the level, and it
+writes only what you changed and leaves the `evaluated` and `review-by` dates alone, or ends when nothing changed.
 
 When you ask for a recommendation, or when there is no valid settings file, it researches the level, which takes
 minutes. It reads the `Level:` and `Phase:` lines of the pull requests merged since the settings file's `evaluated`
@@ -277,7 +278,7 @@ date, which of those pull requests were reverted or fixed on the same lines with
 design session, how each standalone run's design answered its design review and which rejected findings a fix pull
 request proved right within 14 days, and an evaluator reads the code for how tidy the design is and how hard the problems are. Each
 number comes with a note when ten or fewer runs stand behind it, since ten runs is not enough to compare two designs. It shows the proposal with its
-reasons and asks which level to use, with the other questions in the same call when it has not asked them yet. It also
+reasons and asks which level to use, with the other questions when it has not asked them yet. It also
 lists the runs in your clone's `IMPOSSIBLE.md` that stopped on other models than the choice gives, so you can pick some to run again.
 
 It works in a
@@ -481,7 +482,7 @@ more, assigns it to your account, reads it again and labels it `driving`. When t
 closed, labelled `ask` or `doing`, or assigned to anybody but you and a silent member it takes over from, the drive
 writes nothing on it and starts nothing there. An issue you took by hand meanwhile carries `doing`, and the drive leaves
 it to you as it is. When your account was taken off the issue meanwhile, the drive writes nothing more on it. Then it
-starts up to `runs` runs at once, three by default, each in a tab of its own with Remote Control named `<space>: #<n>`:
+starts up to `runs` runs at once, two by default, each in a tab of its own with Remote Control named `<space>: #<n>`:
 `/annetaan:ex-workflow` with the issue, also for one labelled `planned`. It picks only issues that no open issue blocks,
 and leaves alone an issue labelled `doing`. Work already begun goes first: its own runs to take up again, then a silent
 machine's issues, then the rest. Within each of these the issue that the most open issues wait for, directly or through
@@ -528,6 +529,13 @@ can start, the drive prints a digest: the pull requests merged in the last 24 ho
 to the drive, in its tab or in the Claude app, and it looks again and answers with a full report, within half a minute
 when it is waiting and after the round when one is running.
 
+To end the drive, run `/annetaan:ex-drive stop` in any Claude Code session of the clone, or tell the drive to stop, in
+its tab or in the Claude app and in any language. From then on it starts neither a run nor ex-deps. It sees its runs
+through, closing, handing back and cleaning up as always, and ends by itself once none is left, with a last report. A
+stop from another session is seen at the drive's next look, within about 2 minutes. Until the drive has ended,
+`/annetaan:ex-drive` takes the stop back. Afterwards it starts a new drive in a new tab, nothing you say in the old tab
+starts anything, and you can close that tab. A stop never ends a run that is going.
+
 The drive starts ex-deps and runs only on spare usage. Before a step that would start anything, it reads your 5-hour
 and 7-day usage windows once, and starts only while each is under the same line as in
 [spare-run](#spare-run), which keeps 20% of the 5-hour window and `keep` percent of the 7-day one, 10
@@ -547,22 +555,26 @@ moves to it. A drive from a working tree never moves: close it and start it from
 moves to a lower version.
 
 A drive opened with 0.162.0 or older does not know how to move. Close its tab once, update the plugin and run
-`/annetaan:ex-drive` again.
+`/annetaan:ex-drive` again. A drive opened with 0.163.0 moves, but its session does not know the message "stop": use
+`/annetaan:ex-drive stop` there. After that stop, a message in its tab is answered with "serve ran outside the drive
+terminal", and starts nothing either.
 
 The drive keeps one open issue labelled `drive-dashboard`, which shows how many issues are ready and not started, what
-is in progress, what waits on you, the pull requests merged in the last 24 hours, and under `Versions` the plugin
-version of each member's drive: `unknown` for a drive that writes none, `silent` after a drive that has stopped writing,
-`(working tree)` after a version that is not an installed copy, and which newer version a drive needs and why it starts
-nothing until then. A second one, labelled `queue-dashboard`, lists the issues that are ready and not started, the
-longest wait first, each with the time its wait began. A wait goes on while the drives are stopped, hold for usage or
-are full, and ends when a run starts on the issue or it can start no more, such as when another issue blocks it or you
-take it. It is one `**[ex-drive]** Ready: #<n>` comment there: when you delete one, the wait begins again. The drive
-creates both issues, or opens them again when someone closed them, and edits their bodies whenever they changed.
+is in progress, what waits on you, the pull requests merged in the last 24 hours, and under `Drives` the plugin version
+of each member's drive: `unknown` for a drive that writes none, `silent` after a drive that has stopped writing,
+`(working tree)` after a version that is not an installed copy, which newer version a drive needs and why it starts
+nothing until then, and that a drive is stopping and what it waits for, or has stopped. A second one, labelled
+`queue-dashboard`, lists the issues that are ready and not started, the longest wait first, each with the time its wait
+began. A wait goes on while the drives are stopped, hold for usage or are full, and ends when a run starts on the issue
+or it can start no more, such as when another issue blocks it or you take it. It is one `**[ex-drive]** Ready: #<n>`
+comment there: when you delete one, the wait begins again. The drive creates both issues, or opens them again when
+someone closed them, and edits their bodies whenever they changed.
 
 Closing a run's tab by hand gives its issue back: the drive takes your account and `driving` off it, and when you took
 the issue by hand meanwhile, it only closes the tab. When GitHub does not take that edit, the drive tries it again at
-its next look. Closing the drive's tab ends its runs too. A drive started again takes over the open issues assigned to
-your account and labelled `driving`, and leaves work you started by hand alone.
+its next look. Closing the drive's tab ends its runs too, at once: to let them finish, stop the drive instead. A drive
+started again takes over the open issues assigned to your account and labelled `driving`, and leaves work you started by
+hand alone.
 
 You can take an issue a drive runs: start `/annetaan:workflow` on it, or label it `doing`. `doing` outranks `driving`.
 The drive that runs it closes its tab at its next look, within about 2 minutes, and leaves the issue to you, assigned
@@ -575,8 +587,8 @@ While a run goes on, the drive keeps its issue's labels right: it puts `driving`
 an `ask` that another machine's drive added in a return that came too late. An `ask` you add stays.
 
 A Mac that sleeps stops the drive, so after the start the skill gives you `sudo pmset -c sleep 0` to run in your own
-terminal, with the command that puts your value back after you close the drive's tab. It gives neither when sleep on
-AC power is already off. Keep the lid and Herdr.app open and the power connected while the drive runs.
+terminal, with the command that puts your value back once the drive has stopped or its tab is closed. It gives neither
+when sleep on AC power is already off. Keep the lid and Herdr.app open and the power connected while the drive runs.
 
 When something fails on one issue, such as an edit that GitHub does not take, the drive goes on with the others and
 tries that issue again about every 2 minutes, for as long as it fails. It tells you once which issue it could not handle
@@ -599,7 +611,20 @@ labels and comment, and the machine awake and online while it runs.
 
 ```
 /annetaan:ex-drive runs=3 keep=20
+/annetaan:ex-drive stop
 ```
+
+To give every new drive of the repository another number than 2, run [`/annetaan:settings`](#settings), which asks for
+it when express mode is on, or add a `drive-runs` line to the front matter of `.claude/annetaan-settings.md` yourself.
+It counts once it is merged into the default branch, the only place it is read. `runs=<n>` still goes first:
+
+```yaml
+drive-runs: 1
+```
+
+A drive that runs already keeps its number until you give it `runs=<n>`: a changed line counts from the next drive. A
+value that is not a whole number from 1, or the line given twice, stops the skill before it opens a drive, also with
+`runs=<n>`, and stops nothing else.
 
 #### Several members
 
@@ -608,11 +633,12 @@ gh logged in there; two drives on one account are not supported. The drives buil
 share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is in progress, and on the
 `queue-dashboard` issue, whose waits belong to no machine and outlast the drive that wrote them. Each machine keeps one
 `**[ex-drive]** Machine: <login>` comment on the `drive-dashboard` issue with its plugin version, the newer one it
-needs, its runs, the issues they work on, its free slots, the issues it left to other members, and the member's 7-day
-usage window, the spare first, then the values it is computed from: how many percent is used, when it resets and the
-member's `keep`, updated every tick. Anyone who can read the repository sees them. With a free slot a drive also reads
-the usage while ex-deps runs, at most every 10 minutes, so that the other members' drives know it. The drive takes no
-lock: it reads the lock of [ex-deps](#ex-deps) on the `deps-dashboard` issue.
+needs, whether it is stopping or has stopped, its runs, the issues they work on, its free slots, the issues it left to
+other members, and the member's 7-day usage window, the spare first, then the values it is computed from: how many
+percent is used, when it resets and the member's `keep`, updated every tick. Anyone who can read the repository sees
+them. With a free slot a drive also reads the usage while ex-deps runs, at most every 10 minutes, so that the other
+members' drives know it. The drive takes no lock: it reads the lock of [ex-deps](#ex-deps) on the `deps-dashboard`
+issue.
 
 A drive that finds an issue already taken by another member's drive when it comes to claim it writes nothing there. When
 two machines claim one issue at once, so that both read it before either is assigned, the earlier assignment wins and
@@ -771,6 +797,8 @@ request body under `## Run decisions`. `ask` asks you instead: a workflow run as
 at its design and each such decision the change makes that the design does not settle during review, before the pull
 request. Express mode needs `decisions: issue` or
 `decisions: pr`: with `express: true` and `decisions: ask`, express mode does not run. Any other value is ignored with a warning.
+It may also carry `drive-runs`, how many runs a new drive of [ex-drive](#ex-drive) starts at once, a whole number from 1
+and 2 without the line. `/annetaan:settings` sets it when express mode is on.
 The same file carries `exclude-labels` and `merge-resolver-files`, which [ex-deps](#ex-deps) and [ex-drive](#ex-drive)
 read, and `merge-resolver`, which a merge of the base runs (see [the workflow README](skills/workflow/README.md)), and
 `/annetaan:settings` keeps every key it does not set.

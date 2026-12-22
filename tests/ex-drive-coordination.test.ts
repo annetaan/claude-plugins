@@ -11,6 +11,7 @@ import {
   heartbeatAt,
   HEARTBEAT_STALE_MS,
   machinesOf,
+  waitsForOf,
   othersOf,
   parseHeartbeats,
   renderDashboardBody,
@@ -21,6 +22,7 @@ import {
   type Announcement,
   type HeartbeatInput,
   type MachineHeartbeat,
+  type Stop,
   type Needs,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
 import {
@@ -473,6 +475,7 @@ const heartbeatInput = (more: Partial<HeartbeatInput> = {}): HeartbeatInput => (
   login: "me",
   version: VERSION,
   needs: null,
+  stop: null,
   runs: 2,
   free: 1,
   heldUntil: null,
@@ -488,6 +491,7 @@ const beat = (commentId: number, login: string, stale: boolean): MachineHeartbea
   login,
   version: VERSION,
   needs: null,
+  stop: null,
   updatedAtMs: 0,
   stale,
   free: 0,
@@ -644,7 +648,78 @@ test("the line of what a drive needs is written and read back, on one capped lin
   assert.equal(foreign?.why, "y".repeat(200));
 });
 
-test("two drives render the same Versions section from the same comments, with what each one needs", () => {
+test("the line of a stop is written and read back in its three forms, and null when it is missing or malformed", () => {
+  const stopIn = (body: string): Stop | null | undefined =>
+    parseHeartbeats([comment(1, "alice", body, 0)], NOW, HEARTBEAT_STALE_MS)[0]?.stop;
+  const forms: readonly (readonly [Stop, string])[] = [
+    [{ kind: "stopping", waitsFor: ["#5", "ex-deps"] }, "Stop: stopping, waits for #5, ex-deps"],
+    [{ kind: "stopping", waitsFor: [] }, "Stop: stopping, waits for nothing"],
+    [{ kind: "stopped" }, "Stop: stopped"],
+  ];
+  for (const [stop, line] of forms) {
+    const body = renderHeartbeat(heartbeatInput({ stop }));
+    assert.ok(body.split("\n").includes(line), body);
+    assert.deepEqual(stopIn(body), stop);
+    assert.deepEqual(stopIn(heartbeatAt(body, "2026-12-17T12:02:00.000Z", null)), stop);
+    for (const other of ["", "Stop: ", "Stop: later", "Stop: stopping, waits for 5", `${line}.`]) {
+      assert.equal(stopIn(body.replace(line, other)), null, other);
+    }
+  }
+  assert.doesNotMatch(renderHeartbeat(heartbeatInput()), /^Stop/mu);
+  assert.equal(stopIn(renderHeartbeat(heartbeatInput())), null);
+});
+
+test("the other drives deal nothing to a drive that is stopping", () => {
+  const othersAt = (more: Partial<HeartbeatInput>): readonly string[] =>
+    othersOf(
+      parseHeartbeats(
+        [comment(1, "alice", renderHeartbeat(heartbeatInput({ login: "alice", ...more })), 0)],
+        NOW,
+        HEARTBEAT_STALE_MS,
+      ),
+      "me",
+    ).map(({ login }) => login);
+  assert.deepEqual(othersAt({ free: 1 }), ["alice"]);
+  assert.deepEqual(othersAt({ free: 0, stop: { kind: "stopping", waitsFor: ["#5"] } }), []);
+});
+
+test("waitsForOf names the issues in ascending order, then ex-deps", () => {
+  const run = (issue: number) => ({ kind: "workflow", issue }) as const;
+  const deps = { kind: "deps", issue: null } as const;
+  assert.deepEqual(waitsForOf([run(12), deps, run(5)]), ["#5", "#12", "ex-deps"]);
+  assert.deepEqual(waitsForOf([]), []);
+});
+
+test("the Drives section shows a stop after the version, and a stopped machine is not also silent", () => {
+  const waitsFor = ["#5"];
+  const heartbeats: readonly MachineHeartbeat[] = [
+    { ...beat(1, "busy", false), stop: { kind: "stopping", waitsFor } },
+    { ...beat(2, "gone", true), stop: { kind: "stopping", waitsFor } },
+    { ...beat(3, "over", true), stop: { kind: "stopped" } },
+  ];
+  const own = {
+    commentId: 4,
+    login: "me",
+    version: VERSION,
+    needs: null,
+    stop: { kind: "stopping", waitsFor: [] },
+  } as const;
+  const body = renderDashboardBody(snapshotOf([], [], [], null, machinesOf(heartbeats, own)));
+  assert.equal(
+    body.slice(body.indexOf("## Drives")),
+    [
+      "## Drives",
+      "",
+      "- `busy`: 0.162.0, stopping, waits for #5",
+      "- `gone`: 0.162.0, stopping, waits for #5, silent",
+      "- `over`: 0.162.0, stopped",
+      "- `me`: 0.162.0, stopping, waits for nothing",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("two drives render the same Drives section from the same comments, with what each one needs", () => {
   const needs: Needs = { version: "0.163.0", why: "exit 1: `x`" };
   const comments = [
     comment(4, "me", renderHeartbeat(heartbeatInput({ login: "me", needs })), 0),
@@ -652,13 +727,19 @@ test("two drives render the same Versions section from the same comments, with w
   ];
   const heartbeats = parseHeartbeats(comments, NOW, HEARTBEAT_STALE_MS);
   const sectionOf = (commentId: number, login: string, own: Needs | null): string => {
-    const machines = machinesOf(heartbeats, { commentId, login, version: VERSION, needs: own });
+    const machines = machinesOf(heartbeats, {
+      commentId,
+      login,
+      version: VERSION,
+      needs: own,
+      stop: null,
+    });
     const body = renderDashboardBody(snapshotOf([], [], [], null, machines));
-    return body.slice(body.indexOf("## Versions"));
+    return body.slice(body.indexOf("## Drives"));
   };
   assert.equal(
     sectionOf(4, "me", needs),
-    "## Versions\n\n- `me`: 0.162.0, needs 0.163.0 and starts nothing: `exit 1: x`\n- `bob`: 0.162.0\n",
+    "## Drives\n\n- `me`: 0.162.0, needs 0.163.0 and starts nothing: `exit 1: x`\n- `bob`: 0.162.0\n",
   );
   assert.equal(sectionOf(7, "bob", null), sectionOf(4, "me", needs));
 });
@@ -964,7 +1045,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
   assert.match(body, /^## Merged in the last 24 hours$/mu);
   assert.match(body, /^- #40 Done https:\/\/github\.com\/o\/r\/pull\/40$/mu);
   assert.match(body, /^Ready, not started: 3 \(#61\)\n\n## Working$/mu);
-  assert.match(body, /^## Versions\n\n- `bob`: 0\.162\.0$/mu);
+  assert.match(body, /^## Drives\n\n- `bob`: 0\.162\.0$/mu);
   const empty = renderDashboardBody({
     working: [],
     waits: [],
@@ -977,7 +1058,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
   assert.equal(renderDashboardBody(snapshot), body);
 });
 
-test("the Versions section has one line per heartbeat by comment id, the own one from what this round writes", () => {
+test("the Drives section has one line per heartbeat by comment id, the own one from what this round writes", () => {
   const heartbeats = [
     { ...beat(9, "tree", false), version: { version: "0.163.0", released: false } },
     { ...beat(4, "me", true), version: { version: "0.161.0", released: true } },
@@ -986,14 +1067,14 @@ test("the Versions section has one line per heartbeat by comment id, the own one
     { ...beat(3, "lost", true), version: null },
   ];
   const versionsOf = (seen: readonly MachineHeartbeat[]): string => {
-    const own = { commentId: 4, login: "me", version: VERSION, needs: null };
+    const own = { commentId: 4, login: "me", version: VERSION, needs: null, stop: null };
     const body = renderDashboardBody(snapshotOf([], [], [], null, machinesOf(seen, own)));
-    return body.slice(body.indexOf("## Versions"));
+    return body.slice(body.indexOf("## Drives"));
   };
   assert.equal(
     versionsOf(heartbeats),
     [
-      "## Versions",
+      "## Drives",
       "",
       "- `gone`: 0.162.0, silent",
       "- `lost`: unknown, silent",
@@ -1004,7 +1085,7 @@ test("the Versions section has one line per heartbeat by comment id, the own one
     ].join("\n"),
   );
   assert.equal(versionsOf(heartbeats.toReversed()), versionsOf(heartbeats));
-  assert.equal(versionsOf([]), "## Versions\n\n- `me`: 0.162.0\n");
+  assert.equal(versionsOf([]), "## Drives\n\n- `me`: 0.162.0\n");
 });
 
 const LONG_TITLE = "x".repeat(200);

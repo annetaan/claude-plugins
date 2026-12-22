@@ -28,11 +28,16 @@ export type Announcement =
 
 export type Needs = { readonly version: string; readonly why: string };
 
+export type Stop =
+  | { readonly kind: "stopping"; readonly waitsFor: readonly string[] }
+  | { readonly kind: "stopped" };
+
 export type MachineHeartbeat = {
   readonly commentId: number;
   readonly login: string;
   readonly version: PluginVersion | null;
   readonly needs: Needs | null;
+  readonly stop: Stop | null;
   readonly updatedAtMs: number;
   readonly stale: boolean;
   readonly free: number;
@@ -47,6 +52,7 @@ export type HeartbeatInput = {
   readonly login: string;
   readonly version: PluginVersion;
   readonly needs: Needs | null;
+  readonly stop: Stop | null;
   readonly runs: number;
   readonly free: number;
   readonly heldUntil: string | null;
@@ -76,6 +82,9 @@ const VERSION_LINE = /^Version: (.+)$/mu;
 
 const NEEDS_LINE = /^Needs: ([\d.]+): (.+)$/mu;
 
+const STOP_LINE =
+  /^Stop: (?:stopped|stopping, waits for (nothing|(?:#[1-9]\d*|ex-deps)(?:, (?:#[1-9]\d*|ex-deps))*))$/mu;
+
 const FREE_LINE = /^Runs: \d+ going, (\d+) of \d+ free$/mu;
 
 const HELD_LINE = /^Runs: \d+ going, held until (\S+)$/mu;
@@ -93,6 +102,22 @@ const needsOf = (body: string): Needs | null => {
     ? null
     : { version, why: whyOf(why) };
 };
+
+const stopOf = (body: string): Stop | null => {
+  const found = STOP_LINE.exec(body);
+  if (found === null) {
+    return null;
+  }
+  const [, waits] = found;
+  return waits === undefined
+    ? { kind: "stopped" }
+    : { kind: "stopping", waitsFor: waits === "nothing" ? [] : waits.split(", ") };
+};
+
+const stopText = (stop: Stop): string =>
+  stop.kind === "stopped"
+    ? "stopped"
+    : `stopping, waits for ${stop.waitsFor.length === 0 ? "nothing" : stop.waitsFor.join(", ")}`;
 
 const weeklyOf = (body: string): Weekly | null => {
   const [, used, resetsAt, keep, readAt] = WEEKLY_LINE.exec(body) ?? [];
@@ -140,6 +165,7 @@ export const parseHeartbeats = (
       login: comment.login,
       version: pluginVersionOf(VERSION_LINE.exec(comment.body)?.[1] ?? ""),
       needs: needsOf(comment.body),
+      stop: stopOf(comment.body),
       updatedAtMs: comment.updatedAtMs,
       stale: nowMs - comment.updatedAtMs >= staleMs,
       free: Number(FREE_LINE.exec(comment.body)?.[1] ?? 0),
@@ -222,17 +248,21 @@ export const contestedIssuesOf = (
 
 const isoOf = (ms: number): string => new Date(ms).toISOString();
 
-const issuesLineOf = (going: HeartbeatInput["going"]): string => {
-  const numbers = going.flatMap((run) => (run.issue === null ? [] : [run.issue]));
-  return `${ISSUES_LINE}${
-    numbers.length === 0
-      ? "none"
-      : numbers
-          .toSorted((a, b) => a - b)
-          .map((n) => `#${n}`)
-          .join(", ")
-  }`;
-};
+type Work = Pick<HeartbeatInput["going"][number], "kind" | "issue">;
+
+const issuesOf = (work: readonly Work[]): readonly string[] =>
+  work
+    .flatMap(({ issue }) => (issue === null ? [] : [issue]))
+    .toSorted((a, b) => a - b)
+    .map((n) => `#${n}`);
+
+export const waitsForOf = (work: readonly Work[]): readonly string[] => [
+  ...issuesOf(work),
+  ...(work.some(({ kind }) => kind === "deps") ? ["ex-deps"] : []),
+];
+
+const issuesLineOf = (going: HeartbeatInput["going"]): string =>
+  `${ISSUES_LINE}${issuesOf(going).join(", ") || "none"}`;
 
 const passedLineOf = (passed: ReadonlyMap<number, number>): readonly string[] =>
   passed.size === 0
@@ -251,6 +281,7 @@ export const renderHeartbeat = (input: HeartbeatInput): string =>
     `${DRIVE_HEARTBEAT_PREFIX}${input.login}`,
     `Version: ${versionText(input.version)}`,
     ...(input.needs === null ? [] : [`Needs: ${input.needs.version}: ${whyOf(input.needs.why)}`]),
+    ...(input.stop === null ? [] : [`Stop: ${stopText(input.stop)}`]),
     input.heldUntil === null
       ? `Runs: ${input.going.length} going, ${input.free} of ${input.runs} free`
       : `Runs: ${input.going.length} going, held until ${input.heldUntil}`,
@@ -267,7 +298,10 @@ export const renderHeartbeat = (input: HeartbeatInput): string =>
 
 export type MergedPr = { readonly number: number; readonly title: string; readonly url: string };
 
-export type Machine = Pick<MachineHeartbeat, "commentId" | "login" | "version" | "needs" | "stale">;
+export type Machine = Pick<
+  MachineHeartbeat,
+  "commentId" | "login" | "version" | "needs" | "stop" | "stale"
+>;
 
 export const machinesOf = (
   heartbeats: readonly MachineHeartbeat[],
@@ -340,10 +374,11 @@ const section = (heading: string, lines: readonly string[]): readonly string[] =
   "",
 ];
 
-const versionLine = ({ login, version, needs, stale }: Machine): string =>
+const driveLine = ({ login, version, needs, stop, stale }: Machine): string =>
   [
     `- \`${login}\`: ${version === null ? "unknown" : versionText(version)}`,
-    ...(stale ? ["silent"] : []),
+    ...(stop === null ? [] : [stopText(stop)]),
+    ...(stale && stop?.kind !== "stopped" ? ["silent"] : []),
     ...(needs === null
       ? []
       : [`needs ${needs.version} and starts nothing: \`${whyOf(needs.why)}\``]),
@@ -370,5 +405,5 @@ export const renderDashboardBody = (snapshot: DashboardSnapshot): string =>
       "Merged in the last 24 hours",
       snapshot.merged.map((pr) => `- #${pr.number} ${pr.title} ${pr.url}`),
     ),
-    ...section("Versions", snapshot.machines.map(versionLine)),
+    ...section("Drives", snapshot.machines.map(driveLine)),
   ].join("\n");

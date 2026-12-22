@@ -7,6 +7,7 @@ import {
 } from "../../../../scripts/pure/drive-terminal.ts";
 import type { StaleIssue } from "../../../../scripts/pure/deps-dashboard.ts";
 import { KEEP_DEFAULT, keepOf, type Percent } from "../../../../scripts/pure/room.ts";
+import { countOf } from "../../../../scripts/pure/text.ts";
 import { versionOf, versionText, type PluginVersion } from "../../../../scripts/pure/version.ts";
 import type { Failed, Moves } from "./move.ts";
 import type { HeldWhy } from "./report.ts";
@@ -26,6 +27,15 @@ export const DEPS_STARTS_LABEL = "annetaan.ex-drive.deps-starts";
 export const PLUGIN_LABEL = "annetaan.ex-drive.plugin";
 export const MOVES_LABEL = "annetaan.ex-drive.moves";
 
+export const STOP_LABEL = "annetaan.ex-drive.stop";
+
+export type StopState = "asked" | "stopped";
+
+export const stopStateOf = (detail: Pick<CoreDetail, "labels">): StopState | null => {
+  const state = detail.labels?.[STOP_LABEL];
+  return state === "asked" || state === "stopped" ? state : null;
+};
+
 export const WINDOW_SILENT = "the window did not answer";
 
 export const FAILING_LIMIT_MS = 30 * 60_000;
@@ -34,7 +44,7 @@ export const FAILING_GAP_MS = 10 * 60_000;
 
 export const DRIVE_TAB = "ex-drive";
 
-export const DEFAULT_RUNS = 3;
+export const DEFAULT_RUNS = 2;
 
 export const POLL_SECONDS = 120;
 
@@ -115,11 +125,6 @@ export const shownOf = (spaces: readonly AppSpace[]): ReadonlySet<string> =>
       space.tabs.flatMap((tab) => tab.terminals.map((held) => held.terminal)),
     ),
   );
-
-const POSITIVE = /^[1-9][0-9]*$/u;
-
-export const countOf = (text: string | undefined): number | null =>
-  text !== undefined && POSITIVE.test(text) ? Number(text) : null;
 
 const SESSION_FLAG = "--session-id";
 
