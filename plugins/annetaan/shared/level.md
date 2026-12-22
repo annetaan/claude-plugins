@@ -1,8 +1,8 @@
 # Reading the level
 
-This file holds how a skill reads the repository's level and what it does with it. The main sessions of `workflow`,
-`plan-issues` and `settings` read it, each from the paragraph in its own
-files that names the directory `level.sh` runs in and whether `<level>` comes from the args.
+This file holds how a skill reads the repository's level and what it does with it. The main sessions of `workflow`
+and `plan-issues` read it, each from the paragraph in its own files that names the directory `level.sh` runs in and
+whether `<level>` comes from the args.
 
 1. Run `<plugin>/scripts/level.sh show <dir> [<level>]` with the `<dir>` the skill names. `<level>` is the value of
    `level=<level>` in the args, `standard` or `high`, and is left out when the args carry none. The level and the

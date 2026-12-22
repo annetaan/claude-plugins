@@ -320,5 +320,5 @@ Every standalone run that got past the start message ends here, finished or stop
 - the screenshot paths, when the change shows on screen
 - **the cleanup**: once the pull request is merged or closed, `/annetaan:cleanup <PR number>` moves the work report into `<MAIN>/work-reports/`, removes `<WT>` and the branch, fast-forwards the local `<base>` after a merge, and deletes the old reports in `<MAIN>/work-reports/`. A run that stopped with no pull request is cleaned up with `/annetaan:cleanup` and no number
 - for a stopped run, what is still uncommitted in `<WT>`, and the `IMPOSSIBLE.md` line of **Recording a stop**: the
-  path of `<MAIN>/IMPOSSIBLE.md`, that the entry was appended or updated, and that `/annetaan:settings` lists it once the
-  level, the runner or the models change
+  path of `<MAIN>/IMPOSSIBLE.md`, that the entry was appended or updated, and that `/annetaan:settings` can list it
+  when it researches the level
