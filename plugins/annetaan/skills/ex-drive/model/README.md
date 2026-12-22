@@ -51,7 +51,8 @@ code each step stands for:
 - **The move to a newer version** (`stepOf`, `candidatesOf` and `newestKnown` in `scripts/pure/move.ts`, `newerCopy` and
   `servedBy` in `drive.ts`): a heartbeat, an ex-deps lock and what the last finished ex-deps run left each name a plugin
   version. A tick takes the highest of the ones it reads on heartbeats that are not silent, on the live lock and from
-  the last run, of the installed version and of the version its drive worked in before (`label`). While that one is above
+  the last run, of the installed version and of the version its drive worked in before (`label`). In the code, one that is
+  missing, malformed or of a working tree counts for nothing. While the highest is above
   the drive's own, the tick starts nothing (`behind`) and judges its terminals as always. The marketplace gets a newer
   version (`releases`), up to `NEWEST`. A machine gets it installed (`installs`), by its drive's update or by the person.
   An update that fails changes nothing, so it is that step not happening. Between two ticks a drive goes on in the

@@ -38,19 +38,12 @@ import {
   installedCopy,
   ownVersion,
   updated,
-  UPDATE_LIMIT_MS,
   type Installed,
 } from "../../../scripts/plugin-copy.ts";
 import { macSleep } from "../../../scripts/pmset.ts";
 import { pause } from "../../../scripts/clock.ts";
+import { DRIVE_HEARTBEAT_PREFIX, DRIVE_MARKER } from "../../../scripts/pure/comment-markers.ts";
 import {
-  CUT_COMMENT,
-  DRIVE_HEARTBEAT_PREFIX,
-  DRIVE_MARKER,
-} from "../../../scripts/pure/comment-markers.ts";
-import {
-  DEPS_LOCK_TTL_MS,
-  DEPS_TRIES,
   depsLockOf,
   lastRunOf,
   triesOf,
@@ -93,7 +86,6 @@ import {
   spaceOf,
   topicOf,
   ANSWERED_LABEL,
-  FAILING_GAP_MS,
   FAILING_LABEL,
   FAILING_LIMIT_MS,
   failingOf,
@@ -113,8 +105,6 @@ import {
   unstartedOf,
   WINDOW_SILENT,
   windowSilent,
-  POLL_SECONDS,
-  WAIT_TURN_SECONDS,
   WAIT_CEILING_SECONDS,
   waitStep,
   type HcAnswer,
@@ -157,19 +147,11 @@ import {
   type MachineHeartbeat,
   type Stop,
 } from "./pure/dashboard.ts";
-import {
-  dealt,
-  needsReading,
-  PASSED_LIMIT_MS,
-  READING_FRESH_MS,
-  type Deal,
-  type Weekly,
-} from "./pure/deal.ts";
+import { dealt, needsReading, READING_FRESH_MS, type Deal, type Weekly } from "./pure/deal.ts";
 import {
   candidatesOf,
   comeFailed,
   isAbove,
-  MOVE_RETRY_MS,
   newestKnown,
   seenIn,
   stepOf,
@@ -183,7 +165,6 @@ import {
   cleanupWaits,
   cutAtOf,
   holdWaits,
-  LONG_WAIT_MS,
   plan,
   readinessOf,
   roundOf,
@@ -198,7 +179,6 @@ import {
   queueChanges,
   queueOf,
   queueRowsOf,
-  QUEUE_POSTS_PER_ROUND,
   readyComment,
   readySinceOf,
   renderQueueBody,
@@ -220,7 +200,6 @@ import { takenFrom } from "./pure/standing.ts";
 import { addLetGo, cleanLetGo, dropLetGo, readLetGo } from "./let-go.ts";
 import {
   renderReturnComment,
-  RETURNED_PREFIX,
   returnContextOf,
   returnedSince,
   type ReturnOutcome,
@@ -264,260 +243,35 @@ const USAGE = `usage: drive.sh start [runs=<n>] [keep=<n>]   open the drive of t
 Each prints one JSON object and exits 0. Exit 1 is a usage error, or with start, stop or up an unexpected failure, with
 "drive: <message>" on stderr. Every object of start, stop and serve but {"status":"stop"} is {"status","report"}: report is the
 finished report in English lines, empty when there is nothing to say. Text from GitHub or from another tool stands in
-it as a JSON string literal.
+it as a JSON string literal. The statuses of start, stop and serve stand under each.
 
-start   {"status":"started"|"restarted","report"}: the drive session runs in a new tab, with Remote Control.
-        restarted: a drive terminal of this clone was there but its Claude Code had ended, so it was ended first.
-        Either way the ended run and ex-deps terminals of this clone are removed first, so the new drive takes
-        their issues over from their assignee and driving. Each removed run is first noted in annetaan-let-go.json,
-        so a round cleans up after it when another machine took its issue meanwhile.
-        The two arguments come in any order, each at most once.
-        runs is how many runs go at once. Without runs=<n> it is drive-runs, a whole number from 1 in the front
-        matter of ${SETTINGS_PATH} on origin's default branch, and ${DEFAULT_RUNS} without that line. A drive-runs that
-        cannot be read stops with settings before anything is ended or opened, with runs=<n> too. Only a new drive
-        reads it: a live one keeps its runs, whatever the file says.
-        keep is the whole percent, 0 to 100, of the 7-day usage window that room.sh check leaves unused before the
-        drive starts anything, ${KEEP_DEFAULT} without keep=<n>. It always leaves 20% of the 5-hour one. On a plan with
-        no 5-hour limit the 7-day window alone decides. runs and keep live in the drive terminal's labels
-        ${RUNS_LABEL} and ${KEEP_LABEL}. The label ${PLUGIN_LABEL} names the plugin directory
-        the drive works from.
-        {"status":"running","report"}: a live drive of this clone runs; runs=<n> and keep=<n> set its runs and keep,
-        and keep=<n> also removes ${HELD_LABEL}, so its next round reads the usage at the new keep.
-        When that drive is stopping, start takes the stop back by removing ${STOP_LABEL}, and report says so.
-        When the drive ended meanwhile, start opens a new one beside the old tab.
-        report also says how to keep this Mac awake, from the minutes of sleep under AC Power in pmset -g custom
-        and the power source in pmset -g batt; without pmset the drive starts all the same.
-stop    Takes no argument, needs neither Herdr.app nor GitHub nor the settings, and writes one label.
-        {"status":"none","report"}: no live drive of this clone runs. It writes nothing.
-        {"status":"stopping","report"}: the live drive carries ${STOP_LABEL}=asked now, or did already. The drive
-        starts neither a run nor ex-deps from then on, and ends once its runs and its ex-deps are done. report names
-        what it waits for, says that the drive sees the stop at its next look, within about ${POLL_SECONDS / 60} minutes, or that
-        someone has to say anything in its tab when its session works on nothing, and that start takes the stop back.
-serve   First it looks which copy of the plugin works. The session keeps the copy it was opened with, so that copy runs
-        the serve of a newer one and prints its answer unchanged. The copies are the installed one, which claude plugin
-        list names, the one ${PLUGIN_LABEL} names while its directory exists, and its own, the
-        highest plugin version first. None below its own version or below the one in that label is asked. A newer one
-        has to answer up within ${UP_LIMIT_MS / 1000} seconds first. When its up fails, the next copy is asked in the same call. When its
-        serve ends with no JSON object, the call returns failing with an empty report, and the next call asks the next
-        copy. ${MOVES_LABEL} keeps, as JSON, which copy failed when and why, and it is asked
-        again ${MOVE_RETRY_MS / 60_000} minutes later. With no newer copy that comes up, its own copy works.
-        The runs, their tabs and the labels runs and keep stay as they are in a move. The first round of the newer
-        version that does not fail tells the move and writes ${PLUGIN_LABEL}.
-        Then it runs rounds and returns once there is something to say. It runs a round at once when the turn herdr-core
-        counts for the terminal is not the one in the label ${ANSWERED_LABEL}: the session was started
-        or got a message since the last report. Otherwise it looks first, and so before every later round: it waits
-        ${POLL_SECONDS} seconds, or until a run or ex-deps terminal of this clone ended a turn, blocked, erred or exited, a
-        message came to its session, or the until of ${HELD_LABEL} came, at once when it is already past. It waits as the
-        drive, and looks again every ${WAIT_TURN_SECONDS} seconds while no run of the drive lives.
-        {"status":"message","report":""}: a message ended the wait. serve runs no round, so that the session reads the
-        message first, and removes ${ANSWERED_LABEL}, so that the next call runs a round at once.
-        It returns the report of a round
-        - asked for by a new turn or a message before it: told in full
-        - after news of a run or the held time of reason usage, when the round did not fail
-        - that started, closed, returned, released after a cut, superseded or cleaned up after a run
-        - that did not fail and states something else than ${SHOWN_LABEL} says
-        - that found a newer copy to move to: its events alone when nobody asked, so that the next call moves
-        and otherwise looks again. Before ${WAIT_CEILING_SECONDS} seconds have passed it returns the last round's status
-        with an empty report.
-        ${SHOWN_LABEL} is the sha256 of what the last told report of a round that did not fail stated:
-        the status, the plugin version the drive needs and why it does not run it, the issues left, the held reason,
-        keep and the until of usage, or the digest without its time, or what a stopping drive waits for, and which step failed on which issue, without the
-        error.
-        A report nobody asked for that states what the label says tells only its events, and is empty with none.
-        Without the label a report is told in full with the dashboard issue; otherwise a full report names the
-        dashboard only with a digest.
-        {"status":"failing","report"}: the round failed: gh, the network, origin's settings or any other step that is not
-        one issue's failed, or Herdr.app's window did not answer herdr-app ls, which printed {"error": "${WINDOW_SILENT}"}.
-        The next round is the retry, ${POLL_SECONDS} seconds later, whatever the until of ${HELD_LABEL} says.
-        The round edits the time of its heartbeat before it reads the settings, so while GitHub answers no other
-        drive takes over its issues, and its runs go on. The label ${FAILING_LABEL} keeps, as JSON, since when
-        the rounds fail, the last failed one and the first error. The first round that succeeds removes it, and so
-        does every stop of serve but not-drive. A round that began more than ${FAILING_GAP_MS / 60_000} minutes after the last failed
-        one starts a new streak. Once the rounds have failed for ${FAILING_LIMIT_MS / 60_000} minutes, serve stops failing, and its
-        message also tells the events of that last round. A failed round is told only when someone asked, with since
-        when, the first error and when the drive stops, or when it has events, with these alone. One that was asked
-        for removes ${SHOWN_LABEL}.
-        A step of one issue that fails does not fail the round: taking driving off, the label repair, closing a tab, the
-        return, the release, the cleaning after a lost run, the claim and a comment that keeps a wait. The round goes
-        on with the next issue, and the next round tries the failed one again, for as long as it fails. The terminal
-        of a return or a release that failed stays until then, and while a tab could not be closed no run starts on
-        its issue. Every report told in full, failing ones too, names each such issue with what the drive
-        could not do and the error.
-        Any other error of herdr-app, and any of hc, stops herdr at once.
-        A round keeps one open issue labelled ${DRIVE_DASHBOARD_LABEL} as the dashboard of every drive of the repository: it
-        reopens the lowest closed one or creates one when none is open, and closes every open one but the lowest.
-        Each drive keeps one heartbeat comment there with its plugin version and the issues it runs, for people to read,
-        and edits its time first in every round, before it reads the settings, the comments and then the issues it
-        decides from, and the rest at the end of the round. The section ## Drives of the dashboard lists the plugin
-        version of each heartbeat, such as 0.162.0, "0.162.0 (working tree)" for a drive that does not run from an
-        installed copy, or unknown for a heartbeat without one, with ", silent" once the heartbeat is untouched for
-        ${HEARTBEAT_STALE_MS / 60_000} minutes. A drive that is stopping writes "Stop: stopping, waits for #<n>, ex-deps" into its heartbeat, or
-        "waits for nothing", and "Stop: stopped" in its last round. The section shows the same after the version, and a
-        stopped drive is not also called silent.
-        A drive starts nothing on an old plugin version, neither ex-deps nor a run. Each round takes the highest
-        released version of the heartbeats that are not silent, the live lock of ex-deps, the line Last run: of its
-        dashboard, the installed copy and the label ${PLUGIN_LABEL}. A version that is missing,
-        malformed or of a working tree counts for nothing, and no drive moves to a lower one. While that version is above
-        the drive's own, the round starts nothing, offers the other members no free slot and reads no usage. It judges,
-        closes and returns runs as always. When the newer copy is installed here, the next call of serve moves to it.
-        When it is not, and auto updates of the marketplace are on in Claude Code, the round runs
-        claude plugin update for the installed entry, with a limit of ${UPDATE_LIMIT_MS / 60_000} minutes. An update that fails is tried again
-        ${MOVE_RETRY_MS / 60_000} minutes later, and ${MOVES_LABEL} keeps it. With auto updates off, or from a
-        working tree, the round updates nothing. ${MOVES_LABEL} also keeps the newer version claude plugin
-        list named last, which counts as the installed one while the list cannot be read. A drive held back that way writes "Needs: <version>: <why>" into its
-        heartbeat, its line under ## Drives says so, and its report tells it once, with what the user can do.
-        Who holds an issue
-        is read from the issue alone, its assignee and driving. One labelled driving whose assignees all have a
-        heartbeat untouched for ${HEARTBEAT_STALE_MS / 60_000} minutes is taken over by another login; one assigned to the drive's login and
-        labelled driving that no drive terminal holds is an orphan, and the drive takes it over itself, once a fresh
-        read of the issue still shows it open, assigned to it and labelled driving, with no ask and not taken by a
-        person. Otherwise it writes nothing on it. An issue labelled doing is a person's: no
-        drive takes it over, starts it or goes on running it. Each round takes driving off every open issue that
-        carries both. A takeover from another login first writes "Taking over: #<n> from <login>" into the drive's
-        own heartbeat, reads the comments again, and is dropped with nothing written on the issue when the other
-        heartbeat was edited or gives the issue back meanwhile. Before the drive gives an issue back, it writes
-        "Giving back: #<n>" into its own heartbeat and reads the comments again. When another heartbeat
-        announces by then that it takes the issue from this login, the drive writes nothing on the issue and closes the
-        tab. No drive takes over an issue that a silent heartbeat gives back. An issue another heartbeat announces
-        it takes from this login is not this drive's to run: it closes a live run on it, starts none and writes
-        nothing on it. No drive starts an announced issue that is assigned to nobody. The drive reads the lock of ex-deps on the lowest open issue labelled
-        ${DEPS_DASHBOARD_LABEL} and holds none: while that lock is live, whoever holds it, the drive starts nothing,
-        neither ex-deps nor a run. ex-deps takes and releases the lock itself, and the lock lapses
-        ${DEPS_LOCK_TTL_MS / 60_000} minutes after its last refresh. Otherwise ex-deps starts when an issue's present text is
-        not judged and was tried fewer than ${DEPS_TRIES} times by both of two counts, but never in the round that closes an
-        ex-deps terminal. One count is ## Stale in the body of that issue, which ex-deps writes. The other is the
-        drive's own, for a text the drive reads as not judged and ex-deps does not, as two plugin versions can:
-        ${DEPS_STARTS_LABEL} keeps, as JSON, the drive's plugin version and for each issue the start of its
-        text's fingerprint and how often this drive started ex-deps while it read that text as not judged. The drive
-        writes it right before each start. A count ends when the text changes, the issue is closed, the drive's version
-        is another one or the drive is started again in a new terminal, and not when the drive reads the text as judged.
-        The drive edits the dashboard's body whenever it differs from what it
-        renders, with no lock. A run starts only after the
-        drive's login won the claim on its issue. The drive reads the issue again, and drops the claim or the takeover
-        with nothing written on it when, since the round read it, the issue was closed, labelled ask or doing, or
-        assigned to a login that is neither the drive's nor a silent one it takes over from. Then it takes
-        the silent login off in a takeover, assigns the issue to its own and reads the issue once more. When
-        another login's assigned event is the earliest, or the issue carries ask by then, because another drive
-        returned it meanwhile, it takes its login off. When its login is not on the issue any more, or a person took
-        the issue and labelled it doing, it writes nothing more and starts nothing. Otherwise it adds driving
-        and starts the run. When a call fails from the assignment on, the drive reads the issue once more and takes its
-        login off, unless that read shows the issue labelled driving and won by its login, or taken by a person. An
-        issue whose claim failed keeps no slot: ${UNSTARTED_LABEL} keeps, as JSON, each one whose last claim
-        failed, with its error, until it is tried again or can start no more. A round plans one more start for each of
-        them that can start, and stops starting once its free slots are filled. Until then they stay in the report,
-        also while no slot is free. A run that stopped is returned on its issue: the drive announces the give-back, reads the
-        issue, posts a comment that starts ${RETURNED_PREFIX} when it still holds the issue and wrote none since the
-        run's terminal was created, adds the label ask, takes its login and driving off and
-        removes the tab. A return that failed after its login was already off the issue is finished in the next
-        round, which takes driving off, removes the tab and tells it as handed back, while the issue carries ask and
-        is still assigned to nobody. When a person took the issue and labelled it doing by then, it writes nothing on the
-        issue and removes the tab. A run whose tab was closed is released: the drive announces the give-back, reads the
-        issue, takes its login and driving off in one edit while it still holds it, and then removes the terminal. A run
-        that cut its issue into planned issues is released the same way once it ended, asked, erred or exited, and
-        nothing else is written on the issue: it cut it when the comment ${CUT_COMMENT} on the issue says complete and
-        the drive's login wrote it no earlier than the run's terminal was created. The planned issues block the
-        issue, so it starts again only once none of them is open. A release that failed after its login was off the
-        issue is finished in the next round, which removes the terminal and tells the run as one that cut its issue.
-        An issue labelled ask and driving that is assigned to the drive's login and that no drive terminal holds is
-        a return that stopped halfway: it starts again once ask is removed.
-        When a run goes on whose issue lacks driving or carries ask, the drive reads the issue again and, while it
-        still holds it, adds driving back, and removes ask when another login added it right after its own comment
-        that starts **[ex-drive]** Returned:. An ask anyone else added stays.
-        A run whose tab the drive closes because its issue was lost is noted in annetaan-let-go.json in the clone's
-        git directory. Each later round reads that issue again. Once a login with a heartbeat holds it, closed or
-        labelled driving, the drive cleans up what the run left: it closes the run's open pull requests, deletes
-        its branches on origin and here, and removes its worktrees after moving their work reports to the main
-        clone. It leaves the default branch and a branch whose commit on origin is not the run's. When a
-        person took the issue, or it is this login's again, it deletes nothing and drops the note. Otherwise the
-        note waits. A step that fails is tried again in every round. A run's worktrees are those whose
-        annetaan-run.json, which the worktree's creation writes into its git directory, names the run's terminal.
-        Issues go to the member with the most weekly usage to spare. The drive starts ex-deps and its own orphans
-        whatever is left. Every other issue that can start is dealt out, first the ones begun (a silent machine's
-        issues), then the new ones. Within each of these, and within the drive's own orphans, the issue that the most
-        open issues wait for, directly or through others, goes first. Equal ones go by the fewest others that
-        can start now and are likely to conflict with them, counted again after each one taken, then by number.
-        An issue starts only when its files are likely to conflict neither with those of an issue worked on now,
-        in the set or outside it, nor with those of one that comes before it: the drive's own orphans, then the
-        begun ones, whether or not they can start, then the new ones picked in this round. An orphan or a begun issue
-        that was cut and that an open issue still blocks holds back none: its planned issues touch the same files and
-        have to be merged first. An issue's files are
-        those of its design comment while its title and body are the ones the design was posted for, and those of
-        its ex-deps record otherwise. A file the record names with no part conflicts only with a wide change. A
-        design starts no issue ex-deps has not judged.
-        An issue waits from the time a drive could first start it and did not until a run starts on it or it can start
-        no more, whatever stops the drives meanwhile: the usage, an old plugin version, a running ex-deps, no free slot or a likely conflict.
-        The wait is one comment, **[ex-drive]** Ready: #<n>, on one open issue labelled ${QUEUE_DASHBOARD_LABEL},
-        which the drive keeps as it keeps the dashboard, and it starts when GitHub created the comment. Each round
-        reads these comments before it reads the issues. After its claims it posts a comment for each issue that waits
-        and has none, at most ${QUEUE_POSTS_PER_ROUND} in a round and the lowest numbers first, deletes those of the
-        issues that wait no more and keeps the oldest of several on one issue. A comment stays while the drive cannot
-        tell: ex-deps has not judged the issue's present text, its claim was tried and no run started, its lost run's
-        tab could not be closed, or another heartbeat announces it. The body of that issue lists the waits, the
-        longest first and as many as fit into it, and the dashboard counts all of them in its line Ready, not started.
-        The dashboard, too, cuts a list that is too long and says how many lines it left out. In each round one issue
-        at most, the one of the begun and the new ones that waited longest, and at least ${LONG_WAIT_MS / 3_600_000}
-        hours, goes before the others of its group. While only a drive's run or an issue picked before it is in its
-        way, it keeps its place: no issue of its group that is likely to conflict with it starts. One behind a
-        person's work or an issue labelled ask is passed over, and the next longest wait takes the place.
-        The member with the most spare takes as many as its free slots, then the next one, equal spares by login. A
-        member's spare is (100 - keep - the percent of the 7-day window used) divided by the hours from its reading
-        to the window's reset, at least 1, in percent per hour. The members are this drive and every other one
-        whose heartbeat is not silent and shows a free slot and a reading at most ${READING_FRESH_MS / 60_000} minutes
-        old. Each drive writes the percent used, the reset, its keep and the time it read them into its heartbeat, and
-        every drive computes the spare from them. A member whose reading is missing or older is dealt nothing until it
-        writes a new one, and holds nobody back.
-        It reads the usage in every round that could start something, except while it is held and its last reading is
-        younger than ${READING_FRESH_MS / 60_000} minutes, and while ex-deps runs on any machine also when the
-        reading is missing or older than ${READING_FRESH_MS / 60_000} minutes, with a free slot and no held time ahead. An
-        issue this drive first left ${PASSED_LIMIT_MS / 60_000} minutes ago or more starts here whatever the order says.
-        {"status":"going","report"}: a terminal still works, or a run started now.
-        {"status":"waiting","report"}: nothing of this drive works, it had room and started nothing, and it left
-        an issue to another member.
-        {"status":"held","report"}: something could start, but room.sh check --keep <keep> said wait, so nothing
-        started; runs going go on. The report gives room.sh's time to look again as a local time, and why: the
-        windows of usage, the 5-hour one only on a plan with a 5-hour limit, or a usage that could not be read.
-        The drive terminal's label ${HELD_LABEL} keeps room.sh's line as JSON with readAt, the time of the
-        reading. While its until is ahead, a round reads the usage again only once readAt is
-        ${READING_FRESH_MS / 60_000} minutes old, and reports the kept line until then. Every round that is not held
-        removes the label.
-        {"status":"stopping","report"}: ${STOP_LABEL} is asked. The round reads it after the give-backs and the
-        cleaning, and once more before each start, and starts nothing more once it is there; a claim under way is
-        finished. A stopping round offers no free slot, reads no usage, runs no claude plugin update and leaves
-        ${MOVES_LABEL} as it is. serve still moves to a newer copy that is installed. Everything else goes on:
-        closing, returning, releasing, the labels, the cleaning, the waits and the dashboards. The report names what the
-        drive waits for, a terminal whose closing, return or release failed among them. A round that began with no run
-        and no ex-deps terminal, ended ones included, is the last one. After it serve reads the label again. Still
-        asked, it sets the label to stopped, removes ${ROLE_LABEL} and stops with stopped, the last round's report in
-        its message. From then on every serve in that terminal stops with stopped at once, and start opens a new drive.
-        When the stop was taken back meanwhile, it returns idle with the events of the round alone, and the next call
-        runs a round at once. A failed round never ends the drive this way.
-        {"status":"idle","report"}: nothing works and nothing can start. The report carries the digest of the
-        last 24 hours: the pull requests merged into the default branch, with the issues each closes and the
-        titles of its ## Run decisions section, the open issues labelled decision created since then, and what
-        waits on the user.
-        A run that reports done after its issue closed is finished, unless the issue is assigned to other logins
-        by then: the drive lost that one.
-        Each report names the runs started, the runs that finished, the runs that stopped and were returned on
-        their issue, the runs that cut their issue into planned issues, and the runs whose issue another
-        login holds now, whose issue a person took and labelled doing, or whose issue another login announced it
-        takes from this one, each killed and removed.
-        A run whose tab was closed counts with the last when its give-back met such an announcement or a person's
-        take, and a run that stopped also when its issue was lost or closed before its return: the drive takes its
-        login off when it is still there, unless a person took the issue. Nothing else is written on their
-        issues, but driving comes off an issue a person took. An ex-deps terminal finished once its turn is over,
-        done or idle, and is never counted with the last. A report also names each lost run the drive cleaned up
-        after, with the pull requests, branches and worktrees it removed, and a cleaning that failed, once per error.
-        What waits on the user in a digest: issues of the set whose present text ex-deps tried ${DEPS_TRIES} times
-        and did not judge, left out of the pick until they are edited or the user runs ex-deps; those this drive started
-        ex-deps ${DEPS_TRIES} times or more for and still reads as not judged, with the plugin version of the drive and the one
-        in the line Last run: of ex-deps's dashboard, left out until the drive reads them as judged; an open ask, decision or
-        excluded issue and the issues it holds back; an issue no drive terminal holds, with its pull requests: one
-        labelled doing that is unassigned or assigned to the drive's login, one assigned to that login without driving,
-        by hand or as a claim cut short leaves it, or one that another
-        heartbeat announces, taken from this login or assigned to nobody; and a merged target cleanup.sh list
-        still holds.
-up      {"status":"up","version"}: this copy runs, in a terminal of a drive, with this plugin version. It takes no
-        argument, changes nothing and prints no stop: anywhere else it exits 1.
+start   Opens the drive session in a new tab, with Remote Control. The two arguments come in any order, each at most once.
+        runs=<n>  how many runs go at once. Without it drive-runs, a whole number from 1 in the front matter of
+                  ${SETTINGS_PATH} on origin's default branch, and ${DEFAULT_RUNS} without that line. A drive-runs
+                  that cannot be read stops with settings, with runs=<n> too, unless a live drive runs.
+        keep=<n>  the whole percent, 0 to 100, of the 7-day usage window left unused, ${KEEP_DEFAULT} without it.
+        "started"     the drive runs in a new tab.
+        "restarted"   the same, after a drive of this clone whose Claude Code had ended was removed.
+        "running"     a live drive of this clone runs. The arguments given are set on it, and a stop asked of it is
+                      taken back.
+stop    Takes no argument and needs neither Herdr.app nor GitHub nor the settings.
+        "none"        no live drive of this clone runs, and nothing was written.
+        "stopping"    the live drive is asked to stop now, or was already.
+serve   Takes no argument. It returns once there is something to say, and within ${WAIT_CEILING_SECONDS} seconds with an empty
+        report otherwise.
+        "message"     a message to the session ended the wait and no round ran. The report is always empty. The session
+                      reads the message, and the next call runs a round at once.
+        "going"       a run or ex-deps works, or a run started now.
+        "waiting"     nothing works, and an issue was left to another member.
+        "held"        something could start, but the usage has no room.
+        "stopping"    the drive was asked to stop and waits for what still goes.
+        "idle"        nothing works and nothing can start. The report carries the digest. It is also the status when a
+                      stop was taken back during the last round, with the events of that round alone.
+        "failing"     the round failed, and the next call tries again. The report is empty when the serve of a newer
+                      version printed no JSON object.
+up      {"status":"up","version"}: this copy runs in the terminal of a drive, with this plugin version. It takes no
+        argument, changes nothing and prints no stop: anywhere else it exits 1. The serve of an older version gives it
+        ${UP_LIMIT_MS / 1000} seconds to answer.
 Between versions: a session keeps the SKILL.md it was opened with, and its serve starts the one of a newer version. So
 every later version keeps these as they are: the subcommands serve and up with no argument, one JSON object on stdout
 with status and report or message, and the labels ${CLONE_LABEL}, ${RUNS_LABEL},

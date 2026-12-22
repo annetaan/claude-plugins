@@ -568,7 +568,8 @@ nothing until then, and that a drive is stopping and what it waits for, or has s
 began. A wait goes on while the drives are stopped, hold for usage or are full, and ends when a run starts on the issue
 or it can start no more, such as when another issue blocks it or you take it. It is one `**[ex-drive]** Ready: #<n>`
 comment there: when you delete one, the wait begins again. The drive creates both issues, or opens them again when
-someone closed them, and edits their bodies whenever they changed.
+someone closed them, and edits their bodies whenever they changed. It keeps one of each: when several are open, the
+lowest number stays and the drive closes the others.
 
 Closing a run's tab by hand gives its issue back: the drive takes your account and `driving` off it, and when you took
 the issue by hand meanwhile, it only closes the tab. When GitHub does not take that edit, the drive tries it again at
@@ -599,7 +600,8 @@ A whole round can fail too: GitHub or the network does not answer, or Herdr.app'
 its runs going and tries again 2 minutes later, without a word unless you ask or the round had started or closed
 something before it failed. While GitHub answers, a failed round still keeps the drive's comment on the
 `drive-dashboard` issue fresh, so no other drive takes over its issues. Once the rounds have failed for 30 minutes, the
-drive stops and tells the first error. Say anything to it once that is fixed, and it goes on.
+drive stops and tells the first error. An error of Herdr.app or herdr-core other than a window that does not answer
+stops it at once. Say anything to it once that is fixed, and it goes on.
 
 The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its
 [settings file](#levels), and stops starting runs when that is turned off. One drive runs per clone. Run the skill
