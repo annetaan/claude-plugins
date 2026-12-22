@@ -11,7 +11,6 @@ const printing = (answer: unknown): RunResult => ({
 
 test("loopStep calls serve again after any status but stop, and says its report", () => {
   for (const status of [
-    "message",
     "going",
     "waiting",
     "held",

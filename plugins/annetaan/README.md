@@ -558,14 +558,14 @@ not there, and tries again every 10 minutes after a failure. Update the plugin y
 A drive from a working tree never moves: close it and start it from an installed plugin. A drive never moves to a lower
 version.
 
-A drive opened with 0.162.0 or older does not know how to move. Close its tab once, update the plugin and run
-`/annetaan:ex-drive` again. A drive opened with 0.163.0 moves, but its session does not know the message "stop": use
-`/annetaan:ex-drive stop` there. After that stop, a message in its tab is answered with "serve ran outside the drive
-terminal", and starts nothing either.
+0.167.0 and older opened the drive as a Claude Code session. Such a drive does not move to this version. It goes on in
+the version it has, sees its runs through, starts nothing more and says why. `/annetaan:ex-drive` and
+`/annetaan:ex-drive stop` say the same and leave it alone. Once its runs are done, close its tab, update the plugin if
+you have not yet, and run `/annetaan:ex-drive`. A drive opened with 0.162.0 or older does not notice a newer version and
+goes on starting runs, so do the same without waiting for its runs. Closing its tab ends them, and the new drive takes
+their issues over.
 
-Older versions opened the drive as a Claude Code session. Such a drive goes on in its session and moves to newer versions
-as before, and `/annetaan:ex-drive` and `/annetaan:ex-drive stop` find it. The other way round does not work: a Claude
-Code session of the clone that still has such an older version loaded does not know the drive as a program. Its
+A Claude Code session of the clone that still has 0.167.0 or older loaded does not know the drive as a program. Its
 `/annetaan:ex-drive stop` says that no drive runs, and its `/annetaan:ex-drive` ends the live drive with its runs and
 opens another. After the update, restart each open session of the clone, or run `/reload-plugins` in it, before you use
 the skill there.

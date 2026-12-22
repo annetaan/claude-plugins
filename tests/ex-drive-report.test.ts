@@ -548,20 +548,28 @@ test("start tells the drive, its usage line and the Mac advice for each case", (
   );
 });
 
+const OPENS: Readonly<Record<Subcommand, string>> = {
+  start: "No drive was opened: ",
+  stop: "The drive was not asked to stop: ",
+  serve: "The drive stopped: ",
+  up: "",
+  loop: "The drive stopped: ",
+};
+
 test("each stop says what it means and what to do after start and after serve, with its detail quoted", () => {
   for (const reason of REASONS) {
     for (const during of SUBCOMMANDS) {
       const text = stopMessage(reason, during, 'a "b"\nc');
-      has(
-        text,
-        `${during === "stop" ? "The drive was not asked to stop" : "The drive stopped"}: ${STOP_MEANINGS[reason]}.`,
-      );
+      assert.equal(text.split("\n")[0], `${OPENS[during]}${STOP_MEANINGS[reason]}.`);
       has(text, 'Detail: "a \\"b\\"\\nc"');
       if (reason === "not-drive") {
         has(text, "Start the drive with /annetaan:ex-drive: serve runs only in its tab.");
       } else if (reason === "stopped") {
         has(text, "/annetaan:ex-drive starts a new drive.");
         has(text, "Nothing typed in this tab starts a round again, and you can close the tab.");
+        hasNot(text, "Fix it");
+      } else if (reason === "session") {
+        has(text, "Once its runs are done, close its tab and run /annetaan:ex-drive.");
         hasNot(text, "Fix it");
       } else if (during === "start") {
         has(text, "Fix it and run /annetaan:ex-drive again.");

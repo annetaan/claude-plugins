@@ -585,7 +585,8 @@ export type StopReason =
   | "settings"
   | "herdr"
   | "failing"
-  | "stopped";
+  | "stopped"
+  | "session";
 
 export type Subcommand = "start" | "stop" | "serve" | "up" | "loop";
 
@@ -600,6 +601,7 @@ export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
   herdr: "Herdr.app or herdr-core refused a step, or Herdr.app is not running",
   failing: `its rounds have failed for ${FAILING_LIMIT_MS / 60_000} minutes`,
   stopped: "it was asked to stop, and none of its runs is left",
+  session: "the drive is a Claude Code session, which this version cannot run",
 };
 
 const LOOK_AGAIN =
@@ -619,16 +621,24 @@ const remedyOf = (reason: StopReason, during: Subcommand): string => {
       return "Start the drive with /annetaan:ex-drive: serve runs only in its tab.";
     case "stopped":
       return "/annetaan:ex-drive starts a new drive. Nothing typed in this tab starts a round again, and you can close the tab.";
+    case "session":
+      return "Once its runs are done, close its tab and run /annetaan:ex-drive.";
     default:
       return FIXES[during];
   }
 };
 
+const OPENINGS: Readonly<Record<Subcommand, string>> = {
+  start: "No drive was opened: ",
+  stop: "The drive was not asked to stop: ",
+  serve: "The drive stopped: ",
+  up: "",
+  loop: "The drive stopped: ",
+};
+
 export const stopMessage = (reason: StopReason, during: Subcommand, detail: string): string =>
   [
-    during === "stop"
-      ? `The drive was not asked to stop: ${STOP_MEANINGS[reason]}.`
-      : `The drive stopped: ${STOP_MEANINGS[reason]}.`,
+    `${OPENINGS[during]}${STOP_MEANINGS[reason]}.`,
     remedyOf(reason, during),
     ...(detail === "" ? [] : [`Detail: ${quoted(detail)}`]),
   ].join("\n");
