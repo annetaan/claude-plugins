@@ -51,7 +51,8 @@ code each step stands for:
 - **The move to a newer version** (`stepOf`, `candidatesOf` and `newestKnown` in `scripts/pure/move.ts`, `newerCopy` and
   `servedBy` in `drive.ts`): a heartbeat, an ex-deps lock and what the last finished ex-deps run left each name a plugin
   version. A tick takes the highest of the ones it reads on heartbeats that are not silent, on the live lock and from
-  the last run, of the installed version and of the version its drive worked in before (`label`). While that one is above
+  the last run, of the installed version and of the version its drive worked in before (`label`). In the code, one that is
+  missing, malformed or of a working tree counts for nothing. While the highest is above
   the drive's own, the tick starts nothing (`behind`) and judges its terminals as always. The marketplace gets a newer
   version (`releases`), up to `NEWEST`. A machine gets it installed (`installs`), by its drive's update or by the person.
   An update that fails changes nothing, so it is that step not happening. Between two ticks a drive goes on in the
@@ -67,7 +68,9 @@ code each step stands for:
   machines and the announcements, and stores it nowhere. Whether a drive holds an issue is read from the issue alone:
   its login and `driving`. The `Issues:` line of a machine comment only keeps a run of another drive out of the
   list of issues that hold back others (`runElsewhereOf`). No start or write on an issue depends on it, and the model
-  leaves it out.
+  leaves it out. On the dashboard that list counts no orphan of a drive among the issues held back
+  (`sharedCandidatesOf`), because the other drives cannot tell one from a run and every drive has to render the same
+  body. The report of a drive counts its own orphans, and names no such issue while the drive is stopping.
 - **The heartbeat and the takeover** (`heartbeatAt`, `silentMachinesOf`, `takeable` and `contestedIssuesOf` in
   `scripts/pure/dashboard.ts`, `claimStep` in `scripts/pure/claim.ts`): each tick starts by refreshing its heartbeat and ends
   by writing it. A heartbeat older than 15 minutes, three steps, marks its machine dead, and every issue that carries

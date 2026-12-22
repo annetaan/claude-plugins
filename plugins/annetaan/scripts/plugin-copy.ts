@@ -28,7 +28,7 @@ type InstalledPlugin = Installed & { readonly kind: "installed" };
 
 const LIST_LIMIT_MS = 60_000;
 
-export const UPDATE_LIMIT_MS = 3 * 60_000;
+const UPDATE_LIMIT_MS = 3 * 60_000;
 
 const MANAGED_SETTINGS =
   process.platform === "darwin"
