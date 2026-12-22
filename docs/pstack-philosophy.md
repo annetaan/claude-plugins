@@ -574,7 +574,7 @@ could enforce goes to a backlog rather than into prose.
   left ([`roles/design.md`](../plugins/annetaan/skills/workflow/roles/design.md#detailing-a-task)). A run that stops with no
   pull request leaves an entry in the clone's `IMPOSSIBLE.md`, kept out of git through `/IMPOSSIBLE.md` in
   `.git/info/exclude`, with what was missing and the models it ran on, and `/annetaan:settings` lists the entries again
-  when the level, the runner or the models change
+  when it researches the level and the level, the runner or the models have changed
   ([`standalone.md`](../plugins/annetaan/skills/workflow/standalone.md#recording-a-stop)). No skill edits another
   skill from what a session learned.
 

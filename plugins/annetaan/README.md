@@ -176,8 +176,8 @@ and carries it in one run, one commit per task.
 
 A run that stops with no pull request leaves one entry in `IMPOSSIBLE.md` at the root of your clone, kept out of git
 through `/IMPOSSIBLE.md` in `.git/info/exclude`: what it tried, why it stopped, what was missing, and the models it ran
-on ([What it leaves behind](skills/workflow/README.md#what-it-leaves-behind)). `/annetaan:settings` lists those entries
-again when the level, the runners or the models change.
+on ([What it leaves behind](skills/workflow/README.md#what-it-leaves-behind)). When `/annetaan:settings` researches the level, it
+lists the entries that ran on other models than the choice gives.
 
 A run whose session ended goes on in a new one: ask to resume the workflow run, and it reads where the run stands
 from its worktree, asks once whether to go on as planned or change the plan, and picks it up there.
@@ -263,14 +263,24 @@ flowchart TD
 ### settings
 
 `/annetaan:settings` ([details](skills/settings/SKILL.md)) proposes your repository's settings: the level it runs at, the
-runners, whether express mode is on and `decisions` (see **Levels** under **Agents**). It reads the `Level:` and `Phase:` lines of the pull requests merged since the settings file's `evaluated`
+runners, whether express mode is on and `decisions` (see **Levels** under **Agents**).
+
+With a valid settings file, it shows the current settings and asks right away, in one call: keep the level or research a
+recommendation, which agents run on `agy`, whether express mode is on, and whether a run files its decisions as issues,
+writes them into the pull request body or asks you. It asks once more when you picked both express mode and asking. Keep
+the level, and it writes only what you changed and leaves the `evaluated` and `review-by` dates alone, or ends when
+nothing changed.
+
+When you ask for a recommendation, or when there is no valid settings file, it researches the level, which takes
+minutes. It reads the `Level:` and `Phase:` lines of the pull requests merged since the settings file's `evaluated`
 date, which of those pull requests were reverted or fixed on the same lines within 14 days, both also per runner of the
 design session, how each standalone run's design answered its design review and which rejected findings a fix pull
 request proved right within 14 days, and an evaluator reads the code for how tidy the design is and how hard the problems are. Each
 number comes with a note when ten or fewer runs stand behind it, since ten runs is not enough to compare two designs. It shows the proposal with its
-reasons and asks, in one call, which level to use, which agents run on `agy`, whether express mode is on and whether a
-run files its decisions as issues, writes them into the pull request body or asks you, then once more when you picked both express mode and asking, and lists the runs in your clone's `IMPOSSIBLE.md`
-that stopped on other models than the choice gives, so you can pick some to run again. Then it works in a
+reasons and asks which level to use, with the other questions in the same call when it has not asked them yet. It also
+lists the runs in your clone's `IMPOSSIBLE.md` that stopped on other models than the choice gives, so you can pick some to run again.
+
+It works in a
 [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-settings.md`,
 commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
 except for adding your answers to `.worktreeinclude`, which it proposes in a pull request of its own.
@@ -806,7 +816,7 @@ review-by: 2027-02-21
 
 Each workflow run ends its pull request body with a `Level:` line: the level it ran at, its source, the runner of its
 design session, and how many review rounds and findings it had, after one `Phase:` line per phase with its start and end.
-`/annetaan:settings` proposes a new level from those lines and the code.
+When `/annetaan:settings` researches the level, it proposes one from those lines and the code.
 `level.sh history <dir> [--since <YYYY-MM-DD>]`, run from the plugin's `scripts/`, prints what it reads in one JSON
 object: the `Level:` lines grouped by level and source, the revert and 14-day fix rates per design runner in
 `designRunners`, and per run the taken and rejected answers in the `## Design review` section of its issue's
