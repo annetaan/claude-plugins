@@ -44,6 +44,8 @@ export const FAILING_GAP_MS = 10 * 60_000;
 
 export const DRIVE_TAB = "ex-drive";
 
+export const DRIVE_AGENT = "ex-drive";
+
 export const DEFAULT_RUNS = 2;
 
 export const POLL_SECONDS = 120;
@@ -51,8 +53,6 @@ export const POLL_SECONDS = 120;
 export const WAIT_TURN_SECONDS = 30;
 
 export const WAIT_CEILING_SECONDS = 86_400 - 600;
-
-export const DRIVE_BASH_MAX_MS = 86_400_000;
 
 export type AppTab = {
   readonly id: string;
@@ -369,24 +369,7 @@ export const topicOf = (start: Start): string =>
 const promptOf = (start: Start): string =>
   start.kind === "deps" ? "/annetaan:ex-deps" : `/annetaan:ex-workflow ${start.url}`;
 
-export const serveArgv = (space: string, plugin: string, script: string): readonly string[] => [
-  "env",
-  `BASH_MAX_TIMEOUT_MS=${DRIVE_BASH_MAX_MS}`,
-  "claude",
-  "--remote-control",
-  remoteName(space, DRIVE_TAB),
-  "--restricted",
-  "--plugin-dir",
-  plugin,
-  "--tools",
-  "Bash",
-  "--permission-mode",
-  "dontAsk",
-  "--allowedTools",
-  `Bash(${script} *)`,
-  "--",
-  "/annetaan:ex-drive serve",
-];
+export const loopArgv = (script: string): readonly string[] => [script, "loop"];
 
 export const driveLabels = (
   main: string,

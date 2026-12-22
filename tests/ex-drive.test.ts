@@ -23,11 +23,10 @@ import { designComment } from "../plugins/annetaan/scripts/pure/design-review.ts
 import {
   childRun,
   DEFAULT_RUNS,
-  DRIVE_BASH_MAX_MS,
+  DRIVE_AGENT,
   driveLabels,
   driveTerminalOf,
   POLL_SECONDS,
-  serveArgv,
   WAIT_CEILING_SECONDS,
   type Start,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
@@ -223,9 +222,9 @@ const drive = (
   copy = plugin,
 ): Terminal => ({
   address: "t1",
-  agent: "claude-code",
+  agent: DRIVE_AGENT,
   state: "live",
-  status: { state: "idle" },
+  status: { state: "working" },
   status_ms: CREATED,
   created_ms: CREATED,
   labels: {
@@ -722,7 +721,7 @@ test("a round with express true and decisions pr goes on", () => {
   }
 });
 
-test("start opens the ex-drive tab with the restricted serve argv", () => {
+test("start opens the ex-drive tab with drive.sh loop", () => {
   setup({ tabs: { main: ["t0"] } });
   const got = ran(["start"], "t0", started);
   assert.deepEqual(Object.keys(got.out), ["status", "report"]);
@@ -730,41 +729,18 @@ test("start opens the ex-drive tab with the restricted serve argv", () => {
   const told = reportOf(got.out);
   assert.match(told, /^The drive runs in the tab ex-drive, terminal t9, with 2 runs at once\.$/mu);
   assert.match(told, /20% of the 5-hour usage window and 10% of the 7-day one stay unused/u);
-  assert.match(told, /in the Claude app as "proj: ex-drive" within seconds/u);
+  assert.match(told, /^It prints its reports in that tab, in English/mu);
   const tabNew = got.calls.find((call) => call[2] === "tab.new");
   assert.deepEqual(JSON.parse(tabNew?.[3] ?? "null"), {
     space: "s1",
     name: "ex-drive",
     folder: work,
-    argv: serveArgv("proj", plugin, join(plugin, "skills/ex-drive/scripts/drive.sh")),
+    argv: [script, "loop"],
     focus: false,
   });
-  assert.deepEqual(serveArgv("proj", "/p", "/p/drive.sh"), [
-    "env",
-    "BASH_MAX_TIMEOUT_MS=86400000",
-    "claude",
-    "--remote-control",
-    "proj: ex-drive",
-    "--restricted",
-    "--plugin-dir",
-    "/p",
-    "--tools",
-    "Bash",
-    "--permission-mode",
-    "dontAsk",
-    "--allowedTools",
-    "Bash(/p/drive.sh *)",
-    "--",
-    "/annetaan:ex-drive serve",
-  ]);
   assert.deepEqual(hcCalls(got.calls, "label"), [
     ["label", "--json", "t9", ...driveLabels(work, 2, 10, plugin)],
   ]);
-  assert.ok(
-    !childRun(work, SPACE, { kind: "workflow", issue: 5, url: "u" }, drivePath, SESSION).some(
-      (arg) => arg.includes("BASH_MAX_TIMEOUT_MS"),
-    ),
-  );
 });
 
 const SETTINGS_FILE = ".claude/annetaan-settings.md";
@@ -887,7 +863,7 @@ test("start tells how to keep this Mac awake from what pmset prints", () => {
       "restarted",
       { sleep: 1, power: "ac" },
       [{ ...drive(), agent: null }],
-      [/its Claude Code had ended/u, /^sudo pmset -c sleep 1$/mu],
+      [/its program had ended/u, /^sudo pmset -c sleep 1$/mu],
     ],
     ["running", { sleep: 0, power: "ac" }, [drive()], [/keep the machine online/u]],
   ];
@@ -1836,18 +1812,8 @@ test("serve stops herdr when the drive's terminal is gone for hc wait", () => {
   assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "herdr"]);
 });
 
-test("the Bash timeout of drive.sh serve in the serve section is above serve's ceiling", () => {
-  const skill = readFileSync(join(plugin, "skills/ex-drive/SKILL.md"), "utf8");
-  const found =
-    /`timeout` set to (?<ms>[0-9]+):\n\n```bash\n\$DRIVE\/scripts\/drive\.sh serve\n```/u.exec(
-      skill,
-    );
-  assert.ok(
-    found?.groups !== undefined,
-    "the serve section names no Bash timeout for drive.sh serve",
-  );
-  assert.equal(Number(found.groups["ms"]), DRIVE_BASH_MAX_MS);
-  assert.ok(DRIVE_BASH_MAX_MS >= (WAIT_CEILING_SECONDS + POLL_SECONDS) * 1000);
+test("serve returns within the 86400 seconds a drive opened as a Claude Code session gives its Bash call", () => {
+  assert.ok(WAIT_CEILING_SECONDS + POLL_SECONDS <= 86_400);
 });
 
 test("the Stops part of drive.sh --help names each stop reason once and nothing else", () => {
@@ -5147,15 +5113,184 @@ test("stop with no live drive says there is nothing to stop and writes nothing",
   }
 });
 
-test("stop tells a drive whose session runs no round to be spoken to", () => {
-  const told = (state: string): string => {
-    stoppable({ terminals: [{ ...drive(), status: { state } }] });
-    return reportOf(stopDrive().out);
-  };
-  assert.match(told("working"), /^It sees the stop at its next look, within about 2 minutes\.$/mu);
-  for (const state of ["idle", "done", "blocked", "error"]) {
-    assert.match(told(state), /^Its session runs no round now\. Say anything in its tab/mu);
+test("start and stop find a drive whose agent is ex-drive", () => {
+  for (const agent of ["ex-drive", "claude-code"]) {
+    stoppable({ terminals: [{ ...drive(), agent }] });
+    const running = ran(["start"], "t0");
+    assert.equal(running.out["status"], "running", agent);
+    assert.equal(
+      running.calls.some((call) => call[1] === "do"),
+      false,
+    );
+    assert.deepEqual(hcCalls(running.calls, "kill"), []);
+    assert.equal(stopDrive().out["status"], "stopping", agent);
+    assert.equal(driveLabelsNow()[STOP], "asked");
   }
+  stoppable({ terminals: [{ ...drive(), agent: "zsh" }] });
+  assert.equal(stopDrive().out["status"], "none");
+  const again = ran(["start"], "t0");
+  assert.equal(again.out["status"], "restarted");
+  assert.deepEqual(hcCalls(again.calls, "kill"), [["kill", "--json", "t1"]]);
+});
+
+test("start and stop wake a drive that does not look, and send nothing to one that works, is blocked or has no status", () => {
+  const LOOKS = /^It sees the stop at its next look, within about 2 minutes\.$/mu;
+  const SILENT =
+    /^It runs no round now\. Type something in its tab and press Enter so that it sees the stop\.$/mu;
+  const WOKEN = /It had stopped looking, and now it looks again\.$/mu;
+  const cases = [
+    ["idle", true, LOOKS],
+    ["done", true, LOOKS],
+    ["error", true, LOOKS],
+    ["working", false, LOOKS],
+    ["blocked", false, SILENT],
+    [null, false, SILENT],
+  ] as const;
+  for (const agent of ["ex-drive", "claude-code"]) {
+    for (const [state, wakes, told] of cases) {
+      const status = state === null ? null : { state };
+      const sent = wakes ? [["send", "--json", "t1", "look again"]] : [];
+      const labelledFirst = ({ calls }: ReturnType<typeof ran>): void => {
+        const at = (command: string): number => calls.findIndex((call) => call[1] === command);
+        assert.ok(at("label") !== -1);
+        assert.ok(!wakes || at("label") < at("send"));
+      };
+      stoppable({ terminals: [{ ...drive(), agent, status }] });
+      const stopping = stopDrive();
+      assert.equal(stopping.out["status"], "stopping");
+      assert.deepEqual(hcCalls(stopping.calls, "send"), sent, `stop ${state}`);
+      assert.match(reportOf(stopping.out), told);
+      labelledFirst(stopping);
+      const starting = ran(["start", "runs=3"], "t0");
+      assert.equal(starting.out["status"], "running");
+      assert.deepEqual(hcCalls(starting.calls, "send"), sent, `start ${state}`);
+      assert.equal(WOKEN.test(reportOf(starting.out)), wakes);
+      labelledFirst(starting);
+    }
+  }
+});
+
+type LoopWay = {
+  readonly input?: string;
+  readonly program?: readonly string[];
+  readonly env?: Env;
+};
+
+const looped = ({ input = "", program = [script], env: more = {} }: LoopWay = {}): string => {
+  const [command = "", ...args] = program;
+  const result = spawnSync(command, [...args, "loop"], {
+    cwd: work,
+    env: asTerminal({ ...executables, ...more }, "t1"),
+    encoding: "utf8",
+    input,
+  });
+  assert.deepEqual([result.status, result.stderr], [0, ""]);
+  return result.stdout;
+};
+
+const WORKS = "\u001B]7501;app=ex-drive:state=working\u001B\\";
+const WAITS = "\u001B]7501;app=ex-drive:state=error\u001B\\";
+
+const timeless = (printed: string): string =>
+  printed.replaceAll(/^(?<state>.*?)\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/gmu, "$<state><time>");
+
+const withExpressOff = (body: () => void): void => {
+  setExpress(false);
+  try {
+    body();
+  } finally {
+    setExpress(true);
+  }
+};
+
+const MENDABLE = `<time>\n${stopMessage("express-off", "serve", "")}\n\n`;
+
+test("loop prints the reports of serve and ends once the drive has stopped", () => {
+  stoppable({
+    issues: judged([plain(9, { labels: ["ask"] }), dashboardIssue(50)]),
+    waits: { t1: ["news", "timeout"] },
+    relabels: [
+      { after: "hc wait*", labels: {} },
+      { after: "hc wait*", labels: { [STOP]: "asked" } },
+    ],
+  });
+  rmSync(idsFile, { force: true });
+  const printed = timeless(looped());
+  assert.equal(waitsOf(readLog<readonly (string | null)[]>(idsFile)).length, 2);
+  const [state, first = "", last = "", ...more] = printed.split("<time>\n");
+  assert.deepEqual([state, more], [WORKS, []]);
+  assert.match(first, /^Nothing works and nothing can start\.\n/u);
+  assert.match(first, /\nDashboard: https:\/\/github\.com\/o\/r\/issues\/50\n\n$/u);
+  assert.match(last, /^The drive stopped: it was asked to stop, and none of its runs is left\.\n/u);
+  assert.match(last, /[^\n]\n\n$/u);
+  assert.equal(driveLabelsNow()[STOP], "stopped");
+});
+
+test("loop waits for a line after a stop that can be mended and ends at the end of input", () => {
+  stoppable({ terminals: [drive(), child("t3", "run", 6, true, "working")] });
+  const run = theRun();
+  withExpressOff(() => {
+    assert.equal(
+      timeless(looped({ input: "look again\n" })),
+      `${WORKS}${MENDABLE}${WAITS}${WORKS}${MENDABLE}${WAITS}`,
+    );
+  });
+  assert.deepEqual(theRun(), run);
+  assert.equal(driveLabelsNow()[ROLE], "drive");
+});
+
+const withoutDriveScript = (name: string): readonly string[] => {
+  const gone = join(realpathSync(tmp), name);
+  cpSync(plugin, gone, { recursive: true });
+  rmSync(join(gone, DRIVE_SCRIPT));
+  return [join(gone, "scripts/ts.sh"), join(gone, "skills/ex-drive/scripts/drive.ts")];
+};
+
+test("loop goes on in the labelled copy when its own is gone", () => {
+  const program = withoutDriveScript("gone");
+  stoppable({ terminals: [drive({}, 10, copyOf(NEW))] });
+  withExpressOff(() => {
+    assert.equal(timeless(looped({ program })), `${WORKS}${MENDABLE}${WAITS}`);
+  });
+});
+
+test("loop gives serve an environment in which git and ssh ask nothing in the tab", () => {
+  const program = withoutDriveScript("gone-too");
+  const telling = join(realpathSync(tmp), "telling");
+  mkdirSync(join(telling, "skills/ex-drive/scripts"), { recursive: true });
+  writeFileSync(
+    join(telling, DRIVE_SCRIPT),
+    `#!/usr/bin/env bash
+printf '{"status":"stop","reason":"stopped","message":"%s %s %s"}' "$GIT_TERMINAL_PROMPT" "$SSH_ASKPASS_REQUIRE" "$SSH_ASKPASS"
+`,
+    { mode: 0o755 },
+  );
+  stoppable({ terminals: [drive({}, 10, telling)] });
+  const told = (askpass: string | undefined): string =>
+    timeless(looped({ program, env: { SSH_ASKPASS: askpass } }));
+  assert.equal(told(undefined), `${WORKS}<time>\n0 force false\n\n`);
+  assert.equal(told("/my/askpass"), `${WORKS}<time>\n0 force /my/askpass\n\n`);
+});
+
+test("loop calls serve only once its terminal is labelled as the drive", () => {
+  const labelled = drive({ [STOP]: "asked" });
+  stoppable({
+    terminals: [{ ...labelled, labels: {} }],
+    relabels: [
+      { after: "hc get --json t1", labels: {} },
+      { after: "hc get --json t1", labels: labelled.labels },
+    ],
+  });
+  assert.match(looped(), /The drive stopped: it was asked to stop/u);
+});
+
+test("loop outside a herdr-core terminal stops not-drive, and it takes no argument", () => {
+  stoppable();
+  const got = ran(["loop"], null);
+  assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "not-drive"]);
+  const result = started(["loop", "now"], "t1");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^drive: loop takes no argument$/mu);
 });
 
 test("a message to a drive that has stopped runs no round", () => {

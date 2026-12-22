@@ -251,7 +251,6 @@ const STARTS: readonly StartReport[] = [
     status: "started",
     terminal: "t9",
     tab: "ex-drive",
-    session: "proj: ex-drive",
     runs: 3,
     keep: 10,
   },
@@ -259,17 +258,50 @@ const STARTS: readonly StartReport[] = [
     status: "restarted",
     terminal: "t9",
     tab: "ex-drive",
-    session: "proj: ex-drive",
     runs: 2,
     keep: 5,
   },
-  { status: "running", terminal: "t3", space: "proj", runs: 4, keep: 20, tookBack: false },
-  { status: "running", terminal: "t3", space: null, runs: 4, keep: 20, tookBack: true },
+  {
+    status: "running",
+    terminal: "t3",
+    space: "proj",
+    runs: 4,
+    keep: 20,
+    tookBack: false,
+    woken: false,
+  },
+  {
+    status: "running",
+    terminal: "t3",
+    space: null,
+    runs: 4,
+    keep: 20,
+    tookBack: true,
+    woken: false,
+  },
+  {
+    status: "running",
+    terminal: "t3",
+    space: null,
+    runs: 4,
+    keep: 20,
+    tookBack: false,
+    woken: true,
+  },
+  {
+    status: "running",
+    terminal: "t3",
+    space: null,
+    runs: 4,
+    keep: 20,
+    tookBack: true,
+    woken: true,
+  },
 ];
 
 const REASONS = Object.keys(STOP_MEANINGS) as readonly StopReason[];
 
-const SUBCOMMANDS: readonly Subcommand[] = ["start", "stop", "serve", "up"];
+const SUBCOMMANDS: readonly Subcommand[] = ["start", "stop", "serve", "up", "loop"];
 
 const everyText = (): readonly string[] => [
   ...REPORTS.flatMap((report) => TELLINGS.map((telling) => reportText(report, telling))),
@@ -489,11 +521,14 @@ test("start tells the drive, its usage line and the Mac advice for each case", (
   has(started, "The drive runs in the tab ex-drive, terminal t9, with 3 runs at once.");
   has(started, "20% of the 5-hour usage window and 10% of the 7-day one stay unused");
   has(started, "by the 7-day window alone on a plan with no 5-hour limit");
-  has(started, 'Its session shows in the Claude app as "proj: ex-drive" within seconds.');
+  has(
+    started,
+    "It prints its reports in that tab, in English, and the drive-dashboard issue on GitHub shows what goes on. /annetaan:ex-drive stop ends it.",
+  );
   hasNot(started, "was there");
   const restarted = startText(STARTS[1] as StartReport, null);
   has(restarted, "with 2 runs at once");
-  has(restarted, "its Claude Code had ended, so it was ended with its runs");
+  has(restarted, "its program had ended, so it was ended with its runs");
   has(restarted, "takes over the issues assigned to this account and labelled driving");
   has(
     startText(STARTS[2] as StartReport, null),
@@ -503,6 +538,14 @@ test("start tells the drive, its usage line and the Mac advice for each case", (
   has(tookBack, "already runs in terminal t3, now with 4 runs");
   has(tookBack, "It was stopping, and now it goes on.");
   hasNot(tookBack, "Nothing else changed.");
+  hasNot(tookBack, "stopped looking");
+  const woken = startText(STARTS[4] as StartReport, null);
+  has(woken, "kept unused. It had stopped looking, and now it looks again.");
+  hasNot(woken, "Nothing else changed.");
+  has(
+    startText(STARTS[5] as StartReport, null),
+    "It was stopping, and now it goes on. It had stopped looking, and now it looks again.",
+  );
 });
 
 test("each stop says what it means and what to do after start and after serve, with its detail quoted", () => {
@@ -518,14 +561,17 @@ test("each stop says what it means and what to do after start and after serve, w
         has(text, "Start the drive with /annetaan:ex-drive: serve runs only in its tab.");
       } else if (reason === "stopped") {
         has(text, "/annetaan:ex-drive starts a new drive.");
-        has(text, "Nothing said in this tab starts a round again, and you can close the tab.");
+        has(text, "Nothing typed in this tab starts a round again, and you can close the tab.");
         hasNot(text, "Fix it");
       } else if (during === "start") {
         has(text, "Fix it and run /annetaan:ex-drive again.");
       } else if (during === "stop") {
         has(text, "Fix it and run /annetaan:ex-drive stop again.");
       } else {
-        has(text, "Fix it and say anything to the drive so that it looks again.");
+        has(
+          text,
+          "Fix it, then run /annetaan:ex-drive, or type something in the drive's tab and press Enter, so that it looks again.",
+        );
       }
     }
   }

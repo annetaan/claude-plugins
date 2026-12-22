@@ -213,7 +213,7 @@ const herdrApp: Fake = (call) => {
   if (command === "do" && verb === "tab.new") {
     state.terminals.push({
       address: "t9",
-      agent: "claude-code",
+      agent: "ex-drive",
       state: "live",
       status: null,
       labels: {},
@@ -300,7 +300,7 @@ const hc: Fake = (call) => {
     out({});
     return done();
   }
-  if (!["get", "label", "kill", "read"].includes(command ?? "")) {
+  if (!["get", "label", "kill", "read", "send"].includes(command ?? "")) {
     return fail("usage", "unexpected call");
   }
   const found = state.terminals.find((t) => t.address === target);
@@ -311,6 +311,11 @@ const hc: Fake = (call) => {
     out(found);
   } else if (command === "read") {
     out({ text: found.screen ?? "" });
+  } else if (command === "send") {
+    if (found.status?.state === "blocked") {
+      return fail("blocked", `terminal ${target} is blocked`);
+    }
+    out({});
   } else if (command === "kill") {
     found.state = "finished";
     found.status = null;

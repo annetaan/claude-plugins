@@ -30,6 +30,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "ex-drive-coordination.test.ts": "ci",
   "ex-drive-deal.test.ts": "ci",
   "ex-drive-let-go.test.ts": "ci",
+  "ex-drive-loop.test.ts": "ci",
   "ex-drive-move.test.ts": "ci",
   "ex-drive-pick.test.ts": "ci",
   "ex-drive-replay.sh": "replay",
