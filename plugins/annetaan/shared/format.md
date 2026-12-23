@@ -32,7 +32,7 @@ other one makes. The reason stays in the conversation, and no body names another
 
 **A planned issue is merged when it is closed as completed.** The pull request of its run closes it with
 `Closes #<issue>`. An issue closed as not planned is not merged, and an issue that waits on it cannot start until the edge
-is gone. `planned-issue.sh <issue>` prints each entry of `waitsOn` with `merged`, and `startable` (`planned-issue.sh --help`).
+is gone. `planned-issue.sh show <issue>` prints each entry of `waitsOn` with `merged`, and `startable` (`planned-issue.sh --help`).
 
 **Stages.** A planned issue that waits on nothing is in stage 1. Every other one is one stage after the latest stage it
 waits on. Issues in the same stage need nothing from each other and can go in any order.
@@ -51,11 +51,11 @@ A repository that plans its work in a roadmap keeps it in one file, at one of th
 lists. **One initiative is one entry**, a `## <heading>` section, and deeper headings belong to the entry. A file with
 no entry is in the format: it is what the last initiative leaves behind.
 
-`planned-issue.sh --roadmap` is the only reader of this file. Each reason it prints carries the `fix` to apply.
+`planned-issue.sh roadmap` is the only reader of this file. Each reason it prints carries the `fix` to apply.
 
 ## The planned issue body
 
-The shape is under **Files.** in `planned-issue.sh --help`, and `planned-issue.sh --lint` names each broken rule with its `fix`. It
+The shape is under **Files.** in `planned-issue.sh --help`, and `planned-issue.sh lint` names each broken rule with its `fix`. It
 does not look at `### Shared state` or at `### Model decisions`. What goes in each part:
 
 - `## Goal`: what is true once the issue is merged, in a few sentences.
@@ -69,7 +69,7 @@ does not look at `### Shared state` or at `### Model decisions`. What goes in ea
 issue. Whoever reads the `## Design` of a planned issue also reads the `## Design` of every planned issue in `waitsOn`.
 
 The `Roadmap:` line is on one planned issue only, the one that carries the initiative's roadmap entry. It names the `path` and
-the `heading` of one entry from `planned-issue.sh --roadmap`. `issue.sh planned` files the issue with this line above the body
+the `heading` of one entry from `planned-issue.sh roadmap`. `issue.sh planned` files the issue with this line above the body
 in one call, and nobody changes it afterwards. It belongs to the main session, and every planner body starts at
 `## Goal`.
 
@@ -124,7 +124,7 @@ roadmap file.
 - **What it does.** It deletes the entry the line names, from its `## ` line to the line before the next `## ` line.
   In the other entries it fixes each name of something this initiative renamed or removed, such as
   `retryJob` becoming `runWithRetry`. Nothing else in the roadmap changes, and no code.
-- **Its premise.** `planned-issue.sh --roadmap` on the base prints an entry with the line's heading. When it prints none, the
+- **Its premise.** `planned-issue.sh roadmap` on the base prints an entry with the line's heading. When it prints none, the
   entry has left by another hand, and the plan has no roadmap task.
 - **Its acceptance criteria are commands**: `grep -Fxc '## <heading>' <path>` prints `0`, and
   `git grep -w -F <old name> -- <path>` finds nothing for each fixed name.

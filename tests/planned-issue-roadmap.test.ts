@@ -48,7 +48,7 @@ const json = (result: ReturnType<typeof run>) => {
   return JSON.parse(result.stdout);
 };
 
-const roadmap = (...args: readonly string[]) => json(run(["--roadmap", ...args]));
+const roadmap = (...args: readonly string[]) => json(run(["roadmap", ...args]));
 const codes = (...args: readonly string[]): string => codesOf(roadmap(...args).reasons).join(",");
 const writeRoadmap = (text: string): void => {
   writeFileSync(join(work, "roadmap.md"), text);
@@ -152,7 +152,7 @@ test("a roadmap with no entry is in the format", () => {
   assert.deepEqual(d.entries, []);
 });
 
-test("--roadmap at a ref reads that ref and not the working tree", () => {
+test("roadmap at a ref reads that ref and not the working tree", () => {
   writeRoadmap("## Committed\n");
   git(work, "add", "roadmap.md");
   git(work, "commit", "-q", "-m", "roadmap");
@@ -161,10 +161,10 @@ test("--roadmap at a ref reads that ref and not the working tree", () => {
   assert.equal(codes("HEAD"), "");
   assert.equal(roadmap("HEAD").entries[0].heading, "Committed");
   assert.equal(codes("HEAD~1"), "no-file");
-  assert.notEqual(run(["--roadmap", "no-such-ref"]).status, 0);
+  assert.notEqual(run(["roadmap", "no-such-ref"]).status, 0);
 });
 
-test("--roadmap reads a leading byte order mark the same in the working tree and at a ref", () => {
+test("roadmap reads a leading byte order mark the same in the working tree and at a ref", () => {
   writeRoadmap(`${String.fromCharCode(0xfeff)}## A\n`);
   git(work, "add", "roadmap.md");
   git(work, "commit", "-q", "-m", "bom");
@@ -178,10 +178,10 @@ test("--roadmap reads a leading byte order mark the same in the working tree and
   assert.deepEqual(here.reasons, atHead.reasons);
 });
 
-test("--roadmap outside a work tree is refused", () => {
+test("roadmap outside a work tree is refused", () => {
   const plain = join(tmp, "plain");
   mkdirSync(plain);
-  const result = spawnSync("bash", [script, "--roadmap"], {
+  const result = spawnSync("bash", [script, "roadmap"], {
     cwd: plain,
     env: { ...env, GIT_CEILING_DIRECTORIES: tmp },
     encoding: "utf8",

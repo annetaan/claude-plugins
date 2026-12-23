@@ -80,7 +80,7 @@ Read it at the default branch on origin, where every planned issue starts, and n
 
 ```bash
 git fetch --quiet origin "+refs/heads/<default>:refs/remotes/origin/<default>"
-<plugin>/scripts/planned-issue.sh --roadmap origin/<default>
+<plugin>/scripts/planned-issue.sh roadmap origin/<default>
 ```
 
 - A non-zero exit of either stops the skill: quote its message.
@@ -94,7 +94,7 @@ git fetch --quiet origin "+refs/heads/<default>:refs/remotes/origin/<default>"
     - Only the structure changes, and every sentence stays.
     - A heading that an open planned issue names on its `Roadmap:` line keeps its text.
     - The fix has to be on the default branch of origin before `/annetaan:plan-issues` runs again.
-  - how to check it: `<plugin>/scripts/planned-issue.sh --roadmap` with no ref, run in the repository, checks the file in the
+  - how to check it: `<plugin>/scripts/planned-issue.sh roadmap` with no ref, run in the repository, checks the file in the
     working tree, and the rewrite is done when `ok` is true.
 - The request says that it is an entry of the roadmap, and `entries` lacks it or `none` is kept: stop. Say that the
   roadmap on origin's `<default>` must carry the entry first. An entry only in the working tree or on another branch is
@@ -107,7 +107,7 @@ Hand the user's request to the planner as it was written.
 ```
 Agent(subagent_type: "annetaan:issue-planner", description: "issue plan",
       model: "<agents.issue-planner.model>", effort: "<agents.issue-planner.effort>",
-      prompt: "Read $PLAN/roles/plan.md first and follow the role it describes. The issue format is in <plugin>/shared/format.md. The judgement rules are in <plugin>/shared/judgement.md.\n\nThe request:\n<the user's request, verbatim>\n\nThe roadmap, at origin/<default>:\n<the --roadmap JSON | none>\n\nScratch: $TMP/scratch/plan")
+      prompt: "Read $PLAN/roles/plan.md first and follow the role it describes. The issue format is in <plugin>/shared/format.md. The judgement rules are in <plugin>/shared/judgement.md.\n\nThe request:\n<the user's request, verbatim>\n\nThe roadmap, at origin/<default>:\n<the roadmap JSON | none>\n\nScratch: $TMP/scratch/plan")
 ```
 
 `annetaan:issue-planner` ships with this plugin and takes its model and effort from the level, `agents.issue-planner` of the `settings.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
@@ -207,7 +207,7 @@ Keep the mapping from `PI<j>` to `number` as you go, because the next `--blocked
 **Every issue another one waits on is filed first.** `--blocked-by` names an issue that is already filed. No branch is
 created here.
 
-**A `lint` stop** filed nothing for that one: the body fails `planned-issue.sh --lint`. Send
+**A `lint` stop** filed nothing for that one: the body fails `planned-issue.sh lint`. Send
 its `reasons` to the planner, write the body that comes back to `$TMP/PI<j>.md`, and run the call
 again.
 
@@ -218,7 +218,7 @@ were added. Never retry the whole run, or the issues double.
 Then check the result once per planned issue, against the plan the user approved:
 
 ```bash
-<plugin>/scripts/planned-issue.sh <issue>
+<plugin>/scripts/planned-issue.sh show <issue>
 ```
 
 `planned-issue.sh --help` gives the fields. `labels` holds `planned` and `lint` is `[]`. The numbers in `waitsOn` are the

@@ -118,7 +118,7 @@ space between them, as in `(waits on https://github.com/<owner>/<repo>/issues/7 
 
 Every URL comes from `planned-issue.sh` or from the command that names the issue, never from one put together by hand:
 
-- `url` of the planned issue and of each entry of `waitsOn` in `planned-issue.sh <issue>` (`planned-issue.sh --help`)
+- `url` of the planned issue and of each entry of `waitsOn` in `planned-issue.sh show <issue>` (`planned-issue.sh --help`)
 - the `url` that each write of `issue.sh` prints
 - `pr.url` of an entry of `cleanup.sh`
 
@@ -150,7 +150,7 @@ single commands, which a rule can match.
   written out in full.
 - **What a call never holds.** Shell variables, `$(...)` or `<(...)`; loops or heredoc scripts; chaining with `;`,
   `&&`, `||` or `|`. The exception is an allowlisted script reading a quoted heredoc, such as
-  `planned-issue.sh --lint - <<'EOF'`. A `|` inside the quoted `--jq` expression of a `gh` command is part of that one
+  `planned-issue.sh lint - <<'EOF'`. A `|` inside the quoted `--jq` expression of a `gh` command is part of that one
   command.
 - **Reading output.** Read a command's output whole. Never filter it with `jq`, `awk`, `sed`, `grep` or `python`.
   When the output is too long and saved to a file, read that file with Read.

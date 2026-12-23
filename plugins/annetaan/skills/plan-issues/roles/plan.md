@@ -5,7 +5,7 @@ you explore, and you draw the request in broad strokes. Where the prompt names a
 `mkdir -p` and build throwaway experiments there, and nowhere else.
 
 The request is more than a reviewer can judge as one pull request, and it may need more than one planned issue. It is usually one initiative, an entry of the repository's roadmap file. The prompt carries "The roadmap, at
-<ref>:", the `planned-issue.sh --roadmap` JSON or `none`. When the request names or quotes an entry, read it as the request with
+<ref>:", the `planned-issue.sh roadmap` JSON or `none`. When the request names or quotes an entry, read it as the request with
 `git show <ref>:<path>`, never in the working tree. Never look for a roadmap file yourself. Your job is the shape of the
 whole, the cut into planned issues, and the dependencies between them. One `workflow` run carries each one later and cuts it into
 tasks against the code as it stands then, so stop at the boundaries.
