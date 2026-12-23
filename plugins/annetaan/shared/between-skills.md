@@ -89,10 +89,16 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 
 `issue.sh design` takes a file whose last `## Files` section holds one line per part of a file the change touches,
 ``- `<path>`: append``, ``- `<path>`: section <name>`` or ``- `<path>`: wide``, and whose last `## Design review` section
-holds `None.` alone or one `- DR<k> taken|rejected (<path>, <path>): <title> — <reason>` line per finding. It writes the
-marker line and, below it, `Issue text: <fingerprint>`, the fingerprint of the issue's title and body. While that is the
-issue's text, `ex-deps` and `ex-drive` compare the issue by the design's files, and by its `**[ex-deps]** Dependencies`
-record otherwise. Only `issue.sh design` writes the design comment, and only `ex-deps` the record.
+holds `None.` alone or one `- DR<k> taken|rejected (<path>, <path>): <title> — <reason>` line per finding. Only
+`issue.sh design` writes the design comment, and only `ex-deps` the `**[ex-deps]** Dependencies` record.
+
+**Any skill may post the files an issue changes.** Such a comment has its marker on line 1, `Issue text: <fingerprint>`
+on line 3, and a last `## Files` section with only lines of the three shapes above. The design comment is one. The
+fingerprint is the SHA-256, in lowercase hex, of the JSON array `[3,<title>,<body>]` in UTF-8, with no carriage returns
+in the body, no spaces between the items and no line break at the end. It is written as `JSON.stringify` writes it: only
+`"`, `\` and control characters are escaped, and every other character, such as Japanese, `<` or `/`, stands as it is.
+`ex-deps` and `ex-drive` compare an issue by the latest posted comment of this shape whose fingerprint is that of the
+issue's present text, and by its record when there is none.
 
 An issue that carries the `**[plan-issues]** Cut` comment, `filing <k> of <total>` or `complete`, is never cut again.
 Only `issue.sh cut` writes that comment, and nothing deletes it.

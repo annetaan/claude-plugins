@@ -16,16 +16,19 @@ import {
   type CutPart,
   type ListedIssue,
 } from "./pure/cut.ts";
-import { fingerprintOf, type Fingerprinted } from "./pure/deps-record.ts";
+import {
+  FILE_SHAPE,
+  FILES_HEADING,
+  fingerprintOf,
+  readFileList,
+  type Fingerprinted,
+} from "./pure/deps-record.ts";
 import { heldAlone } from "./pure/held-alone.ts";
 import { lint } from "./pure/issue-body.ts";
 import {
   ANSWER_SHAPE,
-  DESIGN_FILES_HEADING,
   DESIGN_REVIEW_HEADING,
   designComment,
-  FILE_SHAPE,
-  readDesignFiles,
   readDesignReview,
 } from "./pure/design-review.ts";
 
@@ -41,7 +44,8 @@ const USAGE = `usage: issue.sh take <n>|<url> [--express]
                                    empty line and None. when <file> holds no such section; or rewrite the one already there in place;
                                    action is created or updated. Its last ## Files section holds one line per part of a file the change
                                    touches, - \`<path>\`: append, - \`<path>\`: section <name> or - \`<path>\`: wide, and ex-deps and
-                                   ex-drive compare those in place of the issue's ex-deps record until its title or body changes. Its last
+                                   ex-drive compare those in place of the issue's ex-deps record until its title or body changes or a later
+                                   comment holds such a list. Its last
                                    ## Design review section holds None. alone or lines
                                    - DR<k> taken|rejected (<path>, <path>): <title> — <reason>; otherwise stop malformed with "lines", the
                                    lines that are none of these, and write nothing
@@ -324,9 +328,9 @@ const designWrite = (n: number, design: string): StatusObject => {
   const review = readDesignReview(written);
   const failed = [
     {
-      heading: DESIGN_FILES_HEADING,
+      heading: FILES_HEADING,
       shape: FILE_SHAPE,
-      lines: readDesignFiles(written).malformed,
+      lines: readFileList(written).malformed,
     },
     {
       heading: DESIGN_REVIEW_HEADING,

@@ -419,10 +419,10 @@ Two issues whose changes are likely to conflict get no edge. Changes are likely 
 the same section of a file, or one changes it widely, and not when they only add to it or change different sections.
 When an issue's text does not say which part of a file changes, its record names the file alone, and that conflicts
 only with a wide change.
-Once a run posted its design on an issue, the files and parts the design names count in place of the record's, until
-the issue's title or body changes. [ex-drive](#ex-drive) compares these files and does not run such a pair at once, and
-the dashboard lists the pairs, as of the last run, for you when you pick by hand. The list is a prediction from the
-issues' texts and the designs, so it can miss a conflict.
+A comment on the issue can list the files and parts it changes, as the design a run posts does. The latest such list
+counts in place of the record's, until the issue's title or body changes. [ex-drive](#ex-drive) compares these files and
+does not run such a pair at once, and the dashboard lists the pairs, as of the last run, for you when you pick by hand.
+The pairs are a prediction from the issues' texts and the posted lists, so a conflict can be missing.
 
 The skill keeps one open issue labelled `deps-dashboard`, `ex-deps dashboard`, which it creates when it is missing.
 Its body shows the state the last run that ended well left: what each issue needs, what waits on you, the pairs
@@ -499,13 +499,13 @@ drive's run is in its way, no issue of the group likely to conflict with it star
 however long they waited. An issue that waits for a person's work or an issue labelled `ask` does not take that place,
 and the next longest wait gets it.
 
-It never starts an issue whose changes are likely to conflict with those of an issue that is worked
-on, was begun when it was not, or was picked before it (both change the same section of a file, or one changes it
-widely), other than in a file `merge-resolver-files` lists. It reads the changes from the design a run posted on the
-issue, from the next round on and while the issue's title and body stay as they were, and from the ex-deps record
-otherwise. A file recorded without the part that changes holds an issue back only when the other one changes that file
-widely. This saves merge work and is no guarantee: the records are predictions, a run can change more than its design
-named, and two drives can pick from different reads. Each run starts with your own settings and
+It never starts an issue whose changes are likely to conflict with those of an issue that is worked on, was begun when
+it was not, or was picked before it (both change the same section of a file, or one changes it widely), other than in a
+file `merge-resolver-files` lists. It reads the changes from the latest comment on the issue that lists them, such as
+the design a run posted, from the next round on and while the issue's title and body stay as they were, and from the
+ex-deps record otherwise. A file recorded without the part that changes holds an issue back only when the other one
+changes that file widely. This saves merge work and is no guarantee: the records are predictions, a run can change more
+than its design named, and two drives can pick from different reads. Each run starts with your own settings and
 permissions.
 
 An issue that no drive runs can keep others from starting that way, such as one labelled `doing`, one you assigned by

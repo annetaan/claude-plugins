@@ -779,6 +779,42 @@ test("a run that judges another issue leaves a design comment as it is, rewrites
   }
 });
 
+test("the pairs come from the latest comment that lists files for the issue's present text, whatever its marker, and a later one for an older text or with a malformed line is passed over", () => {
+  setSetting(null);
+  const recorded = judgedIssue(1, ["README.md"], []);
+  const present = fingerprintOf({ title: recorded.title, body: recorded.body });
+  const listing = (id: number, file: string, fingerprint = present): FakeComment => ({
+    id,
+    body: `**[plan-x]** Touches\n\nIssue text: ${fingerprint}\n\n## Files\n\n${file}\n`,
+  });
+  const [a, b] = [listing(70, "- `src/a.ts`: wide"), listing(71, "- `src/b.ts`: wide")];
+  const older = listing(72, "- `src/b.ts`: wide", "c".repeat(64));
+  const malformed = listing(73, "- `src/b.ts`: wide\n- `src/b.ts`");
+  const pairs = (...posted: readonly FakeComment[]): string => {
+    setup([
+      { ...recorded, comments: [...recorded.comments, ...posted] },
+      judgedIssue(2, ["src/a.ts"], []),
+      judgedIssue(3, ["src/b.ts"], []),
+      judgedIssue(4, ["README.md"], []),
+      plain(9),
+      dashboardIssue(50),
+    ]);
+    run();
+    assert.deepEqual(judgedIn(calls()[0]), [9]);
+    const after = fakeState().issues.find((i) => i.number === 1)?.comments ?? [];
+    assert.deepEqual(
+      after.filter((c) => c.id >= 70 && c.id < 80).map((c) => c.body),
+      posted.map((c) => c.body),
+    );
+    return /## Likely to conflict\n\n(.*)\n/u.exec(bodyOf(50))?.[1] ?? "";
+  };
+  assert.equal(pairs(), "- #1 and #4 both change README.md");
+  assert.equal(pairs(a), "- #1 and #2 both change src/a.ts");
+  assert.equal(pairs(a, b), "- #1 and #3 both change src/b.ts");
+  assert.equal(pairs(b, a), "- #1 and #2 both change src/a.ts");
+  assert.equal(pairs(a, older, malformed), "- #1 and #2 both change src/a.ts");
+});
+
 test("records of fingerprint version 2 are judged again once, and different sections of the file take its edge off", () => {
   setSetting(null);
   const oldRecord = (issue: FakeIssue, owned: string): FakeComment => ({

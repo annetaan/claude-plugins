@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
   type DepsRecord,
+  fileListFromComment,
   fingerprintOf,
+  issueTextLine,
   parseRecord,
+  readFileList,
   renderRecord,
 } from "../plugins/annetaan/scripts/pure/deps-record.ts";
 
@@ -65,6 +68,12 @@ test("a fingerprint differs from the one of the same text without the version", 
   assert.equal(fingerprintOf(issue), sha([3, ...hashed]));
 });
 
+test("a fingerprint is of the JSON in UTF-8 with only quotes, backslashes and control characters escaped", () => {
+  const issue = { title: "キューを足す", body: '## 目的\r\n\r\n動く 🎉 "a" <b> & /x\\y\t.\r\n' };
+  const json = '[3,"キューを足す","## 目的\\n\\n動く 🎉 \\"a\\" <b> & /x\\\\y\\t.\\n"]';
+  assert.equal(fingerprintOf(issue), createHash("sha256").update(json, "utf8").digest("hex"));
+});
+
 test("an empty list is written - none", () => {
   const empty: DepsRecord = { ...full, files: [], needs: [], owned: [], keptOff: [] };
   const text = renderRecord(empty);
@@ -104,4 +113,87 @@ test("a fingerprint comes from the title and the body alone, with CRLF read as L
   assert.equal(fingerprintOf({ ...issue, body: "## Goal\n" }), before);
   assert.notEqual(fingerprintOf({ ...issue, title: "Other" }), before);
   assert.notEqual(fingerprintOf({ ...issue, body: "## Goal\n\nMore.\n" }), before);
+});
+
+const FINGERPRINT = "a".repeat(64);
+
+const GOOD = ["- `src/a.ts`: append", "- `src/a.ts`: section One of", "", "- `src/`: wide"];
+
+const listing = (
+  files: readonly string[] = GOOD,
+  marker = "**[plan-x]** Touches",
+  text = issueTextLine(FINGERPRINT),
+): string =>
+  [
+    marker,
+    "",
+    text,
+    "",
+    "# Any title",
+    "",
+    "## Files",
+    "",
+    ...files,
+    "",
+    "## More",
+    "",
+    "x",
+    "",
+  ].join("\n");
+
+test("fileListFromComment reads a comment with any marker and gives null for another text or a malformed line", () => {
+  const read = ["**[plan-x]** Touches", "**[workflow]** Design", "I will change these."].map(
+    (marker) => listing(GOOD, marker),
+  );
+  for (const text of [...read, listing().replaceAll("\n", "\r\n")]) {
+    assert.deepEqual(fileListFromComment(text, FINGERPRINT), [
+      { path: "src/a.ts", kind: "append" },
+      { path: "src/a.ts", kind: "section", section: "One of" },
+      { path: "src/", kind: "wide" },
+    ]);
+  }
+  const line = issueTextLine(FINGERPRINT);
+  const cases: readonly (readonly [string, string])[] = [
+    ["another fingerprint", listing(GOOD, "x", issueTextLine("b".repeat(64)))],
+    ["no Issue text: line", listing(GOOD, "x", "")],
+    ["an Issue text: line on line 1", listing(GOOD, line, "")],
+    ["an Issue text: line on line 5", listing(GOOD, "x\n", line)],
+    ["no Files", `x\n\n${line}\n\n# Any title\n`],
+    ["an empty Files", listing([])],
+    ["no scope", listing([...GOOD, "- `src/b.ts`"])],
+    ["prose", listing([...GOOD, "2 files"])],
+    ["empty", ""],
+  ];
+  for (const [name, text] of cases) {
+    assert.equal(fileListFromComment(text, FINGERPRINT), null, name);
+  }
+});
+
+test("readFileList reads the last Files heading outside a code fence, up to the next heading, and lists the lines that are no scoped touch", () => {
+  const text = [
+    "## Files",
+    "",
+    "- `old.ts`: wide",
+    "",
+    "## Files",
+    "",
+    "- `new.ts`: wide",
+    "- `new.ts`: section  ",
+    "- new.ts: wide",
+    "- `new.ts`: unknown",
+    "",
+    "# Afterwards",
+    "",
+    "```markdown",
+    "## Files",
+    "",
+    "- `fenced.ts`: wide",
+    "```",
+    "",
+  ].join("\n");
+  assert.deepEqual(readFileList(text), {
+    files: [{ path: "new.ts", kind: "wide" }],
+    malformed: ["- `new.ts`: section  ", "- new.ts: wide", "- `new.ts`: unknown"],
+  });
+  assert.deepEqual(readFileList("# Design\n").malformed, ["## Files"]);
 });
