@@ -9,9 +9,15 @@ export type Material = {
   readonly body: string;
 };
 
-export type DecisionIssue = Material & {
-  readonly comments: readonly { readonly body: string }[];
+export type IssueComment = {
+  readonly body: string;
+  readonly url: string;
+  readonly viewerDidAuthor: boolean;
 };
+
+export type DecisionIssue = Material & { readonly comments: readonly IssueComment[] };
+
+export type WrittenBy = { readonly plugin: string; readonly explanation: number };
 
 export type ClosedIssue = {
   readonly number: number;
@@ -78,16 +84,29 @@ const FIRST_WORDS: Readonly<Record<Answer["verdict"], string>> = {
 
 export const altOf = (issue: number): string => `Picture explanation of issue ${issue}`;
 
-export const commentOf = (issue: number, answer: Answer): string =>
+export const commentOf = (issue: number, answer: Answer, by: WrittenBy): string =>
   `${EXPLANATION} ${FIRST_WORDS[answer.verdict]}: ${answer.line.replaceAll("@", "@​")}
 
 ![${altOf(issue)}](./${IMAGE})
+
+annetaan ${by.plugin} / explain-decision ${by.explanation}
 `;
 
-const explained = (issue: DecisionIssue): boolean =>
-  issue.comments.some(
-    (comment) => comment.body.startsWith(EXPLANATION) && comment.body.includes("](https://"),
-  );
+const WRITTEN_BY = /^annetaan .+ \/ explain-decision (\d+)$/u;
+
+export const writtenVersionOf = (body: string): number | null => {
+  const last = body.trimEnd().split(/\r?\n/u).at(-1) ?? "";
+  const version = WRITTEN_BY.exec(last)?.[1];
+  return version === undefined ? null : Number(version);
+};
+
+const isExplanation = ({ body }: IssueComment): boolean =>
+  body.startsWith(EXPLANATION) && body.includes("](https://");
+
+export const hasExplanation = (issue: DecisionIssue): boolean => issue.comments.some(isExplanation);
+
+const isCurrent = (comment: IssueComment, version: number): boolean =>
+  isExplanation(comment) && (writtenVersionOf(comment.body) ?? -1) >= version;
 
 export type Selection =
   | { readonly kind: "all" }
@@ -118,43 +137,66 @@ export const selectionOf = (words: readonly string[]): Selection | null => {
   return null;
 };
 
-const unexplainedOf = (
-  issues: readonly DecisionIssue[],
-  handled: readonly number[],
-): readonly DecisionIssue[] =>
+const waitingOf = (issues: readonly DecisionIssue[], version: number): readonly DecisionIssue[] =>
   issues
-    .filter((issue) => !explained(issue) && !handled.includes(issue.number))
+    .filter((issue) => !issue.comments.some((comment) => isCurrent(comment, version)))
     .toSorted((a, b) => a.number - b.number);
 
-export const nextOf = (
+export const takenOf = (
   issues: readonly DecisionIssue[],
   selection: Selection,
-  handled: readonly number[],
-): DecisionIssue | undefined => {
+  version: number,
+): readonly DecisionIssue[] => {
   switch (selection.kind) {
     case "all":
-      return unexplainedOf(issues, handled)[0];
+      return waitingOf(issues, version);
     case "issue":
-      return handled.includes(selection.number)
-        ? undefined
-        : issues.find((issue) => issue.number === selection.number);
+      return issues.filter((issue) => issue.number === selection.number);
     case "limit": {
-      const left = handled.length < selection.count ? unexplainedOf(issues, handled) : [];
-      return selection.from === "old" ? left[0] : left.at(-1);
+      const waiting = waitingOf(issues, version);
+      return (selection.from === "old" ? waiting : waiting.toReversed()).slice(0, selection.count);
     }
   }
 };
 
-export const takenOf = (issues: readonly DecisionIssue[], selection: Selection): number => {
-  switch (selection.kind) {
-    case "all":
-      return unexplainedOf(issues, []).length;
-    case "issue":
-      return issues.some((issue) => issue.number === selection.number) ? 1 : 0;
-    case "limit":
-      return Math.min(selection.count, unexplainedOf(issues, []).length);
-  }
+export const nextOf = (
+  issues: readonly DecisionIssue[],
+  selection: Selection,
+  version: number,
+  handled: readonly number[],
+): DecisionIssue | undefined =>
+  selection.kind === "limit" && handled.length >= selection.count
+    ? undefined
+    : takenOf(
+        issues.filter((issue) => !handled.includes(issue.number)),
+        selection,
+        version,
+      )[0];
+
+export type Leftover = { readonly number: number; readonly url: string };
+
+const leftoversIn = (issue: DecisionIssue, version: number): readonly Leftover[] => {
+  const own = issue.comments.filter(
+    (comment) => comment.viewerDidAuthor && comment.body.startsWith(EXPLANATION),
+  );
+  const kept = own.findLast((comment) => isCurrent(comment, version));
+  return kept === undefined
+    ? []
+    : own
+        .filter((comment) => comment !== kept)
+        .map((comment) => ({ number: issue.number, url: comment.url }));
 };
+
+export const leftoversOf = (
+  issues: readonly DecisionIssue[],
+  selection: Selection,
+  version: number,
+): readonly Leftover[] =>
+  issues
+    .filter((issue) => selection.kind !== "issue" || issue.number === selection.number)
+    .flatMap((issue) => leftoversIn(issue, version));
+
+export const commentIdOf = (url: string): number => Number(url.slice(url.lastIndexOf("-") + 1));
 
 const MEASURE = `onload = () => {
   const page = document.querySelector("iframe").contentDocument;

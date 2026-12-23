@@ -23,6 +23,8 @@ const listOf = ({ pullRequest, sourceIssues }: Materials): string =>
     ...(sourceIssues.length > 0 ? [] : ["", "The material holds no source issue."]),
   ].join("\n");
 
+export const EXPLANATION_VERSION = 1;
+
 export const promptFor = (
   materials: Materials,
 ): string => `Explain the decision to the person who has to accept it or overturn it. They own the product, but they did not follow this change: they do not remember the issue numbers, the names in the code, or how this part works. They read the explanation alone, on a phone, with nobody to ask. When they finish it they must be able to say yes or no, without asking what the background is.

@@ -10,6 +10,7 @@ import {
   statePath,
   titleIn,
   type Call,
+  type FakeComment,
   type FakeIssue,
   type FakePull,
   type FakeState,
@@ -33,6 +34,12 @@ const commands = fakeCommands(
   join(import.meta.dirname, "explain-fakes.ts"),
   Object.keys(fakes),
 );
+
+const remark: FakeComment = {
+  body: "a private remark",
+  url: "https://github.com/o/r/issues/5#issuecomment-1",
+  viewerDidAuthor: false,
+};
 
 const decision = (number: number, title = `Title ${number}`): FakeIssue => ({
   number,
@@ -60,7 +67,7 @@ const pull = (number: number, closes: FakePull["closes"]): FakePull => ({
 const source = (number: number): FakeIssue => ({
   ...decision(number, `Source ${number}`),
   state: "CLOSED",
-  comments: [{ body: "a private remark" }],
+  comments: [remark],
 });
 
 const usual: FakeState = {
@@ -75,6 +82,7 @@ const usual: FakeState = {
   issues: [],
   pulls: [],
   sources: [],
+  nextComment: 900,
   down: "nothing",
 };
 
@@ -159,16 +167,36 @@ const step = (call: Call): string | null => {
   if (call.name === "claude" && said.includes("sonnet")) {
     return titleIn(call.files);
   }
-  return call.name === "gh" && call.args[1] === "comment" ? `post ${call.args[2]}` : null;
+  if (call.name !== "gh") {
+    return null;
+  }
+  if (call.args[2] === "DELETE") {
+    return `delete ${call.args[3]?.split("/").at(-1)}`;
+  }
+  return call.args[1] === "comment" ? `post ${call.args[2]}` : null;
 };
 
 const steps = (): readonly string[] => calls().flatMap((call) => step(call) ?? []);
 
 test("check gives the count, the sleep value and the power source", () => {
   setup({ ac: 1, source: "Battery Power", issues: [decision(2), decision(1)] });
-  assert.deepEqual(printed(["check"]), { status: "ready", left: 2, sleep: 1, power: "battery" });
+  assert.deepEqual(printed(["check"]), {
+    status: "ready",
+    left: 2,
+    outdated: 0,
+    leftover: 0,
+    sleep: 1,
+    power: "battery",
+  });
   setup({});
-  assert.deepEqual(printed(["check"]), { status: "none", left: 0, sleep: 0, power: "ac" });
+  assert.deepEqual(printed(["check"]), {
+    status: "none",
+    left: 0,
+    outdated: 0,
+    leftover: 0,
+    sleep: 0,
+    power: "ac",
+  });
 });
 
 test("check stops with the reason of the first check that fails", () => {
@@ -205,6 +233,7 @@ test("run explains the issues in order, reads no usage, and closes none", () => 
         url: "https://github.com/o/r/issues/4",
         verdict: "close",
         line: "Because of Title 4",
+        replaced: false,
       },
       {
         number: 12,
@@ -212,9 +241,12 @@ test("run explains the issues in order, reads no usage, and closes none", () => 
         url: "https://github.com/o/r/issues/12",
         verdict: "look",
         line: "Because of risky move",
+        replaced: false,
       },
     ],
     failed: [],
+    deleted: 0,
+    undeleted: [],
   });
   assert.deepEqual(steps(), [
     "Title 4",
@@ -268,7 +300,7 @@ const failures = (): readonly string[] =>
 test("the session gets the committed files of origin's default branch and the three kinds of material", () => {
   const issue = {
     ...madeIn(6, decision(7)),
-    comments: [{ body: "a private remark" }],
+    comments: [remark],
   };
   setup({
     issues: [issue],
@@ -508,24 +540,177 @@ test("a failed issue is reported and not tried again, and a second run skips wha
 
 test("0 issues are done with no reading and no explanation, whatever the Mac's sleep value", () => {
   setup({ ac: 1 });
-  assert.deepEqual(printed(["run"]), { status: "done", explained: [], failed: [] });
+  assert.deepEqual(printed(["run"]), {
+    status: "done",
+    explained: [],
+    failed: [],
+    deleted: 0,
+    undeleted: [],
+  });
   assert.deepEqual(steps(), []);
 });
 
-const explainedAlready = (number: number): FakeIssue => ({
-  ...decision(number),
-  comments: [
-    {
-      body: "**[explain-decisions]** Safe to close: a\n\n![x](https://github.com/user-attachments/assets/1)",
-    },
-  ],
+const PRESENT = "annetaan 0.175.0 / explain-decision 1";
+const OLDER = "annetaan 0.174.0 / explain-decision 0";
+
+const explanation = (id: number, last: string | null, viewerDidAuthor = true): FakeComment => ({
+  body: `**[explain-decisions]** Safe to close: a\n\n![x](https://github.com/user-attachments/assets/1)\n${last === null ? "" : `\n${last}\n`}`,
+  url: `https://github.com/o/r/issues/1#issuecomment-${id}`,
+  viewerDidAuthor,
 });
 
-test("run '#2' explains and posts on #2 only, though #2 already has an explanation", () => {
-  setup({ issues: [decision(1), explainedAlready(2), decision(3)] });
-  assert.deepEqual(printed(["check", "#2"])["left"], 1);
-  assert.deepEqual(numbers(printed(["run", "#2"])), [2]);
-  assert.deepEqual(steps(), ["Title 2", "post https://github.com/o/r/issues/2"]);
+const holding = (number: number, ...comments: readonly FakeComment[]): FakeIssue => ({
+  ...decision(number),
+  comments,
+});
+
+const explainedAlready = (number: number): FakeIssue =>
+  holding(number, explanation(number, PRESENT));
+
+const commentsLeft = (): Readonly<Record<string, readonly number[]>> =>
+  Object.fromEntries(
+    (JSON.parse(readFileSync(stateFile, "utf8")) as FakeState).issues.map(
+      ({ number, comments }) => [
+        number,
+        comments.map(({ url }) => Number(url.slice(url.lastIndexOf("-") + 1))),
+      ],
+    ),
+  );
+
+const change = (more: Partial<FakeState>): void => {
+  const state = JSON.parse(readFileSync(stateFile, "utf8")) as FakeState;
+  writeFileSync(stateFile, JSON.stringify({ ...state, ...more }));
+  writeFileSync(callsFile, "");
+};
+
+const replacedIn = (got: Readonly<Record<string, unknown>>): readonly unknown[] =>
+  (got["explained"] as readonly { number: number; replaced: boolean }[]).map(
+    ({ number, replaced }) => [number, replaced],
+  );
+
+test("run explains a new issue, replaces an explanation with no or an older version, and leaves a present one", () => {
+  setup({
+    issues: [
+      decision(1),
+      holding(2, explanation(20, null)),
+      holding(3, remark, explanation(30, OLDER)),
+      explainedAlready(4),
+    ],
+  });
+  const waiting = printed(["check"]);
+  assert.deepEqual(
+    [waiting["status"], waiting["left"], waiting["outdated"], waiting["leftover"]],
+    ["ready", 3, 2, 0],
+  );
+  const got = printed(["run"]);
+  assert.deepEqual(replacedIn(got), [
+    [1, false],
+    [2, true],
+    [3, true],
+  ]);
+  assert.deepEqual([got["failed"], got["deleted"], got["undeleted"]], [[], 2, []]);
+  assert.deepEqual(commentsLeft(), { 1: [900], 2: [901], 3: [1, 902], 4: [4] });
+  const { version } = JSON.parse(
+    readFileSync(join(root, "plugins/annetaan/.claude-plugin/plugin.json"), "utf8"),
+  ) as { readonly version: string };
+  const [posted] = (JSON.parse(readFileSync(stateFile, "utf8")) as FakeState).issues;
+  assert.ok(
+    posted?.comments[0]?.body.endsWith(
+      `\n\nannetaan ${version} (working tree) / explain-decision 1\n`,
+    ),
+  );
+  assert.equal(printed(["check"])["status"], "none");
+});
+
+test("an old explanation is deleted only after the new one was posted", () => {
+  setup({ issues: [holding(1, explanation(10, OLDER)), holding(2, explanation(20, null))] });
+  printed(["run"]);
+  assert.deepEqual(steps(), [
+    "Title 1",
+    "post https://github.com/o/r/issues/1",
+    "delete 10",
+    "Title 2",
+    "post https://github.com/o/r/issues/2",
+    "delete 20",
+  ]);
+});
+
+test("a failed post leaves the old explanation, and a second run replaces it", () => {
+  setup({ issues: [holding(1, explanation(10, OLDER))], down: "issue comment" });
+  const first = printed(["run"]);
+  assert.deepEqual(
+    (first["failed"] as readonly FakeIssue[]).map(({ number }) => number),
+    [1],
+  );
+  assert.deepEqual([first["explained"], first["deleted"]], [[], 0]);
+  assert.deepEqual(commentsLeft(), { 1: [10] });
+  change({ down: "nothing" });
+  const second = printed(["run"]);
+  assert.deepEqual([replacedIn(second), second["deleted"]], [[[1, true]], 1]);
+  assert.deepEqual(commentsLeft(), { 1: [900] });
+});
+
+test("a comment that cannot be deleted is tried once and named, and the next run deletes it on a Mac that sleeps", () => {
+  setup({
+    issues: [holding(1, explanation(10, OLDER)), decision(2)],
+    down: "api -X",
+  });
+  const first = printed(["run"]);
+  assert.deepEqual(replacedIn(first), [
+    [1, true],
+    [2, false],
+  ]);
+  const [undeleted, ...others] = first["undeleted"] as readonly {
+    number: number;
+    url: string;
+    message: string;
+  }[];
+  assert.deepEqual(
+    [undeleted?.number, undeleted?.url, others.length, first["deleted"]],
+    [1, "https://github.com/o/r/issues/1#issuecomment-10", 0, 0],
+  );
+  assert.match(undeleted?.message ?? "", /error connecting to api\.github\.com/u);
+  assert.equal(steps().filter((one) => one === "delete 10").length, 1);
+  change({ down: "nothing", ac: 1 });
+  assert.deepEqual(printed(["check"]), {
+    status: "ready",
+    left: 0,
+    outdated: 0,
+    leftover: 1,
+    sleep: 1,
+    power: "ac",
+  });
+  assert.deepEqual(printed(["run"]), {
+    status: "done",
+    explained: [],
+    failed: [],
+    deleted: 1,
+    undeleted: [],
+  });
+  assert.deepEqual(commentsLeft(), { 1: [900], 2: [901] });
+});
+
+test("run '#2' redoes #2 only, though #2 has a present explanation, and leaves the leftovers of other issues", () => {
+  setup({
+    issues: [
+      decision(1),
+      explainedAlready(2),
+      holding(3, explanation(30, OLDER), explanation(31, PRESENT)),
+    ],
+  });
+  const waiting = printed(["check", "#2"]);
+  assert.deepEqual([waiting["left"], waiting["outdated"], waiting["leftover"]], [1, 1, 0]);
+  const got = printed(["run", "#2"]);
+  assert.deepEqual([replacedIn(got), got["deleted"]], [[[2, true]], 1]);
+  assert.deepEqual(steps(), ["Title 2", "post https://github.com/o/r/issues/2", "delete 2"]);
+  assert.deepEqual(commentsLeft(), { 1: [], 2: [900], 3: [30, 31] });
+});
+
+test("an old explanation of another user is replaced by a new comment and stays", () => {
+  setup({ issues: [holding(1, explanation(10, OLDER, false))] });
+  const got = printed(["run"]);
+  assert.deepEqual([replacedIn(got), got["deleted"]], [[[1, true]], 0]);
+  assert.deepEqual(commentsLeft(), { 1: [10, 900] });
 });
 
 test("#9 that is not an open decision issue stops check and run with reason issue and posts nothing", () => {

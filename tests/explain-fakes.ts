@@ -5,13 +5,19 @@ import type { Fake, FakeAnswer, FakeCall, Fakes } from "./fake-commands.ts";
 export const statePath = (dir: string): string => join(dir, "state.json");
 export const callsPath = (dir: string): string => join(dir, "calls.log");
 
+export type FakeComment = {
+  readonly body: string;
+  readonly url: string;
+  readonly viewerDidAuthor: boolean;
+};
+
 export type FakeIssue = {
   readonly number: number;
   readonly title: string;
   readonly url: string;
   readonly state: string;
   readonly body: string;
-  readonly comments: readonly { readonly body: string }[];
+  readonly comments: readonly FakeComment[];
 };
 
 export type FakePull = Omit<FakeIssue, "comments"> & {
@@ -30,7 +36,8 @@ export type FakeState = {
   readonly issues: readonly FakeIssue[];
   readonly pulls: readonly FakePull[];
   readonly sources: readonly FakeIssue[];
-  readonly down: "nothing" | "pr view" | "issue view";
+  readonly nextComment: number;
+  readonly down: "nothing" | "pr view" | "issue view" | "issue comment" | "api -X";
 };
 
 export type Call = {
@@ -67,6 +74,10 @@ const opened = (name: string, call: FakeCall, files: Call["files"] = {}): FakeSt
   };
   appendFileSync(callsPath(dirOf(call)), `${JSON.stringify(recorded)}\n`);
   return JSON.parse(readFileSync(statePath(dirOf(call)), "utf8")) as FakeState;
+};
+
+const save = (call: FakeCall, state: FakeState): void => {
+  writeFileSync(statePath(dirOf(call)), JSON.stringify(state));
 };
 
 const printed = (stdout: string): FakeAnswer => ({ code: 0, stdout, stderr: "" });
@@ -138,15 +149,27 @@ const gh: Fake = (call) => {
       return failed("no image");
     }
     const body = text.replace(image, "https://github.com/user-attachments/assets/1");
-    writeFileSync(
-      statePath(dirOf(call)),
-      JSON.stringify({
-        ...state,
-        issues: state.issues.map((issue) =>
-          issue.url === args[2] ? { ...issue, comments: [...issue.comments, { body }] } : issue,
-        ),
+    save(call, {
+      ...state,
+      nextComment: state.nextComment + 1,
+      issues: state.issues.map((issue) => {
+        const url = `${issue.url}#issuecomment-${state.nextComment}`;
+        return issue.url === args[2]
+          ? { ...issue, comments: [...issue.comments, { body, url, viewerDidAuthor: true }] }
+          : issue;
       }),
-    );
+    });
+    return printed("");
+  }
+  const id = /^api -X DELETE repos\/o\/r\/issues\/comments\/(\d+)$/u.exec(said)?.[1];
+  if (id !== undefined) {
+    save(call, {
+      ...state,
+      issues: state.issues.map((issue) => ({
+        ...issue,
+        comments: issue.comments.filter(({ url }) => !url.endsWith(`#issuecomment-${id}`)),
+      })),
+    });
     return printed("");
   }
   return failed(`unexpected gh ${said}`);

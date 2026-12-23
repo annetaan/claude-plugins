@@ -1,6 +1,6 @@
 ---
 name: explain-decision
-description: Puts a picture explanation on open issues labelled `decision`, so the user can tell on a phone which ones to close. Takes `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]`: with nothing or `all` every such issue that has no explanation, oldest first, with `#<n>` that one issue even when it has one, and with `limit=<n>` the oldest `<n>` without one, or the newest with `latest`. One script explains the issues one by one from the repository, the pull request the decision was made in and the issue behind it, with the architecture, the stage of development and the use cases it touches, draws each explanation as an image and posts it on the issue as a comment that starts with `Safe to close` or `Please look` and the reason. Runs on macOS, asks the user to turn off sleep on AC power first and to put it back at the end, and closes no issue. Use it only when the user names this skill or invokes /annetaan:explain-decision, because it posts comments on GitHub and uses the user's Claude usage for hours.
+description: Puts a picture explanation on open issues labelled `decision`, so the user can tell on a phone which ones to close, and replaces the ones an older version of the skill wrote. Takes `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]`: with nothing or `all` every such issue with no explanation of the present version, oldest first, with `#<n>` that one issue in any case, and with `limit=<n>` the oldest `<n>` of them, or the newest with `latest`. One script writes each explanation from the repository, the pull request the decision was made in and the issue behind it, with the architecture, the stage of development and the use cases it touches, and posts it as an image in a comment that starts with `Safe to close` or `Please look` and the reason and ends with the version. It deletes the user's own older explanations once the new one stands. Runs on macOS, asks the user to turn off sleep on AC power first and to put it back at the end, and closes no issue. Use it only when the user names this skill or invokes /annetaan:explain-decision, because it posts and deletes comments on GitHub and uses the user's Claude usage for hours.
 ---
 
 # explain-decision
@@ -8,6 +8,11 @@ description: Puts a picture explanation on open issues labelled `decision`, so t
 Puts a picture explanation on the open `decision` issues the user's words select. It is written from the committed
 files of origin's default branch, the decision issue, the pull request the decision was made in and the issues that pull
 request closes, for a reader who knows none of them.
+
+Each comment ends with the version of the plugin and of the explanation, such as `annetaan 0.175.0 / explain-decision 1`.
+An issue waits until it holds an explanation of the present version or a higher one, by anybody. An older one is
+replaced: the script posts the new explanation, and once GitHub shows it, deletes the user's own other explanations of
+that issue. It deletes no comment of anybody else, and none on a closed issue.
 
 You talk to the user at the start and at the end. Between them one script does the work in the background, and it
 returns when the selection takes no more issues.
@@ -43,12 +48,15 @@ $EXPLAIN/scripts/explain.sh check '#111'
 - Exit 1 with a message starting `usage:`: say how to call this skill,
   `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]`, and end.
 - `stop`: say what is missing, from `message`, and end. Give a command in it on a line of its own.
-- `none`: say that the selection takes no decision issue, ask for nothing, and end.
-- `ready`: `left` issues wait. Keep `sleep` as **the first value** and go on.
+- `none`: say that there is nothing to explain and nothing to delete, ask for nothing, and end.
+- `ready` with `left` 0: only old explanations are left to delete, `leftover` of them. Say so, skip section 2 and go on
+  with section 3.
+- `ready` otherwise: the run explains `left` issues. `outdated` of them hold an explanation already, which it replaces,
+  and the rest are explained for the first time. Keep `sleep` as **the first value** and go on.
 
 ## 2. Keep the Mac awake
 
-Say how many issues the selection takes. Then ask the user, in one message:
+Say how many issues are explained for the first time and how many explanations are replaced. Then ask the user, in one message:
 
 - With `power` `battery`: to connect the power first.
 - Unless `sleep` is already 0: to run this in their own terminal:
@@ -86,15 +94,18 @@ one line per issue.
 
 When it returns `done`:
 
-1. List the `explained` issues, those with `verdict` `look` first, each with its `title`, its `line` and its `url`.
-   Then the `failed` ones with their `message`, and say that a new run tries those again.
-2. Unless the first value was 0, ask the user to run `sudo pmset -c sleep <the first value>` in their own terminal.
+1. List the `explained` issues in two groups, those explained for the first time and those with `replaced` true. In
+   each, put `verdict` `look` first, and give each issue its `title`, its `line` and its `url`. Then the `failed` ones
+   with their `message`, and say that a new run tries those again and that an explanation they held is still there.
+2. When `undeleted` is not empty, give the `url` of each comment and its `message`, and say that a new run tries to
+   delete them again. When the run explained nothing, say how many old explanations it `deleted`.
+3. Unless section 2 was skipped or the first value was 0, ask the user to run `sudo pmset -c sleep <the first value>` in their own terminal.
    When they say it is done, run `check` again, confirm that `sleep` is the first value, and end.
 
-When it returns `stop` or exits 1, say why, then do point 2.
+When it returns `stop` or exits 1, say why, then do point 3.
 
-**When the user stops it early**, stop the background call and do point 2. What was posted stays, and a new run goes
-on with the rest.
+**When the user stops it early**, stop the background call and do point 3. What was posted stays, and a new run goes
+on with the rest, the old explanations still to delete among it.
 
 ## Rules
 

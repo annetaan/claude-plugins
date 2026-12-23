@@ -1,23 +1,37 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { EXPLANATION } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
 import { refusalOf, structuredOf } from "../plugins/annetaan/scripts/pure/claude-answer.ts";
 import {
   answerOf,
+  commentIdOf,
   commentOf,
   framedPage,
   heightOf,
   isWholeDom,
   isWholeImage,
+  leftoversOf,
   materialText,
   nextOf,
   pullRequestOf,
   selectionOf,
   takenOf,
+  writtenVersionOf,
   type DecisionIssue,
+  type IssueComment,
   type Selection,
 } from "../plugins/annetaan/skills/explain-decision/scripts/pure/explanation.ts";
-import { promptFor } from "../plugins/annetaan/skills/explain-decision/scripts/pure/instructions.ts";
+import {
+  EXPLANATION_VERSION,
+  promptFor,
+} from "../plugins/annetaan/skills/explain-decision/scripts/pure/instructions.ts";
+
+const said = (id: number, body: string, viewerDidAuthor = true): IssueComment => ({
+  body,
+  url: `https://github.com/o/r/issues/1#issuecomment-${id}`,
+  viewerDidAuthor,
+});
 
 const issue = (number: number, ...comments: readonly string[]): DecisionIssue => ({
   number,
@@ -25,22 +39,44 @@ const issue = (number: number, ...comments: readonly string[]): DecisionIssue =>
   url: `https://github.com/o/r/issues/${number}`,
   state: "OPEN",
   body: `Body ${number}`,
-  comments: comments.map((body) => ({ body })),
+  comments: comments.map((body, n) => said(number * 10 + n, body)),
 });
 
+const by = { plugin: "0.175.0", explanation: 1 };
+
 test("the first line says what the verdict means, after the marker", () => {
-  assert.equal(
-    commentOf(7, { verdict: "close", line: "Easy to undo." }),
-    "**[explain-decisions]** Safe to close: Easy to undo.\n\n![Picture explanation of issue 7](./explanation.png)\n",
-  );
-  const look = commentOf(7, { verdict: "look", line: "It deletes data." });
+  const close = commentOf(7, { verdict: "close", line: "Easy to undo." }, by);
+  assert.equal(close.split("\n")[0], "**[explain-decisions]** Safe to close: Easy to undo.");
+  const look = commentOf(7, { verdict: "look", line: "It deletes data." }, by);
   assert.equal(look.split("\n")[0], "**[explain-decisions]** Please look: It deletes data.");
   assert.ok(look.startsWith(EXPLANATION));
 });
 
+test("a comment ends with the version of the plugin and of the explanation, which is read back", () => {
+  const answer = { verdict: "close", line: "Easy to undo." } as const;
+  const text = commentOf(7, answer, by);
+  assert.equal(
+    text,
+    "**[explain-decisions]** Safe to close: Easy to undo.\n\n![Picture explanation of issue 7](./explanation.png)\n\nannetaan 0.175.0 / explain-decision 1\n",
+  );
+  assert.equal(writtenVersionOf(text), 1);
+  assert.equal(writtenVersionOf(text.replaceAll("\n", "\r\n")), 1);
+  const local = commentOf(7, answer, { plugin: "0.175.0 (working tree)", explanation: 12 });
+  assert.ok(local.endsWith("\nannetaan 0.175.0 (working tree) / explain-decision 12\n"));
+  assert.equal(writtenVersionOf(local), 12);
+});
+
+test("a version in the reason of a comment is not the version of the explanation", () => {
+  const line = "annetaan 0.175.0 / explain-decision 9";
+  const text = commentOf(7, { verdict: "close", line }, by);
+  assert.equal(writtenVersionOf(text), 1);
+  assert.equal(writtenVersionOf(text.slice(0, text.lastIndexOf("\nannetaan"))), null);
+  assert.equal(writtenVersionOf(`${EXPLANATION} Safe to close: ${line}`), null);
+});
+
 test("an @ in the line notifies nobody", () => {
-  const text = commentOf(7, { verdict: "look", line: "Ask @octocat and @o/team." });
-  assert.ok(text.includes("@​octocat and @​o/team"));
+  const text = commentOf(7, { verdict: "look", line: "Ask @octocat and @o/team." }, by);
+  assert.ok(text.includes("@\u200boctocat and @\u200bo/team"));
   assert.doesNotMatch(text, /@\w/u);
 });
 
@@ -64,43 +100,108 @@ test("refusalOf takes what claude said instead of an answer", () => {
   assert.equal(refusalOf("no JSON"), null);
 });
 
+const PRESENT = 2;
 const image = "![x](https://github.com/user-attachments/assets/1)";
+const explanation = (version: number | null): string =>
+  `${EXPLANATION} Safe to close: a\n\n${image}${version === null ? "" : `\n\nannetaan 0.175.0 / explain-decision ${version}`}`;
+const unposted = `${EXPLANATION} Safe to close: a\n\n![x](./explanation.png)\n\nannetaan 0.175.0 / explain-decision 2`;
 const open = [
   issue(9),
-  issue(8, `${EXPLANATION} Safe to close: a\n\n${image}`),
-  issue(5, `${EXPLANATION} Safe to close: a\n\n![x](./explanation.png)`),
-  issue(4, `A person's comment ${image}`, `> ${EXPLANATION} ${image}`),
+  issue(8, explanation(2)),
+  issue(7, explanation(null)),
+  issue(6, explanation(1)),
+  issue(5, unposted),
+  issue(4, `A person's comment ${image}`, `> ${explanation(2)}`),
   issue(3),
+  { ...issue(2), comments: [said(20, explanation(2), false)] },
+  issue(1, explanation(3), explanation(1)),
 ];
 
 const picked = (selection: Selection): readonly number[] => {
   const handled: number[] = [];
-  for (let next = nextOf(open, selection, handled); next !== undefined;) {
+  for (let next = nextOf(open, selection, PRESENT, handled); next !== undefined;) {
     handled.push(next.number);
-    next = nextOf(open, selection, handled);
+    next = nextOf(open, selection, PRESENT, handled);
   }
   return handled;
 };
 
-test("an issue waits until a comment of the skill holds an uploaded image, and all takes them oldest first", () => {
-  assert.deepEqual(picked({ kind: "all" }), [3, 4, 5, 9]);
-  assert.equal(nextOf(open, { kind: "all" }, [3])?.number, 4);
-  assert.equal(takenOf(open, { kind: "all" }), 4);
+const taken = (selection: Selection): readonly number[] =>
+  takenOf(open, selection, PRESENT).map(({ number }) => number);
+
+test("an issue waits until it holds an explanation of the present version or a higher one, by anybody, and all takes them oldest first", () => {
+  assert.deepEqual(picked({ kind: "all" }), [3, 4, 5, 6, 7, 9]);
+  assert.equal(nextOf(open, { kind: "all" }, PRESENT, [3])?.number, 4);
+  assert.deepEqual(taken({ kind: "all" }), [3, 4, 5, 6, 7, 9]);
 });
 
 test("limit takes the oldest or the newest waiting issues, and none once count were handled", () => {
   assert.deepEqual(picked({ kind: "limit", count: 2, from: "old" }), [3, 4]);
-  assert.deepEqual(picked({ kind: "limit", count: 2, from: "latest" }), [9, 5]);
-  assert.deepEqual(picked({ kind: "limit", count: 9, from: "latest" }), [9, 5, 4, 3]);
-  assert.equal(takenOf(open, { kind: "limit", count: 2, from: "old" }), 2);
-  assert.equal(takenOf(open, { kind: "limit", count: 9, from: "old" }), 4);
+  assert.deepEqual(picked({ kind: "limit", count: 2, from: "latest" }), [9, 7]);
+  assert.deepEqual(picked({ kind: "limit", count: 9, from: "latest" }), [9, 7, 6, 5, 4, 3]);
+  assert.deepEqual(taken({ kind: "limit", count: 2, from: "old" }), [3, 4]);
+  assert.deepEqual(taken({ kind: "limit", count: 2, from: "latest" }), [9, 7]);
+  assert.deepEqual(taken({ kind: "limit", count: 9, from: "old" }), [3, 4, 5, 6, 7, 9]);
 });
 
-test("#<n> takes that issue once, even when it has an explanation, and nothing when it is not open", () => {
+test("#<n> takes that issue once, even when it does not wait, and nothing when it is not open", () => {
   assert.deepEqual(picked({ kind: "issue", number: 8 }), [8]);
-  assert.equal(takenOf(open, { kind: "issue", number: 8 }), 1);
-  assert.deepEqual(picked({ kind: "issue", number: 7 }), []);
-  assert.equal(takenOf(open, { kind: "issue", number: 7 }), 0);
+  assert.deepEqual(taken({ kind: "issue", number: 8 }), [8]);
+  assert.deepEqual(picked({ kind: "issue", number: 70 }), []);
+  assert.deepEqual(taken({ kind: "issue", number: 70 }), []);
+});
+
+test("the leftovers are the user's other explanations beside their own last current one", () => {
+  const replaced = {
+    ...issue(1),
+    comments: [
+      said(1, explanation(null)),
+      said(2, explanation(1), false),
+      said(3, explanation(2)),
+      said(4, unposted),
+      said(5, "A person's comment"),
+      said(6, explanation(2)),
+      said(7, explanation(2), false),
+      said(8, explanation(1)),
+    ],
+  };
+  const another = { ...issue(2), comments: [said(10, explanation(1)), said(11, explanation(2))] };
+  const onlyOthersCurrent = {
+    ...issue(3),
+    comments: [said(12, explanation(1)), said(13, explanation(2), false)],
+  };
+  const issues = [replaced, another, onlyOthersCurrent, issue(4, explanation(2))];
+  const ids = (selection: Selection): readonly (readonly [number, number])[] =>
+    leftoversOf(issues, selection, PRESENT).map(({ number, url }) => [number, commentIdOf(url)]);
+  const all = [
+    [1, 1],
+    [1, 3],
+    [1, 4],
+    [1, 8],
+    [2, 10],
+  ];
+  assert.deepEqual(ids({ kind: "all" }), all);
+  assert.deepEqual(ids({ kind: "limit", count: 1, from: "old" }), all);
+  assert.deepEqual(ids({ kind: "issue", number: 2 }), [[2, 10]]);
+  assert.deepEqual(ids({ kind: "issue", number: 3 }), []);
+});
+
+const PINNED = { version: 1, fingerprint: "4299586d7dce09e3" };
+
+test("the version of the explanations goes with the instructions they are written from", () => {
+  const instructions = [
+    promptFor({ pullRequest: true, sourceIssues: [5] }),
+    promptFor({ pullRequest: false, sourceIssues: [] }),
+  ];
+  const now = {
+    version: EXPLANATION_VERSION,
+    fingerprint: createHash("sha256").update(instructions.join("\0")).digest("hex").slice(0, 16),
+  };
+  assert.deepEqual(
+    now,
+    PINNED,
+    `The instructions or EXPLANATION_VERSION changed. Raise EXPLANATION_VERSION in pure/instructions.ts when what an explanation holds changes: the next run then replaces every explanation on an open issue. Keep it when only the wording changes. Then set PINNED in this test to ${JSON.stringify(now)}.`,
+  );
 });
 
 test("the selection words parse to all, one issue or a limit, and anything else to null", () => {

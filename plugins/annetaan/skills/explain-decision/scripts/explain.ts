@@ -1,12 +1,15 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { askClaude } from "../../../scripts/ask-claude.ts";
 import { pause } from "../../../scripts/clock.ts";
 import { environment, git, run, saidBy } from "../../../scripts/command.ts";
+import { commentDeleted } from "../../../scripts/dashboards.ts";
 import { originDefault, runOk } from "../../../scripts/open-issues.ts";
 import { macSleep, type MacSleep } from "../../../scripts/pmset.ts";
+import { ownVersion } from "../../../scripts/plugin-copy.ts";
 import { requiredGh } from "../../../scripts/pure/gh-version.ts";
+import { versionText } from "../../../scripts/pure/version.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import { drawPage, measurePage } from "./chrome.ts";
 import {
@@ -14,8 +17,11 @@ import {
   ANSWER_SCHEMA,
   answerOf,
   asCommitted,
+  commentIdOf,
   commentOf,
+  hasExplanation,
   IMAGE,
+  leftoversOf,
   materialText,
   nextOf,
   PAGE,
@@ -26,11 +32,13 @@ import {
   type Answer,
   type ClosedIssue,
   type DecisionIssue,
+  type Leftover,
   type Material,
   type Selection,
 } from "./pure/explanation.ts";
 import {
   DECISION_FILE,
+  EXPLANATION_VERSION,
   MATERIAL,
   promptFor,
   PULL_REQUEST_FILE,
@@ -39,24 +47,34 @@ import {
   type Materials,
 } from "./pure/instructions.ts";
 
-const USAGE = `usage: explain.sh check [<selection>]   what is missing, how many issues the selection takes, and how this Mac sleeps
-       explain.sh run [<selection>]     explain the open decision issues the selection takes
+const USAGE = `usage: explain.sh check [<selection>]   what is missing, what a run would do, and how this Mac sleeps
+       explain.sh run [<selection>]     explain the open decision issues the selection takes, and delete the
+                                        explanations of the user that a newer one replaced
 
 <selection> is one of, each word one argument:
-  all                     every open issue labelled decision without an explanation, oldest first; also with none
-  #<n>                    issue <n>, open and labelled decision, even when it has an explanation
-  limit=<n> [old|latest]  the oldest (old, the default) or newest <n> of those without an explanation
+  all                     every open issue labelled decision that waits, oldest first; also with none
+  #<n>                    issue <n>, open and labelled decision, even when it does not wait
+  limit=<n> [old|latest]  the oldest (old, the default) or newest <n> of those that wait
 <n> is a whole number from 1, with no leading zero. Any other words are a usage error.
+An issue waits until it holds an explanation of the present version or a higher one, by anybody. An explanation
+names its version in its last line, annetaan <plugin version> / explain-decision <version>.
 
 Each prints one JSON object and exits 0. Exit 1 is a usage error or an unexpected failure, with
 "explain: <message>" on stderr.
 
-check   {"status":"ready"|"none","left","sleep","power":"ac"|"battery"}. left: the issues the selection takes,
-        none when 0. sleep: the minutes under AC Power in pmset -g custom, 0 for never.
-run     {"status":"done","explained":[{"number","title","url","verdict":"close"|"look","line"}],
-        "failed":[{"number","title","url","message"}]}, once the selection takes no more. It prints one line per
-        step on stderr. It explains one issue after another with no wait, and waits 10 minutes when the issues
+check   {"status":"ready"|"none","left","outdated","leftover","sleep","power":"ac"|"battery"}. left: the issues
+        the selection takes. outdated: how many of them hold an explanation already, which the run replaces.
+        leftover: the comments to delete now, see run. none when left and leftover are 0. sleep: the minutes under
+        AC Power in pmset -g custom, 0 for never.
+run     {"status":"done","explained":[{"number","title","url","verdict":"close"|"look","line","replaced"}],
+        "failed":[{"number","title","url","message"}],"deleted","undeleted":[{"number","url","message"}]}, once the
+        selection takes no more. replaced: the issue held an explanation before. deleted: the number of comments
+        deleted. undeleted: the comments that could not be deleted, url being the comment's. It prints one line
+        per step on stderr. It explains one issue after another with no wait, and waits 10 minutes when the issues
         cannot be read. A failed issue is not tried again in the same run, and counts toward limit=<n>.
+        Where GitHub shows a present explanation the user posted, it deletes the user's other explanations of
+        that issue, those an earlier run left among them: of every open decision issue, or with #<n> of that one.
+        It deletes no comment of anybody else, and tries each comment once.
 Stops: {"status":"stop","reason","message"} with reason
   macos    pmset is missing, or shows no sleep value under AC Power or no power source
   gh       gh is missing or too old
@@ -64,7 +82,7 @@ Stops: {"status":"stop","reason","message"} with reason
   repo     this directory belongs to no repository on GitHub
   chrome   Google Chrome is not installed
   issue    #<n> is not an open issue labelled decision
-  sleep    run only: issues are left and this Mac sleeps on AC power
+  sleep    run only: left is not 0 and this Mac sleeps on AC power
 `;
 
 const MINUTE_MS = 60_000;
@@ -77,6 +95,8 @@ const CHROME =
   process.env["EXPLAIN_CHROME"] ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 type Machine = MacSleep & { readonly nameWithOwner: string };
+
+const plugin = resolve(import.meta.dirname, "../../..");
 
 const inTemporary = <T>(work: (dir: string) => T): T => {
   const dir = mkdtempSync(join(tmpdir(), "explain-decision-"));
@@ -267,7 +287,13 @@ const explain = (issue: DecisionIssue, nameWithOwner: string): Answer =>
     const answer = writePage(writeMaterials(issue, nameWithOwner, dir), dir);
     drawImage(dir);
     const body = join(dir, "comment.md");
-    writeFileSync(body, commentOf(issue.number, answer));
+    writeFileSync(
+      body,
+      commentOf(issue.number, answer, {
+        plugin: versionText(ownVersion(plugin)),
+        explanation: EXPLANATION_VERSION,
+      }),
+    );
     const posted = run(
       [
         "gh",
@@ -290,21 +316,46 @@ const explain = (issue: DecisionIssue, nameWithOwner: string): Answer =>
 type Named = Pick<DecisionIssue, "number" | "title" | "url">;
 
 const explainAll = (nameWithOwner: string, selection: Selection): string => {
-  const explained: (Named & Answer)[] = [];
+  const explained: (Named & Answer & { readonly replaced: boolean })[] = [];
   const failed: (Named & { readonly message: string })[] = [];
+  const deleted: string[] = [];
+  const undeleted: (Leftover & { readonly message: string })[] = [];
   for (;;) {
     const issues = orFailure(decisionIssues);
     if (issues instanceof Failure) {
       waitMinutes(`cannot read the issues (${issues.message})`, RETRY_MINUTES);
       continue;
     }
+    const tried = [...deleted, ...undeleted.map(({ url }) => url)];
+    for (const leftover of leftoversOf(issues, selection, EXPLANATION_VERSION)) {
+      if (tried.includes(leftover.url)) {
+        continue;
+      }
+      const failure = orFailure(() => {
+        commentDeleted(nameWithOwner, commentIdOf(leftover.url));
+      });
+      if (failure instanceof Failure) {
+        undeleted.push({ ...leftover, message: failure.message });
+        say(`#${leftover.number} keeps an old explanation: ${failure.message}`);
+      } else {
+        deleted.push(leftover.url);
+        say(`#${leftover.number} lost an old explanation`);
+      }
+    }
     const next = nextOf(
       issues,
       selection,
+      EXPLANATION_VERSION,
       [...explained, ...failed].map((issue) => issue.number),
     );
     if (next === undefined) {
-      return statusLine({ status: "done", explained, failed });
+      return statusLine({
+        status: "done",
+        explained,
+        failed,
+        deleted: deleted.length,
+        undeleted,
+      });
     }
     const named: Named = { number: next.number, title: next.title, url: next.url };
     const answer = orFailure(() => explain(next, nameWithOwner));
@@ -312,7 +363,7 @@ const explainAll = (nameWithOwner: string, selection: Selection): string => {
       failed.push({ ...named, message: answer.message });
       say(`#${next.number} failed: ${answer.message}`);
     } else {
-      explained.push({ ...named, ...answer });
+      explained.push({ ...named, ...answer, replaced: hasExplanation(next) });
       say(`#${next.number} explained`);
     }
   }
@@ -326,25 +377,37 @@ const selected = (args: readonly string[]): Selection => {
   return selection;
 };
 
-const takenNow = (selection: Selection): number => {
-  const taken = takenOf(decisionIssues(), selection);
-  if (selection.kind === "issue" && taken === 0) {
+type Waiting = {
+  readonly left: number;
+  readonly outdated: number;
+  readonly leftover: number;
+};
+
+const waitingNow = (selection: Selection): Waiting => {
+  const issues = decisionIssues();
+  const taken = takenOf(issues, selection, EXPLANATION_VERSION);
+  if (selection.kind === "issue" && taken.length === 0) {
     return stop("issue", `#${selection.number} is not an open issue labelled decision`);
   }
-  return taken;
+  return {
+    left: taken.length,
+    outdated: taken.filter(hasExplanation).length,
+    leftover: leftoversOf(issues, selection, EXPLANATION_VERSION).length,
+  };
 };
 
 const check = (args: readonly string[]): string => {
   const selection = selected(args);
   const { sleep, power } = machine();
-  const left = takenNow(selection);
-  return statusLine({ status: left === 0 ? "none" : "ready", left, sleep, power });
+  const waiting = waitingNow(selection);
+  const status = waiting.left === 0 && waiting.leftover === 0 ? "none" : "ready";
+  return statusLine({ status, ...waiting, sleep, power });
 };
 
 const runAll = (args: readonly string[]): string => {
   const selection = selected(args);
   const { sleep, nameWithOwner } = machine();
-  if (takenNow(selection) > 0 && sleep !== 0) {
+  if (waitingNow(selection).left > 0 && sleep !== 0) {
     return stop(
       "sleep",
       `this Mac sleeps after ${sleep} minutes on AC power: run sudo pmset -c sleep 0 first`,
