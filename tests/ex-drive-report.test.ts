@@ -346,7 +346,7 @@ const EVENT_LINES = [
   `- Handed back the run on ${issue(12)} with the label ask: the run asked a question.`,
   "  Read the **[ex-drive]** comment on it, update the issue and remove ask to give it back to the drives.",
   `- Closed the tab on ${issue(13)} because another machine or a person holds that issue now, or another machine is taking it over.`,
-  `- The run on ${issue(17)} cut the issue into planned issues. The **[plan-issues]** comment on it lists them, and it starts again once they are merged.`,
+  `- The run on ${issue(17)} cut the issue into planned issues. They are its sub-issues, and it starts again once they are merged.`,
   `- Cleaned up the run on ${issue(14)} that another machine took over.`,
   `  Closed its pull request ${pull(15)}`,
   '  Deleted its branch "feat/14".',
@@ -371,11 +371,11 @@ test("the events telling says only the started, closed, returned, superseded, cu
   );
 });
 
-test("a run that cut its issue is told in one line that names its comment and when it starts again", () => {
+test("a run that cut its issue is told in one line that says where the planned issues are and when it starts again", () => {
   const report = waiting({ ...NO_EVENTS, cut: [listing(17)] });
   assert.equal(
     reportText(report, "events"),
-    `- The run on ${issue(17)} cut the issue into planned issues. The **[plan-issues]** comment on it lists them, and it starts again once they are merged.`,
+    `- The run on ${issue(17)} cut the issue into planned issues. They are its sub-issues, and it starts again once they are merged.`,
   );
   assert.equal(hasEvents(report), true);
   assert.equal(reportKeyOf(report), reportKeyOf(waiting()));

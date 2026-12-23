@@ -140,6 +140,24 @@ export const filedSince = (
       squeeze(issue.body) === squeeze(body),
   ) ?? null;
 
+export const unlinkedParts = (
+  n: number,
+  filed: readonly number[],
+  links: { readonly blockers: readonly number[]; readonly subIssues: readonly number[] },
+): string | null => {
+  const outside = (linked: readonly number[]): string =>
+    filed
+      .filter((m) => !linked.includes(m))
+      .map((m) => `#${m}`)
+      .join(", ");
+  const [unblocking, strangers] = [outside(links.blockers), outside(links.subIssues)];
+  const problems = [
+    ...(unblocking === "" ? [] : [`#${n} is not blocked by ${unblocking}`]),
+    ...(strangers === "" ? [] : [`#${n} does not have ${strangers} as a sub-issue`]),
+  ];
+  return problems.length === 0 ? null : problems.join(", and ");
+};
+
 export const halfwayMessage = (
   n: number,
   filed: readonly number[],
@@ -153,7 +171,7 @@ export const halfwayMessage = (
     return `cutting #${n} failed with no planned issue listed${maybe}. To go on, remove ask from #${n}: a run then carries it whole`;
   }
   const issues = filed.map((m) => `#${m}`).join(", ");
-  return `cutting #${n} failed halfway, with ${issues} filed${maybe}. To keep what was filed, check that #${n} is blocked by ${issues}, then remove ask from ${issues} and from #${n}: once they are merged, a run on #${n} does what is left. To drop it, close ${issues} as not planned and remove ask from #${n}: a run then carries #${n} whole`;
+  return `cutting #${n} failed halfway, with ${issues} filed${maybe}. To keep what was filed, check that #${n} is blocked by ${issues} and has each as a sub-issue, then remove ask from ${issues} and from #${n}: once they are merged, a run on #${n} does what is left. To drop it, close ${issues} as not planned and remove ask from #${n}: a run then carries #${n} whole`;
 };
 
 export type CutStance = "may" | "after" | "no";

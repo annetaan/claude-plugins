@@ -91,10 +91,12 @@ code each step stands for:
   an issue that carries `doing`.
 - **The cut** (`cutItsIssue` and `waitsForItsParts` in `scripts/pure/pick.ts`, `issue.sh cut`): a run that works on an
   issue its login holds alone may cut it into planned issues, once per issue, and is done then (`CutDone`). In the model
-  this is one step, which marks the issue as cut and blocks it. The drive judges such a run `cut` when it is done or its
-  session exited, and releases it as it releases a closed tab, with no comment and no `ask`. No tick starts a blocked
-  issue. A cut issue that is blocked holds back no files, also as an orphan or a silent machine's issue. One step merges
-  all of its planned issues (`partsMerge`), and any drive can start it again from there.
+  this is one step, which marks the issue as cut and blocks it. In the scripts the mark is a sub-issue that carries
+  `planned`: `readGithub` takes any open one, and `cutAtOf` one of the own login without `ask`. The drive judges such a
+  run `cut` when it is done or its session exited, and releases it as it releases a closed tab, with no comment and no
+  `ask`. No tick starts a blocked issue. A cut issue that is blocked holds back no files, also as an orphan or a silent
+  machine's issue. One step merges all of its planned issues (`partsMerge`), and any drive can start it again from
+  there.
 - **The return, the release and the finish** (`giveBackStep` in `scripts/pure/give-back.ts`): the return and the release
   first announce the give-back in the drive's own heartbeat and read the heartbeats. When the other heartbeat announces
   it takes the issue from this login, the drive writes nothing on the issue and closes the tab. Otherwise it checks
@@ -295,7 +297,7 @@ races:
 - The order of the writes inside `issue.sh cut`, and a cut that stops halfway, whose run ends for the drive like any
   other stopped run. `tests/issue-cut.test.ts` checks the writes.
 - The planned issues themselves. The model knows only whether one of them still blocks the issue. That they start while
-  the issue waits, and that a mark older than a run's terminal is not that run's cut, is checked by
+  the issue waits, and that a sub-issue older than a run's terminal is not that run's cut, is checked by
   `tests/ex-drive-pick.test.ts`.
 - The order between the members: the weekly spare, the age of a reading and the 15 minutes. `tests/ex-drive-deal.test.ts`
   checks them.

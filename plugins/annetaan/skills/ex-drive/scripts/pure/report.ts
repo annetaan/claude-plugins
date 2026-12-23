@@ -246,7 +246,7 @@ const supersededLine = (superseded: Listing): string =>
   `- Closed the tab${onIssue(superseded)} because another machine or a person holds that issue now, or another machine is taking it over.`;
 
 const cutLine = (cut: Listing): string =>
-  `- The run${onIssue(cut)} cut the issue into planned issues. The **[plan-issues]** comment on it lists them, and it starts again once they are merged.`;
+  `- The run${onIssue(cut)} cut the issue into planned issues. They are its sub-issues, and it starts again once they are merged.`;
 
 const removedOf = (news: LetGoNews): readonly string[] => [
   ...news.prs.map((url) => `  Closed its pull request ${url}`),

@@ -319,6 +319,17 @@ test("flow 1: a first run judges every issue, adds the edges, writes one record 
   assert.deepEqual([calls(), written()], [[], []]);
 });
 
+test("a run on an issue that was cut keeps its planned sub-issues blocking it", () => {
+  setup([
+    plain(5, { blockedBy: [6, 7] }),
+    plain(6, { labels: ["planned"], parent: 5 }),
+    plain(7, { labels: ["planned"], parent: 5 }),
+  ]);
+  run();
+  assert.deepEqual(judgedIn(calls()[0]), [5, 6, 7]);
+  assert.deepEqual(fakeState().issues.find((i) => i.number === 5)?.blockedBy, [6, 7]);
+});
+
 test("the judge gets its flags, the issues and the commit, is asked for no fingerprint, and the record holds the one the script computed", () => {
   setSetting(null);
   setup([

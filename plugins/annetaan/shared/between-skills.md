@@ -70,8 +70,8 @@ outranks it: the drive takes `driving` alone off an issue that carries both. It 
 
 `ask` means an issue waits on the user: one that asks a decision, one a drive returned, or a planned issue whose filing
 by `issue.sh cut` is not complete. No drive starts such an issue, and `ex-deps` leaves it out. `cut` files each planned
-issue with `ask` and takes it off once the issue that was cut is blocked by all of them. After a cut that failed
-halfway it stays until the user removes it.
+issue with `ask` and takes it off once each is a sub-issue of the issue that was cut and blocks it. After a cut that
+failed halfway it stays until the user removes it.
 
 ## Comments
 

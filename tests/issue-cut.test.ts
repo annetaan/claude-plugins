@@ -93,6 +93,7 @@ type Original = {
   readonly labels?: readonly string[];
   readonly assignees?: readonly string[];
   readonly blockedBy?: readonly (readonly [number, string])[];
+  readonly subIssues?: readonly number[];
 };
 
 const original = ({
@@ -100,6 +101,7 @@ const original = ({
   labels = ["driving"],
   assignees = ["me"],
   blockedBy = [],
+  subIssues = blockedBy.map(([number]) => number),
 }: Original = {}): void => {
   writeFileSync(
     join(fake, "view"),
@@ -109,6 +111,7 @@ const original = ({
       labels: labels.map((name) => ({ name })),
       assignees: assignees.map((login) => ({ login })),
       blockedBy: { nodes: blockedBy.map(([number, s]) => ({ number, state: s })) },
+      subIssues: { nodes: subIssues.map((number) => ({ number })) },
     }),
   );
 };
@@ -159,7 +162,7 @@ const planOf = (...parts: readonly Part[]): string => file("plan.json", planJson
 const twoParts = (): string => planOf(part("PI1"), part("PI2"));
 
 const created = (id: string, blockedBy = ""): string =>
-  `issue create --label planned --label ask --blocking 5 --title Part ${id} --body-file -${blockedBy}`;
+  `issue create --label planned --label ask --parent 5 --blocking 5 --title Part ${id} --body-file -${blockedBy}`;
 
 const REWRITE = "api -X PATCH repos/{owner}/{repo}/issues/comments/31 -F body=@-";
 const POST = "api repos/{owner}/{repo}/issues/5/comments -F body=@- --jq .id";
@@ -190,7 +193,7 @@ test("the mark is read back as it was written, and no other comment is one", () 
   }
 });
 
-test("cut files the parts in stage order with ask, blocks the original by each, then takes ask off and completes the mark", () => {
+test("cut files each part as a sub-issue that blocks the original, in stage order with ask, then takes ask off and completes the mark", () => {
   setup();
   original({
     blockedBy: [
@@ -221,7 +224,12 @@ test("cut files the parts in stage order with ask, blocks the original by each, 
   ]);
   const log = ghLog();
   assert.ok(
-    log.indexOf("issue view 5 --json blockedBy") < log.indexOf("issue edit 7 --remove-label ask"),
+    log.indexOf(created("PI1", " --blocked-by 7,8")) <
+      log.indexOf("issue view 5 --json subIssues,blockedBy"),
+  );
+  assert.ok(
+    log.indexOf("issue view 5 --json subIssues,blockedBy") <
+      log.indexOf("issue edit 7 --remove-label ask"),
   );
   assert.deepEqual(marks(), [
     "**[plan-issues]** Cut: filing 0 of 3\n",
@@ -389,7 +397,11 @@ test("cut lists an issue gh filed before it failed to add the relationship, firs
     assert.match(String(out["error"]), /HTTP 502/u);
     const numbers = want.map(({ number }) => `#${number}`).join(", ");
     assert.ok(String(out["message"]).includes(`with ${numbers} filed. To keep`));
-    assert.ok(String(out["message"]).includes(`check that #5 is blocked by ${numbers}`));
+    assert.ok(
+      String(out["message"]).includes(
+        `check that #5 is blocked by ${numbers} and has each as a sub-issue, then`,
+      ),
+    );
     assert.deepEqual(readCutMark(marks().at(-1) ?? ""), {
       state: "filing",
       issues: want.map(({ number }) => number),
@@ -400,7 +412,7 @@ test("cut lists an issue gh filed before it failed to add the relationship, firs
 
 test("cut stops halfway with every ask on when the original is not blocked by a filed part", () => {
   setup();
-  original({ blockedBy: [[7, "OPEN"]] });
+  original({ blockedBy: [[7, "OPEN"]], subIssues: [7, 8] });
   const out = cutIssue("cut", "5", "--plan", twoParts());
   assert.deepEqual(
     [out["reason"], out["filed"], out["error"]],
@@ -411,6 +423,33 @@ test("cut stops halfway with every ask on when the original is not blocked by a 
     [],
   );
   assert.equal(marks().at(-1), "**[plan-issues]** Cut: filing 2 of 2\n\n- #7\n- #8\n");
+});
+
+test("cut stops halfway with every ask on when a part is no sub-issue of the original", () => {
+  const both = [
+    [7, "OPEN"],
+    [8, "OPEN"],
+  ] as const;
+  for (const [links, error] of [
+    [{ blockedBy: both, subIssues: [7] }, "#5 does not have #8 as a sub-issue"],
+    [
+      { blockedBy: [[8, "OPEN"]], subIssues: [7] },
+      "#5 is not blocked by #7, and #5 does not have #8 as a sub-issue",
+    ],
+  ] as const) {
+    setup();
+    original(links);
+    const out = cutIssue("cut", "5", "--plan", twoParts());
+    assert.deepEqual(
+      [out["reason"], out["filed"], out["error"]],
+      ["halfway", [filed("PI1", 7), filed("PI2", 8)], error],
+    );
+    assert.deepEqual(
+      writes().filter((line) => line.startsWith("issue edit")),
+      [],
+    );
+    assert.equal(marks().at(-1), "**[plan-issues]** Cut: filing 2 of 2\n\n- #7\n- #8\n");
+  }
 });
 
 test("nothing-left posts the evidence and closes the issue, and stops not-cut and blocked with nothing written", () => {

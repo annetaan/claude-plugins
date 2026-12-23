@@ -77,7 +77,7 @@ gh issue view <n> --json comments
 
 - **No such comment**: nothing was filed. After a non-zero exit, quote its message and end as `whole`. After a context summary, go on where the summary says this mode stood, or from **Phase 1: the overall design**.
 - **`**[plan-issues]** Cut: complete`**: end as `cut`.
-- **`**[plan-issues]** Cut: filing <k> of <total>`**: end as `halfway`. Without the `message` of `issue.sh cut`, write one that names the issues the comment lists and both ways on. To keep them, check that they block `#<n>`, then remove `ask` from them and from `#<n>`. To drop them, close them as not planned and remove `ask` from `#<n>`.
+- **`**[plan-issues]** Cut: filing <k> of <total>`**: end as `halfway`. Without the `message` of `issue.sh cut`, write one that names the issues the comment lists and both ways on. To keep them, check that each blocks `#<n>` and is its sub-issue, then remove `ask` from them and from `#<n>`. To drop them, close them as not planned and remove `ask` from `#<n>`.
 - **`gh` fails**: nobody knows what was filed. End as `halfway`, with its error as the `message`.
 
 An issue with this comment is never designed whole by this run, because its parts would be built twice.

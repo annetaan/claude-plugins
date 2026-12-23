@@ -1,6 +1,5 @@
 import { run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
-import { readCutMark } from "./pure/cut.ts";
 import { DEPS_RECORD, DESIGN_COMMENT } from "./pure/comment-markers.ts";
 import { type DepsRecord, type FileTouch, fingerprintOf, parseRecord } from "./pure/deps-record.ts";
 import { designFilesOf } from "./pure/design-review.ts";
@@ -24,7 +23,7 @@ const ISSUES_QUERY = `query($owner:String!,$name:String!,$after:String){reposito
   label(name:"ask"){name}
   issues(states:OPEN,first:50,after:$after,orderBy:{field:CREATED_AT,direction:ASC}){
     pageInfo{hasNextPage endCursor}
-    nodes{number title url body
+    nodes{number title url body parent{url}
       labels(first:50){nodes{name}}
       assignees(first:20){nodes{login}}
       blockedBy(first:50){nodes{number state}}
@@ -37,6 +36,7 @@ type IssueNode = {
   readonly title: string;
   readonly url: string;
   readonly body: string | null;
+  readonly parent: { readonly url: string } | null;
   readonly labels: Names;
   readonly assignees: { readonly nodes: readonly { readonly login: string }[] };
   readonly blockedBy: {
@@ -130,6 +130,11 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
     }
     after = got.issues.pageInfo.endCursor;
   }
+  const cutUrls = new Set(
+    nodes
+      .filter((node) => node.labels.nodes.some((label) => label.name === "planned"))
+      .map((node) => node.parent?.url),
+  );
   const issues = nodes.map((node): Issue => {
     const labels = node.labels.nodes.map((label) => label.name);
     const assignees = node.assignees.nodes.map((assignee) => assignee.login);
@@ -159,7 +164,7 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
       comment,
       record: comment === null ? null : parseRecord(comment.body),
       designed: designFilesOf(design?.body ?? "", fingerprint),
-      cut: node.comments.nodes.some((c) => readCutMark(c.body ?? "") !== null),
+      cut: cutUrls.has(node.url),
     };
   });
   return { askExists: first?.label !== null && first?.label !== undefined, issues };

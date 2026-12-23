@@ -1180,17 +1180,29 @@ const STOPPED: readonly DriveTerminal[] = [
   term("t1", 5, null, { live: false }),
 ];
 
-test("cutAtOf takes only a complete mark of the own login, at the time its comment was created", () => {
-  const complete = {
-    login: "Me",
-    body: "**[plan-issues]** Cut: complete\n\n- #6\n",
-    createdAtMs: CUT_AT_MS,
-  };
-  const filing = { ...complete, body: "**[plan-issues]** Cut: filing 1 of 2\n\n- #6\n" };
-  assert.equal(cutAtOf([{ ...complete, body: "Fine." }, complete], ME), CUT_AT_MS);
-  for (const other of [filing, { ...complete, login: "rival" }, { ...complete, login: null }]) {
+test("cutAtOf is the time of the latest planned sub-issue of the own login that carries no ask", () => {
+  const part = { login: ME, createdAtMs: CUT_AT_MS, labels: ["planned"] };
+  const [older, oldest] = [1, 2].map((ms) => ({ ...part, createdAtMs: CUT_AT_MS - ms }));
+  assert.ok(older !== undefined && oldest !== undefined);
+  for (const subIssues of [
+    [oldest, older, part],
+    [older, part, oldest],
+    [part, oldest, older],
+  ]) {
+    assert.equal(cutAtOf(subIssues, ME), CUT_AT_MS);
+  }
+  assert.equal(cutAtOf([{ ...part, login: ME.toUpperCase() }], ME), CUT_AT_MS);
+  const others = [
+    { ...part, createdAtMs: CUT_AT_MS + 1, labels: ["planned", "ask"] },
+    { ...part, createdAtMs: CUT_AT_MS + 1, labels: [] },
+    { ...part, createdAtMs: CUT_AT_MS + 1, login: "rival" },
+    { ...part, createdAtMs: CUT_AT_MS + 1, login: null },
+  ];
+  for (const other of others) {
     assert.equal(cutAtOf([other], ME), null);
   }
+  assert.equal(cutAtOf([...others, part], ME), CUT_AT_MS);
+  assert.equal(cutAtOf([], ME), null);
 });
 
 test("a run that cut its issue is cut, whether it asks, erred, is done or its session exited", () => {

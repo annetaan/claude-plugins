@@ -520,11 +520,11 @@ that the drive waits for it. It says each once too, and again when the issues or
 
 A run the drive started may find that its issue holds parts that can run in parallel. It then has `plan-issues` file
 them as planned issues, without asking you: starting the drive is your consent. A question on the cut that cannot be
-taken back still comes to you, before anything is filed. The issue stays open and blocked by the planned issues, and one
-`**[plan-issues]** Cut` comment on it lists them. The drive starts them like any other issue, and once all are merged it
-starts the first one again: that run builds what is left, or closes the issue with the evidence when nothing is. An
-issue is cut once. When the filing fails halfway, the issue comes back to you with `ask` and a comment that says how to
-keep what was filed and how to drop it.
+taken back still comes to you, before anything is filed. The issue stays open and blocked by the planned issues, which
+are its sub-issues, and one `**[plan-issues]** Cut` comment on it lists them. The drive starts them like any other
+issue, and once all are merged it starts the first one again: that run builds what is left, or closes the issue with the
+evidence when nothing is. An issue is cut once. When the filing fails halfway, the issue comes back to you with `ask`
+and a comment that says how to keep what was filed and how to drop it.
 
 Between reports a script runs the drive's rounds itself, every 2 minutes and whenever a run's turn ends, and the drive
 speaks only when something changed: a run started, closed or was handed back, the report says something new, a run's

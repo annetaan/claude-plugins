@@ -610,11 +610,12 @@ type EndNode = {
   readonly closedAt: string | null;
   readonly assignees: { readonly nodes: readonly { readonly login: string }[] };
   readonly labels: { readonly nodes: readonly { readonly name: string }[] };
-  readonly comments: {
+  readonly subIssues: {
     readonly nodes: readonly {
-      readonly author: { readonly login: string } | null;
-      readonly body: string;
+      readonly state: string;
       readonly createdAt: string;
+      readonly author: { readonly login: string } | null;
+      readonly labels: { readonly nodes: readonly { readonly name: string }[] };
     }[];
   };
   readonly closedByPullRequestsReferences: {
@@ -645,7 +646,7 @@ const readEnds = (
   }
   const fields = numbers.map(
     (n) =>
-      `i${n}: issue(number: ${n}) { number url state closedAt assignees(first: 20) { nodes { login } } labels(first: 100) { nodes { name } } comments(last: 100) { nodes { author { login } body createdAt } } closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { url isDraft state } } }`,
+      `i${n}: issue(number: ${n}) { number url state closedAt assignees(first: 20) { nodes { login } } labels(first: 100) { nodes { name } } subIssues(first: 50) { nodes { state createdAt author { login } labels(first: 50) { nodes { name } } } } closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { url isDraft state } } }`,
   );
   const slash = full.indexOf("/");
   const result = run([
@@ -685,10 +686,10 @@ const readEnds = (
                 assignees: node.assignees.nodes.map((assignee) => assignee.login),
                 labels: node.labels.nodes.map((label) => label.name),
                 cutAtMs: cutAtOf(
-                  node.comments.nodes.map(({ author, body, createdAt }) => ({
+                  node.subIssues.nodes.map(({ author, createdAt, labels }) => ({
                     login: author?.login ?? null,
-                    body,
                     createdAtMs: Date.parse(createdAt),
+                    labels: labels.nodes.map((label) => label.name),
                   })),
                   login,
                 ),

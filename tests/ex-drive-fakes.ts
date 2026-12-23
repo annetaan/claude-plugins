@@ -31,6 +31,9 @@ export type FakeIssue = {
   blockedBy: number[];
   comments: string[];
   prs: { url: string; isDraft: boolean; state: string }[];
+  readonly parent?: number;
+  readonly author?: string;
+  readonly createdAt?: string;
 };
 
 export type Note = {
@@ -122,6 +125,7 @@ export type FakeState = {
   rmFailsOnce: boolean;
   lsErrors: string | null | readonly (string | null)[];
   relabels: readonly Relabel[];
+  readonly pageSize: number;
 };
 
 type Opened = {
@@ -359,20 +363,23 @@ const issueIn = (state: FakeState, n: number): FakeIssue => {
 const notesOn = (state: FakeState, n: number): readonly Note[] =>
   state.notes.filter((note) => note.issue === n);
 
-const openIssues = (state: FakeState): unknown => ({
-  data: {
-    repository: {
-      label: { name: "ask" },
-      refs: { nodes: [] },
-      issues: {
-        pageInfo: { hasNextPage: false, endCursor: null },
-        nodes: state.issues
-          .filter((i) => i.state === "OPEN")
-          .map((i) => ({
+const openIssues = (state: FakeState, after: string): unknown => {
+  const open = state.issues.filter((i) => i.state === "OPEN");
+  const start = Number(after);
+  const end = start + state.pageSize;
+  return {
+    data: {
+      repository: {
+        label: { name: "ask" },
+        refs: { nodes: [] },
+        issues: {
+          pageInfo: { hasNextPage: end < open.length, endCursor: String(end) },
+          nodes: open.slice(start, end).map((i) => ({
             number: i.number,
             title: i.title,
             url: urlOf(i.number),
             body: i.body,
+            parent: i.parent === undefined ? null : { url: urlOf(i.parent) },
             labels: namesOf(i.labels),
             assignees: loginsOf(i.assignees),
             blockedBy: {
@@ -385,10 +392,13 @@ const openIssues = (state: FakeState): unknown => ({
               ],
             },
           })),
+        },
       },
     },
-  },
-});
+  };
+};
+
+const LONG_AGO = "2026-01-01T00:00:00Z";
 
 const issuesByAlias = (
   state: FakeState,
@@ -411,12 +421,15 @@ const issuesByAlias = (
               closedAt: issue.closedAt,
               assignees: loginsOf(issue.assignees),
               labels: namesOf(issue.labels),
-              comments: {
-                nodes: notesOn(state, issue.number).map(({ login, body, created_at }) => ({
-                  author: { login },
-                  body,
-                  createdAt: created_at,
-                })),
+              subIssues: {
+                nodes: state.issues
+                  .filter((i) => i.parent === issue.number)
+                  .map((i) => ({
+                    state: i.state,
+                    createdAt: i.createdAt ?? LONG_AGO,
+                    author: { login: i.author ?? state.login },
+                    labels: namesOf(i.labels),
+                  })),
               },
               closedByPullRequestsReferences: { nodes: issue.prs },
             },
@@ -480,7 +493,7 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
     return done();
   }
   if (command === "api" && query.includes("issues(states:OPEN")) {
-    out(openIssues(state));
+    out(openIssues(state, fieldOf(args, "after")));
     return done();
   }
   if (command === "api" && query.includes("closedByPullRequestsReferences")) {

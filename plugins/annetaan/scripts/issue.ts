@@ -11,6 +11,7 @@ import {
   readCutMark,
   readCutPlan,
   runsInParallel,
+  unlinkedParts,
   type CutMark,
   type CutPart,
   type ListedIssue,
@@ -46,9 +47,10 @@ const USAGE = `usage: issue.sh take <n>|<url> [--express]
                                    lines that are none of these, and write nothing
        issue.sh cut <n> --plan <file>
                                    when #<n> is assigned to your login alone and carries driving and no doing, file the parts of <file> as
-                                   planned issues, each labelled planned and ask and blocking #<n>, by stage and then by id, and take ask
-                                   off them once #<n> is blocked by all of them. One comment on #<n>, ${CUT_COMMENT}: filing <k> of <total>, then
-                                   ${CUT_COMMENT}: complete, lists them, and an issue that carries it is never cut again.
+                                   planned issues, each labelled planned and ask, a sub-issue of #<n> and blocking it, by stage and then by
+                                   id, and take ask off them once #<n> has all of them as sub-issues and is blocked by all of them. One
+                                   comment on #<n>, ${CUT_COMMENT}: filing <k> of <total>, then ${CUT_COMMENT}: complete, lists them, and an
+                                   issue that carries it is never cut again.
                                    <file> is {"parts":[{"id":"PI<k>","title","body":"<absolute path>","waitsOn":["PI<j>"...]}...]}
        issue.sh nothing-left <n> --evidence <file> [--driven]
                                    post ${NOTHING_LEFT_COMMENT}, an empty line and <file> on #<n>, an issue that was cut, and close
@@ -374,6 +376,10 @@ type BlockersView = {
   };
 };
 
+type SubIssuesView = {
+  readonly subIssues: { readonly nodes: readonly { readonly number: number }[] };
+};
+
 type LintedPart = { readonly part: CutPart; readonly body: string };
 
 const lintedParts = (planFile: string): readonly LintedPart[] => {
@@ -432,6 +438,8 @@ const partFiled = (n: number, { part, body }: LintedPart, done: readonly CutIssu
       "planned",
       "--label",
       "ask",
+      "--parent",
+      String(n),
       "--blocking",
       String(n),
       "--title",
@@ -516,12 +524,17 @@ const cutWrite = (n: number, planFile: string): StatusObject => {
       done = [...done, made];
       commentRewritten(comment, markIn("filing"));
     }
-    const blockers = viewed<BlockersView>(n, "blockedBy").blockedBy.nodes.map((b) => b.number);
-    const missing = done.filter((issue) => !blockers.includes(issue.number));
-    if (missing.length > 0) {
-      throw new Failure(
-        `#${n} is not blocked by ${missing.map((issue) => `#${issue.number}`).join(", ")}`,
-      );
+    const linked = viewed<SubIssuesView & BlockersView>(n, "subIssues,blockedBy");
+    const unlinked = unlinkedParts(
+      n,
+      done.map((issue) => issue.number),
+      {
+        blockers: linked.blockedBy.nodes.map((b) => b.number),
+        subIssues: linked.subIssues.nodes.map((s) => s.number),
+      },
+    );
+    if (unlinked !== null) {
+      throw new Failure(unlinked);
     }
     for (const issue of done) {
       gh(["issue", "edit", String(issue.number), "--remove-label", "ask"]);
