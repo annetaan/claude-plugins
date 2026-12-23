@@ -1,19 +1,12 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkedOutIn, hasBranch, isAncestor, listed } from "../../../scripts/clone.ts";
-import { git, run } from "../../../scripts/command.ts";
-import { closeSeats } from "../../../scripts/flow.ts";
+import { hasBranch, revParse, worktreeList } from "../../../scripts/clone.ts";
+import { environment, git, run } from "../../../scripts/command.ts";
 import { runOk } from "../../../scripts/open-issues.ts";
 import { DRIVE_MARKER } from "../../../scripts/pure/comment-markers.ts";
+import type { WorktreeEntry } from "../../../scripts/pure/worktree-list.ts";
 import { Failure } from "../../../scripts/status.ts";
-import {
-  listedNames,
-  markOf,
-  removeWorktree,
-  runTip,
-  WORKTREES,
-} from "../../../scripts/worktrees.ts";
-import { ownBranch, sameRun, type LetGo, type Owned } from "./pure/let-go.ts";
+import { lostPrs, newerWorktrees, sameRun, type LetGo, type ListedPr } from "./pure/let-go.ts";
 import type { LetGoNews } from "./pure/report.ts";
 
 const fileOf = (main: string): string =>
@@ -61,139 +54,110 @@ export const dropLetGo = (main: string, entry: LetGo): void => {
   );
 };
 
-const ownedOf = (main: string, entry: LetGo, defaultBranch: string): readonly Owned[] =>
-  listedNames(main, "run-")
-    .map((name) => join(main, WORKTREES, name))
-    .filter((path) => listed(main, path) === false)
-    .flatMap((path) => {
-      const mark = markOf(path);
-      if (mark === null || mark.terminal !== entry.terminal || mark.at < entry.createdMs) {
-        return [];
-      }
-      const head = run(["git", "-C", path, "symbolic-ref", "--quiet", "--short", "HEAD"]);
-      return [
-        {
-          path,
-          branch: ownBranch(head.code === 0 ? head.stdout.trim() : mark.branch, defaultBranch),
-          tip: runTip(path),
-        },
-      ];
-    });
+const PR_FIELDS =
+  "number,url,state,author,createdAt,headRefName,headRefOid,isCrossRepository,closingIssuesReferences";
 
-type OpenPr = {
-  readonly number: number;
-  readonly url: string;
-  readonly headRefOid: string;
-  readonly isCrossRepository: boolean;
+const FIRST_LIMIT = 100;
+
+const prsBackTo = (createdMs: number, limit: number): readonly ListedPr[] => {
+  const found = JSON.parse(
+    runOk(["gh", "pr", "list", "--state", "all", "--limit", String(limit), "--json", PR_FIELDS]),
+  ) as readonly ListedPr[];
+  return found.length < limit || found.some((pr) => Date.parse(pr.createdAt) < createdMs)
+    ? found
+    : prsBackTo(createdMs, limit * 2);
 };
 
-const prsClosed = (main: string, issue: number, branch: string, tip: string): readonly string[] =>
-  (
-    JSON.parse(
-      runOk([
-        "gh",
-        "pr",
-        "list",
-        "--head",
-        branch,
-        "--state",
-        "open",
-        "--json",
-        "number,url,headRefOid,isCrossRepository",
-      ]),
-    ) as readonly OpenPr[]
-  )
-    .filter((pr) => !pr.isCrossRepository && isAncestor(main, pr.headRefOid, tip))
-    .map((pr) => {
-      runOk([
-        "gh",
-        "pr",
-        "close",
-        String(pr.number),
-        "--comment",
-        `${DRIVE_MARKER} Closed: another machine runs #${issue} now.`,
-      ]);
-      return pr.url;
-    });
+const prClosed = (pr: ListedPr, issue: number): boolean => {
+  if (pr.state !== "OPEN") {
+    return false;
+  }
+  const comment = `${DRIVE_MARKER} Closed: another machine runs #${issue} now.`;
+  runOk(["gh", "pr", "close", String(pr.number), "--comment", comment]);
+  return true;
+};
 
-const remoteDeleted = (main: string, branch: string, tip: string): boolean => {
-  const ref = `refs/heads/${branch}`;
+const remoteDeleted = (main: string, { headRefName, headRefOid }: ListedPr): boolean => {
+  const ref = `refs/heads/${headRefName}`;
   const sha = git(main, ["ls-remote", "--heads", "origin", ref]).split("\t")[0] ?? "";
-  if (sha === "" || !isAncestor(main, sha, tip)) {
+  if (sha !== headRefOid) {
     return false;
   }
   git(main, ["push", "--quiet", `--force-with-lease=${ref}:${sha}`, "origin", `:${ref}`]);
   return true;
 };
 
-const worktreeRemoved = (main: string, path: string): boolean => {
-  if (listed(main, path) === null) {
-    closeSeats(path);
+const otherWorktrees = (main: string): readonly WorktreeEntry[] => worktreeList(main).slice(1);
+
+const HELD_BY_WORKTREE = /(?:used by worktree|checked out) at '/u;
+
+const localDeleted = (main: string, { headRefName, headRefOid }: ListedPr): boolean => {
+  if (!hasBranch(main, headRefName) || revParse(main, `refs/heads/${headRefName}`) !== headRefOid) {
     return false;
   }
-  const { errors } = removeWorktree(main, path, true);
-  if (errors.length > 0) {
-    throw new Failure(errors.map((error) => error.message).join("; "));
+  const deleted = run(["git", "-C", main, "branch", "--quiet", "-D", headRefName], {
+    env: environment({ LC_ALL: "C" }),
+  });
+  if (deleted.code !== 0 && !HELD_BY_WORKTREE.test(deleted.stderr)) {
+    throw new Failure(`git branch -D ${headRefName} failed: ${deleted.stderr.trim()}`);
   }
-  return true;
+  return deleted.code === 0;
 };
 
-const localDeleted = (main: string, branch: string, tip: string): boolean => {
-  if (
-    !hasBranch(main, branch) ||
-    checkedOutIn(main, branch) !== null ||
-    !isAncestor(main, `refs/heads/${branch}`, tip)
-  ) {
-    return false;
-  }
-  git(main, ["branch", "--quiet", "-D", branch]);
-  return true;
-};
+const mtimeOf = (path: string): number | null =>
+  statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? null;
 
 export const cleanLetGo = (
   main: string,
   entry: LetGo,
+  login: string,
   defaultBranch: string,
   url: string | null,
 ): LetGoNews | null => {
   const prs: string[] = [];
   const branches = new Set<string>();
   const worktrees: string[] = [];
-  const news = (error: string | null): LetGoNews => ({
+  const news = (error: string | null, found: readonly string[]): LetGoNews => ({
     url,
     error,
     prs,
     branches: [...branches],
     worktrees,
+    found,
   });
-  let current = entry;
+  let found: readonly string[] = [];
   try {
-    const owned = entry.owned ?? ownedOf(main, entry, defaultBranch);
-    if (entry.owned === null) {
-      current = { ...entry, owned };
-      keepLetGo(main, current);
-    }
-    for (const { path, branch, tip } of owned) {
-      if (branch !== null) {
-        prs.push(...prsClosed(main, entry.issue, branch, tip));
-        if (remoteDeleted(main, branch, tip)) {
-          branches.add(branch);
-        }
+    for (const pr of lostPrs(entry, login, prsBackTo(entry.createdMs, FIRST_LIMIT))) {
+      if (prClosed(pr, entry.issue)) {
+        prs.push(pr.url);
       }
-      if (worktreeRemoved(main, path)) {
+      if (pr.headRefName === defaultBranch) {
+        continue;
+      }
+      if (remoteDeleted(main, pr)) {
+        branches.add(pr.headRefName);
+      }
+      for (const { path } of otherWorktrees(main).filter((w) => w.branch === pr.headRefName)) {
+        git(main, ["worktree", "remove", "--force", path]);
         worktrees.push(path);
       }
-      if (branch !== null && localDeleted(main, branch, tip)) {
-        branches.add(branch);
+      if (localDeleted(main, pr)) {
+        branches.add(pr.headRefName);
       }
     }
+    found = newerWorktrees(
+      entry,
+      otherWorktrees(main).map(({ path }) => ({ path, mtimeMs: mtimeOf(path) })),
+    );
   } catch (error) {
     if (!(error instanceof Error)) {
       throw error;
     }
-    keepLetGo(main, { ...current, error: error.message });
-    return error.message === entry.error ? null : news(error.message);
+    keepLetGo(main, { ...entry, error: error.message });
+    return error.message === entry.error ? null : news(error.message, []);
   }
-  dropLetGo(main, current);
-  return prs.length + branches.size + worktrees.length > 0 ? news(null) : null;
+  dropLetGo(main, entry);
+  return prs.length + branches.size + worktrees.length + found.length > 0
+    ? news(null, found)
+    : null;
 };

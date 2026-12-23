@@ -1386,7 +1386,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         if (step === "drop") {
           dropLetGo(main, entry);
         } else if (step === "clean") {
-          const news = cleanLetGo(main, entry, origin.branch, urlOf(entry.issue));
+          const news = cleanLetGo(main, entry, login, origin.branch, urlOf(entry.issue));
           if (news !== null) {
             cleaned.push(news);
           }

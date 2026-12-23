@@ -54,6 +54,7 @@ export type LetGoNews = {
   readonly prs: readonly string[];
   readonly branches: readonly string[];
   readonly worktrees: readonly string[];
+  readonly found: readonly string[];
 };
 
 type Events = {
@@ -251,13 +252,17 @@ const removedOf = (news: LetGoNews): readonly string[] => [
   ...news.prs.map((url) => `  Closed its pull request ${url}`),
   ...news.branches.map((branch) => `  Deleted its branch ${quoted(branch)}.`),
   ...news.worktrees.map((path) => `  Removed its worktree ${quoted(path)}.`),
+  ...news.found.map(
+    (path) =>
+      `  Left the worktree ${quoted(path)}, which changed after that run started. It may belong to another run: look at it yourself.`,
+  ),
 ];
 
 const letGoLine = (news: LetGoNews, stopped: boolean): string => {
   const run = `the run${news.url === null ? "" : ` on ${news.url}`} that another machine took over`;
   return [
     news.error === null
-      ? `- Cleaned up ${run}. Its work report is in work-reports/ of the main clone.`
+      ? `- Cleaned up ${run}.`
       : `- Could not finish cleaning up ${run}, and ${stopped ? "a new drive tries again" : "the drive tries again in every round"}: ${quoted(news.error)}.`,
     ...removedOf(news),
   ].join("\n");

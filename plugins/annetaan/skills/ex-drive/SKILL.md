@@ -89,7 +89,9 @@ its runs through and then ends by itself.
   labels, and nothing on an issue another machine or person holds, except that it takes `driving` off an issue labelled
   `doing`. On an issue it holds and runs, it puts a missing `driving` back and takes off an `ask` that another machine's
   late return added.
-- When another machine took a run's issue, the drive closes that run's open pull request, deletes its branches and
-  removes its worktrees, with the work reports moved to the main clone. When a person took it, all of these stay.
+- When another machine took a run's issue, the drive closes the unmerged pull requests that your account opened after the
+  run started and that close the issue, deletes each one's branch while its tip is the pull request's, and removes the
+  worktree that has it checked out, with the work report in it. It only names every other worktree that changed after
+  the run started, because it may belong to another run. When a person took the issue, all of these stay.
 - Each run starts with the user's own settings and permissions, and its command line adds only Remote Control and the
   session's id, no setting or permission.

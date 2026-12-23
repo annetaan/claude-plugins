@@ -9,6 +9,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -4236,7 +4237,6 @@ test("a failed label repair, a failed driving removal and a failed clean-up each
     terminal: "t4",
     issue: 7,
     createdMs: 1,
-    owned: null,
     error: null,
   };
   writeFileSync(letGoFile, JSON.stringify([entry]));
@@ -4363,10 +4363,8 @@ const hasLocal = (branch: string): boolean => gitOut(work, "branch", "--list", b
 
 type Made = { readonly name: string; readonly path: string; readonly tip: string };
 
-const madeBy = (terminal: string, prefix: string, branch: string | null): Made => {
-  process.env["HC_TERMINAL_ID"] = terminal;
-  const { name, path } = addWorktree(work, prefix, "refs/remotes/origin/main");
-  delete process.env["HC_TERMINAL_ID"];
+const madeRun = (branch: string | null): Made => {
+  const { name, path } = addWorktree(work, "run", "refs/remotes/origin/main");
   if (branch !== null) {
     gitOut(path, "switch", "-q", "-c", branch);
     writeFileSync(join(path, "change"), `${branch}\n`);
@@ -4380,16 +4378,22 @@ const madeBy = (terminal: string, prefix: string, branch: string | null): Made =
   return { name, path, tip: gitOut(path, "rev-parse", "HEAD") };
 };
 
-const reportIn = (made: Made): boolean =>
-  existsSync(join(work, "work-reports", `report-${made.name}`, "log.md"));
-
-const prFrom = (number: number, branch: string, oid: string, fork = false): OpenPr => ({
+const prFrom = (
+  number: number,
+  branch: string,
+  oid: string,
+  more: Partial<OpenPr> = {},
+): OpenPr => ({
   number,
   url: `https://github.com/o/r/pull/${number}`,
   headRefName: branch,
   headRefOid: oid,
-  isCrossRepository: fork,
+  isCrossRepository: false,
+  author: { login: ME },
+  createdAt: new Date().toISOString(),
+  closingIssuesReferences: [{ url: issueUrl(5) }],
   state: "OPEN",
+  ...more,
 });
 
 const openNow = (): readonly number[] =>
@@ -4421,28 +4425,38 @@ const letGoRun = (more: {
   });
 };
 
-test("a run another machine took leaves no tab, worktree, branch or open pull request, and its report is in the main clone", () => {
-  const made = madeBy("t3", "run", "feat/own");
-  const other = madeBy("t4", "run", "feat/other");
-  letGoRun({ openPrs: [prFrom(9, "feat/own", made.tip), prFrom(10, "feat/other", other.tip)] });
+const foundLine = ({ path }: Made): string =>
+  `  Left the worktree "${path}", which changed after that run started.`;
+
+test("cleaning a lost run closes its pull request, deletes its branches and worktree, and names the other newer worktrees", () => {
+  const own = madeRun("feat/own");
+  const other = madeRun("feat/other");
+  const older = madeRun("feat/older");
+  const began = Date.now() - 600_000;
+  utimesSync(older.path, new Date(began - 1_000), new Date(began - 1_000));
+  letGoRun({
+    terminal: { ...child("t3", "run", 5, true, "working"), created_ms: began },
+    openPrs: [
+      prFrom(9, "feat/own", own.tip),
+      prFrom(10, "feat/other", other.tip, {
+        closingIssuesReferences: [{ url: issueUrl(6) }],
+      }),
+    ],
+  });
   const first = serveAsked();
   assert.deepEqual(eventsOf(first.out).superseded, ["5"]);
   assert.deepEqual(hcCalls(first.calls, "rm"), [["rm", "--json", "t3"]]);
-  assert.ok(existsSync(made.path), "the round that closes the tab deletes nothing");
+  assert.ok(existsSync(own.path), "the round that closes the tab deletes nothing");
   assert.deepEqual(openNow(), [9, 10]);
-  assert.deepEqual(
-    letGoes().map((entry) => [entry.terminal, entry.issue, entry.owned]),
-    [["t3", 5, null]],
-  );
+  assert.deepEqual(letGoes(), [{ terminal: "t3", issue: 5, createdMs: began, error: null }]);
   const second = serveAsked();
-  assert.equal(CLEANED.exec(reportOf(second.out))?.[1], issueUrl(5));
-  assert.ok(
-    reportOf(second.out).includes("  Closed its pull request https://github.com/o/r/pull/9"),
-  );
-  assert.ok(!existsSync(made.path));
+  const report = reportOf(second.out);
+  assert.equal(CLEANED.exec(report)?.[1], issueUrl(5));
+  assert.ok(report.includes("  Closed its pull request https://github.com/o/r/pull/9"));
+  assert.ok(report.includes(`  Removed its worktree "${own.path}".`));
+  assert.ok(!existsSync(own.path));
   assert.equal(onOrigin("feat/own"), "");
   assert.equal(hasLocal("feat/own"), false);
-  assert.ok(reportIn(made));
   assert.ok(
     ghLines(second.calls).includes(
       "pr close 9 --comment **[ex-drive]** Closed: another machine runs #5 now.",
@@ -4451,14 +4465,133 @@ test("a run another machine took leaves no tab, worktree, branch or open pull re
   assert.deepEqual(writesTo([...first.calls, ...second.calls], 5), []);
   assert.deepEqual(letGoes(), []);
   assert.deepEqual(openNow(), [10]);
-  assert.ok(existsSync(other.path) && hasLocal("feat/other"));
+  assert.ok(report.includes(foundLine(other)), report);
+  assert.ok(!report.includes(older.path), report);
+  assert.ok(!report.includes(`"${gitOut(work, "rev-parse", "--show-toplevel")}"`), report);
+  assert.ok(existsSync(join(other.path, "uncommitted")) && hasLocal("feat/other"));
   assert.equal(onOrigin("feat/other"), other.tip);
   const third = serveAsked();
   assert.doesNotMatch(reportOf(third.out), CLEANED);
 });
 
+test("cleaning a lost run leaves a pull request that is merged, older, for another issue or of another login, and its branch", () => {
+  const began = Date.now() - 600_000;
+  const kinds: readonly (readonly [string, Partial<OpenPr>])[] = [
+    ["merged", { state: "MERGED" }],
+    ["older", { createdAt: new Date(began - 60_000).toISOString() }],
+    ["issue", { closingIssuesReferences: [{ url: issueUrl(6) }] }],
+    ["repo", { closingIssuesReferences: [{ url: "https://github.com/o/other/issues/5" }] }],
+    ["login", { author: { login: "ann" } }],
+  ];
+  const runs = kinds.map(([kind, more], i) => {
+    const branch = `feat/not-${kind}`;
+    const run = madeRun(branch);
+    return { branch, run, pr: prFrom(20 + i, branch, run.tip, more) };
+  });
+  letGoRun({
+    terminal: { ...child("t3", "run", 5, true, "working"), created_ms: began },
+    openPrs: runs.map(({ pr }) => pr),
+  });
+  serveAsked();
+  const second = serveAsked();
+  assert.deepEqual(openNow(), [21, 22, 23, 24]);
+  assert.ok(!ghLines(second.calls).some((line) => line.startsWith("pr close")));
+  for (const { branch, run } of runs) {
+    assert.equal(onOrigin(branch), run.tip, branch);
+    assert.ok(existsSync(join(run.path, "uncommitted")) && hasLocal(branch), branch);
+  }
+  assert.deepEqual(letGoes(), []);
+});
+
+test("cleaning a lost run finds its pull request behind more than 200 newer ones", () => {
+  const run = madeRun("feat/far");
+  const began = Date.now() - 600_000;
+  letGoRun({
+    terminal: { ...child("t3", "run", 5, true, "working"), created_ms: began },
+    openPrs: [
+      prFrom(9, "feat/far", run.tip, { createdAt: new Date(began + 1_000).toISOString() }),
+      ...Array.from({ length: 250 }, (_, i) =>
+        prFrom(100 + i, `feat/new-${i}`, run.tip, { author: { login: "ann" } }),
+      ),
+    ],
+  });
+  serveAsked();
+  serveAsked();
+  assert.ok(!openNow().includes(9));
+  assert.equal(onOrigin("feat/far"), "");
+  assert.ok(!existsSync(run.path) && !hasLocal("feat/far"));
+});
+
+test("a lost run with no pull request deletes nothing and has its worktree named", () => {
+  const run = madeRun("feat/no-pr");
+  letGoRun({ openPrs: [] });
+  serveAsked();
+  const report = reportOf(serveAsked().out);
+  assert.match(report, CLEANED);
+  assert.ok(report.includes(foundLine(run)), report);
+  assert.doesNotMatch(report, /Closed its|Deleted its|Removed its/u);
+  assert.ok(existsSync(join(run.path, "uncommitted")) && hasLocal("feat/no-pr"));
+  assert.equal(onOrigin("feat/no-pr"), run.tip);
+  assert.deepEqual(letGoes(), []);
+});
+
+test("cleaning a lost run whose pull request goes from the default branch closes it and deletes no branch or worktree", () => {
+  const tip = gitOut(work, "rev-parse", "origin/main");
+  letGoRun({ openPrs: [prFrom(9, "main", tip)] });
+  serveAsked();
+  assert.match(reportOf(serveAsked().out), CLEANED);
+  assert.deepEqual(openNow(), []);
+  assert.equal(onOrigin("main"), tip);
+  assert.ok(hasLocal("main") && existsSync(work));
+});
+
+test("cleaning a lost run whose conflicts were resolved in a second, detached worktree names that worktree", () => {
+  const run = madeRun("feat/resolved");
+  const second = madeRun(null);
+  gitOut(second.path, "checkout", "-q", "--detach", "refs/remotes/origin/feat/resolved");
+  gitOut(second.path, "commit", "-q", "--allow-empty", "-m", "bring the base in");
+  gitOut(second.path, "push", "-q", "origin", "HEAD:refs/heads/feat/resolved");
+  const tip = gitOut(second.path, "rev-parse", "HEAD");
+  letGoRun({ openPrs: [prFrom(9, "feat/resolved", tip)] });
+  serveAsked();
+  const report = reportOf(serveAsked().out);
+  assert.match(report, CLEANED);
+  assert.deepEqual(openNow(), []);
+  assert.equal(onOrigin("feat/resolved"), "");
+  assert.ok(!existsSync(run.path));
+  assert.ok(hasLocal("feat/resolved"), "a local branch behind the pull request stays");
+  assert.ok(existsSync(join(second.path, "uncommitted")));
+  assert.ok(report.includes(foundLine(second)), report);
+});
+
+test("cleaning a lost run that stopped in the middle of a rebase or a bisect keeps its branch, names its worktree and ends", () => {
+  const base = gitOut(work, "commit-tree", "origin/main^{tree}", "-p", "origin/main", "-m", "base");
+  const stopped: readonly (readonly [string, readonly string[]])[] = [
+    ["rebase", ["rebase", "--exec", "false", base]],
+    ["bisect", ["bisect", "start", "HEAD", "HEAD~1"]],
+  ];
+  for (const [kind, args] of stopped) {
+    const branch = `feat/mid-${kind}`;
+    const run = madeRun(branch);
+    spawnSync("git", ["-C", run.path, ...args], { env });
+    if (kind === "bisect") {
+      gitOut(run.path, "checkout", "-q", "--detach");
+    }
+    assert.equal(gitOut(run.path, "branch", "--show-current"), "", kind);
+    letGoRun({ openPrs: [prFrom(9, branch, run.tip)] });
+    serveAsked();
+    const report = reportOf(serveAsked().out);
+    assert.match(report, CLEANED, kind);
+    assert.ok(report.includes(foundLine(run)), report);
+    assert.deepEqual(openNow(), [], kind);
+    assert.equal(onOrigin(branch), "", kind);
+    assert.ok(existsSync(join(run.path, "uncommitted")) && hasLocal(branch), kind);
+    assert.deepEqual(letGoes(), [], kind);
+  }
+});
+
 test("a run whose terminal ended while the machine was down is cleaned after start", () => {
-  const made = madeBy("t3", "run", "feat/down");
+  const made = madeRun("feat/down");
   setup({
     tabs: { main: ["t0"], "ex-drive": ["t9"] },
     terminals: [
@@ -4478,13 +4611,13 @@ test("a run whose terminal ended while the machine was down is cleaned after sta
   assert.ok(existsSync(made.path));
   const got = serveAsked("t9");
   assert.match(reportOf(got.out), CLEANED);
-  assert.ok(!existsSync(made.path) && !hasLocal("feat/down") && reportIn(made));
+  assert.ok(!existsSync(made.path) && !hasLocal("feat/down"));
   assert.equal(onOrigin("feat/down"), "");
   assert.deepEqual(openNow(), []);
 });
 
 test("a run that stops after another machine closed its issue is told as lost and cleaned", () => {
-  const made = madeBy("t3", "run", "feat/late");
+  const made = madeRun("feat/late");
   letGoRun({
     issue: { state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" },
     terminal: child("t3", "run", 5, true, "done", Date.parse("2026-12-02T00:00:10Z")),
@@ -4494,7 +4627,7 @@ test("a run that stops after another machine closed its issue is told as lost an
   assert.deepEqual(eventsOf(first.out).superseded, ["5"]);
   assert.deepEqual(eventsOf(first.out).closed, []);
   assert.match(reportOf(serveAsked().out), CLEANED);
-  assert.ok(!existsSync(made.path) && !hasLocal("feat/late") && reportIn(made));
+  assert.ok(!existsSync(made.path) && !hasLocal("feat/late"));
   assert.equal(onOrigin("feat/late"), "");
   assert.deepEqual(openNow(), []);
 });
@@ -4505,7 +4638,7 @@ test("a run a person took with doing keeps its worktree, branch and pull request
   );
   for (const [i, { login, own }] of cases.entries()) {
     const branch = `feat/person-${i}`;
-    const made = madeBy("t3", "run", branch);
+    const made = madeRun(branch);
     letGoRun({
       issue: { assignees: [login], labels: [...own, "driving", "doing"] },
       openPrs: [prFrom(9, branch, made.tip)],
@@ -4522,7 +4655,7 @@ test("a run a person took with doing keeps its worktree, branch and pull request
 });
 
 test("cleaning leaves a branch of the same name whose commit on origin is not the run's", () => {
-  const made = madeBy("t3", "run", "feat/same");
+  const made = madeRun("feat/same");
   const theirs = gitOut(
     work,
     "commit-tree",
@@ -4535,174 +4668,21 @@ test("cleaning leaves a branch of the same name whose commit on origin is not th
   gitOut(work, "push", "-q", "--force", "origin", `${theirs}:refs/heads/feat/same`);
   letGoRun({
     openPrs: [
-      prFrom(9, "feat/same", theirs),
-      prFrom(10, "feat/same", made.tip, true),
-      prFrom(11, "feat/same", "0123456789012345678901234567890123456789"),
+      prFrom(9, "feat/same", made.tip),
+      prFrom(10, "feat/same", made.tip, { isCrossRepository: true }),
+      prFrom(11, "feat/same", theirs, { author: { login: "rival" } }),
     ],
   });
   serveAsked();
   serveAsked();
   assert.equal(onOrigin("feat/same"), theirs);
-  assert.deepEqual(openNow(), [9, 10, 11]);
+  assert.deepEqual(openNow(), [10, 11]);
   assert.ok(!existsSync(made.path) && !hasLocal("feat/same"));
   assert.deepEqual(letGoes(), []);
 });
 
-const resolvingBy = (terminal: string, branch: string, pr: number): Made => {
-  const made = madeBy(terminal, "run", null);
-  gitOut(made.path, "checkout", "-q", "--detach", `refs/remotes/origin/${branch}`);
-  const entry = ["--entry", "pr", "--base", "main", "--pr", String(pr), "--head", branch];
-  pluginRun(
-    "scripts/flow.sh",
-    "begin",
-    made.path,
-    ...entry,
-    "--level",
-    "standard",
-    "--source",
-    "file",
-  );
-  rmSync(join(made.path, "uncommitted"));
-  return made;
-};
-
-const resolvedBy = (terminal: string, branch: string, pr: number): Made => {
-  const made = resolvingBy(terminal, branch, pr);
-  const base = gitOut(work, "commit-tree", "origin/main^{tree}", "-p", "origin/main", "-m", "base");
-  gitOut(made.path, "merge", "-q", "--no-ff", "-m", "bring the base in", base);
-  gitOut(made.path, "push", "-q", "origin", `HEAD:refs/heads/${branch}`);
-  return { ...made, tip: gitOut(made.path, "rev-parse", "HEAD") };
-};
-
-const pluginRun = (path: string, ...args: readonly string[]): void => {
-  const result = spawnSync(join(plugin, path), args, { cwd: work, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  const { status } = JSON.parse(result.stdout) as Json;
-  assert.ok(status === "ok" || status === "done", result.stdout);
-};
-
-test("cleaning a lost run whose conflicts were resolved in a second worktree leaves no pull request, branch or worktree", () => {
-  for (const removed of [true, false]) {
-    const branch = `feat/resolved-${removed}`;
-    const made = madeBy("t3", "run", branch);
-    const second = resolvedBy("t3", branch, 9);
-    if (removed) {
-      pluginRun("scripts/cleanup.sh", "run", second.name);
-      assert.ok(!existsSync(second.path));
-    }
-    letGoRun({ openPrs: [prFrom(9, branch, second.tip)] });
-    serveAsked();
-    assert.match(reportOf(serveAsked().out), CLEANED, branch);
-    assert.deepEqual(openNow(), [], branch);
-    assert.equal(onOrigin(branch), "", branch);
-    assert.equal(hasLocal(branch), false, branch);
-    assert.ok(!existsSync(made.path) && !existsSync(second.path), branch);
-    assert.deepEqual(letGoes(), []);
-  }
-});
-
-test("cleaning a lost run whose conflicts were resolved twice leaves no pull request or branch", () => {
-  const branch = "feat/resolved-twice";
-  madeBy("t3", "run", branch);
-  const first = resolvedBy("t3", branch, 9);
-  pluginRun("scripts/cleanup.sh", "run", first.name);
-  const second = resolvedBy("t3", branch, 9);
-  pluginRun("scripts/cleanup.sh", "run", second.name);
-  letGoRun({ openPrs: [prFrom(9, branch, second.tip)] });
-  serveAsked();
-  serveAsked();
-  assert.deepEqual({ open: openNow(), origin: onOrigin(branch) }, { open: [], origin: "" });
-});
-
-test("cleaning a lost run keeps the pull request and the branch a person pushed to before its conflicts were resolved", () => {
-  for (const pushed of [true, false]) {
-    for (const removed of [true, false]) {
-      const branch = `feat/person-${pushed}-${removed}`;
-      const made = madeBy("t3", "run", branch);
-      const persons = gitOut(
-        work,
-        "commit-tree",
-        `${made.tip}^{tree}`,
-        "-p",
-        made.tip,
-        "-m",
-        "a person's fix",
-      );
-      gitOut(work, "push", "-q", "origin", `${persons}:refs/heads/${branch}`);
-      gitOut(work, "fetch", "-q", "origin");
-      const second = (pushed ? resolvedBy : resolvingBy)("t3", branch, 9);
-      const origin = pushed ? second.tip : persons;
-      if (removed) {
-        pluginRun("scripts/cleanup.sh", "run", second.name);
-      }
-      letGoRun({ openPrs: [prFrom(9, branch, origin)] });
-      serveAsked();
-      serveAsked();
-      assert.deepEqual(
-        { open: openNow(), origin: onOrigin(branch) },
-        { open: [9], origin },
-        branch,
-      );
-      assert.ok(!existsSync(made.path) && !existsSync(second.path), branch);
-    }
-  }
-});
-
-test("cleaning a lost run keeps another pull request whose conflicts its terminal was resolving", () => {
-  for (const pushed of [true, false]) {
-    const mine = `feat/mine-${pushed}`;
-    const theirs = `feat/theirs-${pushed}`;
-    const made = madeBy("t3", "run", mine);
-    const commit = gitOut(
-      work,
-      "commit-tree",
-      "origin/main^{tree}",
-      "-p",
-      "origin/main",
-      "-m",
-      "theirs",
-    );
-    gitOut(work, "push", "-q", "origin", `${commit}:refs/heads/${theirs}`);
-    gitOut(work, "fetch", "-q", "origin");
-    const second = (pushed ? resolvedBy : resolvingBy)("t3", theirs, 10);
-    const origin = pushed ? second.tip : commit;
-    letGoRun({ openPrs: [prFrom(9, mine, made.tip), prFrom(10, theirs, origin)] });
-    serveAsked();
-    serveAsked();
-    assert.deepEqual({ open: openNow(), origin: onOrigin(theirs) }, { open: [10], origin }, theirs);
-    assert.ok(!existsSync(made.path) && !existsSync(second.path), theirs);
-  }
-});
-
-test("a second worktree is removed when the directory of the run's own worktree is gone", () => {
-  const made = madeBy("t3", "run", "feat/gone");
-  const second = resolvedBy("t3", "feat/gone", 9);
-  rmSync(made.path, { recursive: true, force: true });
-  pluginRun("scripts/cleanup.sh", "run", second.name);
-  assert.ok(!existsSync(second.path));
-  gitOut(work, "worktree", "prune");
-});
-
-test("cleaning a lost run keeps the pull request and the branch another terminal's worktree pushed to", () => {
-  for (const removed of [true, false]) {
-    const branch = `feat/pushed-${removed}`;
-    const made = madeBy("t3", "run", branch);
-    const second = resolvedBy("t4", branch, 9);
-    if (removed) {
-      pluginRun("scripts/cleanup.sh", "run", second.name);
-    }
-    letGoRun({ openPrs: [prFrom(9, branch, second.tip)] });
-    serveAsked();
-    serveAsked();
-    assert.deepEqual(openNow(), [9], branch);
-    assert.equal(onOrigin(branch), second.tip, branch);
-    assert.ok(!existsSync(made.path), branch);
-    assert.equal(existsSync(second.path), !removed, branch);
-  }
-});
-
-test("a cleaning that failed partway is finished on a later round and told once", () => {
-  const made = madeBy("t3", "run", "feat/partway");
+test("a cleaning that failed after the close deletes the branch in the next round, and is told once", () => {
+  const made = madeRun("feat/partway");
   letGoRun({ openPrs: [prFrom(9, "feat/partway", made.tip)] });
   serveAsked();
   const origin = join(tmp, "origin.git");
@@ -4713,7 +4693,7 @@ test("a cleaning that failed partway is finished on a later round and told once"
     assert.match(failed, /deletion prohibited/u);
     assert.deepEqual(openNow(), []);
     assert.ok(existsSync(made.path));
-    assert.equal(letGoes()[0]?.owned?.[0]?.tip, made.tip);
+    assert.match(letGoes()[0]?.error ?? "", /deletion prohibited/u);
     const again = reportOf(serveAsked().out);
     assert.doesNotMatch(again, NOT_CLEANED);
     assert.doesNotMatch(again, CLEANED);
@@ -4721,7 +4701,7 @@ test("a cleaning that failed partway is finished on a later round and told once"
     gitOut(origin, "config", "--unset", "receive.denyDeletes");
   }
   assert.match(reportOf(serveAsked().out), CLEANED);
-  assert.ok(!existsSync(made.path) && !hasLocal("feat/partway") && reportIn(made));
+  assert.ok(!existsSync(made.path) && !hasLocal("feat/partway"));
   assert.equal(onOrigin("feat/partway"), "");
   assert.deepEqual(letGoes(), []);
 });
@@ -4782,7 +4762,7 @@ test("the holding drive keeps an ask a person added", () => {
 });
 
 test("a dropped takeover deletes nothing and the issue starts again", () => {
-  const made = madeBy("t3", "run", "feat/dropped");
+  const made = madeRun("feat/dropped");
   letGoRun({
     issue: { assignees: [ME] },
     openPrs: [prFrom(9, "feat/dropped", made.tip)],

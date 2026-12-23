@@ -68,7 +68,10 @@ export type OpenPr = {
   readonly headRefName: string;
   readonly headRefOid: string;
   readonly isCrossRepository: boolean;
-  state: "OPEN" | "CLOSED";
+  readonly author: { readonly login: string };
+  readonly createdAt: string;
+  readonly closingIssuesReferences: readonly { readonly url: string }[];
+  state: "OPEN" | "CLOSED" | "MERGED";
 };
 
 export type HcWait = "news" | "message" | "empty" | "timeout" | "not_found";
@@ -655,9 +658,9 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
     out(
       args.includes("merged")
         ? state.merged
-        : state.openPrs.filter(
-            (pr) => pr.state === "OPEN" && pr.headRefName === valueOf(args, "--head"),
-          ),
+        : state.openPrs
+            .toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+            .slice(0, Number(valueOf(args, "--limit"))),
     );
     return done();
   }

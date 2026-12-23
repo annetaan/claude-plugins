@@ -702,9 +702,14 @@ So two machines may run one issue for a short time, from the moment the silent o
 assignee decides which of them goes on. Each run reads its issue once more right before it merges, and merges nothing
 when the drive that started it no longer holds the issue. GitHub has no conditional merge, so an issue that moves in
 the moment between that read and the merge is still merged. From the tick after it closed the tab, the machine that
-lost the issue cleans up after its run: it closes the run's pull request, deletes its branches and removes its
-worktrees, with the work reports moved to the main clone. It deletes no branch that holds a commit of another run, and
-nothing when a person took the issue. What it could not finish it tries again at every tick, also after a restart.
+lost the issue cleans up after its run. The run's pull requests are the unmerged ones that your account opened from this
+repository after the run started and that close the issue. The machine closes each one, deletes its branch and removes
+the worktree that has the branch checked out, with its uncommitted files and its work report. It deletes a branch, on
+origin or in the clone, only while its tip is the last commit of the pull request, and never the default branch. A
+branch that a worktree still uses, such as one stopped in the middle of a rebase, stays in the clone. Every
+other worktree that changed after the run started may belong to another run: the drive only names it in its report, and
+you decide what to do with it. That is all that happens to a run that opened no pull request. When a person took the
+issue, everything stays. What the machine could not finish it tries again at every tick, also after a restart.
 
 A drive that gives an issue back, for a stopped run or a closed tab, announces that first too, as `Giving back: #<n>` in
 its own comment, and reads the comments again. When another machine is taking the issue over, it writes nothing on the

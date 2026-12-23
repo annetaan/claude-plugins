@@ -2,17 +2,10 @@ import { assignedTo, byHand } from "./claim.ts";
 import type { DriveTerminal } from "./herdr.ts";
 import type { IssueEnd } from "./pick.ts";
 
-export type Owned = {
-  readonly path: string;
-  readonly branch: string | null;
-  readonly tip: string;
-};
-
 export type LetGo = {
   readonly terminal: string;
   readonly issue: number;
   readonly createdMs: number;
-  readonly owned: readonly Owned[] | null;
   readonly error: string | null;
 };
 
@@ -25,7 +18,6 @@ export const letGoOf = (terminal: DriveTerminal): LetGo | null =>
         terminal: terminal.terminal,
         issue: terminal.issue,
         createdMs: terminal.createdMs,
-        owned: null,
         error: null,
       };
 
@@ -59,5 +51,43 @@ export const letGoStep = (
   return "drop";
 };
 
-export const ownBranch = (branch: string | null, defaultBranch: string): string | null =>
-  branch === null || branch === defaultBranch ? null : branch;
+export type ListedPr = {
+  readonly number: number;
+  readonly url: string;
+  readonly state: "OPEN" | "CLOSED" | "MERGED";
+  readonly author: { readonly login: string };
+  readonly createdAt: string;
+  readonly headRefName: string;
+  readonly headRefOid: string;
+  readonly isCrossRepository: boolean;
+  readonly closingIssuesReferences: readonly { readonly url: string }[];
+};
+
+const issueUrlBeside = (pr: ListedPr, issue: number): string =>
+  `${pr.url.replace(/\/pull\/\d+$/u, "")}/issues/${issue}`.toLowerCase();
+
+export const lostPrs = (
+  entry: LetGo,
+  login: string,
+  listed: readonly ListedPr[],
+): readonly ListedPr[] =>
+  listed.filter(
+    (pr) =>
+      pr.state !== "MERGED" &&
+      !pr.isCrossRepository &&
+      pr.author.login.toLowerCase() === login.toLowerCase() &&
+      Date.parse(pr.createdAt) >= entry.createdMs &&
+      pr.closingIssuesReferences.some(
+        ({ url }) => url.toLowerCase() === issueUrlBeside(pr, entry.issue),
+      ),
+  );
+
+export type ListedWorktree = { readonly path: string; readonly mtimeMs: number | null };
+
+export const newerWorktrees = (
+  entry: LetGo,
+  listed: readonly ListedWorktree[],
+): readonly string[] =>
+  listed
+    .filter(({ mtimeMs }) => mtimeMs !== null && mtimeMs >= entry.createdMs)
+    .map(({ path }) => path);

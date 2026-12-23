@@ -301,7 +301,7 @@ races:
   checks them.
 - A third drive, which may take over an issue while a stopped machine still announces it. `tests/ex-drive-pick.test.ts`
   checks that an announcement binds only the login it names.
-- The cleaning after a lost run (`scripts/let-go.ts`), which touches only what one machine's run made, and the label
+- The cleaning after a lost run (`scripts/let-go.ts`), which goes by the pull requests of the lost run, and the label
   repair of a run that goes on (`scripts/pure/label-repair.ts`), which only a read that lags behind writes makes
   necessary. `tests/ex-drive.test.ts` and `tests/ex-drive-let-go.test.ts` check them.
 - A `gh` call of ex-deps that fails. Two ex-deps runs deleting the same lapsed lock comment get a 404 from GitHub, which

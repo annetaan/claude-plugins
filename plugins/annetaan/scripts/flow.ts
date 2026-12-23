@@ -39,7 +39,6 @@ import {
   type StatusObject,
 } from "./status.ts";
 import { stampedIn } from "./work-reports.ts";
-import { ownHeadMarked } from "./worktrees.ts";
 import { includeIgnored } from "./include-copy.ts";
 import {
   AGENTS,
@@ -565,9 +564,6 @@ const begin = (wt: string, fields: Omit<RunRecord, "start" | "phases">): StatusO
   );
   const record: RunRecord = { start, ...fields, phases };
   writeFileSync(join(workdir, "run.json"), `${JSON.stringify(record)}\n`);
-  if (fields.entry === "pr" && fields.head !== null) {
-    ownHeadMarked(wt, fields.head);
-  }
   return { status: "ok", start, workdir, ...fields, phases };
 };
 

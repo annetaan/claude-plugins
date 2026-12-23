@@ -64,8 +64,9 @@ const EVENTS = {
       prs: [pull(15)],
       branches: ["feat/14"],
       worktrees: ["/w/run-1"],
+      found: ["/w/run-2", "/w/run-3"],
     },
-    { url: issue(16), error: "git push failed", prs: [], branches: [], worktrees: [] },
+    { url: issue(16), error: "git push failed", prs: [], branches: [], worktrees: [], found: [] },
   ],
   failed: [],
 } as const;
@@ -346,10 +347,12 @@ const EVENT_LINES = [
   "  Read the **[ex-drive]** comment on it, update the issue and remove ask to give it back to the drives.",
   `- Closed the tab on ${issue(13)} because another machine or a person holds that issue now, or another machine is taking it over.`,
   `- The run on ${issue(17)} cut the issue into planned issues. The **[plan-issues]** comment on it lists them, and it starts again once they are merged.`,
-  `- Cleaned up the run on ${issue(14)} that another machine took over. Its work report is in work-reports/ of the main clone.`,
+  `- Cleaned up the run on ${issue(14)} that another machine took over.`,
   `  Closed its pull request ${pull(15)}`,
   '  Deleted its branch "feat/14".',
   '  Removed its worktree "/w/run-1".',
+  '  Left the worktree "/w/run-2", which changed after that run started. It may belong to another run: look at it yourself.',
+  '  Left the worktree "/w/run-3", which changed after that run started. It may belong to another run: look at it yourself.',
   `- Could not finish cleaning up the run on ${issue(16)} that another machine took over, and the drive tries again in every round: "git push failed".`,
 ];
 
