@@ -35,8 +35,11 @@ import {
   stopOf,
   plan,
   roundOf,
+  runWaitsOf,
   sharedCandidatesOf,
+  startWaitOf,
   waitsOf,
+  withStarted,
   type IssueEnd,
   type OpenIssue,
   type Readiness,
@@ -247,6 +250,8 @@ const idleReport = (since: string, merged: readonly number[]): GoodReport => ({
   status: "idle",
   ...UNMOVED,
   runs: 2,
+  free: 1,
+  startWait: null,
   started: [],
   closed: [],
   returned: [],
@@ -332,6 +337,8 @@ test("reportKeyOf states the status, left, the held reason, keep and usage until
     status: "going",
     ...UNMOVED,
     runs: 2,
+    free: 1,
+    startWait: null,
     started: [],
     left: left.map((issue) => ({ issue, url: `${URL}/${issue}`, to: "you" })),
     closed: [],
@@ -2191,4 +2198,104 @@ test("holdingOf leaves out blocked, unjudged and settled-file issues, and shared
     );
   assert.deepEqual(heldBack(candidatesOf(s, round)), [[5, 6]]);
   assert.deepEqual(heldBack(sharedCandidatesOf(s, round)), [[6]]);
+});
+
+const RUN_BY_ME = { labels: ["driving"], assignees: [ME] };
+
+const RUN_BY_BOB = { labels: ["driving"], assignees: ["bob"] };
+
+const runBy = (...numbers: readonly number[]): Partial<TickState> => ({
+  terminals: [finishedDeps, ...numbers.map((n) => term(`t${n}`, n, "working"))],
+  ends: ends(...numbers.map((n) => end(n))),
+});
+
+const runWaitsIn = (
+  s: TickState,
+  runs: readonly number[],
+  started: readonly number[] = [],
+): readonly (readonly [readonly number[], readonly number[]])[] => {
+  const round = withStarted(roundOf(s), new Set(started));
+  return runWaitsOf(s, round, candidatesOf(s, round), new Set(runs)).map((wait) => [
+    wait.issues.map(({ number }) => number),
+    wait.runs.map(({ number }) => number),
+  ]);
+};
+
+test("runWaitsOf names the issues that wait only for a run of a drive, of this machine or another", () => {
+  const own = state({ issues: [files(9, ["a"]), files(1, ["a"], RUN_BY_ME)], ...runBy(1) });
+  assert.deepEqual(runWaitsIn(own, [1]), [[[9], [1]]]);
+  const round = roundOf(own);
+  assert.deepEqual(runWaitsOf(own, round, candidatesOf(own, round), new Set([1])), [
+    { issues: [{ number: 9, url: `${URL}/9` }], runs: [{ number: 1, url: `${URL}/1` }] },
+  ]);
+  const elsewhere = state({ issues: [files(1, ["a"], RUN_BY_BOB), files(9, ["a"])] });
+  assert.deepEqual(runWaitsIn(elsewhere, [1]), [[[9], [1]]]);
+  const several = state({
+    issues: [
+      files(9, ["a"]),
+      files(8, ["a", "b"]),
+      files(7, ["a"]),
+      files(2, ["b"], RUN_BY_BOB),
+      files(1, ["a"], RUN_BY_ME),
+    ],
+    ...runBy(1),
+  });
+  assert.deepEqual(runWaitsIn(several, [1, 2]), [
+    [[7, 9], [1]],
+    [[8], [1, 2]],
+  ]);
+  const fresh = state({ issues: [files(1, ["a"]), files(9, ["a"])] });
+  assert.deepEqual(startedNumbers(fresh), [1]);
+  assert.deepEqual(runWaitsIn(fresh, []), []);
+  assert.deepEqual(runWaitsIn(fresh, [1], [1]), [[[9], [1]]]);
+});
+
+test("runWaitsOf names no issue that is blocked, unjudged, held back by a person's issue too, or in nobody's way", () => {
+  const beside = (
+    waiting: OpenIssue,
+    others: readonly OpenIssue[] = [],
+    more: Partial<TickState> = {},
+  ): TickState =>
+    state({
+      issues: [files(1, ["a", "lock"], RUN_BY_ME), waiting, ...others],
+      ...runBy(1),
+      ...more,
+    });
+  const waits = beside(files(9, ["a"]));
+  assert.deepEqual(runWaitsIn(waits, [1]), [[[9], [1]]]);
+  const person = files(2, ["a"], { labels: ["doing"] });
+  const cases: readonly (readonly [string, TickState, readonly number[]])[] = [
+    ["blocked", beside(files(9, ["a"], { blockedBy: [99] })), [1]],
+    [
+      "unjudged",
+      beside(files(9, ["a"], { record: null, designed: [{ path: "a", kind: "wide" }] })),
+      [1],
+    ],
+    ["a person's issue too", beside(files(9, ["a"]), [person]), [1]],
+    ["in nobody's way", beside(files(9, ["b"])), [1]],
+    ["a settled file", beside(files(9, ["lock"]), [], { settledFiles: ["lock"] }), [1]],
+    [
+      "a tab that could not be closed",
+      state({
+        issues: [files(1, ["a"], RUN_BY_ME), files(9, ["a"])],
+        unclosed: new Set([1]),
+      }),
+      [],
+    ],
+  ];
+  for (const [why, s, runs] of cases) {
+    assert.deepEqual(runWaitsIn(s, runs), [], why);
+  }
+});
+
+test("startWaitOf says nothing with no free slot or no wait, and names ex-deps before any run", () => {
+  const waits = [
+    { issues: [{ number: 9, url: `${URL}/9` }], runs: [{ number: 1, url: `${URL}/1` }] },
+  ];
+  assert.equal(startWaitOf(false, true, waits), null);
+  assert.equal(startWaitOf(false, false, waits), null);
+  assert.equal(startWaitOf(true, false, []), null);
+  assert.deepEqual(startWaitOf(true, true, waits), { on: "deps" });
+  assert.deepEqual(startWaitOf(true, true, []), { on: "deps" });
+  assert.deepEqual(startWaitOf(true, false, waits), { on: "runs", waits });
 });

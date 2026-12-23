@@ -5823,3 +5823,238 @@ test("an idle round names an ask issue that holds back another by a likely confl
   );
   assert.doesNotMatch(reportOf(got.out), /Nothing waits on you/u);
 });
+
+const START_WAIT = /^\d of \d runs (?:is|are) free\. .+(?:\n- .+ which (?:is|are) running\.)*/mu;
+
+const startWaitTold = (out: Json): string | null => START_WAIT.exec(reportOf(out))?.[0] ?? null;
+
+const waitingToStartIn = (dashboard: number): string =>
+  /^## Waiting to start\n\n(?<lines>[\s\S]*?)\n\n## /mu.exec(issueNow(dashboard)?.body ?? "")
+    ?.groups?.["lines"] ?? "";
+
+const waitsFor = (slots: string, wait: string): string =>
+  `${slots} These issues wait for a running one, because their changes are likely to conflict:\n- ${wait}`;
+
+const withRuns = (
+  runs: readonly number[],
+  others: readonly FakeIssue[],
+  filesOf: Readonly<Record<number, readonly string[]>>,
+  notes: readonly Note[] = [],
+): void => {
+  setup({
+    terminals: [drive(), ...runs.map((n) => child(`t${n}`, "run", n, true, "working"))],
+    tabs: { "ex-drive": ["t1"], ...Object.fromEntries(runs.map((n) => [`#${n}`, [`t${n}`]])) },
+    issues: judged(
+      [
+        ...runs.map((n) => plain(n, { labels: ["driving"], assignees: [ME] })),
+        ...others,
+        dashboardIssue(50),
+      ],
+      filesOf,
+    ),
+    notes,
+  });
+};
+
+const closeIssue = (number: number): void => {
+  issueChanged(number, (found) => ({
+    ...found,
+    state: "CLOSED",
+    closedAt: "2026-12-02T00:00:00Z",
+  }));
+};
+
+const runEnds = (number: number): void => {
+  closeIssue(number);
+  changed(`t${number}`, () =>
+    child(`t${number}`, "run", number, true, "done", Date.parse("2026-12-02T00:00:10Z")),
+  );
+};
+
+test("a round with a free slot tells once which issue waits for its run, and again when the waiting issue or the run changes", () => {
+  withRuns([5], [plain(6), plain(8), plain(9)], {
+    5: ["src/a.ts"],
+    6: ["src/a.ts"],
+    8: ["src/a.ts"],
+    9: ["src/a.ts"],
+  });
+  issueChanged(6, (found) => ({ ...found, blockedBy: [8] }));
+  const first = serveAsked();
+  assert.equal(first.out["status"], "going");
+  assert.equal(
+    startWaitTold(first.out),
+    waitsFor(
+      "1 of 2 runs is free.",
+      `${issueUrl(8)} ${issueUrl(9)} wait for ${issueUrl(5)} which is running.`,
+    ),
+  );
+  assert.equal(waitingToStartIn(50), "- #8 and #9 wait for #5, which is running: likely conflict.");
+  waitingWith(["timeout", "news"]);
+  assert.deepEqual(serveAnswered().out, { status: "going", report: "" });
+  assert.equal(waitingToStartIn(50), "- #8 and #9 wait for #5, which is running: likely conflict.");
+  closeIssue(9);
+  waitingWith("timeout");
+  assert.equal(
+    startWaitTold(serveAnswered().out),
+    waitsFor("1 of 2 runs is free.", `${issueUrl(8)} waits for ${issueUrl(5)} which is running.`),
+  );
+  assert.equal(waitingToStartIn(50), "- #8 waits for #5, which is running: likely conflict.");
+  runEnds(5);
+  issueChanged(6, (found) => ({ ...found, blockedBy: [], labels: ["driving"], assignees: [ME] }));
+  saveFake({
+    ...fakeState(),
+    terminals: [...fakeState().terminals, child("t6", "run", 6, true, "working")],
+  });
+  waitingWith("news");
+  const moved = serveAnswered();
+  assert.deepEqual(eventsOf(moved.out).closed, ["workflow 5"]);
+  assert.deepEqual(eventsOf(moved.out).started, []);
+  assert.equal(
+    startWaitTold(moved.out),
+    waitsFor("1 of 2 runs is free.", `${issueUrl(8)} waits for ${issueUrl(6)} which is running.`),
+  );
+  runEnds(6);
+  waitingWith("news");
+  const freed = serveAnswered();
+  assert.deepEqual(startedIssues(freed.out), [8]);
+  assert.equal(startWaitTold(freed.out), null);
+  assert.equal(waitingToStartIn(50), "None.");
+});
+
+test("a round that starts a run tells at once which issue waits for it", () => {
+  withRuns([], [plain(8), plain(9)], { 8: ["src/a.ts"], 9: ["src/a.ts"] });
+  const got = serveAsked();
+  assert.deepEqual(startedIssues(got.out), [8]);
+  assert.equal(
+    startWaitTold(got.out),
+    waitsFor("1 of 2 runs is free.", `${issueUrl(9)} waits for ${issueUrl(8)} which is running.`),
+  );
+  assert.equal(waitingToStartIn(50), "- #9 waits for #8, which is running: likely conflict.");
+});
+
+test("a round with a free slot names the run of another machine an issue waits for", () => {
+  const theirs = plain(5, { labels: ["driving"], assignees: ["rival"] });
+  const files = { 5: ["src/a.ts"], 8: ["src/a.ts"] };
+  const wait = "- #8 waits for #5, which is running: likely conflict.";
+  withRuns([], [theirs, plain(8)], files, [member("rival", { going: [goingRun(5)], free: 0 })]);
+  const got = serveAsked();
+  assert.equal(got.out["status"], "idle");
+  assert.match(reportOf(got.out), /^0 of 2 runs are going\.$/mu);
+  assert.doesNotMatch(reportOf(got.out), /Nothing works/u);
+  assert.equal(
+    startWaitTold(got.out),
+    waitsFor("2 of 2 runs are free.", `${issueUrl(8)} waits for ${issueUrl(5)} which is running.`),
+  );
+  assert.match(reportOf(got.out), /^Nothing waits on you\.$/mu);
+  assert.equal(waitingToStartIn(50), wait);
+  withRuns([6, 7], [theirs, plain(8)], files, [member("rival", { going: [goingRun(5)], free: 1 })]);
+  const full = serveAsked();
+  assert.equal(startWaitTold(full.out), null);
+  assert.equal(waitingToStartIn(50), wait);
+});
+
+test("a round with no free slot, a blocked issue or nothing waiting tells no wait", () => {
+  const files = { 5: ["src/a.ts"], 8: ["src/a.ts"] };
+  for (const [runs, others] of [
+    [[5, 6], [plain(8)]],
+    [[5], [plain(8, { blockedBy: [5] })]],
+    [[5], []],
+  ] as const) {
+    withRuns(runs, others, files);
+    const got = serveAsked();
+    assert.equal(got.out["status"], "going");
+    assert.deepEqual(startedIssues(got.out), []);
+    assert.equal(startWaitTold(got.out), null);
+    assert.equal(waitingToStartIn(50), "None.");
+  }
+});
+
+test("a round of a drive whose machine comment says held tells no wait, for a run or for ex-deps", () => {
+  const heldUntil = new Date(Date.now() + 3_600_000).toISOString().replace(/\.\d{3}Z$/u, "+00:00");
+  withRuns(
+    [],
+    [plain(5, { labels: ["driving"], assignees: ["rival"] }), plain(8)],
+    { 5: ["src/a.ts"], 8: ["src/a.ts"] },
+    [
+      member("rival", { going: [goingRun(5)], free: 0 }),
+      ownNote([], { heldUntil, weekly: usedNow(95) }),
+    ],
+  );
+  const byRun = serveAsked();
+  assert.match(ownComment(), /^Runs: 0 going, held until /mu);
+  assert.equal(startWaitTold(byRun.out), null);
+  assert.equal(waitingToStartIn(50), "None.");
+  setup({
+    terminals: [drive()],
+    issues: [plain(8), dashboardIssue(50), depsDashboardIssue(60)],
+    notes: [depsLock(3, 60, "rival", 60_000)],
+    usage: FULL,
+  });
+  const byDeps = serveAsked();
+  assert.match(ownComment(), /^Runs: 0 going, held until /mu);
+  assert.equal(startWaitTold(byDeps.out), null);
+  assert.equal(waitingToStartIn(50), "None.");
+});
+
+test("the drive of a cut orphan and another drive show the same waits on the dashboard", () => {
+  const shownTo = (owner: string): string => {
+    const held = { labels: ["driving"], assignees: [owner] };
+    const mine = owner === ME;
+    withRuns(
+      mine ? [5] : [],
+      [
+        plain(2, { ...held, blockedBy: [6] }),
+        ...(mine ? [] : [plain(5, held)]),
+        plain(6, { labels: ["doing"], assignees: ["cat"] }),
+        plain(8),
+        plain(9),
+      ],
+      { 2: ["src/a.ts"], 5: ["src/a.ts", "src/b.ts"], 8: ["src/a.ts"], 9: ["src/b.ts"] },
+      [
+        note(7, 2, owner, cutComment({ state: "complete", issues: [6] }, 1), 60_000),
+        member("rival", mine ? { free: 1 } : { going: [goingRun(5)], free: 1 }),
+      ],
+    );
+    assert.deepEqual(startedIssues(serveAsked().out), []);
+    return waitingToStartIn(50);
+  };
+  const wait = "- #9 waits for #5, which is running: likely conflict.";
+  assert.deepEqual([shownTo(ME), shownTo("rival")], [wait, wait]);
+});
+
+test("a round says that it waits for ex-deps while ex-deps runs, its own or another machine's, and picks once it ended", () => {
+  const told =
+    "2 of 2 runs are free. The drive waits for ex-deps, which is running, and picks issues once it has ended.";
+  const shown = "- ex-deps is running. The drives pick issues once it has ended.";
+  setup({
+    terminals: [drive()],
+    issues: [plain(8), dashboardIssue(50), depsDashboardIssue(60)],
+  });
+  const starting = serveAsked();
+  assert.deepEqual(eventsOf(starting.out).started, ["deps"]);
+  assert.equal(startWaitTold(starting.out), told);
+  const judgedNow = (): readonly FakeIssue[] =>
+    judged([plain(8), dashboardIssue(50), depsDashboardIssue(60)]);
+  for (const holder of [ME, "other"]) {
+    if (holder === "other") {
+      setup({ terminals: [drive()], issues: judgedNow() });
+    }
+    saveFake({ ...fakeState(), notes: [...fakeState().notes, depsLock(500, 60, holder, 60_000)] });
+    const held = serveAsked();
+    assert.equal(held.out["status"], holder === ME ? "going" : "idle");
+    assert.equal(startWaitTold(held.out), told);
+    assert.doesNotMatch(reportOf(held.out), /Nothing works/u);
+    assert.equal(waitingToStartIn(50), shown);
+    depsEnds();
+    const ended = fakeState();
+    saveFake({
+      ...ended,
+      notes: ended.notes.filter((n) => n.id !== 500),
+      issues: ended.issues.map((found) => (found.number === 8 ? (judgedNow()[0] ?? found) : found)),
+    });
+    const picking = serveAsked();
+    assert.deepEqual(startedIssues(picking.out), [8]);
+    assert.equal(startWaitTold(picking.out), null);
+    assert.equal(waitingToStartIn(50), "None.");
+  }
+});

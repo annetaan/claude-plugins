@@ -180,10 +180,14 @@ import {
   plan,
   readinessOf,
   roundOf,
+  runWaitsOf,
   sharedCandidatesOf,
+  sharedRoundOf,
+  startWaitOf,
   stillUnstarted,
   depsStartCounted,
   waitsOf,
+  withStarted,
   type CleanupTarget,
   type IssueEnd,
   type TickState,
@@ -824,6 +828,7 @@ const DRIVE_DASHBOARD: DashboardSpec = {
   marker: DRIVE_MARKER,
   body: renderDashboardBody({
     working: [],
+    startWait: null,
     holding: [],
     waits: [],
     merged: [],
@@ -1639,9 +1644,29 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     const since = new Date(now - MERGED_WINDOW_MS).toISOString();
     const merged = mergedSince(origin.branch, since);
     const runElsewhere = runElsewhereOf(heartbeats, login);
+    const working = [...going, ...started];
+    const free = Math.max(0, offered - startedRuns.length);
+    const heldUntil = room === null ? (keptHeld?.until ?? keptHeldUntil) : waitUntil;
+    const hasFree = free > 0 && heldUntil === null;
+    const afterStarts = withStarted(planned.round, new Set(startedRuns));
+    const sharedAfterStarts = withStarted(sharedRoundOf(handled), new Set(startedRuns));
+    const allRuns = new Set([
+      ...working.flatMap(({ issue }) => (issue === null ? [] : [issue])),
+      ...runElsewhere,
+    ]);
     const body = renderDashboardBody(
       snapshotOf(
         github.issues.filter((issue) => !issue.dashboard),
+        startWaitOf(
+          state.others.length > 0 || hasFree,
+          state.depsLocked,
+          runWaitsOf(
+            handled,
+            sharedAfterStarts,
+            sharedCandidatesOf(handled, sharedAfterStarts),
+            allRuns,
+          ),
+        ),
         holdingOf(handled, planned.round, sharedCandidatesOf(handled, planned.round), runElsewhere),
         holdWaits(handled.issues),
         merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
@@ -1652,15 +1677,14 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     if (body !== dashboard.body) {
       bodyEdited(full, dashboard.number, body);
     }
-    const working = [...going, ...started];
     const heartbeatBody = renderHeartbeat({
       login,
       version,
       needs,
       stop,
       runs,
-      free: Math.max(0, offered - startedRuns.length),
-      heldUntil: room === null ? (keptHeld?.until ?? keptHeldUntil) : waitUntil,
+      free,
+      heldUntil,
       weekly,
       passed: deal.passed,
       going: working.map((t) => ({ kind: t.kind, issue: t.issue, url: t.url })),
@@ -1672,6 +1696,11 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       stop?.kind !== "stopping" && planned.round.free > startedRuns.length
         ? holdingOf(handled, planned.round, startableIssuesOf(handled, planned.round), runElsewhere)
         : [];
+    const startWait = startWaitOf(
+      hasFree,
+      planned.round.deps === "going" || started.some(({ kind }) => kind === "deps"),
+      runWaitsOf(handled, afterStarts, startableIssuesOf(handled, afterStarts), allRuns),
+    );
     const digestNow = (): Digest => ({
       since,
       merged,
@@ -1728,6 +1757,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       return {
         status: "waiting",
         runs,
+        free,
+        startWait,
         ...versions,
         holding,
         left: deal.left,
@@ -1744,6 +1775,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       return {
         status: "going",
         runs,
+        free,
+        startWait,
         ...versions,
         holding,
         started,
@@ -1761,6 +1794,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     return {
       status: "idle",
       runs,
+      free,
+      startWait,
       ...versions,
       holding,
       started: [],
