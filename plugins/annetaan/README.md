@@ -512,6 +512,11 @@ hand, or one labelled `ask` that also carries `doing`, or `driving` and an assig
 while other runs go on: its labels, who is assigned, how many issues it holds back and which, and what you can do about
 it or whom it waits on. It says so once, and again when that changes.
 
+When only a run is in the way of an issue, there is nothing for you to do, and the issue can start once the run has
+ended. While the drive has room for a run and is not held for usage, its report names each such issue and the run it
+waits for, a run of this drive or of another member's. While ex-deps runs, no run starts, and the report says instead
+that the drive waits for it. It says each once too, and again when the issues or the runs change.
+
 A run the drive started may find that its issue holds parts that can run in parallel. It then has `plan-issues` file
 them as planned issues, without asking you: starting the drive is your consent. A question on the cut that cannot be
 taken back still comes to you, before anything is filed. The issue stays open and blocked by the planned issues, and one
@@ -573,7 +578,8 @@ opens another. After the update, restart each open session of the clone, or run 
 the skill there.
 
 The drive keeps one open issue labelled `drive-dashboard`, which shows how many issues are ready and not started, what
-is in progress, which issues that no drive runs hold back others by a likely conflict, the one that holds back the most
+is in progress, under `Waiting to start` which issues wait only for a run, or that ex-deps runs, both only while some
+drive has room, which issues that no drive runs hold back others by a likely conflict, the one that holds back the most
 first and also while no drive has room, what waits on you, the pull requests merged in the last 24 hours, and under
 `Drives` the plugin version of each member's drive: `unknown` for a drive that writes none, `silent` after a drive that has stopped writing,
 `(working tree)` after a version that is not an installed copy, which newer version a drive needs and why it starts

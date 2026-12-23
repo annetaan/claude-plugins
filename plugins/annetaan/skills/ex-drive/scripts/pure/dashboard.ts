@@ -14,7 +14,7 @@ import { sameLogin } from "./claim.ts";
 import { spareOf, type Member, type Weekly } from "./deal.ts";
 import type { Kind } from "./herdr.ts";
 import { whyOf } from "./move.ts";
-import type { Holding, HoldWait, OpenIssue } from "./pick.ts";
+import type { Holding, HoldWait, OpenIssue, RunWait, StartWait } from "./pick.ts";
 
 export const HEARTBEAT_STALE_MS = 15 * 60_000;
 
@@ -338,6 +338,7 @@ export type DashboardSnapshot = {
     readonly url: string;
     readonly assignees: readonly string[];
   }[];
+  readonly startWait: StartWait | null;
   readonly holding: readonly Holding[];
   readonly waits: readonly {
     readonly label: string;
@@ -351,6 +352,7 @@ export type DashboardSnapshot = {
 
 export const snapshotOf = (
   issues: readonly OpenIssue[],
+  startWait: StartWait | null,
   holding: readonly Holding[],
   holds: readonly HoldWait[],
   merged: readonly MergedPr[],
@@ -368,6 +370,7 @@ export const snapshotOf = (
         url: issue.url,
         assignees: issue.assignees,
       })),
+    startWait,
     holding,
     waits: [
       ...holds.map((hold) => ({
@@ -385,7 +388,7 @@ export const snapshotOf = (
   };
 };
 
-const SECTION_LIMIT = BODY_LIMIT / 5 - 200;
+const SECTION_LIMIT = BODY_LIMIT / 6 - 200;
 
 const section = (heading: string, lines: readonly string[]): readonly string[] => [
   `## ${heading}`,
@@ -396,6 +399,23 @@ const section = (heading: string, lines: readonly string[]): readonly string[] =
 
 const codesOr = (none: string, texts: readonly string[]): string =>
   texts.map((text) => `\`${text}\``).join(", ") || none;
+
+const AND = new Intl.ListFormat("en");
+
+const numbered = (issues: RunWait["issues"]): string =>
+  AND.format(issues.map(({ number }) => `#${number}`));
+
+const runWaitLine = ({ issues, runs }: RunWait): string =>
+  `- ${numbered(issues)} ${issues.length === 1 ? "waits" : "wait"} for ${numbered(runs)}, which ${runs.length === 1 ? "is" : "are"} running: likely conflict.`;
+
+const startWaitLines = (wait: StartWait | null): readonly string[] => {
+  if (wait === null) {
+    return [];
+  }
+  return wait.on === "deps"
+    ? ["- ex-deps is running. The drives pick issues once it has ended."]
+    : wait.waits.map(runWaitLine);
+};
 
 const holdingLine = ({ number, title, labels, assignees, blocks }: Holding): string =>
   `- #${number} ${title} (labels: ${codesOr("none", labels)}; assigned to: ${codesOr("nobody", assignees)}) holds back ${blocks.length}: ${blocks.map((block) => `#${block.number}`).join(", ")}`;
@@ -423,6 +443,7 @@ export const renderDashboardBody = (snapshot: DashboardSnapshot): string =>
         (w) => `- #${w.number} ${w.title} (${w.assignees.map((a) => `\`${a}\``).join(", ")})`,
       ),
     ),
+    ...section("Waiting to start", startWaitLines(snapshot.startWait)),
     ...section("Holding back others", snapshot.holding.map(holdingLine)),
     ...section(
       "Waiting on you",

@@ -8,7 +8,7 @@ import { waitsForOf, type Needs } from "./dashboard.ts";
 import type { LeftIssue } from "./deal.ts";
 import { FAILING_LIMIT_MS, POLL_SECONDS, type DriveTerminal, type Start } from "./herdr.ts";
 import { MOVE_RETRY_MS } from "./move.ts";
-import type { Holding, PrRef, Wait } from "./pick.ts";
+import type { Holding, PrRef, StartWait, Wait } from "./pick.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
 
 export type Listing = {
@@ -94,6 +94,8 @@ export type Versions = {
   readonly moved: { readonly from: string; readonly to: string } | null;
 };
 
+type FreeSlots = { readonly free: number; readonly startWait: StartWait | null };
+
 export type GoodReport = Failures &
   Versions & { readonly holding: readonly Holding[] } & (
     | ({
@@ -101,19 +103,22 @@ export type GoodReport = Failures &
         readonly runs: number;
         readonly started: readonly Started[];
         readonly left: readonly LeftIssue[];
-      } & Events & { readonly going: readonly Going[]; readonly dashboard: Shown })
+      } & FreeSlots &
+        Events & { readonly going: readonly Going[]; readonly dashboard: Shown })
     | ({
         readonly status: "waiting";
         readonly runs: number;
         readonly left: readonly LeftIssue[];
-      } & Events & { readonly dashboard: Shown })
+      } & FreeSlots &
+        Events & { readonly dashboard: Shown })
     | ({ readonly status: "held"; readonly runs: number; readonly keep: number } & HeldWhy &
         Events & { readonly going: readonly Going[]; readonly dashboard: Shown })
     | ({
         readonly status: "idle";
         readonly runs: number;
         readonly started: readonly [];
-      } & Events & {
+      } & FreeSlots &
+        Events & {
           readonly dashboard: Shown;
           readonly digest: Digest;
         })
@@ -165,6 +170,14 @@ const statedOf = (report: GoodReport): Readonly<Record<string, unknown>> => {
   }
 };
 
+const urlsOf = (issues: readonly { readonly url: string }[]): readonly string[] =>
+  issues.map(({ url }) => url);
+
+const startWaitStated = (wait: StartWait): unknown =>
+  wait.on === "deps"
+    ? wait.on
+    : wait.waits.map(({ issues, runs }) => ({ issues: urlsOf(issues), runs: urlsOf(runs) }));
+
 type FailedPair = Pick<FailedItem, "step" | "issue">;
 
 const byIssueAndStep = (a: FailedPair, b: FailedPair): number =>
@@ -173,6 +186,9 @@ const byIssueAndStep = (a: FailedPair, b: FailedPair): number =>
 const stateOf = (report: GoodReport): unknown => ({
   ...statedOf(report),
   ...(report.needs === null ? {} : { needs: report.needs }),
+  ...("startWait" in report && report.startWait !== null
+    ? { startWait: startWaitStated(report.startWait) }
+    : {}),
   ...(report.holding.length === 0
     ? {}
     : {
@@ -180,7 +196,7 @@ const stateOf = (report: GoodReport): unknown => ({
           url,
           labels,
           assignees,
-          blocks: blocks.map((block) => block.url),
+          blocks: urlsOf(blocks),
         })),
       }),
   failed: report.failed
@@ -330,6 +346,9 @@ const headlineOf = (report: Report): readonly string[] => {
     case "held":
       return heldLines(report);
     case "idle":
+      if (report.startWait !== null) {
+        return [`0 of ${report.runs} runs are going.`];
+      }
       return [
         report.needs === null && report.movesTo === null
           ? "Nothing works and nothing can start."
@@ -441,11 +460,27 @@ const holdingLines = (holding: readonly Holding[]): readonly string[] =>
     : [
         "Each of these holds back issues that could otherwise start, because their changes are likely to conflict, and no drive runs it:",
         ...holding.flatMap(({ url, labels, assignees, waitsOn, next, blocks }) => [
-          `- ${url} holds back ${blocks.length}: ${blocks.map((block) => block.url).join(" ")}`,
+          `- ${url} holds back ${blocks.length}: ${urlsOf(blocks).join(" ")}`,
           `  Labels: ${quotedOr("none", labels)}. Assigned to: ${quotedOr("nobody", assignees)}.`,
           `  ${waitsOn.length === 0 ? TO_DO[next].you : TO_DO[next].others(waitsOn.map(quoted).join(", "))}`,
         ]),
       ];
+
+const startWaitLines = (report: Report): readonly string[] => {
+  if (!("startWait" in report) || report.startWait === null) {
+    return [];
+  }
+  const free = `${report.free} of ${report.runs} runs ${report.free === 1 ? "is" : "are"} free.`;
+  return report.startWait.on === "deps"
+    ? [`${free} The drive waits for ex-deps, which is running, and picks issues once it has ended.`]
+    : [
+        `${free} These issues wait for a running one, because their changes are likely to conflict:`,
+        ...report.startWait.waits.map(
+          ({ issues, runs }) =>
+            `- ${urlsOf(issues).join(" ")} ${issues.length === 1 ? "waits" : "wait"} for ${urlsOf(runs).join(" ")} which ${runs.length === 1 ? "is" : "are"} running.`,
+        ),
+      ];
+};
 
 const digestLines = (digest: Digest, holding: readonly Holding[]): readonly string[] => [
   ...(digest.merged.length > 0
@@ -487,6 +522,7 @@ export const reportText = (report: Report, telling: Telling): string => {
     ...events,
     ...report.failed.map((item) => failedLine(item, report.status === "stopped")),
     ...left,
+    ...startWaitLines(report),
     ...holding,
     ...digest,
     ...looksOn,

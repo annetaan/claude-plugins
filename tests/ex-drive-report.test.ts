@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { MacSleep } from "../plugins/annetaan/scripts/pmset.ts";
-import type { Holding, Wait } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+import type {
+  Holding,
+  StartWait,
+  Wait,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
   hasEvents,
   reportKeyOf,
@@ -116,6 +120,8 @@ const going = (events: Events = NO_EVENTS): GoodReport => ({
   status: "going",
   ...UNMOVED,
   runs: 3,
+  free: 1,
+  startWait: null,
   started: [
     { kind: "workflow", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" },
     { kind: "workflow", issue: 6, url: issue(6), terminal: "t6", session: "proj: #6" },
@@ -131,6 +137,8 @@ const waiting = (events: Events = NO_EVENTS): Extract<Report, { readonly status:
   status: "waiting",
   ...UNMOVED,
   runs: 3,
+  free: 1,
+  startWait: null,
   left: [{ issue: 8, url: issue(8), to: "rival" }],
   dashboard: DASHBOARD,
   ...events,
@@ -182,6 +190,8 @@ const idle = (digest: Digest, events: Events = NO_EVENTS): GoodReport => ({
   status: "idle",
   ...UNMOVED,
   runs: 3,
+  free: 1,
+  startWait: null,
   started: [],
   dashboard: DASHBOARD,
   digest,
@@ -218,6 +228,17 @@ const FAILED: readonly FailedItem[] = [
   { step: "claim", issue: 56, url: issue(56), error: "e7" },
 ];
 
+const links = (...numbers: readonly number[]) =>
+  numbers.map((number) => ({ number, url: issue(number) }));
+
+const RUN_WAIT: StartWait = {
+  on: "runs",
+  waits: [
+    { issues: links(61, 62), runs: links(70) },
+    { issues: links(63), runs: links(70, 71) },
+  ],
+};
+
 const REPORTS: readonly Report[] = [
   going({ ...EVENTS, failed: FAILED }),
   going(),
@@ -234,6 +255,8 @@ const REPORTS: readonly Report[] = [
   stopping(EVENTS),
   stopped(EMPTY_DIGEST),
   stopped(FULL_DIGEST, EVENTS),
+  { ...going(), startWait: { on: "deps" } } as Report,
+  { ...idle(EMPTY_DIGEST), startWait: RUN_WAIT } as Report,
 ];
 
 const TELLINGS: readonly Telling[] = ["first", "full", "events"];
@@ -876,5 +899,62 @@ test("the key changes with the content of a holding, and is the same for the sam
       keyOf(holder(), holder({ url: issue(64) })),
     ];
     assert.equal(new Set(keys).size, keys.length);
+  }
+});
+
+const RUN_WAIT_LINES = [
+  "These issues wait for a running one, because their changes are likely to conflict:",
+  `- ${issue(61)} ${issue(62)} wait for ${issue(70)} which is running.`,
+  `- ${issue(63)} waits for ${issue(70)} ${issue(71)} which are running.`,
+].join("\n");
+
+const DEPS_WAIT_LINE =
+  "The drive waits for ex-deps, which is running, and picks issues once it has ended.";
+
+test("a report says which issues wait for which run, or that the drive waits for ex-deps, with the free slots", () => {
+  for (const report of [going(), waiting(), idle(FULL_DIGEST)]) {
+    for (const [startWait, lines] of [
+      [RUN_WAIT, RUN_WAIT_LINES],
+      [{ on: "deps" }, DEPS_WAIT_LINE],
+    ] as const) {
+      for (const [free, slots] of [
+        [1, "1 of 3 runs is free."],
+        [2, "2 of 3 runs are free."],
+      ] as const) {
+        const told = { ...report, free, startWait, holding: [holder()] } as GoodReport;
+        for (const telling of ["first", "full"] as const) {
+          const text = reportText(told, telling);
+          has(text, `\n${slots} ${lines}\n${HOLDING_HEAD}`);
+          hasNot(text, "Nothing works");
+          hasNot(reportText(report, telling), "free.");
+        }
+        assert.equal(reportText(told, "events"), reportText(report, "events"));
+        assert.equal(hasEvents(told), hasEvents(report));
+      }
+    }
+  }
+  const idling = { ...idle(EMPTY_DIGEST), free: 3, startWait: RUN_WAIT } as GoodReport;
+  assert.equal(reportText(idling, "full").split("\n")[0], "0 of 3 runs are going.");
+});
+
+test("the key changes with the waiting issues, the run they wait for and ex-deps, and not with the number of free slots", () => {
+  for (const report of [going(), waiting(), idle(FULL_DIGEST)]) {
+    const keyOf = (startWait: StartWait | null, free = 1): string =>
+      reportKeyOf({ ...report, free, startWait } as GoodReport);
+    const waitFor = (issues: readonly number[], runs: readonly number[]): StartWait => ({
+      on: "runs",
+      waits: [{ issues: links(...issues), runs: links(...runs) }],
+    });
+    const keys: readonly string[] = [
+      keyOf(null),
+      keyOf({ on: "deps" }),
+      keyOf(waitFor([61], [70])),
+      keyOf(waitFor([61, 62], [70])),
+      keyOf(waitFor([61], [71])),
+      keyOf(RUN_WAIT),
+    ];
+    assert.equal(new Set(keys).size, keys.length);
+    assert.equal(keyOf(RUN_WAIT, 1), keyOf(RUN_WAIT, 2));
+    assert.equal(keyOf(null, 1), keyOf(null, 2));
   }
 });

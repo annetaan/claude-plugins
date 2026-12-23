@@ -50,10 +50,14 @@ import {
 import {
   holdingOf,
   roundOf,
+  runWaitsOf,
   sharedCandidatesOf,
+  sharedRoundOf,
+  startWaitOf,
   type Holding,
   type IssueEnd,
   type OpenIssue,
+  type StartWait,
   type TickState,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
@@ -715,7 +719,9 @@ test("the Drives section shows a stop after the version, and a stopped machine i
     needs: null,
     stop: { kind: "stopping", waitsFor: [] },
   } as const;
-  const body = renderDashboardBody(snapshotOf([], [], [], [], null, machinesOf(heartbeats, own)));
+  const body = renderDashboardBody(
+    snapshotOf([], null, [], [], [], null, machinesOf(heartbeats, own)),
+  );
   assert.equal(
     body.slice(body.indexOf("## Drives")),
     [
@@ -745,7 +751,7 @@ test("two drives render the same Drives section from the same comments, with wha
       needs: own,
       stop: null,
     });
-    const body = renderDashboardBody(snapshotOf([], [], [], [], null, machines));
+    const body = renderDashboardBody(snapshotOf([], null, [], [], [], null, machines));
     return body.slice(body.indexOf("## Drives"));
   };
   assert.equal(
@@ -1034,6 +1040,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
       open(9, { labels: ["ask"], title: "Pick a name" }),
       open(10, { labels: ["ask"] }),
     ],
+    null,
     [],
     [{ why: "hold", url: `${URL}/10`, blocks: [`${URL}/11`] }],
     [{ number: 40, title: "Done", url: "https://github.com/o/r/pull/40" }],
@@ -1060,6 +1067,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
   assert.match(body, /^## Drives\n\n- `bob`: 0\.162\.0$/mu);
   const empty = renderDashboardBody({
     working: [],
+    startWait: null,
     holding: [],
     waits: [],
     merged: [],
@@ -1067,7 +1075,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
     machines: [],
   });
   assert.doesNotMatch(empty, /Ready, not started/u);
-  assert.equal(empty.match(/^None\.$/gmu)?.length, 5);
+  assert.equal(empty.match(/^None\.$/gmu)?.length, 6);
   assert.equal(renderDashboardBody(snapshot), body);
 });
 
@@ -1081,7 +1089,7 @@ test("the Drives section has one line per heartbeat by comment id, the own one f
   ];
   const versionsOf = (seen: readonly MachineHeartbeat[]): string => {
     const own = { commentId: 4, login: "me", version: VERSION, needs: null, stop: null };
-    const body = renderDashboardBody(snapshotOf([], [], [], [], null, machinesOf(seen, own)));
+    const body = renderDashboardBody(snapshotOf([], null, [], [], [], null, machinesOf(seen, own)));
     return body.slice(body.indexOf("## Drives"));
   };
   assert.equal(
@@ -1124,7 +1132,7 @@ test("the dashboard lists what holds back others, the most first, with how many 
     }),
     holder(3),
   ];
-  const body = renderDashboardBody(snapshotOf([], holding, [], [], null, []));
+  const body = renderDashboardBody(snapshotOf([], null, holding, [], [], null, []));
   assert.ok(
     body.includes(
       [
@@ -1140,9 +1148,62 @@ test("the dashboard lists what holds back others, the most first, with how many 
   );
 });
 
+const touching = (number: number, more: Partial<OpenIssue> = {}): OpenIssue =>
+  open(number, { record: { fingerprint: "", files: [{ path: "a", kind: "wide" }] }, ...more });
+
+const runOn = (issue: number): DriveTerminal => ({
+  terminal: `t${issue}`,
+  kind: "workflow",
+  issue,
+  live: true,
+  status: "working",
+  stop: null,
+  statusMs: 1,
+  createdMs: 1,
+  session: null,
+});
+
+const endOf = ({ number, url, assignees, labels }: OpenIssue): IssueEnd => ({
+  number,
+  url,
+  open: true,
+  closedAtMs: null,
+  prs: [],
+  assignees,
+  labels,
+  cutAtMs: null,
+});
+
+const readBy = (
+  login: string,
+  issues: readonly OpenIssue[],
+  terminals: readonly DriveTerminal[],
+): TickState => ({
+  runs: 2,
+  terminals,
+  ends: new Map(issues.map((issue) => [issue.number, endOf(issue)])),
+  shown: new Set(),
+  issues,
+  tries: new Map(),
+  depsStarts: new Map(),
+  version: VERSION,
+  depsVersion: null,
+  behind: false,
+  stopping: false,
+  login,
+  silent: new Map(),
+  depsLocked: false,
+  others: [],
+  passed: new Map(),
+  contested: new Map(),
+  settledFiles: [],
+  readySince: new Map(),
+  unstarted: new Map(),
+  unclosed: new Set(),
+  nowMs: NOW,
+});
+
 test("two drives render one dashboard body for the same issues, with an own orphan and a run labelled ask", () => {
-  const touching = (number: number, more: Partial<OpenIssue> = {}): OpenIssue =>
-    open(number, { record: { fingerprint: "", files: [{ path: "a", kind: "wide" }] }, ...more });
   const issues = [
     touching(1, { labels: ["doing"], assignees: ["cat"] }),
     touching(2, { labels: ["driving"], assignees: ["ann"] }),
@@ -1167,52 +1228,8 @@ test("two drives render one dashboard body for the same issues, with an own orph
     NOW,
     HEARTBEAT_STALE_MS,
   );
-  const run: DriveTerminal = {
-    terminal: "t3",
-    kind: "workflow",
-    issue: 3,
-    live: true,
-    status: "working",
-    stop: null,
-    statusMs: 1,
-    createdMs: 1,
-    session: null,
-  };
-  const end: IssueEnd = {
-    number: 3,
-    url: `${URL}/3`,
-    open: true,
-    closedAtMs: null,
-    prs: [],
-    assignees: ["ann"],
-    labels: ["ask", "driving"],
-    cutAtMs: null,
-  };
   const seenBy = (login: string, terminals: readonly DriveTerminal[]) => {
-    const state: TickState = {
-      runs: 2,
-      terminals,
-      ends: new Map([[3, end]]),
-      shown: new Set(),
-      issues,
-      tries: new Map(),
-      depsStarts: new Map(),
-      version: VERSION,
-      depsVersion: null,
-      behind: false,
-      stopping: false,
-      login,
-      silent: new Map(),
-      depsLocked: false,
-      others: [],
-      passed: new Map(),
-      contested: new Map(),
-      settledFiles: [],
-      readySince: new Map(),
-      unstarted: new Map(),
-      unclosed: new Set(),
-      nowMs: NOW,
-    };
+    const state = readBy(login, issues, terminals);
     const round = roundOf(state);
     const holding = holdingOf(
       state,
@@ -1222,10 +1239,10 @@ test("two drives render one dashboard body for the same issues, with an own orph
     );
     return {
       standings: [2, 3].map((n) => round.standings.get(n)),
-      body: renderDashboardBody(snapshotOf(issues, holding, [], [], null, heartbeats)),
+      body: renderDashboardBody(snapshotOf(issues, null, holding, [], [], null, heartbeats)),
     };
   };
-  const ann = seenBy("ann", [run]);
+  const ann = seenBy("ann", [runOn(3)]);
   const bob = seenBy("bob", []);
   assert.deepEqual(ann.standings, ["orphan", "running"]);
   assert.deepEqual(bob.standings, ["elsewhere", "out"]);
@@ -1234,6 +1251,132 @@ test("two drives render one dashboard body for the same issues, with an own orph
     ann.body,
     /^## Holding back others\n\n- #1 Issue 1 \(labels: `doing`; assigned to: `cat`\) holds back 1: #4\n\n## /mu,
   );
+});
+
+const waitingSection = (body: string): string =>
+  body.slice(body.indexOf("## Waiting to start"), body.indexOf("## Holding back others"));
+
+test("the dashboard says what waits to start, apart from what holds back others", () => {
+  const links = (...numbers: readonly number[]) =>
+    numbers.map((number) => ({ number, url: `${URL}/${number}` }));
+  const bodyWith = (startWait: StartWait | null): string =>
+    renderDashboardBody(snapshotOf([], startWait, [holder(3)], [], [], null, []));
+  for (const [startWait, lines] of [
+    [null, ["None."]],
+    [{ on: "deps" }, ["- ex-deps is running. The drives pick issues once it has ended."]],
+    [
+      {
+        on: "runs",
+        waits: [
+          { issues: links(12, 15), runs: links(10) },
+          { issues: links(13), runs: links(10, 11) },
+        ],
+      },
+      [
+        "- #12 and #15 wait for #10, which is running: likely conflict.",
+        "- #13 waits for #10 and #11, which are running: likely conflict.",
+      ],
+    ],
+  ] as const) {
+    const body = bodyWith(startWait);
+    assert.ok(
+      body.includes(
+        [
+          "## Working",
+          "",
+          "None.",
+          "",
+          "## Waiting to start",
+          "",
+          ...lines,
+          "",
+          "## Holding back others",
+          "",
+          "- #3 Issue 3 (labels: none; assigned to: nobody) holds back 1: #9",
+          "",
+        ].join("\n"),
+      ),
+      body,
+    );
+  }
+});
+
+test("two drives render one dashboard body while an issue waits for a run of one of them", () => {
+  const issues = [touching(3, { labels: ["driving"], assignees: ["ann"] }), touching(4)];
+  const heartbeats = parseHeartbeats(
+    [
+      comment(
+        1,
+        "ann",
+        renderHeartbeat(
+          heartbeatInput({
+            login: "ann",
+            going: [{ kind: "workflow", issue: 3, url: `${URL}/3` }],
+          }),
+        ),
+        0,
+      ),
+      comment(2, "bob", renderHeartbeat(heartbeatInput({ login: "bob", going: [] })), 0),
+    ],
+    NOW,
+    HEARTBEAT_STALE_MS,
+  );
+  const bodyOf = (login: string, own: readonly number[]): string => {
+    const state = readBy(login, issues, own.map(runOn));
+    const round = roundOf(state);
+    const candidates = sharedCandidatesOf(state, round);
+    const elsewhere = runElsewhereOf(heartbeats, login);
+    const shared = sharedRoundOf(state);
+    const waits = runWaitsOf(
+      state,
+      shared,
+      sharedCandidatesOf(state, shared),
+      new Set([...own, ...elsewhere]),
+    );
+    return renderDashboardBody(
+      snapshotOf(
+        issues,
+        startWaitOf(true, false, waits),
+        holdingOf(state, round, candidates, elsewhere),
+        [],
+        [],
+        null,
+        heartbeats,
+      ),
+    );
+  };
+  const ann = bodyOf("ann", [3]);
+  assert.equal(ann, bodyOf("bob", []));
+  assert.equal(
+    waitingSection(ann),
+    "## Waiting to start\n\n- #4 waits for #3, which is running: likely conflict.\n\n",
+  );
+});
+
+test("sharedRoundOf gives every drive one standing per issue, whatever only its own drive knows of it", () => {
+  const byAnn = { labels: ["driving"], assignees: ["ann"] };
+  const issues = [
+    touching(1, byAnn),
+    touching(2, { ...byAnn, cut: true, blockedBy: [9] }),
+    touching(3, byAnn),
+    touching(4),
+    touching(5, { assignees: ["ann"] }),
+    touching(6, { ...byAnn, inSet: false, hold: true, labels: ["ask", "driving"] }),
+    touching(7),
+  ];
+  const ann: TickState = {
+    ...readBy("ann", issues, [runOn(1), { ...runOn(3), live: false, status: null }]),
+    unclosed: new Set([4]),
+  };
+  const bob = readBy("bob", issues, []);
+  const own = roundOf(ann).standings;
+  assert.deepEqual(
+    [1, 2, 3, 4, 5].map((n) => own.get(n)),
+    ["running", "orphan", "released", "running", "person"],
+  );
+  const { standings } = sharedRoundOf(ann);
+  assert.deepEqual(standings, sharedRoundOf(bob).standings);
+  assert.deepEqual(standings, roundOf(bob).standings);
 });
 
 test("parseHeartbeats reads the issues a machine runs, and runElsewhereOf leaves out silent machines and the own one", () => {
@@ -1277,6 +1420,13 @@ test("the queue body and the dashboard body stay within BODY_LIMIT and say how m
   const line = { number: 1, title: LONG_TITLE, url: URL, assignees: ["bob"] };
   const dashboard = renderDashboardBody({
     working: numbers.map(() => line),
+    startWait: {
+      on: "runs",
+      waits: numbers.map((number) => ({
+        issues: [{ number, url: URL }],
+        runs: Array.from({ length: 20 }, (_, i) => ({ number: 2000 + i, url: URL })),
+      })),
+    },
     holding: numbers.map((number) => holder(number, { title: LONG_TITLE })),
     waits: numbers.map(() => ({ label: "ask", url: URL, detail: LONG_TITLE })),
     merged: numbers.map(() => line),
@@ -1284,7 +1434,7 @@ test("the queue body and the dashboard body stay within BODY_LIMIT and say how m
     machines: numbers.map((n) => ({ ...beat(n, "m".repeat(39), true), version: null })),
   });
   assert.ok(dashboard.length <= BODY_LIMIT, `${dashboard.length}`);
-  assert.equal(dashboard.match(/^- and [0-9]+ more$/gmu)?.length, 5);
+  assert.equal(dashboard.match(/^- and [0-9]+ more$/gmu)?.length, 6);
 });
 
 const DESIGN = `# Design

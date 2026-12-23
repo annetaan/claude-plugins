@@ -663,6 +663,10 @@ export const waitsOf = (state: TickState): readonly Wait[] => {
   ];
 };
 
+type IssueLink = { readonly number: number; readonly url: string };
+
+const linkOf = ({ number, url }: OpenIssue): IssueLink => ({ number, url });
+
 export type Holding = {
   readonly number: number;
   readonly title: string;
@@ -671,7 +675,7 @@ export type Holding = {
   readonly assignees: readonly string[];
   readonly waitsOn: readonly string[];
   readonly next: "answer" | "answer-and-finish" | "unlabel" | "finish";
-  readonly blocks: readonly { readonly number: number; readonly url: string }[];
+  readonly blocks: readonly IssueLink[];
 };
 
 const nextOf = ({ labels, inSet }: OpenIssue): Holding["next"] => {
@@ -681,14 +685,23 @@ const nextOf = ({ labels, inSet }: OpenIssue): Holding["next"] => {
   return byHand(labels) || inSet ? "finish" : "unlabel";
 };
 
+type InTheWay = (issue: OpenIssue, candidate: OpenIssue) => boolean;
+
+const inTheWayIn = (state: TickState, round: Round): InTheWay => {
+  const conflicts = conflictsWith(state.settledFiles);
+  const rankIn = ranksOf(state, round);
+  return (issue, candidate) =>
+    RANKS_ABOVE[rankIn(candidate)].includes(rankIn(issue)) &&
+    conflicts(plannedFiles(issue), plannedFiles(candidate));
+};
+
 export const holdingOf = (
   state: TickState,
   round: Round,
   candidates: readonly OpenIssue[],
   runElsewhere: ReadonlySet<number>,
 ): readonly Holding[] => {
-  const conflicts = conflictsWith(state.settledFiles);
-  const rankIn = ranksOf(state, round);
+  const inTheWay = inTheWayIn(state, round);
   const movedByADrive = (issue: OpenIssue): boolean => {
     const standing = round.standings.get(issue.number);
     return (
@@ -708,14 +721,69 @@ export const holdingOf = (
       assignees: issue.assignees,
       waitsOn: issue.assignees.filter((assignee) => !sameLogin(assignee, state.login)),
       next: nextOf(issue),
-      blocks: candidates
-        .filter(
-          (candidate) =>
-            RANKS_ABOVE[rankIn(candidate)].includes(rankIn(issue)) &&
-            conflicts(plannedFiles(issue), plannedFiles(candidate)),
-        )
-        .map(({ number, url }) => ({ number, url })),
+      blocks: candidates.filter((candidate) => inTheWay(issue, candidate)).map(linkOf),
     }))
     .filter(({ blocks }) => blocks.length > 0)
     .toSorted((a, b) => b.blocks.length - a.blocks.length || byNumber(a, b));
+};
+
+export type RunWait = {
+  readonly issues: readonly IssueLink[];
+  readonly runs: readonly IssueLink[];
+};
+
+export type StartWait =
+  | { readonly on: "deps" }
+  | { readonly on: "runs"; readonly waits: readonly RunWait[] };
+
+const NO_DRIVE = { login: "", terminals: [], unclosed: new Set<number>() } as const;
+
+export const sharedRoundOf = (state: TickState): Round => roundOf({ ...state, ...NO_DRIVE });
+
+export const withStarted = (round: Round, started: ReadonlySet<number>): Round => ({
+  ...round,
+  standings: new Map(
+    [...round.standings].map(([issue, standing]: readonly [number, Standing]) => [
+      issue,
+      started.has(issue) ? "running" : standing,
+    ]),
+  ),
+});
+
+export const runWaitsOf = (
+  state: TickState,
+  round: Round,
+  candidates: readonly OpenIssue[],
+  runs: ReadonlySet<number>,
+): readonly RunWait[] => {
+  const inTheWay = inTheWayIn(state, round);
+  const waiting = candidates.toSorted(byNumber).flatMap((candidate): readonly RunWait[] => {
+    const ahead = state.issues.filter((issue) => inTheWay(issue, candidate)).toSorted(byNumber);
+    return ahead.length > 0 && ahead.every(({ number }) => runs.has(number))
+      ? [{ issues: [linkOf(candidate)], runs: ahead.map(linkOf) }]
+      : [];
+  });
+  const byRuns = Map.groupBy(waiting, (wait: RunWait) =>
+    wait.runs.map(({ number }) => number).join(" "),
+  );
+  return [...byRuns.values()].flatMap((group: readonly RunWait[]) => {
+    const [first] = group;
+    return first === undefined
+      ? []
+      : [{ issues: group.flatMap(({ issues }) => issues), runs: first.runs }];
+  });
+};
+
+export const startWaitOf = (
+  hasFree: boolean,
+  depsRuns: boolean,
+  waits: readonly RunWait[],
+): StartWait | null => {
+  if (!hasFree) {
+    return null;
+  }
+  if (depsRuns) {
+    return { on: "deps" };
+  }
+  return waits.length === 0 ? null : { on: "runs", waits };
 };
