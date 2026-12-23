@@ -1,7 +1,7 @@
 import type { DashboardComment } from "../plugins/annetaan/scripts/pure/dashboards.ts";
 import { renderDepsLock, type DepsLock } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
 import type { PluginVersion } from "../plugins/annetaan/scripts/pure/version.ts";
-import type { AgentState } from "../plugins/annetaan/scripts/pure/drive-terminal.ts";
+import type { AgentState } from "../plugins/annetaan/skills/ex-drive/scripts/pure/drive-terminal.ts";
 import { claimWinner, type Claim } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
 import {
   heartbeatAt,
@@ -385,7 +385,7 @@ const AGENT_STATES: Readonly<Record<ModelTerminal["status"]["tag"], AgentState>>
 
 const terminalFrom = (found: ModelTerminal): DriveTerminal => ({
   terminal: terminalName(found.id),
-  kind: found.deps ? "deps" : "workflow",
+  kind: found.deps ? "deps" : "run",
   issue: found.deps ? null : found.issue,
   live: found.live,
   status: AGENT_STATES[found.status.tag],

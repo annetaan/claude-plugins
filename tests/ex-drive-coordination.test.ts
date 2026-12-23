@@ -372,7 +372,7 @@ test("giveBackStep: a finish takes a left driving off an issue given back, and l
 test("wayOf tells nothing of a closed tab whose release took only the login off, and tells every other lost run", () => {
   const terminal: DriveTerminal = {
     terminal: "t3",
-    kind: "workflow",
+    kind: "run",
     issue: 5,
     live: false,
     status: null,
@@ -411,7 +411,7 @@ test("wayOf tells nothing of a closed tab whose release took only the login off,
 test("wayOf tells a half-released run that cut its issue as cut, unless its tab was closed or someone holds the issue", () => {
   const terminal: DriveTerminal = {
     terminal: "t3",
-    kind: "workflow",
+    kind: "run",
     issue: 5,
     live: true,
     status: "done",
@@ -446,7 +446,7 @@ test("wayOf tells a half-released run that cut its issue as cut, unless its tab 
 test("wayOf finishes the return of a run whose last edit left driving, and tells nothing of a closed tab that returned nothing", () => {
   const terminal: DriveTerminal = {
     terminal: "t3",
-    kind: "workflow",
+    kind: "run",
     issue: 5,
     live: false,
     status: null,
@@ -494,7 +494,7 @@ const heartbeatInput = (more: Partial<HeartbeatInput> = {}): HeartbeatInput => (
   free: 1,
   heldUntil: null,
   weekly: null,
-  going: [{ kind: "workflow", issue: 12, url: `${URL}/12` }],
+  going: [{ kind: "run", issue: 12, url: `${URL}/12` }],
   passed: new Map(),
   updatedAtIso: "2026-12-17T12:00:00.000Z",
   ...more,
@@ -521,9 +521,9 @@ test("renderHeartbeat writes the issues of the runs that go in ascending order, 
   const body = renderHeartbeat(
     heartbeatInput({
       going: [
-        { kind: "workflow", issue: 12, url: `${URL}/12` },
+        { kind: "run", issue: 12, url: `${URL}/12` },
         { kind: "deps", issue: null, url: null },
-        { kind: "workflow", issue: 7, url: `${URL}/7` },
+        { kind: "run", issue: 7, url: `${URL}/7` },
       ],
     }),
   );
@@ -535,9 +535,9 @@ test("renderHeartbeat writes the issues of the runs that go in ascending order, 
       "Runs: 3 going, 1 of 2 free",
       "Weekly: not read",
       "Issues: #7, #12",
-      `- workflow #12 ${URL}/12`,
+      `- run #12 ${URL}/12`,
       "- ex-deps",
-      `- workflow #7 ${URL}/7`,
+      `- run #7 ${URL}/7`,
       "Updated: 2026-12-17T12:00:00.000Z",
     ].join("\n"),
   );
@@ -598,7 +598,7 @@ test("the weekly reading, the held time and the issues left round-trip through t
       "Weekly: spare 23.53%/h, used 50%, resets 2026-12-18T11:00:00.000Z, keep 10 (read 2026-12-18T09:18:00.000Z)",
       "Issues: #12",
       "Left to others: #14 (since 2026-12-17T08:55:00.000Z), #15 (since 2026-12-17T08:57:00.000Z)",
-      `- workflow #12 ${URL}/12`,
+      `- run #12 ${URL}/12`,
       "Updated: 2026-12-17T12:00:00.000Z",
     ].join("\n"),
   );
@@ -700,7 +700,7 @@ test("the other drives deal nothing to a drive that is stopping", () => {
 });
 
 test("waitsForOf names the issues in ascending order, then ex-deps", () => {
-  const run = (issue: number) => ({ kind: "workflow", issue }) as const;
+  const run = (issue: number) => ({ kind: "run", issue }) as const;
   const deps = { kind: "deps", issue: null } as const;
   assert.deepEqual(waitsForOf([run(12), deps, run(5)]), ["#5", "#12", "ex-deps"]);
   assert.deepEqual(waitsForOf([]), []);
@@ -1154,7 +1154,7 @@ const touching = (number: number, more: Partial<OpenIssue> = {}): OpenIssue =>
 
 const runOn = (issue: number): DriveTerminal => ({
   terminal: `t${issue}`,
-  kind: "workflow",
+  kind: "run",
   issue,
   live: true,
   status: "working",
@@ -1220,7 +1220,7 @@ test("two drives render one dashboard body for the same issues, with an own orph
         renderHeartbeat(
           heartbeatInput({
             login: "ann",
-            going: [{ kind: "workflow", issue: 3, url: `${URL}/3` }],
+            going: [{ kind: "run", issue: 3, url: `${URL}/3` }],
           }),
         ),
         0,
@@ -1313,7 +1313,7 @@ test("two drives render one dashboard body while an issue waits for a run of one
         renderHeartbeat(
           heartbeatInput({
             login: "ann",
-            going: [{ kind: "workflow", issue: 3, url: `${URL}/3` }],
+            going: [{ kind: "run", issue: 3, url: `${URL}/3` }],
           }),
         ),
         0,
@@ -1384,7 +1384,7 @@ test("sharedRoundOf gives every drive one standing per issue, whatever only its 
 test("parseHeartbeats reads the issues a machine runs, and runElsewhereOf leaves out silent machines and the own one", () => {
   const goingOf = (...issues: readonly number[]): HeartbeatInput["going"] => [
     { kind: "deps", issue: null, url: null },
-    ...issues.map((n) => ({ kind: "workflow", issue: n, url: `${URL}/${n}` }) as const),
+    ...issues.map((n) => ({ kind: "run", issue: n, url: `${URL}/${n}` }) as const),
   ];
   const said = (login: string, ...issues: readonly number[]): string =>
     renderHeartbeat(

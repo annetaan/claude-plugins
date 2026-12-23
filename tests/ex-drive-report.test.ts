@@ -44,7 +44,7 @@ const NO_EVENTS = {
 } as const;
 
 const listing = (n: number): Listing => ({
-  kind: "workflow",
+  kind: "run",
   issue: n,
   url: issue(n),
   terminal: `t${n}`,
@@ -119,8 +119,8 @@ const going = (events: Events = NO_EVENTS): GoodReport => ({
   free: 1,
   startWait: null,
   started: [
-    { kind: "workflow", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" },
-    { kind: "workflow", issue: 6, url: issue(6), terminal: "t6", session: "proj: #6" },
+    { kind: "run", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" },
+    { kind: "run", issue: 6, url: issue(6), terminal: "t6", session: "proj: #6" },
     { kind: "deps", issue: null, url: null, terminal: "t7", session: "proj: ex-deps" },
   ],
   left: [{ issue: 8, url: issue(8), to: "rival" }],
@@ -694,7 +694,7 @@ test("a failing report names since when the rounds fail, the first error, when t
   const eventful: Report = {
     ...report,
     ...EVENTS,
-    started: [{ kind: "workflow", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" }],
+    started: [{ kind: "run", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" }],
   };
   const events = [
     `- Started /annetaan:ex-workflow on ${issue(5)} as "proj: #5" in the Claude app.`,

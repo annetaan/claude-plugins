@@ -4,7 +4,7 @@ import {
   roleOf,
   type AgentState,
   type CoreDetail,
-} from "../../../../scripts/pure/drive-terminal.ts";
+} from "./drive-terminal.ts";
 import type { StaleIssue } from "../../../../scripts/pure/deps-dashboard.ts";
 import { KEEP_DEFAULT, keepOf, type Percent } from "../../../../scripts/pure/room.ts";
 import { countOf } from "../../../../scripts/pure/text.ts";
@@ -12,7 +12,7 @@ import { versionOf, versionText, type PluginVersion } from "../../../../scripts/
 import type { Failed, Moves } from "./move.ts";
 import type { HeldWhy } from "./report.ts";
 
-export type Kind = "workflow" | "deps";
+export type Kind = "run" | "deps";
 
 export const CLONE_LABEL = "annetaan.ex-drive.clone";
 export const RUNS_LABEL = "annetaan.ex-drive.runs";
@@ -107,7 +107,7 @@ export type DriveTerminal = {
 
 export type Start =
   | { readonly kind: "deps"; readonly issue: null; readonly url: null }
-  | { readonly kind: "workflow"; readonly issue: number; readonly url: string };
+  | { readonly kind: "run"; readonly issue: number; readonly url: string };
 
 export const DEPS_START: Start = { kind: "deps", issue: null, url: null };
 
@@ -139,7 +139,7 @@ export const driveTerminalOf = (detail: CoreDetail): DriveTerminal | null => {
   }
   return {
     terminal: detail.address,
-    kind: role === "deps" ? "deps" : "workflow",
+    kind: role === "deps" ? "deps" : "run",
     issue: role === "deps" ? null : countOf(detail.labels?.[ISSUE_LABEL]),
     live: detail.state === "live",
     status: detail.status?.state ?? null,

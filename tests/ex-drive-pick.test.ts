@@ -21,7 +21,7 @@ import {
   type DriveTerminal,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
 import { givenBack } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
-import type { AgentState } from "../plugins/annetaan/scripts/pure/drive-terminal.ts";
+import type { AgentState } from "../plugins/annetaan/skills/ex-drive/scripts/pure/drive-terminal.ts";
 import {
   candidatesOf,
   cutAtOf,
@@ -70,7 +70,7 @@ const term = (
   more: Partial<DriveTerminal> = {},
 ): DriveTerminal => ({
   terminal,
-  kind: issue === null ? "deps" : "workflow",
+  kind: issue === null ? "deps" : "run",
   issue,
   live: true,
   status,
@@ -292,7 +292,7 @@ const heldReport = (more: Partial<Record<string, unknown>> = {}): GoodReport =>
     ...more,
   }) as GoodReport;
 
-const LISTED = { kind: "workflow", issue: 5, url: `${URL}/5`, terminal: "t3" } as const;
+const LISTED = { kind: "run", issue: 5, url: `${URL}/5`, terminal: "t3" } as const;
 
 test("reportKeyOf states the status, left, the held reason, keep and usage until, and the digest without since", () => {
   assert.equal(
@@ -535,7 +535,7 @@ const PLANNED = { labels: ["planned"] };
 
 test("a planned issue is picked by the rules of every issue: its workflow run starts, a blocker, a conflict or an older issue keeps it back", () => {
   assert.deepEqual(plannedRuns(state({ issues: [issue(7, PLANNED)] })), [
-    { kind: "workflow", issue: 7, url: `${URL}/7` },
+    { kind: "run", issue: 7, url: `${URL}/7` },
   ]);
   const blocked = issue(7, { ...PLANNED, blockedBy: [99] });
   assert.deepEqual(startedNumbers(state({ issues: [blocked] })), []);

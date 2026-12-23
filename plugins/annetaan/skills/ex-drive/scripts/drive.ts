@@ -48,7 +48,7 @@ import {
   triesOf,
   type DepsLock,
 } from "../../../scripts/pure/deps-dashboard.ts";
-import { ROLE_LABEL, roleOf, type CoreDetail } from "../../../scripts/pure/drive-terminal.ts";
+import { ROLE_LABEL, roleOf, type CoreDetail } from "./pure/drive-terminal.ts";
 import { field, isObject, parseJson } from "../../../scripts/pure/pr-checks.ts";
 import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import {

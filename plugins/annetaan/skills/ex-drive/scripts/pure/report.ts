@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { MacSleep } from "../../../../scripts/pmset.ts";
-import type { AgentState } from "../../../../scripts/pure/drive-terminal.ts";
+import type { AgentState } from "./drive-terminal.ts";
 import type { Percent } from "../../../../scripts/pure/room.ts";
 import { SETTINGS_PATH } from "../../../../scripts/pure/settings-file.ts";
 import { DEPS_TRIES } from "../../../../scripts/pure/deps-dashboard.ts";
@@ -212,7 +212,7 @@ export type Telling = "first" | "full" | "events";
 const quoted = (text: string): string => JSON.stringify(text);
 
 const COMMANDS: Readonly<Record<DriveTerminal["kind"], string>> = {
-  workflow: "/annetaan:ex-workflow",
+  run: "/annetaan:ex-workflow",
   deps: "/annetaan:ex-deps",
 };
 

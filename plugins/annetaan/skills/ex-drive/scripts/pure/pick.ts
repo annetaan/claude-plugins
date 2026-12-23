@@ -361,7 +361,7 @@ type Ready = {
 const readyOf = (issue: OpenIssue, waiters: ReadonlyMap<number, readonly number[]>): Ready => ({
   number: issue.number,
   unlocks: reachOf(waiters, issue.number).size,
-  start: { kind: "workflow", issue: issue.number, url: issue.url },
+  start: { kind: "run", issue: issue.number, url: issue.url },
   files: plannedFiles(issue),
 });
 

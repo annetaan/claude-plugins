@@ -18,7 +18,7 @@ const HOUR_MS = 3_600_000;
 
 const URL = "https://github.com/o/r/issues";
 
-const run = (issue: number): RunStart => ({ kind: "workflow", issue, url: `${URL}/${issue}` });
+const run = (issue: number): RunStart => ({ kind: "run", issue, url: `${URL}/${issue}` });
 
 type Reading = { readonly resetsInMs?: number; readonly keep?: number; readonly agoMs?: number };
 

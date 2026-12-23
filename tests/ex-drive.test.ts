@@ -458,7 +458,7 @@ const reportOf = (out: Json): string => {
 };
 
 const KINDS: Readonly<Record<string, string>> = {
-  "ex-workflow": "workflow",
+  "ex-workflow": "run",
   "ex-deps": "deps",
 };
 
@@ -552,7 +552,7 @@ test("childRun passes the drive's PATH to claude", () => {
   const cases: readonly (readonly [Start, string, string])[] = [
     [{ kind: "deps", issue: null, url: null }, "proj: ex-deps", "/annetaan:ex-deps"],
     [
-      { kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" },
+      { kind: "run", issue: 5, url: "https://github.com/o/r/issues/5" },
       "proj: #5",
       "/annetaan:ex-workflow https://github.com/o/r/issues/5",
     ],
@@ -574,7 +574,7 @@ test("childRun passes the drive's PATH to claude", () => {
 });
 
 test("childRun gives claude its session id", () => {
-  const start: Start = { kind: "workflow", issue: 5, url: issueUrl(5) };
+  const start: Start = { kind: "run", issue: 5, url: issueUrl(5) };
   const argv = childRun("/w", SPACE, start, "/a:/b", SESSION);
   assert.deepEqual(argv.slice(-4), ["--session-id", SESSION, "--", argv.at(-1)]);
   const detail = { address: "t3", created_ms: 1, labels: { "annetaan.ex-drive": "run" } };
@@ -648,7 +648,7 @@ const depsLock = (id: number, issue: number, login: string, agoMs: number): Note
   );
 
 const goingRun = (issue: number): HeartbeatInput["going"][number] => ({
-  kind: "workflow",
+  kind: "run",
   issue,
   url: `https://github.com/o/r/issues/${issue}`,
 });
@@ -1294,8 +1294,8 @@ test("a round after deps claims and starts runs that end with the drive, with th
   assert.equal(got.out["status"], "going");
   const runs = hcCalls(got.calls, "run");
   assert.deepEqual(runs, [
-    runArgs({ kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" }),
-    runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
+    runArgs({ kind: "run", issue: 5, url: "https://github.com/o/r/issues/5" }),
+    runArgs({ kind: "run", issue: 6, url: "https://github.com/o/r/issues/6" }),
   ]);
   for (const args of runs) {
     assert.deepEqual(args.slice(0, 4), ["run", "--json", "--bg", "--no-notify"]);
@@ -1327,10 +1327,10 @@ test("a round kills and removes a finished run", () => {
     issues: judged([plain(5, { state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" }), plain(6)]),
   });
   const got = serveAsked();
-  assert.deepEqual(eventsOf(got.out).closed, ["workflow 5"]);
+  assert.deepEqual(eventsOf(got.out).closed, ["run 5"]);
   assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t3"]]);
   assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
-  assert.deepEqual(eventsOf(got.out).started, ["workflow 6"]);
+  assert.deepEqual(eventsOf(got.out).started, ["run 6"]);
   assert.match(
     reportOf(got.out),
     /^- Started \/annetaan:ex-workflow on https:\/\/github\.com\/o\/r\/issues\/6 as "proj: #6" in the Claude app\.$/mu,
@@ -1383,7 +1383,7 @@ test("a round starts ex-workflow on a planned issue, labels it driving and never
   });
   const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "run"), [
-    runArgs({ kind: "workflow", issue: 7, url: issueUrl(7) }),
+    runArgs({ kind: "run", issue: 7, url: issueUrl(7) }),
   ]);
   assert.equal(hcCalls(got.calls, "run")[0]?.at(-1), `/annetaan:ex-workflow ${issueUrl(7)}`);
   assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["planned", "driving"]]);
@@ -1443,13 +1443,13 @@ test("a running issue's design comment decides which issue a round starts, until
     });
     return eventsOf(serveAsked().out).started;
   };
-  assert.deepEqual(startedBeside("Body.", null), ["workflow 6"]);
-  assert.deepEqual(startedBeside("Body.", "Body."), ["workflow 5"]);
-  assert.deepEqual(startedBeside("Body, edited.", "Body."), ["workflow 6"]);
-  assert.deepEqual(startedBeside("Body, edited.", "Body, edited."), ["workflow 5"]);
+  assert.deepEqual(startedBeside("Body.", null), ["run 6"]);
+  assert.deepEqual(startedBeside("Body.", "Body."), ["run 5"]);
+  assert.deepEqual(startedBeside("Body, edited.", "Body."), ["run 6"]);
+  assert.deepEqual(startedBeside("Body, edited.", "Body, edited."), ["run 5"]);
   const other = "**[plan-x]** Touches";
-  assert.deepEqual(startedBeside("Body.", "Body.", other), ["workflow 5"]);
-  assert.deepEqual(startedBeside("Body, edited.", "Body.", other), ["workflow 6"]);
+  assert.deepEqual(startedBeside("Body.", "Body.", other), ["run 5"]);
+  assert.deepEqual(startedBeside("Body, edited.", "Body.", other), ["run 6"]);
 });
 
 test("a round starts an issue that shares only a file merge-resolver-files settles with a running one, and not one that shares another file too", () => {
@@ -1469,7 +1469,7 @@ test("a round starts an issue that shares only a file merge-resolver-files settl
   withSettings("merge-resolver-files: [plugins/*/plugin.json]\n", () => {
     const got = serveAsked();
     assert.deepEqual(hcCalls(got.calls, "run"), [
-      runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
+      runArgs({ kind: "run", issue: 6, url: "https://github.com/o/r/issues/6" }),
     ]);
   });
 });
@@ -2124,7 +2124,7 @@ test("a held round still closes finished runs and lists going ones", () => {
   });
   const got = serveAsked();
   assert.equal(got.out["status"], "held");
-  assert.deepEqual(eventsOf(got.out).closed, ["deps", "workflow 5"]);
+  assert.deepEqual(eventsOf(got.out).closed, ["deps", "run 5"]);
   assert.match(reportOf(got.out), /^The runs going go on\.$/mu);
   assert.deepEqual(hcCalls(got.calls, "kill"), [
     ["kill", "--json", "t2"],
@@ -2278,7 +2278,7 @@ test("a round claims before opening a tab, ends the claim with driving, and open
   afterDeps({ rivals: { 5: "rival" } });
   const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "run"), [
-    runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
+    runArgs({ kind: "run", issue: 6, url: "https://github.com/o/r/issues/6" }),
   ]);
   const lines = ghLines(got.calls);
   const assigned = callAt(got.calls, "gh issue edit 6 --add-assignee me");
@@ -2321,7 +2321,7 @@ test("a round takes over an issue of a stale heartbeat by removing the dead assi
       lines.indexOf("issue edit 5 --add-assignee me"),
   );
   assert.deepEqual(hcCalls(got.calls, "run"), [
-    runArgs({ kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" }),
+    runArgs({ kind: "run", issue: 5, url: "https://github.com/o/r/issues/5" }),
   ]);
   assert.deepEqual(issueNow(5)?.assignees, [ME]);
   assert.deepEqual(writesTo(got.calls, 6), []);
@@ -2404,7 +2404,7 @@ test("a round leaves an own orphan waiting in a held round and starts it in the 
   });
   const going = serveAsked();
   assert.deepEqual(hcCalls(going.calls, "run"), [
-    runArgs({ kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" }),
+    runArgs({ kind: "run", issue: 5, url: "https://github.com/o/r/issues/5" }),
   ]);
 });
 
@@ -5088,7 +5088,7 @@ test("stop with runs going starts nothing, closes and returns them, and then end
   issueChanged(6, (found) => ({ ...found, state: "CLOSED", closedAt: "1970-01-01T00:00:00Z" }));
   changed("t3", (t) => ({ ...t, status: { state: "done" } }));
   const closing = nextRound();
-  assert.deepEqual(eventsOf(closing.out).closed, ["workflow 6"]);
+  assert.deepEqual(eventsOf(closing.out).closed, ["run 6"]);
   waitsOnly(closing, [7]);
   changed("t4", (t) => ({ ...t, status: { state: "blocked", kind: "question" } }));
   const returning = nextRound();
@@ -5531,7 +5531,7 @@ test("a round that finds the newer version tells what ended, and the next one is
   changed("t3", (t) => ({ ...t, status: { state: "done" } }));
   waitingWith("timeout");
   const found = serveAnswered("t1", byOld);
-  assert.deepEqual(eventsOf(found.out).closed, ["workflow 6"]);
+  assert.deepEqual(eventsOf(found.out).closed, ["run 6"]);
   assert.deepEqual(hcCalls(found.calls, "run"), []);
   assert.deepEqual(hcCalls(found.calls, "wait").length, 1);
   const answered = serveAsked("t1", byOld);
@@ -5842,7 +5842,7 @@ test("a round with a run going and a free slot tells what holds back others once
   issueChanged(7, (found) => ({ ...found, assignees: [], labels: ["ask"] }));
   waitingWith("timeout");
   const cleared = serveAnswered();
-  assert.deepEqual(eventsOf(cleared.out).started, ["workflow 8"]);
+  assert.deepEqual(eventsOf(cleared.out).started, ["run 8"]);
   assert.deepEqual(holdingTold(cleared.out), []);
   assert.equal(heldBackIn(50), "None.");
 });
@@ -5953,7 +5953,7 @@ test("a round with a free slot tells once which issue waits for its run, and aga
   });
   waitingWith("news");
   const moved = serveAnswered();
-  assert.deepEqual(eventsOf(moved.out).closed, ["workflow 5"]);
+  assert.deepEqual(eventsOf(moved.out).closed, ["run 5"]);
   assert.deepEqual(eventsOf(moved.out).started, []);
   assert.equal(
     startWaitTold(moved.out),
