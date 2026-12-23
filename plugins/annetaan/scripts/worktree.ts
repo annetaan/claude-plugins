@@ -17,7 +17,8 @@ import {
   WORKTREES,
 } from "./worktrees.ts";
 
-const USAGE = `usage: worktree.sh start                          check the clone, gh and the repository
+const USAGE = `usage: worktree.sh start [--issues]               check the clone, gh and the repository, and with --issues that the
+                                                  repository has Issues turned on
        worktree.sh create <base> --kind run|propose
                                                   fetch origin/<base> and add a detached worktree run-<stamp> or propose-<stamp> on its tip,
                                                   add .claude/worktrees/ and work-reports/ to info/exclude when it lacks them,
@@ -46,7 +47,7 @@ const resolveName = (main: string, name: string, kind: Kind): string => {
   return join(main, WORKTREES, name);
 };
 
-const start = (): string => {
+const start = (needsIssues: boolean): string => {
   const main = located();
   if (run(["git", "-C", main, "remote", "get-url", "origin"]).code !== 0) {
     stop("no-origin", "the clone has no remote named origin", { main });
@@ -64,15 +65,23 @@ const start = (): string => {
   if (auth.code !== 0) {
     stop("gh-auth", `gh is not logged in: ${splitLines(auth.stderr.trim()).at(-1) ?? ""}`, out);
   }
-  const view = run(["gh", "repo", "view", "--json", "nameWithOwner,defaultBranchRef"], {
-    cwd: main,
-  });
+  const view = run(
+    ["gh", "repo", "view", "--json", "nameWithOwner,hasIssuesEnabled,defaultBranchRef"],
+    {
+      cwd: main,
+    },
+  );
   if (view.code !== 0) {
     stop("repo", `cannot read the repository on GitHub: ${view.stderr.trim()}`, out);
   }
   const repo = JSON.parse(view.stdout) as {
+    readonly nameWithOwner: string;
+    readonly hasIssuesEnabled: boolean;
     readonly defaultBranchRef?: { readonly name?: string } | null;
   };
+  if (needsIssues && !repo.hasIssuesEnabled) {
+    stop("issues-off", `issues are turned off in ${repo.nameWithOwner}`, out);
+  }
   return statusLine({
     status: "ok",
     main,
@@ -331,8 +340,8 @@ const propose = (name: string, base: string, flags: ProposeFlags): string => {
 const main = (args: readonly string[]): string => {
   const [sub, first, second, third] = args;
   const count = args.length;
-  if (sub === "start" && count === 1) {
-    return start();
+  if (sub === "start" && (count === 1 || (count === 2 && first === "--issues"))) {
+    return start(first === "--issues");
   }
   if (
     sub === "create" &&

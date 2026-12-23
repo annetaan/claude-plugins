@@ -48,12 +48,14 @@ With `mode=express`, read `$PLAN/express.md` now, and again after a context summ
 the same name here, and it files without an approval.
 
 ```bash
-<plugin>/scripts/planned-issue.sh --start
+<plugin>/scripts/worktree.sh start --issues
 ```
 
 - Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
-  `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message.
+  `gh-auth`, `repo` when `gh` cannot read the repository, `issues-off`) and quote `message`. A non-zero exit stops it
+  too: quote its message.
 - On `ok`, keep `defaultBranch`, written `<default>` below. Every planned issue starts from it and is merged into it.
+  **A null `defaultBranch` stops the skill**: say that origin's default branch cannot be read.
 - A dirty working tree does not matter. This skill reads the code and changes nothing in it. It creates no branch
   either.
 - Run `mktemp -d` once. `$TMP` below is the directory it printed. A shell variable does not outlive one command, so
@@ -63,7 +65,7 @@ the same name here, and it files without an approval.
 ### The settings
 
 The repository's settings hold the planner's runner and the level, which picks its model and effort. `<root>` is `main` from
-`planned-issue.sh --start`.
+`worktree.sh start --issues`.
 
 ```bash
 <plugin>/scripts/settings.sh show <root>
@@ -253,5 +255,5 @@ Then the next steps, in this order:
   place.
 - **Dependencies between planned issues go into blocked-by only**, never into a body
   (**Relationships** in `shared/format.md`).
-- After a context summary, run `<plugin>/scripts/planned-issue.sh --start` again for `main` and `defaultBranch`, then `settings.sh show <root>`.
+- After a context summary, run `<plugin>/scripts/worktree.sh start --issues` again for `main` and `defaultBranch`, then `settings.sh show <root>`.
   When the planner runs on `agy`, take `conversationId` from the conversation.

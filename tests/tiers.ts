@@ -79,7 +79,6 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "pr-humans.test.ts": "full",
   "planned-issue-lint.test.ts": "full",
   "planned-issue-roadmap.test.ts": "full",
-  "planned-issue-start.test.ts": "full",
   "planned-issue-view.test.ts": "ci",
   "prompt-template.test.ts": "ci",
   "proposal.test.ts": "ci",
@@ -106,7 +105,6 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "settings-show.test.ts": "ci",
   "settings.test.ts": "full",
   "spare-run.test.ts": "full",
-  "start-gh.test.ts": "full",
   "text.test.ts": "ci",
   "tiers.test.ts": "ci",
   "ts.test.ts": "ci",
@@ -117,6 +115,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "worktree-create.test.ts": "full",
   "worktree-list.test.ts": "ci",
   "worktree-propose.test.ts": "full",
+  "worktree-start.test.ts": "full",
   "worktree-submodules.test.ts": "full",
 };
 

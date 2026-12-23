@@ -1,10 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { run, type RunResult } from "./command.ts";
-import { requiredGh } from "./pure/gh-version.ts";
-import { splitLines } from "./pure/text.ts";
-import { Failure, UsageError, entry, statusLine, stop } from "./status.ts";
-import { located } from "./worktrees.ts";
+import { Failure, UsageError, entry } from "./status.ts";
 import { lint } from "./pure/issue-body.ts";
 import { type PlannedIssueNode, plannedIssueView } from "./pure/planned-issue-view.ts";
 import { ROADMAP_PATHS, roadmapFiles, roadmapParse } from "./pure/roadmap-file.ts";
@@ -12,8 +9,6 @@ import { ROADMAP_PATHS, roadmapFiles, roadmapParse } from "./pure/roadmap-file.t
 const USAGE = `usage: planned-issue.sh <issue>                    the planned issue #<issue>, as JSON
        planned-issue.sh --lint <file|->            lint one planned issue body, read from a file or standard input
        planned-issue.sh --roadmap [<ref>]          check the roadmap file, in the work tree or at <ref>, as JSON
-       planned-issue.sh --start                    check the clone, gh and the repository, and print the facts plan-issues
-                                                   keeps, as JSON
 Nothing writes to GitHub.
 <issue> reads the issue in one GraphQL query and prints one object:
   number, title, url, state, stateReason   as GitHub gives them. state is OPEN or CLOSED
@@ -31,11 +26,6 @@ Nothing writes to GitHub.
         "heading"}...]}, line and heading where the code has them. path is set when exactly one roadmap file exists;
         start and end are 1-based lines. Without <ref> it reads the work tree, with one git ls-tree and git show. It
         dies outside a work tree and on a ref git cannot read.
---start runs anywhere in the clone. It prints {"status": "ok", "main", "repo", "url",
-        "defaultBranch", "gh"}: main the first worktree of git worktree list, repo owner/name, gh the version of gh. Or
-        {"status": "stop", "reason", "message"} at the first check that fails, reason not-a-repo, no-origin (no remote
-        origin), gh (missing or older than 2.99.0), gh-auth or issues-off. It exits 0 on both, and 1 when gh repo view
-        fails.
 
 Files. Lines inside a code fence are no heading and no entry.
 planned issue body, for --lint
@@ -210,76 +200,7 @@ const roadmapRead = (ref: string): string => {
   });
 };
 
-type StartFacts = {
-  readonly main: string;
-  readonly repo: string;
-  readonly url: string;
-  readonly defaultBranch: string;
-  readonly gh: string;
-};
-
-const UNREADABLE_VIEW = "cannot read the repository: unreadable output from gh repo view";
-
-const jsonField = (value: unknown, key: string): unknown =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Readonly<Record<string, unknown>>)[key]
-    : undefined;
-
-const stringAt = (value: unknown, key: string): string => {
-  const found = jsonField(value, key);
-  if (typeof found !== "string") {
-    throw new Failure(UNREADABLE_VIEW);
-  }
-  return found;
-};
-
-const startFacts = (): StartFacts => {
-  const main = located();
-  if (run(["git", "-C", main, "remote", "get-url", "origin"]).code !== 0) {
-    stop("no-origin", "the clone has no remote named origin");
-  }
-  const version = run(["gh", "--version"]);
-  if (version.code === 127) {
-    stop("gh", "gh is not installed");
-  }
-  const gh = requiredGh(version.stdout);
-  if (gh.kind === "old") {
-    return stop("gh", gh.message);
-  }
-  const auth = run(["gh", "auth", "status"]);
-  if (auth.code !== 0) {
-    stop("gh-auth", `gh is not logged in: ${splitLines(auth.stderr.trim()).at(-1) ?? ""}`);
-  }
-  const viewed = run([
-    "gh",
-    "repo",
-    "view",
-    "--json",
-    "nameWithOwner,url,hasIssuesEnabled,defaultBranchRef",
-  ]);
-  if (viewed.code !== 0) {
-    throw new Failure(`cannot read the repository: ${viewed.stderr.trim()}`);
-  }
-  let view: unknown;
-  try {
-    view = JSON.parse(viewed.stdout);
-  } catch {
-    throw new Failure(UNREADABLE_VIEW);
-  }
-  const repo = stringAt(view, "nameWithOwner");
-  if (jsonField(view, "hasIssuesEnabled") !== true) {
-    stop("issues-off", `issues are turned off in ${repo}`);
-  }
-  return {
-    main,
-    repo,
-    url: stringAt(view, "url"),
-    defaultBranch: stringAt(jsonField(view, "defaultBranchRef"), "name"),
-    gh: gh.version,
-  };
-};
-
-type Mode = "planned-issue" | "lint" | "roadmap" | "start";
+type Mode = "planned-issue" | "lint" | "roadmap";
 
 type Options = {
   readonly mode: Mode;
@@ -314,9 +235,6 @@ const parseArgs = (args: readonly string[]): Options => {
         ref = next;
         i += 1;
       }
-    } else if (arg === "--start") {
-      mode = "start";
-      i += 1;
     } else if (arg === "-h" || arg === "--help") {
       throw new UsageError("");
     } else if (arg.length > 1 && arg.startsWith("-")) {
@@ -351,8 +269,6 @@ const main = (args: readonly string[]): string => {
       return line(lint(readBody(o.file)));
     case "roadmap":
       return roadmapRead(o.ref);
-    case "start":
-      return statusLine({ status: "ok", ...startFacts() });
     case "planned-issue": {
       if (o.number === "") {
         throw new UsageError("");

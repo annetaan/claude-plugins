@@ -4,7 +4,12 @@
 
 The run goes in this order:
 
-1. Read `worktree.md` and run **The start check**, then **The worktree** there.
+1. Read `worktree.md` and run **The start check** there with this command, then **The worktree** there:
+
+   ```bash
+   <plugin>/scripts/worktree.sh start --issues
+   ```
+
 2. **The settings** in `SKILL.md`. When `settings.sh show` exits non-zero, the worktree already exists: quote the message and
    take **Ending with nothing changed** in `worktree.md`.
 3. **The issue** below.

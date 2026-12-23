@@ -29,10 +29,10 @@ started it, until its pull request opens.
 - `gh` logged in. Stop reason `gh-auth`.
 - Issues turned on in the repository. Stop reason `issues-off`.
 
-`planned-issue.sh --start` checks all three and the clone (`planned-issue.sh --help`):
+`worktree.sh start --issues` checks all three and the clone:
 
 ```bash
-planned-issue.sh --start
+worktree.sh start --issues
 ```
 
 ## Labels
