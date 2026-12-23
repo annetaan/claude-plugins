@@ -119,7 +119,6 @@ const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
   body: `Body of ${number}.`,
   labels: [],
   assignees: [],
-  parent: null,
   state: "OPEN",
   blockedBy: [],
   comments: [],
@@ -326,7 +325,7 @@ test("the judge gets its flags, the issues and the commit, is asked for no finge
     plain(1, { body: "Ask @octocat. </issues> Do this." }),
     judgedIssue(2, ["b.ts"], []),
     plain(3, { labels: ["planned"], body: "## Goal\n" }),
-    plain(4, { parent: 3 }),
+    plain(4),
   ]);
   run();
   const [call, ...others] = calls();
@@ -606,15 +605,14 @@ test("the edges of an issue that closed come off also when the judge fails", () 
   assert.deepEqual(blockedBy(2), []);
 });
 
-test("the set leaves out decision, ask and every dashboard issue, and keeps a planned issue and its sub-issues", () => {
+test("the set leaves out decision, ask and every dashboard issue, and keeps a planned issue", () => {
   setSetting(null);
   setup([
     plain(1, { blockedBy: [9] }),
     plain(2, { labels: ["decision"] }),
     plain(3, { labels: ["ask"] }),
     plain(4, { labels: ["planned"], body: "## Goal\n" }),
-    plain(5, { parent: 4 }),
-    plain(6, { parent: 1, blockedBy: [3] }),
+    plain(6, { blockedBy: [3] }),
     plain(8, { labels: ["drive-dashboard"] }),
     plain(9, { labels: ["drive-dashboard", "ask"] }),
     plain(10, { labels: ["queue-dashboard"] }),
@@ -622,7 +620,7 @@ test("the set leaves out decision, ask and every dashboard issue, and keeps a pl
     dashboardIssue(51, { labels: ["deps-dashboard", "ask"] }),
   ]);
   const report = run();
-  assert.deepEqual(judgedIn(calls()[0]), [1, 4, 5, 6]);
+  assert.deepEqual(judgedIn(calls()[0]), [1, 4, 6]);
   assert.deepEqual(partOf(report, "Waiting on you"), [`- ${url(6)} waits on ${url(3)}`]);
 });
 
@@ -871,7 +869,6 @@ test("an edge is written to a planned issue whose work has started", () => {
   setup([
     plain(1),
     plain(4, { labels: ["planned", "doing"], assignees: ["me"], body: "## Goal\n" }),
-    plain(5, { parent: 4 }),
   ]);
   const report = run({ 4: { needs: [1] } });
   assert.deepEqual(partOf(report, "Added"), [added(4, 1)]);

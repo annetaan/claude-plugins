@@ -8,7 +8,6 @@ import {
   IMPOSSIBLE_REASONS,
   impossibleFlags,
   modelSignature,
-  olderModelEntries,
   parseImpossibleFile,
   upsertImpossibleEntry,
   type ImpossibleEntry,
@@ -48,9 +47,6 @@ test("the file name is IMPOSSIBLE.md and the reasons are the closed set", () => 
   assert.deepEqual(IMPOSSIBLE_REASONS, [
     "round-cap",
     "design-failed",
-    "decision",
-    "blocking",
-    "detail",
     "merge-failed",
     "finish-failed",
     "user-stop",
@@ -105,24 +101,14 @@ test("expandMissing gives the sentence of each short word, keeps other text sque
 test("impossibleFlags reads --reason and the optional texts", () => {
   assert.deepEqual(impossibleFlags(Object.freeze(["--reason", "user-stop"])), {
     reason: "user-stop",
-    request: null,
     check: null,
     missing: null,
   });
   assert.deepEqual(
     impossibleFlags(
-      Object.freeze([
-        "--missing",
-        "vague",
-        "--reason",
-        "agy-failed",
-        "--check",
-        "agy exited 2",
-        "--request",
-        "add a cache",
-      ]),
+      Object.freeze(["--missing", "vague", "--reason", "agy-failed", "--check", "agy exited 2"]),
     ),
-    { reason: "agy-failed", request: "add a cache", check: "agy exited 2", missing: "vague" },
+    { reason: "agy-failed", check: "agy exited 2", missing: "vague" },
   );
 });
 
@@ -132,7 +118,7 @@ test("impossibleFlags returns a message for a bad flag, a repeat, a missing valu
     "impossible: --why is not a flag",
   );
   assert.equal(
-    impossibleFlags(["--reason", "user-stop", "--reason", "decision"]),
+    impossibleFlags(["--reason", "user-stop", "--reason", "round-cap"]),
     "impossible: --reason given twice",
   );
   assert.equal(impossibleFlags(["--reason"]), "impossible: --reason needs a value");
@@ -154,12 +140,12 @@ test("formatImpossibleEntry writes one section with every field on one line", ()
 test("parseImpossibleFile reads back what formatImpossibleEntry writes", () => {
   const second = entry({
     date: "2026-12-04",
-    request: "(no request)",
+    request: "#391",
     level: "high",
     source: "override",
     runner: "claude",
     model: HIGH_CLAUDE,
-    reason: "decision",
+    reason: "user-stop",
     check: "-",
     missing: "-",
     report: "work-reports/2026-12-04-0900-bbbbbbb",
@@ -198,6 +184,18 @@ test("parseImpossibleFile tolerates hand-written prose, CRLF and other headings,
   assert.deepEqual(parseImpossibleFile(""), []);
 });
 
+test("an entry with a former reason, decision, blocking or detail, is still read, and impossibleFlags refuses all three", () => {
+  for (const reason of ["decision", "blocking", "detail"]) {
+    const former = entry({ reason });
+    assert.deepEqual(parseImpossibleFile(formatImpossibleEntry(former)), [former]);
+    assert.equal(
+      impossibleFlags(["--reason", reason]),
+      `impossible needs --reason ${IMPOSSIBLE_REASONS.join(", ")}`,
+    );
+  }
+  assert.deepEqual(parseImpossibleFile(SECTION.replace("- Reason: round-cap\n", "")), []);
+});
+
 test("upsertImpossibleEntry starts a missing file with the header", () => {
   const { text, action } = upsertImpossibleEntry("", entry());
   assert.equal(action, "appended");
@@ -219,7 +217,7 @@ test("upsertImpossibleEntry appends a new report and leaves everything before it
 
 test("upsertImpossibleEntry replaces only the section with the same report", () => {
   const other = entry({ report: "work-reports/2026-12-04-0900-bbbbbbb", reason: "user-stop" });
-  const third = entry({ report: "work-reports/2026-12-05-0900-ccccccc", reason: "decision" });
+  const third = entry({ report: "work-reports/2026-12-05-0900-ccccccc", reason: "merge-failed" });
   const header = "# Impossible\r\n\r\nKept as I wrote it.\r\n\r\n";
   const before = `${header}${formatImpossibleEntry(other)}\n${formatImpossibleEntry(entry())}\nprose I added under it\n\n${formatImpossibleEntry(third)}`;
   const again = entry({ missing: "the goal was vague", check: "R6.1 still open" });
@@ -242,22 +240,4 @@ test("upsertImpossibleEntry leaves its frozen inputs as they were", () => {
   upsertImpossibleEntry(SECTION, given);
   assert.deepEqual(given, copy);
   assert.ok(Object.isFrozen(given));
-});
-
-test("olderModelEntries keeps the entries whose Model: differs from the level and runner given", () => {
-  const entries = Object.freeze([
-    entry(),
-    entry({ runner: "claude", model: HIGH_CLAUDE, report: "work-reports/b" }),
-    entry({ runner: "none", model: modelSignature("standard", "none"), report: "work-reports/c" }),
-    entry({ model: "design=agy, worker=sonnet/low, review=sonnet/low", report: "work-reports/d" }),
-  ]);
-  assert.deepEqual(
-    olderModelEntries(entries, "standard", "agy").map((one) => one.report),
-    ["work-reports/b", "work-reports/c", "work-reports/d"],
-  );
-  assert.deepEqual(
-    olderModelEntries(entries, "high", "claude").map((one) => one.report),
-    ["work-reports/2026-12-03-1202-4d67fa4", "work-reports/c", "work-reports/d"],
-  );
-  assert.equal(entries.length, 4);
 });

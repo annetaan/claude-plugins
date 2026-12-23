@@ -32,7 +32,6 @@ import {
   currentSignatures,
   formatImpossibleEntry,
   modelSignature,
-  olderModelEntries,
   parseImpossibleFile,
   type ImpossibleEntry,
 } from "../plugins/annetaan/scripts/pure/impossible.ts";
@@ -127,14 +126,11 @@ test("impossible: a run stopped at the cap appends its entry, excludes the file 
 
   const h = history();
   assert.deepEqual(h.impossible, { path: FILE, entries: [entry], signatures: currentSignatures() });
-  assert.deepEqual(olderModelEntries(h.impossible.entries, "standard", "agy"), []);
-  assert.deepEqual(olderModelEntries(h.impossible.entries, "high", "agy"), [entry]);
-  assert.deepEqual(olderModelEntries(h.impossible.entries, "standard", "claude"), [entry]);
 });
 
-test("impossible: a second stop of the same run updates its entry and leaves the others byte for byte", () => {
+test("impossible: a second stop of the same run updates its entry, leaves an older one with a former reason byte for byte, and history lists both", () => {
   stoppedAtCap();
-  const handWritten = `# Impossible\n\nMy notes.\n\n## 2026-01-02 · an older run\n\n- Level: high (file)\n- Runner: claude\n- Model: old\n- Reason: user-stop\n- Check: -\n- Missing: -\n- Report: work-reports/2026-01-02-0000-bbbbbbb\n\nWhy I stopped it.\n`;
+  const handWritten = `# Impossible\n\nMy notes.\n\n## 2026-01-02 · an older run\n\n- Level: high (file)\n- Runner: claude\n- Model: old\n- Reason: decision\n- Check: -\n- Missing: -\n- Report: work-reports/2026-01-02-0000-bbbbbbb\n\nWhy I stopped it.\n`;
   write(FILE, handWritten);
   const first = flowJson("impossible", wt, "--reason", "round-cap");
   assert.equal(first.action, "appended");
@@ -154,7 +150,9 @@ test("impossible: a second stop of the same run updates its entry and leaves the
     ["user-stop", "R2.1 still fails", "the goal was vague"],
   );
   assert.equal(read(FILE), `${handWritten}\n${formatImpossibleEntry(second.entry)}`);
-  assert.equal(parseImpossibleFile(read(FILE)).length, 2);
+  const [older, own, ...others] = history().impossible.entries;
+  assert.deepEqual([older.request, older.reason], ["an older run", "decision"]);
+  assert.deepEqual([own, others], [second.entry, []]);
   assert.equal(lines(read(EXCLUDE)).filter((line) => line === "/IMPOSSIBLE.md").length, 1);
 });
 
@@ -166,7 +164,7 @@ test("impossible: two worktrees of one clone stopping at once keep both entries"
   assert.notEqual(basename(otherWorkdir), basename(workdir));
   const [one, two] = await Promise.all([
     runAsync("impossible", wt, "--reason", "round-cap"),
-    runAsync("impossible", other, "--reason", "decision", "--request", "the other run"),
+    runAsync("impossible", other, "--reason", "user-stop"),
   ]);
   assert.equal(one.code, 0, one.stderr);
   assert.equal(two.code, 0, two.stderr);
@@ -175,7 +173,7 @@ test("impossible: two worktrees of one clone stopping at once keep both entries"
       .map((entry) => `${entry.report} ${entry.reason} ${entry.runner} ${entry.request}`)
       .toSorted((x, y) => x.localeCompare(y)),
     [
-      `work-reports/${basename(otherWorkdir)} decision none the other run`,
+      `work-reports/${basename(otherWorkdir)} user-stop none #5`,
       `work-reports/${basename(workdir)} round-cap agy #390 Design: Keep an IMPOSSIBLE.md`,
     ].toSorted((x, y) => x.localeCompare(y)),
   );
@@ -197,12 +195,12 @@ test("begin: a name another worktree's or the main worktree's work-reports/ hold
   const otherWorkdir = flowJson("begin", other, ...STANDALONE, ...LEVEL).workdir;
   assert.notEqual(basename(otherWorkdir), basename(workdir));
   flowJson("impossible", wt, "--reason", "round-cap");
-  flowJson("impossible", other, "--reason", "blocking");
+  flowJson("impossible", other, "--reason", "user-stop");
   assert.deepEqual(
     parseImpossibleFile(read(FILE)).map((entry) => [entry.reason, entry.report]),
     [
       ["round-cap", `work-reports/${basename(workdir)}`],
-      ["blocking", `work-reports/${basename(otherWorkdir)}`],
+      ["user-stop", `work-reports/${basename(otherWorkdir)}`],
     ],
   );
 });
@@ -220,45 +218,33 @@ test("impossible: the exclude line reaches only the root, so a docs/IMPOSSIBLE.m
   assert.equal(git(main, "status", "--porcelain"), "");
 });
 
-test("impossible: on a run with no issue the request falls back to the design heading, then to (no request), and the runner to none or claude", () => {
+test("impossible: a run that is not standalone exits 1 and writes no IMPOSSIBLE.md", () => {
   setup();
-  const workdir = begun(
-    "--entry",
-    "pr",
-    "--base",
-    "main",
-    "--pr",
-    "7",
-    "--head",
-    "feat/x",
-    ...LEVEL,
-  );
+  begun("--entry", "pr", "--base", "main", "--pr", "7", "--head", "feat/x", ...LEVEL);
+  const excludeBefore = read(EXCLUDE);
+  const result = flow("impossible", wt, "--reason", "round-cap");
+  assert.deepEqual([result.status, result.stdout], [1, ""]);
+  assert.match(result.stderr, /impossible needs a run begun with --entry standalone/u);
+  assert.equal(existsSync(FILE), false);
+  assert.equal(read(EXCLUDE), excludeBefore);
+});
+
+test("impossible: the request is the issue alone before a design and the issue with the design heading after, and the runner is none before a design session", () => {
+  setup();
+  const workdir = begun(...STANDALONE, ...LEVEL);
   const bare = flowJson("impossible", wt, "--reason", "design-failed");
   assert.deepEqual(
     [bare.entry.request, bare.entry.runner, bare.entry.model, bare.entry.check, bare.entry.missing],
-    ["(no request)", "none", modelSignature("standard", "none"), "-", "-"],
+    ["#5", "none", modelSignature("standard", "none"), "-", "-"],
   );
   write(join(workdir, "design.md"), "intro\n# Design:   add a  cache\n");
   flowJson("design-session", wt, "claude");
   const named = flowJson("impossible", wt, "--reason", "design-failed");
   assert.deepEqual(
     [named.action, named.entry.request, named.entry.runner, named.entry.model],
-    ["updated", "Design: add a cache", "claude", modelSignature("standard", "claude")],
+    ["updated", "#5 Design: add a cache", "claude", modelSignature("standard", "claude")],
   );
-  const given = flowJson("impossible", wt, "--reason", "agy-failed", "--request", "my words");
-  assert.equal(given.entry.request, "my words");
   assert.equal(parseImpossibleFile(read(FILE)).length, 1);
-});
-
-test("impossible: a standalone run puts its issue before the design heading, and names the issue alone before a design", () => {
-  setup();
-  const workdir = begun(...STANDALONE, ...LEVEL);
-  assert.equal(flowJson("impossible", wt, "--reason", "design-failed").entry.request, "#5");
-  write(join(workdir, "design.md"), "# Design: add a cache\n");
-  assert.equal(
-    flowJson("impossible", wt, "--reason", "design-failed").entry.request,
-    "#5 Design: add a cache",
-  );
 });
 
 test("impossible records cut-failed with the message of the cut", () => {
@@ -295,7 +281,7 @@ test("impossible: bad flags, an unknown reason and a relative path exit 1", () =
   refused("impossible", wt);
   refused("impossible", wt, "--reason", "tired");
   refused("impossible", wt, "--reason", "round-cap", "--why", "x");
-  refused("impossible", wt, "--reason", "round-cap", "--reason", "decision");
+  refused("impossible", wt, "--reason", "round-cap", "--reason", "user-stop");
   refused("impossible", wt, "--reason", "round-cap", "--check");
   refused("impossible", "relative/wt", "--reason", "round-cap");
   refused("impossible");

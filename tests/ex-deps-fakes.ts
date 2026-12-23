@@ -18,7 +18,6 @@ export type FakeIssue = {
   body: string;
   labels: string[];
   assignees: string[];
-  parent: number | null;
   state: string;
   blockedBy: number[];
   comments: FakeComment[];
@@ -177,10 +176,6 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
                   body: i.body,
                   labels: namesOf(i.labels),
                   assignees: { nodes: i.assignees.map((login) => ({ login })) },
-                  parent:
-                    i.parent === null
-                      ? null
-                      : { number: i.parent, labels: namesOf(byNo(i.parent).labels) },
                   blockedBy: {
                     nodes: i.blockedBy.map((n) => ({ number: n, state: byNo(n).state })),
                   },
@@ -297,7 +292,6 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
       body: flag("--body"),
       labels: [flag("--label")],
       assignees: [],
-      parent: null,
       state: "OPEN",
       blockedBy: [],
       comments: [],

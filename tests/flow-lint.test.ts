@@ -195,7 +195,6 @@ test("flow.sh --help exits 0 and names every subcommand with its output, its sto
     const help = result.stdout;
     for (const sub of [
       "run",
-      "close",
       "begin",
       "status",
       "design-session",

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { flow, setup, startFlow, wt } from "./flow-fixtures.ts";
 
 const ENDINGS = [
-  { ending: "ok", args: ["close", wt], status: 0, stdout: /"status":"closed"/u, stderr: /^$/u },
+  { ending: "ok", args: ["find", wt, "one"], status: 0, stdout: /"status":"ok"/u, stderr: /^$/u },
   { ending: "stop", args: ["status", wt], status: 0, stdout: /"status":"stop"/u, stderr: /^$/u },
   {
     ending: "usage error",
@@ -14,7 +14,7 @@ const ENDINGS = [
   },
   {
     ending: "failure",
-    args: ["close", "relative/wt"],
+    args: ["find", "relative/wt", "one"],
     status: 1,
     stdout: /^$/u,
     stderr: /^flow: .+\n$/u,
@@ -40,7 +40,7 @@ test("a call of flow leaves the working directory and the environment as they we
   setup();
   const cwd = process.cwd();
   const home = process.env["HOME"];
-  flow("close", wt);
+  flow("find", wt, "one");
   assert.equal(process.cwd(), cwd);
   assert.equal(process.env["HOME"], home);
 });

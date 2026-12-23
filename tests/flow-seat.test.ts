@@ -6,6 +6,7 @@ import { setTimeout } from "node:timers/promises";
 import {
   captured,
   dirty,
+  env,
   git,
   gitResult,
   isDir,
@@ -24,6 +25,8 @@ import {
   write,
   wt,
 } from "./flow-fixtures.ts";
+import { closeSeats } from "../plugins/annetaan/scripts/flow.ts";
+import { within } from "./within.ts";
 
 const a = join(main, ".claude/worktrees/review-run-test-a");
 const b = join(main, ".claude/worktrees/review-run-test-b");
@@ -196,45 +199,45 @@ test("a seat whose .git is gone is refused, and run leaves the main clone alone"
   assert.equal(captured(read(join(main, "a"))), "mainedit");
 });
 
+const closed = (): readonly string[] => within(main, env, () => closeSeats(wt));
+
 const noSeatRegistered = (): void => {
   assert.ok(
     !git(main, "worktree", "list", "--porcelain").includes("review-"),
-    "close left a registered seat",
+    "closeSeats left a registered seat",
   );
 };
 
-test("close removes seats a and b, and prints an empty list when there is none", () => {
+test("closeSeats removes seats a and b, and gives an empty list when there is none", () => {
   setup();
-  const none = startFlowJson("close", wt);
-  assert.equal(none.status, "closed");
-  assert.deepEqual(none.removed, []);
+  assert.deepEqual(closed(), []);
   dirty();
   const p = probe("a", "ok", "echo repro > repro.sh");
   printed(startFlow("run", wt, "a", p));
   printed(startFlow("run", wt, "b", p));
-  assert.deepEqual(startFlowJson("close", wt).removed, [a, b]);
-  assert.ok(!existsSync(a) && !existsSync(b), "close left a seat");
+  assert.deepEqual(closed(), [a, b]);
+  assert.ok(!existsSync(a) && !existsSync(b), "closeSeats left a seat");
   noSeatRegistered();
-  assert.ok(isDir(wt), "close removed the run's worktree");
+  assert.ok(isDir(wt), "closeSeats removed the run's worktree");
 });
 
-test("close removes a lone seat a", () => {
+test("closeSeats removes a lone seat a", () => {
   setup();
   dirty();
   printed(startFlow("run", wt, "a", probe("a", "ok", "true")));
-  assert.deepEqual(startFlowJson("close", wt).removed, [a]);
-  assert.ok(!existsSync(a), "close left seat a");
+  assert.deepEqual(closed(), [a]);
+  assert.ok(!existsSync(a), "closeSeats left seat a");
   noSeatRegistered();
 });
 
-test("close after the run's worktree is gone still removes the seats", () => {
+test("closeSeats still removes the seats after the run's worktree is gone", () => {
   setup();
   const p = probe("a", "ok", "true");
   printed(startFlow("run", wt, "a", p));
   printed(startFlow("run", wt, "b", p));
   git(main, "worktree", "remove", "--force", wt);
-  assert.deepEqual(startFlowJson("close", wt).removed, [a, b]);
-  assert.ok(!existsSync(a) && !existsSync(b), "close after gone left a seat");
+  assert.deepEqual(closed(), [a, b]);
+  assert.ok(!existsSync(a) && !existsSync(b), "closeSeats left a seat of a worktree that is gone");
   noSeatRegistered();
 });
 
@@ -244,7 +247,6 @@ test("a trailing slash in <WT> changes nothing, a relative <WT> and a wrong argu
   const p = probe("a", "ok", "true");
   assert.equal(startFlowJson("run", `${wt}/`, "a", p).status, "ran");
   assert.ok(isDir(a) && !existsSync(join(wt, "review--a")), "a seat landed in the wrong place");
-  assert.deepEqual(startFlowJson("close", `${wt}/`).removed, [a]);
   notZero("run", "relative/wt", "a", p);
   notZero("open", wt);
   notZero("run", wt, "a");

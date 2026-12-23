@@ -143,6 +143,11 @@ test("--lint reads a file as it reads standard input", () => {
 });
 
 test("an option planned-issue.sh does not have, and a number beside --lint, exit 1", () => {
+  for (const flag of ["-R", "--repo"]) {
+    const refused = run([flag, "o/r", "1"]);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, new RegExp(`^planned-issue: unknown option: ${flag}$`, "mu"));
+  }
   assert.equal(run(["1", "--next"]).status, 1);
   assert.equal(run(["1", "--lint", "-"], body()).status, 1);
 });
