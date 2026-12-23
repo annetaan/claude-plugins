@@ -14,9 +14,6 @@ export const IMPOSSIBLE_FILE = "IMPOSSIBLE.md";
 export const IMPOSSIBLE_REASONS = [
   "round-cap",
   "design-failed",
-  "decision",
-  "blocking",
-  "detail",
   "merge-failed",
   "finish-failed",
   "user-stop",
@@ -33,7 +30,7 @@ export type ImpossibleEntry = {
   readonly source: string;
   readonly runner: DesignRunner;
   readonly model: string;
-  readonly reason: ImpossibleReason;
+  readonly reason: string;
   readonly check: string;
   readonly missing: string;
   readonly report: string;
@@ -41,7 +38,6 @@ export type ImpossibleEntry = {
 
 export type ImpossibleFlags = {
   readonly reason: ImpossibleReason;
-  readonly request: string | null;
   readonly check: string | null;
   readonly missing: string | null;
 };
@@ -94,7 +90,7 @@ export const expandMissing = (value: string | null): string => {
   return text === "" ? "-" : (MISSING[text] ?? text);
 };
 
-const FLAGS = ["--reason", "--request", "--check", "--missing"] as const;
+const FLAGS = ["--reason", "--check", "--missing"] as const;
 
 const isFlag = (word: string): word is (typeof FLAGS)[number] =>
   (FLAGS as readonly string[]).includes(word);
@@ -121,7 +117,6 @@ export const impossibleFlags = (args: readonly string[]): ImpossibleFlags | stri
   }
   return {
     reason,
-    request: given.get("--request") ?? null,
     check: given.get("--check") ?? null,
     missing: given.get("--missing") ?? null,
   };
@@ -160,7 +155,7 @@ const entryOf = (heading: RegExpExecArray, lines: readonly string[]): Impossible
   }
   const level = LEVEL.exec(found.get("Level") ?? "");
   const runner = found.get("Runner") ?? "";
-  const reason = found.get("Reason") ?? "";
+  const reason = found.get("Reason");
   const model = found.get("Model");
   const check = found.get("Check");
   const missing = found.get("Missing");
@@ -168,7 +163,7 @@ const entryOf = (heading: RegExpExecArray, lines: readonly string[]): Impossible
   if (
     level === null ||
     !isDesignRunner(runner) ||
-    !isReason(reason) ||
+    reason === undefined ||
     model === undefined ||
     check === undefined ||
     missing === undefined ||
@@ -228,13 +223,4 @@ export const upsertImpossibleEntry = (
   const before = raw.slice(0, found.start).map((line) => `${line}\n`);
   const after = found.end < raw.length ? `\n${raw.slice(found.end).join("\n")}` : "";
   return { text: `${before.join("")}${formatted}${after}`, action: "updated" };
-};
-
-export const olderModelEntries = (
-  entries: readonly ImpossibleEntry[],
-  level: string,
-  runner: Runner,
-): readonly ImpossibleEntry[] => {
-  const current = modelSignature(level, runner);
-  return entries.filter((entry) => entry.model !== current);
 };

@@ -26,7 +26,6 @@ export type FakeIssue = {
   body: string;
   labels: string[];
   assignees: string[];
-  parent: number | null;
   state: "OPEN" | "CLOSED";
   closedAt: string | null;
   blockedBy: number[];
@@ -593,7 +592,6 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
       body: valueOf(args, "--body"),
       labels: [valueOf(args, "--label")],
       assignees: [],
-      parent: null,
       state: "OPEN",
       closedAt: null,
       blockedBy: [],

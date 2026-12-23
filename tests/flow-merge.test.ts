@@ -69,7 +69,6 @@ case "$1 $2" in
       esac
       row pass
     fi ;;
-  "pr ready") ;;
   "pr merge")
     if [ -e '${fake}/merge-refused' ]; then
       cat '${fake}/merge-refused' >&2
@@ -202,7 +201,6 @@ test("merge: waits for the checks and merges with the first method the repositor
     "pr checks 3 --json name,bucket,link",
     "pr merge 3 --merge",
   ]);
-  assert.ok(!wrote("pr ready"), calls().join("\n"));
   assert.ok(!wrote("issue"), calls().join("\n"));
   assert.ok(existsSync(wt), "merge removed the worktree");
   assert.equal(git(wt, "branch", "--show-current").trim(), BRANCH);
@@ -221,7 +219,7 @@ test("merge: a failing check the base branch does not require stops checks-faile
   assert.equal(merged().reason, "checks-failed");
   assert.ok(wrote("api repos/o/r/rules/branches/main"), calls().join("\n"));
   assert.ok(!calls().some((line) => line.includes("--required")), calls().join("\n"));
-  assert.ok(!wrote("pr ready") && !wrote("pr merge"), calls().join("\n"));
+  assert.ok(!wrote("pr merge"), calls().join("\n"));
 });
 
 test("merge: does not poll when the pull_request workflow names only other branches", () => {
@@ -241,7 +239,7 @@ test("merge: a check still pending past --ceiling stops checks-timeout", () => {
   const out = merged("--ceiling", "1");
   assert.deepEqual([out.status, out.reason], ["stop", "checks-timeout"]);
   assert.match(out.message, /test https:\/\/example\.com\/test/u);
-  assert.ok(!wrote("pr ready") && !wrote("pr merge"), calls().join("\n"));
+  assert.ok(!wrote("pr merge"), calls().join("\n"));
 });
 
 test("merge: the driver's background wait caps the ceiling", () => {
@@ -321,7 +319,7 @@ test("merge: a draft stops draft", () => {
   prView({ isDraft: true });
   const out = merged();
   assert.deepEqual([out.status, out.reason], ["stop", "draft"]);
-  assert.ok(!wrote("pr checks") && !wrote("pr ready") && !wrote("pr merge"), calls().join("\n"));
+  assert.ok(!wrote("pr checks") && !wrote("pr merge"), calls().join("\n"));
 });
 
 test("merge: a pull request whose head is not the run's branch stops not-the-pr", () => {
@@ -376,7 +374,7 @@ test("merge: a drive's run whose issue moved stops not-driven before gh pr merge
     const given = JSON.stringify([assignees, labels]);
     assert.deepEqual([out.status, out.reason, out.pr], ["stop", "not-driven", 3], given);
     assert.equal(out.message, "#5 is no longer held by the drive that started this run");
-    assert.ok(!wrote("pr merge") && !wrote("pr ready"), calls().join("\n"));
+    assert.ok(!wrote("pr merge"), calls().join("\n"));
     assert.equal(calls().at(-1), "api repos/o/r/issues/5");
     assert.ok(
       calls().indexOf("pr checks 3 --json name,bucket,link") < calls().indexOf("api user"),

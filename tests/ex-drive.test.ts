@@ -184,7 +184,6 @@ const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
   body: `Body of ${number}.`,
   labels: [],
   assignees: [],
-  parent: null,
   state: "OPEN",
   closedAt: null,
   blockedBy: [],

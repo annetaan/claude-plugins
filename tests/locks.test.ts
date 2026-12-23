@@ -13,6 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { closeSeats } from "../plugins/annetaan/scripts/flow.ts";
+import { within } from "./within.ts";
 
 const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
 const worktreeSh = join(scripts, "worktree.sh");
@@ -110,17 +112,19 @@ test("a seat lock directory holding a live pid gives busy", () => {
   assert.ok(existsSync(seatLock("a")), "busy removed a lock a live run holds");
 });
 
-test("flow.sh close removes the seat lock directories with the seats", () => {
+test("closeSeats removes the seat lock directories with the seats", () => {
   assert.equal(json(flowSh, main, "run", wt, "b", probe).status, "ran");
   lockDir(seatLock("b"), sleeper.pid ?? 0);
   appendFileSync(join(common, "panel-run-test-a.lock"), "");
-  const out = json(flowSh, main, "close", wt);
-  assert.equal(out.status, "closed");
-  assert.deepEqual(out.removed, [
+  const removed = within(main, env, () => closeSeats(wt));
+  assert.deepEqual(removed, [
     join(main, ".claude/worktrees/review-run-test-a"),
     join(main, ".claude/worktrees/review-run-test-b"),
   ]);
-  assert.ok(!existsSync(seatLock("a")), "close left the lock of seat a");
-  assert.ok(!existsSync(seatLock("b")), "close left the lock of seat b");
-  assert.ok(existsSync(join(common, "panel-run-test-a.lock")), "close removed an old lock file");
+  assert.ok(!existsSync(seatLock("a")), "closeSeats left the lock of seat a");
+  assert.ok(!existsSync(seatLock("b")), "closeSeats left the lock of seat b");
+  assert.ok(
+    existsSync(join(common, "panel-run-test-a.lock")),
+    "closeSeats removed an old lock file",
+  );
 });

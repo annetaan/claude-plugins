@@ -132,9 +132,6 @@ flow.sh run <WT> <seat> <probe dir>
   ok    {"status":"ran","seat","snapshot","exit","lines","output"}, output the last 40 lines
   stop  outside (<probe dir> is not under <WT>/work-reports/), no-script (no run.sh), busy (another run holds
         the seat), unknown (<WT> is no worktree of a clone), snapshot
-flow.sh close <WT>
-  Remove the seats; safe when there is none, and when <WT> is already gone.
-  ok    {"status":"closed","removed":[<path>...]}
 flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source>
               [--pr <n> --head <branch>] [--issue <n>] [--decisions <issue|pr|ask>] [--express]
   Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
@@ -272,12 +269,14 @@ flow.sh merge <WT> <pr> [--wait <seconds>] [--ceiling <seconds>]
   stop  no-run, not-the-pr (the head is not the branch of <WT> or the base is not the run's), draft, review,
         conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, not-driven,
         merge-failed
-flow.sh impossible <WT> --reason <reason> [--request <text>] [--check <text>] [--missing <text>]
+flow.sh impossible <WT> --reason <reason> [--check <text>] [--missing <text>]
   Under the clone lock, add /IMPOSSIBLE.md to the clone's info/exclude, then append the run's entry to
   IMPOSSIBLE.md in the main worktree, or replace the entry whose Report: names the same work directory.
-  <reason> is ${IMPOSSIBLE_REASONS.join(", ")}. --request defaults to #<issue> and the first
-  # heading of design.md, --check to the findings review/ leaves open, and --missing vague, check or model stands
-  for its sentence. Model: is the design runner and the models the run's level gives the worker and the seats.
+  <reason> is ${IMPOSSIBLE_REASONS.join(", ")}. --check defaults to the findings
+  review/ leaves open, and --missing vague, check or model stands for its sentence. The heading of the entry names
+  #<issue> and the first # heading of design.md, or #<issue> alone before there is a design. Model: is the design
+  runner and the models the run's level gives the worker and the seats.
+  A run that is not standalone exits 1.
   ok    {"status":"ok","path","action","entry"}; action is appended or updated; entry has "date","request",
         "level","source","runner","model","reason","check","missing","report"
   stop  unknown, no-run
@@ -1429,14 +1428,15 @@ const firstHeading = (path: string | null): string | null => {
 const impossible = (wt: string, flags: ImpossibleFlags): StatusObject => {
   requireLiveWt(wt);
   const { workdir, record: runRecord } = currentRun(wt);
+  if (runRecord.entry !== "standalone") {
+    throw new Failure("impossible needs a run begun with --entry standalone");
+  }
   const main = worktreeList(wt)[0]?.path ?? wt;
   const heading = firstHeading(runFiles(workdir).design);
-  const named =
-    runRecord.issue === null ? heading : squeeze(`#${runRecord.issue} ${heading ?? ""}`);
   const runner = runRecord.designSession?.runner ?? "none";
   const entry: ImpossibleEntry = {
     date: stampOf(new Date()).slice(0, 10),
-    request: squeeze(flags.request ?? "") || named || "(no request)",
+    request: squeeze(`#${runRecord.issue} ${heading ?? ""}`),
     level: runRecord.level,
     source: runRecord.source,
     runner,
@@ -1466,7 +1466,6 @@ const checked = (args: readonly string[]): void => {
     switch (sub) {
       case "run":
         return count === 4;
-      case "close":
       case "lint":
       case "record":
       case "mentions":
@@ -1535,8 +1534,6 @@ const dispatch = (args: readonly string[]): StatusObject => {
   switch (sub) {
     case "run":
       return runProbe(path, third ?? "", fourth ?? "");
-    case "close":
-      return { status: "closed", removed: closeSeats(path) };
     case "begin": {
       const fields = beginFlags(args.slice(2));
       if (typeof fields === "string") {

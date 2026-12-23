@@ -81,8 +81,8 @@ type Plan = {
   readonly kind: Kind;
   readonly target: string | null;
   readonly pr: PullSummary | null;
-  readonly worktrees: readonly Tree[];
-  readonly branches: readonly Branch[];
+  readonly worktree: Tree;
+  readonly branch: Branch | null;
   readonly loses: readonly string[];
   readonly update: Update;
   readonly oldReports: {
@@ -180,7 +180,7 @@ const list = (): string => {
   ];
   const targets = named.map(({ kind, name }) => {
     const branch = branchAt(trees, join(main, WORKTREES, name));
-    const base = { kind, name, worktrees: [name], branch };
+    const base = { kind, name, branch };
     if (branch === null) {
       return { ...base, pr: null, state: "no-pr" };
     }
@@ -281,9 +281,6 @@ const branchOf = (
   };
 };
 
-const isOneOf = (path: string, paths: readonly string[]): boolean =>
-  paths.some((p) => realPath(p) === realPath(path));
-
 const blobAt = (
   holder: string,
   treeish: string,
@@ -343,13 +340,13 @@ const fetched = (main: string, branch: string): MergedInto => {
   return { branch, target: revParse(main, `refs/remotes/origin/${branch}`) };
 };
 
-const updateOf = (main: string, into: MergedInto | null, paths: readonly string[]): Update => {
+const updateOf = (main: string, into: MergedInto | null, path: string): Update => {
   if (into === null) {
     return { branch: null, action: "none" };
   }
   const { branch: base, target } = into;
   const holderPath = checkedOutIn(main, base);
-  const holder = holderPath !== null && isOneOf(holderPath, paths) ? null : holderPath;
+  const holder = holderPath !== null && realPath(holderPath) === realPath(path) ? null : holderPath;
   const tip = hasBranch(main, base) ? revParse(main, `refs/heads/${base}`) : null;
   const tipIsAncestor = tip !== null && tip !== target && isAncestor(main, tip, target);
   return {
@@ -396,15 +393,15 @@ const plan = (name: string): Plan => {
     kind,
     target,
     pr: prOut,
-    worktrees: [tree],
-    branches: br === null ? [] : [br.entry],
+    worktree: tree,
+    branch: br === null ? null : br.entry,
     loses: losses({
       dirty: tree.state === "dirty",
       submodules: tree.submodules.length > 0,
       branch: br === null ? null : br.facts,
       detached: tree.commits.length > 0,
     }),
-    update: updateOf(main, into, [path]),
+    update: updateOf(main, into, path),
     oldReports: {
       path: reportsRoot,
       keep: REPORTS_KEPT,
@@ -551,11 +548,11 @@ const applyUpdate = (
 };
 
 type Removed = {
-  readonly worktree: readonly {
+  readonly worktree: {
     readonly name: string;
     readonly action: string;
     readonly moved: readonly string[];
-  }[];
+  } | null;
   readonly errors: readonly StepError[];
 };
 
@@ -576,12 +573,12 @@ const removed = (main: string, tree: Tree, target: string | null, discard: boole
   try {
     const removal = removeWorktree(main, tree.path, discard || holdsOnlySettled(tree, target));
     return {
-      worktree: [{ name: tree.name, action: removal.action, moved: removal.moved }],
+      worktree: { name: tree.name, action: removal.action, moved: removal.moved },
       errors: removal.errors,
     };
   } catch (error) {
     if (error instanceof Failure) {
-      return { worktree: [], errors: [{ step: "worktree", message: error.message }] };
+      return { worktree: null, errors: [{ step: "worktree", message: error.message }] };
     }
     throw error;
   }
@@ -593,19 +590,19 @@ const runCleanup = (name: string, discard: boolean): string => {
     stop("discard", `${name} holds work that nothing else holds: ${out.loses.join(", ")}`, out);
   }
   const { main } = out;
-  const removals = out.worktrees.map((tree) => removed(main, tree, out.target, discard));
-  const branches = out.branches.map((br) => removeBranch(main, br));
+  const removal = removed(main, out.worktree, out.target, discard);
+  const branch = out.branch === null ? null : removeBranch(main, out.branch);
   const update = applyUpdate(main, out.update);
   const deleted = deleteReports(main, oldReports(stampedIn(join(main, "work-reports"))));
   return statusLine({
     status: "done",
-    worktrees: removals.flatMap((r) => r.worktree),
-    branches: branches.map((b) => b.branch),
+    worktree: removal.worktree,
+    branch: branch === null ? null : branch.branch,
     update: update.update,
     oldReports: { deleted: deleted.deleted },
     errors: [
-      ...removals.flatMap((r) => r.errors),
-      ...branches.flatMap((b) => b.errors),
+      ...removal.errors,
+      ...(branch === null ? [] : branch.errors),
       ...update.errors,
       ...deleted.errors,
     ],

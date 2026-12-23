@@ -159,8 +159,9 @@ single commands, which a rule can match.
 
 ## Writing to GitHub
 
-**Every write to an issue, a relationship, a label or a comment goes through `issue.sh`**, which is
-`<plugin>/scripts/issue.sh`, next to `planned-issue.sh`. Reads stay with `gh` and `planned-issue.sh`. `issue.sh --help` gives each
+**Every write you make yourself to an issue, a relationship, a label or a comment goes through `issue.sh`**, which is
+`<plugin>/scripts/issue.sh`, next to `planned-issue.sh`. A script that writes as part of its own work, such as
+`flow.sh decisions` or the scripts of `ex-deps`, `ex-drive` and `explain-decision`, writes by itself. Reads stay with `gh` and `planned-issue.sh`. `issue.sh --help` gives each
 subcommand, the output of each write, each stop with what it adds, and the order of the checks.
 
 **What a stop asks of the model.** A stop prints `status` `stop` with a `reason`; exit 1 is handled as a command that
