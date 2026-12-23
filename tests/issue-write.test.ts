@@ -141,15 +141,11 @@ const takeView = (
     state = "OPEN",
     labels = [],
     assignees = [],
-    parent = null,
-    subIssues = 0,
     url = `https://github.com/o/r/issues/${n}`,
   }: {
     readonly state?: string;
     readonly labels?: readonly string[];
     readonly assignees?: readonly string[];
-    readonly parent?: string | null;
-    readonly subIssues?: number;
     readonly url?: string;
   } = {},
   file = `view-${n}`,
@@ -162,11 +158,6 @@ const takeView = (
       state,
       labels: labels.map((name) => ({ name })),
       assignees: assignees.map((login) => ({ login })),
-      parent:
-        parent === null
-          ? null
-          : { number: Number.parseInt(parent.slice(parent.lastIndexOf("/") + 1), 10), url: parent },
-      subIssuesSummary: { completed: 0, percentCompleted: 0, total: subIssues },
     })}\n`,
   );
 };
@@ -274,27 +265,6 @@ test("take stops closed and not-an-issue, and writes nothing", () => {
     assert.deepEqual([out["status"], out["reason"], out["message"]], ["stop", reason, message]);
   }
   assert.deepEqual(writes(), []);
-});
-
-test("take on a planned issue that has a sub-issue, and on a sub-issue of a planned issue, takes it as any issue and reads neither parent nor sub-issues", () => {
-  const cases = [
-    ["14", { labels: ["planned"], subIssues: 1 }],
-    ["15", { parent: "https://github.com/o/r/issues/1" }],
-  ] as const;
-  for (const [n, more] of cases) {
-    setup();
-    takeView(Number(n), more);
-    const out = printed(issue("take", n));
-    assert.deepEqual([out["status"], out["number"]], ["ok", Number(n)]);
-    assert.deepEqual(edits(), assignThenLabel(Number(n)));
-    assert.deepEqual(
-      ghLog().filter((line) => line.startsWith("issue view")),
-      [
-        `issue view ${n} --json number,url,state,labels,assignees`,
-        `issue view ${n} --json assignees,labels`,
-      ],
-    );
-  }
 });
 
 test("take assigns the login gh api user reads, reads the assignees and labels again, and only then adds doing", () => {

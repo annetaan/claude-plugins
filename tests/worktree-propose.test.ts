@@ -157,7 +157,7 @@ const ghCalls = (): readonly string[] =>
 type Cleanup = {
   readonly status: string;
   readonly loses: readonly string[];
-  readonly branches: readonly { readonly name: string; readonly remote: string }[];
+  readonly branch: { readonly name: string; readonly remote: string } | null;
 };
 
 const cleanup = (main: string, ...args: readonly string[]): Cleanup => {
@@ -167,8 +167,10 @@ const cleanup = (main: string, ...args: readonly string[]): Cleanup => {
   return JSON.parse(result.stdout) as Cleanup;
 };
 
-const branchesOf = (out: Cleanup): readonly (readonly string[])[] =>
-  out.branches.map((b) => [b.name, b.remote]);
+const branchIn = (out: Cleanup): readonly (string | undefined)[] => [
+  out.branch?.name,
+  out.branch?.remote,
+];
 
 const remoteBranches = (origin: string, pattern: string): string =>
   git(origin, "for-each-ref", "--format=%(refname:short)", `refs/heads/${pattern}`).trim();
@@ -298,7 +300,7 @@ test("propose stops exists when a proposal is open", () => {
   assert.equal(git(wt.worktree, "branch", "--show-current").trim(), branch);
   const check = cleanup(main, "check", wt.name);
   assert.deepEqual(check.loses, ["commits"]);
-  assert.deepEqual(branchesOf(check), [[branch, "absent"]]);
+  assert.deepEqual(branchIn(check), [branch, "absent"]);
 });
 
 test("propose stops push-failed when origin rejects the push", () => {
@@ -317,7 +319,7 @@ test("propose stops push-failed when origin rejects the push", () => {
   assert.ok(!ghCalls().some((c) => c.startsWith("pr create")));
   const check = cleanup(main, "check", wt.name);
   assert.deepEqual(check.loses, ["commits"]);
-  assert.deepEqual(branchesOf(check), [[`settings/${stampOf(wt.name)}`, "absent"]]);
+  assert.deepEqual(branchIn(check), [`settings/${stampOf(wt.name)}`, "absent"]);
 });
 
 test("propose stops create-failed when no pull request exists after a failed create", () => {
@@ -335,7 +337,7 @@ test("propose stops create-failed when no pull request exists after a failed cre
   });
   assert.equal(remoteBranches(origin, "settings/*"), branch);
   assert.equal(ghCalls().at(-1), `pr view ${branch} --json number,url`);
-  assert.deepEqual(branchesOf(cleanup(main, "check", wt.name)), [[branch, "present"]]);
+  assert.deepEqual(branchIn(cleanup(main, "check", wt.name)), [branch, "present"]);
 });
 
 test("propose carries on with the pull request gh pr view finds", () => {

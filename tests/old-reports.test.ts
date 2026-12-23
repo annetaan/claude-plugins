@@ -70,7 +70,7 @@ type Out = Readonly<Record<string, unknown>> & {
     readonly path: string;
     readonly deleted?: readonly string[];
   };
-  readonly worktrees: readonly { readonly action?: string; readonly moved?: readonly string[] }[];
+  readonly worktree: { readonly action?: string; readonly moved?: readonly string[] } | null;
 };
 
 const printed = (cwd: string, script: string, ...args: readonly string[]): Out => {
@@ -162,7 +162,7 @@ test("cleanup deletes what check listed, an incoming report past the cut include
   assert.equal(out.status, "done");
   assert.deepEqual(out.oldReports.deleted, listed);
   assert.deepEqual(out.errors, []);
-  assert.deepEqual(out.worktrees[0]?.moved, [
+  assert.deepEqual(out.worktree?.moved, [
     join(reports, OLD_IN),
     join(reports, `${OLDEST}-2`),
     join(reports, NEW_IN),

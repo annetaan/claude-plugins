@@ -218,17 +218,6 @@ export const STANDALONE = [
   "issue",
 ] as const;
 
-export const ASK = [
-  "--entry",
-  "standalone",
-  "--base",
-  "main",
-  "--issue",
-  "5",
-  "--decisions",
-  "ask",
-] as const;
-
 export const mergeInProgress = (): string => {
   write(join(wt, "a"), "side\n");
   git(wt, "commit", "-q", "-am", "side");

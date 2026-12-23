@@ -295,12 +295,6 @@ export const mergeAfterChecks = (target: MergeTarget): string => {
       pr: m,
     });
   }
-  if (field(pr, "isDraft") === true) {
-    const ready = run(["gh", "pr", "ready", String(m)], { cwd: main });
-    if (ready.code !== 0) {
-      stop("merge-failed", `cannot mark #${m} ready: ${ready.stderr.trim()}`, { pr: m });
-    }
-  }
   const merged = run(["gh", "pr", "merge", String(m), `--${method}`], { cwd: main });
   if (merged.code !== 0) {
     const again = run(["gh", "pr", "view", String(m), "--json", "mergeStateStatus"], { cwd: main });

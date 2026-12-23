@@ -9,12 +9,11 @@ import { lint } from "./pure/issue-body.ts";
 import { type PlannedIssueNode, plannedIssueView } from "./pure/planned-issue-view.ts";
 import { ROADMAP_PATHS, roadmapFiles, roadmapParse } from "./pure/roadmap-file.ts";
 
-const USAGE = `usage: planned-issue.sh [-R <owner/repo>] <issue>  the planned issue #<issue>, as JSON
+const USAGE = `usage: planned-issue.sh <issue>                    the planned issue #<issue>, as JSON
        planned-issue.sh --lint <file|->            lint one planned issue body, read from a file or standard input
        planned-issue.sh --roadmap [<ref>]          check the roadmap file, in the work tree or at <ref>, as JSON
        planned-issue.sh --start                    check the clone, gh and the repository, and print the facts plan-issues
                                                    keeps, as JSON
-  -R <owner/repo>   read another repository (default: the repository of the current directory)
 Nothing writes to GitHub.
 <issue> reads the issue in one GraphQL query and prints one object:
   number, title, url, state, stateReason   as GitHub gives them. state is OPEN or CLOSED
@@ -93,22 +92,14 @@ const gh = (args: readonly string[], where: string): RunResult => {
 
 type Repo = { readonly full: string; readonly owner: string; readonly name: string };
 
-const repoOf = (full: string): Repo => {
-  const slash = full.indexOf("/");
-  if (slash === -1) {
-    throw new Failure(`the repository must read <owner/repo>: ${full}`);
-  }
-  return { full, owner: full.slice(0, slash), name: full.slice(slash + 1) };
-};
-
 const repoIn = (where: string): Repo => {
   const result = gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], where);
   if (result.code !== 0) {
-    throw new Failure(
-      "cannot tell the repository. run this inside a clone or pass -R <owner/repo>",
-    );
+    throw new Failure("cannot tell the repository. run this inside a clone");
   }
-  return repoOf(result.stdout.replace(/\n+$/u, ""));
+  const full = result.stdout.replace(/\n+$/u, "");
+  const slash = full.indexOf("/");
+  return { full, owner: full.slice(0, slash), name: full.slice(slash + 1) };
 };
 
 type Answer = {
@@ -292,7 +283,6 @@ type Mode = "planned-issue" | "lint" | "roadmap" | "start";
 
 type Options = {
   readonly mode: Mode;
-  readonly repo: string;
   readonly number: string;
   readonly file: string;
   readonly ref: string;
@@ -300,7 +290,6 @@ type Options = {
 
 const parseArgs = (args: readonly string[]): Options => {
   let mode: Mode = "planned-issue";
-  let repo = "";
   let number = "";
   let file = "";
   let ref = "";
@@ -312,11 +301,7 @@ const parseArgs = (args: readonly string[]): Options => {
   };
   while (i < args.length) {
     const arg = args[i] ?? "";
-    if (arg === "-R" || arg === "--repo") {
-      need(2);
-      repo = args[i + 1] ?? "";
-      i += 2;
-    } else if (arg === "--lint") {
+    if (arg === "--lint") {
       need(2);
       mode = "lint";
       file = args[i + 1] ?? "";
@@ -344,7 +329,7 @@ const parseArgs = (args: readonly string[]): Options => {
       i += 1;
     }
   }
-  return { mode, repo, number, file, ref };
+  return { mode, number, file, ref };
 };
 
 const readBody = (file: string): string =>
@@ -376,8 +361,7 @@ const main = (args: readonly string[]): string => {
         throw new Failure(`the planned issue must be a number: ${o.number}`);
       }
       const where = process.cwd();
-      const repo = o.repo === "" ? repoIn(where) : repoOf(o.repo);
-      return line(plannedIssueView(readPlannedIssue(repo, Number(o.number), where)));
+      return line(plannedIssueView(readPlannedIssue(repoIn(where), Number(o.number), where)));
     }
   }
 };
