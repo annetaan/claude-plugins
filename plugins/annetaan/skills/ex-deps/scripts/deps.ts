@@ -26,7 +26,7 @@ import {
   repo,
   runOk,
 } from "../../../scripts/open-issues.ts";
-import { settingsAt } from "../../../scripts/level.ts";
+import { settingsAt } from "../../../scripts/settings.ts";
 import { ownVersion } from "../../../scripts/plugin-copy.ts";
 import { DEPS_MARKER } from "../../../scripts/pure/comment-markers.ts";
 import {

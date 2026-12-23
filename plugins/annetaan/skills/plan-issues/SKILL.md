@@ -21,8 +21,8 @@ nothing.
 
 **`<plugin>` below means `$PLAN/../..`**, the plugin's directory. Like `$PLAN`, write it as the real absolute path,
 never literally, in the prompts for sub-agents too. Collapse its `..`, so that the command text names
-`<plugin>/scripts/level.sh` and not `$PLAN/../../scripts/level.sh`. A permission rule matches the text of the command.
-The script `<plugin>/scripts/level.sh` is written `level.sh` below.
+`<plugin>/scripts/settings.sh` and not `$PLAN/../../scripts/settings.sh`. A permission rule matches the text of the command.
+The script `<plugin>/scripts/settings.sh` is written `settings.sh` below.
 
 ## Read first
 
@@ -60,16 +60,16 @@ the same name here, and it files without an approval.
   write the path in full each time.
 - Run `git status --porcelain` and keep its output. Phase 1 compares against it.
 
-### The level
+### The settings
 
-The repository's level picks the model and the effort of the planner. `<root>` is `main` from
+The repository's settings hold the planner's runner and the level, which picks its model and effort. `<root>` is `main` from
 `planned-issue.sh --start`.
 
 ```bash
-<plugin>/scripts/level.sh show <root>
+<plugin>/scripts/settings.sh show <root>
 ```
 
-Read it as `<plugin>/shared/level.md` says. `issue-planner` can run on `agy`, as step 7 of `<plugin>/shared/level.md`
+Read them as `<plugin>/shared/settings.md` says. `issue-planner` can run on `agy`, as step 7 of `<plugin>/shared/settings.md`
 says, with `<dir>` `<root>`. `runners.issue-planner` of the kept JSON decides it.
 
 ### The roadmap
@@ -108,8 +108,8 @@ Agent(subagent_type: "annetaan:issue-planner", description: "issue plan",
       prompt: "Read $PLAN/roles/plan.md first and follow the role it describes. The issue format is in <plugin>/shared/format.md. The judgement rules are in <plugin>/shared/judgement.md.\n\nThe request:\n<the user's request, verbatim>\n\nThe roadmap, at origin/<default>:\n<the --roadmap JSON | none>\n\nScratch: $TMP/scratch/plan")
 ```
 
-`annetaan:issue-planner` ships with this plugin and takes its model and effort from the level, `agents.issue-planner` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
-When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.issue-planner.fallback`.
+`annetaan:issue-planner` ships with this plugin and takes its model and effort from the level, `agents.issue-planner` of the `settings.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
+When it cannot start, spawn it again as `<plugin>/shared/settings.md` says, with `agents.issue-planner.fallback`.
 
 **The planner on agy.** With `runners.issue-planner` `agy`, write the prompt of the block above, filled in, to
 `$TMP/plan-prompt.md`, and start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <root>`. On `ok`,
@@ -253,5 +253,5 @@ Then the next steps, in this order:
   place.
 - **Dependencies between planned issues go into blocked-by only**, never into a body
   (**Relationships** in `shared/format.md`).
-- After a context summary, run `<plugin>/scripts/planned-issue.sh --start` again for `main` and `defaultBranch`, then `level.sh show <root>`.
+- After a context summary, run `<plugin>/scripts/planned-issue.sh --start` again for `main` and `defaultBranch`, then `settings.sh show <root>`.
   When the planner runs on `agy`, take `conversationId` from the conversation.

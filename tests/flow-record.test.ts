@@ -14,7 +14,7 @@ import {
   git,
   gitResult,
   ISO_SECONDS,
-  levelSh,
+  settingsSh,
   lines,
   main,
   printed,
@@ -50,7 +50,7 @@ const recorded = () => {
 const historyOf = (body: string) =>
   JSON.parse(
     printed(
-      spawnSync("bash", [levelSh, "history", wt], {
+      spawnSync("bash", [settingsSh, "history", wt], {
         cwd: main,
         env: {
           ...env,
@@ -121,7 +121,7 @@ test("record: a head copied from another pull request is replaced", () => {
   assert.equal(read(join(recordW, "log.md")), logWant);
 });
 
-test("record: level.sh history reads the recorded log.md back", () => {
+test("record: settings.sh history reads the recorded log.md back", () => {
   mkdirSync(bin, { recursive: true });
   writeFileSync(
     join(bin, "gh"),
@@ -353,7 +353,7 @@ test("record: an abandoned phase stays open and out of log.md", () => {
   assert.ok(!read(join(W, "log.md")).includes("task-1-round-9"), read(join(W, "log.md")));
 });
 
-test("record: level.sh history reads the Level: line and the Phase: lines back", () => {
+test("record: settings.sh history reads the Level: line and the Phase: lines back", () => {
   const W = lifecycle();
   recorded();
   const d = historyOf(read(join(W, "log.md")));

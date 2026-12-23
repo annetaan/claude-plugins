@@ -16,7 +16,7 @@ marketplace in `/plugin`.
 The plugin needs `git`, `gh` 2.99.0 or later, and Bun or Node.js 24 or later. Without either runtime, a script
 stops with `annetaan: needs Bun, or Node.js 24 or later`.
 
-The Antigravity CLI `agy` is optional. Each agent that can run on it has a [runner](#levels), `agy` or `claude`. By
+The Antigravity CLI `agy` is optional. Each agent that can run on it has a [runner](#the-settings-file), `agy` or `claude`. By
 default `workflow`'s design review and `plan-issues`'s planner run on `agy` when it is on `PATH` and signed in, and on
 Claude otherwise. The design session of `workflow` runs on Claude by default, and on `agy` when its runner says so.
 
@@ -153,14 +153,14 @@ writes to your clone, git or GitHub, as its own section says, so each skill here
 
 Runs one implementation: a design and a plan of tasks, then each task implemented, reviewed and committed, then a pull request, and an
 issue labelled `decision` for each design decision a person should read, with `decisions: pr` in the
-[settings file](#levels) each one written into the pull request body instead, or with `decisions: ask` your approval
+[settings file](#the-settings-file) each one written into the pull request body instead, or with `decisions: ask` your approval
 of each one before the pull request
 ([How a run goes](skills/workflow/README.md#how-a-run-goes), [Decisions](skills/workflow/README.md#decisions)). Use it
 for a change that fits one pull request, however many tasks it takes, and for a planned issue `plan-issues` filed. It asks for no approval, only what it
 cannot go on without. It works in `.claude/worktrees/run-<stamp>`, so your clone may be dirty, and it leaves a work
 report that `/annetaan:cleanup` moves into your clone
 ([The worktree and cleaning up](skills/workflow/README.md#the-worktree-and-cleaning-up)). The design session runs on
-`annetaan:workflow-design`, or on `agy` when its [runner](#levels) is `agy` and `agy` can take its first turn. A later
+`annetaan:workflow-design`, or on `agy` when its [runner](#the-settings-file) is `agy` and `agy` can take its first turn. A later
 turn that fails on `agy` stops the run. Once the design is written, one design reviewer reads the issue, then the
 design and the code, and the design session answers each finding once, taking it or rejecting it with a reason. The
 reviewer runs on `agy` by default, and on `annetaan:workflow-design-reviewer` when its runner is `claude` or `agy`
@@ -199,7 +199,7 @@ question takes its recommended answer, marked `(by model)` in the design, and ea
 `decisions: pr` each one is written in full into the pull request body under `## Run decisions` instead. An express run
 always starts from the default branch. When the review does not approve within its round cap, the change goes up as
 a draft pull request headed `## Not approved`, and nothing merges it. A repository turns express mode on with
-`express: true` and `decisions: issue`, the default, or `decisions: pr` in its [settings file](#levels), which `/annetaan:settings` asks about. Without them, `ex-workflow` stops
+`express: true` and `decisions: issue`, the default, or `decisions: pr` in its [settings file](#the-settings-file), which `/annetaan:settings` asks about. Without them, `ex-workflow` stops
 before it makes a worktree. When the pull request conflicts with the default branch, also because that branch moved
 while the checks ran, `ex-workflow` resolves the conflict as `/annetaan:workflow` does for an open pull request, then
 tries the merge again, up to 3 times. After that, or when a resolution pushes nothing, the pull request stays open for
@@ -222,7 +222,7 @@ blocked-by relationship, and those with no need between them can go in any order
 conflict: [ex-drive](#ex-drive) does not run such a pair at once, and when you start runs by hand, the `deps-dashboard`
 issue of [ex-deps](#ex-deps) lists the pairs.
 
-It starts with a planner session. The planner runs on `agy` when its [runner](#levels) is `agy`, the default, and on `annetaan:issue-planner` when `agy` cannot take its first turn. A later turn that fails on `agy` stops the run, and before the approval nothing is filed. Its input is usually one initiative from your roadmap file, by heading or quoted. It draws the whole in
+It starts with a planner session. The planner runs on `agy` when its [runner](#the-settings-file) is `agy`, the default, and on `annetaan:issue-planner` when `agy` cannot take its first turn. A later turn that fails on `agy` stops the run, and before the approval nothing is filed. Its input is usually one initiative from your roadmap file, by heading or quoted. It draws the whole in
 broad strokes and cuts it into planned issues, with the dependencies between them. It cuts for three reasons only: a decision only you can make sits between the
 parts, the parts carry different risk and one should reach users first, or the parts can run in parallel. So a chain of work that can only go one way stays one planned issue unless a decision or a risk sits in it. Size alone is never a reason, and each issue shows its reason when you approve, where you can still ask for one to be cut smaller. The design is
 drawn as if the request had always been required and moves existing code, contracts included, where that gives the
@@ -265,7 +265,7 @@ flowchart TD
 ### settings
 
 `/annetaan:settings` ([details](skills/settings/SKILL.md)) proposes your repository's settings: the level it runs at, the
-runners, whether express mode is on, `decisions` and `drive-runs` (see **Levels** under **Agents**).
+runners, whether express mode is on, `decisions` and `drive-runs` (see **The settings file** under **Agents**).
 
 With a valid settings file, it shows the current settings and asks right away, in one call: keep the level or research a
 recommendation, which agents run on `agy`, whether express mode is on, and whether a run files its decisions as issues,
@@ -440,7 +440,7 @@ and close that issue once you have answered it. It removes only the edges it dre
 removed until either issue changes.
 
 To leave issues out by label, add an `exclude-labels` line to the front matter of `.claude/annetaan-settings.md`, the
-file that also holds the [level](#levels), and merge it into the default branch. It is read only there, and a value
+file that also holds the [level](#the-settings-file), and merge it into the default branch. It is read only there, and a value
 that is not a list of label names, or a file with no front matter, stops the run before anything is written:
 
 ```yaml
@@ -631,7 +631,7 @@ end. Ctrl+C in its tab, or Ctrl+D while it waits, ends the program: the next `/a
 opens a new drive.
 
 The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its
-[settings file](#levels), and stops starting runs when that is turned off. One drive runs per clone. Run the skill
+[settings file](#the-settings-file), and stops starting runs when that is turned off. One drive runs per clone. Run the skill
 again to see it, or with `runs=<n>` to change how many runs go at once and `keep=<n>` to change how much of the
 7-day window it keeps for you.
 
@@ -771,12 +771,12 @@ Stop it when you want, or keep one start small, such as explain-decision with `l
 ## Agents
 
 These are the sub-agents the skills spawn. Anything under `agents/` becomes callable as `annetaan:<name>`.
-The frontmatter holds the model and the effort. For the five agents of **Levels** below, those are the values at the
+The frontmatter holds the model and the effort. For the five agents in the table of **The settings file** below, those are the values at the
 default level, `standard`, `workflow-reviewer`'s those of seat a, and `workflow` and `plan-issues` pass the values of the
 repository's level with each call. Every other agent runs as its frontmatter says. When a Fable agent cannot start, the skill spawns it again on
 opus at the same effort. At `standard` the review has one seat; at `high` it has two, on different models. A seat that returns no report is a
 dropout: the round goes on with the seats that reported.
-Three agents can run on `agy` when their runner is `agy` (see [Levels](#levels)): `annetaan:workflow-design`, in
+Three agents can run on `agy` when their runner is `agy` (see [The settings file](#the-settings-file)): `annetaan:workflow-design`, in
 `workflow`, `annetaan:workflow-design-reviewer`, in its standalone design review, and `annetaan:issue-planner`, in
 `plan-issues`. `agy` then uses the model of its own settings, not the level's.
 
@@ -803,13 +803,13 @@ starts, with commands that only read.
 The agent definitions are thin. The substance of each role lives in the skill's `roles/*.md`, and an agent reads
 that path out of the prompt the main session hands it.
 
-### Levels
+### The settings file
 
-A repository's level says how much model the design, the planning, the implementation and the review
-get. It lives in
-`.claude/annetaan-settings.md`, and every key of that file is read from the default branch of `origin` only, so a change in
+`.claude/annetaan-settings.md` holds a repository's settings. Every key of it is read from the default branch of `origin` only, so a change in
 your working tree or on another branch does not count yet. The one exception is `merge-resolver`, which a merge reads from
-the worktree as the merge left it. With no file, the level is `standard`. A file whose level is not `standard` or `high` is ignored with a warning, and the run goes on at `standard`. `level=<level>`, `standard` or `high`, in the args of `workflow`
+the worktree as the merge left it.
+`level` says how much model the design, the planning, the implementation and the review
+get. With no file, the level is `standard`. A file whose level is not `standard` or `high` is ignored with a warning, and the run goes on at `standard`. `level=<level>`, `standard` or `high`, in the args of `workflow`
 sets it for one run. A file past its `review-by` date still counts, with a warning.
 The file may also carry a `runners:` block, one indented `<role>: agy` or `<role>: claude` line for each of
 `workflow-design`, `workflow-design-reviewer` and `issue-planner`. `agy` runs that agent on the
@@ -852,7 +852,7 @@ review-by: 2027-02-21
 Each workflow run ends its pull request body with a `Level:` line: the level it ran at, its source, the runner of its
 design session, and how many review rounds and findings it had, after one `Phase:` line per phase with its start and end.
 When `/annetaan:settings` researches the level, it proposes one from those lines and the code.
-`level.sh history <dir> [--since <YYYY-MM-DD>]`, run from the plugin's `scripts/`, prints what it reads in one JSON
+`settings.sh history <dir> [--since <YYYY-MM-DD>]`, run from the plugin's `scripts/`, prints what it reads in one JSON
 object: the `Level:` lines grouped by level and source, the revert and 14-day fix rates per design runner in
 `designRunners`, and per run the taken and rejected answers in the `## Design review` section of its issue's
 `**[workflow]** Design` comment, with the rejected ones a fix pull request changed a path of within 14 days as

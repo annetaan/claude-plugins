@@ -16,7 +16,7 @@ import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 const root = join(import.meta.dirname, "..");
 const plugin = join(root, "plugins/annetaan");
 const readme = join(plugin, "README.md");
-const level = join(plugin, "scripts/level.sh");
+const settings = join(plugin, "scripts/settings.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "agent-pins-"));
 after(() => {
@@ -67,7 +67,7 @@ type Shown = {
 
 const show = (...args: readonly string[]): Shown =>
   JSON.parse(
-    printed(spawnSync(level, ["show", clone, ...args], { env, encoding: "utf8" })),
+    printed(spawnSync(settings, ["show", clone, ...args], { env, encoding: "utf8" })),
   ) as Shown;
 
 const byLevel = { standard: show("standard"), high: show("high") };
@@ -126,23 +126,23 @@ test("every agent has a model, an effort and a matching description, levelled on
   }
 });
 
-test("level.sh show without a file is standard from default", () => {
+test("settings.sh show without a file is standard from default", () => {
   assert.equal(none.level, "standard");
   assert.equal(none.source, "default");
   assert.deepEqual(none.agents, byLevel.standard.agents);
 });
 
-test("every agent level.sh names has a file, and its frontmatter is its value at the default level", () => {
+test("every agent settings.sh names has a file, and its frontmatter is its value at the default level", () => {
   const names = new Set(levels.flatMap((n) => Object.keys(byLevel[n].agents)));
   for (const name of names) {
     const file = agentFile(name);
-    assert.ok(existsSync(file), `level.sh names ${name}, which has no file under agents/`);
+    assert.ok(existsSync(file), `settings.sh names ${name}, which has no file under agents/`);
     const want = `${front(file, "model")} ${front(file, "effort")}`;
     const n = frontmatterLevel(name);
     assert.equal(
       atLevel(n, name),
       want,
-      `${name}: level.sh show ${n} gives '${atLevel(n, name)}', the frontmatter says '${want}'`,
+      `${name}: settings.sh show ${n} gives '${atLevel(n, name)}', the frontmatter says '${want}'`,
     );
   }
   const reviewer = agentFile(REVIEWER);
@@ -151,7 +151,7 @@ test("every agent level.sh names has a file, and its frontmatter is its value at
   assert.equal(
     `${front(reviewer, "model")} ${front(reviewer, "effort")}`,
     seat === undefined ? "" : `${seat.model} ${seat.effort}`,
-    `${REVIEWER}: the frontmatter is not seat a of level.sh show ${none.level}`,
+    `${REVIEWER}: the frontmatter is not seat a of settings.sh show ${none.level}`,
   );
 });
 
@@ -178,7 +178,7 @@ test("README rows match the frontmatter", () => {
   );
 });
 
-test("the README level table matches level.sh show standard and high", () => {
+test("the README level table matches settings.sh show standard and high", () => {
   type Pair = readonly [string, string] | null;
   const cell = " (?:([\\p{L}\\p{N}_]+) / ([\\p{L}\\p{N}_]+)|-) \\|";
   const row = new RegExp(`^\\| (\`[a-z-]+\`|seat \`[a-z]\`) \\|${cell}${cell}$`, "u");

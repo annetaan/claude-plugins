@@ -42,7 +42,7 @@ import {
   runOk,
   type Issue,
 } from "../../../scripts/open-issues.ts";
-import { settingsAt, settingsOf } from "../../../scripts/level.ts";
+import { settingsAt, settingsOf } from "../../../scripts/settings.ts";
 import {
   installedCopy,
   ownVersion,

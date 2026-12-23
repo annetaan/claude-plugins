@@ -5,11 +5,11 @@
 The run goes in this order:
 
 1. Read `worktree.md` and run **The start check**, then **The worktree** there.
-2. **The level** in `SKILL.md`. When `level.sh show` exits non-zero, the worktree already exists: quote the message and
+2. **The settings** in `SKILL.md`. When `settings.sh show` exits non-zero, the worktree already exists: quote the message and
    take **Ending with nothing changed** in `worktree.md`.
 3. **The issue** below.
 4. **Begin** in `SKILL.md`, with `<base>` from **The worktree** in `worktree.md`, `<level>`, `<source>` and
-   `<decisions>` from the `level.sh show` JSON, and `<number>` from the `issue #<number> taken` line of **The issue**:
+   `<decisions>` from the `settings.sh show` JSON, and `<number>` from the `issue #<number> taken` line of **The issue**:
 
    ```bash
    <plugin>/scripts/flow.sh begin <WT> --entry standalone --base <base> --level <level> --source <source> --issue <number> --decisions <decisions>
@@ -77,10 +77,10 @@ directory and the scratch directory, which the command makes. Keep its `tree`, t
 with the `model` and `effort` its JSON prints (**The prompts** in `SKILL.md`). It is told never to change the
 repository, and to write only the run's files under its `Work directory:` and experiments under its `Scratch:`
 directory, by instruction. An exit 1 of `flow.sh prompt` means that the issue could not be read: quote it and take
-**Ending with nothing changed** in `worktree.md`. When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with the same
+**Ending with nothing changed** in `worktree.md`. When it cannot start, spawn it again as `<plugin>/shared/settings.md` says, with the same
 prompt file and the `fallback` `flow.sh prompt` printed.
 
-`runners.workflow-design` of the kept `level.sh show` JSON picks how the design session starts (**The level** in
+`runners.workflow-design` of the kept `settings.sh show` JSON picks how the design session starts (**The settings** in
 `SKILL.md`):
 
 - **`claude`**: make the `Agent` call above, with its fallback, then run
@@ -157,7 +157,7 @@ finding the design session rejects stays a disagreement, which the start message
    <plugin>/scripts/flow.sh prompt <WT> design-review
    ```
 
-2. `runners.workflow-design-reviewer` of the kept `level.sh show` JSON picks how the reviewer starts:
+2. `runners.workflow-design-reviewer` of the kept `settings.sh show` JSON picks how the reviewer starts:
    - **`claude`**: the `Agent` call is the line of `flow.sh prompt`, `annetaan:workflow-design-reviewer` with the
      `model`, `effort` and `fallback` its JSON prints (**The prompts** in `SKILL.md`).
    - **`agy`**: start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <WT>` and the prompt file.

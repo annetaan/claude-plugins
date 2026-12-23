@@ -12,7 +12,7 @@ import { showFields, type SettingsFields, type SettingsRead } from "./pure/setti
 import { DESIGN_COMMENT } from "./pure/comment-markers.ts";
 import { detectPrSignals, parseUnifiedZeroDiff, type PrSignalInput } from "./pure/reverts.ts";
 
-const USAGE = `usage: level.sh show <dir> [<level>]                the level of the clone at <dir>, read from .claude/annetaan-settings.md on
+const USAGE = `usage: settings.sh show <dir> [<level>]             the settings of the clone at <dir>, read from .claude/annetaan-settings.md on
                                                     origin's default branch, the line to print, and the model, effort and
                                                     fallback it gives each levelled agent and each review seat, and
                                                     runners, agy or claude per role (workflow-design,
@@ -30,7 +30,7 @@ const USAGE = `usage: level.sh show <dir> [<level>]                the level of 
                                                     not set, such as exclude-labels and merge-resolver, verbatim and in
                                                     file order, [] when there is no file or no front matter. <level>,
                                                     standard or high, overrides the level only
-       level.sh history <dir> [--since <YYYY-MM-DD>]
+       settings.sh history <dir> [--since <YYYY-MM-DD>]
                                                     the pull requests merged after <YYYY-MM-DD>, or after the settings file's
                                                     evaluated date without --since: their Level: lines grouped by level
                                                     and source, and in designRunners by the runner of the design
@@ -248,4 +248,4 @@ const main = (args: readonly string[]): string => {
   throw new UsageError("");
 };
 
-entry(import.meta.url, "level", USAGE, main);
+entry(import.meta.url, "settings", USAGE, main);

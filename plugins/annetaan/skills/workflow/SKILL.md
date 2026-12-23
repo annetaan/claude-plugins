@@ -30,32 +30,32 @@ A request to resolve a conflict is a request to do it: never answer it with a re
 Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/from-resume.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/standalone.md`, `$FLOW/loop.md`, `$FLOW/recover.md`.
 
 The scripts are `<plugin>/scripts/<name>.sh`, written by their bare name in this skill's files (`flow.sh`,
-`worktree.sh`, `level.sh`, `include.sh`, `issue.sh`, `cleanup.sh`, `agy-agent.sh`), with `<WT>` and every file they
+`worktree.sh`, `settings.sh`, `include.sh`, `issue.sh`, `cleanup.sh`, `agy-agent.sh`), with `<WT>` and every file they
 take as absolute paths. Each prints one JSON object: act on its `status`. A non-zero exit is a usage error or an
 unexpected failure: quote its message and stop, unless the step that runs it says otherwise, as **The decisions** in
 `finish.md` does. `<plugin>/scripts/flow.sh --help` gives what each subcommand prints and where each stops, and the
 shape of each file a session writes for it.
 
-## The level
+## The settings
 
-The repository's level picks the model and the effort of the design session, the implementation session and the
-review seats.
+The repository's settings hold the runners, `decisions` and the level, which picks the model and the effort of the
+design session, the implementation session and the review seats.
 
 ```bash
-<plugin>/scripts/level.sh show <WT> [<level>]
+<plugin>/scripts/settings.sh show <WT> [<level>]
 ```
 
 - **Standalone and From a pull request** run it right after entering `<WT>` (**The worktree** step 4 in
   `worktree.md`). `<level>` comes from `level=<level>` in the args, and is left out when the args carry none. The token sets
   the level of this run only, and it is not part of the request.
 - **Every entry** hands `level` and `source` of that JSON to `flow.sh begin` (**Begin**), which writes them to the
-  run's `run.json`. `show` stays the one read of the level in a run.
+  run's `run.json`. A run takes its level from this one `show`.
 
-Read and print the level as `<plugin>/shared/level.md` says.
+Read the settings and print the level as `<plugin>/shared/settings.md` says.
 
-`workflow-design` and `workflow-design-reviewer` can run on `agy`, as step 7 of `<plugin>/shared/level.md` says, with
+`workflow-design` and `workflow-design-reviewer` can run on `agy`, as step 7 of `<plugin>/shared/settings.md` says, with
 `<dir>` `<WT>`. In a standalone run, `runners.workflow-design` and `runners.workflow-design-reviewer` of the kept
-`level.sh show` JSON decide it (**Design** and **Design review** in `standalone.md`).
+`settings.sh show` JSON decide it (**Design** and **Design review** in `standalone.md`).
 
 The finish's `flow.sh record` writes the `level` and `source` that `begin` stored into `log.md` (`finish.md`,
 **The work report**), and `/annetaan:settings` reads them back from the merged pull requests.
@@ -68,7 +68,7 @@ written by hand (**Agents**) takes its model and effort from `flow.sh prompt` (*
 
 This skill spawns sub-sessions and adds commits. **Start it only when the user names it, invokes
 `/annetaan:workflow` or `/annetaan:ex-workflow`, asks to resolve the conflicts of a pull request, or asks to resume a workflow run whose session
-ended.** `level=<level>` in the args, `standard` or `high`, sets the repository's level for this run (see **The level**).
+ended.** `level=<level>` in the args, `standard` or `high`, sets the repository's level for this run (see **The settings**).
 
 ## Agents
 
@@ -89,15 +89,15 @@ review panel, each `Agent` call's `description` naming its seat. `flow.sh seats`
 (`finish.md`, **The decisions**).
 They ship with this plugin, as do `annetaan:workflow-design` for the design session and
 `annetaan:workflow-design-reviewer` for a standalone run's design review, each of the two on `agy` by its runner
-(**The level**).
+(**The settings**).
 **Every `Agent` call passes the `model` and `effort` that `flow.sh prompt` prints for it** (**The prompts**), at the
 `level` of `run.json`: a seat's from `seats.<seat>`, the decisions' from `seats.a`, and any other call's from its
 agent's `agents.<agent>`. A call whose prompt is written by hand, a fresh design session's turn under **Sending to
 the design session**, takes them from
-`agents.workflow-design` of the level JSON (**The level**), which `flow.sh status <WT>` prints too.
+`agents.workflow-design` of the `settings.sh show` JSON (**The settings**), which `flow.sh status <WT>` prints too.
 
 **Seat `b` that cannot start**, at the level that runs it (a weekly limit, a rate limit, the model is unavailable), is
-spawned again as `<plugin>/shared/level.md` says, as `annetaan:workflow-reviewer` with the same prompt file and the
+spawned again as `<plugin>/shared/settings.md` says, as `annetaan:workflow-reviewer` with the same prompt file and the
 `fallback` that `flow.sh seats` printed for it. **A seat that returns no
 report is a dropout**: the round goes on with the seats that reported, and the `Seats:` line of the round file says so.
 When no seat reported, step 1 of **Review** in `loop.md` starts them again.
@@ -147,7 +147,7 @@ session goes through **Sending to the design session** below.
 - Write each prompt right before its call, because it reads the round and the progress as they stand then.
 - The calls of one round's `seat` prompts go in one message. `again` is one file, sent to every seat.
 - A call that cannot start and whose `fallback` is not null starts the same file again with `fallback`'s `model`
-  and `effort` (`<plugin>/shared/level.md`).
+  and `effort` (`<plugin>/shared/settings.md`).
 - A non-zero exit names a call the procedure never makes, such as `again` before round 1, or, for `design`, a failed
   read of the issue: quote it and stop, as for any `flow.sh` exit. A `stop` with `no-run` is a failure too: quote it and stop.
 
@@ -191,8 +191,8 @@ hands on to `run.json` there. A worktree holds one run.
   into. The other flags each entry takes: `standalone` `--issue`, the issue **The issue** in `standalone.md` filed or took, `--decisions` and `--express`; `pr`
   `--pr` and `--head`. Any other
   combination is a usage error, exit 1, whose last line names the entry's flags, and so is `--express` with `--decisions ask`.
-- `<level>`, `<source>` and `<decisions>` are `level`, `source` and `decisions` of the `level.sh show` JSON the entry
-  holds (**The level**), so `run.json` and the agents' model and effort come from one read.
+- `<level>`, `<source>` and `<decisions>` are `level`, `source` and `decisions` of the `settings.sh show` JSON the entry
+  holds (**The settings**), so `run.json` and the agents' model and effort come from one read.
 - **`ok`**: `start`, `workdir` and every field written to `run.json`. Keep `start` as `<START>` and `workdir` as
   `<WORKDIR>`, written out in full in every command, the way `$FLOW` is. **`<START>` runs through the whole flow.**
   The report and the final message start from `<START>`.

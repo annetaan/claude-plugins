@@ -9,7 +9,7 @@ description: Proposes the repository's settings - the level, which sets the mode
 `drive-runs`, which `.claude/annetaan-settings.md` on origin's default branch holds. `decisions` says whether a run files
 the decisions it makes on its own as issues (`issue`), writes them into the pull request body (`pr`) or asks the user
 (`ask`). `drive-runs` says how many runs a new drive of `/annetaan:ex-drive` starts at once.
-**The level** in `<skills>/workflow/SKILL.md` says what the level picks.
+**The settings** in `<skills>/workflow/SKILL.md` says what the level picks.
 
 A repository with a valid settings file gets the questions first, and one of them is whether to keep the level or
 research a recommendation. Without a valid file, the research comes first.
@@ -29,14 +29,14 @@ The choice lands as a pull request that the user merges.
 
 `$SETTINGS` is not a shell variable. Replace it with the real absolute path whenever you run bash or write a path for the
 user. Collapse the `..` in a path, so that the command text names
-`<plugin>/scripts/level.sh` and not `$SETTINGS/../../scripts/level.sh`. `<skills>` is `$SETTINGS/..`.
+`<plugin>/scripts/settings.sh` and not `$SETTINGS/../../scripts/settings.sh`. `<skills>` is `$SETTINGS/..`.
 
 **`<plugin>` below means `$SETTINGS/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
 collapsed, as `<skills>` is.
 
 This skill uses these files:
 
-- the script `<plugin>/scripts/level.sh`, written `level.sh` below, for `show`, and `history` with its `--since <YYYY-MM-DD>`
+- the script `<plugin>/scripts/settings.sh`, written `settings.sh` below, for `show`, and `history` with its `--since <YYYY-MM-DD>`
 - the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` below, for `start`, `create`, `proposal` and
   `propose`
 - the script `<plugin>/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
@@ -75,7 +75,7 @@ Run these two in parallel, in one turn:
 
 ```bash
 <plugin>/scripts/worktree.sh start
-<plugin>/scripts/level.sh show .
+<plugin>/scripts/settings.sh show .
 ```
 
 `start` prints `main`, which is `<MAIN>`, and `defaultBranch`, which **Sharing `.worktreeinclude`** needs.
@@ -144,7 +144,7 @@ What is current is what the `show` JSON says.
    2 minutes.
 4. The option that keeps `decisions` carries `(Recommended)`.
 
-**Express mode and `decisions: ask` do not go together**: `level.sh show` prints `express` `false` with `ask`. When
+**Express mode and `decisions: ask` do not go together**: `settings.sh show` prints `express` `false` with `ask`. When
 the answers are `On` and `ask`, ask once more, straight after the call, and take both answers from that one:
 
 ```
@@ -193,7 +193,7 @@ with the question of **Files `.worktreeinclude` does not name** when it reports 
 ## The history
 
 ```bash
-<plugin>/scripts/level.sh history <WT>
+<plugin>/scripts/settings.sh history <WT>
 ```
 
 It reads the pull requests merged after the settings file's `evaluated` date. When the user names another start date,
@@ -220,13 +220,13 @@ A `stop` with `gh`: quote `message` and take **When the research cannot finish**
 First read what each level gives, from the one place that holds it:
 
 ```bash
-<plugin>/scripts/level.sh show <WT> standard
-<plugin>/scripts/level.sh show <WT> high
+<plugin>/scripts/settings.sh show <WT> standard
+<plugin>/scripts/settings.sh show <WT> high
 ```
 
 ```
 Agent(subagent_type: "annetaan:settings-evaluator", description: "evaluate the level",
-      prompt: "Read $SETTINGS/roles/evaluate.md first and follow the role it describes.\n\nlevel.sh show:\n<the show JSON>\n\nThe agents and seats at each level:\nstandard: <agents and seats of show standard>\nhigh: <agents and seats of show high>\n\nThe settings file now:\n<the output of git show <ref>:.claude/annetaan-settings.md, or none>\n\nlevel.sh history:\n<the JSON of history>\n\nToday: <YYYY-MM-DD>\n\n<the worktree line>")
+      prompt: "Read $SETTINGS/roles/evaluate.md first and follow the role it describes.\n\nsettings.sh show:\n<the show JSON>\n\nThe agents and seats at each level:\nstandard: <agents and seats of show standard>\nhigh: <agents and seats of show high>\n\nThe settings file now:\n<the output of git show <ref>:.claude/annetaan-settings.md, or none>\n\nsettings.sh history:\n<the JSON of history>\n\nToday: <YYYY-MM-DD>\n\n<the worktree line>")
 ```
 
 `<the worktree line>` is the text of `<skills>/workflow/prompts/worktree-line.md`, with the real paths for `<WT>` and
