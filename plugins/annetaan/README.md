@@ -79,7 +79,7 @@ The design of a `workflow` run splits its request into tasks, each one a reviewe
 nothing to gain from a split is one task. An issue that was not planned is carried the same way.
 
 Stages are an order, not a level: a stage groups the planned issues of one `plan-issues` run
-that can run in parallel.
+that need nothing from each other.
 
 Keep your initiatives in a roadmap file, and put on GitHub only the planned issues of the initiatives you are working on.
 
@@ -217,8 +217,10 @@ What it needs: what `workflow` needs, and push access to the default branch.
 
 `/annetaan:plan-issues` ([details](skills/plan-issues/SKILL.md)) cuts an initiative, a piece of work that is more than one pull
 request, into planned issues, and files each one as an issue labelled `planned` that holds its goal, its design, the
-decisions you made and what it leaves alone. One that waits on another is blocked by it, through GitHub's own
-blocked-by relationship, and those that wait on nothing between them can run in parallel.
+decisions you made and what it leaves alone. One that needs something another one makes is blocked by it, through GitHub's own
+blocked-by relationship, and those with no need between them can go in any order. Two of them may still be likely to
+conflict: [ex-drive](#ex-drive) does not run such a pair at once, and when you start runs by hand, the `deps-dashboard`
+issue of [ex-deps](#ex-deps) lists the pairs.
 
 It starts with a planner session. The planner runs on `agy` when its [runner](#levels) is `agy`, the default, and on `annetaan:issue-planner` when `agy` cannot take its first turn. A later turn that fails on `agy` stops the run, and before the approval nothing is filed. Its input is usually one initiative from your roadmap file, by heading or quoted. It draws the whole in
 broad strokes and cuts it into planned issues, with the dependencies between them. It cuts for three reasons only: a decision only you can make sits between the

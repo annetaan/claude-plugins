@@ -303,7 +303,7 @@ ahead of the new one.
 - In pstack: `principle-sequence-verifiable-units`
 - Here: Partly. One workflow run is an ordered plan of tasks, each reviewed on its own and committed once the review
   approves, one commit per task, and the tests pass at the end of every task.
-  The planned issues of a `plan-issues` run that wait on no other can run side by side, each reviewed in its own pull request. But
+  The planned issues of a `plan-issues` run that wait on no other can go in any order, each reviewed in its own pull request. But
   [Where to split](../plugins/annetaan/shared/judgement.md#where-to-split) cuts a request into planned issues only for a
   decision only a person can make, a difference in risk or work that can run in parallel. Never
   by size, so work coupled in code is one task however large.
