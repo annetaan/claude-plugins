@@ -1,72 +1,102 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { askClaude } from "../../../scripts/ask-claude.ts";
 import { pause } from "../../../scripts/clock.ts";
-import { run, saidBy } from "../../../scripts/command.ts";
-import { runOk } from "../../../scripts/open-issues.ts";
+import { environment, git, run, saidBy } from "../../../scripts/command.ts";
+import { commentDeleted } from "../../../scripts/dashboards.ts";
+import { originDefault, runOk } from "../../../scripts/open-issues.ts";
 import { macSleep, type MacSleep } from "../../../scripts/pmset.ts";
+import { ownVersion } from "../../../scripts/plugin-copy.ts";
 import { requiredGh } from "../../../scripts/pure/gh-version.ts";
+import { versionText } from "../../../scripts/pure/version.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import { drawPage, measurePage } from "./chrome.ts";
 import {
   altOf,
   ANSWER_SCHEMA,
   answerOf,
+  asCommitted,
+  commentIdOf,
   commentOf,
+  hasExplanation,
   IMAGE,
-  PAGE,
+  leftoversOf,
+  materialText,
   nextOf,
-  promptFor,
+  PAGE,
+  pullRequestOf,
   selectionOf,
+  sourceIssuesOf,
   takenOf,
   type Answer,
+  type ClosedIssue,
   type DecisionIssue,
+  type Leftover,
+  type Material,
   type Selection,
 } from "./pure/explanation.ts";
+import {
+  DECISION_FILE,
+  EXPLANATION_VERSION,
+  MATERIAL,
+  promptFor,
+  PULL_REQUEST_FILE,
+  REPOSITORY,
+  sourceIssueFile,
+  type Materials,
+} from "./pure/instructions.ts";
 
-const USAGE = `usage: explain.sh check [<selection>]   what is missing, how many issues the selection takes, and how this Mac sleeps
-       explain.sh run [<selection>]     explain the open decision issues the selection takes
+const USAGE = `usage: explain.sh check [<selection>]   what is missing, what a run would do, and how this Mac sleeps
+       explain.sh run [<selection>]     explain the open decision issues the selection takes, and delete the
+                                        explanations of the user that a newer one replaced
 
 <selection> is one of, each word one argument:
-  all                     every open issue labelled decision without an explanation, oldest first; also with none
-  #<n>                    issue <n>, open and labelled decision, even when it has an explanation
-  limit=<n> [old|latest]  the oldest (old, the default) or newest <n> of those without an explanation
+  all                     every open issue labelled decision that waits, oldest first; also with none
+  #<n>                    issue <n>, open and labelled decision, even when it does not wait
+  limit=<n> [old|latest]  the oldest (old, the default) or newest <n> of those that wait
 <n> is a whole number from 1, with no leading zero. Any other words are a usage error.
+An issue waits until it holds an explanation of the present version or a higher one, by anybody. An explanation
+names its version in its last line, annetaan <plugin version> / explain-decision <version>.
 
 Each prints one JSON object and exits 0. Exit 1 is a usage error or an unexpected failure, with
 "explain: <message>" on stderr.
 
-check   {"status":"ready"|"none","left","sleep","power":"ac"|"battery"}. left: the issues the selection takes,
-        none when 0. sleep: the minutes under AC Power in pmset -g custom, 0 for never.
-run     {"status":"done","explained":[{"number","title","url","verdict":"close"|"look","line"}],
-        "failed":[{"number","title","url","message"}]}, once the selection takes no more. It prints one line per
-        step on stderr. It explains one issue after another with no wait, and waits 10 minutes when the issues
+check   {"status":"ready"|"none","left","outdated","leftover","sleep","power":"ac"|"battery"}. left: the issues
+        the selection takes. outdated: how many of them hold an explanation already, which the run replaces.
+        leftover: the comments to delete now, see run. none when left and leftover are 0. sleep: the minutes under
+        AC Power in pmset -g custom, 0 for never.
+run     {"status":"done","explained":[{"number","title","url","verdict":"close"|"look","line","replaced"}],
+        "failed":[{"number","title","url","message"}],"deleted","undeleted":[{"number","url","message"}]}, once the
+        selection takes no more. replaced: the issue held an explanation before. deleted: the number of comments
+        deleted. undeleted: the comments that could not be deleted, url being the comment's. It prints one line
+        per step on stderr. It explains one issue after another with no wait, and waits 10 minutes when the issues
         cannot be read. A failed issue is not tried again in the same run, and counts toward limit=<n>.
+        Where GitHub shows a present explanation the user posted, it deletes the user's other explanations of
+        that issue, those an earlier run left among them: of every open decision issue, or with #<n> of that one.
+        It deletes no comment of anybody else, and tries each comment once.
 Stops: {"status":"stop","reason","message"} with reason
   macos    pmset is missing, or shows no sleep value under AC Power or no power source
   gh       gh is missing or too old
   gh-auth  gh is not logged in
   repo     this directory belongs to no repository on GitHub
-  eli5     the eli5 plugin is not installed
   chrome   Google Chrome is not installed
   issue    #<n> is not an open issue labelled decision
-  sleep    run only: issues are left and this Mac sleeps on AC power
+  sleep    run only: left is not 0 and this Mac sleeps on AC power
 `;
 
 const MINUTE_MS = 60_000;
 const RETRY_MINUTES = 10;
 const EXPLAIN_MINUTES = 10;
 
+const MATERIAL_FIELDS = "number,title,url,state,body";
+
 const CHROME =
   process.env["EXPLAIN_CHROME"] ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-const ELI5_MISSING = `the eli5 plugin is not installed. Install it with these two commands:
-claude plugin marketplace add anthropics/claude-plugins-community
-claude plugin install eli5@claude-community`;
+type Machine = MacSleep & { readonly nameWithOwner: string };
 
-type Plugin = { readonly id: string; readonly installPath: string };
-type Machine = MacSleep & { readonly eli5: string };
+const plugin = resolve(import.meta.dirname, "../../..");
 
 const inTemporary = <T>(work: (dir: string) => T): T => {
   const dir = mkdtempSync(join(tmpdir(), "explain-decision-"));
@@ -97,20 +127,13 @@ const machine = (): Machine => {
   if (repository.code !== 0) {
     return stop("repo", repository.stderr.trim());
   }
-  const plugins = run(["claude", "plugin", "list", "--json"], { timeoutMs: MINUTE_MS });
-  if (plugins.code !== 0) {
-    throw new Failure(`claude plugin list failed: ${plugins.stderr.trim()}`);
-  }
-  const eli5 = (JSON.parse(plugins.stdout) as readonly Plugin[]).find((plugin) =>
-    plugin.id.startsWith("eli5@"),
-  );
-  if (eli5 === undefined) {
-    return stop("eli5", ELI5_MISSING);
-  }
   if (!existsSync(CHROME)) {
     return stop("chrome", `Google Chrome is not at ${CHROME}`);
   }
-  return { ...mac, eli5: eli5.installPath };
+  const { nameWithOwner } = JSON.parse(repository.stdout) as {
+    readonly nameWithOwner: string;
+  };
+  return { ...mac, nameWithOwner };
 };
 
 const decisionIssues = (): readonly DecisionIssue[] =>
@@ -126,7 +149,7 @@ const decisionIssues = (): readonly DecisionIssue[] =>
       "--limit",
       "1000",
       "--json",
-      "number,title,url,body,comments",
+      `${MATERIAL_FIELDS},comments`,
     ]),
   ) as readonly DecisionIssue[];
 
@@ -153,22 +176,91 @@ const waitMinutes = (why: string, minutes: number): void => {
   }
 };
 
-const writePage = (issue: DecisionIssue, eli5: string, dir: string): Answer => {
+const writeRepository = (dir: string): void => {
+  const top = git(".", ["rev-parse", "--show-toplevel"]).trim();
+  const { sha } = originDefault(top);
+  const noAttributes = git(top, ["hash-object", "-t", "tree", "--stdin"]).trim();
+  const settings = git(top, ["config", "--null", "--name-only", "--list"]).split("\0");
+  inTemporary((holder) => {
+    const env = environment({
+      GIT_INDEX_FILE: join(holder, "index"),
+      GIT_ATTR_SOURCE: noAttributes,
+    });
+    git(top, ["read-tree", sha], { env });
+    git(
+      top,
+      [
+        ...asCommitted(settings).flatMap((setting) => ["-c", setting]),
+        "checkout-index",
+        "--all",
+        "--force",
+        `--prefix=${join(dir, REPOSITORY)}/`,
+      ],
+      { env },
+    );
+  });
+};
+
+type PullRequest = Material & { readonly closingIssuesReferences: readonly ClosedIssue[] };
+
+const pullRequestIn = (body: string): PullRequest | null => {
+  const number = pullRequestOf(body);
+  if (number === null) {
+    return null;
+  }
+  const shown = run([
+    "gh",
+    "pr",
+    "view",
+    String(number),
+    "--json",
+    `${MATERIAL_FIELDS},closingIssuesReferences`,
+  ]);
+  if (shown.code === 0) {
+    return JSON.parse(shown.stdout) as PullRequest;
+  }
+  if (shown.stderr.includes("Could not resolve to a PullRequest")) {
+    return null;
+  }
+  throw new Failure(`gh pr view ${number} failed, ${saidBy(shown)}`);
+};
+
+const writeMaterials = (issue: DecisionIssue, nameWithOwner: string, dir: string): Materials => {
+  writeRepository(dir);
+  mkdirSync(join(dir, MATERIAL));
+  const write = (file: string, material: Material): void => {
+    writeFileSync(join(dir, file), materialText(material));
+  };
+  write(DECISION_FILE, issue);
+  const pullRequest = pullRequestIn(issue.body);
+  if (pullRequest === null) {
+    return { pullRequest: false, sourceIssues: [] };
+  }
+  write(PULL_REQUEST_FILE, pullRequest);
+  const sources = sourceIssuesOf(pullRequest.closingIssuesReferences, nameWithOwner);
+  for (const { number, url } of sources) {
+    write(
+      sourceIssueFile(number),
+      JSON.parse(runOk(["gh", "issue", "view", url, "--json", MATERIAL_FIELDS])) as Material,
+    );
+  }
+  return { pullRequest: true, sourceIssues: sources.map(({ number }) => number) };
+};
+
+const writePage = (materials: Materials, dir: string): Answer => {
   const asked = askClaude({
     flags: [
       "--model",
       "sonnet",
       "--tools",
-      "Write",
+      "Read,Glob,Grep,Write",
       "--permission-mode",
       "acceptEdits",
-      "--plugin-dir",
-      eli5,
       "--max-budget-usd",
-      "1",
+      "2",
     ],
     schema: ANSWER_SCHEMA,
-    prompt: promptFor(issue),
+    prompt: promptFor(materials),
     cwd: dir,
     timeoutMs: EXPLAIN_MINUTES * MINUTE_MS,
   });
@@ -190,12 +282,18 @@ const drawImage = (dir: string): void => {
   drawPage(page, height, join(dir, IMAGE));
 };
 
-const explain = (issue: DecisionIssue, eli5: string): Answer =>
+const explain = (issue: DecisionIssue, nameWithOwner: string): Answer =>
   inTemporary((dir) => {
-    const answer = writePage(issue, eli5, dir);
+    const answer = writePage(writeMaterials(issue, nameWithOwner, dir), dir);
     drawImage(dir);
     const body = join(dir, "comment.md");
-    writeFileSync(body, commentOf(issue.number, answer));
+    writeFileSync(
+      body,
+      commentOf(issue.number, answer, {
+        plugin: versionText(ownVersion(plugin)),
+        explanation: EXPLANATION_VERSION,
+      }),
+    );
     const posted = run(
       [
         "gh",
@@ -217,30 +315,55 @@ const explain = (issue: DecisionIssue, eli5: string): Answer =>
 
 type Named = Pick<DecisionIssue, "number" | "title" | "url">;
 
-const explainAll = (eli5: string, selection: Selection): string => {
-  const explained: (Named & Answer)[] = [];
+const explainAll = (nameWithOwner: string, selection: Selection): string => {
+  const explained: (Named & Answer & { readonly replaced: boolean })[] = [];
   const failed: (Named & { readonly message: string })[] = [];
+  const deleted: string[] = [];
+  const undeleted: (Leftover & { readonly message: string })[] = [];
   for (;;) {
     const issues = orFailure(decisionIssues);
     if (issues instanceof Failure) {
       waitMinutes(`cannot read the issues (${issues.message})`, RETRY_MINUTES);
       continue;
     }
+    const tried = [...deleted, ...undeleted.map(({ url }) => url)];
+    for (const leftover of leftoversOf(issues, selection, EXPLANATION_VERSION)) {
+      if (tried.includes(leftover.url)) {
+        continue;
+      }
+      const failure = orFailure(() => {
+        commentDeleted(nameWithOwner, commentIdOf(leftover.url));
+      });
+      if (failure instanceof Failure) {
+        undeleted.push({ ...leftover, message: failure.message });
+        say(`#${leftover.number} keeps an old explanation: ${failure.message}`);
+      } else {
+        deleted.push(leftover.url);
+        say(`#${leftover.number} lost an old explanation`);
+      }
+    }
     const next = nextOf(
       issues,
       selection,
+      EXPLANATION_VERSION,
       [...explained, ...failed].map((issue) => issue.number),
     );
     if (next === undefined) {
-      return statusLine({ status: "done", explained, failed });
+      return statusLine({
+        status: "done",
+        explained,
+        failed,
+        deleted: deleted.length,
+        undeleted,
+      });
     }
     const named: Named = { number: next.number, title: next.title, url: next.url };
-    const answer = orFailure(() => explain(next, eli5));
+    const answer = orFailure(() => explain(next, nameWithOwner));
     if (answer instanceof Failure) {
       failed.push({ ...named, message: answer.message });
       say(`#${next.number} failed: ${answer.message}`);
     } else {
-      explained.push({ ...named, ...answer });
+      explained.push({ ...named, ...answer, replaced: hasExplanation(next) });
       say(`#${next.number} explained`);
     }
   }
@@ -254,31 +377,43 @@ const selected = (args: readonly string[]): Selection => {
   return selection;
 };
 
-const takenNow = (selection: Selection): number => {
-  const taken = takenOf(decisionIssues(), selection);
-  if (selection.kind === "issue" && taken === 0) {
+type Waiting = {
+  readonly left: number;
+  readonly outdated: number;
+  readonly leftover: number;
+};
+
+const waitingNow = (selection: Selection): Waiting => {
+  const issues = decisionIssues();
+  const taken = takenOf(issues, selection, EXPLANATION_VERSION);
+  if (selection.kind === "issue" && taken.length === 0) {
     return stop("issue", `#${selection.number} is not an open issue labelled decision`);
   }
-  return taken;
+  return {
+    left: taken.length,
+    outdated: taken.filter(hasExplanation).length,
+    leftover: leftoversOf(issues, selection, EXPLANATION_VERSION).length,
+  };
 };
 
 const check = (args: readonly string[]): string => {
   const selection = selected(args);
   const { sleep, power } = machine();
-  const left = takenNow(selection);
-  return statusLine({ status: left === 0 ? "none" : "ready", left, sleep, power });
+  const waiting = waitingNow(selection);
+  const status = waiting.left === 0 && waiting.leftover === 0 ? "none" : "ready";
+  return statusLine({ status, ...waiting, sleep, power });
 };
 
 const runAll = (args: readonly string[]): string => {
   const selection = selected(args);
-  const { sleep, eli5 } = machine();
-  if (takenNow(selection) > 0 && sleep !== 0) {
+  const { sleep, nameWithOwner } = machine();
+  if (waitingNow(selection).left > 0 && sleep !== 0) {
     return stop(
       "sleep",
       `this Mac sleeps after ${sleep} minutes on AC power: run sudo pmset -c sleep 0 first`,
     );
   }
-  return explainAll(eli5, selection);
+  return explainAll(nameWithOwner, selection);
 };
 
 const main = (argv: readonly string[]): string => {
