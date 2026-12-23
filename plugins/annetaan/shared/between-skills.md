@@ -58,10 +58,11 @@ adds it, no skill takes it off, and it stays on a closed issue. It means a perso
 starts nor goes on running it, whatever its other labels.
 
 `ex-drive` adds `driving` to an issue before it starts a run on it, after it assigned the drive's login and read that
-the issue carries neither `ask` nor `doing`. In that run `take` writes nothing, and stops `not-driven` when the drive
-no longer holds the issue. Right before a merge, `flow.sh merge` reads that
-issue again and stops `not-driven` unless it is assigned to the drive's login alone,
-carries `driving` and no `doing`. While the run goes on, the drive puts a missing `driving` back, and takes off an
+the issue carries neither `ask` nor `doing`. A run learns from GitHub alone that a drive started it: `take --express`, on
+an issue that is assigned to the login alone and carries `driving` and no `doing`, writes nothing and prints `driven`
+true. On any other issue it goes on as a person's run, as `take` without `--express` always does, and prints `driven`
+false. `flow.sh begin --driven` keeps the answer in `run.json`. Right before the merge of such a run, `flow.sh merge`
+reads the issue again and stops `not-driven` unless the drive still holds it that way. While the run goes on, the drive puts a missing `driving` back, and takes off an
 `ask` that another drive's late return added. The drive takes `driving` off with its assignee when it returns a stopped
 run to a human, adding `ask` and a comment. It does so too when a run cut its issue into planned issues, and when the
 user closes a run's tab by hand, both times adding nothing. `doing`

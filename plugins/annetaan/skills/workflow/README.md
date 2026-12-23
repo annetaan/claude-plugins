@@ -36,8 +36,10 @@ else when the issue you name is closed, a pull request, of another repository, a
 else, or labelled `ask` and assigned to nobody. Such an `ask` issue waits on an answer: remove the label once it is
 answered, then start the run again. An issue already assigned to you and labelled `doing` is taken without writing
 anything to it. An issue your own [ex-drive](../ex-drive/SKILL.md) runs gets `doing` too, and the drive then ends its
-own run on it. A run the drive started writes no label and no assignee, and stops when the drive no longer holds the
-issue. The run's pull request is assigned to you.
+own run on it. Take such an issue over with `/annetaan:workflow`, not with `/annetaan:ex-workflow`: an express run on an
+issue that is assigned to you alone and labelled `driving`, not `doing`, counts as the run the drive started. That run
+writes no label and no assignee, and merges nothing once the drive no longer holds the issue. An express run on any other
+issue is yours, and labels it `doing`. The run's pull request is assigned to you.
 
 The design is drawn as if the request had always been required and moves existing code, contracts included, where
 that gives the better shape, and what moves is in the start message the run shows you.
@@ -266,8 +268,8 @@ the findings still open. `ex-workflow` merges no draft.
 A run that [ex-drive](../../README.md#ex-drive) started may also hand its issue over. When the design session finds
 parts that can run in parallel, [plan-issues](../plan-issues/SKILL.md) files them as planned issues without an approval,
 the issue waits for them, and the run ends with nothing to merge. The next run on the issue, once they are merged,
-builds what is left, or closes the issue with the evidence when nothing is. A run you start yourself never cuts its
-issue.
+builds what is left, or closes the issue with the evidence when nothing is. A run you start with
+`/annetaan:workflow` never cuts its issue.
 
 ## The worktree and cleaning up
 

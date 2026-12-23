@@ -73,7 +73,6 @@ import {
   type ClosedPhase,
   type PhaseEvent,
 } from "./pure/phases.ts";
-import { driveIssue } from "./drive-run.ts";
 import { mergeAfterChecks, readMerge } from "./pr-merge.ts";
 import { field, mergeFlags } from "./pure/pr-checks.ts";
 import {
@@ -133,18 +132,19 @@ flow.sh run <WT> <seat> <probe dir>
   stop  outside (<probe dir> is not under <WT>/work-reports/), no-script (no run.sh), busy (another run holds
         the seat), unknown (<WT> is no worktree of a clone), snapshot
 flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source>
-              [--pr <n> --head <branch>] [--issue <n>] [--decisions <issue|pr|ask>] [--express]
+              [--pr <n> --head <branch>] [--issue <n>] [--decisions <issue|pr|ask>] [--express] [--driven]
   Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
   name it <stamp>-<start>, with -2 and on when the work-reports/ of a worktree of the clone, the main one
   included, already holds that name, under the clone lock. Write the start, every flag and the phases (a
   standalone run opens design) to run.json. standalone takes --issue and --decisions, and may take --express,
-  which does not go with --decisions ask; pr takes --pr and --head. express is true with --express and false
-  without. decisions is null for pr.
-  ok    {"status":"ok","start","workdir",<every flag>,"express","decisions","phases"}
+  which does not go with --decisions ask, and --driven, for a run whose issue.sh take printed driven true; pr
+  takes --pr and --head. express is true with --express and false without, and so is driven with --driven.
+  decisions is null for pr.
+  ok    {"status":"ok","start","workdir",<every flag>,"express","driven","decisions","phases"}
   stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)
 flow.sh status <WT>
   ok    {"status":"ok","start","entry","base","head","level","source","issue","pr",
-        "express","decisions","designSession","phases","workdir","branch","agents","seats","progress","dirty",
+        "express","driven","decisions","designSession","phases","workdir","branch","agents","seats","progress","dirty",
         "merging","tasks","next","files","scope"}; progress is the commits since the start; dirty is true when
         git status shows a change, merging when MERGE_HEAD exists; tasks is the names of the ### <k>. headings
         under ## Tasks in plan.md, null when plan.md is missing or does not lint; next is the step to run, one of
@@ -229,11 +229,10 @@ flow.sh prompt <WT> <kind> [<scope>]
   Scratch: directory it names, scratch/design or scratch/work. report, design, design-review and decisions take
   no scope; work, again, respond, commit and detail take one. detail needs task-<k> with k of 2 or more,
   design-review a standalone run, decisions a run begun with --decisions issue or pr.
-  design reads the labels and the comments of the run's issue with gh, and in a Herdr.app terminal with hc whether
-  ex-drive started the run, and exits 1 with no prompt when a read fails; no other kind reads GitHub. Its prompt
-  carries the line
-  Cut: allowed      in an express run ex-drive started on the issue, when the issue is not labelled planned and
-                    was never cut
+  design reads the labels and the comments of the run's issue with gh, and exits 1 with no prompt when the read
+  fails; no other kind reads GitHub. Its prompt carries the line
+  Cut: allowed      in a run begun with --express and --driven, when the issue is not labelled planned and was
+                    never cut
   Cut once:         in any run, when the issue carries the comment **[plan-issues]** Cut
   It opens and closes the phases the kind starts and ends; detail opens and closes none.
   ok    {"status":"ok","path","agent","model","effort","fallback"}; agent, model, effort and fallback are
@@ -260,9 +259,10 @@ flow.sh merge <WT> <pr> [--wait <seconds>] [--ceiling <seconds>]
   Merge pull request #<pr> of a standalone run into its base once every check on it passes. --wait is how long to
   wait for a first check to register, --ceiling how long to wait for every check to finish, by default the job
   timeouts of the workflows that run on the pull request plus 30 minutes, both capped by
-  CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS. It leaves the issue, the worktree and the branches alone. In a run that
-  ex-drive started, it reads the issue once more after the checks settled and stops not-driven, with nothing
-  merged, when the drive no longer holds it. A run that is not standalone exits 1.
+  CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS. It leaves the issue, the worktree and the branches alone. In a run
+  begun with --driven, it reads the issue once more after the checks settled and stops not-driven, with nothing
+  merged and the pull request left open, unless the issue is assigned to your login alone and carries driving
+  and no doing. A run that is not standalone exits 1.
   conflict is a pull request that conflicts with its base before the checks, or once GitHub refused the merge
   because the base moved while the checks ran.
   ok    {"status":"merged","pr","method"}
@@ -1042,7 +1042,7 @@ const readCutStance = (wt: string, record: Readonly<RunRecord>): CutStance => {
   const issue = JSON.parse(read.stdout) as IssueView;
   return cutStanceOf({
     express: record.express,
-    driven: driveIssue() === record.issue,
+    driven: record.driven,
     planned: issue.labels.some(({ name }) => name === "planned"),
     marked: issue.comments.some(({ body }) => readCutMark(body) !== null),
   });
@@ -1413,6 +1413,7 @@ const mergeRun = (wt: string, m: number, flags: Readonly<Record<string, string>>
     wait: Number(flags["--wait"] ?? 300),
     ceiling: given === undefined ? null : Number(given),
     start,
+    drivenIssue: record.driven ? record.issue : null,
   });
   return { status: "merged", pr: m, method };
 };

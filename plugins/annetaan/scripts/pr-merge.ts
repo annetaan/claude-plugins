@@ -1,7 +1,7 @@
 import { pause } from "./clock.ts";
 import { run } from "./command.ts";
-import { driveIssue, stillHeld } from "./drive-run.ts";
 import { fetchBranch } from "./fetch.ts";
+import { heldAlone } from "./pure/held-alone.ts";
 import {
   checkList,
   field,
@@ -212,6 +212,29 @@ export const readMerge = (main: string, m: number, base: string): MergeRead => {
   return { view, rules: found, pr: parseJson(read.stdout) };
 };
 
+const readApi = <T>(main: string, path: string): T => {
+  const result = run(["gh", "api", path], { cwd: main });
+  if (result.code !== 0) {
+    throw new Failure(`gh api ${path} failed: ${result.stderr.trim()}`);
+  }
+  return JSON.parse(result.stdout) as T;
+};
+
+const stillHeld = (main: string, repo: string, n: number): boolean => {
+  const { login } = readApi<{ readonly login: string }>(main, "user");
+  const issue = readApi<{
+    readonly assignees: readonly { readonly login: string }[];
+    readonly labels: readonly { readonly name: string }[];
+  }>(main, `repos/${repo}/issues/${n}`);
+  return heldAlone(
+    {
+      assignees: issue.assignees.map((assignee) => assignee.login),
+      labels: issue.labels.map((label) => label.name),
+    },
+    login,
+  );
+};
+
 type MergeTarget = {
   readonly main: string;
   readonly m: number;
@@ -220,10 +243,11 @@ type MergeTarget = {
   readonly wait: number;
   readonly ceiling: number | null;
   readonly start: number;
+  readonly drivenIssue: number | null;
 };
 
 export const mergeAfterChecks = (target: MergeTarget): string => {
-  const { main, m, base, read, wait, ceiling, start } = target;
+  const { main, m, base, read, wait, ceiling, start, drivenIssue } = target;
   const { view, rules: found, pr } = read;
   const head = String(field(pr, "headRefName"));
   const decision = field(pr, "reviewDecision");
@@ -289,11 +313,12 @@ export const mergeAfterChecks = (target: MergeTarget): string => {
       { pr: m },
     );
   }
-  const driven = driveIssue();
-  if (driven !== null && !stillHeld(main, nameWithOwner(view), driven)) {
-    stop("not-driven", `#${driven} is no longer held by the drive that started this run`, {
-      pr: m,
-    });
+  if (drivenIssue !== null && !stillHeld(main, nameWithOwner(view), drivenIssue)) {
+    stop(
+      "not-driven",
+      `#${drivenIssue} is no longer held by the drive that started this run; #${m} stays open, and a person who took the run over merges it`,
+      { pr: m },
+    );
   }
   const merged = run(["gh", "pr", "merge", String(m), `--${method}`], { cwd: main });
   if (merged.code !== 0) {

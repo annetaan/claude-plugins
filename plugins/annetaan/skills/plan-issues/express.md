@@ -16,7 +16,7 @@ The mode ends in one of three ways, and the run goes on from there as **A cut, o
 
 ## Before you start
 
-Only a run that `ex-drive` started loads this mode, and `issue.sh cut` refuses any other with `not-driven`. Starting `ex-drive` in a repository with `express: true` is the user's consent to file these issues without an approval.
+Only a run that `ex-drive` started loads this mode, and `issue.sh cut` stops with `not-driven` unless the issue is assigned to your login alone and carries `driving` and no `doing`. Starting `ex-drive` in a repository with `express: true` is the user's consent to file these issues without an approval.
 
 Run the steps of `SKILL.md` from `<WT>`, with `<root>` as `<WT>`, whose tree is the default branch as the run started from it.
 

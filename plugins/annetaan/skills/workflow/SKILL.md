@@ -184,11 +184,11 @@ makes the work directory with `review/` and `seats/` in it, and writes the start
 hands on to `run.json` there. A worktree holds one run.
 
 ```bash
-<plugin>/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--decisions <issue|pr|ask>] [--express]
+<plugin>/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--decisions <issue|pr|ask>] [--express] [--driven]
 ```
 
 - `<entry>` is `standalone` or `pr`, and `--base` the branch the run's pull request or merge goes
-  into. The other flags each entry takes: `standalone` `--issue`, the issue **The issue** in `standalone.md` filed or took, `--decisions` and `--express`; `pr`
+  into. The other flags each entry takes: `standalone` `--issue`, the issue **The issue** in `standalone.md` filed or took, `--decisions`, `--express` and `--driven`; `pr`
   `--pr` and `--head`. Any other
   combination is a usage error, exit 1, whose last line names the entry's flags, and so is `--express` with `--decisions ask`.
 - `<level>`, `<source>` and `<decisions>` are `level`, `source` and `decisions` of the `settings.sh show` JSON the entry

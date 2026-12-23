@@ -8,6 +8,10 @@ The `mode=express` token sets the mode of this run only, and it is not part of t
 
 Before **The start check** in `worktree.md`, run `<plugin>/scripts/settings.sh show <MAIN> [<level>]` once. When it exits non-zero, quote the message and stop. When `express` of its JSON is `false`, say `express mode is off in this repository: it needs express: true and decisions: issue or pr; /annetaan:settings sets both` and stop. No worktree, no `.worktreeinclude` line and no `run.json` exists yet, so nothing is removed and nothing goes to `IMPOSSIBLE.md`. Otherwise go on with step 1 of `standalone.md`, and **The settings** in `SKILL.md` runs as written.
 
+## The issue
+
+Add `--express` to the `issue.sh take` command of **The issue** in `standalone.md`. It prints `driven` true when a drive started this run.
+
 ## Begin
 
 Add `--express` to the `flow.sh begin` command of step 4 of `standalone.md`. `flow.sh status <WT>` prints `express: true` from then on.

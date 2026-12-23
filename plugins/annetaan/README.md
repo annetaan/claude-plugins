@@ -537,7 +537,9 @@ what the run needs from you: the questions it wrote down and nobody answered, th
 pull request, the reason it wrote into `IMPOSSIBLE.md`, which kind of stop it was, such as a permission prompt or the
 usage limit, and the `claude --resume` command that opens its session. Nothing on its screen is copied. Then it adds
 `ask`, takes your account and `driving` off the issue and closes the tab, leaving draft pull requests and branches as
-they are. Answer on the issue and remove `ask` to give it back to the drives. When nothing can start, the drive prints a
+they are. Answer on the issue and remove `ask` to give it back to the drives. You can also resume the run in its session
+or a new one. It then merges nothing by itself, because its drive no longer holds the issue: the pull request stays
+open, and you merge it. When nothing can start, the drive prints a
 digest: the pull requests merged in the last 24 hours and what waits on you, then goes on looking. It says that nothing
 waits on you only when no issue holds back others that way either.
 
@@ -597,7 +599,7 @@ its next look. Closing the drive's tab ends its runs too, at once: to let them f
 started again takes over the open issues assigned to your account and labelled `driving`, and leaves work you started by
 hand alone.
 
-You can take an issue a drive runs: start `/annetaan:workflow` on it, or label it `doing`. `doing` outranks `driving`.
+You can take an issue a drive runs: start `/annetaan:workflow` on it, not `/annetaan:ex-workflow`, or label it `doing`. `doing` outranks `driving`.
 The drive that runs it closes its tab at its next look, within about 2 minutes, and leaves the issue to you, assigned
 to you and labelled `doing`, and every look takes `driving` off an issue that carries `doing`. The run's worktree,
 branch and pull request stay, for you to use or to remove with [cleanup](#cleanup). When the run was about to merge, it

@@ -2403,6 +2403,7 @@ const RUN_JSON = (issue: number): string =>
     issue,
     pr: null,
     express: true,
+    driven: true,
     decisions: "issue",
     designSession: null,
     phases: [],

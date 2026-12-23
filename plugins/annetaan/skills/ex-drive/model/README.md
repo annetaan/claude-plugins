@@ -110,12 +110,15 @@ code each step stands for:
   all of it applied, or only the assignee or only `driving` of an edit that changes both. What is left of that issue's
   steps is dropped, the tick goes on with the next issue, and a claim is taken back as above. A failed edit of the
   heartbeat ends the tick.
-- **The run's start check** (`takeWrite` in `scripts/issue.ts`): a drive's run writes nothing. It works only on an open
-  issue that is assigned to its login alone and carries `driving` and not `doing`, and stops on any other.
-- **The owner check and the merge** (`heldAlone` in `scripts/pure/drive-terminal.ts`, `stillHeld` in
-  `scripts/drive-run.ts`, `mergeAfterChecks` in `scripts/pr-merge.ts`): a drive's run that is ready to merge reads its
-  issue once more. It goes on only when the issue is assigned to its login alone and carries `driving` and not `doing`,
-  and otherwise ends with nothing merged. The merge is a step of its own after the read, and closes the issue. A retry
+- **The run's start check** (`takeWrite` in `scripts/issue.ts`): a run in a drive's tab reads its issue. On an open
+  issue that is assigned to its login alone and carries `driving` and not `doing` it writes nothing and works as a
+  driven run (`driven`). On an open issue that is assigned to its login alone otherwise, or to nobody and carries no
+  `ask`, it goes on as a person's run: it assigns its login and adds `doing`, and its drive ends it as superseded. The
+  model does both writes in one step. It stops on any other issue.
+- **The owner check and the merge** (`heldAlone` in `scripts/pure/held-alone.ts`, `stillHeld` and `mergeAfterChecks` in
+  `scripts/pr-merge.ts`): a driven run that is ready to merge reads its issue once more. It goes on only when the issue
+  is assigned to its login alone and carries `driving` and not `doing`, and otherwise ends with nothing merged. A run
+  that is not driven goes on to its merge with no read. The merge is a step of its own after the read, and closes the issue. A retry
   after a merge conflict goes through the check again.
 - **The touches and the pick's check** (`conflictingFiles` and `plannedFiles` in `scripts/pure/deps-graph.ts`,
   `pickedOf` in `scripts/pure/pick.ts`): an issue touches a file by adding to its end (`Append`), in one named section
@@ -151,7 +154,8 @@ The promises are invariants:
   run's last check of its lock. A run's writes take no clock step unless its machine sleeps.
 - `oldRunStops`: on a machine that is awake and between two ticks, no live run works on an issue whose last tick read
   it assigned to others. Two machines may run one issue for a while, and this ends the older run.
-- `mergesOnlyHeld`: every merge of a drive's run follows an owner check that read the issue as held by its login alone.
+- `mergesOnlyHeld`: every merge of a driven run follows an owner check that read the issue as held by its login alone. It
+  promises nothing about a run that is not driven, which is a person's.
 - `withinSlots`: a machine never holds more runs than its slots.
 - `manualRunsUntouched`: an issue nobody held that a person took up by hand is never claimed, run or released by a
   drive.
@@ -209,7 +213,7 @@ silent machine's),
 taken back), `takeoverFailed` (a takeover that failed after the dead login was off), `claimReturned` (a claim undone
 because the issue carries `ask`), `orphanGone` (an orphan left as it is because the claim's first read no longer shows
 it as one) and `leftToOther` (a tick with a free slot leaving an issue it could start), `runsOverlap` (two machines
-running one issue), `runMerged` (a run merged after its owner check), `mergeRefused` (a run that ended at its owner
+running one issue), `startedUndriven` (a run in a drive's tab that its start check made a person's), `runMerged` (a run merged), `mergeRefused` (a run that ended at its owner
 check), `mergedInGap` (a merge of an issue that moved between the check and the merge, which no read can prevent),
 `narrowRunsTogether` (two runs that touch one file without a conflict), `mergedOnRetry` (a run merged after it resolved
 a conflict), `capExceeded` (a run that handed back at the cap of 3), `notPushed` (a run that handed back because its

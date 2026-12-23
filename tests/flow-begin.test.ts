@@ -97,6 +97,7 @@ test("begin writes every field of each entry to run.json and prints them, and st
     issue: null,
     pr: null,
     express: false,
+    driven: false,
     decisions: null,
     designSession: null,
   };
@@ -171,11 +172,11 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
     ],
     [
       ["--entry", "standalone", "--base", "main", "--decisions", "issue", ...common],
-      "begin --entry standalone takes --issue and --decisions [--express]",
+      "begin --entry standalone takes --issue and --decisions [--express] [--driven]",
     ],
     [
       [...STANDALONE, ...common, "--pr", "3"],
-      "begin --entry standalone takes --issue and --decisions [--express]",
+      "begin --entry standalone takes --issue and --decisions [--express] [--driven]",
     ],
     [
       [...STANDALONE.slice(0, -2), "--decisions", "maybe", ...common],
@@ -211,6 +212,29 @@ test("begin: --express on a standalone run writes express true and status prints
   assert.deepEqual([out.status, out.express], ["ok", true]);
   assert.equal(JSON.parse(read(join(out.workdir, "run.json"))).express, true);
   assert.equal(flowJson("status", wt).express, true);
+});
+
+test("begin: --driven is in run.json, begin and status, true with the flag and false without, and a pr run takes none", () => {
+  const common = ["--level", "high", "--source", "file"] as const;
+  for (const driven of [true, false]) {
+    setup();
+    const flags = driven ? ["--express", "--driven"] : ["--express"];
+    const out = flowJson("begin", wt, ...STANDALONE, ...flags, ...common);
+    assert.deepEqual([out.status, out.driven], ["ok", driven]);
+    assert.equal(JSON.parse(read(join(out.workdir, "run.json"))).driven, driven);
+    assert.equal(flowJson("status", wt).driven, driven);
+  }
+  setup();
+  const pr = ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "f"] as const;
+  for (const [flags, reason] of [
+    [pr, "begin --entry pr takes --pr and --head"],
+    [[...STANDALONE, "--driven"], "begin: --driven given twice"],
+  ] as const) {
+    const result = flow("begin", wt, ...flags, ...common, "--driven");
+    assert.equal(result.status, 1, result.stdout);
+    assert.equal(lines(result.stderr).at(-1), `flow: ${reason}`);
+  }
+  assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
 });
 
 test("begin: --express with --decisions pr writes express true and decisions pr", () => {
@@ -272,7 +296,7 @@ test("begin: standalone without --decisions is a usage error", () => {
     assert.equal(result.status, 1, flags.join(" "));
     assert.equal(
       lines(result.stderr).at(-1),
-      "flow: begin --entry standalone takes --issue and --decisions [--express]",
+      "flow: begin --entry standalone takes --issue and --decisions [--express] [--driven]",
     );
   }
   assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
@@ -348,6 +372,17 @@ test("status exits 1 on a run.json without decisions", () => {
   const runJson = JSON.parse(read(join(workdir, "run.json")));
   delete runJson.decisions;
   write(join(workdir, "run.json"), `${JSON.stringify(runJson)}\n`);
+  const result = flow("status", wt);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /holds no run\.json of this plugin version/u);
+});
+
+test("status exits 1 on a run.json without driven", () => {
+  setup();
+  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const { driven, ...older } = JSON.parse(read(join(workdir, "run.json")));
+  assert.equal(driven, false);
+  write(join(workdir, "run.json"), `${JSON.stringify(older)}\n`);
   const result = flow("status", wt);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /holds no run\.json of this plugin version/u);

@@ -20,6 +20,8 @@ The run goes in this order:
    <plugin>/scripts/flow.sh begin <WT> --entry standalone --base <base> --level <level> --source <source> --issue <number> --decisions <decisions>
    ```
 
+   Add `--driven` when `take` printed `driven` true.
+
    With `decisions` `ask`, read `$FLOW/ask.md` now: it changes steps 5, 7, 9 and 10.
 
    On a `stop` with `not-ignored`, stop and report, because **The worktree** step 3 in `worktree.md` should have
@@ -61,7 +63,7 @@ By what either command prints:
 - `stop` with `assigned`: quote `message` and name the logins in `assignees`. Someone else holds the issue, and once
   they stop, removing them from its Assignees lets a new run take it. `self` true means the user is assigned too, from
   two runs started at once, and a human decides who stays. Then take **Ending with nothing changed** as for any stop.
-- any other `stop`, such as `not-driven`, or exit 1: quote the message and take **Ending with nothing changed** in
+- any other `stop`, such as `closed`, or exit 1: quote the message and take **Ending with nothing changed** in
   `worktree.md`. No run began, so nothing goes to `IMPOSSIBLE.md`.
 
 A run leaves the issue's label and assignee whatever its end, also after **Ending with nothing changed** in
@@ -136,6 +138,8 @@ By how it ends (**How it ends** in `<plugin>/skills/plan-issues/express.md`):
 ```bash
 <plugin>/scripts/issue.sh nothing-left <n> --evidence <WORKDIR>/nothing-left.md
 ```
+
+Add `--driven` when `flow.sh status <WT>` prints `driven` true.
 
 - **`ok`**: the issue is closed. Take **Ending with nothing changed** in `worktree.md`, with no **Recording a stop**, and
   say why nothing was left, with the issue URL.

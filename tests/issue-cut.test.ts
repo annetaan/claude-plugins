@@ -56,9 +56,7 @@ esac
 `,
   { mode: 0o755 },
 );
-writeFileSync(join(bin, "hc"), `#!/usr/bin/env bash\ncat '${fake}/terminal'\n`, { mode: 0o755 });
-
-const printedBy = (terminal: string | null, args: readonly string[]): Record<string, unknown> => {
+const cutIssue = (...args: readonly string[]): Record<string, unknown> => {
   const result = spawnSync("bash", [script, ...args], {
     cwd: tmp,
     env: {
@@ -66,16 +64,12 @@ const printedBy = (terminal: string | null, args: readonly string[]): Record<str
         Object.entries(process.env).filter(([key]) => key !== "HC_TERMINAL_ID"),
       ),
       PATH: `${bin}:${process.env["PATH"] ?? ""}`,
-      ...(terminal === null ? {} : { HC_TERMINAL_ID: terminal }),
     },
     encoding: "utf8",
   });
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout) as Record<string, unknown>;
 };
-
-const driven = (...args: readonly string[]): Record<string, unknown> => printedBy("t3", args);
-const byHand = (...args: readonly string[]): Record<string, unknown> => printedBy(null, args);
 
 const read = (name: string): string => readFileSync(join(fake, name), "utf8");
 
@@ -119,15 +113,6 @@ const original = ({
   );
 };
 
-const terminalOf = (labels: Readonly<Record<string, string>>): void => {
-  writeFileSync(join(fake, "terminal"), JSON.stringify({ address: "t3", created_ms: 1, labels }));
-};
-
-const runOn = (n: number): Readonly<Record<string, string>> => ({
-  "annetaan.ex-drive": "run",
-  "annetaan.ex-drive.issue": String(n),
-});
-
 const marked = (body: string): void => {
   writeFileSync(join(fake, "comments"), `${JSON.stringify({ id: 31, body })}\n`);
 };
@@ -142,7 +127,6 @@ const setup = (): void => {
   writeFileSync(join(fake, "list"), "[]");
   writeFileSync(join(fake, "newest"), '[{"number":6}]');
   original();
-  terminalOf(runOn(5));
 };
 
 const file = (name: string, text: string): string => {
@@ -217,7 +201,7 @@ test("cut files the parts in stage order with ask, blocks the original by each, 
     ],
   });
   const plan = planOf(part("PI1", "PI10", "PI2"), part("PI10"), part("PI2"));
-  assert.deepEqual(driven("cut", "5", "--plan", plan), {
+  assert.deepEqual(cutIssue("cut", "5", "--plan", plan), {
     status: "ok",
     issues: [filed("PI2", 7), filed("PI10", 8), filed("PI1", 9)],
   });
@@ -252,7 +236,7 @@ test("cut files the parts in stage order with ask, blocks the original by each, 
 test("cut stops not-parallel on one part and on a chain, and writes nothing", () => {
   setup();
   for (const plan of [[part("PI1")], [part("PI1"), part("PI2", "PI1"), part("PI3", "PI2")]]) {
-    assert.equal(driven("cut", "5", "--plan", planOf(...plan))["reason"], "not-parallel");
+    assert.equal(cutIssue("cut", "5", "--plan", planOf(...plan))["reason"], "not-parallel");
   }
   assert.deepEqual(ghLog(), []);
 });
@@ -269,7 +253,7 @@ test("cut stops malformed on a plan with a cycle, an unknown id or an id twice, 
     [planJson([{ ...part("PI1"), title: " " }, part("PI2")]), ["PI1 has no title"]],
   ];
   for (const [text, lines] of cases) {
-    const out = driven("cut", "5", "--plan", file("plan.json", text));
+    const out = cutIssue("cut", "5", "--plan", file("plan.json", text));
     assert.deepEqual([out["reason"], out["lines"]], ["malformed", lines]);
   }
   for (const text of [
@@ -278,12 +262,12 @@ test("cut stops malformed on a plan with a cycle, an unknown id or an id twice, 
     '{"parts":[{"id":"PI1"}]}',
     '{"parts":[{"id":"A","title":"t","body":"b","waitsOn":[]}]}',
   ]) {
-    const out = driven("cut", "5", "--plan", file("plan.json", text));
+    const out = cutIssue("cut", "5", "--plan", file("plan.json", text));
     assert.equal(out["reason"], "malformed", text);
     assert.match(String(out["lines"]), /not JSON of the shape/u, text);
   }
   const bad = { ...part("PI2"), body: file("bad.md", "## Goal\n\nG.\n") };
-  const out = driven("cut", "5", "--plan", planOf(part("PI1"), bad));
+  const out = cutIssue("cut", "5", "--plan", planOf(part("PI1"), bad));
   assert.deepEqual([out["reason"], out["part"]], ["lint", "PI2"]);
   assert.ok(codesOf(out["reasons"]).includes("sections"));
   assert.deepEqual(ghLog(), []);
@@ -298,26 +282,20 @@ test("cut stops cut-before on a marked issue, planned on a planned one, and writ
     ["**[plan-issues]** Cut: complete\n\n- #7\n- #8\n", [7, 8]],
   ] as const) {
     marked(body);
-    const out = driven("cut", "5", "--plan", plan);
+    const out = cutIssue("cut", "5", "--plan", plan);
     assert.deepEqual([out["reason"], out["issues"]], ["cut-before", issues]);
   }
   writeFileSync(join(fake, "comments"), "");
   original({ labels: ["driving", "planned"] });
-  assert.equal(driven("cut", "5", "--plan", plan)["reason"], "planned");
+  assert.equal(cutIssue("cut", "5", "--plan", plan)["reason"], "planned");
   original({ state: "CLOSED" });
-  assert.equal(driven("cut", "5", "--plan", plan)["reason"], "closed");
+  assert.equal(cutIssue("cut", "5", "--plan", plan)["reason"], "closed");
   assert.deepEqual(writes(), []);
 });
 
-test("cut outside the terminal of the drive's run stops not-driven and writes nothing", () => {
+test("cut on an issue the login does not hold alone under driving stops not-driven and writes nothing", () => {
   setup();
   const plan = twoParts();
-  assert.equal(byHand("cut", "5", "--plan", plan)["reason"], "not-driven");
-  for (const labels of [{}, runOn(6), { ...runOn(5), "annetaan.ex-drive": "drive" }]) {
-    terminalOf(labels);
-    assert.equal(driven("cut", "5", "--plan", plan)["reason"], "not-driven");
-  }
-  terminalOf(runOn(5));
   for (const lost of [
     { assignees: [] },
     { assignees: ["bob"] },
@@ -326,16 +304,25 @@ test("cut outside the terminal of the drive's run stops not-driven and writes no
     { labels: ["driving", "doing"] },
   ]) {
     original(lost);
-    assert.equal(driven("cut", "5", "--plan", plan)["reason"], "not-driven", JSON.stringify(lost));
+    const out = cutIssue("cut", "5", "--plan", plan);
+    assert.equal(out["reason"], "not-driven", JSON.stringify(lost));
   }
   assert.deepEqual(writes(), []);
+  original({
+    assignees: ["Me"],
+    blockedBy: [
+      [7, "OPEN"],
+      [8, "OPEN"],
+    ],
+  });
+  assert.equal(cutIssue("cut", "5", "--plan", plan)["status"], "ok");
 });
 
 test("cut that fails after the first part stops halfway, lists it in the mark and leaves its ask on", () => {
   setup();
   writeFileSync(join(fake, "create-fail"), "8");
   const plan = twoParts();
-  const out = driven("cut", "5", "--plan", plan);
+  const out = cutIssue("cut", "5", "--plan", plan);
   assert.deepEqual(
     [out["status"], out["reason"], out["filed"]],
     ["stop", "halfway", [filed("PI1", 7)]],
@@ -347,7 +334,7 @@ test("cut that fails after the first part stops halfway, lists it in the mark an
   assert.deepEqual(writes(), [...LABEL_WRITES, POST, created("PI1"), REWRITE, created("PI2")]);
   marked(marks().at(-1) ?? "");
   writeFileSync(join(fake, "gh.log"), "");
-  const again = driven("cut", "5", "--plan", plan);
+  const again = cutIssue("cut", "5", "--plan", plan);
   assert.deepEqual([again["reason"], again["issues"]], ["cut-before", [7]]);
   assert.deepEqual(writes(), []);
 });
@@ -375,7 +362,7 @@ test("cut that fails on its first part claims no issue that was there before or 
     if (list !== null) {
       writeFileSync(join(fake, "list"), JSON.stringify(list));
     }
-    const out = driven("cut", "5", "--plan", twoParts());
+    const out = cutIssue("cut", "5", "--plan", twoParts());
     assert.deepEqual([out["reason"], out["filed"]], ["halfway", []]);
     assert.match(String(out["error"]), /HTTP 502/u);
     assert.match(
@@ -397,7 +384,7 @@ test("cut lists an issue gh filed before it failed to add the relationship, firs
       join(fake, "half-list"),
       JSON.stringify([listedIssue(id, Number(fails)), listedIssue(id, 4)]),
     );
-    const out = driven("cut", "5", "--plan", twoParts());
+    const out = cutIssue("cut", "5", "--plan", twoParts());
     assert.deepEqual([out["reason"], out["filed"]], ["halfway", want]);
     assert.match(String(out["error"]), /HTTP 502/u);
     const numbers = want.map(({ number }) => `#${number}`).join(", ");
@@ -414,7 +401,7 @@ test("cut lists an issue gh filed before it failed to add the relationship, firs
 test("cut stops halfway with every ask on when the original is not blocked by a filed part", () => {
   setup();
   original({ blockedBy: [[7, "OPEN"]] });
-  const out = driven("cut", "5", "--plan", twoParts());
+  const out = cutIssue("cut", "5", "--plan", twoParts());
   assert.deepEqual(
     [out["reason"], out["filed"], out["error"]],
     ["halfway", [filed("PI1", 7), filed("PI2", 8)], "#5 is not blocked by #8"],
@@ -431,7 +418,7 @@ test("nothing-left posts the evidence and closes the issue, and stops not-cut an
   const evidence = file("nothing-left.md", "- Retry works\n  - ran: x\n  - saw: y\n");
   const args = ["nothing-left", "5", "--evidence", evidence];
   original({ blockedBy: [[7, "OPEN"]] });
-  assert.equal(driven(...args)["reason"], "not-cut");
+  assert.equal(cutIssue(...args)["reason"], "not-cut");
   marked("**[plan-issues]** Cut: complete\n\n- #7\n- #8\n");
   original({
     blockedBy: [
@@ -439,23 +426,44 @@ test("nothing-left posts the evidence and closes the issue, and stops not-cut an
       [8, "OPEN"],
     ],
   });
-  const blocked = driven(...args);
+  const blocked = cutIssue(...args);
   assert.deepEqual([blocked["reason"], blocked["issues"]], ["blocked", [8]]);
   original({ state: "CLOSED" });
-  assert.equal(driven(...args)["reason"], "closed");
-  original({ assignees: ["bob"] });
-  assert.equal(driven(...args)["reason"], "not-driven");
+  assert.equal(cutIssue(...args)["reason"], "closed");
   assert.deepEqual(writes(), []);
   assert.ok(!existsSync(join(fake, "posted")));
   const done = { status: "ok", number: 5, url: "https://github.com/o/r/issues/5" };
   const wanted = ["issue comment 5 --body-file -", "issue close 5 --reason completed"];
   original({ blockedBy: [[7, "CLOSED"]] });
-  assert.deepEqual(driven(...args), done);
+  assert.deepEqual(cutIssue(...args), done);
   assert.deepEqual(writes(), wanted);
   assert.equal(read("posted"), `**[workflow]** Nothing left\n\n${readFileSync(evidence, "utf8")}`);
-  original({ labels: ["doing"] });
-  assert.deepEqual(byHand(...args), done);
-  assert.deepEqual(writes(), [...wanted, ...wanted]);
+});
+
+test("nothing-left --driven stops not-driven on an issue its drive lost, and without the flag closes it", () => {
+  setup();
+  marked("**[plan-issues]** Cut: complete\n\n- #7\n");
+  const evidence = file("nothing-left.md", "- Retry works\n");
+  const args = ["nothing-left", "5", "--evidence", evidence];
+  const wanted = ["issue comment 5 --body-file -", "issue close 5 --reason completed"];
+  for (const lost of [
+    { assignees: [] },
+    { assignees: ["bob"] },
+    { labels: [] },
+    { labels: ["driving", "doing"] },
+  ]) {
+    writeFileSync(join(fake, "gh.log"), "");
+    original({ ...lost, blockedBy: [[7, "CLOSED"]] });
+    const given = JSON.stringify(lost);
+    assert.equal(cutIssue(...args, "--driven")["reason"], "not-driven", given);
+    assert.deepEqual(writes(), [], given);
+    assert.equal(cutIssue(...args)["status"], "ok", given);
+    assert.deepEqual(writes(), wanted, given);
+  }
+  writeFileSync(join(fake, "gh.log"), "");
+  original({ blockedBy: [[7, "CLOSED"]] });
+  assert.equal(cutIssue(...args, "--driven")["status"], "ok");
+  assert.deepEqual(writes(), wanted);
 });
 
 test("a run may cut only when it is express, driven, not planned and not marked, and a marked issue is after in any run", () => {

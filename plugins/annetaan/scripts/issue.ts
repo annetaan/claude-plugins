@@ -1,6 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
 import { run } from "./command.ts";
-import { driveIssue } from "./drive-run.ts";
 import { Failure, UsageError, entry, statusLine, stop, type StatusObject } from "./status.ts";
 import { splitLines } from "./pure/text.ts";
 import { CUT_COMMENT, DESIGN_COMMENT, NOTHING_LEFT_COMMENT } from "./pure/comment-markers.ts";
@@ -17,7 +16,7 @@ import {
   type ListedIssue,
 } from "./pure/cut.ts";
 import { fingerprintOf, type Fingerprinted } from "./pure/deps-record.ts";
-import { heldAlone } from "./pure/drive-terminal.ts";
+import { heldAlone } from "./pure/held-alone.ts";
 import { lint } from "./pure/issue-body.ts";
 import {
   ANSWER_SHAPE,
@@ -29,7 +28,8 @@ import {
   readDesignReview,
 } from "./pure/design-review.ts";
 
-const USAGE = `usage: issue.sh take <n>|<url>     assign #<n> to you, read it again, then label it doing, writing nothing when you hold it already; in the terminal of a run ex-drive started on #<n>, write nothing and only check that its drive still holds the issue; stop on another repository, a pull request, a closed issue, an issue assigned to someone else or an unassigned issue labelled ask
+const USAGE = `usage: issue.sh take <n>|<url> [--express]
+                                   assign #<n> to you, read it again, then label it doing, writing nothing when you hold it already; with --express, when #<n> is assigned to your login alone and carries driving and no doing, its drive started this run: write nothing and print driven true; stop on another repository, a pull request, a closed issue, an issue assigned to someone else or an unassigned issue labelled ask
        issue.sh open --title <t> --body <file>
                                    file an issue labelled doing and assigned to @me in one write, making sure doing exists
        issue.sh planned --title <t> [--blocked-by <issue>,<issue>] [--roadmap <path> <heading>] --body <file>
@@ -45,20 +45,23 @@ const USAGE = `usage: issue.sh take <n>|<url>     assign #<n> to you, read it ag
                                    - DR<k> taken|rejected (<path>, <path>): <title> — <reason>; otherwise stop malformed with "lines", the
                                    lines that are none of these, and write nothing
        issue.sh cut <n> --plan <file>
-                                   in the terminal of a run ex-drive started on #<n>, file the parts of <file> as planned issues, each
-                                   labelled planned and ask and blocking #<n>, by stage and then by id, and take ask off them once #<n> is
-                                   blocked by all of them. One comment on #<n>, ${CUT_COMMENT}: filing <k> of <total>, then
+                                   when #<n> is assigned to your login alone and carries driving and no doing, file the parts of <file> as
+                                   planned issues, each labelled planned and ask and blocking #<n>, by stage and then by id, and take ask
+                                   off them once #<n> is blocked by all of them. One comment on #<n>, ${CUT_COMMENT}: filing <k> of <total>, then
                                    ${CUT_COMMENT}: complete, lists them, and an issue that carries it is never cut again.
                                    <file> is {"parts":[{"id":"PI<k>","title","body":"<absolute path>","waitsOn":["PI<j>"...]}...]}
-       issue.sh nothing-left <n> --evidence <file>
+       issue.sh nothing-left <n> --evidence <file> [--driven]
                                    post ${NOTHING_LEFT_COMMENT}, an empty line and <file> on #<n>, an issue that was cut, and close
-                                   it as completed
+                                   it as completed; with --driven, only while #<n> is assigned to your login alone and carries driving and
+                                   no doing
 A body, a design, a plan or an evidence file is read from a file written with Write. Reads stay with gh and planned-issue.sh.
 
 Every subcommand prints one JSON object and exits 0, on a write and on a stop. Exit 1 means a usage error or an
 unexpected failure, with "issue: <message>" on stderr.
 A write prints {"status":"ok"}, and adds:
-  take, open, planned      "number","url"
+  take                     "number","url","driven", true when --express found the drive's own hold and nothing was
+                           written, and false for a person's run
+  open, planned            "number","url"
   design                   "action", created or updated
   cut                      "issues":[{"id","number","url"}...], in the order they were filed
   nothing-left             "number","url"
@@ -76,10 +79,8 @@ write of take, where only the assignment stays, and halfway. Each reason, with w
   not-an-issue  take was given the number of a pull request
   assigned      "login","assignees","self": take found someone else assigned to #<n>, before its write or, with self
                 true, after it; the user's own assignment stays, and take adds no doing
-  not-driven    take ran in the terminal of a run ex-drive started on #<n>, and #<n> is assigned to nobody, is not
-                labelled driving, or is labelled doing because a person took it; nothing was written.
-                cut ran anywhere else than in the terminal of a run ex-drive started on #<n>, or cut or nothing-left
-                ran there and #<n> is not assigned to your login alone, is not labelled driving, or is labelled doing
+  not-driven    cut, or nothing-left with --driven, was given an issue that is not assigned to your login alone, is
+                not labelled driving, or is labelled doing because a person took it
   ask           take found #<n> labelled ask and assigned to nobody, before its write, or labelled ask after it, and
                 then took the user's own assignment back off
   not-parallel  no two parts of the plan of cut can run in parallel
@@ -91,10 +92,10 @@ write of take, where only the assignment stays, and halfway. Each reason, with w
   not-cut       nothing-left was given an issue that was never cut
   blocked       "issues": these open issues still block the issue nothing-left was given
 Checks, all before the first write: usage, malformed, lint, closed. take checks usage, other-repo, not-an-issue,
-closed, ask, assigned and, in the terminal of a run ex-drive started, not-driven before its first write, the
-assignment, and assigned and ask again between that and its second, doing. cut checks usage, malformed, lint,
+closed, ask and assigned before its first write, the assignment, and assigned and ask again between that and its
+second, doing. cut checks usage, malformed, lint,
 not-parallel, not-driven, closed, planned and cut-before. nothing-left checks usage, closed, not-cut, blocked and,
-in the terminal of a run ex-drive started on #<n>, not-driven.
+with --driven, not-driven.
 `;
 
 export const LABELS = {
@@ -218,9 +219,7 @@ const labelsOnceAssigned = (n: number, login: string): readonly string[] => {
   return labels;
 };
 
-const startedByDrive = (n: number): boolean => driveIssue() === n;
-
-const takeWrite = (ref: IssueRef): StatusObject => {
+const takeWrite = (ref: IssueRef, express: boolean): StatusObject => {
   const { n } = ref;
   if (ref.repo !== null) {
     const here = gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]).trim();
@@ -245,22 +244,15 @@ const takeWrite = (ref: IssueRef): StatusObject => {
   }
   const login = gh(["api", "user", "--jq", ".login"]).trim();
   refuseAssigned(n, login, issue.assignees, false);
-  if (startedByDrive(n)) {
-    if (
-      issue.assignees.length === 0 ||
-      !issue.labels.includes("driving") ||
-      issue.labels.includes("doing")
-    ) {
-      stop("not-driven", `#${n} is no longer held by the drive that started this run`);
-    }
-    return { status: "ok", number: n, url: raw.url };
+  if (express && heldAlone(issue, login)) {
+    return { status: "ok", number: n, url: raw.url, driven: true };
   }
   const labels = issue.assignees.length > 0 ? issue.labels : labelsOnceAssigned(n, login);
   if (!labels.includes("doing")) {
     ensureLabel("doing");
     gh(["issue", "edit", String(n), "--add-label", "doing"]);
   }
-  return { status: "ok", number: n, url: raw.url };
+  return { status: "ok", number: n, url: raw.url, driven: false };
 };
 
 const openWrite = (title: string, body: string): StatusObject => {
@@ -409,13 +401,12 @@ const lintedParts = (planFile: string): readonly LintedPart[] => {
 };
 
 const refuseCut = (n: number): void => {
-  const message = `#${n} is not held by a run ex-drive started in this terminal`;
-  if (!startedByDrive(n)) {
-    stop("not-driven", message);
-  }
   const issue = viewed<HolderView>(n, "state,labels,assignees");
   if (!heldByMe(issue)) {
-    stop("not-driven", message);
+    stop(
+      "not-driven",
+      `#${n} is not held by a drive of your login alone, and only its run cuts it`,
+    );
   }
   if (issue.state === "CLOSED") {
     stop("closed", `#${n} is closed`);
@@ -550,7 +541,7 @@ const cutWrite = (n: number, planFile: string): StatusObject => {
   return { status: "ok", issues: done };
 };
 
-const nothingLeftWrite = (n: number, evidence: string): StatusObject => {
+const nothingLeftWrite = (n: number, evidence: string, driven: boolean): StatusObject => {
   const issue = viewed<HolderView & BlockersView & { readonly url: string }>(
     n,
     "url,state,labels,assignees,blockedBy",
@@ -567,7 +558,7 @@ const nothingLeftWrite = (n: number, evidence: string): StatusObject => {
       issues: open,
     });
   }
-  if (startedByDrive(n) && !heldByMe(issue)) {
+  if (driven && !heldByMe(issue)) {
     stop("not-driven", `#${n} is no longer held by the drive that started this run`);
   }
   gh(
@@ -693,6 +684,10 @@ class Args {
     return value;
   }
 
+  has(name: string): boolean {
+    return this.parsed.options[name] !== undefined;
+  }
+
   pair(name: string): readonly [string, string] | null {
     const values = this.parsed.options[name];
     return values === undefined ? null : [values[0] ?? "", values[1] ?? ""];
@@ -715,8 +710,8 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
     new Args(parse(rest, positionals, options));
   switch (name) {
     case "take": {
-      const a = args(["ref"], {});
-      return takeWrite(a.at("ref", issueRef));
+      const a = args(["ref"], { "--express": 0 });
+      return takeWrite(a.at("ref", issueRef), a.has("--express"));
     }
     case "open": {
       const a = args([], { "--title": 1, "--body": 1 });
@@ -745,8 +740,12 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
       return cutWrite(a.at("n", positiveNumber), a.required("--plan", existingFile));
     }
     case "nothing-left": {
-      const a = args(["n"], { "--evidence": 1 });
-      return nothingLeftWrite(a.at("n", positiveNumber), a.required("--evidence", existingFile));
+      const a = args(["n"], { "--evidence": 1, "--driven": 0 });
+      return nothingLeftWrite(
+        a.at("n", positiveNumber),
+        a.required("--evidence", existingFile),
+        a.has("--driven"),
+      );
     }
     default:
       throw new UsageError(
