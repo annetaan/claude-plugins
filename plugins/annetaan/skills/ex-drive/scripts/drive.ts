@@ -409,15 +409,22 @@ const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 type Express =
-  | { readonly on: boolean; readonly driveRuns: DriveRuns }
+  | { readonly driveRuns: DriveRuns }
+  | { readonly stop: "express-off" | "settings"; readonly detail: string }
   | { readonly unread: string };
 
 const expressOf = (main: string): Express => {
   try {
     const shown = levelOf(main, null);
-    return shown.ref === null
-      ? { unread: shown.warning }
-      : { on: shown.express, driveRuns: shown.driveRuns };
+    if (shown.ref === null) {
+      return { unread: shown.warning };
+    }
+    if (shown.express) {
+      return { driveRuns: shown.driveRuns };
+    }
+    return shown.source === "default" && shown.warning !== null
+      ? { stop: "settings", detail: shown.warning }
+      : { stop: "express-off", detail: "" };
   } catch (error) {
     return { unread: messageOf(error) };
   }
@@ -535,8 +542,8 @@ const start = (args: readonly string[]): string => {
   if ("unread" in express) {
     throw new Failure(express.unread);
   }
-  if (!express.on) {
-    return halt("express-off", "");
+  if ("stop" in express) {
+    return halt(express.stop, express.detail);
   }
   const auth = run(["gh", "auth", "status"]);
   if (auth.code !== 0) {
@@ -1263,8 +1270,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
   try {
     const runs = countOf(own.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS;
     const express = expressOf(main);
-    if ("on" in express && !express.on) {
-      return halt("express-off", "");
+    if ("stop" in express) {
+      return halt(express.stop, express.detail);
     }
     const looked = appResult<Spaces>(["ls"]);
     if ("failed" in looked && !windowSilent(looked.failed)) {
