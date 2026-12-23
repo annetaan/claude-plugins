@@ -112,6 +112,8 @@ type Shown = {
   evaluated: string;
   reviewBy: string;
   runners: Record<string, string>;
+  express: boolean;
+  decisions: string;
   driveRuns: { runs: number | null; problem: string | null; lines: readonly string[] };
   kept: readonly string[];
   line: string;
@@ -291,11 +293,10 @@ test("show: drive-runs on the default branch is in driveRuns with its line, and 
   assert.deepEqual(d.kept, []);
 });
 
-test("show: a legacy runner line, an unknown role or a bad value ignores the file with a warning", () => {
+test("show: a legacy runner line, a role named twice or a bad value ignores the file with a warning", () => {
   const cases = [
     ["runner: claude\n", "runner is replaced by runners"],
     ["runners: agy\n", "runners must be a role mapping"],
-    ["runners:\n  workflow-worker: agy\n", "unknown runner role: workflow-worker"],
     ["runners:\n  issue-planner: codex\n", "runner for issue-planner is not agy or claude"],
     [
       "runners:\n  issue-planner: agy\n  issue-planner: agy\n",
@@ -309,6 +310,26 @@ test("show: a legacy runner line, an unknown role or a bad value ignores the fil
     assert.deepEqual(d.runners, DEFAULT_RUNNERS, block);
     assert.ok(d.warning?.includes(`origin/trunk:${FILE}: ${why}; ignored`), JSON.stringify(d));
   }
+});
+
+test("show: an unknown runner role keeps the rest of the file", () => {
+  publish(
+    levelFile(
+      "high",
+      "2026-11-20",
+      "2099-02-18",
+      "runners:\n  workflow-worker: agy\n  issue-planner: claude\nexpress: true\ndecisions: pr\n",
+    ),
+  );
+  const d = show();
+  assert.equal(levelSource(d), "high file");
+  assert.deepEqual(d.runners, { ...DEFAULT_RUNNERS, "issue-planner": "claude" });
+  assert.deepEqual([d.express, d.decisions], [true, "pr"]);
+  oneLineWarning(d);
+  assert.equal(
+    d.warning,
+    `origin/trunk:${FILE}: unknown runner role: workflow-worker; use workflow-design, workflow-design-reviewer or issue-planner`,
+  );
 });
 
 test("show: a byte that is not UTF-8 in the rationale keeps the file's level", () => {
@@ -443,6 +464,14 @@ test("history: a bad runner ignores the file and gives since null and no --searc
   const args = readFileSync(ghArgs, "utf8");
   assert.ok(!args.includes("--search"), args);
   assert.ok(lines(args).includes(`pr list --state merged --limit 1000 --json ${PR_FIELDS}`), args);
+});
+
+test("history: an unknown runner role keeps the evaluated date", () => {
+  publish(levelFile("standard", "2026-11-01", "2099-02-18", "runners:\n  workflow-worker: agy\n"));
+  const d = listHistory({ json: "[]" });
+  assert.equal(d.since, "2026-11-01");
+  const args = readFileSync(ghArgs, "utf8");
+  assert.ok(args.includes("--search merged:>2026-11-01"), args);
 });
 
 test("history: runs and groups split by level and source, standard before high, sendBacks = rounds - tasks", () => {

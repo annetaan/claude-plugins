@@ -35,6 +35,7 @@ test("parseLevelFile reads the level and the two dates from the front matter", (
     evaluated: "2026-01-01",
     reviewBy: "2026-04-01",
     runners: DEFAULTS,
+    unknownRoles: [],
     express: false,
     decisions: "issue",
   });
@@ -189,14 +190,6 @@ test("parseLevelFile names what is wrong", () => {
     invalid: "runners must be a role mapping",
   });
   assert.deepEqual(
-    parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  workflow-worker: agy\n")),
-    { invalid: "unknown runner role: workflow-worker" },
-  );
-  assert.deepEqual(
-    parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  plan-reviewer: agy\n")),
-    { invalid: "unknown runner role: plan-reviewer" },
-  );
-  assert.deepEqual(
     parseLevelFile(file("high", "2026-01-01", "2026-04-01", "runners:\n  issue-planner: codex\n")),
     { invalid: "runner for issue-planner is not agy or claude" },
   );
@@ -215,6 +208,40 @@ test("parseLevelFile names what is wrong", () => {
     ),
     { invalid: "duplicate runner role: issue-planner" },
   );
+});
+
+test("parseLevelFile: an unknown runner role skips its line alone", () => {
+  const read = (block: string): unknown =>
+    parseLevelFile(
+      file("high", "2026-01-01", "2026-04-01", `${block}express: true\ndecisions: pr\n`),
+    );
+  const kept = {
+    invalid: null,
+    level: "high",
+    evaluated: "2026-01-01",
+    reviewBy: "2026-04-01",
+    runners: { ...DEFAULTS, "issue-planner": "claude" },
+    unknownRoles: ["workflow-worker"],
+    express: true,
+    decisions: "pr",
+  };
+  for (const unknown of [
+    "  workflow-worker: agy\n",
+    "  workflow-worker: codex\n",
+    "  workflow-worker:\n",
+    "  workflow-worker: agy\n  workflow-worker: claude\n",
+  ]) {
+    assert.deepEqual(read(`runners:\n${unknown}  issue-planner: claude\n`), kept, unknown);
+    assert.deepEqual(read(`runners:\n  issue-planner: claude\n${unknown}`), kept, unknown);
+  }
+  assert.deepEqual(read("runners:\n  workflow-worker: agy\n  plan-reviewer: agy\n"), {
+    ...kept,
+    runners: DEFAULTS,
+    unknownRoles: ["workflow-worker", "plan-reviewer"],
+  });
+  assert.deepEqual(read("runners:\n  workflow-worker: agy\n  issue-planner: codex\n"), {
+    invalid: "runner for issue-planner is not agy or claude",
+  });
 });
 
 test("parseLevelFile reads indented lines as runners only under runners:", () => {
@@ -238,6 +265,18 @@ test("showFields warns when review-by has passed and an override wins", () => {
   assert.equal(overridden["source"], "override");
   assert.equal(overridden["warning"], null);
   assert.deepEqual(overridden["seats"], { a: { model: "opus", effort: "high", fallback: null } });
+});
+
+test("showFields warns of an unknown runner role and a passed review-by together", () => {
+  const read = {
+    problem: null,
+    ref: "origin/main",
+    text: file("high", "2026-01-01", "2026-04-01", "runners:\n  workflow-worker: agy\n"),
+  };
+  assert.equal(
+    showFields(read, null, "2026-05-01")["warning"],
+    "origin/main:.claude/annetaan-settings.md: unknown runner role: workflow-worker; use workflow-design, workflow-design-reviewer or issue-planner; review-by 2026-04-01 has passed; /annetaan:settings re-evaluates it",
+  );
 });
 
 test("showFields gives line from the level and source it settles, override included", () => {

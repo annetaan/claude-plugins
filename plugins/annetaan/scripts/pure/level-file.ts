@@ -56,6 +56,7 @@ export type LevelFile =
       readonly evaluated: string;
       readonly reviewBy: string;
       readonly runners: Runners;
+      readonly unknownRoles: readonly string[];
       readonly express: boolean;
       readonly decisions: Decisions;
     }
@@ -79,7 +80,7 @@ export const isDate = (text: string): boolean => {
 const parseRunners = (
   fields: ReadonlyMap<string, string>,
   entries: readonly (readonly [string, string])[],
-): Runners | string => {
+): { readonly runners: Runners; readonly unknownRoles: readonly string[] } | string => {
   if (fields.has("runner")) {
     return "runner is replaced by runners";
   }
@@ -87,9 +88,11 @@ const parseRunners = (
     return "runners must be a role mapping";
   }
   const given = new Map<RunnerRole, Runner>();
+  const unknownRoles = new Set<string>();
   for (const [role, value] of entries) {
     if (!isRunnerRole(role)) {
-      return `unknown runner role: ${role}`;
+      unknownRoles.add(role);
+      continue;
     }
     if (given.has(role)) {
       return `duplicate runner role: ${role}`;
@@ -99,7 +102,10 @@ const parseRunners = (
     }
     given.set(role, value);
   }
-  return { ...DEFAULT_RUNNERS, ...Object.fromEntries(given) };
+  return {
+    runners: { ...DEFAULT_RUNNERS, ...Object.fromEntries(given) },
+    unknownRoles: [...unknownRoles],
+  };
 };
 
 const OWNED_KEYS: ReadonlySet<string> = new Set([
@@ -136,12 +142,12 @@ export const parseLevelFile = (text: string): LevelFile => {
   if (!isDate(evaluated) || !isDate(reviewBy)) {
     return { invalid: "evaluated and review-by are not both dates as YYYY-MM-DD" };
   }
-  const runners = parseRunners(
+  const parsed = parseRunners(
     fields,
     runnerEntries(entries.findLast((entry) => entry.key === "runners")),
   );
-  if (typeof runners === "string") {
-    return { invalid: runners };
+  if (typeof parsed === "string") {
+    return { invalid: parsed };
   }
   const express = fields.get("express") ?? "false";
   if (express !== "true" && express !== "false") {
@@ -156,7 +162,7 @@ export const parseLevelFile = (text: string): LevelFile => {
     level,
     evaluated,
     reviewBy,
-    runners,
+    ...parsed,
     express: express === "true",
     decisions,
   };
@@ -245,6 +251,8 @@ export type LevelFields = {
   | { readonly ref: string; readonly warning: string | null }
 );
 
+const USABLE_ROLES = `${RUNNER_ROLES.slice(0, -1).join(", ")} or ${RUNNER_ROLES.at(-1)}`;
+
 export const showFields = (
   read: LevelRead,
   override: string | null,
@@ -270,9 +278,15 @@ export const showFields = (
       runners = file.runners;
       express = file.express && file.decisions !== "ask";
       decisions = file.decisions;
-      if (file.reviewBy < today) {
-        warning = `${read.ref}:${SETTINGS_PATH}: review-by ${file.reviewBy} has passed; /annetaan:settings re-evaluates it`;
-      }
+      const parts = [
+        ...(file.unknownRoles.length === 0
+          ? []
+          : [`unknown runner role: ${file.unknownRoles.join(", ")}; use ${USABLE_ROLES}`]),
+        ...(file.reviewBy < today
+          ? [`review-by ${file.reviewBy} has passed; /annetaan:settings re-evaluates it`]
+          : []),
+      ];
+      warning = parts.length === 0 ? null : `${read.ref}:${SETTINGS_PATH}: ${parts.join("; ")}`;
     }
   }
   if (override !== null) {

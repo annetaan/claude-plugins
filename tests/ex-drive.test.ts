@@ -757,6 +757,42 @@ const withSettings = (lines: string, body: () => void): void => {
   }
 };
 
+test("an unknown runner role does not stop ex-drive", () => {
+  withSettings("runners:\n  workflow-worker: agy\n", () => {
+    setup({ tabs: { main: ["t0"] } });
+    assert.equal(ran(["start"], "t0").out["status"], "started");
+    setup({ terminals: [drive()], issues: judged([plain(5), plain(6)]) });
+    const got = serveAsked();
+    assert.equal(got.out["status"], "going");
+    assert.deepEqual(startedIssues(got.out), [5, 6]);
+  });
+});
+
+test("an ignored settings file stops ex-drive with what is wrong with it", () => {
+  const detail = `origin/main:${SETTINGS_FILE}: runner for issue-planner is not agy or claude; ignored`;
+  const stopped = (during: "start" | "serve"): Json => ({
+    status: "stop",
+    reason: "settings",
+    message: stopMessage("settings", during, detail),
+  });
+  assert.ok(stopMessage("settings", "start", detail).includes(detail));
+  withSettings("runners:\n  issue-planner: codex\n", () => {
+    setup({ tabs: { main: ["t0"] } });
+    const start = ran(["start"], "t0");
+    assert.deepEqual(start.out, stopped("start"));
+    assert.deepEqual(
+      start.calls.filter((call) => call[1] === "do"),
+      [],
+    );
+    setup({ terminals: [drive()], issues: judged([plain(5)]) });
+    const round = serveAsked();
+    assert.deepEqual(round.out, stopped("serve"));
+    assert.deepEqual(hcCalls(round.calls, "run"), []);
+  });
+  setup({ tabs: { main: ["t0"] } });
+  assert.equal(ran(["start"], "t0").out["status"], "started");
+});
+
 test("start takes runs=<n>, then drive-runs, then 2", () => {
   const opens = (words: readonly string[], runs: number): void => {
     setup({ tabs: { main: ["t0"] } });
