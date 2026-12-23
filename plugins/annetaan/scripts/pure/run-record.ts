@@ -1,7 +1,7 @@
-import { LEVEL_SEATS } from "./agent-table.ts";
-import { isDecisions, showAgents, showSeats, type Decisions, type Runner } from "./level-file.ts";
+import { LEVEL_SEATS, showAgents, showSeats } from "./agent-table.ts";
 import type { PhaseEntry } from "./phases.ts";
 import { scopesIn, scopeState, type ReviewDir, type ScopeState } from "./review-file.ts";
+import { isDecisions, type Decisions, type Runner } from "./settings-file.ts";
 import { DIGIT } from "./text.ts";
 
 const ENTRIES = ["standalone", "pr"] as const;

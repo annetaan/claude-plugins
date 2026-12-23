@@ -47,6 +47,7 @@ import {
   SEATS,
   parseRecordLine,
   recordLine,
+  withFallback,
   type ModelEffort,
   type Seat,
 } from "./pure/agent-table.ts";
@@ -72,7 +73,6 @@ import {
   type ClosedPhase,
   type PhaseEvent,
 } from "./pure/phases.ts";
-import { withFallback } from "./pure/level-file.ts";
 import { driveIssue } from "./drive-run.ts";
 import { mergeAfterChecks, readMerge } from "./pr-merge.ts";
 import { field, mergeFlags } from "./pure/pr-checks.ts";

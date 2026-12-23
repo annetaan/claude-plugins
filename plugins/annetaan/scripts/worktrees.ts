@@ -13,7 +13,7 @@ import {
 import { git, run } from "./command.ts";
 import { withCloneLock } from "./fetch.ts";
 import { freeName, stampOf } from "./pure/reports.ts";
-import { mergeResolver, SETTINGS_PATH } from "./pure/settings-file.ts";
+import { parseSettings, SETTINGS_PATH } from "./pure/settings-file.ts";
 import { splitLines } from "./pure/text.ts";
 import { Failure, stop } from "./status.ts";
 import { moveReports } from "./work-reports.ts";
@@ -134,7 +134,7 @@ const unmergedIn = (wt: string): readonly string[] =>
 
 const resolverIn = (wt: string): string | null => {
   const path = join(wt, SETTINGS_PATH);
-  return mergeResolver(existsSync(path) ? readFileSync(path, "utf8") : null);
+  return parseSettings(existsSync(path) ? readFileSync(path, "utf8") : null).mergeResolver;
 };
 
 const settledByResolver = (wt: string, resolver: string, files: readonly string[]): boolean =>

@@ -6,7 +6,7 @@ import {
   type DesignRunner,
   type ModelEffort,
 } from "./agent-table.ts";
-import type { Runner } from "./level-file.ts";
+import type { Runner } from "./settings-file.ts";
 import { squeeze } from "./text.ts";
 
 export const IMPOSSIBLE_FILE = "IMPOSSIBLE.md";

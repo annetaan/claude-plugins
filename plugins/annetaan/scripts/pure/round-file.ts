@@ -1,6 +1,5 @@
 import { splitLines } from "./text.ts";
-import { SEATS, type ModelEffort, type Seat } from "./agent-table.ts";
-import { withFallback } from "./level-file.ts";
+import { SEATS, withFallback, type ModelEffort, type Seat } from "./agent-table.ts";
 import {
   answered,
   DISAGREE,

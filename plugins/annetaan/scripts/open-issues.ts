@@ -4,7 +4,6 @@ import { readCutMark } from "./pure/cut.ts";
 import { DEPS_RECORD, DESIGN_COMMENT } from "./pure/comment-markers.ts";
 import { type DepsRecord, type FileTouch, fingerprintOf, parseRecord } from "./pure/deps-record.ts";
 import { designFilesOf } from "./pure/design-review.ts";
-import { SETTINGS_PATH } from "./pure/settings-file.ts";
 import { Failure } from "./status.ts";
 
 const HOLD_LABELS: readonly string[] = ["ask", "decision"];
@@ -182,9 +181,4 @@ export const originDefault = (top: string): OriginDefault => {
   }
   const ref = `origin/${branch}`;
   return { branch, ref, sha: runOk(["git", "-C", top, "rev-parse", ref]).trim() };
-};
-
-export const settingsAt = (top: string, ref: string): string | null => {
-  const shown = run(["git", "-C", top, "show", `${ref}:${SETTINGS_PATH}`]);
-  return shown.code === 0 ? shown.stdout : null;
 };

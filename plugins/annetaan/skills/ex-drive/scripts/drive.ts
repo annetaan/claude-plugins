@@ -40,11 +40,9 @@ import {
   readGithub,
   repo,
   runOk,
-  settingsAt,
   type Issue,
 } from "../../../scripts/open-issues.ts";
-import { levelOf } from "../../../scripts/level.ts";
-import type { DriveRuns } from "../../../scripts/pure/level-file.ts";
+import { settingsAt, settingsOf } from "../../../scripts/level.ts";
 import {
   installedCopy,
   ownVersion,
@@ -63,8 +61,7 @@ import {
 import { ROLE_LABEL, roleOf, type CoreDetail } from "../../../scripts/pure/drive-terminal.ts";
 import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
 import { field, isObject, parseJson } from "../../../scripts/pure/pr-checks.ts";
-import { parseOrderSettings } from "../../../scripts/pure/order-settings.ts";
-import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
+import { SETTINGS_PATH, type DriveRuns } from "../../../scripts/pure/settings-file.ts";
 import {
   KEEP_DEFAULT,
   keepOf,
@@ -419,7 +416,7 @@ type Express =
 
 const expressOf = (main: string): Express => {
   try {
-    const shown = levelOf(main, null);
+    const shown = settingsOf(main, null);
     if (shown.ref === null) {
       return { unread: shown.warning };
     }
@@ -1300,7 +1297,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       throw new Failure(`herdr-app ls: ${WINDOW_SILENT}`);
     }
     const origin = originDefault(main);
-    const settings = parseOrderSettings(settingsAt(main, origin.sha));
+    const settings = settingsAt(main, origin.sha).issues;
     if ("problems" in settings) {
       return halt("settings", settings.problems.join("; "));
     }

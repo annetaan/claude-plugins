@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { mergeResolver, SETTINGS_PATH } from "../plugins/annetaan/scripts/pure/settings-file.ts";
+import { parseSettings, SETTINGS_PATH } from "../plugins/annetaan/scripts/pure/settings-file.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const MANIFEST = "plugins/annetaan/.claude-plugin/plugin.json";
@@ -109,7 +109,7 @@ const unmerged = (cwd: string): readonly string[] =>
     .filter((line) => line !== "");
 
 const resolve = (cwd: string) => {
-  const resolver = mergeResolver(readFileSync(join(cwd, SETTINGS_PATH), "utf8"));
+  const { mergeResolver: resolver } = parseSettings(readFileSync(join(cwd, SETTINGS_PATH), "utf8"));
   assert.ok(resolver !== null, `${SETTINGS_PATH} names no merge-resolver`);
   return ran(cwd, "bash", "-c", `${resolver} "$@"`, "merge-resolver", ...unmerged(cwd));
 };
