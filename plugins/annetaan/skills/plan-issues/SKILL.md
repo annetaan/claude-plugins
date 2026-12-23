@@ -1,6 +1,6 @@
 ---
 name: plan-issues
-description: Plans a large request on GitHub. Has a planner cut it, usually one initiative from the repository's roadmap file, into planned issues shown in stages that can run in parallel, asks the plan-level questions, and files each as an issue labelled `planned`, holding its Goal, Design, Decisions and Out of scope, with the dependencies between them as native blocked-by relationships. Each planned issue is then carried by one workflow run. Use it only when the user names this skill or invokes /annetaan:plan-issues, or when a workflow run that ex-drive started loads it with `mode=express` to cut its issue without an approval, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
+description: Plans a large request on GitHub. Has a planner cut it, usually one initiative from the repository's roadmap file, into planned issues shown in stages, asks the plan-level questions, and files each as an issue labelled `planned`, holding its Goal, Design, Decisions and Out of scope, with the dependencies between them as native blocked-by relationships. Each planned issue is then carried by one workflow run. Use it only when the user names this skill or invokes /annetaan:plan-issues, or when a workflow run that ex-drive started loads it with `mode=express` to cut its issue without an approval, because it creates issues, relationships and labels on GitHub. Do not use it for a change a reviewer can judge as one pull request.
 ---
 
 # plan-issues
@@ -164,9 +164,9 @@ Show:
 - the stages, in this shape, each edge with the planner's reason:
 
   ```
-  Stage 1 (parallel): PI1 Retry settings / PI3 Logging cleanup
+  Stage 1: PI1 Retry settings / PI3 Logging cleanup
   Stage 2: PI2 Admin screen  (waits on PI1 — needs RetrySettings)
-  Stage 3: PI4 ...           (waits on PI2, PI3 — conflict: src/worker/)
+  Stage 3: PI4 ...           (waits on PI2 — needs AdminPage, on PI3 — needs LogFormat)
   ```
 
   and one line saying that the reasons stay in this conversation. Only the relationship between the issues is
