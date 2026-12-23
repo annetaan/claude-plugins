@@ -420,6 +420,7 @@ const endFrom = (
   assignees: found.assignees,
   labels: labelsOf(found),
   cutAtMs: cutAtFrom(number, found, terminals),
+  stopComment: null,
 });
 
 const PLANNED_ISSUE = 9;

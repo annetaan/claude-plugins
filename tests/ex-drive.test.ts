@@ -2408,97 +2408,72 @@ test("a round leaves an own orphan waiting in a held round and starts it in the 
   ]);
 });
 
-const RUN_JSON = (issue: number): string =>
-  JSON.stringify({
-    start: "abc",
-    entry: "standalone",
-    base: "main",
-    head: null,
-    level: "standard",
-    source: "default",
-    issue,
-    pr: null,
-    express: true,
-    driven: true,
-    decisions: "issue",
-    designSession: null,
-    phases: [],
-  });
-
 test("a round returns a stopped run with a comment, ask, and no assignee or driving, then removes its tab", () => {
-  const workdir = join(work, ".claude/worktrees/run-x/work-reports/2026-12-17-0000-abc");
-  mkdirSync(workdir, { recursive: true });
-  writeFileSync(join(workdir, "run.json"), RUN_JSON(5));
-  writeFileSync(
-    join(workdir, "design.md"),
-    "# Design\n\n## Open questions\n\n### 1. Which store?\n\nOnly you know: the budget.\n\n- [ ] Redis (recommended)\n\n## Acceptance criteria\n\n- ok\n",
+  setup({
+    terminals: [
+      drive(),
+      child("t2", "deps", null, true, "done"),
+      {
+        ...child("t3", "run", 5, true, "blocked"),
+        screen: "\u001b[1mDo you want to proceed?\u001b[0m\n",
+      },
+    ],
+    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
+    issues: judged([
+      plain(5, {
+        assignees: [ME],
+        labels: ["driving"],
+        prs: [{ url: "https://github.com/o/r/pull/50", isDraft: true, state: "OPEN" }],
+      }),
+      dashboardIssue(50),
+    ]),
+  });
+  const got = serveAsked();
+  assert.deepEqual(eventsOf(got.out).returned, ["the run asked a question 5"]);
+  const posted = fakeState().notes.filter((n) => n.issue === 5);
+  assert.equal(posted.length, 1);
+  const body = posted[0]?.body ?? "";
+  assert.ok(body.startsWith("**[ex-drive]** Returned: the run stopped."));
+  assert.match(body, /^- https:\/\/github\.com\/o\/r\/pull\/50 \(draft\)$/mu);
+  assert.doesNotMatch(body, /Do you want to proceed/u);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
+  const [announcedAt = -1, commentsAt = -1, issueAt = -1, editAt = -1] = giveBackCalls(got.calls);
+  inOrder([
+    announcedAt,
+    commentsAt,
+    issueAt,
+    got.calls.findIndex((call) =>
+      call.join(" ").startsWith("gh api repos/o/r/issues/5/comments -f"),
+    ),
+    callAt(got.calls, "gh issue edit 5 --add-label ask"),
+    editAt,
+  ]);
+  assert.equal(
+    got.calls.filter((call) => call.join(" ") === "gh api repos/o/r/issues/5").length,
+    1,
   );
-  try {
-    setup({
-      terminals: [
-        drive(),
-        child("t2", "deps", null, true, "done"),
-        {
-          ...child("t3", "run", 5, true, "blocked"),
-          screen: "\u001b[1mDo you want to proceed?\u001b[0m\n",
-        },
-      ],
-      tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
-      issues: judged([
-        plain(5, {
-          assignees: [ME],
-          labels: ["driving"],
-          prs: [{ url: "https://github.com/o/r/pull/50", isDraft: true, state: "OPEN" }],
-        }),
-        dashboardIssue(50),
-      ]),
-    });
-    const got = serveAsked();
-    assert.deepEqual(eventsOf(got.out).returned, ["the run asked a question 5"]);
-    const posted = fakeState().notes.filter((n) => n.issue === 5);
-    assert.equal(posted.length, 1);
-    const body = posted[0]?.body ?? "";
-    assert.ok(body.startsWith("**[ex-drive]** Returned: the workflow run stopped."));
-    assert.match(body, /^- https:\/\/github\.com\/o\/r\/pull\/50 \(draft\)$/mu);
-    assert.match(body, /### Open questions\n\n### 1\. Which store\?/u);
-    assert.doesNotMatch(body, /Do you want to proceed/u);
-    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
-    const [announcedAt = -1, commentsAt = -1, issueAt = -1, editAt = -1] = giveBackCalls(got.calls);
-    inOrder([
-      announcedAt,
-      commentsAt,
-      issueAt,
-      got.calls.findIndex((call) =>
-        call.join(" ").startsWith("gh api repos/o/r/issues/5/comments -f"),
-      ),
-      callAt(got.calls, "gh issue edit 5 --add-label ask"),
-      editAt,
-    ]);
-    assert.equal(
-      got.calls.filter((call) => call.join(" ") === "gh api repos/o/r/issues/5").length,
-      1,
-    );
-    assert.deepEqual(hcCalls(got.calls, "read"), []);
-    assert.deepEqual(hcCalls(got.calls, "kill"), [
-      ["kill", "--json", "t2"],
-      ["kill", "--json", "t3"],
-    ]);
-    assert.ok(hcCalls(got.calls, "rm").some((call) => call[2] === "t3"));
-    assert.match(ownComment(), /^Issues: none$/mu);
-    assert.doesNotMatch(ownComment(), /^Giving back: /mu);
-  } finally {
-    rmSync(join(work, ".claude/worktrees"), { recursive: true, force: true });
-  }
+  assert.deepEqual(hcCalls(got.calls, "read"), []);
+  assert.deepEqual(hcCalls(got.calls, "kill"), [
+    ["kill", "--json", "t2"],
+    ["kill", "--json", "t3"],
+  ]);
+  assert.ok(hcCalls(got.calls, "rm").some((call) => call[2] === "t3"));
+  assert.match(ownComment(), /^Issues: none$/mu);
+  assert.doesNotMatch(ownComment(), /^Giving back: /mu);
 });
 
-const returnedBody = (stopped: Terminal): { readonly body: string; readonly reads: number } => {
+const returnedBody = (
+  stopped: Terminal,
+  notes: readonly Note[] = [],
+): { readonly body: string; readonly reads: number } => {
   setup({
     terminals: [drive(), stopped],
     tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
+    notes,
   });
   const got = serveAsked();
-  const posted = fakeState().notes.filter((n) => n.issue === 5);
+  const posted = fakeState().notes.filter((n) => n.issue === 5 && n.body.startsWith(RETURN));
   assert.equal(posted.length, 1);
   return { body: posted[0]?.body ?? "", reads: hcCalls(got.calls, "read").length };
 };
@@ -2527,38 +2502,51 @@ test("a return comment holds nothing of the terminal", () => {
       argv: ["claude", "--session-id", SESSION, "--", "/annetaan:ex-workflow https://x/5"],
     });
     assert.deepEqual(body.split("\n\n").slice(0, 3), [
-      "**[ex-drive]** Returned: the workflow run stopped.",
+      "**[ex-drive]** Returned: the run stopped.",
       sentences[outcome],
-      `The details are in the run's session. To open it, run \`claude --resume ${SESSION}\` in this repository's clone on the machine that ran it.`,
+      `To open the run's session, run \`claude --resume ${SESSION}\` in this repository's clone on the machine that ran it.`,
     ]);
     assert.doesNotMatch(body, /どうしますか|\/Users\/someone\/private/u, outcome);
     assert.equal(reads, 0, outcome);
   }
 });
 
-test("a question written to questions.md is in the return comment", () => {
-  const workdir = join(work, ".claude/worktrees/run-x/work-reports/2026-12-17-0000-abc");
-  mkdirSync(workdir, { recursive: true });
-  writeFileSync(join(workdir, "run.json"), RUN_JSON(5));
-  writeFileSync(
-    join(workdir, "questions.md"),
-    "### The design is not feasible. What happens to the issue?\n\nOnly you know: whether it is still wanted.\n\n- Close it (recommended): nothing is built\n- Rewrite it: a new run starts\n\n### Which branch?\n\n- main\n\nAnswered: main\n",
-  );
-  try {
-    for (const status of [
-      { state: "blocked", kind: "question" },
-      { state: "done" },
-      { state: "error" },
-    ]) {
-      const { body } = returnedBody({ ...child("t3", "run", 5, true, null), status });
-      assert.match(
-        body,
-        /### Open questions\n\n### The design is not feasible\. What happens to the issue\?\n\nOnly you know: whether it is still wanted\.\n\n- Close it \(recommended\): nothing is built\n- Rewrite it: a new run starts\n\nThe details are in/u,
-      );
-      assert.doesNotMatch(body, /Which branch|Answered:|did not write its question down/u);
-    }
-  } finally {
-    rmSync(join(work, ".claude/worktrees"), { recursive: true, force: true });
+const stopNote = (id: number, agoMs: number, login = ME, before = ""): Note =>
+  note(id, 5, login, `${before}**[stopped]**\n\n### Which store?\n\n- Redis\n`, agoMs);
+
+const askedRun = (): Terminal => ({
+  ...stoppedAgo("t3", 5),
+  status: { state: "blocked", kind: "question" },
+});
+
+test("a return comment links the stopped comment newer than the run", () => {
+  assert.equal(existsSync(join(work, ".claude/worktrees")), false);
+  for (const status of [
+    { state: "blocked", kind: "question" },
+    { state: "done" },
+    { state: "error" },
+  ]) {
+    const { body } = returnedBody({ ...askedRun(), status }, [
+      stopNote(7, 120_000),
+      stopNote(8, 60_000),
+      note(9, 5, ME, "Fine.", 30_000),
+    ]);
+    assert.match(body, /^Details: https:\/\/github\.com\/o\/r\/issues\/5#issuecomment-8$/mu);
+    assert.doesNotMatch(body, /issuecomment-7|Which store|posted no question/u);
+  }
+});
+
+test("a return with no stopped comment links none", () => {
+  const cases: readonly (readonly [string, readonly Note[]])[] = [
+    ["none", []],
+    ["older than the run", [stopNote(7, 3_600_000)]],
+    ["of another login", [stopNote(7, 60_000, "rival")]],
+    ["quoted further down", [stopNote(7, 60_000, ME, "I saw this:\n\n")]],
+  ];
+  for (const [name, notes] of cases) {
+    const { body } = returnedBody(askedRun(), notes);
+    assert.doesNotMatch(body, /Details:|issuecomment/u, name);
+    assert.match(body, /The run posted no question on the issue: ask the session/u, name);
   }
 });
 
@@ -3824,7 +3812,7 @@ const stoppedRun = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
   });
 };
 
-const RETURN = "**[ex-drive]** Returned: the workflow run stopped.";
+const RETURN = "**[ex-drive]** Returned: the run stopped.";
 
 test("a return whose ask edit failed once keeps its tab, goes on, and posts its comment once", () => {
   stoppedRun({ notes: [note(7, 5, ME, RETURN, 3_600_000), note(8, 5, "rival", RETURN, 1_000)] });
@@ -4064,26 +4052,18 @@ test("the tab of a run that cut its issue, closed by hand, is released with no l
   assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
 });
 
-test("a run that asked a question before the cut is returned with ask and the question", () => {
-  const workdir = join(work, ".claude/worktrees/run-x/work-reports/2026-12-17-0000-abc");
-  mkdirSync(workdir, { recursive: true });
-  writeFileSync(join(workdir, "run.json"), RUN_JSON(5));
-  writeFileSync(
-    join(workdir, "questions.md"),
-    "### Is the old format still read?\n\n- Yes\n- No\n",
-  );
-  try {
-    cutRun({ issues: judged([plain(5, { assignees: [ME], labels: ["driving"] })]) });
-    const got = serveAsked();
-    assert.deepEqual(eventsOf(got.out).returned, ["the run ended with its issue still open 5"]);
-    assert.deepEqual(eventsOf(got.out).cut, []);
-    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
-    const posted = fakeState().notes.filter((n) => n.issue === 5);
-    assert.equal(posted.length, 1);
-    assert.match(posted[0]?.body ?? "", /### Is the old format still read\?\n\n- Yes\n- No/u);
-  } finally {
-    rmSync(join(work, ".claude/worktrees"), { recursive: true, force: true });
-  }
+test("a run that asked a question before the cut is returned with ask and a link to the question", () => {
+  cutRun({
+    issues: judged([plain(5, { assignees: [ME], labels: ["driving"] })]),
+    notes: [stopNote(7, 60_000)],
+  });
+  const got = serveAsked();
+  assert.deepEqual(eventsOf(got.out).returned, ["the run ended with its issue still open 5"]);
+  assert.deepEqual(eventsOf(got.out).cut, []);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
+  const posted = fakeState().notes.filter((n) => n.issue === 5 && n.body.startsWith(RETURN));
+  assert.equal(posted.length, 1);
+  assert.match(posted[0]?.body ?? "", /^Details: \S+\/5#issuecomment-7$/mu);
 });
 
 const comesBackWithAsk = (issues: readonly FakeIssue[], notes: readonly Note[] = []): void => {
@@ -4829,7 +4809,7 @@ const labelEvent = (event: string, actor: string, more: Partial<LabelEvent> = {}
 const LOST_RETURN: readonly LabelEvent[] = [
   labelEvent("assigned", ME),
   labelEvent("labeled", ME, { label: "driving" }),
-  labelEvent("commented", "rival", { body: "**[ex-drive]** Returned: the workflow run stopped." }),
+  labelEvent("commented", "rival", { body: "**[ex-drive]** Returned: the run stopped." }),
   labelEvent("commented", "ann", { body: "hello" }),
   labelEvent("labeled", "rival", { label: "ask" }),
   labelEvent("unlabeled", "rival", { label: "driving" }),

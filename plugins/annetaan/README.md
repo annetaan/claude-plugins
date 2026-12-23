@@ -533,15 +533,16 @@ cleaned up, unless the issue is assigned to another account by then: the drive c
 ends with the issue open: the drive takes your account and `driving` off it, closes the tab and writes nothing else on
 it. Any other run that asks a question, stops on an error, ends with its issue open, or whose Claude Code exits is
 handed back to you on its issue. When the issue is still yours, the drive posts one `**[ex-drive]**` comment there with
-what the run needs from you: the questions it wrote down and nobody answered, the open review findings and the draft
-pull request, the reason it wrote into `IMPOSSIBLE.md`, which kind of stop it was, such as a permission prompt or the
-usage limit, and the `claude --resume` command that opens its session. Nothing on its screen is copied. Then it adds
-`ask`, takes your account and `driving` off the issue and closes the tab, leaving draft pull requests and branches as
-they are. Answer on the issue and remove `ask` to give it back to the drives. You can also resume the run in its session
-or a new one. It then merges nothing by itself, because its drive no longer holds the issue: the pull request stays
-open, and you merge it. When nothing can start, the drive prints a
-digest: the pull requests merged in the last 24 hours and what waits on you, then goes on looking. It says that nothing
-waits on you only when no issue holds back others that way either.
+which kind of stop it was, such as a question, a permission prompt or the usage limit, the open pull requests, a link to
+the run's own `**[stopped]**` comment, and the `claude --resume` command that opens its session. In that comment the run
+says what it needs from you: the questions nobody answered, the review findings left open, or why it stopped with no
+pull request. A run that stops in another way, such as on an API error, posts none. Nothing on its screen is copied.
+Then it adds `ask`, takes your account and `driving` off the issue and closes the tab, leaving draft pull requests and
+branches as they are. Answer on the issue and remove `ask` to give it back to the drives. You can also resume the run in
+its session or a new one. It then merges nothing by itself, because its drive no longer holds the issue: the pull
+request stays open, and you merge it. When nothing can start, the drive prints a digest: the pull requests merged in the
+last 24 hours and what waits on you, then goes on looking. It says that nothing waits on you only when no issue holds
+back others that way either.
 
 To end the drive, run `/annetaan:ex-drive stop` in any Claude Code session of the clone. From then on it starts neither a
 run nor ex-deps. It sees its runs through, closing, handing back and cleaning up as always, and ends by itself once none

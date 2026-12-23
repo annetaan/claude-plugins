@@ -38,6 +38,7 @@ const end = (
   assignees,
   labels,
   cutAtMs: null,
+  stopComment: null,
 });
 
 const stepOf = (

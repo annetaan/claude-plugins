@@ -38,7 +38,7 @@ Express: this run asks the user only a question that cannot be taken back, and c
 When the plan comes back, check the tree and the `Only you know:` lines as `SKILL.md` says. Then, for each open question:
 
 - **`Answered: <option> (by model)`**: ask nothing. The planner ticked that option in `## Decisions` of the planned issue, with a `Decided:` line that ends in `(by model)`, and the run of that issue reports the answer as its own.
-- **`Cannot be taken back: <what>`**: write it into `<WORKDIR>/questions.md` and ask it, as **A question to the user** in `<plugin>/skills/workflow/SKILL.md` says. Nothing is filed until the answer is there. `ex-drive` returns `#<n>` with the question when nobody answers. An answer goes to the planner, as in `SKILL.md`.
+- **`Cannot be taken back: <what>`**: post it on `#<n>` and ask it, as **A question to the user** in `<plugin>/skills/workflow/SKILL.md` says. Nothing is filed until the answer is there. `ex-drive` returns `#<n>` with a link to the question when nobody answers. An answer goes to the planner, as in `SKILL.md`.
 - **Neither line**: back to the planner.
 
 Getting it wrong: the planner asks which of two layouts a screen gets and recommends one, and the session asks the user. A layout can be changed later, so the recommended answer stands.

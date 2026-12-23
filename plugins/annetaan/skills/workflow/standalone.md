@@ -130,7 +130,7 @@ By how it ends (**How it ends** in `<plugin>/skills/plan-issues/express.md`):
 - **`whole`**: send the design session `The issue is not cut: design it whole` the same way, and go on at "When the design comes
   back".
 - **`halfway`**: take **Recording a stop** with `cut-failed` and the `message` as `--check`, then **Report to the
-  user**. Remove nothing: `ex-drive` reads the run's record in `<WT>` for its comment on the issue.
+  user**. Remove nothing.
 
 **`Nothing left:`** says that the planned issues of an issue that was cut already did all of it. The evidence is
 `<WORKDIR>/nothing-left.md`:
@@ -284,8 +284,8 @@ because nothing was left, records nothing either: neither is a stop (**A cut, or
 
    The answers give `--missing vague`, `--missing check` and `--missing model`. `Skip` gives no `--missing`. An answer
    under Other goes as `--missing "<the answer>"`, and what the user already said goes the same way.
-2. **Record it**, with the reason of the stop, and `--check` in the repository's language, because `ex-drive` posts it
-   on the issue:
+2. **Record it**, with the reason of the stop, and `--check` in the repository's language, because an express run
+   posts it on the issue:
 
    ```bash
    <plugin>/scripts/flow.sh impossible <WT> --reason <reason> [--check "<what stopped it>"] [--missing <answer>]

@@ -16,4 +16,6 @@ export const DEPS_RECORD = `${DEPS_MARKER} Dependencies`;
 
 export const NOTHING_LEFT_COMMENT = "**[workflow]** Nothing left";
 
+export const STOP_COMMENT = "**[stopped]**";
+
 export const CUT_COMMENT = "**[plan-issues]** Cut";

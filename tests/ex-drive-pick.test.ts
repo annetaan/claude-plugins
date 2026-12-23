@@ -361,6 +361,7 @@ const end = (number: number, closedAtMs: number | null = null): IssueEnd => ({
   assignees: [ME],
   labels: ["driving"],
   cutAtMs: null,
+  stopComment: null,
 });
 
 const issue = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({

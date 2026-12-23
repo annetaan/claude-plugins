@@ -431,6 +431,14 @@ const issuesByAlias = (
                     labels: namesOf(i.labels),
                   })),
               },
+              comments: {
+                nodes: notesOn(state, issue.number).map(({ id, login, body, created_at }) => ({
+                  url: `${urlOf(issue.number)}#issuecomment-${id}`,
+                  body,
+                  createdAt: created_at,
+                  author: { login },
+                })),
+              },
               closedByPullRequestsReferences: { nodes: issue.prs },
             },
       ]),

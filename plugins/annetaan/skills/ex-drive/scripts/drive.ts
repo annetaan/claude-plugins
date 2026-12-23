@@ -1,15 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  closeSync,
-  constants,
-  existsSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  readSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { closeSync, constants, existsSync, openSync, readSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { isatty } from "node:tty";
 import { mainWorktree } from "../../../scripts/clone.ts";
@@ -67,8 +57,6 @@ import {
   type RoomLine,
   type WindowLine,
 } from "../../../scripts/pure/room.ts";
-import { IMPOSSIBLE_FILE, parseImpossibleFile } from "../../../scripts/pure/impossible.ts";
-import { parseRecord } from "../../../scripts/pure/run-record.ts";
 import { countOf } from "../../../scripts/pure/text.ts";
 import { versionOf, versionText, type PluginVersion } from "../../../scripts/pure/version.ts";
 import { ended, entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
@@ -214,7 +202,8 @@ import {
   renderReturnComment,
   returnContextOf,
   returnedSince,
-  type ReturnOutcome,
+  returnSourcesOf,
+  stopCommentOf,
 } from "./pure/return-comment.ts";
 import {
   hasEvents,
@@ -618,6 +607,14 @@ type EndNode = {
       readonly labels: { readonly nodes: readonly { readonly name: string }[] };
     }[];
   };
+  readonly comments: {
+    readonly nodes: readonly {
+      readonly url: string;
+      readonly body: string;
+      readonly createdAt: string;
+      readonly author: { readonly login: string } | null;
+    }[];
+  };
   readonly closedByPullRequestsReferences: {
     readonly nodes: readonly {
       readonly url: string;
@@ -646,7 +643,7 @@ const readEnds = (
   }
   const fields = numbers.map(
     (n) =>
-      `i${n}: issue(number: ${n}) { number url state closedAt assignees(first: 20) { nodes { login } } labels(first: 100) { nodes { name } } subIssues(first: 50) { nodes { state createdAt author { login } labels(first: 50) { nodes { name } } } } closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { url isDraft state } } }`,
+      `i${n}: issue(number: ${n}) { number url state closedAt assignees(first: 20) { nodes { login } } labels(first: 100) { nodes { name } } subIssues(first: 50) { nodes { state createdAt author { login } labels(first: 50) { nodes { name } } } } comments(last: 100) { nodes { url body createdAt author { login } } } closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { url isDraft state } } }`,
   );
   const slash = full.indexOf("/");
   const result = run([
@@ -690,6 +687,15 @@ const readEnds = (
                     login: author?.login ?? null,
                     createdAtMs: Date.parse(createdAt),
                     labels: labels.nodes.map((label) => label.name),
+                  })),
+                  login,
+                ),
+                stopComment: stopCommentOf(
+                  node.comments.nodes.map(({ url, body, createdAt, author }) => ({
+                    url,
+                    body,
+                    createdAtMs: Date.parse(createdAt),
+                    login: author?.login ?? null,
                   })),
                   login,
                 ),
@@ -1073,55 +1079,6 @@ const gaveBack = (
   );
 };
 
-const textAt = (path: string): string | null =>
-  existsSync(path) ? readFileSync(path, "utf8") : null;
-
-const dirsIn = (dir: string): readonly string[] =>
-  existsSync(dir)
-    ? readdirSync(dir, { withFileTypes: true })
-        .filter((found) => found.isDirectory())
-        .map((found) => join(dir, found.name))
-    : [];
-
-const workdirOf = (main: string, n: number, sinceMs: number): string | null =>
-  dirsIn(join(main, ".claude/worktrees"))
-    .flatMap((worktree) => dirsIn(join(worktree, "work-reports")))
-    .flatMap((dir) => {
-      const path = join(dir, "run.json");
-      if (!existsSync(path)) {
-        return [];
-      }
-      const mtime = statSync(path).mtimeMs;
-      const record = parseRecord(readFileSync(path, "utf8"));
-      return mtime >= sinceMs && record !== null && record.issue === n ? [{ dir, mtime }] : [];
-    })
-    .toSorted((a, b) => b.mtime - a.mtime)[0]?.dir ?? null;
-
-const returnBody = (
-  main: string,
-  terminal: Run,
-  outcome: ReturnOutcome,
-  end: IssueEnd | undefined,
-): string => {
-  const workdir = workdirOf(main, terminal.issue, terminal.createdMs);
-  const report = workdir === null ? null : `work-reports/${basename(workdir)}`;
-  const entry =
-    report === null
-      ? undefined
-      : parseImpossibleFile(textAt(join(main, IMPOSSIBLE_FILE)) ?? "").find(
-          (found) => found.report === report,
-        );
-  return renderReturnComment(
-    returnContextOf(outcome, terminal, {
-      prs: end?.prs ?? [],
-      designMd: workdir === null ? null : textAt(join(workdir, "design.md")),
-      questionsMd: workdir === null ? null : textAt(join(workdir, "questions.md")),
-      notApproved: workdir === null ? null : textAt(join(workdir, "not-approved.md")),
-      impossible: entry === undefined ? null : { reason: entry.reason, check: entry.check },
-    }),
-  );
-};
-
 type Drive = { readonly own: CoreDetail; readonly main: string };
 
 const selfOf = (): string => {
@@ -1364,7 +1321,12 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         }
       } else {
         const done = attempted(way.kind === "Release" ? "release" : "return", n, () => {
-          const body = way.kind === "Return" ? returnBody(main, way.run, way.outcome, end) : "";
+          const body =
+            way.kind === "Return"
+              ? renderReturnComment(
+                  returnContextOf(way.outcome, way.run, returnSourcesOf(end, way.run)),
+                )
+              : "";
           const ended = gaveBack(place, main, way.run, way.kind, body, askEnsured);
           const told = ended === "unreturned" && way.kind === "Finish" ? way.unreturned : ended;
           if (told === "superseded") {

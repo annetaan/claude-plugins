@@ -61,12 +61,10 @@ import {
   type TickState,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
-  extractUnansweredQuestions,
-  MAX_COMMENT_CHARS,
   renderReturnComment,
   returnContextOf,
+  returnSourcesOf,
   type ReturnContext,
-  type ReturnSources,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/return-comment.ts";
 
 const VERSION: PluginVersion = { version: "0.162.0", released: true };
@@ -392,6 +390,7 @@ test("wayOf tells nothing of a closed tab whose release took only the login off,
     assignees: [],
     labels: ["driving"],
     cutAtMs: null,
+    stopComment: null,
   };
   const told = (
     more: Partial<IssueEnd>,
@@ -430,6 +429,7 @@ test("wayOf tells a half-released run that cut its issue as cut, unless its tab 
     assignees: [],
     labels: ["driving"],
     cutAtMs: 1,
+    stopComment: null,
   };
   const toldOf = (more: Partial<IssueEnd>, run: DriveTerminal, shown: readonly string[]) =>
     wayOf({ terminal: run, outcome: "superseded" }, { ...end, ...more }, new Set(shown));
@@ -464,6 +464,7 @@ test("wayOf finishes the return of a run whose last edit left driving, and tells
     assignees: [],
     labels: ["ask", "driving"],
     cutAtMs: null,
+    stopComment: null,
   };
   const finish = { to: "give-back", kind: "Finish", run: terminal, outcome: "exited" };
   const lost = { terminal, outcome: "superseded" } as const;
@@ -1172,6 +1173,7 @@ const endOf = ({ number, url, assignees, labels }: OpenIssue): IssueEnd => ({
   assignees,
   labels,
   cutAtMs: null,
+  stopComment: null,
 });
 
 const readBy = (
@@ -1437,65 +1439,6 @@ test("the queue body and the dashboard body stay within BODY_LIMIT and say how m
   assert.equal(dashboard.match(/^- and [0-9]+ more$/gmu)?.length, 6);
 });
 
-const DESIGN = `# Design
-
-## Goal
-
-x
-
-## Open questions
-
-### 1. Which store?
-
-Only you know: the budget.
-Cannot be taken back: data is written.
-
-- [ ] Redis (recommended)
-  - fast
-- [ ] Postgres
-
-### 2. Which name?
-
-Only you know: the callers.
-
-Answered: \`bar\`
-
-### 3. Which port?
-
-- [ ] 80
-
-## Acceptance criteria
-
-- ok
-`;
-
-test("extractUnansweredQuestions keeps only blocks with no Answered line", () => {
-  assert.deepEqual(extractUnansweredQuestions(DESIGN), [
-    [
-      "### 1. Which store?",
-      "",
-      "Only you know: the budget.",
-      "Cannot be taken back: data is written.",
-      "",
-      "- [ ] Redis (recommended)",
-      "  - fast",
-      "- [ ] Postgres",
-    ].join("\n"),
-    "### 3. Which port?\n\n- [ ] 80",
-  ]);
-  assert.deepEqual(extractUnansweredQuestions("# Design\n\n## Goal\n\nx\n"), []);
-  assert.deepEqual(
-    extractUnansweredQuestions("## Open questions\n\n### 1. A?\n\nAnswered: yes\n"),
-    [],
-  );
-  assert.deepEqual(
-    extractUnansweredQuestions(
-      "## 5. Open questions\n\n### Q1. Drop it?\n\n- Drop (recommended)\n\n### Q2. Name?\n\nAnswered: owner (by model)\n\n## 6. Model decisions\n\nnone\n",
-    ),
-    ["### Q1. Drop it?\n\n- Drop (recommended)"],
-  );
-});
-
 test("stopKindOf names the three kinds of a blocked session", () => {
   for (const kind of ["question", "permission", "auth"]) {
     assert.equal(stopKindOf({ state: "blocked", kind, msg: "approve Bash: ls /Users/x" }), kind);
@@ -1536,143 +1479,94 @@ const BARE: ReturnContext = {
   stop: null,
   session: null,
   prs: [],
-  unansweredQuestions: null,
-  notApproved: null,
-  impossible: null,
+  stopCommentUrl: null,
 };
 
-test("renderReturnComment names the stop and the session", () => {
-  const partsOf = (more: Partial<ReturnContext>): readonly string[] =>
-    renderReturnComment({ ...BARE, ...more }).split("\n\n");
-  const unknown = "The details are in the run's session on the machine that ran it.";
-  const first = "**[ex-drive]** Returned: the workflow run stopped.";
-  const outcomes: readonly (readonly [ReturnContext["outcome"], string])[] = [
-    ["asks", "It waits on an answer only you can give."],
-    ["error", "It hit an error."],
-    ["ended", "It ended without merging."],
-    ["exited", "Claude Code exited while the issue was still open."],
-  ];
-  for (const [outcome, sentence] of outcomes) {
-    assert.deepEqual(partsOf({ outcome }), [first, sentence, unknown, CLOSING]);
-  }
-  const stops: readonly (readonly [StopKind, string])[] = [
-    ["question", "It asked a question."],
-    ["permission", "It waits on a permission for a command or a tool."],
-    ["auth", "It waits on a login to Claude Code."],
-    ["usage-limit", "It hit an error: the usage limit was reached."],
-    ["asleep", "It hit an error: the computer went to sleep in the middle of an answer."],
-    ["api", "It hit an error: the Claude API failed or did not answer."],
-    ["model", "It hit an error: the model is not available."],
-  ];
-  for (const [stop, sentence] of stops) {
-    assert.equal(partsOf({ stop })[1], sentence);
-  }
-  const resume =
-    "The details are in the run's session. To open it, run `claude --resume 1-2` in this repository's clone on the machine that ran it.";
-  const unwritten =
-    "The run did not write its question down, and the session may not hold it: ask the session what it needs.";
-  assert.equal(partsOf({ session: "1-2", stop: "permission" })[2], resume);
-  assert.equal(partsOf({ session: "1-2", stop: "question" })[2], `${resume} ${unwritten}`);
-  assert.equal(partsOf({ stop: "question" })[2], `${unknown} ${unwritten}`);
-  assert.deepEqual(
-    partsOf({ session: "1-2", stop: "question", unansweredQuestions: "### Q?" }).slice(2),
-    ["### Open questions", "### Q?", resume, CLOSING],
-  );
-});
+const OUTCOMES: readonly (readonly [ReturnContext["outcome"], string])[] = [
+  ["asks", "It waits on an answer only you can give."],
+  ["error", "It hit an error."],
+  ["ended", "It ended without merging."],
+  ["exited", "Claude Code exited while the issue was still open."],
+];
 
-test("renderReturnComment of oversized sections stays within MAX_COMMENT_CHARS and keeps the header, PRs, reason and closing line", () => {
-  const ctx: ReturnContext = {
-    outcome: "exited",
-    stop: null,
-    session: "1-2",
-    prs: [{ url: "https://github.com/o/r/pull/9", draft: true, state: "OPEN" }],
-    unansweredQuestions: `### 1. Q?\n\n${"q".repeat(40_000)}`,
-    notApproved: `START${"n".repeat(40_000)}`,
-    impossible: { reason: "round-cap", check: "bash tests/run.sh" },
-  };
-  const text = renderReturnComment(ctx);
-  assert.ok(text.length <= MAX_COMMENT_CHARS, String(text.length));
-  assert.ok(text.startsWith("**[ex-drive]** Returned: the workflow run stopped.\n\n"));
-  assert.match(text, /^Claude Code exited while the issue was still open\.$/mu);
-  assert.match(text, /^- https:\/\/github\.com\/o\/r\/pull\/9 \(draft\)$/mu);
-  assert.match(text, /^Reason: `round-cap`$/mu);
-  assert.match(text, /^Check: bash tests\/run\.sh$/mu);
-  const end = `To open it, run \`claude --resume 1-2\` in this repository's clone on the machine that ran it.\n\n${CLOSING}`;
-  assert.ok(text.endsWith(end));
-  assert.match(text, /characters left out\)/u);
-  for (const maxChars of [3_000, 20_000, 50_000, 90_000, 200_000]) {
-    const cut = renderReturnComment(ctx, maxChars);
-    assert.ok(cut.length <= maxChars, `${cut.length} > ${maxChars}`);
-    assert.ok(cut.endsWith(end), String(maxChars));
-  }
-  const room = renderReturnComment({
-    ...ctx,
-    unansweredQuestions: null,
-    notApproved: `FIRST LINE\n${"n".repeat(70_000)}`,
-  });
-  assert.ok(room.length <= MAX_COMMENT_CHARS);
-  assert.match(room, /\n\nFIRST LINE\nnnn+\n\n… \([0-9]+ characters left out\)\n\n/u);
-  const small = renderReturnComment({
-    ...ctx,
-    unansweredQuestions: "### 1. Q?",
-    notApproved: "finding",
-  });
-  assert.match(
-    small,
-    /### Open questions\n\n### 1\. Q\?\n\n### Review findings left open\n\nfinding/u,
-  );
-  assert.doesNotMatch(small, /left out/u);
-  const tiny = renderReturnComment(ctx, 50);
-  assert.equal(tiny.length, 50);
-});
+const STOPS: readonly (readonly [StopKind, string])[] = [
+  ["question", "It asked a question."],
+  ["permission", "It waits on a permission for a command or a tool."],
+  ["auth", "It waits on a login to Claude Code."],
+  ["usage-limit", "It hit an error: the usage limit was reached."],
+  ["asleep", "It hit an error: the computer went to sleep in the middle of an answer."],
+  ["api", "It hit an error: the Claude API failed or did not answer."],
+  ["model", "It hit an error: the model is not available."],
+];
 
-const SOURCES: ReturnSources = {
-  prs: [
-    { url: "https://github.com/o/r/pull/9", draft: true, state: "OPEN" },
-    { url: "https://github.com/o/r/pull/8", draft: false, state: "CLOSED" },
-  ],
-  designMd: DESIGN,
-  questionsMd: "### Drop the issue?\n\n- Drop\n\n### Go on?\n\nAnswered: yes\n",
-  notApproved: "a finding",
-  impossible: { reason: "feasibility", check: "none" },
-};
+const STOP_URL = "https://github.com/o/r/issues/5#issuecomment-9";
 
-const RUN = { stop: "question", session: "1-2" } as const;
-
-test("returnContextOf picks the sources per outcome", () => {
-  const open9 = [{ url: "https://github.com/o/r/pull/9", draft: true, state: "OPEN" }];
-  const pick = (ctx: ReturnContext) => [ctx.notApproved, ctx.impossible?.reason ?? null];
-  const asks = returnContextOf("asks", RUN, SOURCES);
-  assert.deepEqual(asks.prs, open9);
-  assert.deepEqual([asks.stop, asks.session], ["question", "1-2"]);
-  assert.deepEqual(pick(asks), [null, null]);
-  assert.deepEqual(pick(returnContextOf("ended", RUN, SOURCES)), ["a finding", null]);
-  assert.deepEqual(
-    pick(
-      returnContextOf("ended", RUN, {
-        ...SOURCES,
-        prs: [{ url: "https://github.com/o/r/pull/7", draft: false, state: "OPEN" }],
-      }),
+test("renderReturnComment is the stop, the pull requests, the details, the session and the closing line, in that order", () => {
+  const cases = [
+    ...OUTCOMES.map(([outcome, sentence]) => ({ outcome, stop: null, sentence })),
+    ...OUTCOMES.flatMap(([outcome]) =>
+      STOPS.map(([stop, sentence]) => ({ outcome, stop, sentence })),
     ),
-    [null, "feasibility"],
-  );
-  assert.deepEqual(pick(returnContextOf("error", RUN, SOURCES)), [null, "feasibility"]);
-  assert.deepEqual(pick(returnContextOf("exited", RUN, SOURCES)), ["a finding", "feasibility"]);
-  assert.equal(returnContextOf("exited", RUN, SOURCES).outcome, "exited");
+  ];
+  const prs = [
+    { url: "https://github.com/o/r/pull/9", draft: true, state: "OPEN" },
+    { url: "https://github.com/o/r/pull/7", draft: false, state: "OPEN" },
+  ];
+  const listed =
+    "Pull requests:\n- https://github.com/o/r/pull/9 (draft)\n- https://github.com/o/r/pull/7";
+  const unposted = " The run posted no question on the issue: ask the session what it needs.";
+  for (const { outcome, stop, sentence } of cases) {
+    for (const stopCommentUrl of [null, STOP_URL]) {
+      const extra = stop === "question" && stopCommentUrl === null ? unposted : "";
+      const first = ["**[ex-drive]** Returned: the run stopped.", sentence];
+      const details = stopCommentUrl === null ? [] : [`Details: ${STOP_URL}`];
+      assert.equal(
+        renderReturnComment({ ...BARE, outcome, stop, stopCommentUrl }),
+        [
+          ...first,
+          ...details,
+          `The run's session is on the machine that ran it.${extra}`,
+          CLOSING,
+        ].join("\n\n"),
+      );
+      assert.equal(
+        renderReturnComment({ outcome, stop, session: "1-2", prs, stopCommentUrl }),
+        [
+          ...first,
+          listed,
+          ...details,
+          `To open the run's session, run \`claude --resume 1-2\` in this repository's clone on the machine that ran it.${extra}`,
+          CLOSING,
+        ].join("\n\n"),
+      );
+    }
+  }
 });
 
-test("returnContextOf gives the unanswered questions of design.md, then those of questions.md, for every outcome", () => {
-  const questions = [
-    "### 1. Which store?\n\nOnly you know: the budget.\nCannot be taken back: data is written.\n\n- [ ] Redis (recommended)\n  - fast\n- [ ] Postgres",
-    "### 3. Which port?\n\n- [ ] 80",
-    "### Drop the issue?\n\n- Drop",
-  ].join("\n\n");
-  for (const outcome of ["asks", "error", "ended", "exited"] as const) {
-    assert.equal(returnContextOf(outcome, RUN, SOURCES).unansweredQuestions, questions);
+test("returnContextOf keeps the open pull requests, and the stopped comment that is not older than the run", () => {
+  const open = { url: "https://github.com/o/r/pull/9", draft: true, state: "OPEN" };
+  const closed = { url: "https://github.com/o/r/pull/8", draft: false, state: "CLOSED" };
+  const run = { stop: "question", session: "1-2", createdMs: 1_000 } as const;
+  const contextAt = (createdAtMs: number | null): ReturnContext =>
+    returnContextOf(
+      "exited",
+      run,
+      returnSourcesOf(
+        {
+          prs: [open, closed],
+          stopComment: createdAtMs === null ? null : { url: STOP_URL, createdAtMs },
+        },
+        run,
+      ),
+    );
+  const wanted = { outcome: "exited", stop: "question", session: "1-2", prs: [open] };
+  for (const [createdAtMs, stopCommentUrl] of [
+    [null, null],
+    [999, null],
+    [1_000, STOP_URL],
+    [1_001, STOP_URL],
+  ] as const) {
+    assert.deepEqual(contextAt(createdAtMs), { ...wanted, stopCommentUrl });
   }
-  assert.equal(
-    returnContextOf("asks", RUN, { ...SOURCES, designMd: null, questionsMd: null })
-      .unansweredQuestions,
-    null,
-  );
+  assert.deepEqual(returnSourcesOf(undefined, run), { prs: [], stopCommentUrl: null });
 });

@@ -46,6 +46,7 @@ case "$1 $2" in
   "issue edit")
     if [ -e "$FAKE/view-$3.after" ]; then cp "$FAKE/view-$3.after" "$FAKE/view-$3"; fi ;;
   "issue comment")
+    if [ -e "$FAKE/comment-fail" ]; then echo "HTTP 502" >&2; exit 1; fi
     case " $* " in *" --body-file - "*) cat > "$FAKE/posted-$3" ;; esac
     echo "https://github.com/o/r/issues/$3#issuecomment-1" ;;
   "api -X")
@@ -684,6 +685,33 @@ test("usage errors exit 1 and write nothing", () => {
   assert.deepEqual(ghLog(), []);
 });
 
+test("stopped posts the marker, an empty line and the file, prints the comment's URL and writes nothing else, and exits 1 with gh's message when the post fails", () => {
+  setup();
+  const text = "### Which store?\n\n- Redis (recommended)\n- どちらでも\n";
+  const path = join(tmp, "stopped.md");
+  writeFileSync(path, text);
+  assert.deepEqual(printed(issue("stopped", "5", path)), {
+    status: "ok",
+    number: 5,
+    url: "https://github.com/o/r/issues/5#issuecomment-1",
+  });
+  assert.equal(read(join(fake, "posted-5")), `**[stopped]**\n\n${text}`);
+  assert.deepEqual(ghLog(), ["issue comment 5 --body-file -"]);
+  writeFileSync(join(fake, "comment-fail"), "");
+  const failed = issue("stopped", "5", path);
+  rmSync(join(fake, "comment-fail"));
+  assert.deepEqual([failed.code, failed.stdout], [1, ""]);
+  assert.match(failed.stderr, /^issue: gh issue comment 5 --body-file - failed: HTTP 502$/mu);
+  clearLog();
+  for (const args of [
+    ["stopped", "5"],
+    ["stopped", "5", join(tmp, "none.md")],
+  ]) {
+    assert.equal(issue(...args).code, 1, args.join(" "));
+  }
+  assert.deepEqual(ghLog(), []);
+});
+
 test("issue.sh --help exits 0 and gives the output of each write, each stop and the order of the checks", () => {
   for (const flag of ["--help", "-h"]) {
     const result = spawnSync("bash", [script, flag], { encoding: "utf8" });
@@ -695,6 +723,7 @@ test("issue.sh --help exits 0 and gives the output of each write, each stop and 
       'design                   "action"',
       'cut                      "issues":[{"id","number","url"}...]',
       'nothing-left             "number","url"',
+      'stopped                  "number","url"',
       "closed        ",
       'malformed     "lines"',
       'lint          "reasons":[{"code","fix"}...]',

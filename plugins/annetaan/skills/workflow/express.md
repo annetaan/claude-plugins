@@ -26,7 +26,7 @@ Ask no question. Each path in `unlisted` takes the option the question would mar
 
 ## The open questions and the start message
 
-The design session writes `Answered: <option> (by model)` under each open question that can be taken back, and `Cannot be taken back: <what>` under each that cannot. Ask with `AskUserQuestion`, as `standalone.md` says, only the questions with no `Answered:` line. A question with neither line goes back to the design session, as a question with no `Only you know:` line does.
+The design session writes `Answered: <option> (by model)` under each open question that can be taken back, and `Cannot be taken back: <what>` under each that cannot. Ask only the questions with no `Answered:` line, as `standalone.md` says, once they are posted (**A question to the user** in `SKILL.md`). A question with neither line goes back to the design session, as a question with no `Only you know:` line does.
 
 The start message also lists each answer the run took, as `<question>: <option> (by model)`, and says that each one becomes a `decision` issue linked from the pull request, or with `decisions` `pr` an entry of the pull request body's `## Run decisions`.
 
@@ -34,7 +34,7 @@ The start message also lists each answer the run took, as `<question>: <option> 
 
 At the cap of a scope `task-<k>`, or when no seat reports again in it, in any round, the run asks nothing, and the cap ends the plan at that task: the tasks after it do not run.
 
-1. Write `<WORKDIR>/not-approved.md`: one line `- <id>: <title>` per finding in `open` of `flow.sh status <WT>`, its title from the round file that raised it, or `- No seat reported in round <r>.` when no seat reported, then one line `- Not started: task <j>, <name>` per task of `<WORKDIR>/plan.md` after task `<k>`, and nothing else.
+1. Write `<WORKDIR>/not-approved.md`: one line `- <id>: <title>` per finding in `open` of `flow.sh status <WT>`, its title from the round file that raised it, or `- No seat reported in round <r>.` when no seat reported, then one line `- Not started: task <j>, <name>` per task of `<WORKDIR>/plan.md` after task `<k>`, and nothing else. Post it: `<plugin>/scripts/issue.sh stopped <issue> <WORKDIR>/not-approved.md`.
 2. Run `<plugin>/scripts/flow.sh prompt <WT> commit task-<k>` and go to **Commit** in `loop.md` with it, asking for no detail. The commit prompt now says that the task did not pass review. `next` of `flow.sh status <WT>` goes to the finish once that commit is in.
 3. **Bringing the base in**, **The work report**, **The pull request** and **The decisions** run as for an approved change. `gh pr create` gets `--draft`, and the work report opens with `## Not approved`.
 
@@ -42,4 +42,4 @@ At the cap of a scope `task-<k>`, or when no seat reports again in it, in any ro
 
 ## Recording a stop
 
-Ask no "What was missing?" question. Run `flow.sh impossible` with no `--missing`.
+Ask no "What was missing?" question. Run `flow.sh impossible` with no `--missing`. Write `reason` and `check` of the `entry` it printed to `<WORKDIR>/stopped.md`, reworded where `check` holds a local path or the name of a non-public repository. Post it before the run ends: `<plugin>/scripts/issue.sh stopped <issue> <WORKDIR>/stopped.md`.

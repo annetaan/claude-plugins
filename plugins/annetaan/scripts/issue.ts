@@ -2,7 +2,12 @@ import { readFileSync, statSync } from "node:fs";
 import { run } from "./command.ts";
 import { Failure, UsageError, entry, statusLine, stop, type StatusObject } from "./status.ts";
 import { splitLines } from "./pure/text.ts";
-import { CUT_COMMENT, DESIGN_COMMENT, NOTHING_LEFT_COMMENT } from "./pure/comment-markers.ts";
+import {
+  CUT_COMMENT,
+  DESIGN_COMMENT,
+  NOTHING_LEFT_COMMENT,
+  STOP_COMMENT,
+} from "./pure/comment-markers.ts";
 import {
   cutComment,
   filedSince,
@@ -60,7 +65,9 @@ const USAGE = `usage: issue.sh take <n>|<url> [--express]
                                    post ${NOTHING_LEFT_COMMENT}, an empty line and <file> on #<n>, an issue that was cut, and close
                                    it as completed; with --driven, only while #<n> is assigned to your login alone and carries driving and
                                    no doing
-A body, a design, a plan or an evidence file is read from a file written with Write. Reads stay with gh and planned-issue.sh.
+       issue.sh stopped <n> <file>
+                                   post ${STOP_COMMENT}, an empty line and <file> as it is on #<n>: why the run stopped, or what it asks
+A body, a design, a plan, an evidence or a stopped file is read from a file written with Write. Reads stay with gh and planned-issue.sh.
 
 Every subcommand prints one JSON object and exits 0, on a write and on a stop. Exit 1 means a usage error or an
 unexpected failure, with "issue: <message>" on stderr.
@@ -71,6 +78,7 @@ A write prints {"status":"ok"}, and adds:
   design                   "action", created or updated
   cut                      "issues":[{"id","number","url"}...], in the order they were filed
   nothing-left             "number","url"
+  stopped                  "number","url", the url of the comment
 A stop prints {"status":"stop","reason","message"} and changes nothing on GitHub, except assigned after the first
 write of take, where only the assignment stays, and halfway. Each reason, with what it adds:
   closed        the issue written to is closed
@@ -101,7 +109,7 @@ Checks, all before the first write: usage, malformed, lint, closed. take checks 
 closed, ask and assigned before its first write, the assignment, and assigned and ask again between that and its
 second, doing. cut checks usage, malformed, lint,
 not-parallel, not-driven, closed, planned and cut-before. nothing-left checks usage, closed, not-cut, blocked and,
-with --driven, not-driven.
+with --driven, not-driven. stopped checks usage alone and has no stop.
 `;
 
 export const LABELS = {
@@ -586,6 +594,14 @@ const nothingLeftWrite = (n: number, evidence: string, driven: boolean): StatusO
   return { status: "ok", number: n, url: issue.url };
 };
 
+const stoppedWrite = (n: number, file: string): StatusObject => {
+  const url = gh(
+    ["issue", "comment", String(n), "--body-file", "-"],
+    `${STOP_COMMENT}\n\n${textOf(file)}`,
+  ).trim();
+  return { status: "ok", number: n, url };
+};
+
 type Parsed = {
   readonly positionals: Readonly<Record<string, string>>;
   readonly options: Readonly<Record<string, readonly string[]>>;
@@ -720,7 +736,7 @@ const title = (s: string): string => {
   return s;
 };
 
-const COMMANDS = ["take", "open", "planned", "design", "cut", "nothing-left"] as const;
+const COMMANDS = ["take", "open", "planned", "design", "cut", "nothing-left", "stopped"] as const;
 
 const subcommand = (name: string, rest: readonly string[]): StatusObject => {
   const args = (positionals: readonly string[], options: Readonly<Record<string, number>>): Args =>
@@ -763,6 +779,10 @@ const subcommand = (name: string, rest: readonly string[]): StatusObject => {
         a.required("--evidence", existingFile),
         a.has("--driven"),
       );
+    }
+    case "stopped": {
+      const a = args(["n", "file"], {});
+      return stoppedWrite(a.at("n", positiveNumber), a.at("file", existingFile));
     }
     default:
       throw new UsageError(

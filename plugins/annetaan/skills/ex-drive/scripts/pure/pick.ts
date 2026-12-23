@@ -17,6 +17,8 @@ import { standingOf, takenFrom, type Holds, type Standing } from "./standing.ts"
 
 export type PrRef = { readonly url: string; readonly draft: boolean; readonly state: string };
 
+export type StopComment = { readonly url: string; readonly createdAtMs: number };
+
 export type IssueEnd = {
   readonly number: number;
   readonly url: string;
@@ -26,6 +28,7 @@ export type IssueEnd = {
   readonly assignees: readonly string[];
   readonly labels: readonly string[];
   readonly cutAtMs: number | null;
+  readonly stopComment: StopComment | null;
 };
 
 type SubIssue = {

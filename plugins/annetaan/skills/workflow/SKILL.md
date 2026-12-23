@@ -217,7 +217,7 @@ files of `<WORKDIR>`, each with one writer.
 | `<WORKDIR>/checks.md` | the main session | on each `check wanted:` line of a commit report |
 | `<WORKDIR>/restarts.md` | the main session | when the implementation session's context runs out and a new one takes over |
 | `<WORKDIR>/merge.md` | the main session | when **The merge task** starts |
-| `<WORKDIR>/questions.md` | the main session | before each question to the user that `<WORKDIR>/design.md` does not hold, one of plan-issues in express mode among them, and again when its answer comes (**A question to the user**) |
+| `<WORKDIR>/stopped.md` | the main session | express mode: whole, in **A question to the user** and **Recording a stop** in `express.md` |
 | `<WORKDIR>/not-approved.md` | the main session | **The round cap** in `express.md` |
 
 **A prompt names a file and never carries its content**, with `<WORKDIR>` written out as an absolute path. A file that
@@ -226,9 +226,10 @@ Read it when it exists and Write it whole with the earlier lines kept, because W
 
 ## A question to the user
 
-**Once `flow.sh begin` printed `ok`, write each question into `<WORKDIR>/questions.md` before you ask it**, with
+**In an express run, once `flow.sh begin` printed `ok`, post each question on the issue before you ask it**, with
 `AskUserQuestion` or by ending the turn, also a question no step names. `ex-drive` closes the tab of a run that stops,
-and the question on the screen goes with it. This file is where the drive finds it, to post it on the issue.
+with the question on it. Write every question still unanswered, also those of `<WORKDIR>/design.md`, to
+`<WORKDIR>/stopped.md`, then post it:
 
 ```markdown
 ### <the question, with what the reader needs to answer it>
@@ -237,17 +238,18 @@ Only you know: <that thing>
 
 - <option> (recommended): <what it does>
 - <option>: <what it does>
+```
 
-Answered: <the answer>
+```bash
+<plugin>/scripts/issue.sh stopped <issue> <WORKDIR>/stopped.md
 ```
 
 - One `### ` block per question. Leave the `Only you know:` line out when the question has none.
-- Add the `Answered:` line as soon as the answer comes, before you go on. A block without one counts as open.
-- Write it all, the answer too, in the repository's language, because it may be posted on the issue: no quote of the
-  conversation, no local path and no name of a non-public repository.
-- The open questions of `<WORKDIR>/design.md` stay there, and are not copied.
+- Write it in the repository's language, with no quote of the conversation, no local path and no name of a non-public
+  repository.
+- Quote a non-zero exit of any `issue.sh stopped`, and go on all the same.
 
-Getting it wrong: a design comes back as not feasible, and the session asks on the screen what to do with the issue.
+Getting it wrong: a design comes back as not feasible, and an express run asks on the screen what to do with the issue.
 The return comment can only say that it asked.
 
 ## Rules for the whole flow
