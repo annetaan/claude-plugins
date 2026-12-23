@@ -91,10 +91,12 @@ code each step stands for:
   an issue that carries `doing`.
 - **The cut** (`cutItsIssue` and `waitsForItsParts` in `scripts/pure/pick.ts`, `issue.sh cut`): a run that works on an
   issue its login holds alone may cut it into planned issues, once per issue, and is done then (`CutDone`). In the model
-  this is one step, which marks the issue as cut and blocks it. The drive judges such a run `cut` when it is done or its
-  session exited, and releases it as it releases a closed tab, with no comment and no `ask`. No tick starts a blocked
-  issue. A cut issue that is blocked holds back no files, also as an orphan or a silent machine's issue. One step merges
-  all of its planned issues (`partsMerge`), and any drive can start it again from there.
+  this is one step, which marks the issue as cut and blocks it. In the scripts the mark is a sub-issue that carries
+  `planned`: `readGithub` takes any open one, and `cutAtOf` one of the own login without `ask`. The drive judges such a
+  run `cut` when it is done or its session exited, and releases it as it releases a closed tab, with no comment and no
+  `ask`. No tick starts a blocked issue. A cut issue that is blocked holds back no files, also as an orphan or a silent
+  machine's issue. One step merges all of its planned issues (`partsMerge`), and any drive can start it again from
+  there.
 - **The return, the release and the finish** (`giveBackStep` in `scripts/pure/give-back.ts`): the return and the release
   first announce the give-back in the drive's own heartbeat and read the heartbeats. When the other heartbeat announces
   it takes the issue from this login, the drive writes nothing on the issue and closes the tab. Otherwise it checks
@@ -110,12 +112,15 @@ code each step stands for:
   all of it applied, or only the assignee or only `driving` of an edit that changes both. What is left of that issue's
   steps is dropped, the tick goes on with the next issue, and a claim is taken back as above. A failed edit of the
   heartbeat ends the tick.
-- **The run's start check** (`takeWrite` in `scripts/issue.ts`): a drive's run writes nothing. It works only on an open
-  issue that is assigned to its login alone and carries `driving` and not `doing`, and stops on any other.
-- **The owner check and the merge** (`heldAlone` in `scripts/pure/drive-terminal.ts`, `stillHeld` in
-  `scripts/drive-run.ts`, `mergeAfterChecks` in `scripts/pr-merge.ts`): a drive's run that is ready to merge reads its
-  issue once more. It goes on only when the issue is assigned to its login alone and carries `driving` and not `doing`,
-  and otherwise ends with nothing merged. The merge is a step of its own after the read, and closes the issue. A retry
+- **The run's start check** (`takeWrite` in `scripts/issue.ts`): a run in a drive's tab reads its issue. On an open
+  issue that is assigned to its login alone and carries `driving` and not `doing` it writes nothing and works as a
+  driven run (`driven`). On an open issue that is assigned to its login alone otherwise, or to nobody and carries no
+  `ask`, it goes on as a person's run: it assigns its login and adds `doing`, and its drive ends it as superseded. The
+  model does both writes in one step. It stops on any other issue.
+- **The owner check and the merge** (`heldAlone` in `scripts/pure/held-alone.ts`, `stillHeld` and `mergeAfterChecks` in
+  `scripts/pr-merge.ts`): a driven run that is ready to merge reads its issue once more. It goes on only when the issue
+  is assigned to its login alone and carries `driving` and not `doing`, and otherwise ends with nothing merged. A run
+  that is not driven goes on to its merge with no read. The merge is a step of its own after the read, and closes the issue. A retry
   after a merge conflict goes through the check again.
 - **The touches and the pick's check** (`conflictingFiles` and `plannedFiles` in `scripts/pure/deps-graph.ts`,
   `pickedOf` in `scripts/pure/pick.ts`): an issue touches a file by adding to its end (`Append`), in one named section
@@ -151,7 +156,8 @@ The promises are invariants:
   run's last check of its lock. A run's writes take no clock step unless its machine sleeps.
 - `oldRunStops`: on a machine that is awake and between two ticks, no live run works on an issue whose last tick read
   it assigned to others. Two machines may run one issue for a while, and this ends the older run.
-- `mergesOnlyHeld`: every merge of a drive's run follows an owner check that read the issue as held by its login alone.
+- `mergesOnlyHeld`: every merge of a driven run follows an owner check that read the issue as held by its login alone. It
+  promises nothing about a run that is not driven, which is a person's.
 - `withinSlots`: a machine never holds more runs than its slots.
 - `manualRunsUntouched`: an issue nobody held that a person took up by hand is never claimed, run or released by a
   drive.
@@ -209,7 +215,7 @@ silent machine's),
 taken back), `takeoverFailed` (a takeover that failed after the dead login was off), `claimReturned` (a claim undone
 because the issue carries `ask`), `orphanGone` (an orphan left as it is because the claim's first read no longer shows
 it as one) and `leftToOther` (a tick with a free slot leaving an issue it could start), `runsOverlap` (two machines
-running one issue), `runMerged` (a run merged after its owner check), `mergeRefused` (a run that ended at its owner
+running one issue), `startedUndriven` (a run in a drive's tab that its start check made a person's), `runMerged` (a run merged), `mergeRefused` (a run that ended at its owner
 check), `mergedInGap` (a merge of an issue that moved between the check and the merge, which no read can prevent),
 `narrowRunsTogether` (two runs that touch one file without a conflict), `mergedOnRetry` (a run merged after it resolved
 a conflict), `capExceeded` (a run that handed back at the cap of 3), `notPushed` (a run that handed back because its
@@ -291,13 +297,13 @@ races:
 - The order of the writes inside `issue.sh cut`, and a cut that stops halfway, whose run ends for the drive like any
   other stopped run. `tests/issue-cut.test.ts` checks the writes.
 - The planned issues themselves. The model knows only whether one of them still blocks the issue. That they start while
-  the issue waits, and that a mark older than a run's terminal is not that run's cut, is checked by
+  the issue waits, and that a sub-issue older than a run's terminal is not that run's cut, is checked by
   `tests/ex-drive-pick.test.ts`.
 - The order between the members: the weekly spare, the age of a reading and the 15 minutes. `tests/ex-drive-deal.test.ts`
   checks them.
 - A third drive, which may take over an issue while a stopped machine still announces it. `tests/ex-drive-pick.test.ts`
   checks that an announcement binds only the login it names.
-- The cleaning after a lost run (`scripts/let-go.ts`), which touches only what one machine's run made, and the label
+- The cleaning after a lost run (`scripts/let-go.ts`), which goes by the pull requests of the lost run, and the label
   repair of a run that goes on (`scripts/pure/label-repair.ts`), which only a read that lags behind writes makes
   necessary. `tests/ex-drive.test.ts` and `tests/ex-drive-let-go.test.ts` check them.
 - A `gh` call of ex-deps that fails. Two ex-deps runs deleting the same lapsed lock comment get a 404 from GitHub, which

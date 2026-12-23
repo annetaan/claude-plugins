@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { DEPS_RECORD } from "./comment-markers.ts";
+import { fencedLines } from "./mentions.ts";
 import { splitLines, squeeze } from "./text.ts";
 
 export type Need = { readonly number: number; readonly why: string };
@@ -9,6 +10,15 @@ export type FileTouch =
   | { readonly path: string; readonly kind: "section"; readonly section: string }
   | { readonly path: string; readonly kind: "unknown" }
   | { readonly path: string; readonly kind: "wide" };
+
+export const FILES_HEADING = "## Files";
+
+export const FILE_SHAPE = "- `<path>`: append|section <name>|wide";
+
+export type FileList = {
+  readonly files: readonly FileTouch[];
+  readonly malformed: readonly string[];
+};
 
 export type DepsRecord = {
   readonly fingerprint: string;
@@ -105,10 +115,50 @@ const touchOf = ([path = "", scope, section]: readonly string[]): FileTouch => {
   return { path, kind: scope === "append" || scope === "wide" ? scope : "unknown" };
 };
 
-export const scopedTouchOf = (line: string): FileTouch | null => {
+const scopedTouchOf = (line: string): FileTouch | null => {
   const found = FILE.exec(line.trimEnd());
   const touch = found === null ? null : touchOf(found.slice(1));
   return touch?.kind === "unknown" ? null : touch;
+};
+
+export const issueTextLine = (fingerprint: string): string => `Issue text: ${fingerprint}`;
+
+export const linesOf = (text: string): readonly string[] =>
+  splitLines(text).map((line) => line.replace(/\r+$/u, ""));
+
+export const sectionOf = (text: string, heading: string): readonly string[] | null => {
+  const all = linesOf(text);
+  const fenced = fencedLines(all);
+  const lines = all.filter((_, i) => !fenced.has(i + 1));
+  const start = lines.lastIndexOf(heading);
+  if (start === -1) {
+    return null;
+  }
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => line.startsWith("# ") || line.startsWith("## "));
+  return (end === -1 ? rest : rest.slice(0, end)).filter((line) => line.trim() !== "");
+};
+
+export const readFileList = (text: string): FileList => {
+  const body = sectionOf(text, FILES_HEADING) ?? [];
+  if (body.length === 0) {
+    return { files: [], malformed: [FILES_HEADING] };
+  }
+  return {
+    files: body.map(scopedTouchOf).filter((touch) => touch !== null),
+    malformed: body.filter((line) => scopedTouchOf(line) === null),
+  };
+};
+
+export const fileListFromComment = (
+  comment: string,
+  fingerprint: string,
+): readonly FileTouch[] | null => {
+  if (linesOf(comment)[2] !== issueTextLine(fingerprint)) {
+    return null;
+  }
+  const { files, malformed } = readFileList(comment);
+  return malformed.length === 0 ? files : null;
 };
 
 const blocksOf = (lines: readonly string[]): readonly (readonly string[])[] =>

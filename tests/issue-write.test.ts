@@ -1,6 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -46,6 +46,7 @@ case "$1 $2" in
   "issue edit")
     if [ -e "$FAKE/view-$3.after" ]; then cp "$FAKE/view-$3.after" "$FAKE/view-$3"; fi ;;
   "issue comment")
+    if [ -e "$FAKE/comment-fail" ]; then echo "HTTP 502" >&2; exit 1; fi
     case " $* " in *" --body-file - "*) cat > "$FAKE/posted-$3" ;; esac
     echo "https://github.com/o/r/issues/$3#issuecomment-1" ;;
   "api -X")
@@ -59,53 +60,14 @@ esac
   { mode: 0o755 },
 );
 
-writeFileSync(
-  join(bin, "hc"),
-  `#!/usr/bin/env bash
-FAKE='${fake}'
-echo "$*" >> "$FAKE/hc.log"
-if [ ! -e "$FAKE/terminal" ]; then echo '{"error":{"kind":"not_found","message":"no terminal"}}' >&2; exit 3; fi
-cat "$FAKE/terminal"
-`,
-  { mode: 0o755 },
-);
-
-const env = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== "HC_TERMINAL_ID")),
-  PATH: `${bin}:${process.env["PATH"] ?? ""}`,
-};
+const env = { ...process.env, PATH: `${bin}:${process.env["PATH"] ?? ""}` };
 
 type Ran = { readonly code: number | null; readonly stdout: string; readonly stderr: string };
 
-const issueWith = (more: Readonly<Record<string, string>>, ...args: readonly string[]): Ran => {
-  const result = spawnSync("bash", [script, ...args], {
-    cwd: tmp,
-    env: { ...env, ...more },
-    encoding: "utf8",
-  });
+const issue = (...args: readonly string[]): Ran => {
+  const result = spawnSync("bash", [script, ...args], { cwd: tmp, env, encoding: "utf8" });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 };
-
-const issue = (...args: readonly string[]): Ran => issueWith({}, ...args);
-
-const inTerminal = (...args: readonly string[]): Ran =>
-  issueWith({ HC_TERMINAL_ID: "t3" }, ...args);
-
-const terminal = (labels: Readonly<Record<string, string>> | null): void => {
-  rmSync(join(fake, "terminal"), { force: true });
-  rmSync(join(fake, "hc.log"), { force: true });
-  if (labels !== null) {
-    writeFileSync(
-      join(fake, "terminal"),
-      `${JSON.stringify({ address: "t3", created_ms: 1, labels })}\n`,
-    );
-  }
-};
-
-const driveRun = (n: number): Readonly<Record<string, string>> => ({
-  "annetaan.ex-drive": "run",
-  "annetaan.ex-drive.issue": String(n),
-});
 
 const printed = (result: Ran): Record<string, unknown> => {
   assert.equal(result.code, 0, result.stderr);
@@ -343,7 +305,12 @@ test("take on an issue the user alone is assigned to and labelled doing prints o
   setup();
   takeView(12, { assignees: ["Me"], labels: ["doing"] });
   const out = printed(issue("take", "12"));
-  assert.deepEqual(out, { status: "ok", number: 12, url: "https://github.com/o/r/issues/12" });
+  assert.deepEqual(out, {
+    status: "ok",
+    number: 12,
+    url: "https://github.com/o/r/issues/12",
+    driven: false,
+  });
   assert.deepEqual(ghLog(), ["issue view 12 --json number,url,state,labels,assignees"]);
 });
 
@@ -378,71 +345,66 @@ test("take that finds another assignee on its second read stops assigned with se
   assert.ok(logged("issue view 12 --json assignees,labels"));
 });
 
-test("take in the terminal of the drive's own run writes nothing and prints ok on the issue the drive claimed", () => {
+const issueUrl = (n: number): string => `https://github.com/o/r/issues/${n}`;
+
+test("take --express on an issue the login holds under driving writes nothing and prints driven true", () => {
   setup();
-  terminal(driveRun(12));
-  for (const labels of [["driving"], ["driving", "ask"]]) {
+  const cases: readonly (readonly [string, readonly string[]])[] = [
+    ["me", ["driving"]],
+    ["Me", ["driving"]],
+    ["me", ["driving", "ask"]],
+  ];
+  for (const [holder, labels] of cases) {
     clearLog();
-    takeView(12, { assignees: ["Me"], labels });
-    assert.deepEqual(printed(inTerminal("take", "https://github.com/o/r/issues/12")), {
-      status: "ok",
-      number: 12,
-      url: "https://github.com/o/r/issues/12",
-    });
+    takeView(12, { assignees: [holder], labels });
+    assert.deepEqual(
+      printed(issue("take", issueUrl(12), "--express")),
+      { status: "ok", number: 12, url: issueUrl(12), driven: true },
+      `${holder} ${labels.join(" ")}`,
+    );
     assert.deepEqual(writes(), []);
   }
-  assert.deepEqual(lines(join(fake, "hc.log")), ["get --json t3", "get --json t3"]);
 });
 
-test("take in the terminal of the drive's own run stops not-driven when the drive holds the issue no more, and writes nothing", () => {
-  setup();
-  terminal(driveRun(12));
-  const cases: readonly (readonly [readonly string[], readonly string[]])[] = [
-    [[], ["driving"]],
-    [[], []],
-    [["me"], ["driving", "doing"]],
-    [["me"], ["doing"]],
-    [["me"], []],
-  ];
-  for (const [assignees, labels] of cases) {
-    takeView(12, { assignees, labels });
-    assert.deepEqual(printed(inTerminal("take", "12")), {
-      status: "stop",
-      reason: "not-driven",
-      message: "#12 is no longer held by the drive that started this run",
-    });
-  }
-  takeView(12, { labels: ["ask", "driving"] });
-  assert.deepEqual(printed(inTerminal("take", "12")), askStop);
-  takeView(12, { assignees: ["bob"], labels: ["driving"] });
-  assert.equal(printed(inTerminal("take", "12"))["reason"], "assigned");
-  assert.deepEqual(writes(), []);
-});
-
-test("take by a person adds doing to an own issue labelled driving, outside and inside a Herdr.app terminal", () => {
+test("take without --express on the same issue adds doing and prints driven false", () => {
   setup();
   writeFileSync(join(fake, "labels"), "doing\n");
   takeView(12, { assignees: ["me"], labels: ["driving"] });
-  terminal(null);
-  assert.equal(printed(issue("take", "12"))["status"], "ok");
+  assert.deepEqual(printed(issue("take", "12")), {
+    status: "ok",
+    number: 12,
+    url: issueUrl(12),
+    driven: false,
+  });
   assert.deepEqual(edits(), ["issue edit 12 --add-label doing"]);
-  assert.ok(!existsSync(join(fake, "hc.log")), "no hc call without HC_TERMINAL_ID");
-  for (const labels of [{}, driveRun(13), { ...driveRun(12), "annetaan.ex-drive": "drive" }]) {
-    clearLog();
-    terminal(labels);
-    assert.equal(printed(inTerminal("take", "12"))["status"], "ok");
-    assert.deepEqual(edits(), ["issue edit 12 --add-label doing"], JSON.stringify(labels));
-  }
 });
 
-test("take fails and writes nothing when hc cannot read its terminal", () => {
+test("take --express on an issue the drive does not hold goes on as a person's run", () => {
+  const addDoing = "issue edit 12 --add-label doing";
+  const cases: readonly (readonly [readonly string[], readonly string[], readonly string[]])[] = [
+    [[], [], assignThenLabel(12)],
+    [[], ["driving"], assignThenLabel(12)],
+    [["me"], [], [addDoing]],
+    [["me"], ["driving", "doing"], []],
+  ];
+  for (const [assignees, labels, wanted] of cases) {
+    setup();
+    takeView(12, { assignees, labels });
+    const given = JSON.stringify([assignees, labels]);
+    assert.deepEqual(
+      printed(issue("take", "--express", "12")),
+      { status: "ok", number: 12, url: issueUrl(12), driven: false },
+      given,
+    );
+    assert.deepEqual(edits(), wanted, given);
+  }
   setup();
-  terminal(null);
-  takeView(12);
-  const result = inTerminal("take", "12");
-  assert.equal(result.code, 1);
-  assert.equal(result.stdout, "");
-  assert.match(result.stderr, /^issue: hc get t3 failed: /mu);
+  takeView(12, { labels: ["ask", "driving"] });
+  assert.deepEqual(printed(issue("take", "12", "--express")), askStop);
+  for (const assignees of [["bob"], ["me", "bob"]]) {
+    takeView(12, { assignees, labels: ["driving"] });
+    assert.equal(printed(issue("take", "12", "--express"))["reason"], "assigned");
+  }
   assert.deepEqual(writes(), []);
 });
 
@@ -723,16 +685,45 @@ test("usage errors exit 1 and write nothing", () => {
   assert.deepEqual(ghLog(), []);
 });
 
+test("stopped posts the marker, an empty line and the file, prints the comment's URL and writes nothing else, and exits 1 with gh's message when the post fails", () => {
+  setup();
+  const text = "### Which store?\n\n- Redis (recommended)\n- どちらでも\n";
+  const path = join(tmp, "stopped.md");
+  writeFileSync(path, text);
+  assert.deepEqual(printed(issue("stopped", "5", path)), {
+    status: "ok",
+    number: 5,
+    url: "https://github.com/o/r/issues/5#issuecomment-1",
+  });
+  assert.equal(read(join(fake, "posted-5")), `**[stopped]**\n\n${text}`);
+  assert.deepEqual(ghLog(), ["issue comment 5 --body-file -"]);
+  writeFileSync(join(fake, "comment-fail"), "");
+  const failed = issue("stopped", "5", path);
+  rmSync(join(fake, "comment-fail"));
+  assert.deepEqual([failed.code, failed.stdout], [1, ""]);
+  assert.match(failed.stderr, /^issue: gh issue comment 5 --body-file - failed: HTTP 502$/mu);
+  clearLog();
+  for (const args of [
+    ["stopped", "5"],
+    ["stopped", "5", join(tmp, "none.md")],
+  ]) {
+    assert.equal(issue(...args).code, 1, args.join(" "));
+  }
+  assert.deepEqual(ghLog(), []);
+});
+
 test("issue.sh --help exits 0 and gives the output of each write, each stop and the order of the checks", () => {
   for (const flag of ["--help", "-h"]) {
     const result = spawnSync("bash", [script, flag], { encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
     const help = result.stdout;
     for (const shown of [
-      'take, open, planned      "number","url"',
+      'take                     "number","url","driven"',
+      'open, planned            "number","url"',
       'design                   "action"',
       'cut                      "issues":[{"id","number","url"}...]',
       'nothing-left             "number","url"',
+      'stopped                  "number","url"',
       "closed        ",
       'malformed     "lines"',
       'lint          "reasons":[{"code","fix"}...]',

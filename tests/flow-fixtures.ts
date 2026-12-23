@@ -34,7 +34,6 @@ mkdirSync(home);
 
 const issueBin = join(tmp, "issue-bin");
 const issueFile = join(tmp, "issue.json");
-const terminalFile = join(tmp, "terminal.json");
 mkdirSync(issueBin);
 writeFileSync(
   join(issueBin, "gh"),
@@ -45,15 +44,6 @@ cat '${issueFile}'
 `,
   { mode: 0o755 },
 );
-writeFileSync(
-  join(issueBin, "hc"),
-  `#!/usr/bin/env bash
-if [ "$*" != "get --json t3" ]; then echo "no terminal: $*" >&2; exit 1; fi
-cat '${terminalFile}'
-`,
-  { mode: 0o755 },
-);
-
 export const issueReads = (
   issue: { readonly labels?: readonly string[]; readonly comments?: readonly string[] } | null,
 ): void => {
@@ -80,18 +70,6 @@ export const env = {
   GIT_AUTHOR_EMAIL: "t@example.com",
   GIT_COMMITTER_NAME: "t",
   GIT_COMMITTER_EMAIL: "t@example.com",
-};
-
-export const drivenEnv = (n: number): typeof env & { readonly HC_TERMINAL_ID: string } => {
-  writeFileSync(
-    terminalFile,
-    JSON.stringify({
-      address: "t3",
-      created_ms: 1,
-      labels: { "annetaan.ex-drive": "run", "annetaan.ex-drive.issue": String(n) },
-    }),
-  );
-  return { ...env, HC_TERMINAL_ID: "t3" };
 };
 
 export const bin = join(tmp, "bin");
@@ -241,6 +219,7 @@ export const RECORD_KEYS = [
   "issue",
   "pr",
   "express",
+  "driven",
   "decisions",
   "designSession",
   "phases",

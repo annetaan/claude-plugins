@@ -21,6 +21,7 @@ export type FakeIssue = {
   state: string;
   blockedBy: number[];
   comments: FakeComment[];
+  readonly parent?: number;
 };
 
 export type FakeState = {
@@ -174,6 +175,7 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
                   title: i.title,
                   url: urlOf(i.number),
                   body: i.body,
+                  parent: i.parent === undefined ? null : { url: urlOf(i.parent) },
                   labels: namesOf(i.labels),
                   assignees: { nodes: i.assignees.map((login) => ({ login })) },
                   blockedBy: {

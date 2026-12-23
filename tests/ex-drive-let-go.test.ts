@@ -6,9 +6,11 @@ import {
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/label-repair.ts";
 import {
   letGoStep,
-  ownBranch,
+  lostPrs,
+  newerWorktrees,
   type LetGo,
   type LetGoStep,
+  type ListedPr,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/let-go.ts";
 import type { IssueEnd } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 
@@ -19,8 +21,7 @@ const MACHINES = new Set(["me", "rival"]);
 const ENTRY: LetGo = {
   terminal: "t3",
   issue: 5,
-  createdMs: 1,
-  owned: null,
+  createdMs: Date.parse("2026-12-01T00:00:00Z"),
   error: null,
 };
 
@@ -37,6 +38,7 @@ const end = (
   assignees,
   labels,
   cutAtMs: null,
+  stopComment: null,
 });
 
 const stepOf = (
@@ -79,11 +81,56 @@ test("letGoStep 6: an issue of a person with no machine comment drops", () => {
   assert.equal(stepOf(end(["ann"], [], false)), "drop");
 });
 
-test("ownBranch leaves out the default branch", () => {
-  assert.equal(ownBranch("feat/5", "main"), "feat/5");
-  for (const branch of [null, "main"]) {
-    assert.equal(ownBranch(branch, "main"), null);
+const PR: ListedPr = {
+  number: 9,
+  url: "https://github.com/o/r/pull/9",
+  state: "OPEN",
+  author: { login: "Me" },
+  createdAt: "2026-12-01T00:00:00Z",
+  headRefName: "feat/5",
+  headRefOid: "abc",
+  isCrossRepository: false,
+  closingIssuesReferences: [
+    { url: "https://github.com/o/r/issues/4" },
+    { url: "https://github.com/O/r/issues/5" },
+  ],
+};
+
+const chosen = (more: Partial<ListedPr>): boolean =>
+  lostPrs(ENTRY, ME, [{ ...PR, ...more }]).length === 1;
+
+test("lostPrs takes an open or closed pull request of the login that closes the issue, from the entry's time on", () => {
+  assert.deepEqual(lostPrs(ENTRY, ME, [PR]), [PR]);
+  assert.ok(chosen({ state: "CLOSED" }));
+  assert.ok(chosen({ createdAt: "2026-12-02T00:00:00Z" }));
+});
+
+test("lostPrs leaves every other pull request", () => {
+  const others: readonly Partial<ListedPr>[] = [
+    { state: "MERGED" },
+    { isCrossRepository: true },
+    { author: { login: "rival" } },
+    { createdAt: "2026-11-30T23:59:59Z" },
+    { closingIssuesReferences: [] },
+    { closingIssuesReferences: [{ url: "https://github.com/o/r/issues/55" }] },
+    { closingIssuesReferences: [{ url: "https://github.com/o/other/issues/5" }] },
+  ];
+  for (const more of others) {
+    assert.equal(chosen(more), false, JSON.stringify(more));
   }
+});
+
+test("newerWorktrees names those that exist and changed at the entry's time or later", () => {
+  const { createdMs } = ENTRY;
+  assert.deepEqual(
+    newerWorktrees(ENTRY, [
+      { path: "/w/older", mtimeMs: createdMs - 1 },
+      { path: "/w/same", mtimeMs: createdMs },
+      { path: "/w/newer", mtimeMs: createdMs + 1 },
+      { path: "/w/gone", mtimeMs: null },
+    ]),
+    ["/w/same", "/w/newer"],
+  );
 });
 
 const event = (name: string, actor: string | null, more: Partial<LabelEvent> = {}): LabelEvent => ({

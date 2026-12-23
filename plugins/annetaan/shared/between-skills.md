@@ -58,10 +58,11 @@ adds it, no skill takes it off, and it stays on a closed issue. It means a perso
 starts nor goes on running it, whatever its other labels.
 
 `ex-drive` adds `driving` to an issue before it starts a run on it, after it assigned the drive's login and read that
-the issue carries neither `ask` nor `doing`. In that run `take` writes nothing, and stops `not-driven` when the drive
-no longer holds the issue. Right before a merge, `flow.sh merge` reads that
-issue again and stops `not-driven` unless it is assigned to the drive's login alone,
-carries `driving` and no `doing`. While the run goes on, the drive puts a missing `driving` back, and takes off an
+the issue carries neither `ask` nor `doing`. A run learns from GitHub alone that a drive started it: `take --express`, on
+an issue that is assigned to the login alone and carries `driving` and no `doing`, writes nothing and prints `driven`
+true. On any other issue it goes on as a person's run, as `take` without `--express` always does, and prints `driven`
+false. `flow.sh begin --driven` keeps the answer in `run.json`. Right before the merge of such a run, `flow.sh merge`
+reads the issue again and stops `not-driven` unless the drive still holds it that way. While the run goes on, the drive puts a missing `driving` back, and takes off an
 `ask` that another drive's late return added. The drive takes `driving` off with its assignee when it returns a stopped
 run to a human, adding `ask` and a comment. It does so too when a run cut its issue into planned issues, and when the
 user closes a run's tab by hand, both times adding nothing. `doing`
@@ -69,8 +70,8 @@ outranks it: the drive takes `driving` alone off an issue that carries both. It 
 
 `ask` means an issue waits on the user: one that asks a decision, one a drive returned, or a planned issue whose filing
 by `issue.sh cut` is not complete. No drive starts such an issue, and `ex-deps` leaves it out. `cut` files each planned
-issue with `ask` and takes it off once the issue that was cut is blocked by all of them. After a cut that failed
-halfway it stays until the user removes it.
+issue with `ask` and takes it off once each is a sub-issue of the issue that was cut and blocks it. After a cut that
+failed halfway it stays until the user removes it.
 
 ## Comments
 
@@ -80,6 +81,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | --- | --- |
 | `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place; and one starting with `**[workflow]** Nothing left` that `issue.sh nothing-left` posts before it closes an issue that was cut and has nothing left to build |
 | `**[plan-issues]**` | `plan-issues`, on an issue it cut in an express run: one comment starting with `**[plan-issues]** Cut` that lists the planned issues, which `issue.sh cut` posts and rewrites in place |
+| `**[stopped]**` | any skill that carries an issue, `workflow` in an express run, through `issue.sh stopped`: why the run stops without a merge, or what it asks. The return comment of `ex-drive` links the latest one of the run |
 | `**[ex-deps]**` | `ex-deps`: one `**[ex-deps]** Dependencies` comment per issue it judges, a duplicate dashboard's closing comment, and the `**[ex-deps]** Lock: <login>` on `deps-dashboard`, which names the run's plugin version, lapsing 10 minutes after its last refresh |
 | `**[explain-decisions]**` | `explain-decision`, one comment with a picture per open `decision` issue |
 | `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, a duplicate dashboard's closing comment, and on the `drive-dashboard` issue one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its plugin version, on a line `Needs:` the newer version it could not move to yet and why, on a line `Stop:` that it is stopping and what it waits for, or that it stopped, its runs, issues, announced takeover or give-back, weekly usage reading and issues left, and on the `queue-dashboard` issue one `**[ex-drive]** Ready: #<n>` per issue that a drive could start and has not |
@@ -88,10 +90,16 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 
 `issue.sh design` takes a file whose last `## Files` section holds one line per part of a file the change touches,
 ``- `<path>`: append``, ``- `<path>`: section <name>`` or ``- `<path>`: wide``, and whose last `## Design review` section
-holds `None.` alone or one `- DR<k> taken|rejected (<path>, <path>): <title> — <reason>` line per finding. It writes the
-marker line and, below it, `Issue text: <fingerprint>`, the fingerprint of the issue's title and body. While that is the
-issue's text, `ex-deps` and `ex-drive` compare the issue by the design's files, and by its `**[ex-deps]** Dependencies`
-record otherwise. Only `issue.sh design` writes the design comment, and only `ex-deps` the record.
+holds `None.` alone or one `- DR<k> taken|rejected (<path>, <path>): <title> — <reason>` line per finding. Only
+`issue.sh design` writes the design comment, and only `ex-deps` the `**[ex-deps]** Dependencies` record.
+
+**Any skill may post the files an issue changes.** Such a comment has its marker on line 1, `Issue text: <fingerprint>`
+on line 3, and a last `## Files` section with only lines of the three shapes above. The design comment is one. The
+fingerprint is the SHA-256, in lowercase hex, of the JSON array `[3,<title>,<body>]` in UTF-8, with no carriage returns
+in the body, no spaces between the items and no line break at the end. It is written as `JSON.stringify` writes it: only
+`"`, `\` and control characters are escaped, and every other character, such as Japanese, `<` or `/`, stands as it is.
+`ex-deps` and `ex-drive` compare an issue by the latest posted comment of this shape whose fingerprint is that of the
+issue's present text, and by its record when there is none.
 
 An issue that carries the `**[plan-issues]** Cut` comment, `filing <k> of <total>` or `complete`, is never cut again.
 Only `issue.sh cut` writes that comment, and nothing deletes it.

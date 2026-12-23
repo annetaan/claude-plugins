@@ -23,12 +23,12 @@ const AIMED_SAMPLES = 5000;
 const AIMED: Readonly<Record<string, string>> = {
   tookOver: "0x16d421",
   takeoverDropped: "0x1f8d0a",
-  orphanTakeover: "0x93b44d",
+  orphanTakeover: "0xb752c89",
   claimGone: "0x864a82",
   yielded: "0x8f66d",
   orphanGone: "0x37e719e",
   giveBackDropped: "0x21a6011",
-  claimReturned: "0x565cdd",
+  claimReturned: "0x2b1b658",
   returnFinished: "0x5315f0",
 };
 

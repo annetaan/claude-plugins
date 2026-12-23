@@ -20,6 +20,8 @@ The run goes in this order:
    <plugin>/scripts/flow.sh begin <WT> --entry standalone --base <base> --level <level> --source <source> --issue <number> --decisions <decisions>
    ```
 
+   Add `--driven` when `take` printed `driven` true.
+
    With `decisions` `ask`, read `$FLOW/ask.md` now: it changes steps 5, 7, 9 and 10.
 
    On a `stop` with `not-ignored`, stop and report, because **The worktree** step 3 in `worktree.md` should have
@@ -61,7 +63,7 @@ By what either command prints:
 - `stop` with `assigned`: quote `message` and name the logins in `assignees`. Someone else holds the issue, and once
   they stop, removing them from its Assignees lets a new run take it. `self` true means the user is assigned too, from
   two runs started at once, and a human decides who stays. Then take **Ending with nothing changed** as for any stop.
-- any other `stop`, such as `not-driven`, or exit 1: quote the message and take **Ending with nothing changed** in
+- any other `stop`, such as `closed`, or exit 1: quote the message and take **Ending with nothing changed** in
   `worktree.md`. No run began, so nothing goes to `IMPOSSIBLE.md`.
 
 A run leaves the issue's label and assignee whatever its end, also after **Ending with nothing changed** in
@@ -128,7 +130,7 @@ By how it ends (**How it ends** in `<plugin>/skills/plan-issues/express.md`):
 - **`whole`**: send the design session `The issue is not cut: design it whole` the same way, and go on at "When the design comes
   back".
 - **`halfway`**: take **Recording a stop** with `cut-failed` and the `message` as `--check`, then **Report to the
-  user**. Remove nothing: `ex-drive` reads the run's record in `<WT>` for its comment on the issue.
+  user**. Remove nothing.
 
 **`Nothing left:`** says that the planned issues of an issue that was cut already did all of it. The evidence is
 `<WORKDIR>/nothing-left.md`:
@@ -136,6 +138,8 @@ By how it ends (**How it ends** in `<plugin>/skills/plan-issues/express.md`):
 ```bash
 <plugin>/scripts/issue.sh nothing-left <n> --evidence <WORKDIR>/nothing-left.md
 ```
+
+Add `--driven` when `flow.sh status <WT>` prints `driven` true.
 
 - **`ok`**: the issue is closed. Take **Ending with nothing changed** in `worktree.md`, with no **Recording a stop**, and
   say why nothing was left, with the issue URL.
@@ -280,8 +284,8 @@ because nothing was left, records nothing either: neither is a stop (**A cut, or
 
    The answers give `--missing vague`, `--missing check` and `--missing model`. `Skip` gives no `--missing`. An answer
    under Other goes as `--missing "<the answer>"`, and what the user already said goes the same way.
-2. **Record it**, with the reason of the stop, and `--check` in the repository's language, because `ex-drive` posts it
-   on the issue:
+2. **Record it**, with the reason of the stop, and `--check` in the repository's language, because an express run
+   posts it on the issue:
 
    ```bash
    <plugin>/scripts/flow.sh impossible <WT> --reason <reason> [--check "<what stopped it>"] [--missing <answer>]

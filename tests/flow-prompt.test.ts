@@ -7,7 +7,6 @@ import {
   begun,
   captured,
   dirty,
-  drivenEnv,
   env,
   evidenceFile,
   finding,
@@ -41,12 +40,12 @@ const throughDots = `${scripts}/../scripts/flow.sh`;
 const PLACEHOLDER =
   /<(skills|plugin|WT|MAIN|branch|WORKDIR|START|head|progress|scope|round|last|k|prev|seat|n|P)>/;
 
-const promptedIn = (given: Readonly<NodeJS.ProcessEnv>, ...args: readonly string[]) => {
+const prompted = (...args: readonly string[]) => {
   const json = JSON.parse(
     printed(
       spawnSync("bash", [throughDots, "prompt", wt, ...args], {
         cwd: main,
-        env: given,
+        env,
         encoding: "utf8",
       }),
     ),
@@ -66,8 +65,6 @@ const promptedIn = (given: Readonly<NodeJS.ProcessEnv>, ...args: readonly string
   assert.equal(lines(text).at(-1), want);
   return { json, path, text };
 };
-
-const prompted = (...args: readonly string[]) => promptedIn(env, ...args);
 
 const PR_RUN = ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "feat/x"] as const;
 
@@ -281,36 +278,36 @@ const LEVELED = ["--level", "high", "--source", "default"] as const;
 const FILING = cutComment({ state: "filing", issues: [12] }, 3);
 const CUT_COMPLETE = cutComment({ state: "complete", issues: [12, 13] }, 2);
 
+const DRIVEN = ["--express", "--driven"] as const;
+
 test("prompt: design carries Cut: allowed only in an express run ex-drive started on an issue neither planned nor cut", () => {
   setup();
-  const W = begun(...STANDALONE, "--express", ...LEVELED);
-  const allowed = promptedIn(drivenEnv(5), "design").text;
+  const W = begun(...STANDALONE, ...DRIVEN, ...LEVELED);
+  const allowed = prompted("design").text;
   holds(allowed, `${EXPRESS_LINE}\n\n${CUT_LINE}\n\nWork directory: ${W}\n`);
   lacks(allowed, "Cut once:");
-  lacks(prompted("design").text, "Cut");
-  lacks(promptedIn(drivenEnv(6), "design").text, "Cut");
   issueReads({ labels: ["driving", "planned"] });
-  lacks(promptedIn(drivenEnv(5), "design").text, "Cut");
+  lacks(prompted("design").text, "Cut");
   for (const comment of [FILING, CUT_COMPLETE]) {
     issueReads({ comments: [comment] });
-    lacks(promptedIn(drivenEnv(5), "design").text, "Cut: allowed");
+    lacks(prompted("design").text, "Cut: allowed");
   }
-  setup();
-  begun(...STANDALONE, ...LEVELED);
-  lacks(promptedIn(drivenEnv(5), "design").text, "Cut");
+  for (const flags of [[], ["--express"], ["--driven"]]) {
+    setup();
+    begun(...STANDALONE, ...flags, ...LEVELED);
+    lacks(prompted("design").text, "Cut");
+  }
 });
 
 test("prompt: design of an issue that was cut carries the Cut once line, also in a run a person started", () => {
-  for (const express of [[], ["--express"]]) {
+  for (const flags of [[], ["--express"], DRIVEN]) {
     setup();
-    const W = begun(...STANDALONE, ...express, ...LEVELED);
+    const W = begun(...STANDALONE, ...flags, ...LEVELED);
     for (const comment of [FILING, CUT_COMPLETE]) {
       issueReads({ comments: ["a person's words", comment] });
-      for (const given of [env, drivenEnv(5)]) {
-        const { text } = promptedIn(given, "design");
-        holds(text, `${CUT_ONCE_LINE}\n\nWork directory: ${W}\n`);
-        lacks(text, "Cut: allowed");
-      }
+      const { text } = prompted("design");
+      holds(text, `${CUT_ONCE_LINE}\n\nWork directory: ${W}\n`);
+      lacks(text, "Cut: allowed");
     }
   }
 });
@@ -322,16 +319,7 @@ test("prompt: design exits 1 and writes no prompt when the issue cannot be read"
   const unread = flow("prompt", wt, "design");
   assert.equal(unread.status, 1);
   assert.equal(lines(unread.stderr).at(-1), "flow: gh issue view 5 failed: HTTP 503");
-  issueReads({});
-  const unknown = spawnSync("bash", [throughDots, "prompt", wt, "design"], {
-    cwd: main,
-    env: { ...env, HC_TERMINAL_ID: "t9" },
-    encoding: "utf8",
-  });
-  assert.equal(unknown.status, 1);
-  assert.equal(lines(unknown.stderr).at(-1), "flow: hc get t9 failed: no terminal: get --json t9");
   assert.ok(!existsSync(join(W, "prompts/design.md")), "a refused prompt wrote its file");
-  issueReads(null);
   prompted("report");
 });
 

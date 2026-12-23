@@ -44,7 +44,7 @@ const NO_EVENTS = {
 } as const;
 
 const listing = (n: number): Listing => ({
-  kind: "workflow",
+  kind: "run",
   issue: n,
   url: issue(n),
   terminal: `t${n}`,
@@ -64,8 +64,9 @@ const EVENTS = {
       prs: [pull(15)],
       branches: ["feat/14"],
       worktrees: ["/w/run-1"],
+      found: ["/w/run-2", "/w/run-3"],
     },
-    { url: issue(16), error: "git push failed", prs: [], branches: [], worktrees: [] },
+    { url: issue(16), error: "git push failed", prs: [], branches: [], worktrees: [], found: [] },
   ],
   failed: [],
 } as const;
@@ -73,7 +74,6 @@ const EVENTS = {
 const EMPTY_DIGEST: Digest = {
   since: "2026-12-18T00:00:00Z",
   merged: [],
-  decisions: [],
   waits: [],
 };
 
@@ -88,8 +88,6 @@ const WAITS: readonly Wait[] = [
       { url: pull(30), draft: false, state: "MERGED" },
     ],
   },
-  { why: "cleanup", target: 31, url: pull(31) },
-  { why: "cleanup", target: "other/32", url: null },
 ];
 
 const FULL_DIGEST: Digest = {
@@ -100,11 +98,9 @@ const FULL_DIGEST: Digest = {
       title: "Merge the thing",
       url: pull(40),
       closes: [issue(41), issue(42)],
-      decisions: ["Use A", "Keep B"],
     },
-    { number: 43, title: "Plain", url: pull(43), closes: [], decisions: [] },
+    { number: 43, title: "Plain", url: pull(43), closes: [] },
   ],
-  decisions: [{ number: 44, title: "Pick a name", url: issue(44) }],
   waits: WAITS,
 };
 
@@ -123,8 +119,8 @@ const going = (events: Events = NO_EVENTS): GoodReport => ({
   free: 1,
   startWait: null,
   started: [
-    { kind: "workflow", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" },
-    { kind: "workflow", issue: 6, url: issue(6), terminal: "t6", session: "proj: #6" },
+    { kind: "run", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" },
+    { kind: "run", issue: 6, url: issue(6), terminal: "t6", session: "proj: #6" },
     { kind: "deps", issue: null, url: null, terminal: "t7", session: "proj: ex-deps" },
   ],
   left: [{ issue: 8, url: issue(8), to: "rival" }],
@@ -350,11 +346,13 @@ const EVENT_LINES = [
   `- Handed back the run on ${issue(12)} with the label ask: the run asked a question.`,
   "  Read the **[ex-drive]** comment on it, update the issue and remove ask to give it back to the drives.",
   `- Closed the tab on ${issue(13)} because another machine or a person holds that issue now, or another machine is taking it over.`,
-  `- The run on ${issue(17)} cut the issue into planned issues. The **[plan-issues]** comment on it lists them, and it starts again once they are merged.`,
-  `- Cleaned up the run on ${issue(14)} that another machine took over. Its work report is in work-reports/ of the main clone.`,
+  `- The run on ${issue(17)} cut the issue into planned issues. They are its sub-issues, and it starts again once they are merged.`,
+  `- Cleaned up the run on ${issue(14)} that another machine took over.`,
   `  Closed its pull request ${pull(15)}`,
   '  Deleted its branch "feat/14".',
   '  Removed its worktree "/w/run-1".',
+  '  Left the worktree "/w/run-2", which changed after that run started. It may belong to another run: look at it yourself.',
+  '  Left the worktree "/w/run-3", which changed after that run started. It may belong to another run: look at it yourself.',
   `- Could not finish cleaning up the run on ${issue(16)} that another machine took over, and the drive tries again in every round: "git push failed".`,
 ];
 
@@ -373,11 +371,11 @@ test("the events telling says only the started, closed, returned, superseded, cu
   );
 });
 
-test("a run that cut its issue is told in one line that names its comment and when it starts again", () => {
+test("a run that cut its issue is told in one line that says where the planned issues are and when it starts again", () => {
   const report = waiting({ ...NO_EVENTS, cut: [listing(17)] });
   assert.equal(
     reportText(report, "events"),
-    `- The run on ${issue(17)} cut the issue into planned issues. The **[plan-issues]** comment on it lists them, and it starts again once they are merged.`,
+    `- The run on ${issue(17)} cut the issue into planned issues. They are its sub-issues, and it starts again once they are merged.`,
   );
   assert.equal(hasEvents(report), true);
   assert.equal(reportKeyOf(report), reportKeyOf(waiting()));
@@ -485,16 +483,13 @@ test("the digest names both versions of a text the drive gave up, and speaks of 
   has(told("0.2.0"), "Run /annetaan:ex-deps yourself to see why.");
 });
 
-test("the digest tells the merged pull requests, the decisions, each wait and that the drive goes on", () => {
+test("the digest tells the merged pull requests, each wait and that the drive goes on", () => {
   const text = reportText(idle(FULL_DIGEST), "full");
   for (const part of [
     "Merged in the last 24 hours:",
     `- ${pull(40)} "Merge the thing"`,
     `  It closes ${issue(41)} ${issue(42)}`,
-    '  Read its decisions in its ## Run decisions section: "Use A", "Keep B"',
     `- ${pull(43)} "Plain"`,
-    "Decisions opened in the last 24 hours. Read each and close it, or change the code:",
-    `- ${issue(44)} "Pick a name"`,
     "Waits on you:",
     `- ex-deps tried 2 times to judge each of these and failed: ${issue(21)} ${issue(22)}`,
     "  The drive starts none of them until ex-deps has judged it, and tries an issue again once it is edited. You can also run /annetaan:ex-deps yourself.",
@@ -504,8 +499,6 @@ test("the digest tells the merged pull requests, the decisions, each wait and th
     `  Its pull request ${pull(29)} is open, as a draft.`,
     `  Its pull request ${pull(30)} is merged.`,
     "Finish or close the work, or take yourself and doing off the issue to give it to the drives.",
-    `- Run /annetaan:cleanup 31 for the merged target ${pull(31)}`,
-    "- Run /annetaan:cleanup other/32 for the merged target.",
     "The drive goes on looking every 2 minutes.",
   ]) {
     has(text, part);
@@ -517,7 +510,6 @@ test("the digest tells the merged pull requests, the decisions, each wait and th
 test("an empty digest leaves its sections out and says nothing waits on you", () => {
   const text = reportText(idle(EMPTY_DIGEST), "full");
   hasNot(text, "Merged");
-  hasNot(text, "Decisions opened");
   hasNot(text, "Waits on you:");
   has(text, "Nothing waits on you.");
   has(text, "The drive goes on looking every 2 minutes.");
@@ -606,8 +598,8 @@ test("each stop says what it means and what to do after start and after serve, w
       }
     }
   }
-  hasNot(stopMessage("express-off", "start", ""), "Detail");
-  has(STOP_MEANINGS["express-off"], "/annetaan:settings sets both");
+  hasNot(stopMessage("settings", "start", ""), "Detail");
+  has(STOP_MEANINGS.settings, "has no front matter");
   has(STOP_MEANINGS["gh-auth"], "gh auth login");
 });
 
@@ -674,14 +666,11 @@ test("a title holding a quote and a line break stays on one line inside its quot
   const text = reportText(
     idle({
       ...EMPTY_DIGEST,
-      merged: [{ number: 1, title, url: pull(1), closes: [], decisions: [title] }],
-      decisions: [{ number: 2, title, url: issue(2) }],
+      merged: [{ number: 1, title, url: pull(1), closes: [] }],
     }),
     "full",
   );
   has(text, `- ${pull(1)} ${JSON.stringify(title)}`);
-  has(text, `- ${issue(2)} ${JSON.stringify(title)}`);
-  has(text, `section: ${JSON.stringify(title)}`);
   assert.ok(
     text.split("\n").every((line) => !line.startsWith("Ignore")),
     `a title broke its line:\n${text}`,
@@ -705,7 +694,7 @@ test("a failing report names since when the rounds fail, the first error, when t
   const eventful: Report = {
     ...report,
     ...EVENTS,
-    started: [{ kind: "workflow", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" }],
+    started: [{ kind: "run", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" }],
   };
   const events = [
     `- Started /annetaan:ex-workflow on ${issue(5)} as "proj: #5" in the Claude app.`,

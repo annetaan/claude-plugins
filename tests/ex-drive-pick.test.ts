@@ -21,9 +21,8 @@ import {
   type DriveTerminal,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
 import { givenBack } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
-import type { AgentState } from "../plugins/annetaan/scripts/pure/drive-terminal.ts";
+import type { AgentState } from "../plugins/annetaan/skills/ex-drive/scripts/pure/drive-terminal.ts";
 import {
-  cleanupWaits,
   candidatesOf,
   cutAtOf,
   depsStartCounted,
@@ -71,7 +70,7 @@ const term = (
   more: Partial<DriveTerminal> = {},
 ): DriveTerminal => ({
   terminal,
-  kind: issue === null ? "deps" : "workflow",
+  kind: issue === null ? "deps" : "run",
   issue,
   live: true,
   status,
@@ -267,9 +266,7 @@ const idleReport = (since: string, merged: readonly number[]): GoodReport => ({
       title: `PR ${number}`,
       url: `https://github.com/o/r/pull/${number}`,
       closes: [],
-      decisions: [],
     })),
-    decisions: [],
     waits: [],
   },
 });
@@ -295,7 +292,7 @@ const heldReport = (more: Partial<Record<string, unknown>> = {}): GoodReport =>
     ...more,
   }) as GoodReport;
 
-const LISTED = { kind: "workflow", issue: 5, url: `${URL}/5`, terminal: "t3" } as const;
+const LISTED = { kind: "run", issue: 5, url: `${URL}/5`, terminal: "t3" } as const;
 
 test("reportKeyOf states the status, left, the held reason, keep and usage until, and the digest without since", () => {
   assert.equal(
@@ -364,6 +361,7 @@ const end = (number: number, closedAtMs: number | null = null): IssueEnd => ({
   assignees: [ME],
   labels: ["driving"],
   cutAtMs: null,
+  stopComment: null,
 });
 
 const issue = (number: number, more: Partial<OpenIssue> = {}): OpenIssue => ({
@@ -537,7 +535,7 @@ const PLANNED = { labels: ["planned"] };
 
 test("a planned issue is picked by the rules of every issue: its workflow run starts, a blocker, a conflict or an older issue keeps it back", () => {
   assert.deepEqual(plannedRuns(state({ issues: [issue(7, PLANNED)] })), [
-    { kind: "workflow", issue: 7, url: `${URL}/7` },
+    { kind: "run", issue: 7, url: `${URL}/7` },
   ]);
   const blocked = issue(7, { ...PLANNED, blockedBy: [99] });
   assert.deepEqual(startedNumbers(state({ issues: [blocked] })), []);
@@ -1183,17 +1181,29 @@ const STOPPED: readonly DriveTerminal[] = [
   term("t1", 5, null, { live: false }),
 ];
 
-test("cutAtOf takes only a complete mark of the own login, at the time its comment was created", () => {
-  const complete = {
-    login: "Me",
-    body: "**[plan-issues]** Cut: complete\n\n- #6\n",
-    createdAtMs: CUT_AT_MS,
-  };
-  const filing = { ...complete, body: "**[plan-issues]** Cut: filing 1 of 2\n\n- #6\n" };
-  assert.equal(cutAtOf([{ ...complete, body: "Fine." }, complete], ME), CUT_AT_MS);
-  for (const other of [filing, { ...complete, login: "rival" }, { ...complete, login: null }]) {
+test("cutAtOf is the time of the latest planned sub-issue of the own login that carries no ask", () => {
+  const part = { login: ME, createdAtMs: CUT_AT_MS, labels: ["planned"] };
+  const [older, oldest] = [1, 2].map((ms) => ({ ...part, createdAtMs: CUT_AT_MS - ms }));
+  assert.ok(older !== undefined && oldest !== undefined);
+  for (const subIssues of [
+    [oldest, older, part],
+    [older, part, oldest],
+    [part, oldest, older],
+  ]) {
+    assert.equal(cutAtOf(subIssues, ME), CUT_AT_MS);
+  }
+  assert.equal(cutAtOf([{ ...part, login: ME.toUpperCase() }], ME), CUT_AT_MS);
+  const others = [
+    { ...part, createdAtMs: CUT_AT_MS + 1, labels: ["planned", "ask"] },
+    { ...part, createdAtMs: CUT_AT_MS + 1, labels: [] },
+    { ...part, createdAtMs: CUT_AT_MS + 1, login: "rival" },
+    { ...part, createdAtMs: CUT_AT_MS + 1, login: null },
+  ];
+  for (const other of others) {
     assert.equal(cutAtOf([other], ME), null);
   }
+  assert.equal(cutAtOf([...others, part], ME), CUT_AT_MS);
+  assert.equal(cutAtOf([], ME), null);
 });
 
 test("a run that cut its issue is cut, whether it asks, erred, is done or its session exited", () => {
@@ -2022,19 +2032,6 @@ test("two drives that read the same state share the same issues in the same orde
     assert.deepEqual(sharedBy("ann", "bob", held), expected);
     assert.deepEqual(sharedBy("bob", "ann", held), expected);
   }
-});
-
-test("cleanupWaits names a merged worktree by its pull request and leaves out every other state", () => {
-  const url = "https://github.com/o/r/pull/50";
-  const pr = { number: 50, url };
-  assert.deepEqual(
-    cleanupWaits([
-      { name: "run-2026-01-01-0000", state: "merged", pr },
-      { name: "run-2026-01-01-0001", state: "open", pr: { number: 51, url } },
-      { name: "run-2026-01-01-0002", state: "no-pr", pr: null },
-    ]),
-    [{ why: "cleanup", target: 50, url }],
-  );
 });
 
 for (const [name, held] of [

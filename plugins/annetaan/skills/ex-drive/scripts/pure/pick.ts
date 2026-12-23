@@ -7,7 +7,6 @@ import {
   reachOf,
   type Edge,
 } from "../../../../scripts/pure/deps-graph.ts";
-import { readCutMark } from "../../../../scripts/pure/cut.ts";
 import type { FileTouch } from "../../../../scripts/pure/deps-record.ts";
 import { versionText, type PluginVersion } from "../../../../scripts/pure/version.ts";
 import { assignedTo, byHand, sameLogin } from "./claim.ts";
@@ -18,6 +17,8 @@ import { standingOf, takenFrom, type Holds, type Standing } from "./standing.ts"
 
 export type PrRef = { readonly url: string; readonly draft: boolean; readonly state: string };
 
+export type StopComment = { readonly url: string; readonly createdAtMs: number };
+
 export type IssueEnd = {
   readonly number: number;
   readonly url: string;
@@ -27,18 +28,22 @@ export type IssueEnd = {
   readonly assignees: readonly string[];
   readonly labels: readonly string[];
   readonly cutAtMs: number | null;
+  readonly stopComment: StopComment | null;
 };
 
-type OwnedComment = {
+type SubIssue = {
   readonly login: string | null;
-  readonly body: string;
   readonly createdAtMs: number;
+  readonly labels: readonly string[];
 };
 
-export const cutAtOf = (comments: readonly OwnedComment[], login: string): number | null =>
-  comments.find(
-    (comment) => sameLogin(comment.login, login) && readCutMark(comment.body)?.state === "complete",
-  )?.createdAtMs ?? null;
+export const cutAtOf = (subIssues: readonly SubIssue[], login: string): number | null => {
+  const parts = subIssues.filter(
+    (sub) =>
+      sameLogin(sub.login, login) && sub.labels.includes("planned") && !sub.labels.includes("ask"),
+  );
+  return parts.length === 0 ? null : Math.max(...parts.map((part) => part.createdAtMs));
+};
 
 export type Outcome =
   | "finished"
@@ -130,14 +135,7 @@ export type Wait =
       readonly deps: string | null;
     }
   | HoldWait
-  | { readonly why: "taken"; readonly url: string; readonly prs: readonly PrRef[] }
-  | { readonly why: "cleanup"; readonly target: number | string; readonly url: string | null };
-
-export type CleanupTarget = {
-  readonly name: string;
-  readonly state: string;
-  readonly pr: { readonly number: number; readonly url: string } | null;
-};
+  | { readonly why: "taken"; readonly url: string; readonly prs: readonly PrRef[] };
 
 const byNumber = (a: { readonly number: number }, b: { readonly number: number }): number =>
   a.number - b.number;
@@ -363,7 +361,7 @@ type Ready = {
 const readyOf = (issue: OpenIssue, waiters: ReadonlyMap<number, readonly number[]>): Ready => ({
   number: issue.number,
   unlocks: reachOf(waiters, issue.number).size,
-  start: { kind: "workflow", issue: issue.number, url: issue.url },
+  start: { kind: "run", issue: issue.number, url: issue.url },
   files: plannedFiles(issue),
 });
 
@@ -629,15 +627,6 @@ const takenWaits = (state: TickState, round: Round): readonly Wait[] =>
       why: "taken",
       url: issue.url,
       prs: state.ends.get(issue.number)?.prs ?? [],
-    }));
-
-export const cleanupWaits = (targets: readonly CleanupTarget[]): readonly Wait[] =>
-  targets
-    .filter((target) => target.state === "merged")
-    .map((target) => ({
-      why: "cleanup",
-      target: target.pr?.number ?? target.name,
-      url: target.pr?.url ?? null,
     }));
 
 export const waitsOf = (state: TickState): readonly Wait[] => {

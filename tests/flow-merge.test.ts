@@ -26,9 +26,7 @@ const DRIVER_WAIT = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS";
 const BRANCH = "feat/5";
 
 const mergeEnv = {
-  ...Object.fromEntries(
-    Object.entries(env).filter(([name]) => name !== DRIVER_WAIT && name !== "HC_TERMINAL_ID"),
-  ),
+  ...Object.fromEntries(Object.entries(env).filter(([name]) => name !== DRIVER_WAIT)),
   PATH: fakePath,
   ANNETAAN_POLL_MS: "50",
 };
@@ -81,8 +79,6 @@ esac
 `,
   { mode: 0o755 },
 );
-
-writeFileSync(join(bin, "hc"), `#!/usr/bin/env bash\ncat '${fake}/terminal'\n`, { mode: 0o755 });
 
 const prView = (fields: Readonly<Record<string, unknown>>): void => {
   writeFileSync(
@@ -140,18 +136,6 @@ const mergingWith = (more: Readonly<Record<string, string>>, ...extra: readonly 
 
 const merging = (...extra: readonly string[]) => mergingWith({}, ...extra);
 
-const mergedIn = (labels: Readonly<Record<string, string>>) => {
-  writeFileSync(
-    join(fake, "terminal"),
-    `${JSON.stringify({ address: "t3", created_ms: 1, labels })}\n`,
-  );
-  const result = mergingWith({ HC_TERMINAL_ID: "t3" });
-  assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
-  return JSON.parse(result.stdout);
-};
-
-const DRIVEN = { "annetaan.ex-drive": "run", "annetaan.ex-drive.issue": "5" };
-
 const issueIs = (assignees: readonly string[], labels: readonly string[]): void => {
   writeFileSync(
     join(fake, "issue"),
@@ -188,6 +172,7 @@ const PR_RUN = "--entry pr --base main --pr 7 --head feat/x --level standard --s
 );
 
 const standalone = [...STANDALONE, "--express", "--level", "standard", "--source", "file"];
+const driven = [...standalone, "--driven"];
 
 test("merge: waits for the checks and merges with the first method the repository allows", () => {
   ready("later", ...standalone);
@@ -360,7 +345,7 @@ test("merge: no run stops no-run, and bad arguments exit 1 before any gh call", 
   assert.deepEqual([out.status, out.reason], ["stop", "no-run"]);
 });
 
-test("merge: a drive's run whose issue moved stops not-driven before gh pr merge", () => {
+test("merge: a run begun with --driven whose issue moved stops not-driven before gh pr merge", () => {
   for (const [assignees, labels] of [
     [["rival"], ["driving"]],
     [["me", "rival"], ["driving"]],
@@ -368,12 +353,15 @@ test("merge: a drive's run whose issue moved stops not-driven before gh pr merge
     [["me"], []],
     [["me"], ["driving", "doing"]],
   ] as const) {
-    ready("later", ...standalone);
+    ready("later", ...driven);
     issueIs(assignees, labels);
-    const out = mergedIn(DRIVEN);
+    const out = merged();
     const given = JSON.stringify([assignees, labels]);
     assert.deepEqual([out.status, out.reason, out.pr], ["stop", "not-driven", 3], given);
-    assert.equal(out.message, "#5 is no longer held by the drive that started this run");
+    assert.equal(
+      out.message,
+      "#5 is no longer held by the drive that started this run; #3 stays open, and a person who took the run over merges it",
+    );
     assert.ok(!wrote("pr merge"), calls().join("\n"));
     assert.equal(calls().at(-1), "api repos/o/r/issues/5");
     assert.ok(
@@ -383,18 +371,15 @@ test("merge: a drive's run whose issue moved stops not-driven before gh pr merge
   }
 });
 
-test("merge: a drive's run whose drive still holds the issue merges", () => {
-  ready("pass", ...standalone);
+test("merge: a run begun with --driven whose drive still holds the issue merges", () => {
+  ready("pass", ...driven);
   issueIs(["Me"], ["driving"]);
-  assert.deepEqual(mergedIn(DRIVEN), { status: "merged", pr: 3, method: "merge" });
+  assert.deepEqual(merged(), { status: "merged", pr: 3, method: "merge" });
 });
 
 test("merge: a run a person started reads no issue and merges", () => {
   const wanted = { status: "merged", pr: 3, method: "merge" };
   ready("pass", ...standalone);
   assert.deepEqual(merged(), wanted);
-  assert.ok(!wrote("api user") && !wrote("api repos/o/r/issues"), calls().join("\n"));
-  ready("pass", ...standalone);
-  assert.deepEqual(mergedIn({}), wanted);
   assert.ok(!wrote("api user") && !wrote("api repos/o/r/issues"), calls().join("\n"));
 });

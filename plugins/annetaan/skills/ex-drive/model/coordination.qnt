@@ -43,6 +43,7 @@ module coordination {
     issue: int,
     deps: bool,
     status: Status,
+    driven: bool,
     live: bool,
     shown: bool,
     lost: bool,
@@ -588,6 +589,7 @@ module coordination {
       issue: issue,
       deps: deps,
       status: if (deps) Working else Starting,
+      driven: false,
       live: true,
       shown: true,
       lost: false,
@@ -1018,11 +1020,28 @@ module coordination {
   pure def heldAlone(issue: Issue, login: str): bool =
     issue.assignees == Set(login) and issue.driving and not(issue.doing)
 
-  pure def started(issue: Issue, login: str): Status =
-    if (issue.open and heldAlone(issue, login)) Working else Done
+  pure def freeForPerson(issue: Issue, login: str): bool =
+    issue.assignees == Set(login) or (issue.assignees == Set() and not(issue.ask))
+
+  pure def started(world: World, login: str, t: Terminal): World =
+    val issue = world.issues.get(t.issue)
+    val driven = issue.open and heldAlone(issue, login)
+    val undriven = issue.open and not(driven) and freeForPerson(issue, login)
+    val begun = withTerminal(world, login, t.id, x => {
+      ...x,
+      status: if (driven or undriven) Working else Done,
+      driven: driven,
+      touches: issue.touches,
+    })
+    if (undriven)
+      tagged({
+        ...withIssue(begun, t.issue, x => { ...assignedTo(x, login, world.serial), doing: true }),
+        serial: world.serial + 1,
+      }, "startedUndriven")
+    else begun
 
   pure def ownerChecked(world: World, login: str, t: Terminal, read: Issue): World =
-    if (heldAlone(read, login))
+    if (not(t.driven) or heldAlone(read, login))
       withTerminal(world, login, t.id, x => { ...x, status: Checked, read: read })
     else tagged(withTerminal(world, login, t.id, x => { ...x, status: Done }), "mergeRefused")
 
@@ -1054,7 +1073,7 @@ module coordination {
     val inGap = not(heldAlone(world.issues.get(t.issue), login))
     {
       ...done,
-      mergedLost: world.mergedLost or not(heldAlone(t.read, login)),
+      mergedLost: world.mergedLost or (t.driven and not(heldAlone(t.read, login))),
       mergedDirty: world.mergedDirty or t.status == Dirty,
       happened: done.happened.union(Set("merged"))
         .union(if (inGap) Set("mergedInGap") else Set())
@@ -1100,11 +1119,7 @@ module coordination {
     w.machines.get(login).awake,
     t.live,
     t.status == Starting,
-    w' = withTerminal(w, login, t.id, x => {
-      ...x,
-      status: started(w.issues.get(t.issue), login),
-      touches: w.issues.get(t.issue).touches,
-    }),
+    w' = started(w, login, t),
   }
 
   action designs(login: str, t: Terminal): bool = all {
@@ -1685,6 +1700,7 @@ module coordination {
       up(w.machines.get(login)) and working(w.machines.get(login)).exists(t => isRun(t) and t.issue == i)
     ))
 
+  observation startedUndriven = w.happened.contains("startedUndriven")
   observation runMerged = w.happened.contains("merged")
   observation mergeRefused = w.happened.contains("mergeRefused")
   observation mergedInGap = w.happened.contains("mergedInGap")

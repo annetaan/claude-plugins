@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { MacSleep } from "../../../../scripts/pmset.ts";
-import type { AgentState } from "../../../../scripts/pure/drive-terminal.ts";
+import type { AgentState } from "./drive-terminal.ts";
 import type { Percent } from "../../../../scripts/pure/room.ts";
 import { SETTINGS_PATH } from "../../../../scripts/pure/settings-file.ts";
 import { DEPS_TRIES } from "../../../../scripts/pure/deps-dashboard.ts";
@@ -29,15 +29,11 @@ export type Merged = {
   readonly title: string;
   readonly url: string;
   readonly closes: readonly string[];
-  readonly decisions: readonly string[];
 };
-
-export type Decision = { readonly number: number; readonly title: string; readonly url: string };
 
 export type Digest = {
   readonly since: string;
   readonly merged: readonly Merged[];
-  readonly decisions: readonly Decision[];
   readonly waits: readonly Wait[];
 };
 
@@ -58,6 +54,7 @@ export type LetGoNews = {
   readonly prs: readonly string[];
   readonly branches: readonly string[];
   readonly worktrees: readonly string[];
+  readonly found: readonly string[];
 };
 
 type Events = {
@@ -160,7 +157,6 @@ const statedOf = (report: GoodReport): Readonly<Record<string, unknown>> => {
       return {
         status: report.status,
         merged: report.digest.merged,
-        decisions: report.digest.decisions,
         waits: report.digest.waits,
       };
     case "stopping":
@@ -216,7 +212,7 @@ export type Telling = "first" | "full" | "events";
 const quoted = (text: string): string => JSON.stringify(text);
 
 const COMMANDS: Readonly<Record<DriveTerminal["kind"], string>> = {
-  workflow: "/annetaan:ex-workflow",
+  run: "/annetaan:ex-workflow",
   deps: "/annetaan:ex-deps",
 };
 
@@ -250,19 +246,23 @@ const supersededLine = (superseded: Listing): string =>
   `- Closed the tab${onIssue(superseded)} because another machine or a person holds that issue now, or another machine is taking it over.`;
 
 const cutLine = (cut: Listing): string =>
-  `- The run${onIssue(cut)} cut the issue into planned issues. The **[plan-issues]** comment on it lists them, and it starts again once they are merged.`;
+  `- The run${onIssue(cut)} cut the issue into planned issues. They are its sub-issues, and it starts again once they are merged.`;
 
 const removedOf = (news: LetGoNews): readonly string[] => [
   ...news.prs.map((url) => `  Closed its pull request ${url}`),
   ...news.branches.map((branch) => `  Deleted its branch ${quoted(branch)}.`),
   ...news.worktrees.map((path) => `  Removed its worktree ${quoted(path)}.`),
+  ...news.found.map(
+    (path) =>
+      `  Left the worktree ${quoted(path)}, which changed after that run started. It may belong to another run: look at it yourself.`,
+  ),
 ];
 
 const letGoLine = (news: LetGoNews, stopped: boolean): string => {
   const run = `the run${news.url === null ? "" : ` on ${news.url}`} that another machine took over`;
   return [
     news.error === null
-      ? `- Cleaned up ${run}. Its work report is in work-reports/ of the main clone.`
+      ? `- Cleaned up ${run}.`
       : `- Could not finish cleaning up ${run}, and ${stopped ? "a new drive tries again" : "the drive tries again in every round"}: ${quoted(news.error)}.`,
     ...removedOf(news),
   ].join("\n");
@@ -411,21 +411,12 @@ const waitLines = (wait: Wait): readonly string[] => {
         ...wait.prs.map(prLine),
         "  Finish or close the work, or take yourself and doing off the issue to give it to the drives. When a Machine: comment on the dashboard says Taking over: with its number, another machine is taking it over: leave it, or delete that comment when its machine is gone for good.",
       ];
-    case "cleanup":
-      return [
-        `- Run /annetaan:cleanup ${wait.target} for the merged target${wait.url === null ? "." : ` ${wait.url}`}`,
-      ];
   }
 };
 
 const mergedLines = (merged: Merged): readonly string[] => [
   `- ${merged.url} ${quoted(merged.title)}`,
   ...(merged.closes.length > 0 ? [`  It closes ${merged.closes.join(" ")}`] : []),
-  ...(merged.decisions.length > 0
-    ? [
-        `  Read its decisions in its ## Run decisions section: ${merged.decisions.map(quoted).join(", ")}`,
-      ]
-    : []),
 ];
 
 const quotedOr = (none: string, texts: readonly string[]): string =>
@@ -485,12 +476,6 @@ const startWaitLines = (report: Report): readonly string[] => {
 const digestLines = (digest: Digest, holding: readonly Holding[]): readonly string[] => [
   ...(digest.merged.length > 0
     ? ["Merged in the last 24 hours:", ...digest.merged.flatMap(mergedLines)]
-    : []),
-  ...(digest.decisions.length > 0
-    ? [
-        "Decisions opened in the last 24 hours. Read each and close it, or change the code:",
-        ...digest.decisions.map((decision) => `- ${decision.url} ${quoted(decision.title)}`),
-      ]
     : []),
   ...(digest.waits.length > 0
     ? ["Waits on you:", ...digest.waits.flatMap(waitLines)]
@@ -615,7 +600,6 @@ export const stopText = (report: StopReport): string =>
 export type StopReason =
   | "not-in-herdr"
   | "not-a-clone"
-  | "express-off"
   | "gh-auth"
   | "not-drive"
   | "settings"
@@ -629,11 +613,9 @@ export type Subcommand = "start" | "stop" | "serve" | "up" | "loop";
 export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
   "not-in-herdr": "this session does not run inside a terminal of a Herdr.app space",
   "not-a-clone": "this session does not run inside a git clone",
-  "express-off":
-    "express mode is off in this repository: it needs express: true and decisions: issue or pr, and /annetaan:settings sets both",
   "gh-auth": "gh is not logged in, and gh auth login logs in",
   "not-drive": "serve ran outside the drive terminal",
-  settings: `${SETTINGS_PATH} on the default branch is ignored, or its exclude-labels, merge-resolver-files or drive-runs cannot be read`,
+  settings: `${SETTINGS_PATH} on the default branch has no front matter, or its exclude-labels, merge-resolver-files or drive-runs cannot be read`,
   herdr: "Herdr.app or herdr-core refused a step, or Herdr.app is not running",
   failing: `its rounds have failed for ${FAILING_LIMIT_MS / 60_000} minutes`,
   stopped: "it was asked to stop, and none of its runs is left",

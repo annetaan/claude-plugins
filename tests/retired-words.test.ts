@@ -96,7 +96,16 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["pj-auto", anywhere],
   ["pj-reviewer", anywhere],
   ["pj-issue-writer", anywhere],
-  ["sub-issue", anywhere],
+  [
+    "sub-issue",
+    new Set([
+      "plugins/annetaan/README.md",
+      "plugins/annetaan/shared/between-skills.md",
+      "plugins/annetaan/shared/format.md",
+      "plugins/annetaan/skills/ex-drive/model/README.md",
+      "plugins/annetaan/skills/plan-issues/express.md",
+    ]),
+  ],
   ["parent issue", anywhere],
   ["doctor step", anywhere],
   ["split step", anywhere],

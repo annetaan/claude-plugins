@@ -247,19 +247,6 @@ export const withRunDecisions = (body: string, entries: readonly DecisionEntry[]
     : [...lines.slice(0, found.at), ...block, ...lines.slice(found.end)].join("\n");
 };
 
-export const runDecisionTitles = (body: string): readonly string[] => {
-  const lines = splitLines(body);
-  const fenced = fencedLines(lines);
-  const found = runSection(lines, fenced);
-  return found === null
-    ? []
-    : lines
-        .slice(found.at + 1, found.end)
-        .flatMap((text, i) =>
-          !fenced.has(found.at + 2 + i) && text.startsWith("### ") ? [text.slice(4).trim()] : [],
-        );
-};
-
 export const filedIssue = (entry: DecisionEntry, out: string): FiledIssue => {
   const url = splitLines(out.trim()).at(-1) ?? "";
   const tail = url.replace(/\/+$/u, "");

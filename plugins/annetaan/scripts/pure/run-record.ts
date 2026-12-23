@@ -22,6 +22,7 @@ export type RunRecord = {
   readonly issue: number | null;
   readonly pr: number | null;
   readonly express: boolean;
+  readonly driven: boolean;
   readonly decisions: Decisions | null;
   readonly designSession: DesignSession | null;
   readonly phases: readonly PhaseEntry[];
@@ -106,9 +107,12 @@ const ENTRY_FLAGS: Readonly<Record<Entry, readonly string[]>> = {
 };
 
 const EXPRESS = "--express";
+const DRIVEN = "--driven";
+
+const SWITCHES: readonly string[] = [EXPRESS, DRIVEN];
 
 const ENTRY_SWITCHES: Readonly<Record<Entry, readonly string[]>> = {
-  standalone: [EXPRESS],
+  standalone: [EXPRESS, DRIVEN],
   pr: [],
 };
 
@@ -135,13 +139,13 @@ export const beginFlags = (
   const given = new Map<string, string>();
   for (let i = 0; i < args.length; i += 1) {
     const word = args[i] ?? "";
-    if (word !== EXPRESS && !isValueFlag(word)) {
+    if (!SWITCHES.includes(word) && !isValueFlag(word)) {
       return `begin: ${word} is not a flag`;
     }
     if (given.has(word)) {
       return `begin: ${word} given twice`;
     }
-    if (word === EXPRESS) {
+    if (SWITCHES.includes(word)) {
       given.set(word, "");
       continue;
     }
@@ -200,6 +204,7 @@ export const beginFlags = (
     issue: number("--issue"),
     pr: number("--pr"),
     express: given.has(EXPRESS),
+    driven: given.has(DRIVEN),
     decisions: decisions ?? null,
     designSession: null,
   };
@@ -284,6 +289,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     issue,
     pr,
     express,
+    driven,
     decisions,
     designSession,
     phases,
@@ -299,6 +305,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     !numberOrNull(issue) ||
     !numberOrNull(pr) ||
     typeof express !== "boolean" ||
+    typeof driven !== "boolean" ||
     !(decisions === null || (typeof decisions === "string" && isDecisions(decisions))) ||
     !designSessionOrNull(designSession) ||
     !phasesOf(phases)
@@ -315,6 +322,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     issue,
     pr,
     express,
+    driven,
     decisions,
     designSession,
     phases,

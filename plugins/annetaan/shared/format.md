@@ -39,11 +39,11 @@ waits on. Issues in the same stage need nothing from each other and can go in an
 
 ## Relationships
 
-Dependencies live in GitHub's own blocked-by relationships, so the issue page shows them and a command can read them.
+Dependencies live in GitHub's own blocked-by relationships, which the issue page shows and a command can read.
 **Never also list them in a body.** Two copies drift apart. `plan-issues` writes the edges between the planned issues of one
 request with `issue.sh planned --blocked-by`, each to one filed before it. In an express run `issue.sh cut` writes them,
-and blocks the issue that was cut by each planned issue. `ex-deps` keeps the edges between
-all open issues true afterwards.
+and files each part as a blocking sub-issue of the one that was cut. `ex-deps` keeps the edges between all open issues
+true.
 
 ## The roadmap file
 

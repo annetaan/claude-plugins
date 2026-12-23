@@ -125,9 +125,9 @@ beside a section, and two different sections do not conflict. A file a record na
 the issue's text does not say, and conflicts only with a wide change. A file a merge-resolver-files pattern in
 ${SETTINGS_PATH} on origin's default branch matches conflicts for no pair. A pattern matches a whole path, * any run of
 characters except /, such as merge-resolver-files: [package-lock.json, packages/*/version.json]. The records keep every
-file. An issue whose design comment was posted for its present title and body is compared by the files of the design, and
-any other by its record. A run never writes the design comment. The dashboard lists the pairs as of the run, and
-ex-drive compares the same files when it picks.
+file. An issue is compared by the latest comment, by any skill, that lists files for its present title and body, such as
+the design comment of workflow, and with no such comment by its record. A run never writes such a comment. The dashboard
+lists the pairs as of the run, and ex-drive compares the same files when it picks.
 
 The dashboard: one open issue labelled ${DEPS_DASHBOARD_LABEL}, titled "${DEPS_DASHBOARD.title}". A run keeps the lowest open one,
 reopens the lowest closed one when none is open, creates one when none exists, and closes every other open one with

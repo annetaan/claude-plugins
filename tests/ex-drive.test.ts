@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import {
+  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -8,6 +9,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +20,7 @@ import {
   renderRecord,
   type FileTouch,
 } from "../plugins/annetaan/scripts/pure/deps-record.ts";
+import { DESIGN_COMMENT } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
 import { cutComment } from "../plugins/annetaan/scripts/pure/cut.ts";
 import { designComment } from "../plugins/annetaan/scripts/pure/design-review.ts";
 import {
@@ -117,7 +120,13 @@ let answeredByNew: readonly (readonly [string, string])[] = [];
 answerInProcess(commands.bin, fakes, {
   ...Object.fromEntries(
     [plugin, copyOf(OLD), copyOf(NEW)].flatMap((dir) => [
-      [join(dir, "scripts/cleanup.sh"), (args: readonly string[]) => cleanup(args)],
+      [
+        join(dir, "scripts/cleanup.sh"),
+        (args: readonly string[]): RunResult => {
+          appendFileSync(callsFile, `${JSON.stringify(["cleanup.sh", ...args])}\n`);
+          return { code: 0, stdout: '{"targets":[]}', stderr: "" };
+        },
+      ],
       [join(dir, "scripts/room.sh"), (args: readonly string[]) => room(args)],
     ]),
   ),
@@ -129,7 +138,6 @@ answerInProcess(commands.bin, fakes, {
   },
 });
 const { saidBy } = await import("../plugins/annetaan/scripts/command.ts");
-const { cleanup } = await import("../plugins/annetaan/scripts/cleanup.ts");
 const { room } = await import("../plugins/annetaan/scripts/room.ts");
 const { addWorktree } = await import("../plugins/annetaan/scripts/worktrees.ts");
 const { drive: runDrive } = await import("../plugins/annetaan/skills/ex-drive/scripts/drive.ts");
@@ -164,19 +172,36 @@ const git = (...args: readonly string[]): void => {
 spawnSync("git", ["init", "-q", "--bare", "-b", "main", join(tmp, "origin.git")], { env });
 spawnSync("git", ["init", "-q", "-b", "main", workDir], { env });
 const work = realpathSync(workDir);
-mkdirSync(join(work, ".claude"));
 git("remote", "add", "origin", join(realpathSync(tmp), "origin.git"));
+git("commit", "-q", "--allow-empty", "-m", "start");
+git("push", "-q", "origin", "main");
 
-const setExpress = (on: boolean, decisions = "issue", more = ""): void => {
-  writeFileSync(
-    join(work, ".claude/annetaan-settings.md"),
-    `---\nlevel: standard\nexpress: ${on}\ndecisions: ${decisions}\nevaluated: 2026-11-23\nreview-by: 2099-01-01\n${more}---\n`,
-  );
-  git("add", ".claude/annetaan-settings.md");
-  git("commit", "-q", "-m", `express ${on} decisions ${decisions}`);
+const SETTINGS_FILE = ".claude/annetaan-settings.md";
+
+const withSettingsFile = (text: string, body: () => void): void => {
+  mkdirSync(join(work, ".claude"), { recursive: true });
+  writeFileSync(join(work, SETTINGS_FILE), text);
+  git("add", SETTINGS_FILE);
+  git("commit", "-q", "-m", "settings");
   git("push", "-q", "origin", "main");
+  try {
+    body();
+  } finally {
+    git("rm", "-q", SETTINGS_FILE);
+    git("commit", "-q", "-m", "no settings");
+    git("push", "-q", "origin", "main");
+  }
 };
-setExpress(true);
+
+const withSettings = (lines: string, body: () => void): void => {
+  withSettingsFile(`---\n${lines}---\n`, body);
+};
+
+const NO_FRONT_MATTER = `${SETTINGS_FILE} has no front matter between two --- lines`;
+
+const withoutFrontMatter = (body: () => void): void => {
+  withSettingsFile("express: true\n", body);
+};
 
 const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
   number,
@@ -271,7 +296,6 @@ const setup = (more: {
   readonly terminals?: readonly Terminal[];
   readonly issues?: readonly FakeIssue[];
   readonly merged?: unknown;
-  readonly decisions?: unknown;
   readonly auth?: boolean;
   readonly waits?: Readonly<Record<string, HcWait | readonly HcWait[]>>;
   readonly usage?: Usage | null;
@@ -293,6 +317,7 @@ const setup = (more: {
   readonly openPrs?: readonly OpenPr[];
   readonly changesAfter?: Readonly<Record<string, ChangeAfter>>;
   readonly relabels?: readonly Relabel[];
+  readonly pageSize?: number;
 }): void => {
   const tabs = more.tabs ?? { main: ["t0"], "ex-drive": ["t1"] };
   saveFake({
@@ -315,7 +340,6 @@ const setup = (more: {
     next: 20,
     issues: [...(more.issues ?? [])],
     merged: more.merged ?? [],
-    decisions: more.decisions ?? [],
     auth: more.auth ?? true,
     waits: more.waits ?? {},
     usage: more.usage === undefined ? ROOM : more.usage,
@@ -337,6 +361,7 @@ const setup = (more: {
     releaseApplied: more.releaseApplied ?? null,
     hcText: more.hcText ?? null,
     rmFailsOnce: more.rmFailsOnce ?? false,
+    pageSize: more.pageSize ?? 50,
     lsErrors: more.lsErrors ?? null,
     relabels: more.relabels ?? [],
     plugin: more.plugin ?? null,
@@ -433,7 +458,7 @@ const reportOf = (out: Json): string => {
 };
 
 const KINDS: Readonly<Record<string, string>> = {
-  "ex-workflow": "workflow",
+  "ex-workflow": "run",
   "ex-deps": "deps",
 };
 
@@ -527,7 +552,7 @@ test("childRun passes the drive's PATH to claude", () => {
   const cases: readonly (readonly [Start, string, string])[] = [
     [{ kind: "deps", issue: null, url: null }, "proj: ex-deps", "/annetaan:ex-deps"],
     [
-      { kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" },
+      { kind: "run", issue: 5, url: "https://github.com/o/r/issues/5" },
       "proj: #5",
       "/annetaan:ex-workflow https://github.com/o/r/issues/5",
     ],
@@ -549,7 +574,7 @@ test("childRun passes the drive's PATH to claude", () => {
 });
 
 test("childRun gives claude its session id", () => {
-  const start: Start = { kind: "workflow", issue: 5, url: issueUrl(5) };
+  const start: Start = { kind: "run", issue: 5, url: issueUrl(5) };
   const argv = childRun("/w", SPACE, start, "/a:/b", SESSION);
   assert.deepEqual(argv.slice(-4), ["--session-id", SESSION, "--", argv.at(-1)]);
   const detail = { address: "t3", created_ms: 1, labels: { "annetaan.ex-drive": "run" } };
@@ -623,7 +648,7 @@ const depsLock = (id: number, issue: number, login: string, agoMs: number): Note
   );
 
 const goingRun = (issue: number): HeartbeatInput["going"][number] => ({
-  kind: "workflow",
+  kind: "run",
   issue,
   url: `https://github.com/o/r/issues/${issue}`,
 });
@@ -671,56 +696,46 @@ test("start outside herdr stops not-in-herdr", () => {
   }
 });
 
-const EXPRESS_OFF = stopMessage("express-off", "start", "");
-
-test("start with express off stops express-off", () => {
-  setup({ tabs: { main: ["t0"] } });
-  setExpress(false);
-  try {
-    const got = ran(["start"], "t0");
-    assert.deepEqual(got.out, {
-      status: "stop",
-      reason: "express-off",
-      message: EXPRESS_OFF,
-    });
-    assert.match(EXPRESS_OFF, /express: true and decisions: issue or pr/u);
-    assert.match(EXPRESS_OFF, /run \/annetaan:ex-drive again/u);
-    assert.deepEqual(
-      got.calls.filter((call) => call[1] === "do"),
-      [],
-    );
-  } finally {
-    setExpress(true);
-  }
+test("start with gh logged out stops gh-auth", () => {
   setup({ tabs: { main: ["t0"] }, auth: false });
   assert.equal(ran(["start"], "t0").out["reason"], "gh-auth");
 });
 
-test("start with express true and decisions ask stops express-off", () => {
+const startOpens = (): void => {
   setup({ tabs: { main: ["t0"] } });
-  setExpress(true, "ask");
-  try {
-    const got = ran(["start"], "t0");
-    assert.deepEqual(got.out, { status: "stop", reason: "express-off", message: EXPRESS_OFF });
-    assert.deepEqual(
-      got.calls.filter((call) => call[1] === "do"),
-      [],
-    );
-  } finally {
-    setExpress(true);
-  }
+  const got = ran(["start"], "t0");
+  assert.equal(got.out["status"], "started");
+  assert.equal(got.calls.filter((call) => call[2] === "tab.new").length, 1);
+};
+
+const roundStarts = (): void => {
+  setup({ terminals: [drive()], issues: judged([plain(5)]) });
+  const got = serveAsked();
+  assert.equal(got.out["status"], "going");
+  assert.deepEqual(startedIssues(got.out), [5]);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
+};
+
+test("start with express off opens the drive", () => {
+  assert.equal(existsSync(join(work, SETTINGS_FILE)), false);
+  startOpens();
+  withSettings("express: false\n", startOpens);
 });
 
-test("a round with express true and decisions pr goes on", () => {
-  setup({ terminals: [drive()], issues: judged([plain(5), plain(6)]) });
-  setExpress(true, "pr");
-  try {
-    const got = serveAsked();
-    assert.equal(got.out["status"], "going");
-    assert.notEqual(got.out["reason"], "express-off");
-  } finally {
-    setExpress(true);
-  }
+test("a round with express off goes on", () => {
+  assert.equal(existsSync(join(work, SETTINGS_FILE)), false);
+  roundStarts();
+  withSettings("express: false\n", roundStarts);
+});
+
+test("start and a round go on with a settings file whose level, runners, express and decisions cannot be read", () => {
+  withSettings(
+    "level: huge\nrunners:\n  issue-planner: codex\nexpress: maybe\ndecisions: never\n",
+    () => {
+      startOpens();
+      roundStarts();
+    },
+  );
 });
 
 test("start opens the ex-drive tab with drive.sh loop", () => {
@@ -745,51 +760,50 @@ test("start opens the ex-drive tab with drive.sh loop", () => {
   ]);
 });
 
-const SETTINGS_FILE = ".claude/annetaan-settings.md";
-
-const withSettings = (lines: string, body: () => void): void => {
-  setExpress(true, "issue", lines);
-  try {
-    body();
-  } finally {
-    setExpress(true);
+const startStopsSettings = (detail: string): void => {
+  for (const terminals of [[], [drive()]]) {
+    setup({ tabs: { main: ["t0"], "ex-drive": ["t1"] }, terminals });
+    const got = ran(["start", "runs=3"], "t0");
+    assert.deepEqual(got.out, {
+      status: "stop",
+      reason: "settings",
+      message: stopMessage("settings", "start", detail),
+    });
+    assert.deepEqual(
+      got.calls.filter((call) => call[1] === "do"),
+      [],
+    );
+    assert.deepEqual(hcCalls(got.calls, "label"), []);
   }
 };
 
-test("an unknown runner role does not stop ex-drive", () => {
-  withSettings("runners:\n  workflow-worker: agy\n", () => {
-    setup({ tabs: { main: ["t0"] } });
-    assert.equal(ran(["start"], "t0").out["status"], "started");
-    setup({ terminals: [drive()], issues: judged([plain(5), plain(6)]) });
-    const got = serveAsked();
-    assert.equal(got.out["status"], "going");
-    assert.deepEqual(startedIssues(got.out), [5, 6]);
+test("start on a settings file with no front matter stops settings, also while a drive runs", () => {
+  withoutFrontMatter(() => {
+    startStopsSettings(NO_FRONT_MATTER);
+  });
+  startOpens();
+});
+
+test("start on a malformed exclude-labels stops settings, also while a drive runs", () => {
+  withSettings("exclude-labels: idea\n", () => {
+    startStopsSettings(
+      `${SETTINGS_FILE}: exclude-labels is not a list of label names, such as [wontfix, idea]`,
+    );
   });
 });
 
-test("an ignored settings file stops ex-drive with what is wrong with it", () => {
-  const detail = `origin/main:${SETTINGS_FILE}: runner for issue-planner is not agy or claude; ignored`;
-  const stopped = (during: "start" | "serve"): Json => ({
-    status: "stop",
-    reason: "settings",
-    message: stopMessage("settings", during, detail),
+test("a round on a settings file with no front matter stops settings and starts nothing, and goes on once it is mended", () => {
+  setup({ terminals: [drive()], issues: judged([plain(5)]) });
+  withoutFrontMatter(() => {
+    const got = serveAsked();
+    assert.deepEqual(got.out, {
+      status: "stop",
+      reason: "settings",
+      message: stopMessage("settings", "serve", NO_FRONT_MATTER),
+    });
+    assert.deepEqual(hcCalls(got.calls, "run"), []);
   });
-  assert.ok(stopMessage("settings", "start", detail).includes(detail));
-  withSettings("runners:\n  issue-planner: codex\n", () => {
-    setup({ tabs: { main: ["t0"] } });
-    const start = ran(["start"], "t0");
-    assert.deepEqual(start.out, stopped("start"));
-    assert.deepEqual(
-      start.calls.filter((call) => call[1] === "do"),
-      [],
-    );
-    setup({ terminals: [drive()], issues: judged([plain(5)]) });
-    const round = serveAsked();
-    assert.deepEqual(round.out, stopped("serve"));
-    assert.deepEqual(hcCalls(round.calls, "run"), []);
-  });
-  setup({ tabs: { main: ["t0"] } });
-  assert.equal(ran(["start"], "t0").out["status"], "started");
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
 });
 
 test("start takes runs=<n>, then drive-runs, then 2", () => {
@@ -1280,8 +1294,8 @@ test("a round after deps claims and starts runs that end with the drive, with th
   assert.equal(got.out["status"], "going");
   const runs = hcCalls(got.calls, "run");
   assert.deepEqual(runs, [
-    runArgs({ kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" }),
-    runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
+    runArgs({ kind: "run", issue: 5, url: "https://github.com/o/r/issues/5" }),
+    runArgs({ kind: "run", issue: 6, url: "https://github.com/o/r/issues/6" }),
   ]);
   for (const args of runs) {
     assert.deepEqual(args.slice(0, 4), ["run", "--json", "--bg", "--no-notify"]);
@@ -1313,10 +1327,10 @@ test("a round kills and removes a finished run", () => {
     issues: judged([plain(5, { state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" }), plain(6)]),
   });
   const got = serveAsked();
-  assert.deepEqual(eventsOf(got.out).closed, ["workflow 5"]);
+  assert.deepEqual(eventsOf(got.out).closed, ["run 5"]);
   assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t3"]]);
   assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
-  assert.deepEqual(eventsOf(got.out).started, ["workflow 6"]);
+  assert.deepEqual(eventsOf(got.out).started, ["run 6"]);
   assert.match(
     reportOf(got.out),
     /^- Started \/annetaan:ex-workflow on https:\/\/github\.com\/o\/r\/issues\/6 as "proj: #6" in the Claude app\.$/mu,
@@ -1369,17 +1383,16 @@ test("a round starts ex-workflow on a planned issue, labels it driving and never
   });
   const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "run"), [
-    runArgs({ kind: "workflow", issue: 7, url: issueUrl(7) }),
+    runArgs({ kind: "run", issue: 7, url: issueUrl(7) }),
   ]);
   assert.equal(hcCalls(got.calls, "run")[0]?.at(-1), `/annetaan:ex-workflow ${issueUrl(7)}`);
   assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["planned", "driving"]]);
   assert.ok(!ghLines(got.calls).some((line) => /updatedAt body/u.test(line)));
 });
 
-test("a round with a malformed exclude-labels beside express: true stops settings and starts nothing", () => {
+test("a round with a malformed exclude-labels stops settings and starts nothing", () => {
   setup({ terminals: [drive()], issues: judged([plain(5)]) });
-  setExpress(true, "issue", "exclude-labels: idea\nmerge-resolver: bash resolve.sh\n");
-  try {
+  withSettings("exclude-labels: idea\nmerge-resolver: bash resolve.sh\n", () => {
     const got = serveAsked();
     assert.deepEqual(got.out, {
       status: "stop",
@@ -1391,9 +1404,7 @@ test("a round with a malformed exclude-labels beside express: true stops setting
       ),
     });
     assert.deepEqual(hcCalls(got.calls, "run"), []);
-  } finally {
-    setExpress(true);
-  }
+  });
 });
 
 const recordedAs = (found: FakeIssue, ...files: readonly FileTouch[]): FakeIssue => ({
@@ -1404,14 +1415,23 @@ const recordedAs = (found: FakeIssue, ...files: readonly FileTouch[]): FakeIssue
   ],
 });
 
-test("a running issue's design comment decides which issue a round starts, until its body is edited, and again once the design is posted for the new text", () => {
+test("a running issue's design comment decides which issue a round starts, until its body is edited, and again once the design is posted for the new text, and a comment of another skill does the same", () => {
   const design = "# Design\n\n## Files\n\n- `README.md`: section One\n- `src/queue.ts`: wide\n";
-  const startedBeside = (body: string, designedFor: string | null): readonly string[] => {
+  const startedBeside = (
+    body: string,
+    designedFor: string | null,
+    marker = DESIGN_COMMENT,
+  ): readonly string[] => {
     const running = plain(4, { labels: ["driving"], assignees: [ME], body });
     const posted =
       designedFor === null
         ? []
-        : [designComment(design, fingerprintOf({ title: running.title, body: designedFor }))];
+        : [
+            designComment(
+              design,
+              fingerprintOf({ title: running.title, body: designedFor }),
+            ).replace(DESIGN_COMMENT, marker),
+          ];
     setup({
       terminals: [drive(), child("t3", "run", 4, true, "working")],
       issues: [
@@ -1423,10 +1443,13 @@ test("a running issue's design comment decides which issue a round starts, until
     });
     return eventsOf(serveAsked().out).started;
   };
-  assert.deepEqual(startedBeside("Body.", null), ["workflow 6"]);
-  assert.deepEqual(startedBeside("Body.", "Body."), ["workflow 5"]);
-  assert.deepEqual(startedBeside("Body, edited.", "Body."), ["workflow 6"]);
-  assert.deepEqual(startedBeside("Body, edited.", "Body, edited."), ["workflow 5"]);
+  assert.deepEqual(startedBeside("Body.", null), ["run 6"]);
+  assert.deepEqual(startedBeside("Body.", "Body."), ["run 5"]);
+  assert.deepEqual(startedBeside("Body, edited.", "Body."), ["run 6"]);
+  assert.deepEqual(startedBeside("Body, edited.", "Body, edited."), ["run 5"]);
+  const other = "**[plan-x]** Touches";
+  assert.deepEqual(startedBeside("Body.", "Body.", other), ["run 5"]);
+  assert.deepEqual(startedBeside("Body, edited.", "Body.", other), ["run 6"]);
 });
 
 test("a round starts an issue that shares only a file merge-resolver-files settles with a running one, and not one that shares another file too", () => {
@@ -1443,21 +1466,17 @@ test("a round starts an issue that shares only a file merge-resolver-files settl
     }),
     tabs: { "ex-drive": ["t1"] },
   });
-  setExpress(true, "issue", "merge-resolver-files: [plugins/*/plugin.json]\n");
-  try {
+  withSettings("merge-resolver-files: [plugins/*/plugin.json]\n", () => {
     const got = serveAsked();
     assert.deepEqual(hcCalls(got.calls, "run"), [
-      runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
+      runArgs({ kind: "run", issue: 6, url: "https://github.com/o/r/issues/6" }),
     ]);
-  } finally {
-    setExpress(true);
-  }
+  });
 });
 
 test("a round with a malformed merge-resolver-files stops settings and starts nothing", () => {
   setup({ terminals: [drive()], issues: judged([plain(5)]) });
-  setExpress(true, "issue", "merge-resolver-files: plugins/a/plugin.json\n");
-  try {
+  withSettings("merge-resolver-files: plugins/a/plugin.json\n", () => {
     const got = serveAsked();
     assert.deepEqual(got.out, {
       status: "stop",
@@ -1469,12 +1488,10 @@ test("a round with a malformed merge-resolver-files stops settings and starts no
       ),
     });
     assert.deepEqual(hcCalls(got.calls, "run"), []);
-  } finally {
-    setExpress(true);
-  }
+  });
 });
 
-test("an idle round prints the digest", () => {
+test("an idle round prints the digest without decisions or cleanup targets", () => {
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
     tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
@@ -1492,17 +1509,14 @@ test("an idle round prints the digest", () => {
         title: "Done",
         url: "https://github.com/o/r/pull/40",
         closingIssuesReferences: [{ url: "https://github.com/o/r/issues/4" }],
-        body: "Closes #4\n\n# Done\n",
       },
       {
         number: 42,
         title: "Reported",
         url: "https://github.com/o/r/pull/42",
         closingIssuesReferences: [],
-        body: "Closes #7\n\n## Run decisions\n\n### Keep Redis\n\nArea: infrastructure\n\n#### What was decided\n\n```text\n### Fenced\n```\n\n### Three retries\n\nArea: delivery\n\n# Reported\n\n### Not a decision\n",
       },
     ],
-    decisions: [{ number: 41, title: "A decision", url: "https://github.com/o/r/issues/41" }],
   });
   const before = Date.now();
   const got = serveAsked();
@@ -1524,9 +1538,6 @@ test("an idle round prints the digest", () => {
       '- https://github.com/o/r/pull/40 "Done"',
       "  It closes https://github.com/o/r/issues/4",
       '- https://github.com/o/r/pull/42 "Reported"',
-      '  Read its decisions in its ## Run decisions section: "Keep Redis", "Three retries"',
-      "Decisions opened in the last 24 hours. Read each and close it, or change the code:",
-      '- https://github.com/o/r/issues/41 "A decision"',
       "Waits on you:",
       "- https://github.com/o/r/issues/9 holds back https://github.com/o/r/issues/6",
       "  Answer it and close it.",
@@ -1536,6 +1547,13 @@ test("an idle round prints the digest", () => {
       "The drive goes on looking every 2 minutes.",
       "Dashboard: https://github.com/o/r/issues/100",
     ].join("\n"),
+  );
+  assert.deepEqual(
+    got.calls.filter(
+      ([command, noun, verb]) =>
+        command === "cleanup.sh" || (command === "gh" && noun === "issue" && verb === "list"),
+    ),
+    [],
   );
   const merged = got.calls.filter((call) => call[0] === "gh" && call[1] === "pr");
   assert.ok(merged.length > 0);
@@ -1588,7 +1606,7 @@ const ENDINGS = [
     reachable: false,
     status: 1,
     stdout: /^$/u,
-    stderr: /^drive: cannot read origin's default branch: /u,
+    stderr: /^drive: cannot tell origin's default branch: /u,
   },
 ] as const;
 
@@ -1687,12 +1705,9 @@ test("serve after a stop runs at once and tells a full report", () => {
   idleDrive();
   ran(["serve"]);
   waitingWith("timeout");
-  setExpress(false);
-  try {
-    assert.equal(ran(["serve"]).out["reason"], "express-off");
-  } finally {
-    setExpress(true);
-  }
+  withoutFrontMatter(() => {
+    assert.equal(ran(["serve"]).out["reason"], "settings");
+  });
   assert.equal(shownNow(), undefined);
   const got = ran(["serve"]);
   assert.equal(got.out["status"], "idle");
@@ -2109,7 +2124,7 @@ test("a held round still closes finished runs and lists going ones", () => {
   });
   const got = serveAsked();
   assert.equal(got.out["status"], "held");
-  assert.deepEqual(eventsOf(got.out).closed, ["deps", "workflow 5"]);
+  assert.deepEqual(eventsOf(got.out).closed, ["deps", "run 5"]);
   assert.match(reportOf(got.out), /^The runs going go on\.$/mu);
   assert.deepEqual(hcCalls(got.calls, "kill"), [
     ["kill", "--json", "t2"],
@@ -2263,7 +2278,7 @@ test("a round claims before opening a tab, ends the claim with driving, and open
   afterDeps({ rivals: { 5: "rival" } });
   const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "run"), [
-    runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
+    runArgs({ kind: "run", issue: 6, url: "https://github.com/o/r/issues/6" }),
   ]);
   const lines = ghLines(got.calls);
   const assigned = callAt(got.calls, "gh issue edit 6 --add-assignee me");
@@ -2306,7 +2321,7 @@ test("a round takes over an issue of a stale heartbeat by removing the dead assi
       lines.indexOf("issue edit 5 --add-assignee me"),
   );
   assert.deepEqual(hcCalls(got.calls, "run"), [
-    runArgs({ kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" }),
+    runArgs({ kind: "run", issue: 5, url: "https://github.com/o/r/issues/5" }),
   ]);
   assert.deepEqual(issueNow(5)?.assignees, [ME]);
   assert.deepEqual(writesTo(got.calls, 6), []);
@@ -2389,100 +2404,76 @@ test("a round leaves an own orphan waiting in a held round and starts it in the 
   });
   const going = serveAsked();
   assert.deepEqual(hcCalls(going.calls, "run"), [
-    runArgs({ kind: "workflow", issue: 5, url: "https://github.com/o/r/issues/5" }),
+    runArgs({ kind: "run", issue: 5, url: "https://github.com/o/r/issues/5" }),
   ]);
 });
 
-const RUN_JSON = (issue: number): string =>
-  JSON.stringify({
-    start: "abc",
-    entry: "standalone",
-    base: "main",
-    head: null,
-    level: "standard",
-    source: "default",
-    issue,
-    pr: null,
-    express: true,
-    decisions: "issue",
-    designSession: null,
-    phases: [],
-  });
-
 test("a round returns a stopped run with a comment, ask, and no assignee or driving, then removes its tab", () => {
-  const workdir = join(work, ".claude/worktrees/run-x/work-reports/2026-12-17-0000-abc");
-  mkdirSync(workdir, { recursive: true });
-  writeFileSync(join(workdir, "run.json"), RUN_JSON(5));
-  writeFileSync(
-    join(workdir, "design.md"),
-    "# Design\n\n## Open questions\n\n### 1. Which store?\n\nOnly you know: the budget.\n\n- [ ] Redis (recommended)\n\n## Acceptance criteria\n\n- ok\n",
+  setup({
+    terminals: [
+      drive(),
+      child("t2", "deps", null, true, "done"),
+      {
+        ...child("t3", "run", 5, true, "blocked"),
+        screen: "\u001b[1mDo you want to proceed?\u001b[0m\n",
+      },
+    ],
+    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
+    issues: judged([
+      plain(5, {
+        assignees: [ME],
+        labels: ["driving"],
+        prs: [{ url: "https://github.com/o/r/pull/50", isDraft: true, state: "OPEN" }],
+      }),
+      dashboardIssue(50),
+    ]),
+  });
+  const got = serveAsked();
+  assert.deepEqual(eventsOf(got.out).returned, ["the run asked a question 5"]);
+  const posted = fakeState().notes.filter((n) => n.issue === 5);
+  assert.equal(posted.length, 1);
+  const body = posted[0]?.body ?? "";
+  assert.ok(body.startsWith("**[ex-drive]** Returned: the run stopped."));
+  assert.match(body, /^- https:\/\/github\.com\/o\/r\/pull\/50 \(draft\)$/mu);
+  assert.doesNotMatch(body, /Do you want to proceed/u);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
+  const [announcedAt = -1, commentsAt = -1, issueAt = -1, editAt = -1] = giveBackCalls(got.calls);
+  inOrder([
+    announcedAt,
+    commentsAt,
+    issueAt,
+    got.calls.findIndex((call) =>
+      call.join(" ").startsWith("gh api repos/o/r/issues/5/comments -f"),
+    ),
+    callAt(got.calls, "gh issue edit 5 --add-label ask"),
+    editAt,
+  ]);
+  assert.equal(
+    got.calls.filter((call) => call.join(" ") === "gh api repos/o/r/issues/5").length,
+    1,
   );
-  try {
-    setup({
-      terminals: [
-        drive(),
-        child("t2", "deps", null, true, "done"),
-        {
-          ...child("t3", "run", 5, true, "blocked"),
-          screen: "\u001b[1mDo you want to proceed?\u001b[0m\n",
-        },
-      ],
-      tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
-      issues: judged([
-        plain(5, {
-          assignees: [ME],
-          labels: ["driving"],
-          prs: [{ url: "https://github.com/o/r/pull/50", isDraft: true, state: "OPEN" }],
-        }),
-        dashboardIssue(50),
-      ]),
-    });
-    const got = serveAsked();
-    assert.deepEqual(eventsOf(got.out).returned, ["the run asked a question 5"]);
-    const posted = fakeState().notes.filter((n) => n.issue === 5);
-    assert.equal(posted.length, 1);
-    const body = posted[0]?.body ?? "";
-    assert.ok(body.startsWith("**[ex-drive]** Returned: the workflow run stopped."));
-    assert.match(body, /^- https:\/\/github\.com\/o\/r\/pull\/50 \(draft\)$/mu);
-    assert.match(body, /### Open questions\n\n### 1\. Which store\?/u);
-    assert.doesNotMatch(body, /Do you want to proceed/u);
-    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
-    const [announcedAt = -1, commentsAt = -1, issueAt = -1, editAt = -1] = giveBackCalls(got.calls);
-    inOrder([
-      announcedAt,
-      commentsAt,
-      issueAt,
-      got.calls.findIndex((call) =>
-        call.join(" ").startsWith("gh api repos/o/r/issues/5/comments -f"),
-      ),
-      callAt(got.calls, "gh issue edit 5 --add-label ask"),
-      editAt,
-    ]);
-    assert.equal(
-      got.calls.filter((call) => call.join(" ") === "gh api repos/o/r/issues/5").length,
-      1,
-    );
-    assert.deepEqual(hcCalls(got.calls, "read"), []);
-    assert.deepEqual(hcCalls(got.calls, "kill"), [
-      ["kill", "--json", "t2"],
-      ["kill", "--json", "t3"],
-    ]);
-    assert.ok(hcCalls(got.calls, "rm").some((call) => call[2] === "t3"));
-    assert.match(ownComment(), /^Issues: none$/mu);
-    assert.doesNotMatch(ownComment(), /^Giving back: /mu);
-  } finally {
-    rmSync(join(work, ".claude/worktrees"), { recursive: true, force: true });
-  }
+  assert.deepEqual(hcCalls(got.calls, "read"), []);
+  assert.deepEqual(hcCalls(got.calls, "kill"), [
+    ["kill", "--json", "t2"],
+    ["kill", "--json", "t3"],
+  ]);
+  assert.ok(hcCalls(got.calls, "rm").some((call) => call[2] === "t3"));
+  assert.match(ownComment(), /^Issues: none$/mu);
+  assert.doesNotMatch(ownComment(), /^Giving back: /mu);
 });
 
-const returnedBody = (stopped: Terminal): { readonly body: string; readonly reads: number } => {
+const returnedBody = (
+  stopped: Terminal,
+  notes: readonly Note[] = [],
+): { readonly body: string; readonly reads: number } => {
   setup({
     terminals: [drive(), stopped],
     tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
+    notes,
   });
   const got = serveAsked();
-  const posted = fakeState().notes.filter((n) => n.issue === 5);
+  const posted = fakeState().notes.filter((n) => n.issue === 5 && n.body.startsWith(RETURN));
   assert.equal(posted.length, 1);
   return { body: posted[0]?.body ?? "", reads: hcCalls(got.calls, "read").length };
 };
@@ -2511,38 +2502,51 @@ test("a return comment holds nothing of the terminal", () => {
       argv: ["claude", "--session-id", SESSION, "--", "/annetaan:ex-workflow https://x/5"],
     });
     assert.deepEqual(body.split("\n\n").slice(0, 3), [
-      "**[ex-drive]** Returned: the workflow run stopped.",
+      "**[ex-drive]** Returned: the run stopped.",
       sentences[outcome],
-      `The details are in the run's session. To open it, run \`claude --resume ${SESSION}\` in this repository's clone on the machine that ran it.`,
+      `To open the run's session, run \`claude --resume ${SESSION}\` in this repository's clone on the machine that ran it.`,
     ]);
     assert.doesNotMatch(body, /どうしますか|\/Users\/someone\/private/u, outcome);
     assert.equal(reads, 0, outcome);
   }
 });
 
-test("a question written to questions.md is in the return comment", () => {
-  const workdir = join(work, ".claude/worktrees/run-x/work-reports/2026-12-17-0000-abc");
-  mkdirSync(workdir, { recursive: true });
-  writeFileSync(join(workdir, "run.json"), RUN_JSON(5));
-  writeFileSync(
-    join(workdir, "questions.md"),
-    "### The design is not feasible. What happens to the issue?\n\nOnly you know: whether it is still wanted.\n\n- Close it (recommended): nothing is built\n- Rewrite it: a new run starts\n\n### Which branch?\n\n- main\n\nAnswered: main\n",
-  );
-  try {
-    for (const status of [
-      { state: "blocked", kind: "question" },
-      { state: "done" },
-      { state: "error" },
-    ]) {
-      const { body } = returnedBody({ ...child("t3", "run", 5, true, null), status });
-      assert.match(
-        body,
-        /### Open questions\n\n### The design is not feasible\. What happens to the issue\?\n\nOnly you know: whether it is still wanted\.\n\n- Close it \(recommended\): nothing is built\n- Rewrite it: a new run starts\n\nThe details are in/u,
-      );
-      assert.doesNotMatch(body, /Which branch|Answered:|did not write its question down/u);
-    }
-  } finally {
-    rmSync(join(work, ".claude/worktrees"), { recursive: true, force: true });
+const stopNote = (id: number, agoMs: number, login = ME, before = ""): Note =>
+  note(id, 5, login, `${before}**[stopped]**\n\n### Which store?\n\n- Redis\n`, agoMs);
+
+const askedRun = (): Terminal => ({
+  ...stoppedAgo("t3", 5),
+  status: { state: "blocked", kind: "question" },
+});
+
+test("a return comment links the stopped comment newer than the run", () => {
+  assert.equal(existsSync(join(work, ".claude/worktrees")), false);
+  for (const status of [
+    { state: "blocked", kind: "question" },
+    { state: "done" },
+    { state: "error" },
+  ]) {
+    const { body } = returnedBody({ ...askedRun(), status }, [
+      stopNote(7, 120_000),
+      stopNote(8, 60_000),
+      note(9, 5, ME, "Fine.", 30_000),
+    ]);
+    assert.match(body, /^Details: https:\/\/github\.com\/o\/r\/issues\/5#issuecomment-8$/mu);
+    assert.doesNotMatch(body, /issuecomment-7|Which store|posted no question/u);
+  }
+});
+
+test("a return with no stopped comment links none", () => {
+  const cases: readonly (readonly [string, readonly Note[]])[] = [
+    ["none", []],
+    ["older than the run", [stopNote(7, 3_600_000)]],
+    ["of another login", [stopNote(7, 60_000, "rival")]],
+    ["quoted further down", [stopNote(7, 60_000, ME, "I saw this:\n\n")]],
+  ];
+  for (const [name, notes] of cases) {
+    const { body } = returnedBody(askedRun(), notes);
+    assert.doesNotMatch(body, /Details:|issuecomment/u, name);
+    assert.match(body, /The run posted no question on the issue: ask the session/u, name);
   }
 });
 
@@ -3738,7 +3742,7 @@ test("a round whose window does not answer fails, refreshes only its heartbeat a
   assert.ok(!ghLines(got.calls).some((line) => line.includes("issues(states:OPEN")));
 });
 
-test("serve with an origin that does not answer fails the round, refreshes its heartbeat and does not stop express-off", () => {
+test("serve with an origin that does not answer fails the round, refreshes its heartbeat and does not stop", () => {
   setup({
     terminals: [drive()],
     issues: judged([plain(5), dashboardIssue(50)]),
@@ -3749,14 +3753,14 @@ test("serve with an origin that does not answer fails the round, refreshes its h
   try {
     const got = serveAsked();
     assert.equal(got.out["status"], "failing");
-    assert.match(reportOf(got.out), /The first error: "cannot read origin's default branch: /u);
+    assert.match(reportOf(got.out), /The first error: "cannot tell origin's default branch: /u);
     assert.deepEqual(
       ghWrites(got.calls).map((line) => line.split(" -f ")[0]),
       ["api -X PATCH repos/o/r/issues/comments/1"],
     );
     const start = started(["start"], "t0");
     assert.equal(start.status, 1, start.stdout);
-    assert.match(start.stderr, /^drive: cannot read origin's default branch: /mu);
+    assert.match(start.stderr, /^drive: cannot tell origin's default branch: /mu);
   } finally {
     gitOut(work, "remote", "set-url", "origin", origin);
   }
@@ -3808,7 +3812,7 @@ const stoppedRun = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
   });
 };
 
-const RETURN = "**[ex-drive]** Returned: the workflow run stopped.";
+const RETURN = "**[ex-drive]** Returned: the run stopped.";
 
 test("a return whose ask edit failed once keeps its tab, goes on, and posts its comment once", () => {
   stoppedRun({ notes: [note(7, 5, ME, RETURN, 3_600_000), note(8, 5, "rival", RETURN, 1_000)] });
@@ -3956,19 +3960,33 @@ test("a release whose edit failed keeps its terminal and is finished in the next
 
 const CUT = cutComment({ state: "complete", issues: [6, 7] }, 2);
 
+const partOf = (
+  parent: number,
+  number: number,
+  agoMs: number,
+  more: Partial<FakeIssue> = {},
+): FakeIssue =>
+  plain(number, {
+    labels: ["planned"],
+    parent,
+    createdAt: new Date(Date.now() - agoMs).toISOString(),
+    ...more,
+  });
+
+const CUT_FILES = { 5: ["src/a.ts", "src/b.ts"], 6: ["src/a.ts"], 7: ["src/b.ts"] };
+
 const cutRun = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
   stoppedRun({
     terminals: [drive(), { ...stoppedAgo("t3", 5), status: { state: "done" } }],
     issues: judged(
       [
         plain(5, { assignees: [ME], labels: ["driving"], blockedBy: [6, 7] }),
-        plain(6, { labels: ["planned"] }),
-        plain(7, { labels: ["planned"] }),
+        partOf(5, 6, 60_000),
+        partOf(5, 7, 60_000),
         dashboardIssue(50),
       ],
-      { 5: ["src/a.ts", "src/b.ts"], 6: ["src/a.ts"], 7: ["src/b.ts"] },
+      CUT_FILES,
     ),
-    notes: [note(7, 5, ME, CUT, 60_000)],
     failsOnce: [],
     ...more,
   });
@@ -3981,7 +3999,7 @@ const endsOf = (out: Json): Omit<ReturnType<typeof eventsOf>, "started"> => {
   return ended;
 };
 
-test("a run that cut its issue is released with no Returned comment and no ask", () => {
+test("a run whose issue has a planned sub-issue of its login newer than its terminal is released as cut, with no Returned comment and no ask", () => {
   cutRun();
   const got = serveAsked();
   assert.deepEqual(endsOf(got.out), CUT_TOLD);
@@ -3992,10 +4010,35 @@ test("a run that cut its issue is released with no Returned comment and no ask",
     fakeState()
       .notes.filter((n) => n.issue === 5)
       .map((n) => n.id),
-    [7],
+    [],
   );
   assert.deepEqual(startedIssues(got.out), [6, 7]);
   assert.deepEqual(endsOf(serveAsked().out), { ...CUT_TOLD, cut: [] });
+});
+
+test("a run that cut its issue is released as cut when an older planned sub-issue is there, also once a part is closed", () => {
+  const older = partOf(5, 4, 3_600_000);
+  const closed = partOf(5, 6, 60_000, { state: "CLOSED", closedAt: new Date().toISOString() });
+  for (const parts of [
+    [older, partOf(5, 6, 60_000)],
+    [partOf(5, 6, 60_000), older],
+    [older, closed],
+  ]) {
+    cutRun({
+      issues: judged([
+        plain(5, { assignees: [ME], labels: ["driving"], blockedBy: [4, 6] }),
+        ...parts,
+        dashboardIssue(50),
+      ]),
+    });
+    const got = serveAsked();
+    assert.deepEqual(endsOf(got.out), CUT_TOLD);
+    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], []]);
+    assert.deepEqual(
+      fakeState().notes.filter((n) => n.issue === 5),
+      [],
+    );
+  }
 });
 
 test("the tab of a run that cut its issue, closed by hand, is released with no line", () => {
@@ -4009,38 +4052,80 @@ test("the tab of a run that cut its issue, closed by hand, is released with no l
   assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t3"]]);
 });
 
-test("a run that asked a question before the cut is returned with ask and the question", () => {
-  const workdir = join(work, ".claude/worktrees/run-x/work-reports/2026-12-17-0000-abc");
-  mkdirSync(workdir, { recursive: true });
-  writeFileSync(join(workdir, "run.json"), RUN_JSON(5));
-  writeFileSync(
-    join(workdir, "questions.md"),
-    "### Is the old format still read?\n\n- Yes\n- No\n",
-  );
-  try {
-    cutRun({ notes: [], issues: judged([plain(5, { assignees: [ME], labels: ["driving"] })]) });
-    const got = serveAsked();
-    assert.deepEqual(eventsOf(got.out).returned, ["the run ended with its issue still open 5"]);
-    assert.deepEqual(eventsOf(got.out).cut, []);
-    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
-    const posted = fakeState().notes.filter((n) => n.issue === 5);
-    assert.equal(posted.length, 1);
-    assert.match(posted[0]?.body ?? "", /### Is the old format still read\?\n\n- Yes\n- No/u);
-  } finally {
-    rmSync(join(work, ".claude/worktrees"), { recursive: true, force: true });
+test("a run that asked a question before the cut is returned with ask and a link to the question", () => {
+  cutRun({
+    issues: judged([plain(5, { assignees: [ME], labels: ["driving"] })]),
+    notes: [stopNote(7, 60_000)],
+  });
+  const got = serveAsked();
+  assert.deepEqual(eventsOf(got.out).returned, ["the run ended with its issue still open 5"]);
+  assert.deepEqual(eventsOf(got.out).cut, []);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
+  const posted = fakeState().notes.filter((n) => n.issue === 5 && n.body.startsWith(RETURN));
+  assert.equal(posted.length, 1);
+  assert.match(posted[0]?.body ?? "", /^Details: \S+\/5#issuecomment-7$/mu);
+});
+
+const comesBackWithAsk = (issues: readonly FakeIssue[], notes: readonly Note[] = []): void => {
+  cutRun({
+    issues: judged([
+      plain(5, {
+        assignees: [ME],
+        labels: ["driving"],
+        blockedBy: issues.map((found) => found.number),
+      }),
+      ...issues,
+      dashboardIssue(50),
+    ]),
+    notes,
+  });
+  const got = serveAsked();
+  assert.deepEqual(eventsOf(got.out).returned, ["the run ended with its issue still open 5"]);
+  assert.deepEqual(eventsOf(got.out).cut, []);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
+  assert.ok(fakeState().notes.some((n) => n.issue === 5 && n.body.startsWith(RETURN)));
+};
+
+test("a run whose sub-issues all carry ask, or are of another login, is returned with ask, also with a complete Cut comment", () => {
+  const asking = { labels: ["planned", "ask"] };
+  for (const issues of [
+    [partOf(5, 6, 60_000, asking), partOf(5, 7, 60_000, asking)],
+    [partOf(5, 6, 60_000, { author: "rival" }), partOf(5, 7, 60_000, { author: "rival" })],
+  ]) {
+    comesBackWithAsk(issues);
+    comesBackWithAsk(issues, [note(7, 5, ME, CUT, 60_000)]);
   }
 });
 
-test("a run whose mark is still filing, or was written by another login, is returned with ask", () => {
-  const filing = cutComment({ state: "filing", issues: [6] }, 2);
-  for (const mark of [note(7, 5, ME, filing, 60_000), note(7, 5, "rival", CUT, 60_000)]) {
-    cutRun({ notes: [mark] });
-    const got = serveAsked();
-    assert.deepEqual(eventsOf(got.out).returned, ["the run ended with its issue still open 5"]);
-    assert.deepEqual(eventsOf(got.out).cut, []);
-    assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
-    assert.ok(fakeState().notes.some((n) => n.issue === 5 && n.body.startsWith(RETURN)));
-  }
+test("a planned issue of another person that only blocks the issue is no cut", () => {
+  comesBackWithAsk([
+    plain(6, {
+      labels: ["planned"],
+      author: "rival",
+      createdAt: new Date(Date.now() - 60_000).toISOString(),
+    }),
+  ]);
+});
+
+test("a cut whose issue and planned issues are on different pages of the open issues is seen, and its orphan holds back none of them", () => {
+  const orphan = { terminals: [drive()], tabs: { "ex-drive": ["t1"] }, pageSize: 1 };
+  cutRun(orphan);
+  const got = serveAsked();
+  assert.deepEqual(startedIssues(got.out), [6, 7]);
+  assert.ok(got.calls.some((call) => call.includes("after=1")));
+  cutRun({
+    ...orphan,
+    issues: judged(
+      [
+        plain(5, { assignees: [ME], labels: ["driving"], blockedBy: [6, 7] }),
+        plain(6, { labels: ["planned"] }),
+        plain(7, { labels: ["planned"] }),
+        dashboardIssue(50),
+      ],
+      CUT_FILES,
+    ),
+  });
+  assert.deepEqual(startedIssues(serveAsked().out), []);
 });
 
 test("a release after a cut whose terminal could not be removed ends in the next round, told as cut", () => {
@@ -4086,9 +4171,17 @@ test("after a drive died between the cut and the release, the planned issues sta
 });
 
 test("a run started again on an issue that was cut comes back with ask when it stops, and is not started again", () => {
+  const closed = {
+    state: "CLOSED",
+    closedAt: new Date(Date.now() - 1_800_000).toISOString(),
+  } as const;
   cutRun({
-    issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
-    notes: [note(7, 5, ME, CUT, 3_600_000)],
+    issues: judged([
+      plain(5, { assignees: [ME], labels: ["driving"], blockedBy: [6, 7] }),
+      partOf(5, 6, 3_600_000, closed),
+      partOf(5, 7, 3_600_000, closed),
+      dashboardIssue(50),
+    ]),
   });
   const got = serveAsked();
   assert.deepEqual(eventsOf(got.out).returned, ["the run ended with its issue still open 5"]);
@@ -4236,7 +4329,6 @@ test("a failed label repair, a failed driving removal and a failed clean-up each
     terminal: "t4",
     issue: 7,
     createdMs: 1,
-    owned: null,
     error: null,
   };
   writeFileSync(letGoFile, JSON.stringify([entry]));
@@ -4337,31 +4429,15 @@ test("a second drive takes over nothing from a drive whose rounds have failed fo
 
 test("every stop of serve but not-drive ends the failing streak", () => {
   setup({ terminals: [drive(failingSince(29 * 60_000))] });
-  setExpress(false);
-  try {
-    assert.equal(serveAsked().out["reason"], "express-off");
-  } finally {
-    setExpress(true);
-  }
+  withoutFrontMatter(() => {
+    assert.equal(serveAsked().out["reason"], "settings");
+  });
   assert.equal(failingNow(), null);
   saveFake({ ...fakeState(), lsErrors: SILENT });
   assert.equal(serveAsked().out["status"], "failing");
   waitingWith("not_found");
   assert.equal(serveAnswered().out["reason"], "herdr");
   assert.equal(failingNow(), null);
-});
-
-test("serve with express turned off stops express-off while the window does not answer, and writes nothing", () => {
-  setup({ terminals: [drive()], lsErrors: SILENT });
-  setExpress(false);
-  try {
-    const got = serveAsked();
-    assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "express-off"]);
-    assert.deepEqual(ghWrites(got.calls), []);
-    assert.equal(appLooks(got.calls), 0);
-  } finally {
-    setExpress(true);
-  }
 });
 
 writeFileSync(join(work, ".git/info/exclude"), "work-reports/\n.claude/worktrees/\n");
@@ -4379,10 +4455,8 @@ const hasLocal = (branch: string): boolean => gitOut(work, "branch", "--list", b
 
 type Made = { readonly name: string; readonly path: string; readonly tip: string };
 
-const madeBy = (terminal: string, prefix: string, branch: string | null): Made => {
-  process.env["HC_TERMINAL_ID"] = terminal;
-  const { name, path } = addWorktree(work, prefix, "refs/remotes/origin/main");
-  delete process.env["HC_TERMINAL_ID"];
+const madeRun = (branch: string | null): Made => {
+  const { name, path } = addWorktree(work, "run", "refs/remotes/origin/main");
   if (branch !== null) {
     gitOut(path, "switch", "-q", "-c", branch);
     writeFileSync(join(path, "change"), `${branch}\n`);
@@ -4396,16 +4470,22 @@ const madeBy = (terminal: string, prefix: string, branch: string | null): Made =
   return { name, path, tip: gitOut(path, "rev-parse", "HEAD") };
 };
 
-const reportIn = (made: Made): boolean =>
-  existsSync(join(work, "work-reports", `report-${made.name}`, "log.md"));
-
-const prFrom = (number: number, branch: string, oid: string, fork = false): OpenPr => ({
+const prFrom = (
+  number: number,
+  branch: string,
+  oid: string,
+  more: Partial<OpenPr> = {},
+): OpenPr => ({
   number,
   url: `https://github.com/o/r/pull/${number}`,
   headRefName: branch,
   headRefOid: oid,
-  isCrossRepository: fork,
+  isCrossRepository: false,
+  author: { login: ME },
+  createdAt: new Date().toISOString(),
+  closingIssuesReferences: [{ url: issueUrl(5) }],
   state: "OPEN",
+  ...more,
 });
 
 const openNow = (): readonly number[] =>
@@ -4437,28 +4517,38 @@ const letGoRun = (more: {
   });
 };
 
-test("a run another machine took leaves no tab, worktree, branch or open pull request, and its report is in the main clone", () => {
-  const made = madeBy("t3", "run", "feat/own");
-  const other = madeBy("t4", "run", "feat/other");
-  letGoRun({ openPrs: [prFrom(9, "feat/own", made.tip), prFrom(10, "feat/other", other.tip)] });
+const foundLine = ({ path }: Made): string =>
+  `  Left the worktree "${path}", which changed after that run started.`;
+
+test("cleaning a lost run closes its pull request, deletes its branches and worktree, and names the other newer worktrees", () => {
+  const own = madeRun("feat/own");
+  const other = madeRun("feat/other");
+  const older = madeRun("feat/older");
+  const began = Date.now() - 600_000;
+  utimesSync(older.path, new Date(began - 1_000), new Date(began - 1_000));
+  letGoRun({
+    terminal: { ...child("t3", "run", 5, true, "working"), created_ms: began },
+    openPrs: [
+      prFrom(9, "feat/own", own.tip),
+      prFrom(10, "feat/other", other.tip, {
+        closingIssuesReferences: [{ url: issueUrl(6) }],
+      }),
+    ],
+  });
   const first = serveAsked();
   assert.deepEqual(eventsOf(first.out).superseded, ["5"]);
   assert.deepEqual(hcCalls(first.calls, "rm"), [["rm", "--json", "t3"]]);
-  assert.ok(existsSync(made.path), "the round that closes the tab deletes nothing");
+  assert.ok(existsSync(own.path), "the round that closes the tab deletes nothing");
   assert.deepEqual(openNow(), [9, 10]);
-  assert.deepEqual(
-    letGoes().map((entry) => [entry.terminal, entry.issue, entry.owned]),
-    [["t3", 5, null]],
-  );
+  assert.deepEqual(letGoes(), [{ terminal: "t3", issue: 5, createdMs: began, error: null }]);
   const second = serveAsked();
-  assert.equal(CLEANED.exec(reportOf(second.out))?.[1], issueUrl(5));
-  assert.ok(
-    reportOf(second.out).includes("  Closed its pull request https://github.com/o/r/pull/9"),
-  );
-  assert.ok(!existsSync(made.path));
+  const report = reportOf(second.out);
+  assert.equal(CLEANED.exec(report)?.[1], issueUrl(5));
+  assert.ok(report.includes("  Closed its pull request https://github.com/o/r/pull/9"));
+  assert.ok(report.includes(`  Removed its worktree "${own.path}".`));
+  assert.ok(!existsSync(own.path));
   assert.equal(onOrigin("feat/own"), "");
   assert.equal(hasLocal("feat/own"), false);
-  assert.ok(reportIn(made));
   assert.ok(
     ghLines(second.calls).includes(
       "pr close 9 --comment **[ex-drive]** Closed: another machine runs #5 now.",
@@ -4467,14 +4557,133 @@ test("a run another machine took leaves no tab, worktree, branch or open pull re
   assert.deepEqual(writesTo([...first.calls, ...second.calls], 5), []);
   assert.deepEqual(letGoes(), []);
   assert.deepEqual(openNow(), [10]);
-  assert.ok(existsSync(other.path) && hasLocal("feat/other"));
+  assert.ok(report.includes(foundLine(other)), report);
+  assert.ok(!report.includes(older.path), report);
+  assert.ok(!report.includes(`"${gitOut(work, "rev-parse", "--show-toplevel")}"`), report);
+  assert.ok(existsSync(join(other.path, "uncommitted")) && hasLocal("feat/other"));
   assert.equal(onOrigin("feat/other"), other.tip);
   const third = serveAsked();
   assert.doesNotMatch(reportOf(third.out), CLEANED);
 });
 
+test("cleaning a lost run leaves a pull request that is merged, older, for another issue or of another login, and its branch", () => {
+  const began = Date.now() - 600_000;
+  const kinds: readonly (readonly [string, Partial<OpenPr>])[] = [
+    ["merged", { state: "MERGED" }],
+    ["older", { createdAt: new Date(began - 60_000).toISOString() }],
+    ["issue", { closingIssuesReferences: [{ url: issueUrl(6) }] }],
+    ["repo", { closingIssuesReferences: [{ url: "https://github.com/o/other/issues/5" }] }],
+    ["login", { author: { login: "ann" } }],
+  ];
+  const runs = kinds.map(([kind, more], i) => {
+    const branch = `feat/not-${kind}`;
+    const run = madeRun(branch);
+    return { branch, run, pr: prFrom(20 + i, branch, run.tip, more) };
+  });
+  letGoRun({
+    terminal: { ...child("t3", "run", 5, true, "working"), created_ms: began },
+    openPrs: runs.map(({ pr }) => pr),
+  });
+  serveAsked();
+  const second = serveAsked();
+  assert.deepEqual(openNow(), [21, 22, 23, 24]);
+  assert.ok(!ghLines(second.calls).some((line) => line.startsWith("pr close")));
+  for (const { branch, run } of runs) {
+    assert.equal(onOrigin(branch), run.tip, branch);
+    assert.ok(existsSync(join(run.path, "uncommitted")) && hasLocal(branch), branch);
+  }
+  assert.deepEqual(letGoes(), []);
+});
+
+test("cleaning a lost run finds its pull request behind more than 200 newer ones", () => {
+  const run = madeRun("feat/far");
+  const began = Date.now() - 600_000;
+  letGoRun({
+    terminal: { ...child("t3", "run", 5, true, "working"), created_ms: began },
+    openPrs: [
+      prFrom(9, "feat/far", run.tip, { createdAt: new Date(began + 1_000).toISOString() }),
+      ...Array.from({ length: 250 }, (_, i) =>
+        prFrom(100 + i, `feat/new-${i}`, run.tip, { author: { login: "ann" } }),
+      ),
+    ],
+  });
+  serveAsked();
+  serveAsked();
+  assert.ok(!openNow().includes(9));
+  assert.equal(onOrigin("feat/far"), "");
+  assert.ok(!existsSync(run.path) && !hasLocal("feat/far"));
+});
+
+test("a lost run with no pull request deletes nothing and has its worktree named", () => {
+  const run = madeRun("feat/no-pr");
+  letGoRun({ openPrs: [] });
+  serveAsked();
+  const report = reportOf(serveAsked().out);
+  assert.match(report, CLEANED);
+  assert.ok(report.includes(foundLine(run)), report);
+  assert.doesNotMatch(report, /Closed its|Deleted its|Removed its/u);
+  assert.ok(existsSync(join(run.path, "uncommitted")) && hasLocal("feat/no-pr"));
+  assert.equal(onOrigin("feat/no-pr"), run.tip);
+  assert.deepEqual(letGoes(), []);
+});
+
+test("cleaning a lost run whose pull request goes from the default branch closes it and deletes no branch or worktree", () => {
+  const tip = gitOut(work, "rev-parse", "origin/main");
+  letGoRun({ openPrs: [prFrom(9, "main", tip)] });
+  serveAsked();
+  assert.match(reportOf(serveAsked().out), CLEANED);
+  assert.deepEqual(openNow(), []);
+  assert.equal(onOrigin("main"), tip);
+  assert.ok(hasLocal("main") && existsSync(work));
+});
+
+test("cleaning a lost run whose conflicts were resolved in a second, detached worktree names that worktree", () => {
+  const run = madeRun("feat/resolved");
+  const second = madeRun(null);
+  gitOut(second.path, "checkout", "-q", "--detach", "refs/remotes/origin/feat/resolved");
+  gitOut(second.path, "commit", "-q", "--allow-empty", "-m", "bring the base in");
+  gitOut(second.path, "push", "-q", "origin", "HEAD:refs/heads/feat/resolved");
+  const tip = gitOut(second.path, "rev-parse", "HEAD");
+  letGoRun({ openPrs: [prFrom(9, "feat/resolved", tip)] });
+  serveAsked();
+  const report = reportOf(serveAsked().out);
+  assert.match(report, CLEANED);
+  assert.deepEqual(openNow(), []);
+  assert.equal(onOrigin("feat/resolved"), "");
+  assert.ok(!existsSync(run.path));
+  assert.ok(hasLocal("feat/resolved"), "a local branch behind the pull request stays");
+  assert.ok(existsSync(join(second.path, "uncommitted")));
+  assert.ok(report.includes(foundLine(second)), report);
+});
+
+test("cleaning a lost run that stopped in the middle of a rebase or a bisect keeps its branch, names its worktree and ends", () => {
+  const base = gitOut(work, "commit-tree", "origin/main^{tree}", "-p", "origin/main", "-m", "base");
+  const stopped: readonly (readonly [string, readonly string[]])[] = [
+    ["rebase", ["rebase", "--exec", "false", base]],
+    ["bisect", ["bisect", "start", "HEAD", "HEAD~1"]],
+  ];
+  for (const [kind, args] of stopped) {
+    const branch = `feat/mid-${kind}`;
+    const run = madeRun(branch);
+    spawnSync("git", ["-C", run.path, ...args], { env });
+    if (kind === "bisect") {
+      gitOut(run.path, "checkout", "-q", "--detach");
+    }
+    assert.equal(gitOut(run.path, "branch", "--show-current"), "", kind);
+    letGoRun({ openPrs: [prFrom(9, branch, run.tip)] });
+    serveAsked();
+    const report = reportOf(serveAsked().out);
+    assert.match(report, CLEANED, kind);
+    assert.ok(report.includes(foundLine(run)), report);
+    assert.deepEqual(openNow(), [], kind);
+    assert.equal(onOrigin(branch), "", kind);
+    assert.ok(existsSync(join(run.path, "uncommitted")) && hasLocal(branch), kind);
+    assert.deepEqual(letGoes(), [], kind);
+  }
+});
+
 test("a run whose terminal ended while the machine was down is cleaned after start", () => {
-  const made = madeBy("t3", "run", "feat/down");
+  const made = madeRun("feat/down");
   setup({
     tabs: { main: ["t0"], "ex-drive": ["t9"] },
     terminals: [
@@ -4494,13 +4703,13 @@ test("a run whose terminal ended while the machine was down is cleaned after sta
   assert.ok(existsSync(made.path));
   const got = serveAsked("t9");
   assert.match(reportOf(got.out), CLEANED);
-  assert.ok(!existsSync(made.path) && !hasLocal("feat/down") && reportIn(made));
+  assert.ok(!existsSync(made.path) && !hasLocal("feat/down"));
   assert.equal(onOrigin("feat/down"), "");
   assert.deepEqual(openNow(), []);
 });
 
 test("a run that stops after another machine closed its issue is told as lost and cleaned", () => {
-  const made = madeBy("t3", "run", "feat/late");
+  const made = madeRun("feat/late");
   letGoRun({
     issue: { state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" },
     terminal: child("t3", "run", 5, true, "done", Date.parse("2026-12-02T00:00:10Z")),
@@ -4510,7 +4719,7 @@ test("a run that stops after another machine closed its issue is told as lost an
   assert.deepEqual(eventsOf(first.out).superseded, ["5"]);
   assert.deepEqual(eventsOf(first.out).closed, []);
   assert.match(reportOf(serveAsked().out), CLEANED);
-  assert.ok(!existsSync(made.path) && !hasLocal("feat/late") && reportIn(made));
+  assert.ok(!existsSync(made.path) && !hasLocal("feat/late"));
   assert.equal(onOrigin("feat/late"), "");
   assert.deepEqual(openNow(), []);
 });
@@ -4521,7 +4730,7 @@ test("a run a person took with doing keeps its worktree, branch and pull request
   );
   for (const [i, { login, own }] of cases.entries()) {
     const branch = `feat/person-${i}`;
-    const made = madeBy("t3", "run", branch);
+    const made = madeRun(branch);
     letGoRun({
       issue: { assignees: [login], labels: [...own, "driving", "doing"] },
       openPrs: [prFrom(9, branch, made.tip)],
@@ -4538,7 +4747,7 @@ test("a run a person took with doing keeps its worktree, branch and pull request
 });
 
 test("cleaning leaves a branch of the same name whose commit on origin is not the run's", () => {
-  const made = madeBy("t3", "run", "feat/same");
+  const made = madeRun("feat/same");
   const theirs = gitOut(
     work,
     "commit-tree",
@@ -4551,174 +4760,21 @@ test("cleaning leaves a branch of the same name whose commit on origin is not th
   gitOut(work, "push", "-q", "--force", "origin", `${theirs}:refs/heads/feat/same`);
   letGoRun({
     openPrs: [
-      prFrom(9, "feat/same", theirs),
-      prFrom(10, "feat/same", made.tip, true),
-      prFrom(11, "feat/same", "0123456789012345678901234567890123456789"),
+      prFrom(9, "feat/same", made.tip),
+      prFrom(10, "feat/same", made.tip, { isCrossRepository: true }),
+      prFrom(11, "feat/same", theirs, { author: { login: "rival" } }),
     ],
   });
   serveAsked();
   serveAsked();
   assert.equal(onOrigin("feat/same"), theirs);
-  assert.deepEqual(openNow(), [9, 10, 11]);
+  assert.deepEqual(openNow(), [10, 11]);
   assert.ok(!existsSync(made.path) && !hasLocal("feat/same"));
   assert.deepEqual(letGoes(), []);
 });
 
-const resolvingBy = (terminal: string, branch: string, pr: number): Made => {
-  const made = madeBy(terminal, "run", null);
-  gitOut(made.path, "checkout", "-q", "--detach", `refs/remotes/origin/${branch}`);
-  const entry = ["--entry", "pr", "--base", "main", "--pr", String(pr), "--head", branch];
-  pluginRun(
-    "scripts/flow.sh",
-    "begin",
-    made.path,
-    ...entry,
-    "--level",
-    "standard",
-    "--source",
-    "file",
-  );
-  rmSync(join(made.path, "uncommitted"));
-  return made;
-};
-
-const resolvedBy = (terminal: string, branch: string, pr: number): Made => {
-  const made = resolvingBy(terminal, branch, pr);
-  const base = gitOut(work, "commit-tree", "origin/main^{tree}", "-p", "origin/main", "-m", "base");
-  gitOut(made.path, "merge", "-q", "--no-ff", "-m", "bring the base in", base);
-  gitOut(made.path, "push", "-q", "origin", `HEAD:refs/heads/${branch}`);
-  return { ...made, tip: gitOut(made.path, "rev-parse", "HEAD") };
-};
-
-const pluginRun = (path: string, ...args: readonly string[]): void => {
-  const result = spawnSync(join(plugin, path), args, { cwd: work, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  const { status } = JSON.parse(result.stdout) as Json;
-  assert.ok(status === "ok" || status === "done", result.stdout);
-};
-
-test("cleaning a lost run whose conflicts were resolved in a second worktree leaves no pull request, branch or worktree", () => {
-  for (const removed of [true, false]) {
-    const branch = `feat/resolved-${removed}`;
-    const made = madeBy("t3", "run", branch);
-    const second = resolvedBy("t3", branch, 9);
-    if (removed) {
-      pluginRun("scripts/cleanup.sh", "run", second.name);
-      assert.ok(!existsSync(second.path));
-    }
-    letGoRun({ openPrs: [prFrom(9, branch, second.tip)] });
-    serveAsked();
-    assert.match(reportOf(serveAsked().out), CLEANED, branch);
-    assert.deepEqual(openNow(), [], branch);
-    assert.equal(onOrigin(branch), "", branch);
-    assert.equal(hasLocal(branch), false, branch);
-    assert.ok(!existsSync(made.path) && !existsSync(second.path), branch);
-    assert.deepEqual(letGoes(), []);
-  }
-});
-
-test("cleaning a lost run whose conflicts were resolved twice leaves no pull request or branch", () => {
-  const branch = "feat/resolved-twice";
-  madeBy("t3", "run", branch);
-  const first = resolvedBy("t3", branch, 9);
-  pluginRun("scripts/cleanup.sh", "run", first.name);
-  const second = resolvedBy("t3", branch, 9);
-  pluginRun("scripts/cleanup.sh", "run", second.name);
-  letGoRun({ openPrs: [prFrom(9, branch, second.tip)] });
-  serveAsked();
-  serveAsked();
-  assert.deepEqual({ open: openNow(), origin: onOrigin(branch) }, { open: [], origin: "" });
-});
-
-test("cleaning a lost run keeps the pull request and the branch a person pushed to before its conflicts were resolved", () => {
-  for (const pushed of [true, false]) {
-    for (const removed of [true, false]) {
-      const branch = `feat/person-${pushed}-${removed}`;
-      const made = madeBy("t3", "run", branch);
-      const persons = gitOut(
-        work,
-        "commit-tree",
-        `${made.tip}^{tree}`,
-        "-p",
-        made.tip,
-        "-m",
-        "a person's fix",
-      );
-      gitOut(work, "push", "-q", "origin", `${persons}:refs/heads/${branch}`);
-      gitOut(work, "fetch", "-q", "origin");
-      const second = (pushed ? resolvedBy : resolvingBy)("t3", branch, 9);
-      const origin = pushed ? second.tip : persons;
-      if (removed) {
-        pluginRun("scripts/cleanup.sh", "run", second.name);
-      }
-      letGoRun({ openPrs: [prFrom(9, branch, origin)] });
-      serveAsked();
-      serveAsked();
-      assert.deepEqual(
-        { open: openNow(), origin: onOrigin(branch) },
-        { open: [9], origin },
-        branch,
-      );
-      assert.ok(!existsSync(made.path) && !existsSync(second.path), branch);
-    }
-  }
-});
-
-test("cleaning a lost run keeps another pull request whose conflicts its terminal was resolving", () => {
-  for (const pushed of [true, false]) {
-    const mine = `feat/mine-${pushed}`;
-    const theirs = `feat/theirs-${pushed}`;
-    const made = madeBy("t3", "run", mine);
-    const commit = gitOut(
-      work,
-      "commit-tree",
-      "origin/main^{tree}",
-      "-p",
-      "origin/main",
-      "-m",
-      "theirs",
-    );
-    gitOut(work, "push", "-q", "origin", `${commit}:refs/heads/${theirs}`);
-    gitOut(work, "fetch", "-q", "origin");
-    const second = (pushed ? resolvedBy : resolvingBy)("t3", theirs, 10);
-    const origin = pushed ? second.tip : commit;
-    letGoRun({ openPrs: [prFrom(9, mine, made.tip), prFrom(10, theirs, origin)] });
-    serveAsked();
-    serveAsked();
-    assert.deepEqual({ open: openNow(), origin: onOrigin(theirs) }, { open: [10], origin }, theirs);
-    assert.ok(!existsSync(made.path) && !existsSync(second.path), theirs);
-  }
-});
-
-test("a second worktree is removed when the directory of the run's own worktree is gone", () => {
-  const made = madeBy("t3", "run", "feat/gone");
-  const second = resolvedBy("t3", "feat/gone", 9);
-  rmSync(made.path, { recursive: true, force: true });
-  pluginRun("scripts/cleanup.sh", "run", second.name);
-  assert.ok(!existsSync(second.path));
-  gitOut(work, "worktree", "prune");
-});
-
-test("cleaning a lost run keeps the pull request and the branch another terminal's worktree pushed to", () => {
-  for (const removed of [true, false]) {
-    const branch = `feat/pushed-${removed}`;
-    const made = madeBy("t3", "run", branch);
-    const second = resolvedBy("t4", branch, 9);
-    if (removed) {
-      pluginRun("scripts/cleanup.sh", "run", second.name);
-    }
-    letGoRun({ openPrs: [prFrom(9, branch, second.tip)] });
-    serveAsked();
-    serveAsked();
-    assert.deepEqual(openNow(), [9], branch);
-    assert.equal(onOrigin(branch), second.tip, branch);
-    assert.ok(!existsSync(made.path), branch);
-    assert.equal(existsSync(second.path), !removed, branch);
-  }
-});
-
-test("a cleaning that failed partway is finished on a later round and told once", () => {
-  const made = madeBy("t3", "run", "feat/partway");
+test("a cleaning that failed after the close deletes the branch in the next round, and is told once", () => {
+  const made = madeRun("feat/partway");
   letGoRun({ openPrs: [prFrom(9, "feat/partway", made.tip)] });
   serveAsked();
   const origin = join(tmp, "origin.git");
@@ -4729,7 +4785,7 @@ test("a cleaning that failed partway is finished on a later round and told once"
     assert.match(failed, /deletion prohibited/u);
     assert.deepEqual(openNow(), []);
     assert.ok(existsSync(made.path));
-    assert.equal(letGoes()[0]?.owned?.[0]?.tip, made.tip);
+    assert.match(letGoes()[0]?.error ?? "", /deletion prohibited/u);
     const again = reportOf(serveAsked().out);
     assert.doesNotMatch(again, NOT_CLEANED);
     assert.doesNotMatch(again, CLEANED);
@@ -4737,7 +4793,7 @@ test("a cleaning that failed partway is finished on a later round and told once"
     gitOut(origin, "config", "--unset", "receive.denyDeletes");
   }
   assert.match(reportOf(serveAsked().out), CLEANED);
-  assert.ok(!existsSync(made.path) && !hasLocal("feat/partway") && reportIn(made));
+  assert.ok(!existsSync(made.path) && !hasLocal("feat/partway"));
   assert.equal(onOrigin("feat/partway"), "");
   assert.deepEqual(letGoes(), []);
 });
@@ -4753,7 +4809,7 @@ const labelEvent = (event: string, actor: string, more: Partial<LabelEvent> = {}
 const LOST_RETURN: readonly LabelEvent[] = [
   labelEvent("assigned", ME),
   labelEvent("labeled", ME, { label: "driving" }),
-  labelEvent("commented", "rival", { body: "**[ex-drive]** Returned: the workflow run stopped." }),
+  labelEvent("commented", "rival", { body: "**[ex-drive]** Returned: the run stopped." }),
   labelEvent("commented", "ann", { body: "hello" }),
   labelEvent("labeled", "rival", { label: "ask" }),
   labelEvent("unlabeled", "rival", { label: "driving" }),
@@ -4798,7 +4854,7 @@ test("the holding drive keeps an ask a person added", () => {
 });
 
 test("a dropped takeover deletes nothing and the issue starts again", () => {
-  const made = madeBy("t3", "run", "feat/dropped");
+  const made = madeRun("feat/dropped");
   letGoRun({
     issue: { assignees: [ME] },
     openPrs: [prFrom(9, "feat/dropped", made.tip)],
@@ -5032,7 +5088,7 @@ test("stop with runs going starts nothing, closes and returns them, and then end
   issueChanged(6, (found) => ({ ...found, state: "CLOSED", closedAt: "1970-01-01T00:00:00Z" }));
   changed("t3", (t) => ({ ...t, status: { state: "done" } }));
   const closing = nextRound();
-  assert.deepEqual(eventsOf(closing.out).closed, ["workflow 6"]);
+  assert.deepEqual(eventsOf(closing.out).closed, ["run 6"]);
   waitsOnly(closing, [7]);
   changed("t4", (t) => ({ ...t, status: { state: "blocked", kind: "question" } }));
   const returning = nextRound();
@@ -5282,16 +5338,7 @@ const WAITS = "\u001B]7501;app=ex-drive:state=error\u001B\\";
 const timeless = (printed: string): string =>
   printed.replaceAll(/^(?<state>.*?)\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/gmu, "$<state><time>");
 
-const withExpressOff = (body: () => void): void => {
-  setExpress(false);
-  try {
-    body();
-  } finally {
-    setExpress(true);
-  }
-};
-
-const MENDABLE = `<time>\n${stopMessage("express-off", "serve", "")}\n\n`;
+const MENDABLE = `<time>\n${stopMessage("settings", "serve", NO_FRONT_MATTER)}\n\n`;
 
 test("loop prints the reports of serve and ends once the drive has stopped", () => {
   stoppable({
@@ -5317,7 +5364,7 @@ test("loop prints the reports of serve and ends once the drive has stopped", () 
 test("loop waits for a line after a stop that can be mended and ends at the end of input", () => {
   stoppable({ terminals: [drive(), child("t3", "run", 6, true, "working")] });
   const run = theRun();
-  withExpressOff(() => {
+  withoutFrontMatter(() => {
     assert.equal(
       timeless(looped({ input: "look again\n" })),
       `${WORKS}${MENDABLE}${WAITS}${WORKS}${MENDABLE}${WAITS}`,
@@ -5337,7 +5384,7 @@ const withoutDriveScript = (name: string): readonly string[] => {
 test("loop goes on in the labelled copy when its own is gone", () => {
   const program = withoutDriveScript("gone");
   stoppable({ terminals: [drive({}, 10, copyOf(NEW))] });
-  withExpressOff(() => {
+  withoutFrontMatter(() => {
     assert.equal(timeless(looped({ program })), `${WORKS}${MENDABLE}${WAITS}`);
   });
 });
@@ -5484,7 +5531,7 @@ test("a round that finds the newer version tells what ended, and the next one is
   changed("t3", (t) => ({ ...t, status: { state: "done" } }));
   waitingWith("timeout");
   const found = serveAnswered("t1", byOld);
-  assert.deepEqual(eventsOf(found.out).closed, ["workflow 6"]);
+  assert.deepEqual(eventsOf(found.out).closed, ["run 6"]);
   assert.deepEqual(hcCalls(found.calls, "run"), []);
   assert.deepEqual(hcCalls(found.calls, "wait").length, 1);
   const answered = serveAsked("t1", byOld);
@@ -5795,7 +5842,7 @@ test("a round with a run going and a free slot tells what holds back others once
   issueChanged(7, (found) => ({ ...found, assignees: [], labels: ["ask"] }));
   waitingWith("timeout");
   const cleared = serveAnswered();
-  assert.deepEqual(eventsOf(cleared.out).started, ["workflow 8"]);
+  assert.deepEqual(eventsOf(cleared.out).started, ["run 8"]);
   assert.deepEqual(holdingTold(cleared.out), []);
   assert.equal(heldBackIn(50), "None.");
 });
@@ -5906,7 +5953,7 @@ test("a round with a free slot tells once which issue waits for its run, and aga
   });
   waitingWith("news");
   const moved = serveAnswered();
-  assert.deepEqual(eventsOf(moved.out).closed, ["workflow 5"]);
+  assert.deepEqual(eventsOf(moved.out).closed, ["run 5"]);
   assert.deepEqual(eventsOf(moved.out).started, []);
   assert.equal(
     startWaitTold(moved.out),
@@ -6004,15 +6051,12 @@ test("the drive of a cut orphan and another drive show the same waits on the das
       [
         plain(2, { ...held, blockedBy: [6] }),
         ...(mine ? [] : [plain(5, held)]),
-        plain(6, { labels: ["doing"], assignees: ["cat"] }),
+        partOf(2, 6, 60_000, { labels: ["planned", "doing"], assignees: ["cat"] }),
         plain(8),
         plain(9),
       ],
       { 2: ["src/a.ts"], 5: ["src/a.ts", "src/b.ts"], 8: ["src/a.ts"], 9: ["src/b.ts"] },
-      [
-        note(7, 2, owner, cutComment({ state: "complete", issues: [6] }, 1), 60_000),
-        member("rival", mine ? { free: 1 } : { going: [goingRun(5)], free: 1 }),
-      ],
+      [member("rival", mine ? { free: 1 } : { going: [goingRun(5)], free: 1 })],
     );
     assert.deepEqual(startedIssues(serveAsked().out), []);
     return waitingToStartIn(50);
