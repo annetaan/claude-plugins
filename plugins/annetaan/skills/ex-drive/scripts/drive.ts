@@ -42,7 +42,7 @@ import {
   runOk,
   type Issue,
 } from "../../../scripts/open-issues.ts";
-import { settingsAt, settingsOf } from "../../../scripts/settings.ts";
+import { settingsAt } from "../../../scripts/settings.ts";
 import {
   installedCopy,
   ownVersion,
@@ -59,9 +59,8 @@ import {
   type DepsLock,
 } from "../../../scripts/pure/deps-dashboard.ts";
 import { ROLE_LABEL, roleOf, type CoreDetail } from "../../../scripts/pure/drive-terminal.ts";
-import { runDecisionTitles } from "../../../scripts/pure/decisions-file.ts";
 import { field, isObject, parseJson } from "../../../scripts/pure/pr-checks.ts";
-import { SETTINGS_PATH, type DriveRuns } from "../../../scripts/pure/settings-file.ts";
+import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import {
   KEEP_DEFAULT,
   keepOf,
@@ -170,7 +169,6 @@ import {
 } from "./pure/move.ts";
 import {
   candidatesOf as startableIssuesOf,
-  cleanupWaits,
   cutAtOf,
   holdingOf,
   holdWaits,
@@ -185,7 +183,6 @@ import {
   depsStartCounted,
   waitsOf,
   withStarted,
-  type CleanupTarget,
   type IssueEnd,
   type TickState,
 } from "./pure/pick.ts";
@@ -228,7 +225,6 @@ import {
   STOP_MEANINGS,
   stopMessage,
   stopText,
-  type Decision,
   type Digest,
   type FailedItem,
   type FailedStep,
@@ -409,28 +405,6 @@ const plugin = resolve(import.meta.dirname, "../../..");
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-type Express =
-  | { readonly driveRuns: DriveRuns }
-  | { readonly stop: "express-off" | "settings"; readonly detail: string }
-  | { readonly unread: string };
-
-const expressOf = (main: string): Express => {
-  try {
-    const shown = settingsOf(main, null);
-    if (shown.ref === null) {
-      return { unread: shown.warning };
-    }
-    if (shown.express) {
-      return { driveRuns: shown.driveRuns };
-    }
-    return shown.source === "default" && shown.warning !== null
-      ? { stop: "settings", detail: shown.warning }
-      : { stop: "express-off", detail: "" };
-  } catch (error) {
-    return { unread: messageOf(error) };
-  }
-};
-
 const askedOf = (
   words: readonly string[],
 ): { readonly runs: number | null; readonly keep: number | null } => {
@@ -539,12 +513,9 @@ const start = (args: readonly string[]): string => {
   if (main === null) {
     return halt("not-a-clone", "");
   }
-  const express = expressOf(main);
-  if ("unread" in express) {
-    throw new Failure(express.unread);
-  }
-  if ("stop" in express) {
-    return halt(express.stop, express.detail);
+  const { driveRuns, issues } = settingsAt(main, originDefault(main).sha);
+  if ("problems" in issues) {
+    return halt("settings", issues.problems.join("; "));
   }
   const auth = run(["gh", "auth", "status"]);
   if (auth.code !== 0) {
@@ -557,7 +528,6 @@ const start = (args: readonly string[]): string => {
     return statusLine({ status: "running", report });
   }
   refuseSession(drives);
-  const { driveRuns } = express;
   if (driveRuns.problem !== null) {
     return halt("settings", driveRuns.problem);
   }
@@ -747,7 +717,7 @@ const mergedSince = (branch: string, since: string): readonly Merged[] =>
         "--limit",
         "100",
         "--json",
-        "number,title,url,closingIssuesReferences,body",
+        "number,title,url,closingIssuesReferences",
       ]),
       "gh pr list",
     ) as readonly {
@@ -755,46 +725,13 @@ const mergedSince = (branch: string, since: string): readonly Merged[] =>
       readonly title: string;
       readonly url: string;
       readonly closingIssuesReferences: readonly Ref[];
-      readonly body: string;
     }[]
   ).map((pr) => ({
     number: pr.number,
     title: pr.title,
     url: pr.url,
     closes: pr.closingIssuesReferences.map((issue) => issue.url),
-    decisions: runDecisionTitles(pr.body),
   }));
-
-const decisionsSince = (since: string): readonly Decision[] =>
-  parsed(
-    runOk([
-      "gh",
-      "issue",
-      "list",
-      "--state",
-      "open",
-      "--label",
-      "decision",
-      "--search",
-      `created:>=${since}`,
-      "--limit",
-      "100",
-      "--json",
-      "number,title,url",
-    ]),
-    "gh issue list",
-  ) as readonly Decision[];
-
-const cleanupTargets = (main: string): readonly CleanupTarget[] => {
-  const result = run([join(plugin, "scripts/cleanup.sh"), "list"], { cwd: main });
-  if (result.code !== 0) {
-    throw new Failure(`cleanup.sh list failed: ${result.stderr.trim()}`);
-  }
-  return (
-    (parsed(result.stdout, "cleanup.sh list") as { readonly targets?: readonly CleanupTarget[] })
-      .targets ?? []
-  );
-};
 
 const roomCheck = (keep: number): RoomLine =>
   parsed(
@@ -1271,10 +1208,6 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
   const failed: FailedItem[] = [];
   try {
     const runs = countOf(own.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS;
-    const express = expressOf(main);
-    if ("stop" in express) {
-      return halt(express.stop, express.detail);
-    }
     const looked = appResult<Spaces>(["ls"]);
     if ("failed" in looked && !windowSilent(looked.failed)) {
       return halt("herdr", looked.failed);
@@ -1290,9 +1223,6 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     const dashboard = keptDashboard(full, DRIVE_DASHBOARD);
     const version = ownVersion(plugin);
     const machine = machineRefreshed(full, dashboard.number, login, version, now);
-    if ("unread" in express) {
-      throw new Failure(express.unread);
-    }
     if (space === undefined) {
       throw new Failure(`herdr-app ls: ${WINDOW_SILENT}`);
     }
@@ -1701,8 +1631,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     const digestNow = (): Digest => ({
       since,
       merged,
-      decisions: decisionsSince(since),
-      waits: [...waitsOf(handled), ...cleanupWaits(cleanupTargets(main))],
+      waits: waitsOf(handled),
     });
     if (stop !== null) {
       const told = {

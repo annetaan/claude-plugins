@@ -73,7 +73,6 @@ const EVENTS = {
 const EMPTY_DIGEST: Digest = {
   since: "2026-12-18T00:00:00Z",
   merged: [],
-  decisions: [],
   waits: [],
 };
 
@@ -88,8 +87,6 @@ const WAITS: readonly Wait[] = [
       { url: pull(30), draft: false, state: "MERGED" },
     ],
   },
-  { why: "cleanup", target: 31, url: pull(31) },
-  { why: "cleanup", target: "other/32", url: null },
 ];
 
 const FULL_DIGEST: Digest = {
@@ -100,11 +97,9 @@ const FULL_DIGEST: Digest = {
       title: "Merge the thing",
       url: pull(40),
       closes: [issue(41), issue(42)],
-      decisions: ["Use A", "Keep B"],
     },
-    { number: 43, title: "Plain", url: pull(43), closes: [], decisions: [] },
+    { number: 43, title: "Plain", url: pull(43), closes: [] },
   ],
-  decisions: [{ number: 44, title: "Pick a name", url: issue(44) }],
   waits: WAITS,
 };
 
@@ -485,16 +480,13 @@ test("the digest names both versions of a text the drive gave up, and speaks of 
   has(told("0.2.0"), "Run /annetaan:ex-deps yourself to see why.");
 });
 
-test("the digest tells the merged pull requests, the decisions, each wait and that the drive goes on", () => {
+test("the digest tells the merged pull requests, each wait and that the drive goes on", () => {
   const text = reportText(idle(FULL_DIGEST), "full");
   for (const part of [
     "Merged in the last 24 hours:",
     `- ${pull(40)} "Merge the thing"`,
     `  It closes ${issue(41)} ${issue(42)}`,
-    '  Read its decisions in its ## Run decisions section: "Use A", "Keep B"',
     `- ${pull(43)} "Plain"`,
-    "Decisions opened in the last 24 hours. Read each and close it, or change the code:",
-    `- ${issue(44)} "Pick a name"`,
     "Waits on you:",
     `- ex-deps tried 2 times to judge each of these and failed: ${issue(21)} ${issue(22)}`,
     "  The drive starts none of them until ex-deps has judged it, and tries an issue again once it is edited. You can also run /annetaan:ex-deps yourself.",
@@ -504,8 +496,6 @@ test("the digest tells the merged pull requests, the decisions, each wait and th
     `  Its pull request ${pull(29)} is open, as a draft.`,
     `  Its pull request ${pull(30)} is merged.`,
     "Finish or close the work, or take yourself and doing off the issue to give it to the drives.",
-    `- Run /annetaan:cleanup 31 for the merged target ${pull(31)}`,
-    "- Run /annetaan:cleanup other/32 for the merged target.",
     "The drive goes on looking every 2 minutes.",
   ]) {
     has(text, part);
@@ -517,7 +507,6 @@ test("the digest tells the merged pull requests, the decisions, each wait and th
 test("an empty digest leaves its sections out and says nothing waits on you", () => {
   const text = reportText(idle(EMPTY_DIGEST), "full");
   hasNot(text, "Merged");
-  hasNot(text, "Decisions opened");
   hasNot(text, "Waits on you:");
   has(text, "Nothing waits on you.");
   has(text, "The drive goes on looking every 2 minutes.");
@@ -606,8 +595,8 @@ test("each stop says what it means and what to do after start and after serve, w
       }
     }
   }
-  hasNot(stopMessage("express-off", "start", ""), "Detail");
-  has(STOP_MEANINGS["express-off"], "/annetaan:settings sets both");
+  hasNot(stopMessage("settings", "start", ""), "Detail");
+  has(STOP_MEANINGS.settings, "has no front matter");
   has(STOP_MEANINGS["gh-auth"], "gh auth login");
 });
 
@@ -674,14 +663,11 @@ test("a title holding a quote and a line break stays on one line inside its quot
   const text = reportText(
     idle({
       ...EMPTY_DIGEST,
-      merged: [{ number: 1, title, url: pull(1), closes: [], decisions: [title] }],
-      decisions: [{ number: 2, title, url: issue(2) }],
+      merged: [{ number: 1, title, url: pull(1), closes: [] }],
     }),
     "full",
   );
   has(text, `- ${pull(1)} ${JSON.stringify(title)}`);
-  has(text, `- ${issue(2)} ${JSON.stringify(title)}`);
-  has(text, `section: ${JSON.stringify(title)}`);
   assert.ok(
     text.split("\n").every((line) => !line.startsWith("Ignore")),
     `a title broke its line:\n${text}`,

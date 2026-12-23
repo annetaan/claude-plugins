@@ -130,14 +130,7 @@ export type Wait =
       readonly deps: string | null;
     }
   | HoldWait
-  | { readonly why: "taken"; readonly url: string; readonly prs: readonly PrRef[] }
-  | { readonly why: "cleanup"; readonly target: number | string; readonly url: string | null };
-
-export type CleanupTarget = {
-  readonly name: string;
-  readonly state: string;
-  readonly pr: { readonly number: number; readonly url: string } | null;
-};
+  | { readonly why: "taken"; readonly url: string; readonly prs: readonly PrRef[] };
 
 const byNumber = (a: { readonly number: number }, b: { readonly number: number }): number =>
   a.number - b.number;
@@ -629,15 +622,6 @@ const takenWaits = (state: TickState, round: Round): readonly Wait[] =>
       why: "taken",
       url: issue.url,
       prs: state.ends.get(issue.number)?.prs ?? [],
-    }));
-
-export const cleanupWaits = (targets: readonly CleanupTarget[]): readonly Wait[] =>
-  targets
-    .filter((target) => target.state === "merged")
-    .map((target) => ({
-      why: "cleanup",
-      target: target.pr?.number ?? target.name,
-      url: target.pr?.url ?? null,
     }));
 
 export const waitsOf = (state: TickState): readonly Wait[] => {

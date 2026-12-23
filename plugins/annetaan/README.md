@@ -54,9 +54,10 @@ Which skill to start with:
   merged once its checks pass, in a repository that turned [express mode](#ex-workflow) on.
 - Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, planned issue, initiative](#task-planned-issue-initiative)): `/annetaan:plan-issues`,
   then `/annetaan:workflow #<issue>` per planned issue, or `/annetaan:ex-workflow #<issue>`.
-- Everything open on GitHub, run without you, in a repository that turned express mode on: `/annetaan:ex-drive`
+- Everything open on GitHub, run without you: `/annetaan:ex-drive`
   from a session in Herdr.app. It starts `ex-deps`, then `ex-workflow` on each issue that nothing
-  blocks, and keeps looking every 2 minutes; each member can run one on their own machine.
+  blocks, and keeps looking every 2 minutes; the runs need [express mode](#ex-workflow) on, and each member can run one
+  drive on their own machine.
 
 `try-it` serves the questions of `workflow` and `plan-issues`: when a question is about how something looks or feels,
 it builds each option as a small page or command you try before you choose.
@@ -537,9 +538,8 @@ pull request, the reason it wrote into `IMPOSSIBLE.md`, which kind of stop it wa
 usage limit, and the `claude --resume` command that opens its session. Nothing on its screen is copied. Then it adds
 `ask`, takes your account and `driving` off the issue and closes the tab, leaving draft pull requests and branches as
 they are. Answer on the issue and remove `ask` to give it back to the drives. When nothing can start, the drive prints a
-digest: the pull requests merged in the last 24 hours, each with the titles of its `## Run decisions`, the decision
-issues filed in that time, and what waits on you, then goes on looking. It says that nothing waits on you only when no
-issue holds back others that way either.
+digest: the pull requests merged in the last 24 hours and what waits on you, then goes on looking. It says that nothing
+waits on you only when no issue holds back others that way either.
 
 To end the drive, run `/annetaan:ex-drive stop` in any Claude Code session of the clone. From then on it starts neither a
 run nor ex-deps. It sees its runs through, closing, handing back and cleaning up as always, and ends by itself once none
@@ -621,7 +621,7 @@ its runs going and tries again 2 minutes later, without a word in its tab unless
 began to look, or had started or closed something before it failed. While GitHub answers, a failed round still keeps the
 drive's comment on the `drive-dashboard` issue fresh, so no other drive takes over its issues. Once the rounds have
 failed for 30 minutes, the drive stops and tells the first error. An error of Herdr.app or herdr-core other than a
-window that does not answer stops it at once, and so do express mode turned off and settings it cannot read.
+window that does not answer stops it at once, and so do settings it cannot read.
 
 After such a stop the drive waits in its tab, where `hc ls` shows the state `error`. Its runs go on, but nobody looks
 after them: no tab is closed, nothing is handed back, and after 15 minutes the drives of other members take its issues
@@ -630,10 +630,10 @@ and press Enter. It then looks again and goes on with its runs. `/annetaan:ex-dr
 end. Ctrl+C in its tab, or Ctrl+D while it waits, ends the program: the next `/annetaan:ex-drive` then ends its runs and
 opens a new drive.
 
-The drive runs only in a repository with `express: true` and `decisions: issue` or `decisions: pr` in its
-[settings file](#the-settings-file), and stops starting runs when that is turned off. One drive runs per clone. Run the skill
-again to see it, or with `runs=<n>` to change how many runs go at once and `keep=<n>` to change how much of the
-7-day window it keeps for you.
+The runs need `express: true` and `decisions: issue` or `decisions: pr` in the repository's
+[settings file](#the-settings-file). The drive does not read either: without them it still starts runs, each run stops
+at once, and its issue comes back to you with `ask`. One drive runs per clone. Run the skill again to see it, or with
+`runs=<n>` to change how many runs go at once and `keep=<n>` to change how much of the 7-day window it keeps for you.
 
 What it needs: Herdr.app with `herdr-app` and `hc`, gh logged in with a GitHub account that can assign issues, edit
 labels and comment, and the machine awake and online while it runs.
@@ -821,7 +821,7 @@ and the run goes on at `standard` with the default runners. A line for any other
 that names the roles you can use, and the rest of the file counts. `level=<level>` does not change the runners, and
 `/annetaan:settings` sets them.
 The file may also carry `express: true`, which lets [ex-workflow](#ex-workflow),
-[ex-drive](#ex-drive) and `mode=express` run, or
+the runs of [ex-drive](#ex-drive) and `mode=express` run, or
 `express: false`, the same as no line. Any other value is ignored with a warning, as a bad level is.
 It may also carry `decisions: issue`, `decisions: pr` or `decisions: ask`, how a run settles the decisions it makes on
 its own. `issue`, the same as no line, files each one as an issue labelled `decision`. `pr` works as `issue` does, but files no issue: it writes each one in full into the pull

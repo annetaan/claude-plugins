@@ -7,7 +7,6 @@ import {
   decisionEntries,
   filedIssue,
   filedNames,
-  runDecisionTitles,
   withDecisionSection,
   withRunDecisions,
 } from "../plugins/annetaan/scripts/pure/decisions-file.ts";
@@ -303,20 +302,9 @@ test("withRunDecisions ends the section before the next ## heading and before Ph
   );
 });
 
-test("runDecisionTitles lists the ### titles of the section in order and none outside it or in a fence", () => {
-  const body = `Closes #5\n\n${runSection}# Title\n\n### Outside\n\nLevel: standard (file)\n`;
-  assert.deepEqual(runDecisionTitles(body), ["セッションを Redis に置く", "Keep the retry count"]);
-  assert.deepEqual(runDecisionTitles("Closes #5\n\n# Title\n\n### Outside\n"), []);
-  assert.deepEqual(runDecisionTitles("```\n## Run decisions\n\n### Fenced\n```\n"), []);
-  assert.deepEqual(runDecisionTitles(withRunDecisions(body, runEntries.slice(1))), [
-    "Keep the retry count",
-  ]);
-});
-
-test("a ## Run decisions or ### line inside a ~~~ or ```` fence is no section and no title", () => {
+test("withRunDecisions takes a ## line inside a ~~~ or ```` fence for no section and no end of one", () => {
   const quoted =
     "Closes #5\n\n# Title\n\n~~~~markdown\n## Run decisions\n\n### Quoted\n~~~~\n\nAfter the example.\n\n## Review\n\nLevel: standard (file)\n";
-  assert.deepEqual(runDecisionTitles(quoted), []);
   const put = withRunDecisions(quoted, runEntries.slice(1));
   assert.equal(
     put,
@@ -325,9 +313,8 @@ test("a ## Run decisions or ### line inside a ~~~ or ```` fence is no section an
       `Closes #5\n\n${runSection.slice(0, runSection.indexOf("### セッション"))}${runSection.slice(runSection.indexOf("### Keep"))}`,
     ),
   );
-  assert.deepEqual(runDecisionTitles(put), ["Keep the retry count"]);
   assert.equal(withRunDecisions(put, runEntries.slice(1)), put);
   const inside =
-    "## Run decisions\n\n### Real\n\n````text\n~~~\n### Not a title\n## Not an end\n~~~\n````\n\n## Next\n";
-  assert.deepEqual(runDecisionTitles(inside), ["Real"]);
+    "## Run decisions\n\n### Real\n\n````text\n~~~\n## Not an end\n~~~\n````\n\n## Next\n";
+  assert.equal(withRunDecisions(inside, runEntries), `${runSection}## Next\n`);
 });

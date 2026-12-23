@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import {
+  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -117,7 +118,13 @@ let answeredByNew: readonly (readonly [string, string])[] = [];
 answerInProcess(commands.bin, fakes, {
   ...Object.fromEntries(
     [plugin, copyOf(OLD), copyOf(NEW)].flatMap((dir) => [
-      [join(dir, "scripts/cleanup.sh"), (args: readonly string[]) => cleanup(args)],
+      [
+        join(dir, "scripts/cleanup.sh"),
+        (args: readonly string[]): RunResult => {
+          appendFileSync(callsFile, `${JSON.stringify(["cleanup.sh", ...args])}\n`);
+          return { code: 0, stdout: '{"targets":[]}', stderr: "" };
+        },
+      ],
       [join(dir, "scripts/room.sh"), (args: readonly string[]) => room(args)],
     ]),
   ),
@@ -129,7 +136,6 @@ answerInProcess(commands.bin, fakes, {
   },
 });
 const { saidBy } = await import("../plugins/annetaan/scripts/command.ts");
-const { cleanup } = await import("../plugins/annetaan/scripts/cleanup.ts");
 const { room } = await import("../plugins/annetaan/scripts/room.ts");
 const { addWorktree } = await import("../plugins/annetaan/scripts/worktrees.ts");
 const { drive: runDrive } = await import("../plugins/annetaan/skills/ex-drive/scripts/drive.ts");
@@ -164,19 +170,36 @@ const git = (...args: readonly string[]): void => {
 spawnSync("git", ["init", "-q", "--bare", "-b", "main", join(tmp, "origin.git")], { env });
 spawnSync("git", ["init", "-q", "-b", "main", workDir], { env });
 const work = realpathSync(workDir);
-mkdirSync(join(work, ".claude"));
 git("remote", "add", "origin", join(realpathSync(tmp), "origin.git"));
+git("commit", "-q", "--allow-empty", "-m", "start");
+git("push", "-q", "origin", "main");
 
-const setExpress = (on: boolean, decisions = "issue", more = ""): void => {
-  writeFileSync(
-    join(work, ".claude/annetaan-settings.md"),
-    `---\nlevel: standard\nexpress: ${on}\ndecisions: ${decisions}\nevaluated: 2026-11-23\nreview-by: 2099-01-01\n${more}---\n`,
-  );
-  git("add", ".claude/annetaan-settings.md");
-  git("commit", "-q", "-m", `express ${on} decisions ${decisions}`);
+const SETTINGS_FILE = ".claude/annetaan-settings.md";
+
+const withSettingsFile = (text: string, body: () => void): void => {
+  mkdirSync(join(work, ".claude"), { recursive: true });
+  writeFileSync(join(work, SETTINGS_FILE), text);
+  git("add", SETTINGS_FILE);
+  git("commit", "-q", "-m", "settings");
   git("push", "-q", "origin", "main");
+  try {
+    body();
+  } finally {
+    git("rm", "-q", SETTINGS_FILE);
+    git("commit", "-q", "-m", "no settings");
+    git("push", "-q", "origin", "main");
+  }
 };
-setExpress(true);
+
+const withSettings = (lines: string, body: () => void): void => {
+  withSettingsFile(`---\n${lines}---\n`, body);
+};
+
+const NO_FRONT_MATTER = `${SETTINGS_FILE} has no front matter between two --- lines`;
+
+const withoutFrontMatter = (body: () => void): void => {
+  withSettingsFile("express: true\n", body);
+};
 
 const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
   number,
@@ -271,7 +294,6 @@ const setup = (more: {
   readonly terminals?: readonly Terminal[];
   readonly issues?: readonly FakeIssue[];
   readonly merged?: unknown;
-  readonly decisions?: unknown;
   readonly auth?: boolean;
   readonly waits?: Readonly<Record<string, HcWait | readonly HcWait[]>>;
   readonly usage?: Usage | null;
@@ -315,7 +337,6 @@ const setup = (more: {
     next: 20,
     issues: [...(more.issues ?? [])],
     merged: more.merged ?? [],
-    decisions: more.decisions ?? [],
     auth: more.auth ?? true,
     waits: more.waits ?? {},
     usage: more.usage === undefined ? ROOM : more.usage,
@@ -671,56 +692,46 @@ test("start outside herdr stops not-in-herdr", () => {
   }
 });
 
-const EXPRESS_OFF = stopMessage("express-off", "start", "");
-
-test("start with express off stops express-off", () => {
-  setup({ tabs: { main: ["t0"] } });
-  setExpress(false);
-  try {
-    const got = ran(["start"], "t0");
-    assert.deepEqual(got.out, {
-      status: "stop",
-      reason: "express-off",
-      message: EXPRESS_OFF,
-    });
-    assert.match(EXPRESS_OFF, /express: true and decisions: issue or pr/u);
-    assert.match(EXPRESS_OFF, /run \/annetaan:ex-drive again/u);
-    assert.deepEqual(
-      got.calls.filter((call) => call[1] === "do"),
-      [],
-    );
-  } finally {
-    setExpress(true);
-  }
+test("start with gh logged out stops gh-auth", () => {
   setup({ tabs: { main: ["t0"] }, auth: false });
   assert.equal(ran(["start"], "t0").out["reason"], "gh-auth");
 });
 
-test("start with express true and decisions ask stops express-off", () => {
+const startOpens = (): void => {
   setup({ tabs: { main: ["t0"] } });
-  setExpress(true, "ask");
-  try {
-    const got = ran(["start"], "t0");
-    assert.deepEqual(got.out, { status: "stop", reason: "express-off", message: EXPRESS_OFF });
-    assert.deepEqual(
-      got.calls.filter((call) => call[1] === "do"),
-      [],
-    );
-  } finally {
-    setExpress(true);
-  }
+  const got = ran(["start"], "t0");
+  assert.equal(got.out["status"], "started");
+  assert.equal(got.calls.filter((call) => call[2] === "tab.new").length, 1);
+};
+
+const roundStarts = (): void => {
+  setup({ terminals: [drive()], issues: judged([plain(5)]) });
+  const got = serveAsked();
+  assert.equal(got.out["status"], "going");
+  assert.deepEqual(startedIssues(got.out), [5]);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
+};
+
+test("start with express off opens the drive", () => {
+  assert.equal(existsSync(join(work, SETTINGS_FILE)), false);
+  startOpens();
+  withSettings("express: false\n", startOpens);
 });
 
-test("a round with express true and decisions pr goes on", () => {
-  setup({ terminals: [drive()], issues: judged([plain(5), plain(6)]) });
-  setExpress(true, "pr");
-  try {
-    const got = serveAsked();
-    assert.equal(got.out["status"], "going");
-    assert.notEqual(got.out["reason"], "express-off");
-  } finally {
-    setExpress(true);
-  }
+test("a round with express off goes on", () => {
+  assert.equal(existsSync(join(work, SETTINGS_FILE)), false);
+  roundStarts();
+  withSettings("express: false\n", roundStarts);
+});
+
+test("start and a round go on with a settings file whose level, runners, express and decisions cannot be read", () => {
+  withSettings(
+    "level: huge\nrunners:\n  issue-planner: codex\nexpress: maybe\ndecisions: never\n",
+    () => {
+      startOpens();
+      roundStarts();
+    },
+  );
 });
 
 test("start opens the ex-drive tab with drive.sh loop", () => {
@@ -745,51 +756,50 @@ test("start opens the ex-drive tab with drive.sh loop", () => {
   ]);
 });
 
-const SETTINGS_FILE = ".claude/annetaan-settings.md";
-
-const withSettings = (lines: string, body: () => void): void => {
-  setExpress(true, "issue", lines);
-  try {
-    body();
-  } finally {
-    setExpress(true);
+const startStopsSettings = (detail: string): void => {
+  for (const terminals of [[], [drive()]]) {
+    setup({ tabs: { main: ["t0"], "ex-drive": ["t1"] }, terminals });
+    const got = ran(["start", "runs=3"], "t0");
+    assert.deepEqual(got.out, {
+      status: "stop",
+      reason: "settings",
+      message: stopMessage("settings", "start", detail),
+    });
+    assert.deepEqual(
+      got.calls.filter((call) => call[1] === "do"),
+      [],
+    );
+    assert.deepEqual(hcCalls(got.calls, "label"), []);
   }
 };
 
-test("an unknown runner role does not stop ex-drive", () => {
-  withSettings("runners:\n  workflow-worker: agy\n", () => {
-    setup({ tabs: { main: ["t0"] } });
-    assert.equal(ran(["start"], "t0").out["status"], "started");
-    setup({ terminals: [drive()], issues: judged([plain(5), plain(6)]) });
-    const got = serveAsked();
-    assert.equal(got.out["status"], "going");
-    assert.deepEqual(startedIssues(got.out), [5, 6]);
+test("start on a settings file with no front matter stops settings, also while a drive runs", () => {
+  withoutFrontMatter(() => {
+    startStopsSettings(NO_FRONT_MATTER);
+  });
+  startOpens();
+});
+
+test("start on a malformed exclude-labels stops settings, also while a drive runs", () => {
+  withSettings("exclude-labels: idea\n", () => {
+    startStopsSettings(
+      `${SETTINGS_FILE}: exclude-labels is not a list of label names, such as [wontfix, idea]`,
+    );
   });
 });
 
-test("an ignored settings file stops ex-drive with what is wrong with it", () => {
-  const detail = `origin/main:${SETTINGS_FILE}: runner for issue-planner is not agy or claude; ignored`;
-  const stopped = (during: "start" | "serve"): Json => ({
-    status: "stop",
-    reason: "settings",
-    message: stopMessage("settings", during, detail),
+test("a round on a settings file with no front matter stops settings and starts nothing, and goes on once it is mended", () => {
+  setup({ terminals: [drive()], issues: judged([plain(5)]) });
+  withoutFrontMatter(() => {
+    const got = serveAsked();
+    assert.deepEqual(got.out, {
+      status: "stop",
+      reason: "settings",
+      message: stopMessage("settings", "serve", NO_FRONT_MATTER),
+    });
+    assert.deepEqual(hcCalls(got.calls, "run"), []);
   });
-  assert.ok(stopMessage("settings", "start", detail).includes(detail));
-  withSettings("runners:\n  issue-planner: codex\n", () => {
-    setup({ tabs: { main: ["t0"] } });
-    const start = ran(["start"], "t0");
-    assert.deepEqual(start.out, stopped("start"));
-    assert.deepEqual(
-      start.calls.filter((call) => call[1] === "do"),
-      [],
-    );
-    setup({ terminals: [drive()], issues: judged([plain(5)]) });
-    const round = serveAsked();
-    assert.deepEqual(round.out, stopped("serve"));
-    assert.deepEqual(hcCalls(round.calls, "run"), []);
-  });
-  setup({ tabs: { main: ["t0"] } });
-  assert.equal(ran(["start"], "t0").out["status"], "started");
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
 });
 
 test("start takes runs=<n>, then drive-runs, then 2", () => {
@@ -1376,10 +1386,9 @@ test("a round starts ex-workflow on a planned issue, labels it driving and never
   assert.ok(!ghLines(got.calls).some((line) => /updatedAt body/u.test(line)));
 });
 
-test("a round with a malformed exclude-labels beside express: true stops settings and starts nothing", () => {
+test("a round with a malformed exclude-labels stops settings and starts nothing", () => {
   setup({ terminals: [drive()], issues: judged([plain(5)]) });
-  setExpress(true, "issue", "exclude-labels: idea\nmerge-resolver: bash resolve.sh\n");
-  try {
+  withSettings("exclude-labels: idea\nmerge-resolver: bash resolve.sh\n", () => {
     const got = serveAsked();
     assert.deepEqual(got.out, {
       status: "stop",
@@ -1391,9 +1400,7 @@ test("a round with a malformed exclude-labels beside express: true stops setting
       ),
     });
     assert.deepEqual(hcCalls(got.calls, "run"), []);
-  } finally {
-    setExpress(true);
-  }
+  });
 });
 
 const recordedAs = (found: FakeIssue, ...files: readonly FileTouch[]): FakeIssue => ({
@@ -1443,21 +1450,17 @@ test("a round starts an issue that shares only a file merge-resolver-files settl
     }),
     tabs: { "ex-drive": ["t1"] },
   });
-  setExpress(true, "issue", "merge-resolver-files: [plugins/*/plugin.json]\n");
-  try {
+  withSettings("merge-resolver-files: [plugins/*/plugin.json]\n", () => {
     const got = serveAsked();
     assert.deepEqual(hcCalls(got.calls, "run"), [
       runArgs({ kind: "workflow", issue: 6, url: "https://github.com/o/r/issues/6" }),
     ]);
-  } finally {
-    setExpress(true);
-  }
+  });
 });
 
 test("a round with a malformed merge-resolver-files stops settings and starts nothing", () => {
   setup({ terminals: [drive()], issues: judged([plain(5)]) });
-  setExpress(true, "issue", "merge-resolver-files: plugins/a/plugin.json\n");
-  try {
+  withSettings("merge-resolver-files: plugins/a/plugin.json\n", () => {
     const got = serveAsked();
     assert.deepEqual(got.out, {
       status: "stop",
@@ -1469,12 +1472,10 @@ test("a round with a malformed merge-resolver-files stops settings and starts no
       ),
     });
     assert.deepEqual(hcCalls(got.calls, "run"), []);
-  } finally {
-    setExpress(true);
-  }
+  });
 });
 
-test("an idle round prints the digest", () => {
+test("an idle round prints the digest without decisions or cleanup targets", () => {
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
     tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
@@ -1492,17 +1493,14 @@ test("an idle round prints the digest", () => {
         title: "Done",
         url: "https://github.com/o/r/pull/40",
         closingIssuesReferences: [{ url: "https://github.com/o/r/issues/4" }],
-        body: "Closes #4\n\n# Done\n",
       },
       {
         number: 42,
         title: "Reported",
         url: "https://github.com/o/r/pull/42",
         closingIssuesReferences: [],
-        body: "Closes #7\n\n## Run decisions\n\n### Keep Redis\n\nArea: infrastructure\n\n#### What was decided\n\n```text\n### Fenced\n```\n\n### Three retries\n\nArea: delivery\n\n# Reported\n\n### Not a decision\n",
       },
     ],
-    decisions: [{ number: 41, title: "A decision", url: "https://github.com/o/r/issues/41" }],
   });
   const before = Date.now();
   const got = serveAsked();
@@ -1524,9 +1522,6 @@ test("an idle round prints the digest", () => {
       '- https://github.com/o/r/pull/40 "Done"',
       "  It closes https://github.com/o/r/issues/4",
       '- https://github.com/o/r/pull/42 "Reported"',
-      '  Read its decisions in its ## Run decisions section: "Keep Redis", "Three retries"',
-      "Decisions opened in the last 24 hours. Read each and close it, or change the code:",
-      '- https://github.com/o/r/issues/41 "A decision"',
       "Waits on you:",
       "- https://github.com/o/r/issues/9 holds back https://github.com/o/r/issues/6",
       "  Answer it and close it.",
@@ -1536,6 +1531,13 @@ test("an idle round prints the digest", () => {
       "The drive goes on looking every 2 minutes.",
       "Dashboard: https://github.com/o/r/issues/100",
     ].join("\n"),
+  );
+  assert.deepEqual(
+    got.calls.filter(
+      ([command, noun, verb]) =>
+        command === "cleanup.sh" || (command === "gh" && noun === "issue" && verb === "list"),
+    ),
+    [],
   );
   const merged = got.calls.filter((call) => call[0] === "gh" && call[1] === "pr");
   assert.ok(merged.length > 0);
@@ -1588,7 +1590,7 @@ const ENDINGS = [
     reachable: false,
     status: 1,
     stdout: /^$/u,
-    stderr: /^drive: cannot read origin's default branch: /u,
+    stderr: /^drive: cannot tell origin's default branch: /u,
   },
 ] as const;
 
@@ -1687,12 +1689,9 @@ test("serve after a stop runs at once and tells a full report", () => {
   idleDrive();
   ran(["serve"]);
   waitingWith("timeout");
-  setExpress(false);
-  try {
-    assert.equal(ran(["serve"]).out["reason"], "express-off");
-  } finally {
-    setExpress(true);
-  }
+  withoutFrontMatter(() => {
+    assert.equal(ran(["serve"]).out["reason"], "settings");
+  });
   assert.equal(shownNow(), undefined);
   const got = ran(["serve"]);
   assert.equal(got.out["status"], "idle");
@@ -3738,7 +3737,7 @@ test("a round whose window does not answer fails, refreshes only its heartbeat a
   assert.ok(!ghLines(got.calls).some((line) => line.includes("issues(states:OPEN")));
 });
 
-test("serve with an origin that does not answer fails the round, refreshes its heartbeat and does not stop express-off", () => {
+test("serve with an origin that does not answer fails the round, refreshes its heartbeat and does not stop", () => {
   setup({
     terminals: [drive()],
     issues: judged([plain(5), dashboardIssue(50)]),
@@ -3749,14 +3748,14 @@ test("serve with an origin that does not answer fails the round, refreshes its h
   try {
     const got = serveAsked();
     assert.equal(got.out["status"], "failing");
-    assert.match(reportOf(got.out), /The first error: "cannot read origin's default branch: /u);
+    assert.match(reportOf(got.out), /The first error: "cannot tell origin's default branch: /u);
     assert.deepEqual(
       ghWrites(got.calls).map((line) => line.split(" -f ")[0]),
       ["api -X PATCH repos/o/r/issues/comments/1"],
     );
     const start = started(["start"], "t0");
     assert.equal(start.status, 1, start.stdout);
-    assert.match(start.stderr, /^drive: cannot read origin's default branch: /mu);
+    assert.match(start.stderr, /^drive: cannot tell origin's default branch: /mu);
   } finally {
     gitOut(work, "remote", "set-url", "origin", origin);
   }
@@ -4337,31 +4336,15 @@ test("a second drive takes over nothing from a drive whose rounds have failed fo
 
 test("every stop of serve but not-drive ends the failing streak", () => {
   setup({ terminals: [drive(failingSince(29 * 60_000))] });
-  setExpress(false);
-  try {
-    assert.equal(serveAsked().out["reason"], "express-off");
-  } finally {
-    setExpress(true);
-  }
+  withoutFrontMatter(() => {
+    assert.equal(serveAsked().out["reason"], "settings");
+  });
   assert.equal(failingNow(), null);
   saveFake({ ...fakeState(), lsErrors: SILENT });
   assert.equal(serveAsked().out["status"], "failing");
   waitingWith("not_found");
   assert.equal(serveAnswered().out["reason"], "herdr");
   assert.equal(failingNow(), null);
-});
-
-test("serve with express turned off stops express-off while the window does not answer, and writes nothing", () => {
-  setup({ terminals: [drive()], lsErrors: SILENT });
-  setExpress(false);
-  try {
-    const got = serveAsked();
-    assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "express-off"]);
-    assert.deepEqual(ghWrites(got.calls), []);
-    assert.equal(appLooks(got.calls), 0);
-  } finally {
-    setExpress(true);
-  }
 });
 
 writeFileSync(join(work, ".git/info/exclude"), "work-reports/\n.claude/worktrees/\n");
@@ -5282,16 +5265,7 @@ const WAITS = "\u001B]7501;app=ex-drive:state=error\u001B\\";
 const timeless = (printed: string): string =>
   printed.replaceAll(/^(?<state>.*?)\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/gmu, "$<state><time>");
 
-const withExpressOff = (body: () => void): void => {
-  setExpress(false);
-  try {
-    body();
-  } finally {
-    setExpress(true);
-  }
-};
-
-const MENDABLE = `<time>\n${stopMessage("express-off", "serve", "")}\n\n`;
+const MENDABLE = `<time>\n${stopMessage("settings", "serve", NO_FRONT_MATTER)}\n\n`;
 
 test("loop prints the reports of serve and ends once the drive has stopped", () => {
   stoppable({
@@ -5317,7 +5291,7 @@ test("loop prints the reports of serve and ends once the drive has stopped", () 
 test("loop waits for a line after a stop that can be mended and ends at the end of input", () => {
   stoppable({ terminals: [drive(), child("t3", "run", 6, true, "working")] });
   const run = theRun();
-  withExpressOff(() => {
+  withoutFrontMatter(() => {
     assert.equal(
       timeless(looped({ input: "look again\n" })),
       `${WORKS}${MENDABLE}${WAITS}${WORKS}${MENDABLE}${WAITS}`,
@@ -5337,7 +5311,7 @@ const withoutDriveScript = (name: string): readonly string[] => {
 test("loop goes on in the labelled copy when its own is gone", () => {
   const program = withoutDriveScript("gone");
   stoppable({ terminals: [drive({}, 10, copyOf(NEW))] });
-  withExpressOff(() => {
+  withoutFrontMatter(() => {
     assert.equal(timeless(looped({ program })), `${WORKS}${MENDABLE}${WAITS}`);
   });
 });

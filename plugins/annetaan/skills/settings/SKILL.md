@@ -139,9 +139,8 @@ What is current is what the `show` JSON says.
 2. Each role that `runners` has on `agy` carries `(Recommended)`. A picked role runs on `agy`, on the Antigravity CLI
    when it can take the run and on Claude otherwise. A role left out runs on `claude`, always on Claude.
 3. The option that keeps `express` comes first and carries `(Recommended)`. `On` lets `/annetaan:ex-workflow` run here,
-   which asks only a question that cannot be taken back and merges its pull request once the checks pass, and
-   `/annetaan:ex-drive`, which keeps starting `/annetaan:ex-workflow` in Herdr.app tabs and looks at GitHub again every
-   2 minutes.
+   which asks only a question that cannot be taken back and merges its pull request once the checks pass, also in the
+   Herdr.app tabs where `/annetaan:ex-drive` keeps starting it.
 4. The option that keeps `decisions` carries `(Recommended)`.
 
 **Express mode and `decisions: ask` do not go together**: `settings.sh show` prints `express` `false` with `ask`. When

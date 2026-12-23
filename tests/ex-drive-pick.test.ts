@@ -23,7 +23,6 @@ import {
 import { givenBack } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
 import type { AgentState } from "../plugins/annetaan/scripts/pure/drive-terminal.ts";
 import {
-  cleanupWaits,
   candidatesOf,
   cutAtOf,
   depsStartCounted,
@@ -267,9 +266,7 @@ const idleReport = (since: string, merged: readonly number[]): GoodReport => ({
       title: `PR ${number}`,
       url: `https://github.com/o/r/pull/${number}`,
       closes: [],
-      decisions: [],
     })),
-    decisions: [],
     waits: [],
   },
 });
@@ -2022,19 +2019,6 @@ test("two drives that read the same state share the same issues in the same orde
     assert.deepEqual(sharedBy("ann", "bob", held), expected);
     assert.deepEqual(sharedBy("bob", "ann", held), expected);
   }
-});
-
-test("cleanupWaits names a merged worktree by its pull request and leaves out every other state", () => {
-  const url = "https://github.com/o/r/pull/50";
-  const pr = { number: 50, url };
-  assert.deepEqual(
-    cleanupWaits([
-      { name: "run-2026-01-01-0000", state: "merged", pr },
-      { name: "run-2026-01-01-0001", state: "open", pr: { number: 51, url } },
-      { name: "run-2026-01-01-0002", state: "no-pr", pr: null },
-    ]),
-    [{ why: "cleanup", target: 50, url }],
-  );
 });
 
 for (const [name, held] of [

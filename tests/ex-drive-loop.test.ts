@@ -37,14 +37,7 @@ test("loopStep ends on the stops stopped and not-drive, and says their message",
 });
 
 test("loopStep waits after any other stop, and says its message", () => {
-  for (const reason of [
-    "failing",
-    "herdr",
-    "settings",
-    "express-off",
-    "gh-auth",
-    "a reason of a later version",
-  ]) {
+  for (const reason of ["failing", "herdr", "settings", "gh-auth", "a reason of a later version"]) {
     assert.deepEqual(loopStep(printing({ status: "stop", reason, message: "Mend it." })), {
       next: "wait",
       say: "Mend it.",

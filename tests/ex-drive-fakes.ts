@@ -96,7 +96,6 @@ export type FakeState = {
   next: number;
   issues: FakeIssue[];
   readonly merged: unknown;
-  readonly decisions: unknown;
   readonly auth: boolean;
   waits: Readonly<Record<string, HcWait | readonly HcWait[]>>;
   readonly usage: Usage | null;
@@ -668,10 +667,6 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
       return unexpected();
     }
     pr.state = "CLOSED";
-    return done();
-  }
-  if (command === "issue" && verb === "list") {
-    out(state.decisions);
     return done();
   }
   return unexpected();
