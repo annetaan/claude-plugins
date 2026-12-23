@@ -16,7 +16,7 @@ import {
   git,
   ISO_SECONDS,
   isDir,
-  levelSh,
+  settingsSh,
   lines,
   main,
   mergeInProgress,
@@ -573,7 +573,9 @@ test("status prints branch, agents, seats, progress and files from git, the leve
   setup();
   const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
   const show = JSON.parse(
-    printed(spawnSync("bash", [levelSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" })),
+    printed(
+      spawnSync("bash", [settingsSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" }),
+    ),
   );
   let d = flowJson("status", wt);
   assert.deepEqual(d.agents, show.agents);

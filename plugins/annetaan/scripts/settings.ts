@@ -6,21 +6,13 @@ import { fetchBranch } from "./fetch.ts";
 import { currentSignatures, IMPOSSIBLE_FILE, parseImpossibleFile } from "./pure/impossible.ts";
 import { squeeze } from "./pure/text.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "./status.ts";
-import {
-  historyGroups,
-  isDate,
-  parseLevelFile,
-  runIssues,
-  showFields,
-  type LevelFields,
-  type LevelRead,
-  type MergedPr,
-} from "./pure/level-file.ts";
-import { SETTINGS_PATH } from "./pure/settings-file.ts";
+import { historyGroups, runIssues, type MergedPr } from "./pure/run-history.ts";
+import { isDate, parseSettings, SETTINGS_PATH, type Settings } from "./pure/settings-file.ts";
+import { showFields, type SettingsFields, type SettingsRead } from "./pure/settings-show.ts";
 import { DESIGN_COMMENT } from "./pure/comment-markers.ts";
 import { detectPrSignals, parseUnifiedZeroDiff, type PrSignalInput } from "./pure/reverts.ts";
 
-const USAGE = `usage: level.sh show <dir> [<level>]                the level of the clone at <dir>, read from .claude/annetaan-settings.md on
+const USAGE = `usage: settings.sh show <dir> [<level>]             the settings of the clone at <dir>, read from .claude/annetaan-settings.md on
                                                     origin's default branch, the line to print, and the model, effort and
                                                     fallback it gives each levelled agent and each review seat, and
                                                     runners, agy or claude per role (workflow-design,
@@ -38,7 +30,7 @@ const USAGE = `usage: level.sh show <dir> [<level>]                the level of 
                                                     not set, such as exclude-labels and merge-resolver, verbatim and in
                                                     file order, [] when there is no file or no front matter. <level>,
                                                     standard or high, overrides the level only
-       level.sh history <dir> [--since <YYYY-MM-DD>]
+       settings.sh history <dir> [--since <YYYY-MM-DD>]
                                                     the pull requests merged after <YYYY-MM-DD>, or after the settings file's
                                                     evaluated date without --since: their Level: lines grouped by level
                                                     and source, and in designRunners by the runner of the design
@@ -60,7 +52,12 @@ const oneLine = (text: string, fallback: string): string => squeeze(text) || fal
 
 const DEFAULT_HEAD = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
 
-const readFile = (where: string): LevelRead => {
+export const settingsAt = (top: string, ref: string): Settings => {
+  const shown = run(["git", "-C", top, "show", `${ref}:${SETTINGS_PATH}`]);
+  return parseSettings(shown.code === 0 ? shown.stdout : null);
+};
+
+const readFile = (where: string): SettingsRead => {
   const listed = run(["git", "-C", where, "ls-remote", "--symref", "origin", "HEAD"]);
   if (listed.code !== 0) {
     return { problem: oneLine(listed.stderr, "git ls-remote failed") };
@@ -74,8 +71,7 @@ const readFile = (where: string): LevelRead => {
     return { problem: oneLine(fetched.stderr, "git fetch failed") };
   }
   const ref = `origin/${branch}`;
-  const shown = run(["git", "-C", where, "show", `${ref}:${SETTINGS_PATH}`]);
-  return { problem: null, ref, text: shown.code === 0 ? shown.stdout : null };
+  return { problem: null, ref, settings: settingsAt(where, ref) };
 };
 
 const cloneDir = (where: string): string => {
@@ -91,19 +87,17 @@ const today = (): string => {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 };
 
-export const levelOf = (dir: string, override: string | null): LevelFields =>
+export const settingsOf = (dir: string, override: string | null): SettingsFields =>
   showFields(readFile(cloneDir(dir)), override, today());
 
 const show = (dir: string, override: string | null): string =>
-  statusLine({ status: "ok", ...levelOf(dir, override) });
+  statusLine({ status: "ok", ...settingsOf(dir, override) });
 
 const evaluatedDate = (where: string): string | null => {
   const read = readFile(where);
-  if (read.problem !== null || read.text === null) {
-    return null;
-  }
-  const file = parseLevelFile(read.text);
-  return file.invalid === null ? file.evaluated : null;
+  return read.problem === null && read.settings.run.kind === "valid"
+    ? read.settings.run.evaluated
+    : null;
 };
 
 const ghList = <T>(where: string, cmd: readonly string[], what: string): T => {
@@ -254,4 +248,4 @@ const main = (args: readonly string[]): string => {
   throw new UsageError("");
 };
 
-entry(import.meta.url, "level", USAGE, main);
+entry(import.meta.url, "settings", USAGE, main);

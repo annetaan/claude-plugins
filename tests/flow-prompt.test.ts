@@ -16,7 +16,7 @@ import {
   git,
   isDir,
   issueReads,
-  levelSh,
+  settingsSh,
   lines,
   main,
   mergeInProgress,
@@ -86,7 +86,9 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   write(join(wt, "a"), "more\n");
   evidenceFile(join(W, "review/task-1-evidence.md"));
   const shown = JSON.parse(
-    printed(spawnSync("bash", [levelSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" })),
+    printed(
+      spawnSync("bash", [settingsSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" }),
+    ),
   );
   const seated = flowJson("seats", wt, "task-1");
   assert.deepEqual(
@@ -426,7 +428,9 @@ test("prompt design-review on a standalone run names its role, the request's iss
   setup();
   const W = begun(...STANDALONE, "--level", "high", "--source", "default");
   const shown = JSON.parse(
-    printed(spawnSync("bash", [levelSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" })),
+    printed(
+      spawnSync("bash", [settingsSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" }),
+    ),
   );
   const reviewer = shown.agents["workflow-design-reviewer"];
   write(join(wt, "b"), "new\n");
@@ -574,7 +578,9 @@ test("detail prompt of task-2 names the design, the plan and the details, asks f
   planned(W, "Add the reader", "Use the reader", "Drop the old path");
   const before = JSON.parse(read(join(W, "run.json"))).phases;
   const shown = JSON.parse(
-    printed(spawnSync("bash", [levelSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" })),
+    printed(
+      spawnSync("bash", [settingsSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" }),
+    ),
   );
   const { json, path, text } = prompted("detail", "task-2");
   assert.equal(path, `${W}/prompts/detail-task-2.md`);
@@ -694,7 +700,7 @@ test("seats stops no-change on a clean tree, no-evidence with file in round 1, c
   evidenceFile(join(W, "review/task-1-evidence.md"));
   const shown = JSON.parse(
     printed(
-      spawnSync("bash", [levelSh, "show", wt, "standard"], { cwd: main, env, encoding: "utf8" }),
+      spawnSync("bash", [settingsSh, "show", wt, "standard"], { cwd: main, env, encoding: "utf8" }),
     ),
   );
   const d = flowJson("seats", wt, "task-1");

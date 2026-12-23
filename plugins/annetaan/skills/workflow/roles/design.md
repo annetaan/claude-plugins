@@ -134,7 +134,7 @@ When the issue your prompt names carries the `planned` label (its read names `la
 design, in the shapes **The planned issue body** and **Decisions** in `<plugin>/shared/format.md` give:
 
 - `## Goal`, `## Design` and `## Out of scope` are the request. The `## Design` of each planned issue in `waitsOn` of
-  `<plugin>/scripts/planned-issue.sh <issue>`, run with `<issue>` the issue's number, binds too. A waited-on issue whose code is
+  `<plugin>/scripts/planned-issue.sh show <issue>`, run with `<issue>` the issue's number, binds too. A waited-on issue whose code is
   not on the base yet makes the feasibility `conditional`, naming it.
 - Each entry of `## Decisions` becomes a question under part 5, with its `Only you know:` line and its options. One
   box ticked is `Answered: <the ticked option>`, and `Answered: <the ticked option> (by model)` when its `Decided:`

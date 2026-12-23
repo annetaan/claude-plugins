@@ -12,7 +12,7 @@ Exit 1 means a usage error, or the prompt file cannot be read.
 `;
 
 const HELP = `${USAGE}
-How a skill runs one of its agents on agy, when runners.<role> of level.sh show is agy:
+How a skill runs one of its agents on agy, when runners.<role> of settings.sh show is agy:
   1. Write the prompt the Agent call would carry to a file, and run start with the <dir> and the file the skill
      names, in place of the Agent call, with run_in_background: true, waiting for its exit.
   2. ok: text is the agent's report. Keep conversationId for as long as the skill would keep the agent alive.

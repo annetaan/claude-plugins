@@ -1,10 +1,10 @@
-# Reading the level
+# Reading the settings
 
-This file holds how a skill reads the repository's level and what it does with it. The main sessions of `workflow`
-and `plan-issues` read it, each from the paragraph in its own files that names the directory `level.sh` runs in and
+This file holds how a skill reads the repository's settings and what it does with them. The main sessions of `workflow`
+and `plan-issues` read it, each from the paragraph in its own files that names the directory `settings.sh` runs in and
 whether `<level>` comes from the args.
 
-1. Run `<plugin>/scripts/level.sh show <dir> [<level>]` with the `<dir>` the skill names. `<level>` is the value of
+1. Run `<plugin>/scripts/settings.sh show <dir> [<level>]` with the `<dir>` the skill names. `<level>` is the value of
    `level=<level>` in the args, `standard` or `high`, and is left out when the args carry none. The level and the
    runners are read from `.claude/annetaan-settings.md` on origin's default branch, and from nowhere else.
 2. It prints `status: ok` with `level`, `source` (`file`, `override` or `default`), `ref`, `evaluated`, `reviewBy`,

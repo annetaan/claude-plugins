@@ -13,7 +13,7 @@ import {
   flow,
   flowJson,
   git,
-  levelSh,
+  settingsSh,
   lines,
   main,
   printed,
@@ -57,7 +57,7 @@ const history = () => {
   );
   return JSON.parse(
     printed(
-      spawnSync("bash", [levelSh, "history", wt], {
+      spawnSync("bash", [settingsSh, "history", wt], {
         cwd: main,
         env: { ...env, PATH: fakePath },
         encoding: "utf8",

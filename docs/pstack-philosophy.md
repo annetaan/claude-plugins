@@ -63,7 +63,7 @@ recent transcripts and drafts a personal mode skill from how that user actually 
 - In pstack: the README (`make it yours`), `automate-me`, `setup-pstack`, `docs/guide/09-make-it-yours.md`
 - Here: Partly. A repository adapts the plugin through its own instructions, which outrank the plugin's judgement
   rules ([`judgement.md`](../plugins/annetaan/shared/judgement.md), its opening note), and through its settings file,
-  which picks models and efforts ([`level.md`](../plugins/annetaan/shared/level.md)). No skill drafts a personal style
+  which picks models and efforts ([`settings.md`](../plugins/annetaan/shared/settings.md)). No skill drafts a personal style
   from a user's history.
 
 ## How much to build
@@ -375,7 +375,7 @@ To get a second opinion, it sends an identical brief to a model from a different
 
 - In pstack: `interrogate`, `arena`, `poteto-mode` (`Subagents`)
 - Here: Partly. The review runs one seat at `standard` and two at `high`, each with the model and effort the level
-  gives it ([`level.md`](../plugins/annetaan/shared/level.md)). The seats are Claude Code sessions, so the panel does
+  gives it ([`settings.md`](../plugins/annetaan/shared/settings.md)). The seats are Claude Code sessions, so the panel does
   not mix vendors.
 
 ### Weigh each review comment
@@ -439,7 +439,7 @@ that every skill reads.
 
 - In pstack: `setup-pstack`, `poteto-mode` (`Subagents`)
 - Here: Partly. The repository's level picks the model and effort of each agent and review seat, with a fallback when
-  one cannot start ([`level.md`](../plugins/annetaan/shared/level.md)). The level belongs to the repository, not to the
+  one cannot start ([`settings.md`](../plugins/annetaan/shared/settings.md)). The level belongs to the repository, not to the
   user, and is proposed by the `settings` skill.
 
 ## The human

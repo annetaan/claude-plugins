@@ -78,7 +78,7 @@ any code is written. After the change it runs every criterion on the tree under 
 evidence file, and `flow.sh lint` holds each entry to its label and its run after the change. A bug fix with a cheap
 test path starts with a failing test. Review seats judge the change against those checks first, then try to break it
 and prove every finding by a run of a probe they wrote: a command, what it printed, and what the design requires. A repository has one seat or two, by its
-[level](../../README.md#levels). `flow.sh verify` reruns each command, the open findings of earlier rounds included, sorts the findings by the
+[level](../../README.md#the-settings-file). `flow.sh verify` reruns each command, the open findings of earlier rounds included, sorts the findings by the
 probe's exit and writes the draft of the round. The main session judges the verified findings and keeps only a
 failure that breaks the design, and `flow.sh round` writes the round and its verdict from the draft and that judgement.
 A round with nothing to judge, no new finding and no earlier one standing, `flow.sh verify` judges itself. From round 2 on, each seat attacks
@@ -239,13 +239,13 @@ overturn it" as it stands: it is a full `/annetaan:workflow` request. The pull r
 for it under `## Decision issues`, right after its first line. Filing never holds the pull request back, and a
 run that could not file says why in its final message.
 
-With `decisions: pr` in the settings file ([Levels](../../README.md#levels)), the run judges the same decisions but
+With `decisions: pr` in the [settings file](../../README.md#the-settings-file), the run judges the same decisions but
 files no issue and creates no label. It writes every decision in full into the pull request body under
 `## Run decisions`, right after its first line: one `### <title>` each, with its area and the same four parts. A
 second run rewrites the section in place. You read them in the pull request, and overturn one the same way, by
 running its "To overturn it" request.
 
-With `decisions: ask` in the settings file ([Levels](../../README.md#levels)), nothing is filed: you settle each
+With `decisions: ask` in the [settings file](../../README.md#the-settings-file), nothing is filed: you settle each
 decision before the pull request. The design session asks each fork in technology, infrastructure, database or
 delivery that your request and the code leave open, as an open question. During review, every seat raises each such
 decision the change makes that the design does not settle, as a finding titled `Decision:`, and the run asks you to
@@ -255,7 +255,7 @@ body lists the approved ones under `## Approved decisions`.
 ## Express mode
 
 `mode=express` in the args, which `/annetaan:ex-workflow` passes, runs the same flow with fewer stops, in a
-repository whose settings file says `express: true` and `decisions: issue`, the default, or `decisions: pr` ([Levels](../../README.md#levels)); elsewhere the run stops before
+repository whose settings file says `express: true` and `decisions: issue`, the default, or `decisions: pr` ([The settings file](../../README.md#the-settings-file)); elsewhere the run stops before
 it makes a worktree. The design session answers each open question you could take back with its recommended option, marked
 `(by model)`, and only a question that cannot be taken back, such as one about data, money or a contract, is asked.
 Each answer it took is filed as a decision. The base is always the default branch, and ignored files
@@ -447,13 +447,13 @@ Workflow runs these from the plugin's `scripts/`:
 - [include.ts](../../scripts/include.ts): the code `include.sh` runs
 - [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts` and `include.ts` import it
 - [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share`
-- [level.sh](../../scripts/level.sh): reads the repository's level from origin's default branch and prints the line a skill prints, and the model and effort it gives the design session, the design reviewer, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
-- [level.ts](../../scripts/level.ts): the code `level.sh` runs
+- [settings.sh](../../scripts/settings.sh): reads the repository's settings from origin's default branch and prints them with the line a skill prints, the model and effort the level gives the design session, the design reviewer, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
+- [settings.ts](../../scripts/settings.ts): the code `settings.sh` runs
 - [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
 - [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
 - [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md` and lists them in the pull request body, or writes them into the body under `## Run decisions`, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
 - [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge`
-- [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `level.ts` imports. `worktrees.ts` imports its `closeSeats`
+- [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `settings.ts` reads through `pure/settings-show.ts`. `worktrees.ts` imports its `closeSeats`
 - [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns and the design review on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O
 
@@ -462,8 +462,8 @@ the sections that role applies, and what only a TypeScript change needs in
 [shared/typescript.md](../../shared/typescript.md). `plan-issues`'s planner reads them too.
 
 The design, implementation and review sessions run on agents that ship with the plugin (`../../agents/`). Design is
-`annetaan:workflow-design`. The design session runs on `agy` when its [runner](../../README.md#levels) is `agy` and
+`annetaan:workflow-design`. The design session runs on `agy` when its [runner](../../README.md#the-settings-file) is `agy` and
 `agy` can take its first turn, and on `annetaan:workflow-design` otherwise. A later turn that fails on `agy` stops
 the run. The design review of a standalone run is `annetaan:workflow-design-reviewer`, run on `agy` when its runner is
 `agy`, the default, and `agy` can take the turn. Implementation is `annetaan:workflow-worker`
-and review is `annetaan:workflow-reviewer`, one session per seat: seat a, joined at `high` by seat b on another model. The models and efforts are in the agent table of [the plugin README](../../README.md), and those of the design session, the implementation session and the review seats at each level of the repository in its level table.
+and review is `annetaan:workflow-reviewer`, one session per seat: seat a, joined at `high` by seat b on another model. The models and efforts are in the agent table of [the plugin README](../../README.md), and those of the design session, the implementation session and the review seats at each level of the repository in its table under **The settings file**.

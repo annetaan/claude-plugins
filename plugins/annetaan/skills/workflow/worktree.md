@@ -7,8 +7,10 @@
 Run one command and keep every answer. The steps after it need them.
 
 ```bash
-<plugin>/scripts/worktree.sh start
+<plugin>/scripts/worktree.sh start [--issues]
 ```
+
+A standalone run passes `--issues`, as step 1 of `standalone.md` writes it. From a pull request and Resume leave it out.
 
 It prints `status: ok` with `main`, `mainBranch`, `defaultBranch` and `gh`, the version of `gh`.
 
@@ -16,6 +18,7 @@ It prints `status: ok` with `main`, `mainBranch`, `defaultBranch` and `gh`, the 
 - `mainBranch` is the branch `<MAIN>` has checked out, or null on a detached HEAD.
 - `defaultBranch` is the branch origin's HEAD names, or null.
 - **A `stop` ends the flow before design.** Its `reason` is `not-a-repo`, `no-origin`, `gh` (not installed, or older than 2.99.0, which `gh pr create --attach` needs), `gh-auth` or `repo`. Name the check and quote `message`. For `no-origin`, `gh` and `gh-auth`, add that this flow ends in a pull request and one cannot be opened here.
+- **`issues-off`** is a `stop` that only `--issues` gives: the repository has Issues turned off, and a standalone run files its request as an issue or takes one.
 - **A null `defaultBranch` stops the flow too**, unless the request names the branch to start from. Say that the default branch cannot be read.
 - **A dirty `<MAIN>` does not stop the flow**, because the flow never works in it.
 

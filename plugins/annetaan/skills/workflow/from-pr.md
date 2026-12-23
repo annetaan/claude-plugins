@@ -40,9 +40,9 @@ the number, saying that GitHub reports none of the user's open pull requests as 
 Run steps 3 to 5 of **The worktree** in `worktree.md` with `<head>` in place of the base: `worktree.sh create <head> --kind run` puts the new
 worktree on the tip of `origin/<head>`, detached, so a worktree that already has `<head>` checked out, such as the
 one the run that opened the pull request left, is not in the way. A stop there ends this entry, as it would a
-standalone run. Then run **The level** in `SKILL.md`, and when `level.sh show` exits non-zero, quote the message and leave
+standalone run. Then run **The settings** in `SKILL.md`, and when `settings.sh show` exits non-zero, quote the message and leave
 the worktree as **Ending with nothing changed** in `worktree.md` says. Then run **Begin** in `SKILL.md`, with `<level>` and `<source>`
-from the JSON **The level** read, before **The merge**, so that `start` is the pull request's head:
+from the JSON **The settings** read, before **The merge**, so that `start` is the pull request's head:
 
 ```bash
 <plugin>/scripts/flow.sh begin <WT> --entry pr --base <base> --pr <n> --head <head> --level <level> --source <source>

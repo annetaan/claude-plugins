@@ -22,7 +22,7 @@ process.env["TZ"] = "Asia/Tokyo";
 
 export const script = join(import.meta.dirname, "../plugins/annetaan/scripts/flow.sh");
 export const scripts = dirname(script);
-export const levelSh = join(scripts, "level.sh");
+export const settingsSh = join(scripts, "settings.sh");
 
 export const tmp = mkdtempSync(join(tmpdir(), "flow-"));
 after(() => {

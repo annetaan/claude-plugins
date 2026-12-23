@@ -5,6 +5,7 @@ import {
   LEVEL_SEATS,
   parseRecordLine,
   recordLine,
+  withFallback,
 } from "../plugins/annetaan/scripts/pure/agent-table.ts";
 
 test("recordLine and parseRecordLine round trip", () => {
@@ -82,4 +83,15 @@ test("parseRecordLine reads tasks 3 of a run of three tasks", () => {
       findings: 2,
     },
   );
+});
+
+test("withFallback gives opus at the same effort for fable and null for any other model", () => {
+  assert.deepEqual(withFallback("fable", "medium"), {
+    model: "fable",
+    effort: "medium",
+    fallback: { model: "opus", effort: "medium" },
+  });
+  assert.deepEqual(withFallback("fable", "high").fallback, { model: "opus", effort: "high" });
+  assert.equal(withFallback("opus", "high").fallback, null);
+  assert.equal(withFallback("sonnet", "low").fallback, null);
 });

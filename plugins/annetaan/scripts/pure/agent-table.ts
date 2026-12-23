@@ -18,6 +18,36 @@ export const AGENTS: Readonly<Record<string, Readonly<Record<string, ModelEffort
   "workflow-worker": { standard: ["opus", "medium"], high: ["opus", "high"] },
 };
 
+export type Fallback = { readonly model: string; readonly effort: string };
+
+export type AgentSetting = {
+  readonly model: string;
+  readonly effort: string;
+  readonly fallback: Fallback | null;
+};
+
+export const withFallback = (model: string, effort: string): AgentSetting => ({
+  model,
+  effort,
+  fallback: model === "fable" ? { model: "opus", effort } : null,
+});
+
+export const showAgents = (level: string): Readonly<Record<string, AgentSetting>> =>
+  Object.fromEntries(
+    Object.keys(AGENTS).flatMap((name) => {
+      const found = AGENTS[name]?.[level];
+      return found === undefined ? [] : [[name, withFallback(found[0], found[1])]];
+    }),
+  );
+
+export const showSeats = (level: string): Readonly<Partial<Record<Seat, AgentSetting>>> =>
+  Object.fromEntries(
+    SEATS.flatMap((seat) => {
+      const found = LEVEL_SEATS[level]?.[seat];
+      return found === undefined ? [] : [[seat, withFallback(found[0], found[1])]];
+    }),
+  );
+
 export const DESIGN_RUNNERS = ["agy", "claude", "none"] as const;
 
 export type DesignRunner = (typeof DESIGN_RUNNERS)[number];

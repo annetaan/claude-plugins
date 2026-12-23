@@ -130,7 +130,7 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${WF}/worktree.md` },
       { path: `${WF}/loop.md` },
       { path: `${WF}/finish.md` },
-      { path: `${SH}/level.md` },
+      { path: `${SH}/settings.md` },
     ],
     may: [
       { path: `${WF}/express.md` },
@@ -162,7 +162,7 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${WF}/worktree.md` },
       { path: `${WF}/loop.md` },
       { path: `${WF}/finish.md` },
-      { path: `${SH}/level.md` },
+      { path: `${SH}/settings.md` },
     ],
     may: [
       ...PLAN_ISSUES_EXPRESS,
@@ -185,7 +185,7 @@ export const ROLES: readonly RoleSpec[] = [
     always: [
       { path: `${WF}/from-pr.md` },
       { path: `${WF}/worktree.md` },
-      { path: `${SH}/level.md` },
+      { path: `${SH}/settings.md` },
     ],
     may: [
       { path: `${WF}/merge-task.md` },
@@ -222,7 +222,7 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${WF}/merge-task.md` },
       { path: `${WF}/finish.md` },
       { path: `${WF}/review-files.md`, sections: ["A draft", "A review round"] },
-      { path: `${SH}/level.md` },
+      { path: `${SH}/settings.md` },
       JUDGEMENT_FOR_WORKFLOW,
       {
         path: `${SH}/between-skills.md`,
@@ -240,7 +240,7 @@ export const ROLES: readonly RoleSpec[] = [
         sections: ["Planned issues", "Relationships", "The planned issue body", "Writing bodies"],
       },
       { path: `${SH}/between-skills.md`, sections: ["Commands", "Issues in a report"] },
-      { path: `${SH}/level.md` },
+      { path: `${SH}/settings.md` },
     ],
     may: [
       { path: `${SH}/format.md`, sections: ["The roadmap file"] },

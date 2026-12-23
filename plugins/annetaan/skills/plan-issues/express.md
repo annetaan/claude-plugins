@@ -20,9 +20,9 @@ Only a run that `ex-drive` started loads this mode, and `issue.sh cut` refuses a
 
 Run the steps of `SKILL.md` from `<WT>`, with `<root>` as `<WT>`, whose tree is the default branch as the run started from it.
 
-## The level
+## The settings
 
-Run `<plugin>/scripts/level.sh show <WT> <level>`, `<level>` the level of the run. The planner takes its model, effort and runner from it, as `SKILL.md` says.
+Run `<plugin>/scripts/settings.sh show <WT> <level>`, `<level>` the level of the run. The planner takes its model, effort and runner from it, as `SKILL.md` says.
 
 ## Phase 1: the overall design
 

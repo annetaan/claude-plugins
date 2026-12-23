@@ -53,7 +53,7 @@ const runAsync = (cwd: string, args: readonly string[]) =>
 
 const RUNS = 6;
 
-test(`${RUNS} creates and ${RUNS} level shows from linked worktrees, all at once, fetch without a ref lock failure`, async () => {
+test(`${RUNS} creates and ${RUNS} settings shows from linked worktrees, all at once, fetch without a ref lock failure`, async () => {
   const origin = join(tmp, "origin.git");
   git(tmp, "init", "-q", "--bare", "-b", "main", origin);
   git(tmp, "init", "-q", "-b", "main", join(tmp, "work"));
@@ -74,7 +74,7 @@ test(`${RUNS} creates and ${RUNS} level shows from linked worktrees, all at once
   const runs = await Promise.all(
     Array.from({ length: RUNS }, (_, i) => [
       runAsync(main, [join(scripts, "worktree.sh"), "create", "main", "--kind", "run"]),
-      runAsync(main, [join(scripts, "level.sh"), "show", join(tmp, `linked-${i + 1}`)]),
+      runAsync(main, [join(scripts, "settings.sh"), "show", join(tmp, `linked-${i + 1}`)]),
     ]).flat(),
   );
   const bad = runs.flatMap((run, i) => {

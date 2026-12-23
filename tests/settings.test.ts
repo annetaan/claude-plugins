@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 
-const script = join(import.meta.dirname, "../plugins/annetaan/scripts/level.sh");
+const script = join(import.meta.dirname, "../plugins/annetaan/scripts/settings.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "level-"));
+const tmp = mkdtempSync(join(tmpdir(), "settings-"));
 after(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
@@ -137,7 +137,7 @@ const oneLineWarning = (d: Shown): void => {
 
 const exitsOne = (...args: readonly string[]): void => {
   const result = spawnSync("bash", [script, ...args], { cwd: tmp, env, encoding: "utf8" });
-  assert.equal(result.status, 1, `level.sh ${args.join(" ")}: ${result.stdout}${result.stderr}`);
+  assert.equal(result.status, 1, `settings.sh ${args.join(" ")}: ${result.stdout}${result.stderr}`);
 };
 
 type Fixture = {

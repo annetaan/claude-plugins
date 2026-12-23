@@ -21,8 +21,8 @@ nothing.
 
 **`<plugin>` below means `$PLAN/../..`**, the plugin's directory. Like `$PLAN`, write it as the real absolute path,
 never literally, in the prompts for sub-agents too. Collapse its `..`, so that the command text names
-`<plugin>/scripts/level.sh` and not `$PLAN/../../scripts/level.sh`. A permission rule matches the text of the command.
-The script `<plugin>/scripts/level.sh` is written `level.sh` below.
+`<plugin>/scripts/settings.sh` and not `$PLAN/../../scripts/settings.sh`. A permission rule matches the text of the command.
+The script `<plugin>/scripts/settings.sh` is written `settings.sh` below.
 
 ## Read first
 
@@ -48,28 +48,30 @@ With `mode=express`, read `$PLAN/express.md` now, and again after a context summ
 the same name here, and it files without an approval.
 
 ```bash
-<plugin>/scripts/planned-issue.sh --start
+<plugin>/scripts/worktree.sh start --issues
 ```
 
 - Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
-  `gh-auth`, `issues-off`) and quote `message`. A non-zero exit stops it too: quote its message.
+  `gh-auth`, `repo` when `gh` cannot read the repository, `issues-off`) and quote `message`. A non-zero exit stops it
+  too: quote its message.
 - On `ok`, keep `defaultBranch`, written `<default>` below. Every planned issue starts from it and is merged into it.
+  **A null `defaultBranch` stops the skill**: say that origin's default branch cannot be read.
 - A dirty working tree does not matter. This skill reads the code and changes nothing in it. It creates no branch
   either.
 - Run `mktemp -d` once. `$TMP` below is the directory it printed. A shell variable does not outlive one command, so
   write the path in full each time.
 - Run `git status --porcelain` and keep its output. Phase 1 compares against it.
 
-### The level
+### The settings
 
-The repository's level picks the model and the effort of the planner. `<root>` is `main` from
-`planned-issue.sh --start`.
+The repository's settings hold the planner's runner and the level, which picks its model and effort. `<root>` is `main` from
+`worktree.sh start --issues`.
 
 ```bash
-<plugin>/scripts/level.sh show <root>
+<plugin>/scripts/settings.sh show <root>
 ```
 
-Read it as `<plugin>/shared/level.md` says. `issue-planner` can run on `agy`, as step 7 of `<plugin>/shared/level.md`
+Read them as `<plugin>/shared/settings.md` says. `issue-planner` can run on `agy`, as step 7 of `<plugin>/shared/settings.md`
 says, with `<dir>` `<root>`. `runners.issue-planner` of the kept JSON decides it.
 
 ### The roadmap
@@ -78,7 +80,7 @@ Read it at the default branch on origin, where every planned issue starts, and n
 
 ```bash
 git fetch --quiet origin "+refs/heads/<default>:refs/remotes/origin/<default>"
-<plugin>/scripts/planned-issue.sh --roadmap origin/<default>
+<plugin>/scripts/planned-issue.sh roadmap origin/<default>
 ```
 
 - A non-zero exit of either stops the skill: quote its message.
@@ -92,7 +94,7 @@ git fetch --quiet origin "+refs/heads/<default>:refs/remotes/origin/<default>"
     - Only the structure changes, and every sentence stays.
     - A heading that an open planned issue names on its `Roadmap:` line keeps its text.
     - The fix has to be on the default branch of origin before `/annetaan:plan-issues` runs again.
-  - how to check it: `<plugin>/scripts/planned-issue.sh --roadmap` with no ref, run in the repository, checks the file in the
+  - how to check it: `<plugin>/scripts/planned-issue.sh roadmap` with no ref, run in the repository, checks the file in the
     working tree, and the rewrite is done when `ok` is true.
 - The request says that it is an entry of the roadmap, and `entries` lacks it or `none` is kept: stop. Say that the
   roadmap on origin's `<default>` must carry the entry first. An entry only in the working tree or on another branch is
@@ -105,11 +107,11 @@ Hand the user's request to the planner as it was written.
 ```
 Agent(subagent_type: "annetaan:issue-planner", description: "issue plan",
       model: "<agents.issue-planner.model>", effort: "<agents.issue-planner.effort>",
-      prompt: "Read $PLAN/roles/plan.md first and follow the role it describes. The issue format is in <plugin>/shared/format.md. The judgement rules are in <plugin>/shared/judgement.md.\n\nThe request:\n<the user's request, verbatim>\n\nThe roadmap, at origin/<default>:\n<the --roadmap JSON | none>\n\nScratch: $TMP/scratch/plan")
+      prompt: "Read $PLAN/roles/plan.md first and follow the role it describes. The issue format is in <plugin>/shared/format.md. The judgement rules are in <plugin>/shared/judgement.md.\n\nThe request:\n<the user's request, verbatim>\n\nThe roadmap, at origin/<default>:\n<the roadmap JSON | none>\n\nScratch: $TMP/scratch/plan")
 ```
 
-`annetaan:issue-planner` ships with this plugin and takes its model and effort from the level, `agents.issue-planner` of the `level.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
-When it cannot start, spawn it again as `<plugin>/shared/level.md` says, with `agents.issue-planner.fallback`.
+`annetaan:issue-planner` ships with this plugin and takes its model and effort from the level, `agents.issue-planner` of the `settings.sh` JSON. It is told never to change the repository and to write only under its `Scratch:` directory, by instruction.
+When it cannot start, spawn it again as `<plugin>/shared/settings.md` says, with `agents.issue-planner.fallback`.
 
 **The planner on agy.** With `runners.issue-planner` `agy`, write the prompt of the block above, filled in, to
 `$TMP/plan-prompt.md`, and start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <root>`. On `ok`,
@@ -205,7 +207,7 @@ Keep the mapping from `PI<j>` to `number` as you go, because the next `--blocked
 **Every issue another one waits on is filed first.** `--blocked-by` names an issue that is already filed. No branch is
 created here.
 
-**A `lint` stop** filed nothing for that one: the body fails `planned-issue.sh --lint`. Send
+**A `lint` stop** filed nothing for that one: the body fails `planned-issue.sh lint`. Send
 its `reasons` to the planner, write the body that comes back to `$TMP/PI<j>.md`, and run the call
 again.
 
@@ -216,7 +218,7 @@ were added. Never retry the whole run, or the issues double.
 Then check the result once per planned issue, against the plan the user approved:
 
 ```bash
-<plugin>/scripts/planned-issue.sh <issue>
+<plugin>/scripts/planned-issue.sh show <issue>
 ```
 
 `planned-issue.sh --help` gives the fields. `labels` holds `planned` and `lint` is `[]`. The numbers in `waitsOn` are the
@@ -253,5 +255,5 @@ Then the next steps, in this order:
   place.
 - **Dependencies between planned issues go into blocked-by only**, never into a body
   (**Relationships** in `shared/format.md`).
-- After a context summary, run `<plugin>/scripts/planned-issue.sh --start` again for `main` and `defaultBranch`, then `level.sh show <root>`.
+- After a context summary, run `<plugin>/scripts/worktree.sh start --issues` again for `main` and `defaultBranch`, then `settings.sh show <root>`.
   When the planner runs on `agy`, take `conversationId` from the conversation.

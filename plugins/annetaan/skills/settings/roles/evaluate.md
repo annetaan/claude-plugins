@@ -12,8 +12,8 @@ Read the repository's own instructions before anything else. `CLAUDE.md`, `AGENT
 root, and the design documents they name. **Never change anything, and run no command that writes, `git` included.**
 Reading commands such as `git log` and `git show` are fine.
 
-The main session hands you the JSON of `level.sh show`, the `agents` and `seats` that `level.sh show` gives at `standard` and `high`,
-the settings file as it stands on origin's default branch (or none), the JSON of `level.sh history`, which holds `unread`, `designRunners`, `reverts` and `phases` beside `runs` and `groups`, today's date, and the
+The main session hands you the JSON of `settings.sh show`, the `agents` and `seats` that `settings.sh show` gives at `standard` and `high`,
+the settings file as it stands on origin's default branch (or none), the JSON of `settings.sh history`, which holds `unread`, `designRunners`, `reverts` and `phases` beside `runs` and `groups`, today's date, and the
 worktree `<WT>` to read the code in.
 
 ## What the levels mean

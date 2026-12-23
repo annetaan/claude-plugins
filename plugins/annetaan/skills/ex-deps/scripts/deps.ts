@@ -25,8 +25,8 @@ import {
   readGithub,
   repo,
   runOk,
-  settingsAt,
 } from "../../../scripts/open-issues.ts";
+import { settingsAt } from "../../../scripts/settings.ts";
 import { ownVersion } from "../../../scripts/plugin-copy.ts";
 import { DEPS_MARKER } from "../../../scripts/pure/comment-markers.ts";
 import {
@@ -51,7 +51,6 @@ import {
   type Plan,
 } from "../../../scripts/pure/deps-graph.ts";
 import { type DepsRecord, renderRecord } from "../../../scripts/pure/deps-record.ts";
-import { parseOrderSettings } from "../../../scripts/pure/order-settings.ts";
 import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import type { PluginVersion } from "../../../scripts/pure/version.ts";
 import { Failure, UsageError, entry, statusLine, stop } from "../../../scripts/status.ts";
@@ -513,7 +512,7 @@ const worked = (
 const depsRun = (): string => {
   const top = topLevel();
   const { sha } = originDefault(top);
-  const settings = parseOrderSettings(settingsAt(top, sha));
+  const settings = settingsAt(top, sha).issues;
   if ("problems" in settings) {
     return stop("settings", settingsMessage(settings.problems));
   }

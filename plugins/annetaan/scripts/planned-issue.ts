@@ -1,21 +1,16 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { run, type RunResult } from "./command.ts";
-import { requiredGh } from "./pure/gh-version.ts";
-import { splitLines } from "./pure/text.ts";
-import { Failure, UsageError, entry, statusLine, stop } from "./status.ts";
-import { located } from "./worktrees.ts";
+import { Failure, UsageError, entry } from "./status.ts";
 import { lint } from "./pure/issue-body.ts";
 import { type PlannedIssueNode, plannedIssueView } from "./pure/planned-issue-view.ts";
 import { ROADMAP_PATHS, roadmapFiles, roadmapParse } from "./pure/roadmap-file.ts";
 
-const USAGE = `usage: planned-issue.sh <issue>                    the planned issue #<issue>, as JSON
-       planned-issue.sh --lint <file|->            lint one planned issue body, read from a file or standard input
-       planned-issue.sh --roadmap [<ref>]          check the roadmap file, in the work tree or at <ref>, as JSON
-       planned-issue.sh --start                    check the clone, gh and the repository, and print the facts plan-issues
-                                                   keeps, as JSON
-Nothing writes to GitHub.
-<issue> reads the issue in one GraphQL query and prints one object:
+const USAGE = `usage: planned-issue.sh show <issue>      the planned issue #<issue>, as JSON
+       planned-issue.sh lint <file|->     lint one planned issue body, read from a file or standard input
+       planned-issue.sh roadmap [<ref>]   check the roadmap file, in the work tree or at <ref>, as JSON
+Nothing writes to GitHub. Exit 1 means a usage error or a failure.
+show reads the issue in one GraphQL query and prints one object:
   number, title, url, state, stateReason   as GitHub gives them. state is OPEN or CLOSED
   labels          the names of its labels. It is a planned issue when they hold planned
   waitsOn         [{"number","title","url","state","stateReason","merged"}...], the issues it is blocked by, by number.
@@ -23,22 +18,17 @@ Nothing writes to GitHub.
   startable       true when the issue is OPEN and every entry of waitsOn is merged
   roadmap         {"path","entry"}, from the Roadmap: line, or null when there is none or it holds no backticked
                   roadmap path
-  lint            the code of each reason --lint prints for its body, [] when it passes
---lint touches neither GitHub nor git and always exits 0, printing {"ok","reasons":[{"code","fix"}...]}. Fix the text by
+  lint            the code of each reason lint prints for its body, [] when it passes
+lint touches neither GitHub nor git and always exits 0, printing {"ok","reasons":[{"code","fix"}...]}. Fix the text by
         each reason's fix until ok is true.
---roadmap runs inside a work tree and touches no GitHub, and always exits 0 on a readable roadmap,
+roadmap runs inside a work tree and touches no GitHub, and always exits 0 on a readable roadmap,
         printing {"ok","files","path","entries":[{"heading","start","end"}...],"reasons":[{"code","fix","line",
         "heading"}...]}, line and heading where the code has them. path is set when exactly one roadmap file exists;
         start and end are 1-based lines. Without <ref> it reads the work tree, with one git ls-tree and git show. It
         dies outside a work tree and on a ref git cannot read.
---start runs anywhere in the clone. It prints {"status": "ok", "main", "repo", "url",
-        "defaultBranch", "gh"}: main the first worktree of git worktree list, repo owner/name, gh the version of gh. Or
-        {"status": "stop", "reason", "message"} at the first check that fails, reason not-a-repo, no-origin (no remote
-        origin), gh (missing or older than 2.99.0), gh-auth or issues-off. It exits 0 on both, and 1 when gh repo view
-        fails.
 
 Files. Lines inside a code fence are no heading and no entry.
-planned issue body, for --lint
+planned issue body, for lint
   Roadmap: \`<path>\` <heading>        optional, with an empty line under it
   ## Goal
   ## Design
@@ -54,7 +44,7 @@ a decision, under ## Decisions
   - [ ] <option>
     <why>
   Decided: <reason>                  optional, once an option is ticked; ends in (by model) when a model ticked it
-roadmap file, for --roadmap: one of ${ROADMAP_PATHS.join(", ")}
+roadmap file, for roadmap: one of ${ROADMAP_PATHS.join(", ")}
   # <title>                          optional, once, above the first entry
   ## <heading>                       one per entry, each heading once
 `;
@@ -210,160 +200,42 @@ const roadmapRead = (ref: string): string => {
   });
 };
 
-type StartFacts = {
-  readonly main: string;
-  readonly repo: string;
-  readonly url: string;
-  readonly defaultBranch: string;
-  readonly gh: string;
-};
-
-const UNREADABLE_VIEW = "cannot read the repository: unreadable output from gh repo view";
-
-const jsonField = (value: unknown, key: string): unknown =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Readonly<Record<string, unknown>>)[key]
-    : undefined;
-
-const stringAt = (value: unknown, key: string): string => {
-  const found = jsonField(value, key);
-  if (typeof found !== "string") {
-    throw new Failure(UNREADABLE_VIEW);
-  }
-  return found;
-};
-
-const startFacts = (): StartFacts => {
-  const main = located();
-  if (run(["git", "-C", main, "remote", "get-url", "origin"]).code !== 0) {
-    stop("no-origin", "the clone has no remote named origin");
-  }
-  const version = run(["gh", "--version"]);
-  if (version.code === 127) {
-    stop("gh", "gh is not installed");
-  }
-  const gh = requiredGh(version.stdout);
-  if (gh.kind === "old") {
-    return stop("gh", gh.message);
-  }
-  const auth = run(["gh", "auth", "status"]);
-  if (auth.code !== 0) {
-    stop("gh-auth", `gh is not logged in: ${splitLines(auth.stderr.trim()).at(-1) ?? ""}`);
-  }
-  const viewed = run([
-    "gh",
-    "repo",
-    "view",
-    "--json",
-    "nameWithOwner,url,hasIssuesEnabled,defaultBranchRef",
-  ]);
-  if (viewed.code !== 0) {
-    throw new Failure(`cannot read the repository: ${viewed.stderr.trim()}`);
-  }
-  let view: unknown;
-  try {
-    view = JSON.parse(viewed.stdout);
-  } catch {
-    throw new Failure(UNREADABLE_VIEW);
-  }
-  const repo = stringAt(view, "nameWithOwner");
-  if (jsonField(view, "hasIssuesEnabled") !== true) {
-    stop("issues-off", `issues are turned off in ${repo}`);
-  }
-  return {
-    main,
-    repo,
-    url: stringAt(view, "url"),
-    defaultBranch: stringAt(jsonField(view, "defaultBranchRef"), "name"),
-    gh: gh.version,
-  };
-};
-
-type Mode = "planned-issue" | "lint" | "roadmap" | "start";
-
-type Options = {
-  readonly mode: Mode;
-  readonly number: string;
-  readonly file: string;
-  readonly ref: string;
-};
-
-const parseArgs = (args: readonly string[]): Options => {
-  let mode: Mode = "planned-issue";
-  let number = "";
-  let file = "";
-  let ref = "";
-  let i = 0;
-  const need = (count: number): void => {
-    if (args.length - i < count) {
-      throw new UsageError("");
-    }
-  };
-  while (i < args.length) {
-    const arg = args[i] ?? "";
-    if (arg === "--lint") {
-      need(2);
-      mode = "lint";
-      file = args[i + 1] ?? "";
-      i += 2;
-    } else if (arg === "--roadmap") {
-      mode = "roadmap";
-      i += 1;
-      const next = args[i];
-      if (next !== undefined && !next.startsWith("-")) {
-        ref = next;
-        i += 1;
-      }
-    } else if (arg === "--start") {
-      mode = "start";
-      i += 1;
-    } else if (arg === "-h" || arg === "--help") {
-      throw new UsageError("");
-    } else if (arg.length > 1 && arg.startsWith("-")) {
-      throw new Failure(`unknown option: ${arg}`);
-    } else {
-      if (number !== "") {
-        throw new Failure("one planned issue at a time");
-      }
-      number = arg;
-      i += 1;
-    }
-  }
-  return { mode, number, file, ref };
-};
-
 const readBody = (file: string): string =>
   file === "-" ? readFileSync(0, "utf8") : readFileSync(file, "utf8");
 
+const show = (issue: string): string => {
+  if (!DIGITS.test(issue)) {
+    throw new Failure(`the planned issue must be a number: ${issue}`);
+  }
+  const where = process.cwd();
+  return line(plannedIssueView(readPlannedIssue(repoIn(where), Number(issue), where)));
+};
+
+const lintFile = (file: string): string => {
+  if (file !== "-" && !isFile(file)) {
+    throw new Failure(`no such file: ${file}`);
+  }
+  return line(lint(readBody(file)));
+};
+
 const main = (args: readonly string[]): string => {
-  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+  const [sub, value, ...rest] = args;
+  if (rest.length > 0) {
+    throw new UsageError("");
+  }
+  if ((sub === "--help" || sub === "-h") && value === undefined) {
     return USAGE;
   }
-  const o = parseArgs(args);
-  if (o.mode !== "planned-issue" && o.number !== "") {
-    throw new Failure(`--${o.mode} takes no issue number`);
+  if (sub === "show" && value !== undefined) {
+    return show(value);
   }
-  switch (o.mode) {
-    case "lint":
-      if (o.file !== "-" && !isFile(o.file)) {
-        throw new Failure(`no such file: ${o.file}`);
-      }
-      return line(lint(readBody(o.file)));
-    case "roadmap":
-      return roadmapRead(o.ref);
-    case "start":
-      return statusLine({ status: "ok", ...startFacts() });
-    case "planned-issue": {
-      if (o.number === "") {
-        throw new UsageError("");
-      }
-      if (!DIGITS.test(o.number)) {
-        throw new Failure(`the planned issue must be a number: ${o.number}`);
-      }
-      const where = process.cwd();
-      return line(plannedIssueView(readPlannedIssue(repoIn(where), Number(o.number), where)));
-    }
+  if (sub === "lint" && value !== undefined) {
+    return lintFile(value);
   }
+  if (sub === "roadmap") {
+    return roadmapRead(value ?? "");
+  }
+  throw new UsageError("");
 };
 
 entry(import.meta.url, "planned-issue", USAGE, main);
