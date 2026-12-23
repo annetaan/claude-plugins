@@ -71,11 +71,11 @@ type Out = {
   readonly reason?: string;
   readonly errors: readonly unknown[];
   readonly loses: readonly string[];
-  readonly worktrees: readonly {
+  readonly worktree: {
     readonly state: string;
     readonly action?: string;
     readonly submodules: readonly SubmoduleEntry[];
-  }[];
+  } | null;
 };
 
 const printed = (cwd: string, script: string, ...args: readonly string[]): Out => {
@@ -171,7 +171,7 @@ test("cleanup.sh check on a run worktree with an initialized clean submodule has
   const c = setup(true);
   const out = printed(c.main, cleanupSh, "check", "run-test");
   assert.deepEqual(out.loses, []);
-  assert.deepEqual(out.worktrees[0]?.submodules, []);
+  assert.deepEqual(out.worktree?.submodules, []);
 });
 
 test("cleanup.sh run removes a run worktree with an initialized clean submodule", () => {
@@ -194,8 +194,8 @@ test("cleanup.sh run on a run worktree refuses with discard when a submodule has
   const out = printed(c.main, cleanupSh, "run", "run-test");
   assert.equal(out.status, "stop");
   assert.equal(out.reason, "discard");
-  assert.equal(out.worktrees[0]?.submodules[0]?.path, "sub");
-  assert.deepEqual(out.worktrees[0]?.submodules[0]?.changes, ["?? new.txt"]);
+  assert.equal(out.worktree?.submodules[0]?.path, "sub");
+  assert.deepEqual(out.worktree?.submodules[0]?.changes, ["?? new.txt"]);
   assert.ok(exists(join(c.wt, "sub/new.txt")));
   assert.ok(statSync(join(c.wt, "work-reports", REPORT)).isDirectory());
   assert.equal(exists(join(c.main, "work-reports")), false);
@@ -207,9 +207,9 @@ test("cleanup.sh run on a run worktree refuses with discard when a submodule has
   const out = printed(c.main, cleanupSh, "run", "run-test");
   assert.equal(out.status, "stop");
   assert.equal(out.reason, "discard");
-  assert.equal(out.worktrees[0]?.state, "clean");
+  assert.equal(out.worktree?.state, "clean");
   assert.deepEqual(out.loses, ["submodules", "commits"]);
-  assert.equal(out.worktrees[0]?.submodules[0]?.commits, 1);
+  assert.equal(out.worktree?.submodules[0]?.commits, 1);
   assert.ok(exists(c.wt));
 });
 
@@ -228,7 +228,7 @@ test("cleanup.sh check on a run worktree does not count a submodule pinned to a 
   git(c.wt, "commit", "-q", "-m", "bump");
   const out = printed(c.main, cleanupSh, "check", "run-test");
   assert.deepEqual(out.loses, ["commits"]);
-  assert.deepEqual(out.worktrees[0]?.submodules, []);
+  assert.deepEqual(out.worktree?.submodules, []);
 });
 
 test("cleanup.sh check on a run worktree prints the submodules that hold work", () => {
@@ -237,7 +237,7 @@ test("cleanup.sh check on a run worktree prints the submodules that hold work", 
   const out = printed(c.main, cleanupSh, "check", "run-test");
   assert.equal(out.status, "ok");
   assert.deepEqual(
-    out.worktrees[0]?.submodules.map((s) => [s.path, s.commits]),
+    out.worktree?.submodules.map((s) => [s.path, s.commits]),
     [["sub", 1]],
   );
 });

@@ -55,7 +55,7 @@ Either one failing stops the skill. Say which one and stop.
 <plugin>/scripts/cleanup.sh list
 ```
 
-Each entry of `targets` has its `name`, `kind`, `worktrees`, `branch`, `state` and `pr`. It is a worktree
+Each entry of `targets` has its `name`, `kind`, `branch`, `state` and `pr`. It is a worktree
 `.claude/worktrees/run-<stamp>` (`kind` `run`) or `.claude/worktrees/propose-<stamp>` (`kind` `propose`). `branch` is
 `null` when it is detached. `state` is `open`, `merged`, `closed`, `no-pr` or `error`.
 
@@ -94,7 +94,7 @@ Print `run <name>` once when an entry is picked.
 - **`stop`**: act by `reason`.
   - `open`: the pull request is still open. Give `pr.url` and stop.
   - `unknown`, `not-a-repo`, `gh`, `fetch-failed`: quote `message` and stop.
-- **`ok`**: keep `main` as `<MAIN>`, `update.branch` as `<base>`, `worktrees[0].path` as `<WT>`, and the rest for the
+- **`ok`**: keep `main` as `<MAIN>`, `update.branch` as `<base>`, `worktree.path` as `<WT>`, and the rest for the
   list.
 
 ## What it does
@@ -104,28 +104,28 @@ Show what the cleanup does, one line per item, from the `check` output.
 - the pull request, `#<n> <title>` with its URL and `state`, or that the run opened none
   - `closed`: "PR #<n> was closed without a merge. Its branch is deleted; the commits stay on the closed pull request
     on GitHub."
-- each worktree in `worktrees`, by its `state`:
+- `worktree`, by its `state`:
   - `clean`: the work reports in `reports` move to `<MAIN>/work-reports/`, then the worktree at `path` is removed. A
     proposal has no work report, so `reports` is empty and nothing moves
   - `settled`: as `clean`
   - `dirty`: as `clean`, and the uncommitted changes in `changes` go with it. Show `changes`, and when `changeCount` is
     above the number shown, say how many more there are
   - `prunable`: its directory is gone, and only git's record of it is pruned
-- for each worktree whose `settled` is not empty, whatever its `state`, one line for all its files:
+- when `worktree.settled` is not empty, whatever the `state`, one line for all its files:
   "the uncommitted change to `<file>` in `<name>` is already in `<base>`, so removing it loses nothing."
-- when `loses` holds `submodules`: each entry of a worktree's `submodules` is a submodule removed with that worktree
+- when `loses` holds `submodules`: each entry of `worktree.submodules` is a submodule removed with the worktree
   that holds work of its own. Show its `path`, its `changes`, and `commits` as the number of commits no remote of the
   submodule has
-- each branch in `branches` (empty when the worktree is detached and has no branch):
+- `branch`, which is `null` when the worktree is detached:
   - `local`: `delete` deletes it. `keep` with `checked-out` keeps it, because another worktree has it checked out, and
     `git worktree list` shows which. `keep` with `unpushed` keeps it, because it holds commits
     the pull request's head does not have. The worktree is
     removed, and the kept branch keeps its commits and its copy on origin
   - `remote`: `present` means it is deleted on origin, except for a branch kept as `unpushed`, whose copy on origin
     stays; `absent` that origin has none
-- when `pr` is null, `branches` is not empty and `loses` holds `commits`: "the commits on `<branch>` are on
+- when `pr` is null, `branch` is not and `loses` holds `commits`: "the commits on `<branch>` are on
   no other branch on origin and are lost."
-- when a worktree's `commits` is not empty: its detached HEAD holds these commits, which no ref on origin has, as a
+- when `worktree.commits` is not empty: its detached HEAD holds these commits, which no ref on origin has, as a
   refused push leaves. Show `commits`
 - `<base>`, by `update.action`:
   - `fast-forward`: it moves to `origin/<base>`. When `update.worktree` is set, that worktree has it checked out, and
@@ -145,8 +145,8 @@ Show what the cleanup does, one line per item, from the `check` output.
 Print the list and go on to the cleanup. When `loses` is not empty, ask first, because `cleanup.sh run` refuses
 such a worktree without `--discard`.
 
-The question text gives the facts for each worktree that holds such work: the files in `changes` and how many more,
-its `commits`, the work in its `submodules`, and the branch whose commits are lost. Say once that these are
+The question text gives the facts of the work the worktree holds: the files in `changes` and how many more, its
+`commits`, the work in its `submodules`, and the branch when its commits are lost. Say once that these are
 in no other place and go with the worktree. Two cases differ: with `target` null the changes were compared with no
 branch, so say only that they are uncommitted, and the commits of a closed pull request stay on it on GitHub. Never
 mention the `settled` files there, and use no warning words. For example:
@@ -161,7 +161,7 @@ AskUserQuestion: Discard the work in <name>?
   - Do not clean up
 ```
 
-On `Do not clean up`, stop and name each worktree that holds work, and say that `git -C <path> status` shows the
+On `Do not clean up`, stop and name the worktree, and say that `git -C <path> status` shows the
 uncommitted work, that `git -C <path> log HEAD --not --remotes` shows the commits on a detached HEAD, and that
 `git -C <path>/<sub> log --branches --not --remotes` shows the commits of each submodule in its `submodules`.
 Nothing is removed. The answer covers this run only.
@@ -188,8 +188,9 @@ It acts as `check` said, from a fresh read. Act by `status`.
 ## Report to the user
 
 - the pull request's URL, when there is one
-- each entry of `worktrees`: `removed`, with each path in its `moved`, or `pruned`
-- each entry of `branches`:
+- `worktree`: its `action`, `removed`, with each path in its `moved`, or `pruned`. `null` means that it stayed, and the
+  `worktree` entry of `errors` says why
+- `branch`, unless it is `null`:
   - `local`: `deleted`, or `kept` with why. For `unpushed`, `git log <branch> --not --remotes` shows the commits no
     ref on origin has, and `git log origin/<base>..<branch>` shows the commits the merged base lacks,
     which holds them even when the copy on origin has them too

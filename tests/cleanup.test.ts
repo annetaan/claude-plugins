@@ -75,7 +75,7 @@ type Out = Readonly<Record<string, unknown>> & {
   readonly reason?: string;
   readonly loses: readonly string[];
   readonly errors: readonly unknown[];
-  readonly worktrees: readonly {
+  readonly worktree: {
     readonly action?: string;
     readonly path?: string;
     readonly state?: string;
@@ -83,13 +83,12 @@ type Out = Readonly<Record<string, unknown>> & {
     readonly changeCount?: number;
     readonly settled?: readonly string[];
     readonly commits?: readonly string[];
-  }[];
-  readonly branches: readonly Readonly<Record<string, unknown>>[];
+  } | null;
+  readonly branch: Readonly<Record<string, unknown>> | null;
   readonly update: { readonly action: string; readonly settles?: readonly string[] };
   readonly targets: readonly {
     readonly kind: string;
     readonly name: string;
-    readonly worktrees: readonly string[];
     readonly branch: string | null;
     readonly pr: Pr | null;
     readonly state: string;
@@ -166,9 +165,9 @@ test("run removes a fresh run worktree with nothing to lose", () => {
   const wt = create(main, "run");
   const out = printed(main, "run", wt.name);
   assert.equal(out.status, "done", JSON.stringify(out));
-  assert.equal(out.worktrees[0]?.action, "removed");
+  assert.equal(out.worktree?.action, "removed");
   assert.deepEqual(out.errors, []);
-  assert.deepEqual(out.branches, []);
+  assert.equal(out.branch, null);
   assert.equal(existsSync(wt.worktree), false);
 });
 
@@ -183,9 +182,7 @@ test("run after a merged pull request deletes the branch and fast-forwards the b
   pullRequest("feat/m", 1, "MERGED", tip);
   const out = printed(main, "run", wt.name);
   assert.equal(out.status, "done", JSON.stringify(out));
-  assert.deepEqual(out.branches, [
-    { name: "feat/m", local: "deleted", why: null, remote: "deleted" },
-  ]);
+  assert.deepEqual(out.branch, { name: "feat/m", local: "deleted", why: null, remote: "deleted" });
   assert.equal(out.update.action, "updated");
   assert.deepEqual(out.errors, []);
   assert.equal(
@@ -208,14 +205,15 @@ test("run after a merged pull request keeps a branch on origin whose local tip t
   const late = commitOn(wt.worktree, null, "late.txt");
   git(wt.worktree, "push", "-q", "origin", "feat/m");
   const checked = printed(main, "check", wt.name);
-  assert.deepEqual(checked.branches, [
-    { name: "feat/m", local: "keep", why: "unpushed", remote: "present" },
-  ]);
+  assert.deepEqual(checked.branch, {
+    name: "feat/m",
+    local: "keep",
+    why: "unpushed",
+    remote: "present",
+  });
   const out = printed(main, "run", wt.name);
   assert.equal(out.status, "done", JSON.stringify(out));
-  assert.deepEqual(out.branches, [
-    { name: "feat/m", local: "kept", why: "unpushed", remote: "kept" },
-  ]);
+  assert.deepEqual(out.branch, { name: "feat/m", local: "kept", why: "unpushed", remote: "kept" });
   assert.deepEqual(out.errors, []);
   assert.equal(
     git(main, "ls-remote", "origin", "refs/heads/feat/m"),
@@ -326,6 +324,8 @@ test("a closed pull request's branch is a loss", () => {
   const out = printed(main, "run", wt.name);
   assert.equal(out.status, "stop");
   assert.equal(out.reason, "discard");
+  assert.deepEqual([out.worktree, out.branch], [checked.worktree, checked.branch]);
+  assert.equal(out.branch?.["name"], "feat/c");
   assert.ok(existsSync(wt.worktree));
   assert.equal(git(main, "rev-parse", "refs/heads/feat/c").trim(), tip);
 });
@@ -336,12 +336,13 @@ test("a detached HEAD on no origin ref is a loss until it is pushed", () => {
   commitOn(wt.worktree, null, "d.txt");
   const checked = printed(main, "check", wt.name);
   assert.deepEqual(checked.loses, ["commits"]);
+  assert.equal(checked.branch, null);
   const short = git(wt.worktree, "rev-parse", "--short", "HEAD").trim();
-  assert.deepEqual(checked.worktrees[0]?.commits, [`${short} d.txt`]);
+  assert.deepEqual(checked.worktree?.commits, [`${short} d.txt`]);
   git(wt.worktree, "push", "-q", "origin", "HEAD:refs/heads/feat/deep/x");
   const pushed = printed(main, "check", wt.name);
   assert.deepEqual(pushed.loses, []);
-  assert.deepEqual(pushed.worktrees[0]?.commits, []);
+  assert.deepEqual(pushed.worktree?.commits, []);
 });
 
 const LINES = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`);
@@ -386,8 +387,8 @@ test("a merged run settles a change the base holds beside another changed line, 
   writeFileSync(join(wt.worktree, "list.txt"), text({ 3: "x" }));
   const checked = printed(main, "check", wt.name);
   assert.deepEqual(checked.loses, []);
-  assert.equal(checked.worktrees[0]?.state, "settled");
-  assert.deepEqual(checked.worktrees[0].settled, ["list.txt"]);
+  assert.equal(checked.worktree?.state, "settled");
+  assert.deepEqual(checked.worktree.settled, ["list.txt"]);
   const out = printed(main, "run", wt.name);
   assert.equal(out.status, "done", JSON.stringify(out));
   assert.deepEqual(out.errors, []);
@@ -401,10 +402,10 @@ test("a worktree with a held and a lost file names each on its own list, and run
   writeFileSync(join(wt.worktree, "notes.txt"), text({ 5: "mine" }));
   const checked = printed(main, "check", wt.name);
   assert.deepEqual(checked.loses, ["uncommitted"]);
-  assert.equal(checked.worktrees[0]?.state, "dirty");
-  assert.deepEqual(checked.worktrees[0].settled, ["list.txt"]);
-  assert.deepEqual(checked.worktrees[0].changes, [" M notes.txt"]);
-  assert.equal(checked.worktrees[0].changeCount, 1);
+  assert.equal(checked.worktree?.state, "dirty");
+  assert.deepEqual(checked.worktree.settled, ["list.txt"]);
+  assert.deepEqual(checked.worktree.changes, [" M notes.txt"]);
+  assert.equal(checked.worktree.changeCount, 1);
   const out = printed(main, "run", wt.name);
   assert.equal(out.status, "stop");
   assert.equal(out.reason, "discard");
@@ -450,12 +451,12 @@ for (const { state, submodule } of [
       pushToMain(other, { "list.txt": text({ 3: "x" }) });
       writeFileSync(join(wt.worktree, "list.txt"), text({ 3: "x" }));
     }
-    assert.equal(printed(main, "check", wt.name).worktrees[0]?.state, state);
+    assert.equal(printed(main, "check", wt.name).worktree?.state, state);
     const late = join(wt.worktree, "late.txt");
     writesAfterCheck(main, late);
     const out = printed(main, "run", wt.name);
     assert.equal(out.status, "done", JSON.stringify(out));
-    assert.deepEqual(out.worktrees, []);
+    assert.equal(out.worktree, null);
     assert.ok(out.errors.some((e) => (e as { readonly step: string }).step === "worktree"));
     assert.equal(readFileSync(late, "utf8"), "late\n");
   });
@@ -483,7 +484,7 @@ test("commits holds one line per commit whatever the git configuration prints be
   const subject = "caf\u00e9 a\u2028b";
   git(wt.worktree, "commit", "-q", "-S", "--allow-empty", "-m", subject);
   const short = git(wt.worktree, "rev-parse", "--short", "HEAD").trim();
-  assert.deepEqual(printed(main, "check", wt.name).worktrees[0]?.commits, [`${short} ${subject}`]);
+  assert.deepEqual(printed(main, "check", wt.name).worktree?.commits, [`${short} ${subject}`]);
 });
 
 test("a change the base took and dropped again is a loss", () => {
@@ -503,8 +504,8 @@ for (const state of ["CLOSED", null] as const) {
     const checked = printed(main, "check", wt.name);
     assert.ok(checked.loses.includes("uncommitted"), JSON.stringify(checked));
     assert.equal(checked["target"], null);
-    assert.equal(checked.worktrees[0]?.state, "dirty");
-    assert.deepEqual(checked.worktrees[0].settled, []);
+    assert.equal(checked.worktree?.state, "dirty");
+    assert.deepEqual(checked.worktree.settled, []);
   });
 }
 
@@ -536,7 +537,6 @@ test("list gives run and propose targets with their pull requests", () => {
   assert.deepEqual(byName.get(run.name), {
     kind: "run",
     name: run.name,
-    worktrees: [run.name],
     branch: "feat/l",
     pr: { number: 4, title: "PR 4", url: "https://github.com/test/repo/pull/4" },
     state: "merged",
@@ -549,7 +549,6 @@ test("list gives run and propose targets with their pull requests", () => {
   assert.deepEqual(byName.get(fresh.name), {
     kind: "run",
     name: fresh.name,
-    worktrees: [fresh.name],
     branch: null,
     pr: null,
     state: "no-pr",
