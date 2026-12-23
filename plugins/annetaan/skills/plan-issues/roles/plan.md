@@ -57,7 +57,6 @@ Then read **Reading this file** and **For design** in `shared/judgement.md` at t
      - `## Out of scope` holds what this issue leaves alone.
 3. **The edges**, one per line, for the conversation only. Nothing of them goes into a body.
    - `PIa waits on PIb — needs <what PIa uses from PIb>`
-   - `PIa waits on PIb — conflict: <the paths or the area both touch>`
 
    Write "none" when none waits on another.
 4. **The roadmap entry**, one line: `Roadmap: <heading>`, the `heading` of one entry in the prompt's JSON exactly as
@@ -82,12 +81,12 @@ Then read **Reading this file** and **For design** in `shared/judgement.md` at t
   **Planned issues**): a decision only a person can make sits between the issues (`decision`), the issues carry
   different risk and one should reach users first (`risk`), or the issues can run in parallel (`parallel`). Size
   alone is never a reason, and no count of tasks is a limit. A request with none of the three is one planned issue. A chain
-  in which each piece only waits on the one before it stays in one planned issue, whichever kind of edge would join them,
-  unless `decision` or `risk` holds at a point of the chain.
+  in which each piece only waits on the one before it stays in one planned issue, unless `decision` or
+  `risk` holds at a point of the chain.
 - **With `Express:` in your prompt, only `parallel` is a reason.** A request without two parts that can run in parallel
   and each be merged alone is one planned issue.
-- **Draw an edge only in two cases.** `PIa` uses something `PIb` makes, or both touch the same area. Issues with no
-  edge between them can go in any order.
+- **Draw an edge only for a need**: `PIa` uses something `PIb` makes. Two issues that touch the same area, with no need
+  between them, get no edge. Issues with no edge between them can go in any order.
 - **A planned issue that waits starts only after everything it waits on is merged into the default branch.** So put
   what others use in early issues, keep the edges few, and keep the issues of one stage out of the same area.
 - **A boundary is written only in the planned issue that defines it.** A later one reads it from there.

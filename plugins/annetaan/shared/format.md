@@ -26,8 +26,8 @@ picks it among the issues of the last stage: the one with the lowest PI id. With
 the entry may leave the roadmap before a sibling merges. That is accepted.
 
 **A planned issue waits on another issue when it is blocked by it**, a planned one or any that `ex-deps` orders. That
-relationship is the only record of it. `plan-issues` draws an edge in two cases only: one issue uses something the other
-one makes, or both touch the same area. The reason stays in the conversation, and no body names another planned issue.
+relationship is the only record of it. `plan-issues` draws an edge for one reason only: one issue uses something the
+other one makes. The reason stays in the conversation, and no body names another planned issue.
 **No cycles between planned issues.**
 
 **A planned issue is merged when it is closed as completed.** The pull request of its run closes it with
@@ -35,7 +35,7 @@ one makes, or both touch the same area. The reason stays in the conversation, an
 is gone. `planned-issue.sh <issue>` prints each entry of `waitsOn` with `merged`, and `startable` (`planned-issue.sh --help`).
 
 **Stages.** A planned issue that waits on nothing is in stage 1. Every other one is one stage after the latest stage it
-waits on. Issues in the same stage can run in parallel.
+waits on. Issues in the same stage need nothing from each other and can go in any order.
 
 ## Relationships
 
