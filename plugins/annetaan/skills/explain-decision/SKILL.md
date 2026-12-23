@@ -1,13 +1,16 @@
 ---
 name: explain-decision
-description: Puts a picture explanation on open issues labelled `decision`, so the user can tell on a phone which ones to close. Takes `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]`: with nothing or `all` every such issue that has no explanation, oldest first, with `#<n>` that one issue even when it has one, and with `limit=<n>` the oldest `<n>` without one, or the newest with `latest`. One script explains the issues one by one with the eli5 plugin, draws each explanation as an image and posts it on the issue as a comment that starts with `Safe to close` or `Please look` and the reason. Runs on macOS, asks the user to turn off sleep on AC power first and to put it back at the end, and closes no issue. Use it only when the user names this skill or invokes /annetaan:explain-decision, because it posts comments on GitHub and uses the user's Claude usage for hours.
+description: Puts a picture explanation on open issues labelled `decision`, so the user can tell on a phone which ones to close. Takes `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]`: with nothing or `all` every such issue that has no explanation, oldest first, with `#<n>` that one issue even when it has one, and with `limit=<n>` the oldest `<n>` without one, or the newest with `latest`. One script explains the issues one by one from the repository, the pull request the decision was made in and the issue behind it, with the architecture, the stage of development and the use cases it touches, draws each explanation as an image and posts it on the issue as a comment that starts with `Safe to close` or `Please look` and the reason. Runs on macOS, asks the user to turn off sleep on AC power first and to put it back at the end, and closes no issue. Use it only when the user names this skill or invokes /annetaan:explain-decision, because it posts comments on GitHub and uses the user's Claude usage for hours.
 ---
 
 # explain-decision
 
-Puts a picture explanation on the open `decision` issues the user's words select. You talk to the user at the start
-and at the end. Between them one script does the work in the background, and it returns when the selection takes no
-more issues.
+Puts a picture explanation on the open `decision` issues the user's words select. It is written from the committed
+files of origin's default branch, the decision issue, the pull request the decision was made in and the issues that pull
+request closes, for a reader who knows none of them.
+
+You talk to the user at the start and at the end. Between them one script does the work in the background, and it
+returns when the selection takes no more issues.
 
 ## Paths: `$EXPLAIN`
 

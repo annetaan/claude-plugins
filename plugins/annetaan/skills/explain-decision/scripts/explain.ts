@@ -1,10 +1,10 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { askClaude } from "../../../scripts/ask-claude.ts";
 import { pause } from "../../../scripts/clock.ts";
-import { run, saidBy } from "../../../scripts/command.ts";
-import { runOk } from "../../../scripts/open-issues.ts";
+import { environment, git, run, saidBy } from "../../../scripts/command.ts";
+import { originDefault, runOk } from "../../../scripts/open-issues.ts";
 import { macSleep, type MacSleep } from "../../../scripts/pmset.ts";
 import { requiredGh } from "../../../scripts/pure/gh-version.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
@@ -13,17 +13,31 @@ import {
   altOf,
   ANSWER_SCHEMA,
   answerOf,
+  asCommitted,
   commentOf,
   IMAGE,
-  PAGE,
+  materialText,
   nextOf,
-  promptFor,
+  PAGE,
+  pullRequestOf,
   selectionOf,
+  sourceIssuesOf,
   takenOf,
   type Answer,
+  type ClosedIssue,
   type DecisionIssue,
+  type Material,
   type Selection,
 } from "./pure/explanation.ts";
+import {
+  DECISION_FILE,
+  MATERIAL,
+  promptFor,
+  PULL_REQUEST_FILE,
+  REPOSITORY,
+  sourceIssueFile,
+  type Materials,
+} from "./pure/instructions.ts";
 
 const USAGE = `usage: explain.sh check [<selection>]   what is missing, how many issues the selection takes, and how this Mac sleeps
        explain.sh run [<selection>]     explain the open decision issues the selection takes
@@ -48,7 +62,6 @@ Stops: {"status":"stop","reason","message"} with reason
   gh       gh is missing or too old
   gh-auth  gh is not logged in
   repo     this directory belongs to no repository on GitHub
-  eli5     the eli5 plugin is not installed
   chrome   Google Chrome is not installed
   issue    #<n> is not an open issue labelled decision
   sleep    run only: issues are left and this Mac sleeps on AC power
@@ -58,15 +71,12 @@ const MINUTE_MS = 60_000;
 const RETRY_MINUTES = 10;
 const EXPLAIN_MINUTES = 10;
 
+const MATERIAL_FIELDS = "number,title,url,state,body";
+
 const CHROME =
   process.env["EXPLAIN_CHROME"] ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-const ELI5_MISSING = `the eli5 plugin is not installed. Install it with these two commands:
-claude plugin marketplace add anthropics/claude-plugins-community
-claude plugin install eli5@claude-community`;
-
-type Plugin = { readonly id: string; readonly installPath: string };
-type Machine = MacSleep & { readonly eli5: string };
+type Machine = MacSleep & { readonly nameWithOwner: string };
 
 const inTemporary = <T>(work: (dir: string) => T): T => {
   const dir = mkdtempSync(join(tmpdir(), "explain-decision-"));
@@ -97,20 +107,13 @@ const machine = (): Machine => {
   if (repository.code !== 0) {
     return stop("repo", repository.stderr.trim());
   }
-  const plugins = run(["claude", "plugin", "list", "--json"], { timeoutMs: MINUTE_MS });
-  if (plugins.code !== 0) {
-    throw new Failure(`claude plugin list failed: ${plugins.stderr.trim()}`);
-  }
-  const eli5 = (JSON.parse(plugins.stdout) as readonly Plugin[]).find((plugin) =>
-    plugin.id.startsWith("eli5@"),
-  );
-  if (eli5 === undefined) {
-    return stop("eli5", ELI5_MISSING);
-  }
   if (!existsSync(CHROME)) {
     return stop("chrome", `Google Chrome is not at ${CHROME}`);
   }
-  return { ...mac, eli5: eli5.installPath };
+  const { nameWithOwner } = JSON.parse(repository.stdout) as {
+    readonly nameWithOwner: string;
+  };
+  return { ...mac, nameWithOwner };
 };
 
 const decisionIssues = (): readonly DecisionIssue[] =>
@@ -126,7 +129,7 @@ const decisionIssues = (): readonly DecisionIssue[] =>
       "--limit",
       "1000",
       "--json",
-      "number,title,url,body,comments",
+      `${MATERIAL_FIELDS},comments`,
     ]),
   ) as readonly DecisionIssue[];
 
@@ -153,22 +156,91 @@ const waitMinutes = (why: string, minutes: number): void => {
   }
 };
 
-const writePage = (issue: DecisionIssue, eli5: string, dir: string): Answer => {
+const writeRepository = (dir: string): void => {
+  const top = git(".", ["rev-parse", "--show-toplevel"]).trim();
+  const { sha } = originDefault(top);
+  const noAttributes = git(top, ["hash-object", "-t", "tree", "--stdin"]).trim();
+  const settings = git(top, ["config", "--null", "--name-only", "--list"]).split("\0");
+  inTemporary((holder) => {
+    const env = environment({
+      GIT_INDEX_FILE: join(holder, "index"),
+      GIT_ATTR_SOURCE: noAttributes,
+    });
+    git(top, ["read-tree", sha], { env });
+    git(
+      top,
+      [
+        ...asCommitted(settings).flatMap((setting) => ["-c", setting]),
+        "checkout-index",
+        "--all",
+        "--force",
+        `--prefix=${join(dir, REPOSITORY)}/`,
+      ],
+      { env },
+    );
+  });
+};
+
+type PullRequest = Material & { readonly closingIssuesReferences: readonly ClosedIssue[] };
+
+const pullRequestIn = (body: string): PullRequest | null => {
+  const number = pullRequestOf(body);
+  if (number === null) {
+    return null;
+  }
+  const shown = run([
+    "gh",
+    "pr",
+    "view",
+    String(number),
+    "--json",
+    `${MATERIAL_FIELDS},closingIssuesReferences`,
+  ]);
+  if (shown.code === 0) {
+    return JSON.parse(shown.stdout) as PullRequest;
+  }
+  if (shown.stderr.includes("Could not resolve to a PullRequest")) {
+    return null;
+  }
+  throw new Failure(`gh pr view ${number} failed, ${saidBy(shown)}`);
+};
+
+const writeMaterials = (issue: DecisionIssue, nameWithOwner: string, dir: string): Materials => {
+  writeRepository(dir);
+  mkdirSync(join(dir, MATERIAL));
+  const write = (file: string, material: Material): void => {
+    writeFileSync(join(dir, file), materialText(material));
+  };
+  write(DECISION_FILE, issue);
+  const pullRequest = pullRequestIn(issue.body);
+  if (pullRequest === null) {
+    return { pullRequest: false, sourceIssues: [] };
+  }
+  write(PULL_REQUEST_FILE, pullRequest);
+  const sources = sourceIssuesOf(pullRequest.closingIssuesReferences, nameWithOwner);
+  for (const { number, url } of sources) {
+    write(
+      sourceIssueFile(number),
+      JSON.parse(runOk(["gh", "issue", "view", url, "--json", MATERIAL_FIELDS])) as Material,
+    );
+  }
+  return { pullRequest: true, sourceIssues: sources.map(({ number }) => number) };
+};
+
+const writePage = (materials: Materials, dir: string): Answer => {
   const asked = askClaude({
     flags: [
       "--model",
       "sonnet",
       "--tools",
-      "Write",
+      "Read,Glob,Grep,Write",
       "--permission-mode",
       "acceptEdits",
-      "--plugin-dir",
-      eli5,
       "--max-budget-usd",
-      "1",
+      "2",
     ],
     schema: ANSWER_SCHEMA,
-    prompt: promptFor(issue),
+    prompt: promptFor(materials),
     cwd: dir,
     timeoutMs: EXPLAIN_MINUTES * MINUTE_MS,
   });
@@ -190,9 +262,9 @@ const drawImage = (dir: string): void => {
   drawPage(page, height, join(dir, IMAGE));
 };
 
-const explain = (issue: DecisionIssue, eli5: string): Answer =>
+const explain = (issue: DecisionIssue, nameWithOwner: string): Answer =>
   inTemporary((dir) => {
-    const answer = writePage(issue, eli5, dir);
+    const answer = writePage(writeMaterials(issue, nameWithOwner, dir), dir);
     drawImage(dir);
     const body = join(dir, "comment.md");
     writeFileSync(body, commentOf(issue.number, answer));
@@ -217,7 +289,7 @@ const explain = (issue: DecisionIssue, eli5: string): Answer =>
 
 type Named = Pick<DecisionIssue, "number" | "title" | "url">;
 
-const explainAll = (eli5: string, selection: Selection): string => {
+const explainAll = (nameWithOwner: string, selection: Selection): string => {
   const explained: (Named & Answer)[] = [];
   const failed: (Named & { readonly message: string })[] = [];
   for (;;) {
@@ -235,7 +307,7 @@ const explainAll = (eli5: string, selection: Selection): string => {
       return statusLine({ status: "done", explained, failed });
     }
     const named: Named = { number: next.number, title: next.title, url: next.url };
-    const answer = orFailure(() => explain(next, eli5));
+    const answer = orFailure(() => explain(next, nameWithOwner));
     if (answer instanceof Failure) {
       failed.push({ ...named, message: answer.message });
       say(`#${next.number} failed: ${answer.message}`);
@@ -271,14 +343,14 @@ const check = (args: readonly string[]): string => {
 
 const runAll = (args: readonly string[]): string => {
   const selection = selected(args);
-  const { sleep, eli5 } = machine();
+  const { sleep, nameWithOwner } = machine();
   if (takenNow(selection) > 0 && sleep !== 0) {
     return stop(
       "sleep",
       `this Mac sleeps after ${sleep} minutes on AC power: run sudo pmset -c sleep 0 first`,
     );
   }
-  return explainAll(eli5, selection);
+  return explainAll(nameWithOwner, selection);
 };
 
 const main = (argv: readonly string[]): string => {

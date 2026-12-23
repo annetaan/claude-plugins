@@ -23,8 +23,8 @@ Claude otherwise. The design session of `workflow` runs on Claude by default, an
 [ex-drive](#ex-drive) also needs Herdr.app, with its command `herdr-app` and herdr-core's `hc` on `PATH`. No other
 skill uses them.
 
-[explain-decision](#explain-decision) runs on macOS only, and also needs Google Chrome and the `eli5` plugin. No
-other skill uses them.
+[explain-decision](#explain-decision) runs on macOS only, and also needs Google Chrome. No other skill
+uses it.
 
 ## How the skills fit together
 
@@ -714,8 +714,15 @@ good, take its account off the issue yourself: deleting its comment does not fre
 ### explain-decision
 
 `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]` ([details](skills/explain-decision/SKILL.md)) puts
-a picture explanation on open issues labelled `decision`, so you can tell on your phone which ones to close. Each comment starts with `Safe to close` or `Please look` and the reason in one sentence, a model's reading of
-the issue text alone, with the picture below it. It never closes an issue.
+a picture explanation on open issues labelled `decision`, so you can tell on your phone which ones to close. Each
+comment starts with `Safe to close` or `Please look` and the reason in one sentence, with the picture below it. It never
+closes an issue.
+
+The picture is written for somebody who did not follow the change. It shows the conclusion, the architecture with the
+part in question marked, where the decision sits in development, the use cases it touches, what to know first, the
+options compared, and what happens if it stays or is overturned. The reason and the picture are a model's reading of
+the committed files of origin's default branch, the decision issue, the pull request the decision was made in and the
+issues of this repository which that pull request closes. No comment is read.
 
 What it takes:
 
@@ -733,12 +740,7 @@ A Mac that sleeps stops the work, so the skill asks you at the start to run `sud
 terminal and to keep the lid open, the power connected and the session open. At the end it asks you to put the value
 back. You can stop it at any time: what was posted stays, and a new run goes on with the rest.
 
-What it needs: macOS, Google Chrome, gh logged in, with access to comment on the issues, and the `eli5` plugin:
-
-```
-claude plugin marketplace add anthropics/claude-plugins-community
-claude plugin install eli5@claude-community
-```
+What it needs: macOS, Google Chrome, gh logged in, with access to comment on the issues.
 
 ```
 /annetaan:explain-decision limit=5 latest

@@ -1,15 +1,17 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   callsPath,
   fakes,
   statePath,
+  titleIn,
   type Call,
   type FakeIssue,
+  type FakePull,
   type FakeState,
 } from "./explain-fakes.ts";
 import { fakeCommands } from "./fake-commands.ts";
@@ -22,7 +24,7 @@ after(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
 const work = join(tmp, "work");
-mkdirSync(work);
+const origin = join(tmp, "origin.git");
 const stateFile = statePath(tmp);
 const callsFile = callsPath(tmp);
 
@@ -36,8 +38,29 @@ const decision = (number: number, title = `Title ${number}`): FakeIssue => ({
   number,
   title,
   url: `https://github.com/o/r/issues/${number}`,
+  state: "OPEN",
   body: `Body ${number}`,
   comments: [],
+});
+
+const madeIn = (pull: number, issue: FakeIssue): FakeIssue => ({
+  ...issue,
+  body: `${issue.body}\n\n## Where it landed\n\nPull request: #${pull}\n\n- \`a.ts\``,
+});
+
+const pull = (number: number, closes: FakePull["closes"]): FakePull => ({
+  number,
+  title: `Pull ${number}`,
+  url: `https://github.com/o/r/pull/${number}`,
+  state: "MERGED",
+  body: `What ${number} does`,
+  closes,
+});
+
+const source = (number: number): FakeIssue => ({
+  ...decision(number, `Source ${number}`),
+  state: "CLOSED",
+  comments: [{ body: "a private remark" }],
 });
 
 const usual: FakeState = {
@@ -46,11 +69,13 @@ const usual: FakeState = {
   gh: "2.101.0",
   auth: true,
   repo: true,
-  eli5: true,
   height: "900",
   chromeExit: 0,
   cuts: "nothing",
   issues: [],
+  pulls: [],
+  sources: [],
+  down: "nothing",
 };
 
 const setup = (more: Partial<FakeState>): void => {
@@ -65,13 +90,56 @@ const calls = (): readonly Call[] =>
     .map((line) => JSON.parse(line) as Call);
 
 type Env = Readonly<Record<string, string | undefined>>;
-const base: Env = { ...process.env, EXPLAIN_CHROME: join(tmp, "bin/chrome") };
+const base: Env = {
+  ...process.env,
+  HOME: tmp,
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_AUTHOR_NAME: "t",
+  GIT_AUTHOR_EMAIL: "t@example.com",
+  GIT_COMMITTER_NAME: "t",
+  GIT_COMMITTER_EMAIL: "t@example.com",
+  EXPLAIN_CHROME: join(tmp, "bin/chrome"),
+};
 const env: Env = { ...base, ...commands.inProcess };
 const executables: Env = { ...base, ...commands.asExecutables };
 
-const ran = (args: readonly string[], from: Env = env) =>
+const git = (where: string, ...args: readonly string[]): string => {
+  const result = spawnSync("git", args, { cwd: where, env: base, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+};
+
+const COMMITTED = {
+  "repository/.gitattributes": "docs export-ignore\n",
+  "repository/a.ts": "committed\n",
+  "repository/docs/design.md": "# Design\n",
+  "repository/link": "/etc/hosts",
+};
+
+git(tmp, "init", "-q", "--bare", "-b", "main", origin);
+git(tmp, "init", "-q", "-b", "main", work);
+mkdirSync(join(work, "docs"));
+writeFileSync(join(work, ".gitattributes"), COMMITTED["repository/.gitattributes"]);
+writeFileSync(join(work, "a.ts"), COMMITTED["repository/a.ts"]);
+writeFileSync(join(work, "docs/design.md"), COMMITTED["repository/docs/design.md"]);
+symlinkSync(COMMITTED["repository/link"], join(work, "link"));
+git(work, "add", ".");
+git(work, "commit", "-q", "-m", "init");
+git(work, "remote", "add", "origin", origin);
+git(work, "push", "-q", "origin", "main");
+git(work, "checkout", "-q", "-b", "topic");
+writeFileSync(join(work, "local.ts"), "committed on another branch\n");
+git(work, "add", "local.ts");
+git(work, "commit", "-q", "-m", "local");
+writeFileSync(join(work, "a.ts"), "uncommitted\n");
+writeFileSync(join(work, "staged.ts"), "staged\n");
+git(work, "add", "staged.ts");
+writeFileSync(join(work, "new.ts"), "untracked\n");
+
+const ran = (args: readonly string[], from: Env = env, where = work) =>
   spawnSync(script, args, {
-    cwd: work,
+    cwd: where,
     env: from,
     encoding: "utf8",
     timeout: 60_000,
@@ -83,10 +151,13 @@ const printed = (args: readonly string[], from: Env = env): Readonly<Record<stri
   return JSON.parse(result.stdout) as Readonly<Record<string, unknown>>;
 };
 
+const numbers = (got: Readonly<Record<string, unknown>>): readonly number[] =>
+  (got["explained"] as readonly FakeIssue[]).map((issue) => issue.number);
+
 const step = (call: Call): string | null => {
   const said = call.args.join(" ");
   if (call.name === "claude" && said.includes("sonnet")) {
-    return /# (.*)/u.exec(call.input)?.[1] ?? "";
+    return titleIn(call.files);
   }
   return call.name === "gh" && call.args[1] === "comment" ? `post ${call.args[2]}` : null;
 };
@@ -103,23 +174,16 @@ test("check gives the count, the sleep value and the power source", () => {
 test("check stops with the reason of the first check that fails", () => {
   const missing = { ...env, EXPLAIN_CHROME: join(tmp, "no-chrome") };
   const cases: readonly (readonly [string, Partial<FakeState>])[] = [
-    ["macos", { ac: null, gh: "2.98.0", auth: false, repo: false, eli5: false }],
-    ["gh", { gh: "2.98.0", auth: false, repo: false, eli5: false }],
-    ["gh-auth", { auth: false, repo: false, eli5: false }],
-    ["repo", { repo: false, eli5: false }],
-    ["eli5", { eli5: false }],
+    ["macos", { ac: null, gh: "2.98.0", auth: false, repo: false }],
+    ["gh", { gh: "2.98.0", auth: false, repo: false }],
+    ["gh-auth", { auth: false, repo: false }],
+    ["repo", { repo: false }],
     ["chrome", {}],
   ];
   for (const [reason, state] of cases) {
     setup(state);
     const got = printed(["check"], missing);
     assert.deepEqual([got["status"], got["reason"]], ["stop", reason]);
-    if (reason === "eli5") {
-      assert.match(
-        String(got["message"]),
-        /claude plugin marketplace add anthropics\/claude-plugins-community\nclaude plugin install eli5@claude-community$/u,
-      );
-    }
   }
 });
 
@@ -163,7 +227,7 @@ test("run explains the issues in order, reads no usage, and closes none", () => 
     all
       .filter((call) => call.name === "claude")
       .map((call) => (call.args.includes("sonnet") ? "sonnet" : call.args.join(" "))),
-    ["plugin list --json", "sonnet", "sonnet"],
+    ["sonnet", "sonnet"],
   );
   const post = all.find((call) => call.args[1] === "comment");
   assert.ok(post !== undefined);
@@ -180,12 +244,202 @@ test("run explains the issues in order, reads no usage, and closes none", () => 
   const written = all.find((call) => call.args.includes("sonnet"));
   assert.equal(written?.memoryOff, "1");
   assert.equal(written?.cwd, post.cwd);
-  assert.equal(written?.args[written.args.indexOf("--plugin-dir") + 1], "/plugins/eli5");
+  assert.equal(written?.args[written.args.indexOf("--tools") + 1], "Read,Glob,Grep,Write");
+  assert.equal(written?.args[written.args.indexOf("--max-budget-usd") + 1], "2");
+  assert.ok(!written?.args.includes("--plugin-dir"));
   for (const call of all.filter((one) => one.args.includes("-p"))) {
     assert.notEqual(call.cwd, work);
     assert.equal(call.args[call.args.indexOf("--setting-sources") + 1], "");
   }
   assert.ok(!all.some((call) => call.name === "gh" && call.args.includes("close")));
+});
+
+const sessionFiles = (): Readonly<Record<string, string>> =>
+  calls().find((call) => call.name === "claude")?.files ?? {};
+
+const decisionFile = (issue: FakeIssue): string =>
+  `# #${issue.number} ${issue.title}\n\n${issue.url}\nState: OPEN\n\n${issue.body}\n`;
+
+const failures = (): readonly string[] =>
+  (printed(["run"])["failed"] as readonly { readonly message: string }[]).map(
+    ({ message }) => message,
+  );
+
+test("the session gets the committed files of origin's default branch and the three kinds of material", () => {
+  const issue = {
+    ...madeIn(6, decision(7)),
+    comments: [{ body: "a private remark" }],
+  };
+  setup({
+    issues: [issue],
+    pulls: [pull(6, [{ repository: "o/r", number: 5 }])],
+    sources: [source(5)],
+  });
+  assert.equal(printed(["check"])["left"], 1);
+  const before = git(work, "status", "--short");
+  assert.deepEqual(numbers(printed(["run"])), [7]);
+  assert.equal(git(work, "status", "--short"), before);
+  assert.equal(before, " M a.ts\nA  staged.ts\n?? new.ts\n");
+  assert.deepEqual(sessionFiles(), {
+    ...COMMITTED,
+    "material/decision-issue.md": decisionFile(issue),
+    "material/pull-request.md":
+      "# #6 Pull 6\n\nhttps://github.com/o/r/pull/6\nState: MERGED\n\nWhat 6 does\n",
+    "material/source-issue-5.md":
+      "# #5 Source 5\n\nhttps://github.com/o/r/issues/5\nState: CLOSED\n\nBody 5\n",
+  });
+});
+
+test("a committed symlink is a plain file, and a file marked export-ignore is there", () => {
+  setup({ issues: [decision(1)] });
+  printed(["run"]);
+  assert.equal(sessionFiles()["repository/link"], "/etc/hosts");
+  assert.equal(sessionFiles()["repository/docs/design.md"], "# Design\n");
+});
+
+test("no filter, attribute or line end setting of the clone changes a file of the commit", () => {
+  setup({ issues: [decision(1)] });
+  const filtered = join(tmp, "filtered");
+  const filteredOrigin = join(tmp, "filtered.git");
+  git(tmp, "init", "-q", "--bare", "-b", "main", filteredOrigin);
+  git(tmp, "init", "-q", "-b", "main", filtered);
+  git(filtered, "remote", "add", "origin", filteredOrigin);
+  writeFileSync(
+    join(filtered, ".gitattributes"),
+    "secret.env filter=my.crypt\nid.txt ident\ncrlf.txt text eol=crlf\n",
+  );
+  const committed = {
+    "secret.env": "qmbjoufyu\n",
+    "listed.env": "qmbjoufyu\n",
+    "id.txt": "$Id$\n",
+    "crlf.txt": "one\ntwo\n",
+    "plain.txt": "one\ntwo\n",
+  };
+  for (const [name, text] of Object.entries(committed)) {
+    writeFileSync(join(filtered, name), text);
+  }
+  git(filtered, "add", ".");
+  git(filtered, "commit", "-q", "-m", "init");
+  git(filtered, "push", "-q", "origin", "main");
+  git(filtered, "config", "filter.my.crypt.smudge", "tr b-za a-z");
+  git(filtered, "config", "filter.my.crypt.required", "true");
+  git(filtered, "config", "filter.long.process", "false");
+  git(filtered, "config", "filter.long.required", "true");
+  git(filtered, "config", "core.autocrlf", "true");
+  mkdirSync(join(filtered, ".git/info"), { recursive: true });
+  writeFileSync(
+    join(filtered, ".git/info/attributes"),
+    "listed.env filter=my.crypt\nplain.txt filter=long\n",
+  );
+  assert.equal(ran(["run"], env, filtered).status, 0);
+  const files = sessionFiles();
+  for (const [name, text] of Object.entries(committed)) {
+    assert.equal(files[`repository/${name}`], text, name);
+  }
+});
+
+test("a repository with two paths that differ only in case is explained", () => {
+  setup({ issues: [decision(1)] });
+  const cased = join(tmp, "cased");
+  const casedOrigin = join(tmp, "cased.git");
+  git(tmp, "init", "-q", "--bare", "-b", "main", casedOrigin);
+  git(tmp, "init", "-q", "-b", "main", cased);
+  git(cased, "remote", "add", "origin", casedOrigin);
+  writeFileSync(join(cased, "text"), "x\n");
+  const blob = git(cased, "hash-object", "-w", "text").trim();
+  for (const path of ["README.md", "readme.md", "docs", "Docs/a.md"]) {
+    git(
+      cased,
+      "-c",
+      "core.ignorecase=false",
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `100644,${blob},${path}`,
+    );
+  }
+  git(cased, "commit", "-q", "-m", "init");
+  git(cased, "push", "-q", "origin", "main");
+  assert.deepEqual(numbers(JSON.parse(ran(["run"], env, cased).stdout)), [1]);
+  assert.match(Object.keys(sessionFiles()).join(" "), /repository\/readme\.md/iu);
+});
+
+test("each issue gets the files origin's default branch holds at that time, from any directory of the clone", () => {
+  setup({ issues: [decision(1)] });
+  const next = join(tmp, "next");
+  git(tmp, "clone", "-q", origin, next);
+  const first = git(next, "rev-parse", "HEAD").trim();
+  writeFileSync(join(next, "later.ts"), "pushed later\n");
+  git(next, "add", "later.ts");
+  git(next, "commit", "-q", "-m", "later");
+  git(next, "push", "-q", "origin", "main");
+  assert.equal(ran(["run"], env, join(work, "docs")).status, 0);
+  assert.equal(sessionFiles()["repository/later.ts"], "pushed later\n");
+  assert.equal(sessionFiles()["repository/a.ts"], "committed\n");
+  git(next, "push", "-q", "--force", "origin", `${first}:main`);
+});
+
+test("an issue that names no pull request, or a number that is none, is explained without one", () => {
+  for (const issue of [decision(1), madeIn(404, decision(1))]) {
+    setup({ issues: [issue] });
+    assert.deepEqual(numbers(printed(["run"])), [1]);
+    assert.deepEqual(sessionFiles(), {
+      ...COMMITTED,
+      "material/decision-issue.md": decisionFile(issue),
+    });
+  }
+});
+
+test("a pull request that closes nothing gives no source issue", () => {
+  setup({ issues: [madeIn(6, decision(1))], pulls: [pull(6, [])] });
+  assert.deepEqual(numbers(printed(["run"])), [1]);
+  assert.deepEqual(
+    Object.keys(sessionFiles())
+      .filter((path) => path.startsWith("material/"))
+      .toSorted(),
+    ["material/decision-issue.md", "material/pull-request.md"],
+  );
+});
+
+test("a source issue of another repository is neither read nor named", () => {
+  setup({
+    issues: [madeIn(6, decision(1))],
+    pulls: [
+      pull(6, [
+        { repository: "o/secret", number: 8 },
+        { repository: "other/r", number: 9 },
+      ]),
+    ],
+  });
+  assert.deepEqual(numbers(printed(["run"])), [1]);
+  const all = calls();
+  assert.ok(
+    !all.some((call) => call.name === "gh" && call.args.join(" ").startsWith("issue view")),
+  );
+  const session = all.find((call) => call.name === "claude");
+  assert.doesNotMatch(
+    JSON.stringify([session?.input, session?.files]),
+    /secret|other\/r|source-issue-/u,
+  );
+});
+
+test("material that cannot be read fails the issue and posts nothing", () => {
+  const issues = [madeIn(6, decision(1))];
+  const pulls = [pull(6, [{ repository: "o/r", number: 5 }])];
+  for (const down of ["pr view", "issue view"] as const) {
+    setup({ issues, pulls, sources: [source(5)], down });
+    const messages = failures();
+    assert.equal(messages.length, 1, down);
+    assert.match(messages[0] ?? "", /error connecting to api\.github\.com/u, down);
+    assert.deepEqual(steps(), [], down);
+  }
+  setup({ issues, pulls, sources: [source(5)] });
+  git(work, "remote", "set-url", "origin", join(tmp, "gone.git"));
+  const messages = failures();
+  git(work, "remote", "set-url", "origin", origin);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0] ?? "", /origin's default branch/u);
+  assert.deepEqual(steps(), []);
 });
 
 test("the page is measured once and drawn at that height, from a URL that can read no file", () => {
@@ -257,9 +511,6 @@ test("0 issues are done with no reading and no explanation, whatever the Mac's s
   assert.deepEqual(printed(["run"]), { status: "done", explained: [], failed: [] });
   assert.deepEqual(steps(), []);
 });
-
-const numbers = (got: Readonly<Record<string, unknown>>): readonly number[] =>
-  (got["explained"] as readonly FakeIssue[]).map((issue) => issue.number);
 
 const explainedAlready = (number: number): FakeIssue => ({
   ...decision(number),

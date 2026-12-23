@@ -1,5 +1,5 @@
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import type { Fake, FakeAnswer, FakeCall, Fakes } from "./fake-commands.ts";
 
 export const statePath = (dir: string): string => join(dir, "state.json");
@@ -9,8 +9,13 @@ export type FakeIssue = {
   readonly number: number;
   readonly title: string;
   readonly url: string;
+  readonly state: string;
   readonly body: string;
   readonly comments: readonly { readonly body: string }[];
+};
+
+export type FakePull = Omit<FakeIssue, "comments"> & {
+  readonly closes: readonly { readonly repository: string; readonly number: number }[];
 };
 
 export type FakeState = {
@@ -19,11 +24,13 @@ export type FakeState = {
   readonly gh: string;
   readonly auth: boolean;
   readonly repo: boolean;
-  readonly eli5: boolean;
   readonly height: string;
   readonly chromeExit: number;
   readonly cuts: "nothing" | "dom" | "image" | "no image";
   readonly issues: readonly FakeIssue[];
+  readonly pulls: readonly FakePull[];
+  readonly sources: readonly FakeIssue[];
+  readonly down: "nothing" | "pr view" | "issue view";
 };
 
 export type Call = {
@@ -32,17 +39,31 @@ export type Call = {
   readonly cwd: string;
   readonly input: string;
   readonly memoryOff: string | null;
+  readonly files: Readonly<Record<string, string>>;
 };
+
+const LINK = "a symlink";
+
+const filesUnder = (dir: string): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    readdirSync(dir, { recursive: true, withFileTypes: true }).flatMap((found) => {
+      const path = join(found.parentPath, found.name);
+      return found.isDirectory()
+        ? []
+        : [[relative(dir, path), found.isSymbolicLink() ? LINK : readFileSync(path, "utf8")]];
+    }),
+  );
 
 const dirOf = (call: FakeCall): string => call.env["FAKE_DIR"] ?? "";
 
-const opened = (name: string, call: FakeCall): FakeState => {
+const opened = (name: string, call: FakeCall, files: Call["files"] = {}): FakeState => {
   const recorded: Call = {
     name,
     args: call.args,
     cwd: call.cwd,
     input: call.input,
     memoryOff: call.env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] ?? null,
+    files,
   };
   appendFileSync(callsPath(dirOf(call)), `${JSON.stringify(recorded)}\n`);
   return JSON.parse(readFileSync(statePath(dirOf(call)), "utf8")) as FakeState;
@@ -86,6 +107,30 @@ const gh: Fake = (call) => {
   if (args[0] === "issue" && args[1] === "list") {
     return json(state.issues);
   }
+  if (state.down === `${args[0]} ${args[1]}`) {
+    return failed("error connecting to api.github.com");
+  }
+  if (args[0] === "pr" && args[1] === "view") {
+    const pull = state.pulls.find((one) => String(one.number) === args[2]);
+    if (pull === undefined) {
+      return failed(
+        `GraphQL: Could not resolve to a PullRequest with the number of ${args[2]}. (repository.pullRequest)`,
+      );
+    }
+    const { closes, ...shown } = pull;
+    return json({
+      ...shown,
+      closingIssuesReferences: closes.map(({ repository, number }) => {
+        const [login, name] = repository.split("/");
+        const url = `https://github.com/${repository}/issues/${number}`;
+        return { number, url, repository: { name, owner: { login } } };
+      }),
+    });
+  }
+  if (args[0] === "issue" && args[1] === "view") {
+    const source = state.sources.find((one) => one.url === args[2]);
+    return source === undefined ? failed(`no issue ${args[2]}`) : json(source);
+  }
   if (args[0] === "issue" && args[1] === "comment") {
     const text = readFileSync(resolve(call.cwd, valueOf("--body-file")), "utf8");
     const [image = ""] = valueOf("--attach").split("#");
@@ -107,17 +152,15 @@ const gh: Fake = (call) => {
   return failed(`unexpected gh ${said}`);
 };
 
+export const titleIn = (files: Call["files"]): string =>
+  /^# #\d+ (.*)/u.exec(files["material/decision-issue.md"] ?? "")?.[1] ?? "";
+
 const claude: Fake = (call) => {
-  const state = opened("claude", call);
+  const files = filesUnder(call.cwd);
+  opened("claude", call, files);
   const said = call.args.join(" ");
-  if (said === "plugin list --json") {
-    return json([
-      { id: "other@x", installPath: "/x" },
-      ...(state.eli5 ? [{ id: "eli5@claude-community", installPath: "/plugins/eli5" }] : []),
-    ]);
-  }
   if (said.includes("--model sonnet")) {
-    const title = /# (?<title>.*)/u.exec(call.input)?.groups?.["title"] ?? "";
+    const title = titleIn(files);
     if (title.includes("broken")) {
       return failed("the model is down");
     }
