@@ -799,8 +799,9 @@ that path out of the prompt the main session hands it.
 
 A repository's level says how much model the design, the planning, the implementation and the review
 get. It lives in
-`.claude/annetaan-settings.md` on the default branch of `origin`, and only there: a copy in the working tree or on another
-branch is never read. With no file, the level is `standard`. A file whose level is not `standard` or `high` is ignored with a warning, and the run goes on at `standard`. `level=<level>`, `standard` or `high`, in the args of `workflow`
+`.claude/annetaan-settings.md`, and every key of that file is read from the default branch of `origin` only, so a change in
+your working tree or on another branch does not count yet. The one exception is `merge-resolver`, which a merge reads from
+the worktree as the merge left it. With no file, the level is `standard`. A file whose level is not `standard` or `high` is ignored with a warning, and the run goes on at `standard`. `level=<level>`, `standard` or `high`, in the args of `workflow`
 sets it for one run. A file past its `review-by` date still counts, with a warning.
 The file may also carry a `runners:` block, one indented `<role>: agy` or `<role>: claude` line for each of
 `workflow-design`, `workflow-design-reviewer` and `issue-planner`. `agy` runs that agent on the
