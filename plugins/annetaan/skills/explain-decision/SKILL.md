@@ -9,7 +9,7 @@ Puts a picture explanation on the open `decision` issues the user's words select
 files of origin's default branch, the decision issue, the pull request the decision was made in and the issues that pull
 request closes, for a reader who knows none of them.
 
-Each comment ends with the version of the plugin and of the explanation, such as `annetaan 0.175.0 / explain-decision 1`.
+Each comment ends with the version of the plugin and of the explanation, such as `annetaan 0.178.0 / explain-decision 2`.
 An issue waits until it holds an explanation of the present version or a higher one, by anybody. An older one is
 replaced: the script posts the new explanation, and once GitHub shows it, deletes the user's own other explanations of
 that issue. It deletes no comment of anybody else, and none on a closed issue.
