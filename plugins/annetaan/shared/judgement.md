@@ -267,7 +267,7 @@ Getting it wrong: a task adds `docs/decisions/0007-cache-keys.md` to record why 
 - `risk`: the parts carry different risk, and one should reach users first.
 - `parallel`: the parts can run in parallel, each in a run of its own. Parts that each wait on the one before them cannot.
 
-**A run that `ex-drive` started may have its own issue cut for `parallel` alone**: two or more parts that do not wait on each other, each of which can be merged alone.
+**A run a drive started may have its own issue cut for `parallel` alone**: two or more parts that do not wait on each other, each of which can be merged alone.
 
 Everything else stays one planned issue, however large. Every part carries its reason: `whole` when nothing was cut, or the reason and why. A part with no such reason is not a part.
 

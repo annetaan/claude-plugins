@@ -9,8 +9,12 @@ import {
   mergeJudgement,
   type Plan,
   reachOf,
-} from "../plugins/annetaan/scripts/pure/deps-graph.ts";
-import type { DepsRecord, FileTouch, Need } from "../plugins/annetaan/scripts/pure/deps-record.ts";
+} from "../plugins/drive-issues/scripts/pure/deps-graph.ts";
+import type {
+  DepsRecord,
+  FileTouch,
+  Need,
+} from "../plugins/drive-issues/scripts/pure/deps-record.ts";
 
 type Spec = {
   readonly files?: readonly FileTouch[];
@@ -179,13 +183,13 @@ test("deriving twice from the same input gives the same plan", () => {
   }
 });
 
-test("an edge ex-deps set that is no longer wanted is removed, and one it did not set never is", () => {
+test("an edge deps set that is no longer wanted is removed, and one it did not set never is", () => {
   const plan = ok(derive([issue(1, { owned: [2] }), issue(2), issue(3)], [edge(1, 2), edge(1, 3)]));
   assert.deepEqual(pairs(plan.removed), [[1, 2]]);
   assert.deepEqual(plan.records.find((r) => r.number === 1)?.owned, []);
 });
 
-test("an edge ex-deps set that is gone from GitHub is kept off until either issue is judged for another text", () => {
+test("an edge deps set that is gone from GitHub is kept off until either issue is judged for another text", () => {
   const first = ok(derive([issue(1, { needs: [2], owned: [2] }), issue(2)], []));
   assert.deepEqual(first.added, []);
   assert.deepEqual(pairs(first.keptOff), [[1, 2]]);
@@ -244,7 +248,7 @@ test("an issue blocked through open issues by an open ask, decision or excluded 
   ]);
 });
 
-test("an edge ex-deps set to an issue that now carries an excluded label is removed, and a hold gets no edge", () => {
+test("an edge deps set to an issue that now carries an excluded label is removed, and a hold gets no edge", () => {
   const files = wide("a.ts");
   const plan = ok(
     derive(

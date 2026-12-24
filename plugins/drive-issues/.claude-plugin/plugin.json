@@ -1,0 +1,17 @@
+{
+  "name": "drive-issues",
+  "version": "1.0.0",
+  "description": "Keeps runs going on a repository's open issues, in Herdr.app tabs, alone or with a team.",
+  "author": {
+    "name": "Annetaan Inc."
+  },
+  "repository": "https://github.com/annetaan/claude-plugins",
+  "keywords": [
+    "annetaan",
+    "herdr",
+    "github",
+    "issues",
+    "skills"
+  ],
+  "license": "MIT"
+}

@@ -105,7 +105,7 @@ that was cut**).
 
    `section` takes the exact heading text without `#`, or the whole name of the function or symbol, as the file has it.
    `append` only adds to the end of the file, and is also a file the change creates, on its own path. `wide` is changes
-   in many parts, and a file the change deletes, renames or rewrites. `ex-drive` holds back the issues that conflict
+   in many parts, and a file the change deletes, renames or rewrites. Drives hold back the issues that conflict
    with these lines, so `wide` for a change to one function stops every other issue on that file. Read the file and name
    the part.
 

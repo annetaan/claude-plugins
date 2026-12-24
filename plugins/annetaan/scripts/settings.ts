@@ -21,7 +21,7 @@ const USAGE = `usage: settings.sh show <dir> [<level>]             the settings 
                                                     every role when the file is missing or ignored, gets its default,
                                                     claude for workflow-design and agy for the others, and
                                                     kept, the front matter lines of the keys /annetaan:settings does
-                                                    not set, such as exclude-labels and merge-resolver, verbatim and in
+                                                    not set, such as merge-resolver, verbatim and in
                                                     file order, [] when there is no file or no front matter. <level>,
                                                     standard or high, overrides the level only
        settings.sh history <dir> [--since <YYYY-MM-DD>]
@@ -46,7 +46,7 @@ const oneLine = (text: string, fallback: string): string => squeeze(text) || fal
 
 const DEFAULT_HEAD = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
 
-export const settingsAt = (top: string, ref: string): Settings => {
+const settingsAt = (top: string, ref: string): Settings => {
   const shown = run(["git", "-C", top, "show", `${ref}:${SETTINGS_PATH}`]);
   return parseSettings(shown.code === 0 ? shown.stdout : null);
 };

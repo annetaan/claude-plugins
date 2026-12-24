@@ -19,9 +19,9 @@ import {
   type HcAnswer,
   type WaitAnswer,
   type DriveTerminal,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
-import { givenBack } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
-import type { AgentState } from "../plugins/annetaan/skills/ex-drive/scripts/pure/drive-terminal.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/herdr.ts";
+import { givenBack } from "../plugins/drive-issues/skills/drive/scripts/pure/claim.ts";
+import type { AgentState } from "../plugins/drive-issues/skills/drive/scripts/pure/drive-terminal.ts";
 import {
   candidatesOf,
   cutAtOf,
@@ -43,21 +43,21 @@ import {
   type OpenIssue,
   type Readiness,
   type TickState,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/pick.ts";
 import {
   standingOf,
   type Holds,
   type Standing,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/standing.ts";
-import type { SkillEntry } from "../plugins/annetaan/scripts/pure/settings-file.ts";
-import { resolveSkill } from "../plugins/annetaan/skills/ex-drive/scripts/pure/skills.ts";
-import type { FileTouch } from "../plugins/annetaan/scripts/pure/deps-record.ts";
-import type { PluginVersion } from "../plugins/annetaan/scripts/pure/version.ts";
-import { wayOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/give-back.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/standing.ts";
+import type { SkillEntry } from "../plugins/drive-issues/scripts/pure/settings-file.ts";
+import { resolveSkill } from "../plugins/drive-issues/skills/drive/scripts/pure/skills.ts";
+import type { FileTouch } from "../plugins/drive-issues/scripts/pure/deps-record.ts";
+import type { PluginVersion } from "../plugins/drive-issues/scripts/pure/version.ts";
+import { wayOf } from "../plugins/drive-issues/skills/drive/scripts/pure/give-back.ts";
 import {
   reportKeyOf,
   type GoodReport,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/report.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/report.ts";
 
 const URL = "https://github.com/o/r/issues";
 
@@ -433,8 +433,8 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   passed: new Map(),
   contested: new Map(),
   settledFiles: [],
-  skills: [],
-  installedSkills: new Set(),
+  skills: [{ label: "ex-workflow", skill: "annetaan:ex-workflow", for: "Any", default: true }],
+  installedSkills: new Set(["annetaan:ex-workflow"]),
   readySince: new Map(),
   unstarted: new Map(),
   unclosed: new Set(),
@@ -849,7 +849,7 @@ test("issues whose records share only a settled file start together, and a pair 
   assert.deepEqual(startedNumbers(beside), [5]);
 });
 
-test("with nothing going and an unheld stale issue, ex-deps starts instead of idle, also beside a run", () => {
+test("with nothing going and an unheld stale issue, deps starts instead of idle, also beside a run", () => {
   const stale = issue(9, { record: null });
   const planned = plan(state({ terminals: [], issues: [stale] }));
   assert.deepEqual(planned.starts, [{ kind: "deps", issue: null, url: null }]);
@@ -863,7 +863,7 @@ test("with nothing going and an unheld stale issue, ex-deps starts instead of id
   assert.equal(plan(busy).idle, false);
 });
 
-test("with nothing going and a stale issue ex-deps tried twice, the drive goes idle and lists it unjudged", () => {
+test("with nothing going and a stale issue deps tried twice, the drive goes idle and lists it unjudged", () => {
   const stale = issue(9, { record: null });
   const s = state({
     terminals: [],
@@ -1410,7 +1410,7 @@ test("depsPhase is going while depsLocked", () => {
   assert.deepEqual(plan(free).starts, [{ kind: "deps", issue: null, url: null }]);
 });
 
-test("an idle ex-deps tab with no live lock holds no pick", () => {
+test("an idle deps tab with no live lock holds no pick", () => {
   const s = state({
     terminals: [term("td", null, "idle")],
     shown: new Set(["td"]),
@@ -1422,7 +1422,7 @@ test("an idle ex-deps tab with no live lock holds no pick", () => {
   assert.deepEqual(startedNumbers(s), [5, 6]);
 });
 
-test("ex-deps starts for a stale issue tried 0 times or once, not twice, and again once its text changed", () => {
+test("deps starts for a stale issue tried 0 times or once, not twice, and again once its text changed", () => {
   const stale = issue(5, { record: null });
   const phase = (s: TickState) => plan(s).round.deps;
   const fresh = state({ terminals: [], issues: [issue(6)] });
@@ -1443,7 +1443,7 @@ test("ex-deps starts for a stale issue tried 0 times or once, not twice, and aga
   assert.equal(phase({ ...s, issues: [stale, second], tries: tried(2, stale) }), "start");
 });
 
-test("a text this drive started ex-deps for 2 times starts none, and the other issues are picked", () => {
+test("a text this drive started deps for 2 times starts none, and the other issues are picked", () => {
   const text = (start: string): string => `${start.repeat(12)}${"0".repeat(52)}`;
   const stale = issue(5, { fingerprint: text("a"), record: { fingerprint: "other", files: [] } });
   const s = state({ terminals: [], issues: [stale, issue(6)], depsVersion: OLDER });
@@ -1469,7 +1469,7 @@ test("a text this drive started ex-deps for 2 times starts none, and the other i
   assert.equal(phase({ issues: [{ ...stale, fingerprint: text("c") }], depsStarts }), "start");
 });
 
-test("a start of ex-deps counts for every issue not judged, and a count stays while its text does", () => {
+test("a start of deps counts for every issue not judged, and a count stays while its text does", () => {
   const stale = issue(5, { record: null });
   const second = issue(7, { record: null });
   const read = issue(6);
@@ -1505,7 +1505,7 @@ test("the label of the starts is read back, and one that is missing, broken or o
   assert.deepEqual(read(JSON.stringify({ version: "0.2.0", texts: broken })), new Map());
 });
 
-test("the round that closes an ex-deps terminal picks and starts no other ex-deps", () => {
+test("the round that closes a deps terminal picks and starts no other deps", () => {
   const stale = issue(5, { record: null });
   for (const deps of [
     term("td", null, "done"),
@@ -1952,7 +1952,7 @@ const READINESS: readonly (readonly [string, Readiness, () => Readiness | undefi
     () => waitOf(5, { issues: [issue(5, { blockedBy: [9], record: null })] }),
   ],
   [
-    "a text ex-deps has not judged, tried out or not",
+    "a text deps has not judged, tried out or not",
     "unknown",
     () => {
       const stale = issue(5, { record: null });
@@ -1997,7 +1997,7 @@ test("readinessOf: any standing but free and silent is over", () => {
   }
 });
 
-test("readinessOf: usage, a live ex-deps lock, a full drive and a likely conflict leave an issue ready", () => {
+test("readinessOf: usage, a live deps lock, a full drive and a likely conflict leave an issue ready", () => {
   const running = {
     issues: [files(4, ["a"], { assignees: [ME], labels: ["driving"] }), files(5, ["a"])],
     terminals: [finishedDeps, term("t1", 4, "working")],
@@ -2047,7 +2047,7 @@ for (const [name, held] of [
   ["behind", { behind: true }],
   ["stopping", { stopping: true }],
 ] as const) {
-  test(`a drive that is ${name} starts neither ex-deps nor a run, and judges its terminals as before`, () => {
+  test(`a drive that is ${name} starts neither deps nor a run, and judges its terminals as before`, () => {
     const silentIssue = issue(8, { labels: ["driving"], assignees: ["gone"] });
     const orphan = issue(7, { labels: ["driving"], assignees: [ME] });
     const seen: readonly TickState[] = [
@@ -2294,7 +2294,7 @@ test("runWaitsOf names no issue that is blocked, unjudged, held back by a person
   }
 });
 
-test("startWaitOf says nothing with no free slot or no wait, and names ex-deps before any run", () => {
+test("startWaitOf says nothing with no free slot or no wait, and names deps before any run", () => {
   const waits = [
     { issues: [{ number: 9, url: `${URL}/9` }], runs: [{ number: 1, url: `${URL}/1` }] },
   ];
@@ -2348,14 +2348,6 @@ test("resolveSkill: with two entries an issue without a registered label is unla
   assert.deepEqual(resolveSkill(["planned"], [FIX, WRITE]), { kind: "unlabelled" });
 });
 
-test("resolveSkill: without a map every issue takes ex-workflow and no label", () => {
-  assert.deepEqual(resolveSkill(["docs"], []), {
-    kind: "skill",
-    skill: "annetaan:ex-workflow",
-    label: null,
-  });
-});
-
 test("resolveSkill: labels match in any letter case", () => {
   assert.deepEqual(resolveSkill(["DOCS"], [FIX, WRITE]), {
     kind: "skill",
@@ -2391,8 +2383,8 @@ test("an issue whose skill is missing here is no candidate and stays ready", () 
   const unread = { labels: ["docs"], record: null };
   const blocked = { labels: ["docs"], blockedBy: [99] };
   assert.deepEqual(picksOf({ ...s, issues: [issue(5, unread), issue(6, blocked)] }).missing, []);
-  const unmapped = state({ issues: [issue(5)], installedSkills: new Set() });
-  assert.deepEqual([startedNumbers(unmapped), picksOf(unmapped).missing], [[5], []]);
+  const lone = state({ issues: [issue(5)], installedSkills: new Set() });
+  assert.deepEqual([startedNumbers(lone), picksOf(lone).missing], [[], [5]]);
 });
 
 test("an ambiguous issue is no candidate of any drive", () => {
@@ -2424,7 +2416,7 @@ test("an ambiguous issue is no candidate of any drive", () => {
   });
 });
 
-test("an ambiguous issue the drive hands back starts no ex-deps and counts as no try", () => {
+test("an ambiguous issue the drive hands back starts no deps and counts as no try", () => {
   const handedBack = issue(5, { labels: ["docs", "bug"], record: null });
   const s = mapped(["acme:fix", "acme:docs"], { terminals: [], issues: [handedBack] });
   assert.equal(roundOf(s).deps, "pick");
@@ -2437,7 +2429,7 @@ test("an ambiguous issue the drive hands back starts no ex-deps and counts as no
   assert.equal(roundOf(blocked).deps, "start");
 });
 
-test("an issue without a registered label waits for ex-deps", () => {
+test("an issue without a registered label waits for deps", () => {
   const bare = issue(5);
   const s = mapped(["acme:fix", "acme:docs"], {
     terminals: [],

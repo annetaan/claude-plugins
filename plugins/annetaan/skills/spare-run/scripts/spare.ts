@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { pause } from "../../../scripts/clock.ts";
-import { runOk } from "../../../scripts/open-issues.ts";
+import { runOk } from "../../../scripts/command.ts";
 import { keepArgsOf, waitWhyOf, type RoomLine } from "../../../scripts/pure/room.ts";
 import { entry, UsageError } from "../../../scripts/status.ts";
 

@@ -13,6 +13,9 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { once } from "node:events";
+import { pause } from "../plugins/annetaan/scripts/clock.ts";
+import { withCloneLock } from "../plugins/annetaan/scripts/fetch.ts";
 import { closeSeats } from "../plugins/annetaan/scripts/flow.ts";
 import { within } from "./within.ts";
 
@@ -89,6 +92,37 @@ test("a left-over regular file annetaan-clone.lock does not stop worktree.sh cre
   writeFileSync(join(common, "annetaan-clone.lock"), "");
   assert.equal(json(worktreeSh, main, "create", "main", "--kind", "run").status, "ready");
   assert.equal(readFileSync(join(common, "annetaan-clone.lock"), "utf8"), "");
+});
+
+test("the clone lock annetaan holds makes the one of drive-issues wait", async () => {
+  const driveFetch = join(import.meta.dirname, "../plugins/drive-issues/scripts/fetch.ts");
+  const waiter = join(tmp, "waiter.ts");
+  const said = join(tmp, "said");
+  writeFileSync(said, "");
+  writeFileSync(
+    waiter,
+    [
+      'import { appendFileSync } from "node:fs";',
+      `import { withCloneLock } from ${JSON.stringify(driveFetch)};`,
+      `const say = (word: string): void => appendFileSync(${JSON.stringify(said)}, word);`,
+      'say("asks ");',
+      `withCloneLock(${JSON.stringify(main)}, () => say("holds"));`,
+      "",
+    ].join("\n"),
+  );
+  const { child, whileHeld } = withCloneLock(main, () => {
+    const started = spawn(join(scripts, "ts.sh"), [waiter], { env, stdio: "inherit" });
+    const deadline = Date.now() + 20_000;
+    while (readFileSync(said, "utf8") === "" && Date.now() < deadline) {
+      pause(20);
+    }
+    pause(300);
+    return { child: started, whileHeld: readFileSync(said, "utf8") };
+  });
+  const [code] = await once(child, "exit");
+  assert.equal(whileHeld, "asks ");
+  assert.equal(code, 0);
+  assert.equal(readFileSync(said, "utf8"), "asks holds");
 });
 
 const wt = join(main, ".claude/worktrees/run-test");

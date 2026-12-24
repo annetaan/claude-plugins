@@ -19,7 +19,7 @@ import {
   fingerprintOf,
   renderRecord,
   type FileTouch,
-} from "../plugins/annetaan/scripts/pure/deps-record.ts";
+} from "../plugins/drive-issues/scripts/pure/deps-record.ts";
 import { DESIGN_COMMENT } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
 import { cutComment } from "../plugins/annetaan/scripts/pure/cut.ts";
 import { designComment } from "../plugins/annetaan/scripts/pure/design-review.ts";
@@ -31,31 +31,31 @@ import {
   driveTerminalOf,
   POLL_SECONDS,
   type Start,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/herdr.ts";
 import {
   attempted,
   renderDepsDashboard,
   renderDepsLock,
   triesOf,
   withStale,
-} from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
-import { pause } from "../plugins/annetaan/scripts/clock.ts";
-import type { MacSleep } from "../plugins/annetaan/scripts/pmset.ts";
-import { MOVE_RETRY_MS, whyOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/move.ts";
+} from "../plugins/drive-issues/scripts/pure/deps-dashboard.ts";
+import { pause } from "../plugins/drive-issues/scripts/clock.ts";
+import type { MacSleep } from "../plugins/drive-issues/scripts/pmset.ts";
+import { MOVE_RETRY_MS, whyOf } from "../plugins/drive-issues/skills/drive/scripts/pure/move.ts";
 import {
   heartbeatAt,
   renderHeartbeat,
   type HeartbeatInput,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
-import type { LabelEvent } from "../plugins/annetaan/skills/ex-drive/scripts/pure/label-repair.ts";
-import type { LetGo } from "../plugins/annetaan/skills/ex-drive/scripts/pure/let-go.ts";
-import type { Weekly } from "../plugins/annetaan/skills/ex-drive/scripts/pure/deal.ts";
-import { renderAmbiguousComment } from "../plugins/annetaan/skills/ex-drive/scripts/pure/skills.ts";
-import { LONG_WAIT_MS } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/dashboard.ts";
+import type { LabelEvent } from "../plugins/drive-issues/skills/drive/scripts/pure/label-repair.ts";
+import type { LetGo } from "../plugins/drive-issues/skills/drive/scripts/pure/let-go.ts";
+import type { Weekly } from "../plugins/drive-issues/skills/drive/scripts/pure/deal.ts";
+import { renderAmbiguousComment } from "../plugins/drive-issues/skills/drive/scripts/pure/skills.ts";
+import { LONG_WAIT_MS } from "../plugins/drive-issues/skills/drive/scripts/pure/pick.ts";
 import {
   STOP_MEANINGS,
   stopMessage,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/report.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/report.ts";
 import {
   callsPath,
   fakes,
@@ -75,16 +75,16 @@ import {
   type Usage,
 } from "./ex-drive-fakes.ts";
 import { answerInProcess, fakeCommands } from "./fake-commands.ts";
-import type { RunResult } from "../plugins/annetaan/scripts/command.ts";
+import type { RunResult } from "../plugins/drive-issues/scripts/command.ts";
 import { within } from "./within.ts";
 
 process.env["TZ"] = "UTC";
 
 const root = join(import.meta.dirname, "..");
-const plugin = join(root, "plugins/annetaan");
-const script = join(plugin, "skills/ex-drive/scripts/drive.sh");
+const plugin = join(root, "plugins/drive-issues");
+const script = join(plugin, "skills/drive/scripts/drive.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "ex-drive-"));
+const tmp = mkdtempSync(join(tmpdir(), "drive-"));
 after(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
@@ -94,7 +94,7 @@ mkdirSync(home);
 const stateFile = statePath(tmp);
 const callsFile = callsPath(tmp);
 const idsFile = idsPath(tmp);
-const letGoFile = join(tmp, "work/.git/annetaan-let-go.json");
+const letGoFile = join(tmp, "work/.git/drive-issues-let-go.json");
 
 const commands = fakeCommands(
   tmp,
@@ -105,9 +105,9 @@ const commands = fakeCommands(
 const { spawnSync } = process.getBuiltinModule("node:child_process");
 const OLD = "0.1.0";
 const NEW = "0.2.0";
-const copies = join(realpathSync(tmp), "cache/annetaan/annetaan");
+const copies = join(realpathSync(tmp), "cache/annetaan/drive-issues");
 const copyOf = (version: string): string => join(copies, version);
-const DRIVE_SCRIPT = "skills/ex-drive/scripts/drive.sh";
+const DRIVE_SCRIPT = "skills/drive/scripts/drive.sh";
 for (const version of [OLD, NEW]) {
   cpSync(plugin, copyOf(version), { recursive: true });
   writeFileSync(
@@ -138,13 +138,13 @@ answerInProcess(commands.bin, fakes, {
     return result;
   },
 });
-const { saidBy } = await import("../plugins/annetaan/scripts/command.ts");
-const { room } = await import("../plugins/annetaan/scripts/room.ts");
+const { saidBy } = await import("../plugins/drive-issues/scripts/command.ts");
+const { room } = await import("../plugins/drive-issues/scripts/room.ts");
 const { addWorktree } = await import("../plugins/annetaan/scripts/worktrees.ts");
-const { drive: runDrive } = await import("../plugins/annetaan/skills/ex-drive/scripts/drive.ts");
-type DriveModule = typeof import("../plugins/annetaan/skills/ex-drive/scripts/drive.ts");
+const { drive: runDrive } = await import("../plugins/drive-issues/skills/drive/scripts/drive.ts");
+type DriveModule = typeof import("../plugins/drive-issues/skills/drive/scripts/drive.ts");
 const driveAt = async (version: string): Promise<DriveModule["drive"]> => {
-  const path = join(copyOf(version), "skills/ex-drive/scripts/drive.ts");
+  const path = join(copyOf(version), "skills/drive/scripts/drive.ts");
   return ((await import(pathToFileURL(path).href)) as DriveModule).drive;
 };
 const oldDrive = await driveAt(OLD);
@@ -177,31 +177,70 @@ git("remote", "add", "origin", join(realpathSync(tmp), "origin.git"));
 git("commit", "-q", "--allow-empty", "-m", "start");
 git("push", "-q", "origin", "main");
 
-const SETTINGS_FILE = ".claude/annetaan-settings.md";
+const SETTINGS_FILE = ".claude/drive-issues-settings.md";
 
-const withSettingsFile = (text: string, body: () => void): void => {
-  mkdirSync(join(work, ".claude"), { recursive: true });
-  writeFileSync(join(work, SETTINGS_FILE), text);
-  git("add", SETTINGS_FILE);
-  git("commit", "-q", "-m", "settings");
+const EX_WORKFLOW_ENTRY = `skills:
+  - label: ex-workflow
+    skill: annetaan:ex-workflow
+    for: every change
+    default: true
+`;
+
+const DEFAULT_SETTINGS = `---\n${EX_WORKFLOW_ENTRY}---\n`;
+
+const committed = (path: string, text: string | null, message: string): void => {
+  if (text === null) {
+    git("rm", "-q", path);
+  } else {
+    mkdirSync(join(work, ".claude"), { recursive: true });
+    writeFileSync(join(work, path), text);
+    git("add", path);
+  }
+  git("commit", "-q", "-m", message);
   git("push", "-q", "origin", "main");
+};
+
+const skillPlugin = (dir: string, skills: readonly string[]): string => {
+  const home = join(tmp, dir);
+  for (const skill of skills) {
+    mkdirSync(join(home, "skills", skill), { recursive: true });
+    writeFileSync(join(home, "skills", skill, "SKILL.md"), "# a skill\n");
+  }
+  return home;
+};
+
+skillPlugin("home/.claude", ["own-fix"]);
+
+const OWN_SKILL_MAP = `skills:
+  - label: any
+    skill: own-fix
+    for: every change
+    default: true
+`;
+
+const ANNETAAN = { annetaan: skillPlugin("annetaan", ["ex-workflow"]) };
+
+committed(SETTINGS_FILE, DEFAULT_SETTINGS, "default settings");
+
+const withFile = (path: string, text: string | null, body: () => void): void => {
+  const before = existsSync(join(work, path)) ? readFileSync(join(work, path), "utf8") : null;
+  committed(path, text, "settings");
   try {
     body();
   } finally {
-    git("rm", "-q", SETTINGS_FILE);
-    git("commit", "-q", "-m", "no settings");
-    git("push", "-q", "origin", "main");
+    committed(path, before, "settings as before");
   }
 };
 
 const withSettings = (lines: string, body: () => void): void => {
-  withSettingsFile(`---\n${lines}---\n`, body);
+  const skills = /^skills:/mu.test(lines) ? "" : EX_WORKFLOW_ENTRY;
+  withFile(SETTINGS_FILE, `---\n${lines}${skills}---\n`, body);
 };
 
-const NO_FRONT_MATTER = `${SETTINGS_FILE} has no front matter between two --- lines`;
+const NO_FRONT_MATTER = `${SETTINGS_FILE}: no front matter between two --- lines`;
 
 const withoutFrontMatter = (body: () => void): void => {
-  withSettingsFile("express: true\n", body);
+  withFile(SETTINGS_FILE, "drive-runs: 1\n", body);
 };
 
 const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
@@ -268,7 +307,7 @@ const child = (
   live: boolean,
   status: string | null,
   statusMs = 1000,
-  prompt = issue === null ? "/annetaan:ex-deps" : `/annetaan:ex-workflow https://x/${issue}`,
+  prompt = issue === null ? "/drive-issues:deps" : `/annetaan:ex-workflow https://x/${issue}`,
 ): Terminal => ({
   address,
   agent: live ? "claude-code" : null,
@@ -277,13 +316,13 @@ const child = (
   status_ms: statusMs,
   created_ms: 1,
   labels: {
-    "annetaan.ex-drive": role,
-    "annetaan.ex-drive.clone": work,
+    "drive-issues.role": role,
+    "drive-issues.clone": work,
     ...(issue === null
       ? {}
       : {
-          "annetaan.ex-drive.issue": String(issue),
-          "annetaan.ex-drive.skill": "annetaan:ex-workflow",
+          "drive-issues.issue": String(issue),
+          "drive-issues.skill": "annetaan:ex-workflow",
         }),
     "herdr.space": "s1",
   },
@@ -326,7 +365,7 @@ const setup = (more: {
   readonly relabels?: readonly Relabel[];
   readonly pageSize?: number;
 }): void => {
-  const tabs = more.tabs ?? { main: ["t0"], "ex-drive": ["t1"] };
+  const tabs = more.tabs ?? { main: ["t0"], "drive-issues": ["t1"] };
   saveFake({
     spaces: [
       {
@@ -372,7 +411,7 @@ const setup = (more: {
     lsErrors: more.lsErrors ?? null,
     relabels: more.relabels ?? [],
     plugin: more.plugin ?? null,
-    skillPlugins: more.skillPlugins ?? null,
+    skillPlugins: more.skillPlugins ?? ANNETAAN,
   });
   rmSync(callsFile, { force: true });
   rmSync(letGoFile, { force: true });
@@ -434,7 +473,7 @@ const ran = (
   };
 };
 
-const SHOWN = "annetaan.ex-drive.shown";
+const SHOWN = "drive-issues.shown";
 
 const changed = (address: string, change: (terminal: Terminal) => Terminal): void => {
   const state = fakeState();
@@ -467,15 +506,18 @@ const reportOf = (out: Json): string => {
 
 const KINDS: Readonly<Record<string, string>> = {
   "ex-workflow": "run",
-  "ex-deps": "deps",
+  deps: "deps",
 };
 
 const ON_ISSUE = String.raw`(?: on https://github\.com/o/r/issues/(?<issue>[0-9]+))?`;
 
 const EVENT_PATTERNS = {
-  started: new RegExp(String.raw`^- Started /annetaan:(?<kind>\S+)${ON_ISSUE} as `, "gmu"),
+  started: new RegExp(
+    String.raw`^- Started /(?:annetaan|drive-issues):(?<kind>\S+)${ON_ISSUE} as `,
+    "gmu",
+  ),
   closed: new RegExp(
-    String.raw`^- /annetaan:(?<kind>\S+)${ON_ISSUE} finished, and its tab is closed\.$`,
+    String.raw`^- /(?:annetaan|drive-issues):(?<kind>\S+)${ON_ISSUE} finished, and its tab is closed\.$`,
     "gmu",
   ),
   returned: new RegExp(
@@ -558,7 +600,7 @@ const runArgs = (start: Start): readonly string[] =>
 
 test("childRun passes the drive's PATH to claude", () => {
   const cases: readonly (readonly [Start, string, string])[] = [
-    [{ kind: "deps", issue: null, url: null }, "proj: ex-deps", "/annetaan:ex-deps"],
+    [{ kind: "deps", issue: null, url: null }, "proj: deps", "/drive-issues:deps"],
     [
       {
         kind: "run",
@@ -590,7 +632,7 @@ test("childRun gives claude its session id", () => {
   const start: Start = { kind: "run", issue: 5, url: issueUrl(5), skill: "annetaan:ex-workflow" };
   const argv = childRun("/w", SPACE, start, "/a:/b", SESSION);
   assert.deepEqual(argv.slice(-4), ["--session-id", SESSION, "--", argv.at(-1)]);
-  const detail = { address: "t3", created_ms: 1, labels: { "annetaan.ex-drive": "run" } };
+  const detail = { address: "t3", created_ms: 1, labels: { "drive-issues.role": "run" } };
   assert.equal(driveTerminalOf({ ...detail, argv })?.session, SESSION);
   assert.equal(
     driveTerminalOf({ ...detail, argv: ["claude", "--", "--session-id", "x"] })?.session,
@@ -619,7 +661,7 @@ const saveFake = (value: FakeState): void => {
 };
 
 const queueIssue = (number: number, more: Partial<FakeIssue> = {}): FakeIssue =>
-  plain(number, { title: "ex-drive queue dashboard", labels: ["queue-dashboard"], ...more });
+  plain(number, { title: "drive queue dashboard", labels: ["queue-dashboard"], ...more });
 
 const DEPS_LOCK = "**[ex-deps]** Lock: ";
 
@@ -646,10 +688,10 @@ const note = (
 });
 
 const dashboardIssue = (number: number, more: Partial<FakeIssue> = {}): FakeIssue =>
-  plain(number, { title: "ex-drive dashboard", body: "", labels: ["drive-dashboard"], ...more });
+  plain(number, { title: "drive dashboard", body: "", labels: ["drive-dashboard"], ...more });
 
 const depsDashboardIssue = (number: number): FakeIssue =>
-  plain(number, { title: "ex-deps dashboard", body: "", labels: ["deps-dashboard"] });
+  plain(number, { title: "deps dashboard", body: "", labels: ["deps-dashboard"] });
 
 const depsLock = (id: number, issue: number, login: string, agoMs: number): Note =>
   note(
@@ -730,41 +772,34 @@ const roundStarts = (): void => {
   assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[ME], ["driving"]]);
 };
 
-test("start with express off opens the drive", () => {
-  assert.equal(existsSync(join(work, SETTINGS_FILE)), false);
-  startOpens();
-  withSettings("express: false\n", startOpens);
-});
-
-test("a round with express off goes on", () => {
-  assert.equal(existsSync(join(work, SETTINGS_FILE)), false);
-  roundStarts();
-  withSettings("express: false\n", roundStarts);
-});
-
-test("start and a round go on with a settings file whose level, runners, express and decisions cannot be read", () => {
-  withSettings(
-    "level: huge\nrunners:\n  issue-planner: codex\nexpress: maybe\ndecisions: never\n",
-    () => {
+test("start and a round go on whatever .claude/annetaan-settings.md says", () => {
+  for (const lines of [
+    "express: false\nexclude-labels: [idea]\n",
+    "level: huge\nexpress: maybe\nskills: x\n",
+  ]) {
+    withFile(".claude/annetaan-settings.md", `---\n${lines}---\n`, () => {
       startOpens();
       roundStarts();
-    },
-  );
+    });
+  }
 });
 
-test("start opens the ex-drive tab with drive.sh loop", () => {
+test("start opens the drive tab with drive.sh loop", () => {
   setup({ tabs: { main: ["t0"] } });
   const got = ran(["start"], "t0", started);
   assert.deepEqual(Object.keys(got.out), ["status", "report"]);
   assert.equal(got.out["status"], "started");
   const told = reportOf(got.out);
-  assert.match(told, /^The drive runs in the tab ex-drive, terminal t9, with 2 runs at once\.$/mu);
+  assert.match(
+    told,
+    /^The drive runs in the tab drive-issues, terminal t9, with 2 runs at once\.$/mu,
+  );
   assert.match(told, /20% of the 5-hour usage window and 10% of the 7-day one stay unused/u);
   assert.match(told, /^It prints its reports in that tab, in English/mu);
   const tabNew = got.calls.find((call) => call[2] === "tab.new");
   assert.deepEqual(JSON.parse(tabNew?.[3] ?? "null"), {
     space: "s1",
-    name: "ex-drive",
+    name: "drive-issues",
     folder: work,
     argv: [script, "loop"],
     focus: false,
@@ -776,7 +811,7 @@ test("start opens the ex-drive tab with drive.sh loop", () => {
 
 const startStopsSettings = (detail: string): void => {
   for (const terminals of [[], [drive()]]) {
-    setup({ tabs: { main: ["t0"], "ex-drive": ["t1"] }, terminals });
+    setup({ tabs: { main: ["t0"], "drive-issues": ["t1"] }, terminals });
     const got = ran(["start", "runs=3"], "t0");
     assert.deepEqual(got.out, {
       status: "stop",
@@ -795,6 +830,29 @@ test("start on a settings file with no front matter stops settings, also while a
   withoutFrontMatter(() => {
     startStopsSettings(NO_FRONT_MATTER);
   });
+  startOpens();
+});
+
+test("start and a round without a usable skills list stop settings, open no tab and name the file", () => {
+  for (const [text, problem] of [
+    [null, "the file is missing"],
+    ["---\ndrive-runs: 1\n---\n", "there is no skills list"],
+    ["---\nskills:\n---\n", "skills has no entry"],
+  ] as const) {
+    withFile(SETTINGS_FILE, text, () => {
+      const detail = `.claude/drive-issues-settings.md: ${problem}`;
+      startStopsSettings(detail);
+      setup({ terminals: [drive()], issues: judged([plain(5)]) });
+      const got = serveAsked();
+      assert.deepEqual(got.out, {
+        status: "stop",
+        reason: "settings",
+        message: stopMessage("settings", "serve", detail),
+      });
+      assert.deepEqual(hcCalls(got.calls, "run"), []);
+      assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], []]);
+    });
+  }
   startOpens();
 });
 
@@ -848,7 +906,7 @@ test("start with a bad drive-runs or one given twice stops settings and opens no
     withSettings(lines, () => {
       for (const words of [[], ["runs=2"]]) {
         setup({
-          tabs: { main: ["t0"], "ex-drive": ["t1"] },
+          tabs: { main: ["t0"], "drive-issues": ["t1"] },
           terminals: [
             { ...drive(), agent: null },
             child("t2", "run", 5, false, "done"),
@@ -880,14 +938,14 @@ test("start with a bad drive-runs or one given twice stops settings and opens no
 test("start with a live drive leaves its runs as they are when drive-runs changed or is bad, and runs=<n> sets them", () => {
   for (const lines of ["drive-runs: 1\n", "drive-runs: x\n"]) {
     withSettings(lines, () => {
-      setup({ tabs: { main: ["t0"], "ex-drive": ["t1"] }, terminals: [drive()] });
+      setup({ tabs: { main: ["t0"], "drive-issues": ["t1"] }, terminals: [drive()] });
       const same = ran(["start"], "t0");
       assert.deepEqual([same.out["status"], runsOf(same.out)], ["running", "2"]);
       assert.deepEqual(hcCalls(same.calls, "label"), []);
       const set = ran(["start", "runs=3"], "t0");
       assert.deepEqual([set.out["status"], runsOf(set.out)], ["running", "3"]);
       assert.deepEqual(hcCalls(set.calls, "label"), [
-        ["label", "--json", "t1", "annetaan.ex-drive.runs=3"],
+        ["label", "--json", "t1", "drive-issues.runs=3"],
       ]);
     });
   }
@@ -934,7 +992,7 @@ test("start tells how to keep this Mac awake from what pmset prints", () => {
     ["running", { sleep: 0, power: "ac" }, [drive()], [/keep the machine online/u]],
   ];
   for (const [status, mac, terminals, told] of cases) {
-    setup({ tabs: { main: ["t0"], "ex-drive": ["t1"] }, terminals, mac });
+    setup({ tabs: { main: ["t0"], "drive-issues": ["t1"] }, terminals, mac });
     const { out } = ran(["start"], "t0");
     assert.equal(out["status"], status);
     for (const pattern of told) {
@@ -954,7 +1012,7 @@ test("start without pmset opens the drive and gives no sudo", () => {
 });
 
 test("start with a live drive reports running and sets runs", () => {
-  setup({ tabs: { main: ["t0"], "ex-drive": ["t1"] }, terminals: [drive()] });
+  setup({ tabs: { main: ["t0"], "drive-issues": ["t1"] }, terminals: [drive()] });
   const plainStart = ran(["start"], "t0");
   assert.deepEqual(Object.keys(plainStart.out), ["status", "report"]);
   assert.equal(plainStart.out["status"], "running");
@@ -967,7 +1025,7 @@ test("start with a live drive reports running and sets runs", () => {
   assert.equal(more.out["status"], "running");
   assert.match(reportOf(more.out), /now with 3 runs at once and 10% of the 7-day/u);
   assert.deepEqual(hcCalls(more.calls, "label"), [
-    ["label", "--json", "t1", "annetaan.ex-drive.runs=3"],
+    ["label", "--json", "t1", "drive-issues.runs=3"],
   ]);
   assert.equal(
     more.calls.some((call) => call[1] === "do"),
@@ -982,14 +1040,14 @@ const commentWrites = (calls: readonly (readonly string[])[]): readonly string[]
       line.startsWith("api -X DELETE repos/o/r/issues/comments/"),
   );
 
-test("a round starts ex-deps with no lock comment and picks nothing while ex-deps's lock is live, whoever holds it", () => {
+test("a round starts deps with no lock comment and picks nothing while deps's lock is live, whoever holds it", () => {
   setup({ terminals: [drive()], issues: [plain(5), plain(6)] });
   const got = serveAsked();
   assert.equal(got.out["status"], "going");
   assert.deepEqual(eventsOf(got.out).started, ["deps"]);
   assert.match(
     reportOf(got.out),
-    /^- Started \/annetaan:ex-deps as "proj: ex-deps" in the Claude app\.$/mu,
+    /^- Started \/drive-issues:deps as "proj: deps" in the Claude app\.$/mu,
   );
   assert.match(reportOf(got.out), /^Dashboard: https:\/\/github\.com\/o\/r\/issues\/100$/mu);
   assert.deepEqual(hcCalls(got.calls, "run"), [runArgs({ kind: "deps", issue: null, url: null })]);
@@ -1039,7 +1097,7 @@ test("a round starts ex-deps with no lock comment and picks nothing while ex-dep
   );
 });
 
-test("flow 1: a failed judgement is tried once more, and the drive then goes on picking the other issues and names the one ex-deps gave up", () => {
+test("flow 1: a failed judgement is tried once more, and the drive then goes on picking the other issues and names the one deps gave up", () => {
   const [other] = judged([plain(6)]);
   assert.ok(other !== undefined);
   setup({
@@ -1061,7 +1119,7 @@ test("flow 1: a failed judgement is tried once more, and the drive then goes on 
     for (const i of s.issues.filter((found) => found.number === 60)) {
       i.body = withStale(i.body, attempted([{ number: 5, fingerprint }], triesOf(i.body)));
     }
-    for (const t of s.terminals.filter((found) => found.labels["annetaan.ex-drive"] === "deps")) {
+    for (const t of s.terminals.filter((found) => found.labels["drive-issues.role"] === "deps")) {
       t.status = { state: "done" };
     }
     saveFake(s);
@@ -1089,7 +1147,7 @@ test("flow 1: a failed judgement is tried once more, and the drive then goes on 
   assert.deepEqual(idle.runs, []);
   assert.ok(
     reportOf(idle.out).includes(
-      "- ex-deps tried 2 times to judge each of these and failed: https://github.com/o/r/issues/5\n",
+      "- deps tried 2 times to judge each of these and failed: https://github.com/o/r/issues/5\n",
     ),
     reportOf(idle.out),
   );
@@ -1101,7 +1159,7 @@ test("flow 1: a failed judgement is tried once more, and the drive then goes on 
   assert.deepEqual(round().runs, deps);
 });
 
-const DEPS_STARTS = "annetaan.ex-drive.deps-starts";
+const DEPS_STARTS = "drive-issues.deps-starts";
 
 const depsStartsIn = (calls: readonly (readonly string[])[]): readonly string[] =>
   labelCalls(calls).flatMap((call) => call.filter((label) => label.startsWith(`${DEPS_STARTS}=`)));
@@ -1150,7 +1208,7 @@ const depsEnds = (): void => {
   saveFake({
     ...state,
     terminals: state.terminals.map((t) =>
-      t.labels["annetaan.ex-drive"] === "deps" ? { ...t, status: { state: "done" } } : t,
+      t.labels["drive-issues.role"] === "deps" ? { ...t, status: { state: "done" } } : t,
     ),
   });
 };
@@ -1159,10 +1217,10 @@ const depsStartsOver = (rounds: number, between: (round: number) => void = depsE
   Array.from({ length: rounds }, (_, index) => {
     const { calls } = serveAsked();
     between(index);
-    return hcCalls(calls, "run").filter((call) => call.includes("annetaan.ex-drive=deps")).length;
+    return hcCalls(calls, "run").filter((call) => call.includes("drive-issues.role=deps")).length;
   }).reduce((sum, starts) => sum + starts, 0);
 
-test("ex-deps is not started without end for a text two versions read differently", () => {
+test("deps is not started without end for a text two versions read differently", () => {
   readDifferently();
   const rounds = Array.from({ length: 8 }, () => {
     const { calls, out } = serveAsked();
@@ -1192,10 +1250,10 @@ test("ex-deps is not started without end for a text two versions read differentl
   const told = reportOf(idle.out);
   assert.match(told, /not judged: https:\/\/github\.com\/o\/r\/issues\/5$/mu);
   assert.ok(told.includes(OWN_VERSION) && told.includes(OTHER_VERSION), told);
-  assert.doesNotMatch(told, /ex-deps tried/u);
+  assert.doesNotMatch(told, /deps tried/u);
 });
 
-test("a text whose record goes back and forth between two versions starts ex-deps 2 times in all", () => {
+test("a text whose record goes back and forth between two versions starts deps 2 times in all", () => {
   readDifferently();
   issueChanged(5, (found) => ({ ...found, blockedBy: [6] }));
   const own = fingerprintOf({ title: "Issue 5", body: "Body of 5." });
@@ -1209,7 +1267,7 @@ test("a text whose record goes back and forth between two versions starts ex-dep
   assert.equal(depsStartsOver(12, flipped), 2);
 });
 
-test("an edit of the issue, or a count of another version of the drive, starts ex-deps again", () => {
+test("an edit of the issue, or a count of another version of the drive, starts deps again", () => {
   readDifferently();
   assert.equal(depsStartsOver(6), 2);
   issueChanged(5, (found) => ({ ...found, body: "Rewritten." }));
@@ -1223,7 +1281,7 @@ test("an edit of the issue, or a count of another version of the drive, starts e
   assert.equal(depsStartsOver(6), 2);
 });
 
-test("a round that wants ex-deps and starts none counts no start", () => {
+test("a round that wants deps and starts none counts no start", () => {
   setup({ terminals: [drive()], issues: [plain(5), plain(6)], usage: FULL });
   const held = serveAsked();
   assert.equal(held.out["status"], "held");
@@ -1253,11 +1311,11 @@ test("a round that wants ex-deps and starts none counts no start", () => {
   );
 });
 
-test("a round that closes its ex-deps terminal under another run's live lock starts nothing until the lock is free", () => {
+test("a round that closes its deps terminal under another run's live lock starts nothing until the lock is free", () => {
   for (const status of ["done", "blocked"] as const) {
     setup({
       terminals: [drive(), child("t2", "deps", null, true, status)],
-      tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
+      tabs: { "drive-issues": ["t1"], deps: ["t2"] },
       issues: [plain(5), dashboardIssue(50), depsDashboardIssue(60)],
       notes: [depsLock(1, 60, "other", 60_000)],
     });
@@ -1280,7 +1338,7 @@ test("a round that closes its ex-deps terminal under another run's live lock sta
   }
 });
 
-test("a round edits the dashboard body with no lock comment while another run holds ex-deps's lock", () => {
+test("a round edits the dashboard body with no lock comment while another run holds deps's lock", () => {
   setup({
     terminals: [drive()],
     issues: judged([plain(9, { labels: ["ask"] }), dashboardIssue(50), depsDashboardIssue(60)]),
@@ -1301,7 +1359,7 @@ test("a round edits the dashboard body with no lock comment while another run ho
 test("a round after deps claims and starts runs that end with the drive, with the herdr.space label", () => {
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
-    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
+    tabs: { "drive-issues": ["t1"], deps: ["t2"] },
     issues: judged([plain(5), plain(6), plain(7)]),
   });
   const got = serveAsked();
@@ -1347,7 +1405,7 @@ test("a round after deps claims and starts runs that end with the drive, with th
 test("a round kills and removes a finished run", () => {
   setup({
     terminals: [drive(), child("t3", "run", 5, true, "done", Date.parse("2026-12-02T00:00:10Z"))],
-    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    tabs: { "drive-issues": ["t1"], "#5": ["t3"] },
     issues: judged([plain(5, { state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" }), plain(6)]),
   });
   const got = serveAsked();
@@ -1381,7 +1439,7 @@ test("a round releases a run tab closed by hand with one edit that takes the log
       child("t2", "deps", null, true, "done"),
       child("t3", "run", 5, false, null),
     ],
-    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
+    tabs: { "drive-issues": ["t1"], deps: ["t2"] },
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
     notes: [note(1, 50, ME, heartbeatBody(ME, [5]), 60_000)],
   });
@@ -1403,7 +1461,7 @@ test("a round starts ex-workflow on a planned issue, labels it driving and never
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
     issues: judged([plain(7, { labels: ["planned"] })]),
-    tabs: { "ex-drive": ["t1"] },
+    tabs: { "drive-issues": ["t1"] },
   });
   const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "run"), [
@@ -1424,7 +1482,7 @@ test("a round with a malformed exclude-labels stops settings and starts nothing"
       message: stopMessage(
         "settings",
         "serve",
-        ".claude/annetaan-settings.md: exclude-labels is not a list of label names, such as [wontfix, idea]",
+        ".claude/drive-issues-settings.md: exclude-labels is not a list of label names, such as [wontfix, idea]",
       ),
     });
     assert.deepEqual(hcCalls(got.calls, "run"), []);
@@ -1463,7 +1521,7 @@ test("a running issue's design comment decides which issue a round starts, until
         recordedAs(plain(5), { path: "README.md", kind: "section", section: "Two" }),
         recordedAs(plain(6), { path: "src/queue.ts", kind: "wide" }),
       ],
-      tabs: { "ex-drive": ["t1"] },
+      tabs: { "drive-issues": ["t1"] },
     });
     return eventsOf(serveAsked().out).started;
   };
@@ -1488,7 +1546,7 @@ test("a round starts an issue that shares only a file merge-resolver-files settl
       5: ["plugins/a/plugin.json", "src/a.ts"],
       6: ["plugins/a/plugin.json"],
     }),
-    tabs: { "ex-drive": ["t1"] },
+    tabs: { "drive-issues": ["t1"] },
   });
   withSettings("merge-resolver-files: [plugins/*/plugin.json]\n", () => {
     const got = serveAsked();
@@ -1513,7 +1571,7 @@ test("a round with a malformed merge-resolver-files stops settings and starts no
       message: stopMessage(
         "settings",
         "serve",
-        ".claude/annetaan-settings.md: merge-resolver-files is not a list of file paths, such as [package-lock.json, packages/*/version.json]",
+        ".claude/drive-issues-settings.md: merge-resolver-files is not a list of file paths, such as [package-lock.json, packages/*/version.json]",
       ),
     });
     assert.deepEqual(hcCalls(got.calls, "run"), []);
@@ -1523,7 +1581,7 @@ test("a round with a malformed merge-resolver-files stops settings and starts no
 test("an idle round prints the digest without decisions or cleanup targets", () => {
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
-    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
+    tabs: { "drive-issues": ["t1"], deps: ["t2"] },
     issues: judged([
       plain(5, {
         labels: ["doing"],
@@ -1562,7 +1620,7 @@ test("an idle round prints the digest without decisions or cleanup targets", () 
     reportOf(got.out),
     [
       "Nothing works and nothing can start.",
-      "- /annetaan:ex-deps finished, and its tab is closed.",
+      "- /drive-issues:deps finished, and its tab is closed.",
       "Merged in the last 24 hours:",
       '- https://github.com/o/r/pull/40 "Done"',
       "  It closes https://github.com/o/r/issues/4",
@@ -1696,7 +1754,7 @@ const waitingWith = (waits: HcWait | readonly HcWait[], more: Partial<FakeState>
 test("serve on news runs one round as the drive and prints a report that states what the last one stated as empty", () => {
   setup({
     terminals: [drive(), child("t3", "run", 6, true, "working")],
-    tabs: { "ex-drive": ["t1"], "#6": ["t3"] },
+    tabs: { "drive-issues": ["t1"], "#6": ["t3"] },
     issues: judged([plain(6, { labels: ["driving"], assignees: [ME] })]),
   });
   const first = serveAsked();
@@ -1726,7 +1784,7 @@ test("serve runs silent rounds while the report stays the same, each with its he
     ["t1", "t1", "120"],
   ]);
   assert.equal(commentPatches(got.calls), 6);
-  assert.deepEqual(claudeCalls(got.calls), []);
+  assert.deepEqual(usageCalls(got.calls), []);
   assert.equal(shownNow(), shown);
 });
 
@@ -1784,7 +1842,7 @@ test("serve prints a round with a closed entry after a timeout as that one line"
   const got = serveAnswered();
   assert.deepEqual(got.out, {
     status: "idle",
-    report: "- /annetaan:ex-deps finished, and its tab is closed.",
+    report: "- /drive-issues:deps finished, and its tab is closed.",
   });
   assert.deepEqual(waitsOf(got.ids), [["t1", "t1", "120"]]);
 });
@@ -1797,7 +1855,7 @@ test("the first round of a drive terminal names the dashboard, the next round do
   ];
   setup({
     terminals: working,
-    tabs: { "ex-drive": ["t1"], "#6": ["t3"], "#7": ["t4"] },
+    tabs: { "drive-issues": ["t1"], "#6": ["t3"], "#7": ["t4"] },
     issues: judged([
       plain(6, { labels: ["driving"], assignees: [ME] }),
       plain(7, { labels: ["driving"], assignees: [ME] }),
@@ -1918,11 +1976,11 @@ test("start and serve print only status and report", () => {
   assert.deepEqual(Object.keys(serveAnswered().out), ["status", "report"]);
 });
 
-const HELD = "annetaan.ex-drive.held";
+const HELD = "drive-issues.held";
 const LOCAL_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/u;
 
-const claudeCalls = (calls: readonly (readonly string[])[]) =>
-  calls.filter((call) => call[0] === "claude");
+const usageCalls = (calls: readonly (readonly string[])[]) =>
+  calls.filter((call) => call[0] === "claude" && call[1] !== "plugin");
 
 const labelCalls = (calls: readonly (readonly string[])[], withShown = false) =>
   hcCalls(calls, "label")
@@ -1939,7 +1997,7 @@ const driveLabelsNow = (): Readonly<Record<string, string>> =>
 const afterDeps = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
-    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
+    tabs: { "drive-issues": ["t1"], deps: ["t2"] },
     issues: judged([plain(5), plain(6)]),
     ...more,
   });
@@ -1954,7 +2012,7 @@ test("a round with room starts the planned runs after one room check with the dr
   const got = serveAsked("t1", started);
   assert.equal(got.out["status"], "going");
   assert.equal(hcCalls(got.calls, "run").length, 2);
-  const claude = claudeCalls(got.calls);
+  const claude = usageCalls(got.calls);
   assert.equal(claude.length, 1);
   assert.ok(claude[0]?.join(" ").includes("--model haiku"));
   afterDeps({ usage: roomAtKeep5 });
@@ -1992,7 +2050,7 @@ test("a round without room starts nothing and reports held with the reason and u
     [
       untilLine(until),
       "The 5-hour usage window is at 95% used and the 7-day one at 0%, and the drive keeps 20% of the 5-hour window and 10% of the 7-day one unused.",
-      "- /annetaan:ex-deps finished, and its tab is closed.",
+      "- /drive-issues:deps finished, and its tab is closed.",
       "Dashboard: https://github.com/o/r/issues/100",
     ].join("\n"),
   );
@@ -2016,7 +2074,7 @@ test("a round on a plan with no 5-hour limit goes by the 7-day window alone", ()
   assert.deepEqual(hcCalls(over.calls, "run"), []);
 });
 
-test("a round holds the ex-deps start too when there is no room", () => {
+test("a round holds the deps start too when there is no room", () => {
   setup({ terminals: [drive()], issues: [plain(5), plain(6)], usage: FULL });
   const got = serveAsked();
   assert.equal(got.out["status"], "held");
@@ -2075,7 +2133,7 @@ test("a round reports a held line younger than 10 minutes as kept, and reads the
     usage: FULL,
   });
   const kept = serveAsked();
-  assert.deepEqual(claudeCalls(kept.calls), []);
+  assert.deepEqual(usageCalls(kept.calls), []);
   assert.deepEqual(hcCalls(kept.calls, "run"), []);
   const line = JSON.parse(label) as Json;
   assert.equal(kept.out["status"], "held");
@@ -2094,7 +2152,7 @@ test("a round reports a held line younger than 10 minutes as kept, and reads the
     usage: FULL,
   });
   const read = serveAsked();
-  assert.equal(claudeCalls(read.calls).length, 1);
+  assert.equal(usageCalls(read.calls).length, 1);
   assert.equal(read.out["status"], "held");
   const readAt = Date.parse(
     String((JSON.parse(driveLabelsNow()[HELD] ?? "null") as Json)["readAt"]),
@@ -2104,18 +2162,18 @@ test("a round reports a held line younger than 10 minutes as kept, and reads the
 
 test("start keep=<n> on a live held drive removes the held label", () => {
   setup({
-    tabs: { main: ["t0"], "ex-drive": ["t1"] },
+    tabs: { main: ["t0"], "drive-issues": ["t1"] },
     terminals: [drive({ [HELD]: heldLabel(Date.now() + 3_600_000, Date.now()) })],
   });
   ran(["start", "keep=20"], "t0");
   assert.equal(driveLabelsNow()[HELD], undefined);
-  assert.equal(driveLabelsNow()["annetaan.ex-drive.keep"], "20");
+  assert.equal(driveLabelsNow()["drive-issues.keep"], "20");
 });
 
 const nothingToStart = (more: Readonly<Record<string, string>> = {}): void => {
   setup({
     terminals: [drive(more), child("t2", "deps", null, true, "done")],
-    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"] },
+    tabs: { "drive-issues": ["t1"], deps: ["t2"] },
     issues: judged([plain(9, { labels: ["ask"] })]),
   });
 };
@@ -2143,7 +2201,7 @@ test("a held round still closes finished runs and lists going ones", () => {
       child("t3", "run", 5, true, "done", Date.parse("2026-12-02T00:00:10Z")),
       child("t4", "run", 6, true, "working"),
     ],
-    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"], "#6": ["t4"] },
+    tabs: { "drive-issues": ["t1"], deps: ["t2"], "#5": ["t3"], "#6": ["t4"] },
     issues: judged([
       plain(5, { state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" }),
       plain(6, { labels: ["driving"], assignees: [ME] }),
@@ -2168,7 +2226,7 @@ test("a round with nothing to start checks no usage and goes idle with the diges
   assert.equal(got.out["status"], "idle");
   assert.deepEqual(Object.keys(got.out), ["status", "report"]);
   assert.match(reportOf(got.out), /^Nothing waits on you\.$/mu);
-  assert.deepEqual(claudeCalls(got.calls), []);
+  assert.deepEqual(usageCalls(got.calls), []);
   assert.deepEqual(labelCalls(got.calls), []);
 });
 
@@ -2185,7 +2243,7 @@ test("start keep=<n> labels the new drive and prints keep", () => {
   assert.deepEqual(hcCalls(got.calls, "label"), [
     ["label", "--json", "t9", ...driveLabels(work, 2, 5, plugin)],
   ]);
-  assert.ok(driveLabels(work, 2, 5, plugin).includes("annetaan.ex-drive.keep=5"));
+  assert.ok(driveLabels(work, 2, 5, plugin).includes("drive-issues.keep=5"));
   setup({ tabs: { main: ["t0"] } });
   const both = ran(["start", "keep=0", "runs=3"], "t0");
   assert.deepEqual([runsOf(both.out), keptOf(both.out)], ["3", "0"]);
@@ -2195,7 +2253,7 @@ test("start keep=<n> labels the new drive and prints keep", () => {
 
 test("start keep=<n> on a running drive relabels its keep", () => {
   setup({
-    tabs: { main: ["t0"], "ex-drive": ["t1"] },
+    tabs: { main: ["t0"], "drive-issues": ["t1"] },
     terminals: [drive()],
     issues: judged([plain(5), plain(6)]),
     usage: FULL,
@@ -2204,7 +2262,7 @@ test("start keep=<n> on a running drive relabels its keep", () => {
   assert.equal(got.out["status"], "running");
   assert.deepEqual([runsOf(got.out), keptOf(got.out)], ["2", "20"]);
   assert.match(reportOf(got.out), /in terminal t1 of the space "proj"/u);
-  assert.deepEqual(labelCalls(got.calls), [["t1", "annetaan.ex-drive.keep=20", `${HELD}=`]]);
+  assert.deepEqual(labelCalls(got.calls), [["t1", "drive-issues.keep=20", `${HELD}=`]]);
   assert.equal(keptOf(ran(["start"], "t0").out), "20");
   const round = serveAsked();
   assert.equal(round.out["status"], "held");
@@ -2251,7 +2309,7 @@ test("serve with a held time already past runs the round at once", () => {
       drive({ [HELD]: heldLabel(Date.now() - 60_000, Date.now() - 120_000) }),
       child("t3", "run", 6, true, "working"),
     ],
-    tabs: { "ex-drive": ["t1"], "#6": ["t3"] },
+    tabs: { "drive-issues": ["t1"], "#6": ["t3"] },
     issues: judged([plain(6, { labels: ["driving"], assignees: [ME] })]),
     waits: { t1: "timeout" },
   });
@@ -2281,7 +2339,7 @@ test("serve stays silent at the retry time of an unread hold whose report is unc
   });
   const got = serveAnswered();
   assert.deepEqual(got.out, { status: "held", report: "" });
-  assert.equal(claudeCalls(got.calls).length >= 1, true);
+  assert.equal(usageCalls(got.calls).length >= 1, true);
 });
 
 const writesTo = (calls: readonly (readonly string[])[], n: number): readonly string[] =>
@@ -2462,7 +2520,7 @@ test("a round returns a stopped run with a comment, ask, and no assignee or driv
         screen: "\u001b[1mDo you want to proceed?\u001b[0m\n",
       },
     ],
-    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
+    tabs: { "drive-issues": ["t1"], deps: ["t2"], "#5": ["t3"] },
     issues: judged([
       plain(5, {
         assignees: [ME],
@@ -2512,7 +2570,7 @@ const returnedBody = (
 ): { readonly body: string; readonly reads: number } => {
   setup({
     terminals: [drive(), stopped],
-    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    tabs: { "drive-issues": ["t1"], "#5": ["t3"] },
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
     notes,
   });
@@ -2601,7 +2659,7 @@ test("a round reports a stopped run as superseded and writes nothing when anothe
       child("t2", "deps", null, true, "done"),
       child("t3", "run", 5, true, "blocked"),
     ],
-    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
+    tabs: { "drive-issues": ["t1"], deps: ["t2"], "#5": ["t3"] },
     issues: judged([plain(5, { assignees: ["rival", ME], labels: ["driving"] })]),
     timeline: {
       5: [
@@ -2667,7 +2725,7 @@ test("a round kills a superseded run and writes nothing to GitHub", () => {
       child("t2", "deps", null, true, "done"),
       child("t3", "run", 5, true, "working"),
     ],
-    tabs: { "ex-drive": ["t1"], "ex-deps": ["t2"], "#5": ["t3"] },
+    tabs: { "drive-issues": ["t1"], deps: ["t2"], "#5": ["t3"] },
     issues: judged([plain(5, { assignees: ["rival"], labels: ["driving"] })]),
   });
   const got = serveAsked();
@@ -2688,7 +2746,7 @@ test("a round writes the dashboard body while no slot is free", () => {
       child("t3", "run", 5, true, "working"),
       child("t4", "run", 6, true, "working"),
     ],
-    tabs: { "ex-drive": ["t1"], "#5": ["t3"], "#6": ["t4"] },
+    tabs: { "drive-issues": ["t1"], "#5": ["t3"], "#6": ["t4"] },
     issues: judged([
       plain(5, { assignees: [ME], labels: ["driving"] }),
       plain(6, { assignees: [ME], labels: ["driving"] }),
@@ -2832,7 +2890,7 @@ test("start removes the ended run terminals of an earlier drive", () => {
         ...child("t5", "run", 7, false, null),
         labels: {
           ...child("t5", "run", 7, false, null).labels,
-          "annetaan.ex-drive.clone": "/elsewhere",
+          "drive-issues.clone": "/elsewhere",
         },
       },
     ],
@@ -2901,14 +2959,14 @@ test("a round leaves every issue to the member with more to spare, writes its re
     status: "waiting",
     report: [
       "This drive has room for a run but started nothing: every issue it could start is left to another member.",
-      "- /annetaan:ex-deps finished, and its tab is closed.",
+      "- /drive-issues:deps finished, and its tab is closed.",
       `- Left ${issueUrl(5)} to the member "rival", who has more weekly usage to spare.`,
       `- Left ${issueUrl(6)} to the member "rival", who has more weekly usage to spare.`,
       `Dashboard: ${issueUrl(50)}`,
     ].join("\n"),
   });
   assert.deepEqual(hcCalls(got.calls, "run"), []);
-  assert.equal(claudeCalls(got.calls).length, 1);
+  assert.equal(usageCalls(got.calls).length, 1);
   assert.ok(!ghLines(got.calls).some((line) => line.includes("--label decision")));
   assert.match(ownComment(), READ_SIXTY);
   assert.match(ownComment(), /^Left to others: #5 \(since [^)]+\), #6 \(since [^)]+\)$/mu);
@@ -2931,7 +2989,7 @@ test("a round starts the issues dealt to it and leaves the rest to the other mem
   assert.deepEqual(issueNow(7)?.assignees, []);
 });
 
-test("a round refreshes its reading while another machine runs ex-deps", () => {
+test("a round refreshes its reading while another machine runs deps", () => {
   const depsElsewhere = (own: Partial<HeartbeatInput>, usage: Usage): void => {
     setup({
       terminals: [drive()],
@@ -2943,10 +3001,10 @@ test("a round refreshes its reading while another machine runs ex-deps", () => {
   depsElsewhere({ weekly: usedNow(20, 11 * 60_000) }, SIXTY_USED);
   const refreshed = serveAsked();
   assert.equal(refreshed.out["status"], "idle");
-  assert.equal(claudeCalls(refreshed.calls).length, 1);
+  assert.equal(usageCalls(refreshed.calls).length, 1);
   assert.match(ownComment(), READ_SIXTY);
   const again = serveAsked();
-  assert.deepEqual(claudeCalls(again.calls), []);
+  assert.deepEqual(usageCalls(again.calls), []);
   assert.match(ownComment(), READ_SIXTY);
   depsElsewhere({}, FULL);
   const over = serveAsked();
@@ -2955,7 +3013,7 @@ test("a round refreshes its reading while another machine runs ex-deps", () => {
   assert.match(ownComment(), /^Runs: 0 going, held until /mu);
   assert.match(ownComment(), /^Weekly: spare \d+\.\d{2}%\/h, used 0%, /mu);
   const held = serveAsked();
-  assert.deepEqual(claudeCalls(held.calls), []);
+  assert.deepEqual(usageCalls(held.calls), []);
   assert.match(ownComment(), /^Runs: 0 going, held until /mu);
 });
 
@@ -2967,7 +3025,7 @@ test("an idle round keeps the held time that is still ahead in the machine comme
     });
     const got = serveAsked();
     assert.equal(got.out["status"], "idle");
-    assert.deepEqual(claudeCalls(got.calls), []);
+    assert.deepEqual(usageCalls(got.calls), []);
     assert.match(ownComment(), /^Weekly: spare -\d+\.\d{2}%\/h, used 95%, /mu);
     return ownComment();
   };
@@ -3024,7 +3082,7 @@ test("a round posts a Ready comment for an issue it could start and did not, and
     issues: state.issues.map((i) =>
       i.number === 6 || i.number === 7 ? { ...i, state: "CLOSED" as const } : i,
     ),
-    terminals: state.terminals.filter((t) => t.labels["annetaan.ex-drive"] !== "run"),
+    terminals: state.terminals.filter((t) => t.labels["drive-issues.role"] !== "run"),
   });
   assert.deepEqual(startedIssues(serveAsked().out), [5]);
   assert.deepEqual(readyIssues(100), []);
@@ -3058,7 +3116,7 @@ test("a wait ends when an open issue blocks its issue, and a new one begins once
   ranBetween(Date.parse(since), before, Date.now(), 0);
 });
 
-test("an issue whose text changed keeps its Ready comment and its row until ex-deps judged it", () => {
+test("an issue whose text changed keeps its Ready comment and its row until deps judged it", () => {
   const issues = hubIssues().map((i) => (i.number === 5 ? { ...i, body: "Other text." } : i));
   queued([readyOn(5, 5, 3_600_000), depsLock(3, 60, "rival", 60_000)], {}, [
     ...issues,
@@ -3102,7 +3160,7 @@ test("a Ready comment that cannot be written does not fail the round", () => {
   assert.equal(countLine(), "Ready, not started: 1 (#70)");
 });
 
-test("a round held for usage and a round while ex-deps runs still keep the waits", () => {
+test("a round held for usage and a round while deps runs still keep the waits", () => {
   const waits = [readyOn(5, 5, 3_600_000), readyOn(6, 99, 3_600_000)];
   queued(waits, { usage: FULL });
   assert.equal(serveAsked().out["status"], "held");
@@ -3311,7 +3369,7 @@ test("a round leaves a claim that finds itself unassigned as it is, and opens no
 test("a round closes the tab when a person takes the issue of a working run, and leaves them the assignee and doing", () => {
   setup({
     terminals: [drive(), child("t3", "run", 5, true, "working")],
-    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    tabs: { "drive-issues": ["t1"], "#5": ["t3"] },
     issues: judged([
       plain(5, { assignees: [ME], labels: ["driving", "doing"] }),
       dashboardIssue(50),
@@ -3383,7 +3441,7 @@ test("a round writes nothing on an issue a person takes as its give-back starts,
   ]) {
     setup({
       terminals: [drive(), terminal],
-      tabs: { "ex-drive": ["t1"], ...(terminal.state === "live" ? { "#5": ["t3"] } : {}) },
+      tabs: { "drive-issues": ["t1"], ...(terminal.state === "live" ? { "#5": ["t3"] } : {}) },
       issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
       notes: [note(1, 50, ME, heartbeatBody(ME, [5]), 60_000)],
       replies: {
@@ -3410,7 +3468,7 @@ test("a round writes nothing on an issue a person takes as its give-back starts,
 test("a round closes a run on an issue another machine announced and writes nothing on it, and starts it again once the announcement is gone", () => {
   setup({
     terminals: [drive(), child("t3", "run", 5, true, "working")],
-    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    tabs: { "drive-issues": ["t1"], "#5": ["t3"] },
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
     notes: [
       note(1, 50, ME, heartbeatBody(ME, [5]), STALE_AGO),
@@ -3527,7 +3585,7 @@ test("a round writes nothing on an issue another machine announces as its give-b
   ]) {
     setup({
       terminals: [drive(), terminal],
-      tabs: { "ex-drive": ["t1"], ...(terminal.state === "live" ? { "#5": ["t3"] } : {}) },
+      tabs: { "drive-issues": ["t1"], ...(terminal.state === "live" ? { "#5": ["t3"] } : {}) },
       issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
       notes: [
         note(1, 50, ME, heartbeatBody(ME, [5]), 60_000),
@@ -3629,7 +3687,7 @@ test("a round reads the pull requests of an issue another machine announced", ()
   assert.deepEqual(takenOf(serveAsked().out), [`${issueUrl(5)} ${url} open`]);
 });
 
-const FAILING = "annetaan.ex-drive.failing";
+const FAILING = "drive-issues.failing";
 const SILENT = "the window did not answer";
 const LOGIN_CALL = "api user --jq .login";
 const FIRST_ERROR = "gh api user: HTTP 500";
@@ -3677,7 +3735,7 @@ test("serve goes on after a round whose gh call failed once", () => {
     ["t1", "t1", "120"],
   ]);
   const [written, removed, ...more] = labelCalls(got.calls);
-  assert.match(written?.[1] ?? "", /^annetaan\.ex-drive\.failing=\{.*HTTP 502/u);
+  assert.match(written?.[1] ?? "", /^drive-issues\.failing=\{.*HTTP 502/u);
   assert.deepEqual(removed, ["t1", `${FAILING}=`]);
   assert.deepEqual(more, []);
   assert.equal(failingNow(), null);
@@ -3782,7 +3840,7 @@ test("a round whose window does not answer fails, refreshes only its heartbeat a
   for (const command of ["run", "kill", "rm"]) {
     assert.deepEqual(hcCalls(got.calls, command), []);
   }
-  assert.deepEqual(claudeCalls(got.calls), []);
+  assert.deepEqual(usageCalls(got.calls), []);
   assert.ok(!ghLines(got.calls).some((line) => line.includes("issues(states:OPEN")));
 });
 
@@ -3849,7 +3907,7 @@ const stoppedRun = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
       drive(),
       { ...child("t3", "run", 5, true, "blocked"), created_ms: Date.now() - 600_000 },
     ],
-    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    tabs: { "drive-issues": ["t1"], "#5": ["t3"] },
     issues: judged([plain(5, { assignees: [ME], labels: ["driving"] }), dashboardIssue(50)]),
     failsOnce: ASK_EDIT,
     ...more,
@@ -3927,7 +3985,7 @@ const stoppedAgo = (address: string, issue: number): Terminal => ({
 test("a round goes on with the next issue when one return fails: another is returned and a third starts", () => {
   stoppedRun({
     terminals: [drive(), stoppedAgo("t3", 5), stoppedAgo("t4", 6)],
-    tabs: { "ex-drive": ["t1"], "#5": ["t3"], "#6": ["t4"] },
+    tabs: { "drive-issues": ["t1"], "#5": ["t3"], "#6": ["t4"] },
     issues: judged([
       plain(5, { assignees: [ME], labels: ["driving"] }),
       plain(6, { assignees: [ME], labels: ["driving"] }),
@@ -3978,7 +4036,7 @@ test("a release whose edit failed keeps its terminal and is finished in the next
   for (const releaseApplied of [undefined, "assignee", "driving", "both"] as const) {
     stoppedRun({
       terminals: [drive(), child("t3", "run", 5, false, null)],
-      tabs: { "ex-drive": ["t1"] },
+      tabs: { "drive-issues": ["t1"] },
       ...(releaseApplied === undefined
         ? { failsOnce: RELEASE_EDIT }
         : { failsOnce: [], releaseApplied }),
@@ -4088,7 +4146,7 @@ test("a run that cut its issue is released as cut when an older planned sub-issu
 test("the tab of a run that cut its issue, closed by hand, is released with no line", () => {
   cutRun({
     terminals: [drive(), { ...stoppedAgo("t3", 5), state: "finished", status: null }],
-    tabs: { "ex-drive": ["t1"] },
+    tabs: { "drive-issues": ["t1"] },
   });
   const got = serveAsked();
   assert.deepEqual(endsOf(got.out), { ...CUT_TOLD, cut: [] });
@@ -4152,7 +4210,7 @@ test("a planned issue of another person that only blocks the issue is no cut", (
 });
 
 test("a cut whose issue and planned issues are on different pages of the open issues is seen, and its orphan holds back none of them", () => {
-  const orphan = { terminals: [drive()], tabs: { "ex-drive": ["t1"] }, pageSize: 1 };
+  const orphan = { terminals: [drive()], tabs: { drive: ["t1"] }, pageSize: 1 };
   cutRun(orphan);
   const got = serveAsked();
   assert.deepEqual(startedIssues(got.out), [6, 7]);
@@ -4199,7 +4257,7 @@ test("a release after a cut whose edit was applied only in part ends in the next
 });
 
 test("after a drive died between the cut and the release, the planned issues start first and the issue once none is open", () => {
-  cutRun({ terminals: [drive()], tabs: { "ex-drive": ["t1"] } });
+  cutRun({ terminals: [drive()], tabs: { drive: ["t1"] } });
   const got = serveAsked();
   assert.deepEqual(startedIssues(got.out), [6, 7]);
   assert.deepEqual(writesTo(got.calls, 5), []);
@@ -4238,7 +4296,7 @@ test("a closed tab on an issue labelled ask, whose half release took the login o
   for (const releaseApplied of ["assignee", "both"] as const) {
     stoppedRun({
       terminals: [drive(), child("t3", "run", 5, false, null)],
-      tabs: { "ex-drive": ["t1"] },
+      tabs: { "drive-issues": ["t1"] },
       issues: judged([
         plain(5, { assignees: [ME], labels: ["driving", "ask"] }),
         dashboardIssue(50),
@@ -4265,7 +4323,7 @@ test("a return whose last edit took only the login off is finished after its tab
   assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
 });
 
-const UNSTARTED = "annetaan.ex-drive.unstarted";
+const UNSTARTED = "drive-issues.unstarted";
 const DRIVING_EDIT = "issue edit 5 --add-label driving";
 
 test("a claim that fails after its assignment takes the login off and starts in the next round", () => {
@@ -4295,7 +4353,7 @@ test("a takeover that fails after it took the dead login off is taken up in the 
 
 test("with one slot, an issue whose claim always fails lets the next one start in the second round", () => {
   afterDeps({
-    terminals: [drive({ "annetaan.ex-drive.runs": "1" })],
+    terminals: [drive({ "drive-issues.runs": "1" })],
     failsAlways: DRIVING_EDIT,
   });
   const first = serveAsked();
@@ -4325,7 +4383,7 @@ test("with one slot, an issue whose claim always fails lets the next one start i
 test("a lost run whose tab could not be closed gets no second run on its issue, and the next round closes it", () => {
   setup({
     terminals: [drive(), child("t3", "run", 5, true, "working")],
-    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    tabs: { "drive-issues": ["t1"], "#5": ["t3"] },
     issues: judged([plain(5, { labels: ["driving"] }), plain(6), dashboardIssue(50)]),
   });
   mkdirSync(`${letGoFile}.new`);
@@ -4347,7 +4405,7 @@ test("a lost run whose tab could not be closed gets no second run on its issue, 
 
 test("a failed claim that works again takes the one slot, and the issue planned beside it waits", () => {
   afterDeps({
-    terminals: [drive({ "annetaan.ex-drive.runs": "1" })],
+    terminals: [drive({ "drive-issues.runs": "1" })],
     failsOnce: DRIVING_EDIT,
   });
   serveAsked();
@@ -4359,7 +4417,7 @@ test("a failed claim that works again takes the one slot, and the issue planned 
 test("a failed label repair, a failed driving removal and a failed clean-up each leave the round going", () => {
   setup({
     terminals: [drive(), child("t3", "run", 5, true, "working")],
-    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    tabs: { "drive-issues": ["t1"], "#5": ["t3"] },
     issues: judged([
       plain(5, { assignees: [ME] }),
       plain(6, { labels: ["doing", "driving"] }),
@@ -4551,7 +4609,7 @@ const letGoRun = (more: {
 }): void => {
   setup({
     terminals: [drive(), more.terminal ?? child("t3", "run", 5, true, "working")],
-    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    tabs: { "drive-issues": ["t1"], "#5": ["t3"] },
     issues: judged([
       plain(5, { assignees: ["rival"], labels: ["driving"], ...more.issue }),
       dashboardIssue(50),
@@ -4729,7 +4787,7 @@ test("cleaning a lost run that stopped in the middle of a rebase or a bisect kee
 test("a run whose terminal ended while the machine was down is cleaned after start", () => {
   const made = madeRun("feat/down");
   setup({
-    tabs: { main: ["t0"], "ex-drive": ["t9"] },
+    tabs: { main: ["t0"], "drive-issues": ["t9"] },
     terminals: [
       { ...drive(), agent: null },
       child("t3", "run", 5, false, null),
@@ -4862,7 +4920,7 @@ const LOST_RETURN: readonly LabelEvent[] = [
 const heldRun = (labels: readonly string[], events: readonly LabelEvent[]): void => {
   setup({
     terminals: [drive(), child("t3", "run", 5, true, "working")],
-    tabs: { "ex-drive": ["t1"], "#5": ["t3"] },
+    tabs: { "drive-issues": ["t1"], "#5": ["t3"] },
     issues: judged([plain(5, { assignees: [ME], labels: [...labels] }), dashboardIssue(50)]),
     notes: [ownNote([5]), member("rival")],
     labelEvents: { 5: events },
@@ -4941,8 +4999,8 @@ test("an issue GitHub no longer has leaves its entry waiting and stops no round"
   assert.equal(letGoes().length, 1);
 });
 
-const PLUGIN = "annetaan.ex-drive.plugin";
-const MOVES = "annetaan.ex-drive.moves";
+const PLUGIN = "drive-issues.plugin";
+const MOVES = "drive-issues.moves";
 
 const byOld: Way = calledIn(oldDrive);
 
@@ -4950,7 +5008,7 @@ const UPDATE_CALL = [
   "claude",
   "plugin",
   "update",
-  "annetaan@annetaan",
+  "drive-issues@annetaan",
   "--scope",
   "user",
   "--json",
@@ -4986,7 +5044,7 @@ const oldDriveWith = (more: MoveSetup): void => {
   autoUpdatesSet(more.autoUpdate ?? true);
   setup({
     terminals: [drive(more.labels ?? {}, 30, copyOf(OLD)), child("t3", "run", 6, true, "working")],
-    tabs: { "ex-drive": ["t1"], "#6": ["t3"] },
+    tabs: { "drive-issues": ["t1"], "#6": ["t3"] },
     issues: [
       ...judged([plain(5), plain(6, { labels: ["driving"], assignees: [ME] })]),
       ...(more.depsDue === true ? [plain(7)] : []),
@@ -5051,8 +5109,8 @@ const isHeldBack = (got: ReturnType<typeof ran>, why: string, needs = NEW): void
   );
 };
 
-const STOP = "annetaan.ex-drive.stop";
-const ROLE = "annetaan.ex-drive";
+const STOP = "drive-issues.stop";
+const ROLE = "drive-issues.role";
 
 const startsNoWork = (got: ReturnType<typeof ran>): void => {
   assert.deepEqual(hcCalls(got.calls, "run"), []);
@@ -5071,7 +5129,7 @@ const stopDrive = (): ReturnType<typeof ran> => ran(["stop"], "t0");
 
 const stoppable = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
   setup({
-    tabs: { main: ["t0"], "ex-drive": ["t1"], later: ["t9"], "#6": ["t3"], "#7": ["t4"] },
+    tabs: { main: ["t0"], "drive-issues": ["t1"], later: ["t9"], "#6": ["t3"], "#7": ["t4"] },
     terminals: [drive()],
     issues: judged([plain(5), dashboardIssue(50)]),
     ...more,
@@ -5095,7 +5153,7 @@ test("stop with no run going ends the drive in its next round", () => {
     message,
     /^The drive stopped: it was asked to stop, and none of its runs is left\.$/mu,
   );
-  assert.match(message, /^\/annetaan:ex-drive starts a new drive\./mu);
+  assert.match(message, /^\/drive-issues:drive starts a new drive\./mu);
   assert.match(message, /^Nothing waits on you\.$/mu);
   assert.doesNotMatch(message, /goes on looking/u);
   assert.ok(ownComment().split("\n").includes("Stop: stopped"), ownComment());
@@ -5105,7 +5163,7 @@ test("stop with no run going ends the drive in its next round", () => {
 const stopsWithTwoRuns = (): void => {
   stoppable({
     terminals: [
-      drive({ "annetaan.ex-drive.runs": "4" }),
+      drive({ "drive-issues.runs": "4" }),
       child("t3", "run", 6, true, "working"),
       child("t4", "run", 7, true, "working"),
     ],
@@ -5122,7 +5180,7 @@ const nextRound = (): ReturnType<typeof ran> => {
 
 const waitsOnly = (got: ReturnType<typeof ran>, issues: readonly number[]): void => {
   startsNoWork(got);
-  assert.deepEqual(claudeCalls(got.calls), []);
+  assert.deepEqual(usageCalls(got.calls), []);
   assert.equal(got.out["status"], "stopping");
   assert.deepEqual(
     [...reportOf(got.out).matchAll(/^- (?<url>https\S+)$/gmu)].map(
@@ -5161,13 +5219,13 @@ test("stop with runs going starts nothing, closes and returns them, and then end
   assert.deepEqual([issueNow(8)?.assignees, issueNow(8)?.labels], [[], []]);
 });
 
-test("a stopping drive waits for its ex-deps", () => {
+test("a stopping drive waits for its deps", () => {
   stoppable({ terminals: [drive(), child("t2", "deps", null, true, "working")] });
-  assert.match(reportOf(stopDrive().out), /^It ends once these are done: ex-deps\.$/mu);
+  assert.match(reportOf(stopDrive().out), /^It ends once these are done: deps\.$/mu);
   const got = nextRound();
   startsNoWork(got);
-  assert.match(reportOf(got.out), /^- ex-deps$/mu);
-  assert.ok(ownComment().split("\n").includes("Stop: stopping, waits for ex-deps"));
+  assert.match(reportOf(got.out), /^- deps$/mu);
+  assert.ok(ownComment().split("\n").includes("Stop: stopping, waits for deps"));
   changed("t2", (t) => ({ ...t, status: { state: "done" } }));
   assert.equal(nextRound().out["status"], "stopping");
   isLastRound(nextRound());
@@ -5284,7 +5342,7 @@ test("stop with no live drive says there is nothing to stop and writes nothing",
   }
 });
 
-test("start and stop find a drive whose agent is ex-drive", () => {
+test("start and stop find a drive whose agent is drive", () => {
   stoppable();
   const running = ran(["start"], "t0");
   assert.equal(running.out["status"], "running");
@@ -5330,7 +5388,7 @@ test("start and stop leave a drive opened as a session and its runs as they are 
     });
     assert.match(
       String(got.out["message"]),
-      /^Once its runs are done, close its tab and run \/annetaan:ex-drive\.$/mu,
+      /^Once its runs are done, close its tab and run \/drive-issues:drive\.$/mu,
     );
     assert.ok(!got.calls.some((call) => call[1] === "do"));
     assert.deepEqual(fakeState().terminals, terminals);
@@ -5392,8 +5450,8 @@ const looped = ({ input = "", program = [script], env: more = {} }: LoopWay = {}
   return result.stdout;
 };
 
-const WORKS = "\u001B]7501;app=ex-drive:state=working\u001B\\";
-const WAITS = "\u001B]7501;app=ex-drive:state=error\u001B\\";
+const WORKS = "\u001B]7501;app=drive-issues:state=working\u001B\\";
+const WAITS = "\u001B]7501;app=drive-issues:state=error\u001B\\";
 
 const timeless = (printed: string): string =>
   printed.replaceAll(/^(?<state>.*?)\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/gmu, "$<state><time>");
@@ -5438,7 +5496,7 @@ const withoutDriveScript = (name: string): readonly string[] => {
   const gone = join(realpathSync(tmp), name);
   cpSync(plugin, gone, { recursive: true });
   rmSync(join(gone, DRIVE_SCRIPT));
-  return [join(gone, "scripts/ts.sh"), join(gone, "skills/ex-drive/scripts/drive.ts")];
+  return [join(gone, "scripts/ts.sh"), join(gone, "skills/drive/scripts/drive.ts")];
 };
 
 test("loop goes on in the labelled copy when its own is gone", () => {
@@ -5452,7 +5510,7 @@ test("loop goes on in the labelled copy when its own is gone", () => {
 test("loop gives serve an environment in which git and ssh ask nothing in the tab", () => {
   const program = withoutDriveScript("gone-too");
   const telling = join(realpathSync(tmp), "telling");
-  mkdirSync(join(telling, "skills/ex-drive/scripts"), { recursive: true });
+  mkdirSync(join(telling, "skills/drive/scripts"), { recursive: true });
   writeFileSync(
     join(telling, DRIVE_SCRIPT),
     `#!/usr/bin/env bash
@@ -5526,7 +5584,7 @@ test("stop works outside Herdr.app and names itself when it fails", () => {
   saveFake({ ...fakeState(), hcText: "not json" });
   const got = ran(["stop"], null);
   assert.equal(got.out["reason"], "herdr");
-  assert.match(String(got.out["message"]), /run \/annetaan:ex-drive stop again\./u);
+  assert.match(String(got.out["message"]), /run \/drive-issues:drive stop again\./u);
 });
 
 test("a stopping drive updates no plugin and still moves to a newer installed copy", () => {
@@ -5571,12 +5629,7 @@ test("a drive moves to a newer installed version", () => {
   assert.deepEqual(theRun(), before);
   const labels = driveLabelsNow();
   assert.deepEqual(
-    [
-      labels["annetaan.ex-drive.runs"],
-      labels["annetaan.ex-drive.keep"],
-      labels[PLUGIN],
-      labels[MOVES],
-    ],
+    [labels["drive-issues.runs"], labels["drive-issues.keep"], labels[PLUGIN], labels[MOVES]],
     ["2", "30", copyOf(NEW), undefined],
   );
   for (const { calls } of [found, moved, later]) {
@@ -5600,7 +5653,7 @@ test("a round that finds the newer version tells what ended, and the next one is
   assert.deepEqual(eventsOf(answered.out).closed, []);
 });
 
-test("a going ex-deps outlives a move, and the first round of the newer version that fails leaves the move to the next one", () => {
+test("a going deps outlives a move, and the first round of the newer version that fails leaves the move to the next one", () => {
   oldDriveWith({ versions: [NEW] });
   const state = fakeState();
   saveFake({
@@ -5728,30 +5781,30 @@ test("a new drive that does not come up leaves the old one working", () => {
 
 test("a list that cannot be read lets no drive start runs on a version it saw a newer one than", () => {
   const unread = "the installed plugins could not be read";
-  const listed = (plugin: FakePlugin | null): void => {
-    saveFake({ ...fakeState(), plugin });
+  const listed = (readable: boolean): void => {
+    saveFake({ ...fakeState(), skillPlugins: readable ? ANNETAAN : "unreadable" });
   };
-  oldDriveWith({ versions: [NEW], broken: { up: { code: 1, stdout: "", stderr: "broken\n" } } });
-  const why = `plugin ${NEW} did not come up: exit 1: broken`;
-  isHeldBack(serveAsked("t1", byOld), why);
-  const { plugin } = fakeState();
-  listed(null);
-  isHeldBack(serveAsked("t1", byOld), why);
-  minutesPass(MOVE_RETRY_MS);
-  startsNothing(serveAsked("t1", byOld));
-  assert.match(ownComment(), new RegExp(`^Needs: ${NEW}: ${unread}`, "mu"));
-  listed(plugin);
-  assert.equal(answeredByNew.length, 1);
+  withSettings(OWN_SKILL_MAP, () => {
+    oldDriveWith({ versions: [NEW], broken: { up: { code: 1, stdout: "", stderr: "broken\n" } } });
+    const why = `plugin ${NEW} did not come up: exit 1: broken`;
+    isHeldBack(serveAsked("t1", byOld), why);
+    listed(false);
+    isHeldBack(serveAsked("t1", byOld), why);
+    minutesPass(MOVE_RETRY_MS);
+    startsNothing(serveAsked("t1", byOld));
+    assert.match(ownComment(), new RegExp(`^Needs: ${NEW}: ${unread}`, "mu"));
+    listed(true);
+    assert.equal(answeredByNew.length, 1);
 
-  oldDriveWith({ versions: [OLD, NEW] });
-  assert.match(reportOf(serveAsked("t1", byOld).out), /moves from plugin version/u);
-  const { plugin: both } = fakeState();
-  listed(null);
-  startsNothing(serveAsked("t1", byOld));
-  assert.match(ownComment(), new RegExp(`^Needs: ${NEW}: ${unread}`, "mu"));
-  listed(both);
-  serveAsked("t1", byOld);
-  assert.equal(driveLabelsNow()[PLUGIN], copyOf(NEW));
+    oldDriveWith({ versions: [OLD, NEW] });
+    assert.match(reportOf(serveAsked("t1", byOld).out), /moves from plugin version/u);
+    listed(false);
+    startsNothing(serveAsked("t1", byOld));
+    assert.match(ownComment(), new RegExp(`^Needs: ${NEW}: ${unread}`, "mu"));
+    listed(true);
+    serveAsked("t1", byOld);
+    assert.equal(driveLabelsNow()[PLUGIN], copyOf(NEW));
+  });
 });
 
 test("a drive held back by a copy that did not come up returns from its rounds once 10 minutes are over", () => {
@@ -5792,7 +5845,7 @@ test("auto updates off and a working tree update nothing", () => {
     notes: [otherOn("99.0.0")],
   });
   const tree = serveAsked();
-  assert.deepEqual(claudeCalls(tree.calls), []);
+  assert.deepEqual(usageCalls(tree.calls), []);
   assert.deepEqual(hcCalls(tree.calls, "run"), []);
   assert.ok(
     versionsIn(50).includes(
@@ -5852,7 +5905,7 @@ test("up and serve refuse a drive opened as a session, and an older version tell
   assert.deepEqual(fakeState(), before);
   assert.deepEqual(ghLines(served.calls), []);
   const why =
-    "the drive is a Claude Code session, which this version cannot run. Once its runs are done, close its tab and run /annetaan:ex-drive.";
+    "a Claude Code session runs in the drive's tab, and the drive is a program. Once its runs are done, close its tab and run /drive-issues:drive.";
   const { stdout, stderr } = refused;
   const built = `plugin 10.1000.1000 did not come up: ${saidBy({ code: 1, stdout, stderr })}`;
   assert.equal(whyOf(built), `plugin 10.1000.1000 did not come up: exit 1: drive: ${why}`);
@@ -5872,7 +5925,7 @@ const heldBackIn = (dashboard: number): string =>
 const withHolder = (runs: readonly number[]): void => {
   setup({
     terminals: [drive(), ...runs.map((n) => child(`t${n}`, "run", n, true, "working"))],
-    tabs: { "ex-drive": ["t1"], ...Object.fromEntries(runs.map((n) => [`#${n}`, [`t${n}`]])) },
+    tabs: { "drive-issues": ["t1"], ...Object.fromEntries(runs.map((n) => [`#${n}`, [`t${n}`]])) },
     issues: judged(
       [
         ...runs.map((n) => plain(n, { labels: ["driving"], assignees: [ME] })),
@@ -5949,7 +6002,7 @@ const withRuns = (
 ): void => {
   setup({
     terminals: [drive(), ...runs.map((n) => child(`t${n}`, "run", n, true, "working"))],
-    tabs: { "ex-drive": ["t1"], ...Object.fromEntries(runs.map((n) => [`#${n}`, [`t${n}`]])) },
+    tabs: { "drive-issues": ["t1"], ...Object.fromEntries(runs.map((n) => [`#${n}`, [`t${n}`]])) },
     issues: judged(
       [
         ...runs.map((n) => plain(n, { labels: ["driving"], assignees: [ME] })),
@@ -6075,7 +6128,7 @@ test("a round with no free slot, a blocked issue or nothing waiting tells no wai
   }
 });
 
-test("a round of a drive whose machine comment says held tells no wait, for a run or for ex-deps", () => {
+test("a round of a drive whose machine comment says held tells no wait, for a run or for deps", () => {
   const heldUntil = new Date(Date.now() + 3_600_000).toISOString().replace(/\.\d{3}Z$/u, "+00:00");
   withRuns(
     [],
@@ -6125,10 +6178,10 @@ test("the drive of a cut orphan and another drive show the same waits on the das
   assert.deepEqual([shownTo(ME), shownTo("rival")], [wait, wait]);
 });
 
-test("a round says that it waits for ex-deps while ex-deps runs, its own or another machine's, and picks once it ended", () => {
+test("a round says that it waits for deps while deps runs, its own or another machine's, and picks once it ended", () => {
   const told =
-    "2 of 2 runs are free. The drive waits for ex-deps, which is running, and picks issues once it has ended.";
-  const shown = "- ex-deps is running. The drives pick issues once it has ended.";
+    "2 of 2 runs are free. The drive waits for deps, which is running, and picks issues once it has ended.";
+  const shown = "- deps is running. The drives pick issues once it has ended.";
   setup({
     terminals: [drive()],
     issues: [plain(8), dashboardIssue(50), depsDashboardIssue(60)],
@@ -6162,15 +6215,6 @@ test("a round says that it waits for ex-deps while ex-deps runs, its own or anot
   }
 });
 
-const skillPlugin = (dir: string, skills: readonly string[]): string => {
-  const home = join(tmp, dir);
-  for (const skill of skills) {
-    mkdirSync(join(home, "skills", skill), { recursive: true });
-    writeFileSync(join(home, "skills", skill, "SKILL.md"), "# a skill\n");
-  }
-  return home;
-};
-
 const ACME = { acme: skillPlugin("acme-whole", ["fix", "docs"]) };
 
 const ACME_WITHOUT_DOCS = { acme: skillPlugin("acme-part", ["fix"]) };
@@ -6202,12 +6246,34 @@ const notesOn = (n: number): readonly string[] =>
     .map(({ body }) => body);
 
 const pluginLists = (calls: readonly (readonly string[])[]): number =>
-  claudeCalls(calls).filter((call) => call[1] === "plugin").length;
+  calls.filter((call) => call[0] === "claude" && call[1] === "plugin").length;
 
 const roundIsNext = (more: Partial<FakeState> = {}): void => {
   const now = fakeState();
   saveFake({ ...now, terminals: now.terminals.filter(({ address }) => address === "t1"), ...more });
 };
+
+test("every label start and a round write on a terminal starts with drive-issues.", () => {
+  const written = (calls: readonly (readonly string[])[]): readonly string[] => [
+    ...hcCalls(calls, "label").flatMap((call) => call.slice(3)),
+    ...hcCalls(calls, "run").flatMap((call) =>
+      call.filter((_, i) => call[i - 1] === "--label" && !call[i]?.startsWith("herdr.space=")),
+    ),
+  ];
+  setup({ tabs: { main: ["t0"] } });
+  const opened = written(ran(["start"], "t0").calls);
+  afterDeps({ issues: judged([plain(5)]) });
+  const picked = written(serveAsked().calls);
+  setup({ terminals: [drive()], issues: [plain(5)] });
+  const judging = written(serveAsked().calls);
+  for (const labels of [opened, picked, judging]) {
+    assert.ok(labels.length > 2, labels.join("\n"));
+    assert.deepEqual(
+      labels.filter((label) => !label.startsWith("drive-issues.")),
+      [],
+    );
+  }
+});
 
 test("a run starts the skill its issue is mapped to", () => {
   withSettings(ACME_MAP, () => {
@@ -6222,16 +6288,16 @@ test("a run starts the skill its issue is mapped to", () => {
     ]);
     assert.deepEqual(
       hcCalls(got.calls, "run").map((call) =>
-        call.filter((arg) => arg.startsWith("annetaan.ex-drive.skill=")),
+        call.filter((arg) => arg.startsWith("drive-issues.skill=")),
       ),
-      [["annetaan.ex-drive.skill=acme:docs"], ["annetaan.ex-drive.skill=acme:fix"]],
+      [["drive-issues.skill=acme:docs"], ["drive-issues.skill=acme:fix"]],
     );
     assert.match(reportOf(got.out), /^- Started \/acme:docs on \S+\/5 as "proj: #5"/mu);
     issueChanged(5, (found) => ({ ...found, state: "CLOSED", closedAt: "1970-01-01T00:00:00Z" }));
     saveFake({
       ...fakeState(),
       terminals: fakeState().terminals.map((t) =>
-        t.labels["annetaan.ex-drive.issue"] === "5" ? { ...t, status: { state: "done" } } : t,
+        t.labels["drive-issues.issue"] === "5" ? { ...t, status: { state: "done" } } : t,
       ),
     });
     assert.match(reportOf(serveAsked().out), /^- \/acme:docs on \S+\/5 finished, and its tab/mu);
@@ -6285,7 +6351,7 @@ test("an ambiguous issue not judged yet is judged once one label is left, after 
       assert.deepEqual(issueNow(5)?.labels, [...BOTH, "ask"]);
     }
     issueChanged(5, (found) => ({ ...found, labels: ["docs"] }));
-    assert.deepEqual(promptsIn(serveAsked().calls), ["/annetaan:ex-deps"]);
+    assert.deepEqual(promptsIn(serveAsked().calls), ["/drive-issues:deps"]);
     const [read] = judged([plain(5, { labels: ["docs"] })]);
     assert.ok(read !== undefined);
     issueChanged(5, () => read);
@@ -6519,14 +6585,12 @@ test("with a map a round reads the plugin list for the skills once", () => {
   };
   assert.equal(listsWith(ACME_MAP), 1);
   assert.equal(listsWith(PLAIN_MAP), 0);
-  afterDeps({ skillPlugins: ACME });
-  assert.equal(pluginLists(serveAsked().calls), 0);
 });
 
-test("ex-deps starts for an issue without a registered label, and the mapped skill once it has one", () => {
+test("deps starts for an issue without a registered label, and the mapped skill once it has one", () => {
   withSettings(ACME_MAP, () => {
     setup({ terminals: [drive()], issues: judged([plain(5)]), skillPlugins: ACME });
-    assert.deepEqual(promptsIn(serveAsked().calls), ["/annetaan:ex-deps"]);
+    assert.deepEqual(promptsIn(serveAsked().calls), ["/drive-issues:deps"]);
     depsEnds();
     issueChanged(5, (found) => ({ ...found, labels: ["docs"] }));
     assert.deepEqual(promptsIn(serveAsked().calls), [`/acme:docs ${issueUrl(5)}`]);
@@ -6535,7 +6599,7 @@ test("ex-deps starts for an issue without a registered label, and the mapped ski
 });
 
 test("a run an older version opened goes on under a new map and closes as the run", () => {
-  const { "annetaan.ex-drive.skill": skill, ...labels } = child("t3", "run", 5, true, null).labels;
+  const { "drive-issues.skill": skill, ...labels } = child("t3", "run", 5, true, null).labels;
   assert.equal(skill, "annetaan:ex-workflow");
   withSettings(ACME_MAP, () => {
     setup({

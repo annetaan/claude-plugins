@@ -10,7 +10,7 @@ import {
   type Member,
   type RunStart,
   type Weekly,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/deal.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/deal.ts";
 
 const NOW = Date.parse("2026-12-17T12:00:00Z");
 
@@ -243,7 +243,7 @@ test("every drive deals the same list to the same members", () => {
   }
 });
 
-test("a reading is needed only with a free slot while ex-deps runs, and not while held", () => {
+test("a reading is needed only with a free slot while deps runs, and not while held", () => {
   const old = weekly(40, { agoMs: READING_FRESH_MS + 1 });
   assert.equal(needsReading(1, "going", null, null, NOW), true);
   assert.equal(needsReading(1, "going", old, null, NOW), true);

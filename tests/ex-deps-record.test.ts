@@ -9,12 +9,12 @@ import {
   parseRecord,
   readFileList,
   renderRecord,
-} from "../plugins/annetaan/scripts/pure/deps-record.ts";
+} from "../plugins/drive-issues/scripts/pure/deps-record.ts";
 
 const full: DepsRecord = {
   fingerprint: "a".repeat(64),
   files: [
-    { path: "plugins/annetaan/skills/ex-deps/", kind: "append" },
+    { path: "plugins/drive-issues/skills/deps/", kind: "append" },
     { path: "README.md", kind: "section", section: "The record" },
     { path: "README.md", kind: "section", section: "wide" },
     { path: "plugins/annetaan/scripts/issue.ts", kind: "unknown" },

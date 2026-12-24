@@ -35,8 +35,8 @@ request body starts with `Closes #<n>`, so the merge into the default branch clo
 else when the issue you name is closed, a pull request, of another repository, assigned to someone
 else, or labelled `ask` and assigned to nobody. Such an `ask` issue waits on an answer: remove the label once it is
 answered, then start the run again. An issue already assigned to you and labelled `doing` is taken without writing
-anything to it. An issue your own [ex-drive](../ex-drive/SKILL.md) runs gets `doing` too, and the drive then ends its
-own run on it. Take such an issue over with `/annetaan:workflow`, not with `/annetaan:ex-workflow`: an express run on an
+anything to it. An issue your own drive of the [drive-issues](../../../drive-issues/README.md) plugin runs gets `doing`
+too, and the drive then ends its own run on it. Take such an issue over with `/annetaan:workflow`, not with `/annetaan:ex-workflow`: an express run on an
 issue that is assigned to you alone and labelled `driving`, not `doing`, counts as the run the drive started. That run
 writes no label and no assignee, and merges nothing once the drive no longer holds the issue. An express run on any other
 issue is yours, and labels it `doing`. The run's pull request is assigned to you.
@@ -151,7 +151,7 @@ review rounds included. A context summary in the middle of a run comes back the 
 
 ```mermaid
 flowchart TD
-    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, or driving when ex-drive started the run,<br/>assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue and the pull request"] --> design["design session<br/>boundaries, acceptance criteria and files in design.md,<br/>the tasks in plan.md, task 1's detail"]
+    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, or driving when a drive started the run,<br/>assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue and the pull request"] --> design["design session<br/>boundaries, acceptance criteria and files in design.md,<br/>the tasks in plan.md, task 1's detail"]
     design --> dreview["design review<br/>the issue read first, then the design and the code<br/>the design session takes or rejects each finding once"]
     dreview --> ask["open questions, only when there are any<br/>the design posted on the issue<br/>start message, no approval<br/>branch and base named, tasks named, rejected findings named"]
     ask --> setup["branch in the worktree"]
@@ -218,10 +218,10 @@ request that conflicts later) runs it first, before any merge task:
 - Anything else, a non-zero exit, a conflict left, or the commit or a hook failing, puts the worktree back exactly as
   `git merge` left it, whatever the resolver wrote, and the merge task resolves every conflict under review as above.
   So a resolver settles all of a merge's conflicts or none of them.
-- A `merge-resolver-files` line next to it lists the files the resolver settles, such as
-  `merge-resolver-files: [package-lock.json, packages/*/version.json]`. [ex-deps](../ex-deps/SKILL.md) and
-  [ex-drive](../ex-drive/SKILL.md) read it: the first lists no likely conflict over such a file, and the second
-  holds no issue back for another over one. List only files the resolver settles: two runs that change any other file
+- The [drive-issues](../../../drive-issues/README.md#the-settings-file) plugin has a key `merge-resolver-files` in its
+  own `.claude/drive-issues-settings.md`, which lists the files the resolver settles, such as
+  `merge-resolver-files: [package-lock.json, packages/*/version.json]`. Its `deps` and `drive` read it:
+  the first lists no likely conflict over such a file, and the second holds no issue back for another over one. List only files the resolver settles: two runs that change any other file
   at once end in a conflict it leaves to the merge task.
 
 ## Decisions
@@ -265,7 +265,8 @@ Each answer it took is filed as a decision. The base is always the default branc
 run asks nothing: it commits the change as it stands and opens a draft pull request headed `## Not approved` with
 the findings still open. `ex-workflow` merges no draft.
 
-A run that [ex-drive](../../README.md#ex-drive) started may also hand its issue over. When the design session finds
+A run that a drive of the [drive-issues](../../../drive-issues/README.md) plugin started may also hand its issue over.
+When the design session finds
 parts that can run in parallel, [plan-issues](../plan-issues/SKILL.md) files them as planned issues without an approval,
 the issue waits for them, and the run ends with nothing to merge. The next run on the issue, once they are merged,
 builds what is left, or closes the issue with the evidence when nothing is. A run you start with
@@ -319,7 +320,7 @@ work-reports/2026-09-19-1346-a1b2c3d/
   design.md      the design, written by the design session of a standalone run;
                  issue.sh design posts it on a standalone run's issue, and refuses a design with no `## Files` line, a
                  `## Files` line that names no part, and a `## Design review` line other than
-                 `- DR<k> taken|rejected (<path>, ...): <title> — <reason>` or `None.`; ex-deps and ex-drive compare
+                 `- DR<k> taken|rejected (<path>, ...): <title> — <reason>` or `None.`; the drive-issues plugin compares
                  the posted `## Files` with the other issues' files
   plan.md        the ordered tasks of the run, each with its Reason: line, written by the design session and linted
                  by flow.sh lint
@@ -444,7 +445,7 @@ Workflow runs these from the plugin's `scripts/`:
 
 - [worktree.sh](../../scripts/worktree.sh): creates the run's worktree and adds its ignore rules, merges the base in on a conflict, reads pull requests, and finds an open `settings` proposal or commits, pushes and opens a new one
 - [worktree.ts](../../scripts/worktree.ts): the code `worktree.sh` runs. Every fetch from origin goes through `fetch.ts`, under a lock in the clone's common git directory that every worktree shares
-- [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and `cleanup.ts`. Only the clean-up of `ex-drive` after a lost run removes one without it
+- [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and `cleanup.ts`. Only the clean-up of a drive after a lost run removes one without it
 - [include.sh](../../scripts/include.sh): appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`)
 - [include.ts](../../scripts/include.ts): the code `include.sh` runs
 - [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts` and `include.ts` import it

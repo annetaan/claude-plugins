@@ -27,7 +27,7 @@ import {
   fingerprintOf,
   readFileList,
   type Fingerprinted,
-} from "./pure/deps-record.ts";
+} from "./pure/file-list.ts";
 import { heldAlone } from "./pure/held-alone.ts";
 import { lint } from "./pure/issue-body.ts";
 import {
@@ -48,9 +48,9 @@ const USAGE = `usage: issue.sh take <n>|<url> [--express]
                                    title and body of #<n>>, an empty line and <file> as it is, then an empty line, ## Design review, an
                                    empty line and None. when <file> holds no such section; or rewrite the one already there in place;
                                    action is created or updated. Its last ## Files section holds one line per part of a file the change
-                                   touches, - \`<path>\`: append, - \`<path>\`: section <name> or - \`<path>\`: wide, and ex-deps and
-                                   ex-drive compare those in place of the issue's ex-deps record until its title or body changes or a later
-                                   comment holds such a list. Its last
+                                   touches, - \`<path>\`: append, - \`<path>\`: section <name> or - \`<path>\`: wide, and a drive of the
+                                   drive-issues plugin compares those with the lists of other issues until its title or body changes or a
+                                   later comment holds such a list. Its last
                                    ## Design review section holds None. alone or lines
                                    - DR<k> taken|rejected (<path>, <path>): <title> — <reason>; otherwise stop malformed with "lines", the
                                    lines that are none of these, and write nothing
@@ -118,10 +118,6 @@ export const LABELS = {
     "Planned before it was filed. Its body holds the goal, the design and the decisions.",
   ],
   doing: ["1D76DB", "Work has started: a person's run took this issue."],
-  driving: [
-    "006B75",
-    "An ex-drive machine runs this issue. Its drive adds and removes this label.",
-  ],
   ask: ["d93f0b", "A decision only you can make. The issues it blocks wait until you close it."],
 } as const satisfies Readonly<Record<string, readonly [string, string]>>;
 
@@ -164,7 +160,7 @@ const ensureLabel = (name: LabelName): void => {
   }
 };
 
-export const filed = (out: string): { readonly number: number; readonly url: string } => {
+const filed = (out: string): { readonly number: number; readonly url: string } => {
   const url = splitLines(out.trim()).at(-1) ?? "";
   return { number: Number.parseInt(url.replace(/\/+$/, "").split("/").at(-1) ?? "", 10), url };
 };

@@ -5,8 +5,11 @@ import {
   claimWinner,
   unchangedSince,
   type Claim,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
-import { giveBackStep, wayOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/give-back.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/claim.ts";
+import {
+  giveBackStep,
+  wayOf,
+} from "../plugins/drive-issues/skills/drive/scripts/pure/give-back.ts";
 import {
   contestedIssuesOf,
   heartbeatAt,
@@ -26,7 +29,7 @@ import {
   type MachineHeartbeat,
   type Stop,
   type Needs,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/dashboard.ts";
 import {
   queueChanges,
   queueOf,
@@ -35,19 +38,19 @@ import {
   readyComment,
   readySinceOf,
   renderQueueBody,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/queue.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/queue.ts";
 import {
   BODY_LIMIT,
   lowestKept,
   resolveDashboard,
   type DashboardComment,
-} from "../plugins/annetaan/scripts/pure/dashboards.ts";
-import type { PluginVersion } from "../plugins/annetaan/scripts/pure/version.ts";
+} from "../plugins/drive-issues/scripts/pure/dashboards.ts";
+import type { PluginVersion } from "../plugins/drive-issues/scripts/pure/version.ts";
 import {
   stopKindOf,
   type DriveTerminal,
   type StopKind,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/herdr.ts";
 import {
   holdingOf,
   roundOf,
@@ -60,13 +63,13 @@ import {
   type OpenIssue,
   type StartWait,
   type TickState,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/pick.ts";
 import {
   renderReturnComment,
   returnContextOf,
   returnSourcesOf,
   type ReturnContext,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/return-comment.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/return-comment.ts";
 
 const VERSION: PluginVersion = { version: "0.162.0", released: true };
 
@@ -542,7 +545,7 @@ test("renderHeartbeat writes the issues of the runs that go in ascending order, 
       "Weekly: not read",
       "Issues: #7, #12",
       `- run #12 ${URL}/12`,
-      "- ex-deps",
+      "- deps",
       `- run #7 ${URL}/7`,
       "Updated: 2026-12-17T12:00:00.000Z",
     ].join("\n"),
@@ -555,7 +558,7 @@ test("renderHeartbeat writes the issues of the runs that go in ascending order, 
   );
   assert.match(held, /^Runs: 1 going, held until 2026-12-17T13:00:00\+09:00$/mu);
   assert.match(held, /^Issues: none$/mu);
-  assert.match(held, /^- ex-deps$/mu);
+  assert.match(held, /^- deps$/mu);
   const parsed = parseHeartbeats(
     [
       comment(7, "Me", body, 0, 60_000),
@@ -674,7 +677,7 @@ test("the line of a stop is written and read back in its three forms, and null w
   const stopIn = (body: string): Stop | null | undefined =>
     parseHeartbeats([comment(1, "alice", body, 0)], NOW, HEARTBEAT_STALE_MS)[0]?.stop;
   const forms: readonly (readonly [Stop, string])[] = [
-    [{ kind: "stopping", waitsFor: ["#5", "ex-deps"] }, "Stop: stopping, waits for #5, ex-deps"],
+    [{ kind: "stopping", waitsFor: ["#5", "deps"] }, "Stop: stopping, waits for #5, deps"],
     [{ kind: "stopping", waitsFor: [] }, "Stop: stopping, waits for nothing"],
     [{ kind: "stopped" }, "Stop: stopped"],
   ];
@@ -705,10 +708,10 @@ test("the other drives deal nothing to a drive that is stopping", () => {
   assert.deepEqual(othersAt({ free: 0, stop: { kind: "stopping", waitsFor: ["#5"] } }), []);
 });
 
-test("waitsForOf names the issues in ascending order, then ex-deps", () => {
+test("waitsForOf names the issues in ascending order, then deps", () => {
   const run = (issue: number) => ({ kind: "run", issue }) as const;
   const deps = { kind: "deps", issue: null } as const;
-  assert.deepEqual(waitsForOf([run(12), deps, run(5)]), ["#5", "#12", "ex-deps"]);
+  assert.deepEqual(waitsForOf([run(12), deps, run(5)]), ["#5", "#12", "deps"]);
   assert.deepEqual(waitsForOf([]), []);
 });
 
@@ -1219,8 +1222,8 @@ const readBy = (
   passed: new Map(),
   contested: new Map(),
   settledFiles: [],
-  skills: [],
-  installedSkills: new Set(),
+  skills: [{ label: "ex-workflow", skill: "annetaan:ex-workflow", for: "Any", default: true }],
+  installedSkills: new Set(["annetaan:ex-workflow"]),
   readySince: new Map(),
   unstarted: new Map(),
   unclosed: new Set(),
@@ -1287,7 +1290,7 @@ test("the dashboard says what waits to start, apart from what holds back others"
     renderDashboardBody(snapshotOf([], startWait, [], [holder(3)], [], [], null, []));
   for (const [startWait, lines] of [
     [null, ["None."]],
-    [{ on: "deps" }, ["- ex-deps is running. The drives pick issues once it has ended."]],
+    [{ on: "deps" }, ["- deps is running. The drives pick issues once it has ended."]],
     [
       {
         on: "runs",

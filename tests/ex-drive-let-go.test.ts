@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   askOfLostReturn,
   type LabelEvent,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/label-repair.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/label-repair.ts";
 import {
   letGoStep,
   lostPrs,
@@ -11,8 +11,8 @@ import {
   type LetGo,
   type LetGoStep,
   type ListedPr,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/let-go.ts";
-import type { IssueEnd } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/let-go.ts";
+import type { IssueEnd } from "../plugins/drive-issues/skills/drive/scripts/pure/pick.ts";
 
 const ME = "me";
 

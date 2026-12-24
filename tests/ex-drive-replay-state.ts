@@ -1,8 +1,14 @@
-import type { DashboardComment } from "../plugins/annetaan/scripts/pure/dashboards.ts";
-import { renderDepsLock, type DepsLock } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
-import type { PluginVersion } from "../plugins/annetaan/scripts/pure/version.ts";
-import type { AgentState } from "../plugins/annetaan/skills/ex-drive/scripts/pure/drive-terminal.ts";
-import { claimWinner, type Claim } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
+import type { DashboardComment } from "../plugins/drive-issues/scripts/pure/dashboards.ts";
+import {
+  renderDepsLock,
+  type DepsLock,
+} from "../plugins/drive-issues/scripts/pure/deps-dashboard.ts";
+import type { PluginVersion } from "../plugins/drive-issues/scripts/pure/version.ts";
+import type { AgentState } from "../plugins/drive-issues/skills/drive/scripts/pure/drive-terminal.ts";
+import {
+  claimWinner,
+  type Claim,
+} from "../plugins/drive-issues/skills/drive/scripts/pure/claim.ts";
 import {
   heartbeatAt,
   HEARTBEAT_STALE_MS,
@@ -10,25 +16,25 @@ import {
   renderHeartbeat,
   type Announcement,
   type MachineHeartbeat,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/dashboard.ts";
 import {
   DEPS_STARTS_LABEL,
   depsStartsLine,
   depsStartsOf,
   shortFingerprint,
   type DriveTerminal,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/herdr.ts";
 import {
   newestKnown,
   stepOf,
   type Moves,
   type Step,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/move.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/move.ts";
 import type {
   IssueEnd,
   OpenIssue,
   TickState,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/pick.ts";
 
 type Decode<T> = (value: unknown) => T;
 
@@ -521,8 +527,8 @@ export const tickStateFrom = (
   others: [],
   passed: new Map(),
   settledFiles: [],
-  skills: [],
-  installedSkills: new Set(),
+  skills: [{ label: "ex-workflow", skill: "annetaan:ex-workflow", for: "Any", default: true }],
+  installedSkills: new Set(["annetaan:ex-workflow"]),
   readySince: new Map(),
   unstarted: new Map(),
   unclosed: new Set(),

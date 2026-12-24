@@ -1,0 +1,314 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import {
+  parseSettings,
+  problemsOf,
+  RESERVED_LABELS,
+  SETTINGS_PATH,
+  type DriveSettings,
+} from "../plugins/drive-issues/scripts/pure/settings-file.ts";
+import { DASHBOARD_LABELS, HOLD_LABELS } from "../plugins/drive-issues/scripts/open-issues.ts";
+import { conflictingFiles } from "../plugins/drive-issues/scripts/pure/deps-graph.ts";
+import { LABELS as DRIVE_LABELS } from "../plugins/drive-issues/scripts/pure/labels.ts";
+import { LABELS } from "../plugins/annetaan/scripts/issue.ts";
+import { kindOf } from "./settled-kinds.ts";
+
+const ROOT = join(import.meta.dirname, "..");
+
+const SKILLS = `skills:
+  - label: bug
+    skill: acme:fix
+    for: A fault: something that worked and stopped
+    default: true
+  - for: "A change to documents only"
+    default: false
+    label: 'needs docs'
+    skill: write-docs
+`;
+
+const FULL = `---
+drive-runs: 3
+exclude-labels: [idea]
+merge-resolver-files: [a.json]
+notes: a: b
+${SKILLS}---
+
+Body: text
+`;
+
+const linesOf = (block: string): readonly string[] => block.trimEnd().split("\n");
+
+const PARSED: DriveSettings = {
+  driveRuns: { value: 3, lines: ["drive-runs: 3"] },
+  excludeLabels: { value: ["idea"], lines: ["exclude-labels: [idea]"] },
+  settledFiles: { value: ["a.json"], lines: ["merge-resolver-files: [a.json]"] },
+  skills: {
+    value: [
+      {
+        label: "bug",
+        skill: "acme:fix",
+        for: "A fault: something that worked and stopped",
+        default: true,
+      },
+      {
+        label: "needs docs",
+        skill: "write-docs",
+        for: "A change to documents only",
+        default: false,
+      },
+    ],
+    lines: linesOf(SKILLS),
+  },
+};
+
+const at = (problem: string): string => `.claude/drive-issues-settings.md: ${problem}`;
+
+const NOTHING_BUT = (problem: string): DriveSettings => ({
+  driveRuns: { value: null, lines: [] },
+  excludeLabels: { value: [], lines: [] },
+  settledFiles: { value: [], lines: [] },
+  skills: { problems: [at(problem)], lines: [] },
+});
+
+const withBlock = (from: string, to: string): DriveSettings => {
+  assert.ok(FULL.includes(from), from);
+  return parseSettings(FULL.replace(from, () => to));
+};
+
+test("parseSettings gives every key of a good file, with LF and with CRLF line ends", () => {
+  assert.deepEqual(parseSettings(FULL), PARSED);
+  assert.deepEqual(parseSettings(FULL.replaceAll("\n", "\r\n")), PARSED);
+});
+
+test("a missing file, no front matter and no skills are each one problem of skills alone", () => {
+  assert.deepEqual(parseSettings(null), NOTHING_BUT("the file is missing"));
+  for (const text of [
+    "",
+    "drive-runs: 1\n",
+    "---\ndrive-runs: 1\n",
+    FULL.replace("---\n\nBody", "\nBody"),
+  ]) {
+    assert.deepEqual(
+      parseSettings(text),
+      NOTHING_BUT("no front matter between two --- lines"),
+      text,
+    );
+  }
+  assert.deepEqual(parseSettings("---\n---\n"), NOTHING_BUT("there is no skills list"));
+  assert.deepEqual(withBlock(SKILLS, ""), {
+    ...PARSED,
+    skills: { problems: [at("there is no skills list")], lines: [] },
+  });
+});
+
+test("driveRuns reads a whole number from 1, and is null with no line", () => {
+  assert.deepEqual(withBlock("drive-runs: 3", "drive-runs: 12").driveRuns, {
+    value: 12,
+    lines: ["drive-runs: 12"],
+  });
+  assert.deepEqual(withBlock("drive-runs: 3\n", "").driveRuns, { value: null, lines: [] });
+});
+
+test("driveRuns gives a problem for any other value and for the key given twice, and no other part does", () => {
+  for (const [block, problem] of [
+    ...[" 0", " -1", " 1.5", " two", ' "2"', "", "\n  2", " 2\n  3"].map(
+      (value) => [`drive-runs:${value}`, "drive-runs is not a whole number from 1"] as const,
+    ),
+    ["drive-runs: 1\ndrive-runs: 1", "drive-runs is given twice"],
+    ["drive-runs: x\ndrive-runs: 1", "drive-runs is given twice"],
+  ] as const) {
+    assert.deepEqual(
+      withBlock("drive-runs: 3", block),
+      { ...PARSED, driveRuns: { problems: [at(problem)], lines: block.split("\n") } },
+      block,
+    );
+  }
+});
+
+const LISTS = [
+  {
+    key: "exclude-labels",
+    field: "excludeLabels",
+    line: "exclude-labels: [idea]",
+    holds: "label names, such as [wontfix, idea]",
+  },
+  {
+    key: "merge-resolver-files",
+    field: "settledFiles",
+    line: "merge-resolver-files: [a.json]",
+    holds: "file paths, such as [package-lock.json, packages/*/version.json]",
+  },
+] as const;
+
+for (const { key, field, line, holds } of LISTS) {
+  test(`${key} reads plain, quoted and empty lists, and is empty with no line`, () => {
+    for (const [block, value] of [
+      [`${key}: [a, "on hold", 'later']`, ["a", "on hold", "later"]],
+      [`${key}: []`, []],
+    ] as const) {
+      assert.deepEqual(withBlock(line, block)[field], { value, lines: [block] });
+    }
+    assert.deepEqual(withBlock(`${line}\n`, "")[field], { value: [], lines: [] });
+  });
+
+  test(`a ${key} that is not a list or is given twice is a problem of its own part alone`, () => {
+    for (const [block, problem] of [
+      ...[" a", " [a, [b]]", " [a, ]", ' [a, ""]', "\n  - a"].map(
+        (value) => [`${key}:${value}`, `${key} is not a list of ${holds}`] as const,
+      ),
+      [`${key}: [a]\n${key}: [b]`, `${key} is given twice`],
+    ] as const) {
+      assert.deepEqual(
+        withBlock(line, block),
+        { ...PARSED, [field]: { problems: [at(problem)], lines: block.split("\n") } },
+        block,
+      );
+    }
+  });
+}
+
+test("problemsOf joins the problems of the parts in the order given", () => {
+  const { excludeLabels, settledFiles, skills } = parseSettings("---\nexclude-labels: a\n---\n");
+  assert.deepEqual(problemsOf([excludeLabels, settledFiles, skills]), [
+    at("exclude-labels is not a list of label names, such as [wontfix, idea]"),
+    at("there is no skills list"),
+  ]);
+  assert.deepEqual(problemsOf([settledFiles]), []);
+});
+
+test("a skills list with its entries at column zero reads the same", () => {
+  const block = SKILLS.replaceAll("\n  ", "\n");
+  assert.match(block, /^- label: bug$/mu);
+  assert.deepEqual(withBlock(SKILLS, block), {
+    ...PARSED,
+    skills: { ...PARSED.skills, lines: linesOf(block) },
+  });
+});
+
+const ENTRY = "  - label: bug\n    skill: acme:fix\n    for: Faults\n    default: true\n";
+
+const second = (label: string, more = ""): string =>
+  `skills:\n${ENTRY}  - label: ${label}\n    skill: b\n    for: B\n${more}`;
+
+const NOT_A_LABEL = "the label is not 1 to 50 characters with no comma and no double quote";
+
+const RESERVED = "the label is reserved, because drive-issues or a skill it runs uses it";
+
+const MALFORMED: readonly (readonly [string, readonly string[]])[] = [
+  [`skills:\n${ENTRY}skills:\n${ENTRY}`, ["skills is given twice"]],
+  ["skills: [bug]\n", ["skills has a value on its own line; its entries go on the lines below"]],
+  ["skills:\n", ["skills has no entry"]],
+  ["skills:\n  # none yet\n", ["skills has no entry"]],
+  [
+    `skills:\n  label: x\n${ENTRY}`,
+    ["skills does not start with an entry, a line that begins with a dash and a space"],
+  ],
+  [
+    `skills:\n${ENTRY}  - label: x\n    for: X\n`,
+    ["skills entry 2 (x): skill is missing or empty"],
+  ],
+  [`skills:\n${ENTRY}  - skill: b\n    for: X\n`, ["skills entry 2: label is missing or empty"]],
+  [
+    `skills:\n${ENTRY}  - label: x\n    skill: b\n    for: ""\n`,
+    ["skills entry 2 (x): for is missing or empty"],
+  ],
+  [
+    second("x", "    fro: X\n"),
+    ['skills entry 2 (x): "fro" is not a field; use label, skill, for and default'],
+  ],
+  [second("x", "    skill: c\n"), ["skills entry 2 (x): skill is given twice"]],
+  [second("a,b"), [`skills entry 2 (a,b): ${NOT_A_LABEL}`]],
+  [second('a"b'), [`skills entry 2 (a"b): ${NOT_A_LABEL}`]],
+  [second("x".repeat(51)), [`skills entry 2 (${"x".repeat(51)}): ${NOT_A_LABEL}`]],
+  [second("Bug"), ["skills entry 2 (Bug): an entry above has the same label"]],
+  [second("Doing"), [`skills entry 2 (Doing): ${RESERVED}`]],
+  [second("Idea"), ["skills entry 2 (Idea): exclude-labels names the label"]],
+  ...["/acme:fix", "acme:fix now", "a:b:c", "a/b"].map(
+    (skill) =>
+      [
+        `skills:\n${ENTRY}  - label: x\n    skill: ${skill}\n    for: X\n`,
+        ["skills entry 2 (x): skill is not a skill name, such as acme:fix or fix"],
+      ] as const,
+  ),
+  [second("x", "    default: yes\n"), ["skills entry 2 (x): default is not true or false"]],
+  [
+    second("x", "    default: true\n"),
+    ["skills needs default: true on exactly one entry, and 2 have it"],
+  ],
+  [
+    `skills:\n${ENTRY.replace("    default: true\n", "")}`,
+    ["skills needs default: true on exactly one entry, and 0 have it"],
+  ],
+];
+
+test("each malformed skills list is a problem of skills alone", () => {
+  for (const [block, problems] of MALFORMED) {
+    assert.deepEqual(
+      withBlock(SKILLS, block),
+      { ...PARSED, skills: { problems: problems.map(at), lines: linesOf(block) } },
+      block,
+    );
+  }
+  assert.ok("value" in withBlock(SKILLS, second("x".repeat(50))).skills);
+});
+
+test("a comment line inside the skills list leaves its entries as they are", () => {
+  const first = SKILLS.indexOf("  - for:");
+  for (const comment of ["# documents", "# a: b", "  # documents: more", "# one\n\n# two"]) {
+    const block = `${SKILLS.slice(0, first)}${comment}\n${SKILLS.slice(first)}`;
+    const atTop = SKILLS.replace("skills:\n", `skills:\n${comment}\n`);
+    for (const commented of [block, block.replaceAll("\n  - ", "\n- "), atTop]) {
+      const lines = commented.split("\n").filter((line) => line !== "");
+      assert.deepEqual(
+        withBlock(SKILLS, commented),
+        { ...PARSED, skills: { ...PARSED.skills, lines } },
+        commented,
+      );
+    }
+  }
+  assert.deepEqual(withBlock(SKILLS, `${SKILLS}# labels\n`), PARSED);
+});
+
+test("the reserved labels are those the skills of both plugins use", () => {
+  assert.deepEqual(
+    RESERVED_LABELS.toSorted(),
+    [
+      ...new Set([
+        ...Object.keys(LABELS),
+        ...Object.keys(DRIVE_LABELS),
+        ...DASHBOARD_LABELS,
+        ...HOLD_LABELS,
+      ]),
+    ].toSorted(),
+  );
+});
+
+test("this repository's settings file has no problem and runs annetaan:ex-workflow on every issue", () => {
+  const settings = parseSettings(readFileSync(join(ROOT, SETTINGS_PATH), "utf8"));
+  assert.deepEqual(problemsOf(Object.values(settings)), []);
+  assert.ok("value" in settings.skills);
+  assert.deepEqual(
+    settings.skills.value.map(({ skill }) => skill),
+    ["annetaan:ex-workflow"],
+  );
+});
+
+test("this repository's merge-resolver-files names exactly the files the merge resolver settles", () => {
+  const { settledFiles } = parseSettings(readFileSync(join(ROOT, SETTINGS_PATH), "utf8"));
+  assert.ok("value" in settledFiles, JSON.stringify(settledFiles));
+  const listed = spawnSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(listed.status, 0, listed.stderr);
+  const paths = listed.stdout.split("\0").filter((path) => path !== "");
+  const settled = paths.filter((path) => {
+    const files = [{ path, kind: "wide" }] as const;
+    return conflictingFiles(files, files, settledFiles.value).length === 0;
+  });
+  assert.ok(settled.length > 0);
+  assert.deepEqual(
+    settled,
+    paths.filter((path) => kindOf(path) !== null),
+  );
+});

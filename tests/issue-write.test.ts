@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { codesOf } from "./lint-codes.ts";
 import { LABELS } from "../plugins/annetaan/scripts/issue.ts";
-import { fingerprintOf } from "../plugins/annetaan/scripts/pure/deps-record.ts";
+import { fingerprintOf } from "../plugins/annetaan/scripts/pure/file-list.ts";
+import { LABELS as DRIVE_LABELS } from "../plugins/drive-issues/scripts/pure/labels.ts";
 
 const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
 const script = join(scripts, "issue.sh");
@@ -150,15 +151,17 @@ const nodesignMd = file(
   "nodesign.md",
   "## Goal\n\nG.\n\n## Decisions\n\nNone.\n\n## Out of scope\n\nNothing.\n",
 );
-test("every label description is within 100 characters and matches the Labels table", () => {
-  const long = Object.entries(LABELS).filter(([, [, text]]) => text.length > 100);
+test("every label description is within 100 characters and the Labels table lists those of both plugins", () => {
+  const all = { ...LABELS, ...DRIVE_LABELS };
+  assert.deepEqual(DRIVE_LABELS.ask, LABELS.ask);
+  const long = Object.entries(all).filter(([, [, text]]) => text.length > 100);
   assert.deepEqual(long, []);
   const doc = read(join(import.meta.dirname, "../plugins/annetaan/shared/between-skills.md"));
   const section = doc.split("## Labels\n")[1]?.split("\n## ")[0] ?? "";
   const rows = Object.fromEntries(
     [...section.matchAll(/^\| `([^`]+)` \| (.+) \|$/gm)].map((m) => [m[1], m[2]]),
   );
-  const want = Object.fromEntries(Object.entries(LABELS).map(([name, [, text]]) => [name, text]));
+  const want = Object.fromEntries(Object.entries(all).map(([name, [, text]]) => [name, text]));
   assert.deepEqual(rows, want);
 });
 

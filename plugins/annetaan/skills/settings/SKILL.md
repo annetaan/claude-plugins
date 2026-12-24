@@ -140,7 +140,7 @@ What is current is what the `show` JSON says.
    when it can take the run and on Claude otherwise. A role left out runs on `claude`, always on Claude.
 3. The option that keeps `express` comes first and carries `(Recommended)`. `On` lets `/annetaan:ex-workflow` run here,
    which asks only a question that cannot be taken back and merges its pull request once the checks pass, also in the
-   Herdr.app tabs where `/annetaan:ex-drive` keeps starting it.
+   Herdr.app tabs where `/drive-issues:drive` keeps starting it.
 4. The option that keeps `decisions` carries `(Recommended)`.
 
 **Express mode and `decisions: ask` do not go together**: `settings.sh show` prints `express` `false` with `ask`. When
@@ -282,7 +282,7 @@ review-by: <today + 90 days>
 ```
 
 `<each line of kept>` is every line of `kept` of the `show` JSON, verbatim and in its order, nothing when it is empty.
-They are the keys this skill does not set, such as `exclude-labels` and `merge-resolver`, and the file keeps them.
+They are the keys this skill does not set, such as `merge-resolver`, and the file keeps them.
 
 **With the level kept**, edit the file in place. Change only what makes `runners`, `express` and `decisions` hold the
 answers, and add a line that is missing only where its default is not the answer. The defaults are `claude` for

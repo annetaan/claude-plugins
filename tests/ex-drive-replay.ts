@@ -13,7 +13,7 @@ import { statesOf } from "./ex-drive-replay-state.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const QUINT = join(ROOT, "node_modules/.bin/quint");
-const MODEL = join(ROOT, "plugins/annetaan/skills/ex-drive/model/coordination.qnt");
+const MODEL = join(ROOT, "plugins/drive-issues/skills/drive/model/coordination.qnt");
 
 const MAX_STEPS = 150;
 const BATCH_TRACES = 50;
@@ -187,7 +187,7 @@ const jobsOf = (dir: string, request: Request): readonly (() => Promise<Wrote>)[
 };
 
 const replayed = async (request: Request): Promise<boolean> => {
-  const dir = mkdtempSync(join(tmpdir(), "ex-drive-replay-"));
+  const dir = mkdtempSync(join(tmpdir(), "drive-replay-"));
   try {
     const wrote = await inParallel(jobsOf(dir, request), cpus().length);
     const all: Replayed = {

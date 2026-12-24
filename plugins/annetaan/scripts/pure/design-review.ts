@@ -1,5 +1,5 @@
 import { DESIGN_COMMENT } from "./comment-markers.ts";
-import { issueTextLine, sectionOf } from "./deps-record.ts";
+import { issueTextLine, sectionOf } from "./file-list.ts";
 
 export const DESIGN_REVIEW_HEADING = "## Design review";
 

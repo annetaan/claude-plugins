@@ -1,7 +1,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { MacSleep } from "../plugins/annetaan/scripts/pmset.ts";
-import type { LabelEvent } from "../plugins/annetaan/skills/ex-drive/scripts/pure/label-repair.ts";
+import type { MacSleep } from "../plugins/drive-issues/scripts/pmset.ts";
+import type { LabelEvent } from "../plugins/drive-issues/skills/drive/scripts/pure/label-repair.ts";
 import type { Fake, FakeAnswer, FakeCall, Fakes } from "./fake-commands.ts";
 
 export const statePath = (dir: string): string => join(dir, "state.json");
@@ -97,7 +97,7 @@ export type FakePlugin = {
 
 export type FakeState = {
   plugin: FakePlugin | null;
-  readonly skillPlugins: Readonly<Record<string, string>> | "unreadable" | null;
+  readonly skillPlugins: Readonly<Record<string, string>> | "unreadable";
   readonly spaces: unknown;
   terminals: Terminal[];
   next: number;
@@ -218,7 +218,7 @@ const herdrApp: Fake = (call) => {
   if (command === "do" && verb === "tab.new") {
     state.terminals.push({
       address: "t9",
-      agent: "ex-drive",
+      agent: "drive-issues",
       state: "live",
       status: null,
       labels: {},
@@ -712,36 +712,37 @@ const claude: Fake = (call) => {
   const { state, out, done } = opened("claude", call);
   const { usage, plugin } = state;
   const [command, verb] = call.args;
-  if (command === "plugin" && state.skillPlugins !== null) {
+  if (command === "plugin" && verb === "update" && plugin !== null) {
+    state.plugin = { ...plugin, versions: [plugin.update.gives] };
+    return { ...done(plugin.update.code), stdout: plugin.update.stdout };
+  }
+  if (command === "plugin" && verb === "list") {
     if (state.skillPlugins === "unreadable") {
       return done(1, "no list\n");
     }
-    out(
-      Object.entries(state.skillPlugins).map(([name, installPath]) => ({
+    const [version = "", ...later] = plugin?.versions ?? [];
+    if (plugin !== null) {
+      state.plugin = { ...plugin, versions: later.length === 0 ? [version] : later };
+    }
+    out([
+      ...(plugin === null
+        ? []
+        : [
+            {
+              id: "drive-issues@annetaan",
+              version,
+              scope: "user",
+              enabled: true,
+              installPath: join(plugin.copies, version),
+            },
+          ]),
+      ...Object.entries(state.skillPlugins).map(([name, installPath]) => ({
         id: `${name}@market`,
         version: "1.0.0",
         scope: "user",
         enabled: true,
         installPath,
       })),
-    );
-    return done();
-  }
-  if (command === "plugin" && plugin !== null) {
-    if (verb === "update") {
-      state.plugin = { ...plugin, versions: [plugin.update.gives] };
-      return { ...done(plugin.update.code), stdout: plugin.update.stdout };
-    }
-    const [version = "", ...later] = plugin.versions;
-    state.plugin = { ...plugin, versions: later.length === 0 ? [version] : later };
-    out([
-      {
-        id: "annetaan@annetaan",
-        version,
-        scope: "user",
-        enabled: true,
-        installPath: join(plugin.copies, version),
-      },
     ]);
     return done();
   }

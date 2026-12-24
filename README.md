@@ -14,10 +14,13 @@ Add the marketplace once, then install the plugins you want:
 ```
 /plugin marketplace add annetaan/claude-plugins
 /plugin install annetaan@annetaan
+/plugin install drive-issues@annetaan
 /plugin install remote-launcher@annetaan
 ```
 
-annetaan needs `git`, `gh` 2.99.0 or later, and Bun or Node.js 24 or later. remote-launcher needs Bun or Node.js 24
+annetaan needs `git`, `gh` 2.99.0 or later, and Bun or Node.js 24 or later. drive-issues needs `git`, `gh`, Bun or
+Node.js 24 or later, and Herdr.app with herdr-core
+([what it needs](plugins/drive-issues/README.md#what-it-needs)). remote-launcher needs Bun or Node.js 24
 or later, and Herdr.app with herdr-core ([what it needs](plugins/remote-launcher/README.md#what-it-needs)).
 
 Installed plugins stay at their version until you update them. To pick up later changes, run this in a shell,
@@ -26,6 +29,7 @@ then `/reload-plugins` in any session that is already open:
 ```
 claude plugin marketplace update annetaan
 claude plugin update annetaan@annetaan
+claude plugin update drive-issues@annetaan
 claude plugin update remote-launcher@annetaan
 ```
 
@@ -35,7 +39,8 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 
 | Plugin | Install | Skills |
 | --- | --- | --- |
-| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [12 skills](plugins/annetaan/README.md#skills) |
+| [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [10 skills](plugins/annetaan/README.md#skills) |
+| [drive-issues](plugins/drive-issues) | `/plugin install drive-issues@annetaan` | [2 skills](plugins/drive-issues/README.md#skills) |
 | [remote-launcher](plugins/remote-launcher) | `/plugin install remote-launcher@annetaan` | [1 skill](plugins/remote-launcher/README.md#skills) |
 
 - [workflow](plugins/annetaan/skills/workflow) runs one implementation, from design to pull request, in a worktree of its own, and
@@ -52,20 +57,19 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
   in it: where it came from, what they decided and what they edited by hand.
 - [try-it](plugins/annetaan/README.md#try-it) builds each option of a question about how something looks or feels,
   as a small page or command, so you can try them before you choose.
-- [ex-deps](plugins/annetaan/README.md#ex-deps) keeps the blocked-by relationships between your open issues true to
-  what each one needs merged first, and records the files each one changes. Its dashboard issue lists the pairs whose
-  changes are likely to conflict, because both change the same section of a file or one changes it widely, and
-  ex-drive does not run those at once. The files your merge-resolver settles are the exception.
-- [ex-drive](plugins/annetaan/README.md#ex-drive) keeps starting ex-deps, and ex-workflow or the skill your
-  settings file maps an issue's label to, in Herdr.app tabs and looks at GitHub again every 2 minutes, starting runs
-  only while your usage windows have room to spare. The runs of ex-workflow need express mode on. Each member can run
-  one on their own machine; the drives share two issues, one with what each works on and one with the issues that are
-  ready and not started. It hands a run that stopped back to you on its issue, and tells you what merged and what waits
-  on you.
 - [explain-decision](plugins/annetaan/README.md#explain-decision) puts a picture explanation on every open
   `decision` issue, one you name or the oldest or newest few, so you can tell at a glance which ones to close.
 - [spare-run](plugins/annetaan/README.md#spare-run) waits until your usage windows have room to spare, then starts
   the slash command you gave it.
+- [drive](plugins/drive-issues/README.md#drive), of the drive-issues plugin, keeps starting deps, and the skill your
+  settings file maps an issue's label to, in Herdr.app tabs and looks at GitHub again every 2 minutes, starting runs
+  only while your usage windows have room to spare. Each member can run one on their own machine; the drives share two
+  issues, one with what each works on and one with the issues that are ready and not started. It hands a run that
+  stopped back to you on its issue, and tells you what merged and what waits on you.
+- [deps](plugins/drive-issues/README.md#deps), of the same plugin, keeps the blocked-by relationships between your open
+  issues true to what each one needs merged first, and records the files each one changes. Its dashboard issue lists the
+  pairs whose changes are likely to conflict, because both change the same section of a file or one changes it widely,
+  and drive does not run those at once. The files your merge-resolver settles are the exception.
 - [start](plugins/remote-launcher/README.md#start), the skill of the remote-launcher plugin, opens Claude Code
   sessions in a Herdr.app space from the Claude app on your phone, and the same sessions show in Herdr.app when you
   are back.

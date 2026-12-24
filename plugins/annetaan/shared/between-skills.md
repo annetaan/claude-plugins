@@ -9,11 +9,9 @@ The planned issue and its body are in `format.md`, next to this file.
 
 | Skill | What it does |
 | --- | --- |
-| `plan-issues` | designs one initiative or other large request in broad strokes, cuts it into planned issues, and files them, with blocked-by relationships between them, and, for a request that is a roadmap entry, the `Roadmap:` line on one planned issue of the last stage; in a run that `ex-drive` started, cuts that run's issue into planned issues that can run in parallel, with no approval |
-| `workflow` | carries one issue, planned or any other, in one run and one pull request that closes it; a run that `ex-drive` started may have `plan-issues` cut the issue instead |
+| `plan-issues` | designs one initiative or other large request in broad strokes, cuts it into planned issues, and files them, with blocked-by relationships between them, and, for a request that is a roadmap entry, the `Roadmap:` line on one planned issue of the last stage; in a run that a drive started, cuts that run's issue into planned issues that can run in parallel, with no approval |
+| `workflow` | carries one issue, planned or any other, in one run and one pull request that closes it; a run that a drive started may have `plan-issues` cut the issue instead |
 | `ex-workflow` | runs `workflow` in express mode, merges its pull request and cleans up |
-| `ex-deps` | keeps the blocked-by relationships between the open issues true, and labels an issue with the skill that fits it when `skills` in the settings file names two or more |
-| `ex-drive` | starts a run on the open issues that wait on nothing: the skill that `skills` in the settings file maps the issue's label to, or `ex-workflow` without that list |
 | `cleanup` | runs once the user has merged a run's pull request, and tidies up what the run left behind |
 
 ## Principle
@@ -35,15 +33,20 @@ started it, until its pull request opens.
 worktree.sh start --issues
 ```
 
+## The drive-issues plugin
+
+"A drive" in these files is the `drive` of the plugin `drive-issues`. It starts the skill its settings file maps an
+issue's label to on open issues that wait on nothing. Its `deps` keeps the blocked-by relationships true.
+
 ## Labels
 
 | Label | What it means |
 | --- | --- |
 | `planned` | Planned before it was filed. Its body holds the goal, the design and the decisions. |
 | `doing` | Work has started: a person's run took this issue. |
-| `driving` | An ex-drive machine runs this issue. Its drive adds and removes this label. |
+| `driving` | A drive of the drive-issues plugin runs this issue. It adds and removes this label. |
 | `ask` | A decision only you can make. The issues it blocks wait until you close it. |
-| a label of `skills` in `.claude/annetaan-settings.md` | Which skill `ex-drive` runs on this issue. |
+| a label of `skills` in `.claude/drive-issues-settings.md` | Which skill a drive runs on this issue. |
 
 `deps-dashboard`, `drive-dashboard` and `queue-dashboard` issues are no work: skills reading open issues leave them out.
 
@@ -55,10 +58,10 @@ takes a planned issue as any other; or with `issue.sh open`, which files the req
 and assigned to that person. `take` assigns the issue first, reads it again, and only then adds `doing`. It stops
 `assigned` on an issue someone else is assigned to, stops `ask` on one labelled `ask` that is assigned to nobody, and
 writes nothing on one the person is assigned to that already carries `doing`. A person may add it by hand. Nothing else
-adds it, no skill takes it off, and it stays on a closed issue. It means a person took the issue, so `ex-drive` neither
+adds it, no skill takes it off, and it stays on a closed issue. It means a person took the issue, so a drive neither
 starts nor goes on running it, whatever its other labels.
 
-`ex-drive` adds `driving` to an issue before it starts a run on it, after it assigned the drive's login and read that
+A drive adds `driving` to an issue before it starts a run on it, after it assigned the drive's login and read that
 the issue carries neither `ask` nor `doing`. A run learns from GitHub alone that a drive started it: `take --express`, on
 an issue that is assigned to the login alone and carries `driving` and no `doing`, writes nothing and prints `driven`
 true. On any other issue it goes on as a person's run, as `take` without `--express` always does, and prints `driven`
@@ -69,15 +72,15 @@ run to a human, adding `ask` and a comment. It does so too when a run cut its is
 user closes a run's tab by hand, both times adding nothing. `doing`
 outranks it: the drive takes `driving` alone off an issue that carries both. It stays on a closed issue too.
 
-The labels of `skills` are the repository's own names. With two or more entries `ex-deps` adds one to an issue that
+The labels of `skills` are the repository's own names. With two or more entries `deps` adds one to an issue that
 carries none of them, and creates it when the repository lacks it. A person may add or take off any. No skill takes one
-off. `ex-drive` reads them when it is to start a run, in any letter case: one label picks its skill, none waits for
-`ex-deps`, and two or more give the issue back to the user with `ask`. With one entry every issue without its label
+off. A drive reads them when it is to start a run, in any letter case: one label picks its skill, none waits for
+`deps`, and two or more give the issue back to the user with `ask`. With one entry every issue without its label
 gets that entry's skill. A run that goes on is not touched when they change.
 
 `ask` means an issue waits on the user: one that asks a decision, one a drive returned, one that carries two or more
 labels of `skills`, or a planned issue whose filing
-by `issue.sh cut` is not complete. No drive starts such an issue, and `ex-deps` leaves it out. `cut` files each planned
+by `issue.sh cut` is not complete. No drive starts such an issue, and `deps` leaves it out. `cut` files each planned
 issue with `ask` and takes it off once each is a sub-issue of the issue that was cut and blocks it. After a cut that
 failed halfway it stays until the user removes it.
 
@@ -89,24 +92,24 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | --- | --- |
 | `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place; and one starting with `**[workflow]** Nothing left` that `issue.sh nothing-left` posts before it closes an issue that was cut and has nothing left to build |
 | `**[plan-issues]**` | `plan-issues`, on an issue it cut in an express run: one comment starting with `**[plan-issues]** Cut` that lists the planned issues, which `issue.sh cut` posts and rewrites in place |
-| `**[stopped]**` | any skill that carries an issue, `workflow` in an express run, through `issue.sh stopped`: why the run stops without a merge, or what it asks. The return comment of `ex-drive` links the latest one of the run |
-| `**[ex-deps]**` | `ex-deps`: one `**[ex-deps]** Dependencies` comment per issue it judges, a duplicate dashboard's closing comment, and the `**[ex-deps]** Lock: <login>` on `deps-dashboard`, which names the run's plugin version, lapsing 10 minutes after its last refresh |
+| `**[stopped]**` | any skill that carries an issue, `workflow` in an express run, through `issue.sh stopped`: why the run stops without a merge, or what it asks. The return comment of a drive links the latest one of the run |
+| `**[ex-deps]**` | `deps`: one `**[ex-deps]** Dependencies` comment per issue it judges, a duplicate dashboard's closing comment, and the `**[ex-deps]** Lock: <login>` on `deps-dashboard`, which names the run's plugin version, lapsing 10 minutes after its last refresh |
 | `**[explain-decisions]**` | `explain-decision`, one comment with a picture per open `decision` issue, whose last line `annetaan <plugin version> / explain-decision <version>` names the plugin version and the version of the explanations; one of a newer version replaces it, and the user who runs the skill then has their own older ones deleted |
-| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, one starting with `**[ex-drive]** Labels:` on an issue that carries two or more labels of `skills`, a duplicate dashboard's closing comment, and on the `drive-dashboard` issue one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its plugin version, on a line `Needs:` the newer version it could not move to yet and why, on a line `Stop:` that it is stopping and what it waits for, or that it stopped, its runs, issues, announced takeover or give-back, weekly usage reading and issues left, and on a line `Missing skills:` the skills of the map that are not installed on it, and on the `queue-dashboard` issue one `**[ex-drive]** Ready: #<n>` per issue that a drive could start and has not |
+| `**[ex-drive]**` | a drive: the comment that returns a stopped run on its issue, one starting with `**[ex-drive]** Labels:` on an issue that carries two or more labels of `skills`, a duplicate dashboard's closing comment, and on the `drive-dashboard` issue one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its plugin version, on a line `Needs:` the newer version it could not move to yet and why, on a line `Stop:` that it is stopping and what it waits for, or that it stopped, its runs, issues, announced takeover or give-back, weekly usage reading and issues left, and on a line `Missing skills:` the skills of the map that are not installed on it, and on the `queue-dashboard` issue one `**[ex-drive]** Ready: #<n>` per issue that a drive could start and has not |
 
 **A comment with no marker is from a human.** A skill reads it as one.
 
 `issue.sh design` takes a file whose last `## Files` section holds one line per part of a file the change touches,
 ``- `<path>`: append``, ``- `<path>`: section <name>`` or ``- `<path>`: wide``, and whose last `## Design review` section
 holds `None.` alone or one `- DR<k> taken|rejected (<path>, <path>): <title> — <reason>` line per finding. Only
-`issue.sh design` writes the design comment, and only `ex-deps` the `**[ex-deps]** Dependencies` record.
+`issue.sh design` writes the design comment, and only `deps` the `**[ex-deps]** Dependencies` record.
 
 **Any skill may post the files an issue changes.** Such a comment has its marker on line 1, `Issue text: <fingerprint>`
 on line 3, and a last `## Files` section with only lines of the three shapes above. The design comment is one. The
 fingerprint is the SHA-256, in lowercase hex, of the JSON array `[3,<title>,<body>]` in UTF-8, with no carriage returns
 in the body, no spaces between the items and no line break at the end. It is written as `JSON.stringify` writes it: only
 `"`, `\` and control characters are escaped, and every other character, such as Japanese, `<` or `/`, stands as it is.
-`ex-deps` and `ex-drive` compare an issue by the latest posted comment of this shape whose fingerprint is that of the
+`deps` and `drive` compare an issue by the latest posted comment of this shape whose fingerprint is that of the
 issue's present text, and by its record when there is none.
 
 An issue that carries the `**[plan-issues]** Cut` comment, `filing <k> of <total>` or `complete`, is never cut again.
@@ -177,7 +180,7 @@ single commands, which a rule can match.
 
 **Every write you make yourself to an issue, a relationship, a label or a comment goes through `issue.sh`**, which is
 `<plugin>/scripts/issue.sh`, next to `planned-issue.sh`. A script that writes as part of its own work, such as
-`flow.sh decisions` or the scripts of `ex-deps`, `ex-drive` and `explain-decision`, writes by itself. Reads stay with `gh` and `planned-issue.sh`. `issue.sh --help` gives each
+`flow.sh decisions` or the script of `explain-decision`, writes by itself. Reads stay with `gh` and `planned-issue.sh`. `issue.sh --help` gives each
 subcommand, the output of each write, each stop with what it adds, and the order of the checks.
 
 **What a stop asks of the model.** A stop prints `status` `stop` with a `reason`; exit 1 is handled as a command that

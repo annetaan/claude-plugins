@@ -1,5 +1,4 @@
 import { CUT_COMMENT } from "./comment-markers.ts";
-import { blockersOf, findCycle, reachOf, type Edge } from "./deps-graph.ts";
 import { field, parseJson } from "./pr-checks.ts";
 import { escapeRegExp, splitLines, squeeze } from "./text.ts";
 
@@ -62,6 +61,66 @@ const partOf = (value: unknown): CutPart | null => {
   return isText(id) && PART_ID.test(id) && isText(title) && isText(body) && isTexts(waitsOn)
     ? { id, title, body, waitsOn }
     : null;
+};
+
+type Edge = { readonly blocked: number; readonly by: number };
+
+const unique = (numbers: readonly number[]): readonly number[] =>
+  [...new Set(numbers)].toSorted((a, b) => a - b);
+
+const blockersOf = (edges: readonly Edge[]): ReadonlyMap<number, readonly number[]> => {
+  const out = new Map<number, number[]>();
+  for (const edge of edges) {
+    out.set(edge.blocked, [...(out.get(edge.blocked) ?? []), edge.by]);
+  }
+  return out;
+};
+
+const findCycle = (edges: readonly Edge[]): readonly number[] => {
+  const blockers = blockersOf(edges);
+  const done = new Set<number>();
+  const path: number[] = [];
+  const visit = (n: number): readonly number[] => {
+    path.push(n);
+    for (const m of unique(blockers.get(n) ?? [])) {
+      if (path.includes(m)) {
+        return [...path.slice(path.indexOf(m)), m];
+      }
+      if (!done.has(m)) {
+        const found = visit(m);
+        if (found.length > 0) {
+          return found;
+        }
+      }
+    }
+    path.pop();
+    done.add(n);
+    return [];
+  };
+  for (const start of unique(edges.map((edge) => edge.blocked))) {
+    if (!done.has(start)) {
+      const found = visit(start);
+      if (found.length > 0) {
+        return found;
+      }
+    }
+  }
+  return [];
+};
+
+const reachOf = (
+  next: ReadonlyMap<number, readonly number[]>,
+  from: number,
+): ReadonlySet<number> => {
+  const reached = new Set<number>();
+  const todo = [...(next.get(from) ?? [])];
+  for (let n = todo.pop(); n !== undefined; n = todo.pop()) {
+    if (n !== from && !reached.has(n)) {
+      reached.add(n);
+      todo.push(...(next.get(n) ?? []));
+    }
+  }
+  return reached;
 };
 
 const numberOf = (id: string): number => Number(id.slice("PI".length));

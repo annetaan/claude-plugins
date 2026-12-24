@@ -1,17 +1,17 @@
 import { isDeepStrictEqual } from "node:util";
-import { DEPS_TRIES, depsLockOf } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
+import { DEPS_TRIES, depsLockOf } from "../plugins/drive-issues/scripts/pure/deps-dashboard.ts";
 import {
   claimStep,
   type ClaimAction,
   type ClaimEnd,
   type ClaimNext,
   type Move,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/claim.ts";
 import {
   contestedIssuesOf,
   silentMachinesOf,
   takeable,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/dashboard.ts";
 import {
   giveBackStep,
   wayOf,
@@ -19,9 +19,13 @@ import {
   type GiveBackEnd,
   type GiveBackNext,
   type Way,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/give-back.ts";
-import { plan, roundOf, type Plan } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
-import { takenFrom } from "../plugins/annetaan/skills/ex-drive/scripts/pure/standing.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/give-back.ts";
+import {
+  plan,
+  roundOf,
+  type Plan,
+} from "../plugins/drive-issues/skills/drive/scripts/pure/pick.ts";
+import { takenFrom } from "../plugins/drive-issues/skills/drive/scripts/pure/standing.ts";
 import {
   claimFrom,
   heartbeatsFrom,
@@ -75,7 +79,7 @@ export const REQUIRED: Readonly<Record<string, readonly string[]>> = {
     "exited",
   ],
   "held back": ["current", "nothing due", "something due"],
-  "ex-deps phase": ["start", "going", "pick", "pick by the own count"],
+  "deps phase": ["start", "going", "pick", "pick by the own count"],
   terminal: ["stays", "removed", "Release", "Return", "Finish"],
   claim: ["free", "orphan", "takeover"],
   TakeoverCheck: ["goes on", "orphan goes on", "dropped"],
@@ -261,7 +265,7 @@ const stepsOfWay = (way: Way, told: boolean, login: string): readonly string[] =
 
 const picksIn = ({ starts, shared }: Plan): string => {
   if (starts.some(({ kind }) => kind === "deps")) {
-    return "ex-deps";
+    return "deps";
   }
   return starts.length + shared.length === 0 ? "nothing" : "runs";
 };
@@ -407,7 +411,7 @@ const tickCompared = (world: World, next: World, login: string): readonly Compar
       code: { behind: tick.behind, starts: picksIn(plan(tick)) },
     },
     {
-      decision: "ex-deps phase",
+      decision: "deps phase",
       row: phaseRow(model, world, machine),
       input: {
         ...readingInput,

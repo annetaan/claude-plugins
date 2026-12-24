@@ -17,8 +17,8 @@ import {
   ownVersion,
   updated,
   type Installed,
-} from "../plugins/annetaan/scripts/plugin-copy.ts";
-import { autoUpdateOf, type JsonFile } from "../plugins/annetaan/scripts/pure/auto-update.ts";
+} from "../plugins/drive-issues/scripts/plugin-copy.ts";
+import { autoUpdateOf, type JsonFile } from "../plugins/drive-issues/scripts/pure/auto-update.ts";
 
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), "plugin-copy-")));
 after(() => {
@@ -30,7 +30,7 @@ const copyAt = (name: string, version: string): string => {
   mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
   writeFileSync(
     join(dir, ".claude-plugin/plugin.json"),
-    JSON.stringify({ name: "annetaan", version }),
+    JSON.stringify({ name: "drive-issues", version }),
   );
   return dir;
 };
@@ -40,7 +40,7 @@ test("ownVersion calls a copy in a directory named after its version released, a
     version: "0.162.0",
     released: true,
   });
-  for (const name of ["annetaan", "0.161.0"]) {
+  for (const name of ["drive-issues", "0.161.0"]) {
     assert.deepEqual(ownVersion(copyAt(name, "0.162.0")), { version: "0.162.0", released: false });
   }
 });
@@ -151,7 +151,7 @@ const cached = (version: string): string => copyAt(join("cache", version), versi
 const plugin = cached("0.9.0");
 
 const listed = (version: string, more: Readonly<Record<string, unknown>> = {}) => ({
-  id: "annetaan@annetaan",
+  id: "drive-issues@annetaan",
   version,
   scope: "user",
   enabled: true,
@@ -177,7 +177,7 @@ test("installedCopy finds the highest enabled copy beside its own directory", ()
   cached("0.10.0");
   assert.deepEqual(installedAmong(listed("0.9.0")), {
     kind: "installed",
-    id: "annetaan@annetaan",
+    id: "drive-issues@annetaan",
     scope: "user",
     version: "0.9.0",
     dir: plugin,
@@ -256,7 +256,7 @@ test("updated runs the update with the id and the scope alone, and says why one 
     main,
     "plugin",
     "update",
-    "annetaan@annetaan",
+    "drive-issues@annetaan",
     "--scope",
     "project",
     "--json",
