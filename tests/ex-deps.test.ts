@@ -13,12 +13,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { triesOf } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
+import { triesOf } from "../plugins/drive-issues/scripts/pure/deps-dashboard.ts";
 import {
   fingerprintOf,
   renderRecord,
   type FileTouch,
-} from "../plugins/annetaan/scripts/pure/deps-record.ts";
+} from "../plugins/drive-issues/scripts/pure/deps-record.ts";
 import { designComment } from "../plugins/annetaan/scripts/pure/design-review.ts";
 import {
   callsPath,
@@ -37,10 +37,10 @@ import {
 } from "./ex-deps-fakes.ts";
 import { fakeCommands } from "./fake-commands.ts";
 
-const plugin = join(import.meta.dirname, "../plugins/annetaan");
-const script = join(plugin, "skills/ex-deps/scripts/deps.sh");
+const plugin = join(import.meta.dirname, "../plugins/drive-issues");
+const script = join(plugin, "skills/deps/scripts/deps.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "ex-deps-"));
+const tmp = mkdtempSync(join(tmpdir(), "deps-"));
 after(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
@@ -93,25 +93,38 @@ const headSha = (): string =>
     encoding: "utf8",
   }).stdout.trim();
 
-const SETTING = join(work, ".claude/annetaan-settings.md");
+const SETTING = join(work, ".claude/drive-issues-settings.md");
 
-const setSetting = (text: string | null): void => {
+const FEATURE_ONLY =
+  "skills:\n  - label: feature\n    skill: annetaan:ex-workflow\n    for: every change\n    default: true";
+
+const settingNow = (): string | null =>
+  existsSync(SETTING) ? readFileSync(SETTING, "utf8") : null;
+
+const commitSetting = (text: string | null): void => {
+  if (text === settingNow()) {
+    return;
+  }
   if (text === null) {
-    if (existsSync(SETTING)) {
-      git("rm", "-q", ".claude/annetaan-settings.md");
-      git("commit", "-q", "-m", "drop the setting");
-    }
+    git("rm", "-q", ".claude/drive-issues-settings.md");
+    git("commit", "-q", "-m", "drop the setting");
   } else {
     mkdirSync(join(work, ".claude"), { recursive: true });
     writeFileSync(SETTING, text);
-    git("add", ".claude/annetaan-settings.md");
+    git("add", ".claude/drive-issues-settings.md");
     git("commit", "-q", "-m", "the setting");
   }
   git("push", "-q", "origin", "main");
 };
 
-const settingsWith = (excludeLabels: string): string =>
-  `---\nlevel: standard\nrunners:\n  workflow-design: claude\nexpress: true\n${excludeLabels}\nmerge-resolver: bash resolve.sh\nevaluated: 2026-12-07\nreview-by: 2099-01-01\n---\n\nHeld back.\n`;
+const settingsWith = (lines: string): string =>
+  `---\n${lines}\n${/^skills:/mu.test(lines) ? "" : `${FEATURE_ONLY}\n`}notes: held back\n---\n\nHeld back.\n`;
+
+const DEFAULT_SETTING = `---\n${FEATURE_ONLY}\n---\n`;
+
+const setSetting = (text: string | null): void => {
+  commitSetting(text ?? DEFAULT_SETTING);
+};
 
 const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
   number,
@@ -165,7 +178,7 @@ const lockComment = (id: number, login: string, agoMs: number): FakeComment => (
   updated_at: ago(agoMs),
 });
 const dashboardIssue = (number: number, more: Partial<FakeIssue> = {}): FakeIssue =>
-  plain(number, { title: "ex-deps dashboard", body: "", labels: ["deps-dashboard"], ...more });
+  plain(number, { title: "deps dashboard", body: "", labels: ["deps-dashboard"], ...more });
 const locksOn = (n: number): readonly FakeComment[] =>
   fakeState()
     .issues.find((i) => i.number === n)
@@ -551,8 +564,8 @@ test("a cycle no judged issue is on is not sent back", () => {
 test("a judge past its time, one that exits 1 and one with no structured output end ok with every stale issue named, one call and no lock", () => {
   setSetting(null);
   const cases: readonly (readonly [Turn, string, Readonly<Record<string, string>>])[] = [
-    [{ sleepMs: 20_000 }, "cut off at its time limit:", { EX_DEPS_JUDGE_MS: "1000" }],
-    [{ late: true, sleepMs: 20_000 }, "cut off at its time limit:", { EX_DEPS_JUDGE_MS: "2000" }],
+    [{ sleepMs: 20_000 }, "cut off at its time limit:", { DEPS_JUDGE_MS: "1000" }],
+    [{ late: true, sleepMs: 20_000 }, "cut off at its time limit:", { DEPS_JUDGE_MS: "2000" }],
     [{ exit: 1, stderr: "the model is down" }, "exit 1: the model is down", {}],
     [{ late: true, exit: 1, stderr: "lost" }, "exit 1: lost", {}],
     [{ stdout: JSON.stringify({ result: "No answer\nhere" }) }, "No answer here", {}],
@@ -601,7 +614,7 @@ test("no problem is sent back with less than a minute of the judge's time left",
   setSetting(null);
   setup([plain(1), plain(2), dashboardIssue(50)]);
   judgeTurns({ leaveOut: [2] });
-  const got = deps({ ...env, EX_DEPS_JUDGE_MS: "59000" });
+  const got = deps({ ...env, DEPS_JUDGE_MS: "59000" });
   assert.deepEqual(partOf(String(got["report"]), "Not judged"), [
     `- ${url(2)}`,
     "  - the judgement has no entry for it",
@@ -656,7 +669,7 @@ test("a label exclude-labels names at origin's default branch leaves an issue ou
   setSetting(settingsWith("exclude-labels: [idea]"));
   writeFileSync(SETTING, settingsWith("exclude-labels: [other]"));
   const report = run();
-  git("checkout", "-q", "--", ".claude/annetaan-settings.md");
+  git("checkout", "-q", "--", ".claude/drive-issues-settings.md");
   assert.deepEqual(partOf(report, "Removed"), [removed(2, 1, "out of the set")]);
   assert.deepEqual(partOf(report, "Waiting on you"), [`- ${url(3)} waits on ${url(1)}`]);
   assert.deepEqual([blockedBy(2), blockedBy(3)], [[], [1]]);
@@ -677,7 +690,8 @@ test("a setting that cannot be read stops settings with its problems and writes 
     setSetting(settingsWith(line));
     setup([plain(1)], { ask: false });
     const message = stopped("settings");
-    assert.ok(message.endsWith(`\n- .claude/annetaan-settings.md: ${problem}`), message);
+    assert.ok(message.endsWith(`\n- .claude/drive-issues-settings.md: ${problem}`), message);
+    assert.match(message, /\/drive-issues:settings sets \.claude\/drive-issues-settings\.md up/u);
     assert.deepEqual([logged(), calls()], [[], []]);
   }
   setSetting(null);
@@ -930,7 +944,7 @@ test("a run creates the deps-dashboard issue, writes the report into its body af
   setup([plain(1), plain(2)]);
   run({ 1: { files: ["a.ts"] }, 2: { files: ["a.ts"], needs: [1] } });
   const created = fakeState().issues.find((i) => i.number === 1001);
-  assert.deepEqual([created?.title, created?.labels], ["ex-deps dashboard", ["deps-dashboard"]]);
+  assert.deepEqual([created?.title, created?.labels], ["deps dashboard", ["deps-dashboard"]]);
   assert.match(bodyOf(1001), new RegExp(`^Last run: me, \\S+, at ${headSha()}, `, "mu"));
   const needs = "## Needs\n\n- #2 waits on #1: #2 uses #1\n";
   assert.ok(bodyOf(1001).includes(needs), bodyOf(1001));
@@ -1033,7 +1047,7 @@ test("a gh call that fails leaves no lock comment behind", () => {
   }
 });
 
-test("a run keeps the lowest open deps-dashboard, reopens a closed one, and closes a duplicate with an ex-deps comment", () => {
+test("a run keeps the lowest open deps-dashboard, reopens a closed one, and closes a duplicate with a deps comment", () => {
   setSetting(null);
   setup([
     judgedIssue(1, [], []),
@@ -1277,12 +1291,28 @@ test("with one skill no label is written", () => {
   setSetting(null);
 });
 
+test("without a skills list a run stops settings, names the file, and takes no lock", () => {
+  for (const [text, problem] of [
+    [null, "the file is missing"],
+    ["---\nexclude-labels: [idea]\n---\n", "there is no skills list"],
+    ["---\nskills:\n---\n", "skills has no entry"],
+  ] as const) {
+    commitSetting(text);
+    setup([plain(1), dashboardIssue(50)], { ask: false });
+    const message = stopped("settings");
+    assert.ok(message.endsWith(`:\n- .claude/drive-issues-settings.md: ${problem}`), message);
+    assert.match(message, /\/drive-issues:settings sets \.claude\/drive-issues-settings\.md up/u);
+    assert.deepEqual([logged(), calls()], [[], []]);
+  }
+  setSetting(null);
+});
+
 test("a malformed skills list stops settings and writes nothing", () => {
   const bad = "skills:\n  - label: feature\n    skill: annetaan:ex-workflow\n    default: true";
   const problem =
-    "- .claude/annetaan-settings.md: skills entry 1 (feature): for is missing or empty";
+    "- .claude/drive-issues-settings.md: skills entry 1 (feature): for is missing or empty";
   const excluded =
-    "- .claude/annetaan-settings.md: exclude-labels is not a list of label names, such as [wontfix, idea]";
+    "- .claude/drive-issues-settings.md: exclude-labels is not a list of label names, such as [wontfix, idea]";
   for (const [lines, problems] of [
     [bad, problem],
     [`${bad}\nexclude-labels: idea`, `${excluded}\n${problem}`],

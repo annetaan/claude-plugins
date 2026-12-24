@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   compareVersions,
-  pluginVersionOf,
   versionOf,
   versionText,
 } from "../plugins/annetaan/scripts/pure/version.ts";
+import { pluginVersionOf } from "../plugins/drive-issues/scripts/pure/version.ts";
 
 const MALFORMED = ["v0.1.0", "0.1", "0.1.0-beta", "", "0.1.0 and more", "0.1.0\n", "0.1.0.0"];
 

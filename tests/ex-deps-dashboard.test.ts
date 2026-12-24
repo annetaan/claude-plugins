@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { DashboardComment } from "../plugins/annetaan/scripts/pure/dashboards.ts";
+import type { DashboardComment } from "../plugins/drive-issues/scripts/pure/dashboards.ts";
 import {
   attempted,
   DEPS_LOCK_TTL_MS,
@@ -12,8 +12,8 @@ import {
   renderDepsLock,
   triesOf,
   withStale,
-} from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
-import type { PluginVersion } from "../plugins/annetaan/scripts/pure/version.ts";
+} from "../plugins/drive-issues/scripts/pure/deps-dashboard.ts";
+import type { PluginVersion } from "../plugins/drive-issues/scripts/pure/version.ts";
 
 const VERSION: PluginVersion = { version: "0.162.0", released: true };
 
@@ -100,7 +100,7 @@ const headingsOf = (body: string): readonly string[] =>
 
 test("renderDepsDashboard renders each list in order and None. for an empty one", () => {
   const before = renderDepsDashboard(null);
-  assert.match(before, /No ex-deps run has finished yet\./u);
+  assert.match(before, /No deps run has finished yet\./u);
   assert.deepEqual(headingsOf(before), ["Stale"]);
   const empty = renderDepsDashboard(EMPTY);
   assert.match(empty, /^Last run: me, 2026-12-18T12:00:00.000Z, at abc, plugin 0\.162\.0$/mu);

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { RunResult } from "../plugins/annetaan/scripts/command.ts";
-import { loopStep } from "../plugins/annetaan/skills/ex-drive/scripts/pure/loop.ts";
+import type { RunResult } from "../plugins/drive-issues/scripts/command.ts";
+import { loopStep } from "../plugins/drive-issues/skills/drive/scripts/pure/loop.ts";
 
 const printing = (answer: unknown): RunResult => ({
   code: 0,

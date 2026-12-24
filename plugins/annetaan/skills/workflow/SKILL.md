@@ -5,7 +5,7 @@ description: Runs one implementation end to end: design and a plan of tasks, the
 
 # workflow
 
-**A run is an ordered plan of tasks.** The design session writes the design and `<WORKDIR>/plan.md`, the tasks in order, each one a reviewer can judge without reading the others, and a request with nothing to gain from a split is a plan of one task. One implementation session implements the tasks in order, the review rounds read each task on its own, and each approved task becomes one commit (`loop.md`). A request too large for one review is carried as several tasks in one run and one pull request. Only a run that `ex-drive` started may hand its issue to `plan-issues` instead, when parts of it can run in parallel (**A cut, or nothing left** in `standalone.md`).
+**A run is an ordered plan of tasks.** The design session writes the design and `<WORKDIR>/plan.md`, the tasks in order, each one a reviewer can judge without reading the others, and a request with nothing to gain from a split is a plan of one task. One implementation session implements the tasks in order, the review rounds read each task on its own, and each approved task becomes one commit (`loop.md`). A request too large for one review is carried as several tasks in one run and one pull request. Only a drive's run may hand its issue to `plan-issues` instead, when parts of it can run in parallel (**A cut, or nothing left** in `standalone.md`).
 
 You are the main session, and you are the **orchestrator.** Sub-agents design, implement and review. You pass work between them and you are the only window onto the human.
 
@@ -227,7 +227,7 @@ Read it when it exists and Write it whole with the earlier lines kept, because W
 ## A question to the user
 
 **In an express run, once `flow.sh begin` printed `ok`, post each question on the issue before you ask it**, with
-`AskUserQuestion` or by ending the turn, also a question no step names. `ex-drive` closes the tab of a run that stops,
+`AskUserQuestion` or by ending the turn, also a question no step names. A drive closes the tab of a run that stops,
 with the question on it. Write every question still unanswered, also those of `<WORKDIR>/design.md`, to
 `<WORKDIR>/stopped.md`, then post it:
 

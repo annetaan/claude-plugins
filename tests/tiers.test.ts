@@ -90,7 +90,7 @@ test("touchedBy gives verify for the lock, clock, fetch and worktree paths and n
 
 test("touchedBy gives model for what the model check reads, and replay too for what both read", () => {
   for (const path of [
-    "plugins/annetaan/skills/ex-drive/model/coordination.qnt",
+    "plugins/drive-issues/skills/drive/model/coordination.qnt",
     "pnpm-lock.yaml",
     ".github/actions/quint-evaluator/action.yml",
   ]) {
@@ -100,7 +100,7 @@ test("touchedBy gives model for what the model check reads, and replay too for w
   for (const path of [
     "package.json",
     "tests/run.ts",
-    "plugins/annetaan/skills/ex-drive/model/README.md",
+    "plugins/drive-issues/skills/drive/model/README.md",
   ]) {
     assert.deepEqual(touchedBy([path]), NONE, path);
   }
@@ -126,14 +126,14 @@ const closureOf = (entries: readonly string[]): readonly string[] => {
 test("touchedBy gives replay for each file the replay runs", () => {
   const reached = closureOf(["tests/ex-drive-replay.ts"]);
   for (const name of ["claim", "dashboard", "give-back", "pick", "standing"]) {
-    assert.ok(reached.includes(`plugins/annetaan/skills/ex-drive/scripts/pure/${name}.ts`), name);
+    assert.ok(reached.includes(`plugins/drive-issues/skills/drive/scripts/pure/${name}.ts`), name);
   }
   assert.deepEqual(
     reached.filter((path) => !touchedBy([path]).replay),
     [],
   );
   assert.deepEqual(touchedBy(["tests/ex-drive-replay.sh"]), { ...NONE, replay: true });
-  assert.deepEqual(touchedBy(["plugins/annetaan/skills/ex-drive/scripts/pure/report.ts"]), {
+  assert.deepEqual(touchedBy(["plugins/drive-issues/skills/drive/scripts/pure/report.ts"]), {
     ...NONE,
     replay: true,
   });
@@ -141,8 +141,8 @@ test("touchedBy gives replay for each file the replay runs", () => {
 
 test("touchedBy gives no replay for a plugin script the replay does not run", () => {
   for (const path of [
-    "plugins/annetaan/scripts/pure/pmset.ts",
-    "plugins/annetaan/skills/ex-drive/scripts/drive.ts",
+    "plugins/drive-issues/scripts/pure/pmset.ts",
+    "plugins/drive-issues/skills/drive/scripts/drive.ts",
     "tests/ex-drive-pick.test.ts",
   ]) {
     assert.deepEqual(touchedBy([path]), NONE, path);

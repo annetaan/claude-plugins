@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { SkillEntry } from "../plugins/annetaan/scripts/pure/settings-file.ts";
+import type { SkillEntry } from "../plugins/drive-issues/scripts/pure/settings-file.ts";
 import {
   machinesOf,
   parseHeartbeats,
@@ -10,14 +10,14 @@ import {
   skillWaitsOf,
   snapshotOf,
   type Stop,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
-import type { MacSleep } from "../plugins/annetaan/scripts/pmset.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/dashboard.ts";
+import type { MacSleep } from "../plugins/drive-issues/scripts/pmset.ts";
 import type {
   Holding,
   OpenIssue,
   StartWait,
   Wait,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/pick.ts";
 import {
   hasEvents,
   reportKeyOf,
@@ -34,7 +34,7 @@ import {
   type StopReason,
   type Subcommand,
   type Telling,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/report.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/report.ts";
 
 const issue = (n: number): string => `https://github.com/o/r/issues/${n}`;
 const pull = (n: number): string => `https://github.com/o/r/pull/${n}`;
@@ -151,7 +151,7 @@ const going = (events: Events = NO_EVENTS): GoodReport => ({
       terminal: "t6",
       session: "proj: #6",
     },
-    { kind: "deps", issue: null, url: null, terminal: "t7", session: "proj: ex-deps" },
+    { kind: "deps", issue: null, url: null, terminal: "t7", session: "proj: deps" },
   ],
   left: [{ issue: 8, url: issue(8), to: "rival" }],
   going: [{ ...listing(10), status: "working" }],
@@ -306,14 +306,14 @@ const STARTS: readonly StartReport[] = [
   {
     status: "started",
     terminal: "t9",
-    tab: "ex-drive",
+    tab: "drive-issues",
     runs: 3,
     keep: 10,
   },
   {
     status: "restarted",
     terminal: "t9",
-    tab: "ex-drive",
+    tab: "drive-issues",
     runs: 2,
     keep: 5,
   },
@@ -379,7 +379,7 @@ const hasNot = (text: string, part: string): void => {
 
 const EVENT_LINES = [
   `- /annetaan:ex-workflow on ${issue(11)} finished, and its tab is closed.`,
-  "- /annetaan:ex-deps finished, and its tab is closed.",
+  "- /drive-issues:deps finished, and its tab is closed.",
   `- Handed back the run on ${issue(12)} with the label ask: the run asked a question.`,
   "  Read the **[ex-drive]** comment on it, update the issue and remove ask to give it back to the drives.",
   `- Closed the tab on ${issue(13)} because another machine or a person holds that issue now, or another machine is taking it over.`,
@@ -404,7 +404,7 @@ test("the events telling says only the started, closed, returned, superseded, cu
     [
       `- Started /annetaan:ex-workflow on ${issue(5)} as "proj: #5" in the Claude app.`,
       `- Started /annetaan:ex-workflow on ${issue(6)} as "proj: #6" in the Claude app.`,
-      '- Started /annetaan:ex-deps as "proj: ex-deps" in the Claude app.',
+      '- Started /drive-issues:deps as "proj: deps" in the Claude app.',
       ...EVENT_LINES,
     ].join("\n"),
   );
@@ -512,16 +512,16 @@ test("the digest names both versions of a text the drive gave up, and speaks of 
     const text = told(deps);
     has(
       text,
-      `- The drive started ex-deps 2 times or more for each of these and still reads them as not judged: ${issue(21)} ${issue(22)}\n`,
+      `- The drive started deps 2 times or more for each of these and still reads them as not judged: ${issue(21)} ${issue(22)}\n`,
     );
     has(
       text,
-      `  This drive runs plugin version 0.2.0. The last ex-deps run that finished ran plugin version ${named}.\n`,
+      `  This drive runs plugin version 0.2.0. The last deps run that finished ran plugin version ${named}.\n`,
     );
     has(text, "and tries an issue again once it is edited.");
     assert.equal(text.includes(difference), deps !== "0.2.0");
   }
-  has(told("0.2.0"), "Run /annetaan:ex-deps yourself to see why.");
+  has(told("0.2.0"), "Run /drive-issues:deps yourself to see why.");
 });
 
 test("the digest tells the merged pull requests, each wait and that the drive goes on", () => {
@@ -532,8 +532,8 @@ test("the digest tells the merged pull requests, each wait and that the drive go
     `  It closes ${issue(41)} ${issue(42)}`,
     `- ${pull(43)} "Plain"`,
     "Waits on you:",
-    `- ex-deps tried 2 times to judge each of these and failed: ${issue(21)} ${issue(22)}`,
-    "  The drive starts none of them until ex-deps has judged it, and tries an issue again once it is edited. You can also run /annetaan:ex-deps yourself.",
+    `- deps tried 2 times to judge each of these and failed: ${issue(21)} ${issue(22)}`,
+    "  The drive starts none of them until deps has judged it, and tries an issue again once it is edited. You can also run /drive-issues:deps yourself.",
     `- ${issue(23)} holds back ${issue(24)}`,
     "  Answer it and close it.",
     `- No drive runs ${issue(28)} because`,
@@ -574,12 +574,12 @@ test("start tells the drive, its usage line and the Mac advice for each case", (
     }
   }
   const started = startText(STARTS[0] as StartReport, null);
-  has(started, "The drive runs in the tab ex-drive, terminal t9, with 3 runs at once.");
+  has(started, "The drive runs in the tab drive-issues, terminal t9, with 3 runs at once.");
   has(started, "20% of the 5-hour usage window and 10% of the 7-day one stay unused");
   has(started, "by the 7-day window alone on a plan with no 5-hour limit");
   has(
     started,
-    "It prints its reports in that tab, in English, and the drive-dashboard issue on GitHub shows what goes on. /annetaan:ex-drive stop ends it.",
+    "It prints its reports in that tab, in English, and the drive-dashboard issue on GitHub shows what goes on. /drive-issues:drive stop ends it.",
   );
   hasNot(started, "was there");
   const restarted = startText(STARTS[1] as StartReport, null);
@@ -619,28 +619,31 @@ test("each stop says what it means and what to do after start and after serve, w
       assert.equal(text.split("\n")[0], `${OPENS[during]}${STOP_MEANINGS[reason]}.`);
       has(text, 'Detail: "a \\"b\\"\\nc"');
       if (reason === "not-drive") {
-        has(text, "Start the drive with /annetaan:ex-drive: serve runs only in its tab.");
+        has(text, "Start the drive with /drive-issues:drive: serve runs only in its tab.");
       } else if (reason === "stopped") {
-        has(text, "/annetaan:ex-drive starts a new drive.");
+        has(text, "/drive-issues:drive starts a new drive.");
         has(text, "Nothing typed in this tab starts a round again, and you can close the tab.");
         hasNot(text, "Fix it");
       } else if (reason === "session") {
-        has(text, "Once its runs are done, close its tab and run /annetaan:ex-drive.");
+        has(text, "Once its runs are done, close its tab and run /drive-issues:drive.");
         hasNot(text, "Fix it");
       } else if (during === "start") {
-        has(text, "Fix it and run /annetaan:ex-drive again.");
+        has(text, "Fix it and run /drive-issues:drive again.");
       } else if (during === "stop") {
-        has(text, "Fix it and run /annetaan:ex-drive stop again.");
+        has(text, "Fix it and run /drive-issues:drive stop again.");
       } else {
         has(
           text,
-          "Fix it, then run /annetaan:ex-drive, or type something in the drive's tab and press Enter, so that it looks again.",
+          "Fix it, then run /drive-issues:drive, or type something in the drive's tab and press Enter, so that it looks again.",
         );
       }
     }
   }
   hasNot(stopMessage("settings", "start", ""), "Detail");
-  has(STOP_MEANINGS.settings, "has no front matter");
+  for (const during of ["start", "serve", "up", "loop"] as const) {
+    has(stopMessage("settings", during, ""), "/drive-issues:settings sets the file up or mends it");
+  }
+  has(STOP_MEANINGS.settings, "has no skills list");
   has(STOP_MEANINGS["gh-auth"], "gh auth login");
 });
 
@@ -654,14 +657,14 @@ test("stopping tells what the drive waits for, how to take it back, and once mor
       "It still waits for:",
       `- ${issue(10)}`,
       `- ${issue(12)}`,
-      "- ex-deps",
-      "/annetaan:ex-drive takes the stop back.",
+      "- deps",
+      "/drive-issues:drive takes the stop back.",
     ].join("\n"),
   );
   const none: GoodReport = { ...some, going: [] };
   has(
     reportText(none, "full"),
-    "Nothing of it works any more, and it ends at its next look.\n/annetaan:ex-drive takes the stop back.",
+    "Nothing of it works any more, and it ends at its next look.\n/drive-issues:drive takes the stop back.",
   );
   assert.equal(reportKeyOf(some), reportKeyOf({ ...some, going: some.going.toReversed() }));
   const lists = [
@@ -948,9 +951,9 @@ const RUN_WAIT_LINES = [
 ].join("\n");
 
 const DEPS_WAIT_LINE =
-  "The drive waits for ex-deps, which is running, and picks issues once it has ended.";
+  "The drive waits for deps, which is running, and picks issues once it has ended.";
 
-test("a report says which issues wait for which run, or that the drive waits for ex-deps, with the free slots", () => {
+test("a report says which issues wait for which run, or that the drive waits for deps, with the free slots", () => {
   for (const report of [going(), waiting(), idle(FULL_DIGEST)]) {
     for (const [startWait, lines] of [
       [RUN_WAIT, RUN_WAIT_LINES],
@@ -976,7 +979,7 @@ test("a report says which issues wait for which run, or that the drive waits for
   assert.equal(reportText(idling, "full").split("\n")[0], "0 of 3 runs are going.");
 });
 
-test("the key changes with the waiting issues, the run they wait for and ex-deps, and not with the number of free slots", () => {
+test("the key changes with the waiting issues, the run they wait for and deps, and not with the number of free slots", () => {
   for (const report of [going(), waiting(), idle(FULL_DIGEST)]) {
     const keyOf = (startWait: StartWait | null, free = 1): string =>
       reportKeyOf({ ...report, free, startWait } as GoodReport);

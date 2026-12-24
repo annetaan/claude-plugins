@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Installed } from "../plugins/annetaan/scripts/plugin-copy.ts";
-import type { PluginVersion } from "../plugins/annetaan/scripts/pure/version.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { lastRunOf } from "../plugins/drive-issues/scripts/pure/deps-dashboard.ts";
+import type { Installed } from "../plugins/drive-issues/scripts/plugin-copy.ts";
+import type { PluginVersion } from "../plugins/drive-issues/scripts/pure/version.ts";
 import {
   candidatesOf,
   comeFailed,
@@ -14,12 +17,12 @@ import {
   type Labelled,
   type Moves,
   type Step,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/move.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/move.ts";
 import {
   MOVES_LABEL,
   movesLine,
   movesOf,
-} from "../plugins/annetaan/skills/ex-drive/scripts/pure/herdr.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/herdr.ts";
 
 const NOW = Date.parse("2026-12-18T00:00:00Z");
 
@@ -37,7 +40,7 @@ type InstalledPlugin = Installed & { readonly kind: "installed" };
 
 const installed = (version: string, more: Partial<InstalledPlugin> = {}): InstalledPlugin => ({
   kind: "installed",
-  id: "annetaan@annetaan",
+  id: "drive-issues@annetaan",
   scope: "user",
   ...copy(version),
   autoUpdate: true,
@@ -88,6 +91,22 @@ test("a drive is current while nothing newer is known, installed or worked in", 
   assert.deepEqual(step({ labelled: labelled("0.8.0") }), CURRENT);
   assert.deepEqual(step({ installed: { kind: "working-tree" } }), CURRENT);
   assert.deepEqual(step({ installed: { kind: "unread", error: "e" } }), CURRENT);
+});
+
+test("a drive at the version of plugin.json is current where the last deps run was of plugin 0.176.0", () => {
+  const { version } = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, "../plugins/drive-issues/.claude-plugin/plugin.json"),
+      "utf8",
+    ),
+  ) as { readonly version: string };
+  const lastRun = lastRunOf(
+    "Last run: cat, 2026-12-23T00:00:00.000Z, at 0123abc, plugin 0.176.0\n",
+  );
+  assert.deepEqual(lastRun, { version: released("0.176.0") });
+  const known = newestKnown([], null, lastRun);
+  assert.equal(known, "0.176.0");
+  assert.deepEqual(step({ own: released(version), installed: installed(version), known }), CURRENT);
 });
 
 test("versions are compared by their numbers and not by their text", () => {
@@ -205,7 +224,7 @@ test("an older copy that works in place of the labelled one starts nothing", () 
   });
 });
 
-test("newestKnown takes the highest released version of a live heartbeat, a live lock and the last ex-deps run", () => {
+test("newestKnown takes the highest released version of a live heartbeat, a live lock and the last deps run", () => {
   const heartbeat = (version: PluginVersion | null, stale = false) => ({ version, stale });
   assert.equal(newestKnown([], null, null), null);
   assert.equal(newestKnown([heartbeat(released("0.9.0"))], null, null), "0.9.0");

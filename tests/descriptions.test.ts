@@ -32,6 +32,7 @@ test("the scan finds every skill and agent file", () => {
   const files = frontmatterFiles().map((file) => relative(plugins, file));
   assert.ok(files.includes("annetaan/skills/workflow/SKILL.md"));
   assert.ok(files.includes("annetaan/agents/workflow-worker.md"));
+  assert.ok(files.includes("drive-issues/skills/settings/SKILL.md"));
   assert.ok(files.includes("remote-launcher/skills/start/SKILL.md"));
 });
 

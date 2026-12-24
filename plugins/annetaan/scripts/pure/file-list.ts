@@ -1,0 +1,74 @@
+import { createHash } from "node:crypto";
+import { fencedLines } from "./mentions.ts";
+import { splitLines } from "./text.ts";
+
+export type FileTouch =
+  | { readonly path: string; readonly kind: "append" }
+  | { readonly path: string; readonly kind: "section"; readonly section: string }
+  | { readonly path: string; readonly kind: "wide" };
+
+export const FILES_HEADING = "## Files";
+
+export const FILE_SHAPE = "- `<path>`: append|section <name>|wide";
+
+export type FileList = {
+  readonly files: readonly FileTouch[];
+  readonly malformed: readonly string[];
+};
+
+export type Fingerprinted = {
+  readonly title: string;
+  readonly body: string | null;
+};
+
+const FILE = /^- `([^`]+)`: (append|wide|section (.+))$/u;
+
+const FINGERPRINT_VERSION = 3;
+
+const withoutCr = (text: string | null): string => (text ?? "").replaceAll("\r", "");
+
+export const fingerprintOf = (issue: Fingerprinted): string =>
+  createHash("sha256")
+    .update(JSON.stringify([FINGERPRINT_VERSION, issue.title, withoutCr(issue.body)]))
+    .digest("hex");
+
+const touchOf = (line: string): FileTouch | null => {
+  const found = FILE.exec(line.trimEnd());
+  if (found === null) {
+    return null;
+  }
+  const [, path = "", scope, section] = found;
+  if (section !== undefined) {
+    return { path, kind: "section", section };
+  }
+  return { path, kind: scope === "append" ? "append" : "wide" };
+};
+
+export const issueTextLine = (fingerprint: string): string => `Issue text: ${fingerprint}`;
+
+const linesOf = (text: string): readonly string[] =>
+  splitLines(text).map((line) => line.replace(/\r+$/u, ""));
+
+export const sectionOf = (text: string, heading: string): readonly string[] | null => {
+  const all = linesOf(text);
+  const fenced = fencedLines(all);
+  const lines = all.filter((_, i) => !fenced.has(i + 1));
+  const start = lines.lastIndexOf(heading);
+  if (start === -1) {
+    return null;
+  }
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => line.startsWith("# ") || line.startsWith("## "));
+  return (end === -1 ? rest : rest.slice(0, end)).filter((line) => line.trim() !== "");
+};
+
+export const readFileList = (text: string): FileList => {
+  const body = sectionOf(text, FILES_HEADING) ?? [];
+  if (body.length === 0) {
+    return { files: [], malformed: [FILES_HEADING] };
+  }
+  return {
+    files: body.map(touchOf).filter((touch) => touch !== null),
+    malformed: body.filter((line) => touchOf(line) === null),
+  };
+};

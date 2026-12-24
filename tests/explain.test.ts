@@ -1,7 +1,15 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -620,6 +628,31 @@ test("run explains a new issue, replaces an explanation with no or an older vers
     ),
   );
   assert.equal(printed(["check"])["status"], "none");
+});
+
+test("run from a copy in a directory named after its version writes that version alone, and from any other a working tree", () => {
+  const annetaan = join(root, "plugins/annetaan");
+  const { version } = JSON.parse(
+    readFileSync(join(annetaan, ".claude-plugin/plugin.json"), "utf8"),
+  ) as { readonly version: string };
+  for (const [name, said] of [
+    [version, version],
+    ["0.0.1", `${version} (working tree)`],
+  ] as const) {
+    const copy = join(tmp, "cache", name);
+    cpSync(annetaan, copy, { recursive: true });
+    setup({ issues: [decision(1)] });
+    const result = spawnSync(join(copy, "skills/explain-decision/scripts/explain.sh"), ["run"], {
+      cwd: work,
+      env,
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const [posted] = (JSON.parse(readFileSync(stateFile, "utf8")) as FakeState).issues;
+    const body = posted?.comments[0]?.body ?? "";
+    assert.ok(body.endsWith(`\n\nannetaan ${said} / explain-decision 1\n`), body);
+  }
 });
 
 test("an old explanation is deleted only after the new one was posted", () => {

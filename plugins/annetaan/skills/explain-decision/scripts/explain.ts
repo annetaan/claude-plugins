@@ -1,15 +1,13 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { askClaude } from "../../../scripts/ask-claude.ts";
 import { pause } from "../../../scripts/clock.ts";
-import { environment, git, run, saidBy } from "../../../scripts/command.ts";
-import { commentDeleted } from "../../../scripts/dashboards.ts";
-import { originDefault, runOk } from "../../../scripts/open-issues.ts";
+import { environment, git, run, runOk, saidBy } from "../../../scripts/command.ts";
+import { fetchBranch } from "../../../scripts/fetch.ts";
 import { macSleep, type MacSleep } from "../../../scripts/pmset.ts";
-import { ownVersion } from "../../../scripts/plugin-copy.ts";
 import { requiredGh } from "../../../scripts/pure/gh-version.ts";
-import { versionText } from "../../../scripts/pure/version.ts";
+import { versionText, type PluginVersion } from "../../../scripts/pure/version.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import { drawPage, measurePage } from "./chrome.ts";
 import {
@@ -176,9 +174,24 @@ const waitMinutes = (why: string, minutes: number): void => {
   }
 };
 
+const DEFAULT_HEAD = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
+
+const originTip = (top: string): string => {
+  const listed = run(["git", "-C", top, "ls-remote", "--symref", "origin", "HEAD"]);
+  const branch = listed.code === 0 ? DEFAULT_HEAD.exec(listed.stdout)?.[1] : undefined;
+  if (branch === undefined) {
+    throw new Failure(`cannot tell origin's default branch: ${listed.stderr.trim()}`);
+  }
+  const fetched = fetchBranch(top, branch);
+  if (fetched.code !== 0) {
+    throw new Failure(`cannot fetch ${branch} from origin: ${fetched.stderr.trim()}`);
+  }
+  return git(top, ["rev-parse", `origin/${branch}`]).trim();
+};
+
 const writeRepository = (dir: string): void => {
   const top = git(".", ["rev-parse", "--show-toplevel"]).trim();
-  const { sha } = originDefault(top);
+  const sha = originTip(top);
   const noAttributes = git(top, ["hash-object", "-t", "tree", "--stdin"]).trim();
   const settings = git(top, ["config", "--null", "--name-only", "--list"]).split("\0");
   inTemporary((holder) => {
@@ -282,6 +295,13 @@ const drawImage = (dir: string): void => {
   drawPage(page, height, join(dir, IMAGE));
 };
 
+const ownVersion = (): PluginVersion => {
+  const { version } = JSON.parse(
+    readFileSync(join(plugin, ".claude-plugin/plugin.json"), "utf8"),
+  ) as { readonly version: string };
+  return { version, released: basename(plugin) === version };
+};
+
 const explain = (issue: DecisionIssue, nameWithOwner: string): Answer =>
   inTemporary((dir) => {
     const answer = writePage(writeMaterials(issue, nameWithOwner, dir), dir);
@@ -290,7 +310,7 @@ const explain = (issue: DecisionIssue, nameWithOwner: string): Answer =>
     writeFileSync(
       body,
       commentOf(issue.number, answer, {
-        plugin: versionText(ownVersion(plugin)),
+        plugin: versionText(ownVersion()),
         explanation: EXPLANATION_VERSION,
       }),
     );
@@ -314,6 +334,13 @@ const explain = (issue: DecisionIssue, nameWithOwner: string): Answer =>
   });
 
 type Named = Pick<DecisionIssue, "number" | "title" | "url">;
+
+const commentDeleted = (full: string, id: number): void => {
+  const result = run(["gh", "api", "-X", "DELETE", `repos/${full}/issues/comments/${id}`]);
+  if (result.code !== 0 && !result.stderr.includes("HTTP 404")) {
+    throw new Failure(`gh api -X DELETE comment ${id}: ${result.stderr.trim()}`);
+  }
+};
 
 const explainAll = (nameWithOwner: string, selection: Selection): string => {
   const explained: (Named & Answer & { readonly replaced: boolean })[] = [];

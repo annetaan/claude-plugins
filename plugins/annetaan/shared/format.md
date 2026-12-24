@@ -17,7 +17,7 @@ planned issue carries its reason: `whole` when the request is one planned issue,
 `parallel: <why>` when it is cut into two or more. At `plan-issues`'s approval, a person can still ask for one to be
 cut smaller.
 
-**A run that `ex-drive` started may cut its own issue**, for `parallel` alone and with no approval. That issue stays open
+**A run a drive started may cut its own issue**, for `parallel` alone and with no approval. That issue stays open
 and is blocked by each of its planned issues. Once they are merged, a run on it builds what is left, or closes it when
 nothing is. An issue is cut once, and a planned issue never is. None of these planned issues carries a `Roadmap:` line.
 
@@ -25,7 +25,7 @@ nothing is. An issue is cut once, and a planned issue never is. None of these pl
 picks it among the issues of the last stage: the one with the lowest PI id. With several issues in the last stage,
 the entry may leave the roadmap before a sibling merges. That is accepted.
 
-**A planned issue waits on another issue when it is blocked by it**, a planned one or any that `ex-deps` orders. That
+**A planned issue waits on another issue when it is blocked by it**, a planned one or any that `deps` orders. That
 relationship is the only record of it. `plan-issues` draws an edge for one reason only: one issue uses something the
 other one makes. The reason stays in the conversation, and no body names another planned issue.
 **No cycles between planned issues.**
@@ -42,7 +42,7 @@ waits on. Issues in the same stage need nothing from each other and can go in an
 Dependencies live in GitHub's own blocked-by relationships, which the issue page shows and a command can read.
 **Never also list them in a body.** Two copies drift apart. `plan-issues` writes the edges between the planned issues of one
 request with `issue.sh planned --blocked-by`, each to one filed before it. In an express run `issue.sh cut` writes them,
-and files each part as a blocking sub-issue of the one that was cut. `ex-deps` keeps the edges between all open issues
+and files each part as a blocking sub-issue of the one that was cut. `deps` keeps the edges between all open issues
 true.
 
 ## The roadmap file

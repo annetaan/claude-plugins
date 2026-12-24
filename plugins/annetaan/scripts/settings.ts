@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { worktreeList } from "./clone.ts";
 import { run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
-import { skillFile } from "./installed-skills.ts";
 import { currentSignatures, IMPOSSIBLE_FILE, parseImpossibleFile } from "./pure/impossible.ts";
 import { squeeze } from "./pure/text.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "./status.ts";
@@ -21,19 +20,8 @@ const USAGE = `usage: settings.sh show <dir> [<level>]             the settings 
                                                     runners: block of the same file: a role the block leaves out, or
                                                     every role when the file is missing or ignored, gets its default,
                                                     claude for workflow-design and agy for the others, and
-                                                    driveRuns, {"runs","problem","lines"} of the line drive-runs: runs is
-                                                    its whole number from 1, null with no line, and problem says
-                                                    what is wrong with a line that cannot be read, with runs null,
-                                                    and changes no other field, and lines is every drive-runs
-                                                    line of the front matter, with the indented lines under it,
-                                                    verbatim and in file order, a bad one too, [] with none, and
-                                                    skills, the list skills: of the file: {"entries","lines"}, one
-                                                    {"label","skill","for","default"} per entry, or, when the
-                                                    list cannot be used, {"problems","lines"}, one line per
-                                                    problem, which changes no other field, and lines as in
-                                                    driveRuns, both [] with no skills: key, and
                                                     kept, the front matter lines of the keys /annetaan:settings does
-                                                    not set, such as exclude-labels and merge-resolver, verbatim and in
+                                                    not set, such as merge-resolver, verbatim and in
                                                     file order, [] when there is no file or no front matter. <level>,
                                                     standard or high, overrides the level only
        settings.sh history <dir> [--since <YYYY-MM-DD>]
@@ -50,18 +38,15 @@ const USAGE = `usage: settings.sh show <dir> [<level>]             the settings 
                                                     impossible: {path, entries, signatures}, the entries of
                                                     IMPOSSIBLE.md in the main worktree, [] when it is missing,
                                                     and the Model: each level gives under agy and claude
-       settings.sh skill <dir> <skill>              path, the absolute path of the SKILL.md of <skill>, <plugin>:<skill> of
-                                                    an enabled plugin, or <skill> of the main worktree of the clone
-                                                    at <dir> or else of the user, null when it is not installed
 Every subcommand prints one JSON object with "status" and exits 0.
-Exit 1 means a usage error, <dir> is not inside a git clone, or the installed plugins cannot be read.
+Exit 1 means a usage error, or <dir> is not inside a git clone.
 `;
 
 const oneLine = (text: string, fallback: string): string => squeeze(text) || fallback;
 
 const DEFAULT_HEAD = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
 
-export const settingsAt = (top: string, ref: string): Settings => {
+const settingsAt = (top: string, ref: string): Settings => {
   const shown = run(["git", "-C", top, "show", `${ref}:${SETTINGS_PATH}`]);
   return parseSettings(shown.code === 0 ? shown.stdout : null);
 };
@@ -233,21 +218,12 @@ const history = (dir: string, sinceArg: string | null): string => {
   });
 };
 
-const skill = (dir: string, name: string): string => {
-  const where = cloneDir(dir);
-  const path = skillFile(worktreeList(where)[0]?.path ?? where, name);
-  return statusLine({ status: "ok", path });
-};
-
 const main = (args: readonly string[]): string => {
   const [sub, dir, third, ...rest] = args;
   if (sub === "show" && dir !== undefined && rest.length === 0) {
     if (third === undefined || third === "standard" || third === "high") {
       return show(dir, third ?? null);
     }
-  }
-  if (sub === "skill" && dir !== undefined && third !== undefined && rest.length === 0) {
-    return skill(dir, third);
   }
   if (sub === "history" && dir !== undefined && third === undefined) {
     return history(dir, null);

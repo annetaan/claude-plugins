@@ -280,7 +280,7 @@ const CUT_COMPLETE = cutComment({ state: "complete", issues: [12, 13] }, 2);
 
 const DRIVEN = ["--express", "--driven"] as const;
 
-test("prompt: design carries Cut: allowed only in an express run ex-drive started on an issue neither planned nor cut", () => {
+test("prompt: design carries Cut: allowed only in an express run a drive started on an issue neither planned nor cut", () => {
   setup();
   const W = begun(...STANDALONE, ...DRIVEN, ...LEVELED);
   const allowed = prompted("design").text;

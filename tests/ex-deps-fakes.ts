@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { FileTouch } from "../plugins/annetaan/scripts/pure/deps-record.ts";
+import type { FileTouch } from "../plugins/drive-issues/scripts/pure/deps-record.ts";
 import type { Fake, FakeAnswer, FakeCall, Fakes } from "./fake-commands.ts";
 
 export const statePath = (dir: string): string => join(dir, "state.json");

@@ -22,6 +22,8 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "decisions-file.test.ts": "ci",
   "design-review.test.ts": "ci",
   "entry-exits.test.ts": "ci",
+  "drive-issues-settings-file.test.ts": "ci",
+  "drive-issues-settings.test.ts": "full",
   "ex-deps-dashboard.test.ts": "ci",
   "ex-deps-graph.test.ts": "ci",
   "ex-deps-judge.test.ts": "ci",
@@ -133,7 +135,7 @@ const MODEL_PREFIXES: readonly string[] = ["tests/model-", QUINT_PREFIX];
 const REPLAY_PREFIXES: readonly string[] = [
   QUINT_PREFIX,
   "tests/ex-drive-replay",
-  "plugins/annetaan/skills/ex-drive/scripts/pure/",
+  "plugins/drive-issues/skills/drive/scripts/pure/",
   ...[
     "comment-markers",
     "dashboards",
@@ -144,7 +146,7 @@ const REPLAY_PREFIXES: readonly string[] = [
     "skill-labels",
     "text",
     "version",
-  ].map((name) => `plugins/annetaan/scripts/pure/${name}.ts`),
+  ].map((name) => `plugins/drive-issues/scripts/pure/${name}.ts`),
 ];
 
 export type Selection =

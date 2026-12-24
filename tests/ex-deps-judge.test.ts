@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEPS_LOCK_TTL_MS } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
-import type { FileTouch } from "../plugins/annetaan/scripts/pure/deps-record.ts";
-import type { SkillEntry } from "../plugins/annetaan/scripts/pure/settings-file.ts";
-import { entriesOn, needsLabel } from "../plugins/annetaan/scripts/pure/skill-labels.ts";
+import { DEPS_LOCK_TTL_MS } from "../plugins/drive-issues/scripts/pure/deps-dashboard.ts";
+import type { FileTouch } from "../plugins/drive-issues/scripts/pure/deps-record.ts";
+import type { SkillEntry } from "../plugins/drive-issues/scripts/pure/settings-file.ts";
+import { entriesOn, needsLabel } from "../plugins/drive-issues/scripts/pure/skill-labels.ts";
 import {
   checkedAnswer,
   type Entry,
@@ -20,7 +20,7 @@ import {
   SEND_BACK_MS,
   sendBackPrompt,
   sentBackOf,
-} from "../plugins/annetaan/skills/ex-deps/scripts/pure/judge.ts";
+} from "../plugins/drive-issues/skills/deps/scripts/pure/judge.ts";
 import {
   cycleMessage,
   lockedMessage,
@@ -28,7 +28,7 @@ import {
   reportOf,
   type RunReport,
   settingsMessage,
-} from "../plugins/annetaan/skills/ex-deps/scripts/pure/report.ts";
+} from "../plugins/drive-issues/skills/deps/scripts/pure/report.ts";
 
 const urlOf = (n: number): string => `https://github.com/o/r/issues/${n}`;
 
