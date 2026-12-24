@@ -409,11 +409,12 @@ closes an issue.
 
 The picture is written for somebody who did not follow the change. It shows the conclusion, the architecture with the
 part in question marked, where the decision sits in development, the use cases it touches, what to know first, the
-options compared, and what happens if it stays or is overturned. The reason and the picture are a model's reading of
-the committed files of origin's default branch, the decision issue, the pull request the decision was made in and the
-issues of this repository which that pull request closes. No comment is part of that material.
+options compared, and what happens if it stays or is overturned. A drawing leads every part after the conclusion, and
+the text under it says what to notice. The reason and the picture are a model's reading of the committed files of
+origin's default branch, the decision issue, the pull request the decision was made in and the issues of this
+repository which that pull request closes. No comment is part of that material.
 
-The last line of a comment says what wrote it, such as `annetaan 0.175.0 / explain-decision 1`: the version of the
+The last line of a comment says what wrote it, such as `annetaan 0.178.0 / explain-decision 2`: the version of the
 plugin, and the version of the explanations, which goes up when what they hold changes. An issue waits until it holds
 an explanation of the present version or a higher one, whoever posted it. So after an update that raised it, the next
 run replaces the explanations of the issues still open: it posts the new one, and once GitHub shows it, deletes your

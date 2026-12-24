@@ -24,6 +24,7 @@ import {
   type FakeState,
 } from "./explain-fakes.ts";
 import { fakeCommands } from "./fake-commands.ts";
+import { EXPLANATION_VERSION } from "../plugins/annetaan/skills/explain-decision/scripts/pure/instructions.ts";
 
 const root = join(import.meta.dirname, "..");
 const script = join(root, "plugins/annetaan/skills/explain-decision/scripts/explain.sh");
@@ -558,8 +559,8 @@ test("0 issues are done with no reading and no explanation, whatever the Mac's s
   assert.deepEqual(steps(), []);
 });
 
-const PRESENT = "annetaan 0.175.0 / explain-decision 1";
-const OLDER = "annetaan 0.174.0 / explain-decision 0";
+const PRESENT = `annetaan 0.175.0 / explain-decision ${EXPLANATION_VERSION}`;
+const OLDER = `annetaan 0.174.0 / explain-decision ${EXPLANATION_VERSION - 1}`;
 
 const explanation = (id: number, last: string | null, viewerDidAuthor = true): FakeComment => ({
   body: `**[explain-decisions]** Safe to close: a\n\n![x](https://github.com/user-attachments/assets/1)\n${last === null ? "" : `\n${last}\n`}`,
@@ -624,7 +625,7 @@ test("run explains a new issue, replaces an explanation with no or an older vers
   const [posted] = (JSON.parse(readFileSync(stateFile, "utf8")) as FakeState).issues;
   assert.ok(
     posted?.comments[0]?.body.endsWith(
-      `\n\nannetaan ${version} (working tree) / explain-decision 1\n`,
+      `\n\nannetaan ${version} (working tree) / explain-decision ${EXPLANATION_VERSION}\n`,
     ),
   );
   assert.equal(printed(["check"])["status"], "none");
@@ -651,7 +652,10 @@ test("run from a copy in a directory named after its version writes that version
     assert.equal(result.status, 0, result.stderr);
     const [posted] = (JSON.parse(readFileSync(stateFile, "utf8")) as FakeState).issues;
     const body = posted?.comments[0]?.body ?? "";
-    assert.ok(body.endsWith(`\n\nannetaan ${said} / explain-decision 1\n`), body);
+    assert.ok(
+      body.endsWith(`\n\nannetaan ${said} / explain-decision ${EXPLANATION_VERSION}\n`),
+      body,
+    );
   }
 });
 
