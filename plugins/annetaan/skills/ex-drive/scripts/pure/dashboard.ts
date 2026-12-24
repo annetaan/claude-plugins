@@ -1,3 +1,4 @@
+import type { SkillEntry } from "../../../../scripts/pure/settings-file.ts";
 import { DRIVE_HEARTBEAT_PREFIX } from "../../../../scripts/pure/comment-markers.ts";
 import {
   BODY_LIMIT,
@@ -14,6 +15,7 @@ import { sameLogin } from "./claim.ts";
 import { spareOf, type Member, type Weekly } from "./deal.ts";
 import type { Kind } from "./herdr.ts";
 import { whyOf } from "./move.ts";
+import { resolveSkill } from "./skills.ts";
 import type { Holding, HoldWait, OpenIssue, RunWait, StartWait } from "./pick.ts";
 
 export const HEARTBEAT_STALE_MS = 15 * 60_000;
@@ -45,6 +47,7 @@ export type MachineHeartbeat = {
   readonly weekly: Weekly | null;
   readonly runs: ReadonlySet<number>;
   readonly passed: ReadonlyMap<number, number>;
+  readonly missingSkills: readonly string[];
   readonly takingOver: Takeover | null;
   readonly givingBack: number | null;
 };
@@ -64,6 +67,7 @@ export type HeartbeatInput = {
     readonly url: string | null;
   }[];
   readonly passed: ReadonlyMap<number, number>;
+  readonly missingSkills: readonly string[];
   readonly updatedAtIso: string;
 };
 
@@ -94,6 +98,8 @@ const WEEKLY_LINE =
   /^Weekly: spare -?\d+\.\d{2}%\/h, used (\d+)%, resets (\d{4}-\d{2}-\d{2}T[\d:.]+Z), keep (\d+) \(read (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)$/mu;
 
 const PASSED_LINE = "Left to others: ";
+
+const MISSING_LINE = /^Missing skills: (.+)$/mu;
 
 const SINCE_ISSUE = /#([1-9]\d*) \(since (\d{4}-\d{2}-\d{2}T[\d:.]+Z)\)/gu;
 
@@ -179,6 +185,7 @@ export const parseHeartbeats = (
       weekly: weeklyOf(comment.body),
       runs: runsOf(comment.body),
       passed: passedOf(comment.body),
+      missingSkills: MISSING_LINE.exec(comment.body)?.[1]?.split(", ") ?? [],
       takingOver: takingOverOf(comment.body),
       givingBack: givingBackOf(comment.body),
     }));
@@ -212,7 +219,7 @@ export const othersOf = (
 ): readonly Member[] =>
   heartbeats
     .filter((hb) => hb.login.toLowerCase() !== selfLogin.toLowerCase() && !hb.stale && hb.free > 0)
-    .map(({ login, free, weekly }) => ({ login, free, weekly }));
+    .map(({ login, free, weekly, missingSkills }) => ({ login, free, weekly, missingSkills }));
 
 export const runElsewhereOf = (
   heartbeats: readonly MachineHeartbeat[],
@@ -307,6 +314,9 @@ export const renderHeartbeat = (input: HeartbeatInput): string =>
       : `Weekly: spare ${spareOf(input.weekly).toFixed(2)}%/h, used ${input.weekly.usedPercent}%, resets ${isoOf(input.weekly.resetsAtMs)}, keep ${input.weekly.keep} (read ${isoOf(input.weekly.readAtMs)})`,
     issuesLineOf(input.going),
     ...passedLineOf(input.passed),
+    ...(input.missingSkills.length === 0
+      ? []
+      : [`Missing skills: ${input.missingSkills.join(", ")}`]),
     ...input.going.map((run) =>
       run.kind === "deps" ? "- ex-deps" : `- ${run.kind} #${run.issue ?? ""} ${run.url ?? ""}`,
     ),
@@ -317,8 +327,35 @@ export type MergedPr = { readonly number: number; readonly title: string; readon
 
 export type Machine = Pick<
   MachineHeartbeat,
-  "commentId" | "login" | "version" | "needs" | "stop" | "stale"
+  "commentId" | "login" | "version" | "needs" | "stop" | "stale" | "missingSkills"
 >;
+
+export type SkillWait = {
+  readonly skill: string;
+  readonly issues: readonly number[];
+  readonly lackedBy: readonly string[] | "every drive";
+};
+
+export const skillWaitsOf = (
+  ready: readonly OpenIssue[],
+  skills: readonly SkillEntry[],
+  machines: readonly Machine[],
+): readonly SkillWait[] => {
+  const live = machines.filter(({ stale, stop }) => !stale && stop === null);
+  const inOrder = ready.toSorted((a, b) => a.number - b.number);
+  return [...new Set(skills.map(({ skill }) => skill))].flatMap((skill): readonly SkillWait[] => {
+    const lackedBy = live
+      .filter(({ missingSkills }) => missingSkills.includes(skill))
+      .map(({ login }) => login);
+    const issues = inOrder.flatMap(({ number, labels }) => {
+      const pick = resolveSkill(labels, skills);
+      return pick.kind === "skill" && pick.skill === skill ? [number] : [];
+    });
+    return lackedBy.length === 0 || issues.length === 0
+      ? []
+      : [{ skill, issues, lackedBy: lackedBy.length === live.length ? "every drive" : lackedBy }];
+  });
+};
 
 export const machinesOf = (
   heartbeats: readonly MachineHeartbeat[],
@@ -339,6 +376,7 @@ export type DashboardSnapshot = {
     readonly assignees: readonly string[];
   }[];
   readonly startWait: StartWait | null;
+  readonly skillWaits: readonly SkillWait[];
   readonly holding: readonly Holding[];
   readonly waits: readonly {
     readonly label: string;
@@ -353,6 +391,7 @@ export type DashboardSnapshot = {
 export const snapshotOf = (
   issues: readonly OpenIssue[],
   startWait: StartWait | null,
+  skillWaits: readonly SkillWait[],
   holding: readonly Holding[],
   holds: readonly HoldWait[],
   merged: readonly MergedPr[],
@@ -371,6 +410,7 @@ export const snapshotOf = (
         assignees: issue.assignees,
       })),
     startWait,
+    skillWaits,
     holding,
     waits: [
       ...holds.map((hold) => ({
@@ -402,11 +442,14 @@ const codesOr = (none: string, texts: readonly string[]): string =>
 
 const AND = new Intl.ListFormat("en");
 
-const numbered = (issues: RunWait["issues"]): string =>
-  AND.format(issues.map(({ number }) => `#${number}`));
+const numbered = (issues: readonly number[]): string =>
+  AND.format(issues.map((number) => `#${number}`));
+
+const numbersIn = (issues: RunWait["issues"]): readonly number[] =>
+  issues.map(({ number }) => number);
 
 const runWaitLine = ({ issues, runs }: RunWait): string =>
-  `- ${numbered(issues)} ${issues.length === 1 ? "waits" : "wait"} for ${numbered(runs)}, which ${runs.length === 1 ? "is" : "are"} running: likely conflict.`;
+  `- ${numbered(numbersIn(issues))} ${issues.length === 1 ? "waits" : "wait"} for ${numbered(numbersIn(runs))}, which ${runs.length === 1 ? "is" : "are"} running: likely conflict.`;
 
 const startWaitLines = (wait: StartWait | null): readonly string[] => {
   if (wait === null) {
@@ -417,10 +460,17 @@ const startWaitLines = (wait: StartWait | null): readonly string[] => {
     : wait.waits.map(runWaitLine);
 };
 
+const skillWaitLine = ({ skill, issues, lackedBy }: SkillWait): string =>
+  `- ${numbered(issues)} ${issues.length === 1 ? "needs" : "need"} the skill \`${skill}\`, which ${
+    lackedBy === "every drive"
+      ? "no running drive has"
+      : `${AND.format(lackedBy.map((login) => `\`${login}\``))} ${lackedBy.length === 1 ? "lacks" : "lack"}. Only the other drives start ${issues.length === 1 ? "it" : "them"}`
+  }.`;
+
 const holdingLine = ({ number, title, labels, assignees, blocks }: Holding): string =>
   `- #${number} ${title} (labels: ${codesOr("none", labels)}; assigned to: ${codesOr("nobody", assignees)}) holds back ${blocks.length}: ${blocks.map((block) => `#${block.number}`).join(", ")}`;
 
-const driveLine = ({ login, version, needs, stop, stale }: Machine): string =>
+const driveLine = ({ login, version, needs, stop, stale, missingSkills }: Machine): string =>
   [
     `- \`${login}\`: ${version === null ? "unknown" : versionText(version)}`,
     ...(stop === null ? [] : [stopText(stop)]),
@@ -428,6 +478,7 @@ const driveLine = ({ login, version, needs, stop, stale }: Machine): string =>
     ...(needs === null
       ? []
       : [`needs ${needs.version} and starts nothing: \`${whyOf(needs.why)}\``]),
+    ...(missingSkills.length === 0 ? [] : [`lacks ${codesOr("", missingSkills)}`]),
   ].join(", ");
 
 export const renderDashboardBody = (snapshot: DashboardSnapshot): string =>
@@ -443,7 +494,10 @@ export const renderDashboardBody = (snapshot: DashboardSnapshot): string =>
         (w) => `- #${w.number} ${w.title} (${w.assignees.map((a) => `\`${a}\``).join(", ")})`,
       ),
     ),
-    ...section("Waiting to start", startWaitLines(snapshot.startWait)),
+    ...section("Waiting to start", [
+      ...startWaitLines(snapshot.startWait),
+      ...snapshot.skillWaits.map(skillWaitLine),
+    ]),
     ...section("Holding back others", snapshot.holding.map(holdingLine)),
     ...section(
       "Waiting on you",

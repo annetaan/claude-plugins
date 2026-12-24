@@ -23,6 +23,8 @@ export const FAILING_LABEL = "annetaan.ex-drive.failing";
 export const UNSTARTED_LABEL = "annetaan.ex-drive.unstarted";
 export const DEPS_STARTS_LABEL = "annetaan.ex-drive.deps-starts";
 
+export const SKILL_LABEL = "annetaan.ex-drive.skill";
+
 export const PLUGIN_LABEL = "annetaan.ex-drive.plugin";
 export const MOVES_LABEL = "annetaan.ex-drive.moves";
 
@@ -97,6 +99,7 @@ export type DriveTerminal = {
   readonly terminal: string;
   readonly kind: Kind;
   readonly issue: number | null;
+  readonly skill: string | null;
   readonly live: boolean;
   readonly status: AgentState | null;
   readonly stop: StopKind | null;
@@ -107,7 +110,12 @@ export type DriveTerminal = {
 
 export type Start =
   | { readonly kind: "deps"; readonly issue: null; readonly url: null }
-  | { readonly kind: "run"; readonly issue: number; readonly url: string };
+  | {
+      readonly kind: "run";
+      readonly issue: number;
+      readonly url: string;
+      readonly skill: string;
+    };
 
 export const DEPS_START: Start = { kind: "deps", issue: null, url: null };
 
@@ -141,6 +149,7 @@ export const driveTerminalOf = (detail: CoreDetail): DriveTerminal | null => {
     terminal: detail.address,
     kind: role === "deps" ? "deps" : "run",
     issue: role === "deps" ? null : countOf(detail.labels?.[ISSUE_LABEL]),
+    skill: role === "deps" ? null : (detail.labels?.[SKILL_LABEL] ?? null),
     live: detail.state === "live",
     status: detail.status?.state ?? null,
     stop: stopKindOf(detail.status),
@@ -357,8 +366,10 @@ export const remoteName = (space: string, topic: string): string => `${space}: $
 export const topicOf = (start: Start): string =>
   start.kind === "deps" ? "ex-deps" : `#${start.issue}`;
 
+export const DEPS_COMMAND = "/annetaan:ex-deps";
+
 const promptOf = (start: Start): string =>
-  start.kind === "deps" ? "/annetaan:ex-deps" : `/annetaan:ex-workflow ${start.url}`;
+  start.kind === "deps" ? DEPS_COMMAND : `/${start.skill} ${start.url}`;
 
 export const loopArgv = (script: string): readonly string[] => [script, "loop"];
 
@@ -393,7 +404,9 @@ export const childRun = (
   `${ROLE_LABEL}=${start.kind === "deps" ? "deps" : "run"}`,
   "--label",
   `${CLONE_LABEL}=${main}`,
-  ...(start.issue === null ? [] : ["--label", `${ISSUE_LABEL}=${start.issue}`]),
+  ...(start.kind === "deps"
+    ? []
+    : ["--label", `${ISSUE_LABEL}=${start.issue}`, "--label", `${SKILL_LABEL}=${start.skill}`]),
   "env",
   `PATH=${path}`,
   "claude",

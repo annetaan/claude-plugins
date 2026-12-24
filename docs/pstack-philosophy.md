@@ -609,8 +609,8 @@ to merge-ready, and pausing and resuming cleanly.
   `skills/poteto-mode/playbooks/pause-safely.md`, `skills/poteto-mode/playbooks/session-pickup.md`
 - Here: Partly. A run's acceptance criteria are its finish condition, and a review round cap stops it. A run
   never merges its pull request, except `ex-workflow`'s in a repository that turned express mode on, once the checks pass
-  ([`ex-workflow/SKILL.md`](../plugins/annetaan/skills/ex-workflow/SKILL.md)). `ex-drive` keeps starting `ex-workflow` runs
-  and, instead of stopping when nothing can start, looks again every 2 minutes. The drives of several members share the
+  ([`ex-workflow/SKILL.md`](../plugins/annetaan/skills/ex-workflow/SKILL.md)). `ex-drive` keeps starting `ex-workflow`, or
+  the skill the settings file maps an issue's label to, and, instead of stopping when nothing can start, looks again every 2 minutes. The drives of several members share the
   `drive-dashboard` and `queue-dashboard` issues. A drive takes over the issues of a machine that went silent, an
   issue's wait to start goes on when the drive that recorded it stops, and a run that stops goes back to a person on
   its issue, with what they need to act

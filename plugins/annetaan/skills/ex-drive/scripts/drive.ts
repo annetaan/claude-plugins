@@ -32,6 +32,7 @@ import {
   runOk,
   type Issue,
 } from "../../../scripts/open-issues.ts";
+import { installedSkills } from "../../../scripts/installed-skills.ts";
 import { settingsAt } from "../../../scripts/settings.ts";
 import {
   installedCopy,
@@ -50,7 +51,7 @@ import {
 } from "../../../scripts/pure/deps-dashboard.ts";
 import { ROLE_LABEL, roleOf, type CoreDetail } from "./pure/drive-terminal.ts";
 import { field, isObject, parseJson } from "../../../scripts/pure/pr-checks.ts";
-import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
+import { SETTINGS_PATH, type SkillEntry } from "../../../scripts/pure/settings-file.ts";
 import {
   KEEP_DEFAULT,
   keepOf,
@@ -114,6 +115,7 @@ import {
   claimWinner,
   holds,
   sameLogin,
+  unchangedSince,
   type Claim,
   type ClaimAction,
   type ClaimAt,
@@ -134,6 +136,7 @@ import {
   renderHeartbeat,
   runElsewhereOf,
   silentMachinesOf,
+  skillWaitsOf,
   snapshotOf,
   takeable,
   waitsForOf,
@@ -171,6 +174,7 @@ import {
   depsStartCounted,
   waitsOf,
   withStarted,
+  type AmbiguousIssue,
   type IssueEnd,
   type TickState,
 } from "./pure/pick.ts";
@@ -196,6 +200,7 @@ import {
 import { askOfLostReturn, type LabelEvent } from "./pure/label-repair.ts";
 import { letGoOf, letGoStep } from "./pure/let-go.ts";
 import { loopStep } from "./pure/loop.ts";
+import { renderAmbiguousComment, resolveSkill, SKILL_WITHOUT_MAP } from "./pure/skills.ts";
 import { takenFrom } from "./pure/standing.ts";
 import { addLetGo, cleanLetGo, dropLetGo, readLetGo } from "./let-go.ts";
 import {
@@ -248,7 +253,9 @@ GitHub or from another tool stands in it as a JSON string literal. The statuses 
 each.
 
 start   Opens the drive in a new tab, a plain process that runs loop. The two arguments come in any order, each at most
-        once.
+        once. A run starts the skill that skills in the front matter of ${SETTINGS_PATH} maps its issue's
+        labels to, and ${SKILL_WITHOUT_MAP} without that key. A skills list that cannot be read stops with settings, also
+        while a live drive runs.
         runs=<n>  how many runs go at once. Without it drive-runs, a whole number from 1 in the front matter of
                   ${SETTINGS_PATH} on origin's default branch, and ${DEFAULT_RUNS} without that line. A drive-runs
                   that cannot be read stops with settings, with runs=<n> too, unless a live drive runs.
@@ -487,6 +494,15 @@ const runningReport = (
   );
 };
 
+const driveSettingsAt = (main: string, ref: string) => {
+  const { driveRuns, issues, skills } = settingsAt(main, ref);
+  if ("problems" in issues || "problems" in skills) {
+    const problems = [issues, skills].flatMap((part) => ("problems" in part ? part.problems : []));
+    return halt("settings", problems.join("; "));
+  }
+  return { driveRuns, issues, skills: skills.entries };
+};
+
 const start = (args: readonly string[]): string => {
   const asked = askedOf(args);
   const self = process.env["HC_TERMINAL_ID"];
@@ -502,10 +518,7 @@ const start = (args: readonly string[]): string => {
   if (main === null) {
     return halt("not-a-clone", "");
   }
-  const { driveRuns, issues } = settingsAt(main, originDefault(main).sha);
-  if ("problems" in issues) {
-    return halt("settings", issues.problems.join("; "));
-  }
+  const { driveRuns } = driveSettingsAt(main, originDefault(main).sha);
   const auth = run(["gh", "auth", "status"]);
   if (auth.code !== 0) {
     return halt("gh-auth", (auth.stderr.trim() || auth.stdout.trim()).split("\n")[0] ?? "");
@@ -770,6 +783,7 @@ const DRIVE_DASHBOARD: DashboardSpec = {
   body: renderDashboardBody({
     working: [],
     startWait: null,
+    skillWaits: [],
     holding: [],
     waits: [],
     merged: [],
@@ -828,6 +842,7 @@ const machineRefreshed = (
       weekly: null,
       going: [],
       passed: new Map(),
+      missingSkills: [],
       updatedAtIso,
     });
     return { id: commentPosted(full, n, body), body };
@@ -1079,6 +1094,59 @@ const gaveBack = (
   );
 };
 
+const giveBackAnnounced = (place: Place, issue: number): boolean => {
+  announced(place, { kind: "giving-back", issue });
+  return !takenFrom(contestedIssuesOf(heartbeatsNow(place), place.login), issue, place.login);
+};
+
+const orphanFreed = ({ login }: Place, issue: number, { assignees }: Claim): void => {
+  gh([
+    "issue",
+    "edit",
+    String(issue),
+    "--remove-assignee",
+    login,
+    ...(assignees.length > 1 ? [] : ["--remove-label", "driving"]),
+  ]);
+};
+
+const orphanReleased = (place: Place, { number, assignees }: Issue): void => {
+  if (!giveBackAnnounced(place, number)) {
+    return;
+  }
+  const claim = claimOf(place.full, number);
+  if (unchangedSince(claim, assignees)) {
+    orphanFreed(place, number, claim);
+  }
+};
+
+const ambiguousReturned = (
+  place: Place,
+  { number, url, assignees }: Issue,
+  skills: readonly SkillEntry[],
+  orphan: boolean,
+  askEnsured: () => void,
+): AmbiguousIssue | null => {
+  if (orphan && !giveBackAnnounced(place, number)) {
+    return null;
+  }
+  const claim = claimOf(place.full, number);
+  const pick = resolveSkill(claim.labels, skills);
+  if (!unchangedSince(claim, assignees) || pick.kind !== "ambiguous") {
+    return null;
+  }
+  askEnsured();
+  const comment = renderAmbiguousComment(pick.labels);
+  if (commentsOf(place.full, number).at(-1)?.body !== comment) {
+    commentPosted(place.full, number, comment);
+  }
+  if (orphan) {
+    orphanFreed(place, number, claim);
+  }
+  gh(["issue", "edit", String(number), "--add-label", "ask"]);
+  return { issue: number, url, labels: pick.labels };
+};
+
 type Drive = { readonly own: CoreDetail; readonly main: string };
 
 const selfOf = (): string => {
@@ -1160,6 +1228,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
   const closed: Listing[] = [];
   const superseded: Listing[] = [];
   const cut: Listing[] = [];
+  const ambiguous: AmbiguousIssue[] = [];
   const returned: Returned[] = [];
   const cleaned: LetGoNews[] = [];
   const started: Started[] = [];
@@ -1185,10 +1254,10 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       throw new Failure(`herdr-app ls: ${WINDOW_SILENT}`);
     }
     const origin = originDefault(main);
-    const settings = settingsAt(main, origin.sha).issues;
-    if ("problems" in settings) {
-      return halt("settings", settings.problems.join("; "));
-    }
+    const { issues: settings, skills } = driveSettingsAt(main, origin.sha);
+    const mapped = [...new Set(skills.map(({ skill }) => skill))];
+    const skillsHere = installedSkills(main, mapped);
+    const missingHere = mapped.filter((skill) => !skillsHere.has(skill));
     const letGoes = readLetGo(main);
     const comments = commentsOf(full, dashboard.number);
     const lock = depsLockNow(full, now);
@@ -1243,6 +1312,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       passed: heartbeat?.passed ?? new Map(),
       contested,
       settledFiles: settings.settledFiles,
+      skills,
+      installedSkills: skillsHere,
       readySince: readySinceOf(entries),
       unstarted: unstartedOf(own),
       unclosed: new Set(),
@@ -1259,6 +1330,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       kind: terminal.kind,
       issue: terminal.issue,
       url: urlOf(terminal.issue),
+      skill: terminal.skill,
       terminal: terminal.terminal,
     });
     const attempted = (step: FailedStep, issue: number | null, item: () => void): boolean => {
@@ -1365,6 +1437,30 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       ),
     };
     const planned = plan(handled);
+    const issueOf = (n: number): Issue | undefined =>
+      github.issues.find(({ number }) => number === n);
+    const isOrphan = (n: number): boolean => planned.round.standings.get(n) === "orphan";
+    if (!stopping && !handled.behind) {
+      for (const { issue: n } of planned.round.ambiguous) {
+        const issue = issueOf(n);
+        if (issue !== undefined) {
+          attempted("ambiguous", n, () => {
+            const told = ambiguousReturned(place, issue, skills, isOrphan(n), askEnsured);
+            if (told !== null) {
+              ambiguous.push(told);
+            }
+          });
+        }
+      }
+    }
+    for (const { issue: n } of planned.round.missingSkills.filter((each) => isOrphan(each.issue))) {
+      const issue = issueOf(n);
+      if (issue !== undefined) {
+        attempted("release", n, () => {
+          orphanReleased(place, issue);
+        });
+      }
+    }
     const goingJudged = planned.round.judged.filter((j) => j.outcome === "going");
     const goingOf = (terminal: DriveTerminal): Going => ({
       ...listing(terminal),
@@ -1421,6 +1517,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
               login,
               free: planned.slots - planned.starts.length,
               weekly: weeklyOf(room.sevenDay, room.keep, readAtMs),
+              missingSkills: missingHere,
             },
             state.others,
             planned.passed,
@@ -1456,13 +1553,12 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
           continue;
         }
         tried.add(s.issue);
-        const issue = github.issues.find((found) => found.number === s.issue);
+        const issue = issueOf(s.issue);
         if (issue === undefined) {
           continue;
         }
         attempted("claim", s.issue, () => {
-          const orphan = planned.round.standings.get(s.issue) === "orphan";
-          if (claimTried(place, issue, state.silent, orphan) === "started") {
+          if (claimTried(place, issue, state.silent, isOrphan(s.issue)) === "started") {
             run();
           }
         });
@@ -1544,24 +1640,29 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       ...working.flatMap(({ issue }) => (issue === null ? [] : [issue])),
       ...runElsewhere,
     ]);
+    const sharedCandidates = sharedCandidatesOf(handled, sharedAfterStarts);
+    const machinesNow = machinesOf(heartbeats, {
+      commentId: machine.id,
+      login,
+      version,
+      needs,
+      stop,
+      missingSkills: missingHere,
+    });
     const body = renderDashboardBody(
       snapshotOf(
         github.issues.filter((issue) => !issue.dashboard),
         startWaitOf(
           state.others.length > 0 || hasFree,
           state.depsLocked,
-          runWaitsOf(
-            handled,
-            sharedAfterStarts,
-            sharedCandidatesOf(handled, sharedAfterStarts),
-            allRuns,
-          ),
+          runWaitsOf(handled, sharedAfterStarts, sharedCandidates, allRuns),
         ),
+        skillWaitsOf(sharedCandidates, skills, machinesNow),
         holdingOf(handled, planned.round, sharedCandidatesOf(handled, planned.round), runElsewhere),
         holdWaits(handled.issues),
         merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
         { count: rows.length, number: queueDashboard.number },
-        machinesOf(heartbeats, { commentId: machine.id, login, version, needs, stop }),
+        machinesNow,
       ),
     );
     if (body !== dashboard.body) {
@@ -1577,6 +1678,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       heldUntil,
       weekly,
       passed: deal.passed,
+      missingSkills: missingHere,
       going: working.map((t) => ({ kind: t.kind, issue: t.issue, url: t.url })),
       updatedAtIso: new Date(now).toISOString(),
     });
@@ -1600,10 +1702,12 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       const told = {
         ...versions,
         holding,
+        missingSkills: [],
         closed,
         returned,
         superseded,
         cut,
+        ambiguous,
         letGo: cleaned,
         failed,
         dashboard: shown,
@@ -1618,6 +1722,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         runs,
         ...versions,
         holding,
+        missingSkills: planned.round.missingSkills,
         keep: held.keep,
         ...(held.reason === "usage"
           ? {
@@ -1631,6 +1736,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         returned,
         superseded,
         cut,
+        ambiguous,
         letGo: cleaned,
         failed,
         going,
@@ -1650,11 +1756,13 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         startWait,
         ...versions,
         holding,
+        missingSkills: planned.round.missingSkills,
         left: deal.left,
         closed,
         returned,
         superseded,
         cut,
+        ambiguous,
         letGo: cleaned,
         failed,
         dashboard: shown,
@@ -1668,12 +1776,14 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         startWait,
         ...versions,
         holding,
+        missingSkills: planned.round.missingSkills,
         started,
         left: deal.left,
         closed,
         returned,
         superseded,
         cut,
+        ambiguous,
         letGo: cleaned,
         failed,
         going,
@@ -1687,11 +1797,13 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       startWait,
       ...versions,
       holding,
+      missingSkills: planned.round.missingSkills,
       started: [],
       closed,
       returned,
       superseded,
       cut,
+      ambiguous,
       letGo: cleaned,
       failed,
       dashboard: shown,
@@ -1704,7 +1816,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     return {
       status: "failed",
       error: messageOf(error),
-      events: { started, closed, returned, superseded, cut, letGo: cleaned },
+      events: { started, closed, returned, superseded, cut, ambiguous, letGo: cleaned },
       failed,
     };
   }

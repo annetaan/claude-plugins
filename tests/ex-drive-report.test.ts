@@ -1,8 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { SkillEntry } from "../plugins/annetaan/scripts/pure/settings-file.ts";
+import {
+  machinesOf,
+  parseHeartbeats,
+  HEARTBEAT_STALE_MS,
+  renderDashboardBody,
+  renderHeartbeat,
+  skillWaitsOf,
+  snapshotOf,
+  type Stop,
+} from "../plugins/annetaan/skills/ex-drive/scripts/pure/dashboard.ts";
 import type { MacSleep } from "../plugins/annetaan/scripts/pmset.ts";
 import type {
   Holding,
+  OpenIssue,
   StartWait,
   Wait,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
@@ -31,7 +43,7 @@ const DASHBOARD = { number: 100, url: issue(100) };
 
 type Events = Pick<
   Extract<Report, { readonly status: "going" }>,
-  "closed" | "returned" | "superseded" | "cut" | "letGo" | "failed"
+  "closed" | "returned" | "superseded" | "cut" | "ambiguous" | "letGo" | "failed"
 >;
 
 const NO_EVENTS = {
@@ -39,6 +51,7 @@ const NO_EVENTS = {
   returned: [],
   superseded: [],
   cut: [],
+  ambiguous: [],
   letGo: [],
   failed: [],
 } as const;
@@ -47,16 +60,18 @@ const listing = (n: number): Listing => ({
   kind: "run",
   issue: n,
   url: issue(n),
+  skill: "annetaan:ex-workflow",
   terminal: `t${n}`,
 });
 
-const DEPS: Listing = { kind: "deps", issue: null, url: null, terminal: "t2" };
+const DEPS: Listing = { kind: "deps", issue: null, url: null, skill: null, terminal: "t2" };
 
 const EVENTS = {
   closed: [listing(11), DEPS],
   returned: [{ ...listing(12), outcome: "asks" }],
   superseded: [listing(13)],
   cut: [listing(17)],
+  ambiguous: [{ issue: 18, url: issue(18), labels: ["bug", "docs"] }],
   letGo: [
     {
       url: issue(14),
@@ -78,7 +93,7 @@ const EMPTY_DIGEST: Digest = {
 };
 
 const WAITS: readonly Wait[] = [
-  { why: "unjudged", issues: [issue(21), issue(22)] },
+  { why: "unjudged", issues: [issue(21), issue(22)], unlabelled: [] },
   { why: "hold", url: issue(23), blocks: [issue(24)] },
   {
     why: "taken",
@@ -110,6 +125,7 @@ const UNMOVED = {
   movesTo: null,
   moved: null,
   holding: [],
+  missingSkills: [],
 } as const;
 
 const going = (events: Events = NO_EVENTS): GoodReport => ({
@@ -119,8 +135,22 @@ const going = (events: Events = NO_EVENTS): GoodReport => ({
   free: 1,
   startWait: null,
   started: [
-    { kind: "run", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" },
-    { kind: "run", issue: 6, url: issue(6), terminal: "t6", session: "proj: #6" },
+    {
+      kind: "run",
+      issue: 5,
+      url: issue(5),
+      skill: "annetaan:ex-workflow",
+      terminal: "t5",
+      session: "proj: #5",
+    },
+    {
+      kind: "run",
+      issue: 6,
+      url: issue(6),
+      skill: "annetaan:ex-workflow",
+      terminal: "t6",
+      session: "proj: #6",
+    },
     { kind: "deps", issue: null, url: null, terminal: "t7", session: "proj: ex-deps" },
   ],
   left: [{ issue: 8, url: issue(8), to: "rival" }],
@@ -199,7 +229,7 @@ const stopping = (events: Events = NO_EVENTS): GoodReport => ({
   ...UNMOVED,
   going: [
     { ...listing(12), status: "working" },
-    { kind: "deps", issue: null, url: null, terminal: "t7", status: "working" },
+    { kind: "deps", issue: null, url: null, skill: null, terminal: "t7", status: "working" },
     { ...listing(10), status: "working" },
   ],
   dashboard: DASHBOARD,
@@ -235,6 +265,12 @@ const RUN_WAIT: StartWait = {
   ],
 };
 
+const MISSING: GoodReport["missingSkills"] = [
+  { issue: 81, url: issue(81), skill: "acme:docs" },
+  { issue: 82, url: issue(82), skill: "acme:fix" },
+  { issue: 83, url: issue(83), skill: "acme:docs" },
+];
+
 const REPORTS: readonly Report[] = [
   going({ ...EVENTS, failed: FAILED }),
   going(),
@@ -253,6 +289,7 @@ const REPORTS: readonly Report[] = [
   stopped(FULL_DIGEST, EVENTS),
   { ...going(), startWait: { on: "deps" } } as Report,
   { ...idle(EMPTY_DIGEST), startWait: RUN_WAIT } as Report,
+  { ...idle(EMPTY_DIGEST), missingSkills: MISSING } as Report,
 ];
 
 const TELLINGS: readonly Telling[] = ["first", "full", "events"];
@@ -347,6 +384,8 @@ const EVENT_LINES = [
   "  Read the **[ex-drive]** comment on it, update the issue and remove ask to give it back to the drives.",
   `- Closed the tab on ${issue(13)} because another machine or a person holds that issue now, or another machine is taking it over.`,
   `- The run on ${issue(17)} cut the issue into planned issues. They are its sub-issues, and it starts again once they are merged.`,
+  `- Handed back ${issue(18)} with the label ask: it carries "bug" and "docs", and only one label may pick its skill.`,
+  "  Keep one of them, remove the others and then ask, to give it back to the drives.",
   `- Cleaned up the run on ${issue(14)} that another machine took over.`,
   `  Closed its pull request ${pull(15)}`,
   '  Deleted its branch "feat/14".',
@@ -459,7 +498,9 @@ test("the digest names both versions of a text the drive gave up, and speaks of 
     reportText(
       idle({
         ...EMPTY_DIGEST,
-        waits: [{ why: "unread", issues: [issue(21), issue(22)], drive: "0.2.0", deps }],
+        waits: [
+          { why: "unread", issues: [issue(21), issue(22)], unlabelled: [], drive: "0.2.0", deps },
+        ],
       }),
       "full",
     );
@@ -694,7 +735,16 @@ test("a failing report names since when the rounds fail, the first error, when t
   const eventful: Report = {
     ...report,
     ...EVENTS,
-    started: [{ kind: "run", issue: 5, url: issue(5), terminal: "t5", session: "proj: #5" }],
+    started: [
+      {
+        kind: "run",
+        issue: 5,
+        url: issue(5),
+        skill: "annetaan:ex-workflow",
+        terminal: "t5",
+        session: "proj: #5",
+      },
+    ],
   };
   const events = [
     `- Started /annetaan:ex-workflow on ${issue(5)} as "proj: #5" in the Claude app.`,
@@ -946,4 +996,168 @@ test("the key changes with the waiting issues, the run they wait for and ex-deps
     assert.equal(keyOf(RUN_WAIT, 1), keyOf(RUN_WAIT, 2));
     assert.equal(keyOf(null, 1), keyOf(null, 2));
   }
+});
+
+test("the report names the skill of a run and what this machine lacks", () => {
+  const started = { ...going(), closed: [{ ...listing(11), skill: "acme:docs" }] } as GoodReport;
+  const events = reportText(
+    {
+      ...started,
+      started: [
+        {
+          kind: "run",
+          issue: 5,
+          url: issue(5),
+          skill: "acme:fix",
+          terminal: "t5",
+          session: "proj: #5",
+        },
+      ],
+    } as GoodReport,
+    "events",
+  );
+  assert.equal(
+    events,
+    [
+      `- Started /acme:fix on ${issue(5)} as "proj: #5" in the Claude app.`,
+      `- /acme:docs on ${issue(11)} finished, and its tab is closed.`,
+    ].join("\n"),
+  );
+  assert.equal(
+    reportText(waiting({ ...NO_EVENTS, closed: [{ ...listing(11), skill: null }] }), "events"),
+    `- The run on ${issue(11)} finished, and its tab is closed.`,
+  );
+  const twice = [18, 19].map((n) => ({ issue: n, url: issue(n), labels: ["bug", "docs"] }));
+  assert.equal(
+    reportText(waiting({ ...NO_EVENTS, ambiguous: twice }), "events").match(/^- Handed back /gmu)
+      ?.length,
+    2,
+  );
+  const lacking: GoodReport = { ...idle(EMPTY_DIGEST), missingSkills: MISSING };
+  const text = reportText(lacking, "full");
+  has(
+    text,
+    `- This machine does not have the skill "acme:docs", so the drive leaves to a machine that has it: ${issue(81)} ${issue(83)}\n`,
+  );
+  has(
+    text,
+    `- This machine does not have the skill "acme:fix", so the drive leaves to a machine that has it: ${issue(82)}\n`,
+  );
+  hasNot(text, "Nothing waits on you.");
+  assert.equal(reportText(lacking, "events"), "");
+  const keys = [idle(EMPTY_DIGEST), lacking, { ...lacking, missingSkills: MISSING.slice(1) }];
+  assert.equal(new Set(keys.map(reportKeyOf)).size, 3);
+});
+
+test("the digest says which issues only miss a label that a person can add", () => {
+  const waits: readonly Wait[] = [
+    { why: "unjudged", issues: [issue(21), issue(22)], unlabelled: [issue(22)] },
+    { why: "unread", issues: [issue(23)], unlabelled: [issue(23)], drive: "0.2.0", deps: "0.2.0" },
+  ];
+  const text = reportText(idle({ ...EMPTY_DIGEST, waits }), "full");
+  for (const n of [22, 23]) {
+    has(
+      text,
+      `\n  These only miss a label that picks their skill, and one you add by hand frees them too: ${issue(n)}\n`,
+    );
+  }
+  hasNot(reportText(idle(FULL_DIGEST), "full"), "only miss a label");
+});
+
+test("the dashboard names the skills a drive lacks and the issues left to others", () => {
+  const skills: readonly SkillEntry[] = [
+    { label: "bug", skill: "acme:fix", for: "Bugs", default: true },
+    { label: "docs", skill: "acme:docs", for: "Documents", default: false },
+  ];
+  const open = (number: number, label: string): OpenIssue => ({
+    number,
+    title: `Issue ${number}`,
+    url: issue(number),
+    labels: [label],
+    assignees: [],
+    inSet: true,
+    hold: false,
+    blockedBy: [],
+    fingerprint: "f",
+    record: { fingerprint: "f", files: [] },
+    designed: null,
+    cut: false,
+  });
+  const ready = [open(9, "docs"), open(7, "docs"), open(8, "bug")];
+  const version = { version: "0.2.0", released: true };
+  const now = Date.parse("2026-12-19T00:00:00Z");
+  type Drive = {
+    readonly login: string;
+    readonly missingSkills: readonly string[];
+    readonly stop?: Stop;
+    readonly agoMs?: number;
+  };
+  const bodyFrom = (self: string, drives: readonly Drive[]): string => {
+    const heartbeats = parseHeartbeats(
+      drives.map(({ login, missingSkills, stop = null, agoMs = 0 }, i) => ({
+        id: i + 1,
+        login,
+        body: renderHeartbeat({
+          login,
+          version,
+          needs: null,
+          stop,
+          runs: 2,
+          free: 2,
+          heldUntil: null,
+          weekly: null,
+          going: [],
+          passed: new Map(),
+          missingSkills,
+          updatedAtIso: "2026-12-19T00:00:00.000Z",
+        }),
+        createdAtMs: 0,
+        updatedAtMs: now - agoMs,
+      })),
+      now,
+      HEARTBEAT_STALE_MS,
+    );
+    const own = drives.findIndex(({ login }) => login === self);
+    const machines = machinesOf(heartbeats, {
+      commentId: own + 1,
+      login: self,
+      version,
+      needs: null,
+      stop: drives[own]?.stop ?? null,
+      missingSkills: drives[own]?.missingSkills ?? [],
+    });
+    return renderDashboardBody(
+      snapshotOf(ready, null, skillWaitsOf(ready, skills, machines), [], [], [], null, machines),
+    );
+  };
+  const waitingIn = (body: string): readonly string[] =>
+    body
+      .slice(body.indexOf("## Waiting to start"), body.indexOf("## Holding back others"))
+      .split("\n")
+      .slice(2, -2);
+  const ann = { login: "ann", missingSkills: ["acme:docs"] };
+  const bob = { login: "bob", missingSkills: [] };
+  const team = [ann, bob];
+  const body = bodyFrom("ann", team);
+  assert.equal(body, bodyFrom("bob", team));
+  has(body, "- `ann`: 0.2.0, lacks `acme:docs`\n- `bob`: 0.2.0\n");
+  assert.deepEqual(waitingIn(body), [
+    "- #7 and #9 need the skill `acme:docs`, which `ann` lacks. Only the other drives start them.",
+  ]);
+  const nobody = ["- #7 and #9 need the skill `acme:docs`, which no running drive has."];
+  const gone: readonly Partial<Drive>[] = [
+    { agoMs: HEARTBEAT_STALE_MS },
+    { stop: { kind: "stopping", waitsFor: ["#1"] } },
+    { stop: { kind: "stopped" } },
+  ];
+  for (const more of gone) {
+    assert.deepEqual(waitingIn(bodyFrom("ann", [ann, { ...bob, ...more }])), nobody);
+    assert.deepEqual(waitingIn(bodyFrom("bob", [{ ...ann, ...more }, bob])), ["None."]);
+  }
+  const both = { login: "cat", missingSkills: ["acme:fix", "acme:docs"] };
+  assert.deepEqual(waitingIn(bodyFrom("ann", [ann, bob, both])), [
+    "- #8 needs the skill `acme:fix`, which `cat` lacks. Only the other drives start it.",
+    "- #7 and #9 need the skill `acme:docs`, which `ann` and `cat` lack. Only the other drives start them.",
+  ]);
+  assert.deepEqual(waitingIn(bodyFrom("ann", [ann, both])).slice(1), nobody);
 });

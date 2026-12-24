@@ -50,6 +50,7 @@ import {
 import type { LabelEvent } from "../plugins/annetaan/skills/ex-drive/scripts/pure/label-repair.ts";
 import type { LetGo } from "../plugins/annetaan/skills/ex-drive/scripts/pure/let-go.ts";
 import type { Weekly } from "../plugins/annetaan/skills/ex-drive/scripts/pure/deal.ts";
+import { renderAmbiguousComment } from "../plugins/annetaan/skills/ex-drive/scripts/pure/skills.ts";
 import { LONG_WAIT_MS } from "../plugins/annetaan/skills/ex-drive/scripts/pure/pick.ts";
 import {
   STOP_MEANINGS,
@@ -278,7 +279,12 @@ const child = (
   labels: {
     "annetaan.ex-drive": role,
     "annetaan.ex-drive.clone": work,
-    ...(issue === null ? {} : { "annetaan.ex-drive.issue": String(issue) }),
+    ...(issue === null
+      ? {}
+      : {
+          "annetaan.ex-drive.issue": String(issue),
+          "annetaan.ex-drive.skill": "annetaan:ex-workflow",
+        }),
     "herdr.space": "s1",
   },
   argv: ["claude", "--remote-control", "x", "--", prompt],
@@ -312,6 +318,7 @@ const setup = (more: {
   readonly rmFailsOnce?: boolean;
   readonly lsErrors?: string | null | readonly (string | null)[];
   readonly plugin?: FakePlugin;
+  readonly skillPlugins?: FakeState["skillPlugins"];
   readonly timeline?: Readonly<Record<number, readonly AssignedEvent[]>>;
   readonly labelEvents?: Readonly<Record<number, readonly LabelEvent[]>>;
   readonly openPrs?: readonly OpenPr[];
@@ -365,6 +372,7 @@ const setup = (more: {
     lsErrors: more.lsErrors ?? null,
     relabels: more.relabels ?? [],
     plugin: more.plugin ?? null,
+    skillPlugins: more.skillPlugins ?? null,
   });
   rmSync(callsFile, { force: true });
   rmSync(letGoFile, { force: true });
@@ -552,7 +560,12 @@ test("childRun passes the drive's PATH to claude", () => {
   const cases: readonly (readonly [Start, string, string])[] = [
     [{ kind: "deps", issue: null, url: null }, "proj: ex-deps", "/annetaan:ex-deps"],
     [
-      { kind: "run", issue: 5, url: "https://github.com/o/r/issues/5" },
+      {
+        kind: "run",
+        issue: 5,
+        url: "https://github.com/o/r/issues/5",
+        skill: "annetaan:ex-workflow",
+      },
       "proj: #5",
       "/annetaan:ex-workflow https://github.com/o/r/issues/5",
     ],
@@ -574,7 +587,7 @@ test("childRun passes the drive's PATH to claude", () => {
 });
 
 test("childRun gives claude its session id", () => {
-  const start: Start = { kind: "run", issue: 5, url: issueUrl(5) };
+  const start: Start = { kind: "run", issue: 5, url: issueUrl(5), skill: "annetaan:ex-workflow" };
   const argv = childRun("/w", SPACE, start, "/a:/b", SESSION);
   assert.deepEqual(argv.slice(-4), ["--session-id", SESSION, "--", argv.at(-1)]);
   const detail = { address: "t3", created_ms: 1, labels: { "annetaan.ex-drive": "run" } };
@@ -669,6 +682,7 @@ const heartbeatBody = (
     weekly: null,
     going: runs.map(goingRun),
     passed: new Map(),
+    missingSkills: [],
     updatedAtIso: "2026-12-01T00:00:00.000Z",
     ...more,
   });
@@ -1294,8 +1308,18 @@ test("a round after deps claims and starts runs that end with the drive, with th
   assert.equal(got.out["status"], "going");
   const runs = hcCalls(got.calls, "run");
   assert.deepEqual(runs, [
-    runArgs({ kind: "run", issue: 5, url: "https://github.com/o/r/issues/5" }),
-    runArgs({ kind: "run", issue: 6, url: "https://github.com/o/r/issues/6" }),
+    runArgs({
+      kind: "run",
+      issue: 5,
+      url: "https://github.com/o/r/issues/5",
+      skill: "annetaan:ex-workflow",
+    }),
+    runArgs({
+      kind: "run",
+      issue: 6,
+      url: "https://github.com/o/r/issues/6",
+      skill: "annetaan:ex-workflow",
+    }),
   ]);
   for (const args of runs) {
     assert.deepEqual(args.slice(0, 4), ["run", "--json", "--bg", "--no-notify"]);
@@ -1383,7 +1407,7 @@ test("a round starts ex-workflow on a planned issue, labels it driving and never
   });
   const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "run"), [
-    runArgs({ kind: "run", issue: 7, url: issueUrl(7) }),
+    runArgs({ kind: "run", issue: 7, url: issueUrl(7), skill: "annetaan:ex-workflow" }),
   ]);
   assert.equal(hcCalls(got.calls, "run")[0]?.at(-1), `/annetaan:ex-workflow ${issueUrl(7)}`);
   assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["planned", "driving"]]);
@@ -1469,7 +1493,12 @@ test("a round starts an issue that shares only a file merge-resolver-files settl
   withSettings("merge-resolver-files: [plugins/*/plugin.json]\n", () => {
     const got = serveAsked();
     assert.deepEqual(hcCalls(got.calls, "run"), [
-      runArgs({ kind: "run", issue: 6, url: "https://github.com/o/r/issues/6" }),
+      runArgs({
+        kind: "run",
+        issue: 6,
+        url: "https://github.com/o/r/issues/6",
+        skill: "annetaan:ex-workflow",
+      }),
     ]);
   });
 });
@@ -2278,7 +2307,12 @@ test("a round claims before opening a tab, ends the claim with driving, and open
   afterDeps({ rivals: { 5: "rival" } });
   const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "run"), [
-    runArgs({ kind: "run", issue: 6, url: "https://github.com/o/r/issues/6" }),
+    runArgs({
+      kind: "run",
+      issue: 6,
+      url: "https://github.com/o/r/issues/6",
+      skill: "annetaan:ex-workflow",
+    }),
   ]);
   const lines = ghLines(got.calls);
   const assigned = callAt(got.calls, "gh issue edit 6 --add-assignee me");
@@ -2321,7 +2355,12 @@ test("a round takes over an issue of a stale heartbeat by removing the dead assi
       lines.indexOf("issue edit 5 --add-assignee me"),
   );
   assert.deepEqual(hcCalls(got.calls, "run"), [
-    runArgs({ kind: "run", issue: 5, url: "https://github.com/o/r/issues/5" }),
+    runArgs({
+      kind: "run",
+      issue: 5,
+      url: "https://github.com/o/r/issues/5",
+      skill: "annetaan:ex-workflow",
+    }),
   ]);
   assert.deepEqual(issueNow(5)?.assignees, [ME]);
   assert.deepEqual(writesTo(got.calls, 6), []);
@@ -2404,7 +2443,12 @@ test("a round leaves an own orphan waiting in a held round and starts it in the 
   });
   const going = serveAsked();
   assert.deepEqual(hcCalls(going.calls, "run"), [
-    runArgs({ kind: "run", issue: 5, url: "https://github.com/o/r/issues/5" }),
+    runArgs({
+      kind: "run",
+      issue: 5,
+      url: "https://github.com/o/r/issues/5",
+      skill: "annetaan:ex-workflow",
+    }),
   ]);
 });
 
@@ -4853,6 +4897,22 @@ test("the holding drive keeps an ask a person added", () => {
   }
 });
 
+test("the holding drive keeps the ask another drive added for ambiguous labels", () => {
+  withSettings(PLAIN_MAP, () => {
+    heldRun(
+      [...BOTH, "driving", "ask"],
+      [
+        labelEvent("commented", "rival", { body: renderAmbiguousComment(BOTH) }),
+        labelEvent("labeled", "rival", { label: "ask" }),
+      ],
+    );
+    const got = serveAsked();
+    assert.deepEqual(writesTo(got.calls, 5), []);
+    assert.deepEqual(hcCalls(got.calls, "kill"), []);
+    assert.match(ownComment(), /^Issues: #5$/mu);
+  });
+});
+
 test("a dropped takeover deletes nothing and the issue starts again", () => {
   const made = madeRun("feat/dropped");
   letGoRun({
@@ -6100,4 +6160,397 @@ test("a round says that it waits for ex-deps while ex-deps runs, its own or anot
     assert.equal(startWaitTold(picking.out), null);
     assert.equal(waitingToStartIn(50), "None.");
   }
+});
+
+const skillPlugin = (dir: string, skills: readonly string[]): string => {
+  const home = join(tmp, dir);
+  for (const skill of skills) {
+    mkdirSync(join(home, "skills", skill), { recursive: true });
+    writeFileSync(join(home, "skills", skill, "SKILL.md"), "# a skill\n");
+  }
+  return home;
+};
+
+const ACME = { acme: skillPlugin("acme-whole", ["fix", "docs"]) };
+
+const ACME_WITHOUT_DOCS = { acme: skillPlugin("acme-part", ["fix"]) };
+
+const mapOf = (skills: Readonly<Record<string, string>>): string =>
+  [
+    "skills:",
+    ...Object.entries(skills).flatMap(([label, skill], i) => [
+      `  - label: ${label}`,
+      `    skill: ${skill}`,
+      `    for: Issues about ${label}`,
+      ...(i === 0 ? ["    default: true"] : []),
+    ]),
+    "",
+  ].join("\n");
+
+const ACME_MAP = mapOf({ bug: "acme:fix", docs: "acme:docs" });
+
+const PLAIN_MAP = mapOf({ bug: "fix", docs: "docs" });
+
+const BOTH = ["bug", "docs"];
+
+const promptsIn = (calls: readonly (readonly string[])[]): readonly (string | undefined)[] =>
+  hcCalls(calls, "run").map((call) => call.at(-1));
+
+const notesOn = (n: number): readonly string[] =>
+  fakeState()
+    .notes.filter(({ issue }) => issue === n)
+    .map(({ body }) => body);
+
+const pluginLists = (calls: readonly (readonly string[])[]): number =>
+  claudeCalls(calls).filter((call) => call[1] === "plugin").length;
+
+const roundIsNext = (more: Partial<FakeState> = {}): void => {
+  const now = fakeState();
+  saveFake({ ...now, terminals: now.terminals.filter(({ address }) => address === "t1"), ...more });
+};
+
+test("a run starts the skill its issue is mapped to", () => {
+  withSettings(ACME_MAP, () => {
+    afterDeps({
+      issues: judged([plain(5, { labels: ["Docs"] }), plain(6, { labels: ["bug", "planned"] })]),
+      skillPlugins: ACME,
+    });
+    const got = serveAsked();
+    assert.deepEqual(promptsIn(got.calls), [
+      `/acme:docs ${issueUrl(5)}`,
+      `/acme:fix ${issueUrl(6)}`,
+    ]);
+    assert.deepEqual(
+      hcCalls(got.calls, "run").map((call) =>
+        call.filter((arg) => arg.startsWith("annetaan.ex-drive.skill=")),
+      ),
+      [["annetaan.ex-drive.skill=acme:docs"], ["annetaan.ex-drive.skill=acme:fix"]],
+    );
+    assert.match(reportOf(got.out), /^- Started \/acme:docs on \S+\/5 as "proj: #5"/mu);
+    issueChanged(5, (found) => ({ ...found, state: "CLOSED", closedAt: "1970-01-01T00:00:00Z" }));
+    saveFake({
+      ...fakeState(),
+      terminals: fakeState().terminals.map((t) =>
+        t.labels["annetaan.ex-drive.issue"] === "5" ? { ...t, status: { state: "done" } } : t,
+      ),
+    });
+    assert.match(reportOf(serveAsked().out), /^- \/acme:docs on \S+\/5 finished, and its tab/mu);
+  });
+});
+
+test("an issue with two registered labels comes back with ask and one comment", () => {
+  withSettings(ACME_MAP, () => {
+    afterDeps({
+      issues: judged([plain(5, { labels: BOTH }), dashboardIssue(50)]),
+      skillPlugins: ACME,
+    });
+    const first = serveAsked();
+    const comment = renderAmbiguousComment(BOTH);
+    assert.ok(comment.startsWith("**[ex-drive]** Labels: "), comment);
+    assert.match(comment, /`bug` and `docs`[^]*remove the others, then remove the `ask` label/u);
+    assert.deepEqual(promptsIn(first.calls), []);
+    assert.deepEqual(notesOn(5), [comment]);
+    assert.deepEqual([issueNow(5)?.labels, issueNow(5)?.assignees], [[...BOTH, "ask"], []]);
+    assert.match(
+      reportOf(first.out),
+      /^- Handed back https:\/\/github\.com\/o\/r\/issues\/5 with the label ask: it carries "bug" and "docs",/mu,
+    );
+    assert.deepEqual(writesTo(serveAsked().calls, 5), []);
+    issueChanged(5, (found) => ({ ...found, labels: BOTH }));
+    const again = serveAsked();
+    assert.deepEqual(notesOn(5), [comment]);
+    assert.deepEqual(
+      writesTo(again.calls, 5).filter((line) => line.startsWith("issue ")),
+      ["issue edit 5 --add-label ask"],
+    );
+    issueChanged(5, (found) => ({ ...found, labels: ["docs"] }));
+    assert.deepEqual(promptsIn(serveAsked().calls), [`/acme:docs ${issueUrl(5)}`]);
+  });
+});
+
+test("an ambiguous issue not judged yet is judged once one label is left, after any number of hand-backs", () => {
+  withSettings(ACME_MAP, () => {
+    setup({
+      terminals: [drive()],
+      issues: [
+        plain(5, { labels: BOTH }),
+        dashboardIssue(50),
+        { ...depsDashboardIssue(60), body: depsRanBy(OWN_VERSION) },
+      ],
+      skillPlugins: ACME,
+    });
+    for (const time of [1, 2, 3]) {
+      issueChanged(5, (found) => ({ ...found, labels: BOTH }));
+      assert.equal(depsStartsOver(2), 0, `hand-back ${time}`);
+      assert.deepEqual(issueNow(5)?.labels, [...BOTH, "ask"]);
+    }
+    issueChanged(5, (found) => ({ ...found, labels: ["docs"] }));
+    assert.deepEqual(promptsIn(serveAsked().calls), ["/annetaan:ex-deps"]);
+    const [read] = judged([plain(5, { labels: ["docs"] })]);
+    assert.ok(read !== undefined);
+    issueChanged(5, () => read);
+    depsEnds();
+    assert.deepEqual(promptsIn(serveAsked().calls), [`/acme:docs ${issueUrl(5)}`]);
+  });
+});
+
+test("an ambiguous issue the fresh read shows changed is left as it is", () => {
+  const changes: readonly Partial<FakeIssue>[] = [
+    { labels: ["docs"] },
+    { labels: [...BOTH, "ask"] },
+    { labels: [...BOTH, "doing"] },
+    { assignees: ["cat"] },
+    { state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" },
+  ];
+  withSettings(PLAIN_MAP, () => {
+    for (const change of changes) {
+      setup({
+        terminals: [drive(), child("t3", "run", 6, false, null)],
+        issues: judged([
+          plain(5, { labels: BOTH }),
+          plain(6, { labels: ["driving"], assignees: [ME] }),
+          dashboardIssue(50),
+        ]),
+        replies: {
+          "Giving back: #6": { login: ME, wakes: false, issue: { number: 5, ...change } },
+        },
+      });
+      assert.deepEqual(writesTo(serveAsked().calls, 5), [], JSON.stringify(change));
+    }
+  });
+});
+
+test("a failed ask is tried again without a second comment", () => {
+  withSettings(ACME_MAP, () => {
+    afterDeps({
+      issues: judged([plain(5, { labels: BOTH }), dashboardIssue(50)]),
+      skillPlugins: ACME,
+      failsOnce: "issue edit 5 --add-label ask",
+    });
+    const failed = reportOf(serveAsked().out);
+    assert.match(failed, /^- Could not hand back \S+\/5 this time, and the drive tries again in/mu);
+    assert.doesNotMatch(failed, /Handed back/u);
+    assert.deepEqual(issueNow(5)?.labels, BOTH);
+    assert.match(reportOf(serveAsked().out), /^- Handed back \S+\/5 with the label ask/mu);
+    assert.deepEqual(issueNow(5)?.labels, [...BOTH, "ask"]);
+    assert.equal(notesOn(5).length, 1);
+  });
+});
+
+const orphanWith = (labels: readonly string[], more: Partial<Parameters<typeof setup>[0]> = {}) => {
+  afterDeps({
+    issues: judged([
+      plain(5, { labels: [...labels, "driving"], assignees: [ME] }),
+      dashboardIssue(50),
+    ]),
+    notes: [note(1, 50, ME, heartbeatBody(ME, []), STALE_AGO), member("rival", { free: 0 })],
+    skillPlugins: ACME_WITHOUT_DOCS,
+    ...more,
+  });
+};
+
+const ANNOUNCES_TAKEOVER: Readonly<Record<string, Reply>> = {
+  "Giving back: #5": {
+    login: "rival",
+    body: taking(heartbeatBody("rival", []), 5, ME),
+    wakes: true,
+  },
+};
+
+const FREED = "issue edit 5 --remove-assignee me --remove-label driving";
+
+test("an ambiguous orphan loses its login and driving before ask", () => {
+  withSettings(ACME_MAP, () => {
+    orphanWith(BOTH);
+    const lines = ghLines(serveAsked().calls);
+    inOrder([
+      lines.findIndex((line) => line.includes("\nGiving back: #5\n")),
+      lines.findLastIndex((line) => line.startsWith(commentReads)),
+      lines.indexOf("api repos/o/r/issues/5"),
+      lines.findIndex((line) => line.startsWith("api repos/o/r/issues/5/comments -f")),
+      lines.indexOf(FREED),
+      lines.indexOf("issue edit 5 --add-label ask"),
+    ]);
+    assert.deepEqual([issueNow(5)?.labels, issueNow(5)?.assignees], [[...BOTH, "ask"], []]);
+    assert.doesNotMatch(ownComment(), /Giving back/u);
+    orphanWith(BOTH, { replies: ANNOUNCES_TAKEOVER });
+    const contested = serveAsked();
+    assert.deepEqual(writesTo(contested.calls, 5), []);
+    assert.doesNotMatch(reportOf(contested.out), /Handed back/u);
+  });
+});
+
+test("an ambiguous issue of a silent machine keeps its assignee and driving", () => {
+  withSettings(ACME_MAP, () => {
+    afterDeps({
+      issues: judged([
+        plain(5, { labels: [...BOTH, "driving"], assignees: ["dead"] }),
+        dashboardIssue(50),
+      ]),
+      notes: [note(2, 50, "dead", heartbeatBody("dead", [5]), STALE_AGO)],
+      skillPlugins: ACME,
+    });
+    serveAsked();
+    assert.deepEqual(
+      [issueNow(5)?.labels, issueNow(5)?.assignees],
+      [[...BOTH, "driving", "ask"], ["dead"]],
+    );
+    assert.equal(notesOn(5).length, 1);
+  });
+});
+
+test("a stopping drive and one on an old version hand back no ambiguous issue", () => {
+  withSettings(PLAIN_MAP, () => {
+    stoppable({ issues: judged([plain(5, { labels: BOTH }), dashboardIssue(50)]) });
+    stopDrive();
+    const stopping = nextRound();
+    isLastRound(stopping);
+    assert.deepEqual(writesTo(stopping.calls, 5), []);
+    oldDriveWith({ autoUpdate: false, notes: [otherOn(NEW)] });
+    issueChanged(5, (found) => ({ ...found, labels: BOTH }));
+    const behind = serveAsked("t1", byOld);
+    assert.match(reportOf(behind.out), /starts nothing until it runs 0\.2\.0/u);
+    assert.deepEqual(writesTo(behind.calls, 5), []);
+  });
+});
+
+test("a machine without the skill leaves the issue and says so", () => {
+  withSettings(ACME_MAP, () => {
+    afterDeps({
+      issues: judged([
+        plain(5, { labels: ["docs"] }),
+        plain(6, { labels: ["bug"] }),
+        dashboardIssue(50),
+        queueIssue(61),
+      ]),
+      notes: [note(2, 61, "rival", "**[ex-drive]** Ready: #5", 60_000)],
+      skillPlugins: ACME_WITHOUT_DOCS,
+    });
+    for (const starts of [[`/acme:fix ${issueUrl(6)}`], []]) {
+      const got = serveAsked();
+      assert.deepEqual(promptsIn(got.calls), starts);
+      assert.deepEqual(writesTo(got.calls, 5), []);
+      assert.ok(notesOn(61).includes("**[ex-drive]** Ready: #5"));
+      assert.match(
+        reportOf(got.out),
+        /^- This machine does not have the skill "acme:docs", .*: https:\/\/github\.com\/o\/r\/issues\/5$/mu,
+      );
+      assert.match(ownComment(), /^Missing skills: acme:docs$/mu);
+      assert.match(
+        issueNow(50)?.body ?? "",
+        /^- #5 needs the skill `acme:docs`, which no running drive has\.$/mu,
+      );
+    }
+    roundIsNext({ skillPlugins: ACME });
+    assert.deepEqual(promptsIn(serveAsked().calls).at(-1), `/acme:docs ${issueUrl(5)}`);
+    assert.doesNotMatch(ownComment(), /Missing skills/u);
+  });
+});
+
+test("an orphan whose skill is missing here is released without ask", () => {
+  withSettings(ACME_MAP, () => {
+    orphanWith(["docs"]);
+    const got = serveAsked();
+    assert.deepEqual(writesTo(got.calls, 5), [FREED]);
+    assert.deepEqual([issueNow(5)?.labels, issueNow(5)?.assignees], [["docs"], []]);
+    assert.deepEqual(promptsIn(got.calls), []);
+    assert.deepEqual(writesTo(serveAsked().calls, 5), []);
+    orphanWith(["docs"], { replies: ANNOUNCES_TAKEOVER });
+    assert.deepEqual(writesTo(serveAsked().calls, 5), []);
+    assert.deepEqual([issueNow(5)?.labels, issueNow(5)?.assignees], [["docs", "driving"], [ME]]);
+  });
+});
+
+test("an orphan a silent machine is still assigned to keeps driving when this drive lets it go", () => {
+  withSettings(ACME_MAP, () => {
+    orphanWith(["docs"], {
+      issues: judged([
+        plain(5, { labels: ["docs", "driving"], assignees: [ME, "dead"] }),
+        dashboardIssue(50),
+      ]),
+      notes: [note(2, 50, "dead", heartbeatBody("dead", []), STALE_AGO)],
+    });
+    assert.deepEqual(writesTo(serveAsked().calls, 5), ["issue edit 5 --remove-assignee me"]);
+    assert.deepEqual(writesTo(serveAsked().calls, 5), []);
+  });
+});
+
+test("an unreadable plugin list fails the round and releases nothing", () => {
+  withSettings(ACME_MAP, () => {
+    orphanWith(["docs"], { skillPlugins: "unreadable" });
+    const before = Date.now();
+    const got = serveAsked();
+    assert.equal(got.out["status"], "failing");
+    assert.match(reportOf(got.out), /The first error: "cannot read the installed plugins: /u);
+    assert.deepEqual(writesTo(got.calls, 5), []);
+    assert.deepEqual(hcCalls(got.calls, "run"), []);
+    assert.ok(Date.parse(heartbeatOf(ME)?.updated_at ?? "") >= before);
+    assert.doesNotMatch(ownComment(), /Missing skills/u);
+  });
+});
+
+test("a malformed skills list stops settings and starts nothing", () => {
+  const detail = `${SETTINGS_FILE}: skills needs default: true on exactly one entry, and 0 have it`;
+  setup({ terminals: [drive()], issues: judged([plain(5)]) });
+  withSettings(ACME_MAP.replace("    default: true\n", ""), () => {
+    const got = serveAsked();
+    assert.deepEqual(got.out, {
+      status: "stop",
+      reason: "settings",
+      message: stopMessage("settings", "serve", detail),
+    });
+    assert.deepEqual(hcCalls(got.calls, "run"), []);
+    assert.deepEqual(writesTo(got.calls, 5), []);
+  });
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
+  withSettings(ACME_MAP.replace("    default: true\n", ""), () => {
+    startStopsSettings(detail);
+  });
+});
+
+test("with a map a round reads the plugin list for the skills once", () => {
+  const listsWith = (map: string): number => {
+    let lists = 0;
+    withSettings(map, () => {
+      afterDeps({ issues: judged([plain(5, { labels: ["bug"] })]), skillPlugins: ACME });
+      lists = pluginLists(serveAsked().calls);
+    });
+    return lists;
+  };
+  assert.equal(listsWith(ACME_MAP), 1);
+  assert.equal(listsWith(PLAIN_MAP), 0);
+  afterDeps({ skillPlugins: ACME });
+  assert.equal(pluginLists(serveAsked().calls), 0);
+});
+
+test("ex-deps starts for an issue without a registered label, and the mapped skill once it has one", () => {
+  withSettings(ACME_MAP, () => {
+    setup({ terminals: [drive()], issues: judged([plain(5)]), skillPlugins: ACME });
+    assert.deepEqual(promptsIn(serveAsked().calls), ["/annetaan:ex-deps"]);
+    depsEnds();
+    issueChanged(5, (found) => ({ ...found, labels: ["docs"] }));
+    assert.deepEqual(promptsIn(serveAsked().calls), [`/acme:docs ${issueUrl(5)}`]);
+    assert.deepEqual(promptsIn(serveAsked().calls), []);
+  });
+});
+
+test("a run an older version opened goes on under a new map and closes as the run", () => {
+  const { "annetaan.ex-drive.skill": skill, ...labels } = child("t3", "run", 5, true, null).labels;
+  assert.equal(skill, "annetaan:ex-workflow");
+  withSettings(ACME_MAP, () => {
+    setup({
+      terminals: [drive(), { ...child("t3", "run", 5, true, "working"), labels }],
+      issues: judged([plain(5, { labels: ["driving"], assignees: [ME] })]),
+      skillPlugins: ACME,
+    });
+    const going = serveAsked();
+    assert.deepEqual(promptsIn(going.calls), []);
+    assert.deepEqual(writesTo(going.calls, 5), []);
+    issueChanged(5, (found) => ({ ...found, state: "CLOSED", closedAt: "1970-01-01T00:00:00Z" }));
+    changed("t3", (t) => ({ ...t, status: { state: "done" } }));
+    assert.match(
+      reportOf(serveAsked().out),
+      /^- The run on https:\/\/github\.com\/o\/r\/issues\/5 finished, and its tab is closed\.$/mu,
+    );
+  });
 });

@@ -12,8 +12,8 @@ The planned issue and its body are in `format.md`, next to this file.
 | `plan-issues` | designs one initiative or other large request in broad strokes, cuts it into planned issues, and files them, with blocked-by relationships between them, and, for a request that is a roadmap entry, the `Roadmap:` line on one planned issue of the last stage; in a run that `ex-drive` started, cuts that run's issue into planned issues that can run in parallel, with no approval |
 | `workflow` | carries one issue, planned or any other, in one run and one pull request that closes it; a run that `ex-drive` started may have `plan-issues` cut the issue instead |
 | `ex-workflow` | runs `workflow` in express mode, merges its pull request and cleans up |
-| `ex-deps` | keeps the blocked-by relationships between the open issues true |
-| `ex-drive` | starts `ex-workflow` runs on the open issues that wait on nothing |
+| `ex-deps` | keeps the blocked-by relationships between the open issues true, and labels an issue with the skill that fits it when `skills` in the settings file names two or more |
+| `ex-drive` | starts a run on the open issues that wait on nothing: the skill that `skills` in the settings file maps the issue's label to, or `ex-workflow` without that list |
 | `cleanup` | runs once the user has merged a run's pull request, and tidies up what the run left behind |
 
 ## Principle
@@ -43,6 +43,7 @@ worktree.sh start --issues
 | `doing` | Work has started: a person's run took this issue. |
 | `driving` | An ex-drive machine runs this issue. Its drive adds and removes this label. |
 | `ask` | A decision only you can make. The issues it blocks wait until you close it. |
+| a label of `skills` in `.claude/annetaan-settings.md` | Which skill `ex-drive` runs on this issue. |
 
 `deps-dashboard`, `drive-dashboard` and `queue-dashboard` issues are no work: skills reading open issues leave them out.
 
@@ -68,7 +69,14 @@ run to a human, adding `ask` and a comment. It does so too when a run cut its is
 user closes a run's tab by hand, both times adding nothing. `doing`
 outranks it: the drive takes `driving` alone off an issue that carries both. It stays on a closed issue too.
 
-`ask` means an issue waits on the user: one that asks a decision, one a drive returned, or a planned issue whose filing
+The labels of `skills` are the repository's own names. With two or more entries `ex-deps` adds one to an issue that
+carries none of them, and creates it when the repository lacks it. A person may add or take off any. No skill takes one
+off. `ex-drive` reads them when it is to start a run, in any letter case: one label picks its skill, none waits for
+`ex-deps`, and two or more give the issue back to the user with `ask`. With one entry every issue without its label
+gets that entry's skill. A run that goes on is not touched when they change.
+
+`ask` means an issue waits on the user: one that asks a decision, one a drive returned, one that carries two or more
+labels of `skills`, or a planned issue whose filing
 by `issue.sh cut` is not complete. No drive starts such an issue, and `ex-deps` leaves it out. `cut` files each planned
 issue with `ask` and takes it off once each is a sub-issue of the issue that was cut and blocks it. After a cut that
 failed halfway it stays until the user removes it.
@@ -84,7 +92,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | `**[stopped]**` | any skill that carries an issue, `workflow` in an express run, through `issue.sh stopped`: why the run stops without a merge, or what it asks. The return comment of `ex-drive` links the latest one of the run |
 | `**[ex-deps]**` | `ex-deps`: one `**[ex-deps]** Dependencies` comment per issue it judges, a duplicate dashboard's closing comment, and the `**[ex-deps]** Lock: <login>` on `deps-dashboard`, which names the run's plugin version, lapsing 10 minutes after its last refresh |
 | `**[explain-decisions]**` | `explain-decision`, one comment with a picture per open `decision` issue |
-| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, a duplicate dashboard's closing comment, and on the `drive-dashboard` issue one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its plugin version, on a line `Needs:` the newer version it could not move to yet and why, on a line `Stop:` that it is stopping and what it waits for, or that it stopped, its runs, issues, announced takeover or give-back, weekly usage reading and issues left, and on the `queue-dashboard` issue one `**[ex-drive]** Ready: #<n>` per issue that a drive could start and has not |
+| `**[ex-drive]**` | `ex-drive`: the comment that returns a stopped run on its issue, one starting with `**[ex-drive]** Labels:` on an issue that carries two or more labels of `skills`, a duplicate dashboard's closing comment, and on the `drive-dashboard` issue one `**[ex-drive]** Machine: <login>` heartbeat per machine, with its plugin version, on a line `Needs:` the newer version it could not move to yet and why, on a line `Stop:` that it is stopping and what it waits for, or that it stopped, its runs, issues, announced takeover or give-back, weekly usage reading and issues left, and on a line `Missing skills:` the skills of the map that are not installed on it, and on the `queue-dashboard` issue one `**[ex-drive]** Ready: #<n>` per issue that a drive could start and has not |
 
 **A comment with no marker is from a human.** A skill reads it as one.
 

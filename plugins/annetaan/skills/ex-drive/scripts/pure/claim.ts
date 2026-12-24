@@ -64,6 +64,14 @@ export type Move<Next, Action, End> =
   | { readonly actions: readonly Action[]; readonly next: Next }
   | { readonly actions: readonly Action[]; readonly end: End };
 
+export const unchangedSince = (claim: Claim, assignees: readonly string[]): boolean =>
+  claim.open &&
+  !claim.labels.includes("ask") &&
+  !byHand(claim.labels) &&
+  claim.assignees.length === assignees.length &&
+  claim.assignees.every((each) => assignedTo(assignees, each)) &&
+  (assignees.length === 0 || claim.labels.includes("driving"));
+
 type Target = { readonly gone: readonly string[]; readonly orphan: boolean };
 
 const claimable = (claim: Claim, login: string, { gone, orphan }: Target): boolean =>

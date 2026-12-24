@@ -346,6 +346,7 @@ export const heartbeatsFrom = (
           weekly: null,
           going: [],
           passed: new Map(),
+          missingSkills: [],
           updatedAtIso,
         });
         return {
@@ -387,6 +388,7 @@ const terminalFrom = (found: ModelTerminal): DriveTerminal => ({
   terminal: terminalName(found.id),
   kind: found.deps ? "deps" : "run",
   issue: found.deps ? null : found.issue,
+  skill: null,
   live: found.live,
   status: AGENT_STATES[found.status.tag],
   stop: null,
@@ -519,6 +521,8 @@ export const tickStateFrom = (
   others: [],
   passed: new Map(),
   settledFiles: [],
+  skills: [],
+  installedSkills: new Set(),
   readySince: new Map(),
   unstarted: new Map(),
   unclosed: new Set(),

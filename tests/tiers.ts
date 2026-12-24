@@ -141,6 +141,7 @@ const REPLAY_PREFIXES: readonly string[] = [
     "deps-graph",
     "pr-checks",
     "room",
+    "skill-labels",
     "text",
     "version",
   ].map((name) => `plugins/annetaan/scripts/pure/${name}.ts`),
