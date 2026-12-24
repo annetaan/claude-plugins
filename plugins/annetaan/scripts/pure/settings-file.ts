@@ -448,8 +448,6 @@ const SETTINGS_SKILL_KEYS: ReadonlySet<string> = new Set([
   "runner",
   "express",
   "decisions",
-  "drive-runs",
-  "skills",
   "evaluated",
   "review-by",
 ]);

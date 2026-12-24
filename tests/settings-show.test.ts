@@ -30,13 +30,6 @@ review-by: 2026-04-01
 Body.
 `;
 
-const NOT_A_COUNT = {
-  runs: null,
-  problem: ".claude/annetaan-settings.md: drive-runs is not a whole number from 1",
-};
-
-const NO_LINE = { runs: null, problem: null, lines: [] };
-
 test("show: express true in the front matter prints express true", () => {
   const read = {
     problem: null,
@@ -253,53 +246,32 @@ test("showFields gives kept [] with no file, no front matter or an unreadable br
   assert.deepEqual(showFields({ problem: "offline" }, null, today)["kept"], []);
 });
 
-test("showFields gives driveRuns, and a bad value changes no other field", () => {
-  const shown = (level: string, line: string) =>
-    showFields(
-      {
-        problem: null,
-        ref: "origin/main",
-        settings: parseSettings(file(level, "2026-01-01", "2026-04-01", `express: true\n${line}`)),
-      },
-      null,
-      "2026-02-01",
-    );
-  const good = shown("high", "drive-runs: 1\n");
-  assert.deepEqual(good.driveRuns, { runs: 1, problem: null, lines: ["drive-runs: 1"] });
-  assert.deepEqual(good.kept, []);
-  assert.deepEqual([good.warning, good.express, good.level], [null, true, "high"]);
-  const bad = shown("high", "drive-runs: x\n");
-  assert.deepEqual(bad, { ...good, driveRuns: { ...NOT_A_COUNT, lines: ["drive-runs: x"] } });
-  const ignored = shown("low", "drive-runs: 4\n");
-  assert.match(String(ignored.warning), /; ignored$/u);
-  assert.deepEqual(ignored.driveRuns, { runs: 4, problem: null, lines: ["drive-runs: 4"] });
-  assert.deepEqual(ignored.kept, []);
-  assert.deepEqual(showFields({ problem: "offline" }, null, "2026-02-01").driveRuns, NO_LINE);
-});
-
-test("show prints the skill map", () => {
-  const today = "2026-02-01";
-  const block =
-    "skills:\n  - label: bug\n    skill: acme:fix\n    for: Faults\n    default: true\n";
-  const shown = (text: string | null) =>
-    showFields({ problem: null, ref: "origin/main", settings: parseSettings(text) }, null, today);
-  const good = shown(file("high", "2026-01-01", "2026-04-01", block));
-  assert.deepEqual(good.skills, {
-    entries: [{ label: "bug", skill: "acme:fix", for: "Faults", default: true }],
-    lines: block.trimEnd().split("\n"),
-  });
-  assert.deepEqual(good.kept, []);
-  const bad = shown(file("high", "2026-01-01", "2026-04-01", "skills:\n"));
-  assert.deepEqual(bad, {
-    ...good,
-    skills: {
-      problems: [".claude/annetaan-settings.md: skills has no entry"],
-      lines: ["skills:"],
+test("showFields gives the lines of drive-runs and of a skills list in kept, verbatim and in file order, good or bad", () => {
+  const kept = [
+    "drive-runs:  3",
+    "exclude-labels: [idea]",
+    "skills:",
+    "  # the default comes first",
+    "  - label: bug",
+    "    skill: acme:fix",
+    "    for: Faults",
+    "    default: true",
+    "merge-resolver-files: [a.json]",
+    "drive-runs: x",
+  ];
+  const shown = showFields(
+    {
+      problem: null,
+      ref: "origin/main",
+      settings: parseSettings(
+        file("high", "2026-01-01", "2026-04-01", `express: true\n${kept.join("\n")}\n`),
+      ),
     },
-  });
-  assert.deepEqual(shown(null).skills, { entries: [], lines: [] });
-  assert.deepEqual(showFields({ problem: "offline" }, null, today).skills, {
-    entries: [],
-    lines: [],
-  });
+    null,
+    "2026-02-01",
+  );
+  assert.deepEqual(shown.kept, kept);
+  assert.equal("driveRuns" in shown, false);
+  assert.equal("skills" in shown, false);
+  assert.deepEqual([shown.warning, shown.express, shown.level], [null, true, "high"]);
 });

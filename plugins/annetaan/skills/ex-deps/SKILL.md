@@ -35,7 +35,7 @@ interpreter in front. `deps.sh --help` gives the details.
   branch only. `exclude-labels: [wontfix, idea]` leaves issues out by label.
   `merge-resolver-files: [package-lock.json, packages/*/version.json]` names the files the repository's
   `merge-resolver` settles, which count as no conflict between two issues: each item matches a whole path, and `*` any
-  run of characters except `/`. `skills` maps labels to the skills `ex-drive` runs, as `/annetaan:settings` writes it.
+  run of characters except `/`. `skills` maps labels to the skills `ex-drive` runs.
   The skill reads no other key of the file. No file or no such key means nothing is excluded, no file is settled and no
   issue is labelled. A file with no front matter, or a key of the three that cannot be read, stops the run. The user
   merges the keys in a pull request, and this skill never writes the file.

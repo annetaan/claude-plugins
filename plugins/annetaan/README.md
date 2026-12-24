@@ -267,25 +267,11 @@ flowchart TD
 ### settings
 
 `/annetaan:settings` ([details](skills/settings/SKILL.md)) proposes your repository's settings: the level it runs at, the
-runners, whether express mode is on, `decisions`, `drive-runs` and `skills` (see **The settings file** under **Agents**).
+runners, whether express mode is on and `decisions` (see **The settings file** under **Agents**).
 
 With a valid settings file, it shows the current settings and asks right away, in one call: keep the level or research a
 recommendation, which agents run on `agy`, whether express mode is on, and whether a run files its decisions as issues,
-writes them into the pull request body or asks you. It asks once more when you picked both express mode and asking. With
-express mode on after these answers, it then asks how many runs [ex-drive](#ex-drive) starts at once, and writes it as
-`drive-runs`, and whether to keep or change the skills ex-drive runs. With express mode off it asks neither, and leaves
-their lines as they are. Name the skills ex-drive runs in your request, and it asks about them with express mode off too.
-
-When you change the skills, you add, edit or remove entries and choose the default. For each skill you add, it reads the
-`SKILL.md` installed on your machine and holds it against what a skill needs for ex-drive to run it with nobody watching:
-
-- it takes an issue as its argument
-- it carries the issue through to a merge into the default branch, with a pull request that closes the issue
-- it works in a worktree of its own, and cleans up when it is done
-- it does not count on a person's approval along the way
-
-When one is not met, it quotes what it judged from and asks whether to register the skill all the same. A skill that is
-not installed on your machine is not registered.
+writes them into the pull request body or asks you. It asks once more when you picked both express mode and asking.
 
 Keep the level, and it writes only what you changed and leaves the `evaluated` and `review-by` dates alone, or ends
 when nothing changed.
@@ -682,9 +668,9 @@ labels and comment, and the machine awake and online while it runs.
 /annetaan:ex-drive stop
 ```
 
-To give every new drive of the repository another number than 2, run [`/annetaan:settings`](#settings), which asks for
-it when express mode is on, or add a `drive-runs` line to the front matter of `.claude/annetaan-settings.md` yourself.
-It counts once it is merged into the default branch, the only place it is read. `runs=<n>` still goes first:
+To give every new drive of the repository another number than 2, add a `drive-runs` line to the front matter of
+`.claude/annetaan-settings.md` by hand. It counts once it is merged into the default branch, the only place it is read.
+`runs=<n>` still goes first:
 
 ```yaml
 drive-runs: 1
@@ -884,7 +870,7 @@ at its design and each such decision the change makes that the design does not s
 request. Express mode needs `decisions: issue` or
 `decisions: pr`: with `express: true` and `decisions: ask`, express mode does not run. Any other value is ignored with a warning.
 It may also carry `drive-runs`, how many runs a new drive of [ex-drive](#ex-drive) starts at once, a whole number from 1
-and 2 without the line. `/annetaan:settings` sets it when express mode is on.
+and 2 without the line. Add the line by hand and merge it into the default branch.
 It may also carry `skills`, the skills [ex-drive](#ex-drive) runs, one entry per GitHub label:
 
 ```yaml
@@ -902,8 +888,15 @@ An issue that carries the label gets the `skill`, `<plugin>:<skill>` of a plugin
 the user. `for` says in one line which issues the skill is for, and exactly one entry has `default: true`. A label has
 1 to 50 characters, with no comma and no double quote, stands once in any letter case, and is neither in `exclude-labels` nor one
 the skills use: `doing`, `driving`, `ask`, `decision`, `planned`, `deps-dashboard`, `drive-dashboard` and
-`queue-dashboard`. Without the key, ex-drive runs `annetaan:ex-workflow` on every issue. `/annetaan:settings` writes the
-list.
+`queue-dashboard`. Without the key, ex-drive runs `annetaan:ex-workflow` on every issue. Write the list by
+hand and merge it into the default branch.
+
+Before you add a skill, read its `SKILL.md` and check that ex-drive can run it with nobody watching:
+
+- it takes an issue as its argument
+- it carries the issue through to a merge into the default branch, with a pull request that closes the issue
+- it works in a worktree of its own, and cleans up when it is done
+- it does not count on a person's approval along the way
 
 The same file carries `exclude-labels` and `merge-resolver-files`, which [ex-deps](#ex-deps) and [ex-drive](#ex-drive)
 read, and `merge-resolver`, which a merge of the base runs (see [the workflow README](skills/workflow/README.md)), and

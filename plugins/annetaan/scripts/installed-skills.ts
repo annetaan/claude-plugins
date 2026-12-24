@@ -32,9 +32,6 @@ const fileAmong = (plugins: Plugins, main: string, skill: string): string | null
   );
 };
 
-export const skillFile = (main: string, skill: string): string | null =>
-  fileAmong(pluginsFor(main, [skill]), main, skill);
-
 export const installedSkills = (main: string, skills: readonly string[]): ReadonlySet<string> => {
   const plugins = pluginsFor(main, skills);
   return new Set(skills.filter((skill) => fileAmong(plugins, main, skill) !== null));

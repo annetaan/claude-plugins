@@ -73,6 +73,7 @@ const PARSED: Settings = {
   issues: { excludeLabels: ["idea"], settledFiles: ["a.json"] },
   mergeResolver: "bash x.sh",
   kept: [
+    "drive-runs: 3",
     "exclude-labels: [idea]",
     "merge-resolver:  bash x.sh ",
     "merge-resolver-files: [a.json]",
@@ -189,7 +190,7 @@ test("an unknown runner role leaves run valid with the role named, and every oth
   });
 });
 
-test("a bad drive-runs is a problem of driveRuns alone", () => {
+test("a bad drive-runs is a problem of driveRuns alone, and stands in kept as it is", () => {
   assert.deepEqual(parseSettings(withLine("drive-runs: 3", "drive-runs: x")), {
     ...PARSED,
     driveRuns: {
@@ -197,6 +198,7 @@ test("a bad drive-runs is a problem of driveRuns alone", () => {
       problem: ".claude/annetaan-settings.md: drive-runs is not a whole number from 1",
       lines: ["drive-runs: x"],
     },
+    kept: ["drive-runs: x", ...PARSED.kept.slice(1)],
   });
 });
 
@@ -589,6 +591,12 @@ const SKILLS = `skills:
     skill: write-docs
 `;
 
+const keptWith = (lines: readonly string[]): readonly string[] => [
+  ...PARSED.kept.slice(0, 1),
+  ...lines,
+  ...PARSED.kept.slice(1),
+];
+
 const withSkills = (block: string): Settings =>
   parseSettings(withLine("exclude-labels: [idea]\n", `${block}exclude-labels: [idea]\n`));
 
@@ -610,12 +618,12 @@ test("a good skills list gives its entries and lines", () => {
   const atColumnZero = SKILLS.replaceAll("\n  ", "\n");
   assert.match(atColumnZero, /^- label: bug$/mu);
   for (const block of [SKILLS, atColumnZero]) {
-    const parsed = withSkills(block);
-    assert.deepEqual(parsed, {
+    const lines = block.trimEnd().split("\n");
+    assert.deepEqual(withSkills(block), {
       ...PARSED,
-      skills: { entries, lines: block.trimEnd().split("\n") },
+      skills: { entries, lines },
+      kept: keptWith(lines),
     });
-    assert.deepEqual(parsed.kept, PARSED.kept);
   }
 });
 
@@ -675,16 +683,18 @@ const MALFORMED: readonly (readonly [string, readonly string[]])[] = [
   ],
 ];
 
-test("each malformed skills list is a problem of skills alone", () => {
+test("each malformed skills list is a problem of skills alone, and stands in kept as it is", () => {
   for (const [block, problems] of MALFORMED) {
+    const lines = block.trimEnd().split("\n");
     assert.deepEqual(
       withSkills(block),
       {
         ...PARSED,
         skills: {
           problems: problems.map((problem) => `.claude/annetaan-settings.md: ${problem}`),
-          lines: block.trimEnd().split("\n"),
+          lines,
         },
+        kept: keptWith(lines),
       },
       block,
     );
@@ -707,15 +717,13 @@ test("a comment line inside a block leaves the lines below it in the block", () 
     const block = `${SKILLS.slice(0, first)}${comment}\n${SKILLS.slice(first)}`;
     const atTop = SKILLS.replace("skills:\n", `skills:\n${comment}\n`);
     for (const commented of [block, block.replaceAll("\n  - ", "\n- "), atTop]) {
-      const parsed = withSkills(commented);
+      const lines = commented.split("\n").filter((line) => line !== "");
       assert.deepEqual(
-        parsed,
+        withSkills(commented),
         {
           ...PARSED,
-          skills: {
-            entries: plain.entries,
-            lines: commented.split("\n").filter((line) => line !== ""),
-          },
+          skills: { entries: plain.entries, lines },
+          kept: keptWith(lines),
         },
         commented,
       );
@@ -731,11 +739,11 @@ test("a comment line inside a block leaves the lines below it in the block", () 
 test("a comment line above a key stays a line of its own in kept", () => {
   assert.deepEqual(parseSettings(withLine("drive-runs: 3\n", "drive-runs: 3\n# labels\n")), {
     ...PARSED,
-    kept: ["# labels", ...PARSED.kept],
+    kept: keptWith(["# labels"]),
   });
   const parsed = withSkills(`${SKILLS}# labels\n`);
   assert.deepEqual(parsed.skills, withSkills(SKILLS).skills);
-  assert.deepEqual(parsed.kept, ["# labels", ...PARSED.kept]);
+  assert.deepEqual(parsed.kept, keptWith([...SKILLS.trimEnd().split("\n"), "# labels"]));
   assert.deepEqual(parseSettings("---\n# top\n  a: b\nnotes: c\n---\n").kept, [
     "# top",
     "  a: b",

@@ -1,16 +1,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/scripts/settings.sh");
@@ -122,7 +114,6 @@ type Shown = {
   runners: Record<string, string>;
   express: boolean;
   decisions: string;
-  driveRuns: { runs: number | null; problem: string | null; lines: readonly string[] };
   kept: readonly string[];
   line: string;
   agents: Record<string, Setting>;
@@ -294,11 +285,11 @@ test("show: runners come per role from the file, the rest from the defaults, and
   assert.equal("runner" in partial, false);
 });
 
-test("show: drive-runs on the default branch is in driveRuns with its line, and not in kept", () => {
+test("show: drive-runs on the default branch has its line in kept", () => {
   publish(levelFile("high", "2026-11-20", "2099-02-18", "drive-runs: 4\n"));
   const d = show();
-  assert.deepEqual(d.driveRuns, { runs: 4, problem: null, lines: ["drive-runs: 4"] });
-  assert.deepEqual(d.kept, []);
+  assert.deepEqual(d.kept, ["drive-runs: 4"]);
+  assert.equal("driveRuns" in d, false);
 });
 
 test("show: a legacy runner line, a role named twice or a bad value ignores the file with a warning", () => {
@@ -778,84 +769,13 @@ test("history: no <dir>, a directory outside a clone or a missing one exits 1 wi
   assert.ok(!existsSync(ghArgs), existsSync(ghArgs) ? readFileSync(ghArgs, "utf8") : "");
 });
 
-test("skill prints the path of an installed skill and null for another", () => {
-  const main = realpathSync(clone);
-  const config = join(tmp, "config");
-  const calls = join(tmp, "claude-calls");
-  const skillIn = (dir: string, name: string): string => {
-    const path = join(dir, "skills", name, "SKILL.md");
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, `# ${name}\n`);
-    return path;
-  };
-  const plugin = (id: string, enabled: boolean) => ({
-    id,
-    version: "1.0.0",
-    scope: "user",
-    enabled,
-    installPath: join(tmp, "plugins", id),
-  });
-  const plugins = [plugin("acme@shop", true), plugin("off@shop", false)];
-  const ofPlugin = skillIn(join(tmp, "plugins/acme@shop"), "fix");
-  skillIn(join(tmp, "plugins/off@shop"), "fix");
-  const ofProject = skillIn(join(main, ".claude"), "both");
-  skillIn(config, "both");
-  const ofUser = skillIn(config, "own");
-  const ofHome = skillIn(join(home, ".claude"), "at-home");
-  writeFileSync(
-    join(bin, "claude"),
-    `#!/usr/bin/env bash
-printf '%s\\n' "$PWD" "$*" >> "$FX_CLAUDE_CALLS"
-if [ -n "\${FX_CLAUDE_FAIL:-}" ]; then echo "no list" >&2; exit 1; fi
-printf '%s\\n' "$FX_CLAUDE_JSON"
-`,
-    { mode: 0o755 },
-  );
-  const linked = join(tmp, "linked");
-  git(clone, "worktree", "add", "-q", "--detach", linked);
-  const skill = (name: string, more: Readonly<Record<string, string>> = {}, dir = linked) => {
-    rmSync(calls, { force: true });
-    return spawnSync("bash", [script, "skill", dir, name], {
-      cwd: tmp,
-      env: {
-        ...env,
-        PATH: fakePath,
-        CLAUDE_CONFIG_DIR: config,
-        FX_CLAUDE_CALLS: calls,
-        FX_CLAUDE_JSON: JSON.stringify(plugins),
-        ...more,
-      },
-      encoding: "utf8",
-    });
-  };
-  const pathOf = (name: string): unknown => {
-    const { status, path } = JSON.parse(printed(skill(name)));
-    assert.equal(status, "ok");
-    return path;
-  };
-  assert.equal(pathOf("acme:fix"), ofPlugin);
-  assert.deepEqual(lines(readFileSync(calls, "utf8")), [main, "plugin list --json"]);
-  assert.equal(pathOf("off:fix"), null);
-  assert.equal(pathOf("acme:other"), null);
-  assert.equal(pathOf("shop:fix"), null);
-  assert.equal(pathOf("both"), ofProject);
-  assert.equal(pathOf("own"), ofUser);
-  assert.equal(pathOf("gone"), null);
-  assert.equal(existsSync(calls), false);
-  const withoutConfig = Object.fromEntries(
-    Object.entries(env).filter(([name]) => name !== "CLAUDE_CONFIG_DIR"),
-  );
-  const atHome = spawnSync("bash", [script, "skill", clone, "at-home"], {
-    cwd: tmp,
-    env: withoutConfig,
+test("skill is no subcommand and exits 1 with the usage", () => {
+  const result = spawnSync("bash", [script, "skill", ".", "x:y"], {
+    cwd: clone,
+    env,
     encoding: "utf8",
   });
-  assert.equal(JSON.parse(printed(atHome)).path, ofHome);
-  const unread = skill("acme:fix", { FX_CLAUDE_FAIL: "1" });
-  assert.equal(unread.status, 1, unread.stdout);
-  assert.equal(unread.stderr, "settings: cannot read the installed plugins: exit 1: no list\n");
-  assert.equal(skill("own", { FX_CLAUDE_FAIL: "1" }).status, 0);
-  exitsOne("skill", clone);
-  exitsOne("skill", clone, "a", "b");
-  exitsOne("skill", plain, "own");
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /usage: settings\.sh show/u);
+  assert.doesNotMatch(result.stderr, /settings\.sh skill/u);
 });
