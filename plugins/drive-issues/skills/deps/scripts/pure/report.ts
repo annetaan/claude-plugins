@@ -55,7 +55,7 @@ export const reportOf = (report: RunReport, urlOf: UrlOf): string => {
 
 export const settingsMessage = (problems: readonly string[]): string =>
   [
-    `The settings cannot be read, so nothing was written. Fix ${SETTINGS_PATH} on the default branch, then run deps again:`,
+    `The settings cannot be read, so nothing was written. /drive-issues:settings sets ${SETTINGS_PATH} up or mends it in a pull request. Fix it on the default branch, then run deps again:`,
     ...problems.map((problem) => `- ${problem}`),
   ].join("\n");
 

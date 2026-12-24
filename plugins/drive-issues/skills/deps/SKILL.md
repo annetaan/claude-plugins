@@ -38,7 +38,8 @@ interpreter in front. `deps.sh --help` gives the details.
   run of characters except `/`. `skills` maps labels to the skills `drive` runs.
   The skill reads no other key of the file. `skills` is needed: no file, no front matter or no `skills` stops the run,
   and so does a key of the three that cannot be read. Without the other two, nothing is excluded and no file is
-  settled. The user merges the file in a pull request, and this skill never writes it.
+  settled. `/drive-issues:settings` proposes the file in a pull request that the user merges, and this skill never
+  writes it.
 - **The label of a skill**: with two or more entries in `skills`, an issue of the set needs one of their labels, so that
   `drive` knows which skill to start on it. The judge picks one for an issue that carries none, by what each entry is
   `for`, and the default one when it cannot decide. The run writes it last, after the edges and the records, and creates

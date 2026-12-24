@@ -691,6 +691,7 @@ test("a setting that cannot be read stops settings with its problems and writes 
     setup([plain(1)], { ask: false });
     const message = stopped("settings");
     assert.ok(message.endsWith(`\n- .claude/drive-issues-settings.md: ${problem}`), message);
+    assert.match(message, /\/drive-issues:settings sets \.claude\/drive-issues-settings\.md up/u);
     assert.deepEqual([logged(), calls()], [[], []]);
   }
   setSetting(null);
@@ -1300,6 +1301,7 @@ test("without a skills list a run stops settings, names the file, and takes no l
     setup([plain(1), dashboardIssue(50)], { ask: false });
     const message = stopped("settings");
     assert.ok(message.endsWith(`:\n- .claude/drive-issues-settings.md: ${problem}`), message);
+    assert.match(message, /\/drive-issues:settings sets \.claude\/drive-issues-settings\.md up/u);
     assert.deepEqual([logged(), calls()], [[], []]);
   }
   setSetting(null);

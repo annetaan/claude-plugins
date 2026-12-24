@@ -640,6 +640,9 @@ test("each stop says what it means and what to do after start and after serve, w
     }
   }
   hasNot(stopMessage("settings", "start", ""), "Detail");
+  for (const during of ["start", "serve", "up", "loop"] as const) {
+    has(stopMessage("settings", during, ""), "/drive-issues:settings sets the file up or mends it");
+  }
   has(STOP_MEANINGS.settings, "has no skills list");
   has(STOP_MEANINGS["gh-auth"], "gh auth login");
 });

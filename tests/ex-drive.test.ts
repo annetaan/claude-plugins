@@ -842,6 +842,7 @@ test("start and a round without a usable skills list stop settings, open no tab 
     withFile(SETTINGS_FILE, text, () => {
       const detail = `.claude/drive-issues-settings.md: ${problem}`;
       startStopsSettings(detail);
+      assert.match(stopMessage("settings", "start", detail), /\/drive-issues:settings /u);
       setup({ terminals: [drive()], issues: judged([plain(5)]) });
       const got = serveAsked();
       assert.deepEqual(got.out, {

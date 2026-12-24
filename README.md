@@ -40,7 +40,7 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 | Plugin | Install | Skills |
 | --- | --- | --- |
 | [annetaan](plugins/annetaan) | `/plugin install annetaan@annetaan` | [10 skills](plugins/annetaan/README.md#skills) |
-| [drive-issues](plugins/drive-issues) | `/plugin install drive-issues@annetaan` | [2 skills](plugins/drive-issues/README.md#skills) |
+| [drive-issues](plugins/drive-issues) | `/plugin install drive-issues@annetaan` | [3 skills](plugins/drive-issues/README.md#skills) |
 | [remote-launcher](plugins/remote-launcher) | `/plugin install remote-launcher@annetaan` | [1 skill](plugins/remote-launcher/README.md#skills) |
 
 - [workflow](plugins/annetaan/skills/workflow) runs one implementation, from design to pull request, in a worktree of its own, and
@@ -70,6 +70,8 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
   issues true to what each one needs merged first, and records the files each one changes. Its dashboard issue lists the
   pairs whose changes are likely to conflict, because both change the same section of a file or one changes it widely,
   and drive does not run those at once. The files your merge-resolver settles are the exception.
+- [settings](plugins/drive-issues/README.md#settings), of the same plugin, proposes the file drive and deps read, through a
+  pull request: how many runs go at once, which issues to leave out, and which skill runs for which label.
 - [start](plugins/remote-launcher/README.md#start), the skill of the remote-launcher plugin, opens Claude Code
   sessions in a Herdr.app space from the Claude app on your phone, and the same sessions show in Herdr.app when you
   are back.

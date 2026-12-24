@@ -696,6 +696,8 @@ const remedyOf = (reason: StopReason, during: Subcommand): string => {
       return "/drive-issues:drive starts a new drive. Nothing typed in this tab starts a round again, and you can close the tab.";
     case "session":
       return "Once its runs are done, close its tab and run /drive-issues:drive.";
+    case "settings":
+      return `/drive-issues:settings sets the file up or mends it in a pull request. ${FIXES[during]}`;
     default:
       return FIXES[during];
   }

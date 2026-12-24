@@ -24,7 +24,7 @@ your `PATH`, and Bun or Node.js 24 or later. Without either runtime, a script st
 without them.
 
 Both need [the settings file](#the-settings-file) on the default branch, with at least one skill in it, and that skill
-installed on each machine that is to run it.
+installed on each machine that is to run it. [settings](#settings) makes the file.
 
 ## Skills
 
@@ -214,8 +214,8 @@ labels and comment, and the machine awake and online while it runs.
 /drive-issues:drive stop
 ```
 
-To give every new drive of the repository another number than 2, add a `drive-runs` line to the front matter of
-`.claude/drive-issues-settings.md`. It counts once it is merged into the default branch, the only place it is read.
+To give every new drive of the repository another number than 2, set `drive-runs` with [settings](#settings), a line in
+the front matter of `.claude/drive-issues-settings.md`. It counts once it is merged into the default branch, the only place it is read.
 `runs=<n>` still goes first:
 
 ```yaml
@@ -270,8 +270,8 @@ other. To hold an issue back, block it by an issue labelled `ask`, which the ski
 and close that issue once you have answered it. It removes only the edges it drew itself, and keeps off an edge you
 removed until the title or body of either issue changes, also when it judges one of them again only for its label.
 
-To leave issues out by label, add an `exclude-labels` line to the front matter of the
-[settings file](#the-settings-file), and merge it into the default branch. It is read only there, and a value
+To leave issues out by label, set `exclude-labels` with [settings](#settings), a line in the front matter of the
+[settings file](#the-settings-file). It is read from the default branch only, and a value
 that is not a list of label names stops the run before anything is written:
 
 ```yaml
@@ -294,11 +294,31 @@ What it needs: gh logged in, with access to edit the repository's issues and lab
 /drive-issues:deps
 ```
 
+### settings
+
+`/drive-issues:settings` ([details](skills/settings/SKILL.md)) proposes the [settings file](#the-settings-file) that drive
+and deps read, the first one too. It shows what the default branch holds and what is wrong with it, then asks how many
+runs a new drive starts at once, which labels to leave out, which files count as no conflict, and which skill runs for
+which label. It finds each skill you add on your machine, reads its `SKILL.md` against
+[the four conditions](#what-a-skill-must-do-for-the-drive-to-run-it), and asks before it registers one that does not meet
+them. A skill that is not installed is not registered, and the last one cannot be removed.
+
+The answers land as a pull request from a branch `drive-settings/<stamp>`, with one line per changed setting. You merge
+it. The skill changes only the lines of the keys you changed, and works in a worktree of its own, which it removes once
+the pull request is open. While such a pull request is open, it gives you its URL and asks nothing. When the push is
+refused, or a hook of the repository refuses the commit, the worktree stays with your change, and the skill says where.
+
+What it needs: `gh` logged in with access to push a branch and open a pull request.
+
+```
+/drive-issues:settings
+```
+
 ## The settings file
 
 `.claude/drive-issues-settings.md` holds what the drive and deps read. It is read from the default branch of `origin`
-only, so a change in your working tree or on another branch does not count yet. Copy this, change it and merge it in a
-pull request:
+only, so a change in your working tree or on another branch does not count yet. [settings](#settings) writes it in a pull
+request, and you can edit it by hand as well. It looks like this:
 
 ```markdown
 ---
@@ -344,7 +364,8 @@ A key of any other name is left alone.
 
 ## What a skill must do for the drive to run it
 
-Before you add a skill to the list, read its `SKILL.md` and check that the drive can run it with nobody watching:
+[settings](#settings) reads the `SKILL.md` of each skill you add and checks that the drive can run it with nobody
+watching. When you edit the list by hand, check it yourself:
 
 - it takes an issue as its argument
 - it carries the issue through to a merge into the default branch, with a pull request that closes the issue
@@ -476,10 +497,10 @@ and two drives on one account would take each other's issues.
 1. Every member runs `/annetaan:ex-drive stop` and waits until the drive has ended, before updating `annetaan`. A drive
    that finds `annetaan` updated already starts nothing more: once its runs are done, close its tab.
 2. Every member runs `/plugin install drive-issues@annetaan`.
-3. One member writes `.claude/drive-issues-settings.md` ([the settings file](#the-settings-file)): the lines of
-   `drive-runs`, `exclude-labels`, `merge-resolver-files` and `skills` move there from the front matter of
-   `.claude/annetaan-settings.md`, as they are. A repository that had no `skills` list ran `annetaan:ex-workflow` on every
-   issue: take the entry shown above. `merge-resolver` itself stays in the old file. Merge it all in one pull request.
+3. One member runs `/drive-issues:settings` and answers with the values of `drive-runs`, `exclude-labels`,
+   `merge-resolver-files` and `skills` in the front matter of `.claude/annetaan-settings.md`. The skill does not read that
+   file. A repository that had no `skills` list ran `annetaan:ex-workflow` on every issue: name that skill. Merge the pull
+   request, then remove the four keys from the old file. `merge-resolver` itself stays there.
 4. The members start `/drive-issues:drive`.
 
 A drive of a member who still runs the old plugin starts nothing once a new one has written on GitHub, because it reads
