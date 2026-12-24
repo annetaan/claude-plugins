@@ -8,11 +8,14 @@ import {
   type Edge,
 } from "../../../../scripts/pure/deps-graph.ts";
 import type { FileTouch } from "../../../../scripts/pure/deps-record.ts";
+import type { SkillEntry } from "../../../../scripts/pure/settings-file.ts";
+import { needsLabel } from "../../../../scripts/pure/skill-labels.ts";
 import { versionText, type PluginVersion } from "../../../../scripts/pure/version.ts";
 import { assignedTo, byHand, sameLogin } from "./claim.ts";
 import type { Member, RunStart } from "./deal.ts";
 import { DEPS_START, shortFingerprint, type DriveTerminal, type Start } from "./herdr.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
+import { resolveSkill } from "./skills.ts";
 import { standingOf, takenFrom, type Holds, type Standing } from "./standing.ts";
 
 export type PrRef = { readonly url: string; readonly draft: boolean; readonly state: string };
@@ -92,6 +95,8 @@ export type TickState = {
   readonly passed: ReadonlyMap<number, number>;
   readonly contested: ReadonlyMap<number, ReadonlySet<string>>;
   readonly settledFiles: readonly string[];
+  readonly skills: readonly SkillEntry[];
+  readonly installedSkills: ReadonlySet<string>;
   readonly readySince: ReadonlyMap<number, number>;
   readonly unstarted: ReadonlyMap<number, string>;
   readonly unclosed: ReadonlySet<number>;
@@ -102,6 +107,18 @@ export type Judged = { readonly terminal: DriveTerminal; readonly outcome: Outco
 
 export type DepsPhase = "start" | "going" | "pick";
 
+export type AmbiguousIssue = {
+  readonly issue: number;
+  readonly url: string;
+  readonly labels: readonly string[];
+};
+
+export type MissingSkill = {
+  readonly issue: number;
+  readonly url: string;
+  readonly skill: string;
+};
+
 export type Round = {
   readonly judged: readonly Judged[];
   readonly free: number;
@@ -109,6 +126,8 @@ export type Round = {
   readonly standings: ReadonlyMap<number, Standing>;
   readonly takenByHand: ReadonlySet<number>;
   readonly stale: readonly OpenIssue[];
+  readonly ambiguous: readonly AmbiguousIssue[];
+  readonly missingSkills: readonly MissingSkill[];
 };
 
 export type Plan = {
@@ -127,10 +146,15 @@ export type HoldWait = {
 };
 
 export type Wait =
-  | { readonly why: "unjudged"; readonly issues: readonly string[] }
+  | {
+      readonly why: "unjudged";
+      readonly issues: readonly string[];
+      readonly unlabelled: readonly string[];
+    }
   | {
       readonly why: "unread";
       readonly issues: readonly string[];
+      readonly unlabelled: readonly string[];
       readonly drive: string;
       readonly deps: string | null;
     }
@@ -140,8 +164,11 @@ export type Wait =
 const byNumber = (a: { readonly number: number }, b: { readonly number: number }): number =>
   a.number - b.number;
 
-export const isStale = (issue: OpenIssue): boolean =>
-  issue.inSet && issue.record?.fingerprint !== issue.fingerprint;
+const isJudged = ({ record, fingerprint }: OpenIssue): boolean =>
+  record?.fingerprint === fingerprint;
+
+export const isStale = (issue: OpenIssue, skills: readonly SkillEntry[]): boolean =>
+  issue.inSet && (!isJudged(issue) || needsLabel(issue.labels, skills));
 
 export const outcomeOf = (
   t: DriveTerminal,
@@ -270,6 +297,9 @@ const numbersOf = (issues: readonly { readonly number: number }[]): ReadonlySet<
 
 const STARTABLE: readonly Standing[] = ["free", "orphan", "silent"];
 
+const isOneOf = (kinds: readonly Standing[], standing: Standing | undefined): boolean =>
+  standing !== undefined && kinds.includes(standing);
+
 export const roundOf = (state: TickState): Round => {
   const judged: readonly Judged[] = state.terminals.map((terminal) => ({
     terminal,
@@ -304,8 +334,22 @@ export const roundOf = (state: TickState): Round => {
   const goingRuns = judged.filter(
     (j) => j.terminal.kind !== "deps" && j.outcome === "going",
   ).length;
+  const startable = state.issues
+    .filter(
+      ({ number, blockedBy }) =>
+        blockedBy.length === 0 && isOneOf(STARTABLE, standings.get(number)),
+    )
+    .toSorted(byNumber);
+  const ambiguous: readonly AmbiguousIssue[] = startable.flatMap(({ number, url, labels }) => {
+    const pick = resolveSkill(labels, state.skills);
+    return pick.kind === "ambiguous" ? [{ issue: number, url, labels: pick.labels }] : [];
+  });
+  const handedBack = new Set(ambiguous.map(({ issue }) => issue));
   const stale = state.issues.filter(
-    (issue) => isStale(issue) && standings.get(issue.number) !== "running",
+    (issue) =>
+      isStale(issue, state.skills) &&
+      standings.get(issue.number) !== "running" &&
+      !handedBack.has(issue.number),
   );
   return {
     judged,
@@ -316,6 +360,16 @@ export const roundOf = (state: TickState): Round => {
       state.issues.filter((issue) => byHand(issue.labels) && issue.labels.includes("driving")),
     ),
     stale,
+    ambiguous,
+    missingSkills: startable.flatMap((issue) => {
+      const pick = resolveSkill(issue.labels, state.skills);
+      return pick.kind === "skill" &&
+        pick.label !== null &&
+        !isStale(issue, state.skills) &&
+        !state.installedSkills.has(pick.skill)
+        ? [{ issue: issue.number, url: issue.url, skill: pick.skill }]
+        : [];
+    }),
   };
 };
 
@@ -324,21 +378,31 @@ const standingAs = (
   round: Round,
   kinds: readonly Standing[],
 ): readonly OpenIssue[] =>
-  state.issues.filter((issue) => {
-    const standing = round.standings.get(issue.number);
-    return standing !== undefined && kinds.includes(standing);
-  });
+  state.issues.filter((issue) => isOneOf(kinds, round.standings.get(issue.number)));
 
 const unblocked = (state: TickState, round: Round): readonly OpenIssue[] =>
   standingAs(state, round, STARTABLE).filter((issue) => issue.blockedBy.length === 0);
 
-export const candidatesOf = (state: TickState, round: Round): readonly OpenIssue[] =>
-  unblocked(state, round)
-    .filter((issue) => !isStale(issue))
+const without = (
+  issues: readonly OpenIssue[],
+  left: readonly { readonly issue: number }[],
+): readonly OpenIssue[] => {
+  const numbers = new Set(left.map(({ issue }) => issue));
+  return issues.filter(({ number }) => !numbers.has(number));
+};
+
+const startableSomewhere = (state: TickState, round: Round): readonly OpenIssue[] =>
+  without(unblocked(state, round), round.ambiguous)
+    .filter((issue) => !isStale(issue, state.skills))
     .toSorted(byNumber);
 
+export const candidatesOf = (state: TickState, round: Round): readonly OpenIssue[] =>
+  without(startableSomewhere(state, round), round.missingSkills);
+
 export const sharedCandidatesOf = (state: TickState, round: Round): readonly OpenIssue[] =>
-  candidatesOf(state, round).filter((issue) => round.standings.get(issue.number) !== "orphan");
+  startableSomewhere(state, round).filter(
+    (issue) => round.standings.get(issue.number) !== "orphan",
+  );
 
 const edgesOf = (issues: readonly OpenIssue[]): readonly Edge[] =>
   issues.flatMap((issue) => issue.blockedBy.map((by) => ({ blocked: issue.number, by })));
@@ -358,12 +422,24 @@ type Ready = {
   readonly files: readonly FileTouch[];
 };
 
-const readyOf = (issue: OpenIssue, waiters: ReadonlyMap<number, readonly number[]>): Ready => ({
-  number: issue.number,
-  unlocks: reachOf(waiters, issue.number).size,
-  start: { kind: "run", issue: issue.number, url: issue.url },
-  files: plannedFiles(issue),
-});
+const readyOf = (
+  issue: OpenIssue,
+  skills: readonly SkillEntry[],
+  waiters: ReadonlyMap<number, readonly number[]>,
+): readonly Ready[] => {
+  const { number, url, labels } = issue;
+  const pick = resolveSkill(labels, skills);
+  return pick.kind === "skill"
+    ? [
+        {
+          number,
+          unlocks: reachOf(waiters, number).size,
+          start: { kind: "run", issue: number, url, skill: pick.skill },
+          files: plannedFiles(issue),
+        },
+      ]
+    : [];
+};
 
 type Conflicts = (a: readonly FileTouch[], b: readonly FileTouch[]) => boolean;
 
@@ -550,7 +626,7 @@ export const plan = (state: TickState): Plan => {
   const open = numbersOf(candidates);
   const going = round.judged.some((j) => j.outcome === "going");
   const waiters = waitersOf(edgesOf(state.issues));
-  const ready = candidates.map((issue) => readyOf(issue, waiters));
+  const ready = candidates.flatMap((issue) => readyOf(issue, state.skills, waiters));
   const slots =
     round.free === 0
       ? 0
@@ -573,7 +649,9 @@ export const stillUnstarted = (
   { round }: Plan,
   tried: ReadonlySet<number>,
 ): ReadonlyMap<number, string> => {
-  const open = numbersOf(unblocked(state, round));
+  const open = numbersOf(
+    without(unblocked(state, round), [...round.ambiguous, ...round.missingSkills]),
+  );
   return new Map(
     [...state.unstarted].filter(
       ([issue]: readonly [number, string]) => open.has(issue) && !tried.has(issue),
@@ -589,6 +667,7 @@ export const readinessOf = (
   tried: ReadonlySet<number>,
   started: ReadonlySet<number>,
 ): ReadonlyMap<number, Readiness> => {
+  const ambiguous = new Set(round.ambiguous.map(({ issue }) => issue));
   const readiness = (issue: OpenIssue): Readiness => {
     const standing = round.standings.get(issue.number);
     if (started.has(issue.number)) {
@@ -597,10 +676,14 @@ export const readinessOf = (
     if (tried.has(issue.number) || state.unclosed.has(issue.number) || standing === "announced") {
       return "unknown";
     }
-    if ((standing !== "free" && standing !== "silent") || issue.blockedBy.length > 0) {
+    if (
+      (standing !== "free" && standing !== "silent") ||
+      issue.blockedBy.length > 0 ||
+      ambiguous.has(issue.number)
+    ) {
       return "over";
     }
-    return isStale(issue) ? "unknown" : "ready";
+    return isStale(issue, state.skills) ? "unknown" : "ready";
   };
   return new Map(state.issues.map((issue) => [issue.number, readiness(issue)]));
 };
@@ -629,20 +712,25 @@ const takenWaits = (state: TickState, round: Round): readonly Wait[] =>
       prs: state.ends.get(issue.number)?.prs ?? [],
     }));
 
+const urlsIn = (
+  issues: readonly OpenIssue[],
+): { readonly issues: readonly string[]; readonly unlabelled: readonly string[] } => ({
+  issues: issues.map(({ url }) => url),
+  unlabelled: issues.filter(isJudged).map(({ url }) => url),
+});
+
 export const waitsOf = (state: TickState): readonly Wait[] => {
   const round = roundOf(state);
   const unjudged = round.stale.filter((issue) => triedOut(state, issue));
   const unread = round.stale.filter((issue) => startedOut(state, issue) && !triedOut(state, issue));
   return [
-    ...(unjudged.length === 0
-      ? []
-      : [{ why: "unjudged", issues: unjudged.map((issue) => issue.url) } as const]),
+    ...(unjudged.length === 0 ? [] : [{ why: "unjudged", ...urlsIn(unjudged) } as const]),
     ...(unread.length === 0
       ? []
       : [
           {
             why: "unread",
-            issues: unread.map((issue) => issue.url),
+            ...urlsIn(unread),
             drive: versionText(state.version),
             deps: state.depsVersion === null ? null : versionText(state.depsVersion),
           } as const,

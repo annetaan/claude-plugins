@@ -1,6 +1,6 @@
 ---
 name: ex-deps
-description: Keeps the native blocked-by relationships between the repository's open issues true to what each issue needs merged first, and records which files each one changes, so that ex-drive can keep apart the issues whose changes are likely to conflict (both change the same section of a file, or one changes it widely). One script has a judge, a Claude session of its own, read each issue whose text changed and the code at origin's default branch, records what it found in one marked comment per issue, derives the edges, writes the difference, and reports what it added and removed, which issues it could not judge and why, and which wait on you. Shows the current needs, likely conflicts and unjudged issues on a deps-dashboard issue of its own, whose lock comment lets one run work at a time. Leaves out issues labelled decision or ask, the dashboard issues (deps-dashboard, drive-dashboard and queue-dashboard) and the labels exclude-labels in .claude/annetaan-settings.md excludes, and asks nothing. Use it only when the user names this skill or invokes /annetaan:ex-deps, because it writes relationships, a label, comments and its dashboard issue on GitHub.
+description: Keeps the native blocked-by relationships between the repository's open issues true to what each issue needs merged first, and records which files each one changes, so that ex-drive can keep apart the issues whose changes are likely to conflict (both change the same section of a file, or one changes it widely). One script has a judge, a Claude session of its own, read each issue whose text changed and the code at origin's default branch, records what it found in one marked comment per issue, derives the edges, writes the difference, and reports what it added and removed, which issues it could not judge and why, and which wait on you. When skills in .claude/annetaan-settings.md names two or more skills, it also gives each issue without a label of theirs the one that fits. Shows the current needs, likely conflicts and unjudged issues on a deps-dashboard issue of its own, whose lock comment lets one run work at a time. Leaves out issues labelled decision or ask, the dashboard issues (deps-dashboard, drive-dashboard and queue-dashboard) and the labels exclude-labels in .claude/annetaan-settings.md excludes, and asks nothing. Use it only when the user names this skill or invokes /annetaan:ex-deps, because it writes relationships, labels, comments and its dashboard issue on GitHub.
 ---
 
 # ex-deps
@@ -14,8 +14,8 @@ a person who picks by hand. That list is a prediction, from the issues' texts an
 conflict, and name one that never comes.
 
 One script, `deps.sh`, does all of it. It starts a judge, a Claude session of its own, for the issues whose text
-changed since their last judgement, checks what the judge answers, and writes the edges, the records and the
-dashboard. **You judge nothing yourself**: you run one command and tell what it printed.
+changed since their last judgement and those that need a label, checks what the judge answers, and writes the edges, the
+records, the labels and the dashboard. **You judge nothing yourself**: you run one command and tell what it printed.
 
 ## Paths: `$DEPS`
 
@@ -31,34 +31,43 @@ interpreter in front. `deps.sh --help` gives the details.
   `deps-dashboard` (this skill's dashboard), `drive-dashboard` or `queue-dashboard` (the issues `ex-drive` keeps), and an
   issue carrying a label that `exclude-labels` names in `.claude/annetaan-settings.md`. An issue labelled `planned` is
   in the set as any other.
-- **The settings** are two lines in the front matter of `.claude/annetaan-settings.md`, read from origin's default
+- **The settings** are three keys in the front matter of `.claude/annetaan-settings.md`, read from origin's default
   branch only. `exclude-labels: [wontfix, idea]` leaves issues out by label.
   `merge-resolver-files: [package-lock.json, packages/*/version.json]` names the files the repository's
   `merge-resolver` settles, which count as no conflict between two issues: each item matches a whole path, and `*` any
-  run of characters except `/`. The skill reads no other key of the file. No file or no line means nothing is excluded
-  and no file is settled, and a file with no front matter stops the run. The user writes the lines in a pull request,
-  and this skill never writes the file.
+  run of characters except `/`. `skills` maps labels to the skills `ex-drive` runs, as `/annetaan:settings` writes it.
+  The skill reads no other key of the file. No file or no such key means nothing is excluded, no file is settled and no
+  issue is labelled. A file with no front matter, or a key of the three that cannot be read, stops the run. The user
+  merges the keys in a pull request, and this skill never writes the file.
+- **The label of a skill**: with two or more entries in `skills`, an issue of the set needs one of their labels, so that
+  `ex-drive` knows which skill to start on it. The judge picks one for an issue that carries none, by what each entry is
+  `for`, and the default one when it cannot decide. The run writes it last, after the edges and the records, and creates
+  the label when the repository lacks it. A label that is there stays, whoever set it, and this skill takes none off. With
+  one entry or none it labels nothing.
 - **A hold** is an open issue labelled `ask` or `decision`, or with an excluded label, and never a dashboard issue,
   whatever else it carries. Only a person moves one on. An issue a hold blocks, directly or through open blockers,
   waits on the user. The user holds an issue back by blocking it by an `ask` issue, and closes the `ask` issue once
   answered.
 - **The record**: one comment per judged issue that starts with `**[ex-deps]** Dependencies`. It says what the
   judgement was made from, the files the issue changes and how much of each, the issues it needs first and why, the
-  edges this skill drew, and the edges a person removed, which stay off until either issue is judged again. A file
-  with nothing after its path changes in a part the issue's text does not say, and is likely to conflict only with a
-  wide change. Only `deps.sh` writes it.
+  edges this skill drew, and the edges a person removed, which stay off until the title or body of either issue
+  changes. A run that judges an issue only for its label keeps them off. A file with nothing after its path changes in a
+  part the issue's text does not say, and is likely to conflict only with a wide change. Only `deps.sh` writes it.
 - **A posted file list** is a comment, by any skill, in the shape **Comments** in `<plugin>/shared/between-skills.md`
   gives, such as the design comment of `workflow`. The latest one that is well formed and posted for the issue's present
   text counts. This skill reads it and never writes one.
 - **The dashboard** is one open issue labelled `deps-dashboard`, titled `ex-deps dashboard`. Its body shows the state
   the last run that ended `ok` left: who ran it, when, at which commit and with which plugin version, the needs, what
   waits on the user, the pairs likely to conflict by the files of each issue's posted file list, or of its record where
-  no list counts, and under `Stale` the issues not judged yet, each with what went wrong at the last try, as far as the
+  no list counts, and under `Stale` the issues not judged yet or still without the label they need, each with what went
+  wrong at the last try, as far as the
   body has room. A run keeps the lowest open one, reopens a closed one or creates one, and closes any other open one as
   a duplicate.
+- **A stale issue** is one with no record of its present text, or one that needs a label. Only these are judged.
 - **The attempts** are counted under `Stale` on the dashboard, per issue and text. A run counts one for every stale
   issue before the judge starts, so a run that fails or crashes is counted too. A drive starts this skill for
-  one text at most 2 times. From then on the issue waits on the user, until it is edited or the user runs this skill.
+  one text at most 2 times. From then on the issue waits on the user, until it is edited, the user labels an issue that
+  only lacked its label, or the user runs this skill.
   A drive of another plugin version can read a text as not judged that a run reads as judged, and `Stale` counts
   nothing then. So each drive also counts its own starts, and stops after 2 for one text.
   Every run judges every stale issue, whatever its count.

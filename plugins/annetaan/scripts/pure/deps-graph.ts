@@ -166,6 +166,13 @@ export const mergeJudgement = (
   judgement: Judgement,
 ): ReadonlyMap<number, DepsRecord> => {
   const judged = new Set(judgement.issues.map((entry) => entry.number));
+  const edited = new Set(
+    judgement.issues
+      .filter((entry) => entry.fingerprint !== records.get(entry.number)?.fingerprint)
+      .map((entry) => entry.number),
+  );
+  const stillKeptOff = (n: number): readonly number[] =>
+    edited.has(n) ? [] : (records.get(n)?.keptOff ?? []).filter((m) => !edited.has(m));
   const neededBy = (y: number): readonly Need[] =>
     judgement.issues.flatMap((x) =>
       x.number === y
@@ -183,7 +190,7 @@ export const mergeJudgement = (
           record.needs.filter((need) => !judged.has(need.number)),
           neededBy(n),
         ),
-        keptOff: record.keptOff.filter((m) => !judged.has(m)),
+        keptOff: stillKeptOff(n),
       });
     }
   }
@@ -196,7 +203,7 @@ export const mergeJudgement = (
         neededBy(entry.number),
       ),
       owned: records.get(entry.number)?.owned ?? [],
-      keptOff: [],
+      keptOff: stillKeptOff(entry.number),
     });
   }
   return out;

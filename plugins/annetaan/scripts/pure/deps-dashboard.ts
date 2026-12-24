@@ -72,7 +72,7 @@ const PROBLEM_LIMIT = 120;
 const OPENING =
   "This issue shows how the open issues of this repository depend on each other, as the last ex-deps run that finished left them. A run holds its lock with a comment below while it works.";
 
-const STALE_INTRO = `ex-deps has not judged the present text of these issues. A drive tries one text ${DEPS_TRIES} times. An issue that waits on you is judged again once it is edited or you run \`/annetaan:ex-deps\`.`;
+const STALE_INTRO = `ex-deps has not judged the present text of these issues, or they still need the label of a skill. A drive tries one text ${DEPS_TRIES} times. An issue that waits on you is judged again once it is edited or you run \`/annetaan:ex-deps\`.`;
 
 const LAST_RUN = /^Last run: \S+, \S+, at [^\s,]+(?:, plugin (.+))?/mu;
 

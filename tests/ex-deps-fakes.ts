@@ -26,6 +26,7 @@ export type FakeIssue = {
 
 export type FakeState = {
   ask: boolean;
+  skillLabels: string[];
   nextId: number;
   nextIssue: number;
   login: string;
@@ -43,6 +44,7 @@ export type Judged = {
   files?: readonly (string | FileTouch)[];
   needs?: readonly number[];
   neededBy?: readonly number[];
+  label?: string;
 };
 
 export type Entry = {
@@ -50,6 +52,7 @@ export type Entry = {
   files: readonly FileTouch[];
   needs: readonly { number: number; why: string }[];
   neededBy: readonly { number: number; why: string }[];
+  label: string | null;
 };
 
 export type Turn = {
@@ -326,8 +329,19 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
   }
   if (command === "issue" && verb === "edit") {
     const issue = byNo(Number(third));
-    const [, , , change, blocker] = args;
-    const by = Number(blocker);
+    const [, , , change = "", value = ""] = args;
+    if (change === "--add-label") {
+      if (!state.skillLabels.includes(value)) {
+        return refused(`failed to update ${urlOf(issue.number)}: '${value}' not found`);
+      }
+      issue.labels = [...issue.labels, value];
+      log(`issue edit ${args.slice(2).join(" ")}`);
+      return done();
+    }
+    if (change !== "--add-blocked-by" && change !== "--remove-blocked-by") {
+      return refused(`fake gh: unexpected ${said}`);
+    }
+    const by = Number(value);
     if (change === "--add-blocked-by" && reaches(by, issue.number, (n) => byNo(n).blockedBy)) {
       return refused("this dependency would create a cycle (addBlockedBy)");
     }
@@ -342,6 +356,15 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
     if (third === "ask") {
       state.ask = true;
       log("label create ask");
+    } else if (!third.endsWith("-dashboard")) {
+      if (state.skillLabels.includes(third)) {
+        return refused(`label with name "${third}" already exists`);
+      }
+      if (flag("--description").length > 100) {
+        return refused("HTTP 422: Validation Failed: description is too long");
+      }
+      state.skillLabels.push(third);
+      log(`label create ${third} ${flag("--color")} ${flag("--description")}`);
     } else {
       log(`${DASHBOARD}label ${third}`);
     }
@@ -368,6 +391,7 @@ const entryOf = (n: number, verdict: Judged = {}): Entry => ({
   ),
   needs: (verdict.needs ?? []).map((number) => ({ number, why: `#${n} uses #${number}` })),
   neededBy: (verdict.neededBy ?? []).map((number) => ({ number, why: `#${number} uses #${n}` })),
+  label: verdict.label ?? null,
 });
 
 const isDepsDashboard = (issue: FakeIssue): boolean => issue.labels.includes("deps-dashboard");

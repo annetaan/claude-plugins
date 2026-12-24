@@ -18,7 +18,12 @@ const HOUR_MS = 3_600_000;
 
 const URL = "https://github.com/o/r/issues";
 
-const run = (issue: number): RunStart => ({ kind: "run", issue, url: `${URL}/${issue}` });
+const run = (issue: number): RunStart => ({
+  kind: "run",
+  issue,
+  url: `${URL}/${issue}`,
+  skill: "annetaan:ex-workflow",
+});
 
 type Reading = { readonly resetsInMs?: number; readonly keep?: number; readonly agoMs?: number };
 
@@ -38,6 +43,7 @@ const member = (login: string, free: number, used: number, reading: Reading = {}
   login,
   free,
   weekly: weekly(used, reading),
+  missingSkills: [],
 });
 
 const numbers = (starts: readonly RunStart[]): readonly number[] => starts.map((s) => s.issue);
@@ -132,7 +138,7 @@ test("a member with a missing or old reading gets no seat and holds nobody back"
     deals.flatMap((deal) => deal.left.filter((l) => l.to === "seventh").map((l) => l.issue));
   const unread: readonly Member[] = [
     member("seventh", 3, 0, { agoMs: READING_FRESH_MS + 1 }),
-    { login: "seventh", free: 3, weekly: null },
+    { login: "seventh", free: 3, weekly: null, missingSkills: [] },
   ];
   for (const seventh of unread) {
     const deals = dealsBeside(seventh);
@@ -246,4 +252,18 @@ test("a reading is needed only with a free slot while ex-deps runs, and not whil
   assert.equal(needsReading(1, "pick", null, null, NOW), false);
   assert.equal(needsReading(1, "start", null, null, NOW), false);
   assert.equal(needsReading(1, "going", null, "2026-12-17T13:00:00+00:00", NOW), false);
+});
+
+test("a member that lacks the skill gets no seat for the issue", () => {
+  const docs = { ...run(1), skill: "acme:docs" };
+  const rich = { ...member("rich", 1, 10), missingSkills: ["acme:docs"] };
+  const [poor, last] = [member("poor", 1, 50), member("last", 1, 80)];
+  const shared = [docs, run(2), run(3)];
+  const poors = dealt(shared, poor, [rich, last], NONE, NOW);
+  assert.deepEqual(numbers(poors.starts), [1]);
+  assert.deepEqual(poors.left, [toOther(2, "rich"), toOther(3, "last")]);
+  assert.deepEqual(numbers(dealt(shared, rich, [poor, last], NONE, NOW).starts), [2]);
+  assert.deepEqual(numbers(dealt(shared, last, [rich, poor], NONE, NOW).starts), [3]);
+  const nobodyElse = dealt([docs, run(2)], poor, [rich], NONE, NOW);
+  assert.deepEqual(numbers(nobodyElse.starts), [1]);
 });

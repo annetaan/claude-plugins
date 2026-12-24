@@ -56,11 +56,12 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
   what each one needs merged first, and records the files each one changes. Its dashboard issue lists the pairs whose
   changes are likely to conflict, because both change the same section of a file or one changes it widely, and
   ex-drive does not run those at once. The files your merge-resolver settles are the exception.
-- [ex-drive](plugins/annetaan/README.md#ex-drive) keeps starting ex-deps and ex-workflow in Herdr.app
-  tabs and looks at GitHub again every 2 minutes, starting runs only while your usage windows have room to spare. The
-  runs need express mode on. Each member can run one on their own machine; the drives share two issues, one
-  with what each works on and one with the issues that are ready and not started. It hands a run that stopped back to
-  you on its issue, and tells you what merged and what waits on you.
+- [ex-drive](plugins/annetaan/README.md#ex-drive) keeps starting ex-deps, and ex-workflow or the skill your
+  settings file maps an issue's label to, in Herdr.app tabs and looks at GitHub again every 2 minutes, starting runs
+  only while your usage windows have room to spare. The runs of ex-workflow need express mode on. Each member can run
+  one on their own machine; the drives share two issues, one with what each works on and one with the issues that are
+  ready and not started. It hands a run that stopped back to you on its issue, and tells you what merged and what waits
+  on you.
 - [explain-decision](plugins/annetaan/README.md#explain-decision) puts a picture explanation on every open
   `decision` issue, one you name or the oldest or newest few, so you can tell at a glance which ones to close.
 - [spare-run](plugins/annetaan/README.md#spare-run) waits until your usage windows have room to spare, then starts

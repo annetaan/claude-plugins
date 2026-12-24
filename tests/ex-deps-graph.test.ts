@@ -185,7 +185,7 @@ test("an edge ex-deps set that is no longer wanted is removed, and one it did no
   assert.deepEqual(plan.records.find((r) => r.number === 1)?.owned, []);
 });
 
-test("an edge ex-deps set that is gone from GitHub is kept off until either issue is judged again", () => {
+test("an edge ex-deps set that is gone from GitHub is kept off until either issue is judged for another text", () => {
   const first = ok(derive([issue(1, { needs: [2], owned: [2] }), issue(2)], []));
   assert.deepEqual(first.added, []);
   assert.deepEqual(pairs(first.keptOff), [[1, 2]]);
@@ -193,7 +193,13 @@ test("an edge ex-deps set that is gone from GitHub is kept off until either issu
   assert.deepEqual([lists?.owned, lists?.keptOff], [[], [2]]);
   const kept = ok(derive([issue(1, { needs: [2], keptOff: [2] }), issue(2)], []));
   assert.deepEqual([kept.added, pairs(kept.keptOff)], [[], [[1, 2]]]);
-  for (const judged of [1, 2]) {
+  const cases = [1, 2].flatMap((judged) =>
+    [
+      { fingerprint: "e".repeat(64), added: [[1, 2]], keptOff: [] },
+      { fingerprint: "f".repeat(64), added: [], keptOff: [[1, 2]] },
+    ].map((each) => ({ judged, ...each })),
+  );
+  for (const { judged, fingerprint, added, keptOff } of cases) {
     const records = new Map([
       [1, recordOf({ needs: [2], keptOff: [2] })],
       [2, recordOf({})],
@@ -202,7 +208,7 @@ test("an edge ex-deps set that is gone from GitHub is kept off until either issu
       issues: [
         {
           number: judged,
-          fingerprint: "e".repeat(64),
+          fingerprint,
           files: [],
           needs: judged === 1 ? [{ number: 2, why: "still" }] : [],
           neededBy: judged === 2 ? [{ number: 1, why: "still" }] : [],
@@ -215,7 +221,8 @@ test("an edge ex-deps set that is gone from GitHub is kept off until either issu
         [],
       ),
     );
-    assert.deepEqual(pairs(plan.added), [[1, 2]], `judged #${judged}`);
+    assert.deepEqual(pairs(plan.added), added, `judged #${judged}`);
+    assert.deepEqual(pairs(plan.keptOff), keptOff, `judged #${judged}`);
   }
 });
 

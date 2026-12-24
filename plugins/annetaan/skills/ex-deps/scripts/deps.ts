@@ -51,7 +51,8 @@ import {
   type Plan,
 } from "../../../scripts/pure/deps-graph.ts";
 import { type DepsRecord, renderRecord } from "../../../scripts/pure/deps-record.ts";
-import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
+import { SETTINGS_PATH, type SkillEntry } from "../../../scripts/pure/settings-file.ts";
+import { needsLabel } from "../../../scripts/pure/skill-labels.ts";
 import type { PluginVersion } from "../../../scripts/pure/version.ts";
 import { Failure, UsageError, entry, statusLine, stop } from "../../../scripts/status.ts";
 import {
@@ -90,15 +91,16 @@ const DEPS_DASHBOARD: DashboardSpec = {
   body: renderDepsDashboard(null),
 };
 
-const USAGE = `usage: deps.sh run    judge the open issues whose text changed, and write the blocked-by edges, the records and the dashboard
+const USAGE = `usage: deps.sh run    judge the open issues whose text changed or that need a label, and write the blocked-by edges, the
+                      records, the labels and the dashboard
 
 Run it from inside a clone. It prints one JSON object and exits 0 on ok and on stop. Exit 1 is a usage error or an
 unexpected failure, with "deps: <message>" on stderr.
 
 ok      {"status":"ok","report"}: the finished text, with the issues not judged and why, the edges added and removed,
-        the issues that wait on the user, and the dashboard's URL
-Stops: {"status":"stop","reason","message"}, each with no edge and no record written, with reason
-  settings  exclude-labels or merge-resolver-files in ${SETTINGS_PATH} cannot be read
+        the issues labelled, the issues that wait on the user, and the dashboard's URL
+Stops: {"status":"stop","reason","message"}, each with no edge, no record and no label of a skill written, with reason
+  settings  exclude-labels, merge-resolver-files or skills in ${SETTINGS_PATH} cannot be read
   locked    another run holds the lock, or the lock could not be taken
   lost      the run's lock lapsed, or another run holds it now
   cycle     the needs close a cycle with the edges on GitHub
@@ -110,14 +112,21 @@ issue: an issue it blocks, directly or through open blockers, waits on the user.
 repository lacks it.
 
 The judge: a Claude session of its own (opus, effort medium) that reads the issues and the code at origin's default
-branch with read-only git commands. It starts when an issue is stale: no record, or a record of another text. It
-answers with the files each stale issue changes and the issues it needs first. The script checks each entry: its
-numbers are in the set, and each section it names is in the file at that commit. What is wrong, or a cycle, goes back
+branch with read-only git commands. It starts when an issue is stale: no record, a record of another text, or
+no label of a skill where it needs one. It answers with the files each stale issue changes, the issues it needs first
+and the label it needs. The script checks each entry: its numbers are in the set, each section it names is in the file
+at that commit, and a needed label is one of the skills'. What is wrong, or a cycle, goes back
 to the judge once. The entries with no problem are written. An issue that still has one, or whose judge failed, stays
 stale. The judge has ${JUDGE_MS / 60_000} minutes for both calls together.
 
+The labels: skills in ${SETTINGS_PATH} on origin's default branch maps labels to the skills ex-drive runs. With two or
+more entries, an issue of the set that carries none of their labels needs one, and the judge picks it by what each
+entry is for. A run writes it after the edges and the records, creates the label when the repository lacks it, and
+leaves an issue that was edited or got such a label meanwhile. It takes no label off. With one entry or none it labels
+nothing.
+
 The edges: one for each need, and none for a conflict. An edge an earlier run drew that no need wants comes off, and one
-a person or another skill drew stays.
+a person or another skill drew stays. One a person removed stays off until the title or body of either issue changes.
 
 Likely conflicts: the pairs of the set whose changes to a file are likely to conflict: both change the same section of
 it, or one changes it widely. A directory covers every path under it. Two changes that only add to a file, an addition
@@ -134,7 +143,7 @@ reopens the lowest closed one when none is open, creates one when none exists, a
 "${DEPS_MARKER} Closed as a duplicate of #<n>.". Its body has the line
 "Last run: <login>, <ISO 8601 UTC>, at <commit>, plugin <version>", the needs, the issues that wait on the user and the
 likely conflicts as the last run that ended ok left them, and ends with
-## Stale: the issues whose present text is not judged, each with its fingerprint, how many runs took it up and the
+## Stale: the issues whose present text is not judged or that still need a label, each with its fingerprint, how many runs took it up and the
 problem of the last try. A body over 60,000 characters is cut first in the list of the conflicts, then in the
 problems: every stale issue keeps its line, the first ones keep their problem, and a last line counts the problems
 left out. A run counts one attempt for each stale issue before the judge starts, from 1 for a text not tried yet.
@@ -238,18 +247,26 @@ const lockKept = (
   return at;
 };
 
+type Settings = {
+  readonly excludeLabels: readonly string[];
+  readonly settledFiles: readonly string[];
+  readonly skills: readonly SkillEntry[];
+};
+
 type Read = {
   readonly set: readonly Issue[];
   readonly stale: readonly Issue[];
 };
 
-const issuesRead = (full: string, excludeLabels: readonly string[], dashboard: number): Read => {
+const issuesRead = (full: string, { excludeLabels, skills }: Settings, dashboard: number): Read => {
   const github = readGithub(full, excludeLabels);
   if (!github.askExists) {
     labelEnsured("ask", ...LABELS.ask);
   }
   const set = github.issues.filter((issue) => issue.inSet);
-  const stale = set.filter((issue) => issue.record?.fingerprint !== issue.fingerprint);
+  const stale = set.filter(
+    (issue) => issue.record?.fingerprint !== issue.fingerprint || needsLabel(issue.labels, skills),
+  );
   if (stale.length > 0) {
     const body = bodyOf(dashboard);
     bodyEdited(full, dashboard, withStale(body, attempted(stale, triesOf(body))));
@@ -270,7 +287,7 @@ type Judged = { readonly verdicts: readonly Checked[]; readonly failed: boolean 
 const judged = (
   top: string,
   urlOf: UrlOf,
-  { sha, issues, asked }: Question,
+  { sha, issues, asked, skills }: Question,
   prompt: string,
   timeoutMs: number,
 ): Judged => {
@@ -289,6 +306,10 @@ const judged = (
     set: issues.map((issue) => issue.number),
     texts: textsAt(top, sha, sectionPathsOf(answer)),
     urlOf,
+    skills,
+    needLabel: issues
+      .filter((issue) => needsLabel(issue.labels, skills))
+      .map((issue) => issue.number),
   };
   return { verdicts: checkedAnswer(answer, asked, known), failed: false };
 };
@@ -316,11 +337,14 @@ const writeRecord = (full: string, issue: Issue, body: string): void => {
   }
 };
 
+type Labelled = { readonly number: number; readonly label: string };
+
 type Planned = {
   readonly issues: readonly Issue[];
   readonly graph: readonly GraphIssue[];
   readonly merged: ReadonlyMap<number, DepsRecord>;
   readonly judged: readonly number[];
+  readonly labelled: readonly Labelled[];
   readonly plan: Plan;
 };
 
@@ -328,6 +352,7 @@ const planned = (
   issues: readonly Issue[],
   readBefore: readonly Issue[],
   verdicts: readonly Checked[],
+  skills: readonly SkillEntry[],
 ): Planned => {
   const now = new Map(issues.map((issue) => [issue.number, issue]));
   const before = new Map(readBefore.map((issue) => [issue.number, issue.fingerprint]));
@@ -336,7 +361,7 @@ const planned = (
     return issue !== undefined &&
       issue.inSet &&
       issue.fingerprint === before.get(judgedEntry.number)
-      ? [{ ...judgedEntry, fingerprint: issue.fingerprint }]
+      ? [{ ...judgedEntry, fingerprint: issue.fingerprint, labels: issue.labels }]
       : [];
   });
   const records = new Map(
@@ -360,6 +385,9 @@ const planned = (
     graph,
     merged,
     judged: fresh.map((judgedEntry) => judgedEntry.number),
+    labelled: fresh.flatMap(({ number, label, labels }) =>
+      label !== null && needsLabel(labels, skills) ? [{ number, label }] : [],
+    ),
     plan: derive(graph, edges),
   };
 };
@@ -392,6 +420,24 @@ const edgesAndRecordsWritten = (
     ) {
       writeRecord(full, issue, text);
     }
+  }
+};
+
+const LABEL_COLOR = "BFD4F2";
+
+const DESCRIPTION_LIMIT = 100;
+
+const labelsWritten = (labelled: readonly Labelled[], skills: readonly SkillEntry[]): void => {
+  const picked = new Set(labelled.map(({ label }) => label));
+  for (const skill of skills.filter(({ label }) => picked.has(label))) {
+    labelEnsured(
+      skill.label,
+      LABEL_COLOR,
+      Array.from(skill.for).slice(0, DESCRIPTION_LIMIT).join(""),
+    );
+  }
+  for (const { number, label } of labelled) {
+    runOk(["gh", "issue", "edit", String(number), "--add-label", label]);
   }
 };
 
@@ -432,13 +478,19 @@ type Left = {
 };
 
 const leftOf = (
-  issues: readonly Issue[],
-  merged: ReadonlyMap<number, DepsRecord>,
+  { issues, merged, labelled }: Planned,
   readBefore: readonly Issue[],
   verdicts: readonly Checked[],
+  skills: readonly SkillEntry[],
 ): readonly Left[] =>
   issues
-    .filter((issue) => issue.inSet && merged.get(issue.number)?.fingerprint !== issue.fingerprint)
+    .filter(
+      (issue) =>
+        issue.inSet &&
+        (merged.get(issue.number)?.fingerprint !== issue.fingerprint ||
+          (needsLabel(issue.labels, skills) &&
+            !labelled.some(({ number }) => number === issue.number))),
+    )
     .map(({ number, fingerprint }) => ({
       number,
       fingerprint,
@@ -454,28 +506,31 @@ const worked = (
   full: string,
   runner: Runner,
   sha: string,
-  settings: { readonly excludeLabels: readonly string[]; readonly settledFiles: readonly string[] },
+  settings: Settings,
   lock: Lock,
 ): string => {
   const { number: dashboard, url } = lock.dashboard;
   const urlOf: UrlOf = (issue) => url.replace(/[0-9]+$/u, String(issue));
-  const { set, stale } = issuesRead(full, settings.excludeLabels, dashboard);
+  const { set, stale } = issuesRead(full, settings, dashboard);
   const question: Question = {
     role: readFileSync(join(import.meta.dirname, "../roles/judge.md"), "utf8"),
     sha,
     issues: set,
     asked: stale.map((issue) => issue.number),
+    skills: settings.skills,
   };
   const { verdicts, now } = decided(top, urlOf, question, (checked) => {
     const at = lockKept(full, lock, runner);
-    return { at, ...planned(readGithub(full, settings.excludeLabels).issues, set, checked) };
+    const { issues } = readGithub(full, settings.excludeLabels);
+    return { at, ...planned(issues, set, checked, settings.skills) };
   });
-  const { at, issues, graph, merged, plan } = now;
+  const { at, issues, graph, merged, labelled, plan } = now;
   if (plan.status === "cycle") {
     return stop("cycle", cycleMessage(plan.cycle, urlOf));
   }
   edgesAndRecordsWritten(full, issues, merged, plan);
-  const left = leftOf(issues, merged, set, verdicts);
+  labelsWritten(labelled, settings.skills);
+  const left = leftOf(now, set, verdicts, settings.skills);
   const tries = triesOf(bodyOf(dashboard));
   const { needs, added, removed, waitsOnYou } = plan;
   bodyEdited(
@@ -501,6 +556,7 @@ const worked = (
       unjudged: left.filter(({ problems }) => problems.length > 0),
       added,
       removed,
+      labelled,
       waitsOnYou,
       changed: left.flatMap(({ number, problems }) => (problems.length === 0 ? [number] : [])),
       dashboard: url,
@@ -512,10 +568,12 @@ const worked = (
 const depsRun = (): string => {
   const top = topLevel();
   const { sha } = originDefault(top);
-  const settings = settingsAt(top, sha).issues;
-  if ("problems" in settings) {
-    return stop("settings", settingsMessage(settings.problems));
+  const { issues, skills } = settingsAt(top, sha);
+  if ("problems" in issues || "problems" in skills) {
+    const problems = [issues, skills].flatMap((part) => ("problems" in part ? part.problems : []));
+    return stop("settings", settingsMessage(problems));
   }
+  const settings: Settings = { ...issues, skills: skills.entries };
   const full = repo();
   const runner: Runner = {
     login: runOk(["gh", "api", "user", "--jq", ".login"]).trim(),

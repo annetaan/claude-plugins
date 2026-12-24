@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   claimStep,
   claimWinner,
+  unchangedSince,
   type Claim,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/claim.ts";
 import { giveBackStep, wayOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/give-back.ts";
@@ -374,6 +375,7 @@ test("wayOf tells nothing of a closed tab whose release took only the login off,
     terminal: "t3",
     kind: "run",
     issue: 5,
+    skill: null,
     live: false,
     status: null,
     stop: null,
@@ -413,6 +415,7 @@ test("wayOf tells a half-released run that cut its issue as cut, unless its tab 
     terminal: "t3",
     kind: "run",
     issue: 5,
+    skill: null,
     live: true,
     status: "done",
     stop: null,
@@ -448,6 +451,7 @@ test("wayOf finishes the return of a run whose last edit left driving, and tells
     terminal: "t3",
     kind: "run",
     issue: 5,
+    skill: null,
     live: false,
     status: null,
     stop: null,
@@ -496,6 +500,7 @@ const heartbeatInput = (more: Partial<HeartbeatInput> = {}): HeartbeatInput => (
   weekly: null,
   going: [{ kind: "run", issue: 12, url: `${URL}/12` }],
   passed: new Map(),
+  missingSkills: [],
   updatedAtIso: "2026-12-17T12:00:00.000Z",
   ...more,
 });
@@ -513,6 +518,7 @@ const beat = (commentId: number, login: string, stale: boolean): MachineHeartbea
   weekly: null,
   runs: new Set(),
   passed: new Map(),
+  missingSkills: [],
   takingOver: null,
   givingBack: null,
 });
@@ -719,9 +725,10 @@ test("the Drives section shows a stop after the version, and a stopped machine i
     version: VERSION,
     needs: null,
     stop: { kind: "stopping", waitsFor: [] },
+    missingSkills: [],
   } as const;
   const body = renderDashboardBody(
-    snapshotOf([], null, [], [], [], null, machinesOf(heartbeats, own)),
+    snapshotOf([], null, [], [], [], [], null, machinesOf(heartbeats, own)),
   );
   assert.equal(
     body.slice(body.indexOf("## Drives")),
@@ -751,8 +758,9 @@ test("two drives render the same Drives section from the same comments, with wha
       version: VERSION,
       needs: own,
       stop: null,
+      missingSkills: [],
     });
-    const body = renderDashboardBody(snapshotOf([], null, [], [], [], null, machines));
+    const body = renderDashboardBody(snapshotOf([], null, [], [], [], [], null, machines));
     return body.slice(body.indexOf("## Drives"));
   };
   assert.equal(
@@ -905,8 +913,8 @@ test("othersOf leaves out the own, silent, full and held machines", () => {
       "me",
     ),
     [
-      { login: "Open", free: 2, weekly },
-      { login: "unread", free: 1, weekly: null },
+      { login: "Open", free: 2, weekly, missingSkills: [] },
+      { login: "unread", free: 1, weekly: null, missingSkills: [] },
     ],
   );
 });
@@ -1043,6 +1051,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
     ],
     null,
     [],
+    [],
     [{ why: "hold", url: `${URL}/10`, blocks: [`${URL}/11`] }],
     [{ number: 40, title: "Done", url: "https://github.com/o/r/pull/40" }],
     { count: 3, number: 61 },
@@ -1069,6 +1078,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
   const empty = renderDashboardBody({
     working: [],
     startWait: null,
+    skillWaits: [],
     holding: [],
     waits: [],
     merged: [],
@@ -1089,8 +1099,17 @@ test("the Drives section has one line per heartbeat by comment id, the own one f
     { ...beat(3, "lost", true), version: null },
   ];
   const versionsOf = (seen: readonly MachineHeartbeat[]): string => {
-    const own = { commentId: 4, login: "me", version: VERSION, needs: null, stop: null };
-    const body = renderDashboardBody(snapshotOf([], null, [], [], [], null, machinesOf(seen, own)));
+    const own = {
+      commentId: 4,
+      login: "me",
+      version: VERSION,
+      needs: null,
+      stop: null,
+      missingSkills: [],
+    };
+    const body = renderDashboardBody(
+      snapshotOf([], null, [], [], [], [], null, machinesOf(seen, own)),
+    );
     return body.slice(body.indexOf("## Drives"));
   };
   assert.equal(
@@ -1133,7 +1152,7 @@ test("the dashboard lists what holds back others, the most first, with how many 
     }),
     holder(3),
   ];
-  const body = renderDashboardBody(snapshotOf([], null, holding, [], [], null, []));
+  const body = renderDashboardBody(snapshotOf([], null, [], holding, [], [], null, []));
   assert.ok(
     body.includes(
       [
@@ -1156,6 +1175,7 @@ const runOn = (issue: number): DriveTerminal => ({
   terminal: `t${issue}`,
   kind: "run",
   issue,
+  skill: null,
   live: true,
   status: "working",
   stop: null,
@@ -1199,6 +1219,8 @@ const readBy = (
   passed: new Map(),
   contested: new Map(),
   settledFiles: [],
+  skills: [],
+  installedSkills: new Set(),
   readySince: new Map(),
   unstarted: new Map(),
   unclosed: new Set(),
@@ -1241,7 +1263,7 @@ test("two drives render one dashboard body for the same issues, with an own orph
     );
     return {
       standings: [2, 3].map((n) => round.standings.get(n)),
-      body: renderDashboardBody(snapshotOf(issues, null, holding, [], [], null, heartbeats)),
+      body: renderDashboardBody(snapshotOf(issues, null, [], holding, [], [], null, heartbeats)),
     };
   };
   const ann = seenBy("ann", [runOn(3)]);
@@ -1262,7 +1284,7 @@ test("the dashboard says what waits to start, apart from what holds back others"
   const links = (...numbers: readonly number[]) =>
     numbers.map((number) => ({ number, url: `${URL}/${number}` }));
   const bodyWith = (startWait: StartWait | null): string =>
-    renderDashboardBody(snapshotOf([], startWait, [holder(3)], [], [], null, []));
+    renderDashboardBody(snapshotOf([], startWait, [], [holder(3)], [], [], null, []));
   for (const [startWait, lines] of [
     [null, ["None."]],
     [{ on: "deps" }, ["- ex-deps is running. The drives pick issues once it has ended."]],
@@ -1339,6 +1361,7 @@ test("two drives render one dashboard body while an issue waits for a run of one
       snapshotOf(
         issues,
         startWaitOf(true, false, waits),
+        [],
         holdingOf(state, round, candidates, elsewhere),
         [],
         [],
@@ -1429,6 +1452,7 @@ test("the queue body and the dashboard body stay within BODY_LIMIT and say how m
         runs: Array.from({ length: 20 }, (_, i) => ({ number: 2000 + i, url: URL })),
       })),
     },
+    skillWaits: [],
     holding: numbers.map((number) => holder(number, { title: LONG_TITLE })),
     waits: numbers.map(() => ({ label: "ask", url: URL, detail: LONG_TITLE })),
     merged: numbers.map(() => line),
@@ -1569,4 +1593,38 @@ test("returnContextOf keeps the open pull requests, and the stopped comment that
     assert.deepEqual(contextAt(createdAtMs), { ...wanted, stopCommentUrl });
   }
   assert.deepEqual(returnSourcesOf(undefined, run), { prs: [], stopCommentUrl: null });
+});
+
+test("Missing skills goes through the heartbeat and back", () => {
+  const read = (missingSkills: readonly string[]): readonly string[] | undefined => {
+    const body = heartbeatAt(
+      renderHeartbeat(heartbeatInput({ missingSkills })),
+      "2026-12-17T12:05:00.000Z",
+      { kind: "giving-back", issue: 5 },
+    );
+    assert.equal(/^Missing skills: /mu.test(body), missingSkills.length > 0);
+    return parseHeartbeats([comment(1, "me", body, 0)], NOW, HEARTBEAT_STALE_MS)[0]?.missingSkills;
+  };
+  for (const missing of [[], ["acme:docs"], ["acme:docs", "fix"]]) {
+    assert.deepEqual(read(missing), missing);
+  }
+  assert.deepEqual(
+    othersOf([{ ...beat(2, "bob", false), free: 1, missingSkills: ["fix"] }], "me").map(
+      ({ missingSkills }) => missingSkills,
+    ),
+    [["fix"]],
+  );
+});
+
+test("unchangedSince takes an open issue with the same assignees, and with driving once it has any", () => {
+  const claim = { open: true, labels: ["driving"], assignees: ["Me"], winner: "Me" };
+  assert.equal(unchangedSince(claim, ["me"]), true);
+  assert.equal(unchangedSince({ ...claim, labels: [], assignees: [] }, []), true);
+  assert.equal(unchangedSince(claim, []), false);
+  assert.equal(unchangedSince(claim, ["bob"]), false);
+  assert.equal(unchangedSince({ ...claim, assignees: ["me", "bob"] }, ["me"]), false);
+  assert.equal(unchangedSince({ ...claim, open: false }, ["me"]), false);
+  for (const labels of [[], ["driving", "ask"], ["driving", "doing"]]) {
+    assert.equal(unchangedSince({ ...claim, labels }, ["me"]), false, labels.join(" "));
+  }
 });

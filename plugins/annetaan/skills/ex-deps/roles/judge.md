@@ -10,6 +10,10 @@ The prompt ends with the commit to read, the tip of origin's default branch, and
 `number`, `title`, `body`, `labels`, `judge` (true for an issue to judge), and `record`, the files and needs of its
 last judgement or null.
 
+When the repository runs two or more skills, the prompt also holds the skills, each with its `label`, `for` (which issues
+it is for) and `default` (true for one of them), and each issue has `needsLabel`, true for an issue to judge that
+carries no label of a skill yet. In every other repository neither is there.
+
 Read every issue, also one whose `judge` is false: an issue to judge can need one that is not, and the other way
 round.
 
@@ -41,6 +45,8 @@ For each issue whose `judge` is true, once:
   conflict, those that change the same section or of which one is `wide`.
 - **`neededBy`**: the issues of the set that need this one merged first, by the same rule, each with `why`. Your
   judgement replaces what the records say about every pair this issue is on, so judge both sides of each pair.
+- **`label`**: for an issue whose `needsLabel` is true, the `label` of the skill whose `for` fits what the issue asks
+  for, spelled as the skills give it. Take the default skill's when you cannot decide. For every other issue, `null`.
 
 Getting it wrong: two issues edit different headings of one README, so the judgement says the later one needs the
 earlier. That is a shared file, not a need: give each one `section` entry with its heading and no need. The script
@@ -49,10 +55,15 @@ draws no edge, also where both are `wide` or name the same heading: ex-drive the
 Getting it wrong: the text asks for a change in a file and names no part of it, so the judgement says `wide`. That
 holds back every other issue on the file. It is `unknown`.
 
+Getting it wrong: the issue asks for a new option of a command, its change also touches the README that lists the
+options, and the judgement gives the label of the skill for changes to documents only. The label goes by what the issue
+asks for, not by one of its files: it is the label of the skill for changes to the code.
+
 ## What you answer
 
 - One entry per issue whose `judge` is true, none for any other, and each issue once.
 - `section` is one line.
+- `label` is always there: a label of the skills where `needsLabel` is true, and `null` everywhere else.
 - Every number in `needs` and `neededBy` is an issue of the set. An issue outside the set is no need.
 - No issue needs itself, and no need runs both ways between two issues. The needs, with the edges already on GitHub,
   never wait on each other in a ring.

@@ -18,6 +18,7 @@ export type Member = {
   readonly login: string;
   readonly free: number;
   readonly weekly: Weekly | null;
+  readonly missingSkills: readonly string[];
 };
 
 export type RunStart = Exclude<Start, { readonly kind: "deps" }>;
@@ -52,10 +53,27 @@ const byMostSpare = (a: Read, b: Read): number => {
   return spareOf(b.weekly) - spareOf(a.weekly) || (loginA < loginB ? -1 : loginA > loginB ? 1 : 0);
 };
 
-const seatsOf = (members: readonly Read[]): readonly string[] =>
+const seatsOf = (members: readonly Read[]): readonly Read[] =>
   members
     .toSorted(byMostSpare)
-    .flatMap((member) => Array.from({ length: member.free }, () => member.login));
+    .flatMap((member) => Array.from({ length: member.free }, () => member));
+
+const seated = (
+  shared: readonly RunStart[],
+  members: readonly Read[],
+): ReadonlyMap<number, string> => {
+  const memberOf = new Map<number, string>();
+  let seats = seatsOf(members);
+  for (const { issue, skill } of shared) {
+    const at = seats.findIndex(({ missingSkills }) => !missingSkills.includes(skill));
+    const seat = seats[at];
+    if (seat !== undefined) {
+      memberOf.set(issue, seat.login);
+      seats = seats.toSpliced(at, 1);
+    }
+  }
+  return memberOf;
+};
 
 export const dealt = (
   shared: readonly RunStart[],
@@ -73,8 +91,7 @@ export const dealt = (
   const read = others.flatMap((member) =>
     isFresh(member.weekly, nowMs) ? [{ ...member, weekly: member.weekly }] : [],
   );
-  const seats = seatsOf([self, ...read]);
-  const memberOf = new Map(shared.map((start, i) => [start.issue, seats[i]]));
+  const memberOf = seated(shared, [self, ...read]);
   const own = rest.filter((start) => memberOf.get(start.issue) === self.login);
   const starts = [...overdue, ...own].slice(0, self.free);
   const left = rest.flatMap(({ issue, url }): readonly LeftIssue[] => {

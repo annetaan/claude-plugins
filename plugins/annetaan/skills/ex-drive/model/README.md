@@ -287,6 +287,14 @@ races:
   the other drives a stopping drive is one that starts nothing, as the model's `behind` is.
   `tests/ex-drive.test.ts`, `tests/ex-drive-pick.test.ts`, `tests/ex-drive-report.test.ts` and
   `tests/ex-drive-coordination.test.ts` check it.
+- The skills (`skills` in the settings file). The model has one skill, which every machine has. So it leaves out the
+  labels that map an issue to its skill, an issue judged again because it lacks one, one handed back with `ask` because
+  it carries several, what a machine lacks and says so in its comment, and both ways an orphan leaves without a run:
+  released when its skill is not installed on its machine, and handed back when its labels are ambiguous. Both ways
+  announce the give-back, read the comments and read the issue before they write, in the order of the model's release.
+  In the model an issue is judged again only when its text changed. `tests/ex-drive-pick.test.ts`,
+  `tests/ex-drive-deal.test.ts`, `tests/ex-drive-coordination.test.ts`, `tests/ex-drive-report.test.ts` and
+  `tests/ex-drive.test.ts` check them.
 - The dashboard bodies' content and rendering, which the drive edits with no lock, ex-deps's own judging, `room.sh` and
   the usage windows, and Herdr.app.
 - The Ready comments on the `queue-dashboard` issue (`scripts/pure/queue.ts`), which every drive writes with no lock.

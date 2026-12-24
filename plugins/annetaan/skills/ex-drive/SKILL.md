@@ -1,18 +1,21 @@
 ---
 name: ex-drive
-description: Keeps express runs going on the repository's open issues, in Herdr.app tabs, alone or with a team. Use it only when the user names this skill or invokes /annetaan:ex-drive, or when spare-run starts it, because it starts sessions that merge pull requests, write to GitHub and delete branches.
+description: Keeps runs going on the repository's open issues, in Herdr.app tabs, alone or with a team. Use it only when the user names this skill or invokes /annetaan:ex-drive, or when spare-run starts it, because it starts sessions that merge pull requests, write to GitHub and delete branches.
 ---
 
 # ex-drive
 
-Keeps express runs going in tabs of a Herdr.app space, and looks at GitHub again every 2 minutes, until it is stopped or
+Keeps runs going in tabs of a Herdr.app space, and looks at GitHub again every 2 minutes, until it is stopped or
 its tab closes.
 The drive is a program, no Claude Code session, in a tab of its own, `ex-drive`. It prints its reports there. It starts
 `/annetaan:ex-deps` when an issue changed since ex-deps last judged it, at most 2 times for one text, also when ex-deps
-runs another plugin version and the drive reads the text as not judged after it. Then it starts up to `runs` runs, each
-in a tab of its own: `/annetaan:ex-workflow` with the issue, also for one labelled `planned`. When a run cut its issue
-into planned issues, the drive ends that run and starts the planned issues like any other, and the issue again once
-they are merged. It starts anything only while the usage windows have room, keeping 20% of the 5-hour window and `keep`
+runs another plugin version and the drive reads the text as not judged after it. It does so too when `skills` in
+`.claude/annetaan-settings.md` names two or more skills and an issue carries none of their labels. Then it starts up to
+`runs` runs, each in a tab of its own: the skill that `skills` maps the issue's label to, with the issue, also for one
+labelled `planned`, and `/annetaan:ex-workflow` for every issue without such a list. An issue with the labels of two or
+more entries comes back with `ask`, and one whose skill is not installed on this machine stays for a machine that has
+it. When a run cut its issue into planned issues, the drive ends that run and starts the planned issues like any other,
+and the issue again once they are merged. It starts anything only while the usage windows have room, keeping 20% of the 5-hour window and `keep`
 percent of the 7-day one unused, and never stops a run already going. It starts nothing on an old plugin version
 either: when it learns of a newer one, from GitHub or from the installed plugin, it moves to it by itself, runs
 untouched. Until then it only looks after the runs that go, and says why. One script, `drive.sh`, makes every decision;
@@ -27,7 +30,7 @@ A conflict that still comes is resolved by the run that meets it.
 
 One person needs no setup for this. In a team, each member runs one drive, on their own machine and GitHub account,
 and the drives share what they hold on GitHub. The `drive-dashboard` issue shows the plugin version of each drive, what
-keeps one on an old version, and which one is stopping.
+keeps one on an old version, which mapped skills one lacks, and which one is stopping.
 
 The skill has two modes. With no argument, `runs=<n>` or `keep=<n>`, it opens the drive. With `stop`, as in
 `/annetaan:ex-drive stop`, it asks the drive to end once its runs are done.
@@ -86,10 +89,12 @@ its runs through and then ends by itself.
   issue into planned issues, when it handed the stopped run back on its issue, or when another machine or
   person holds the issue now or is taking it over.
 - On GitHub the drive writes only its claims, the `drive-dashboard` issue's body and its own machine comment there, the
-  `queue-dashboard` issue's body and the `**[ex-drive]** Ready:` comments there, and a stopped run's return comment and
-  labels, and nothing on an issue another machine or person holds, except that it takes `driving` off an issue labelled
-  `doing`. On an issue it holds and runs, it puts a missing `driving` back and takes off an `ask` that another machine's
-  late return added.
+  `queue-dashboard` issue's body and the `**[ex-drive]** Ready:` comments there, a stopped run's return comment and
+  labels, and on an issue with two or more labels of `skills` one `**[ex-drive]** Labels:` comment and `ask`. It writes
+  nothing on an issue another machine or person holds, except that comment and `ask` on an issue of a silent machine, and
+  that it takes `driving` off an issue labelled `doing`. It takes your account and `driving` off an issue it holds and
+  has no run on when it carries two or more labels of `skills` or its skill is not installed on this machine. On an issue
+  it holds and runs, it puts a missing `driving` back and takes off an `ask` that another machine's late return added.
 - When another machine took a run's issue, the drive closes the unmerged pull requests that your account opened after the
   run started and that close the issue, deletes each one's branch while its tip is the pull request's, and removes the
   worktree that has it checked out, with the work report in it. It only names every other worktree that changed after

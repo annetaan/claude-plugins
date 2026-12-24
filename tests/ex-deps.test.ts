@@ -128,6 +128,7 @@ const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
 const setup = (issues: readonly FakeIssue[], more: Partial<FakeState> = {}): void => {
   const fresh: FakeState = {
     ask: true,
+    skillLabels: [],
     nextId: 100,
     nextIssue: 1000,
     login: "me",
@@ -399,6 +400,7 @@ const entryOf = (number: number, more: Partial<Entry> = {}): Entry => ({
   files: [],
   needs: [],
   neededBy: [],
+  label: null,
   ...more,
 });
 
@@ -860,7 +862,7 @@ test("flow 3: an edited issue is judged alone, and only its pairs change", () =>
   assert.deepEqual([blockedBy(2), blockedBy(3)], [[], [1]]);
 });
 
-test("flow 4: an edge a person removed stays off until either issue is judged again", () => {
+test("flow 4: an edge a person removed stays off until the text of either issue changes", () => {
   setSetting(null);
   setup([plain(1), plain(2)]);
   run({ 2: { needs: [1] } });
@@ -1129,4 +1131,195 @@ test("a run counts the attempt of 70 edited issues on a dashboard the last run c
     triesOn(900),
     numbers.map((n) => [n, 1]),
   );
+});
+
+const FEATURE =
+  "  - label: feature\n    skill: annetaan:ex-workflow\n    for: A change to the code\n    default: true\n";
+const DOCS = "  - label: Docs\n    skill: acme:write-docs\n    for: A change to documents only\n";
+const TWO_SKILLS = `skills:\n${FEATURE}${DOCS}`;
+const labelsOf = (n: number): readonly string[] =>
+  fakeState().issues.find((i) => i.number === n)?.labels ?? [];
+
+test("with two skills an issue without a registered label is judged and labelled", () => {
+  setSetting(settingsWith(TWO_SKILLS));
+  setup([
+    judgedIssue(1, ["a.ts"], []),
+    judgedIssue(2, ["b.ts"], [], { labels: ["docs"] }),
+    plain(3, { labels: ["FEATURE", "bug"] }),
+    dashboardIssue(50),
+  ]);
+  const report = run({ 1: { files: ["a.ts"], label: "docs" }, 3: { label: "Docs" } });
+  assert.deepEqual(
+    calls()[0]?.issues.map((i) => [i.number, i.judge, i["needsLabel"]]),
+    [
+      [1, true, true],
+      [2, false, false],
+      [3, true, false],
+    ],
+  );
+  assert.equal(report, `Labelled:\n- ${url(1)} : Docs\n\nDashboard: ${url(50)}`);
+  assert.deepEqual([1, 2, 3].map(labelsOf), [["Docs"], ["docs"], ["FEATURE", "bug"]]);
+  assert.deepEqual(written(), [
+    "comment 3",
+    "label create Docs BFD4F2 A change to documents only",
+    "issue edit 1 --add-label Docs",
+  ]);
+  assert.doesNotMatch(recordOf(1), /docs/iu);
+  assert.deepEqual(triesOn(50), []);
+  clearWrites();
+  assert.equal(run(), `Nothing changed.\n\nDashboard: ${url(50)}`);
+  assert.deepEqual([calls(), written()], [[], []]);
+  edit(1, { labels: [] });
+  run({ 1: { files: ["a.ts"], label: "feature" } });
+  assert.deepEqual(judgedIn(calls()[0]), [1]);
+  assert.deepEqual(labelsOf(1), ["feature"]);
+  setSetting(null);
+});
+
+test("an unregistered label is sent back once, and one still wrong stays stale", () => {
+  setSetting(settingsWith(TWO_SKILLS));
+  setup([judgedIssue(1, [], []), plain(2), plain(3), dashboardIssue(50)]);
+  const wrong = { 1: { label: "bug" }, 2: { label: "feature" }, 3: {} };
+  const report = reported({ verdicts: wrong }, { verdicts: { ...wrong, 3: { label: "docs" } } });
+  assert.deepEqual(calls().map(judgedIn), [
+    [1, 2, 3],
+    [1, 3],
+  ]);
+  const problem = '"bug" is no label of a skill, and it needs one of feature, Docs';
+  assert.ok(calls()[1]?.prompt.includes(JSON.stringify(problem)), calls()[1]?.prompt);
+  assert.deepEqual(partOf(report, "Not judged"), [`- ${url(1)}`, `  - ${problem}`]);
+  assert.deepEqual([1, 2, 3].map(labelsOf), [[], ["feature"], ["Docs"]]);
+  assert.deepEqual(triesOn(50), [[1, 1]]);
+  assert.ok(bodyOf(50).includes(`\n  - Last try: ${problem}\n`), bodyOf(50));
+  const failed = reported({ exit: 1, stderr: "down" });
+  assert.deepEqual(partOf(failed, "Not judged"), [
+    `- ${url(1)}`,
+    "  - the judge failed: exit 1: down",
+  ]);
+  assert.deepEqual(triesOn(50), [[1, 2]]);
+  assert.deepEqual(labelsOf(1), []);
+  setSetting(null);
+});
+
+test("an issue labelled by hand during the run keeps that label alone", () => {
+  setSetting(settingsWith(TWO_SKILLS));
+  setup([plain(1), judgedIssue(2, [], [], { labels: ["docs"] }), dashboardIssue(50)]);
+  const report = reported({
+    verdicts: { 1: { label: "feature" } },
+    edits: { 1: { labels: ["docs"] }, 2: { labels: [] } },
+  });
+  assert.deepEqual([1, 2].map(labelsOf), [["docs"], []]);
+  assert.deepEqual(partOf(report, "Labelled"), []);
+  assert.deepEqual(written(), ["comment 1"]);
+  assert.deepEqual(partOf(report, "New, or edited"), [`- ${url(2)}`]);
+  assert.deepEqual(triesOn(50), [[2, 0]]);
+  setSetting(null);
+});
+
+test("an issue edited during the run gets no label", () => {
+  setSetting(settingsWith(TWO_SKILLS));
+  setup([plain(1), plain(2), plain(3), dashboardIssue(50)]);
+  const feature = { label: "feature" };
+  reported({
+    verdicts: { 1: feature, 2: feature, 3: feature },
+    edits: { 1: { body: "Rewritten." }, 2: { labels: ["ask"] } },
+  });
+  assert.deepEqual([1, 2, 3].map(labelsOf), [[], ["ask"], ["feature"]]);
+  assert.deepEqual(triesOn(50), [[1, 0]]);
+  setSetting(null);
+});
+
+test("a cycle or a lost lock writes no label", () => {
+  setSetting(settingsWith(TWO_SKILLS));
+  const feature = { label: "feature" };
+  const ring: Turn = {
+    verdicts: { 1: { ...feature, needs: [2] }, 2: { ...feature, needs: [3] }, 3: feature },
+  };
+  const issues = [plain(1), plain(2), plain(3, { blockedBy: [1] }), dashboardIssue(50)];
+  setup(issues);
+  assert.match(stopped("cycle", ring, ring), /no label was written/u);
+  assert.deepEqual(written(), []);
+  setup(issues);
+  const lost: Turn = { verdicts: { 1: feature, 2: feature, 3: feature }, ageMs: 10 * 60_000 };
+  assert.match(stopped("lost", lost), /no label was written/u);
+  assert.deepEqual(written(), []);
+  setSetting(null);
+});
+
+test("a label is created once with a description GitHub takes", () => {
+  const long = `Fixes ${"x".repeat(200)}`;
+  setSetting(settingsWith(TWO_SKILLS.replace("A change to the code", long)));
+  setup([plain(1), plain(2), dashboardIssue(50)]);
+  const verdicts = { 1: { label: "feature" }, 2: { label: "feature" } };
+  run(verdicts);
+  assert.deepEqual(written().slice(-3), [
+    `label create feature BFD4F2 ${long.slice(0, 100)}`,
+    "issue edit 1 --add-label feature",
+    "issue edit 2 --add-label feature",
+  ]);
+  clearWrites();
+  edit(1, { labels: [] });
+  run(verdicts);
+  assert.deepEqual(written(), ["issue edit 1 --add-label feature"]);
+  setSetting(null);
+});
+
+test("with one skill no label is written", () => {
+  setSetting(settingsWith(`skills:\n${FEATURE}`));
+  setup([judgedIssue(1, [], []), judgedIssue(2, [], [], { labels: ["Docs"] }), dashboardIssue(50)]);
+  assert.equal(run(), `Nothing changed.\n\nDashboard: ${url(50)}`);
+  assert.deepEqual([calls(), written()], [[], []]);
+  assert.deepEqual([1, 2].map(labelsOf), [[], ["Docs"]]);
+  setup([plain(1), dashboardIssue(50)]);
+  run({ 1: { label: "feature" } });
+  assert.deepEqual(labelsOf(1), []);
+  assert.deepEqual(written(), ["comment 1"]);
+  setSetting(null);
+});
+
+test("a malformed skills list stops settings and writes nothing", () => {
+  const bad = "skills:\n  - label: feature\n    skill: annetaan:ex-workflow\n    default: true";
+  const problem =
+    "- .claude/annetaan-settings.md: skills entry 1 (feature): for is missing or empty";
+  const excluded =
+    "- .claude/annetaan-settings.md: exclude-labels is not a list of label names, such as [wontfix, idea]";
+  for (const [lines, problems] of [
+    [bad, problem],
+    [`${bad}\nexclude-labels: idea`, `${excluded}\n${problem}`],
+  ] as const) {
+    setSetting(settingsWith(lines));
+    setup([plain(1)], { ask: false });
+    const message = stopped("settings");
+    assert.ok(message.endsWith(`:\n${problems}`), message);
+    assert.deepEqual([logged(), calls()], [[], []]);
+  }
+  setSetting(settingsWith(TWO_SKILLS));
+  run({ 1: { label: "docs" } });
+  assert.deepEqual(labelsOf(1), ["Docs"]);
+  setSetting(null);
+});
+
+test("an edge a person removed stays off when either issue is judged only for its label", () => {
+  const verdicts = { 1: { label: "feature" }, 2: { needs: [1], label: "feature" } };
+  for (const unlabelled of [[1], [2], [1, 2]]) {
+    for (const seen of [true, false]) {
+      setSetting(null);
+      const labels = (n: number) => (unlabelled.includes(n) ? [] : ["feature"]);
+      setup([plain(1, { labels: labels(1) }), plain(2, { labels: labels(2) }), dashboardIssue(50)]);
+      run({ 2: { needs: [1] } });
+      edit(2, { blockedBy: [] });
+      if (seen) {
+        run();
+      }
+      setSetting(settingsWith(TWO_SKILLS));
+      assert.deepEqual(partOf(run(verdicts), "Added"), []);
+      assert.deepEqual(judgedIn(calls()[0]), unlabelled);
+      assert.deepEqual(blockedBy(2), []);
+      assert.match(recordOf(2), /Kept off by a person:\n- #1\n/u);
+      edit(1, { body: "Rewritten." });
+      run({ 1: { neededBy: [2] } });
+      assert.deepEqual(blockedBy(2), [1]);
+    }
+  }
+  setSetting(null);
 });

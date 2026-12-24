@@ -97,6 +97,7 @@ export type FakePlugin = {
 
 export type FakeState = {
   plugin: FakePlugin | null;
+  readonly skillPlugins: Readonly<Record<string, string>> | "unreadable" | null;
   readonly spaces: unknown;
   terminals: Terminal[];
   next: number;
@@ -711,6 +712,21 @@ const claude: Fake = (call) => {
   const { state, out, done } = opened("claude", call);
   const { usage, plugin } = state;
   const [command, verb] = call.args;
+  if (command === "plugin" && state.skillPlugins !== null) {
+    if (state.skillPlugins === "unreadable") {
+      return done(1, "no list\n");
+    }
+    out(
+      Object.entries(state.skillPlugins).map(([name, installPath]) => ({
+        id: `${name}@market`,
+        version: "1.0.0",
+        scope: "user",
+        enabled: true,
+        installPath,
+      })),
+    );
+    return done();
+  }
   if (command === "plugin" && plugin !== null) {
     if (verb === "update") {
       state.plugin = { ...plugin, versions: [plugin.update.gives] };

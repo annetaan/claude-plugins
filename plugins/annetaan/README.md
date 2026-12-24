@@ -55,8 +55,9 @@ Which skill to start with:
 - Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, planned issue, initiative](#task-planned-issue-initiative)): `/annetaan:plan-issues`,
   then `/annetaan:workflow #<issue>` per planned issue, or `/annetaan:ex-workflow #<issue>`.
 - Everything open on GitHub, run without you: `/annetaan:ex-drive`
-  from a session in Herdr.app. It starts `ex-deps`, then `ex-workflow` on each issue that nothing
-  blocks, and keeps looking every 2 minutes; the runs need [express mode](#ex-workflow) on, and each member can run one
+  from a session in Herdr.app. It starts `ex-deps`, then `ex-workflow`, or the skill the [settings file](#the-settings-file)
+  maps the issue to, on each issue that nothing blocks, and keeps looking every 2 minutes; the runs of `ex-workflow`
+  need [express mode](#ex-workflow) on, and each member can run one
   drive on their own machine.
 
 `try-it` serves the questions of `workflow` and `plan-issues`: when a question is about how something looks or feels,
@@ -266,14 +267,28 @@ flowchart TD
 ### settings
 
 `/annetaan:settings` ([details](skills/settings/SKILL.md)) proposes your repository's settings: the level it runs at, the
-runners, whether express mode is on, `decisions` and `drive-runs` (see **The settings file** under **Agents**).
+runners, whether express mode is on, `decisions`, `drive-runs` and `skills` (see **The settings file** under **Agents**).
 
 With a valid settings file, it shows the current settings and asks right away, in one call: keep the level or research a
 recommendation, which agents run on `agy`, whether express mode is on, and whether a run files its decisions as issues,
 writes them into the pull request body or asks you. It asks once more when you picked both express mode and asking. With
 express mode on after these answers, it then asks how many runs [ex-drive](#ex-drive) starts at once, and writes it as
-`drive-runs`. With express mode off it does not ask, and leaves a `drive-runs` line as it is. Keep the level, and it
-writes only what you changed and leaves the `evaluated` and `review-by` dates alone, or ends when nothing changed.
+`drive-runs`, and whether to keep or change the skills ex-drive runs. With express mode off it asks neither, and leaves
+their lines as they are. Name the skills ex-drive runs in your request, and it asks about them with express mode off too.
+
+When you change the skills, you add, edit or remove entries and choose the default. For each skill you add, it reads the
+`SKILL.md` installed on your machine and holds it against what a skill needs for ex-drive to run it with nobody watching:
+
+- it takes an issue as its argument
+- it carries the issue through to a merge into the default branch, with a pull request that closes the issue
+- it works in a worktree of its own, and cleans up when it is done
+- it does not count on a person's approval along the way
+
+When one is not met, it quotes what it judged from and asks whether to register the skill all the same. A skill that is
+not installed on your machine is not registered.
+
+Keep the level, and it writes only what you changed and leaves the `evaluated` and `review-by` dates alone, or ends
+when nothing changed.
 
 When you ask for a recommendation, or when there is no valid settings file, it researches the level, which takes
 minutes. It reads the `Level:` and `Phase:` lines of the pull requests merged since the settings file's `evaluated`
@@ -413,7 +428,13 @@ file, and sends what is wrong back once. It records what the judge found in one
 `**[ex-deps]** Dependencies` comment per issue, draws the edges that follow from the needs, and lists what it added
 and removed and the issues that wait on you. An issue it could not judge keeps its old record and is named with the
 reason, and the others are written all the same. Run again with nothing changed, it starts no judge and changes no
-edge or record.
+edge, record or label.
+
+When `skills` in [the settings file](#the-settings-file) names two or more skills, ex-deps also labels: an issue that
+carries none of their labels gets the one whose `for` fits it, picked by the judge, or the default one when it cannot
+decide. It creates a label the repository lacks, and lists the issues it labelled. A label you set yourself stays, and it
+takes none off. Take one off, and the next run picks again. With one skill or none, it labels nothing. A `skills` list
+that cannot be read stops the run before anything is written.
 
 Two issues whose changes are likely to conflict get no edge. Changes are likely to conflict when both issues change
 the same section of a file, or one changes it widely, and not when they only add to it or change different sections.
@@ -426,7 +447,8 @@ The pairs are a prediction from the issues' texts and the posted lists, so a con
 
 The skill keeps one open issue labelled `deps-dashboard`, `ex-deps dashboard`, which it creates when it is missing.
 Its body shows the state the last run that ended well left: what each issue needs, what waits on you, the pairs
-likely to conflict, and the issues not judged yet with how often a run tried and what went wrong
+likely to conflict, and the issues not judged yet, or still without the label they need, with how often a run
+tried and what went wrong
 the last time, as far as the body has room. Its line `Last run:` says who ran it, when, at which commit and with which
 plugin version. A run holds a lock there, one `**[ex-deps]** Lock: <login>` comment, which also names the plugin
 version, from its read to its last write, so one ex-deps run works at a time, whether you started it or a drive did. A
@@ -438,7 +460,7 @@ It judges every open issue except those labelled `decision` or `ask` and the das
 the `drive-dashboard` and the `queue-dashboard` of [ex-drive](#ex-drive)). An issue labelled `planned` is judged as any
 other. To hold an issue back, block it by an issue labelled `ask`, which the skill creates when the repository lacks it,
 and close that issue once you have answered it. It removes only the edges it drew itself, and keeps off an edge you
-removed until either issue changes.
+removed until the title or body of either issue changes, also when it judges one of them again only for its label.
 
 To leave issues out by label, add an `exclude-labels` line to the front matter of `.claude/annetaan-settings.md`, the
 file that also holds the [level](#the-settings-file), and merge it into the default branch. It is read only there, and a value
@@ -466,18 +488,19 @@ What it needs: gh logged in, with access to edit the repository's issues and lab
 
 ### ex-drive
 
-`/annetaan:ex-drive [runs=<n>] [keep=<n>]` ([details](skills/ex-drive/SKILL.md)) keeps express runs going, and looks
+`/annetaan:ex-drive [runs=<n>] [keep=<n>]` ([details](skills/ex-drive/SKILL.md)) keeps runs going, and looks
 at GitHub again every 2 minutes, also when nothing can start. Run it from a Claude Code session inside a Herdr.app
 space of the clone, at home or one that [remote-launcher](../remote-launcher/README.md) started from your phone. It
 opens the drive in a tab of its own, `ex-drive`, so the session you ran it from stays free. The drive is a program and no
 Claude Code session, so the Claude app does not list it. It prints its reports in its tab, in English. From a phone, the
 `drive-dashboard` issue on GitHub shows what goes on.
 
-When an issue changed since ex-deps last judged it, the drive starts `/annetaan:ex-deps` in a tab, so that the
+When an issue changed since ex-deps last judged it, or carries no label of the [skills](#the-settings-file) when there
+are two or more, the drive starts `/annetaan:ex-deps` in a tab, so that the
 blocked-by relationships and the records are current, and picks nothing until that ex-deps has ended. When ex-deps
 fails to judge an issue, the drive first starts what else is ready, then tries ex-deps once more. After 2 failed tries
 on one text it leaves that issue to you and goes on with the others: the digest and the `deps-dashboard` issue name it,
-and the drive tries again once you edit it. The drive and the ex-deps it starts can be two versions of the plugin, and
+and the drive tries again once you edit it. When only the label is missing, adding one by hand frees the issue too. The drive and the ex-deps it starts can be two versions of the plugin, and
 two versions can read one text differently, so that the drive still reads as not judged what ex-deps has judged. The
 drive counts its own starts too, and after 2 for one text it does the same: it goes on with the others, and the digest
 names the issue and both versions. While any ex-deps run holds its lock, whether a drive or you started it,
@@ -487,11 +510,24 @@ closed, labelled `ask` or `doing`, or assigned to anybody but you and a silent m
 writes nothing on it and starts nothing there. An issue you took by hand meanwhile carries `doing`, and the drive leaves
 it to you as it is. When your account was taken off the issue meanwhile, the drive writes nothing more on it. Then it
 starts up to `runs` runs at once, two by default, each in a tab of its own with Remote Control named `<space>: #<n>`:
-`/annetaan:ex-workflow` with the issue, also for one labelled `planned`. It picks only issues that no open issue blocks,
+the skill of the issue, called with the issue, also for one labelled `planned`. It picks only issues that no open issue blocks,
 and leaves alone an issue labelled `doing`. Work already begun goes first: its own runs to take up again, then a silent
 machine's issues, then the rest. Within each of these the issue that the most open issues wait for, directly or through
 others, goes first. Equal ones go by the fewest others that can start now and are likely to conflict with them, so that
 more runs fit side by side, then by number.
+
+Which skill that is comes from the `skills` list of the [settings file](#the-settings-file). Without the list it is
+`/annetaan:ex-workflow` for every issue. With one entry it is that entry's skill, and with more it is the one whose label
+the issue carries. An issue that carries the labels of two or more entries comes back to you: the drive posts one
+`**[ex-drive]** Labels:` comment that names them, and adds `ask`. It starts no ex-deps for an issue it hands back this
+way. Keep one of them, remove the others and then `ask`, and
+the drive starts the skill of the one you kept. When it still carries several once you remove `ask`, `ask` comes back,
+with no second comment while nobody has commented since. A run that already goes is not touched when labels or the list
+change. When the skill of an issue is not installed on this machine, the drive leaves the issue to a machine that has it,
+writes nothing on it and names the skill and the issues in its report. Install the skill, and it starts them too. An
+issue it still held from an earlier run it gives back then, taking your account and `driving` off it, so that another
+machine can start it. When the installed plugins cannot be read, the round fails and is tried again. A `skills` list
+that cannot be read stops the drive, and `/annetaan:ex-drive` opens none.
 
 An issue that few others wait for, or that conflicts with many, could wait for ever that way. So in each round one
 issue, the one that has waited longest, goes before the others of its group once it has waited 12 hours, and while a
@@ -582,11 +618,11 @@ the skill there.
 
 The drive keeps one open issue labelled `drive-dashboard`, which shows how many issues are ready and not started, what
 is in progress, under `Waiting to start` which issues wait only for a run, or that ex-deps runs, both only while some
-drive has room, which issues that no drive runs hold back others by a likely conflict, the one that holds back the most
+drive has room, and which ready issues need a skill that a running drive lacks, which issues that no drive runs hold back others by a likely conflict, the one that holds back the most
 first and also while no drive has room, what waits on you, the pull requests merged in the last 24 hours, and under
 `Drives` the plugin version of each member's drive: `unknown` for a drive that writes none, `silent` after a drive that has stopped writing,
 `(working tree)` after a version that is not an installed copy, which newer version a drive needs and why it starts
-nothing until then, and that a drive is stopping and what it waits for, or has stopped. A second one, labelled
+nothing until then, which mapped skills a drive lacks, and that a drive is stopping and what it waits for, or has stopped. A second one, labelled
 `queue-dashboard`, lists the issues that are ready and not started, the longest wait first, each with the time its wait
 began. A wait goes on while the drives are stopped, hold for usage or are full, and ends when a run starts on the issue
 or it can start no more, such as when another issue blocks it or you take it. It is one `**[ex-drive]** Ready: #<n>`
@@ -633,7 +669,7 @@ and press Enter. It then looks again and goes on with its runs. `/annetaan:ex-dr
 end. Ctrl+C in its tab, or Ctrl+D while it waits, ends the program: the next `/annetaan:ex-drive` then ends its runs and
 opens a new drive.
 
-The runs need `express: true` and `decisions: issue` or `decisions: pr` in the repository's
+The runs of `ex-workflow` need `express: true` and `decisions: issue` or `decisions: pr` in the repository's
 [settings file](#the-settings-file). The drive does not read either: without them it still starts runs, each run stops
 at once, and its issue comes back to you with `ask`. One drive runs per clone. Run the skill again to see it, or with
 `runs=<n>` to change how many runs go at once and `keep=<n>` to change how much of the 7-day window it keeps for you.
@@ -665,7 +701,8 @@ gh logged in there; two drives on one account are not supported. The drives buil
 share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is in progress, and on the
 `queue-dashboard` issue, whose waits belong to no machine and outlast the drive that wrote them. Each machine keeps one
 `**[ex-drive]** Machine: <login>` comment on the `drive-dashboard` issue with its plugin version, the newer one it
-needs, whether it is stopping or has stopped, its runs, the issues they work on, its free slots, the issues it left to
+needs, whether it is stopping or has stopped, the skills of the [settings file](#the-settings-file) that are not
+installed on it, its runs, the issues they work on, its free slots, the issues it left to
 other members, and the member's 7-day usage window, the spare first, then the values it is computed from: how many
 percent is used, when it resets and the member's `keep`, updated every tick. Anyone who can read the repository sees
 them. With a free slot a drive also reads the usage while ex-deps runs, at most every 10 minutes, so that the other
@@ -681,7 +718,7 @@ When several members could start an issue, it goes to the one with the most week
 many issues as it has free slots, in the order [above](#ex-drive), then the next one. The spare is what the member may
 still use of the 7-day window, `100 - keep - used` percent, divided by the hours left until the window resets, at least
 1: a member at 50% with 1.7 hours to its reset goes before one at 0% with 3.5 days to go. A member that is silent, full
-or over its usage line is skipped, equal spares go by login, and the percents are compared as they are, whatever plan
+or over its usage line is skipped, one that lacks the skill of an issue is skipped for that issue, equal spares go by login, and the percents are compared as they are, whatever plan
 each member has. A member whose usage reading is missing or older than 10 minutes gets no issue until its drive reads
 the usage again, and the others go on without it. An issue nobody took 15 minutes after a drive first left it starts on
 that drive. A drive started again takes its own issues back at once. Two plugin versions can read one issue differently,
@@ -712,7 +749,8 @@ other worktree that changed after the run started may belong to another run: the
 you decide what to do with it. That is all that happens to a run that opened no pull request. When a person took the
 issue, everything stays. What the machine could not finish it tries again at every tick, also after a restart.
 
-A drive that gives an issue back, for a stopped run or a closed tab, announces that first too, as `Giving back: #<n>` in
+A drive that gives an issue back, for a stopped run, a closed tab, labels that name several skills or a skill its machine
+lacks, announces that first too, as `Giving back: #<n>` in
 its own comment, and reads the comments again. When another machine is taking the issue over, it writes nothing on the
 issue, only closes the tab, and the issue starts again at a later tick when that takeover was dropped. So closing a
 run's tab by hand does not give the issue back while another machine is taking it over. No drive takes over an issue
@@ -847,6 +885,26 @@ request. Express mode needs `decisions: issue` or
 `decisions: pr`: with `express: true` and `decisions: ask`, express mode does not run. Any other value is ignored with a warning.
 It may also carry `drive-runs`, how many runs a new drive of [ex-drive](#ex-drive) starts at once, a whole number from 1
 and 2 without the line. `/annetaan:settings` sets it when express mode is on.
+It may also carry `skills`, the skills [ex-drive](#ex-drive) runs, one entry per GitHub label:
+
+```yaml
+skills:
+  - label: feature
+    skill: annetaan:ex-workflow
+    for: A change to the code that a pull request can carry
+    default: true
+  - label: docs
+    skill: acme:write-docs
+    for: A change to documents only
+```
+
+An issue that carries the label gets the `skill`, `<plugin>:<skill>` of a plugin or the `<skill>` of the repository or of
+the user. `for` says in one line which issues the skill is for, and exactly one entry has `default: true`. A label has
+1 to 50 characters, with no comma and no double quote, stands once in any letter case, and is neither in `exclude-labels` nor one
+the skills use: `doing`, `driving`, `ask`, `decision`, `planned`, `deps-dashboard`, `drive-dashboard` and
+`queue-dashboard`. Without the key, ex-drive runs `annetaan:ex-workflow` on every issue. `/annetaan:settings` writes the
+list.
+
 The same file carries `exclude-labels` and `merge-resolver-files`, which [ex-deps](#ex-deps) and [ex-drive](#ex-drive)
 read, and `merge-resolver`, which a merge of the base runs (see [the workflow README](skills/workflow/README.md)), and
 `/annetaan:settings` keeps every key it does not set.

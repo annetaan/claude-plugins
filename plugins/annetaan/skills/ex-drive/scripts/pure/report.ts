@@ -6,15 +6,22 @@ import { SETTINGS_PATH } from "../../../../scripts/pure/settings-file.ts";
 import { DEPS_TRIES } from "../../../../scripts/pure/deps-dashboard.ts";
 import { waitsForOf, type Needs } from "./dashboard.ts";
 import type { LeftIssue } from "./deal.ts";
-import { FAILING_LIMIT_MS, POLL_SECONDS, type DriveTerminal, type Start } from "./herdr.ts";
+import {
+  DEPS_COMMAND,
+  FAILING_LIMIT_MS,
+  POLL_SECONDS,
+  type DriveTerminal,
+  type Start,
+} from "./herdr.ts";
 import { MOVE_RETRY_MS } from "./move.ts";
-import type { Holding, PrRef, StartWait, Wait } from "./pick.ts";
+import type { AmbiguousIssue, Holding, MissingSkill, PrRef, StartWait, Wait } from "./pick.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
 
 export type Listing = {
   readonly kind: DriveTerminal["kind"];
   readonly issue: number | null;
   readonly url: string | null;
+  readonly skill: string | null;
   readonly terminal: string;
 };
 
@@ -62,6 +69,7 @@ type Events = {
   readonly returned: readonly Returned[];
   readonly superseded: readonly Listing[];
   readonly cut: readonly Listing[];
+  readonly ambiguous: readonly AmbiguousIssue[];
   readonly letGo: readonly LetGoNews[];
 };
 
@@ -71,6 +79,7 @@ export type FailedStep =
   | "close"
   | "return"
   | "release"
+  | "ambiguous"
   | "cleanup"
   | "claim"
   | "queue";
@@ -94,7 +103,10 @@ export type Versions = {
 type FreeSlots = { readonly free: number; readonly startWait: StartWait | null };
 
 export type GoodReport = Failures &
-  Versions & { readonly holding: readonly Holding[] } & (
+  Versions & {
+    readonly holding: readonly Holding[];
+    readonly missingSkills: readonly MissingSkill[];
+  } & (
     | ({
         readonly status: "going";
         readonly runs: number;
@@ -174,6 +186,16 @@ const startWaitStated = (wait: StartWait): unknown =>
     ? wait.on
     : wait.waits.map(({ issues, runs }) => ({ issues: urlsOf(issues), runs: urlsOf(runs) }));
 
+const bySkill = (
+  missing: readonly MissingSkill[],
+): readonly { readonly skill: string; readonly issues: readonly string[] }[] =>
+  [...Map.groupBy(missing, ({ skill }) => skill)].map(
+    ([skill, issues]: readonly [string, readonly MissingSkill[]]) => ({
+      skill,
+      issues: urlsOf(issues),
+    }),
+  );
+
 type FailedPair = Pick<FailedItem, "step" | "issue">;
 
 const byIssueAndStep = (a: FailedPair, b: FailedPair): number =>
@@ -195,6 +217,7 @@ const stateOf = (report: GoodReport): unknown => ({
           blocks: urlsOf(blocks),
         })),
       }),
+  ...(report.missingSkills.length === 0 ? {} : { missingSkills: bySkill(report.missingSkills) }),
   failed: report.failed
     .map(({ step, issue }): FailedPair => ({ step, issue }))
     .toSorted(byIssueAndStep),
@@ -211,10 +234,7 @@ export type Telling = "first" | "full" | "events";
 
 const quoted = (text: string): string => JSON.stringify(text);
 
-const COMMANDS: Readonly<Record<DriveTerminal["kind"], string>> = {
-  run: "/annetaan:ex-workflow",
-  deps: "/annetaan:ex-deps",
-};
+const AND = new Intl.ListFormat("en");
 
 const onIssue = (listing: Pick<Listing, "url" | "issue">): string =>
   listing.url !== null
@@ -231,10 +251,17 @@ const OUTCOMES: Readonly<Record<ReturnOutcome, string>> = {
 };
 
 const startedLine = (started: Started): string =>
-  `- Started ${COMMANDS[started.kind]}${onIssue(started)} as ${quoted(started.session)} in the Claude app.`;
+  `- Started ${started.kind === "deps" ? DEPS_COMMAND : `/${started.skill}`}${onIssue(started)} as ${quoted(started.session)} in the Claude app.`;
+
+const closedNameOf = ({ kind, skill }: Listing): string => {
+  if (kind === "deps") {
+    return DEPS_COMMAND;
+  }
+  return skill === null ? "The run" : `/${skill}`;
+};
 
 const closedLine = (closed: Listing): string =>
-  `- ${COMMANDS[closed.kind]}${onIssue(closed)} finished, and its tab is closed.`;
+  `- ${closedNameOf(closed)}${onIssue(closed)} finished, and its tab is closed.`;
 
 const returnedLine = (returned: Returned): string =>
   [
@@ -247,6 +274,12 @@ const supersededLine = (superseded: Listing): string =>
 
 const cutLine = (cut: Listing): string =>
   `- The run${onIssue(cut)} cut the issue into planned issues. They are its sub-issues, and it starts again once they are merged.`;
+
+const ambiguousLine = ({ url, labels }: AmbiguousIssue): string =>
+  [
+    `- Handed back ${url} with the label ask: it carries ${AND.format(labels.map(quoted))}, and only one label may pick its skill.`,
+    "  Keep one of them, remove the others and then ask, to give it back to the drives.",
+  ].join("\n");
 
 const removedOf = (news: LetGoNews): readonly string[] => [
   ...news.prs.map((url) => `  Closed its pull request ${url}`),
@@ -277,6 +310,7 @@ const FAILED_STEPS: Readonly<Record<FailedStep, string>> = {
   close: "close the tab on",
   return: "hand back the run on",
   release: "give back",
+  ambiguous: "hand back",
   cleanup: "clean up after the lost run on",
   claim: "start a run on",
   queue: "keep the wait of",
@@ -300,6 +334,7 @@ const eventLines = (report: Report): readonly string[] => [
   ...report.returned.map(returnedLine),
   ...report.superseded.map(supersededLine),
   ...report.cut.map(cutLine),
+  ...report.ambiguous.map(ambiguousLine),
   ...report.letGo.map((news) => letGoLine(news, report.status === "stopped")),
 ];
 
@@ -387,12 +422,20 @@ const behindLines = (report: Report): readonly string[] => {
 const prLine = (pr: PrRef): string =>
   `  Its pull request ${pr.url} is ${pr.state.toLowerCase()}${pr.draft ? ", as a draft" : ""}.`;
 
+const unlabelledLines = (issues: readonly string[]): readonly string[] =>
+  issues.length === 0
+    ? []
+    : [
+        `  These only miss a label that picks their skill, and one you add by hand frees them too: ${issues.join(" ")}`,
+      ];
+
 const waitLines = (wait: Wait): readonly string[] => {
   switch (wait.why) {
     case "unjudged":
       return [
         `- ex-deps tried ${DEPS_TRIES} times to judge each of these and failed: ${wait.issues.join(" ")}`,
         "  The drive starts none of them until ex-deps has judged it, and tries an issue again once it is edited. You can also run /annetaan:ex-deps yourself.",
+        ...unlabelledLines(wait.unlabelled),
       ];
     case "unread":
       return [
@@ -402,6 +445,7 @@ const waitLines = (wait: Wait): readonly string[] => {
           ? "  Run /annetaan:ex-deps yourself to see why."
           : "  Two versions can read one text differently. Update the plugin on each machine that runs an older one, and its drive moves to it by itself.",
         "  The drive starts none of them until it reads them as judged, and tries an issue again once it is edited.",
+        ...unlabelledLines(wait.unlabelled),
       ];
     case "hold":
       return [`- ${wait.url} holds back ${wait.blocks.join(" ")}`, "  Answer it and close it."];
@@ -457,6 +501,12 @@ const holdingLines = (holding: readonly Holding[]): readonly string[] =>
         ]),
       ];
 
+const missingLines = (missing: readonly MissingSkill[]): readonly string[] =>
+  bySkill(missing).flatMap(({ skill, issues }) => [
+    `- This machine does not have the skill ${quoted(skill)}, so the drive leaves to a machine that has it: ${issues.join(" ")}`,
+    "  Install it here, and this drive starts such issues too.",
+  ]);
+
 const startWaitLines = (report: Report): readonly string[] => {
   if (!("startWait" in report) || report.startWait === null) {
     return [];
@@ -473,13 +523,13 @@ const startWaitLines = (report: Report): readonly string[] => {
       ];
 };
 
-const digestLines = (digest: Digest, holding: readonly Holding[]): readonly string[] => [
+const digestLines = (digest: Digest, othersWait: boolean): readonly string[] => [
   ...(digest.merged.length > 0
     ? ["Merged in the last 24 hours:", ...digest.merged.flatMap(mergedLines)]
     : []),
   ...(digest.waits.length > 0
     ? ["Waits on you:", ...digest.waits.flatMap(waitLines)]
-    : holding.length > 0
+    : othersWait
       ? []
       : ["Nothing waits on you."]),
 ];
@@ -492,7 +542,11 @@ export const reportText = (report: Report, telling: Telling): string => {
   const left =
     report.status === "going" || report.status === "waiting" ? report.left.map(leftLine) : [];
   const holding = report.status === "failing" ? [] : holdingLines(report.holding);
-  const digest = "digest" in report ? digestLines(report.digest, report.holding) : [];
+  const missing = report.status === "failing" ? [] : missingLines(report.missingSkills);
+  const digest =
+    "digest" in report
+      ? digestLines(report.digest, report.holding.length > 0 || report.missingSkills.length > 0)
+      : [];
   const looksOn =
     report.status === "idle"
       ? [`The drive goes on looking every ${POLL_SECONDS / 60} minutes.`]
@@ -509,6 +563,7 @@ export const reportText = (report: Report, telling: Telling): string => {
     ...left,
     ...startWaitLines(report),
     ...holding,
+    ...missing,
     ...digest,
     ...looksOn,
     ...dashboard,
@@ -615,7 +670,7 @@ export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
   "not-a-clone": "this session does not run inside a git clone",
   "gh-auth": "gh is not logged in, and gh auth login logs in",
   "not-drive": "serve ran outside the drive terminal",
-  settings: `${SETTINGS_PATH} on the default branch has no front matter, or its exclude-labels, merge-resolver-files or drive-runs cannot be read`,
+  settings: `${SETTINGS_PATH} on the default branch has no front matter, or its exclude-labels, merge-resolver-files, skills or drive-runs cannot be read`,
   herdr: "Herdr.app or herdr-core refused a step, or Herdr.app is not running",
   failing: `its rounds have failed for ${FAILING_LIMIT_MS / 60_000} minutes`,
   stopped: "it was asked to stop, and none of its runs is left",

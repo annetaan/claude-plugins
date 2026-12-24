@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import {
   DEFAULT_RUNNERS,
   parseSettings,
+  RESERVED_LABELS,
   RUNNER_ROLES,
   SETTINGS_PATH,
   type DriveRuns,
@@ -14,6 +15,8 @@ import {
   type RunSettings,
   type Settings,
 } from "../plugins/annetaan/scripts/pure/settings-file.ts";
+import { LABELS } from "../plugins/annetaan/scripts/issue.ts";
+import { DASHBOARD_LABELS, HOLD_LABELS } from "../plugins/annetaan/scripts/open-issues.ts";
 import { conflictingFiles } from "../plugins/annetaan/scripts/pure/deps-graph.ts";
 import { kindOf } from "./settled-kinds.ts";
 
@@ -66,6 +69,7 @@ const PARSED: Settings = {
     decisions: "pr",
   },
   driveRuns: { runs: 3, problem: null, lines: ["drive-runs: 3"] },
+  skills: { entries: [], lines: [] },
   issues: { excludeLabels: ["idea"], settledFiles: ["a.json"] },
   mergeResolver: "bash x.sh",
   kept: [
@@ -82,6 +86,7 @@ const PARSED: Settings = {
 const EMPTY: Settings = {
   run: { kind: "absent" },
   driveRuns: { runs: null, problem: null, lines: [] },
+  skills: { entries: [], lines: [] },
   issues: { excludeLabels: [], settledFiles: [] },
   mergeResolver: null,
   kept: [],
@@ -571,4 +576,169 @@ test("this repository's merge-resolver-files names exactly the files the merge r
     settled,
     paths.filter((path) => kindOf(path) !== null),
   );
+});
+
+const SKILLS = `skills:
+  - label: bug
+    skill: acme:fix
+    for: A fault: something that worked and stopped
+    default: true
+  - for: "A change to documents only"
+    default: false
+    label: 'needs docs'
+    skill: write-docs
+`;
+
+const withSkills = (block: string): Settings =>
+  parseSettings(withLine("exclude-labels: [idea]\n", `${block}exclude-labels: [idea]\n`));
+
+test("a good skills list gives its entries and lines", () => {
+  const entries = [
+    {
+      label: "bug",
+      skill: "acme:fix",
+      for: "A fault: something that worked and stopped",
+      default: true,
+    },
+    {
+      label: "needs docs",
+      skill: "write-docs",
+      for: "A change to documents only",
+      default: false,
+    },
+  ];
+  const atColumnZero = SKILLS.replaceAll("\n  ", "\n");
+  assert.match(atColumnZero, /^- label: bug$/mu);
+  for (const block of [SKILLS, atColumnZero]) {
+    const parsed = withSkills(block);
+    assert.deepEqual(parsed, {
+      ...PARSED,
+      skills: { entries, lines: block.trimEnd().split("\n") },
+    });
+    assert.deepEqual(parsed.kept, PARSED.kept);
+  }
+});
+
+const ENTRY = "  - label: bug\n    skill: acme:fix\n    for: Faults\n    default: true\n";
+
+const second = (label: string, more = ""): string =>
+  `skills:\n${ENTRY}  - label: ${label}\n    skill: b\n    for: B\n${more}`;
+
+const NOT_A_LABEL = "the label is not 1 to 50 characters with no comma and no double quote";
+
+const RESERVED = "the label is reserved, because the skills of annetaan use it";
+
+const MALFORMED: readonly (readonly [string, readonly string[]])[] = [
+  [`skills:\n${ENTRY}skills:\n${ENTRY}`, ["skills is given twice"]],
+  ["skills: [bug]\n", ["skills has a value on its own line; its entries go on the lines below"]],
+  ["skills:\n", ["skills has no entry"]],
+  ["skills:\n  # none yet\n", ["skills has no entry"]],
+  [
+    `skills:\n  label: x\n${ENTRY}`,
+    ["skills does not start with an entry, a line that begins with a dash and a space"],
+  ],
+  [
+    `skills:\n${ENTRY}  - label: x\n    for: X\n`,
+    ["skills entry 2 (x): skill is missing or empty"],
+  ],
+  [`skills:\n${ENTRY}  - skill: b\n    for: X\n`, ["skills entry 2: label is missing or empty"]],
+  [
+    `skills:\n${ENTRY}  - label: x\n    skill: b\n    for: ""\n`,
+    ["skills entry 2 (x): for is missing or empty"],
+  ],
+  [
+    second("x", "    fro: X\n"),
+    ['skills entry 2 (x): "fro" is not a field; use label, skill, for and default'],
+  ],
+  [second("x", "    skill: c\n"), ["skills entry 2 (x): skill is given twice"]],
+  [second("a,b"), [`skills entry 2 (a,b): ${NOT_A_LABEL}`]],
+  [second('a"b'), [`skills entry 2 (a"b): ${NOT_A_LABEL}`]],
+  [second("x".repeat(51)), [`skills entry 2 (${"x".repeat(51)}): ${NOT_A_LABEL}`]],
+  [second("Bug"), ["skills entry 2 (Bug): an entry above has the same label"]],
+  [second("Doing"), [`skills entry 2 (Doing): ${RESERVED}`]],
+  [second("Idea"), ["skills entry 2 (Idea): exclude-labels names the label"]],
+  ...["/acme:fix", "acme:fix now", "a:b:c", "a/b"].map(
+    (skill) =>
+      [
+        `skills:\n${ENTRY}  - label: x\n    skill: ${skill}\n    for: X\n`,
+        ["skills entry 2 (x): skill is not a skill name, such as acme:fix or fix"],
+      ] as const,
+  ),
+  [second("x", "    default: yes\n"), ["skills entry 2 (x): default is not true or false"]],
+  [
+    second("x", "    default: true\n"),
+    ["skills needs default: true on exactly one entry, and 2 have it"],
+  ],
+  [
+    `skills:\n${ENTRY.replace("    default: true\n", "")}`,
+    ["skills needs default: true on exactly one entry, and 0 have it"],
+  ],
+];
+
+test("each malformed skills list is a problem of skills alone", () => {
+  for (const [block, problems] of MALFORMED) {
+    assert.deepEqual(
+      withSkills(block),
+      {
+        ...PARSED,
+        skills: {
+          problems: problems.map((problem) => `.claude/annetaan-settings.md: ${problem}`),
+          lines: block.trimEnd().split("\n"),
+        },
+      },
+      block,
+    );
+  }
+  assert.ok("entries" in withSkills(second("x".repeat(50))).skills);
+});
+
+test("the reserved labels are those the skills use", () => {
+  assert.deepEqual(
+    RESERVED_LABELS.toSorted(),
+    [...new Set([...Object.keys(LABELS), ...DASHBOARD_LABELS, ...HOLD_LABELS])].toSorted(),
+  );
+});
+
+test("a comment line inside a block leaves the lines below it in the block", () => {
+  const plain = withSkills(SKILLS).skills;
+  assert.ok("entries" in plain);
+  const first = SKILLS.indexOf("  - for:");
+  for (const comment of ["# documents", "# a: b", "  # documents: more", "# one\n\n# two"]) {
+    const block = `${SKILLS.slice(0, first)}${comment}\n${SKILLS.slice(first)}`;
+    const atTop = SKILLS.replace("skills:\n", `skills:\n${comment}\n`);
+    for (const commented of [block, block.replaceAll("\n  - ", "\n- "), atTop]) {
+      const parsed = withSkills(commented);
+      assert.deepEqual(
+        parsed,
+        {
+          ...PARSED,
+          skills: {
+            entries: plain.entries,
+            lines: commented.split("\n").filter((line) => line !== ""),
+          },
+        },
+        commented,
+      );
+    }
+    assert.deepEqual(
+      parseSettings(withLine("  workflow-design: agy\n", `${comment}\n  workflow-design: agy\n`)),
+      PARSED,
+      comment,
+    );
+  }
+});
+
+test("a comment line above a key stays a line of its own in kept", () => {
+  assert.deepEqual(parseSettings(withLine("drive-runs: 3\n", "drive-runs: 3\n# labels\n")), {
+    ...PARSED,
+    kept: ["# labels", ...PARSED.kept],
+  });
+  const parsed = withSkills(`${SKILLS}# labels\n`);
+  assert.deepEqual(parsed.skills, withSkills(SKILLS).skills);
+  assert.deepEqual(parsed.kept, ["# labels", ...PARSED.kept]);
+  assert.deepEqual(parseSettings("---\n# top\n  a: b\nnotes: c\n---\n").kept, [
+    "# top",
+    "  a: b",
+    "notes: c",
+  ]);
 });

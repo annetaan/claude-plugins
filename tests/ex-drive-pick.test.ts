@@ -49,6 +49,8 @@ import {
   type Holds,
   type Standing,
 } from "../plugins/annetaan/skills/ex-drive/scripts/pure/standing.ts";
+import type { SkillEntry } from "../plugins/annetaan/scripts/pure/settings-file.ts";
+import { resolveSkill } from "../plugins/annetaan/skills/ex-drive/scripts/pure/skills.ts";
 import type { FileTouch } from "../plugins/annetaan/scripts/pure/deps-record.ts";
 import type { PluginVersion } from "../plugins/annetaan/scripts/pure/version.ts";
 import { wayOf } from "../plugins/annetaan/skills/ex-drive/scripts/pure/give-back.ts";
@@ -72,6 +74,7 @@ const term = (
   terminal,
   kind: issue === null ? "deps" : "run",
   issue,
+  skill: null,
   live: true,
   status,
   stop: null,
@@ -243,6 +246,7 @@ const UNMOVED = {
   movesTo: null,
   moved: null,
   holding: [],
+  missingSkills: [],
 } as const;
 
 const idleReport = (since: string, merged: readonly number[]): GoodReport => ({
@@ -256,6 +260,7 @@ const idleReport = (since: string, merged: readonly number[]): GoodReport => ({
   returned: [],
   superseded: [],
   cut: [],
+  ambiguous: [],
   letGo: [],
   failed: [],
   dashboard: SHOWN,
@@ -285,6 +290,7 @@ const heldReport = (more: Partial<Record<string, unknown>> = {}): GoodReport =>
     returned: [],
     superseded: [],
     cut: [],
+    ambiguous: [],
     letGo: [],
     failed: [],
     going: [],
@@ -292,7 +298,7 @@ const heldReport = (more: Partial<Record<string, unknown>> = {}): GoodReport =>
     ...more,
   }) as GoodReport;
 
-const LISTED = { kind: "run", issue: 5, url: `${URL}/5`, terminal: "t3" } as const;
+const LISTED = { kind: "run", issue: 5, url: `${URL}/5`, skill: null, terminal: "t3" } as const;
 
 test("reportKeyOf states the status, left, the held reason, keep and usage until, and the digest without since", () => {
   assert.equal(
@@ -342,6 +348,7 @@ test("reportKeyOf states the status, left, the held reason, keep and usage until
     returned: [],
     superseded: [],
     cut: [],
+    ambiguous: [],
     letGo: [],
     failed: [],
     going: [{ ...LISTED, status }],
@@ -426,6 +433,8 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   passed: new Map(),
   contested: new Map(),
   settledFiles: [],
+  skills: [],
+  installedSkills: new Set(),
   readySince: new Map(),
   unstarted: new Map(),
   unclosed: new Set(),
@@ -535,7 +544,7 @@ const PLANNED = { labels: ["planned"] };
 
 test("a planned issue is picked by the rules of every issue: its workflow run starts, a blocker, a conflict or an older issue keeps it back", () => {
   assert.deepEqual(plannedRuns(state({ issues: [issue(7, PLANNED)] })), [
-    { kind: "run", issue: 7, url: `${URL}/7` },
+    { kind: "run", issue: 7, url: `${URL}/7`, skill: "annetaan:ex-workflow" },
   ]);
   const blocked = issue(7, { ...PLANNED, blockedBy: [99] });
   assert.deepEqual(startedNumbers(state({ issues: [blocked] })), []);
@@ -663,7 +672,7 @@ test("a done or finished deps terminal is removed and never held, and its stale 
   });
   assert.deepEqual(
     waitsOf(s).filter((w) => w.why === "unjudged"),
-    [{ why: "unjudged", issues: [`${URL}/5`, `${URL}/7`] }],
+    [{ why: "unjudged", issues: [`${URL}/5`, `${URL}/7`], unlabelled: [] }],
   );
   const running = term("t1", 7, "working");
   const held = roundOf(
@@ -866,7 +875,7 @@ test("with nothing going and a stale issue ex-deps tried twice, the drive goes i
   assert.equal(planned.idle, true);
   assert.deepEqual(
     waitsOf(s).filter((w) => w.why === "unjudged"),
-    [{ why: "unjudged", issues: [`${URL}/9`] }],
+    [{ why: "unjudged", issues: [`${URL}/9`], unlabelled: [] }],
   );
   const held = state({
     terminals: [finishedDeps, term("t1", 9, "blocked")],
@@ -1445,13 +1454,13 @@ test("a text this drive started ex-deps for 2 times starts none, and the other i
     assert.equal(phase(over), "pick");
     assert.deepEqual(startedNumbers(over), [6]);
     assert.deepEqual(waitsOf(over), [
-      { why: "unread", issues: [`${URL}/5`], drive: "0.2.0", deps: "0.1.0" },
+      { why: "unread", issues: [`${URL}/5`], unlabelled: [], drive: "0.2.0", deps: "0.1.0" },
     ]);
     assert.deepEqual(waitsOf({ ...over, depsVersion: null }), [
-      { why: "unread", issues: [`${URL}/5`], drive: "0.2.0", deps: null },
+      { why: "unread", issues: [`${URL}/5`], unlabelled: [], drive: "0.2.0", deps: null },
     ]);
     assert.deepEqual(waitsOf({ ...over, tries: tried(2, stale) }), [
-      { why: "unjudged", issues: [`${URL}/5`] },
+      { why: "unjudged", issues: [`${URL}/5`], unlabelled: [] },
     ]);
   }
   const depsStarts = startedFor(2, stale);
@@ -1564,7 +1573,7 @@ test("own orphans start first and are never shared", () => {
       files(7, ["src/c.ts"], mine),
       files(8, ["src/a.ts"], mine),
     ],
-    others: [{ login: "other", free: 2, weekly: null }],
+    others: [{ login: "other", free: 2, weekly: null, missingSkills: [] }],
   });
   const both = plan(s);
   assert.deepEqual(
@@ -1594,8 +1603,8 @@ test("the shared issues reach as far as the free slots of every candidate", () =
     runs: 1,
     issues: [5, 6, 7, 8, 9].map((n) => issue(n)),
     others: [
-      { login: "a", free: 2, weekly: null },
-      { login: "b", free: 1, weekly: null },
+      { login: "a", free: 2, weekly: null, missingSkills: [] },
+      { login: "b", free: 1, weekly: null, missingSkills: [] },
     ],
     passed: new Map([
       [6, 1],
@@ -2005,7 +2014,7 @@ test("two drives that read the same state share the same issues in the same orde
       state({
         runs: 3,
         login,
-        others: [{ login: other, free: 3, weekly: null }],
+        others: [{ login: other, free: 3, weekly: null, missingSkills: [] }],
         issues: [
           HUB,
           files(3, ["b"]),
@@ -2295,4 +2304,173 @@ test("startWaitOf says nothing with no free slot or no wait, and names ex-deps b
   assert.deepEqual(startWaitOf(true, true, waits), { on: "deps" });
   assert.deepEqual(startWaitOf(true, true, []), { on: "deps" });
   assert.deepEqual(startWaitOf(true, false, waits), { on: "runs", waits });
+});
+
+const entry = (label: string, skill: string, more: Partial<SkillEntry> = {}): SkillEntry => ({
+  label,
+  skill,
+  for: `Issues about ${label}`,
+  default: false,
+  ...more,
+});
+
+const FIX = entry("bug", "acme:fix", { default: true });
+
+const WRITE = entry("docs", "acme:docs");
+
+const mapped = (installed: readonly string[], more: Partial<TickState>): TickState =>
+  state({ skills: [FIX, WRITE], installedSkills: new Set(installed), ...more });
+
+test("resolveSkill: one registered label picks its skill", () => {
+  assert.deepEqual(resolveSkill(["planned", "docs"], [FIX, WRITE]), {
+    kind: "skill",
+    skill: "acme:docs",
+    label: "docs",
+  });
+});
+
+test("resolveSkill: two registered labels are ambiguous, in the order of the map", () => {
+  assert.deepEqual(resolveSkill(["docs", "bug"], [FIX, WRITE]), {
+    kind: "ambiguous",
+    labels: ["bug", "docs"],
+  });
+});
+
+test("resolveSkill: with one entry an issue without its label takes it", () => {
+  assert.deepEqual(resolveSkill(["planned"], [FIX]), {
+    kind: "skill",
+    skill: "acme:fix",
+    label: "bug",
+  });
+});
+
+test("resolveSkill: with two entries an issue without a registered label is unlabelled", () => {
+  assert.deepEqual(resolveSkill(["planned"], [FIX, WRITE]), { kind: "unlabelled" });
+});
+
+test("resolveSkill: without a map every issue takes ex-workflow and no label", () => {
+  assert.deepEqual(resolveSkill(["docs"], []), {
+    kind: "skill",
+    skill: "annetaan:ex-workflow",
+    label: null,
+  });
+});
+
+test("resolveSkill: labels match in any letter case", () => {
+  assert.deepEqual(resolveSkill(["DOCS"], [FIX, WRITE]), {
+    kind: "skill",
+    skill: "acme:docs",
+    label: "docs",
+  });
+});
+
+const picksOf = (s: TickState) => {
+  const round = roundOf(s);
+  return {
+    candidates: candidatesOf(s, round).map(({ number }) => number),
+    shared: sharedCandidatesOf(s, round).map(({ number }) => number),
+    ambiguous: round.ambiguous.map((each) => each.issue),
+    missing: round.missingSkills.map((each) => each.issue),
+    readiness: Object.fromEntries(readinessOf(s, round, new Set(), new Set())),
+  };
+};
+
+test("an issue whose skill is missing here is no candidate and stays ready", () => {
+  const s = mapped(["acme:fix"], {
+    issues: [issue(5, { labels: ["docs"] }), issue(6, { labels: ["bug"] })],
+  });
+  assert.deepEqual(picksOf(s), {
+    candidates: [6],
+    shared: [5, 6],
+    ambiguous: [],
+    missing: [5],
+    readiness: { 5: "ready", 6: "ready" },
+  });
+  assert.deepEqual(roundOf(s).missingSkills, [{ issue: 5, url: `${URL}/5`, skill: "acme:docs" }]);
+  assert.deepEqual(plannedRuns(s), [{ kind: "run", issue: 6, url: `${URL}/6`, skill: "acme:fix" }]);
+  const unread = { labels: ["docs"], record: null };
+  const blocked = { labels: ["docs"], blockedBy: [99] };
+  assert.deepEqual(picksOf({ ...s, issues: [issue(5, unread), issue(6, blocked)] }).missing, []);
+  const unmapped = state({ issues: [issue(5)], installedSkills: new Set() });
+  assert.deepEqual([startedNumbers(unmapped), picksOf(unmapped).missing], [[5], []]);
+});
+
+test("an ambiguous issue is no candidate of any drive", () => {
+  const labels = ["docs", "bug"];
+  const held = [...labels, "driving"];
+  const s = mapped(["acme:fix", "acme:docs"], {
+    silent: new Map([["dead", null]]),
+    issues: [
+      issue(1, { labels }),
+      issue(2, { labels: held, assignees: [ME] }),
+      issue(3, { labels: held, assignees: ["dead"] }),
+      issue(4, { labels, record: null }),
+      issue(5, { labels, blockedBy: [99] }),
+      issue(6, { labels: [...labels, "doing"] }),
+      issue(7, { labels: held, assignees: ["cat"] }),
+    ],
+  });
+  assert.deepEqual(picksOf(s), {
+    candidates: [],
+    shared: [],
+    ambiguous: [1, 2, 3, 4],
+    missing: [],
+    readiness: { 1: "over", 2: "over", 3: "over", 4: "over", 5: "over", 6: "over", 7: "over" },
+  });
+  assert.deepEqual(roundOf(s).ambiguous[0], {
+    issue: 1,
+    url: `${URL}/1`,
+    labels: ["bug", "docs"],
+  });
+});
+
+test("an ambiguous issue the drive hands back starts no ex-deps and counts as no try", () => {
+  const handedBack = issue(5, { labels: ["docs", "bug"], record: null });
+  const s = mapped(["acme:fix", "acme:docs"], { terminals: [], issues: [handedBack] });
+  assert.equal(roundOf(s).deps, "pick");
+  assert.deepEqual(depsStartCounted(s, roundOf(s)), new Map());
+  const unread = issue(6, { labels: ["bug"], record: null });
+  const both = { ...s, issues: [handedBack, unread] };
+  assert.equal(roundOf(both).deps, "start");
+  assert.deepEqual([...depsStartCounted(both, roundOf(both)).keys()], [6]);
+  const blocked = { ...s, issues: [{ ...handedBack, blockedBy: [99] }] };
+  assert.equal(roundOf(blocked).deps, "start");
+});
+
+test("an issue without a registered label waits for ex-deps", () => {
+  const bare = issue(5);
+  const s = mapped(["acme:fix", "acme:docs"], {
+    terminals: [],
+    issues: [bare, issue(6, { labels: ["bug"] })],
+  });
+  assert.deepEqual(plan(s).starts, [{ kind: "deps", issue: null, url: null }]);
+  assert.equal(picksOf(s).readiness[5], "unknown");
+  const over = { ...s, tries: tried(2, bare) };
+  assert.deepEqual(startedNumbers(over), [6]);
+  assert.deepEqual(waitsOf(over), [
+    { why: "unjudged", issues: [`${URL}/5`], unlabelled: [`${URL}/5`] },
+  ]);
+  assert.deepEqual(waitsOf({ ...s, depsStarts: startedFor(2, bare) }), [
+    {
+      why: "unread",
+      issues: [`${URL}/5`],
+      unlabelled: [`${URL}/5`],
+      drive: "0.2.0",
+      deps: "0.2.0",
+    },
+  ]);
+  const alone = { ...s, skills: [FIX], issues: [bare] };
+  assert.deepEqual(startedNumbers(alone), [5]);
+});
+
+test("an issue that cannot start here keeps no claim error", () => {
+  const s = mapped(["acme:fix"], {
+    issues: [
+      issue(5, { labels: ["docs"] }),
+      issue(6, { labels: ["docs", "bug"] }),
+      issue(7, { labels: ["bug"] }),
+    ],
+    unstarted: new Map([5, 6, 7].map((n) => [n, "HTTP 502"])),
+  });
+  assert.deepEqual([...stillUnstarted(s, plan(s), new Set()).keys()], [7]);
 });
