@@ -46,8 +46,11 @@ const jsonAt = (path: string): JsonFile => {
   }
 };
 
+export const configDir = (): string =>
+  process.env["CLAUDE_CONFIG_DIR"] ?? join(process.env["HOME"] ?? "", ".claude");
+
 const autoUpdates = (id: string, main: string): boolean => {
-  const config = process.env["CLAUDE_CONFIG_DIR"] ?? join(process.env["HOME"] ?? "", ".claude");
+  const config = configDir();
   return autoUpdateOf(
     id.slice(id.lastIndexOf("@") + 1),
     [
@@ -61,6 +64,40 @@ const autoUpdates = (id: string, main: string): boolean => {
   );
 };
 
+type EnabledPlugin = {
+  readonly id: string;
+  readonly scope: string;
+  readonly version: string;
+  readonly dir: string;
+};
+
+export const enabledPlugins = (
+  main: string,
+): { readonly plugins: readonly EnabledPlugin[] } | { readonly error: string } => {
+  const result = run(["claude", "plugin", "list", "--json"], {
+    cwd: main,
+    timeoutMs: LIST_LIMIT_MS,
+  });
+  const listed = parseJson(result.stdout);
+  if (result.code !== 0 || !Array.isArray(listed)) {
+    return { error: saidBy(result) };
+  }
+  return {
+    plugins: listed.flatMap((entry: unknown) => {
+      const [id, scope, version, dir] = ["id", "scope", "version", "installPath"].map((key) =>
+        field(entry, key),
+      );
+      return field(entry, "enabled") === true &&
+        typeof id === "string" &&
+        typeof scope === "string" &&
+        typeof version === "string" &&
+        typeof dir === "string"
+        ? [{ id, scope, version, dir }]
+        : [];
+    }),
+  };
+};
+
 const siblingOf = (plugin: string, dir: string): boolean =>
   existsSync(dir) && dirname(realpathSync(dir)) === dirname(realpathSync(plugin));
 
@@ -68,28 +105,14 @@ export const installedCopy = (plugin: string, main: string): Installed => {
   if (!ownVersion(plugin).released) {
     return { kind: "working-tree" };
   }
-  const result = run(["claude", "plugin", "list", "--json"], {
-    cwd: main,
-    timeoutMs: LIST_LIMIT_MS,
-  });
-  const listed = parseJson(result.stdout);
-  if (result.code !== 0 || !Array.isArray(listed)) {
-    return { kind: "unread", error: saidBy(result) };
+  const listed = enabledPlugins(main);
+  if ("error" in listed) {
+    return { kind: "unread", error: listed.error };
   }
-  const [highest] = listed
-    .flatMap((entry: unknown) => {
-      const [id, scope, text, dir] = ["id", "scope", "version", "installPath"].map((key) =>
-        field(entry, key),
-      );
-      const version = typeof text === "string" ? versionOf(text) : null;
-      return field(entry, "enabled") === true &&
-        typeof id === "string" &&
-        typeof scope === "string" &&
-        typeof dir === "string" &&
-        version !== null &&
-        siblingOf(plugin, dir)
-        ? [{ id, scope, dir, version }]
-        : [];
+  const [highest] = listed.plugins
+    .flatMap(({ id, scope, dir, version: text }) => {
+      const version = versionOf(text);
+      return version !== null && siblingOf(plugin, dir) ? [{ id, scope, dir, version }] : [];
     })
     .toSorted((a, b) => compareVersions(b.version, a.version));
   return highest === undefined

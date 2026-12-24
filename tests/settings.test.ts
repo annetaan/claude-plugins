@@ -1,8 +1,16 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/scripts/settings.sh");
@@ -768,4 +776,86 @@ test("history: no <dir>, a directory outside a clone or a missing one exits 1 wi
   assert.notEqual(captured(missing.stderr), "");
   assert.ok(!captured(missing.stderr).includes("\n"), missing.stderr);
   assert.ok(!existsSync(ghArgs), existsSync(ghArgs) ? readFileSync(ghArgs, "utf8") : "");
+});
+
+test("skill prints the path of an installed skill and null for another", () => {
+  const main = realpathSync(clone);
+  const config = join(tmp, "config");
+  const calls = join(tmp, "claude-calls");
+  const skillIn = (dir: string, name: string): string => {
+    const path = join(dir, "skills", name, "SKILL.md");
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `# ${name}\n`);
+    return path;
+  };
+  const plugin = (id: string, enabled: boolean) => ({
+    id,
+    version: "1.0.0",
+    scope: "user",
+    enabled,
+    installPath: join(tmp, "plugins", id),
+  });
+  const plugins = [plugin("acme@shop", true), plugin("off@shop", false)];
+  const ofPlugin = skillIn(join(tmp, "plugins/acme@shop"), "fix");
+  skillIn(join(tmp, "plugins/off@shop"), "fix");
+  const ofProject = skillIn(join(main, ".claude"), "both");
+  skillIn(config, "both");
+  const ofUser = skillIn(config, "own");
+  const ofHome = skillIn(join(home, ".claude"), "at-home");
+  writeFileSync(
+    join(bin, "claude"),
+    `#!/usr/bin/env bash
+printf '%s\\n' "$PWD" "$*" >> "$FX_CLAUDE_CALLS"
+if [ -n "\${FX_CLAUDE_FAIL:-}" ]; then echo "no list" >&2; exit 1; fi
+printf '%s\\n' "$FX_CLAUDE_JSON"
+`,
+    { mode: 0o755 },
+  );
+  const linked = join(tmp, "linked");
+  git(clone, "worktree", "add", "-q", "--detach", linked);
+  const skill = (name: string, more: Readonly<Record<string, string>> = {}, dir = linked) => {
+    rmSync(calls, { force: true });
+    return spawnSync("bash", [script, "skill", dir, name], {
+      cwd: tmp,
+      env: {
+        ...env,
+        PATH: fakePath,
+        CLAUDE_CONFIG_DIR: config,
+        FX_CLAUDE_CALLS: calls,
+        FX_CLAUDE_JSON: JSON.stringify(plugins),
+        ...more,
+      },
+      encoding: "utf8",
+    });
+  };
+  const pathOf = (name: string): unknown => {
+    const { status, path } = JSON.parse(printed(skill(name)));
+    assert.equal(status, "ok");
+    return path;
+  };
+  assert.equal(pathOf("acme:fix"), ofPlugin);
+  assert.deepEqual(lines(readFileSync(calls, "utf8")), [main, "plugin list --json"]);
+  assert.equal(pathOf("off:fix"), null);
+  assert.equal(pathOf("acme:other"), null);
+  assert.equal(pathOf("shop:fix"), null);
+  assert.equal(pathOf("both"), ofProject);
+  assert.equal(pathOf("own"), ofUser);
+  assert.equal(pathOf("gone"), null);
+  assert.equal(existsSync(calls), false);
+  const withoutConfig = Object.fromEntries(
+    Object.entries(env).filter(([name]) => name !== "CLAUDE_CONFIG_DIR"),
+  );
+  const atHome = spawnSync("bash", [script, "skill", clone, "at-home"], {
+    cwd: tmp,
+    env: withoutConfig,
+    encoding: "utf8",
+  });
+  assert.equal(JSON.parse(printed(atHome)).path, ofHome);
+  const unread = skill("acme:fix", { FX_CLAUDE_FAIL: "1" });
+  assert.equal(unread.status, 1, unread.stdout);
+  assert.equal(unread.stderr, "settings: cannot read the installed plugins: exit 1: no list\n");
+  assert.equal(skill("own", { FX_CLAUDE_FAIL: "1" }).status, 0);
+  exitsOne("skill", clone);
+  exitsOne("skill", clone, "a", "b");
+  exitsOne("skill", plain, "own");
 });

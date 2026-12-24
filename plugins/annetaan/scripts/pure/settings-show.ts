@@ -10,6 +10,7 @@ import {
   type Runners,
   type RunSettings,
   type Settings,
+  type SkillMap,
 } from "./settings-file.ts";
 
 const DEFAULT_LEVEL = "standard";
@@ -30,6 +31,7 @@ type RunFields = {
 
 export type SettingsFields = RunFields & {
   readonly driveRuns: DriveRuns;
+  readonly skills: SkillMap;
   readonly kept: readonly string[];
   readonly line: string;
   readonly agents: ReturnType<typeof showAgents>;
@@ -85,12 +87,14 @@ export const showFields = (
   override: string | null,
   today: string,
 ): SettingsFields => {
-  const { run, driveRuns, kept } = read.problem === null ? read.settings : parseSettings(null);
+  const { run, driveRuns, skills, kept } =
+    read.problem === null ? read.settings : parseSettings(null);
   const { level: ownLevel, source: ownSource, ...fields } = runFields(run);
   const level = override ?? ownLevel;
   const source = override === null ? ownSource : "override";
   const given = {
     driveRuns,
+    skills,
     kept,
     line: `level ${level} (${source})`,
     agents: showAgents(level),

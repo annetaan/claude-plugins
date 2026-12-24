@@ -10,7 +10,7 @@ import {
 } from "./pure/deps-record.ts";
 import { Failure } from "./status.ts";
 
-const HOLD_LABELS: readonly string[] = ["ask", "decision"];
+export const HOLD_LABELS: readonly string[] = ["ask", "decision"];
 
 export const DRIVE_DASHBOARD_LABEL = "drive-dashboard";
 

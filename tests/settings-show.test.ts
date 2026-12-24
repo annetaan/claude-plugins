@@ -276,3 +276,30 @@ test("showFields gives driveRuns, and a bad value changes no other field", () =>
   assert.deepEqual(ignored.kept, []);
   assert.deepEqual(showFields({ problem: "offline" }, null, "2026-02-01").driveRuns, NO_LINE);
 });
+
+test("show prints the skill map", () => {
+  const today = "2026-02-01";
+  const block =
+    "skills:\n  - label: bug\n    skill: acme:fix\n    for: Faults\n    default: true\n";
+  const shown = (text: string | null) =>
+    showFields({ problem: null, ref: "origin/main", settings: parseSettings(text) }, null, today);
+  const good = shown(file("high", "2026-01-01", "2026-04-01", block));
+  assert.deepEqual(good.skills, {
+    entries: [{ label: "bug", skill: "acme:fix", for: "Faults", default: true }],
+    lines: block.trimEnd().split("\n"),
+  });
+  assert.deepEqual(good.kept, []);
+  const bad = shown(file("high", "2026-01-01", "2026-04-01", "skills:\n"));
+  assert.deepEqual(bad, {
+    ...good,
+    skills: {
+      problems: [".claude/annetaan-settings.md: skills has no entry"],
+      lines: ["skills:"],
+    },
+  });
+  assert.deepEqual(shown(null).skills, { entries: [], lines: [] });
+  assert.deepEqual(showFields({ problem: "offline" }, null, today).skills, {
+    entries: [],
+    lines: [],
+  });
+});

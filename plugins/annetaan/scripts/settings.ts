@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { worktreeList } from "./clone.ts";
 import { run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
+import { skillFile } from "./installed-skills.ts";
 import { currentSignatures, IMPOSSIBLE_FILE, parseImpossibleFile } from "./pure/impossible.ts";
 import { squeeze } from "./pure/text.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "./status.ts";
@@ -26,6 +27,11 @@ const USAGE = `usage: settings.sh show <dir> [<level>]             the settings 
                                                     and changes no other field, and lines is every drive-runs
                                                     line of the front matter, with the indented lines under it,
                                                     verbatim and in file order, a bad one too, [] with none, and
+                                                    skills, the list skills: of the file: {"entries","lines"}, one
+                                                    {"label","skill","for","default"} per entry, or, when the
+                                                    list cannot be used, {"problems","lines"}, one line per
+                                                    problem, which changes no other field, and lines as in
+                                                    driveRuns, both [] with no skills: key, and
                                                     kept, the front matter lines of the keys /annetaan:settings does
                                                     not set, such as exclude-labels and merge-resolver, verbatim and in
                                                     file order, [] when there is no file or no front matter. <level>,
@@ -44,8 +50,11 @@ const USAGE = `usage: settings.sh show <dir> [<level>]             the settings 
                                                     impossible: {path, entries, signatures}, the entries of
                                                     IMPOSSIBLE.md in the main worktree, [] when it is missing,
                                                     and the Model: each level gives under agy and claude
+       settings.sh skill <dir> <skill>              path, the absolute path of the SKILL.md of <skill>, <plugin>:<skill> of
+                                                    an enabled plugin, or <skill> of the main worktree of the clone
+                                                    at <dir> or else of the user, null when it is not installed
 Every subcommand prints one JSON object with "status" and exits 0.
-Exit 1 means a usage error, or <dir> is not inside a git clone.
+Exit 1 means a usage error, <dir> is not inside a git clone, or the installed plugins cannot be read.
 `;
 
 const oneLine = (text: string, fallback: string): string => squeeze(text) || fallback;
@@ -224,21 +233,30 @@ const history = (dir: string, sinceArg: string | null): string => {
   });
 };
 
+const skill = (dir: string, name: string): string => {
+  const where = cloneDir(dir);
+  const path = skillFile(worktreeList(where)[0]?.path ?? where, name);
+  return statusLine({ status: "ok", path });
+};
+
 const main = (args: readonly string[]): string => {
-  const [sub, dir, level, ...rest] = args;
+  const [sub, dir, third, ...rest] = args;
   if (sub === "show" && dir !== undefined && rest.length === 0) {
-    if (level === undefined || level === "standard" || level === "high") {
-      return show(dir, level ?? null);
+    if (third === undefined || third === "standard" || third === "high") {
+      return show(dir, third ?? null);
     }
   }
-  if (sub === "history" && dir !== undefined && level === undefined) {
+  if (sub === "skill" && dir !== undefined && third !== undefined && rest.length === 0) {
+    return skill(dir, third);
+  }
+  if (sub === "history" && dir !== undefined && third === undefined) {
     return history(dir, null);
   }
   const [date, ...extra] = rest;
   if (
     sub === "history" &&
     dir !== undefined &&
-    level === "--since" &&
+    third === "--since" &&
     date !== undefined &&
     isDate(date) &&
     extra.length === 0
