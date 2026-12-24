@@ -8,6 +8,7 @@ export type RunReport = {
   readonly unjudged: readonly { readonly number: number; readonly problems: readonly string[] }[];
   readonly added: readonly Change[];
   readonly removed: readonly Change[];
+  readonly labelled: readonly { readonly number: number; readonly label: string }[];
   readonly waitsOnYou: readonly Wait[];
   readonly changed: readonly number[];
   readonly dashboard: string;
@@ -22,7 +23,7 @@ const edgeText = ({ blocked, by, why }: Change, urlOf: UrlOf): string =>
 export const reportOf = (report: RunReport, urlOf: UrlOf): string => {
   const edges = (changes: readonly Change[]): readonly string[] =>
     changes.map((change) => `- ${edgeText(change, urlOf)}`);
-  const still = report.added.length + report.removed.length === 0;
+  const still = report.added.length + report.removed.length + report.labelled.length === 0;
   return [
     ...part(
       "Not judged. The next run tries these issues again:",
@@ -33,6 +34,10 @@ export const reportOf = (report: RunReport, urlOf: UrlOf): string => {
     ),
     ...part("Added:", edges(report.added)),
     ...part("Removed:", edges(report.removed)),
+    ...part(
+      "Labelled:",
+      report.labelled.map(({ number, label }) => `- ${urlOf(number)} : ${label}`),
+    ),
     ...part(
       "Waiting on you:",
       report.waitsOnYou.map(
@@ -62,10 +67,10 @@ export const lockedMessage = (
     : `ex-deps is already running, started by ${holder.login}. Nothing was written. Its lock lapses at ${holder.lapses} unless that run goes on: ${holder.url}`;
 
 export const lostMessage = (holder: string | null): string =>
-  `${holder === null ? "The lock of this run lapsed" : `A run started by ${holder} holds the lock now`}. No edge and no record was written. The next run judges the same issues again.`;
+  `${holder === null ? "The lock of this run lapsed" : `A run started by ${holder} holds the lock now`}. No edge, no record and no label was written. The next run judges the same issues again.`;
 
 export const cycleMessage = (ring: readonly number[], urlOf: UrlOf): string =>
   [
-    "These issues wait on each other in a ring, so no edge and no record was written. Edit the issue whose need does not hold, or take off a blocked-by edge, then run ex-deps again:",
+    "These issues wait on each other in a ring, so no edge, no record and no label was written. Edit the issue whose need does not hold, or take off a blocked-by edge, then run ex-deps again:",
     ring.map(urlOf).join(" waits on\n"),
   ].join("\n");

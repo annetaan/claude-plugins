@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEPS_LOCK_TTL_MS } from "../plugins/annetaan/scripts/pure/deps-dashboard.ts";
 import type { FileTouch } from "../plugins/annetaan/scripts/pure/deps-record.ts";
+import type { SkillEntry } from "../plugins/annetaan/scripts/pure/settings-file.ts";
+import { entriesOn, needsLabel } from "../plugins/annetaan/scripts/pure/skill-labels.ts";
 import {
   checkedAnswer,
   type Entry,
@@ -37,6 +39,8 @@ const known: Known = {
     ["README.md", "# One\n\n## 判定の  手順\n\n## Use\n"],
   ]),
   urlOf,
+  skills: [],
+  needLabel: [],
 };
 
 const entry = (number: number, more: Partial<Entry> = {}): Entry => ({
@@ -44,6 +48,7 @@ const entry = (number: number, more: Partial<Entry> = {}): Entry => ({
   files: [],
   needs: [],
   neededBy: [],
+  label: null,
   ...more,
 });
 
@@ -189,6 +194,7 @@ const question: Question = {
     record: null,
   })),
   asked: [1, 2],
+  skills: [],
 };
 
 const tagged = (prompt: string, tag: string): unknown =>
@@ -251,6 +257,7 @@ const NOTHING: RunReport = {
   unjudged: [],
   added: [],
   removed: [],
+  labelled: [],
   waitsOnYou: [],
   changed: [],
   dashboard: urlOf(50),
@@ -270,6 +277,7 @@ test("a report gives every part in order, each issue as a URL with a space or a 
       unjudged: [{ number: 7, problems: ["a", "b\nc"] }],
       added: [edge],
       removed: [{ blocked: 3, by: 1, why: "no longer needed" }],
+      labelled: [],
       waitsOnYou: [{ number: 4, holds: [5, 6] }],
       changed: [8],
       dashboard: urlOf(50),
@@ -316,5 +324,100 @@ test("each stop's message says what happened and what to do", () => {
     cycleMessage([1, 2, 1], urlOf).endsWith(
       `\n${urlOf(1)} waits on\n${urlOf(2)} waits on\n${urlOf(1)}`,
     ),
+  );
+});
+
+const FEATURE: SkillEntry = {
+  label: "Feature",
+  skill: "annetaan:ex-workflow",
+  for: "A change to the code",
+  default: true,
+};
+
+const DOCS: SkillEntry = {
+  label: "docs",
+  skill: "acme:write-docs",
+  for: "A change to documents only",
+  default: false,
+};
+
+const SKILLS = [FEATURE, DOCS];
+
+test("entriesOn and needsLabel read a label in any letter case", () => {
+  const cases: readonly (readonly [
+    readonly string[],
+    readonly SkillEntry[],
+    readonly SkillEntry[],
+    boolean,
+  ])[] = [
+    [["docs"], [], [], false],
+    [[], [FEATURE], [], false],
+    [["feature"], [FEATURE], [FEATURE], false],
+    [["bug"], SKILLS, [], true],
+    [[], SKILLS, [], true],
+    [["bug", "DOCS"], SKILLS, [DOCS], false],
+    [["docs", "feature"], SKILLS, [FEATURE, DOCS], false],
+  ];
+  for (const [labels, entries, on, needs] of cases) {
+    assert.deepEqual(entriesOn(labels, entries), on, labels.join());
+    assert.equal(needsLabel(labels, entries), needs, labels.join());
+  }
+});
+
+test("the prompt shows the skills only with two or more", () => {
+  const issues = question.issues.map((issue) =>
+    issue.number === 2 ? { ...issue, labels: ["feature"] } : issue,
+  );
+  const prompt = judgePrompt({ ...question, issues, skills: SKILLS });
+  assert.deepEqual(tagged(prompt, "skills"), [
+    { label: "Feature", for: "A change to the code", default: true },
+    { label: "docs", for: "A change to documents only", default: false },
+  ]);
+  const needing = (text: string): readonly unknown[] =>
+    (tagged(text, "issues") as readonly Record<string, unknown>[]).map(
+      (issue) => issue["needsLabel"],
+    );
+  assert.deepEqual(needing(prompt), [true, false, false]);
+  const none = judgePrompt({ ...question, issues });
+  assert.equal(judgePrompt({ ...question, issues, skills: [FEATURE] }), none);
+  assert.equal(tagged(none, "skills"), null);
+  assert.ok(!none.includes("needsLabel"));
+});
+
+test("a needed label has to be a registered one", () => {
+  const checked = (label: string | null, needLabel: readonly number[] = [1]) =>
+    checkedAnswer({ issues: [entry(1, { label })] }, [1], { ...known, skills: SKILLS, needLabel });
+  assert.deepEqual(checked(null)[0]?.problems, [
+    "it has no label, and it needs one of Feature, docs",
+  ]);
+  assert.deepEqual(checked("bug")[0]?.problems, [
+    '"bug" is no label of a skill, and it needs one of Feature, docs',
+  ]);
+  assert.deepEqual(checked("bug")[0]?.entries, [entry(1, { label: "bug" })]);
+  assert.deepEqual(goodEntries(checked("feature")), [entry(1, { label: "Feature" })]);
+  for (const label of ["bug", "docs", null]) {
+    assert.deepEqual(goodEntries(checked(label, [])), [entry(1)]);
+  }
+});
+
+test("the schema asks for a label or null", () => {
+  const { items } = JSON.parse(JUDGE_SCHEMA).properties.issues;
+  assert.deepEqual(items.properties.label, { anyOf: [{ type: "string" }, { type: "null" }] });
+  assert.ok(items.required.includes("label"));
+});
+
+test("a report names each label written", () => {
+  assert.equal(
+    reportOf(
+      {
+        ...NOTHING,
+        labelled: [
+          { number: 1, label: "Feature" },
+          { number: 2, label: "needs docs" },
+        ],
+      },
+      urlOf,
+    ),
+    `Labelled:\n- ${urlOf(1)} : Feature\n- ${urlOf(2)} : needs docs\n\nDashboard: ${urlOf(50)}`,
   );
 });

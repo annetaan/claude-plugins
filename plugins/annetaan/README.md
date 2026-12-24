@@ -427,7 +427,13 @@ file, and sends what is wrong back once. It records what the judge found in one
 `**[ex-deps]** Dependencies` comment per issue, draws the edges that follow from the needs, and lists what it added
 and removed and the issues that wait on you. An issue it could not judge keeps its old record and is named with the
 reason, and the others are written all the same. Run again with nothing changed, it starts no judge and changes no
-edge or record.
+edge, record or label.
+
+When `skills` in [the settings file](#the-settings-file) names two or more skills, ex-deps also labels: an issue that
+carries none of their labels gets the one whose `for` fits it, picked by the judge, or the default one when it cannot
+decide. It creates a label the repository lacks, and lists the issues it labelled. A label you set yourself stays, and it
+takes none off. Take one off, and the next run picks again. With one skill or none, it labels nothing. A `skills` list
+that cannot be read stops the run before anything is written.
 
 Two issues whose changes are likely to conflict get no edge. Changes are likely to conflict when both issues change
 the same section of a file, or one changes it widely, and not when they only add to it or change different sections.
@@ -440,7 +446,8 @@ The pairs are a prediction from the issues' texts and the posted lists, so a con
 
 The skill keeps one open issue labelled `deps-dashboard`, `ex-deps dashboard`, which it creates when it is missing.
 Its body shows the state the last run that ended well left: what each issue needs, what waits on you, the pairs
-likely to conflict, and the issues not judged yet with how often a run tried and what went wrong
+likely to conflict, and the issues not judged yet, or still without the label they need, with how often a run
+tried and what went wrong
 the last time, as far as the body has room. Its line `Last run:` says who ran it, when, at which commit and with which
 plugin version. A run holds a lock there, one `**[ex-deps]** Lock: <login>` comment, which also names the plugin
 version, from its read to its last write, so one ex-deps run works at a time, whether you started it or a drive did. A
@@ -452,7 +459,7 @@ It judges every open issue except those labelled `decision` or `ask` and the das
 the `drive-dashboard` and the `queue-dashboard` of [ex-drive](#ex-drive)). An issue labelled `planned` is judged as any
 other. To hold an issue back, block it by an issue labelled `ask`, which the skill creates when the repository lacks it,
 and close that issue once you have answered it. It removes only the edges it drew itself, and keeps off an edge you
-removed until either issue changes.
+removed until the title or body of either issue changes, also when it judges one of them again only for its label.
 
 To leave issues out by label, add an `exclude-labels` line to the front matter of `.claude/annetaan-settings.md`, the
 file that also holds the [level](#the-settings-file), and merge it into the default branch. It is read only there, and a value
