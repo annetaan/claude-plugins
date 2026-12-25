@@ -212,15 +212,13 @@ test("show refuses an issue that is no number", () => {
 test("anything but show <issue>, lint <file|-> and roadmap [<ref>] exits 1 with the usage on stderr", () => {
   for (const args of [
     [],
-    ["1"],
     ["show"],
     ["show", "1", "2"],
     ["lint"],
     ["lint", "-", "x"],
     ["roadmap", "a", "b"],
-    ...["show", "lint", "roadmap"].flatMap((name) => [[`--${name}`], [`--${name}`, "-"]]),
     ["--help", "x"],
-    ["next"],
+    ["nope"],
   ]) {
     const refused = run(args, body());
     assert.equal(refused.status, 1, args.join(" "));

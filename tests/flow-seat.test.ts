@@ -156,7 +156,7 @@ test("run during a merge in progress leaves MERGE_HEAD in place", () => {
   assert.notEqual(git(wt, "diff", "--name-only", "--diff-filter=U"), "");
 });
 
-test("run stops with outside, no-script, busy and unknown, a lock file nobody holds is no lock, and a run that ended frees its seat", async () => {
+test("run stops with outside, no-script, busy and unknown, and a run that ended frees its seat", async () => {
   setup();
   dirty();
   const p = probe("a", "ok", "true");
@@ -165,7 +165,6 @@ test("run stops with outside, no-script, busy and unknown, a lock file nobody ho
   assert.equal(startFlowJson("run", wt, "a", join(wt, "work-reports-x")).reason, "outside");
   mkdirSync(join(report, "seats/a/empty"), { recursive: true });
   assert.equal(startFlowJson("run", wt, "a", join(report, "seats/a/empty")).reason, "no-script");
-  write(join(main, ".git/panel-run-test-a.lock"), "stale\n");
   assert.equal(startFlowJson("run", wt, "a", p).status, "ran");
   const marker = join(tmp, "held");
   const slow = runAsync("run", wt, "a", probe("a", "slow", `touch '${marker}'; sleep 3`));

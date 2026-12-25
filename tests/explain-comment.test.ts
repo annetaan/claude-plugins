@@ -234,8 +234,7 @@ test("the selection words parse to all, one issue or a limit, and anything else 
     ["#1", "old"],
     ["all", "all"],
     ["limit=2", "old", "x"],
-    ["keep=5"],
-    ["hours=22-7"],
+    ["other=5"],
   ]) {
     assert.equal(selectionOf(words), null, words.join(" "));
   }

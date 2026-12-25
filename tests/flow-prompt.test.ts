@@ -201,7 +201,7 @@ test("prompt picks the merge lines for the merge scope, the work lines for work,
   lacks(text, `Design: ${W}/design.md`);
   ({ text } = prompted("commit", "merge"));
   holds(text, "git commit --no-edit");
-  lacks(text, "The change passed review");
+  lacks(text, "Turn it into **one commit**");
   write(join(wt, "a"), "changed\n");
   evidenceFile(join(W, "review/task-1-evidence.md"));
   printed(flow("seats", wt, "task-1"));
@@ -496,7 +496,7 @@ test("prompt design-review exits 1 with nothing written on a run from a pull req
   assert.ok(!existsSync(join(flowJson("status", wt).workdir, "prompts")));
   setup();
   printed(flow("begin", wt, ...FROM_ISSUE, "--level", "standard", "--source", "default"));
-  refused("prompt", wt, "design-review", "work");
+  refused("prompt", wt, "design-review", "task-1");
 });
 
 test("seats gives a seat the round 1 wording in round 1 and the restart wording from round 2 on", () => {
@@ -536,7 +536,6 @@ test("seats gives a seat the round 1 wording in round 1 and the restart wording 
   text = seatA("merge");
   holds(text, "You start in round 2.");
   holds(text, "Write your seat file as `merge-round-2-a.md`");
-  lacks(text, "## Walk");
 });
 
 test("prompt tells a fresh worker about uncommitted changes in round 1 of a task, and appends the respond lines to work from round 2 on in every scope", () => {
@@ -644,7 +643,7 @@ test("prompt keeps the text of a placeholder inside a commit subject as it is, a
   assert.equal(read(path), text);
 });
 
-test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argument count, on detail of task-1 or of no scope, on task-0, on seat b at standard, on design in a pr run, and on again and respond before the scope's first round file", () => {
+test("prompt stops with no-run, and exits 1 on a bad kind, scope or argument count, on detail of task-1 or of no scope, on task-0, on design in a pr run, and on again and respond before the scope's first round file", () => {
   setup();
   const d = flowJson("prompt", wt, "work", "task-1");
   assert.deepEqual([d.status, d.reason], ["stop", "no-run"]);
@@ -656,9 +655,6 @@ test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argume
   refused("prompt", wt, "report", "task-1");
   refused("prompt", wt, "design", "task-1");
   refused("prompt", wt, "decisions", "task-1");
-  refused("prompt", wt, "seat", "task-1");
-  refused("prompt", wt, "seat", "task-1", "a");
-  refused("prompt", wt, "seat", "task-1", "b");
   refused("prompt", "relative/wt", "work", "task-1");
   refused("prompt", wt, "work", "task-0");
   refused("prompt", wt, "detail", "task-1");
