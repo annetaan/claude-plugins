@@ -3,11 +3,12 @@
 `coordination.qnt` is a [Quint](https://quint-lang.org) model of how the drives on several machines share one repository
 through GitHub. Two machines (`a`, `b`, each its drive's login), one person (`p`) and two issues (`1`, `2`) are enough
 to reach every path below. `bash tools/model-check.sh` searches it with Quint's random simulator. `bash tests/run.sh`,
-`bash tests/run.sh ci` and `bash tests/run.sh pr` run that search when the branch changes a `.qnt` model,
+`bash tests/run.sh commit` and `bash tests/run.sh pull-request` run that search when the branch changes a `.qnt` model,
 `pnpm-lock.yaml`, `.github/actions/quint-evaluator/`, `tools/model-check.sh`, `tools/model-check.ts`,
-`tests/model-check.test.ts` or a file one of them imports. The search is random, so running
-`bash tools/model-check.sh` by hand looks at new traces. [The replay](#the-replay) compares the model with the code.
-Paths here start at the repository root. A file named once with its path goes by its name alone after that.
+`tests/repository/model-check.model.test.ts` or a file one of them loads, directly or through another. The search is
+random, so running `bash tools/model-check.sh` by hand looks at new traces. [The replay](#the-replay) compares the model
+with the code. Paths here start at the repository root. A file named once with its path goes by its name alone after
+that.
 
 ## What the model covers
 
@@ -278,41 +279,41 @@ each, the rest once unless the list below says otherwise. Other choices keep the
 
 - How a drive moves: `claude plugin list` and `claude plugin update`, the settings of auto updates, `up` of
   `plugins/drive-issues/skills/drive/scripts/drive.sh`, the 10 minutes between two tries, working trees, and the version
-  a drive writes as needed. An update inside a tick is a step between ticks. `tests/drive-move.test.ts`,
-  `tests/plugin-copy.test.ts` and `tests/drive.test.ts` check them.
-- The stop of a drive (`drive.sh stop`): the label that asks for it, the last tick and the stop taken back. To
-  the other drives a stopping drive is one that starts nothing, as the model's `behind` is.
-  `tests/drive.test.ts`, `tests/drive-pick.test.ts`, `tests/drive-report.test.ts` and
-  `tests/drive-coordination.test.ts` check it.
+  a drive writes as needed. An update inside a tick is a step between ticks. `tests/drive-issues/drive-move.test.ts`,
+  `tests/drive-issues/plugin-copy.test.ts` and `tests/drive-issues/drive.slow.test.ts` check them.
+- The stop of a drive (`drive.sh stop`): the label that asks for it, the last tick and the stop taken back. To the other
+  drives a stopping drive is one that starts nothing, as the model's `behind` is.
+  `tests/drive-issues/drive.slow.test.ts`, `tests/drive-issues/drive-pick.test.ts`,
+  `tests/drive-issues/drive-report.test.ts` and `tests/drive-issues/drive-coordination.test.ts` check it.
 - The skills (`skills` in the settings file). The model has one skill, which every machine has. So it leaves out the
   labels that map an issue to its skill, an issue judged again because it lacks one, one handed back with `ask` because
   it carries several, what a machine lacks and says so in its comment, and both ways an orphan leaves without a run:
   released when its skill is not installed on its machine, and handed back when its labels are ambiguous. Both ways
   announce the give-back, read the comments and read the issue before they write, in the order of the model's release.
-  In the model an issue is judged again only when its text changed. `tests/drive-pick.test.ts`,
-  `tests/drive-deal.test.ts`, `tests/drive-coordination.test.ts`, `tests/drive-report.test.ts` and
-  `tests/drive.test.ts` check them.
+  In the model an issue is judged again only when its text changed. `tests/drive-issues/drive-pick.test.ts`,
+  `tests/drive-issues/drive-deal.test.ts`, `tests/drive-issues/drive-coordination.test.ts`,
+  `tests/drive-issues/drive-report.test.ts` and `tests/drive-issues/drive.slow.test.ts` check them.
 - The dashboard bodies' content and rendering, which the drive edits with no lock, deps's own judging,
   `plugins/drive-issues/scripts/room.sh` and the usage windows, and Herdr.app.
 - The Ready comments on the `queue-dashboard` issue (`plugins/drive-issues/skills/drive/scripts/pure/queue.ts`), which
   every drive writes with no lock. They change only which issue goes first. Two drives that post one at the same time
-  leave two, and the next tick of either keeps the oldest. A drive that reads an issue between another drive's claim
-  and its undoing ends the wait, which then starts again. `tests/drive-pick.test.ts`, `tests/drive-coordination.test.ts`
-  and `tests/drive.test.ts` check them.
+  leave two, and the next tick of either keeps the oldest. A drive that reads an issue between another drive's claim and
+  its undoing ends the wait, which then starts again. `tests/drive-issues/drive-pick.test.ts`,
+  `tests/drive-issues/drive-coordination.test.ts` and `tests/drive-issues/drive.slow.test.ts` check them.
 - A run that stops at its start check on an issue it may take as a person's. For the drive it is a stop like that on any
   other issue.
 - The order of the writes of a cut. A cut that stops halfway is a stop for the drive, like that of any other run.
 - The planned issues themselves. The model knows only whether one of them still blocks the issue. That they start while
   the issue waits, and that a sub-issue older than a run's terminal is not that run's cut, is checked by
-  `tests/drive-pick.test.ts`.
-- The order between the members: the weekly spare, the age of a reading and the 15 minutes. `tests/drive-deal.test.ts`
-  checks them.
-- A third drive, which may take over an issue while a stopped machine still announces it. `tests/drive-pick.test.ts`
-  checks that an announcement binds only the login it names.
+  `tests/drive-issues/drive-pick.test.ts`.
+- The order between the members: the weekly spare, the age of a reading and the 15 minutes.
+  `tests/drive-issues/drive-deal.test.ts` checks them.
+- A third drive, which may take over an issue while a stopped machine still announces it.
+  `tests/drive-issues/drive-pick.test.ts` checks that an announcement binds only the login it names.
 - The cleaning after a lost run (`plugins/drive-issues/skills/drive/scripts/let-go.ts`), which goes by the pull requests
   of the lost run, and the label repair of a run that goes on
   (`plugins/drive-issues/skills/drive/scripts/pure/label-repair.ts`), which only a read that lags behind writes makes
-  necessary. `tests/drive.test.ts` and `tests/drive-let-go.test.ts` check them.
+  necessary. `tests/drive-issues/drive.slow.test.ts` and `tests/drive-issues/drive-let-go.test.ts` check them.
 - A `gh` call of deps that fails. Two deps runs deleting the same lapsed lock comment get a 404 from GitHub, which
   `plugins/drive-issues/skills/deps/scripts/deps.sh` takes as deleted.
 - The judge's one retry, a second call of the judge under the same lock, after which the run checks the lock again as
@@ -336,13 +337,13 @@ each, the rest once unless the list below says otherwise. Other choices keep the
 - A person who labels an issue nobody holds `doing` without assigning it, in the seconds between a claim's first read
   and its assignment. The drive starts nothing, but its login stays assigned.
 - More than one file, a directory that covers a path, the files of `settled-files`, and the needs between
-  issues. `tests/deps-graph.test.ts` checks them.
+  issues. `tests/drive-issues/deps-graph.test.ts` checks them.
 - The order inside a rank of the pick: the issue that unlocks the most first, then the fewest conflicts, the one issue
   that waited longest, once that is 12 hours, before the others, the place it keeps behind a drive's run, and the slot
   that an issue whose claim failed leaves to the next one. The model's two issues are drawn alike, so which goes first
-  changes no promise, and a kept place only starts less. `tests/drive-pick.test.ts` checks them.
+  changes no promise, and a kept place only starts less. `tests/drive-issues/drive-pick.test.ts` checks them.
 - The order between the ranks of the pick, and the rule that the tick closing a deps tab starts no other. The
-  model follows both, and no promise breaks without them. `tests/drive-pick.test.ts` checks them.
+  model follows both, and no promise breaks without them. `tests/drive-issues/drive-pick.test.ts` checks them.
 
 ## The replay
 
@@ -376,10 +377,9 @@ The replay also fails, with the name, when no trace reaches one of the answers `
 `tools/drive-replay-decisions.ts` lists. Give the batch another seed, or aim a trace at that answer. When a change to
 the model moves a rare path to another trace, the replay searches on and prints the seed it found, to pin instead.
 
-`bash tests/run.sh`, before a push, and `bash tests/run.sh pr`, in CI, run it when the branch changes a `.qnt` model,
-`pnpm-lock.yaml`, `.github/actions/quint-evaluator/`, `tools/drive-replay.sh`, `tools/drive-replay.ts` or a file that
-one imports, directly or through another.
-The pre-commit hook never runs it.
+`bash tests/run.sh`, before a push, and `bash tests/run.sh pull-request`, in CI, run it when the branch changes a `.qnt`
+model, `pnpm-lock.yaml`, `.github/actions/quint-evaluator/`, `tools/drive-replay.sh`, `tools/drive-replay.ts` or a file
+that one loads, directly or through another. The pre-commit hook never runs it.
 
 It leaves out:
 

@@ -8,4 +8,4 @@ The `version` line that `--bump` writes belongs to every change under `plugins/<
 
 ## Git hooks
 
-Once `lefthook install` has run in a clone, lefthook runs `bash tests/run.sh ci` before every commit and `bash tests/run.sh` before every push, in every worktree of that clone. A commit or a push never skips them: no `--no-verify`, no `-n`, no `LEFTHOOK=0`. A failing hook is fixed, then the commit or push is run again. For example, when the pre-commit hook fails on `oxfmt`, retrying with `--no-verify` is wrong. Run `pnpm exec oxfmt` and commit again.
+Once `lefthook install` has run in a clone, lefthook runs `bash tests/run.sh commit` before every commit and `bash tests/run.sh` before every push, in every worktree of that clone. A commit or a push never skips them: no `--no-verify`, no `-n`, no `LEFTHOOK=0`. A failing hook is fixed, then the commit or push is run again. For example, when the pre-commit hook fails on `oxfmt`, retrying with `--no-verify` is wrong. Run `pnpm exec oxfmt` and commit again.

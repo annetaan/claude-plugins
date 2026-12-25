@@ -553,6 +553,6 @@ searches it, and a broken invariant prints a `Replay:` command that shows the tr
 
 `bash tools/drive-replay.sh` gives the states of the model's traces to the functions `drive.ts` decides with, and
 fails when one decides otherwise than the model. It reads the models, `pnpm-lock.yaml`,
-`.github/actions/quint-evaluator/`, `tools/drive-replay.ts` and every file that one imports, directly or through
+`.github/actions/quint-evaluator/`, `tools/drive-replay.ts` and every file it loads, directly or through
 another. A mismatch prints a `Replay:` command that runs its trace again. The model's
 [README](skills/drive/model/README.md#the-replay) says what it compares.

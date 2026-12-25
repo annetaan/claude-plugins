@@ -8,6 +8,9 @@ import { modeOf, select, sourcesOf, touchedBy, type Mode, type Touched } from ".
 const TESTS = import.meta.dirname;
 const ROOT = join(TESTS, "..");
 
+const WHERE_A_TEST_STANDS =
+  "A test stands in tests/<plugin>/ or tests/repository/, and its name gives its tier: <name>.test.ts is quick, and <name>.<tier>.test.ts is slow, race, model or ffmpeg.";
+
 type Check = { readonly name: string; readonly command: string; readonly args: readonly string[] };
 
 const git = (args: readonly string[]): string | null => {
@@ -15,7 +18,7 @@ const git = (args: readonly string[]): string | null => {
   return result.status === 0 ? result.stdout : null;
 };
 
-const EVERYTHING: Touched = { verify: true, model: true, replay: true };
+const EVERYTHING: Touched = { race: true, model: true, replay: true };
 
 const read = (path: string): string | null => {
   try {
@@ -88,14 +91,16 @@ const pool = async (queue: readonly Check[], width: number): Promise<boolean> =>
 };
 
 const run = async (mode: Mode): Promise<number> => {
-  const found = readdirSync(TESTS).filter((name) => name.endsWith(".test.ts"));
-  const selection = select(found, mode, touchedOnBranch(found.map((name) => `tests/${name}`)));
+  const tests = readdirSync(TESTS, { recursive: true, encoding: "utf8" })
+    .filter((path) => path.endsWith(".test.ts"))
+    .map((path) => `tests/${path}`);
+  const plugins = readdirSync(join(ROOT, "plugins"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map(({ name }) => name);
+  const selection = select(tests, plugins, mode, touchedOnBranch(tests));
   if (selection.kind === "stray") {
     process.stdout.write(
-      [
-        ...selection.unlisted.map((name) => `unlisted ${name}\n`),
-        ...selection.missing.map((name) => `missing ${name}\n`),
-      ].join(""),
+      [...selection.paths.map((path) => `stray ${path}\n`), `${WHERE_A_TEST_STANDS}\n`].join(""),
     );
     return 1;
   }
@@ -105,10 +110,10 @@ const run = async (mode: Mode): Promise<number> => {
         ? { name, command: "bash", args: [script, ...args] }
         : { name, command: script, args },
     ),
-    ...selection.tests.map((file) => ({
-      name: file,
+    ...selection.tests.map((path) => ({
+      name: path,
       command: "plugins/annetaan/scripts/ts.sh",
-      args: ["--test", join(TESTS, file)],
+      args: ["--test", join(ROOT, path)],
     })),
   ];
   return (await pool(checks, cpus().length)) ? 0 : 1;
@@ -116,7 +121,7 @@ const run = async (mode: Mode): Promise<number> => {
 
 const mode = modeOf(process.argv.slice(2));
 if (mode === null) {
-  process.stderr.write("usage: bash tests/run.sh [ci|pr|full|all]\n");
+  process.stderr.write("usage: bash tests/run.sh [commit|pull-request|runtime|main]\n");
   process.exitCode = 1;
 } else {
   process.exitCode = await run(mode);
