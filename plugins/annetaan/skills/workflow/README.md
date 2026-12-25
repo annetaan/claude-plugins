@@ -290,7 +290,7 @@ dependencies. A run that ends before its branch exists removes its worktree. Eve
 or stopped midway. `settings` makes its worktree the same way, with the same
 `.worktreeinclude` and `.git/info/exclude` lines.
 
-The review seats are git worktrees of their own, `review-run-<stamp>-<seat>` beside the run's. No session works
+The review seats are git worktrees of their own, `seat-run-<stamp>-<seat>` beside the run's. No session works
 inside one: a seat writes its probes under `seats/` in the work report, and `flow.sh run` snapshots the run's working
 tree, puts the seat's worktree at it and runs the probe there. A seat gets the files `.worktreeinclude` lists when it
 is created. A seat lives as long as the run's worktree, so the
@@ -458,13 +458,14 @@ Workflow runs these from the plugin's `scripts/`:
 - [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and `cleanup.ts`. Only the clean-up of a drive after a lost run removes one without it
 - [include.sh](../../scripts/include.sh): appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`)
 - [include.ts](../../scripts/include.ts): the code `include.sh` runs
-- [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `flow.ts` and `include.ts` import it
+- [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `seats.ts` and `include.ts` import it
 - [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share`
 - [settings.sh](../../scripts/settings.sh): reads the repository's settings from origin's default branch and prints them with the line a skill prints, the model and effort the level gives the design session, the design reviewer, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
 - [settings.ts](../../scripts/settings.ts): the code `settings.sh` runs
 - [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md` and lists them in the pull request body, or writes them into the body under `## Run decisions`, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
 - [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge`
-- [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `settings.ts` reads through `pure/settings-show.ts`. `worktrees.ts` imports its `closeSeats`
+- [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `settings.ts` reads through `pure/settings-show.ts`
+- [seats.ts](../../scripts/seats.ts): the git worktrees of the review seats. It runs a probe in the worktree of a seat, at a snapshot of the working tree, and removes the seats of a run. `worktrees.ts` imports its `closeSeats`
 - [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns and the design review on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O
 

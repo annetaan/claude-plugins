@@ -1,20 +1,11 @@
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { basename, dirname, isAbsolute, join, normalize } from "node:path";
-import { environment, git, run, type RunOptions, type RunResult } from "./command.ts";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, normalize } from "node:path";
+import { git, run, type RunResult } from "./command.ts";
 import { worktreeList } from "./clone.ts";
 import { excludePaths } from "./exclude.ts";
 import { withCloneLock } from "./fetch.ts";
-import { exists, isDirectory, isFile } from "./fs.ts";
+import { isDirectory, isFile } from "./fs.ts";
 import { ensureLabel } from "./labels.ts";
-import { tryLock, unlock } from "./lock.ts";
 import { realPath } from "./worktree-paths.ts";
 import {
   IMPOSSIBLE_FILE,
@@ -52,8 +43,8 @@ import {
   type Kind,
 } from "./pure/arguments.ts";
 import { RUNNERS } from "./pure/settings-file.ts";
+import { requireLiveWorktree, runSeat } from "./seats.ts";
 import { stampedIn } from "./work-reports.ts";
-import { includeIgnored } from "./include-copy.ts";
 import {
   AGENTS,
   LEVELS,
@@ -157,165 +148,17 @@ import {
 const PLUGIN = dirname(import.meta.dirname);
 const SKILLS = join(PLUGIN, "skills");
 const PROMPTS = join(SKILLS, "workflow", "prompts");
-const TAIL = 40;
 
 const normPath = (path: string): string => {
   const normal = normalize(path);
   return normal.length > 1 && normal.endsWith("/") ? normal.slice(0, -1) : normal;
 };
 
-const seatPath = (wt: string, seat: Seat): string =>
-  join(dirname(wt), `review-${basename(wt)}-${seat}`);
-
-const lockPath = (wt: string, where: string, seat: Seat): string => {
-  const common = git(where, ["rev-parse", "--git-common-dir"]).trim();
-  return join(
-    isAbsolute(common) ? common : join(where, common),
-    `panel-${basename(wt)}-${seat}.lockdir`,
-  );
-};
-
-const nearestCloneDir = (wt: string): string | null => {
-  let where = wt;
-  while (!isDirectory(where)) {
-    const parent = dirname(where);
-    if (parent === where) {
-      return null;
-    }
-    where = parent;
-  }
-  return run(["git", "-C", where, "rev-parse", "--git-dir"]).code === 0 ? where : null;
-};
-
-const worktreesByPath = (where: string): ReadonlyMap<string, boolean> =>
-  new Map(worktreeList(where).map((entry) => [realPath(entry.path), entry.prunable]));
-
-const requireLiveWt = (wt: string): void => {
-  const where = nearestCloneDir(wt);
-  if (where === null || where !== wt || worktreesByPath(wt).get(realPath(wt)) !== false) {
-    stop("unknown", `${wt} is no worktree of a clone`);
-  }
-};
-
-const snapshot = (wt: string): string => {
-  const head = git(wt, ["rev-parse", "HEAD"]).trim();
-  const holder = mkdtempSync(
-    join(git(wt, ["rev-parse", "--absolute-git-dir"]).trim(), "panel-index-"),
-  );
-  const indexEnv: RunOptions = { env: environment({ GIT_INDEX_FILE: join(holder, "index") }) };
-  let tree: string;
-  try {
-    git(wt, ["read-tree", "HEAD"], indexEnv);
-    const added = run(["git", "-C", wt, "add", "-A"], indexEnv);
-    if (added.code !== 0) {
-      stop("snapshot", `cannot snapshot ${wt}: ${added.stderr.trim()}`);
-    }
-    tree = git(wt, ["write-tree"], indexEnv).trim();
-  } finally {
-    rmSync(holder, { recursive: true, force: true });
-  }
-  const ident = environment({
-    GIT_AUTHOR_NAME: "panel",
-    GIT_AUTHOR_EMAIL: "panel@localhost",
-    GIT_COMMITTER_NAME: "panel",
-    GIT_COMMITTER_EMAIL: "panel@localhost",
-    GIT_AUTHOR_DATE: "2000-01-01T00:00:00Z",
-    GIT_COMMITTER_DATE: "2000-01-01T00:00:00Z",
-  });
-  return git(wt, ["commit-tree", tree, "-p", head, "-m", "review snapshot"], { env: ident }).trim();
-};
-
-const prepare = (wt: string, seat: Seat, snap: string): string => {
-  const path = seatPath(wt, seat);
-  let known = worktreesByPath(wt).get(realPath(path));
-  if (known === true) {
-    git(wt, ["worktree", "prune"]);
-    known = undefined;
-  }
-  if (known === false) {
-    git(path, ["checkout", "--quiet", "--force", "--detach", snap]);
-    git(path, ["clean", "-fd", "--quiet"]);
-  } else if (exists(path)) {
-    throw new Failure(`${path} exists and is no worktree of this clone`);
-  } else {
-    git(wt, ["worktree", "add", "--quiet", "--detach", path, snap]);
-    includeIgnored(path);
-  }
-  return path;
-};
-
-const runProbe = (wt: string, seat: Seat, given: string): StatusObject => {
-  const probe = realPath(given);
-  try {
-    requireLiveWt(wt);
-    const reports = `${realPath(join(wt, "work-reports"))}/`;
-    if (!probe.startsWith(reports)) {
-      stop("outside", `${probe} is not under ${reports}`);
-    }
-    const script = join(probe, "run.sh");
-    if (!isFile(script)) {
-      stop("no-script", `${probe} has no run.sh`);
-    }
-    const lock = lockPath(wt, wt, seat);
-    if (!tryLock(lock)) {
-      stop("busy", `seat ${seat} is held by another run`);
-    }
-    try {
-      const snap = snapshot(wt);
-      const path = prepare(wt, seat, snap);
-      const overlay = join(probe, "tree");
-      if (isDirectory(overlay)) {
-        cpSync(overlay, path, { recursive: true, force: true, verbatimSymlinks: true });
-      }
-      const result = run(["bash", "-c", 'exec bash "$1" 2>&1', "probe", script], { cwd: path });
-      const lines = splitLines(result.stdout);
-      return {
-        status: "ok",
-        seat,
-        snapshot: snap,
-        exit: result.code,
-        lines: lines.length,
-        output: lines.slice(-TAIL).join("\n"),
-      };
-    } finally {
-      unlock(lock);
-    }
-  } catch (error) {
-    if (error instanceof Stopped) {
-      return error.fields;
-    }
-    throw error;
-  }
-};
-
-export const closeSeats = (wt: string): readonly string[] => {
-  const where = nearestCloneDir(wt);
-  if (where === null) {
-    return [];
-  }
-  const removed: string[] = [];
-  for (const seat of SEATS) {
-    const path = seatPath(wt, seat);
-    const known = worktreesByPath(where).get(realPath(path));
-    if (known === undefined) {
-      continue;
-    }
-    if (known) {
-      git(where, ["worktree", "prune"]);
-    } else {
-      git(where, ["worktree", "remove", "--force", path]);
-    }
-    removed.push(path);
-    rmSync(lockPath(wt, where, seat), { recursive: true, force: true });
-  }
-  return removed;
-};
-
 const runsIn = (root: string): readonly string[] =>
   stampedIn(root).filter((name) => isFile(join(root, name, "run.json")));
 
 const begin = (wt: string, fields: RunFields): StatusObject => {
-  requireLiveWt(wt);
+  requireLiveWorktree(wt);
   const ignored = run(["git", "-C", wt, "check-ignore", "-q", "work-reports/"]);
   if (ignored.code === 1) {
     stop("not-ignored", `work-reports/ is not ignored in ${wt}`);
@@ -565,7 +408,7 @@ const commandOf = (block: Block): { readonly command: string; readonly args: Run
     : { command: text, args: null };
 };
 
-const rerun = (args: RunArgs): StatusObject => runProbe(normPath(args.wt), args.seat, args.probe);
+const rerun = (args: RunArgs): StatusObject => runSeat(normPath(args.wt), args.seat, args.probe);
 
 const TITLE_NUMBER = new RegExp(`^### (?:${DIGIT}+\\. )?`, "u");
 
@@ -1130,7 +973,7 @@ type Impossible = {
 };
 
 const impossible = (wt: string, given: Impossible): StatusObject => {
-  requireLiveWt(wt);
+  requireLiveWorktree(wt);
   const { workdir, record: begunRecord } = currentRun(wt);
   const runRecord = requireIssueRun(begunRecord, "impossible");
   const main = worktreeList(wt)[0]?.path ?? wt;
@@ -1197,7 +1040,7 @@ stop  outside (<probe dir> is not under <WT>/work-reports/), no-script (no run.s
         probe: required(text("probe dir")),
       },
       flags: {},
-      run: ({ wt, seat, probe }) => statusLine(runProbe(wt, seat, probe)),
+      run: ({ wt, seat, probe }) => statusLine(runSeat(wt, seat, probe)),
     }),
     begin: command({
       about: `Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and

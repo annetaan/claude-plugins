@@ -10,7 +10,7 @@ import { parseSettings, SETTINGS_PATH } from "./pure/settings-file.ts";
 import { byName, splitLines } from "./pure/text.ts";
 import { Failure, stop } from "./status.ts";
 import { moveReports } from "./work-reports.ts";
-import { closeSeats } from "./flow.ts";
+import { closeSeats } from "./seats.ts";
 
 export const WORKTREES = ".claude/worktrees";
 
@@ -104,7 +104,7 @@ const seatsOf = (
     return { seats: closeSeats(path), errors: [] };
   } catch (error) {
     if (error instanceof Failure) {
-      return { seats: [], errors: [{ step: "seats", message: `flow: ${error.message}` }] };
+      return { seats: [], errors: [{ step: "seats", message: error.message }] };
     }
     throw error;
   }

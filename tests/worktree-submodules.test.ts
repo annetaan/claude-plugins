@@ -149,8 +149,8 @@ const seatRun = ({ main, wt }: Clone, seat: string): void => {
 const seatsGone = ({ main, name }: Clone): boolean =>
   ["a", "b"].every(
     (seat) =>
-      !exists(join(main, ".claude/worktrees", `review-${name}-${seat}`)) &&
-      !exists(join(main, ".git/worktrees", `review-${name}-${seat}`)),
+      !exists(join(main, ".claude/worktrees", `seat-${name}-${seat}`)) &&
+      !exists(join(main, ".git/worktrees", `seat-${name}-${seat}`)),
   );
 
 const gone = ({ main, wt, name }: Clone): boolean =>
