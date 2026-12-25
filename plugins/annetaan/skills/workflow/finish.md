@@ -70,7 +70,7 @@ When the push fails, quote the error and go to the entry's ending, as the entry'
 
 ## The decisions
 
-It runs when `decisions` of `flow.sh status <WT>` is not null. In mode `ask` it is null, because the user approved each decision during review: `flow.sh prompt <WT> decisions` and `flow.sh decisions` exit 1, and the entry's ending follows the pull request. It runs once the pull request exists, with `<m>` as its number, the number at the end of its URL. Seat a reads the whole change and names the design decisions in technology, infrastructure, database or delivery that the run made on its own, and each open question it answered, and `flow.sh decisions` files each one as an issue labelled `decision`, or under `pr` writes each one in full into the pull request body under `## Run decisions` and files no issue. **Nothing here holds the pull request back or counts as a failed step of the finish.** A non-zero exit of `flow.sh decisions` is quoted for the entry's ending like a stop, and does not stop the run, because the pull request already exists.
+It runs when `decisions` of `flow.sh status <WT>` is not null. In mode `ask` it is null, because the user approved or rejected the decisions during review: `flow.sh prompt <WT> decisions` and `flow.sh decisions` exit 1, and the entry's ending follows the pull request. It runs once the pull request exists, with `<m>` as its number, the number at the end of its URL. Seat a reads the whole change and names the design decisions in technology, infrastructure, database or delivery that the run made on its own, leaving out one that applies once and has no lasting effect, and each open question it answered, and `flow.sh decisions` files each one as an issue labelled `decision`, or under `pr` writes each one in full into the pull request body under `## Run decisions` and files no issue. **Nothing here holds the pull request back or counts as a failed step of the finish.** A non-zero exit of `flow.sh decisions` is quoted for the entry's ending like a stop, and does not stop the run, because the pull request already exists.
 
 Seat a of the review is still alive, at every level, and this is its last turn.
 
@@ -87,6 +87,6 @@ Seat a of the review is still alive, at every level, and this is its last turn.
    <plugin>/scripts/flow.sh decisions <WT> <m>
    ```
 
-   - **`ok`**: keep `filed` under `issue`, or `reported`, the titles the body now carries, under `pr`, for the entry's ending. An empty `filed` or `reported` means no decision fell in the five areas.
+   - **`ok`**: keep `filed` under `issue`, or `reported`, the titles the body now carries, under `pr`, for the entry's ending. An empty `filed` or `reported` means the run made no decision to report.
    - **`malformed`**: `SendMessage` the seat one line that forwards `message` and names `<WORKDIR>/decisions.md`, and run step 2 once more when it reports.
    - **`malformed` a second time, `no-decisions`, `gh` or `no-run`**: keep `message` for the entry's ending, and go on.

@@ -182,7 +182,7 @@ go on to **The branch** in the same turn, without waiting for an answer. The sta
 - the Model decisions, one line each
 - each design review finding the design session rejected, as `DR<k> <title>: <reason>`, when it rejected any, and that the design and how it answered the review are posted on the issue
 - in an express run, each answer the run took, as `<question>: <option> (by model)`, and that each one becomes a `decision` issue linked from the pull request, or with `decisions` `pr` an entry of the pull request body's `## Run decisions`
-- in mode `ask`, that each decision in technology, infrastructure, database or delivery that the design does not settle comes to the user during review, to approve or reject, and that no `decision` issue is filed
+- in mode `ask`, that each decision in technology, infrastructure, database or delivery that the design does not settle comes to the user during review, to approve or reject, except one that applies once and has no lasting effect, and that no `decision` issue is filed
 - the tasks of `<WORKDIR>/plan.md`, one line each with its `Reason:` line, and that each task becomes one commit on the branch, reviewed on its own
 - the name of the new branch, and `base: <base>`
 - the worktree `<WT>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`. When **Sharing `.worktreeinclude`** in `worktree.md` opened or updated a pull request, its URL, and that it is the user's to merge
@@ -320,7 +320,7 @@ Every run from an issue that got past the start message ends here, finished or s
 - **the pull request URL**, when one was opened, and that it is assigned to you
 - **the issue URL**
 - **the `.worktreeinclude` pull request URL**, when **Sharing `.worktreeinclude`** opened or updated one, and that `/annetaan:cleanup <its number>` removes its worktree once it is merged or closed
-- **the decisions**, when **The decisions** in `finish.md` ran: under `issue` the URL of each issue in `filed`, under `pr` each title in `reported`, which the pull request body holds under `## Run decisions`, each on a line of its own, or that no decision fell in the five areas, or the stop message it kept
+- **the decisions**, when **The decisions** in `finish.md` ran: under `issue` the URL of each issue in `filed`, under `pr` each title in `reported`, which the pull request body holds under `## Run decisions`, each on a line of its own, or that the run made no decision to report, or the stop message it kept
 - **the approved decisions**, in mode `ask`: each `approved by the user: ` reason of the round files under `<WORKDIR>/review/`, one line each, or that none came up. The pull request body carries them under `## Approved decisions`
 - **the worktree `<WT>`**, and that the work report lives under it until cleanup, and the review seat worktrees beside it, `seat-<name of WT>-<seat>`, which the same cleanup removes. The probes of the seats are under `<WORKDIR>/seats/`
 - **the path of the work report** (`<WORKDIR>/log.md`), which opens in an editor with the screenshots inline
