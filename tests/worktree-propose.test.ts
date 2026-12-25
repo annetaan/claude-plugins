@@ -1,6 +1,14 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -157,6 +165,7 @@ const ghCalls = (): readonly string[] =>
 
 type Cleanup = {
   readonly status: string;
+  readonly targets?: readonly unknown[];
   readonly loses: readonly string[];
   readonly branch: { readonly name: string; readonly remote: string } | null;
 };
@@ -391,4 +400,169 @@ test("open exits 1 on a repeated, missing or unknown flag", () => {
     assert.equal(result.code, 1, bad.join(" "));
     assert.match(result.stderr, /^usage: proposal\.sh open /mu);
   }
+});
+
+const SETTINGS = ".claude/annetaan-settings.md";
+const LEVEL = "---\nlevel: high\n---\n";
+
+type Change = Created & { readonly branch: string };
+
+const changed = (main: string): Change => {
+  const made = create(main, "propose");
+  mkdirSync(join(made.worktree, ".claude"), { recursive: true });
+  writeFileSync(join(made.worktree, SETTINGS), LEVEL);
+  writeFileSync(join(answers, "create-url"), `${pullUrl(42)}\n`);
+  return { ...made, branch: `settings/${stampOf(made.name)}` };
+};
+
+const opened = (clone: Clone, made: Change): Out =>
+  printed(proposalSh, clone.main, ...openArgs(made.name, SETTINGS, bodyFile(clone.root)));
+
+const remove = (main: string, ...args: readonly string[]): Out =>
+  printed(proposalSh, main, "remove", ...args);
+
+const left = (main: string, made: Change): readonly boolean[] => [
+  existsSync(made.worktree),
+  git(main, "worktree", "list").includes(made.name),
+  git(main, "branch", "--list", made.branch) !== "",
+];
+
+const KEPT = [true, true, true];
+const GONE = [false, false, false];
+
+const assertStays = (main: string, made: Change, message: RegExp): void => {
+  const out = remove(main, made.name);
+  assert.deepEqual([out.status, out.reason], ["stop", "unpushed"], JSON.stringify(out));
+  assert.match(out.message ?? "", message);
+};
+
+const ignoring = ({ main }: Clone, ignored: string): void => {
+  writeFileSync(join(main, ".gitignore"), ignored);
+  git(main, "commit", "-q", "-m", "ignore", "--", ".gitignore");
+  git(main, "push", "-q", "origin", "main");
+};
+
+for (const reason of [undefined, "create-failed"]) {
+  test(`remove after ${reason ?? "ok"} takes the worktree and the local branch, and leaves origin's`, () => {
+    const clone = setup(`remove-${reason ?? "ok"}`);
+    const made = changed(clone.main);
+    if (reason !== undefined) {
+      writeFileSync(join(answers, "create-code"), "1");
+    }
+    assert.equal(opened(clone, made).reason, reason);
+    assert.deepEqual(left(clone.main, made), KEPT);
+    assert.deepEqual(remove(clone.main, made.name), { status: "ok" });
+    assert.deepEqual(left(clone.main, made), GONE);
+    assert.equal(remoteBranches(clone.origin, "settings/*"), made.branch);
+    assert.equal(git(clone.origin, "show", `${made.branch}:${SETTINGS}`), LEVEL);
+  });
+}
+
+test("remove after unchanged takes the worktree", () => {
+  const { root, main } = setup("remove-unchanged");
+  const wt = create(main, "propose");
+  const out = printed(proposalSh, main, ...openArgs(wt.name, "ROADMAP.md", bodyFile(root)));
+  assert.equal(out.reason, "unchanged");
+  assert.deepEqual(remove(main, wt.name), { status: "ok" });
+  assert.equal(existsSync(wt.worktree), false);
+});
+
+for (const reason of ["push-failed", "exists"]) {
+  test(`remove after ${reason} stops with unpushed until it gets --discard`, () => {
+    const clone = setup(`remove-${reason}`);
+    const { main, origin } = clone;
+    const made = changed(main);
+    if (reason === "exists") {
+      writeFileSync(
+        join(answers, "list.json"),
+        JSON.stringify([{ number: 12, url: pullUrl(12), headRefName: "settings/x" }]),
+      );
+    } else {
+      writeFileSync(join(origin, "hooks", "pre-receive"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    }
+    assert.equal(opened(clone, made).reason, reason);
+    assertStays(main, made, new RegExp(`not on origin, at HEAD and ${made.branch}$`, "u"));
+    assert.deepEqual(left(main, made), KEPT);
+    assert.equal(git(main, "show", `${made.branch}:${SETTINGS}`), LEVEL);
+    assert.deepEqual(remove(main, made.name, "--discard"), { status: "ok" });
+    assert.deepEqual(left(main, made), GONE);
+  });
+}
+
+for (const { dir, what, ignored } of [
+  { dir: "remove-ignored", what: "git ignores", ignored: ".claude/\n.env\n" },
+  { dir: "remove-visible", what: "git does not ignore", ignored: ".env\n" },
+]) {
+  test(`remove stops on an uncommitted settings file ${what} until it gets --discard`, () => {
+    const clone = setup(dir);
+    const { main } = clone;
+    ignoring(clone, ignored);
+    const made = changed(main);
+    assertStays(main, made, /not committed: .*\.claude\/annetaan-settings\.md$/u);
+    assert.equal(readFileSync(join(made.worktree, SETTINGS), "utf8"), LEVEL);
+    assert.deepEqual(remove(main, made.name, "--discard"), { status: "ok" });
+    assert.deepEqual(left(main, made), GONE);
+  });
+}
+
+test("remove stops on an untracked file after the settings were pushed", () => {
+  const clone = setup("remove-untracked");
+  const made = changed(clone.main);
+  assert.equal(opened(clone, made).status, "ok");
+  writeFileSync(join(made.worktree, "note.txt"), "note\n");
+  assertStays(clone.main, made, /not committed: \?\? note\.txt$/u);
+  assert.deepEqual(left(clone.main, made), KEPT);
+});
+
+test("remove does not stop on an ignored file create copied in", () => {
+  const clone = setup("remove-copied");
+  ignoring(clone, ".claude/\n.env\n");
+  writeFileSync(join(clone.main, ".env"), "KEY=1\n");
+  writeFileSync(join(clone.main, ".worktreeinclude"), ".env\n");
+  const made = changed(clone.main);
+  assert.equal(readFileSync(join(made.worktree, ".env"), "utf8"), "KEY=1\n");
+  assert.equal(opened(clone, made).status, "ok");
+  assert.deepEqual(remove(clone.main, made.name), { status: "ok" });
+  assert.deepEqual(left(clone.main, made), GONE);
+});
+
+test("remove sees a pushed commit in a clone that tracks the default branch alone", () => {
+  const clone = setup("remove-narrow");
+  const { main } = clone;
+  git(main, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main");
+  const made = changed(main);
+  assert.equal(opened(clone, made).status, "ok");
+  assert.equal(git(main, "for-each-ref", "refs/remotes/origin/settings"), "");
+  assert.deepEqual(remove(main, made.name), { status: "ok" });
+  assert.deepEqual(left(main, made), GONE);
+});
+
+test("remove exits 1 for a name that is no propose worktree, with and without --discard", () => {
+  const { main } = setup("remove-not-propose");
+  const run = create(main, "run");
+  for (const name of [run.name, "propose-nope"]) {
+    for (const flags of [[], ["--discard"]]) {
+      const result = ran(proposalSh, main, "remove", name, ...flags);
+      assert.equal(result.code, 1, result.stdout);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, new RegExp(`${name} is no propose-\\* worktree of this clone`));
+    }
+  }
+  assert.ok(existsSync(run.worktree));
+});
+
+test("cleanup finds no target after remove, and takes a kept one with --discard", () => {
+  const clone = setup("remove-cleanup");
+  const { main, origin } = clone;
+  const done = changed(main);
+  assert.equal(opened(clone, done).status, "ok");
+  assert.deepEqual(remove(main, done.name), { status: "ok" });
+  assert.deepEqual(cleanup(main, "list").targets, []);
+  writeFileSync(join(origin, "hooks", "pre-receive"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const kept = changed(main);
+  assert.equal(opened(clone, kept).reason, "push-failed");
+  assertStays(main, kept, /not on origin/u);
+  assert.deepEqual(cleanup(main, "check", kept.name).loses, ["commits"]);
+  assert.equal(cleanup(main, "run", kept.name, "--discard").status, "ok");
+  assert.deepEqual(left(main, kept), GONE);
 });

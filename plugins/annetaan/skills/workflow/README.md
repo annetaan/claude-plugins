@@ -457,7 +457,7 @@ Workflow runs these from the plugin's `scripts/`:
 - [start.ts](../../scripts/start.ts): the code `start.sh` runs
 - [worktree.sh](../../scripts/worktree.sh): creates the run's worktree and adds its ignore rules, and merges the base in on a conflict
 - [worktree.ts](../../scripts/worktree.ts): the code `worktree.sh` runs. Every fetch from origin goes through `fetch.ts`, under a lock in the clone's common git directory that every worktree shares
-- [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and `cleanup.ts`. Only the clean-up of a drive after a lost run removes one without it
+- [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts`, `cleanup.ts`, `include.ts` and `proposal.sh remove` of `settings`. Only the clean-up of a drive after a lost run removes one without it
 - [include.sh](../../scripts/include.sh): appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`)
 - [include.ts](../../scripts/include.ts): the code `include.sh` runs
 - [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `seats.ts` and `include.ts` import it

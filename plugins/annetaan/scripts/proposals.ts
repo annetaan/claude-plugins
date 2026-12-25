@@ -77,6 +77,18 @@ const viewedPull = (
   }
 };
 
+export const proposalAt = (
+  main: string,
+  prefix: string,
+  name: string,
+): { readonly wt: string; readonly branch: string } => {
+  const branch = proposalBranch(prefix, name);
+  if (branch === null || !listedNames(main, worktreePrefix("propose")).includes(name)) {
+    throw new Failure(`${name} is no propose-* worktree of this clone`);
+  }
+  return { wt: join(main, WORKTREES, name), branch };
+};
+
 export const proposeIn = (
   main: string,
   name: string,
@@ -84,11 +96,7 @@ export const proposeIn = (
   text: ProposeText,
 ): Proposed => {
   const { prefix, path } = text;
-  const branch = proposalBranch(prefix, name);
-  if (branch === null || !listedNames(main, worktreePrefix("propose")).includes(name)) {
-    throw new Failure(`${name} is no propose-* worktree of this clone`);
-  }
-  const wt = join(main, WORKTREES, name);
+  const { wt, branch } = proposalAt(main, prefix, name);
   git(wt, ["add", "-f", "--", path]);
   const same = run([
     "git",
