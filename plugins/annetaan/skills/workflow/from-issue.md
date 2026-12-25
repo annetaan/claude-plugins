@@ -322,7 +322,7 @@ Every run from an issue that got past the start message ends here, finished or s
 - **how the base came in**: already in, merging cleanly, merged after `merge-resolver` settled the files `settled` names, or merged after the merge task resolved the files it names, or why it did not
 
 - **the pull request URL**, when one was opened, and that it is assigned to you
-- **the issue URL** on a line of its own
+- **the issue URL**
 - **the `.worktreeinclude` pull request URL**, when **Sharing `.worktreeinclude`** opened or updated one, and that `/annetaan:cleanup <its number>` removes its worktree once it is merged or closed
 - **the decisions**, when **The decisions** in `finish.md` ran: under `issue` the URL of each issue in `filed`, under `pr` each title in `reported`, which the pull request body holds under `## Run decisions`, each on a line of its own, or that no decision fell in the five areas, or the stop message it kept
 - **the approved decisions**, in mode `ask`: each `approved by the user: ` reason of the round files under `<WORKDIR>/review/`, one line each, or that none came up. The pull request body carries them under `## Approved decisions`

@@ -273,3 +273,11 @@ test("every agent blocks the Artifact tools", () => {
   }
   assert.deepEqual(misses, [], misses.join("\n"));
 });
+
+test("every agent but issue-planner is named after the skill that owns it", () => {
+  const skills = readdirSync(join(plugin, "skills"));
+  const unowned = agentNames.filter(
+    (name) => !skills.some((skill) => name.startsWith(`${skill}-`)),
+  );
+  assert.deepEqual(unowned, ["issue-planner"]);
+});

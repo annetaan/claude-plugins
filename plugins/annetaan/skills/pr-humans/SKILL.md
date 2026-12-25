@@ -25,8 +25,8 @@ usage error or an unexpected failure: quote the message and stop.
 
 **Language**: talk to the user in the user's language, and have the comments written in it too.
 
-**A URL you give the user stands between spaces**: only a plain space or a line break touches either end, never a
-bracket, quote or full-width punctuation, so that a terminal opens the right page.
+**A URL you give the user stands between spaces**, as **Issues in a report** in `<plugin>/shared/between-skills.md`
+says.
 
 ## Before you start
 
@@ -101,7 +101,7 @@ the writer reads what you see. You do not need to write anything down for it.
 Start one `annetaan:pr-humans-writer` per pull request, in parallel, at most five at a time. The prompt:
 
 ```
-Role instructions: $PRH/roles/writer.md (read it first)
+Read $PRH/roles/write.md first and follow the role it describes.
 Gathered files: <TMP>/<n>
 Language: <the user's language>
 Today: <YYYY-MM-DD>
@@ -135,9 +135,9 @@ creates one. Each pull request keeps a single record.
 
 ## Report to the user
 
-One line per pull request: `#<n>` and the comment's URL, `created` or `updated`, and the writer's line. List those
-gathered with `previous: true` as having "rewrote its record", too. Then the pull requests left out, with why. For
-one pull request, show the comment's text as well, read from the draft.
+One line per pull request: the comment's URL, `created` or `updated`, and the writer's line, which opens with the
+number. List those gathered with `previous: true` as having "rewrote its record", too. Then the pull requests left out,
+with why. For one pull request, show the comment's text as well, read from the draft.
 
 ## Rules
 
