@@ -170,8 +170,6 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   lacks(text, "detail/");
   text = prompt("seat-task-1-b");
   holds(text, `Run a probe with: ${plugin}/scripts/flow.sh run ${wt} b <probe dir>`);
-  text = prompt("again-task-1");
-  holds(text, "`task-1-round-2-a.md`");
   holds(prompt("respond-task-1"), `The review is ${W}/review/task-1-round-1.md.`);
   holds(
     prompt("respond-task-1"),
@@ -641,6 +639,31 @@ test("prompt work of task-2 names the plan, detail/task-2.md and task-2-evidence
   holds(text, "The evidence is `task-2-evidence.md`.");
   holds(text, "Write your seat file as `task-2-round-1-a.md`");
   lacks(text, "This is the last task of the plan");
+});
+
+test("prompt again reads the same for every seat of the level: it names the files of the last round and the seat file by the letter of the seat", () => {
+  for (const level of ["standard", "high"]) {
+    setup();
+    const W = begun(...FROM_ISSUE, "--level", level, "--source", "default");
+    write(join(wt, "a"), "changed\n");
+    evidenceFile(join(W, "review/task-1-evidence.md"));
+    printed(flow("seats", wt, "task-1"));
+    roundFile(
+      join(W, "review/task-1-round-1.md"),
+      "None.",
+      captured(finding("R1.1")),
+      "changes-requested",
+    );
+    const { text } = prompted("again", "task-1");
+    for (const name of ["reply", "evidence"]) {
+      holds(text, `${W}/review/task-1-round-1-${name}.md`);
+    }
+    holds(text, `${W}/review/task-1-round-1.md`);
+    holds(text, `**Later rounds** in \`${skills}/workflow/roles/review.md\``);
+    holds(text, "`task-1-round-2-`, the letter of your seat and `.md`");
+    lacks(text, "seat b");
+    lacks(text, "Seat a");
+  }
 });
 
 test("prompt keeps the text of a placeholder inside a commit subject as it is, and a second call overwrites the file", () => {
