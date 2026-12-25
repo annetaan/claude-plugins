@@ -1,10 +1,9 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -12,7 +11,6 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
@@ -48,6 +46,7 @@ import {
   promptText,
   remoteOutcome,
 } from "../../plugins/remote-launcher/skills/start/scripts/pure/screen.ts";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
 const root = join(import.meta.dirname, "../..");
 const skill = join(root, "plugins/remote-launcher/skills/start");
@@ -686,10 +685,7 @@ test("running agent match: foreground pid preferred over terminal pid, fallback 
   assert.equal(matchAgent(null, agents), null);
 });
 
-const tmp = mkdtempSync(join(tmpdir(), "remote-launcher-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("remote-launcher");
 
 const bin = join(tmp, "bin");
 const fake = join(tmp, "fake");

@@ -1,10 +1,10 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { parseSettings, SETTINGS_PATH } from "../../plugins/annetaan/scripts/pure/settings-file.ts";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const MANIFEST = "plugins/annetaan/.claude-plugin/plugin.json";
@@ -12,32 +12,16 @@ const WORK = "plugins/annetaan/skills/workflow/roles/work.md";
 const DRIVE_MANIFEST = "plugins/drive-issues/.claude-plugin/plugin.json";
 const DRIVE_README = "plugins/drive-issues/README.md";
 
-const tmp = mkdtempSync(join(tmpdir(), "merge-resolve-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("merge-resolve");
 
 const home = join(tmp, "home");
-mkdirSync(home);
+const env = gitEnvironment(home);
 writeFileSync(join(home, ".gitconfig"), "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n");
-const env = {
-  ...process.env,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
-};
 
 const ran = (cwd: string, command: string, ...args: readonly string[]) =>
   spawnSync(command, args, { cwd, env, encoding: "utf8" });
 
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = ran(cwd, "git", ...args);
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git } = gitWith(env);
 
 const versionIn = (text: string): string =>
   (JSON.parse(text) as { readonly version: string }).version;

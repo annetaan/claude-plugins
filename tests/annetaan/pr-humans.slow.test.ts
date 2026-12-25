@@ -1,17 +1,15 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { RECORD_COMMENT } from "../../plugins/annetaan/scripts/pure/comment-markers.ts";
 import { cap } from "../../plugins/annetaan/skills/pr-humans/scripts/pure/cap.ts";
@@ -38,16 +36,14 @@ import {
   parseNumbers,
   targetsOf,
 } from "../../plugins/annetaan/skills/pr-humans/scripts/pure/targets.ts";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const script = join(
   import.meta.dirname,
   "../../plugins/annetaan/skills/pr-humans/scripts/pr-humans.sh",
 );
 
-const tmp = mkdtempSync(join(tmpdir(), "pr-humans-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("pr-humans");
 
 const home = join(tmp, "home");
 const bin = join(tmp, "bin");
@@ -55,21 +51,15 @@ const fake = join(tmp, "fake");
 const projects = join(tmp, "projects");
 const logs = join(projects, "-work-r");
 const repo = join(tmp, "repo");
-for (const dir of [home, bin, fake, logs, repo]) {
+for (const dir of [bin, fake, logs, repo]) {
   mkdirSync(dir, { recursive: true });
 }
 
 const env: Readonly<NodeJS.ProcessEnv> = {
-  ...process.env,
+  ...gitEnvironment(home),
   PATH: `${bin}:${process.env["PATH"] ?? ""}`,
-  HOME: home,
   PR_HUMANS_PROJECTS: projects,
-  GIT_CONFIG_NOSYSTEM: "1",
   GIT_CEILING_DIRECTORIES: tmp,
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
 };
 
 const calls = join(fake, "calls.log");
@@ -99,8 +89,7 @@ writeFileSync(
 );
 chmodSync(join(bin, "gh"), 0o755);
 
-const gitInit = spawnSync("git", ["init", "-q", repo], { env, encoding: "utf8" });
-assert.equal(gitInit.status, 0, gitInit.stderr);
+gitWith(env).git(tmp, "init", "-q", repo);
 const root = realpathSync(repo);
 
 type Ran = { readonly code: number | null; readonly stdout: string; readonly stderr: string };

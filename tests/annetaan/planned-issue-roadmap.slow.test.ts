@@ -1,36 +1,21 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { codesOf } from "./lint-codes.ts";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const script = join(import.meta.dirname, "../../plugins/annetaan/scripts/planned-issue.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "planned-issue-roadmap-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("planned-issue-roadmap");
 
 const home = join(tmp, "home");
 const work = join(tmp, "work");
-mkdirSync(home);
 
-const env = {
-  ...process.env,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
-};
+const env = gitEnvironment(home);
 
-const git = (cwd: string, ...args: readonly string[]): void => {
-  const result = spawnSync("git", args, { cwd, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-};
+const { git } = gitWith(env);
 
 git(tmp, "init", "-q", "-b", "main", "work");
 git(tmp, "init", "-q", "--bare", "origin.git");

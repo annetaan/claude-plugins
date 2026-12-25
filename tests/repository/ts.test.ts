@@ -1,17 +1,9 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  accessSync,
-  constants,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { accessSync, constants, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
 const plugins = join(import.meta.dirname, "../../plugins");
 
@@ -38,10 +30,7 @@ if (bash === undefined) {
   throw new Error("no bash on the PATH");
 }
 
-const tmp = mkdtempSync(join(tmpdir(), "ts-sh-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("ts-sh");
 
 writeFileSync(
   join(tmp, "a.ts"),

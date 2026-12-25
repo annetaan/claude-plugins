@@ -1,18 +1,16 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -80,6 +78,12 @@ import {
 import { answerInProcess, fakeCommands } from "../helpers/fake-commands.ts";
 import type { RunResult } from "../../plugins/drive-issues/scripts/command.ts";
 import { within } from "../helpers/within.ts";
+import {
+  gitEnvironment,
+  gitWith,
+  temporaryDirectory,
+  type Env,
+} from "../helpers/git-repository.ts";
 
 process.env["TZ"] = "UTC";
 
@@ -87,13 +91,9 @@ const root = join(import.meta.dirname, "../..");
 const plugin = join(root, "plugins/drive-issues");
 const script = join(plugin, "skills/drive/scripts/drive.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "drive-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("drive");
 
 const home = join(tmp, "home");
-mkdirSync(home);
 const stateFile = statePath(tmp);
 const callsFile = callsPath(tmp);
 const idsFile = idsPath(tmp);
@@ -150,31 +150,23 @@ const oldDrive = await driveAt(OLD);
 const newDrive = await driveAt(NEW);
 
 const base = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HC_"))),
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
+  ...Object.fromEntries(
+    Object.entries(gitEnvironment(home)).filter(([key]) => !key.startsWith("HC_")),
+  ),
   GIT_CEILING_DIRECTORIES: realpathSync(tmp),
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
 };
-type Env = Readonly<Record<string, string | undefined>>;
 const env: Env = { ...base, ...commands.inProcess };
 const executables: Env = { ...base, ...commands.asExecutables };
 const drivePath = env["PATH"] ?? "";
 
 const workDir = join(tmp, "work");
-const git = (...args: readonly string[]): void => {
-  const result = spawnSync("git", args, { cwd: workDir, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-};
-spawnSync("git", ["init", "-q", "--bare", "-b", "main", join(tmp, "origin.git")], { env });
-spawnSync("git", ["init", "-q", "-b", "main", workDir], { env });
+const { git, gitResult } = gitWith(env);
+git(tmp, "init", "-q", "--bare", "-b", "main", "origin.git");
+git(tmp, "init", "-q", "-b", "main", workDir);
 const work = realpathSync(workDir);
-git("remote", "add", "origin", join(realpathSync(tmp), "origin.git"));
-git("commit", "-q", "--allow-empty", "-m", "start");
-git("push", "-q", "origin", "main");
+git(work, "remote", "add", "origin", join(realpathSync(tmp), "origin.git"));
+git(work, "commit", "-q", "--allow-empty", "-m", "start");
+git(work, "push", "-q", "origin", "main");
 
 const SETTINGS_FILE = ".claude/drive-issues-settings.md";
 
@@ -189,14 +181,14 @@ const DEFAULT_SETTINGS = `---\n${EX_WORKFLOW_ENTRY}---\n`;
 
 const committed = (path: string, text: string | null, message: string): void => {
   if (text === null) {
-    git("rm", "-q", path);
+    git(work, "rm", "-q", path);
   } else {
     mkdirSync(join(work, ".claude"), { recursive: true });
     writeFileSync(join(work, path), text);
-    git("add", path);
+    git(work, "add", path);
   }
-  git("commit", "-q", "-m", message);
-  git("push", "-q", "origin", "main");
+  git(work, "commit", "-q", "-m", message);
+  git(work, "push", "-q", "origin", "main");
 };
 
 const skillPlugin = (dir: string, skills: readonly string[]): string => {
@@ -1707,9 +1699,9 @@ for (const { ending, args, self, reachable, status, stdout, stderr } of ENDINGS)
     const given = (): void => {
       setup({ tabs: { main: ["t0"] }, terminals: [child("t3", "run", 5, true, "working")] });
     };
-    const origin = gitOut(work, "remote", "get-url", "origin");
+    const origin = git(work, "remote", "get-url", "origin").trim();
     if (!reachable) {
-      gitOut(work, "remote", "set-url", "origin", join(tmp, "missing.git"));
+      git(work, "remote", "set-url", "origin", join(tmp, "missing.git"));
     }
     try {
       given();
@@ -1724,7 +1716,7 @@ for (const { ending, args, self, reachable, status, stdout, stderr } of ENDINGS)
         stderr: script.stderr,
       });
     } finally {
-      gitOut(work, "remote", "set-url", "origin", origin);
+      git(work, "remote", "set-url", "origin", origin);
     }
   });
 }
@@ -3891,8 +3883,8 @@ test("serve with an origin that does not answer fails the tick, refreshes its he
     issues: judged([plain(5), dashboardIssue(50)]),
     notes: [note(1, 50, ME, heartbeatBody(ME, []), 60_000)],
   });
-  const origin = gitOut(work, "remote", "get-url", "origin");
-  gitOut(work, "remote", "set-url", "origin", "https://127.0.0.1:1/x.git");
+  const origin = git(work, "remote", "get-url", "origin").trim();
+  git(work, "remote", "set-url", "origin", "https://127.0.0.1:1/x.git");
   try {
     const got = serveAsked();
     assert.equal(got.out["status"], "failing");
@@ -3905,7 +3897,7 @@ test("serve with an origin that does not answer fails the tick, refreshes its he
     assert.equal(start.status, 1, start.stdout);
     assert.match(start.stderr, /^drive: cannot tell origin's default branch: /mu);
   } finally {
-    gitOut(work, "remote", "set-url", "origin", origin);
+    git(work, "remote", "set-url", "origin", origin);
   }
   assert.deepEqual(startedIssues(serveAsked().out), [5]);
 });
@@ -4594,32 +4586,26 @@ test("every stop of serve but not-drive ends the failing streak", () => {
 
 writeFileSync(join(work, ".git/info/exclude"), "work-reports/\n.claude/worktrees/\n");
 
-const gitOut = (where: string, ...args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd: where, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout.trim();
-};
-
 const onOrigin = (branch: string): string =>
-  gitOut(work, "ls-remote", "--heads", "origin", `refs/heads/${branch}`).split("\t")[0] ?? "";
+  git(work, "ls-remote", "--heads", "origin", `refs/heads/${branch}`).trim().split("\t")[0] ?? "";
 
-const hasLocal = (branch: string): boolean => gitOut(work, "branch", "--list", branch) !== "";
+const hasLocal = (branch: string): boolean => git(work, "branch", "--list", branch).trim() !== "";
 
 type Made = { readonly name: string; readonly path: string; readonly tip: string };
 
 const madeRun = (branch: string | null): Made => {
   const { name, path } = addWorktree(work, "run", "refs/remotes/origin/main");
   if (branch !== null) {
-    gitOut(path, "switch", "-q", "-c", branch);
+    git(path, "switch", "-q", "-c", branch);
     writeFileSync(join(path, "change"), `${branch}\n`);
-    gitOut(path, "add", "change");
-    gitOut(path, "commit", "-q", "-m", branch);
-    gitOut(path, "push", "-q", "origin", `HEAD:refs/heads/${branch}`);
+    git(path, "add", "change");
+    git(path, "commit", "-q", "-m", branch);
+    git(path, "push", "-q", "origin", `HEAD:refs/heads/${branch}`);
   }
   mkdirSync(join(path, "work-reports", `report-${name}`), { recursive: true });
   writeFileSync(join(path, "work-reports", `report-${name}`, "log.md"), "log\n");
   writeFileSync(join(path, "uncommitted"), "x\n");
-  return { name, path, tip: gitOut(path, "rev-parse", "HEAD") };
+  return { name, path, tip: git(path, "rev-parse", "HEAD").trim() };
 };
 
 const prFrom = (
@@ -4711,7 +4697,7 @@ test("cleaning a lost run closes its pull request, deletes its branches and work
   assert.deepEqual(openNow(), [10]);
   assert.ok(report.includes(foundLine(other)), report);
   assert.ok(!report.includes(older.path), report);
-  assert.ok(!report.includes(`"${gitOut(work, "rev-parse", "--show-toplevel")}"`), report);
+  assert.ok(!report.includes(`"${git(work, "rev-parse", "--show-toplevel").trim()}"`), report);
   assert.ok(existsSync(join(other.path, "uncommitted")) && hasLocal("feat/other"));
   assert.equal(onOrigin("feat/other"), other.tip);
   const third = serveAsked();
@@ -4780,7 +4766,7 @@ test("a lost run with no pull request deletes nothing and has its worktree named
 });
 
 test("cleaning a lost run whose pull request goes from the default branch closes it and deletes no branch or worktree", () => {
-  const tip = gitOut(work, "rev-parse", "origin/main");
+  const tip = git(work, "rev-parse", "origin/main").trim();
   letGoRun({ openPrs: [prFrom(9, "main", tip)] });
   serveAsked();
   assert.match(reportOf(serveAsked().out), CLEANED);
@@ -4792,10 +4778,10 @@ test("cleaning a lost run whose pull request goes from the default branch closes
 test("cleaning a lost run whose conflicts were resolved in a second, detached worktree names that worktree", () => {
   const run = madeRun("feat/resolved");
   const second = madeRun(null);
-  gitOut(second.path, "checkout", "-q", "--detach", "refs/remotes/origin/feat/resolved");
-  gitOut(second.path, "commit", "-q", "--allow-empty", "-m", "bring the base in");
-  gitOut(second.path, "push", "-q", "origin", "HEAD:refs/heads/feat/resolved");
-  const tip = gitOut(second.path, "rev-parse", "HEAD");
+  git(second.path, "checkout", "-q", "--detach", "refs/remotes/origin/feat/resolved");
+  git(second.path, "commit", "-q", "--allow-empty", "-m", "bring the base in");
+  git(second.path, "push", "-q", "origin", "HEAD:refs/heads/feat/resolved");
+  const tip = git(second.path, "rev-parse", "HEAD").trim();
   letGoRun({ openPrs: [prFrom(9, "feat/resolved", tip)] });
   serveAsked();
   const report = reportOf(serveAsked().out);
@@ -4809,7 +4795,15 @@ test("cleaning a lost run whose conflicts were resolved in a second, detached wo
 });
 
 test("cleaning a lost run that stopped in the middle of a rebase or a bisect keeps its branch, names its worktree and ends", () => {
-  const base = gitOut(work, "commit-tree", "origin/main^{tree}", "-p", "origin/main", "-m", "base");
+  const base = git(
+    work,
+    "commit-tree",
+    "origin/main^{tree}",
+    "-p",
+    "origin/main",
+    "-m",
+    "base",
+  ).trim();
   const stopped: readonly (readonly [string, readonly string[]])[] = [
     ["rebase", ["rebase", "--exec", "false", base]],
     ["bisect", ["bisect", "start", "HEAD", "HEAD~1"]],
@@ -4817,11 +4811,11 @@ test("cleaning a lost run that stopped in the middle of a rebase or a bisect kee
   for (const [kind, args] of stopped) {
     const branch = `feat/mid-${kind}`;
     const run = madeRun(branch);
-    spawnSync("git", ["-C", run.path, ...args], { env });
+    gitResult(run.path, ...args);
     if (kind === "bisect") {
-      gitOut(run.path, "checkout", "-q", "--detach");
+      git(run.path, "checkout", "-q", "--detach");
     }
-    assert.equal(gitOut(run.path, "branch", "--show-current"), "", kind);
+    assert.equal(git(run.path, "branch", "--show-current").trim(), "", kind);
     letGoRun({ openPrs: [prFrom(9, branch, run.tip)] });
     serveAsked();
     const report = reportOf(serveAsked().out);
@@ -4894,13 +4888,13 @@ test("a run a person took with doing keeps its worktree, branch and pull request
     assert.ok(existsSync(join(made.path, "uncommitted")) && hasLocal(branch));
     assert.equal(onOrigin(branch), made.tip);
     assert.deepEqual(openNow(), [9]);
-    assert.equal(gitOut(made.path, "status", "--porcelain"), "?? uncommitted");
+    assert.equal(git(made.path, "status", "--porcelain").trim(), "?? uncommitted");
   }
 });
 
 test("cleaning leaves a branch of the same name whose commit on origin is not the run's", () => {
   const made = madeRun("feat/same");
-  const theirs = gitOut(
+  const theirs = git(
     work,
     "commit-tree",
     "origin/main^{tree}",
@@ -4908,8 +4902,8 @@ test("cleaning leaves a branch of the same name whose commit on origin is not th
     "origin/main",
     "-m",
     "theirs",
-  );
-  gitOut(work, "push", "-q", "--force", "origin", `${theirs}:refs/heads/feat/same`);
+  ).trim();
+  git(work, "push", "-q", "--force", "origin", `${theirs}:refs/heads/feat/same`);
   letGoRun({
     openPrs: [
       prFrom(9, "feat/same", made.tip),
@@ -4930,7 +4924,7 @@ test("a cleaning that failed after the close deletes the branch in the next tick
   letGoRun({ openPrs: [prFrom(9, "feat/partway", made.tip)] });
   serveAsked();
   const origin = join(tmp, "origin.git");
-  gitOut(origin, "config", "receive.denyDeletes", "true");
+  git(origin, "config", "receive.denyDeletes", "true");
   try {
     const failed = reportOf(serveAsked().out);
     assert.match(failed, NOT_CLEANED);
@@ -4942,7 +4936,7 @@ test("a cleaning that failed after the close deletes the branch in the next tick
     assert.doesNotMatch(again, NOT_CLEANED);
     assert.doesNotMatch(again, CLEANED);
   } finally {
-    gitOut(origin, "config", "--unset", "receive.denyDeletes");
+    git(origin, "config", "--unset", "receive.denyDeletes");
   }
   assert.match(reportOf(serveAsked().out), CLEANED);
   assert.ok(!existsSync(made.path) && !hasLocal("feat/partway"));

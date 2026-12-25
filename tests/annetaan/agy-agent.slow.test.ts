@@ -1,11 +1,10 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -13,7 +12,6 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import {
   readOutcome,
@@ -21,6 +19,7 @@ import {
   startArgs,
   withPreamble,
 } from "../../plugins/annetaan/scripts/pure/agy-agent.ts";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
 const ID = "6f1c2d3e-4a5b-4c6d-8e7f-001122334455";
 
@@ -157,10 +156,7 @@ test("readOutcome reads every other failure as error", () => {
 
 const script = join(import.meta.dirname, "../../plugins/annetaan/scripts/agy-agent.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "agy-agent-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("agy-agent");
 
 const bin = join(tmp, "bin");
 const fake = join(tmp, "fake");

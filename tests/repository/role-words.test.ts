@@ -1,15 +1,6 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  appendFileSync,
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import {
@@ -23,6 +14,7 @@ import {
   type RoleReport,
   type RoleSpec,
 } from "../../tools/role-words-model.ts";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const SCRIPT = join(import.meta.dirname, "../../tools/role-words.sh");
@@ -30,10 +22,7 @@ const PLUGIN = "plugins/annetaan";
 const S = `${PLUGIN}/skills`;
 const SH = `${PLUGIN}/shared`;
 
-const tmp = mkdtempSync(join(tmpdir(), "role-words-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("role-words");
 
 const GUIDE = [
   "# Guide",

@@ -1,19 +1,16 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
 process.env["TZ"] = "Asia/Tokyo";
 
 const root = join(import.meta.dirname, "../..");
 const script = join(root, "plugins/annetaan/skills/spare-run/scripts/spare.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "spare-run-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("spare-run");
 const bin = join(tmp, "bin");
 const work = join(tmp, "work");
 for (const dir of [bin, work]) {

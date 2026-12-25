@@ -1,19 +1,16 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { codesOf } from "./lint-codes.ts";
 import { LABELS } from "../../plugins/annetaan/scripts/pure/github-issue.ts";
 import { cutComment, cutStanceOf, readCutMark } from "../../plugins/annetaan/scripts/pure/cut.ts";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
 const script = join(import.meta.dirname, "../../plugins/annetaan/scripts/issue.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "issue-cut-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("issue-cut");
 
 const bin = join(tmp, "bin");
 const fake = join(tmp, "fake");

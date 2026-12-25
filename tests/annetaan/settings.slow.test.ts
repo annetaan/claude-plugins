@@ -1,28 +1,16 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const script = join(import.meta.dirname, "../../plugins/annetaan/scripts/settings.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "settings-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("settings");
 
 const home = join(tmp, "home");
-mkdirSync(home);
-const env = {
-  ...process.env,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
-};
+const env = gitEnvironment(home);
 const bin = join(tmp, "bin");
 const fakePath = `${bin}:${process.env["PATH"] ?? ""}`;
 const ghArgs = join(tmp, "gh-args");
@@ -33,14 +21,7 @@ const clone = join(tmp, "clone");
 const plain = join(tmp, "plain");
 const FILE = ".claude/annetaan-settings.md";
 
-const gitResult = (cwd: string, ...args: readonly string[]) =>
-  spawnSync("git", args, { cwd, env, encoding: "utf8" });
-
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = gitResult(cwd, ...args);
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git, gitResult } = gitWith(env);
 
 const captured = (text: string): string => text.replace(/\n+$/, "");
 

@@ -1,16 +1,14 @@
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   installedCopy,
@@ -22,11 +20,9 @@ import {
   autoUpdateOf,
   type JsonFile,
 } from "../../plugins/drive-issues/scripts/pure/auto-update.ts";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
-const tmp = realpathSync(mkdtempSync(join(tmpdir(), "plugin-copy-")));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = realpathSync(temporaryDirectory("plugin-copy"));
 
 const copyAt = (name: string, version: string): string => {
   const dir = join(tmp, name);

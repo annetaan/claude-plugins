@@ -1,36 +1,20 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const repository = join(import.meta.dirname, "../..");
 const MANIFEST = "plugins/annetaan/.claude-plugin/plugin.json";
 const USAGE = "FAIL: usage: bash tools/plugin-version.sh [--bump]\n";
 
-const tmp = mkdtempSync(join(tmpdir(), "plugin-version-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("plugin-version");
 
 const home = join(tmp, "home");
-mkdirSync(home);
-const env = {
-  ...process.env,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
-};
+const env = gitEnvironment(home);
 
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git } = gitWith(env);
 
 type Ran = { readonly code: number | null; readonly stdout: string; readonly stderr: string };
 

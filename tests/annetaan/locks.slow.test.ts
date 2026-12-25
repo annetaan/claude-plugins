@@ -1,15 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { once } from "node:events";
@@ -17,35 +8,22 @@ import { pause } from "../../plugins/annetaan/scripts/clock.ts";
 import { withCloneLock } from "../../plugins/annetaan/scripts/fetch.ts";
 import { closeSeats } from "../../plugins/annetaan/scripts/seats.ts";
 import { within } from "../helpers/within.ts";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const scripts = join(import.meta.dirname, "../../plugins/annetaan/scripts");
 const worktreeSh = join(scripts, "worktree.sh");
 const flowSh = join(scripts, "flow.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "locks-"));
+const tmp = temporaryDirectory("locks");
 const sleeper = spawn("sleep", ["600"], { stdio: "ignore" });
 after(() => {
   sleeper.kill();
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 const home = join(tmp, "home");
-mkdirSync(home);
-const env = {
-  ...process.env,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
-};
+const env = gitEnvironment(home);
 
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git } = gitWith(env);
 
 const write = (path: string, text: string): void => {
   mkdirSync(dirname(path), { recursive: true });

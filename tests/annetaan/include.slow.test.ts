@@ -1,11 +1,10 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -13,9 +12,9 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const scripts = join(import.meta.dirname, "../../plugins/annetaan/scripts");
 const worktreeSh = join(scripts, "worktree.sh");
@@ -23,28 +22,12 @@ const includeSh = join(scripts, "include.sh");
 const skills = join(import.meta.dirname, "../../plugins/annetaan/skills");
 const cleanupSh = join(scripts, "cleanup.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "include-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("include");
 
 const home = join(tmp, "home");
-mkdirSync(home);
-const env = {
-  ...process.env,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
-};
+const env = gitEnvironment(home);
 
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git } = gitWith(env);
 
 const captured = (text: string): string => text.replace(/\n+$/, "");
 

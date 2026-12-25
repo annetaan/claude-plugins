@@ -1,22 +1,20 @@
-import { after } from "node:test";
 import assert from "node:assert/strict";
 import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { flow as runFlow } from "../../plugins/annetaan/scripts/flow.ts";
 import { codesOf, type Reason } from "./lint-codes.ts";
 import { within } from "../helpers/within.ts";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 process.env["TZ"] = "Asia/Tokyo";
 
@@ -24,13 +22,9 @@ export const script = join(import.meta.dirname, "../../plugins/annetaan/scripts/
 export const scripts = dirname(script);
 export const settingsSh = join(scripts, "settings.sh");
 
-export const tmp = mkdtempSync(join(tmpdir(), "flow-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+export const tmp = temporaryDirectory("flow");
 
 const home = join(tmp, "home");
-mkdirSync(home);
 
 const issueBin = join(tmp, "issue-bin");
 const issueFile = join(tmp, "issue.json");
@@ -62,14 +56,8 @@ export const issueReads = (
 };
 
 export const env = {
-  ...process.env,
+  ...gitEnvironment(home),
   PATH: `${issueBin}:${process.env["PATH"] ?? ""}`,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
 };
 
 export const bin = join(tmp, "bin");
@@ -80,14 +68,7 @@ export const main = join(realpathSync(tmp), "work");
 export const wt = join(main, ".claude/worktrees/run-test");
 export const report = join(wt, "work-reports/2026-01-01-0000-aaaaaaa");
 
-export const gitResult = (cwd: string, ...args: readonly string[]) =>
-  spawnSync("git", args, { cwd, env, encoding: "utf8" });
-
-export const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = gitResult(cwd, ...args);
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+export const { git, gitResult } = gitWith(env);
 
 git(tmp, "config", "--global", "init.defaultBranch", "main");
 

@@ -1,7 +1,6 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   dropsOnMove,
@@ -13,6 +12,7 @@ import {
   stampOf,
 } from "../../plugins/annetaan/scripts/pure/reports.ts";
 import { moveReports, stampedIn } from "../../plugins/annetaan/scripts/work-reports.ts";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
 const OLDEST = "2026-01-01-0000-r000";
 const SECOND = "2026-01-01-0100-r001";
@@ -28,10 +28,7 @@ const seeded: readonly string[] = Array.from({ length: 101 }, (_, i) => {
   return `${stamp}-r${String(i).padStart(3, "0")}`;
 });
 
-const tmp = mkdtempSync(join(tmpdir(), "reports-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("reports");
 
 test("the seeded reports run from the oldest to the newest stamp", () => {
   assert.equal(seeded[0], OLDEST);

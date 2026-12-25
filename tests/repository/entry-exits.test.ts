@@ -1,17 +1,12 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const root = join(import.meta.dirname, "../..");
 
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git } = gitWith(process.env);
 
 const scripts = git(root, "ls-files", "--", "plugins")
   .split("\n")
@@ -21,10 +16,7 @@ const entries = scripts.filter(
 );
 const checks = scripts.filter((path) => basename(path) === "comments.sh");
 
-const outside = mkdtempSync(join(tmpdir(), "entry-exits-"));
-after(() => {
-  rmSync(outside, { recursive: true, force: true });
-});
+const outside = temporaryDirectory("entry-exits");
 
 const ran = (path: string, args: readonly string[]) => {
   const result = spawnSync(join(root, path), args, {

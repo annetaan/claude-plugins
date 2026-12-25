@@ -1,10 +1,9 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   chmodSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   realpathSync,
   rmSync,
@@ -13,52 +12,27 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { noPullRequests } from "./gh-fakes.ts";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const scripts = join(import.meta.dirname, "../../plugins/annetaan/scripts");
 const cleanupSh = join(scripts, "cleanup.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "old-reports-"));
-after(() => {
-  spawnSync("chmod", ["-R", "u+rwx", tmp]);
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("old-reports");
 
 const home = join(tmp, "home");
 const bin = join(tmp, "bin");
-mkdirSync(home);
 mkdirSync(bin);
-writeFileSync(
-  join(bin, "gh"),
-  `#!/usr/bin/env bash
-if [ "$1 $2" = "pr list" ]; then
-  echo '[]'
-  exit 0
-fi
-echo "fake gh: unexpected call: $*" >&2
-exit 1
-`,
-  { mode: 0o755 },
-);
+noPullRequests(bin);
 
 const env = {
-  ...process.env,
+  ...gitEnvironment(home),
   PATH: `${bin}:${process.env["PATH"] ?? ""}`,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
 };
 
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git } = gitWith(env);
 
 type Out = Readonly<Record<string, unknown>> & {
   readonly status: string;

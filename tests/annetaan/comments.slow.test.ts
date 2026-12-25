@@ -1,54 +1,36 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   appendFileSync,
   mkdirSync,
-  mkdtempSync,
   renameSync,
   rmSync,
   statSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const script = join(
   import.meta.dirname,
   "../../plugins/annetaan/skills/workflow/scripts/comments.sh",
 );
 
-const tmp = mkdtempSync(join(tmpdir(), "comments-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("comments");
 
 const home = join(tmp, "home");
 const nogit = join(tmp, "nogit");
-mkdirSync(home);
 mkdirSync(nogit);
 const repo = join(tmp, "repo");
 
 const env: Readonly<NodeJS.ProcessEnv> = {
-  ...process.env,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
+  ...gitEnvironment(home),
   GIT_CEILING_DIRECTORIES: tmp,
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
 };
 
-const gitResult = (cwd: string, ...args: readonly string[]) =>
-  spawnSync("git", args, { cwd, env, encoding: "utf8" });
-
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = gitResult(cwd, ...args);
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git, gitResult } = gitWith(env);
 
 git(tmp, "config", "--global", "init.defaultBranch", "main");
 

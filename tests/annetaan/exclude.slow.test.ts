@@ -1,11 +1,10 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import { exclusions } from "../../plugins/annetaan/scripts/pure/exclude.ts";
 import { ensureIgnored } from "../../plugins/annetaan/scripts/exclude.ts";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const PATHS = [".claude/worktrees/", "work-reports/"] as const;
 
@@ -45,32 +44,15 @@ test("exclusions adds nothing when every path has its line", () => {
   });
 });
 
-const tmp = mkdtempSync(join(tmpdir(), "exclude-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("exclude");
 
 const home = join(tmp, "home");
-mkdirSync(home);
 process.env["HOME"] = home;
 process.env["GIT_CONFIG_NOSYSTEM"] = "1";
 process.env["XDG_CONFIG_HOME"] = join(home, ".config");
-const env = {
-  ...process.env,
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
-};
+const env = gitEnvironment(home);
 
-const gitResult = (cwd: string, ...args: readonly string[]) =>
-  spawnSync("git", args, { cwd, env, encoding: "utf8" });
-
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = gitResult(cwd, ...args);
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git, gitResult } = gitWith(env);
 
 const repository = (name: string, gitignore: string | null): string => {
   const dir = join(tmp, name);

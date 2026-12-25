@@ -1,24 +1,20 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const scripts = join(import.meta.dirname, "../../plugins/annetaan/scripts");
 const script = join(scripts, "worktree.sh");
 const cleanupSh = join(scripts, "cleanup.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "worktree-propose-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("worktree-propose");
 
 const home = join(tmp, "home");
 const bin = join(tmp, "bin");
 const answers = join(tmp, "gh");
 const ghLog = join(answers, "log");
-mkdirSync(home);
 mkdirSync(bin);
 writeFileSync(
   join(bin, "gh"),
@@ -50,21 +46,11 @@ exit 1
 );
 
 const env = {
-  ...process.env,
+  ...gitEnvironment(home),
   PATH: `${bin}:${process.env["PATH"] ?? ""}`,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
 };
 
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git } = gitWith(env);
 
 type Ran = { readonly code: number | null; readonly stdout: string; readonly stderr: string };
 

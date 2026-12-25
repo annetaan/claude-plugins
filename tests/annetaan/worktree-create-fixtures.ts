@@ -1,46 +1,18 @@
-import { after } from "node:test";
-import assert from "node:assert/strict";
-import {
-  appendFileSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 process.env["TZ"] = "Asia/Tokyo";
 
 export const script = join(import.meta.dirname, "../../plugins/annetaan/scripts/worktree.sh");
 
-export const tmp = mkdtempSync(join(tmpdir(), "worktree-create-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+export const tmp = temporaryDirectory("worktree-create");
 
 const home = join(tmp, "home");
-mkdirSync(home);
-export const env = {
-  ...process.env,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
-};
+export const env = gitEnvironment(home);
 
-export const gitResult = (cwd: string, ...args: readonly string[]) =>
-  spawnSync("git", args, { cwd, env, encoding: "utf8" });
-
-export const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = gitResult(cwd, ...args);
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+export const { git, gitResult } = gitWith(env);
 
 export const captured = (text: string): string => text.replace(/\n+$/, "");
 

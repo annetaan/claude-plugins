@@ -1,21 +1,18 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { codesOf } from "./lint-codes.ts";
 import { createdIssue, LABELS } from "../../plugins/annetaan/scripts/pure/github-issue.ts";
 import { fingerprintOf } from "../../plugins/annetaan/scripts/pure/file-list.ts";
 import { LABELS as DRIVE_LABELS } from "../../plugins/drive-issues/scripts/pure/labels.ts";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
 const scripts = join(import.meta.dirname, "../../plugins/annetaan/scripts");
 const script = join(scripts, "issue.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "issue-write-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("issue-write");
 
 const bin = join(tmp, "bin");
 const fake = join(tmp, "fake");

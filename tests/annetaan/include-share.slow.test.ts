@@ -1,34 +1,29 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const scripts = join(import.meta.dirname, "../../plugins/annetaan/scripts");
 const includeSh = join(scripts, "include.sh");
 const worktreeSh = join(scripts, "worktree.sh");
 const cleanupSh = join(scripts, "cleanup.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "include-share-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("include-share");
 
 const home = join(tmp, "home");
 const bin = join(tmp, "bin");
 const answers = join(tmp, "gh");
 const ghLog = join(answers, "log");
-mkdirSync(home);
 mkdirSync(bin);
 writeFileSync(
   join(bin, "gh"),
@@ -67,24 +62,11 @@ exit 1
 );
 
 const env = {
-  ...process.env,
+  ...gitEnvironment(home),
   PATH: `${bin}:${process.env["PATH"] ?? ""}`,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
 };
 
-const gitCode = (cwd: string, ...args: readonly string[]): number | null =>
-  spawnSync("git", args, { cwd, env, encoding: "utf8" }).status;
-
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git, gitResult } = gitWith(env);
 
 type Out = Readonly<Record<string, unknown>> & {
   readonly status: string;
@@ -368,7 +350,7 @@ test("a run's worktree made by create does not carry <MAIN>'s change", () => {
   openOne(clone, 12, "/a.env\n/b.env\n");
   const run = printed(worktreeSh, clone.main, "create", "main", "--kind", "run");
   assert.equal(run.status, "ok", JSON.stringify(run));
-  assert.equal(gitCode(run.worktree as string, "diff", "--quiet", "origin/main"), 0);
+  assert.equal(gitResult(run.worktree as string, "diff", "--quiet", "origin/main").status, 0);
   assert.equal(git(run.worktree as string, "status", "--porcelain"), "");
 });
 

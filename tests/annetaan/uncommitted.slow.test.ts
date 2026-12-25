@@ -1,4 +1,4 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   chmodSync,
@@ -9,9 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import {
   heldBy,
   statusEntries,
@@ -19,21 +17,13 @@ import {
   type FileAt,
 } from "../../plugins/annetaan/scripts/pure/uncommitted.ts";
 import { uncommittedIn, type Uncommitted } from "../../plugins/annetaan/scripts/uncommitted.ts";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
-const tmp = mkdtempSync(join(tmpdir(), "uncommitted-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("uncommitted");
 
 const env = {
-  ...process.env,
-  HOME: tmp,
-  GIT_CONFIG_NOSYSTEM: "1",
+  ...gitEnvironment(tmp),
   GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
 };
 
 const A = "a".repeat(40);
@@ -126,14 +116,7 @@ for (const [name, base, ours, version, expected] of verdicts) {
   });
 }
 
-const gitResult = (cwd: string, ...args: readonly string[]) =>
-  spawnSync("git", args, { cwd, env, encoding: "utf8" });
-
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = gitResult(cwd, ...args);
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git, gitResult } = gitWith(env);
 
 const LINES = Array.from({ length: 12 }, (_, i) => `l${i + 1}`);
 

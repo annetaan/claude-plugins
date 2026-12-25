@@ -1,18 +1,15 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import type { PlannedIssue } from "../../plugins/annetaan/scripts/pure/planned-issue-view.ts";
 import { codesOf } from "./lint-codes.ts";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
 const script = join(import.meta.dirname, "../../plugins/annetaan/scripts/planned-issue.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "planned-issue-lint-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("planned-issue-lint");
 
 const run = (args: readonly string[], input?: string) =>
   spawnSync("bash", [script, ...args], {

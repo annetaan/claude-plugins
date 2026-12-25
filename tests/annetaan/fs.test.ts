@@ -1,14 +1,11 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { exists, isDirectory, isFile } from "../../plugins/annetaan/scripts/fs.ts";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
-const tmp = mkdtempSync(join(tmpdir(), "fs-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("fs");
 
 const file = join(tmp, "file");
 const directory = join(tmp, "directory");

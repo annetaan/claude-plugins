@@ -1,17 +1,8 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   DEPS_MARKER,
@@ -40,18 +31,20 @@ import {
   type Turn,
 } from "./deps-fakes.ts";
 import { fakeCommands } from "../helpers/fake-commands.ts";
+import {
+  gitEnvironment,
+  gitWith,
+  temporaryDirectory,
+  type Env,
+} from "../helpers/git-repository.ts";
 
 const plugin = join(import.meta.dirname, "../../plugins/drive-issues");
 const script = join(plugin, "skills/deps/scripts/deps.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "deps-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("deps");
 
 const home = join(tmp, "home");
 const work = join(tmp, "work");
-mkdirSync(home);
 const state = statePath(tmp);
 const writes = writesPath(tmp);
 const turnsFile = turnsPath(tmp);
@@ -60,38 +53,23 @@ const callsFile = callsPath(tmp);
 const commands = fakeCommands(tmp, join(import.meta.dirname, "deps-fakes.ts"), Object.keys(fakes));
 
 const base = {
-  ...process.env,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
+  ...gitEnvironment(home),
   GIT_CEILING_DIRECTORIES: tmp,
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
 };
-type Env = Readonly<Record<string, string | undefined>>;
 const env: Env = { ...base, ...commands.inProcess };
 const executables: Env = { ...base, ...commands.asExecutables };
 
-const git = (...args: readonly string[]): void => {
-  const result = spawnSync("git", args, { cwd: work, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-};
+const { git } = gitWith(env);
 
-spawnSync("git", ["init", "-q", "--bare", "-b", "main", join(tmp, "origin.git")], { env });
-spawnSync("git", ["init", "-q", "-b", "main", work], { env });
+git(tmp, "init", "-q", "--bare", "-b", "main", "origin.git");
+git(tmp, "init", "-q", "-b", "main", work);
 writeFileSync(join(work, "README.md"), "# Readme\n\n## Install\n\n## Usage\n");
-git("add", "README.md");
-git("commit", "-q", "-m", "init");
-git("remote", "add", "origin", "../origin.git");
-git("push", "-q", "origin", "main");
+git(work, "add", "README.md");
+git(work, "commit", "-q", "-m", "init");
+git(work, "remote", "add", "origin", "../origin.git");
+git(work, "push", "-q", "origin", "main");
 
-const headSha = (): string =>
-  spawnSync("git", ["rev-parse", "origin/main"], {
-    cwd: work,
-    env,
-    encoding: "utf8",
-  }).stdout.trim();
+const headSha = (): string => git(work, "rev-parse", "origin/main").trim();
 
 const SETTING = join(work, ".claude/drive-issues-settings.md");
 
@@ -106,15 +84,15 @@ const commitSetting = (text: string | null): void => {
     return;
   }
   if (text === null) {
-    git("rm", "-q", ".claude/drive-issues-settings.md");
-    git("commit", "-q", "-m", "drop the setting");
+    git(work, "rm", "-q", ".claude/drive-issues-settings.md");
+    git(work, "commit", "-q", "-m", "drop the setting");
   } else {
     mkdirSync(join(work, ".claude"), { recursive: true });
     writeFileSync(SETTING, text);
-    git("add", ".claude/drive-issues-settings.md");
-    git("commit", "-q", "-m", "the setting");
+    git(work, "add", ".claude/drive-issues-settings.md");
+    git(work, "commit", "-q", "-m", "the setting");
   }
-  git("push", "-q", "origin", "main");
+  git(work, "push", "-q", "origin", "main");
 };
 
 const settingsWith = (lines: string): string =>
@@ -492,7 +470,7 @@ test("a misspelled section is sent back, and one at the judged commit passes tho
     { verdicts: { 1: { files: [sectionOf("Instal")] } } },
     { verdicts: { 1: { files: [sectionOf("Install")] } } },
   );
-  git("checkout", "-q", "--", "README.md");
+  git(work, "checkout", "-q", "--", "README.md");
   assert.equal(report, `Nothing changed.\n\nDashboard: ${url(50)}`);
   assert.ok(
     calls()[1]?.prompt.includes(
@@ -508,9 +486,9 @@ test("a section of a file or a directory the judged commit does not hold as a fi
   setup([plain(1), dashboardIssue(50)]);
   mkdirSync(join(work, "src"), { recursive: true });
   writeFileSync(join(work, "src/a.ts"), "export const a = 1;\n");
-  git("add", "src/a.ts");
-  git("commit", "-q", "-m", "a source file");
-  git("push", "-q", "origin", "main");
+  git(work, "add", "src/a.ts");
+  git(work, "commit", "-q", "-m", "a source file");
+  git(work, "push", "-q", "origin", "main");
   const turn: Turn = {
     verdicts: { 1: { files: [sectionOf("a.ts", "src"), sectionOf("x", "src/new.ts")] } },
   };
@@ -669,7 +647,7 @@ test("a label exclude-labels names at origin's default branch leaves an issue ou
   setSetting(settingsWith("exclude-labels: [idea]"));
   writeFileSync(SETTING, settingsWith("exclude-labels: [other]"));
   const report = run();
-  git("checkout", "-q", "--", ".claude/drive-issues-settings.md");
+  git(work, "checkout", "-q", "--", ".claude/drive-issues-settings.md");
   assert.deepEqual(partOf(report, "Removed"), [removed(2, 1, "out of the set")]);
   assert.deepEqual(partOf(report, "Waiting on you"), [`- ${url(3)} waits on ${url(1)}`]);
   assert.deepEqual([blockedBy(2), blockedBy(3)], [[], [1]]);

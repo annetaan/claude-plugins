@@ -1,45 +1,21 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const root = join(import.meta.dirname, "../..");
 const plugin = join(root, "plugins/annetaan");
 const readme = join(plugin, "README.md");
 const settings = join(plugin, "scripts/settings.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "agent-pins-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("agent-pins");
 
 const home = join(tmp, "home");
-mkdirSync(home);
-const env = {
-  ...process.env,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
-};
+const env = gitEnvironment(home);
 
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git } = gitWith(env);
 
 const printed = (result: SpawnSyncReturns<string>): string => {
   assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
@@ -50,7 +26,7 @@ const origin = join(tmp, "origin.git");
 const clone = join(tmp, "clone");
 
 git(tmp, "init", "-q", "--bare", "-b", "main", origin);
-assert.equal(spawnSync("git", ["clone", "-q", origin, clone], { cwd: tmp, env }).status, 0);
+git(tmp, "clone", "-q", origin, clone);
 git(clone, "checkout", "-q", "-b", "main");
 writeFileSync(join(clone, "README.md"), "readme\n");
 git(clone, "add", "README.md");

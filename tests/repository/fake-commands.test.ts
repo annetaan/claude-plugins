@@ -1,17 +1,14 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { RunResult } from "../../plugins/annetaan/scripts/command.ts";
 import { fakeCommands } from "../helpers/fake-commands.ts";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
-const tmp = realpathSync(mkdtempSync(join(tmpdir(), "fake-commands-")));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = realpathSync(temporaryDirectory("fake-commands"));
 const elsewhere = join(tmp, "elsewhere");
 mkdirSync(elsewhere);
 

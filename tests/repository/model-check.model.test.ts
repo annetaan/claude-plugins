@@ -1,17 +1,14 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { declaredOf, replayLine, verdictOf } from "../../tools/model-verdict.ts";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
 const repository = join(import.meta.dirname, "../..");
 
-const tmp = mkdtempSync(join(tmpdir(), "model-check-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("model-check");
 
 const model = (name: string, lines: readonly string[]): string => {
   const path = join(tmp, `${name}.qnt`);

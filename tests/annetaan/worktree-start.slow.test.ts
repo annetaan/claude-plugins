@@ -1,21 +1,17 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const plugin = join(import.meta.dirname, "../../plugins/annetaan");
 const script = join(plugin, "scripts/worktree.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "worktree-start-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("worktree-start");
 
 const home = join(tmp, "home");
 const bin = join(tmp, "bin");
-mkdirSync(home);
 mkdirSync(bin);
 
 writeFileSync(
@@ -51,14 +47,8 @@ esac
 );
 
 const env = {
-  ...process.env,
+  ...gitEnvironment(home),
   PATH: `${bin}:${process.env["PATH"] ?? ""}`,
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
   FAKE_GH: "2.99.0",
   FAKE_AUTH: "ok",
   FAKE_VIEW: "ok",
@@ -68,10 +58,7 @@ const env = {
 
 type Fake = Readonly<Partial<Record<keyof typeof env, string>>>;
 
-const git = (cwd: string, ...args: readonly string[]): void => {
-  const result = spawnSync("git", args, { cwd, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-};
+const { git } = gitWith(env);
 
 git(tmp, "config", "--global", "init.defaultBranch", "main");
 git(tmp, "init", "-q", "--bare", "origin.git");

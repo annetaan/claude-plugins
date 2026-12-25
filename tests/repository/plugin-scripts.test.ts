@@ -1,24 +1,13 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { escapeRegExp } from "../../plugins/annetaan/scripts/pure/text.ts";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
 const root = join(import.meta.dirname, "../..");
 
-const tmp = mkdtempSync(join(tmpdir(), "plugin-scripts-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("plugin-scripts");
 
 type Plugin = { readonly name: string; readonly texts: ReadonlyMap<string, string> };
 

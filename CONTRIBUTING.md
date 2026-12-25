@@ -42,7 +42,8 @@ downloads Quint's evaluator into `~/.quint`.
 Test a decision as a pure function. A test that runs the whole script is for the calls it makes and their order, for
 what it writes, and for a call that fails. Getting it wrong: a new rule for which issue goes first gets another tick in
 `tests/drive-issues/drive.slow.test.ts`. It belongs in `tests/drive-issues/drive-pick.test.ts`. The fake commands of a
-script test go through `tests/helpers/fake-commands.ts`, which answers them in the process that calls them.
+script test go through `tests/helpers/fake-commands.ts`, which answers them in the process that calls them. A test takes
+its temporary directory, git environment and `git` from `tests/helpers/git-repository.ts`.
 
 On each pull request, CI runs `bash tests/run.sh pull-request` under Node.js, `bash tests/run.sh runtime` on Linux under
 Bun, and the `old-node` check. On each push to `main`, it runs `bash tests/run.sh main` on Linux and macOS under Node.js

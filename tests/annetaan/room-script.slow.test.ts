@@ -1,17 +1,14 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { temporaryDirectory } from "../helpers/git-repository.ts";
 
 const root = join(import.meta.dirname, "../..");
 const script = join(root, "plugins/annetaan/scripts/room.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "room-script-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("room-script");
 const bin = join(tmp, "bin");
 const work = join(tmp, "work");
 for (const dir of [bin, work]) {

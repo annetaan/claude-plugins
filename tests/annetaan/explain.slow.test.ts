@@ -1,16 +1,7 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   callsPath,
@@ -26,14 +17,17 @@ import {
 import { fakeCommands } from "../helpers/fake-commands.ts";
 import { EXPLANATION } from "../../plugins/annetaan/scripts/pure/comment-markers.ts";
 import { EXPLANATION_VERSION } from "../../plugins/annetaan/skills/explain-decision/scripts/pure/instructions.ts";
+import {
+  gitEnvironment,
+  gitWith,
+  temporaryDirectory,
+  type Env,
+} from "../helpers/git-repository.ts";
 
 const root = join(import.meta.dirname, "../..");
 const script = join(root, "plugins/annetaan/skills/explain-decision/scripts/explain.sh");
 
-const tmp = mkdtempSync(join(tmpdir(), "explain-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("explain");
 const work = join(tmp, "work");
 const origin = join(tmp, "origin.git");
 const stateFile = statePath(tmp);
@@ -107,26 +101,15 @@ const calls = (): readonly Call[] =>
     .filter((line) => line !== "")
     .map((line) => JSON.parse(line) as Call);
 
-type Env = Readonly<Record<string, string | undefined>>;
 const base: Env = {
-  ...process.env,
-  HOME: tmp,
-  GIT_CONFIG_NOSYSTEM: "1",
+  ...gitEnvironment(tmp),
   GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.com",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.com",
   EXPLAIN_CHROME: join(tmp, "bin/chrome"),
 };
 const env: Env = { ...base, ...commands.inProcess };
 const executables: Env = { ...base, ...commands.asExecutables };
 
-const git = (where: string, ...args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd: where, env: base, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git } = gitWith(base);
 
 const COMMITTED = {
   "repository/.gitattributes": "docs export-ignore\n",

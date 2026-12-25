@@ -1,19 +1,16 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   appendFileSync,
   cpSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
-import { spawnSync } from "node:child_process";
 import {
   declaredName,
   openingOf,
@@ -21,19 +18,13 @@ import {
   splitLines,
   type Line,
 } from "../../tools/skill-roots.ts";
+import { gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 const root = join(import.meta.dirname, "../..");
 
-const tmp = mkdtempSync(join(tmpdir(), "references-"));
-after(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
+const tmp = temporaryDirectory("references");
 
-const git = (cwd: string, ...args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
-};
+const { git } = gitWith(process.env);
 
 const listedFiles = (tree: string, ...paths: readonly string[]): readonly string[] =>
   git(tree, "ls-files", "--cached", "--others", "--exclude-standard", "--", ...paths)
