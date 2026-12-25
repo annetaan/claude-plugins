@@ -26,7 +26,7 @@ file, or one changes it widely. A file whose part is not known conflicts only wi
 of the latest comment that lists them for the issue's present text, such as the design a run posted, and those of its
 deps record otherwise. That saves merge work and is no guarantee: the judge predicts the files from the issue's text
 and cannot name all of them, a run can change more than its design named, and two drives can pick from different reads.
-A conflict that still comes is resolved by the run that meets it.
+When a conflict still comes, the run that meets it settles it or stops.
 
 One person needs no setup for this. In a team, each member runs one drive, on their own machine and GitHub account,
 and the drives share what they hold on GitHub. The `drive-dashboard` issue shows the plugin version of each drive, what

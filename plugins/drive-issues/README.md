@@ -376,10 +376,10 @@ The drive starts the skill as `/<plugin>:<skill> <issue URL>` in a Claude Code s
 meet on GitHub alone:
 
 - **A run reads its issue before it works.** Its login holds the issue alone when the issue is assigned to that login and
-  nobody else and carries `driving` and no `doing`. The issue is then the drive's, and the run changes neither the
-  assignee nor these labels. Otherwise the drive holds it no more, and the run stops. On an open issue that is assigned
-  to its login alone, or to nobody and without `ask`, it may go on as a person's run instead: it assigns its login and
-  adds `doing`.
+  nobody else and carries `driving` and no `doing`. An open issue that its login holds alone is the drive's, and the run
+  changes neither the assignee nor these labels. On any other the run stops. On an open issue that is assigned to its
+  login alone, or to nobody and without `ask`, it may go on as a person's run instead: it assigns its login and adds
+  `doing`.
 - **The issue is held by the assignee and `driving`.** The drive sets both before the run starts, and takes both off
   when it gives the issue back. A run of the drive reads the issue once more right before each try of the merge, and
   merges nothing unless its login still holds the issue alone. A run that went on as a person's is no longer the
@@ -392,7 +392,7 @@ meet on GitHub alone:
   A turn that ends with the issue open is a stop, and the drive hands the issue back with `ask`.
 - **A run that stops says why** in a comment on its issue that starts with `**[stopped]**`: what it asks, or what is left
   open. The drive's return comment links the latest one of the run.
-- **A run may cut its issue once, while its login holds it alone**, into issues labelled `planned`, filed as its
+- **A run may cut its open issue once, while its login holds it alone**, into issues labelled `planned`, filed as its
   sub-issues that block it. The drive then ends the run without a word on the issue, starts the parts, and starts the
   issue again once they are merged.
 
@@ -411,12 +411,36 @@ Issue text: <fingerprint>
 - `src/b.ts`: wide
 ```
 
-The third line is `Issue text: ` and the fingerprint of the issue as the run read it: the SHA-256, in hex, of the JSON
-array `[3,<title>,<body>]` in UTF-8, as `JSON.stringify` writes it, with every carriage return taken out of the body.
+The third line is `Issue text: ` and the fingerprint of the issue as the run read it: the SHA-256, in lowercase hex, of
+the JSON array `[3,<title>,<body>]` in UTF-8, with every carriage return taken out of the body, no spaces between the
+items and no line break at the end. The array is written as `JSON.stringify` writes it: only `"`, `\` and control
+characters are escaped, and every other character, such as Japanese, `<` or `/`, stands as it is.
 The last `## Files` section holds one line per part of a file: `append` for a change that only adds to it,
 `section <name>` for one under that heading or in that part, and `wide` for one all over the file. The latest comment of
 this shape that was posted for the issue's present title and body counts. A comment with a line of another shape in that
 section counts as none.
+
+## What it writes on GitHub
+
+The labels:
+
+| Label | What it means |
+| --- | --- |
+| `driving` | A drive of the drive-issues plugin runs this issue. It adds and removes this label. |
+| `ask` | A decision only you can make. The issues it blocks wait until you close it. |
+| `drive-dashboard` | The issue that shows what the drives do and what waits on you ([drive](#drive)). |
+| `queue-dashboard` | The issue that lists what is ready and not started ([drive](#drive)). |
+| `deps-dashboard` | The issue that shows what the last run of deps found, and holds its lock ([deps](#deps)). |
+| a label of `skills` in [the settings file](#the-settings-file) | Which skill a drive runs on this issue. |
+
+`driving` stays on an issue that closes. A drive reads the labels of `skills` in any letter case.
+
+Every comment starts with the marker of the skill that posts it:
+
+| Marker | Posted by | The comments |
+| --- | --- | --- |
+| `**[drive]**` | a drive | `Returned:` on the issue of a run that stopped, and `Labels:` on an issue with the labels of two or more entries of `skills`. `Machine: <login>` on the `drive-dashboard` issue, one per machine, where the line `Needs:` names the newer version the drive could not move to yet and why, `Stop:` that it is stopping and what it waits for, or that it has stopped, and `Missing skills:` the skills of the settings file that are not installed there. `Ready: #<n>` on the `queue-dashboard` issue, one per issue that is ready and not started. `Closed as a duplicate of #<n>.` on a second open dashboard, and `Closed: another machine runs #<n> now.` on a pull request of a run that lost its issue |
+| `**[deps]**` | deps alone | `Dependencies`, the record of an issue it judged. `Lock: <login>` on the `deps-dashboard` issue, while a run goes on. `Closed as a duplicate of #<n>.` on a second open dashboard |
 
 ## Several members
 

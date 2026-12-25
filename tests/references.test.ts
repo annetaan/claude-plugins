@@ -382,9 +382,10 @@ const linkFindings = (tree: string, rel: string): readonly string[] =>
           }),
   );
 
-test("the links of the root README and of docs/", () => {
+test("the links of the top-level documents", () => {
   const files = [
     "README.md",
+    "CONTRIBUTING.md",
     ...readdirSync(join(root, "docs"))
       .filter((name) => name.endsWith(".md"))
       .map((name) => `docs/${name}`),
