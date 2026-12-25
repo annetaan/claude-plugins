@@ -18,11 +18,11 @@ import {
   LAUNCHER_TAB,
   launcherArgv,
   launcherState,
-  MARK,
   newArgv,
   ready,
   remoteName,
   remoteVerdict,
+  ROLE_LABEL,
   spaceOf,
   tabNameOf,
   terminalEntries,
@@ -31,7 +31,7 @@ import {
   type AppSpace,
   type CoreTerminal,
   type CoreTerminalDetail,
-  type Mark,
+  type Role,
 } from "./pure/herdr.ts";
 import {
   encodeProjectDir,
@@ -68,8 +68,6 @@ Subcommands (each prints one JSON object with "status" on stdout):
                                           ASCII letters, digits, space, - and .
 A refusal prints {"status":"stop","reason":<code>,"message":<text>,...}.
 Exit 1 is a usage error or an unexpected failure. Otherwise it exits 0.
-
-Environment: REMOTE_LAUNCHER_PROJECTS overrides ~/.claude/projects (tests).
 `;
 
 const ENDED_LIMIT = 10;
@@ -134,8 +132,8 @@ const terminalsOf = (space: AppSpace, labels: readonly string[] = []): readonly 
     ...labels.flatMap((label) => ["--label", label]),
   ]).terminals;
 
-const marked = (space: AppSpace, mark: Mark): readonly CoreTerminal[] =>
-  terminalsOf(space, [`${MARK}=${mark}`]);
+const marked = (space: AppSpace, role: Role): readonly CoreTerminal[] =>
+  terminalsOf(space, [`${ROLE_LABEL}=${role}`]);
 
 const addresses = (terminals: readonly CoreTerminal[]): ReadonlySet<string> =>
   new Set(terminals.map((terminal) => terminal.address));
@@ -145,7 +143,7 @@ const startIn = (
   folder: string,
   tab: string,
   argv: readonly string[],
-  mark: Mark,
+  role: Role,
 ): string => {
   const { terminal } = app<{ readonly terminal: string }>([
     "do",
@@ -153,7 +151,7 @@ const startIn = (
     JSON.stringify({ space: space.id, name: tab, folder, argv, focus: false }),
   ]);
   const made = { terminal, tab, session: remoteName(space.name, tab) };
-  core(["label", terminal, `${MARK}=${mark}`], made);
+  core(["label", terminal, `${ROLE_LABEL}=${role}`], made);
   const waited = core<{ readonly status?: AgentState | null }>(
     ["wait", terminal, "--timeout", WAIT_SECONDS],
     made,
@@ -181,7 +179,7 @@ const context = (): Context => {
 };
 
 const projectsDir = (): string =>
-  process.env["REMOTE_LAUNCHER_PROJECTS"] || join(homedir(), ".claude", "projects");
+  join(process.env["CLAUDE_CONFIG_DIR"] || join(homedir(), ".claude"), "projects");
 
 const logsOf = (dir: string): readonly Log[] => {
   const base = projectsDir();

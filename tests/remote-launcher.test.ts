@@ -693,7 +693,8 @@ after(() => {
 
 const bin = join(tmp, "bin");
 const fake = join(tmp, "fake");
-const projects = join(tmp, "projects");
+const home = join(tmp, "home");
+const projects = join(home, ".claude", "projects");
 const workDir = join(tmp, "work");
 for (const dir of [bin, fake, projects, workDir]) {
   mkdirSync(dir, { recursive: true });
@@ -770,8 +771,8 @@ fakeBin("hc", [
   'case "$1" in',
   "  ls)",
   '    case " $* " in',
-  '      *" annetaan.remote-launcher=launcher "*) cat "$FAKE/hc-ls-launcher.json" ;;',
-  '      *" annetaan.remote-launcher=session "*) cat "$FAKE/hc-ls-session.json" ;;',
+  '      *" remote-launcher.role=launcher "*) cat "$FAKE/hc-ls-launcher.json" ;;',
+  '      *" remote-launcher.role=session "*) cat "$FAKE/hc-ls-session.json" ;;',
   '      *) cat "$FAKE/hc-ls.json" ;;',
   "    esac ;;",
   "  label|kill) echo '{}' ;;",
@@ -793,23 +794,31 @@ fakeBin("hc", [
 ]);
 fakeBin("claude", ['[ "$*" = "agents --json" ] || exit 1', 'cat "$FAKE/claude-agents.json"']);
 
-const env = (self: string | null): NodeJS.ProcessEnv => ({
-  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HC_"))),
+type Vars = Readonly<Record<string, string>>;
+
+const env = (self: string | null, vars: Vars = {}): NodeJS.ProcessEnv => ({
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => !key.startsWith("HC_") && key !== "CLAUDE_CONFIG_DIR",
+    ),
+  ),
   PATH: `${bin}:${process.env["PATH"] ?? ""}`,
-  REMOTE_LAUNCHER_PROJECTS: projects,
+  HOME: home,
   GIT_CEILING_DIRECTORIES: realpathSync(tmp),
   ...(self === null ? {} : { HC_TERMINAL_ID: self }),
+  ...vars,
 });
 
 const launcher = (
   args: readonly string[],
   self: string | null = "t1",
+  vars: Vars = {},
 ): {
   readonly out: Readonly<Record<string, unknown>>;
   readonly calls: readonly (readonly string[])[];
 } => {
   rmSync(calls, { force: true });
-  const result = spawnSync(script, args, { cwd: work, env: env(self), encoding: "utf8" });
+  const result = spawnSync(script, args, { cwd: work, env: env(self, vars), encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   let recorded = "";
   try {
@@ -874,7 +883,7 @@ test("launcher.sh start with no launcher opens a launcher tab, marks it and wait
     focus: false,
   });
   assert.deepEqual(ran.calls.slice(-2), [
-    ["hc", "label", "t9", "annetaan.remote-launcher=launcher", "--json"],
+    ["hc", "label", "t9", "remote-launcher.role=launcher", "--json"],
     ["hc", "wait", "t9", "--timeout", "60", "--json"],
   ]);
   assert.deepEqual(made(ran), ["herdr-app do", "hc label", "hc wait"]);
@@ -894,7 +903,7 @@ test("launcher.sh start with a running launcher changes nothing and prints runni
     "--label",
     "herdr.space=s1",
     "--label",
-    "annetaan.remote-launcher=launcher",
+    "remote-launcher.role=launcher",
     "--json",
   ]);
 });
@@ -915,7 +924,7 @@ test("launcher.sh start with a dead launcher kills it and opens a new tab: resta
   assert.deepEqual(made(ran), ["hc kill", "herdr-app do", "hc label", "hc wait"]);
 });
 
-test("launcher.sh list reads the logs under REMOTE_LAUNCHER_PROJECTS", () => {
+test("launcher.sh list reads the logs under ~/.claude/projects", () => {
   setHerdr({
     tabs: { main: ["t1"], launcher: ["t2"], shell: ["t3"], "Login fix": ["t4"] },
     core: [
@@ -1048,6 +1057,40 @@ test("launcher.sh continue resumes an ended session in its cwd, and refuses a ru
   assert.deepEqual(made(refused), []);
 });
 
+test("launcher.sh list and continue read the logs under CLAUDE_CONFIG_DIR when it is set", () => {
+  setHerdr({ tabs: { main: ["t1"] } });
+  writeFileSync(join(fake, "claude-agents.json"), "[]");
+  const otherHome = join(tmp, "other-home");
+  const config = join(tmp, "config");
+  for (const [base, session] of [
+    [join(otherHome, ".claude"), "under-home"],
+    [config, "under-config"],
+  ] as const) {
+    const dir = join(base, "projects", encodeProjectDir(work));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${session}.jsonl`), logText(work, { content: session }));
+  }
+  const ended = (vars: Vars): readonly string[] =>
+    (
+      launcher(["list"], "t1", { HOME: otherHome, ...vars }).out["ended"] as readonly {
+        readonly session: string;
+      }[]
+    ).map((entry) => entry.session);
+  assert.deepEqual(ended({ CLAUDE_CONFIG_DIR: config }), ["under-config"]);
+  assert.deepEqual(ended({ CLAUDE_CONFIG_DIR: "" }), ["under-home"]);
+  assert.deepEqual(ended({}), ["under-home"]);
+
+  const resume = (session: string, vars: Vars): Readonly<Record<string, unknown>> =>
+    launcher(["continue", "--session", session, "--topic", "Resume"], "t1", {
+      HOME: otherHome,
+      ...vars,
+    }).out;
+  assert.equal(resume("under-config", { CLAUDE_CONFIG_DIR: config })["status"], "started");
+  assert.equal(resume("under-home", { CLAUDE_CONFIG_DIR: config })["reason"], "not-ended");
+  assert.equal(resume("under-home", { CLAUDE_CONFIG_DIR: "" })["status"], "started");
+  assert.equal(resume("under-home", {})["status"], "started");
+});
+
 test("launcher.sh new stops with not-ready when the session waits at a dialog, and passes Herdr.app errors on", () => {
   setHerdr({ tabs: { main: ["t1"] }, wait: "blocked" });
   const ran = launcher(["new", "--topic", "Login fix", "--worktree"]);
@@ -1068,9 +1111,7 @@ test("launcher.sh new stops with not-ready when the session waits at a dialog, a
     focus: false,
   });
   assert.ok(
-    ran.calls.some(
-      (call) => call.join(" ") === "hc label t9 annetaan.remote-launcher=session --json",
-    ),
+    ran.calls.some((call) => call.join(" ") === "hc label t9 remote-launcher.role=session --json"),
   );
 
   setHerdr({ tabs: { main: ["t1"] }, wait: null });
