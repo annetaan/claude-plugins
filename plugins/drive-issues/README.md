@@ -375,17 +375,26 @@ watching. When you edit the list by hand, check it yourself:
 The drive starts the skill as `/<plugin>:<skill> <issue URL>` in a Claude Code session of its own. From then on the two
 meet on GitHub alone:
 
+- **A run reads its issue before it works.** Its login holds the issue alone when the issue is assigned to that login and
+  nobody else and carries `driving` and no `doing`. The issue is then the drive's, and the run changes neither the
+  assignee nor these labels. Otherwise the drive holds it no more, and the run stops. On an open issue that is assigned
+  to its login alone, or to nobody and without `ask`, it may go on as a person's run instead: it assigns its login and
+  adds `doing`.
 - **The issue is held by the assignee and `driving`.** The drive sets both before the run starts, and takes both off
-  when it gives the issue back. A skill that merges reads the issue once more right before the merge, and merges
-  nothing unless the issue is assigned to its login alone and carries `driving` and no `doing`.
+  when it gives the issue back. A run of the drive reads the issue once more right before each try of the merge, and
+  merges nothing unless its login still holds the issue alone. A run that went on as a person's is no longer the
+  drive's: the drive ends it, and this read asks nothing of it.
+- **A pull request may come into conflict at any time before its merge.** The run settles the conflict or stops. How it
+  settles one, and how often it tries, is the skill's own. After a conflict it reads the issue again before it merges.
 - **`doing` means a person took the issue.** The drive never starts such an issue, and ends its own run on one.
 - **`ask` means the issue waits for a person.** The drive never starts an issue that carries it.
 - **A closed issue is a finished run.** The drive closes the tab once the run's turn has ended and the issue is closed.
   A turn that ends with the issue open is a stop, and the drive hands the issue back with `ask`.
 - **A run that stops says why** in a comment on its issue that starts with `**[stopped]**`: what it asks, or what is left
   open. The drive's return comment links the latest one of the run.
-- **A run may cut its issue** into issues labelled `planned`, filed as its sub-issues that block it. The drive then ends
-  the run without a word on the issue, starts the parts, and starts the issue again once they are merged.
+- **A run may cut its issue once, while its login holds it alone**, into issues labelled `planned`, filed as its
+  sub-issues that block it. The drive then ends the run without a word on the issue, starts the parts, and starts the
+  issue again once they are merged.
 
 A run may also post the files its change touches, so that the drive keeps apart the issues likely to conflict. Any
 comment on the issue counts, whatever its first line says, when it has this shape:
