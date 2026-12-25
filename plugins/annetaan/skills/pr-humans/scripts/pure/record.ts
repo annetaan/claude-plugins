@@ -1,8 +1,4 @@
-import { escapeRegExp } from "../../../../scripts/pure/text.ts";
-
-export const MARKER = "<!-- annetaan:pr-humans -->";
-
-const MARKER_LINE = new RegExp(`^[ \\t]*${escapeRegExp(MARKER)}[ \\t]*\\r?\\n?`, "mu");
+import { RECORD_COMMENT } from "../../../../scripts/pure/comment-markers.ts";
 
 type Login = { readonly login: string } | null;
 
@@ -14,8 +10,10 @@ export type RestComment = {
   readonly body: string | null;
 };
 
-const marked = <T extends { readonly body: string | null }>(comments: readonly T[]): readonly T[] =>
-  comments.filter((comment) => (comment.body ?? "").includes(MARKER));
+export const isRecord = (comment: { readonly body: string | null }): boolean =>
+  (comment.body ?? "").startsWith(RECORD_COMMENT);
+
+export const recordBody = (draft: string): string => `${RECORD_COMMENT}\n\n${draft}`;
 
 const loginOf = (who: Login): string | null => (who === null ? null : who.login);
 
@@ -23,7 +21,7 @@ export const recordedBy = (
   comments: readonly GraphqlComment[],
   me: string | null,
 ): "me" | "other" | null => {
-  const records = marked(comments);
+  const records = comments.filter(isRecord);
   if (records.some((comment) => loginOf(comment.author) === me)) {
     return "me";
   }
@@ -34,17 +32,15 @@ export const previousBody = (
   comments: readonly GraphqlComment[],
   me: string | null,
 ): string | null => {
-  const last = marked(comments)
-    .filter((comment) => loginOf(comment.author) === me)
-    .at(-1);
-  return last === undefined ? null : `${(last.body ?? "").replace(MARKER_LINE, "").trim()}\n`;
+  const last = comments.findLast((comment) => isRecord(comment) && loginOf(comment.author) === me);
+  return last === undefined ? null : `${(last.body ?? "").slice(RECORD_COMMENT.length).trim()}\n`;
 };
 
 export const pickRecord = (
   comments: readonly RestComment[],
   me: string,
 ): { readonly mine: readonly RestComment[]; readonly others: readonly RestComment[] } => {
-  const records = marked(comments);
+  const records = comments.filter(isRecord);
   return {
     mine: records.filter((comment) => loginOf(comment.user) === me),
     others: records.filter((comment) => loginOf(comment.user) !== me),

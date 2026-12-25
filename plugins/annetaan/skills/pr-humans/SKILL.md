@@ -15,12 +15,13 @@ context.
 
 ## Paths: `$PRH`
 
-**`$PRH` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory. It is not a shell variable.
-Replace it with the real absolute path in every command and in each writer's prompt.
+**`$PRH` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory. `<plugin>` is `$PRH/../..`, the
+plugin's directory. Neither is a shell variable: replace each with the real absolute path, with the `..` collapsed, in
+every command and in each writer's prompt.
 
 The script is `$PRH/scripts/pr-humans.sh`, written `pr-humans.sh` below. Run it as it is, with no interpreter in
-front. Every subcommand prints one JSON object. Exit 1 is a usage error or an unexpected failure: quote the message
-and stop.
+front. Every subcommand prints one line of JSON with `status`, and `pr-humans.sh --help` gives its fields. Exit 1 is a
+usage error or an unexpected failure: quote the message and stop.
 
 **Language**: talk to the user in the user's language, and have the comments written in it too.
 
@@ -32,11 +33,10 @@ bracket, quote or full-width punctuation, so that a terminal opens the right pag
 This skill posts comments on GitHub. **Start it only when the user names it or invokes `/annetaan:pr-humans`.**
 
 ```bash
-git rev-parse --show-toplevel
-gh auth status
+<plugin>/scripts/worktree.sh start
 ```
 
-Either one failing stops the skill. Say which one and stop.
+On `ok`, go on. On a `stop`, or a non-zero exit, quote `message` and end.
 
 ## 1. The pull requests
 
@@ -58,10 +58,10 @@ $PRH/scripts/pr-humans.sh targets <arguments>
 for the current branch (`gh pr view --json number,url`). When there is none, ask which pull request, and stop if
 the answer names none.
 
-`prs` lists each pull request with `state`, `recorded` (this account already has a pr-humans comment on it) and
-`recordedBy`: `"me"` (this account's record), `"other"` (another account holds one) or `null` (no record by anyone).
-`--unrecorded` keeps only those with no record by anyone. `notPullRequests` lists numbers that are issues or do not
-exist: mention them in one line when the user named them, not when they fell inside a range.
+`prs` lists each pull request with `state` and `recordedBy`: `"me"` (this account's record), `"other"` (another account
+holds one) or `null` (no record by anyone). `--unrecorded` keeps only those with no record by anyone.
+`notPullRequests` lists numbers that are issues or do not exist: mention them in one line when the user named them, not
+when they fell inside a range.
 
 **A pull request with `recordedBy: "other"` is left out of the list.** Say so in one line each,
 `#<n>: another account holds its record, so it is left out`. Do not gather it and do not count it. Decide by what is
@@ -119,18 +119,18 @@ $PRH/scripts/pr-humans.sh post <n> <TMP>/<n>
 
 `post` reads `<TMP>/<n>/comment.md` and checks it against `sessions.json`, `reports.json`, the directory and `$HOME`.
 
-`post` finds the comment it posted before by its marker and rewrites it, or creates one. Each pull request keeps a
-single record. `post` exits 0 for each outcome below.
+`post` puts the marker in front of the draft. It finds the comment it posted before by that marker and rewrites it, or
+creates one. Each pull request keeps a single record.
 
-- `action` `created` or `updated`, with `url`: done.
-- `status` `stop`, with `problems`: the draft holds what must never be public. `local-path` (a path on this machine),
-  `session-id` (a log file or session id), `mention` (a bare `@login`, which notifies someone). Send the problems back
-  to that writer with `SendMessage` to fix the draft, then post again. A working directory or log file
+- `ok`, with `action` `created` or `updated` and `url`: done.
+- `stop` `private`: the draft holds what must never be public, and `problems` lists what: `local-path` (a path on this
+  machine), `session-id` (a log file or session id), `mention` (a bare `@login`, which notifies someone). Send the
+  problems back to that writer with `SendMessage` to fix the draft, then post again. A working directory or log file
   named in `sessions.json` is also a `local-path` (a cwd is not a `session-id`; that is only a session's name), so
   tell the writer to drop such paths. If the second draft fails too, leave the pull request out and say so.
-- `status` `stop` with `no-draft`: the writer left no `comment.md`, or an empty one, though it returned its line.
+- `stop` `no-draft`: the writer left no `comment.md`, or an empty one, though it returned its line.
   Run that writer once more, then post again. If there is still none, leave the pull request out and say so.
-- `status` `stop` with `recorded-by-other`: another account's record appeared after `targets`. Leave that pull
+- `stop` `recorded-by-other`: another account's record appeared after `targets`. Leave that pull
   request out, do not send it back to the writer, and say so in the report.
 
 ## Report to the user
@@ -144,7 +144,8 @@ one pull request, show the comment's text as well, read from the draft.
 - At most one approval question, and only when two or more pull requests are left to record.
 - Never rewrite another account's record.
 - Never write to GitHub except through `pr-humans.sh post`, and never edit a pull request's body, an issue or a label.
-- One comment per pull request, found by its marker `<!-- annetaan:pr-humans -->`. Never post a second one.
+- One comment per pull request, found by its marker `**[pr-humans]**`, which `post` alone writes. Never post a
+  second one.
 - Never put a person's words in quotes, a local path, a session id or an `@mention` in a comment. The writer
   summarises, and `post` refuses what slips through.
 - When nothing shows how a person took part, the comment says it does not know. It never fills the gap with a guess.

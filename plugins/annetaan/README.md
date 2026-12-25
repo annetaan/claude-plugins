@@ -375,7 +375,7 @@ range, a GitHub search, or every pull request not yet recorded, and asks once wh
 there are two or more. Run again, it rewrites its own comment and keeps the lines whose conversation log or work
 report has since gone. A pull request that another account has recorded is left out.
 
-What it needs: gh logged in, with access to comment on the pull requests.
+What it needs: a clone with an `origin` remote on GitHub, and gh logged in, with access to comment on the pull requests.
 
 ```
 /annetaan:pr-humans

@@ -1,6 +1,6 @@
 import { splitLines, wordBoundary } from "../../../../scripts/pure/text.ts";
 import { cap } from "./cap.ts";
-import { type GraphqlComment, MARKER } from "./record.ts";
+import { type GraphqlComment, isRecord } from "./record.ts";
 
 type Nodes<T> = { readonly nodes: readonly T[] };
 type Login = { readonly login: string } | null;
@@ -240,11 +240,11 @@ export const withoutParents = (issues: readonly LinkedIssue[]): readonly LinkedI
   return issues.filter((issue) => !parents.has(issue.number));
 };
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const flattened = (value: unknown): unknown => {
-  if (!isRecord(value)) {
+  if (!isObject(value)) {
     return value;
   }
   if ("login" in value) {
@@ -292,9 +292,7 @@ export const pullRequestView = (
         body: cap(comment.body, 600),
       })),
     })),
-    comments: pr.comments.nodes
-      .filter((comment) => !(comment.body ?? "").includes(MARKER))
-      .map(commentView),
+    comments: pr.comments.nodes.filter((comment) => !isRecord(comment)).map(commentView),
     events: pr.timelineItems.nodes.map((event) =>
       Object.fromEntries(
         Object.entries(event).map(([key, value]: readonly [string, unknown]) => [

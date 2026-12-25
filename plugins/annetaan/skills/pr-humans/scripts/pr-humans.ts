@@ -22,14 +22,8 @@ import {
   type Form,
   type Kind,
 } from "../../../scripts/pure/arguments.ts";
-import { Failure, type Output } from "../../../scripts/status.ts";
-import {
-  bySessionStart,
-  humanTurns,
-  matchReports,
-  matchSession,
-  type Session,
-} from "./pure/gather.ts";
+import { Failure, statusLine, stop, type Output } from "../../../scripts/status.ts";
+import { bySessionStart, matchReports, matchSession, type Session } from "./pure/gather.ts";
 import {
   type GraphqlIssue,
   type GraphqlPullRequest,
@@ -42,9 +36,9 @@ import {
 import { knownValues, lint } from "./pure/privacy.ts";
 import {
   type GraphqlComment,
-  MARKER,
   pickRecord,
   previousBody,
+  recordBody,
   type RestComment,
 } from "./pure/record.ts";
 import {
@@ -92,11 +86,6 @@ const ONE_PULL_REQUEST_QUERY = `query($owner:String!,$name:String!,$n:Int!){view
                 number title state url comments(last:100){nodes{author{login} body}}}}}}`;
 
 type Viewer = { readonly viewer?: { readonly login: string | null } | null };
-
-const printed = (value: unknown): string => `${JSON.stringify(value, null, 1)}\n`;
-
-const stopped = (number: number, problems: readonly string[]): string =>
-  printed({ number, status: "stop", problems });
 
 const gh = (args: readonly string[], input?: string): string => {
   const argv = ["gh", ...args];
@@ -228,7 +217,8 @@ const targets = (asked: Targets): string => {
   const sorted = [...numbers].toSorted((a, b) => a - b);
   const info = asked.all ? recordedAll(owner, name) : recordedByNumber(owner, name, sorted);
   const chosen = chooseTargets(sorted, info, asked.all, asked.unrecorded);
-  return printed({
+  return statusLine({
+    status: "ok",
     repo: `${owner}/${name}`,
     prs: chosen.prs,
     notPullRequests: chosen.notPullRequests,
@@ -361,7 +351,8 @@ const gather = (n: number, out: string): string => {
   } else {
     writeFileSync(previousPath, previous);
   }
-  return printed({
+  return statusLine({
+    status: "ok",
     number: n,
     title: view.title,
     state: view.state,
@@ -379,19 +370,6 @@ const gather = (n: number, out: string): string => {
     humanTurns: sessions.reduce((sum, session) => sum + session.turns.length, 0),
     reports: reports.length,
   });
-};
-
-const sessionsOf = (file: string): string => {
-  let log: string;
-  try {
-    log = readText(file);
-  } catch (error) {
-    throw new Failure(
-      `cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  const { talk: _talk, cwds: _cwds, ...shown } = humanTurns(log);
-  return printed(shown);
 };
 
 const parsedFile = (path: string): unknown => {
@@ -418,7 +396,7 @@ const post = (n: number, dir: string): string => {
     body = "";
   }
   if (body === "") {
-    return stopped(n, ["no-draft"]);
+    return stop("no-draft", "the directory holds no comment.md, or an empty one", { number: n });
   }
   const known = knownValues({
     home: homedir(),
@@ -428,9 +406,11 @@ const post = (n: number, dir: string): string => {
   });
   const problems = lint(body, known);
   if (problems.length > 0) {
-    return stopped(n, problems);
+    return stop("private", `the draft holds what must not be public: ${problems.join(", ")}`, {
+      number: n,
+      problems,
+    });
   }
-  const marked = body.includes(MARKER) ? body : `${MARKER}\n${body}`;
   const [owner, name] = repo();
   const me = ghJson<{ readonly login: string }>(["api", "user"]).login;
   const pages = ghJson<readonly RestComment[] | readonly (readonly RestComment[])[] | null>([
@@ -446,9 +426,9 @@ const post = (n: number, dir: string): string => {
   const { mine, others } = pickRecord(comments, me);
   const last = mine.at(-1);
   if (last === undefined && others.length > 0) {
-    return stopped(n, ["recorded-by-other"]);
+    return stop("recorded-by-other", `only another account's record is on #${n}`, { number: n });
   }
-  const payload = JSON.stringify({ body: marked });
+  const payload = JSON.stringify({ body: recordBody(body) });
   const written = JSON.parse(
     last === undefined
       ? gh(
@@ -467,7 +447,8 @@ const post = (n: number, dir: string): string => {
           payload,
         ),
   ) as { readonly html_url?: string | null };
-  return printed({
+  return statusLine({
+    status: "ok",
     number: n,
     action: last === undefined ? "created" : "updated",
     url: written.html_url ?? null,
@@ -484,14 +465,16 @@ const directory: Kind<string> = {
 const FORM: Form<Output> = {
   script: "pr-humans",
   lead: `Gather what the pr-humans skill needs, and post its comment.
-Every subcommand prints one JSON object on stdout. Exit 1 is a usage error or an unexpected failure.`,
+Every subcommand prints one line of JSON with "status" and exits 0. "stop" carries "reason" and "message".
+Exit 1 is a usage error or an unexpected failure, such as a gh call that fails.`,
   commands: {
     targets: command({
       about: `Resolve pull requests. Numbers and ranges name them directly. --search passes <query> to the GitHub search
-(for example "author:@me created:>=2026-10-01"). --all takes every pull request. --unrecorded keeps only those with
-no pr-humans comment, and alone it means --all --unrecorded.
-Each pull request listed comes with "recordedBy": "me", "other" or null (who left the marker comment); "recorded"
-stays and means recordedBy is "me". --unrecorded keeps those with recordedBy null.`,
+(for example "author:@me created:>=2026-10-01"). --all takes every pull request. --unrecorded keeps only those
+whose recordedBy is null, and alone it means --all --unrecorded.
+{"status":"ok","repo","prs":[{"number","title","state","url","recordedBy":"me"|"other"|null}],
+"notPullRequests":[<number>...]}. recordedBy: who posted the pr-humans comment on it, null for nobody.
+notPullRequests: the numbers named that are an issue or do not exist.`,
       takes: {
         numbers: many(matching("<N>|<A>-<B>", parseNumbers, "a pull request number or a range")),
       },
@@ -518,31 +501,33 @@ parents and the checkbox ticks in their edit history, each tick with the heading
 (the Claude Code sessions on this machine that touch it, with their working directories, the pull requests they
 linked in order, and what the human said and answered in each), <DIR>/reports.json (the log.md of each work report
 that names it) and, only when this account already recorded the pull request, <DIR>/previous.md (that comment without
-its marker line). Runs of pr-humans itself are left out of the sessions' turns. Prints a summary, with "previous":
-true or false.`,
+its marker). Runs of pr-humans itself are left out of the sessions' turns.
+{"status":"ok","number","title","state","url","dir","previous":true|false,"issues":[<number>...],
+"parents":[<number>...],"humanCommits","sessions","humanTurns","reports"}. dir: <DIR>. previous: whether
+previous.md was written. The last four are counts.`,
       takes: { number: required(number) },
       flags: { "--out": required(text("DIR")) },
       run: (given) => gather(given.number, given["--out"]),
     }),
-    "sessions-of": command({
-      about:
-        "Print the human turns of one session log, as gather does. For tests and for a look by hand.",
-      takes: { file: required(text("FILE")) },
-      flags: {},
-      run: ({ file }) => sessionsOf(file),
-    }),
     post: command({
-      about: `Create the pr-humans comment on pull request <N> with the body in <DIR>/comment.md, or rewrite this account's
-own when there is one. Refuses (status stop, exit 0, problems named) a body that holds a local path, a session id or
-an @mention, or any path or id that <DIR>/sessions.json, <DIR>/reports.json, <DIR> itself or $HOME holds (local-path,
-session-id, mention), and when only another account recorded the pull request (recorded-by-other), and a <DIR> with
-no comment.md or an empty one (no-draft). In each case nothing is written.`,
+      about: `Create the pr-humans comment on pull request <N>, the marker and then the body in <DIR>/comment.md, or rewrite
+this account's own when there is one.
+{"status":"ok","number","action":"created"|"updated","url"}. url: the comment's.`,
       takes: { number: required(number), dir: required(directory) },
       flags: {},
       run: (given) => post(given.number, given.dir),
     }),
   },
-  tail: "Environment: PR_HUMANS_PROJECTS overrides ~/.claude/projects (tests).",
+  tail: `Stops, of post alone: {"status":"stop","reason","message","number"} with reason
+  no-draft           <DIR> has no comment.md, or an empty one
+  private            the draft holds what must not be public. It also carries "problems", one or more of these, in
+                     this order: local-path (a path on this machine, <DIR>, $HOME, or a directory or file
+                     sessions.json or reports.json names), session-id (a log file or a session id) and mention
+                     (a bare @login)
+  recorded-by-other  only another account's record is on the pull request
+A stop writes nothing.
+
+Environment: PR_HUMANS_PROJECTS overrides ~/.claude/projects (tests).`,
 };
 
 start(import.meta.url, FORM);

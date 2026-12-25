@@ -13,11 +13,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { RECORD_COMMENT } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
 import { cap } from "../plugins/annetaan/skills/pr-humans/scripts/pure/cap.ts";
 import {
   bySessionStart,
+  humanTurns,
   matchSession,
   type Session,
+  type SessionLog,
 } from "../plugins/annetaan/skills/pr-humans/scripts/pure/gather.ts";
 import {
   checkboxEvents,
@@ -27,7 +30,6 @@ import {
 } from "../plugins/annetaan/skills/pr-humans/scripts/pure/github.ts";
 import { knownValues, lint } from "../plugins/annetaan/skills/pr-humans/scripts/pure/privacy.ts";
 import {
-  MARKER,
   pickRecord,
   previousBody,
   recordedBy,
@@ -81,6 +83,8 @@ writeFileSync(
     'case "$*" in',
     '  "repo view"*) echo \'{"nameWithOwner":"o/r"}\' ;;',
     '  "api graphql"*"pullRequest(number"*) cat "$FAKE/pr.json" ;;',
+    '  "api graphql"*"issueOrPullRequest(number"*"n=7") cat "$FAKE/row.json" ;;',
+    '  "api graphql"*"issueOrPullRequest(number"*) cat "$FAKE/not-a-pull-request.json" ;;',
     '  "api graphql"*"issue(number"*) cat "$FAKE/issue.json" ;;',
     '  "api user") echo \'{"login":"me"}\' ;;',
     '  "api --paginate"*) cat "$FAKE/comments.json" ;;',
@@ -314,68 +318,66 @@ const twolinks = writeRows("twolinks", [
   link(8),
 ]);
 
-const unicodeLogs = join(tmp, "unicode");
-mkdirSync(unicodeLogs);
 const lineSeparator = String.fromCodePoint(0x2028);
 const ideographicSpace = String.fromCodePoint(0x3000);
-const separated = join(unicodeLogs, "separated.jsonl");
-writeFileSync(
-  separated,
-  [user(`first${lineSeparator}second`), user("third")].map((row) => JSON.stringify(row)).join("\n"),
-);
 
-type Turns = { readonly turns: readonly Record<string, unknown>[] };
+const logOf = (path: string): SessionLog => humanTurns(readFileSync(path, "utf8"));
 
-const sessionsOf = (path: string): Record<string, unknown> & Turns =>
-  parsed(prHumans(["sessions-of", path])) as Record<string, unknown> & Turns;
+const kinds = (log: SessionLog): readonly string[] => log.turns.map((turn) => turn.kind);
 
-const kinds = (log: Turns): readonly unknown[] => log.turns.map((turn) => turn["kind"]);
-
-test("sessions-of reads the turn kinds of a session", () => {
-  const log = sessionsOf(mainLog);
-  assert.equal(log["entrypoint"], "cli");
-  assert.deepEqual(log["branches"], ["feat/x"]);
-  assert.deepEqual(log["prLinks"], [{ repo: "o/r", number: 7, at: "2026-11-16T01:00:02Z" }]);
-  assert.deepEqual(kinds(log), ["message", "command", "answer", "refusal", "interrupt"]);
-  assert.equal(log.turns[0]?.["text"], "Add the export button");
-  assert.equal(log.turns[1]?.["command"], "/annetaan:workflow");
-  assert.equal(log.turns[1]?.["args"], "export button");
-  assert.deepEqual(log.turns[2]?.["answers"], [
-    { question: "Approve the design?", answer: "Approve" },
-  ]);
-  assert.match(String(log.turns[3]?.["text"]), /use CSV/u);
-  assert.ok(!("talk" in log) && !("cwds" in log), "talk and cwds not printed");
+test("humanTurns reads the turn kinds of a session", () => {
+  const log = logOf(mainLog);
+  assert.equal(log.entrypoint, "cli");
+  assert.deepEqual(log.branches, ["feat/x"]);
+  assert.deepEqual(log.prLinks, [{ repo: "o/r", number: 7, at: "2026-11-16T01:00:02Z" }]);
+  const [message, called, answered, refusal, interrupt, ...rest] = log.turns;
+  assert.deepEqual(rest, []);
+  assert.ok(message?.kind === "message");
+  assert.equal(message.text, "Add the export button");
+  assert.ok(called?.kind === "command");
+  assert.equal(called.command, "/annetaan:workflow");
+  assert.equal(called.args, "export button");
+  assert.ok(answered?.kind === "answer");
+  assert.deepEqual(answered.answers, [{ question: "Approve the design?", answer: "Approve" }]);
+  assert.ok(refusal?.kind === "refusal");
+  assert.match(refusal.text, /use CSV/u);
+  assert.equal(interrupt?.kind, "interrupt");
 });
 
-test("sessions-of reads a log with CRLF line ends as with LF", () => {
-  const crlf = join(unicodeLogs, "crlf.jsonl");
-  writeFileSync(crlf, readFileSync(mainLog, "utf8").replaceAll("\n", "\r\n"));
-  assert.deepEqual(sessionsOf(crlf), sessionsOf(mainLog));
+test("humanTurns reads a log with CRLF line ends as with LF", () => {
+  const lf = readFileSync(mainLog, "utf8");
+  assert.deepEqual(humanTurns(lf.replaceAll("\n", "\r\n")), humanTurns(lf));
 });
 
-test("sessions-of leaves runs of pr-humans out", () => {
-  assert.deepEqual(kinds(sessionsOf(afterrun)), ["message", "command"]);
-  assert.deepEqual(sessionsOf(skillrun).turns, []);
-  assert.deepEqual(kinds(sessionsOf(otherskill)), ["message"]);
-  assert.deepEqual(kinds(sessionsOf(cmdbetween)), ["message", "command"]);
+test("humanTurns leaves runs of pr-humans out", () => {
+  assert.deepEqual(kinds(logOf(afterrun)), ["message", "command"]);
+  assert.deepEqual(logOf(skillrun).turns, []);
+  assert.deepEqual(kinds(logOf(otherskill)), ["message"]);
+  assert.deepEqual(kinds(logOf(cmdbetween)), ["message", "command"]);
 });
 
-test("sessions-of keeps two pr-links in order with their time", () => {
-  const links = sessionsOf(twolinks)["prLinks"] as readonly Record<string, unknown>[];
+test("humanTurns keeps two pr-links in order with their time", () => {
+  const links = logOf(twolinks).prLinks;
   assert.deepEqual(
-    links.map((l) => [l["repo"], l["number"]]),
+    links.map((l) => [l.repo, l.number]),
     [
       ["o/r", 7],
       ["o/r", 8],
     ],
   );
-  assert.ok(String(links[0]?.["at"]) < String(links[1]?.["at"]));
+  assert.ok(String(links[0]?.at) < String(links[1]?.at));
 });
 
-test("sessions-of keeps a message holding U+2028 as one turn", () => {
-  const log = sessionsOf(separated);
+test("humanTurns keeps a message holding U+2028 as one turn", () => {
+  const log = humanTurns(
+    [user(`first${lineSeparator}second`), user("third")]
+      .map((row) => JSON.stringify(row))
+      .join("\n"),
+  );
   assert.deepEqual(kinds(log), ["message", "message"]);
-  assert.equal(log.turns[0]?.["text"], `first${lineSeparator}second`);
+  const [first] = log.turns;
+  assert.ok(first?.kind === "message");
+  assert.equal(first.text, `first${lineSeparator}second`);
 });
 
 const graphqlPullRequest = (comments: readonly unknown[]) => ({
@@ -455,22 +457,29 @@ const plain = {
 };
 const othersRecord = {
   author: { login: "other" },
-  body: `${MARKER}\nx`,
+  body: `${RECORD_COMMENT}\n\nx`,
   createdAt: "2026-11-16T03:00:00Z",
+};
+const mentionsMarker = {
+  author: { login: "me" },
+  body: `I read the ${RECORD_COMMENT} comment`,
+  createdAt: "2026-11-16T05:00:00Z",
 };
 const mine = {
   author: { login: "me" },
-  body: `${MARKER}\n## H\nbody`,
+  body: `${RECORD_COMMENT}\n\n## H\nbody`,
   createdAt: "2026-11-16T04:00:00Z",
 };
 
 test("gather writes the sessions, the reports and previous.md", () => {
   writeFileSync(
     join(fake, "pr.json"),
-    JSON.stringify(graphqlPullRequest([plain, othersRecord, mine])),
+    JSON.stringify(graphqlPullRequest([plain, othersRecord, mine, mentionsMarker])),
   );
   const out = join(tmp, "gathered");
   const summary = parsed(prHumans(["gather", "7", "--out", out], { cwd: repo }));
+  assert.equal(summary["status"], "ok");
+  assert.equal(summary["number"], 7);
   assert.equal(summary["previous"], true);
   assert.deepEqual(summary["issues"], [5]);
   assert.equal(summary["dir"], out);
@@ -511,7 +520,7 @@ test("gather writes the sessions, the reports and previous.md", () => {
   >;
   assert.deepEqual(
     (github["comments"] as readonly Record<string, unknown>[]).map((c) => c["body"]),
-    ["just a comment"],
+    ["just a comment", mentionsMarker.body],
   );
   assert.deepEqual(github["events"], [{ __typename: "LabeledEvent", actor: "me", label: "x" }]);
 
@@ -718,16 +727,20 @@ test("cap counts code points", () => {
 });
 
 test("recordedBy, pickRecord and previousBody read the marker comment", () => {
-  const me = { author: { login: "me" }, body: `${MARKER}\nx` };
-  const other = { author: { login: "other" }, body: `${MARKER}\nx` };
+  const me = { author: { login: "me" }, body: `${RECORD_COMMENT}\n\nx` };
+  const other = { author: { login: "other" }, body: `${RECORD_COMMENT}\n\nx` };
   const note = { author: { login: "other" }, body: "just a comment" };
   assert.equal(recordedBy([note, me, other], "me"), "me");
   assert.equal(recordedBy([note, other], "me"), "other");
   assert.equal(recordedBy([note], "me"), null);
 
-  const rme = { id: 1, user: { login: "me" }, body: `${MARKER}\nx` };
-  const rot = { id: 2, user: { login: "other" }, body: `${MARKER}\nx` };
-  const rpl = { id: 3, user: { login: "me" }, body: "no marker" };
+  const mention = { author: { login: "me" }, body: `see ${RECORD_COMMENT} above` };
+  assert.equal(recordedBy([mention], "me"), null);
+  assert.equal(previousBody([mention], "me"), null);
+
+  const rme = { id: 1, user: { login: "me" }, body: `${RECORD_COMMENT}\n\nx` };
+  const rot = { id: 2, user: { login: "other" }, body: `${RECORD_COMMENT}\n\nx` };
+  const rpl = { id: 3, user: { login: "me" }, body: `not first: ${RECORD_COMMENT}` };
   const onlyMine = pickRecord([rpl, rme], "me");
   assert.deepEqual(
     onlyMine.mine.map((c) => c.id),
@@ -743,7 +756,7 @@ test("recordedBy, pickRecord and previousBody read the marker comment", () => {
   assert.deepEqual(pickRecord([rpl], "me"), { mine: [], others: [] });
 
   const previous = previousBody(
-    [note, other, { author: { login: "me" }, body: `${MARKER}\n## H\nbody` }],
+    [note, other, { author: { login: "me" }, body: `${RECORD_COMMENT}\n\n## H\nbody` }],
     "me",
   );
   assert.equal(previous, "## H\nbody\n");
@@ -762,15 +775,24 @@ const draft = (name: string, comment: string | null, sessions?: string): string 
   return dir;
 };
 
-const refused = (args: readonly string[], want: readonly string[], options = {}): void => {
-  const out = parsed(prHumans(args, options));
-  assert.equal(out["status"], "stop");
-  assert.equal(out["number"], 7);
-  assert.deepEqual(out["problems"], want);
+const postedBody = (): unknown =>
+  (JSON.parse(readFileSync(join(fake, "payload.json"), "utf8")) as Record<string, unknown>)["body"];
+
+const stopOf = (ran: Ran, reason: string): Record<string, unknown> => {
+  const { message, ...rest } = parsed(ran);
+  assert.equal(rest["status"], "stop");
+  assert.equal(rest["reason"], reason);
+  assert.equal(rest["number"], 7);
+  assert.ok(typeof message === "string" && message !== "");
+  return rest;
+};
+
+const refused = (args: readonly string[], problems: readonly string[], options = {}): void => {
+  assert.deepEqual(stopOf(prHumans(args, options), "private")["problems"], problems);
   assert.equal(ghCalls(), "", "the fake gh was called");
 };
 
-test("post refuses a local path, a known cwd and a missing or empty draft", () => {
+test("post stops at a local path, a known cwd and every problem at once", () => {
   refused(["post", "7", draft("post1", "from /Users/me/x\n")], ["local-path"]);
   refused(
     [
@@ -784,13 +806,23 @@ test("post refuses a local path, a known cwd and a missing or empty draft", () =
     ],
     ["local-path"],
   );
-  const empty = draft("post4", null);
-  refused(["post", "7", empty], ["no-draft"]);
-  writeFileSync(join(empty, "comment.md"), "  \n");
-  refused(["post", "7", empty], ["no-draft"]);
+  refused(
+    ["post", "7", draft("post5", "thanks @someone, a.jsonl in /tmp/x\n")],
+    ["local-path", "session-id", "mention"],
+  );
 });
 
-test("post refuses the directory it was given and the home directory", () => {
+test("post stops at a missing or empty draft", () => {
+  const empty = draft("post4", null);
+  const none = { status: "stop", reason: "no-draft", number: 7 };
+  assert.deepEqual(stopOf(prHumans(["post", "7", empty]), "no-draft"), none);
+  assert.equal(ghCalls(), "");
+  writeFileSync(join(empty, "comment.md"), "  \n");
+  assert.deepEqual(stopOf(prHumans(["post", "7", empty]), "no-draft"), none);
+  assert.equal(ghCalls(), "");
+});
+
+test("post stops at the directory it was given and the home directory", () => {
   const dir = draft("notes", `see ${join(tmp, "notes")}\n`);
   refused(["post", "7", "notes"], ["local-path"], { cwd: tmp });
   writeFileSync(join(dir, "comment.md"), `see ${realpathSync(dir)}\n`);
@@ -805,16 +837,13 @@ test("post creates the comment with the marker in front", () => {
   writeFileSync(join(fake, "comments.json"), "[[]]");
   const out = parsed(prHumans(["post", "7", "notes"], { cwd: tmp }));
   assert.deepEqual(out, {
+    status: "ok",
     number: 7,
     action: "created",
     url: "https://github.com/o/r/pull/7#issuecomment-1",
   });
   assert.match(ghCalls(), /^api -X POST repos\/o\/r\/issues\/7\/comments --input -$/mu);
-  const payload = JSON.parse(readFileSync(join(fake, "payload.json"), "utf8")) as Record<
-    string,
-    unknown
-  >;
-  assert.equal(payload["body"], `${MARKER}\nreview notes decided it`);
+  assert.equal(postedBody(), `${RECORD_COMMENT}\n\nreview notes decided it`);
 });
 
 test("post updates this account's own comment", () => {
@@ -823,7 +852,7 @@ test("post updates this account's own comment", () => {
     JSON.stringify([
       [
         { id: 10, user: { login: "other" }, body: "plain" },
-        { id: 11, user: { login: "me" }, body: `${MARKER}\nold` },
+        { id: 11, user: { login: "me" }, body: `${RECORD_COMMENT}\n\nold` },
       ],
     ]),
   );
@@ -835,11 +864,98 @@ test("post updates this account's own comment", () => {
 test("post stops when only another account recorded the pull request", () => {
   writeFileSync(
     join(fake, "comments.json"),
-    JSON.stringify([[{ id: 12, user: { login: "other" }, body: `${MARKER}\nx` }]]),
+    JSON.stringify([[{ id: 12, user: { login: "other" }, body: `${RECORD_COMMENT}\n\nx` }]]),
   );
-  const out = parsed(prHumans(["post", "7", draft("byother", "new words\n")]));
-  assert.deepEqual(out["problems"], ["recorded-by-other"]);
+  const ran = prHumans(["post", "7", draft("byother", "new words\n")]);
+  assert.deepEqual(stopOf(ran, "recorded-by-other"), {
+    status: "stop",
+    reason: "recorded-by-other",
+    number: 7,
+  });
   assert.doesNotMatch(ghCalls(), /-X (?:PATCH|POST)/u);
+});
+
+writeFileSync(
+  join(fake, "not-a-pull-request.json"),
+  JSON.stringify({
+    data: {
+      viewer: { login: "me" },
+      repository: { issueOrPullRequest: { __typename: "Issue" } },
+    },
+  }),
+);
+
+const targetsWith = (
+  comments: readonly unknown[],
+  numbers: readonly string[] = ["7"],
+): Record<string, unknown> => {
+  const pull = {
+    __typename: "PullRequest",
+    number: 7,
+    title: "Export button",
+    state: "OPEN",
+    url: "https://github.com/o/r/pull/7",
+    comments: { nodes: comments },
+  };
+  writeFileSync(
+    join(fake, "row.json"),
+    JSON.stringify({
+      data: { viewer: { login: "me" }, repository: { issueOrPullRequest: pull } },
+    }),
+  );
+  return parsed(prHumans(["targets", ...numbers]));
+};
+
+const row = (by: "me" | "other" | null) => ({
+  number: 7,
+  title: "Export button",
+  state: "OPEN",
+  url: "https://github.com/o/r/pull/7",
+  recordedBy: by,
+});
+
+test("targets prints each pull request with who recorded it", () => {
+  assert.deepEqual(targetsWith([plain, mentionsMarker], ["7", "8"]), {
+    status: "ok",
+    repo: "o/r",
+    prs: [row(null)],
+    notPullRequests: [8],
+  });
+  assert.deepEqual(targetsWith([othersRecord])["prs"], [row("other")]);
+  assert.deepEqual(targetsWith([othersRecord, mine])["prs"], [row("me")]);
+});
+
+test("the comment post creates is this account's record for targets, gather and the next post", () => {
+  const written = "## How people took part\n\n**Origin**\n- a request [confirmed: the issue]\n";
+  writeFileSync(join(fake, "comments.json"), "[[]]");
+  assert.equal(parsed(prHumans(["post", "7", draft("first", written)]))["action"], "created");
+  const created = {
+    author: { login: "me" },
+    body: postedBody(),
+    createdAt: "2026-11-16T06:00:00Z",
+  };
+
+  assert.deepEqual(targetsWith([plain, created])["prs"], [row("me")]);
+
+  writeFileSync(join(fake, "pr.json"), JSON.stringify(graphqlPullRequest([plain, created])));
+  const out = join(tmp, "again");
+  const summary = parsed(prHumans(["gather", "7", "--out", out], { cwd: repo }));
+  assert.equal(summary["previous"], true);
+  assert.equal(readFileSync(join(out, "previous.md"), "utf8"), written);
+  const github = JSON.parse(readFileSync(join(out, "github.json"), "utf8")) as PullRequestView;
+  assert.deepEqual(
+    github.comments.map((comment) => comment.body),
+    ["just a comment"],
+  );
+
+  writeFileSync(
+    join(fake, "comments.json"),
+    JSON.stringify([[{ id: 21, user: { login: "me" }, body: created.body }]]),
+  );
+  writeFileSync(join(out, "comment.md"), "## How people took part\n\nrewritten\n");
+  assert.equal(parsed(prHumans(["post", "7", out]))["action"], "updated");
+  assert.match(ghCalls(), /^api -X PATCH repos\/o\/r\/issues\/comments\/21 --input -$/mu);
+  assert.equal(postedBody(), `${RECORD_COMMENT}\n\n## How people took part\n\nrewritten`);
 });
 
 test("parseNumbers reads a number or a range, with or without #, either way round", () => {
