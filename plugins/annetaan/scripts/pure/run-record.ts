@@ -34,20 +34,36 @@ export type DesignSession =
   | { readonly runner: Extract<Runner, "agy">; readonly conversationId: string }
   | { readonly runner: Extract<Runner, "claude">; readonly conversationId: null };
 
-export type RunRecord = {
-  readonly start: string;
-  readonly entry: Entry;
-  readonly base: string;
-  readonly head: string | null;
-  readonly level: Level;
-  readonly source: Source;
-  readonly issue: number | null;
-  readonly pr: number | null;
-  readonly mode: RunMode;
-  readonly decisions: Delivery | null;
+type Shared = { readonly base: string; readonly level: Level; readonly source: Source };
+
+type Asked =
+  | { readonly mode: "ask"; readonly decisions: null }
+  | { readonly mode: Exclude<RunMode, "ask">; readonly decisions: Delivery };
+
+type IssueFields = Shared & {
+  readonly entry: "issue";
+  readonly issue: number;
   readonly designSession: DesignSession | null;
-  readonly phases: readonly PhaseEntry[];
+} & Asked;
+
+type PrMode = Extract<RunMode, "normal" | "express">;
+
+type PrFields = Shared & {
+  readonly entry: "pr";
+  readonly pr: number;
+  readonly head: string;
+  readonly mode: PrMode;
 };
+
+type Begun = { readonly start: string; readonly phases: readonly PhaseEntry[] };
+
+export type RunFields = IssueFields | PrFields;
+
+export type IssueRun = Begun & IssueFields;
+
+export type PrRun = Begun & PrFields;
+
+export type RunRecord = IssueRun | PrRun;
 
 export type RunFiles = {
   readonly design: string | null;
@@ -119,22 +135,10 @@ const VALUE_FLAGS = [
 
 const NUMBER_FLAGS = ["--issue", "--pr"] as const;
 
-const ENTRY_FLAGS: Readonly<Record<Entry, readonly string[]>> = {
-  issue: ["--issue", "--mode"],
-  pr: ["--pr", "--head", "--mode"],
-};
-
-const ENTRY_MODES: Readonly<Record<Entry, readonly RunMode[]>> = {
-  issue: RUN_MODES,
-  pr: ["normal", "express"],
-};
-
 const TAKES: Readonly<Record<Entry, string>> = {
   issue: "begin --entry issue takes --issue, --mode and, unless --mode is ask, --decisions",
   pr: "begin --entry pr takes --pr, --head and --mode normal or express",
 };
-
-const COMMON: readonly string[] = ["--entry", "--base", "--level", "--source"];
 
 const isEntry = (word: string): word is Entry => (ENTRIES as readonly string[]).includes(word);
 
@@ -143,13 +147,18 @@ const isRunMode = (word: string): word is RunMode =>
 
 const isDelivery = (word: string): word is Delivery => isDecisions(word) && word !== "ask";
 
-const delivers = (entry: Entry, mode: RunMode): boolean => entry === "issue" && mode !== "ask";
+const isPrMode = (word: unknown): word is PrMode => word === "normal" || word === "express";
+
+const askedOf = (mode: RunMode, decisions: Delivery | null): Asked | null => {
+  if (mode === "ask") {
+    return decisions === null ? { mode, decisions } : null;
+  }
+  return decisions === null ? null : { mode, decisions };
+};
 
 const isValueFlag = (word: string): boolean => (VALUE_FLAGS as readonly string[]).includes(word);
 
-export const beginFlags = (
-  args: readonly string[],
-): Omit<RunRecord, "start" | "phases"> | string => {
+export const beginFlags = (args: readonly string[]): RunFields | string => {
   const given = new Map<string, string>();
   for (let i = 0; i < args.length; i += 1) {
     const word = args[i] ?? "";
@@ -196,32 +205,23 @@ export const beginFlags = (
   if (decisions !== undefined && !isDelivery(decisions)) {
     return "begin needs --decisions issue or pr";
   }
-  const needs = [...ENTRY_FLAGS[entry], ...(delivers(entry, mode) ? ["--decisions"] : [])];
-  const allowed = new Set([...COMMON, ...needs]);
-  if (
-    !ENTRY_MODES[entry].includes(mode) ||
-    needs.some((flag) => !given.has(flag)) ||
-    [...given.keys()].some((flag) => !allowed.has(flag))
-  ) {
-    return TAKES[entry];
+  const shared = { base, level, source };
+  const issue = given.get("--issue");
+  const pr = given.get("--pr");
+  const head = given.get("--head");
+  if (entry === "issue") {
+    const asked = askedOf(mode, decisions ?? null);
+    return asked === null || issue === undefined || pr !== undefined || head !== undefined
+      ? TAKES.issue
+      : { entry, ...shared, issue: Number(issue), ...asked, designSession: null };
   }
-  const text = (flag: string): string | null => given.get(flag) ?? null;
-  const number = (flag: string): number | null => {
-    const value = given.get(flag);
-    return value === undefined ? null : Number(value);
-  };
-  return {
-    entry,
-    base,
-    head: text("--head"),
-    level,
-    source,
-    issue: number("--issue"),
-    pr: number("--pr"),
-    mode,
-    decisions: decisions ?? null,
-    designSession: null,
-  };
+  return !isPrMode(mode) ||
+    pr === undefined ||
+    head === undefined ||
+    issue !== undefined ||
+    decisions !== undefined
+    ? TAKES.pr
+    : { entry, ...shared, pr: Number(pr), head, mode };
 };
 
 export const designSessionArgs = (args: readonly string[]): DesignSession | string => {
@@ -237,14 +237,14 @@ export const designSessionArgs = (args: readonly string[]): DesignSession | stri
 
 export const HEAD_LINE = new RegExp(`^Closes #${DIGIT}+\\s*$`, "u");
 
-export const prHead = (record: Readonly<RunRecord>): readonly string[] =>
+export const prHead = (record: RunRecord): readonly string[] =>
   record.entry === "issue" ? [`Closes #${record.issue}`] : [];
 
 const textOrNull = (value: unknown): value is string | null =>
   value === null || typeof value === "string";
 
-const numberOrNull = (value: unknown): value is number | null =>
-  value === null || (typeof value === "number" && Number.isInteger(value));
+const isPositive = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value > 0;
 
 const designSessionOrNull = (value: unknown): value is DesignSession | null => {
   if (value === null) {
@@ -282,6 +282,30 @@ const isPhaseEntry = (value: unknown): value is PhaseEntry => {
 const phasesOf = (value: unknown): value is readonly PhaseEntry[] =>
   Array.isArray(value) && value.every(isPhaseEntry);
 
+type Found = Readonly<Record<string, unknown>>;
+
+const issueFieldsOf = (found: Found, shared: Shared): IssueFields | null => {
+  const { issue, mode, decisions, designSession } = found;
+  if (
+    !isPositive(issue) ||
+    typeof mode !== "string" ||
+    !isRunMode(mode) ||
+    !(decisions === null || (typeof decisions === "string" && isDelivery(decisions))) ||
+    !designSessionOrNull(designSession)
+  ) {
+    return null;
+  }
+  const asked = askedOf(mode, decisions);
+  return asked === null ? null : { entry: "issue", ...shared, issue, ...asked, designSession };
+};
+
+const prFieldsOf = (found: Found, shared: Shared): PrFields | null => {
+  const { pr, head, mode } = found;
+  return isPositive(pr) && typeof head === "string" && isPrMode(mode)
+    ? { entry: "pr", ...shared, pr, head, mode }
+    : null;
+};
+
 export const parseRecord = (text: string): RunRecord | null => {
   let parsed: unknown;
   try {
@@ -292,57 +316,28 @@ export const parseRecord = (text: string): RunRecord | null => {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     return null;
   }
-  const found: Readonly<Record<string, unknown>> = Object.fromEntries(Object.entries(parsed));
-  const {
-    start,
-    entry,
-    base,
-    head,
-    level,
-    source,
-    issue,
-    pr,
-    mode,
-    decisions,
-    designSession,
-    phases,
-  } = found;
+  const found: Found = Object.fromEntries(Object.entries(parsed));
+  const { start, entry, base, level, source, phases } = found;
   if (
     typeof start !== "string" ||
     typeof entry !== "string" ||
     !isEntry(entry) ||
     typeof base !== "string" ||
-    !textOrNull(head) ||
     typeof level !== "string" ||
     !isLevel(level) ||
     typeof source !== "string" ||
     !isSource(source) ||
-    !numberOrNull(issue) ||
-    !numberOrNull(pr) ||
-    typeof mode !== "string" ||
-    !isRunMode(mode) ||
-    !ENTRY_MODES[entry].includes(mode) ||
-    !(decisions === null || (typeof decisions === "string" && isDelivery(decisions))) ||
-    (decisions !== null) !== delivers(entry, mode) ||
-    !designSessionOrNull(designSession) ||
     !phasesOf(phases)
   ) {
     return null;
   }
-  return {
-    start,
-    entry,
-    base,
-    head,
-    level,
-    source,
-    issue,
-    pr,
-    mode,
-    decisions,
-    designSession,
-    phases,
-  };
+  const shared = { base, level, source };
+  const fields = entry === "issue" ? issueFieldsOf(found, shared) : prFieldsOf(found, shared);
+  if (fields === null) {
+    return null;
+  }
+  const record = { start, ...fields, phases };
+  return Object.keys(found).every((key) => Object.hasOwn(record, key)) ? record : null;
 };
 
 export const statusFields = (record: RunRecord, facts: RunFacts) => ({
@@ -384,7 +379,7 @@ const roundStep = (state: Readonly<ScopeState>, seats: readonly Seat[]): NextSte
   return verdict === null && seatFiles.length === 0 && !evidence ? "implement" : "seats";
 };
 
-const inScope = (record: Readonly<RunRecord>, state: Readonly<RunState>, scope: Scope): Step => ({
+const inScope = (record: RunRecord, state: Readonly<RunState>, scope: Scope): Step => ({
   next:
     scope === "merge" && state.files.merge === null
       ? "merge-task"
@@ -394,7 +389,7 @@ const inScope = (record: Readonly<RunRecord>, state: Readonly<RunState>, scope: 
 
 const outside = (next: NextStep): Step => ({ next, scope: null });
 
-const designStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): NextStep | null => {
+const designStep = (record: IssueRun, state: Readonly<RunState>): NextStep | null => {
   const { files, branch, tasks } = state;
   if (record.designSession === null) {
     return "design";
@@ -411,7 +406,7 @@ const designStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): Nex
   return null;
 };
 
-const finishStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): NextStep => {
+const finishStep = (record: IssueRun, state: Readonly<RunState>): NextStep => {
   const { files, pushed } = state;
   if (files.decisionsRecord !== null) {
     return "done";
@@ -425,7 +420,7 @@ const finishStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): Nex
   return record.decisions === null ? "done" : "decisions";
 };
 
-export const nextStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): Step => {
+export const nextStep = (record: RunRecord, state: Readonly<RunState>): Step => {
   const { progress, dirty, merging, review, pushed, files, tasks } = state;
   if (record.entry === "pr") {
     if (merging) {

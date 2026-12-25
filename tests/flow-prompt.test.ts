@@ -379,6 +379,18 @@ test("prompt: decisions on a run in mode ask exits 1", () => {
   assert.ok(!existsSync(join(W, "prompts/decisions.md")), "a refused prompt wrote its file");
 });
 
+test("prompt: decisions on a run from a pull request exits 1", () => {
+  setup();
+  const W = begun(...PR_RUN, "--level", "high", "--source", "default");
+  const result = flow("prompt", wt, "decisions");
+  assert.equal(result.status, 1);
+  assert.equal(
+    lines(result.stderr).at(-1),
+    "flow: decisions needs a run begun with --decisions issue or pr",
+  );
+  assert.ok(!existsSync(join(W, "prompts")), "a refused prompt wrote a file");
+});
+
 test("prompt: the report prompt of a run in mode ask asks for ## Approved decisions", () => {
   setup();
   begun(...askFlags, "--level", "high", "--source", "default");

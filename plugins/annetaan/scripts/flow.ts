@@ -122,7 +122,10 @@ import {
   HEAD_LINE,
   prHead,
   statusFields,
+  type Delivery,
   type DesignSession,
+  type IssueRun,
+  type RunFields,
   type RunFiles,
   type RunRecord,
 } from "./pure/run-record.ts";
@@ -142,17 +145,18 @@ flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <sou
               [--pr <n> --head <branch>] [--issue <n>] --mode <mode> [--decisions <issue|pr>]
   Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
   name it <stamp>-<start>, with -2 and on when the work-reports/ of a worktree of the clone, the main one
-  included, already holds that name, under the clone lock. Write the start, every flag and the phases (a
+  included, already holds that name, under the clone lock. Write the start, the entry's fields and the phases (a
   run from an issue opens design) to run.json. issue takes --issue, --mode ask, normal,
   express or driven, and --decisions in every mode but ask; pr takes --pr, --head and --mode normal or express.
-  mode is who the run asks; driven is an express run whose issue.sh take printed driven true. decisions is null
-  in mode ask and for pr.
-  ok    {"status":"ok","start","workdir",<every flag>,"mode","decisions","phases"}
+  mode is who the run asks; driven is an express run whose issue.sh take printed driven true.
+  The entry's fields are "entry","base","level","source" and then
+  issue: "issue","mode","decisions" (null in mode ask),"designSession" (null until flow.sh design-session)
+  pr:    "pr","head","mode"
+  ok    {"status":"ok","start","workdir",<the entry's fields>,"phases"}
   stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)
 flow.sh status <WT>
-  ok    {"status":"ok","start","entry","base","head","level","source","issue","pr",
-        "mode","decisions","designSession","phases","workdir","branch","agents","seats","progress","dirty",
-        "merging","tasks","next","files","scope"}; progress is the commits since the start; dirty is true when
+  ok    {"status":"ok","start",<the entry's fields, as begin prints them>,"phases","workdir","branch",
+        "agents","seats","progress","dirty","merging","tasks","next","files","scope"}; progress is the commits since the start; dirty is true when
         git status shows a change, merging when MERGE_HEAD exists; tasks is the names of the ### <k>. headings
         under ## Tasks in plan.md, null when plan.md is missing or does not lint; next is the step to run, one of
         design, design-file, plan-file, design-review, open-questions, detail, bring-base-in, merge-task,
@@ -170,7 +174,7 @@ flow.sh status <WT>
   stop  no-run
 flow.sh design-session <WT> <runner> [<conversationId>]
   Record which runner the design session is on, agy with its conversationId or claude; a later call replaces
-  an earlier one. It closes the design phase.
+  an earlier one. It closes the design phase. A run from a pull request has no design session and exits 1.
   ok    {"status":"ok","designSession"}
   stop  no-run
 flow.sh lint <file>
@@ -256,7 +260,7 @@ flow.sh decisions <WT> <pr>
   with --decisions pr files no issue and creates no label: it puts the section ## Run decisions, one
   ### <title> per entry with its Area: line and its four parts as #### headings, into the body of #<pr> the
   same way, in place of the section up to the next # or ## heading or Phase: or Level: line, then writes
-  decisions.json as []. None. calls no gh. A run whose decisions is null exits 1 before any gh call.
+  decisions.json as []. None. calls no gh. A run in mode ask or from a pull request exits 1 before any gh call.
   ok    {"status":"ok","filed":[{"title","number","url"}...],"reported":[<title>...],"body"}, filed with
         earlier runs included, reported the titles a pr run put in the body, [] with --decisions issue; body is
         written, unchanged, or none when nothing is filed or reported and gh is not called
@@ -534,7 +538,7 @@ export const closeSeats = (wt: string): readonly string[] => {
 const runsIn = (root: string): readonly string[] =>
   stampedIn(root).filter((name) => isFile(join(root, name, "run.json")));
 
-const begin = (wt: string, fields: Omit<RunRecord, "start" | "phases">): StatusObject => {
+const begin = (wt: string, fields: RunFields): StatusObject => {
   requireLiveWt(wt);
   const ignored = run(["git", "-C", wt, "check-ignore", "-q", "work-reports/"]);
   if (ignored.code === 1) {
@@ -587,6 +591,13 @@ const currentRun = (wt: string): { readonly workdir: string; readonly record: Ru
     throw new Failure(`${path} holds no run.json of this plugin version`);
   }
   return { workdir, record };
+};
+
+const requireIssueRun = (runRecord: RunRecord, what: string): IssueRun => {
+  if (runRecord.entry !== "issue") {
+    throw new Failure(`${what} needs a run begun with --entry issue`);
+  }
+  return runRecord;
 };
 
 const updatePhases = (workdir: string, runRecord: RunRecord, event: PhaseEvent): RunRecord => {
@@ -732,7 +743,7 @@ const status = (wt: string): StatusObject => {
   const { branch, progress, dirty, merging } = gitFacts(wt, record.start);
   const files = runFiles(workdir);
   const tasks = files.plan === null ? null : planTasks(readFileSync(files.plan, "utf8"));
-  const pushed = pushedTo(wt, branch ?? record.head);
+  const pushed = pushedTo(wt, branch ?? (record.entry === "pr" ? record.head : null));
   const step = nextStep(record, { branch, progress, dirty, merging, pushed, tasks, files, review });
   return {
     status: "ok",
@@ -742,7 +753,8 @@ const status = (wt: string): StatusObject => {
 };
 
 const designSession = (wt: string, session: DesignSession): StatusObject => {
-  const { workdir, record: runRecord } = currentRun(wt);
+  const { workdir, record: begunRecord } = currentRun(wt);
+  const runRecord = requireIssueRun(begunRecord, "design-session");
   const phases = transitionPhase(
     runRecord.phases,
     { kind: "design-session" },
@@ -1019,10 +1031,11 @@ const taskNumber = (scope: Scope | undefined): number | null => {
   return k === undefined ? null : Number(k);
 };
 
-const requireDecisionsStep = (record: Readonly<RunRecord>): void => {
-  if (record.decisions === null) {
+const requireDelivery = (runRecord: RunRecord): Delivery => {
+  if (runRecord.entry !== "issue" || runRecord.decisions === null) {
     throw new Failure("decisions needs a run begun with --decisions issue or pr");
   }
+  return runRecord.decisions;
 };
 
 type IssueView = {
@@ -1030,7 +1043,7 @@ type IssueView = {
   readonly comments: readonly { readonly body: string }[];
 };
 
-const readCutStance = (wt: string, record: Readonly<RunRecord>): CutStance => {
+const readCutStance = (wt: string, record: IssueRun): CutStance => {
   const n = String(record.issue);
   const read = run(["gh", "issue", "view", n, "--json", "labels,comments"], { cwd: wt });
   if (read.code !== 0) {
@@ -1055,14 +1068,12 @@ const writePrompt = (
   if (kind === "detail" && (k === null || k < 2)) {
     throw new Failure(`detail needs task-<k> with k of 2 or more: ${scope ?? "none"}`);
   }
-  if (kind === "design" && record.entry !== "issue") {
-    throw new Failure("design needs a run begun with --entry issue");
-  }
-  if (kind === "design-review" && record.entry !== "issue") {
-    throw new Failure("design-review needs a run begun with --entry issue");
+  const stance = kind === "design" ? readCutStance(wt, requireIssueRun(record, kind)) : null;
+  if (kind === "design-review") {
+    requireIssueRun(record, kind);
   }
   if (kind === "decisions") {
-    requireDecisionsStep(record);
+    requireDelivery(record);
   }
   const state = scope === undefined ? null : scopeState(workdirReview(workdir), scope);
   if (state !== null && state.round === 1 && (kind === "again" || kind === "respond")) {
@@ -1116,10 +1127,7 @@ const writePrompt = (
   if (record.mode === "ask") {
     holds.push("ask");
   }
-  if (kind === "design") {
-    const stance = readCutStance(wt, record);
-    holds.push(...(stance === "may" ? ["cut"] : stance === "after" ? ["after"] : []));
-  }
+  holds.push(...(stance === "may" ? ["cut"] : stance === "after" ? ["after"] : []));
   holds.push(files.notApproved === null ? "approved" : "capped");
   if (scope !== undefined && state !== null) {
     holds.push(scope, state.round === 1 ? "first" : "restart");
@@ -1214,7 +1222,7 @@ const record = (wt: string): StatusObject => {
   const line = recordLine({
     level: runRecord.level,
     source: runRecord.source,
-    designRunner: runRecord.designSession?.runner ?? "none",
+    designRunner: (runRecord.entry === "issue" ? runRecord.designSession?.runner : null) ?? "none",
     tasks: counts.tasks,
     rounds: counts.rounds,
     findings: counts.findings,
@@ -1247,7 +1255,7 @@ const record = (wt: string): StatusObject => {
 
 const decisions = (wt: string, pr: number): StatusObject => {
   const { workdir, record } = currentRun(wt);
-  requireDecisionsStep(record);
+  const delivery = requireDelivery(record);
   const path = join(workdir, DECISIONS);
   const kept = join(workdir, DECISIONS_RECORD);
   if (!isFile(path)) {
@@ -1261,7 +1269,7 @@ const decisions = (wt: string, pr: number): StatusObject => {
       { reasons },
     );
   }
-  if (record.decisions === "pr") {
+  if (delivery === "pr") {
     const body =
       entries.length === 0
         ? "none"
@@ -1378,10 +1386,7 @@ const rewriteBody = (
 
 const mergeRun = (wt: string, m: number, flags: Readonly<Record<string, string>>): StatusObject => {
   const start = performance.now();
-  const { record } = currentRun(wt);
-  if (record.entry !== "issue") {
-    throw new Failure("merge needs a run begun with --entry issue");
-  }
+  const record = requireIssueRun(currentRun(wt).record, "merge");
   const { main, branch } = gitFacts(wt, record.start);
   const read = readMerge(main, m, record.base);
   const head = field(read.pr, "headRefName");
@@ -1420,10 +1425,8 @@ const firstHeading = (path: string | null): string | null => {
 
 const impossible = (wt: string, flags: ImpossibleFlags): StatusObject => {
   requireLiveWt(wt);
-  const { workdir, record: runRecord } = currentRun(wt);
-  if (runRecord.entry !== "issue") {
-    throw new Failure("impossible needs a run begun with --entry issue");
-  }
+  const { workdir, record: begunRecord } = currentRun(wt);
+  const runRecord = requireIssueRun(begunRecord, "impossible");
   const main = worktreeList(wt)[0]?.path ?? wt;
   const heading = firstHeading(runFiles(workdir).design);
   const runner = runRecord.designSession?.runner ?? "none";

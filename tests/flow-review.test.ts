@@ -64,11 +64,11 @@ test("status prints scope and the scope's round, cap, verdict and open while the
   const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   let d = flowJson("status", wt);
-  assert.deepEqual(Object.keys(d), ["status", ...RECORD_KEYS, ...FACT_KEYS]);
+  assert.deepEqual(Object.keys(d), ["status", ...RECORD_KEYS.issue, ...FACT_KEYS]);
   assert.deepEqual([d.next, d.scope], ["design", null]);
   inWork(W);
   d = scoped("task-1");
-  assert.deepEqual(Object.keys(d), ["status", ...RECORD_KEYS, ...FACT_KEYS, ...SCOPE_KEYS]);
+  assert.deepEqual(Object.keys(d), ["status", ...RECORD_KEYS.issue, ...FACT_KEYS, ...SCOPE_KEYS]);
   assert.deepEqual(
     [d.scope, d.round, d.cap, d.verdict, d.open, d.seatFiles, d.evidence],
     ["task-1", 1, false, null, [], [], false],
