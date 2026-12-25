@@ -69,7 +69,8 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 - [deps](plugins/drive-issues/README.md#deps), of the same plugin, keeps the blocked-by relationships between your open
   issues true to what each one needs merged first, and records the files each one changes. Its dashboard issue lists the
   pairs whose changes are likely to conflict, because both change the same section of a file or one changes it widely,
-  and drive does not run those at once. The files your merge-resolver settles are the exception.
+  and drive does not run those at once. The files that `settled-files` in your
+  settings file names are the exception.
 - [settings](plugins/drive-issues/README.md#settings), of the same plugin, proposes the file drive and deps read, through a
   pull request: how many runs go at once, which issues to leave out, and which skill runs for which label.
 - [start](plugins/remote-launcher/README.md#start), the skill of the remote-launcher plugin, opens Claude Code

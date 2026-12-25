@@ -249,8 +249,8 @@ start   Opens the drive in a new tab, a plain process that runs loop. The two ar
         once. A run starts the skill that skills in the front matter of ${SETTINGS_PATH} maps its issue's
         labels to. Without that file or that list, or with one that cannot be read, start stops with settings, also
         while a live drive runs.
-        runs=<n>  how many runs go at once. Without it drive-runs, a whole number from 1 in the front matter of
-                  ${SETTINGS_PATH} on origin's default branch, and ${DEFAULT_RUNS} without that line. A drive-runs
+        runs=<n>  how many runs go at once. Without it the key runs, a whole number from 1 in the front matter
+                  of ${SETTINGS_PATH} on origin's default branch, and ${DEFAULT_RUNS} without that line. A line
                   that cannot be read stops with settings, with runs=<n> too, unless a live drive runs.
         keep=<n>  the whole percent, 0 to 100, of the 7-day usage window left unused, ${KEEP_DEFAULT} without it.
         "started"     the drive runs in a new tab.
@@ -495,7 +495,7 @@ const driveSettingsAt = (main: string, ref: string) => {
   const read = usableOf(settings);
   return "problems" in read
     ? halt("settings", read.problems.join("; "))
-    : { driveRuns: settings.driveRuns, ...read.usable };
+    : { runs: settings.runs, ...read.usable };
 };
 
 const start = (args: readonly string[]): string => {
@@ -513,7 +513,7 @@ const start = (args: readonly string[]): string => {
   if (main === null) {
     return halt("not-a-clone", "");
   }
-  const { driveRuns } = driveSettingsAt(main, originDefault(main).sha);
+  const { runs: runsSet } = driveSettingsAt(main, originDefault(main).sha);
   const auth = run(["gh", "auth", "status"]);
   if (auth.code !== 0) {
     return halt("gh-auth", (auth.stderr.trim() || auth.stdout.trim()).split("\n")[0] ?? "");
@@ -528,8 +528,8 @@ const start = (args: readonly string[]): string => {
   if (dead !== undefined) {
     refuseOccupied(dead);
   }
-  if ("problems" in driveRuns) {
-    return halt("settings", driveRuns.problems.join("; "));
+  if ("problems" in runsSet) {
+    return halt("settings", runsSet.problems.join("; "));
   }
   if (dead !== undefined) {
     core(["kill", dead.address]);
@@ -544,7 +544,7 @@ const start = (args: readonly string[]): string => {
     }
     core(["rm", ended.address]);
   }
-  const runs = asked.runs ?? driveRuns.value ?? DEFAULT_RUNS;
+  const runs = asked.runs ?? runsSet.value ?? DEFAULT_RUNS;
   const keep = asked.keep ?? KEEP_DEFAULT;
   const { terminal } = app<{ readonly terminal: string }>([
     "do",

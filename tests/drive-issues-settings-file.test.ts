@@ -30,9 +30,9 @@ const SKILLS = `skills:
 `;
 
 const FULL = `---
-drive-runs: 3
+runs: 3
 exclude-labels: [idea]
-merge-resolver-files: [a.json]
+settled-files: [a.json]
 notes: a: b
 ${SKILLS}---
 
@@ -42,9 +42,9 @@ Body: text
 const linesOf = (block: string): readonly string[] => block.trimEnd().split("\n");
 
 const PARSED: DriveSettings = {
-  driveRuns: { value: 3, lines: ["drive-runs: 3"] },
+  runs: { value: 3, lines: ["runs: 3"] },
   excludeLabels: { value: ["idea"], lines: ["exclude-labels: [idea]"] },
-  settledFiles: { value: ["a.json"], lines: ["merge-resolver-files: [a.json]"] },
+  settledFiles: { value: ["a.json"], lines: ["settled-files: [a.json]"] },
   skills: {
     value: [
       {
@@ -67,7 +67,7 @@ const PARSED: DriveSettings = {
 const at = (problem: string): string => `.claude/drive-issues-settings.md: ${problem}`;
 
 const NOTHING_BUT = (problem: string): DriveSettings => ({
-  driveRuns: { value: null, lines: [] },
+  runs: { value: null, lines: [] },
   excludeLabels: { value: [], lines: [] },
   settledFiles: { value: [], lines: [] },
   skills: { problems: [at(problem)], lines: [] },
@@ -85,12 +85,7 @@ test("parseSettings gives every key of a good file, with LF and with CRLF line e
 
 test("a missing file, no front matter and no skills are each one problem of skills alone", () => {
   assert.deepEqual(parseSettings(null), NOTHING_BUT("the file is missing"));
-  for (const text of [
-    "",
-    "drive-runs: 1\n",
-    "---\ndrive-runs: 1\n",
-    FULL.replace("---\n\nBody", "\nBody"),
-  ]) {
+  for (const text of ["", "runs: 1\n", "---\nruns: 1\n", FULL.replace("---\n\nBody", "\nBody")]) {
     assert.deepEqual(
       parseSettings(text),
       NOTHING_BUT("no front matter between two --- lines"),
@@ -104,25 +99,25 @@ test("a missing file, no front matter and no skills are each one problem of skil
   });
 });
 
-test("driveRuns reads a whole number from 1, and is null with no line", () => {
-  assert.deepEqual(withBlock("drive-runs: 3", "drive-runs: 12").driveRuns, {
+test("runs reads a whole number from 1, and is null with no line", () => {
+  assert.deepEqual(withBlock("runs: 3", "runs: 12").runs, {
     value: 12,
-    lines: ["drive-runs: 12"],
+    lines: ["runs: 12"],
   });
-  assert.deepEqual(withBlock("drive-runs: 3\n", "").driveRuns, { value: null, lines: [] });
+  assert.deepEqual(withBlock("runs: 3\n", "").runs, { value: null, lines: [] });
 });
 
-test("driveRuns gives a problem for any other value and for the key given twice, and no other part does", () => {
+test("runs gives a problem for any other value and for the key given twice, and no other part does", () => {
   for (const [block, problem] of [
     ...[" 0", " -1", " 1.5", " two", ' "2"', "", "\n  2", " 2\n  3"].map(
-      (value) => [`drive-runs:${value}`, "drive-runs is not a whole number from 1"] as const,
+      (value) => [`runs:${value}`, "runs is not a whole number from 1"] as const,
     ),
-    ["drive-runs: 1\ndrive-runs: 1", "drive-runs is given twice"],
-    ["drive-runs: x\ndrive-runs: 1", "drive-runs is given twice"],
+    ["runs: 1\nruns: 1", "runs is given twice"],
+    ["runs: x\nruns: 1", "runs is given twice"],
   ] as const) {
     assert.deepEqual(
-      withBlock("drive-runs: 3", block),
-      { ...PARSED, driveRuns: { problems: [at(problem)], lines: block.split("\n") } },
+      withBlock("runs: 3", block),
+      { ...PARSED, runs: { problems: [at(problem)], lines: block.split("\n") } },
       block,
     );
   }
@@ -136,9 +131,9 @@ const LISTS = [
     holds: "label names, such as [wontfix, idea]",
   },
   {
-    key: "merge-resolver-files",
+    key: "settled-files",
     field: "settledFiles",
-    line: "merge-resolver-files: [a.json]",
+    line: "settled-files: [a.json]",
     holds: "file paths, such as [package-lock.json, packages/*/version.json]",
   },
 ] as const;
@@ -170,13 +165,13 @@ for (const { key, field, line, holds } of LISTS) {
   });
 }
 
-test("usableOf gives the three values, or the problems of their parts in order, whatever drive-runs holds", () => {
+test("usableOf gives the three values, or the problems of their parts in order, whatever runs holds", () => {
   const given = (...lines: readonly string[]) =>
     usableOf(parseSettings(["---", ...lines, "---", ""].join("\n")));
   const skills = ["skills:", "  - label: bug", "    skill: acme:fix", "    for: A fault"];
   const good = [
     "exclude-labels: [idea]",
-    "merge-resolver-files: [a.json]",
+    "settled-files: [a.json]",
     ...skills,
     "    default: true",
   ];
@@ -186,7 +181,7 @@ test("usableOf gives the three values, or the problems of their parts in order, 
     skills: [{ label: "bug", skill: "acme:fix", for: "A fault", default: true }],
   };
   assert.deepEqual(given(...good), { usable });
-  assert.deepEqual(given("drive-runs: none", ...good), { usable });
+  assert.deepEqual(given("runs: none", ...good), { usable });
   assert.deepEqual(given("exclude-labels: a"), {
     problems: [
       at("exclude-labels is not a list of label names, such as [wontfix, idea]"),
@@ -305,7 +300,7 @@ test("the reserved labels are those the skills of both plugins use", () => {
 test("this repository's settings file has no problem and runs annetaan:ex-workflow on every issue", () => {
   const settings = parseSettings(readFileSync(join(ROOT, SETTINGS_PATH), "utf8"));
   assert.ok("usable" in usableOf(settings));
-  assert.ok("value" in settings.driveRuns);
+  assert.ok("value" in settings.runs);
   assert.ok("value" in settings.skills);
   assert.deepEqual(
     settings.skills.value.map(({ skill }) => skill),
@@ -313,7 +308,7 @@ test("this repository's settings file has no problem and runs annetaan:ex-workfl
   );
 });
 
-test("this repository's merge-resolver-files names exactly the files the merge resolver settles", () => {
+test("this repository's settled-files names exactly the files the merge resolver settles", () => {
   const { settledFiles } = parseSettings(readFileSync(join(ROOT, SETTINGS_PATH), "utf8"));
   assert.ok("value" in settledFiles, JSON.stringify(settledFiles));
   const listed = spawnSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" });

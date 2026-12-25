@@ -106,7 +106,7 @@ ok      {"status":"ok","report"}: the finished text, with the issues not judged 
         the issues labelled, the issues that wait on the user, and the dashboard's URL
 Stops: {"status":"stop","reason","message"}, each with no edge, no record and no label of a skill written, with reason
   settings  ${SETTINGS_PATH} is missing or has no skills list, or exclude-labels,
-            merge-resolver-files or skills in it cannot be read
+            settled-files or skills in it cannot be read
   locked    another run holds the lock, or the lock could not be taken
   lost      the run's lock lapsed, or another run holds it now
   cycle     the needs close a cycle with the edges on GitHub
@@ -136,12 +136,13 @@ a person or another skill drew stays. One a person removed stays off until the t
 Likely conflicts: the pairs of the set whose changes to a file are likely to conflict: both change the same section of
 it, or one changes it widely. A directory covers every path under it. Two changes that only add to a file, an addition
 beside a section, and two different sections do not conflict. A file a record names with no scope changes in a part
-the issue's text does not say, and conflicts only with a wide change. A file a merge-resolver-files pattern in
-${SETTINGS_PATH} on origin's default branch matches conflicts for no pair. A pattern matches a whole path, * any run of
-characters except /, such as merge-resolver-files: [package-lock.json, packages/*/version.json]. The records keep every
-file. An issue is compared by the latest comment, by any skill, that lists files for its present title and body, such as
-the design comment of workflow, and with no such comment by its record. A run never writes such a comment. The dashboard
-lists the pairs as of the run, and drive compares the same files when it picks.
+the issue's text does not say, and conflicts only with a wide change. settled-files in ${SETTINGS_PATH} on
+origin's default branch names the files whose conflicts the repository settles without a person: they count as no
+conflict for any pair. A pattern matches a whole path, * any run of characters except /, such as
+settled-files: [package-lock.json, packages/*/version.json]. The records keep every file. An issue is compared by the
+latest comment, by any skill, that lists files for its present title and body, such as the design comment of workflow,
+and with no such comment by its record. A run never writes such a comment. The dashboard lists the pairs as of the run,
+and drive compares the same files when it picks.
 
 The dashboard: one open issue labelled ${DEPS_DASHBOARD_LABEL}, titled "${DEPS_DASHBOARD.title}". A run keeps the lowest open one,
 reopens the lowest closed one when none is open, creates one when none exists, and closes every other open one with

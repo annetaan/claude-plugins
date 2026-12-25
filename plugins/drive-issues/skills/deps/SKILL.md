@@ -33,9 +33,9 @@ interpreter in front. `deps.sh --help` gives the details.
   in the set as any other.
 - **The settings** are three keys in the front matter of `.claude/drive-issues-settings.md`, read from origin's default
   branch only. `exclude-labels: [wontfix, idea]` leaves issues out by label.
-  `merge-resolver-files: [package-lock.json, packages/*/version.json]` names the files the repository's
-  `merge-resolver` settles, which count as no conflict between two issues: each item matches a whole path, and `*` any
-  run of characters except `/`. `skills` maps labels to the skills `drive` runs.
+  `settled-files: [package-lock.json, packages/*/version.json]` names the files whose conflicts the
+  repository settles without a person, so that they count as no conflict between two issues: each item matches a whole
+  path, and `*` any run of characters except `/`. `skills` maps labels to the skills `drive` runs.
   The skill reads no other key of the file. `skills` is needed: no file, no front matter or no `skills` stops the run,
   and so does a key of the three that cannot be read. Without the other two, nothing is excluded and no file is
   settled. `/drive-issues:settings` proposes the file in a pull request that the user merges, and this skill never

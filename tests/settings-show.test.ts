@@ -223,9 +223,9 @@ test("showFields gives kept [] with no file, no front matter or an unreadable br
   assert.deepEqual(showFields({ problem: "offline" }, null, today)["kept"], []);
 });
 
-test("showFields gives the lines of drive-runs and of a skills list in kept, verbatim and in file order, good or bad", () => {
+test("showFields gives the lines of the keys it does not set in kept, verbatim and in file order, good or bad", () => {
   const kept = [
-    "drive-runs:  3",
+    "seats:  3",
     "exclude-labels: [idea]",
     "skills:",
     "  # the default comes first",
@@ -233,8 +233,8 @@ test("showFields gives the lines of drive-runs and of a skills list in kept, ver
     "    skill: acme:fix",
     "    for: Faults",
     "    default: true",
-    "merge-resolver-files: [a.json]",
-    "drive-runs: x",
+    "owned-files: [a.json]",
+    "seats: x",
   ];
   const shown = showFields(
     {

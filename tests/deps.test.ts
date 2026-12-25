@@ -677,8 +677,8 @@ test("a setting that cannot be read stops settings with its problems and writes 
       "exclude-labels is not a list of label names, such as [wontfix, idea]",
     ],
     [
-      "merge-resolver-files: plugins/a/plugin.json",
-      "merge-resolver-files is not a list of file paths, such as [package-lock.json, packages/*/version.json]",
+      "settled-files: plugins/a/plugin.json",
+      "settled-files is not a list of file paths, such as [package-lock.json, packages/*/version.json]",
     ],
   ] as const) {
     setSetting(settingsWith(line));
@@ -714,8 +714,8 @@ test("edges an earlier run drew for conflicts come off with nothing judged, and 
   assert.deepEqual(written(), []);
 });
 
-test("the dashboard lists no pair for a file merge-resolver-files settles", () => {
-  setSetting(settingsWith("merge-resolver-files: [plugins/*/plugin.json]"));
+test("the dashboard lists no pair for a file settled-files settles", () => {
+  setSetting(settingsWith("settled-files: [plugins/*/plugin.json]"));
   const settled = "plugins/a/plugin.json";
   setup([
     judgedIssue(1, [settled, "src/a.ts"], []),

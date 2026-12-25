@@ -63,7 +63,7 @@ Run `start` once, followed by the arguments as the user typed them, such as:
 $DRIVE/scripts/drive.sh start runs=3 keep=20
 ```
 
-Without `runs=<n>` a new drive starts as many runs at once as the `drive-runs` line of `.claude/drive-issues-settings.md`
+Without `runs=<n>` a new drive starts as many runs at once as the `runs` line of `.claude/drive-issues-settings.md`
 says, or 2 with no such line.
 
 Tell its `report`, or with `stop` its `message`, and wait for no answer: the drive already runs.

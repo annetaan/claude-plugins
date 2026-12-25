@@ -218,11 +218,12 @@ request that conflicts later) runs it first, before any merge task:
 - Anything else, a non-zero exit, a conflict left, or the commit or a hook failing, puts the worktree back exactly as
   `git merge` left it, whatever the resolver wrote, and the merge task resolves every conflict under review as above.
   So a resolver settles all of a merge's conflicts or none of them.
-- The [drive-issues](../../../drive-issues/README.md#the-settings-file) plugin has a key `merge-resolver-files` in its
+- The [drive-issues](../../../drive-issues/README.md#the-settings-file) plugin has a key `settled-files` in its
   own `.claude/drive-issues-settings.md`, which lists the files the resolver settles, such as
-  `merge-resolver-files: [package-lock.json, packages/*/version.json]`. Its `deps` and `drive` read it:
-  the first lists no likely conflict over such a file, and the second holds no issue back for another over one. List only files the resolver settles: two runs that change any other file
-  at once end in a conflict it leaves to the merge task.
+  `settled-files: [package-lock.json, packages/*/version.json]`. Its `deps` and `drive` read it:
+  the first lists no likely conflict over such a file, and the second holds no issue back for another over one. List
+  only files the resolver settles: two runs that change any other file at once end in a conflict it
+  leaves to the merge task.
 
 ## Decisions
 

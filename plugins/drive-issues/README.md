@@ -79,12 +79,12 @@ and the next longest wait gets it.
 
 It never starts an issue whose changes are likely to conflict with those of an issue that is worked on, was begun when
 it was not, or was picked before it (both change the same section of a file, or one changes it widely), other than in a
-file `merge-resolver-files` lists. It reads the changes from the latest comment on the issue that lists them, such as
-the design a run posted, from the next round on and while the issue's title and body stay as they were, and from the
-deps record otherwise. A file recorded without the part that changes holds an issue back only when the other one
-changes that file widely. This saves merge work and is no guarantee: the records are predictions, a run can change more
-than its design named, and two drives can pick from different reads. Each run starts with your own settings and
-permissions.
+file that `settled-files` names, whose conflicts the repository settles without a person. It reads the changes from the
+latest comment on the issue that lists them, such as the design a run posted, from the next round on and while the
+issue's title and body stay as they were, and from the deps record otherwise. A file recorded without the part that
+changes holds an issue back only when the other one changes that file widely. This saves merge work and is no guarantee:
+the records are predictions, a run can change more than its design named, and two drives can pick from different reads.
+Each run starts with your own settings and permissions.
 
 An issue that no drive runs can keep others from starting that way, such as one labelled `doing`, one you assigned by
 hand, or one labelled `ask` that also carries `doing`, or `driving` and an assignee. While the drive has room for a run,
@@ -215,12 +215,12 @@ labels and comment, and the machine awake and online while it runs.
 /drive-issues:drive stop
 ```
 
-To give every new drive of the repository another number than 2, set `drive-runs` with [settings](#settings), a line in
+To give every new drive of the repository another number than 2, set `runs` with [settings](#settings), a line in
 the front matter of `.claude/drive-issues-settings.md`. It counts once it is merged into the default branch, the only place it is read.
 `runs=<n>` still goes first:
 
 ```yaml
-drive-runs: 1
+runs: 1
 ```
 
 A drive that runs already keeps its number until you give it `runs=<n>`: a changed line counts from the next drive. A
@@ -280,12 +280,12 @@ exclude-labels: [wontfix, idea]
 ```
 
 When the repository has a `merge-resolver` (see [the workflow README](../annetaan/skills/workflow/README.md)), name the
-files it settles in a `merge-resolver-files` line of the same front matter. Two issues that share only such files do not
+files it settles in a `settled-files` line of the same front matter. Two issues that share only such files do not
 count as likely to conflict. Each item matches a whole path, and `*` stands for any run of characters except `/`. The
 line is read and checked as `exclude-labels` is:
 
 ```yaml
-merge-resolver-files: [package-lock.json, packages/*/version.json]
+settled-files: [package-lock.json, packages/*/version.json]
 ```
 
 What it needs: gh logged in, with access to edit the repository's issues and labels, and the `claude` command on your
@@ -357,9 +357,9 @@ The other three keys may be left out:
 
 | Key | What it sets | Without it |
 | --- | --- | --- |
-| `drive-runs` | how many runs a new drive starts at once, a whole number from 1 ([drive](#drive)) | 2 |
+| `runs` | how many runs a new drive starts at once, a whole number from 1 ([drive](#drive)) | 2 |
 | `exclude-labels` | the labels of issues to leave out ([deps](#deps)) | none |
-| `merge-resolver-files` | the files that count as no conflict, because the repository's `merge-resolver` settles them ([deps](#deps)) | none |
+| `settled-files` | the files whose conflicts the repository settles without a person, so that they count as no conflict between two issues ([deps](#deps)) | none |
 
 A key of any other name is left alone.
 

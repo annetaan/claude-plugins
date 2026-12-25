@@ -234,7 +234,7 @@ const withSettings = (lines: string, body: () => void): void => {
 const NO_FRONT_MATTER = `${SETTINGS_FILE}: no front matter between two --- lines`;
 
 const withoutFrontMatter = (body: () => void): void => {
-  withFile(SETTINGS_FILE, "drive-runs: 1\n", body);
+  withFile(SETTINGS_FILE, "runs: 1\n", body);
 };
 
 const plain = (number: number, more: Partial<FakeIssue> = {}): FakeIssue => ({
@@ -831,7 +831,7 @@ test("start on a settings file with no front matter stops settings, also while a
 test("start and a round without a usable skills list stop settings, open no tab and name the file", () => {
   for (const [text, problem] of [
     [null, "the file is missing"],
-    ["---\ndrive-runs: 1\n---\n", "there is no skills list"],
+    ["---\nruns: 1\n---\n", "there is no skills list"],
     ["---\nskills:\n---\n", "skills has no entry"],
     [
       "---\nexclude-labels: idea\n---\n",
@@ -878,7 +878,7 @@ test("a round on a settings file with no front matter stops settings and starts 
   assert.deepEqual(startedIssues(serveAsked().out), [5]);
 });
 
-test("start takes runs=<n>, then drive-runs, then 2", () => {
+test("start takes runs=<n>, then the key runs, then 2", () => {
   const opens = (words: readonly string[], runs: number): void => {
     setup({ tabs: { main: ["t0"] } });
     const got = ran(["start", ...words], "t0");
@@ -888,7 +888,7 @@ test("start takes runs=<n>, then drive-runs, then 2", () => {
     ]);
     assert.equal(runsOf(got.out), String(runs));
   };
-  withSettings("drive-runs: 1\n", () => {
+  withSettings("runs: 1\n", () => {
     opens(["runs=4"], 4);
     opens([], 1);
   });
@@ -897,10 +897,10 @@ test("start takes runs=<n>, then drive-runs, then 2", () => {
   assert.equal(DEFAULT_RUNS, 2);
 });
 
-test("start with a bad drive-runs or one given twice stops settings and opens no drive", () => {
+test("start with a bad runs or one given twice stops settings and opens no drive", () => {
   const cases = [
-    ["drive-runs: x\n", `${SETTINGS_FILE}: drive-runs is not a whole number from 1`],
-    ["drive-runs: 1\ndrive-runs: 2\n", `${SETTINGS_FILE}: drive-runs is given twice`],
+    ["runs: x\n", `${SETTINGS_FILE}: runs is not a whole number from 1`],
+    ["runs: 1\nruns: 2\n", `${SETTINGS_FILE}: runs is given twice`],
   ] as const;
   for (const [lines, problem] of cases) {
     withSettings(lines, () => {
@@ -920,7 +920,7 @@ test("start with a bad drive-runs or one given twice stops settings and opens no
           reason: "settings",
           message: stopMessage("settings", "start", problem),
         });
-        assert.ok(STOP_MEANINGS.settings.includes("drive-runs"));
+        assert.ok(STOP_MEANINGS.settings.includes("skills or runs cannot be read"));
         assert.deepEqual(fakeState().terminals, before);
         assert.equal(existsSync(letGoFile), false);
         assert.deepEqual(
@@ -935,8 +935,8 @@ test("start with a bad drive-runs or one given twice stops settings and opens no
   }
 });
 
-test("start with a live drive leaves its runs as they are when drive-runs changed or is bad, and runs=<n> sets them", () => {
-  for (const lines of ["drive-runs: 1\n", "drive-runs: x\n"]) {
+test("start with a live drive leaves its runs as they are when runs changed or is bad, and runs=<n> sets them", () => {
+  for (const lines of ["runs: 1\n", "runs: x\n"]) {
     withSettings(lines, () => {
       setup({ tabs: { main: ["t0"], "drive-issues": ["t1"] }, terminals: [drive()] });
       const same = ran(["start"], "t0");
@@ -951,8 +951,8 @@ test("start with a live drive leaves its runs as they are when drive-runs change
   }
 });
 
-test("a round of a live drive goes on with a bad drive-runs and keeps its runs", () => {
-  withSettings("drive-runs: x\n", () => {
+test("a round of a live drive goes on with a bad runs and keeps its runs", () => {
+  withSettings("runs: x\n", () => {
     setup({ terminals: [drive()], issues: judged([plain(5), plain(6), plain(7)]) });
     const got = serveAsked();
     assert.equal(got.out["status"], "going");
@@ -1534,7 +1534,7 @@ test("a running issue's design comment decides which issue a round starts, until
   assert.deepEqual(startedBeside("Body, edited.", "Body.", other), ["run 6"]);
 });
 
-test("a round starts an issue that shares only a file merge-resolver-files settles with a running one, and not one that shares another file too", () => {
+test("a round starts an issue that shares only a file settled-files settles with a running one, and not one that shares another file too", () => {
   setup({
     terminals: [
       drive(),
@@ -1548,7 +1548,7 @@ test("a round starts an issue that shares only a file merge-resolver-files settl
     }),
     tabs: { "drive-issues": ["t1"] },
   });
-  withSettings("merge-resolver-files: [plugins/*/plugin.json]\n", () => {
+  withSettings("settled-files: [plugins/*/plugin.json]\n", () => {
     const got = serveAsked();
     assert.deepEqual(hcCalls(got.calls, "run"), [
       runArgs({
@@ -1561,9 +1561,9 @@ test("a round starts an issue that shares only a file merge-resolver-files settl
   });
 });
 
-test("a round with a malformed merge-resolver-files stops settings and starts nothing", () => {
+test("a round with a malformed settled-files stops settings and starts nothing", () => {
   setup({ terminals: [drive()], issues: judged([plain(5)]) });
-  withSettings("merge-resolver-files: plugins/a/plugin.json\n", () => {
+  withSettings("settled-files: plugins/a/plugin.json\n", () => {
     const got = serveAsked();
     assert.deepEqual(got.out, {
       status: "stop",
@@ -1571,7 +1571,7 @@ test("a round with a malformed merge-resolver-files stops settings and starts no
       message: stopMessage(
         "settings",
         "serve",
-        ".claude/drive-issues-settings.md: merge-resolver-files is not a list of file paths, such as [package-lock.json, packages/*/version.json]",
+        ".claude/drive-issues-settings.md: settled-files is not a list of file paths, such as [package-lock.json, packages/*/version.json]",
       ),
     });
     assert.deepEqual(hcCalls(got.calls, "run"), []);

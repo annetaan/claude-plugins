@@ -9,9 +9,9 @@ import { entry, Failure, statusLine, UsageError } from "../../../scripts/status.
 const USAGE = `usage: settings.sh show <dir>            the settings of the clone at <dir>, read from ${SETTINGS_PATH}
                                          on origin's default branch: ref, origin/<branch>, or null when that branch
                                          cannot be read, and warning then says why; file, whether the file is there; and
-                                         driveRuns, excludeLabels, settledFiles and skills, each with lines, every front
+                                         runs, excludeLabels, settledFiles and skills, each with lines, every front
                                          matter line of its key, verbatim and in file order, and value or problems.
-                                         driveRuns is null and the two lists are empty with no line. skills without
+                                         runs is null and the two lists are empty with no line. skills without
                                          an entry is a problem
        settings.sh skill <dir> <skill>   path, the SKILL.md of <plugin>:<skill> or <skill> as installed for the clone at
                                          <dir>, or null when it is not installed

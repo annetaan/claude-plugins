@@ -334,7 +334,7 @@ each, the rest once unless the list below says otherwise. Other choices keep the
   observation `takerUnassignedInGap` shows that it happens.
 - A person who labels an issue nobody holds `doing` without assigning it, in the seconds between a claim's first read
   and its assignment. The drive starts nothing, but its login stays assigned.
-- More than one file, a directory that covers a path, the files the `merge-resolver` settles, and the needs between
+- More than one file, a directory that covers a path, the files of `settled-files`, and the needs between
   issues. `tests/deps-graph.test.ts` checks them.
 - The order inside a rank of the pick: the issue that unlocks the most first, then the fewest conflicts, the one issue
   that waited longest, once that is 12 hours, before the others, the place it keeps behind a drive's run, and the slot

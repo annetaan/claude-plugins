@@ -31,10 +31,10 @@ runners:
   workflow-design: agy
 express: true
 decisions: pr
-drive-runs: 3
+seats: 3
 exclude-labels: [idea]
 merge-resolver:  bash x.sh${" "}
-merge-resolver-files: [a.json]
+owned-files: [a.json]
 notes: a: b
   - first
 
@@ -60,10 +60,10 @@ const PARSED: Settings = {
   },
   mergeResolver: "bash x.sh",
   kept: [
-    "drive-runs: 3",
+    "seats: 3",
     "exclude-labels: [idea]",
     "merge-resolver:  bash x.sh ",
-    "merge-resolver-files: [a.json]",
+    "owned-files: [a.json]",
     "notes: a: b",
     "  - first",
     "  - second",
@@ -170,17 +170,17 @@ test("an unknown runner role leaves run valid with the role named, and every oth
   });
 });
 
-test("the keys of the drive-issues plugin stand in kept as they are, good or bad", () => {
+test("the keys that the settings skill does not set stand in kept as they are, whatever they hold", () => {
   const blocks = [
-    "drive-runs: x",
-    "drive-runs: 1\ndrive-runs: 2",
+    "seats: x",
+    "seats: 1\nseats: 2",
     "exclude-labels: idea",
-    "merge-resolver-files: a.json",
+    "owned-files: a.json",
     "skills:\n  - label: bug\n    skill: acme:fix",
   ];
   for (const block of blocks) {
     assert.deepEqual(
-      parseSettings(withLine("drive-runs: 3", block)),
+      parseSettings(withLine("seats: 3", block)),
       { ...PARSED, kept: [...block.split("\n"), ...PARSED.kept.slice(1)] },
       block,
     );
@@ -388,7 +388,7 @@ test("a comment line inside a block leaves the lines below it in the block", () 
 });
 
 test("a comment line above a key stays a line of its own in kept", () => {
-  assert.deepEqual(parseSettings(withLine("drive-runs: 3\n", "drive-runs: 3\n# labels\n")), {
+  assert.deepEqual(parseSettings(withLine("seats: 3\n", "seats: 3\n# labels\n")), {
     ...PARSED,
     kept: keptWith(["# labels"]),
   });

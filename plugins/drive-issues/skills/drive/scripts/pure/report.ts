@@ -706,7 +706,7 @@ export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
   "not-a-clone": "this session does not run inside a git clone",
   "gh-auth": "gh is not logged in, and gh auth login logs in",
   "not-drive": "serve ran outside the drive terminal",
-  settings: `${SETTINGS_PATH} on the default branch is missing or has no skills list, or its exclude-labels, merge-resolver-files, skills or drive-runs cannot be read`,
+  settings: `${SETTINGS_PATH} on the default branch is missing or has no skills list, or its exclude-labels, settled-files, skills or runs cannot be read`,
   herdr: "Herdr.app or herdr-core refused a step, or Herdr.app is not running",
   failing: `its rounds have failed for ${FAILING_LIMIT_MS / 60_000} minutes`,
   stopped: "it was asked to stop, and none of its runs is left",

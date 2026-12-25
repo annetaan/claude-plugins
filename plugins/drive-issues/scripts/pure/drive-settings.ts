@@ -18,7 +18,7 @@ const problemsOf = (parts: readonly Read<unknown>[]): readonly string[] =>
   parts.flatMap((part) => ("problems" in part ? part.problems : []));
 
 export type DriveSettings = {
-  readonly driveRuns: Read<number | null>;
+  readonly runs: Read<number | null>;
   readonly excludeLabels: Read<readonly string[]>;
   readonly settledFiles: Read<readonly string[]>;
   readonly skills: Read<readonly SkillEntry[]>;
@@ -112,18 +112,18 @@ const problemsAt = (
   problems: problems.map((problem) => `${SETTINGS_PATH}: ${problem}`),
 });
 
-const driveRunsOf = (all: Entries): Read<number | null> => {
-  const { entries, lines } = givenOf(all, "drive-runs");
+const runsOf = (all: Entries): Read<number | null> => {
+  const { entries, lines } = givenOf(all, "runs");
   const [entry, ...again] = entries;
   if (entry === undefined) {
     return { lines, value: null };
   }
   if (again.length > 0) {
-    return problemsAt(lines, ["drive-runs is given twice"]);
+    return problemsAt(lines, ["runs is given twice"]);
   }
   const runs = entry.lines.length === 1 ? countOf(entry.value) : null;
   return runs === null
-    ? problemsAt(lines, ["drive-runs is not a whole number from 1"])
+    ? problemsAt(lines, ["runs is not a whole number from 1"])
     : { lines, value: runs };
 };
 
@@ -135,7 +135,7 @@ const EXCLUDE_LABELS: ListKey = {
 };
 
 const SETTLED_FILES: ListKey = {
-  key: "merge-resolver-files",
+  key: "settled-files",
   holds: "file paths, such as [package-lock.json, packages/*/version.json]",
 };
 
@@ -314,7 +314,7 @@ const skillsOf = (all: Entries, excluded: readonly string[]): Read<readonly Skil
 const settingsOf = (entries: Entries): DriveSettings => {
   const excludeLabels = listOf(entries, EXCLUDE_LABELS);
   return {
-    driveRuns: driveRunsOf(entries),
+    runs: runsOf(entries),
     excludeLabels,
     settledFiles: listOf(entries, SETTLED_FILES),
     skills: skillsOf(entries, "value" in excludeLabels ? excludeLabels.value : []),
