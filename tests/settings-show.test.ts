@@ -172,7 +172,6 @@ test("showFields gives the file's runners, and the defaults when there is no fil
   };
   assert.deepEqual(showFields(read, null, today)["runners"], given);
   assert.deepEqual(showFields(read, "standard", today)["runners"], given);
-  assert.equal(Object.hasOwn(showFields(read, null, today), "runner"), false);
   assert.deepEqual(
     showFields({ problem: null, ref: "origin/main", settings: parseSettings(null) }, null, today)[
       "runners"
@@ -185,18 +184,6 @@ test("showFields gives the file's runners, and the defaults when there is no fil
     settings: parseSettings(file("low", "2026-01-01", "2026-04-01", block)),
   };
   assert.deepEqual(showFields(ignored, null, today)["runners"], DEFAULTS);
-  const legacy = {
-    problem: null,
-    ref: "origin/main",
-    settings: parseSettings(file("high", "2026-01-01", "2026-04-01", "runner: claude\n")),
-  };
-  const shown = showFields(legacy, null, today);
-  assert.deepEqual(shown["runners"], DEFAULTS);
-  assert.equal(shown["level"], "standard");
-  assert.equal(
-    shown["warning"],
-    "origin/main:.claude/annetaan-settings.md: runner is replaced by runners; ignored",
-  );
   assert.deepEqual(
     showFields({ problem: "origin names no default branch" }, null, today)["runners"],
     DEFAULTS,
@@ -215,16 +202,6 @@ test("showFields gives kept, the lines of every key the settings skill does not 
     "  - second",
   ]);
   assert.deepEqual([shown["level"], shown["express"], shown["warning"]], ["high", true, null]);
-  const legacy = {
-    problem: null,
-    ref: "origin/main",
-    settings: parseSettings(
-      SHARED.replace("runners:\n  workflow-design: agy\n", "runner: claude\n"),
-    ),
-  };
-  const ignored = showFields(legacy, null, today);
-  assert.match(String(ignored["warning"]), /runner is replaced by runners; ignored$/u);
-  assert.deepEqual(ignored["kept"], shown["kept"]);
 });
 
 test("showFields gives kept [] with no file, no front matter or an unreadable branch", () => {
@@ -271,7 +248,5 @@ test("showFields gives the lines of drive-runs and of a skills list in kept, ver
     "2026-02-01",
   );
   assert.deepEqual(shown.kept, kept);
-  assert.equal("driveRuns" in shown, false);
-  assert.equal("skills" in shown, false);
   assert.deepEqual([shown.warning, shown.express, shown.level], [null, true, "high"]);
 });

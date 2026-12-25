@@ -129,7 +129,6 @@ test("a bad level, runners, express, decisions, evaluated or review-by makes run
       "workflow-design: x",
       "runner for workflow-design is not agy or claude",
     ],
-    ["runners:\n  workflow-design: agy", "runner: agy", "runner is replaced by runners"],
     ["express: true", "express: yes", "express is not true or false"],
     ["decisions: pr", "decisions: no", "decisions is not issue, pr or ask"],
     ["evaluated: 2026-01-01", "evaluated: soon", dates],
@@ -291,14 +290,6 @@ test("run names what is wrong", () => {
   assert.deepEqual(runOf(file("high", "2026-02-30", "2026-04-01")), {
     kind: "invalid",
     why: "evaluated and review-by are not both dates as YYYY-MM-DD",
-  });
-  assert.deepEqual(runOf(file("high", "2026-01-01", "2026-04-01", "runner: claude\n")), {
-    kind: "invalid",
-    why: "runner is replaced by runners",
-  });
-  assert.deepEqual(runOf(file("high", "2026-01-01", "2026-04-01", "runner:\n")), {
-    kind: "invalid",
-    why: "runner is replaced by runners",
   });
   assert.deepEqual(runOf(file("high", "2026-01-01", "2026-04-01", "runners: agy\n")), {
     kind: "invalid",

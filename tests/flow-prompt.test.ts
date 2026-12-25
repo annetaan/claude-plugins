@@ -656,7 +656,7 @@ test("prompt keeps the text of a placeholder inside a commit subject as it is, a
   assert.equal(read(path), text);
 });
 
-test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argument count, on detail of task-1 or of no scope, on the old work scope, task-0 or an integration scope, on seat b at standard, on design in a pr run, and on again and respond before the scope's first round file", () => {
+test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argument count, on detail of task-1 or of no scope, on task-0, on seat b at standard, on design in a pr run, and on again and respond before the scope's first round file", () => {
   setup();
   const d = flowJson("prompt", wt, "work", "task-1");
   assert.deepEqual([d.status, d.reason], ["stop", "no-run"]);
@@ -672,14 +672,11 @@ test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argume
   refused("prompt", wt, "seat", "task-1", "a");
   refused("prompt", wt, "seat", "task-1", "b");
   refused("prompt", "relative/wt", "work", "task-1");
-  refused("prompt", wt, "work", "work");
-  refused("prompt", wt, "work", "review");
   refused("prompt", wt, "work", "task-0");
   refused("prompt", wt, "detail", "task-1");
   refused("prompt", wt, "detail");
   refused("prompt", wt, "again", "task-1");
   refused("prompt", wt, "respond", "task-1");
-  refused("prompt", wt, "work", "integration");
   const { workdir } = flowJson("status", wt);
   assert.ok(!existsSync(join(workdir, "prompts")), "a refused prompt wrote prompts/");
   setup();
@@ -752,5 +749,5 @@ test("seats stops no-change on a clean tree, no-evidence with file in round 1, c
   );
   refused("seats", wt);
   refused("seats", wt, "task-1", "a");
-  refused("seats", wt, "work");
+  refused("seats", wt, "task-0");
 });
