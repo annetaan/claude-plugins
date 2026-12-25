@@ -829,9 +829,9 @@ test("clean exits 0, found exits 1, a usage error and an unknown ref exit 2", ()
   exits("removed", check(), 0);
   c = check(["--bogus"]);
   exits("usage", c, 2);
-  assert.ok(
-    c.stderr.split("\n").some((l) => l.startsWith("usage:")),
-    "usage text missing from stderr",
+  assert.equal(
+    c.stderr,
+    "usage: comments.sh [<ref>] [--library] [--all]\ncomments: unknown flag: --bogus\n",
   );
   exits("--all with a ref", check(["--all", "HEAD"]), 2);
   exits("unknown ref", check(["nosuchref"]), 2);

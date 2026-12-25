@@ -797,7 +797,11 @@ test("an unknown argument or a refused selection is a usage error", () => {
   ]) {
     const result = ran(args);
     assert.equal(result.status, 1, args.join(" "));
-    assert.match(result.stderr, /^usage: explain\.sh check/u);
+    assert.match(
+      result.stderr,
+      args[0] === "run" ? /^usage: explain\.sh run / : /^usage: explain\.sh check /u,
+      args.join(" "),
+    );
   }
   assert.deepEqual(calls(), []);
 });

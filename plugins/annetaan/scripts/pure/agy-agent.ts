@@ -5,53 +5,6 @@ export type AgyResult =
   | Readonly<{ status: "unavailable"; reason: string }>
   | Readonly<{ status: "error"; reason: string }>;
 
-export type AgyCommand =
-  | Readonly<{ kind: "start"; cwd: string; promptFile: string }>
-  | Readonly<{ kind: "resume"; id: string; cwd: string; promptFile: string }>
-  | Readonly<{ kind: "usage"; problem: string }>;
-
-const FLAGS: Readonly<Record<"start" | "resume", readonly string[]>> = {
-  start: ["--cwd", "--prompt-file"],
-  resume: ["--id", "--cwd", "--prompt-file"],
-};
-
-const usage = (problem: string): AgyCommand => ({ kind: "usage", problem });
-
-export const parseCommand = (args: readonly string[]): AgyCommand => {
-  const [kind, ...rest] = args;
-  if (kind === undefined) {
-    return usage("");
-  }
-  if (kind !== "start" && kind !== "resume") {
-    return usage(`unknown subcommand ${kind}`);
-  }
-  const known = FLAGS[kind];
-  const values = new Map<string, string>();
-  for (let i = 0; i < rest.length; i += 2) {
-    const flag = rest[i] ?? "";
-    const value = rest[i + 1];
-    if (!known.includes(flag)) {
-      return usage(`unknown flag ${flag}`);
-    }
-    if (value === undefined) {
-      return usage(`${flag} has no value`);
-    }
-    if (values.has(flag)) {
-      return usage(`${flag} given twice`);
-    }
-    values.set(flag, value);
-  }
-  const missing = known.find((flag) => !values.has(flag));
-  if (missing !== undefined) {
-    return usage(`missing ${missing}`);
-  }
-  const cwd = values.get("--cwd") ?? "";
-  const promptFile = values.get("--prompt-file") ?? "";
-  return kind === "start"
-    ? { kind, cwd, promptFile }
-    : { kind, id: values.get("--id") ?? "", cwd, promptFile };
-};
-
 const PREAMBLE =
   "You are running headless in the Antigravity CLI, in place of a Claude Code sub-agent. The role files and the prompt below were written for Claude Code: where they say Read, Grep or Glob, use your own tools for reading and searching files, and where they say Bash, use your shell. Agent, SendMessage and AskUserQuestion do not exist for you. Never use your file-editing tool: this run cannot approve it, so it is denied and the turn ends with no answer. Write files only under the directories the prompt names on its Work directory: and Scratch: lines, and only through shell commands. Your final message is all the caller receives, so end with the text your role asks you to return.";
 

@@ -2,24 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   checkList,
-  mergeFlags,
   mergeRules,
   settleDeadline,
   verdict,
   type Check,
   type RuleFacts,
 } from "../plugins/annetaan/scripts/pure/pr-checks.ts";
-
-test("mergeFlags takes --wait and --ceiling once each, in either order, and nothing else", () => {
-  assert.deepEqual(mergeFlags([]), {});
-  assert.deepEqual(mergeFlags(["--ceiling", "1", "--wait", "2"]), {
-    "--ceiling": "1",
-    "--wait": "2",
-  });
-  assert.equal(mergeFlags(["--wait", "1", "--wait", "2"]), null);
-  assert.equal(mergeFlags(["--wait"]), null);
-  assert.equal(mergeFlags(["--other", "1"]), null);
-});
 
 const squashOnly = {
   squashMergeAllowed: true,

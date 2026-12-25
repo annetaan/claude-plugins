@@ -2,23 +2,22 @@ import { cpSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { environment, git, run, type RunOptions } from "../../../scripts/command.ts";
-import { entry, Failure, UsageError, type Output } from "../../../scripts/status.ts";
+import { settled, start } from "../../../scripts/command-line.ts";
+import { command, optional, present, text, type Form } from "../../../scripts/pure/arguments.ts";
+import { Failure, type Output } from "../../../scripts/status.ts";
 import {
   addedLines,
   buildReport,
   changedPaths,
+  checkOf,
   judge,
   languageOf,
-  parseArgs,
   type Args,
   type Judged,
   type Language,
   type Scanned,
 } from "./pure/comment-check.ts";
 import { nulSplit } from "../../../scripts/pure/include-rules.ts";
-
-const USAGE = `usage: comments.sh [--library] [<ref>]
-       comments.sh [--library] --all`;
 
 const regularFile = (path: string): boolean => {
   try {
@@ -31,16 +30,16 @@ const regularFile = (path: string): boolean => {
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
 const judgeFile = (language: Language, path: string): Judged => {
-  let text: string;
+  let source: string;
   try {
-    text = decoder.decode(readFileSync(path));
+    source = decoder.decode(readFileSync(path));
   } catch (error) {
     if (error instanceof TypeError) {
       return { read: false };
     }
     throw error;
   }
-  return judge(language, text);
+  return judge(language, source);
 };
 
 const scratchIndex = (top: string, untracked: readonly string[], scratch: string): RunOptions => {
@@ -122,11 +121,7 @@ const report = (top: string, args: Args, scratch: string): Output => {
   return built.status === "found" ? { out, code: 1 } : out;
 };
 
-const main = (argv: readonly string[]): Output => {
-  const args = parseArgs(argv);
-  if (args === null) {
-    throw new UsageError("");
-  }
+const checked = (args: Args): Output => {
   const toplevel = run(["git", "rev-parse", "--show-toplevel"]);
   if (toplevel.code !== 0) {
     throw new Failure("not inside a git work tree");
@@ -139,4 +134,18 @@ const main = (argv: readonly string[]): Output => {
   }
 };
 
-entry(import.meta.url, "comments", USAGE, main, { usage: 2, failure: 2 });
+const FORM: Form<Output> = {
+  script: "comments",
+  lead: `Prints one JSON object. Exit 0 means clean, 1 that comments were found, and 2 a usage error or an unexpected
+failure.`,
+  command: command({
+    about: `Find the comments in the files that differ from <ref>, HEAD by default, untracked files included, or with
+--all in every file of the work tree. --library lists the doc comments under doc.`,
+    takes: { ref: optional(text("ref")) },
+    flags: { "--library": present, "--all": present },
+    run: (given) => checked(settled(checkOf(given["--library"], given["--all"], given.ref))),
+  }),
+  tail: "",
+};
+
+start(import.meta.url, FORM, { usage: 2, failure: 2 });

@@ -1,18 +1,48 @@
 import { readFileSync } from "node:fs";
 import { run } from "./command.ts";
-import { parseCommand, readOutcome, resumeArgs, startArgs } from "./pure/agy-agent.ts";
-import { entry, statusLine, UsageError } from "./status.ts";
+import { start } from "./command-line.ts";
+import { readOutcome, resumeArgs, startArgs } from "./pure/agy-agent.ts";
+import { command, required, text, type Form } from "./pure/arguments.ts";
+import { statusLine, UsageError, type Output } from "./status.ts";
 
-const USAGE = `usage: agy-agent.sh start --cwd <dir> --prompt-file <file>              run the Antigravity CLI agy on the prompt
-                                                                       in <file>, in <dir>, with the preamble in front
-       agy-agent.sh resume --id <id> --cwd <dir> --prompt-file <file>  send the prompt in <file> to agy's conversation
-                                                                       <id>, in <dir>
-Every subcommand prints one JSON object with "status" ok, unavailable or error, and exits 0.
-Exit 1 means a usage error, or the prompt file cannot be read.
-`;
+const readPrompt = (file: string): string => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    throw new UsageError(
+      `cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+};
 
-const HELP = `${USAGE}
-How a skill runs one of its agents on agy, when runners.<role> of settings.sh show is agy:
+const answered = (cwd: string, vector: readonly string[]): string =>
+  statusLine(readOutcome(run(["agy", ...vector], { cwd })));
+
+const FORM: Form<Output> = {
+  script: "agy-agent",
+  lead: `Every subcommand prints one JSON object with "status" ok, unavailable or error, and exits 0.
+Exit 1 means a usage error, or the prompt file cannot be read.`,
+  commands: {
+    start: command({
+      about:
+        "Run the Antigravity CLI agy on the prompt in <file>, in <dir>, with the preamble in front.",
+      takes: {},
+      flags: { "--cwd": required(text("dir")), "--prompt-file": required(text("file")) },
+      run: (given) => answered(given["--cwd"], startArgs(readPrompt(given["--prompt-file"]))),
+    }),
+    resume: command({
+      about: "Send the prompt in <file> to agy's conversation <id>, in <dir>.",
+      takes: {},
+      flags: {
+        "--id": required(text("id")),
+        "--cwd": required(text("dir")),
+        "--prompt-file": required(text("file")),
+      },
+      run: (given) =>
+        answered(given["--cwd"], resumeArgs(given["--id"], readPrompt(given["--prompt-file"]))),
+    }),
+  },
+  tail: `How a skill runs one of its agents on agy, when runners.<role> of settings.sh show is agy:
   1. Write the prompt the Agent call would carry to a file, and run start with the <dir> and the file the skill
      names, in place of the Agent call, with run_in_background: true, waiting for its exit.
   2. ok: text is the agent's report. Keep conversationId for as long as the skill would keep the agent alive.
@@ -25,30 +55,7 @@ How a skill runs one of its agents on agy, when runners.<role> of settings.sh sh
   7. runners.<role> claude: make the Agent call with its fallback, and run nothing of agy.
   When the skill names a stop for a changed tree, keep the output of git status --porcelain in <dir> before each
   start and resume, and run it again after: a difference stops as the skill says, naming the paths.
-  The level's model and effort are never passed to agy.
-`;
-
-const readPrompt = (file: string): string => {
-  try {
-    return readFileSync(file, "utf8");
-  } catch (error) {
-    throw new UsageError(
-      `cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
+  The level's model and effort are never passed to agy.`,
 };
 
-const main = (args: readonly string[]): string => {
-  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
-    return HELP;
-  }
-  const command = parseCommand(args);
-  if (command.kind === "usage") {
-    throw new UsageError(command.problem);
-  }
-  const prompt = readPrompt(command.promptFile);
-  const vector = command.kind === "start" ? startArgs(prompt) : resumeArgs(command.id, prompt);
-  return statusLine(readOutcome(run(["agy", ...vector], { cwd: command.cwd })));
-};
-
-entry(import.meta.url, "agy-agent", USAGE, main);
+start(import.meta.url, FORM);

@@ -38,16 +38,7 @@ export type ImpossibleEntry = {
   readonly report: string;
 };
 
-export type ImpossibleFlags = {
-  readonly reason: ImpossibleReason;
-  readonly check: string | null;
-  readonly missing: string | null;
-};
-
 export type ModelSignatures = Readonly<Record<string, Readonly<Record<Runner, string>>>>;
-
-const isReason = (word: string): word is ImpossibleReason =>
-  (IMPOSSIBLE_REASONS as readonly string[]).includes(word);
 
 const pairText = ([model, effort]: ModelEffort): string => `${model}/${effort}`;
 
@@ -78,38 +69,6 @@ const MISSING: Readonly<Record<string, string>> = {
 export const expandMissing = (value: string | null): string => {
   const text = squeeze(value ?? "");
   return text === "" ? "-" : (MISSING[text] ?? text);
-};
-
-const FLAGS = ["--reason", "--check", "--missing"] as const;
-
-const isFlag = (word: string): word is (typeof FLAGS)[number] =>
-  (FLAGS as readonly string[]).includes(word);
-
-export const impossibleFlags = (args: readonly string[]): ImpossibleFlags | string => {
-  const given = new Map<string, string>();
-  for (let i = 0; i < args.length; i += 2) {
-    const word = args[i] ?? "";
-    if (!isFlag(word)) {
-      return `impossible: ${word} is not a flag`;
-    }
-    if (given.has(word)) {
-      return `impossible: ${word} given twice`;
-    }
-    const value = args[i + 1];
-    if (value === undefined) {
-      return `impossible: ${word} needs a value`;
-    }
-    given.set(word, value);
-  }
-  const reason = given.get("--reason") ?? "";
-  if (!isReason(reason)) {
-    return `impossible needs --reason ${IMPOSSIBLE_REASONS.join(", ")}`;
-  }
-  return {
-    reason,
-    check: given.get("--check") ?? null,
-    missing: given.get("--missing") ?? null,
-  };
 };
 
 const HEADER = `# Impossible

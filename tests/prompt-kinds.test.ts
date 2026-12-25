@@ -4,6 +4,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PhaseStep } from "../plugins/annetaan/scripts/pure/phases.ts";
 import {
+  CALLED_KINDS,
   PROMPT_KINDS,
   promptCall,
   type PromptCall,
@@ -26,47 +27,33 @@ test("the kinds are the prompt templates", () => {
   );
 });
 
-test("promptCall reads each kind flow.sh prompt takes", () => {
+test("the kinds flow.sh prompt takes are all but seat", () => {
+  assert.deepEqual(CALLED_KINDS.toSorted(), [...PLAIN, ...SCOPED, "detail"].toSorted());
+});
+
+test("promptCall gives the call of each kind with the scope it takes", () => {
   for (const kind of PLAIN) {
-    assert.deepEqual(promptCall([kind]), { kind });
+    assert.deepEqual(promptCall(kind, null), { value: { kind } });
   }
   for (const kind of SCOPED) {
-    for (const scope of ["task-1", "task-12", "merge"]) {
-      assert.deepEqual(promptCall([kind, scope]), { kind, scope });
+    for (const scope of ["task-1", "task-12", "merge"] as const) {
+      assert.deepEqual(promptCall(kind, scope), { value: { kind, scope } });
     }
   }
-  assert.deepEqual(promptCall(["detail", "task-2"]), { kind: "detail", scope: "task-2" });
+  assert.deepEqual(promptCall("detail", "task-2"), { value: { kind: "detail", scope: "task-2" } });
 });
 
-test("promptCall takes no unknown kind, no seat, no scope a kind does not take and no missing one", () => {
-  const cases: readonly (readonly string[])[] = [
-    [],
-    ["other"],
-    ["other", "task-1"],
-    ["toString"],
-    ["worktree-line"],
-    ["seat"],
-    ["seat", "task-1"],
-    ["seat", "task-1", "a"],
-    ...PLAIN.map((kind) => [kind, "task-1"]),
-    ...[...SCOPED, "detail"].flatMap((kind) => [[kind], [kind, "task-2", "a"]]),
-  ];
-  for (const words of cases) {
-    assert.equal(promptCall(words), null, words.join(" "));
+test("promptCall refuses a scope a kind does not take, a missing one, and a detail of the first task or of a merge", () => {
+  for (const kind of PLAIN) {
+    assert.deepEqual(promptCall(kind, "task-1"), { problem: `${kind} takes no scope: task-1` });
   }
-});
-
-test("promptCall names a scope that is none, and a detail of the first task or of a merge", () => {
-  for (const kind of [...SCOPED, "detail"]) {
-    for (const word of ["", "work", "task-0", "task-1x"]) {
-      assert.equal(promptCall([kind, word]), `no such scope: ${word}`);
-    }
+  for (const kind of [...SCOPED, "detail"] as const) {
+    assert.deepEqual(promptCall(kind, null), { problem: `${kind} needs a scope` });
   }
-  for (const scope of ["task-1", "merge"]) {
-    assert.equal(
-      promptCall(["detail", scope]),
-      `detail needs task-<k> with k of 2 or more: ${scope}`,
-    );
+  for (const scope of ["task-1", "merge"] as const) {
+    assert.deepEqual(promptCall("detail", scope), {
+      problem: `detail needs task-<k> with k of 2 or more: ${scope}`,
+    });
   }
 });
 

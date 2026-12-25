@@ -417,7 +417,7 @@ test("take refuses a malformed argument as a usage error", () => {
     const result = issue("take", arg);
     assert.equal(result.code, 1, arg);
     assert.equal(result.stdout, "", arg);
-    assert.match(result.stderr, /^issue: argument ref: not /m, arg);
+    assert.match(result.stderr, /^issue: <n>\|<url>: not an issue number or URL: /m, arg);
   }
   assert.deepEqual(ghLog(), []);
 });
@@ -435,6 +435,17 @@ test("open files the issue labelled doing and assigned to @me in one write, crea
   ]);
 });
 
+test("open files a title that starts with --, then a plain one", () => {
+  setup();
+  for (const title of ["--foo is ignored", "Retry failed jobs"]) {
+    assert.equal(printed(issue("open", "--title", title, "--body", bodyMd))["status"], "ok");
+    assert.ok(
+      logged(`issue create --title ${title} --label doing --assignee @me --body-file ${bodyMd}`),
+      title,
+    );
+  }
+});
+
 test("open reuses an existing doing label", () => {
   setup();
   writeFileSync(join(fake, "labels"), "doing\n");
@@ -446,14 +457,11 @@ test("open reuses an existing doing label", () => {
 test("open refuses an empty title or a missing body as a usage error and writes nothing", () => {
   setup();
   const cases: readonly (readonly [readonly string[], RegExp])[] = [
-    [["--title", "", "--body", bodyMd], /^issue: argument --title: the title is empty$/m],
-    [["--title", "  ", "--body", bodyMd], /^issue: argument --title: the title is empty$/m],
-    [["--body", bodyMd], /^issue: the following arguments are required: --title$/m],
-    [["--title", "T"], /^issue: the following arguments are required: --body$/m],
-    [
-      ["--title", "T", "--body", join(tmp, "missing.md")],
-      /^issue: argument --body: no such file: /m,
-    ],
+    [["--title", "", "--body", bodyMd], /^issue: --title: the title is empty$/m],
+    [["--title", "  ", "--body", bodyMd], /^issue: --title: the title is empty$/m],
+    [["--body", bodyMd], /^issue: missing --title$/m],
+    [["--title", "T"], /^issue: missing --body$/m],
+    [["--title", "T", "--body", join(tmp, "missing.md")], /^issue: --body: no such file: /m],
   ];
   for (const [args, message] of cases) {
     const result = issue("open", ...args);
@@ -674,7 +682,11 @@ test("usage errors exit 1 and write nothing", () => {
     assert.equal(result.code, 1, args.join(" "));
     assert.equal(result.stdout, "", args.join(" "));
     const err = result.stderr.split("\n").filter((l) => l !== "");
-    assert.match(err[0] ?? "", /^usage: issue.sh take /, args.join(" "));
+    assert.match(
+      err[0] ?? "",
+      args[0] === "planned" ? /^usage: issue\.sh planned / : /^usage: issue\.sh take /,
+      args.join(" "),
+    );
     assert.match(err.at(-1) ?? "", /^issue: /, args.join(" "));
   }
   assert.deepEqual(ghLog(), []);

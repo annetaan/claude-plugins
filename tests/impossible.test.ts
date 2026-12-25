@@ -6,7 +6,6 @@ import {
   formatImpossibleEntry,
   IMPOSSIBLE_FILE,
   IMPOSSIBLE_REASONS,
-  impossibleFlags,
   modelSignature,
   parseImpossibleFile,
   upsertImpossibleEntry,
@@ -92,36 +91,6 @@ test("expandMissing gives the sentence of each short word, keeps other text sque
   assert.equal(expandMissing(" check "), "a check was missing");
   assert.equal(expandMissing("model"), "the model could not do it");
   assert.equal(expandMissing("the  API\nwas down"), "the API was down");
-});
-
-test("impossibleFlags reads --reason and the optional texts", () => {
-  assert.deepEqual(impossibleFlags(Object.freeze(["--reason", "user-stop"])), {
-    reason: "user-stop",
-    check: null,
-    missing: null,
-  });
-  assert.deepEqual(
-    impossibleFlags(
-      Object.freeze(["--missing", "vague", "--reason", "agy-failed", "--check", "agy exited 2"]),
-    ),
-    { reason: "agy-failed", check: "agy exited 2", missing: "vague" },
-  );
-});
-
-test("impossibleFlags returns a message for a bad flag, a repeat, a missing value or reason", () => {
-  assert.equal(
-    impossibleFlags(["--reason", "user-stop", "--why", "x"]),
-    "impossible: --why is not a flag",
-  );
-  assert.equal(
-    impossibleFlags(["--reason", "user-stop", "--reason", "round-cap"]),
-    "impossible: --reason given twice",
-  );
-  assert.equal(impossibleFlags(["--reason"]), "impossible: --reason needs a value");
-  const reasons = `impossible needs --reason ${IMPOSSIBLE_REASONS.join(", ")}`;
-  assert.equal(impossibleFlags(["--reason", "tired"]), reasons);
-  assert.equal(impossibleFlags(["--check", "x"]), reasons);
-  assert.equal(impossibleFlags([]), reasons);
 });
 
 test("formatImpossibleEntry writes one section with every field on one line", () => {

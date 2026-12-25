@@ -6,10 +6,21 @@ import { git, run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
 import { requiredGh } from "./pure/gh-version.ts";
 import { splitLines } from "./pure/text.ts";
-import { entry, Failure, statusLine, stop, UsageError } from "./status.ts";
+import { start } from "./command-line.ts";
+import {
+  command,
+  matching,
+  oneOf,
+  optional,
+  present,
+  required,
+  text,
+  type Form,
+} from "./pure/arguments.ts";
+import { Failure, statusLine, stop, type Output } from "./status.ts";
 import { includeIgnored } from "./include-copy.ts";
 import { newestProposal } from "./pure/proposal.ts";
-import { openPulls, proposeIn } from "./proposals.ts";
+import { openPulls, proposeIn, type ProposeText } from "./proposals.ts";
 import {
   addWorktree,
   listedNames,
@@ -19,25 +30,9 @@ import {
   WORKTREES,
 } from "./worktrees.ts";
 
-const USAGE = `usage: worktree.sh start [--issues]               check the clone, gh and the repository, and with --issues that the
-                                                  repository has Issues turned on
-       worktree.sh create <base> --kind run|propose
-                                                  fetch origin/<base> and add a detached worktree run-<stamp> or propose-<stamp> on its tip,
-                                                  add .claude/worktrees/ and work-reports/ to info/exclude when it lacks them,
-                                                  copy into it the ignored files <MAIN>/.worktreeinclude lists, and print
-                                                  ignored, copied, notIgnored and the unlisted ignored files
-       worktree.sh sync <name> <base>             whether HEAD of the run-* worktree <name> conflicts with origin/<base>; on a conflict, start the merge,
-                                                  and print merged when the merge-resolver of .claude/annetaan-settings.md settles every conflict
-       worktree.sh pr [<number>]                  the open pull request <number>, or the open pull requests of the user that conflict
-       worktree.sh proposal <prefix> <base>       the newest open pull request into <base> from a branch <prefix>/*, or null
-       worktree.sh propose <name> <base> --prefix <prefix> --path <path> --subject <subject> --title <title> --body <file>
-                                                  in the propose-* worktree <name>, commit <path> alone on <prefix>/<stamp>,
-                                                  push it and open a pull request into <base>
-Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message".
-Exit 1 means a usage error or an unexpected failure.
-`;
+const KINDS = ["run", "propose"] as const;
 
-type Kind = "run" | "propose";
+type Kind = (typeof KINDS)[number];
 
 const resolveName = (main: string, name: string, kind: Kind): string => {
   if (
@@ -49,7 +44,7 @@ const resolveName = (main: string, name: string, kind: Kind): string => {
   return join(main, WORKTREES, name);
 };
 
-const start = (needsIssues: boolean): string => {
+const started = (needsIssues: boolean): string => {
   const main = located();
   if (run(["git", "-C", main, "remote", "get-url", "origin"]).code !== 0) {
     stop("no-origin", "the clone has no remote named origin", { main });
@@ -224,13 +219,10 @@ const prInfo = (main: string, number: number): Readonly<Record<string, unknown>>
   return info;
 };
 
-const pr = (number: string | undefined): string => {
+const pr = (number: number | null): string => {
   const main = located();
-  if (number !== undefined) {
-    if (!/^\d+$/.test(number)) {
-      throw new Failure(`not a pull request number: ${number}`);
-    }
-    return statusLine({ status: "ok", pr: prInfo(main, Number(number)) });
+  if (number !== null) {
+    return statusLine({ status: "ok", pr: prInfo(main, number) });
   }
   const r = run(
     [
@@ -275,48 +267,8 @@ const pr = (number: string | undefined): string => {
 const proposal = (prefix: string, base: string): string =>
   statusLine({ status: "ok", pr: newestProposal(prefix, openPulls(located(), base)) });
 
-const PROPOSE_FLAGS = ["--prefix", "--path", "--subject", "--title", "--body"] as const;
-
-type ProposeFlags = { readonly [K in (typeof PROPOSE_FLAGS)[number]]: string };
-
-const proposeFlags = (rest: readonly string[]): ProposeFlags => {
-  const flags = new Map<string, string>();
-  for (let i = 0; i < rest.length; i += 2) {
-    const flag = rest[i] ?? "";
-    const value = rest[i + 1];
-    if (
-      value === undefined ||
-      !(PROPOSE_FLAGS as readonly string[]).includes(flag) ||
-      flags.has(flag)
-    ) {
-      throw new UsageError("");
-    }
-    flags.set(flag, value);
-  }
-  const value = (flag: (typeof PROPOSE_FLAGS)[number]): string => {
-    const v = flags.get(flag);
-    if (v === undefined) {
-      throw new UsageError(`missing ${flag}`);
-    }
-    return v;
-  };
-  return {
-    "--prefix": value("--prefix"),
-    "--path": value("--path"),
-    "--subject": value("--subject"),
-    "--title": value("--title"),
-    "--body": value("--body"),
-  };
-};
-
-const propose = (name: string, base: string, flags: ProposeFlags): string => {
-  const result = proposeIn(located(), name, base, {
-    prefix: flags["--prefix"],
-    path: flags["--path"],
-    subject: flags["--subject"],
-    title: flags["--title"],
-    body: flags["--body"],
-  });
+const propose = (name: string, base: string, proposed: ProposeText): string => {
+  const result = proposeIn(located(), name, base, proposed);
   switch (result.kind) {
     case "opened":
       return statusLine({
@@ -339,34 +291,75 @@ const propose = (name: string, base: string, flags: ProposeFlags): string => {
   }
 };
 
-const main = (args: readonly string[]): string => {
-  const [sub, first, second, third] = args;
-  const count = args.length;
-  if (sub === "start" && (count === 1 || (count === 2 && first === "--issues"))) {
-    return start(first === "--issues");
-  }
-  if (
-    sub === "create" &&
-    count === 4 &&
-    first !== undefined &&
-    second === "--kind" &&
-    (third === "run" || third === "propose")
-  ) {
-    return create(first, third);
-  }
-  if (sub === "sync" && count === 3 && first !== undefined && second !== undefined) {
-    return sync(first, second);
-  }
-  if (sub === "pr" && count <= 2) {
-    return pr(first);
-  }
-  if (sub === "proposal" && count === 3 && first !== undefined && second !== undefined) {
-    return proposal(first, second);
-  }
-  if (sub === "propose" && first !== undefined && second !== undefined) {
-    return propose(first, second, proposeFlags(args.slice(3)));
-  }
-  throw new UsageError("");
+const FORM: Form<Output> = {
+  script: "worktree",
+  lead: `Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message".
+Exit 1 means a usage error or an unexpected failure.`,
+  commands: {
+    start: command({
+      about:
+        "Check the clone, gh and the repository, and with --issues that the repository has Issues turned on.",
+      takes: {},
+      flags: { "--issues": present },
+      run: (given) => started(given["--issues"]),
+    }),
+    create: command({
+      about: `Fetch origin/<base> and add a detached worktree run-<stamp> or propose-<stamp> on its tip, add
+.claude/worktrees/ and work-reports/ to info/exclude when it lacks them, copy into it the ignored files
+<MAIN>/.worktreeinclude lists, and print ignored, copied, notIgnored and the unlisted ignored files.`,
+      takes: { base: required(text("base")) },
+      flags: { "--kind": required(oneOf(KINDS)) },
+      run: (given) => create(given.base, given["--kind"]),
+    }),
+    sync: command({
+      about: `Whether HEAD of the run-* worktree <name> conflicts with origin/<base>; on a conflict, start the merge, and
+print merged when the merge-resolver of .claude/annetaan-settings.md settles every conflict.`,
+      takes: { name: required(text("name")), base: required(text("base")) },
+      flags: {},
+      run: ({ name, base }) => sync(name, base),
+    }),
+    pr: command({
+      about: "The open pull request <number>, or the open pull requests of the user that conflict.",
+      takes: {
+        number: optional(
+          matching(
+            "<number>",
+            (word) => (/^\d+$/.test(word) ? Number(word) : null),
+            "a pull request number",
+          ),
+        ),
+      },
+      flags: {},
+      run: ({ number }) => pr(number),
+    }),
+    proposal: command({
+      about: "The newest open pull request into <base> from a branch <prefix>/*, or null.",
+      takes: { prefix: required(text("prefix")), base: required(text("base")) },
+      flags: {},
+      run: ({ prefix, base }) => proposal(prefix, base),
+    }),
+    propose: command({
+      about: `In the propose-* worktree <name>, commit <path> alone on <prefix>/<stamp>, push it and open a pull request
+into <base>.`,
+      takes: { name: required(text("name")), base: required(text("base")) },
+      flags: {
+        "--prefix": required(text("prefix")),
+        "--path": required(text("path")),
+        "--subject": required(text("subject")),
+        "--title": required(text("title")),
+        "--body": required(text("file")),
+      },
+      run: ({ name, base, ...given }) =>
+        propose(name, base, {
+          prefix: given["--prefix"],
+          path: given["--path"],
+          subject: given["--subject"],
+          title: given["--title"],
+          body: given["--body"],
+        }),
+    }),
+  },
+  tail: "",
 };
 
-entry(import.meta.url, "worktree", USAGE, main);
+start(import.meta.url, FORM);

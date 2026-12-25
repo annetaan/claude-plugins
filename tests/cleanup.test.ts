@@ -567,10 +567,14 @@ test("check stops with unknown on a name that is no run or propose worktree", ()
 
 test("an issue number is no target of check or run, and an unknown subcommand exits 1 with the usage", () => {
   const { main } = setup("usage");
-  for (const args of [["check", "#1"], ["run", "#1"], ["nope"]]) {
+  for (const [args, usage] of [
+    [["check", "#1"], /^usage: cleanup\.sh check <name>\n/u],
+    [["run", "#1"], /^usage: cleanup\.sh run <name> \[--discard\]\n/u],
+    [["nope"], /^usage: cleanup\.sh list\n/u],
+  ] as const) {
     const result = spawnSync("bash", [cleanupSh, ...args], { cwd: main, env, encoding: "utf8" });
     assert.equal(result.status, 1, args.join(" "));
     assert.equal(result.stdout, "", args.join(" "));
-    assert.match(result.stderr, /^usage: cleanup\.sh list /u, args.join(" "));
+    assert.match(result.stderr, usage, args.join(" "));
   }
 });

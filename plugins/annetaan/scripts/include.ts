@@ -15,7 +15,9 @@ import { realPath } from "./worktree-paths.ts";
 import { git, run } from "./command.ts";
 import { fetchBranch, fetchFromOrigin } from "./fetch.ts";
 import { unlock, waitLock } from "./lock.ts";
-import { entry, Failure, stop, statusLine, UsageError } from "./status.ts";
+import { start } from "./command-line.ts";
+import { command, many, required, text, type Form } from "./pure/arguments.ts";
+import { Failure, stop, statusLine, UsageError, type Output } from "./status.ts";
 import { includeIgnored, survey } from "./include-copy.ts";
 import { proposeIn } from "./proposals.ts";
 import {
@@ -32,18 +34,6 @@ import { LIST, pattern } from "./pure/include-rules.ts";
 import { proposalName } from "./pure/proposal.ts";
 import { addWorktree, listedNames, located, removeWorktree, WORKTREES } from "./worktrees.ts";
 
-const USAGE = `usage: include.sh remember <worktree> [--copy <path>]... [--never <path>]...
-                                  append /<path> for each --copy and !/<path> for each --never to <MAIN>/.worktreeinclude,
-                                  then copy the listed ignored files into <worktree>. Every <path> has to be one of the
-                                  worktree's unlisted files, and at least one is given
-       include.sh share <default> --subject <subject>
-                                  when <MAIN>/.worktreeinclude differs from origin/<default>, commit it alone on
-                                  worktreeinclude/<stamp> in a new propose-<stamp> worktree, push it and open a pull
-                                  request into <default>, or push it onto the open one
-Prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message".
-Exit 1 means a usage error or an unexpected failure.
-`;
-
 const linked = (wt: string): boolean => {
   let entries;
   try {
@@ -55,24 +45,28 @@ const linked = (wt: string): boolean => {
   return entries.slice(1).some((e) => realPath(e.path) === real && !e.prunable);
 };
 
-type Pair = { readonly flag: string; readonly path: string };
-
-const remember = (wt: string, pairs: readonly Pair[]): string => {
+const remember = (wt: string, copies: readonly string[], nevers: readonly string[]): string => {
+  if (copies.length + nevers.length === 0) {
+    throw new UsageError("remember needs --copy or --never");
+  }
   if (!linked(wt)) {
     stop("unknown", `${wt} is no linked worktree of a clone`);
   }
   const { main, found } = survey(wt);
   const unlisted = new Set(found.unlisted);
-  const missing = [...new Set(pairs.map((p) => p.path))]
+  const missing = [...new Set([...copies, ...nevers])]
     .filter((p) => !unlisted.has(p))
     .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   if (missing.length > 0) {
     stop("not-unlisted", `not unlisted in ${wt}: ${missing.join(", ")}`, { paths: missing });
   }
-  const added = pairs.map((p) => pattern(p.path, p.flag === "--never"));
+  const added = [
+    ...copies.map((path) => pattern(path, false)),
+    ...nevers.map((path) => pattern(path, true)),
+  ];
   const rules = join(main, LIST);
-  const text = existsSync(rules) ? readFileSync(rules, "utf8") : "";
-  const lead = text !== "" && !text.endsWith("\n") ? "\n" : "";
+  const listed = existsSync(rules) ? readFileSync(rules, "utf8") : "";
+  const lead = listed !== "" && !listed.endsWith("\n") ? "\n" : "";
   appendFileSync(rules, lead + added.map((line) => `${line}\n`).join(""));
   return statusLine({ status: "ok", added, ...includeIgnored(wt) });
 };
@@ -286,23 +280,28 @@ const share = (base: string, subject: string): string => {
   }
 };
 
-const main = (args: readonly string[]): string => {
-  const [sub, first, ...rest] = args;
-  if (sub === "share" && first !== undefined && rest.length === 2 && rest[0] === "--subject") {
-    return share(first, rest[1] ?? "");
-  }
-  if (sub !== "remember" || first === undefined || rest.length < 2 || rest.length % 2 !== 0) {
-    throw new UsageError("");
-  }
-  const pairs: Pair[] = [];
-  for (let i = 0; i < rest.length; i += 2) {
-    const flag = rest[i] ?? "";
-    if (flag !== "--copy" && flag !== "--never") {
-      throw new UsageError("");
-    }
-    pairs.push({ flag, path: rest[i + 1] ?? "" });
-  }
-  return remember(first, pairs);
+const FORM: Form<Output> = {
+  script: "include",
+  lead: `Prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message".
+Exit 1 means a usage error or an unexpected failure.`,
+  commands: {
+    remember: command({
+      about: `Append /<path> for each --copy, then !/<path> for each --never, to <MAIN>/.worktreeinclude, then copy the
+listed ignored files into <worktree>. Every <path> has to be one of the worktree's unlisted files, and at least one
+is given.`,
+      takes: { worktree: required(text("worktree")) },
+      flags: { "--copy": many(text("path")), "--never": many(text("path")) },
+      run: (given) => remember(given.worktree, given["--copy"], given["--never"]),
+    }),
+    share: command({
+      about: `When <MAIN>/.worktreeinclude differs from origin/<default>, commit it alone on worktreeinclude/<stamp> in a
+new propose-<stamp> worktree, push it and open a pull request into <default>, or push it onto the open one.`,
+      takes: { base: required(text("default")) },
+      flags: { "--subject": required(text("subject")) },
+      run: (given) => share(given.base, given["--subject"]),
+    }),
+  },
+  tail: "",
 };
 
-entry(import.meta.url, "include", USAGE, main);
+start(import.meta.url, FORM);

@@ -10,7 +10,19 @@ import {
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { run } from "../../../scripts/command.ts";
-import { entry, Failure, UsageError } from "../../../scripts/status.ts";
+import { settled, start } from "../../../scripts/command-line.ts";
+import {
+  command,
+  many,
+  matching,
+  optional,
+  present,
+  required,
+  text,
+  type Form,
+  type Kind,
+} from "../../../scripts/pure/arguments.ts";
+import { Failure, type Output } from "../../../scripts/status.ts";
 import {
   bySessionStart,
   humanTurns,
@@ -38,45 +50,13 @@ import {
 import {
   chooseTargets,
   parseNumber,
-  parseTargets,
+  parseNumbers,
   type PullRequestNode,
   type PullRequestRow,
   recordRow,
+  type Targets,
+  targetsOf,
 } from "./pure/targets.ts";
-
-const USAGE = `pr-humans.sh: gather what the pr-humans skill needs, and post its comment.
-
-Subcommands (each prints one JSON object on stdout; exit 1 is a usage error or an unexpected failure):
-
-  targets [N | A-B ...] [--search Q] [--all] [--unrecorded]
-      Resolve pull requests. Numbers and ranges name them directly. --search Q passes Q to the GitHub search (for
-      example "author:@me created:>=2026-10-01"). --all takes every pull request. --unrecorded keeps only those
-      with no pr-humans comment, and alone it means --all --unrecorded.
-
-  gather N --out DIR
-      Write DIR/github.json (the pull request, its commits, reviews and comments, the issues it closes with their
-      parents and the checkbox ticks in their edit history, each tick with the heading it sits under),
-      DIR/sessions.json (the Claude Code sessions on this machine that touch it, with their working directories,
-      the pull requests they linked in order, and what the human said and answered in each), DIR/reports.json (the
-      log.md of each work report that names it) and, only when this account already recorded the pull request, DIR/previous.md
-      (that comment without its marker line). Runs of pr-humans itself are left out of the sessions' turns. Prints
-      a summary, with "previous": true or false.
-
-  sessions-of FILE
-      Print the human turns of one session log, as gather does. For tests and for a look by hand.
-
-  post N DIR
-      Create the pr-humans comment on pull request N with the body in DIR/comment.md, or rewrite this account's own
-      when there is one. Refuses (status stop, exit 0, problems named) a body that holds a local path, a session id
-      or an @mention, or any path or id that DIR/sessions.json, DIR/reports.json, DIR itself or $HOME holds
-      (local-path, session-id, mention), and when only another account recorded the pull request
-      (recorded-by-other), and a DIR with no comment.md or an empty one (no-draft). In each case nothing is written.
-
-Each pull request that targets lists comes with "recordedBy": "me", "other" or null (who left the marker comment);
-"recorded" stays and means recordedBy is "me". --unrecorded keeps those with recordedBy null.
-
-Environment: PR_HUMANS_PROJECTS overrides ~/.claude/projects (tests).
-`;
 
 const ISSUE_FIELDS = `number title url state author{login} body
   labels(first:10){nodes{name}}
@@ -227,14 +207,10 @@ const recordedAll = (owner: string, name: string): ReadonlyMap<number, PullReque
   return new Map(nodes.map((node) => [node.number, recordRow(node, me)]));
 };
 
-const targets = (argv: readonly string[]): string => {
-  const parsed = parseTargets(argv);
-  if ("usage" in parsed) {
-    throw new UsageError(parsed.usage);
-  }
+const targets = (asked: Targets): string => {
   const [owner, name] = repo();
-  const numbers = new Set(parsed.numbers);
-  if (parsed.search !== null) {
+  const numbers = new Set(asked.numbers);
+  if (asked.search !== null) {
     const found = prNumbers([
       "pr",
       "list",
@@ -243,15 +219,15 @@ const targets = (argv: readonly string[]): string => {
       "--limit",
       "1000",
       "--search",
-      parsed.search,
+      asked.search,
     ]);
     for (const n of found) {
       numbers.add(n);
     }
   }
   const sorted = [...numbers].toSorted((a, b) => a - b);
-  const info = parsed.all ? recordedAll(owner, name) : recordedByNumber(owner, name, sorted);
-  const chosen = chooseTargets(sorted, info, parsed.all, parsed.unrecorded);
+  const info = asked.all ? recordedAll(owner, name) : recordedByNumber(owner, name, sorted);
+  const chosen = chooseTargets(sorted, info, asked.all, asked.unrecorded);
   return printed({
     repo: `${owner}/${name}`,
     prs: chosen.prs,
@@ -339,12 +315,7 @@ const linkedIssues = (
   );
 };
 
-const gather = (argv: readonly string[]): string => {
-  const n = argv.length === 3 && argv[1] === "--out" ? parseNumber(argv[0] ?? "") : null;
-  const out = argv[2];
-  if (n === null || out === undefined) {
-    throw new UsageError("usage: gather N --out DIR");
-  }
+const gather = (n: number, out: string): string => {
   const [owner, name] = repo();
   const root = cloneRoot();
   type Data = Viewer & {
@@ -410,11 +381,7 @@ const gather = (argv: readonly string[]): string => {
   });
 };
 
-const sessionsOf = (argv: readonly string[]): string => {
-  const [file] = argv;
-  if (argv.length !== 1 || file === undefined) {
-    throw new UsageError("usage: sessions-of FILE");
-  }
+const sessionsOf = (file: string): string => {
   let log: string;
   try {
     log = readText(file);
@@ -435,21 +402,15 @@ const parsedFile = (path: string): unknown => {
   }
 };
 
-const post = (argv: readonly string[]): string => {
-  const n = argv.length === 2 ? parseNumber(argv[0] ?? "") : null;
-  const dir = argv[1];
-  if (n === null || dir === undefined) {
-    throw new UsageError("usage: post N DIR");
-  }
-  let isDirectory: boolean;
+const isDirectory = (path: string): boolean => {
   try {
-    isDirectory = statSync(dir).isDirectory();
+    return statSync(path).isDirectory();
   } catch {
-    isDirectory = false;
+    return false;
   }
-  if (!isDirectory) {
-    throw new UsageError(`usage: post N DIR (not a directory: ${dir})`);
-  }
+};
+
+const post = (n: number, dir: string): string => {
   let body: string;
   try {
     body = readText(join(dir, "comment.md")).trim();
@@ -513,22 +474,75 @@ const post = (argv: readonly string[]): string => {
   });
 };
 
-const main = (argv: readonly string[]): string => {
-  const [command, ...rest] = argv;
-  switch (command) {
-    case undefined:
-      throw new UsageError("");
-    case "targets":
-      return targets(rest);
-    case "gather":
-      return gather(rest);
-    case "sessions-of":
-      return sessionsOf(rest);
-    case "post":
-      return post(rest);
-    default:
-      throw new UsageError(`unknown subcommand: ${command}`);
-  }
+const number = matching("<N>", parseNumber, "a pull request number");
+
+const directory: Kind<string> = {
+  shown: "<DIR>",
+  read: (path) => (isDirectory(path) ? { value: path } : { problem: `not a directory: ${path}` }),
 };
 
-entry(import.meta.url, "pr-humans", USAGE, main);
+const FORM: Form<Output> = {
+  script: "pr-humans",
+  lead: `Gather what the pr-humans skill needs, and post its comment.
+Every subcommand prints one JSON object on stdout. Exit 1 is a usage error or an unexpected failure.`,
+  commands: {
+    targets: command({
+      about: `Resolve pull requests. Numbers and ranges name them directly. --search passes <query> to the GitHub search
+(for example "author:@me created:>=2026-10-01"). --all takes every pull request. --unrecorded keeps only those with
+no pr-humans comment, and alone it means --all --unrecorded.
+Each pull request listed comes with "recordedBy": "me", "other" or null (who left the marker comment); "recorded"
+stays and means recordedBy is "me". --unrecorded keeps those with recordedBy null.`,
+      takes: {
+        numbers: many(matching("<N>|<A>-<B>", parseNumbers, "a pull request number or a range")),
+      },
+      flags: {
+        "--search": optional(matching("<query>", (word) => word || null, "a query")),
+        "--all": present,
+        "--unrecorded": present,
+      },
+      run: (given) =>
+        targets(
+          settled(
+            targetsOf({
+              numbers: given.numbers.flat(),
+              search: given["--search"],
+              all: given["--all"],
+              unrecorded: given["--unrecorded"],
+            }),
+          ),
+        ),
+    }),
+    gather: command({
+      about: `Write <DIR>/github.json (the pull request, its commits, reviews and comments, the issues it closes with their
+parents and the checkbox ticks in their edit history, each tick with the heading it sits under), <DIR>/sessions.json
+(the Claude Code sessions on this machine that touch it, with their working directories, the pull requests they
+linked in order, and what the human said and answered in each), <DIR>/reports.json (the log.md of each work report
+that names it) and, only when this account already recorded the pull request, <DIR>/previous.md (that comment without
+its marker line). Runs of pr-humans itself are left out of the sessions' turns. Prints a summary, with "previous":
+true or false.`,
+      takes: { number: required(number) },
+      flags: { "--out": required(text("DIR")) },
+      run: (given) => gather(given.number, given["--out"]),
+    }),
+    "sessions-of": command({
+      about:
+        "Print the human turns of one session log, as gather does. For tests and for a look by hand.",
+      takes: { file: required(text("FILE")) },
+      flags: {},
+      run: ({ file }) => sessionsOf(file),
+    }),
+    post: command({
+      about: `Create the pr-humans comment on pull request <N> with the body in <DIR>/comment.md, or rewrite this account's
+own when there is one. Refuses (status stop, exit 0, problems named) a body that holds a local path, a session id or
+an @mention, or any path or id that <DIR>/sessions.json, <DIR>/reports.json, <DIR> itself or $HOME holds (local-path,
+session-id, mention), and when only another account recorded the pull request (recorded-by-other), and a <DIR> with
+no comment.md or an empty one (no-draft). In each case nothing is written.`,
+      takes: { number: required(number), dir: required(directory) },
+      flags: {},
+      run: (given) => post(given.number, given.dir),
+    }),
+  },
+  tail: "Environment: PR_HUMANS_PROJECTS overrides ~/.claude/projects (tests).",
+};
+
+start(import.meta.url, FORM);

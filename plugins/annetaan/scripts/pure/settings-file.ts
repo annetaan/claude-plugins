@@ -3,7 +3,9 @@ import { splitLines } from "./text.ts";
 
 export const SETTINGS_PATH = ".claude/annetaan-settings.md";
 
-export type Runner = "agy" | "claude";
+export const RUNNERS = ["agy", "claude"] as const;
+
+export type Runner = (typeof RUNNERS)[number];
 
 export const RUNNER_ROLES = [
   "workflow-design",
@@ -25,7 +27,7 @@ export type Decisions = "issue" | "pr" | "ask";
 
 export const DEFAULT_DECISIONS: Decisions = "issue";
 
-export const isDecisions = (value: string): value is Decisions =>
+const isDecisions = (value: string): value is Decisions =>
   value === "issue" || value === "pr" || value === "ask";
 
 export type RunSettings =

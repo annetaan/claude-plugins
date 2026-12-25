@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { flow, setup, startFlow, wt } from "./flow-fixtures.ts";
+import { join } from "node:path";
+import { flow, setup, startFlow, tmp, wt } from "./flow-fixtures.ts";
+
+const outside = join(tmp, "nowhere");
 
 const ENDINGS = [
   { ending: "ok", args: ["find", wt, "one"], status: 0, stdout: /"status":"ok"/u, stderr: /^$/u },
@@ -14,7 +17,7 @@ const ENDINGS = [
   },
   {
     ending: "failure",
-    args: ["find", "relative/wt", "one"],
+    args: ["find", outside, "one"],
     status: 1,
     stdout: /^$/u,
     stderr: /^flow: .+\n$/u,

@@ -187,7 +187,7 @@ test(".worktreeinclude itself is never unlisted", () => {
   assert.ok(!out.unlisted.includes(".worktreeinclude"));
 });
 
-test("remember --copy appends /<path>, copies it and drops it from unlisted; --never appends !/<path>", () => {
+test("remember --copy appends /<path>, copies it and drops it from unlisted; --never appends !/<path> after them", () => {
   const before = text(join(main, ".worktreeinclude"));
   const r = printed(
     bash(
@@ -195,12 +195,12 @@ test("remember --copy appends /<path>, copies it and drops it from unlisted; --n
       includeSh,
       "remember",
       wt,
+      "--never",
+      ".env.test",
       "--copy",
       "mise.local.toml",
       "--copy",
       "a[1]*.local.toml",
-      "--never",
-      ".env.test",
     ),
   );
   assert.equal(r.status, "ok", JSON.stringify(r));
@@ -247,13 +247,15 @@ test("remember stops with unknown on MAIN and on a path that is no worktree, and
     printed(bash(main, includeSh, "remember", join(tmp, "nowhere"), "--copy", "x")).reason,
     "unknown",
   );
-  for (const args of [
-    ["remember", wt],
-    ["remember", wt, "--copy"],
-    ["remember", wt, "--keep", "x"],
-    ["forget", wt, "--copy", "x"],
-  ]) {
-    assert.notEqual(bash(main, includeSh, ...args).code, 0, `usage accepted: ${args.join(" ")}`);
+  for (const [args, problem] of [
+    [["remember", wt], "remember needs --copy or --never"],
+    [["remember", wt, "--copy"], "--copy needs <path>"],
+    [["remember", wt, "--keep", "x"], "unknown flag: --keep"],
+    [["forget", wt, "--copy", "x"], "unknown subcommand: forget"],
+  ] as const) {
+    const result = bash(main, includeSh, ...args);
+    assert.equal(result.code, 1, args.join(" "));
+    assert.ok(result.stderr.endsWith(`\ninclude: ${problem}\n`), result.stderr);
   }
 });
 

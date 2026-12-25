@@ -1,6 +1,19 @@
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { run } from "./command.ts";
-import { Failure, UsageError, entry, statusLine, stop, type StatusObject } from "./status.ts";
+import { existingFile, settled, start } from "./command-line.ts";
+import { Failure, statusLine, stop, type Output, type StatusObject } from "./status.ts";
+import {
+  command,
+  matching,
+  optional,
+  optionalPair,
+  present,
+  required,
+  text,
+  type Form,
+  type Kind,
+  type Read,
+} from "./pure/arguments.ts";
 import { splitLines } from "./pure/text.ts";
 import {
   CUT_COMMENT,
@@ -36,81 +49,6 @@ import {
   designComment,
   readDesignReview,
 } from "./pure/design-review.ts";
-
-const USAGE = `usage: issue.sh take <n>|<url> [--express]
-                                   assign #<n> to you, read it again, then label it doing, writing nothing when you hold it already; with --express, when #<n> is assigned to your login alone and carries driving and no doing, its drive started this run: write nothing and print driven true; stop on another repository, a pull request, a closed issue, an issue assigned to someone else or an unassigned issue labelled ask
-       issue.sh open --title <t> --body <file>
-                                   file an issue labelled doing and assigned to @me in one write, making sure doing exists
-       issue.sh planned --title <t> [--blocked-by <issue>,<issue>] [--roadmap <path> <heading>] --body <file>
-                                   lint the planned issue body, with the Roadmap: line and an empty line above it when --roadmap is given, and file it labelled planned in one write
-       issue.sh design <n> --design <file>
-                                   post the design comment of #<n>: **[workflow]** Design, an empty line, Issue text: <the fingerprint of the
-                                   title and body of #<n>>, an empty line and <file> as it is, then an empty line, ## Design review, an
-                                   empty line and None. when <file> holds no such section; or rewrite the one already there in place;
-                                   action is created or updated. Its last ## Files section holds one line per part of a file the change
-                                   touches, - \`<path>\`: append, - \`<path>\`: section <name> or - \`<path>\`: wide, and a drive of the
-                                   drive-issues plugin compares those with the lists of other issues until its title or body changes or a
-                                   later comment holds such a list. Its last
-                                   ## Design review section holds None. alone or lines
-                                   - DR<k> taken|rejected (<path>, <path>): <title> — <reason>; otherwise stop malformed with "lines", the
-                                   lines that are none of these, and write nothing
-       issue.sh cut <n> --plan <file>
-                                   when #<n> is assigned to your login alone and carries driving and no doing, file the parts of <file> as
-                                   planned issues, each labelled planned and ask, a sub-issue of #<n> and blocking it, by stage and then by
-                                   id, and take ask off them once #<n> has all of them as sub-issues and is blocked by all of them. One
-                                   comment on #<n>, ${CUT_COMMENT}: filing <k> of <total>, then ${CUT_COMMENT}: complete, lists them, and an
-                                   issue that carries it is never cut again.
-                                   <file> is {"parts":[{"id":"PI<k>","title","body":"<absolute path>","waitsOn":["PI<j>"...]}...]}
-       issue.sh nothing-left <n> --evidence <file> [--driven]
-                                   post ${NOTHING_LEFT_COMMENT}, an empty line and <file> on #<n>, an issue that was cut, and close
-                                   it as completed; with --driven, only while #<n> is assigned to your login alone and carries driving and
-                                   no doing
-       issue.sh stopped <n> <file>
-                                   post ${STOP_COMMENT}, an empty line and <file> as it is on #<n>: why the run stopped, or what it asks
-A body, a design, a plan, an evidence or a stopped file is read from a file written with Write. Reads stay with gh and planned-issue.sh.
-
-Every subcommand prints one JSON object and exits 0, on a write and on a stop. Exit 1 means a usage error or an
-unexpected failure, with "issue: <message>" on stderr.
-A write prints {"status":"ok"}, and adds:
-  take                     "number","url","driven", true when --express found the drive's own hold and nothing was
-                           written, and false for a person's run
-  open, planned            "number","url"
-  design                   "action", created or updated
-  cut                      "issues":[{"id","number","url"}...], in the order they were filed
-  nothing-left             "number","url"
-  stopped                  "number","url", the url of the comment
-A stop prints {"status":"stop","reason","message"} and changes nothing on GitHub, except assigned after the first
-write of take, where only the assignment stays, and halfway. Each reason, with what it adds:
-  closed        the issue written to is closed
-  malformed     "lines": design found these lines in the ## Files section that name no file with its part, or in the
-                ## Design review section that are neither an answer line nor None. alone. A ## Files or ## Design review
-                heading among them is a section that is empty, or, for ## Files, missing.
-                "lines": cut found these problems in the plan: another shape, an id twice, an empty title, an id in
-                waitsOn that is not in the plan, or parts that wait on each other
-  lint          "reasons":[{"code","fix"}...] from planned-issue.sh: planned refused the body, or cut the body of
-                "part", its id
-  other-repo    take was given the URL of an issue of another repository than gh repo view reads here
-  not-an-issue  take was given the number of a pull request
-  assigned      "login","assignees","self": take found someone else assigned to #<n>, before its write or, with self
-                true, after it; the user's own assignment stays, and take adds no doing
-  not-driven    cut, or nothing-left with --driven, was given an issue that is not assigned to your login alone, is
-                not labelled driving, or is labelled doing because a person took it
-  ask           take found #<n> labelled ask and assigned to nobody, before its write, or labelled ask after it, and
-                then took the user's own assignment back off
-  not-parallel  no two parts of the plan of cut can run in parallel
-  planned       cut was given an issue labelled planned
-  cut-before    "issues": #<n> was cut before, into these numbers
-  halfway       "filed":[{"id","number","url"}...],"error": cut failed after its first write to #<n>. What was filed
-                stays, an issue gh filed before it failed to add a relationship among it, and message says how to keep
-                it and how to drop it
-  not-cut       nothing-left was given an issue that was never cut
-  blocked       "issues": these open issues still block the issue nothing-left was given
-Checks, all before the first write: usage, malformed, lint, closed. take checks usage, other-repo, not-an-issue,
-closed, ask and assigned before its first write, the assignment, and assigned and ask again between that and its
-second, doing. cut checks usage, malformed, lint,
-not-parallel, not-driven, closed, planned and cut-before. nothing-left checks usage, closed, not-cut, blocked and,
-with --driven, not-driven. stopped checks usage alone and has no stop.
-`;
 
 export const LABELS = {
   planned: [
@@ -348,13 +286,13 @@ const designWrite = (n: number, design: string): StatusObject => {
       lines: failed.flatMap(({ lines }) => lines),
     });
   }
-  const text = designComment(written, fingerprintOf(openIssueText(n)));
+  const comment = designComment(written, fingerprintOf(openIssueText(n)));
   const [found] = markedComments(n, DESIGN_COMMENT);
   if (found === undefined) {
-    gh(["issue", "comment", String(n), "--body-file", "-"], text);
+    gh(["issue", "comment", String(n), "--body-file", "-"], comment);
     return { status: "ok", action: "created" };
   }
-  commentRewritten(found.id, text);
+  commentRewritten(found.id, comment);
   return { status: "ok", action: "updated" };
 };
 
@@ -390,6 +328,11 @@ type SubIssuesView = {
 
 type LintedPart = { readonly part: CutPart; readonly body: string };
 
+const bodyFileOf = (part: CutPart): Read<string> => {
+  const read = existingFile("file").read(part.body);
+  return "problem" in read ? { problem: `--plan: body of ${part.id}: ${read.problem}` } : read;
+};
+
 const lintedParts = (planFile: string): readonly LintedPart[] => {
   const read = readCutPlan(textOf(planFile));
   if ("problems" in read) {
@@ -397,7 +340,7 @@ const lintedParts = (planFile: string): readonly LintedPart[] => {
   }
   const parts = filingOrder(read.plan).map((part) => ({
     part,
-    body: textOf(typed(`--plan: body of ${part.id}`, part.body, existingFile)),
+    body: textOf(settled(bodyFileOf(part))),
   }));
   for (const { part, body } of parts) {
     const result = lint(body);
@@ -598,204 +541,160 @@ const stoppedWrite = (n: number, file: string): StatusObject => {
   return { status: "ok", number: n, url };
 };
 
-type Parsed = {
-  readonly positionals: Readonly<Record<string, string>>;
-  readonly options: Readonly<Record<string, readonly string[]>>;
+const numberOf = (word: string): number | null => {
+  const n = /^[0-9]+$/.test(word) ? Number.parseInt(word, 10) : 0;
+  return n > 0 ? n : null;
 };
 
-const parse = (
-  args: readonly string[],
-  positionals: readonly string[],
-  options: Readonly<Record<string, number>>,
-): Parsed => {
-  const given: string[] = [];
-  const found: Record<string, readonly string[]> = {};
-  let i = 0;
-  while (i < args.length) {
-    const arg = args[i] ?? "";
-    if (arg.startsWith("-") && arg !== "-") {
-      const count = options[arg];
-      if (count === undefined) {
-        throw new UsageError(`unrecognized arguments: ${arg}`);
-      }
-      const values = args.slice(i + 1, i + 1 + count);
-      if (values.length < count || values.some((value) => value.startsWith("--"))) {
-        throw new UsageError(
-          `argument ${arg}: expected ${count === 1 ? "one argument" : `${count} arguments`}`,
-        );
-      }
-      found[arg] = values;
-      i += 1 + count;
-    } else {
-      given.push(arg);
-      i += 1;
-    }
-  }
-  if (given.length > positionals.length) {
-    throw new UsageError(`unrecognized arguments: ${given.slice(positionals.length).join(" ")}`);
-  }
-  if (given.length < positionals.length) {
-    throw new UsageError(
-      `the following arguments are required: ${positionals.slice(given.length).join(", ")}`,
-    );
-  }
-  return {
-    positionals: Object.fromEntries(positionals.map((name, k) => [name, given[k] ?? ""])),
-    options: found,
-  };
+const number = matching("<n>", numberOf, "a positive number");
+
+const issueRef = matching(
+  "<n>|<url>",
+  (word): IssueRef | null => {
+    const url = /^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/issues\/([0-9]+)\/?$/.exec(word);
+    const n = numberOf(url === null ? word : (url[3] ?? ""));
+    return n === null ? null : { n, repo: url === null ? null : `${url[1] ?? ""}/${url[2] ?? ""}` };
+  },
+  "an issue number or URL",
+);
+
+const numberList = matching(
+  "<issue>,<issue>",
+  (word) => {
+    const numbers = word.split(",").flatMap((one) => numberOf(one) ?? []);
+    return numbers.length === word.split(",").length ? numbers : null;
+  },
+  "a list of issue numbers",
+);
+
+const title: Kind<string> = {
+  shown: "<title>",
+  read: (word) => (word.trim() === "" ? { problem: "the title is empty" } : { value: word }),
 };
 
-const typed = <T>(name: string, value: string, convert: (s: string) => T): T => {
-  try {
-    return convert(value);
-  } catch (error) {
-    if (error instanceof TypeError) {
-      throw new UsageError(`argument ${name}: ${error.message}`);
-    }
-    throw error;
-  }
+const FORM: Form<Output> = {
+  script: "issue",
+  lead: `A body, a design, a plan, an evidence or a stopped file is read from a file written with Write. Reads stay with gh
+and planned-issue.sh.
+Every subcommand prints one JSON object and exits 0, on a write and on a stop. Exit 1 means a usage error or an
+unexpected failure, with "issue: <message>" on stderr.`,
+  commands: {
+    take: command({
+      about: `Assign #<n> to you, read it again, then label it doing, writing nothing when you hold it already; with --express,
+when #<n> is assigned to your login alone and carries driving and no doing, its drive started this run: write
+nothing and print driven true; stop on another repository, a pull request, a closed issue, an issue assigned to
+someone else or an unassigned issue labelled ask`,
+      takes: { issue: required(issueRef) },
+      flags: { "--express": present },
+      run: (given) => statusLine(takeWrite(given.issue, given["--express"])),
+    }),
+    open: command({
+      about:
+        "File an issue labelled doing and assigned to @me in one write, making sure doing exists",
+      takes: {},
+      flags: { "--title": required(title), "--body": required(existingFile("file")) },
+      run: (given) => statusLine(openWrite(given["--title"], given["--body"])),
+    }),
+    planned: command({
+      about: `Lint the planned issue body, with the Roadmap: line and an empty line above it when --roadmap is given, and file it
+labelled planned in one write`,
+      takes: {},
+      flags: {
+        "--title": required(text("title")),
+        "--blocked-by": optional(numberList),
+        "--roadmap": optionalPair("path", "heading"),
+        "--body": required(existingFile("file")),
+      },
+      run: (given) =>
+        statusLine(
+          plannedWrite({
+            title: given["--title"],
+            blockedBy: given["--blocked-by"] ?? [],
+            roadmap: given["--roadmap"],
+            body: given["--body"],
+          }),
+        ),
+    }),
+    design: command({
+      about: `Post the design comment of #<n>: **[workflow]** Design, an empty line, Issue text: <the fingerprint of the
+title and body of #<n>>, an empty line and <file> as it is, then an empty line, ## Design review, an
+empty line and None. when <file> holds no such section; or rewrite the one already there in place;
+action is created or updated. Its last ## Files section holds one line per part of a file the change
+touches, - \`<path>\`: append, - \`<path>\`: section <name> or - \`<path>\`: wide, and a drive of the
+drive-issues plugin compares those with the lists of other issues until its title or body changes or a
+later comment holds such a list. Its last
+## Design review section holds None. alone or lines
+- DR<k> taken|rejected (<path>, <path>): <title> — <reason>; otherwise stop malformed with "lines", the
+lines that are none of these, and write nothing`,
+      takes: { n: required(number) },
+      flags: { "--design": required(existingFile("file")) },
+      run: (given) => statusLine(designWrite(given.n, given["--design"])),
+    }),
+    cut: command({
+      about: `When #<n> is assigned to your login alone and carries driving and no doing, file the parts of <file> as
+planned issues, each labelled planned and ask, a sub-issue of #<n> and blocking it, by stage and then by
+id, and take ask off them once #<n> has all of them as sub-issues and is blocked by all of them. One
+comment on #<n>, ${CUT_COMMENT}: filing <k> of <total>, then ${CUT_COMMENT}: complete, lists them, and an
+issue that carries it is never cut again.
+<file> is {"parts":[{"id":"PI<k>","title","body":"<absolute path>","waitsOn":["PI<j>"...]}...]}`,
+      takes: { n: required(number) },
+      flags: { "--plan": required(existingFile("file")) },
+      run: (given) => statusLine(cutWrite(given.n, given["--plan"])),
+    }),
+    "nothing-left": command({
+      about: `Post ${NOTHING_LEFT_COMMENT}, an empty line and <file> on #<n>, an issue that was cut, and close
+it as completed; with --driven, only while #<n> is assigned to your login alone and carries driving and
+no doing`,
+      takes: { n: required(number) },
+      flags: { "--evidence": required(existingFile("file")), "--driven": present },
+      run: (given) => statusLine(nothingLeftWrite(given.n, given["--evidence"], given["--driven"])),
+    }),
+    stopped: command({
+      about: `Post ${STOP_COMMENT}, an empty line and <file> as it is on #<n>: why the run stopped, or what it asks`,
+      takes: { n: required(number), file: required(existingFile("file")) },
+      flags: {},
+      run: ({ n, file }) => statusLine(stoppedWrite(n, file)),
+    }),
+  },
+  tail: `A write prints {"status":"ok"}, and adds:
+  take                     "number","url","driven", true when --express found the drive's own hold and nothing was
+                           written, and false for a person's run
+  open, planned            "number","url"
+  design                   "action", created or updated
+  cut                      "issues":[{"id","number","url"}...], in the order they were filed
+  nothing-left             "number","url"
+  stopped                  "number","url", the url of the comment
+A stop prints {"status":"stop","reason","message"} and changes nothing on GitHub, except assigned after the first
+write of take, where only the assignment stays, and halfway. Each reason, with what it adds:
+  closed        the issue written to is closed
+  malformed     "lines": design found these lines in the ## Files section that name no file with its part, or in the
+                ## Design review section that are neither an answer line nor None. alone. A ## Files or ## Design review
+                heading among them is a section that is empty, or, for ## Files, missing.
+                "lines": cut found these problems in the plan: another shape, an id twice, an empty title, an id in
+                waitsOn that is not in the plan, or parts that wait on each other
+  lint          "reasons":[{"code","fix"}...] from planned-issue.sh: planned refused the body, or cut the body of
+                "part", its id
+  other-repo    take was given the URL of an issue of another repository than gh repo view reads here
+  not-an-issue  take was given the number of a pull request
+  assigned      "login","assignees","self": take found someone else assigned to #<n>, before its write or, with self
+                true, after it; the user's own assignment stays, and take adds no doing
+  not-driven    cut, or nothing-left with --driven, was given an issue that is not assigned to your login alone, is
+                not labelled driving, or is labelled doing because a person took it
+  ask           take found #<n> labelled ask and assigned to nobody, before its write, or labelled ask after it, and
+                then took the user's own assignment back off
+  not-parallel  no two parts of the plan of cut can run in parallel
+  planned       cut was given an issue labelled planned
+  cut-before    "issues": #<n> was cut before, into these numbers
+  halfway       "filed":[{"id","number","url"}...],"error": cut failed after its first write to #<n>. What was filed
+                stays, an issue gh filed before it failed to add a relationship among it, and message says how to keep
+                it and how to drop it
+  not-cut       nothing-left was given an issue that was never cut
+  blocked       "issues": these open issues still block the issue nothing-left was given
+Checks, all before the first write: usage, malformed, lint, closed. take checks usage, other-repo, not-an-issue,
+closed, ask and assigned before its first write, the assignment, and assigned and ask again between that and its
+second, doing. cut checks usage, malformed, lint,
+not-parallel, not-driven, closed, planned and cut-before. nothing-left checks usage, closed, not-cut, blocked and,
+with --driven, not-driven. stopped checks usage alone and has no stop.`,
 };
 
-const positiveNumber = (s: string): number => {
-  if (!/^[0-9]+$/.test(s) || Number.parseInt(s, 10) <= 0) {
-    throw new TypeError(`not a positive number: ${s}`);
-  }
-  return Number.parseInt(s, 10);
-};
-
-const issueRef = (s: string): IssueRef => {
-  if (/^[0-9]+$/.test(s)) {
-    return { n: positiveNumber(s), repo: null };
-  }
-  const url = /^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/issues\/([0-9]+)\/?$/.exec(s);
-  if (url === null) {
-    throw new TypeError(`not an issue number or URL: ${s}`);
-  }
-  return { n: positiveNumber(url[3] ?? ""), repo: `${url[1] ?? ""}/${url[2] ?? ""}` };
-};
-
-const numberList = (s: string): readonly number[] => s.split(",").map(positiveNumber);
-
-const existingFile = (s: string): string => {
-  let file = false;
-  try {
-    file = statSync(s).isFile();
-  } catch {
-    file = false;
-  }
-  if (!file) {
-    throw new TypeError(`no such file: ${s}`);
-  }
-  return s;
-};
-
-class Args {
-  readonly parsed: Parsed;
-
-  constructor(parsed: Parsed) {
-    this.parsed = parsed;
-  }
-
-  at<T>(name: string, convert: (s: string) => T): T {
-    return typed(name, this.parsed.positionals[name] ?? "", convert);
-  }
-
-  optional<T>(name: string, convert: (s: string) => T): T | null {
-    const values = this.parsed.options[name];
-    return values === undefined ? null : typed(name, values[0] ?? "", convert);
-  }
-
-  required<T>(name: string, convert: (s: string) => T): T {
-    const value = this.optional(name, convert);
-    if (value === null) {
-      throw new UsageError(`the following arguments are required: ${name}`);
-    }
-    return value;
-  }
-
-  has(name: string): boolean {
-    return this.parsed.options[name] !== undefined;
-  }
-
-  pair(name: string): readonly [string, string] | null {
-    const values = this.parsed.options[name];
-    return values === undefined ? null : [values[0] ?? "", values[1] ?? ""];
-  }
-}
-
-const text = (s: string): string => s;
-
-const title = (s: string): string => {
-  if (s.trim() === "") {
-    throw new TypeError("the title is empty");
-  }
-  return s;
-};
-
-const COMMANDS = ["take", "open", "planned", "design", "cut", "nothing-left", "stopped"] as const;
-
-const subcommand = (name: string, rest: readonly string[]): StatusObject => {
-  const args = (positionals: readonly string[], options: Readonly<Record<string, number>>): Args =>
-    new Args(parse(rest, positionals, options));
-  switch (name) {
-    case "take": {
-      const a = args(["ref"], { "--express": 0 });
-      return takeWrite(a.at("ref", issueRef), a.has("--express"));
-    }
-    case "open": {
-      const a = args([], { "--title": 1, "--body": 1 });
-      return openWrite(a.required("--title", title), a.required("--body", existingFile));
-    }
-    case "planned": {
-      const a = args([], {
-        "--title": 1,
-        "--blocked-by": 1,
-        "--roadmap": 2,
-        "--body": 1,
-      });
-      return plannedWrite({
-        title: a.required("--title", text),
-        blockedBy: a.optional("--blocked-by", numberList) ?? [],
-        roadmap: a.pair("--roadmap"),
-        body: a.required("--body", existingFile),
-      });
-    }
-    case "design": {
-      const a = args(["n"], { "--design": 1 });
-      return designWrite(a.at("n", positiveNumber), a.required("--design", existingFile));
-    }
-    case "cut": {
-      const a = args(["n"], { "--plan": 1 });
-      return cutWrite(a.at("n", positiveNumber), a.required("--plan", existingFile));
-    }
-    case "nothing-left": {
-      const a = args(["n"], { "--evidence": 1, "--driven": 0 });
-      return nothingLeftWrite(
-        a.at("n", positiveNumber),
-        a.required("--evidence", existingFile),
-        a.has("--driven"),
-      );
-    }
-    case "stopped": {
-      const a = args(["n", "file"], {});
-      return stoppedWrite(a.at("n", positiveNumber), a.at("file", existingFile));
-    }
-    default:
-      throw new UsageError(
-        `argument command: invalid choice: '${name}' (choose from ${COMMANDS.map((c) => `'${c}'`).join(", ")})`,
-      );
-  }
-};
-
-const main = (argv: readonly string[]): string => {
-  if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) {
-    return USAGE;
-  }
-  const [name, ...rest] = argv;
-  if (name === undefined) {
-    throw new UsageError("the following arguments are required: command");
-  }
-  return statusLine(subcommand(name, rest));
-};
-
-entry(import.meta.url, "issue", USAGE, main);
+start(import.meta.url, FORM);

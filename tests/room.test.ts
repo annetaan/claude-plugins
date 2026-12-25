@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  keepArgsOf,
+  KEEP,
   keepOf,
   readingOf,
   roomOf,
@@ -168,12 +168,9 @@ test("keepOf takes a whole percent from 0 to 100 and nothing else", () => {
   }
 });
 
-test("keepArgsOf gives 10 without --keep and refuses anything but one --keep <n>", () => {
-  assert.equal(keepArgsOf([]), 10);
-  assert.equal(keepArgsOf(["--keep", "0"]), 0);
-  for (const args of [["--keep"], ["--keep", "101"], ["--hours", "5"], ["--keep", "5", "x"]]) {
-    assert.equal(keepArgsOf(args), null, args.join(" "));
-  }
+test("KEEP reads a whole percent and names what it wants of any other word", () => {
+  assert.deepEqual(KEEP.read("0"), { value: 0 });
+  assert.deepEqual(KEEP.read("101"), { problem: "not a whole percent from 0 to 100: 101" });
 });
 
 const CAPTURED =

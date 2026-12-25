@@ -10,6 +10,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "agent-pins.test.ts": "ci",
   "agent-table.test.ts": "ci",
   "agy-agent.test.ts": "full",
+  "arguments.test.ts": "ci",
   "catalogue.sh": "ci",
   "cleanup-steps.test.ts": "ci",
   "cleanup.test.ts": "full",
@@ -136,6 +137,7 @@ const REPLAY_PREFIXES: readonly string[] = [
   "tests/drive-replay",
   "plugins/drive-issues/skills/drive/scripts/pure/",
   ...[
+    "arguments",
     "dashboards",
     "deps-dashboard",
     "deps-graph",

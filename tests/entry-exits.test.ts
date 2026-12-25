@@ -66,3 +66,20 @@ test("comments.sh exits 2 with text on stderr on an unknown flag", () => {
   assert.equal(result.stdout, "", `${path}: stdout`);
   assert.notEqual(result.stderr.trim(), "", `${path}: stderr is blank`);
 });
+
+test("--help and -h of every entry of annetaan exit 0 with the usage on stdout and nothing on stderr", () => {
+  assertOutsideClone();
+  const annetaan = [...entries, ...checks].filter((path) => path.startsWith("plugins/annetaan/"));
+  assert.equal(annetaan.length, 13, annetaan.join(", "));
+  const wrong = annetaan.flatMap((path) =>
+    ["--help", "-h"].flatMap((flag) => {
+      const result = ran(path, [flag]);
+      return result.status === 0 &&
+        result.stderr === "" &&
+        result.stdout.startsWith(`usage: ${basename(path)} `)
+        ? []
+        : [`${path} ${flag}: exit ${result.status}`];
+    }),
+  );
+  assert.deepEqual(wrong, []);
+});

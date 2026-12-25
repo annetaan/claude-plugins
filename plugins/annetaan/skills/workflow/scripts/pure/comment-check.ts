@@ -1,3 +1,4 @@
+import type { Read } from "../../../../scripts/pure/arguments.ts";
 import { DIGIT, WORD, escapeRegExp, wordBoundary } from "../../../../scripts/pure/text.ts";
 
 export type Language = "shell" | "python" | "js" | "ts" | "go" | "rust" | "css" | "html";
@@ -1233,26 +1234,10 @@ export const addedLines = (diff: string): ReadonlySet<number> => {
   return lines;
 };
 
-export const parseArgs = (argv: readonly string[]): Args | null => {
-  let library = false;
-  let every = false;
-  const refs: string[] = [];
-  for (const a of argv) {
-    if (a === "--library") {
-      library = true;
-    } else if (a === "--all") {
-      every = true;
-    } else if (a.startsWith("-")) {
-      return null;
-    } else {
-      refs.push(a);
-    }
-  }
-  if (refs.length > 1 || (every && refs.length > 0)) {
-    return null;
-  }
-  return { library, every, ref: refs[0] ?? "HEAD" };
-};
+export const checkOf = (library: boolean, every: boolean, ref: string | null): Read<Args> =>
+  every && ref !== null
+    ? { problem: `--all takes no ref: ${ref}` }
+    : { value: { library, every, ref: ref ?? "HEAD" } };
 
 const byPathAndLine = (a: Listed, b: Listed): number =>
   a.path === b.path ? a.line - b.line : a.path < b.path ? -1 : 1;

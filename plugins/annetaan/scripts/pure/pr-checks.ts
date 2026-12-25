@@ -82,21 +82,6 @@ export const settleDeadline = (facts: DeadlineFacts): number => {
   return driver > 0 ? Math.min(ceiling, facts.start + driver - DRIVER_MARGIN_MS) : ceiling;
 };
 
-const MERGE_FLAGS: readonly string[] = ["--wait", "--ceiling"];
-
-export const mergeFlags = (rest: readonly string[]): Readonly<Record<string, string>> | null => {
-  const flags: Record<string, string> = {};
-  for (let i = 0; i < rest.length; i += 2) {
-    const flag = rest[i] ?? "";
-    const value = rest[i + 1];
-    if (value === undefined || !MERGE_FLAGS.includes(flag) || flag in flags) {
-      return null;
-    }
-    flags[flag] = value;
-  }
-  return flags;
-};
-
 export const checkList = (rows: unknown): readonly Check[] | null => {
   if (!Array.isArray(rows)) {
     return null;
