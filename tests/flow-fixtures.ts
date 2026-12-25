@@ -212,20 +212,21 @@ export const mergeInProgress = (): string => {
   return beforeMerge;
 };
 
-export const RECORD_KEYS = [
-  "start",
-  "entry",
-  "base",
-  "head",
-  "level",
-  "source",
-  "issue",
-  "pr",
-  "mode",
-  "decisions",
-  "designSession",
-  "phases",
-] as const;
+export const RECORD_KEYS = {
+  issue: [
+    "start",
+    "entry",
+    "base",
+    "level",
+    "source",
+    "issue",
+    "mode",
+    "decisions",
+    "designSession",
+    "phases",
+  ],
+  pr: ["start", "entry", "base", "level", "source", "pr", "head", "mode", "phases"],
+} as const;
 
 export const ISO_SECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
 

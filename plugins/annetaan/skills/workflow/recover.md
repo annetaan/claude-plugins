@@ -12,12 +12,12 @@ them back from the run's files and from git, and names the one step to run next.
    in `worktree.md`). A resume has entered it already.
 2. Run `<plugin>/scripts/flow.sh status <WT>`, and read the entry's file again: `from-issue.md` or
    `from-pr.md`.
-   - `base`, `head`, `pr`, `issue`, `mode` and `decisions` come from it, and so do `start` and `workdir`, written out in full as
-     `<START>` and `<WORKDIR>`.
+   - `base` and `mode` come from it, with `issue` and `decisions` in a run from an issue, and `pr` and `head` in a run
+     from a pull request. So do `start` and `workdir`, written out in full as `<START>` and `<WORKDIR>`.
    - Each agent's model and effort come from `agents` and `seats`, the design, the plan and the details from `files`, the task names from `tasks`, and the progress from
      `progress`.
-   - `designSession` comes from it. While it is null, and whenever **Design review** in `from-issue.md` starts,
-     `runners` come from `<plugin>/scripts/settings.sh show <WT>` run again, its `level` and `source` left unused,
+   - In a run from an issue, `designSession` comes from it. While it is null, and whenever **Design review** in
+     `from-issue.md` starts, `runners` come from `<plugin>/scripts/settings.sh show <WT>` run again, its `level` and `source` left unused,
      because `run.json` holds them.
    - `next` is the step to run, and `scope` the scope it runs in, `task-<k>` or `merge`, null outside the loop. In a
      scope, `round`, `cap`, `verdict`, `open`, `seatFiles` and `evidence` are the scope's state.

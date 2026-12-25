@@ -1,4 +1,5 @@
 import type { Entry } from "./run-record.ts";
+import type { Scope } from "./review-file.ts";
 import { median, sampleNote } from "./samples.ts";
 
 export type PhaseEntry = {
@@ -15,16 +16,16 @@ export type ClosedPhase = {
 
 export type PhaseBucket = "design" | "implement" | "review" | "merge" | "finish";
 
+export type PhaseStep = {
+  readonly close: "all" | "others" | { readonly phase: string } | null;
+  readonly open: string | null;
+};
+
 export type PhaseEvent =
   | { readonly kind: "begin"; readonly entry: Entry }
   | { readonly kind: "design-session" }
-  | {
-      readonly kind: "prompt";
-      readonly promptKind: string;
-      readonly scope: string | null;
-      readonly round: number | null;
-    }
-  | { readonly kind: "round"; readonly scope: string; readonly round: number }
+  | { readonly kind: "prompt"; readonly step: PhaseStep }
+  | { readonly kind: "round"; readonly scope: Scope; readonly round: number }
   | { readonly kind: "record" };
 
 export type PhaseSummary = {
@@ -70,45 +71,29 @@ export const closeOpenPhases = (
     ? phases.map((entry) => (entry.end === null ? { ...entry, end: now } : entry))
     : phases;
 
-const promptPhase = (
+const closeFor = (
   phases: readonly PhaseEntry[],
-  kind: string,
-  scope: string | null,
-  round: number | null,
+  { close, open }: PhaseStep,
   now: string,
 ): readonly PhaseEntry[] => {
-  switch (kind) {
-    case "design":
-      return openPhase(phases, "design", now);
-    case "design-review":
-      return phases.some((entry) => isOpen(entry, "design-review"))
-        ? phases
-        : openPhase(closeOpenPhases(phases, now), "design-review", now);
-    case "work":
-      return scope === null ? phases : openPhase(closeOpenPhases(phases, now), scope, now);
-    case "seat":
-      return scope === null || round === null
-        ? phases
-        : openPhase(closePhase(phases, scope, now), `${scope}-round-${round}`, now);
-    case "again":
-      return scope === null || round === null
-        ? phases
-        : openPhase(
-            closePhase(phases, `${scope}-respond-${round - 1}`, now),
-            `${scope}-round-${round}`,
-            now,
-          );
-    case "respond":
-      return scope === null || round === null
-        ? phases
-        : openPhase(closeOpenPhases(phases, now), `${scope}-respond-${round - 1}`, now);
-    case "commit":
-      return closeOpenPhases(phases, now);
-    case "report":
-      return openPhase(closeOpenPhases(phases, now), "finish", now);
-    default:
-      return phases;
+  if (close === null) {
+    return phases;
   }
+  if (typeof close === "object") {
+    return closePhase(phases, close.phase, now);
+  }
+  return close === "others" && phases.some((entry) => open !== null && isOpen(entry, open))
+    ? phases
+    : closeOpenPhases(phases, now);
+};
+
+const takeStep = (
+  phases: readonly PhaseEntry[],
+  step: PhaseStep,
+  now: string,
+): readonly PhaseEntry[] => {
+  const closed = closeFor(phases, step, now);
+  return step.open === null ? closed : openPhase(closed, step.open, now);
 };
 
 export const transitionPhase = (
@@ -122,7 +107,7 @@ export const transitionPhase = (
     case "design-session":
       return closePhase(phases, "design", now);
     case "prompt":
-      return promptPhase(phases, event.promptKind, event.scope, event.round, now);
+      return takeStep(phases, event.step, now);
     case "round":
       return closePhase(phases, `${event.scope}-round-${event.round}`, now);
     case "record":

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { worktreeList } from "./clone.ts";
 import { run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
+import { isLevel, type Level } from "./pure/agent-table.ts";
 import { currentSignatures, IMPOSSIBLE_FILE, parseImpossibleFile } from "./pure/impossible.ts";
 import { squeeze } from "./pure/text.ts";
 import { entry, Failure, statusLine, stop, UsageError } from "./status.ts";
@@ -81,10 +82,10 @@ const today = (): string => {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 };
 
-export const settingsOf = (dir: string, override: string | null): SettingsFields =>
+export const settingsOf = (dir: string, override: Level | null): SettingsFields =>
   showFields(readFile(cloneDir(dir)), override, today());
 
-const show = (dir: string, override: string | null): string =>
+const show = (dir: string, override: Level | null): string =>
   statusLine({ status: "ok", ...settingsOf(dir, override) });
 
 const evaluatedDate = (where: string): string | null => {
@@ -221,7 +222,7 @@ const history = (dir: string, sinceArg: string | null): string => {
 const main = (args: readonly string[]): string => {
   const [sub, dir, third, ...rest] = args;
   if (sub === "show" && dir !== undefined && rest.length === 0) {
-    if (third === undefined || third === "standard" || third === "high") {
+    if (third === undefined || isLevel(third)) {
       return show(dir, third ?? null);
     }
   }

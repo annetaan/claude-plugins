@@ -56,6 +56,23 @@ const TAKES_ISSUE =
 const TAKES_PR = "begin --entry pr takes --pr, --head and --mode normal or express";
 const NEEDS_MODE = "begin needs --mode ask, normal, express or driven";
 
+const PR_FLAGS = [
+  "--entry",
+  "pr",
+  "--base",
+  "main",
+  "--pr",
+  "7",
+  "--head",
+  "feat/x",
+  "--mode",
+  "normal",
+  "--level",
+  "high",
+  "--source",
+  "default",
+] as const;
+
 test("begin makes the work directory with review/, seats/ and run.json, and status reads back what begin wrote", () => {
   setup();
   const out = flowJson("begin", wt, ...FROM_ISSUE, "--level", "high", "--source", "default");
@@ -98,48 +115,44 @@ test("begin records the level and source it is given, unchanged, in run.json and
 });
 
 test("begin writes every field of each entry to run.json and prints them, and status reads them back", () => {
-  const none = {
-    head: null,
-    issue: null,
-    pr: null,
-    mode: "normal",
-    decisions: null,
-    designSession: null,
-  };
-  const cases: readonly (readonly [readonly string[], Readonly<Record<string, unknown>>])[] = [
-    [FROM_ISSUE, { entry: "issue", base: "main", issue: 5, decisions: "issue" }],
+  const issue = { base: "main", issue: 5, designSession: null };
+  const cases: readonly (readonly [
+    "issue" | "pr",
+    readonly string[],
+    Readonly<Record<string, unknown>>,
+  ])[] = [
+    ["issue", FROM_ISSUE, { ...issue, mode: "normal", decisions: "issue" }],
     [
+      "issue",
       ["--mode", "ask", "--entry", "issue", "--base", "main", "--issue", "5"],
-      { entry: "issue", base: "main", issue: 5, mode: "ask" },
+      { ...issue, mode: "ask", decisions: null },
     ],
+    ["issue", fromIssueIn("driven", "pr"), { ...issue, mode: "driven", decisions: "pr" }],
     [
-      fromIssueIn("driven", "pr"),
-      { entry: "issue", base: "main", issue: 5, mode: "driven", decisions: "pr" },
-    ],
-    [
+      "pr",
       ["--head", "feat/x", "--entry", "pr", "--mode", "normal", "--pr", "7", "--base", "main"],
-      { entry: "pr", base: "main", head: "feat/x", pr: 7 },
+      { base: "main", head: "feat/x", pr: 7, mode: "normal" },
     ],
   ];
-  for (const [flags, fields] of cases) {
+  for (const [entry, flags, fields] of cases) {
+    const keys = RECORD_KEYS[entry];
     setup();
     const out = flowJson("begin", wt, ...flags, "--level", "standard", "--source", "file");
     const start = captured(git(wt, "rev-parse", "HEAD"));
     const opened: string = out.phases[0]?.start ?? "";
-    const phases =
-      fields["entry"] === "issue" ? [{ phase: "design", start: opened, end: null }] : [];
+    const phases = entry === "issue" ? [{ phase: "design", start: opened, end: null }] : [];
     if (phases.length > 0) {
       assert.match(opened, ISO_SECONDS, flags.join(" "));
     }
-    const expected = { start, ...none, level: "standard", source: "file", ...fields, phases };
+    const expected = { start, entry, level: "standard", source: "file", ...fields, phases };
     const runJson = JSON.parse(read(join(out.workdir, "run.json")));
-    assert.deepEqual(Object.keys(runJson), [...RECORD_KEYS], flags.join(" "));
+    assert.deepEqual(Object.keys(runJson), [...keys], flags.join(" "));
     assert.deepEqual(runJson, expected, flags.join(" "));
-    assert.deepEqual(Object.keys(out), ["status", "start", "workdir", ...RECORD_KEYS.slice(1)]);
+    assert.deepEqual(Object.keys(out), ["status", "start", "workdir", ...keys.slice(1)]);
     assert.deepEqual(out, { status: "ok", workdir: out.workdir, ...expected });
     const d = flowJson("status", wt);
-    assert.deepEqual(Object.keys(d), ["status", ...RECORD_KEYS, ...FACT_KEYS]);
-    const record = Object.fromEntries(RECORD_KEYS.map((key) => [key, d[key]]));
+    assert.deepEqual(Object.keys(d), ["status", ...keys, ...FACT_KEYS]);
+    const record = Object.fromEntries(keys.map((key) => [key, d[key]]));
     assert.deepEqual(record, expected, `status after ${flags.join(" ")}`);
     assert.equal(d.workdir, out.workdir);
   }
@@ -185,10 +198,10 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
   assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
 });
 
-test("begin: each mode of each entry is in run.json, begin and status, with decisions null in ask and in a pr run", () => {
+test("begin: each mode of each entry is in run.json, begin and status, with decisions null in ask and absent in a pr run", () => {
   const common = ["--level", "high", "--source", "file"] as const;
   const pr = ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "f"] as const;
-  const cases: readonly (readonly [readonly string[], string, string | null])[] = [
+  const cases: readonly (readonly [readonly string[], string, string | null | undefined])[] = [
     [fromIssueIn("ask"), "ask", null],
     ...["normal", "express", "driven"].flatMap((mode) =>
       ["issue", "pr"].map((decisions): readonly [readonly string[], string, string] => [
@@ -197,10 +210,10 @@ test("begin: each mode of each entry is in run.json, begin and status, with deci
         decisions,
       ]),
     ),
-    ...["normal", "express"].map((mode): readonly [readonly string[], string, null] => [
+    ...["normal", "express"].map((mode): readonly [readonly string[], string, undefined] => [
       [...pr, "--mode", mode],
       mode,
-      null,
+      undefined,
     ]),
   ];
   for (const [flags, mode, decisions] of cases) {
@@ -396,7 +409,7 @@ test("design-session records agy with its conversationId or claude in run.json, 
     designSession: agy,
   });
   let runJson = JSON.parse(read(path));
-  assert.deepEqual(Object.keys(runJson), [...RECORD_KEYS]);
+  assert.deepEqual(Object.keys(runJson), [...RECORD_KEYS.issue]);
   const [design] = runJson.phases;
   assert.match(design.end, ISO_SECONDS);
   assert.ok(design.end >= design.start, JSON.stringify(design));
@@ -409,14 +422,44 @@ test("design-session records agy with its conversationId or claude in run.json, 
     designSession: claude,
   });
   runJson = JSON.parse(read(path));
-  assert.deepEqual(Object.keys(runJson), [...RECORD_KEYS]);
+  assert.deepEqual(Object.keys(runJson), [...RECORD_KEYS.issue]);
   assert.deepEqual(runJson, { ...begunRecord, designSession: claude, phases });
   const d = flowJson("status", wt);
-  assert.deepEqual(Object.fromEntries(RECORD_KEYS.map((key) => [key, d[key]])), {
+  assert.deepEqual(Object.fromEntries(RECORD_KEYS.issue.map((key) => [key, d[key]])), {
     ...begunRecord,
     designSession: claude,
     phases,
   });
+});
+
+test("design-session exits 1 on a run from a pull request and leaves run.json as it was", () => {
+  setup();
+  const path = join(begun(...PR_FLAGS), "run.json");
+  const before = read(path);
+  const result = flow("design-session", wt, "claude");
+  assert.equal(result.status, 1, result.stdout);
+  assert.equal(
+    lines(result.stderr).at(-1),
+    "flow: design-session needs a run begun with --entry issue",
+  );
+  assert.equal(read(path), before);
+});
+
+test("status exits 1 on a run.json that holds the keys of both entries, and leaves it as it was", () => {
+  const cases: readonly (readonly [readonly string[], Readonly<Record<string, unknown>>])[] = [
+    [[...FROM_ISSUE, "--level", "high", "--source", "default"], { head: null, pr: null }],
+    [PR_FLAGS, { issue: null, decisions: null, designSession: null }],
+  ];
+  for (const [flags, other] of cases) {
+    setup();
+    const path = join(begun(...flags), "run.json");
+    write(path, `${JSON.stringify({ ...JSON.parse(read(path)), ...other })}\n`);
+    const before = read(path);
+    const result = flow("status", wt);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /holds no run\.json of this plugin version/u);
+    assert.equal(read(path), before);
+  }
 });
 
 test("design-session stops with no-run without a run, and exits 1 on a bad runner, a missing or blank conversationId, an extra word or a relative path", () => {
@@ -551,23 +594,6 @@ test("status prints branch, agents, seats, progress and files from git, the leve
   write(join(workdir, "plan.md"), planText("the first", "the second"));
   assert.deepEqual(flowJson("status", wt).tasks, ["the first", "the second"]);
 });
-
-const PR_FLAGS = [
-  "--entry",
-  "pr",
-  "--base",
-  "main",
-  "--pr",
-  "7",
-  "--head",
-  "feat/x",
-  "--mode",
-  "normal",
-  "--level",
-  "high",
-  "--source",
-  "default",
-] as const;
 
 test("status names each step of a run from an issue and its scope: the design, the rounds, the base, the push and the decisions", () => {
   setup();
