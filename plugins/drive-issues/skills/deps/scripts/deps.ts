@@ -140,8 +140,8 @@ the issue's text does not say, and conflicts only with a wide change. settled-fi
 origin's default branch names the files whose conflicts the repository settles without a person: they count as no
 conflict for any pair. A pattern matches a whole path, * any run of characters except /, such as
 settled-files: [package-lock.json, packages/*/version.json]. The records keep every file. An issue is compared by the
-latest comment, by any skill, that lists files for its present title and body, such as the design comment of workflow,
-and with no such comment by its record. A run never writes such a comment. The dashboard lists the pairs as of the run,
+latest comment, by any skill, that lists files for its present title and body, such as one a run of drive posts,
+and with no such comment by its record. A run of deps never writes such a comment. The dashboard lists the pairs as of the run,
 and drive compares the same files when it picks.
 
 The dashboard: one open issue labelled ${DEPS_DASHBOARD_LABEL}, titled "${DEPS_DASHBOARD.title}". A run keeps the lowest open one,
