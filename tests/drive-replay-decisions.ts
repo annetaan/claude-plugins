@@ -42,7 +42,7 @@ import {
   type State,
   type Ticking,
   type World,
-} from "./ex-drive-replay-state.ts";
+} from "./drive-replay-state.ts";
 
 export type Compared = {
   readonly decision: string;
@@ -650,7 +650,7 @@ const whereOf = ({ seed, trace }: Source): string =>
   trace === null ? `seed ${seed}` : `seed ${seed}, trace ${trace}`;
 
 const replayLine = ({ seed, trace }: Source): string =>
-  `Replay: bash tests/ex-drive-replay.sh --seed=${seed}${trace === null ? "" : ` --trace=${trace}`}`;
+  `Replay: bash tests/drive-replay.sh --seed=${seed}${trace === null ? "" : ` --trace=${trace}`}`;
 
 const mismatchText = (seen: Seen): string =>
   [

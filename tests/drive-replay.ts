@@ -8,8 +8,8 @@ import {
   type Replayed,
   type Seen,
   type Source,
-} from "./ex-drive-replay-decisions.ts";
-import { statesOf } from "./ex-drive-replay-state.ts";
+} from "./drive-replay-decisions.ts";
+import { statesOf } from "./drive-replay-state.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const QUINT = join(ROOT, "node_modules/.bin/quint");
@@ -32,7 +32,7 @@ const AIMED: Readonly<Record<string, string>> = {
   returnFinished: "0x5315f0",
 };
 
-const USAGE = `usage: bash tests/ex-drive-replay.sh [--seed=<0x...> [--trace=<1-${BATCH_TRACES}>]]`;
+const USAGE = `usage: bash tests/drive-replay.sh [--seed=<0x...> [--trace=<1-${BATCH_TRACES}>]]`;
 
 const quint = (
   args: readonly string[],

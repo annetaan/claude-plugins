@@ -34,7 +34,7 @@ import {
   type FakeState,
   type Judged,
   type Turn,
-} from "./ex-deps-fakes.ts";
+} from "./deps-fakes.ts";
 import { fakeCommands } from "./fake-commands.ts";
 
 const plugin = join(import.meta.dirname, "../plugins/drive-issues");
@@ -53,11 +53,7 @@ const writes = writesPath(tmp);
 const turnsFile = turnsPath(tmp);
 const callsFile = callsPath(tmp);
 
-const commands = fakeCommands(
-  tmp,
-  join(import.meta.dirname, "ex-deps-fakes.ts"),
-  Object.keys(fakes),
-);
+const commands = fakeCommands(tmp, join(import.meta.dirname, "deps-fakes.ts"), Object.keys(fakes));
 
 const base = {
   ...process.env,

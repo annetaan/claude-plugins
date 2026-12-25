@@ -53,7 +53,7 @@ test("the model tier holds the model check and its test", () => {
 });
 
 test("the replay tier holds the replay alone", () => {
-  assert.deepEqual(keysOf(["replay"]), ["ex-drive-replay.sh"]);
+  assert.deepEqual(keysOf(["replay"]), ["drive-replay.sh"]);
 });
 
 test("a file with no entry is unlisted in every mode", () => {
@@ -124,7 +124,7 @@ const closureOf = (entries: readonly string[]): readonly string[] => {
 };
 
 test("touchedBy gives replay for each file the replay runs", () => {
-  const reached = closureOf(["tests/ex-drive-replay.ts"]);
+  const reached = closureOf(["tests/drive-replay.ts"]);
   for (const name of ["claim", "dashboard", "give-back", "pick", "standing"]) {
     assert.ok(reached.includes(`plugins/drive-issues/skills/drive/scripts/pure/${name}.ts`), name);
   }
@@ -132,7 +132,7 @@ test("touchedBy gives replay for each file the replay runs", () => {
     reached.filter((path) => !touchedBy([path]).replay),
     [],
   );
-  assert.deepEqual(touchedBy(["tests/ex-drive-replay.sh"]), { ...NONE, replay: true });
+  assert.deepEqual(touchedBy(["tests/drive-replay.sh"]), { ...NONE, replay: true });
   assert.deepEqual(touchedBy(["plugins/drive-issues/skills/drive/scripts/pure/report.ts"]), {
     ...NONE,
     replay: true,
@@ -143,7 +143,7 @@ test("touchedBy gives no replay for a plugin script the replay does not run", ()
   for (const path of [
     "plugins/drive-issues/scripts/pure/pmset.ts",
     "plugins/drive-issues/skills/drive/scripts/drive.ts",
-    "tests/ex-drive-pick.test.ts",
+    "tests/drive-pick.test.ts",
   ]) {
     assert.deepEqual(touchedBy([path]), NONE, path);
   }

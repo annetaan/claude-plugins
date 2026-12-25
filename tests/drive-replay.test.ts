@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { REQUIRED, reportOf, seenIn, type Seen } from "./ex-drive-replay-decisions.ts";
-import { statesOf } from "./ex-drive-replay-state.ts";
+import { REQUIRED, reportOf, seenIn, type Seen } from "./drive-replay-decisions.ts";
+import { statesOf } from "./drive-replay-state.ts";
 
 const EVERY_ROW: readonly Seen[] = Object.entries(REQUIRED).flatMap(([decision, rows]) =>
   rows.map((row) => ({
@@ -46,7 +46,7 @@ test("a mismatch fails and prints where it is, the input, both answers and its r
       '  input: {"issue":2,"assigned":{"a":4}}',
       '  model: ["ClaimUndo"]',
       '  code: ["ClaimDriving","started"]',
-      "  Replay: bash tests/ex-drive-replay.sh --seed=0x2f --trace=12",
+      "  Replay: bash tests/drive-replay.sh --seed=0x2f --trace=12",
       "1 trace, 1 decisions compared, 1 mismatches, 0 missing rows",
       "",
     ].join("\n"),
@@ -57,7 +57,7 @@ test("a mismatch of a single trace replays by its seed alone", () => {
   const source = { seed: "0x2f", trace: null };
   const { text } = reportOf({ traces: 1, seen: [{ ...MISMATCH, source }], rows: "any" });
   assert.match(text, /^MISMATCH seed 0x2f, step 45,/mu);
-  assert.match(text, /^ {2}Replay: bash tests\/ex-drive-replay\.sh --seed=0x2f$/mu);
+  assert.match(text, /^ {2}Replay: bash tests\/drive-replay\.sh --seed=0x2f$/mu);
 });
 
 test("only the first 5 mismatches are printed in full, then the count of the rest", () => {

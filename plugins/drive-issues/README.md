@@ -479,9 +479,9 @@ good, take its account off the issue yourself: deleting its comment does not fre
 Its [README](skills/drive/model/README.md) says what it covers. In a clone of this repository, `bash tests/model-check.sh`
 searches it, and a broken invariant prints a `Replay:` command that shows the trace.
 
-`bash tests/ex-drive-replay.sh` gives the states of the model's traces to the functions `drive.ts` decides with, and
+`bash tests/drive-replay.sh` gives the states of the model's traces to the functions `drive.ts` decides with, and
 fails when one decides otherwise than the model. It reads the models, `pnpm-lock.yaml`,
-`.github/actions/quint-evaluator/`, its own files (`tests/ex-drive-replay*`), `skills/drive/scripts/pure/` and the files
+`.github/actions/quint-evaluator/`, its own files (`tests/drive-replay*`), `skills/drive/scripts/pure/` and the files
 of `scripts/pure/` those import. A mismatch prints a `Replay:` command that runs its trace again. The model's
 [README](skills/drive/model/README.md#the-replay) says what it compares.
 

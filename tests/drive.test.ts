@@ -73,7 +73,7 @@ import {
   type Reply,
   type Terminal,
   type Usage,
-} from "./ex-drive-fakes.ts";
+} from "./drive-fakes.ts";
 import { answerInProcess, fakeCommands } from "./fake-commands.ts";
 import type { RunResult } from "../plugins/drive-issues/scripts/command.ts";
 import { within } from "./within.ts";
@@ -96,11 +96,7 @@ const callsFile = callsPath(tmp);
 const idsFile = idsPath(tmp);
 const letGoFile = join(tmp, "work/.git/drive-issues-let-go.json");
 
-const commands = fakeCommands(
-  tmp,
-  join(import.meta.dirname, "ex-drive-fakes.ts"),
-  Object.keys(fakes),
-);
+const commands = fakeCommands(tmp, join(import.meta.dirname, "drive-fakes.ts"), Object.keys(fakes));
 
 const { spawnSync } = process.getBuiltinModule("node:child_process");
 const OLD = "0.1.0";

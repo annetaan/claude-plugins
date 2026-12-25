@@ -282,38 +282,38 @@ races:
 
 - How a drive moves: `claude plugin list` and `claude plugin update`, the settings of auto updates, `drive.sh up`, the 10
   minutes between two tries, working trees, and the version a drive writes as needed. An update inside a tick is a step
-  between ticks. `tests/ex-drive-move.test.ts`, `tests/plugin-copy.test.ts` and `tests/ex-drive.test.ts` check them.
+  between ticks. `tests/drive-move.test.ts`, `tests/plugin-copy.test.ts` and `tests/drive.test.ts` check them.
 - The stop of a drive (`drive.sh stop`): the label that asks for it, the last round and the stop taken back. To
   the other drives a stopping drive is one that starts nothing, as the model's `behind` is.
-  `tests/ex-drive.test.ts`, `tests/ex-drive-pick.test.ts`, `tests/ex-drive-report.test.ts` and
-  `tests/ex-drive-coordination.test.ts` check it.
+  `tests/drive.test.ts`, `tests/drive-pick.test.ts`, `tests/drive-report.test.ts` and
+  `tests/drive-coordination.test.ts` check it.
 - The skills (`skills` in the settings file). The model has one skill, which every machine has. So it leaves out the
   labels that map an issue to its skill, an issue judged again because it lacks one, one handed back with `ask` because
   it carries several, what a machine lacks and says so in its comment, and both ways an orphan leaves without a run:
   released when its skill is not installed on its machine, and handed back when its labels are ambiguous. Both ways
   announce the give-back, read the comments and read the issue before they write, in the order of the model's release.
-  In the model an issue is judged again only when its text changed. `tests/ex-drive-pick.test.ts`,
-  `tests/ex-drive-deal.test.ts`, `tests/ex-drive-coordination.test.ts`, `tests/ex-drive-report.test.ts` and
-  `tests/ex-drive.test.ts` check them.
+  In the model an issue is judged again only when its text changed. `tests/drive-pick.test.ts`,
+  `tests/drive-deal.test.ts`, `tests/drive-coordination.test.ts`, `tests/drive-report.test.ts` and
+  `tests/drive.test.ts` check them.
 - The dashboard bodies' content and rendering, which the drive edits with no lock, deps's own judging, `room.sh` and
   the usage windows, and Herdr.app.
 - The Ready comments on the `queue-dashboard` issue (`scripts/pure/queue.ts`), which every drive writes with no lock.
   They change only which issue goes first. Two drives that post one at the same time leave two, and the next round of
   either keeps the oldest. A drive that reads an issue between another drive's claim and its undoing ends the wait, which
-  then starts again. `tests/ex-drive-pick.test.ts`, `tests/ex-drive-coordination.test.ts` and `tests/ex-drive.test.ts`
+  then starts again. `tests/drive-pick.test.ts`, `tests/drive-coordination.test.ts` and `tests/drive.test.ts`
   check them.
 - The order of the writes inside `issue.sh cut`, and a cut that stops halfway, whose run ends for the drive like any
   other stopped run. `tests/issue-cut.test.ts` checks the writes.
 - The planned issues themselves. The model knows only whether one of them still blocks the issue. That they start while
   the issue waits, and that a sub-issue older than a run's terminal is not that run's cut, is checked by
-  `tests/ex-drive-pick.test.ts`.
-- The order between the members: the weekly spare, the age of a reading and the 15 minutes. `tests/ex-drive-deal.test.ts`
+  `tests/drive-pick.test.ts`.
+- The order between the members: the weekly spare, the age of a reading and the 15 minutes. `tests/drive-deal.test.ts`
   checks them.
-- A third drive, which may take over an issue while a stopped machine still announces it. `tests/ex-drive-pick.test.ts`
+- A third drive, which may take over an issue while a stopped machine still announces it. `tests/drive-pick.test.ts`
   checks that an announcement binds only the login it names.
 - The cleaning after a lost run (`scripts/let-go.ts`), which goes by the pull requests of the lost run, and the label
   repair of a run that goes on (`scripts/pure/label-repair.ts`), which only a read that lags behind writes makes
-  necessary. `tests/ex-drive.test.ts` and `tests/ex-drive-let-go.test.ts` check them.
+  necessary. `tests/drive.test.ts` and `tests/drive-let-go.test.ts` check them.
 - A `gh` call of deps that fails. Two deps runs deleting the same lapsed lock comment get a 404 from GitHub, which
   `deps.sh` takes as deleted.
 - The judge's one retry, a second call of the judge under the same lock, after which the run checks the lock again as
@@ -337,19 +337,19 @@ races:
 - A person who labels an issue nobody holds `doing` without assigning it, in the seconds between a claim's first read
   and its assignment. The drive starts nothing, but its login stays assigned.
 - More than one file, a directory that covers a path, the files the `merge-resolver` settles, and the needs between
-  issues. `tests/ex-deps-graph.test.ts` checks them.
+  issues. `tests/deps-graph.test.ts` checks them.
 - The order inside a rank of the pick: the issue that unlocks the most first, then the fewest conflicts, the one issue
   that waited longest, once that is 12 hours, before the others, the place it keeps behind a drive's run, and the slot
   that an issue whose claim failed leaves to the next one. The model's two issues are drawn alike, so which goes first
-  changes no promise, and a kept place only starts less. `tests/ex-drive-pick.test.ts` checks them.
+  changes no promise, and a kept place only starts less. `tests/drive-pick.test.ts` checks them.
 - The order between the ranks of the pick, and the rule that the round closing a deps tab starts no other. The
-  model follows both, and no promise breaks without them. `tests/ex-drive-pick.test.ts` checks them.
+  model follows both, and no promise breaks without them. `tests/drive-pick.test.ts` checks them.
 
 ## The replay
 
-`bash tests/ex-drive-replay.sh` lets Quint write traces of the model, gives the state before each decision to the
+`bash tests/drive-replay.sh` lets Quint write traces of the model, gives the state before each decision to the
 function that makes it in the code, and fails when the answers differ. It replays 50 traces from a pinned seed, and one
-trace for each rare path, from a seed pinned for the definition that names it. `tests/ex-drive-replay.ts` holds the
+trace for each rare path, from a seed pinned for the definition that names it. `tests/drive-replay.ts` holds the
 seeds. Each such definition is an observation but `orphanTakeover` (a drive taking a dead login off its own orphan and
 starting it again). That one is a `val`, because some searches of `tests/model-check.sh` never reach it, and an
 observation would fail them.
@@ -368,17 +368,17 @@ It compares, from the same comments and issues:
 - What the tick queues from it: what happens to each terminal (`wayOf`) and how each claim starts (`claimStep`).
 - What each read inside a claim or a give-back leads to (`claimStep`, `claimWinner` and `giveBackStep`).
 
-`tests/ex-drive-replay-state.ts` holds the only translation from the model's state to the code's types. Heartbeats,
+`tests/drive-replay-state.ts` holds the only translation from the model's state to the code's types. Heartbeats,
 locks and the drive's own count go through the text the code writes and parses. A failure prints the seed, the step, the machine, the decision,
 its input, the model's answer, the code's answer, and a `Replay:` line. Run as printed, it replays that one trace and
 exits 1 while the two still differ. `--seed=<0x...>` with any other seed replays a new trace.
 
 The replay also fails, with the name, when no trace reaches one of the answers `REQUIRED` in
-`tests/ex-drive-replay-decisions.ts` lists. Give the batch another seed, or aim a trace at that answer. When a change to
+`tests/drive-replay-decisions.ts` lists. Give the batch another seed, or aim a trace at that answer. When a change to
 the model moves a rare path to another trace, the replay searches on and prints the seed it found, to pin instead.
 
 `bash tests/run.sh`, before a push, and `bash tests/run.sh pr`, in CI, run it when the branch changes a `.qnt` model,
-`pnpm-lock.yaml`, `.github/actions/quint-evaluator/`, `tests/ex-drive-replay*`, `scripts/pure/` or a file of the
+`pnpm-lock.yaml`, `.github/actions/quint-evaluator/`, `tests/drive-replay*`, `scripts/pure/` or a file of the
 plugin's `scripts/pure/` the replay imports. The pre-commit hook never runs it.
 
 It leaves out:

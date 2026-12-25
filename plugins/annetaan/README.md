@@ -610,13 +610,13 @@ fails and names it. `pnpm exec oxfmt` formats the `.ts` files. The tests run thr
 file sets no timeout of its own.
 
 The model check, `bash tests/model-check.sh`, searches the Quint models (`*.qnt`), and the replay,
-`bash tests/ex-drive-replay.sh`, compares the traces of one with the code. The README of the `drive-issues` plugin says
+`bash tests/drive-replay.sh`, compares the traces of one with the code. The README of the `drive-issues` plugin says
 what each reads ([The model and the replay](../drive-issues/README.md#the-model-and-the-replay)). The first search
 downloads Quint's evaluator into `~/.quint`.
 
 Test a decision as a pure function. A test that runs the whole script is for the calls it makes and their order, for what
 it writes, and for a call that fails. Getting it wrong: a new rule for which issue goes first gets another round in
-`tests/ex-drive.test.ts`. It belongs in `tests/ex-drive-pick.test.ts`. The fake commands of a script test go through
+`tests/drive.test.ts`. It belongs in `tests/drive-pick.test.ts`. The fake commands of a script test go through
 `tests/fake-commands.ts`, which answers them in the process that calls them.
 
 On each pull request, CI runs `bash tests/run.sh pr` under Node.js, `bash tests/run.sh full` on Linux under Bun, and the
