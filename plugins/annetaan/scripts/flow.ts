@@ -1,12 +1,10 @@
 import {
   cpSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, normalize } from "node:path";
@@ -14,6 +12,7 @@ import { environment, git, run, type RunOptions, type RunResult } from "./comman
 import { worktreeList } from "./clone.ts";
 import { excludePaths } from "./exclude.ts";
 import { withCloneLock } from "./fetch.ts";
+import { exists, isDirectory, isFile } from "./fs.ts";
 import { ensureLabel } from "./labels.ts";
 import { tryLock, unlock } from "./lock.ts";
 import { realPath } from "./worktree-paths.ts";
@@ -159,31 +158,6 @@ const PLUGIN = dirname(import.meta.dirname);
 const SKILLS = join(PLUGIN, "skills");
 const PROMPTS = join(SKILLS, "workflow", "prompts");
 const TAIL = 40;
-
-const exists = (path: string): boolean => {
-  try {
-    lstatSync(path);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const isDirectory = (path: string): boolean => {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-};
-
-const isFile = (path: string): boolean => {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
-};
 
 const normPath = (path: string): string => {
   const normal = normalize(path);

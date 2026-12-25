@@ -1,10 +1,10 @@
+import { byName } from "./text.ts";
+
 export const LIST = ".worktreeinclude";
 
 const FINDER = ".DS_Store";
 
 const isFinderFile = (path: string): boolean => path.split("/").at(-1) === FINDER;
-
-const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export const pattern = (path: string, never: boolean): string => {
   const body = path.replace(/[\\*?[\r]/g, (c) => (c === "\r" ? "[\r]" : `\\${c}`));

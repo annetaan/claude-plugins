@@ -1,30 +1,14 @@
-import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { exists, isDirectory } from "./fs.ts";
 import { dropsOnMove, EXPERIMENT_DIRS, isStamped, landings, type Landing } from "./pure/reports.ts";
 import { Failure } from "./status.ts";
 
 export type ReportError = { readonly step: "old-reports"; readonly message: string };
 
-const isDirectory = (path: string): boolean => {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-};
-
 const isLink = (path: string): boolean => {
   try {
     return lstatSync(path).isSymbolicLink();
-  } catch {
-    return false;
-  }
-};
-
-const exists = (path: string): boolean => {
-  try {
-    lstatSync(path);
-    return true;
   } catch {
     return false;
   }

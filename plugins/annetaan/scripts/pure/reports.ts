@@ -1,4 +1,4 @@
-import { DIGIT } from "./text.ts";
+import { byName, DIGIT } from "./text.ts";
 
 const STAMP = new RegExp(`^${DIGIT}{4}-${DIGIT}{2}-${DIGIT}{2}-${DIGIT}{4}(?:-|$)`, "u");
 
@@ -10,8 +10,6 @@ export const stampOf = (now: Date): string =>
   `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`;
 
 export const REPORTS_KEPT = 100;
-
-const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export const oldReports = (
   names: readonly string[],

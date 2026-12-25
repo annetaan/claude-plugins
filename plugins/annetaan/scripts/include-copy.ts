@@ -1,7 +1,6 @@
 import {
   cpSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -12,8 +11,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { run } from "./command.ts";
 import { worktreeList } from "./clone.ts";
+import { exists } from "./fs.ts";
 import { Failure } from "./status.ts";
 import { decidedRules, LIST, nulSplit, sortOut, type IncludeResult } from "./pure/include-rules.ts";
+import { byName } from "./pure/text.ts";
 
 export type { IncludeResult };
 
@@ -42,15 +43,6 @@ const ignoredIn = (wt: string, paths: readonly string[]): ReadonlySet<string> =>
         ),
       );
 
-const exists = (path: string): boolean => {
-  try {
-    lstatSync(path);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 const decidedBy = (main: string, text: string): ReadonlySet<string> => {
   const dir = mkdtempSync(join(tmpdir(), "include-"));
   try {
@@ -76,9 +68,7 @@ export const survey = (wt: string): { readonly main: string; readonly found: Inc
   const listed = existsSync(rules);
   const matched = listed ? others(main, [`--exclude-from=${rules}`]) : new Set<string>();
   const decided = listed ? decidedBy(main, readFileSync(rules, "utf8")) : new Set<string>();
-  const all = [...new Set([...matched, ...candidates])].toSorted((a, b) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  );
+  const all = [...new Set([...matched, ...candidates])].toSorted(byName);
   const ignored = ignoredIn(wt, all);
   const present = new Set(all.filter((p) => exists(join(wt, p))));
   return { main, found: sortOut({ matched, candidates, decided, ignored, present }) };

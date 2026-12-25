@@ -1,16 +1,9 @@
-import {
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { run } from "../../../scripts/command.ts";
 import { settled, start } from "../../../scripts/command-line.ts";
+import { isDirectory, isFile } from "../../../scripts/fs.ts";
 import {
   command,
   many,
@@ -237,14 +230,6 @@ const listed = (dir: string): readonly string[] => {
   }
 };
 
-const isFile = (path: string): boolean => {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
-};
-
 const sessionLogs = (base: string): readonly string[] =>
   listed(base)
     .flatMap((dir) => listed(dir).filter((path) => path.endsWith(".jsonl")))
@@ -377,14 +362,6 @@ const parsedFile = (path: string): unknown => {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch {
     return null;
-  }
-};
-
-const isDirectory = (path: string): boolean => {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
   }
 };
 

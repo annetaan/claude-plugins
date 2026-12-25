@@ -7,7 +7,7 @@ import { git, run } from "./command.ts";
 import { withCloneLock } from "./fetch.ts";
 import { freeName, stampOf } from "./pure/reports.ts";
 import { parseSettings, SETTINGS_PATH } from "./pure/settings-file.ts";
-import { splitLines } from "./pure/text.ts";
+import { byName, splitLines } from "./pure/text.ts";
 import { Failure, stop } from "./status.ts";
 import { moveReports } from "./work-reports.ts";
 import { closeSeats } from "./flow.ts";
@@ -15,8 +15,6 @@ import { closeSeats } from "./flow.ts";
 export const WORKTREES = ".claude/worktrees";
 
 export type StepError = { readonly step: string; readonly message: string };
-
-const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export const located = (): string => {
   const main = mainWorktree();
