@@ -44,7 +44,7 @@ definitions of the model instead.
   for the issues it judged. The drive keeps a count of its own in its terminal (`starts`): one start for every issue the
   tick reads as not judged, each time it starts deps, whatever that run then does. Only an edit of the issue, and a
   drive started again, set it back to 0. A drive starts deps only for an issue that both counts show fewer than
-  `DEPS_TRIES` times, and otherwise goes on with the issues that are judged. The round that closes a deps tab starts no
+  `DEPS_TRIES` times, and otherwise goes on with the issues that are judged. The tick that closes a deps tab starts no
   other one.
 - **The plugin versions** (`isStale` in `plugins/drive-issues/scripts/pure/stale.ts`, `depsStartsIn` in
   `plugins/drive-issues/skills/drive/scripts/pure/memory.ts`): each machine has the plugin version its drive runs
@@ -69,7 +69,7 @@ definitions of the model instead.
   subset of the issues it could start to the other drive. Its own orphans it never leaves, and it starts them first.
   Every outcome of the order between the members, of an issue that keeps its place, of passing over a member with no
   fresh reading and of the 15 minutes is such a subset.
-- **The standing of an issue** (`standingOf` in `plugins/drive-issues/skills/drive/scripts/pure/standing.ts`, `roundOf`
+- **The standing of an issue** (`standingOf` in `plugins/drive-issues/skills/drive/scripts/pure/standing.ts`, `surveyOf`
   in `pick.ts`): each tick derives one standing per issue from the issue's assignees and labels, the terminals of its
   own clone, the silent machines and the announcements, and stores it nowhere. Whether a drive holds an issue is read
   from the issue alone: its login and `driving`. The `Issues:` line of a machine comment (`runElsewhereOf`) only keeps a
@@ -77,7 +77,7 @@ definitions of the model instead.
   (`runWaitsOf`). No start or write on an issue depends on it, and the model leaves it out. On the dashboard neither
   list counts an orphan of a drive among the issues held back (`sharedCandidatesOf`), because the other drives cannot
   tell one from a run and every drive has to render the same body. For the same reason the waits there are read as a
-  drive with no login and no terminal reads the issues (`sharedRoundOf`). The report of a drive counts its own orphans,
+  drive with no login and no terminal reads the issues (`sharedSurveyOf`). The report of a drive counts its own orphans,
   and names no such issue while the drive is stopping.
 - **The heartbeat and the takeover** (`heartbeatAt`, `silentMachinesOf`, `takeable` and `contestedIssuesOf` in
   `plugins/drive-issues/skills/drive/scripts/pure/dashboard.ts`, `claimStep` in `claim.ts`): each tick starts by
@@ -145,7 +145,7 @@ definitions of the model instead.
   or not that one can start now, or of one picked before it. Which one goes first inside a rank is left out. An issue
   worked on counts also when it left the set, such as one labelled `ask` that the other machine still runs.
 
-One step of the clock is 5 minutes. A drive ticks one or more times in each step, as it looks every 2 minutes.
+One step of the clock is 5 minutes. A drive ticks one or more times in each step, as its ticks are 2 minutes apart.
 
 Machines crash (their runs die with them), start again, sleep and wake. Their drives move to newer plugin versions. The person takes an issue nobody holds by hand
 under any login, adds `doing` to an issue a drive holds under the same login, removes `ask`, edits an issue so that
@@ -279,7 +279,7 @@ each, the rest once unless the list below says otherwise. Other choices keep the
   `plugins/drive-issues/skills/drive/scripts/drive.sh`, the 10 minutes between two tries, working trees, and the version
   a drive writes as needed. An update inside a tick is a step between ticks. `tests/drive-move.test.ts`,
   `tests/plugin-copy.test.ts` and `tests/drive.test.ts` check them.
-- The stop of a drive (`drive.sh stop`): the label that asks for it, the last round and the stop taken back. To
+- The stop of a drive (`drive.sh stop`): the label that asks for it, the last tick and the stop taken back. To
   the other drives a stopping drive is one that starts nothing, as the model's `behind` is.
   `tests/drive.test.ts`, `tests/drive-pick.test.ts`, `tests/drive-report.test.ts` and
   `tests/drive-coordination.test.ts` check it.
@@ -295,7 +295,7 @@ each, the rest once unless the list below says otherwise. Other choices keep the
   `plugins/drive-issues/scripts/room.sh` and the usage windows, and Herdr.app.
 - The Ready comments on the `queue-dashboard` issue (`plugins/drive-issues/skills/drive/scripts/pure/queue.ts`), which
   every drive writes with no lock. They change only which issue goes first. Two drives that post one at the same time
-  leave two, and the next round of either keeps the oldest. A drive that reads an issue between another drive's claim
+  leave two, and the next tick of either keeps the oldest. A drive that reads an issue between another drive's claim
   and its undoing ends the wait, which then starts again. `tests/drive-pick.test.ts`, `tests/drive-coordination.test.ts`
   and `tests/drive.test.ts` check them.
 - A run that stops at its start check on an issue it may take as a person's. For the drive it is a stop like that on any
@@ -340,7 +340,7 @@ each, the rest once unless the list below says otherwise. Other choices keep the
   that waited longest, once that is 12 hours, before the others, the place it keeps behind a drive's run, and the slot
   that an issue whose claim failed leaves to the next one. The model's two issues are drawn alike, so which goes first
   changes no promise, and a kept place only starts less. `tests/drive-pick.test.ts` checks them.
-- The order between the ranks of the pick, and the rule that the round closing a deps tab starts no other. The
+- The order between the ranks of the pick, and the rule that the tick closing a deps tab starts no other. The
   model follows both, and no promise breaks without them. `tests/drive-pick.test.ts` checks them.
 
 ## The replay
@@ -354,10 +354,10 @@ observation would fail them.
 
 It compares, from the same comments and issues:
 
-- What a tick decides before its first call, which the model keeps as the `round` of the tick: the holder and the lapsed
+- What a tick decides before its first call, which the model keeps as the `survey` of the tick: the holder and the lapsed
   comments of the deps lock (`depsLockOf`), the silent machines and the contested issues (`silentMachinesOf`,
   `takeable`, `contestedIssuesOf`), and the outcome of each terminal, the standing of each open issue, the free slots,
-  the deps phase, the issues to judge again and the ones taken by hand (`roundOf` in `pick.ts`). The deps phase and the
+  the deps phase, the issues to judge again and the ones taken by hand (`surveyOf` in `pick.ts`). The deps phase and the
   issues to judge again come from the drive's plugin version, the version of each record and of each count in the
   dashboard's body, and the drive's own count.
 - Whether the tick is held back for a newer plugin version (`newestKnown` and `stepOf` in `move.ts`), from the versions

@@ -62,7 +62,7 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 - [spare-run](plugins/annetaan/README.md#spare-run) waits until your usage windows have room to spare, then starts
   the slash command you gave it.
 - [drive](plugins/drive-issues/README.md#drive), of the drive-issues plugin, keeps starting deps, and the skill your
-  settings file maps an issue's label to, in Herdr.app tabs and looks at GitHub again every 2 minutes, starting runs
+  settings file maps an issue's label to, in Herdr.app tabs and reads GitHub again at each tick, every 2 minutes, starting runs
   only while your usage windows have room to spare. Each member can run one on their own machine; the drives share two
   issues, one with what each works on and one with the issues that are ready and not started. It hands a run that
   stopped back to you on its issue, and tells you what merged and what waits on you.

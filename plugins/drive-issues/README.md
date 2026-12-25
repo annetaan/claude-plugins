@@ -30,12 +30,13 @@ installed on each machine that is to run it. [settings](#settings) makes the fil
 
 ### drive
 
-`/drive-issues:drive [runs=<n>] [keep=<n>]` ([details](skills/drive/SKILL.md)) keeps runs going, and looks at GitHub
-again every 2 minutes, also when nothing can start. Run it from a Claude Code session inside a Herdr.app space of the
-clone, at home or one that [remote-launcher](../remote-launcher/README.md) started from your phone. It opens the drive
-in a tab of its own, `drive-issues`, so the session you ran it from stays free. The drive is a program and no Claude
-Code session, so the Claude app does not list it. It prints its reports in its tab, in English. From a phone, the
-`drive-dashboard` issue on GitHub shows what goes on.
+`/drive-issues:drive [runs=<n>] [keep=<n>]` ([details](skills/drive/SKILL.md)) keeps runs going. A tick is one pass of
+the drive: every 2 minutes, and whenever a run's turn ends, it reads GitHub and its tabs, then acts. It goes on ticking
+when nothing can start. Run it from a Claude Code session inside a Herdr.app space of the clone, at home or one that
+[remote-launcher](../remote-launcher/README.md) started from your phone. It opens the drive in a tab of its own,
+`drive-issues`, so the session you ran it from stays free. The drive is a program and no Claude Code session, so the
+Claude app does not list it. It prints its reports in its tab, in English. From a phone, the `drive-dashboard` issue on
+GitHub shows what goes on.
 
 When an issue changed since deps last judged it, or carries no label of the [skills](#the-settings-file) when there are
 two or more, the drive starts `/drive-issues:deps` in a tab, so that the blocked-by relationships and the records are
@@ -68,10 +69,10 @@ that already goes is not touched when labels or the list change. When the skill 
 machine, the drive leaves the issue to a machine that has it, writes nothing on it and names the skill and the issues in
 its report. Install the skill, and it starts them too. An issue it still held from an earlier run it gives back then,
 taking your account and `driving` off it, so that another machine can start it. When the installed plugins cannot be
-read, the round fails and is tried again. A `skills` list that cannot be read stops the drive, and `/drive-issues:drive`
+read, the tick fails and is tried again. A `skills` list that cannot be read stops the drive, and `/drive-issues:drive`
 opens none.
 
-An issue that few others wait for, or that conflicts with many, could wait for ever that way. So in each round one
+An issue that few others wait for, or that conflicts with many, could wait for ever that way. So at each tick one
 issue, the one that has waited longest, goes before the others of its group once it has waited 12 hours, and while a
 drive's run is in its way, no issue of the group likely to conflict with it starts. All others keep the order above,
 however long they waited. An issue that waits for a person's work or an issue labelled `ask` does not take that place,
@@ -80,7 +81,7 @@ and the next longest wait gets it.
 It never starts an issue whose changes are likely to conflict with those of an issue that is worked on, was begun when
 it was not, or was picked before it (both change the same section of a file, or one changes it widely), other than in a
 file that `settled-files` names, whose conflicts the repository settles without a person. It reads the changes from the
-latest comment on the issue that lists them, such as the design a run posted, from the next round on and while the
+latest comment on the issue that lists them, such as the design a run posted, from the next tick on and while the
 issue's title and body stay as they were, and from the deps record otherwise. A file recorded without the part that
 changes holds an issue back only when the other one changes that file widely. This saves merge work and is no guarantee:
 the records are predictions, a run can change more than its design named, and two drives can pick from different reads.
@@ -104,27 +105,26 @@ issue, and once all are merged it starts the first one again: that run builds wh
 evidence when nothing is. An issue is cut once. When the filing fails halfway, the issue comes back to you with `ask`
 and a comment that says how to keep what was filed and how to drop it.
 
-Between reports a script runs the drive's rounds itself, every 2 minutes and whenever a run's turn ends, and the drive
-speaks only when something changed: a run started, closed or was handed back, the report says something new, a run's
-turn ended, or the time a hold for usage ends came. A run that ends its turn after its issue closed has merged and
-cleaned up, unless the issue is assigned to another account by then: the drive closes its tab. A run that cut its issue
-ends with the issue open: the drive takes your account and `driving` off it, closes the tab and writes nothing else on
-it. Any other run that asks a question, stops on an error, ends with its issue open, or whose Claude Code exits is
-handed back to you on its issue. When the issue is still yours, the drive posts one `**[drive]**` comment there with
-which kind of stop it was, such as a question, a permission prompt or the usage limit, the open pull requests, a link to
-the run's own `**[stopped]**` comment, and the `claude --resume` command that opens its session. In that comment the run
-says what it needs from you: the questions nobody answered, the review findings left open, or why it stopped with no
-pull request. A run that stops in another way, such as on an API error, posts none. Nothing on its screen is copied.
-Then it adds `ask`, takes your account and `driving` off the issue and closes the tab, leaving draft pull requests and
-branches as they are. Answer on the issue and remove `ask` to give it back to the drives. You can also resume the run in
-its session or a new one. It then merges nothing by itself, because its drive no longer holds the issue: the pull
-request stays open, and you merge it. When nothing can start, the drive prints a digest: the pull requests merged in the
-last 24 hours and what waits on you, then goes on looking. It says that nothing waits on you only when no issue holds
-back others that way either.
+Between reports a script runs the ticks itself, and the drive speaks only when something changed: a run started, closed
+or was handed back, the report says something new, a run's turn ended, or the time a hold for usage ends came. A run
+that ends its turn after its issue closed has merged and cleaned up, unless the issue is assigned to another account by
+then: the drive closes its tab. A run that cut its issue ends with the issue open: the drive takes your account and
+`driving` off it, closes the tab and writes nothing else on it. Any other run that asks a question, stops on an error,
+ends with its issue open, or whose Claude Code exits is handed back to you on its issue. When the issue is still yours,
+the drive posts one `**[drive]**` comment there with which kind of stop it was, such as a question, a permission prompt
+or the usage limit, the open pull requests, a link to the run's own `**[stopped]**` comment, and the `claude --resume`
+command that opens its session. In that comment the run says what it needs from you: the questions nobody answered, the
+review findings left open, or why it stopped with no pull request. A run that stops in another way, such as on an API
+error, posts none. Nothing on its screen is copied. Then it adds `ask`, takes your account and `driving` off the issue
+and closes the tab, leaving draft pull requests and branches as they are. Answer on the issue and remove `ask` to give
+it back to the drives. You can also resume the run in its session or a new one. It then merges nothing by itself,
+because its drive no longer holds the issue: the pull request stays open, and you merge it. When nothing can start, the
+drive prints a digest: the pull requests merged in the last 24 hours and what waits on you, then goes on ticking. It
+says that nothing waits on you only when no issue holds back others that way either.
 
 To end the drive, run `/drive-issues:drive stop` in any Claude Code session of the clone. From then on it starts neither a
 run nor deps. It sees its runs through, closing, handing back and cleaning up as always, and ends by itself once none
-is left, with a last report. It sees the stop at its next look, within about 2 minutes. Until the drive has ended,
+is left, with a last report. It sees the stop at its next tick, within about 2 minutes. Until the drive has ended,
 `/drive-issues:drive` takes the stop back. Afterwards it starts a new drive in a new tab. The old tab then holds a plain
 shell, and you can close it. A stop never ends a run that is going.
 
@@ -132,13 +132,13 @@ The drive starts deps and runs only on spare usage. Before a step that would sta
 and 7-day usage windows once, and starts only while each is under the same line as in
 [spare-run](../annetaan/README.md#spare-run), which keeps 20% of the 5-hour window and `keep` percent of the 7-day one, 10
 by default, for you. On a plan with no 5-hour limit the 7-day window alone decides. Without room it starts nothing,
-says why and until when, and looks again at that time; runs already going go on and are never stopped. A merged run's
+says why and until when, and ticks again at that time; runs already going go on and are never stopped. A merged run's
 tab still closes. While it is held it reads the usage again every 10 minutes.
 
-The drive moves to a newer version of the plugin by itself, and starts nothing on an old one. At every look it takes the
+The drive moves to a newer version of the plugin by itself, and starts nothing on an old one. At every tick it takes the
 newest plugin version it finds: the installed one, and those that the other drives, a running deps run and the last
 deps run wrote on GitHub. When the newer version is installed on this machine, the drive goes on in it at its next
-look, in the same tab, and says so once. Its runs go on untouched. When it is not installed and auto-update is on for
+tick, in the same tab, and says so once. Its runs go on untouched. When it is not installed and auto-update is on for
 the marketplace, in `/plugin` under **Marketplaces**, the drive runs `claude plugin update` first, which updates the
 plugin for all your new sessions. When auto-update is off, the update fails or the new version does not come up, the
 drive starts neither deps nor a run. It still looks after the runs that go, says which version it needs and why it is
@@ -163,13 +163,13 @@ lowest number stays and the drive closes the others.
 
 Closing a run's tab by hand gives its issue back: the drive takes your account and `driving` off it, and when you took
 the issue by hand meanwhile, it only closes the tab. When GitHub does not take that edit, the drive tries it again at
-its next look. Closing the drive's tab ends its runs too, at once: to let them finish, stop the drive instead. A drive
+its next tick. Closing the drive's tab ends its runs too, at once: to let them finish, stop the drive instead. A drive
 started again takes over the open issues assigned to your account and labelled `driving`, and leaves work you started by
 hand alone.
 
 You can take an issue a drive runs: start `/annetaan:workflow` on it, not `/annetaan:ex-workflow`, or label it `doing`.
-`doing` outranks `driving`. The drive that runs it closes its tab at its next look, within about 2 minutes, and leaves
-the issue to you, assigned to you and labelled `doing`, and every look takes `driving` off an issue that carries
+`doing` outranks `driving`. The drive that runs it closes its tab at its next tick, within about 2 minutes, and leaves
+the issue to you, assigned to you and labelled `doing`, and every tick takes `driving` off an issue that carries
 `doing`. The run's worktree, branch and pull request stay, for you to use or to remove with
 [cleanup](../annetaan/README.md#cleanup). When the run was about to merge, it reads the issue first and merges nothing
 once the issue is yours. No drive starts such an issue. To give it back, take your account and `doing` off it.
@@ -186,17 +186,17 @@ tries that issue again about every 2 minutes, for as long as it fails. It tells 
 and why, and once more when it is over. Such an issue never stops the drive, and one whose run cannot start leaves its
 place to the next issue and is tried again once there is room.
 
-A whole round can fail too: GitHub or the network does not answer, or Herdr.app's window does not. The drive then keeps
-its runs going and tries again 2 minutes later, without a word in its tab unless it was the first round since the drive
-began to look, or had started or closed something before it failed. While GitHub answers, a failed round still keeps the
-drive's comment on the `drive-dashboard` issue fresh, so no other drive takes over its issues. Once the rounds have
-failed for 30 minutes, the drive stops and tells the first error. An error of Herdr.app or herdr-core other than a
-window that does not answer stops it at once, and so do settings it cannot read.
+A whole tick can fail too: GitHub or the network does not answer, or Herdr.app's window does not. The drive then keeps
+its runs going and tries again 2 minutes later, without a word in its tab unless it was the first tick since the drive
+began, or had started or closed something before it failed. While GitHub answers, a failed tick still keeps the drive's
+comment on the `drive-dashboard` issue fresh, so no other drive takes over its issues. Once the ticks have failed for 30
+minutes, the drive stops and tells the first error. An error of Herdr.app or herdr-core other than a window that does
+not answer stops it at once, and so do settings it cannot read.
 
 After such a stop the drive waits in its tab, where `hc ls` shows the state `error`. Its runs go on, but nobody looks
 after them: no tab is closed, nothing is handed back, and after 15 minutes the drives of other members take its issues
 over. Fix what it names, then run `/drive-issues:drive` in any session of the clone, or type something in the drive's tab
-and press Enter. It then looks again and goes on with its runs. `/drive-issues:drive stop` makes it look again too, to
+and press Enter. It then ticks again and goes on with its runs. `/drive-issues:drive stop` makes it tick again too, to
 end. Ctrl+C in its tab, or Ctrl+D while it waits, ends the program: the next `/drive-issues:drive` then ends its runs and
 opens a new drive. While another program runs in that tab, it ends nothing, opens no drive and names the program: end
 that program or close the tab first.

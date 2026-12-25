@@ -34,7 +34,7 @@ import {
   queueChanges,
   queueOf,
   queueRowsOf,
-  QUEUE_POSTS_PER_ROUND,
+  QUEUE_POSTS_PER_TICK,
   readyComment,
   readySinceOf,
   renderQueueBody,
@@ -53,10 +53,10 @@ import {
 } from "../plugins/drive-issues/skills/drive/scripts/pure/herdr.ts";
 import {
   holdingOf,
-  roundOf,
+  surveyOf,
   runWaitsOf,
   sharedCandidatesOf,
-  sharedRoundOf,
+  sharedSurveyOf,
   startWaitOf,
   type Holding,
   type IssueEnd,
@@ -858,8 +858,8 @@ test("a Ready comment stays while its issue's readiness is unknown", () => {
   );
 });
 
-test("a round posts at most 20 Ready comments, the lowest numbers first", () => {
-  assert.equal(QUEUE_POSTS_PER_ROUND, 20);
+test("a tick posts at most 20 Ready comments, the lowest numbers first", () => {
+  assert.equal(QUEUE_POSTS_PER_TICK, 20);
   const numbers = Array.from({ length: 25 }, (_, i) => 25 - i);
   const { posts, deletes } = queueChanges(
     queueOf([readyNote(1, 2, 1)]),
@@ -1093,7 +1093,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
   assert.equal(renderDashboardBody(snapshot), body);
 });
 
-test("the Drives section has one line per heartbeat by comment id, the own one from what this round writes", () => {
+test("the Drives section has one line per heartbeat by comment id, the own one from what this tick writes", () => {
   const heartbeats = [
     { ...beat(9, "tree", false), version: { version: "0.163.0", released: false } },
     { ...beat(4, "me", true), version: { version: "0.161.0", released: true } },
@@ -1257,15 +1257,15 @@ test("two drives render one dashboard body for the same issues, with an own orph
   );
   const seenBy = (login: string, terminals: readonly DriveTerminal[]) => {
     const state = readBy(login, issues, terminals);
-    const round = roundOf(state);
+    const survey = surveyOf(state);
     const holding = holdingOf(
       state,
-      round,
-      sharedCandidatesOf(state, round),
+      survey,
+      sharedCandidatesOf(state, survey),
       runElsewhereOf(heartbeats, login),
     );
     return {
-      standings: [2, 3].map((n) => round.standings.get(n)),
+      standings: [2, 3].map((n) => survey.standings.get(n)),
       body: renderDashboardBody(snapshotOf(issues, null, [], holding, [], [], null, heartbeats)),
     };
   };
@@ -1350,10 +1350,10 @@ test("two drives render one dashboard body while an issue waits for a run of one
   );
   const bodyOf = (login: string, own: readonly number[]): string => {
     const state = readBy(login, issues, own.map(runOn));
-    const round = roundOf(state);
-    const candidates = sharedCandidatesOf(state, round);
+    const survey = surveyOf(state);
+    const candidates = sharedCandidatesOf(state, survey);
     const elsewhere = runElsewhereOf(heartbeats, login);
-    const shared = sharedRoundOf(state);
+    const shared = sharedSurveyOf(state);
     const waits = runWaitsOf(
       state,
       shared,
@@ -1365,7 +1365,7 @@ test("two drives render one dashboard body while an issue waits for a run of one
         issues,
         startWaitOf(true, false, waits),
         [],
-        holdingOf(state, round, candidates, elsewhere),
+        holdingOf(state, survey, candidates, elsewhere),
         [],
         [],
         null,
@@ -1381,7 +1381,7 @@ test("two drives render one dashboard body while an issue waits for a run of one
   );
 });
 
-test("sharedRoundOf gives every drive one standing per issue, whatever only its own drive knows of it", () => {
+test("sharedSurveyOf gives every drive one standing per issue, whatever only its own drive knows of it", () => {
   const byAnn = { labels: ["driving"], assignees: ["ann"] };
   const issues = [
     touching(1, byAnn),
@@ -1397,14 +1397,14 @@ test("sharedRoundOf gives every drive one standing per issue, whatever only its 
     unclosed: new Set([4]),
   };
   const bob = readBy("bob", issues, []);
-  const own = roundOf(ann).standings;
+  const own = surveyOf(ann).standings;
   assert.deepEqual(
     [1, 2, 3, 4, 5].map((n) => own.get(n)),
     ["running", "orphan", "released", "running", "person"],
   );
-  const { standings } = sharedRoundOf(ann);
-  assert.deepEqual(standings, sharedRoundOf(bob).standings);
-  assert.deepEqual(standings, roundOf(bob).standings);
+  const { standings } = sharedSurveyOf(ann);
+  assert.deepEqual(standings, sharedSurveyOf(bob).standings);
+  assert.deepEqual(standings, surveyOf(bob).standings);
 });
 
 test("parseHeartbeats reads the issues a machine runs, and runElsewhereOf leaves out silent machines and the own one", () => {

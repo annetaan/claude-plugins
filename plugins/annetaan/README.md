@@ -52,7 +52,7 @@ Which skill to start with:
 - Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, planned issue, initiative](#task-planned-issue-initiative)): `/annetaan:plan-issues`,
   then `/annetaan:workflow #<issue>` per planned issue, or `/annetaan:ex-workflow #<issue>`.
 - Everything open on GitHub, run without you: `/drive-issues:drive` of the [drive-issues](../drive-issues/README.md)
-  plugin, from a session in Herdr.app. It starts the skill its settings file maps the issue to, such as `ex-workflow`, on each issue that nothing blocks, and keeps looking every 2 minutes; the runs of `ex-workflow`
+  plugin, from a session in Herdr.app. It starts the skill its settings file maps the issue to, such as `ex-workflow`, on each issue that nothing blocks, and goes on with a tick every 2 minutes; the runs of `ex-workflow`
   need [express mode](#ex-workflow) on, and each member can run one
   drive on their own machine.
 

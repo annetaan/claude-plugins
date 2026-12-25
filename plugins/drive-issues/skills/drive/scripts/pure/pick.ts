@@ -120,7 +120,7 @@ export type MissingSkill = {
   readonly skill: string;
 };
 
-export type Round = {
+export type Survey = {
   readonly judged: readonly Judged[];
   readonly free: number;
   readonly deps: DepsPhase;
@@ -132,7 +132,7 @@ export type Round = {
 };
 
 export type Plan = {
-  readonly round: Round;
+  readonly survey: Survey;
   readonly slots: number;
   readonly starts: readonly Start[];
   readonly shared: readonly RunStart[];
@@ -265,7 +265,7 @@ const givenUp = (state: Tries, issue: OpenIssue): boolean =>
 
 export const depsStartCounted = (
   { issues, depsStarts }: Pick<TickState, "issues" | "depsStarts">,
-  { stale }: Pick<Round, "stale">,
+  { stale }: Pick<Survey, "stale">,
 ): ReadonlyMap<number, StaleIssue> =>
   new Map(
     issues.flatMap((issue) => {
@@ -310,7 +310,7 @@ export const judgedOf = (state: TickState): readonly Judged[] =>
 export const takenByHandOf = (issues: readonly OpenIssue[]): ReadonlySet<number> =>
   numbersOf(issues.filter(({ labels }) => byHand(labels) && labels.includes("driving")));
 
-export const roundOf = (state: TickState): Round => {
+export const surveyOf = (state: TickState): Survey => {
   const judged = judgedOf(state);
   const issuesWhere = (holding: (outcome: Outcome) => boolean): ReadonlySet<number> =>
     new Set(
@@ -373,13 +373,13 @@ export const roundOf = (state: TickState): Round => {
 
 const standingAs = (
   state: TickState,
-  round: Round,
+  survey: Survey,
   kinds: readonly Standing[],
 ): readonly OpenIssue[] =>
-  state.issues.filter((issue) => isOneOf(kinds, round.standings.get(issue.number)));
+  state.issues.filter((issue) => isOneOf(kinds, survey.standings.get(issue.number)));
 
-const unblocked = (state: TickState, round: Round): readonly OpenIssue[] =>
-  standingAs(state, round, STARTABLE).filter((issue) => issue.blockedBy.length === 0);
+const unblocked = (state: TickState, survey: Survey): readonly OpenIssue[] =>
+  standingAs(state, survey, STARTABLE).filter((issue) => issue.blockedBy.length === 0);
 
 const without = (
   issues: readonly OpenIssue[],
@@ -389,17 +389,17 @@ const without = (
   return issues.filter(({ number }) => !numbers.has(number));
 };
 
-const startableSomewhere = (state: TickState, round: Round): readonly OpenIssue[] =>
-  without(unblocked(state, round), round.ambiguous)
+const startableSomewhere = (state: TickState, survey: Survey): readonly OpenIssue[] =>
+  without(unblocked(state, survey), survey.ambiguous)
     .filter((issue) => !isStale(issue, state.skills))
     .toSorted(byNumber);
 
-export const candidatesOf = (state: TickState, round: Round): readonly OpenIssue[] =>
-  without(startableSomewhere(state, round), round.missingSkills);
+export const candidatesOf = (state: TickState, survey: Survey): readonly OpenIssue[] =>
+  without(startableSomewhere(state, survey), survey.missingSkills);
 
-export const sharedCandidatesOf = (state: TickState, round: Round): readonly OpenIssue[] =>
-  startableSomewhere(state, round).filter(
-    (issue) => round.standings.get(issue.number) !== "orphan",
+export const sharedCandidatesOf = (state: TickState, survey: Survey): readonly OpenIssue[] =>
+  startableSomewhere(state, survey).filter(
+    (issue) => survey.standings.get(issue.number) !== "orphan",
   );
 
 const edgesOf = (issues: readonly OpenIssue[]): readonly Edge[] =>
@@ -555,9 +555,9 @@ const RANKS_ABOVE: Readonly<Record<Rank, readonly Rank[]>> = {
 
 type RankIn = (issue: { readonly number: number }) => Rank;
 
-const ranksOf = (state: TickState, round: Round): RankIn => {
+const ranksOf = (state: TickState, survey: Survey): RankIn => {
   const ranks = new Map(
-    state.issues.map((issue) => [issue.number, rankOf(issue, round.standings.get(issue.number))]),
+    state.issues.map((issue) => [issue.number, rankOf(issue, survey.standings.get(issue.number))]),
   );
   return ({ number }) => ranks.get(number) ?? "none";
 };
@@ -577,18 +577,18 @@ const runsUnderDrive = ({ labels }: OpenIssue): boolean =>
 
 const pickedOf = (
   state: TickState,
-  round: Round,
+  survey: Survey,
   ready: readonly Ready[],
   slots: number,
 ): Picked => {
-  if (state.behind || state.stopping || slots === 0 || round.deps === "going") {
+  if (state.behind || state.stopping || slots === 0 || survey.deps === "going") {
     return { starts: [], shared: [] };
   }
-  if (round.deps === "start") {
+  if (survey.deps === "start") {
     return { starts: [DEPS_START], shared: [] };
   }
   const conflicts = conflictsWith(state.settledFiles);
-  const rankIn = ranksOf(state, round);
+  const rankIn = ranksOf(state, survey);
   const groupOf = (rank: Rank): Group => {
     const holding = state.issues.filter((issue) => RANKS_ABOVE[rank].includes(rankIn(issue)));
     return {
@@ -619,19 +619,19 @@ const pickedOf = (
 };
 
 export const plan = (state: TickState): Plan => {
-  const round = roundOf(state);
-  const candidates = candidatesOf(state, round);
+  const survey = surveyOf(state);
+  const candidates = candidatesOf(state, survey);
   const open = numbersOf(candidates);
-  const going = round.judged.some((j) => j.outcome === "going");
+  const going = survey.judged.some((j) => j.outcome === "going");
   const waiters = waitersOf(edgesOf(state.issues));
   const ready = candidates.flatMap((issue) => readyOf(issue, state.skills, waiters));
   const slots =
-    round.free === 0
+    survey.free === 0
       ? 0
-      : round.free + ready.filter(({ number }) => state.unstarted.has(number)).length;
-  const { starts, shared } = pickedOf(state, round, ready, slots);
+      : survey.free + ready.filter(({ number }) => state.unstarted.has(number)).length;
+  const { starts, shared } = pickedOf(state, survey, ready, slots);
   return {
-    round,
+    survey,
     slots,
     starts,
     shared,
@@ -644,11 +644,11 @@ export const plan = (state: TickState): Plan => {
 
 export const stillUnstarted = (
   state: TickState,
-  { round }: Plan,
+  { survey }: Plan,
   tried: ReadonlySet<number>,
 ): ReadonlyMap<number, string> => {
   const open = numbersOf(
-    without(unblocked(state, round), [...round.ambiguous, ...round.missingSkills]),
+    without(unblocked(state, survey), [...survey.ambiguous, ...survey.missingSkills]),
   );
   return new Map(
     [...state.unstarted].filter(
@@ -661,13 +661,13 @@ export type Readiness = "ready" | "unknown" | "over";
 
 export const readinessOf = (
   state: TickState,
-  round: Round,
+  survey: Survey,
   tried: ReadonlySet<number>,
   started: ReadonlySet<number>,
 ): ReadonlyMap<number, Readiness> => {
-  const ambiguous = new Set(round.ambiguous.map(({ issue }) => issue));
+  const ambiguous = new Set(survey.ambiguous.map(({ issue }) => issue));
   const readiness = (issue: OpenIssue): Readiness => {
-    const standing = round.standings.get(issue.number);
+    const standing = survey.standings.get(issue.number);
     if (started.has(issue.number)) {
       return "over";
     }
@@ -701,8 +701,8 @@ export const holdWaits = (issues: readonly OpenIssue[]): readonly HoldWait[] => 
     .map((hold) => ({ why: "hold", url: urls.get(hold) ?? "", blocks: blocked.get(hold) ?? [] }));
 };
 
-const takenWaits = (state: TickState, round: Round): readonly Wait[] =>
-  standingAs(state, round, ["person", "announced"])
+const takenWaits = (state: TickState, survey: Survey): readonly Wait[] =>
+  standingAs(state, survey, ["person", "announced"])
     .toSorted(byNumber)
     .map((issue) => ({
       why: "taken",
@@ -717,9 +717,11 @@ const urlsIn = (
   unlabelled: issues.filter(isJudged).map(({ url }) => url),
 });
 
-export const waitsOf = (state: TickState, round: Round): readonly Wait[] => {
-  const unjudged = round.stale.filter((issue) => triedOut(state, issue));
-  const unread = round.stale.filter((issue) => startedOut(state, issue) && !triedOut(state, issue));
+export const waitsOf = (state: TickState, survey: Survey): readonly Wait[] => {
+  const unjudged = survey.stale.filter((issue) => triedOut(state, issue));
+  const unread = survey.stale.filter(
+    (issue) => startedOut(state, issue) && !triedOut(state, issue),
+  );
   return [
     ...(unjudged.length === 0 ? [] : [{ why: "unjudged", ...urlsIn(unjudged) } as const]),
     ...(unread.length === 0
@@ -733,7 +735,7 @@ export const waitsOf = (state: TickState, round: Round): readonly Wait[] => {
           } as const,
         ]),
     ...holdWaits(state.issues),
-    ...takenWaits(state, round),
+    ...takenWaits(state, survey),
   ];
 };
 
@@ -761,9 +763,9 @@ const nextOf = ({ labels, inSet }: OpenIssue): Holding["next"] => {
 
 type InTheWay = (issue: OpenIssue, candidate: OpenIssue) => boolean;
 
-const inTheWayIn = (state: TickState, round: Round): InTheWay => {
+const inTheWayIn = (state: TickState, survey: Survey): InTheWay => {
   const conflicts = conflictsWith(state.settledFiles);
-  const rankIn = ranksOf(state, round);
+  const rankIn = ranksOf(state, survey);
   return (issue, candidate) =>
     RANKS_ABOVE[rankIn(candidate)].includes(rankIn(issue)) &&
     conflicts(plannedFiles(issue), plannedFiles(candidate));
@@ -771,13 +773,13 @@ const inTheWayIn = (state: TickState, round: Round): InTheWay => {
 
 export const holdingOf = (
   state: TickState,
-  round: Round,
+  survey: Survey,
   candidates: readonly OpenIssue[],
   runElsewhere: ReadonlySet<number>,
 ): readonly Holding[] => {
-  const inTheWay = inTheWayIn(state, round);
+  const inTheWay = inTheWayIn(state, survey);
   const movedByADrive = (issue: OpenIssue): boolean => {
-    const standing = round.standings.get(issue.number);
+    const standing = survey.standings.get(issue.number);
     return (
       standing === "running" ||
       runElsewhere.has(issue.number) ||
@@ -812,12 +814,12 @@ export type StartWait =
 
 const NO_DRIVE = { login: "", terminals: [], unclosed: new Set<number>() } as const;
 
-export const sharedRoundOf = (state: TickState): Round => roundOf({ ...state, ...NO_DRIVE });
+export const sharedSurveyOf = (state: TickState): Survey => surveyOf({ ...state, ...NO_DRIVE });
 
-export const withStarted = (round: Round, started: ReadonlySet<number>): Round => ({
-  ...round,
+export const withStarted = (survey: Survey, started: ReadonlySet<number>): Survey => ({
+  ...survey,
   standings: new Map(
-    [...round.standings].map(([issue, standing]: readonly [number, Standing]) => [
+    [...survey.standings].map(([issue, standing]: readonly [number, Standing]) => [
       issue,
       started.has(issue) ? "running" : standing,
     ]),
@@ -826,11 +828,11 @@ export const withStarted = (round: Round, started: ReadonlySet<number>): Round =
 
 export const runWaitsOf = (
   state: TickState,
-  round: Round,
+  survey: Survey,
   candidates: readonly OpenIssue[],
   runs: ReadonlySet<number>,
 ): readonly RunWait[] => {
-  const inTheWay = inTheWayIn(state, round);
+  const inTheWay = inTheWayIn(state, survey);
   const waiting = candidates.toSorted(byNumber).flatMap((candidate): readonly RunWait[] => {
     const ahead = state.issues.filter((issue) => inTheWay(issue, candidate)).toSorted(byNumber);
     return ahead.length > 0 && ahead.every(({ number }) => runs.has(number))

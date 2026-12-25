@@ -24,7 +24,7 @@ what each reads ([The model and the replay](plugins/drive-issues/README.md#the-m
 downloads Quint's evaluator into `~/.quint`.
 
 Test a decision as a pure function. A test that runs the whole script is for the calls it makes and their order, for what
-it writes, and for a call that fails. Getting it wrong: a new rule for which issue goes first gets another round in
+it writes, and for a call that fails. Getting it wrong: a new rule for which issue goes first gets another tick in
 `tests/drive.test.ts`. It belongs in `tests/drive-pick.test.ts`. The fake commands of a script test go through
 `tests/fake-commands.ts`, which answers them in the process that calls them.
 

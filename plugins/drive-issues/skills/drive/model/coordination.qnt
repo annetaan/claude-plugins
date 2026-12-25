@@ -91,7 +91,7 @@ module coordination {
 
   type Judged = { terminal: Terminal, outcome: str }
 
-  type Round = {
+  type Survey = {
     lock: DepsLock,
     silent: int -> Set[str],
     contested: int -> Set[str],
@@ -107,7 +107,7 @@ module coordination {
 
   type Tick = {
     now: int,
-    round: Round,
+    survey: Survey,
     ops: List[Op],
     finaled: bool,
     seen: Set[int],
@@ -423,7 +423,7 @@ module coordination {
 
   pure val FINALE: List[Op] = List(HeartbeatEdit)
 
-  pure def roundOf(world: World, read: Comments, login: str): Round =
+  pure def surveyOf(world: World, read: Comments, login: str): Survey =
     val lock = depsLockOf(read.locks, read.now)
     val own = world.machines.get(login)
     val contested = contestedIssuesOf(read.heartbeats, login)
@@ -463,11 +463,11 @@ module coordination {
   pure def waitsForItsParts(issue: Issue): bool = issue.cut and issue.blocked
 
   pure def tickOf(world: World, read: Comments, login: str, passed: Set[int]): { world: World, tick: Tick } =
-    val round = roundOf(world, read, login)
-    val judged = round.judged
-    val standings = round.standings
-    val takenByHand = round.takenByHand
-    val free = round.free
+    val survey = surveyOf(world, read, login)
+    val judged = survey.judged
+    val standings = survey.standings
+    val takenByHand = survey.takenByHand
+    val free = survey.free
     val own = world.machines.get(login)
     val unread = unjudged(world, own.version)
     pure def standing(kinds: Set[Standing]): Set[int] = ISSUES.filter(i => kinds.contains(standings.get(i)))
@@ -494,16 +494,16 @@ module coordination {
     val picked = inOrder.foldl(List(), (acc, i) =>
       if (startable.contains(i) and not(left.contains(i)) and acc.length() < free) acc.append(i) else acc
     )
-    val depsDue = free > 0 and round.deps == "start"
-    val startsDeps = depsDue and not(round.behind)
+    val depsDue = free > 0 and survey.deps == "start"
+    val startsDeps = depsDue and not(survey.behind)
     val starts =
-      if (round.behind) List()
+      if (survey.behind) List()
       else if (startsDeps) List(DepsStart)
-      else if (free > 0 and round.deps == "pick")
+      else if (free > 0 and survey.deps == "pick")
         picked.foldl(List(), (acc, i) =>
           acc.concat(startOps(
             i,
-            world.issues.get(i).assignees.intersect(round.silent.get(i)),
+            world.issues.get(i).assignees.intersect(survey.silent.get(i)),
             match standings.get(i) {
               | Silent => "takeover"
               | Orphan => "orphan"
@@ -514,18 +514,18 @@ module coordination {
       else List()
     val judgedOps = judged.fold(List(), (acc, j) => acc.concat(judgedOp(j.terminal, j.outcome, if (isRun(j.terminal)) world.issues.get(j.terminal.issue) else freshIssue)))
     val tags =
-      (if (round.lock.holder.byHand) Set("depsByHand") else Set())
+      (if (survey.lock.holder.byHand) Set("depsByHand") else Set())
         .union(if (judged.exists(j => isRun(j.terminal) and j.outcome == "superseded")) Set("runSuperseded") else Set())
         .union(if (judged.exists(j => isRun(j.terminal) and j.terminal.live and takenByHand.contains(j.terminal.issue))) Set("runEndedByTake") else Set())
-        .union(if (free > 0 and round.deps == "pick" and left.size() > 0) Set("leftToOther") else Set())
+        .union(if (free > 0 and survey.deps == "pick" and left.size() > 0) Set("leftToOther") else Set())
         .union(if (standing(Set(Announced)).exists(i => world.issues.get(i).assignees.contains(login))) Set("yielded") else Set())
-        .union(if (free > 0 and round.deps == "pick" and round.stale.exists(i => triesAt(world, own.version, i) >= DEPS_TRIES)) Set("depsGivenUp") else Set())
-        .union(if (free > 0 and round.deps == "pick" and round.stale.exists(i => triesAt(world, own.version, i) < DEPS_TRIES and startsOf(own, i) >= DEPS_TRIES)) Set("mismatchGivenUp") else Set())
+        .union(if (free > 0 and survey.deps == "pick" and survey.stale.exists(i => triesAt(world, own.version, i) >= DEPS_TRIES)) Set("depsGivenUp") else Set())
+        .union(if (free > 0 and survey.deps == "pick" and survey.stale.exists(i => triesAt(world, own.version, i) < DEPS_TRIES and startsOf(own, i) >= DEPS_TRIES)) Set("mismatchGivenUp") else Set())
         .union(if (waiting != Set()) Set("cutOrphaned") else Set())
-        .union(if (round.behind and (depsDue or (round.deps == "pick" and picked.length() > 0))) Set("heldBack") else Set())
+        .union(if (survey.behind and (depsDue or (survey.deps == "pick" and picked.length() > 0))) Set("heldBack") else Set())
     val tick: Tick = {
       now: read.now,
-      round: round,
+      survey: survey,
       ops: unmarks.concat(judgedOps).concat(starts),
       finaled: false,
       seen: taken.union(begun).exclude(waiting),
@@ -539,14 +539,14 @@ module coordination {
           { ...t, lost: true }
         else t
       ),
-      starts: if (startsDeps) ISSUES.mapBy(i => startsOf(x, i) + (if (round.stale.contains(i)) 1 else 0)) else x.starts,
+      starts: if (startsDeps) ISSUES.mapBy(i => startsOf(x, i) + (if (survey.stale.contains(i)) 1 else 0)) else x.starts,
       counted: if (startsDeps) x.version else x.counted,
     })
     {
       world: {
         ...noticed,
-        startedTooOften: world.startedTooOften or (startsDeps and round.stale.forall(i => startsOf(own, i) >= DEPS_TRIES)),
-        startedBehind: world.startedBehind or (round.behind and starts != List()),
+        startedTooOften: world.startedTooOften or (startsDeps and survey.stale.forall(i => startsOf(own, i) >= DEPS_TRIES)),
+        startedBehind: world.startedBehind or (survey.behind and starts != List()),
         startedLower: world.startedLower or (own.version < own.highest and starts != List()),
         happened: world.happened.union(tags),
       },
@@ -769,7 +769,7 @@ module coordination {
           else { world: world, tick: tick }
       | RecoverUndo(i) => { world: tagged(withIssue(world, i, x => unassigned(x, login)), "claimRecovered"), tick: tick }
       | DepsStart => {
-          world: opened(world, login, 0, true, tick.round.dueTo),
+          world: opened(world, login, 0, true, tick.survey.dueTo),
           tick: tick,
         }
       | HeartbeatEdit => {

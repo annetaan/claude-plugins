@@ -301,7 +301,7 @@ On `Keep it`, name `<WT>` and the branch, and that `git worktree remove` and `gi
 - each changed setting with its old and its new value
 - each condition a skill registered all the same does not meet
 - the next step: merge the pull request. Nothing reads the file before that. From then on a drive that runs takes the new
-  `skills` and lists at its next look, and the next run of deps reads them too
+  `skills` and lists at its next tick, and the next run of deps reads them too
 - when `runs` changed: it counts for a new drive alone. A drive that runs keeps its number until
   `/drive-issues:drive runs=<n>` changes it
 

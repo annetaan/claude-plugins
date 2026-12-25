@@ -160,7 +160,7 @@ import {
   readinessOf,
   runWaitsOf,
   sharedCandidatesOf,
-  sharedRoundOf,
+  sharedSurveyOf,
   startWaitOf,
   stillUnstarted,
   depsStartCounted,
@@ -223,7 +223,7 @@ import {
   type Listing,
   type Merged,
   type Report,
-  type RoundEvents,
+  type TickEvents,
   type Started,
   type StopReason,
   type Subcommand,
@@ -235,7 +235,7 @@ const UP_LIMIT_MS = 60_000;
 
 const USAGE = `usage: drive.sh start [runs=<n>] [keep=<n>]   open the drive of this clone in the tab ${DRIVE_TAB} of this Herdr.app space
        drive.sh stop                          ask the drive of this clone to end once its runs are done, from any session of the clone
-       drive.sh serve                         run rounds until the drive has something to say, run only in the drive's own terminal
+       drive.sh serve                         tick until the drive has something to say, run only in the drive's own terminal
        drive.sh loop                          be the drive: the program of its tab, which start opens
        drive.sh up                            say that this copy of the plugin comes up in the drive's terminal, run by the serve of an older copy
 
@@ -256,21 +256,21 @@ start   Opens the drive in a new tab, a plain process that runs loop. The two ar
         "started"     the drive runs in a new tab.
         "restarted"   the same, after a drive of this clone whose program had ended was removed.
         "running"     a live drive of this clone runs. The arguments given are set on it, and a stop asked of it is
-                      taken back. A drive that waits after a stop is made to look again.
+                      taken back. A drive that waits after a stop is made to tick again.
 stop    Takes no argument and needs neither Herdr.app nor GitHub nor the settings.
         "none"        no live drive of this clone runs, and nothing was written.
         "stopping"    the live drive is asked to stop now, or was already. One that waits after a stop is made
-                      to look again.
+                      to tick again.
 serve   Takes no argument. It has no time limit: it returns once there is something to say, and with an empty report
         when a run's news or the end of a hold brought nothing to say or the drive moves to a newer version next.
-        While nothing was told since the drive opened or last stopped, it runs a round at once and tells it in full.
+        While nothing was told since the drive opened or last stopped, it ticks at once and tells that tick in full.
         "going"       a run or deps works, or a run started now.
         "waiting"     nothing works, and an issue was left to another member.
         "held"        something could start, but the usage has no room.
         "stopping"    the drive was asked to stop and waits for what still goes.
         "idle"        nothing works and nothing can start. The report carries the digest. It is also the status when a
-                      stop was taken back during the last round, with the events of that round alone.
-        "failing"     the round failed, and the next call tries again. The report is empty when the serve of a newer
+                      stop was taken back during the last tick, with the events of that tick alone.
+        "failing"     the tick failed, and the next call tries again. The report is empty when the serve of a newer
                       version printed no JSON object.
 up      {"status":"up","version"}: this copy runs in the terminal of a drive, with this plugin version. It takes no
         argument, changes nothing and prints no stop: anywhere else it exits 1. The serve of an older version gives it
@@ -446,7 +446,7 @@ const woken = ({ address, status }: CoreDetail): boolean => {
   if (status?.state !== "error") {
     return false;
   }
-  core(["send", address, "look again"]);
+  core(["send", address, "tick again"]);
   return true;
 };
 
@@ -596,7 +596,7 @@ const stopDrive = (args: readonly string[]): string => {
     report: stopText({
       status: "stopping",
       waitsFor: waitsForOf(childrenOf(main, detail.address)),
-      looks: detail.status?.state === "working" || woken(detail),
+      ticks: detail.status?.state === "working" || woken(detail),
     }),
   });
 };
@@ -1215,15 +1215,15 @@ const stopAsked = (self: string): boolean =>
 
 const NO_MOVES: Moves = { seen: null, update: null, come: [] };
 
-type FailedRound = {
+type FailedTick = {
   readonly status: "failed";
   readonly error: string;
-  readonly events: RoundEvents;
+  readonly events: TickEvents;
   readonly failed: readonly FailedItem[];
 };
 
 type Ledger = {
-  readonly tell: <K extends keyof RoundEvents>(kind: K, item: RoundEvents[K][number]) => void;
+  readonly tell: <K extends keyof TickEvents>(kind: K, item: TickEvents[K][number]) => void;
   readonly attempted: (
     step: FailedStep,
     issue: number | null,
@@ -1231,12 +1231,12 @@ type Ledger = {
     item: () => void,
   ) => boolean;
   readonly failedStill: (items: readonly FailedItem[]) => void;
-  readonly events: () => RoundEvents;
+  readonly events: () => TickEvents;
   readonly failed: () => readonly FailedItem[];
 };
 
 const newLedger = (): Ledger => {
-  let events: RoundEvents = {
+  let events: TickEvents = {
     started: [],
     closed: [],
     returned: [],
@@ -1349,7 +1349,7 @@ const ownHeartbeat = (
   { announcer }: Place,
 ): MachineHeartbeat | undefined => heartbeats.find((hb) => hb.commentId === announcer.own.id);
 
-const readRound = (self: string, { main, memory }: Drive): Found => {
+const readTick = (self: string, { main, memory }: Drive): Found => {
   const { all, space } = spacesAround(self);
   const full = repo();
   const login = gh(["api", "user", "--jq", ".login"]).trim();
@@ -1557,7 +1557,7 @@ type Begun = {
   readonly passed: Deal["passed"];
 };
 
-const isOrphan = ({ round }: Plan, n: number): boolean => round.standings.get(n) === "orphan";
+const isOrphan = ({ survey }: Plan, n: number): boolean => survey.standings.get(n) === "orphan";
 
 const issueIn = ({ issues }: Found, n: number): Issue | undefined =>
   issues.find(({ number }) => number === n);
@@ -1569,7 +1569,7 @@ const unstartableHandedBack = (
   ledger: Ledger,
 ): void => {
   const { place, askEnsured } = found;
-  const { ambiguous, missingSkills } = planned.round;
+  const { ambiguous, missingSkills } = planned.survey;
   for (const { issue: n } of state.stopping || state.behind ? [] : ambiguous) {
     const issue = issueIn(found, n);
     if (issue !== undefined) {
@@ -1592,8 +1592,8 @@ const unstartableHandedBack = (
   }
 };
 
-const slotsOffered = ({ behind, stopping }: TickState, { round }: Plan): number =>
-  behind || stopping ? 0 : round.free;
+const slotsOffered = ({ behind, stopping }: TickState, { survey }: Plan): number =>
+  behind || stopping ? 0 : survey.free;
 
 type Room = Pick<Begun, "held" | "heldUntil" | "weekly" | "passed" | "left"> & {
   readonly keptHeld: HeldLine | null;
@@ -1627,7 +1627,7 @@ const readRoom = (
     ? keptHeld === null
     : needsReading(
         slotsOffered(state, planned),
-        planned.round.deps,
+        planned.survey.deps,
         keptWeekly,
         keptHeldUntil,
         now,
@@ -1679,7 +1679,7 @@ const startsTried = (
   const { self, main, place, space } = found;
   const tried = new Set<number>();
   for (const s of starts) {
-    if (ledger.events().started.length >= planned.round.free || stopAsked(self)) {
+    if (ledger.events().started.length >= planned.survey.free || stopAsked(self)) {
       break;
     }
     const run = (): void => {
@@ -1692,7 +1692,7 @@ const startsTried = (
       });
     };
     if (s.kind === "deps") {
-      const counted = depsStartCounted(state, planned.round);
+      const counted = depsStartCounted(state, planned.survey);
       remember(self, { depsStarts: { version: versionText(state.version), starts: counted } });
       run();
       continue;
@@ -1767,11 +1767,11 @@ const startRuns = (found: Found, settled: Settled, planned: Plan, ledger: Ledger
 const queuePublished = (
   { place: { full }, queue: { dashboard, entries } }: Found,
   { state }: Settled,
-  { round }: Plan,
+  { survey }: Plan,
   { tried, started }: Begun,
   ledger: Ledger,
 ): number => {
-  const readiness = readinessOf(state, round, tried, startedRunsOf(started));
+  const readiness = readinessOf(state, survey, tried, startedRunsOf(started));
   const { posts, deletes } = queueChanges(entries, readiness);
   for (const { issue, commentId } of deletes) {
     ledger.attempted("queue", issue, urlIn(state, issue), () => {
@@ -1832,14 +1832,14 @@ type Working = {
 const workingNow = (
   { heartbeats }: Found,
   { state, unfinished }: Settled,
-  { round }: Plan,
+  { survey }: Plan,
   { started, free, heldUntil }: Begun,
 ): Working => {
   const goingOf = (terminal: DriveTerminal): Going => ({
     ...listingIn(state, terminal),
     status: terminal.status ?? "none",
   });
-  const going = round.judged
+  const going = survey.judged
     .filter((j) => j.outcome === "going")
     .map(({ terminal }) => goingOf(terminal));
   const waitedFor = [...going, ...unfinished.map(goingOf)];
@@ -1866,14 +1866,14 @@ const workingNow = (
 const dashboardBodyOf = (
   { issues, place, heartbeats, missingHere, queue }: Found,
   { state }: Settled,
-  { round }: Plan,
+  { survey }: Plan,
   { started }: Begun,
   { stop, allRuns, runElsewhere, hasFree }: Working,
   needs: Versions["needs"],
   queued: number,
   merged: readonly Merged[],
 ): string => {
-  const afterStarts = withStarted(sharedRoundOf(state), startedRunsOf(started));
+  const afterStarts = withStarted(sharedSurveyOf(state), startedRunsOf(started));
   const candidates = sharedCandidatesOf(state, afterStarts);
   const machines = machinesOf(heartbeats, {
     commentId: place.announcer.own.id,
@@ -1892,7 +1892,7 @@ const dashboardBodyOf = (
         runWaitsOf(state, afterStarts, candidates, allRuns),
       ),
       skillWaitsOf(candidates, state.skills, machines),
-      holdingOf(state, round, sharedCandidatesOf(state, round), runElsewhere),
+      holdingOf(state, survey, sharedCandidatesOf(state, survey), runElsewhere),
       holdWaits(state.issues),
       merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
       { count: queued, number: queue.dashboard.number },
@@ -1901,7 +1901,7 @@ const dashboardBodyOf = (
   );
 };
 
-const publishRound = (
+const publishTick = (
   found: Found,
   settled: Settled,
   planned: Plan,
@@ -1910,7 +1910,7 @@ const publishRound = (
 ): GoodReport => {
   const { place, dashboard, missingHere } = found;
   const { state } = settled;
-  const { round } = planned;
+  const { survey } = planned;
   const { free, held, claimFailed, left } = begun;
   const { runs, nowMs: now } = state;
   const queued = queuePublished(found, settled, planned, begun, ledger);
@@ -1941,23 +1941,23 @@ const publishRound = (
   commentEdited(place.full, place.announcer.own.id, heartbeatBody);
   const { started, ...events } = ledger.events();
   const startedRuns = startedRunsOf(started);
-  const afterStarts = withStarted(round, startedRuns);
+  const afterStarts = withStarted(survey, startedRuns);
   return {
     ...versions,
     ...events,
     failed: ledger.failed(),
     holding:
-      stop?.kind !== "stopping" && round.free > startedRuns.size
-        ? holdingOf(state, round, startableIssuesOf(state, round), runElsewhere)
+      stop?.kind !== "stopping" && survey.free > startedRuns.size
+        ? holdingOf(state, survey, startableIssuesOf(state, survey), runElsewhere)
         : [],
-    missingSkills: stop === null ? round.missingSkills : [],
+    missingSkills: stop === null ? survey.missingSkills : [],
     dashboard: { number: dashboard.number, url: dashboard.url },
     ...endingOf({
       runs,
       free,
       startWait: startWaitOf(
         hasFree,
-        round.deps === "going" || started.some(({ kind }) => kind === "deps"),
+        survey.deps === "going" || started.some(({ kind }) => kind === "deps"),
         runWaitsOf(state, afterStarts, startableIssuesOf(state, afterStarts), allRuns),
       ),
       stop,
@@ -1968,19 +1968,19 @@ const publishRound = (
       waitedFor,
       started,
       left,
-      digest: { since, merged, waits: waitsOf(state, round) },
+      digest: { since, merged, waits: waitsOf(state, survey) },
     }),
   };
 };
 
-const tick = (self: string, drive: Drive): GoodReport | FailedRound => {
+const tick = (self: string, drive: Drive): GoodReport | FailedTick => {
   const ledger = newLedger();
   try {
-    const found = readRound(self, drive);
+    const found = readTick(self, drive);
     const settled = settleRuns(found, ledger);
     const planned = plan(settled.state);
     const begun = startRuns(found, settled, planned, ledger);
-    return publishRound(found, settled, planned, begun, ledger);
+    return publishTick(found, settled, planned, begun, ledger);
   } catch (error) {
     if (error instanceof Halt) {
       throw error;
@@ -1997,7 +1997,7 @@ const tick = (self: string, drive: Drive): GoodReport | FailedRound => {
 const failingReport = (
   self: string,
   memory: Memory,
-  { error, events, failed }: FailedRound,
+  { error, events, failed }: FailedTick,
   beganMs: number,
 ): FailingReport => {
   const { status, failing } = failingStep(memory.failing, { beganMs, endedMs: Date.now(), error });
@@ -2021,14 +2021,14 @@ const failingReport = (
   return report;
 };
 
-const roundReport = (self: string, drive: Drive): Report => {
+const tickReport = (self: string, drive: Drive): Report => {
   const beganMs = Date.now();
-  const round = tick(self, drive);
-  if (round.status === "failed") {
-    return failingReport(self, drive.memory, round, beganMs);
+  const result = tick(self, drive);
+  if (result.status === "failed") {
+    return failingReport(self, drive.memory, result, beganMs);
   }
   remember(self, changedFrom(drive.memory, { failing: null }));
-  return round;
+  return result;
 };
 
 const NONE_SHOWN = "none";
@@ -2078,7 +2078,7 @@ const nobody = (): RunOptions => ({
   ),
 });
 
-const look = (self: string, memory: Memory, heldWakes: boolean): WokeBy => {
+const awaitTick = (self: string, memory: Memory, heldWakes: boolean): WokeBy => {
   const began = Date.now();
   const held = heldWakes ? memory.held : null;
   const heldIn = held === null ? null : Date.parse(held.until) - began;
@@ -2144,7 +2144,7 @@ const servedBy = (self: string, { version, dir }: Copy): string => {
   return statusLine({ status: "failing", report: "" });
 };
 
-const lastRound = (self: string, report: Report & { readonly status: "stopped" }): string => {
+const lastTick = (self: string, report: Report & { readonly status: "stopped" }): string => {
   if (stopAsked(self)) {
     remember(self, { stop: "stopped", role: null });
     throw new Halt("stopped", "", reportText(report, "full"));
@@ -2153,16 +2153,16 @@ const lastRound = (self: string, report: Report & { readonly status: "stopped" }
   return statusLine({ status: "idle", report: reportText(report, "events") });
 };
 
-const rounds = (self: string, first: Memory): string => {
+const ticks = (self: string, first: Memory): string => {
   let memory = first;
   for (;;) {
     const fresh = memory.shown === null;
-    const by = fresh ? null : look(self, memory, memory.failing === null);
+    const by = fresh ? null : awaitTick(self, memory, memory.failing === null);
     const news = by === "news" || (by === "held" && memory.held?.reason === "usage");
     const drive = driveOf(self);
-    const report = roundReport(self, drive);
+    const report = tickReport(self, drive);
     if (report.status === "stopped") {
-      return lastRound(self, report);
+      return lastTick(self, report);
     }
     const moving = report.status !== "failing" && report.movesTo !== null;
     const changed =
@@ -2186,7 +2186,7 @@ const serve = (args: readonly string[]): string => {
   const self = selfOf();
   const drive = driveOf(self, nobody());
   const newer = newerCopy(self, drive);
-  return newer === null ? rounds(self, drive.memory) : servedBy(self, newer);
+  return newer === null ? ticks(self, drive.memory) : servedBy(self, newer);
 };
 
 const up = (args: readonly string[]): string => {
@@ -2202,13 +2202,13 @@ const labelsNow = (self: string): Readonly<Record<string, unknown>> => {
   return isObject(labels) ? labels : {};
 };
 
-const LABEL_LOOKS = 60;
+const LABEL_TRIES = 60;
 
-const LABEL_LOOK_MS = 500;
+const LABEL_TRY_MS = 500;
 
 const labelAwaited = (self: string): void => {
-  for (let looks = 0; looks < LABEL_LOOKS && labelsNow(self)[ROLE_LABEL] !== "drive"; looks += 1) {
-    pause(LABEL_LOOK_MS);
+  for (let tries = 0; tries < LABEL_TRIES && labelsNow(self)[ROLE_LABEL] !== "drive"; tries += 1) {
+    pause(LABEL_TRY_MS);
   }
 };
 

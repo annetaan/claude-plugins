@@ -237,15 +237,15 @@ export type FailingStep = { readonly status: "again" | "stop"; readonly failing:
 
 export const failingStep = (
   kept: Failing | null,
-  round: { readonly beganMs: number; readonly endedMs: number; readonly error: string },
+  tick: { readonly beganMs: number; readonly endedMs: number; readonly error: string },
 ): FailingStep => {
-  const last = new Date(round.endedMs).toISOString();
+  const last = new Date(tick.endedMs).toISOString();
   const failing =
-    kept !== null && round.beganMs - Date.parse(kept.last) <= FAILING_GAP_MS
+    kept !== null && tick.beganMs - Date.parse(kept.last) <= FAILING_GAP_MS
       ? { ...kept, last }
-      : { since: last, last, error: round.error };
+      : { since: last, last, error: tick.error };
   return {
-    status: round.endedMs - Date.parse(failing.since) >= FAILING_LIMIT_MS ? "stop" : "again",
+    status: tick.endedMs - Date.parse(failing.since) >= FAILING_LIMIT_MS ? "stop" : "again",
     failing,
   };
 };

@@ -6,7 +6,7 @@ import {
 } from "../../../../scripts/pure/dashboards.ts";
 import type { OpenIssue, Readiness } from "./pick.ts";
 
-export const QUEUE_POSTS_PER_ROUND = 20;
+export const QUEUE_POSTS_PER_TICK = 20;
 
 export type QueueEntry = {
   readonly commentId: number;
@@ -63,7 +63,7 @@ export const queueChanges = (
         state === "ready" && !oldest.has(issue) ? [issue] : [],
       )
       .toSorted((a, b) => a - b)
-      .slice(0, QUEUE_POSTS_PER_ROUND),
+      .slice(0, QUEUE_POSTS_PER_TICK),
     deletes: entries.filter(
       (entry) => !goesOn(readiness.get(entry.issue)) || oldest.get(entry.issue) !== entry,
     ),
