@@ -25,7 +25,7 @@ A diff on its own is not enough. Read the callers and the callees of every symbo
 
 ## The intent
 
-A finding is measured against the intent: the design and its acceptance criteria, the plan and the task's detail, read from the files your prompt names (`<WORKDIR>/merge.md` in a merge), and the repository's instructions. A task is measured against its detail; a later task's work missing from it is no break. In the last task of the plan, every acceptance criterion and every flow of `<WORKDIR>/design.md` is measured too. On a standalone run the request lives in the issue your prompt names, which you read beside `<WORKDIR>/design.md`. Whether the change follows the design, and whether it stays inside it, are part of the review. A change against an option the user picked is a break even when it works.
+A finding is measured against the intent: the design and its acceptance criteria, the plan and the task's detail, read from the files your prompt names (`<WORKDIR>/merge.md` in a merge), and the repository's instructions. A task is measured against its detail; a later task's work missing from it is no break. In the last task of the plan, every acceptance criterion and every flow of `<WORKDIR>/design.md` is measured too. On a run from an issue the request lives in the issue your prompt names, which you read beside `<WORKDIR>/design.md`. Whether the change follows the design, and whether it stays inside it, are part of the review. A change against an option the user picked is a break even when it works.
 
 ## What a run can show
 

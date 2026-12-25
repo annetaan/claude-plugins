@@ -1,5 +1,6 @@
 import { CUT_COMMENT } from "./comment-markers.ts";
 import { field, parseJson } from "./json.ts";
+import type { RunMode } from "./run-record.ts";
 import { escapeRegExp, splitLines, squeeze } from "./text.ts";
 
 export type CutMark = {
@@ -236,13 +237,12 @@ export const halfwayMessage = (
 export type CutStance = "may" | "after" | "no";
 
 export const cutStanceOf = (at: {
-  readonly express: boolean;
-  readonly driven: boolean;
+  readonly mode: RunMode;
   readonly planned: boolean;
   readonly marked: boolean;
 }): CutStance => {
   if (at.marked) {
     return "after";
   }
-  return at.express && at.driven && !at.planned ? "may" : "no";
+  return at.mode === "driven" && !at.planned ? "may" : "no";
 };

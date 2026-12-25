@@ -33,7 +33,7 @@ import {
   script,
   seatFile,
   setup,
-  STANDALONE,
+  FROM_ISSUE,
   write,
   wt,
 } from "./flow-fixtures.ts";
@@ -61,7 +61,7 @@ const noSuchScope = (...args: readonly string[]): void => {
 
 test("status prints scope and the scope's round, cap, verdict and open while the run is in one", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   let d = flowJson("status", wt);
   assert.deepEqual(Object.keys(d), ["status", ...RECORD_KEYS, ...FACT_KEYS]);
@@ -130,7 +130,7 @@ test("status prints scope and the scope's round, cap, verdict and open while the
 
 test("status takes no scope: status <WT> task-1 exits 1 with the usage", () => {
   setup();
-  inWork(begun(...STANDALONE, "--level", "high", "--source", "default"));
+  inWork(begun(...FROM_ISSUE, "--level", "high", "--source", "default"));
   for (const extra of [["task-1"], ["merge"], ["task-1", "merge"]]) {
     const result = flow("status", wt, ...extra);
     assert.equal(result.status, 1, `status ${extra.join(" ")}: ${result.stdout}`);
@@ -141,7 +141,7 @@ test("status takes no scope: status <WT> task-1 exits 1 with the usage", () => {
 
 test("status reports seatFiles and evidence of the next round for a scope", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
   const progressOf = (scope: string) => {
@@ -180,7 +180,7 @@ const rounds = (R: string, scope: string, from: number, to: number): void => {
 
 test("status counts the cap the same for a task and merge", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
   for (const scope of ["task-1", "merge"]) {
@@ -227,7 +227,7 @@ const verified = (scope: string) => flowJson("verify", wt, scope);
 
 test("verify sorts the findings of both seats by the probe's exit", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
   const fails = probe(
@@ -326,7 +326,7 @@ const ids = (findings: readonly { id: string }[]) => findings.map((f) => f.id);
 
 test("verify lists a seat with no file as a dropout", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
   findingsFile(join(R, "task-1-round-1-a.md"), [
@@ -354,7 +354,7 @@ test("verify lists a seat with no file as a dropout", () => {
 
 test("verify at standard reads seat a alone", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "standard", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "standard", "--source", "default");
   const R = join(W, "review");
   inWork(W);
   findingsFile(join(R, "task-1-round-1-a.md"), [
@@ -377,7 +377,7 @@ test("verify at standard reads seat a alone", () => {
 
 test("verify drops a command that cannot be run again", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
   const empty = join(report, "seats/a/empty");
@@ -416,7 +416,7 @@ test("verify drops a command that cannot be run again", () => {
 
 test("verify marks earlier findings resolved, stands and stands again", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
   const fixme = probe("a", "fixme", 'test "$(cat a)" = fixed || { echo "a is $(cat a)"; exit 1; }');
@@ -523,7 +523,7 @@ test("verify marks earlier findings resolved, stands and stands again", () => {
 
 test("verify exits 1 when an earlier finding's probe is gone", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
   const gone = probe("a", "gone", "echo two; exit 1");
@@ -557,7 +557,7 @@ const emptyJudgement = (seats: string): string =>
 
 test("verify judges a round with nothing to judge: it writes the all-None. judgement with Seats: from the level, runs round on it and prints what round printed under judged", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "standard", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "standard", "--source", "default");
   const R = join(W, "review");
   inWork(W);
   const judgement = join(W, "drafts/task-1-round-1-judgement.md");
@@ -588,7 +588,7 @@ test("verify judges a round with nothing to judge: it writes the all-None. judge
 
 test("verify --fallback b at high names seat b's fallback in Seats:, and judges a round whose earlier findings all resolved", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
   const fixme = probe("a", "fixme", 'test "$(cat a)" = fixed || exit 1');
@@ -629,7 +629,7 @@ test("verify leaves the judgement to the main session on a new finding, a standi
     assert.ok(!existsSync(join(W, `review/${scope}-round-${r}.md`)), "verify wrote a round file");
   };
   setup();
-  let W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  let W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   let R = join(W, "review");
   inWork(W);
   evidenceFile(join(R, "task-1-evidence.md"));
@@ -646,7 +646,7 @@ test("verify leaves the judgement to the main session on a new finding, a standi
   ]);
   leaves(W, "task-1", 1);
   setup();
-  W = begun(...STANDALONE, "--level", "standard", "--source", "default");
+  W = begun(...FROM_ISSUE, "--level", "standard", "--source", "default");
   R = join(W, "review");
   inWork(W);
   evidenceFile(join(R, "task-1-evidence.md"));

@@ -1,6 +1,6 @@
 # The planned issue
 
-A planned issue is an issue labelled **`planned`**, filed by `plan-issues`. One `workflow` run carries it in one pull request,
+A planned issue is an issue labelled **`planned`**, filed by `plan-issues`, or by a run that cuts its own issue. One `workflow` run carries it in one pull request,
 and the merge closes it. This file says what the issue holds and how planned issues relate.
 
 ## Planned issues
@@ -41,7 +41,7 @@ waits on. Issues in the same stage need nothing from each other and can go in an
 
 Dependencies live in GitHub's own blocked-by relationships, which the issue page shows and a command can read.
 **Never also list them in a body.** Two copies drift apart. `plan-issues` writes the edges between the planned issues of one
-request with `issue.sh planned --blocked-by`, each to one filed before it. In an express run `issue.sh cut` writes them,
+request with `issue.sh planned --blocked-by`, each to one filed before it. When a run cuts its issue, `issue.sh cut` writes them,
 and files each part as a blocking sub-issue of the one that was cut. `deps` keeps the edges between all open issues
 true.
 
@@ -104,7 +104,7 @@ Both are optional subsections at the end of `## Design`.
 - `(recommended)` marks the option the writer would pick.
 - **A decision is settled when exactly one of its boxes is checked.** No box checked means open, and two or more
   checked is a contradiction. The design session of the issue's run asks the user about both.
-- **The user settles a decision in `plan-issues`'s conversation, or by ticking its box on GitHub.** In an express run the
+- **The user settles a decision in `plan-issues`'s conversation, or by ticking its box on GitHub.** When a run cuts its issue, the
   planner ticks the recommended option of a decision that can be taken back, and its `Decided:` line ends in
   `(by model)`. The decision is settled, and the issue's run reports it as an answer no user gave.
 - **An answer that is none of the options** is a new option line, ticked.

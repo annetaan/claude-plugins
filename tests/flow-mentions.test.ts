@@ -11,7 +11,7 @@ import {
   passes,
   read,
   setup,
-  STANDALONE,
+  FROM_ISSUE,
   write,
   wt,
 } from "./flow-fixtures.ts";
@@ -52,7 +52,7 @@ const HITS = [
 
 test("mentions finds the md lines that still name what the run's diff removed", () => {
   before();
-  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const workdir = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   change();
   const d = flowJson("mentions", wt);
   assert.deepEqual(d, {
@@ -66,7 +66,7 @@ test("mentions finds the md lines that still name what the run's diff removed", 
 
 test("mentions with nothing removed finds nothing", () => {
   before();
-  begun(...STANDALONE, "--level", "high", "--source", "default");
+  begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const d = flowJson("mentions", wt);
   assert.deepEqual([d.names, d.hits], [[], []]);
 });
@@ -78,7 +78,7 @@ test("mentions stops without a run", () => {
 
 test("an evidence file judges each path and name mentions found", () => {
   before();
-  const workdir = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const workdir = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const evidence = join(workdir, "review/task-1-evidence.md");
   evidenceFile(evidence);
   passes(evidence, "evidence");
@@ -110,7 +110,7 @@ test("mentions reads no line inside a code fence as a heading", () => {
   write(join(wt, "notes.md"), "Do not install the deps twice.\n");
   git(wt, "add", "-A");
   git(wt, "commit", "-q", "-m", "setup");
-  begun(...STANDALONE, "--level", "high", "--source", "default");
+  begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   write(join(wt, "setup.md"), "# Setup\n\n```sh\npnpm install\n```\n");
   const d = flowJson("mentions", wt);
   assert.deepEqual([d.names, d.hits], [[], []]);

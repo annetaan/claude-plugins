@@ -51,7 +51,7 @@ test("openPhase, closePhase and closeOpenPhases leave the given array alone and 
   assert.deepEqual(given, [{ phase: "design", start: at(0), end: null }]);
 });
 
-test("a standalone run walks design, the work, its rounds, a respond and the finish", () => {
+test("a run from an issue walks design, the work, its rounds, a respond and the finish", () => {
   const phases = walk(
     [
       { kind: "design-session" },
@@ -67,7 +67,7 @@ test("a standalone run walks design, the work, its rounds, a respond and the fin
       { kind: "record" },
       { kind: "record" },
     ],
-    transitionPhase([], { kind: "begin", entry: "standalone" }, at(0)),
+    transitionPhase([], { kind: "begin", entry: "issue" }, at(0)),
   );
   assert.deepEqual(shape(phases), [
     `design ${at(0)}..${at(1)}`,
@@ -108,7 +108,7 @@ test("a plan of two tasks walks task-1 and its round, then task-2 and task-2-rou
   );
 });
 
-test("a standalone run with a design review opens design-review on its prompt and closes it on the work prompt", () => {
+test("a run from an issue with a design review opens design-review on its prompt and closes it on the work prompt", () => {
   const phases = walk(
     [
       prompt("design"),
@@ -117,7 +117,7 @@ test("a standalone run with a design review opens design-review on its prompt an
       prompt("design-review"),
       prompt("work", "task-1"),
     ],
-    transitionPhase([], { kind: "begin", entry: "standalone" }, at(0)),
+    transitionPhase([], { kind: "begin", entry: "issue" }, at(0)),
   );
   assert.deepEqual(shape(phases), [
     `design ${at(0)}..${at(2)}`,

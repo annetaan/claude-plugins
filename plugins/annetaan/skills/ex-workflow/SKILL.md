@@ -23,13 +23,13 @@ with `level=<level>` among them when the user gives one.
 ## The steps
 
 1. **Run workflow in express mode.** Load `Skill(skill: "annetaan:workflow", args: "mode=express <the args as given>")`
-   and follow it to its **Report to the user** in `<plugin>/skills/workflow/standalone.md`. Keep the pull request URL, its number `<m>`, the
+   and follow it to its **Report to the user** in `<plugin>/skills/workflow/from-issue.md`. Keep the pull request URL, its number `<m>`, the
    worktree `<WT>` and its name `<name>`.
 2. **No pull request, or a draft one**: end with workflow's report, and say why nothing was merged: workflow stopped
    before a pull request, or the review did not approve a task and its draft waits for you. Every other stop of
    workflow ends here too. Two ends are no stop, and there is nothing to merge: the run cut its issue into planned
-   issues, or closed an issue that was cut because nothing was left (**A cut, or nothing left** in
-   `<plugin>/skills/workflow/standalone.md`).
+   issues, or closed an issue that was cut because nothing was left (**How it ends** in
+   `<plugin>/skills/workflow/cut.md`, **Nothing left** in `<plugin>/skills/workflow/from-issue.md`).
 3. **Merge it.** Keep the count of conflict tries, from 0, and the `level=<level>` of the args. Run this with
    `run_in_background`, because waiting on the checks can outlast a foreground command, and wait for it to exit:
 
@@ -69,13 +69,9 @@ with `level=<level>` among them when the user gives one.
 
 ## A conflict try
 
-Load `Skill(skill: "annetaan:workflow", args: "resolve the conflicts on #<m>")`, with `level=<level>` added when the
+Load `Skill(skill: "annetaan:workflow", args: "mode=express resolve the conflicts on #<m>")`, with `level=<level>` added when the
 args of this run carried one, and follow `<plugin>/skills/workflow/from-pr.md` through its cleanup. It is a run of its
 own, in a worktree of its own, and its report goes into step 5. `<WT>`, `<name>` and `<m>` stay those of step 1.
-
-**It asks nothing here.** A path in `unlisted` is answered as **Files `.worktreeinclude` does not name** in
-`<plugin>/skills/workflow/express.md` says, and a refused push ends this run as below, without the question whether to
-run the merge again.
 
 - **It pushed the merge commit**: keep which files it resolved and whether `merge-resolver` or the merge task did, and
   run the `flow.sh merge <WT> <m>` of step 3 again. It waits for the checks of the new commit.

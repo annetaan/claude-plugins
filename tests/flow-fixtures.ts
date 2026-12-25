@@ -185,16 +185,19 @@ export const probe = (seat: string, name: string, text: string): string => {
 
 export const begun = (...args: readonly string[]): string => flowJson("begin", wt, ...args).workdir;
 
-export const STANDALONE = [
+export const fromIssueIn = (mode: string, decisions = "issue"): readonly string[] => [
   "--entry",
-  "standalone",
+  "issue",
   "--base",
   "main",
   "--issue",
   "5",
-  "--decisions",
-  "issue",
-] as const;
+  "--mode",
+  mode,
+  ...(mode === "ask" ? [] : ["--decisions", decisions]),
+];
+
+export const FROM_ISSUE = fromIssueIn("normal");
 
 export const mergeInProgress = (): string => {
   write(join(wt, "a"), "side\n");
@@ -218,8 +221,7 @@ export const RECORD_KEYS = [
   "source",
   "issue",
   "pr",
-  "express",
-  "driven",
+  "mode",
   "decisions",
   "designSession",
   "phases",
