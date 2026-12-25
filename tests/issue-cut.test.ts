@@ -505,16 +505,15 @@ test("nothing-left --driven stops not-driven on an issue its drive lost, and wit
   assert.deepEqual(writes(), wanted);
 });
 
-test("a run may cut only when it is express, driven, not planned and not marked, and a marked issue is after in any run", () => {
+test("a run may cut only when its mode is driven and the issue is not planned and not marked, and a marked issue is after in any run", () => {
   const either = [false, true];
-  const all = either.flatMap((express) =>
-    either.flatMap((driven) =>
-      either.flatMap((planned) => either.map((marked) => ({ express, driven, planned, marked }))),
-    ),
+  const modes = ["ask", "normal", "express", "driven"] as const;
+  const all = modes.flatMap((mode) =>
+    either.flatMap((planned) => either.map((marked) => ({ mode, planned, marked }))),
   );
   assert.equal(all.length, 16);
   for (const at of all) {
-    const may = at.express && at.driven && !at.planned;
+    const may = at.mode === "driven" && !at.planned;
     assert.equal(cutStanceOf(at), at.marked ? "after" : may ? "may" : "no", JSON.stringify(at));
   }
   assert.equal(all.filter((at) => cutStanceOf(at) === "may").length, 1);

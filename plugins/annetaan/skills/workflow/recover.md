@@ -11,9 +11,8 @@ them back from the run's files and from git, and names the one step to run next.
    When it prints another path than the last `worktree` line names, enter that worktree again (**The worktree** step 4
    in `worktree.md`). A resume has entered it already.
 2. Run `<plugin>/scripts/flow.sh status <WT>`, and read the entry's file again: `from-issue.md` or
-   `from-pr.md`, `express.md` too in a run from an issue with
-   `express` true, and `ask.md` too when `decisions` is `ask`.
-   - `base`, `head`, `pr`, `issue`, `express` and `decisions` come from it, and so do `start` and `workdir`, written out in full as
+   `from-pr.md`.
+   - `base`, `head`, `pr`, `issue`, `mode` and `decisions` come from it, and so do `start` and `workdir`, written out in full as
      `<START>` and `<WORKDIR>`.
    - Each agent's model and effort come from `agents` and `seats`, the design, the plan and the details from `files`, the task names from `tasks`, and the progress from
      `progress`.
@@ -29,8 +28,10 @@ them back from the run's files and from git, and names the one step to run next.
    `SKILL.md`, which starts a fresh one when none is alive.
 
 A `stop` with `no-run` means the summary came before **Begin** in `SKILL.md`. Go on at **Begin**, with `level` and
-`source` from the last `level <level> (<source>)` line, and `--issue` from the last `issue #<n> taken` line; **The
-issue** in `from-issue.md` does not run again. With no such line, the summary came before **The issue** finished: run
+`source` from the last `level <level> (<source>)` line, `--issue` and `--mode` from the last `issue #<n> taken <url> mode <mode>` line, and
+`--decisions`, in every mode but `ask`, from `decisions` of `<plugin>/scripts/settings.sh show <WT>` run again; **The
+issue** in `from-issue.md` does not run again. From a pull request, `--mode` is `express` when the args held
+`mode=express`, and `normal` otherwise. In a run from an issue with no such line, the summary came before **The issue** finished: run
 it, then **Begin**.
 
 ## The step
@@ -55,13 +56,13 @@ entry that prints the code.
 - `verify`: step 2 of **Review** in `loop.md`.
 - `respond`: `flow.sh prompt <WT> respond <scope>`, then **Respond** in `loop.md`. With no implementation session alive, run `flow.sh prompt <WT> work <scope>`
   instead and make its `Agent` call: that prompt names the round file to answer.
-- `round-cap`: **The round cap** in `loop.md`, as the entry's file says, or in `express.md` in a run from an issue with `express` true. When the user already said keep going in
+- `round-cap`: in a run from an issue, **The round cap** in `from-issue.md`; from a pull request, **Stopping** in `merge-task.md`. When the user already said keep going in
   this run, `respond`.
-- `commit`: `flow.sh prompt <WT> commit <scope>`, then **Commit** in `loop.md`; with `files.notApproved` set, step 2 of **The round cap** in `express.md`.
+- `commit`: `flow.sh prompt <WT> commit <scope>`, then **Commit** in `loop.md`; with `files.notApproved` set, step 2 of **The round cap** in `from-issue.md`.
 - `bring-base-in`: in a run from an issue, **Bringing the base in** in `from-issue.md`, then the finish from **The work report**
   in `finish.md`; from a pull request, **The merge** in `from-pr.md`.
 - `push`: in a run from an issue, `flow.sh record` of **The work report** in `finish.md`, then **The pull
-  request** and, with `decisions` `issue` or `pr`, **The decisions** there; from a pull request, **The push** in `from-pr.md`.
+  request** and, when `decisions` is not null, **The decisions** there; from a pull request, **The push** in `from-pr.md`.
 - `decisions`: look the pull request up with `gh pr view <branch> --json number,url,state`. An open one goes to **The
   decisions** in `finish.md` with its number. With none, open it first with **The pull
   request** there.

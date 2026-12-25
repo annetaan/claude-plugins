@@ -28,6 +28,7 @@ import {
   seatFile,
   setup,
   FROM_ISSUE,
+  fromIssueIn,
   write,
   wt,
 } from "./flow-fixtures.ts";
@@ -66,7 +67,18 @@ const prompted = (...args: readonly string[]) => {
   return { json, path, text };
 };
 
-const PR_RUN = ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "feat/x"] as const;
+const PR_RUN = [
+  "--entry",
+  "pr",
+  "--base",
+  "main",
+  "--pr",
+  "7",
+  "--head",
+  "feat/x",
+  "--mode",
+  "normal",
+] as const;
 
 const holds = (text: string, part: string): void => {
   assert.ok(text.includes(part), `lacks: ${part}`);
@@ -248,19 +260,26 @@ test("prompt design on a run from an issue names the request's issue, the work d
   holds(text, `Scratch: ${W}/scratch/design`);
 });
 
+const MODES = ["ask", "normal", "express", "driven"] as const;
+
 const EXPRESS_LINE = "Express: this run asks the user only a question that cannot be taken back.";
 
-test("prompt: design of an express run carries the Express line", () => {
-  setup();
-  const W = begun(...FROM_ISSUE, "--express", "--level", "high", "--source", "default");
-  const { text } = prompted("design");
-  holds(text, `${EXPRESS_LINE}\n\nWork directory: ${W}\n`);
+test("prompt: design carries the Express line in express and driven alone", () => {
+  for (const mode of MODES) {
+    setup();
+    begun(...fromIssueIn(mode), "--level", "high", "--source", "default");
+    const { text } = prompted("design");
+    if (mode === "express" || mode === "driven") {
+      holds(text, `${EXPRESS_LINE}\n\n`);
+    } else {
+      lacks(text, "Express:");
+    }
+  }
 });
 
-test("prompt: design of an ordinary run carries no Express line", () => {
+test("prompt: decisions carries no Express line and names the answers of the run", () => {
   setup();
   begun(...FROM_ISSUE, "--level", "high", "--source", "default");
-  lacks(prompted("design").text, "Express:");
   lacks(prompted("decisions").text, "Express:");
   holds(
     prompted("decisions").text,
@@ -278,11 +297,9 @@ const LEVELED = ["--level", "high", "--source", "default"] as const;
 const FILING = cutComment({ state: "filing", issues: [12] }, 3);
 const CUT_COMPLETE = cutComment({ state: "complete", issues: [12, 13] }, 2);
 
-const DRIVEN = ["--express", "--driven"] as const;
-
-test("prompt: design carries Cut: allowed only in an express run a drive started on an issue neither planned nor cut", () => {
+test("prompt: design carries Cut: allowed in mode driven alone, on an issue neither planned nor cut", () => {
   setup();
-  const W = begun(...FROM_ISSUE, ...DRIVEN, ...LEVELED);
+  const W = begun(...fromIssueIn("driven"), ...LEVELED);
   const allowed = prompted("design").text;
   holds(allowed, `${EXPRESS_LINE}\n\n${CUT_LINE}\n\nWork directory: ${W}\n`);
   lacks(allowed, "Cut once:");
@@ -292,17 +309,17 @@ test("prompt: design carries Cut: allowed only in an express run a drive started
     issueReads({ comments: [comment] });
     lacks(prompted("design").text, "Cut: allowed");
   }
-  for (const flags of [[], ["--express"], ["--driven"]]) {
+  for (const mode of ["ask", "normal", "express"]) {
     setup();
-    begun(...FROM_ISSUE, ...flags, ...LEVELED);
+    begun(...fromIssueIn(mode), ...LEVELED);
     lacks(prompted("design").text, "Cut");
   }
 });
 
-test("prompt: design of an issue that was cut carries the Cut once line, also in a run a person started", () => {
-  for (const flags of [[], ["--express"], DRIVEN]) {
+test("prompt: design of an issue that was cut carries the Cut once line in every mode", () => {
+  for (const mode of MODES) {
     setup();
-    const W = begun(...FROM_ISSUE, ...flags, ...LEVELED);
+    const W = begun(...fromIssueIn(mode), ...LEVELED);
     for (const comment of [FILING, CUT_COMPLETE]) {
       issueReads({ comments: ["a person's words", comment] });
       const { text } = prompted("design");
@@ -331,15 +348,15 @@ const ASK_SEAT =
 
 const ASK_REPORT = "Give the approved decisions a heading of their own, `## Approved decisions`";
 
-const askFlags = [...FROM_ISSUE.slice(0, -2), "--decisions", "ask"] as const;
+const askFlags = fromIssueIn("ask");
 
-test("prompt: design of a decisions ask run carries the Decisions: ask line", () => {
+test("prompt: design of a run in mode ask carries the Decisions: ask line", () => {
   setup();
   const W = begun(...askFlags, "--level", "high", "--source", "default");
   holds(prompted("design").text, `${ASK_DESIGN}\n\nWork directory: ${W}\n`);
 });
 
-test("prompt: a seat prompt of a decisions ask run carries the Decisions: ask line", () => {
+test("prompt: a seat prompt of a run in mode ask carries the Decisions: ask line", () => {
   setup();
   const W = begun(...askFlags, "--level", "high", "--source", "default");
   write(join(wt, "a"), "changed\n");
@@ -350,7 +367,7 @@ test("prompt: a seat prompt of a decisions ask run carries the Decisions: ask li
   }
 });
 
-test("prompt: decisions on a decisions ask run exits 1", () => {
+test("prompt: decisions on a run in mode ask exits 1", () => {
   setup();
   const W = begun(...askFlags, "--level", "high", "--source", "default");
   const result = flow("prompt", wt, "decisions");
@@ -362,24 +379,21 @@ test("prompt: decisions on a decisions ask run exits 1", () => {
   assert.ok(!existsSync(join(W, "prompts/decisions.md")), "a refused prompt wrote its file");
 });
 
-test("prompt: the report prompt of a decisions ask run asks for ## Approved decisions", () => {
+test("prompt: the report prompt of a run in mode ask asks for ## Approved decisions", () => {
   setup();
   begun(...askFlags, "--level", "high", "--source", "default");
   holds(prompted("report").text, ASK_REPORT);
 });
 
-test("prompt: no prompt of a decisions issue or pr run carries Decisions: ask, and prompt decisions writes its file", () => {
-  for (const decisions of ["issue", "pr"]) {
+test("prompt: no prompt of a run in another mode carries Decisions: ask, and prompt decisions writes its file", () => {
+  for (const [mode, decisions] of [
+    ["normal", "issue"],
+    ["normal", "pr"],
+    ["express", "issue"],
+    ["driven", "issue"],
+  ] as const) {
     setup();
-    const W = begun(
-      ...FROM_ISSUE.slice(0, -2),
-      "--decisions",
-      decisions,
-      "--level",
-      "high",
-      "--source",
-      "default",
-    );
+    const W = begun(...fromIssueIn(mode, decisions), "--level", "high", "--source", "default");
     for (const kind of ["design", "report", "decisions"]) {
       lacks(prompted(kind).text, "Decisions: ask");
       lacks(prompted(kind).text, "## Approved decisions");
@@ -394,7 +408,7 @@ test("prompt: no prompt of a decisions issue or pr run carries Decisions: ask, a
 
 test("prompt: commit and report carry the capped paragraphs when not-approved.md exists, also in round 1", () => {
   setup();
-  const W = begun(...FROM_ISSUE, "--express", "--level", "high", "--source", "default");
+  const W = begun(...fromIssueIn("express"), "--level", "high", "--source", "default");
   const capped = `Task 1 of the plan in ${W}/plan.md did not pass review: the run left review without approve, and ${W}/not-approved.md lists what it left open and the tasks it did not start.`;
   const notApproved = `Open the work report with a heading \`## Not approved\` that copies ${W}/not-approved.md as it is`;
   holds(prompted("commit", "task-1").text, `Task 1 of the plan in ${W}/plan.md passed review.`);

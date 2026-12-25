@@ -1,11 +1,11 @@
 ---
 name: workflow
-description: Runs one implementation end to end: design and a plan of tasks, then for each task an implementation session with review rounds and one commit once the review approves, or at an express round cap, then a finish that merges the base in and resolves its conflicts under review, pushes, opens a pull request, and files each design decision review seat a finds as an issue labelled `decision`, or with `decisions: pr` in the settings writes each one into the pull request body, or with `decisions: ask` asks the user to approve each one during review instead. Also resolves the conflicts of a pull request that is already open with the same review rounds, and resumes a run whose session ended. A run from an issue works in a git worktree of its own, `.claude/worktrees/run-<stamp>`. Use it only when the user names this skill or invokes /annetaan:workflow, when /annetaan:ex-workflow loads it, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), or to resume or finish a workflow run whose session ended ("resume the workflow run", "ワークフローを再開して"), because it spawns several sub-sessions, adds commits, opens pull requests, files the request as an issue or takes the one issue it names, labelled `doing` and assigned to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
+description: Runs one implementation end to end: design and a plan of tasks, then for each task an implementation session with review rounds and one commit once the review approves, or at the round cap of an express run, then a finish that merges the base in and resolves its conflicts under review, pushes, opens a pull request, and files each design decision review seat a finds as an issue labelled `decision`, or with `decisions: pr` in the settings writes each one into the pull request body, or with `decisions: ask` asks the user to approve each one during review instead. Also resolves the conflicts of a pull request that is already open with the same review rounds, and resumes a run whose session ended. A run from an issue works in a git worktree of its own, `.claude/worktrees/run-<stamp>`. Use it only when the user names this skill or invokes /annetaan:workflow, when /annetaan:ex-workflow loads it, or when the user asks to resolve the conflicts of a pull request ("resolve the conflicts on #12", "コンフリクト解消して"), or to resume or finish a workflow run whose session ended ("resume the workflow run", "ワークフローを再開して"), because it spawns several sub-sessions, adds commits, opens pull requests, files the request as an issue or takes the one issue it names, labelled `doing` and assigned to the user, and files issues without asking for approval. Do not use it for a one-off implementation request or for an ordinary code review request.
 ---
 
 # workflow
 
-**A run is an ordered plan of tasks.** The design session writes the design and `<WORKDIR>/plan.md`, the tasks in order, each one a reviewer can judge without reading the others, and a request with nothing to gain from a split is a plan of one task. One implementation session implements the tasks in order, the review rounds read each task on its own, and each approved task becomes one commit (`loop.md`). A request too large for one review is carried as several tasks in one run and one pull request. Only a drive's run may cut its issue instead, into parts that can run in parallel (`cut.md`).
+**A run is an ordered plan of tasks.** The design session writes the design and `<WORKDIR>/plan.md`, the tasks in order, each one a reviewer can judge without reading the others, and a request with nothing to gain from a split is a plan of one task. One implementation session implements the tasks in order, the review rounds read each task on its own, and each approved task becomes one commit (`loop.md`). A request too large for one review is carried as several tasks in one run and one pull request. Only a run in mode `driven` may cut its issue instead, into parts that can run in parallel (`cut.md`).
 
 You are the main session, and you are the **orchestrator.** Sub-agents design, implement and review. You pass work between them and you are the only window onto the human.
 
@@ -13,7 +13,7 @@ You are the main session, and you are the **orchestrator.** Sub-agents design, i
 
 | Entry | When | Read |
 | --- | --- | --- |
-| From an issue | the user names this skill or invokes `/annetaan:workflow` for an implementation | `$FLOW/from-issue.md`, `$FLOW/express.md` with `mode=express`, and `$FLOW/ask.md` with `decisions` `ask` |
+| From an issue | the user names this skill or invokes `/annetaan:workflow` for an implementation | `$FLOW/from-issue.md` |
 | From a pull request | the user asks to resolve the conflicts of a pull request | `$FLOW/from-pr.md` |
 | From an earlier run | the user asks to resume or finish a workflow run whose session ended | `$FLOW/from-run.md` |
 
@@ -27,7 +27,7 @@ A request to resolve a conflict is a request to do it: never answer it with a re
 
 **`<plugin>` below means `$FLOW/../..`**, the plugin's directory. Write it as the real absolute path with the `..` collapsed.
 
-Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/from-run.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/from-issue.md`, `$FLOW/cut.md`, `$FLOW/loop.md`, `$FLOW/recover.md`.
+Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/from-run.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/from-issue.md`, `$FLOW/cut.md`, `$FLOW/loop.md`, `$FLOW/approve-decisions.md`, `$FLOW/recover.md`.
 
 The scripts are `<plugin>/scripts/<name>.sh`, written by their bare name in this skill's files (`flow.sh`,
 `worktree.sh`, `settings.sh`, `include.sh`, `issue.sh`, `cleanup.sh`, `agy-agent.sh`), with `<WT>` and every file they
@@ -45,6 +45,7 @@ design session, the implementation session and the review seats.
 <plugin>/scripts/settings.sh show <WT> [<level>]
 ```
 
+- **The opt-in**, with `mode=express` in the args, for both entries that begin a run: after **The start check** and before **The worktree** in `worktree.md`, run it once with `<MAIN>` in place of `<WT>`. On a non-zero exit, quote the message and stop. When `express` of its JSON is `false`, say `express mode is off in this repository: it needs express: true and decisions: issue or pr; /annetaan:settings sets both` and stop. Nothing was made yet, so nothing is removed and nothing goes to `IMPOSSIBLE.md`.
 - **From an issue and From a pull request** run it right after entering `<WT>` (**The worktree** step 4 in
   `worktree.md`). `<level>` comes from `level=<level>` in the args, and is left out when the args carry none. The token sets
   the level of this run only, and it is not part of the request.
@@ -69,6 +70,52 @@ written by hand (**Agents**) takes its model and effort from `flow.sh prompt` (*
 This skill spawns sub-sessions and adds commits. **Start it only when the user names it, invokes
 `/annetaan:workflow` or `/annetaan:ex-workflow`, asks to resolve the conflicts of a pull request, or asks to resume a workflow run whose session
 ended.** `level=<level>` in the args, `standard` or `high`, sets the repository's level for this run (see **The settings**).
+
+## Who the run asks
+
+`mode` says who a run asks and what it settles alone. `flow.sh begin` writes it to `run.json`, and `flow.sh status <WT>` prints it.
+
+| `mode` | When | Asks the user | Settles alone |
+| --- | --- | --- | --- |
+| `ask` | the repository's settings say `decisions: ask` | every open question, forks in technology, infrastructure, database and delivery among them; each such decision review finds; the base, `unlisted` files, the round cap and what was missing after a stop, as `normal` | what no person would notice |
+| `normal` | none of the other three | every open question; the base when `CLAUDE.md` asks for it; `unlisted` files; the round cap; what was missing after a stop | the decisions, delivered as `decisions` says |
+| `express` | `mode=express` in the args | only what cannot be taken back, and a design that does not hold | the recommended answer of every other question, the base, `unlisted` files, the round cap (a draft pull request) |
+| `driven` | `mode=express`, and `issue.sh take --express` printed `driven` true | as `express` | as `express`, and it may cut its issue |
+
+**An express run is one whose `mode` is `express` or `driven`.** A step that holds for `driven` alone names `driven`.
+
+- **Before Begin**, the args, the settings and GitHub give the mode, as the table says. `mode=express` is the only mode token in the args. It sets the mode of this run only and is no part of the request.
+- A run from a pull request is in mode `normal` or `express`. It judges no decision, so with `decisions: ask` it is `normal`.
+- **Every mode** asks about a feasibility of "no" or "conditional", a change to the design itself and the check-in of a resumed run.
+
+### A question to the user
+
+Every mode asks with `AskUserQuestion` or by ending the turn.
+
+**In an express run from an issue, once `flow.sh begin` printed `ok`, post each question on the issue before you ask it**, also a question no step names. A drive closes the tab of a run that stops,
+with the question on it. Write every question still unanswered, also those of `<WORKDIR>/design.md`, to
+`<WORKDIR>/stopped.md`, then post it:
+
+```markdown
+### <the question, with what the reader needs to answer it>
+
+Only you know: <that thing>
+
+- <option> (recommended): <what it does>
+- <option>: <what it does>
+```
+
+```bash
+<plugin>/scripts/issue.sh stopped <issue> <WORKDIR>/stopped.md
+```
+
+- One `### ` block per question. Leave the `Only you know:` line out when the question has none.
+- Write it in the repository's language, with no quote of the conversation, no local path and no name of a non-public
+  repository.
+- Quote a non-zero exit of any `issue.sh stopped`, and go on all the same.
+
+Getting it wrong: a design comes back as not feasible, and an express run asks on the screen what to do with the issue.
+The return comment can only say that it asked.
 
 ## Agents
 
@@ -185,14 +232,15 @@ makes the work directory with `review/` and `seats/` in it, and writes the start
 hands on to `run.json` there. A worktree holds one run.
 
 ```bash
-<plugin>/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> [--pr <n> --head <branch>] [--issue <n>] [--decisions <issue|pr|ask>] [--express] [--driven]
+<plugin>/scripts/flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source> --mode <mode> [--issue <n>] [--decisions <issue|pr>] [--pr <n> --head <branch>]
 ```
 
 - `<entry>` is `issue` or `pr`, and `--base` the branch the run's pull request or merge goes
-  into. The other flags each entry takes: `issue` `--issue`, the issue **The issue** in `from-issue.md` filed or took, `--decisions`, `--express` and `--driven`; `pr`
+  into. The other flags each entry takes: `issue` `--issue`, the issue **The issue** in `from-issue.md` filed or took, and `--decisions` in every mode but `ask`; `pr`
   `--pr` and `--head`. Any other
-  combination is a usage error, exit 1, whose last line names the entry's flags, and so is `--express` with `--decisions ask`.
-- `<level>`, `<source>` and `<decisions>` are `level`, `source` and `decisions` of the `settings.sh show` JSON the entry
+  combination is a usage error, exit 1, whose last line names the entry's flags.
+- `<mode>` is the run's mode (**Who the run asks**).
+- `<level>`, `<source>` and the value of `--decisions` are `level`, `source` and `decisions` of the `settings.sh show` JSON the entry
   holds (**The settings**), so `run.json` and the agents' model and effort come from one read.
 - **`ok`**: `start`, `workdir` and every field written to `run.json`. Keep `start` as `<START>` and `workdir` as
   `<WORKDIR>`, written out in full in every command, the way `$FLOW` is. **`<START>` runs through the whole flow.**
@@ -218,40 +266,12 @@ files of `<WORKDIR>`, each with one writer.
 | `<WORKDIR>/checks.md` | the main session | on each `check wanted:` line of a commit report |
 | `<WORKDIR>/restarts.md` | the main session | when the implementation session's context runs out and a new one takes over |
 | `<WORKDIR>/merge.md` | the main session | when **The merge task** starts |
-| `<WORKDIR>/stopped.md` | the main session | express mode: whole, in **A question to the user** and **Recording a stop** in `express.md` |
-| `<WORKDIR>/not-approved.md` | the main session | **The round cap** in `express.md` |
+| `<WORKDIR>/stopped.md` | the main session | an express run: whole, in **A question to the user** and in **Recording a stop** in `from-issue.md` |
+| `<WORKDIR>/not-approved.md` | the main session | an express run: **The round cap** in `from-issue.md` |
 
 **A prompt names a file and never carries its content**, with `<WORKDIR>` written out as an absolute path. A file that
 does not exist means none: no restart, no `check wanted:` line. To append to a file of the run is to
 Read it when it exists and Write it whole with the earlier lines kept, because Write overwrites.
-
-## A question to the user
-
-**In an express run, once `flow.sh begin` printed `ok`, post each question on the issue before you ask it**, with
-`AskUserQuestion` or by ending the turn, also a question no step names. A drive closes the tab of a run that stops,
-with the question on it. Write every question still unanswered, also those of `<WORKDIR>/design.md`, to
-`<WORKDIR>/stopped.md`, then post it:
-
-```markdown
-### <the question, with what the reader needs to answer it>
-
-Only you know: <that thing>
-
-- <option> (recommended): <what it does>
-- <option>: <what it does>
-```
-
-```bash
-<plugin>/scripts/issue.sh stopped <issue> <WORKDIR>/stopped.md
-```
-
-- One `### ` block per question. Leave the `Only you know:` line out when the question has none.
-- Write it in the repository's language, with no quote of the conversation, no local path and no name of a non-public
-  repository.
-- Quote a non-zero exit of any `issue.sh stopped`, and go on all the same.
-
-Getting it wrong: a design comes back as not feasible, and an express run asks on the screen what to do with the issue.
-The return comment can only say that it asked.
 
 ## Rules for the whole flow
 
@@ -259,7 +279,7 @@ The return comment can only say that it asked.
 - **A seat never changes the tree of `<WT>`.** It writes only its probes under `<WORKDIR>/seats/<seat>/` and its seat file, and executes only through `flow.sh run`. You write the judgement file of each round that `flow.sh verify` does not judge, and no other file of the review, `flow.sh round` writes the round file, and the implementation session fixes what is found. The seats' worktrees stay beside `<WT>` until the cleanup removes them.
 - **A round file is final once `flow.sh round` wrote it, and every other review file once its writer has linted it and reported.** Each round and each reply is a new file under `<WORKDIR>/review/`, in the shape `<plugin>/scripts/flow.sh --help` gives, and so is each evidence file. The writer of a seat file, a reply or an evidence file fixes it until `flow.sh lint` passes, and nobody edits either kind afterwards.
 - **Keep the reports from the sub-agents short.** The role instructions cap them. A report that pastes a diff or a log fills the one context that runs the whole flow, which is yours. When a long one arrives, say so, and ask for the gist next time.
-- **A commit happens only after the review approves**, except at an express round cap. A commit mid-round drops the diff out of the working-tree view the review reads.
+- **A commit happens only after the review approves**, except at the round cap of a task in an express run (**The round cap** in `from-issue.md`). A commit mid-round drops the diff out of the working-tree view the review reads.
 - **No branches, no history rewriting from the sub-sessions.** The main session owns `git checkout -b`, run in `<WT>`. `git rebase`, `git reset --hard` and `--amend` break the `START` comparison. The role instructions say the same.
 - **Each Bash call runs one command with its values written out.** No shell variables, no `$(...)`, no chaining. A command's own redirect into a file, `> <path>`, is part of that one command, as **Commands** in `shared/between-skills.md` allows. Read the output whole. Claude Code asks before it runs a command no rule matches, and the run waits on the user.
 - **A session never wraps a command Claude Code refused** (**A refused command** in `<plugin>/shared/judgement.md`). A `Refused:` line in a report is answered with the plain commands when the session missed a plain form the refusal's remedy gives: through **Sending to the design session** when the report came from the design session, and by `SendMessage` when it came from any other session. Otherwise its `not run:` stands and the work report carries it. A report that says a command ran through a script the session wrote for it, a shell string (`bash -c`) or a pipe into an interpreter is a finding: send it back to that session, which runs those steps again as plain commands or records them `not run:`.

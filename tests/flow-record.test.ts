@@ -173,7 +173,18 @@ test("record: no log.md gives stop no-log, no review/ gives stop no-review", () 
 
 test("record: on a run from a pull request the top of log.md is left alone", () => {
   setup();
-  const pr = ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "feat/x"];
+  const pr = [
+    "--entry",
+    "pr",
+    "--base",
+    "main",
+    "--pr",
+    "7",
+    "--head",
+    "feat/x",
+    "--mode",
+    "normal",
+  ];
   const W = begun(...pr, "--level", "high", "--source", "default");
   write(
     join(W, "log.md"),

@@ -61,8 +61,8 @@ adds it, no skill takes it off, and it stays on a closed issue. It means a perso
 
 A run learns from GitHub alone that a drive started it: `take --express`, on an issue that is assigned to the login
 alone and carries `driving` and no `doing`, writes nothing and prints `driven` true. On any other issue it goes on as a
-person's run, as `take` without `--express` always does, and prints `driven` false. `flow.sh begin --driven` keeps the
-answer in `run.json`. Right before the merge of such a run, `flow.sh merge` reads the issue again and stops `not-driven`
+person's run, as `take` without `--express` always does, and prints `driven` false. `flow.sh begin` keeps the
+answer in `run.json`, as the `mode` `driven`. Right before the merge of such a run, `flow.sh merge` reads the issue again and stops `not-driven`
 unless the drive still holds it that way. The drive takes `driving` and the assignee off when it gives the issue back,
 after a stop with `ask` and a comment, and it never runs an issue labelled `doing`.
 

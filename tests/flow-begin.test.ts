@@ -25,6 +25,7 @@ import {
   printed,
   read,
   RECORD_KEYS,
+  fromIssueIn,
   replyFile,
   roundFile,
   seatFile,
@@ -49,6 +50,11 @@ const stepOf = (): readonly unknown[] => {
   const d = flowJson("status", wt);
   return [d.next, d.scope];
 };
+
+const TAKES_ISSUE =
+  "begin --entry issue takes --issue, --mode and, unless --mode is ask, --decisions";
+const TAKES_PR = "begin --entry pr takes --pr, --head and --mode normal or express";
+const NEEDS_MODE = "begin needs --mode ask, normal, express or driven";
 
 test("begin makes the work directory with review/, seats/ and run.json, and status reads back what begin wrote", () => {
   setup();
@@ -96,26 +102,22 @@ test("begin writes every field of each entry to run.json and prints them, and st
     head: null,
     issue: null,
     pr: null,
-    express: false,
-    driven: false,
+    mode: "normal",
     decisions: null,
     designSession: null,
   };
   const cases: readonly (readonly [readonly string[], Readonly<Record<string, unknown>>])[] = [
+    [FROM_ISSUE, { entry: "issue", base: "main", issue: 5, decisions: "issue" }],
     [
-      ["--entry", "issue", "--base", "main", "--issue", "5", "--decisions", "issue"],
-      { entry: "issue", base: "main", issue: 5, decisions: "issue" },
+      ["--mode", "ask", "--entry", "issue", "--base", "main", "--issue", "5"],
+      { entry: "issue", base: "main", issue: 5, mode: "ask" },
     ],
     [
-      ["--decisions", "ask", "--entry", "issue", "--base", "main", "--issue", "5"],
-      { entry: "issue", base: "main", issue: 5, decisions: "ask" },
+      fromIssueIn("driven", "pr"),
+      { entry: "issue", base: "main", issue: 5, mode: "driven", decisions: "pr" },
     ],
     [
-      ["--entry", "issue", "--base", "main", "--issue", "5", "--decisions", "pr"],
-      { entry: "issue", base: "main", issue: 5, decisions: "pr" },
-    ],
-    [
-      ["--head", "feat/x", "--entry", "pr", "--pr", "7", "--base", "main"],
+      ["--head", "feat/x", "--entry", "pr", "--mode", "normal", "--pr", "7", "--base", "main"],
       { entry: "pr", base: "main", head: "feat/x", pr: 7 },
     ],
   ];
@@ -166,22 +168,12 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
       ["--entry", "issue", "--base", "main", ...common, "--issue", "0"],
       "begin needs --issue a positive integer",
     ],
+    [["--entry", "pr", "--base", "main", "--pr", "7", "--mode", "normal", ...common], TAKES_PR],
     [
-      ["--entry", "pr", "--base", "main", "--pr", "7", ...common],
-      "begin --entry pr takes --pr and --head",
+      ["--entry", "issue", "--base", "main", "--mode", "normal", "--decisions", "issue", ...common],
+      TAKES_ISSUE,
     ],
-    [
-      ["--entry", "issue", "--base", "main", "--decisions", "issue", ...common],
-      "begin --entry issue takes --issue and --decisions [--express] [--driven]",
-    ],
-    [
-      [...FROM_ISSUE, ...common, "--pr", "3"],
-      "begin --entry issue takes --issue and --decisions [--express] [--driven]",
-    ],
-    [
-      [...FROM_ISSUE.slice(0, -2), "--decisions", "maybe", ...common],
-      "begin needs --decisions issue, pr or ask",
-    ],
+    [[...FROM_ISSUE, ...common, "--pr", "3"], TAKES_ISSUE],
     [[...FROM_ISSUE, "--base", "y", ...common], "begin: --base given twice"],
     [[...FROM_ISSUE, ...common, "--bogus"], "begin: --bogus is not a flag"],
     [["--entry", "issue", ...common, "--base"], "begin: --base needs a value"],
@@ -197,211 +189,100 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
   assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
 });
 
-test("begin: --express on a run from an issue writes express true and status prints it", () => {
-  setup();
-  const out = flowJson(
-    "begin",
-    wt,
-    ...FROM_ISSUE,
-    "--express",
-    "--level",
-    "high",
-    "--source",
-    "file",
-  );
-  assert.deepEqual([out.status, out.express], ["ok", true]);
-  assert.equal(JSON.parse(read(join(out.workdir, "run.json"))).express, true);
-  assert.equal(flowJson("status", wt).express, true);
-});
-
-test("begin: --driven is in run.json, begin and status, true with the flag and false without, and a pr run takes none", () => {
+test("begin: each mode of each entry is in run.json, begin and status, with decisions null in ask and in a pr run", () => {
   const common = ["--level", "high", "--source", "file"] as const;
-  for (const driven of [true, false]) {
-    setup();
-    const flags = driven ? ["--express", "--driven"] : ["--express"];
-    const out = flowJson("begin", wt, ...FROM_ISSUE, ...flags, ...common);
-    assert.deepEqual([out.status, out.driven], ["ok", driven]);
-    assert.equal(JSON.parse(read(join(out.workdir, "run.json"))).driven, driven);
-    assert.equal(flowJson("status", wt).driven, driven);
-  }
-  setup();
   const pr = ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "f"] as const;
-  for (const [flags, reason] of [
-    [pr, "begin --entry pr takes --pr and --head"],
-    [[...FROM_ISSUE, "--driven"], "begin: --driven given twice"],
-  ] as const) {
-    const result = flow("begin", wt, ...flags, ...common, "--driven");
-    assert.equal(result.status, 1, result.stdout);
-    assert.equal(lines(result.stderr).at(-1), `flow: ${reason}`);
+  const cases: readonly (readonly [readonly string[], string, string | null])[] = [
+    [fromIssueIn("ask"), "ask", null],
+    ...["normal", "express", "driven"].flatMap((mode) =>
+      ["issue", "pr"].map((decisions): readonly [readonly string[], string, string] => [
+        fromIssueIn(mode, decisions),
+        mode,
+        decisions,
+      ]),
+    ),
+    ...["normal", "express"].map((mode): readonly [readonly string[], string, null] => [
+      [...pr, "--mode", mode],
+      mode,
+      null,
+    ]),
+  ];
+  for (const [flags, mode, decisions] of cases) {
+    setup();
+    const out = flowJson("begin", wt, ...flags, ...common);
+    const given = flags.join(" ");
+    assert.deepEqual([out.status, out.mode, out.decisions], ["ok", mode, decisions], given);
+    const runJson = JSON.parse(read(join(out.workdir, "run.json")));
+    assert.deepEqual([runJson.mode, runJson.decisions], [mode, decisions], given);
+    const d = flowJson("status", wt);
+    assert.deepEqual([d.status, d.mode, d.decisions], ["ok", mode, decisions], given);
   }
-  assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
 });
 
-test("begin: --express with --decisions pr writes express true and decisions pr", () => {
+test("begin refuses a missing or unknown mode, a mode its entry does not take, decisions that break the mode's rule, and the flags express and driven", () => {
   setup();
-  const out = flowJson(
-    "begin",
-    wt,
-    ...FROM_ISSUE.slice(0, -2),
-    "--decisions",
-    "pr",
-    "--express",
-    "--level",
-    "high",
-    "--source",
-    "file",
-  );
-  assert.deepEqual([out.status, out.express, out.decisions], ["ok", true, "pr"]);
-  const runJson = JSON.parse(read(join(out.workdir, "run.json")));
-  assert.deepEqual([runJson.express, runJson.decisions], [true, "pr"]);
-  assert.deepEqual(
-    [flowJson("status", wt).express, flowJson("status", wt).decisions],
-    [true, "pr"],
-  );
-});
-
-test("begin: without --express run.json holds express false", () => {
-  setup();
-  const out = flowJson("begin", wt, ...FROM_ISSUE, "--level", "high", "--source", "file");
-  assert.equal(JSON.parse(read(join(out.workdir, "run.json"))).express, false);
-  assert.equal(flowJson("status", wt).express, false);
-});
-
-test("begin: --express with a pr entry, or given twice, exits 1 naming the entry's flags", () => {
-  setup();
-  const common = ["--level", "high", "--source", "default", "--express"] as const;
+  const common = ["--level", "high", "--source", "default"] as const;
+  const issue = ["--entry", "issue", "--base", "main", "--issue", "5"] as const;
+  const pr = ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "f"] as const;
   const cases: readonly (readonly [readonly string[], string])[] = [
-    [
-      ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "f", ...common],
-      "begin --entry pr takes --pr and --head",
-    ],
-    [[...FROM_ISSUE, ...common, "--express"], "begin: --express given twice"],
+    [[...issue, "--decisions", "issue"], NEEDS_MODE],
+    [fromIssueIn("other"), NEEDS_MODE],
+    [pr, NEEDS_MODE],
+    [[...pr, "--mode", "other"], NEEDS_MODE],
+    [fromIssueIn("normal", "maybe"), "begin needs --decisions issue or pr"],
+    [fromIssueIn("normal", "ask"), "begin needs --decisions issue or pr"],
+    [[...fromIssueIn("ask"), "--decisions", "ask"], "begin needs --decisions issue or pr"],
+    [[...fromIssueIn("ask"), "--decisions", "issue"], TAKES_ISSUE],
+    ...["normal", "express", "driven"].map((mode): readonly [readonly string[], string] => [
+      [...issue, "--mode", mode],
+      TAKES_ISSUE,
+    ]),
+    [[...pr, "--mode", "ask"], TAKES_PR],
+    [[...pr, "--mode", "driven"], TAKES_PR],
+    [[...pr, "--mode", "normal", "--decisions", "issue"], TAKES_PR],
+    [[...FROM_ISSUE, "--mode", "ask"], "begin: --mode given twice"],
+    [[...FROM_ISSUE, "--express"], "begin: --express is not a flag"],
+    [[...FROM_ISSUE, "--driven"], "begin: --driven is not a flag"],
+    [[...pr, "--express"], "begin: --express is not a flag"],
   ];
   for (const [flags, reason] of cases) {
-    const result = flow("begin", wt, ...flags);
+    const result = flow("begin", wt, ...flags, ...common);
     assert.equal(result.status, 1, `begin ${flags.join(" ")}: ${result.stdout}`);
     assert.equal(lines(result.stderr).at(-1), `flow: ${reason}`, flags.join(" "));
   }
   assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
 });
 
-test("begin: a run from an issue without --decisions is a usage error", () => {
-  setup();
-  const common = ["--level", "high", "--source", "default"] as const;
-  for (const flags of [
-    ["--entry", "issue", "--base", "main", "--issue", "5", ...common],
-    ["--entry", "issue", "--base", "main", "--issue", "5", "--express", ...common],
-  ]) {
-    const result = flow("begin", wt, ...flags);
-    assert.equal(result.status, 1, flags.join(" "));
-    assert.equal(
-      lines(result.stderr).at(-1),
-      "flow: begin --entry issue takes --issue and --decisions [--express] [--driven]",
-    );
-  }
-  assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
-});
-
-test("begin: --express with --decisions ask is a usage error", () => {
-  setup();
-  const result = flow(
-    "begin",
-    wt,
-    ...FROM_ISSUE.slice(0, -2),
-    "--decisions",
-    "ask",
-    "--express",
-    "--level",
-    "high",
-    "--source",
-    "default",
-  );
-  assert.equal(result.status, 1);
-  assert.equal(
-    lines(result.stderr).at(-1),
-    "flow: begin: --express does not go with --decisions ask",
-  );
-  assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
-});
-
-test("begin: --decisions on a pr run is a usage error", () => {
-  setup();
-  const common = ["--level", "high", "--source", "default"] as const;
-  const cases: readonly (readonly [readonly string[], string])[] = [
-    [
-      ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "f", "--decisions", "issue"],
-      "begin --entry pr takes --pr and --head",
-    ],
+test("status exits 1 on a run.json with no mode, a mode its entry does not take, or decisions that break the mode's rule", () => {
+  const issue = fromIssueIn("normal");
+  const pr = ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "f", "--mode", "normal"];
+  const cases: readonly (readonly [readonly string[], Readonly<Record<string, unknown>>])[] = [
+    [issue, { mode: undefined }],
+    [issue, { mode: "other" }],
+    [issue, { decisions: undefined }],
+    [issue, { decisions: null }],
+    [issue, { decisions: "ask" }],
+    [fromIssueIn("ask"), { decisions: "issue" }],
+    [pr, { mode: undefined }],
+    [pr, { mode: "ask" }],
+    [pr, { mode: "driven" }],
+    [pr, { decisions: "issue" }],
   ];
-  for (const [flags, reason] of cases) {
-    const result = flow("begin", wt, ...flags, ...common);
-    assert.equal(result.status, 1, flags.join(" "));
-    assert.equal(lines(result.stderr).at(-1), `flow: ${reason}`);
+  for (const [flags, change] of cases) {
+    setup();
+    const path = join(begun(...flags, "--level", "high", "--source", "default"), "run.json");
+    const given = `${flags.join(" ")} ${Object.entries(change).flat().join(" ")}`;
+    assert.equal(flowJson("status", wt).status, "ok", given);
+    write(path, `${JSON.stringify({ ...JSON.parse(read(path)), ...change })}\n`);
+    const result = flow("status", wt);
+    assert.equal(result.status, 1, given);
+    assert.match(result.stderr, /holds no run\.json of this plugin version/u, given);
   }
-  assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
-});
-
-test("status prints decisions from run.json", () => {
-  setup();
-  begun(...FROM_ISSUE, "--level", "high", "--source", "default");
-  assert.equal(flowJson("status", wt).decisions, "issue");
-  setup();
-  begun(...FROM_ISSUE.slice(0, -2), "--decisions", "ask", "--level", "high", "--source", "default");
-  assert.equal(flowJson("status", wt).decisions, "ask");
-  setup();
-  begun(
-    "--entry",
-    "pr",
-    "--base",
-    "main",
-    "--pr",
-    "7",
-    "--head",
-    "f",
-    "--level",
-    "high",
-    "--source",
-    "default",
-  );
-  assert.equal(flowJson("status", wt).decisions, null);
-});
-
-test("status exits 1 on a run.json without decisions", () => {
-  setup();
-  const workdir = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
-  const runJson = JSON.parse(read(join(workdir, "run.json")));
-  delete runJson.decisions;
-  write(join(workdir, "run.json"), `${JSON.stringify(runJson)}\n`);
-  const result = flow("status", wt);
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /holds no run\.json of this plugin version/u);
-});
-
-test("status exits 1 on a run.json without driven", () => {
-  setup();
-  const workdir = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
-  const { driven, ...older } = JSON.parse(read(join(workdir, "run.json")));
-  assert.equal(driven, false);
-  write(join(workdir, "run.json"), `${JSON.stringify(older)}\n`);
-  const result = flow("status", wt);
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /holds no run\.json of this plugin version/u);
-});
-
-test("status exits 1 on a run.json without express", () => {
-  setup();
-  const workdir = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
-  const runJson = JSON.parse(read(join(workdir, "run.json")));
-  delete runJson.express;
-  write(join(workdir, "run.json"), `${JSON.stringify(runJson)}\n`);
-  const result = flow("status", wt);
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /holds no run\.json of this plugin version/u);
 });
 
 test("status: a committed run with not-approved.md and no approve gives next finish", () => {
   setup();
-  const workdir = begun(...FROM_ISSUE, "--express", "--level", "high", "--source", "default");
+  const workdir = begun(...fromIssueIn("express"), "--level", "high", "--source", "default");
   write(join(workdir, "design.md"), "# Design\n");
   planned(workdir, "Fix the cache");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
@@ -687,6 +568,8 @@ const PR_FLAGS = [
   "7",
   "--head",
   "feat/x",
+  "--mode",
+  "normal",
   "--level",
   "high",
   "--source",
@@ -761,18 +644,10 @@ test("status names each step of a run from an issue and its scope: the design, t
   assert.deepEqual(stepOf(), ["done", null]);
 });
 
-test("status: a pushed run from an issue with decisions ask is done", () => {
+test("status: a pushed run from an issue in mode ask is done", () => {
   setup();
   withOrigin();
-  const workdir = begun(
-    ...FROM_ISSUE.slice(0, -2),
-    "--decisions",
-    "ask",
-    "--level",
-    "high",
-    "--source",
-    "default",
-  );
+  const workdir = begun(...fromIssueIn("ask"), "--level", "high", "--source", "default");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   write(join(workdir, "design.md"), "# Design\n");
   planned(workdir, "Fix the cache");
@@ -840,7 +715,7 @@ test("status walks the plan: plan-file, each task's steps in task-<k>, detail be
 
 test("status: a capped task ends the plan: commit in the capped task, then the base, and no later task runs", () => {
   setup();
-  const workdir = begun(...FROM_ISSUE, "--express", "--level", "high", "--source", "default");
+  const workdir = begun(...fromIssueIn("express"), "--level", "high", "--source", "default");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   write(join(workdir, "design.md"), "# Design\n");
   planned(workdir, "the first", "the second", "the third");

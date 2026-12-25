@@ -14,7 +14,7 @@ import {
   read,
   script,
   setup,
-  FROM_ISSUE,
+  fromIssueIn,
   tmp,
   write,
   wt,
@@ -167,12 +167,14 @@ const polls = (): number => calls().filter((line) => line === "pr checks 3 --jso
 const settles = (): number =>
   calls().filter((line) => line === "pr checks 3 --json name,bucket,link").length;
 
-const PR_RUN = "--entry pr --base main --pr 7 --head feat/x --level standard --source file".split(
-  " ",
-);
+const PR_RUN =
+  "--entry pr --base main --pr 7 --head feat/x --mode normal --level standard --source file".split(
+    " ",
+  );
 
-const fromIssue = [...FROM_ISSUE, "--express", "--level", "standard", "--source", "file"];
-const driven = [...fromIssue, "--driven"];
+const leveled = ["--level", "standard", "--source", "file"] as const;
+const fromIssue = [...fromIssueIn("express"), ...leveled];
+const driven = [...fromIssueIn("driven"), ...leveled];
 
 test("merge: waits for the checks and merges with the first method the repository allows", () => {
   ready("later", ...fromIssue);
@@ -345,7 +347,7 @@ test("merge: no run stops no-run, and bad arguments exit 1 before any gh call", 
   assert.deepEqual([out.status, out.reason], ["stop", "no-run"]);
 });
 
-test("merge: a run begun with --driven whose issue moved stops not-driven before gh pr merge", () => {
+test("merge: a run in mode driven whose issue moved stops not-driven before gh pr merge", () => {
   for (const [assignees, labels] of [
     [["rival"], ["driving"]],
     [["me", "rival"], ["driving"]],
@@ -371,7 +373,7 @@ test("merge: a run begun with --driven whose issue moved stops not-driven before
   }
 });
 
-test("merge: a run begun with --driven whose drive still holds the issue merges", () => {
+test("merge: a run in mode driven whose drive still holds the issue merges", () => {
   ready("pass", ...driven);
   issueIs(["Me"], ["driving"]);
   assert.deepEqual(merged(), { status: "merged", pr: 3, method: "merge" });

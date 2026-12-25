@@ -69,13 +69,9 @@ with `level=<level>` among them when the user gives one.
 
 ## A conflict try
 
-Load `Skill(skill: "annetaan:workflow", args: "resolve the conflicts on #<m>")`, with `level=<level>` added when the
+Load `Skill(skill: "annetaan:workflow", args: "mode=express resolve the conflicts on #<m>")`, with `level=<level>` added when the
 args of this run carried one, and follow `<plugin>/skills/workflow/from-pr.md` through its cleanup. It is a run of its
 own, in a worktree of its own, and its report goes into step 5. `<WT>`, `<name>` and `<m>` stay those of step 1.
-
-**It asks nothing here.** A path in `unlisted` is answered as **Files `.worktreeinclude` does not name** in
-`<plugin>/skills/workflow/express.md` says, and a refused push ends this run as below, without the question whether to
-run the merge again.
 
 - **It pushed the merge commit**: keep which files it resolved and whether `merge-resolver` or the merge task did, and
   run the `flow.sh merge <WT> <m>` of step 3 again. It waits for the checks of the new commit.

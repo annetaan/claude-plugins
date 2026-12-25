@@ -2,6 +2,8 @@
 
 > This file is read by the main session that loaded the workflow skill. The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
 
+An express run is one of **Who the run asks** in `SKILL.md`. `settings`, which reads this file too, has no mode and is none.
+
 ## The start check
 
 Run one command and keep every answer. The steps after it need them.
@@ -19,15 +21,15 @@ It prints `status: ok` with `main`, `mainBranch`, `defaultBranch` and `gh`, the 
 - `defaultBranch` is the branch origin's HEAD names, or null.
 - **A `stop` ends the flow before design.** Its `reason` is `not-a-repo`, `no-origin`, `gh` (not installed, or older than 2.99.0, which `gh pr create --attach` needs), `gh-auth` or `repo`. Name the check and quote `message`. For `no-origin`, `gh` and `gh-auth`, add that this flow ends in a pull request and one cannot be opened here.
 - **`issues-off`** is a `stop` that only `--issues` gives: the repository has Issues turned off, and a run from an issue files its request as an issue or takes one.
-- **A null `defaultBranch` stops the flow too**, unless the request names the branch to start from. Say that the default branch cannot be read.
+- **A null `defaultBranch` stops the flow too**, unless the request names the branch to start from and the run is no express run. Say that the default branch cannot be read.
 - **A dirty `<MAIN>` does not stop the flow**, because the flow never works in it.
 
 ## The worktree
 
 A run from an issue works in a git worktree of its own, `.claude/worktrees/run-<stamp>` inside `<MAIN>`, detached at the tip of the base branch on origin. `<MAIN>` stays as the user left it, except for the lines the answers of **Files `.worktreeinclude` does not name** add to `<MAIN>/.worktreeinclude`. That file goes to the default branch through a pull request of its own (**Sharing `.worktreeinclude`**), for which `<MAIN>` is only read. Run these steps before **Design** in `from-issue.md`, so that design reads the code in `<WT>`.
 
-1. **The base.** The branch the request names, otherwise `defaultBranch`.
-2. **The base question.** Only when the repository's instructions in context (`CLAUDE.md`) ask for the base branch to be confirmed on every run. They are free-form, so you judge whether they do. Ask one `AskUserQuestion` with these options in this order, leaving out any that repeat an earlier one: the branch the request names `(Recommended)`; `defaultBranch` (`(Recommended)` when it comes first); `mainBranch` when it is set and differs from the default branch. The tool adds Other on its own. The answer is the base. **When fewer than two options remain**, ask a two-option confirm question instead: `Use <base> (Recommended)` and `Another branch - type its name under Other`, where `<base>` is the one candidate. An answer under Other is the base.
+1. **The base.** The branch the request names, otherwise `defaultBranch`. In an express run always `defaultBranch`, even when the request names another branch.
+2. **The base question.** Never in an express run. Otherwise only when the repository's instructions in context (`CLAUDE.md`) ask for the base branch to be confirmed on every run. They are free-form, so you judge whether they do. Ask one `AskUserQuestion` with these options in this order, leaving out any that repeat an earlier one: the branch the request names `(Recommended)`; `defaultBranch` (`(Recommended)` when it comes first); `mainBranch` when it is set and differs from the default branch. The tool adds Other on its own. The answer is the base. **When fewer than two options remain**, ask a two-option confirm question instead: `Use <base> (Recommended)` and `Another branch - type its name under Other`, where `<base>` is the one candidate. An answer under Other is the base.
 3. **Create it.**
 
    ```bash
@@ -65,7 +67,9 @@ A run from an issue works in a git worktree of its own, `.claude/worktrees/run-<
 
 ### Files `.worktreeinclude` does not name
 
-`<MAIN>/.worktreeinclude` lists, in `.gitignore` syntax, the ignored files copied into every new worktree. Claude Code reads the same file for its own worktrees. A line `!/<path>` marks a file that is never copied. Ask one question per path in `unlisted`, four questions per call, and more calls when there are more paths.
+`<MAIN>/.worktreeinclude` lists, in `.gitignore` syntax, the ignored files copied into every new worktree. Claude Code reads the same file for its own worktrees. A line `!/<path>` marks a file that is never copied.
+
+**An express run asks nothing here**: each path in `unlisted` takes the answer marked `(Recommended)` below. Any other run asks one question per path in `unlisted`, four questions per call, and more calls when there are more paths.
 
 ```
 AskUserQuestion: <path> is in <MAIN> and git ignores it, so <WT> does not have it. Copy it into new worktrees?
@@ -81,7 +85,7 @@ Then record every answer with one command, `--copy <path>` or `--never <path>` p
 <plugin>/scripts/include.sh remember <WT> [--copy <path>]... [--never <path>]...
 ```
 
-- `ok`: print `copied <paths>` when `copied` is not empty.
+- `ok`: print `copied <paths>` when `copied` is not empty, and in an express run also `never copied <paths>` for the `--never` paths.
 - `stop`: quote `message` and go on. Nothing was written.
 
 A non-zero exit is quoted and stops the run, as for `worktree.sh`. The file stays in `<MAIN>`'s working tree, and **Sharing `.worktreeinclude`** below proposes it to the default branch.

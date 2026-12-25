@@ -151,7 +151,7 @@ review rounds included. A context summary in the middle of a run comes back the 
 
 ```mermaid
 flowchart TD
-    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, or driving when a drive started the run,<br/>assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue and the pull request"] --> design["design session<br/>boundaries, acceptance criteria and files in design.md,<br/>the tasks in plan.md, task 1's detail"]
+    req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, or driving when a drive started the run,<br/>assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the pull request, the mode and the decisions"] --> design["design session<br/>boundaries, acceptance criteria and files in design.md,<br/>the tasks in plan.md, task 1's detail"]
     design --> dreview["design review<br/>the issue read first, then the design and the code<br/>the design session takes or rejects each finding once"]
     dreview --> ask["open questions, only when there are any<br/>the design posted on the issue<br/>start message, no approval<br/>branch and base named, tasks named, rejected findings named"]
     ask --> setup["branch in the worktree"]
@@ -252,7 +252,8 @@ decision before the pull request. The design session asks each fork in technolog
 delivery that your request and the code leave open, as an open question. During review, every seat raises each such
 decision the change makes that the design does not settle, as a finding titled `Decision:`, and the run asks you to
 approve or reject it. A rejected one goes back to the implementation session to be taken out, and the pull request
-body lists the approved ones under `## Approved decisions`.
+body lists the approved ones under `## Approved decisions`. Resolving
+the conflicts of an open pull request judges no decision, so it asks for no such approval.
 
 ## Express mode
 
@@ -263,7 +264,8 @@ it makes a worktree. The design session answers each open question you could tak
 Each answer it took is filed as a decision. The base is always the default branch, and ignored files
 `.worktreeinclude` does not name take the recommended answer without a question. At the round cap of the change, the
 run asks nothing: it commits the change as it stands and opens a draft pull request headed `## Not approved` with
-the findings still open. `ex-workflow` merges no draft.
+the findings still open. `ex-workflow` merges no draft. With a request to resolve the conflicts of a pull request, `mode=express`
+answers the `.worktreeinclude` question the same way, and ends without a question when the push is refused.
 
 A run that a drive of the [drive-issues](../../../drive-issues/README.md) plugin started may also hand its issue over.
 When the design session finds
@@ -313,7 +315,9 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  counts, the head and those lines written by flow.sh record
   changes.diff   the diff the pull request shows, git diff origin/<base>...HEAD, written by flow.sh record
   run.json       every value an entry hands on: the start commit, the entry, the base, the head, the level and its
-                 source, the issue and the pull request, written once by flow.sh begin, and
+                 source, the issue, the pull request, the mode (who the run asks: ask, normal, express or
+                 driven) and the decisions (issue or pr, null in mode ask and for a pull request run),
+                 written once by flow.sh begin, and
                  designSession, the design session's runner and on agy its conversation, written by
                  flow.sh design-session, and phases, when each phase of the run started and ended, written by
                  flow.sh begin, design-session, prompt, seats, round and record
@@ -383,7 +387,7 @@ head from the issue, the `Phase:` lines from the phases in `run.json`, and the l
 
 **A run that stops with no pull request also leaves one entry in `IMPOSSIBLE.md`** at the root of your clone, beside
 `work-reports/`: a stopped round cap, a design that did not hold, a merge or a finish that failed, or your stop. `flow.sh impossible` writes it, and adds `/IMPOSSIBLE.md` to `.git/info/exclude`, so it is
-never committed and no cleanup removes it. A run from an issue first asks what was missing (the goal was vague, a check
+never committed and no cleanup removes it. A run from an issue, unless it is an express run, first asks what was missing (the goal was vague, a check
 was missing, the model could not do it, or skip). A second stop of the same run replaces its entry.
 
 ```markdown
@@ -427,11 +431,10 @@ In the pull request the before and after sit side by side, and a portrait shot i
 
 | File | What it is |
 | --- | --- |
-| `SKILL.md` | the procedure for the orchestrator, which is the main session: which file each of the three entries reads, **Begin**, the run's files, the agents, the prompts and the rules every entry shares |
-| `from-issue.md` | the run from an issue: design, the open questions and the start message, the branch, bringing the base in, recording a stop in `IMPOSSIBLE.md` and the report |
-| `express.md` | what an express run does in place of the base question, the `.worktreeinclude` questions, the open questions, the round cap and the question after a stop |
-| `cut.md` | how a run that a drive started has its issue cut into planned issues and files them, with no approval |
-| `ask.md` | what a run with `decisions: ask` does: the open questions, the `Decision:` findings asked in review, no decision issues, and the report |
+| `SKILL.md` | the procedure for the orchestrator, which is the main session: which file each of the three entries reads, who the run asks in each of its four modes, **Begin**, the run's files, the agents, the prompts and the rules every entry shares |
+| `from-issue.md` | the run from an issue: design, the open questions and the start message, the branch, the round cap, bringing the base in, recording a stop in `IMPOSSIBLE.md` and the report |
+| `cut.md` | how a run in mode `driven`, one that a drive started, has its issue cut into planned issues and files them, with no approval |
+| `approve-decisions.md` | how a run in mode `ask` has the user approve or reject each `Decision:` finding of a review round |
 | `loop.md` | the loop every entry runs: implement, review, respond, commit, a broken design and the round cap |
 | `from-pr.md` | resolving the conflicts of a pull request that is already open |
 | `from-run.md` | resuming a run from an issue or a run from a pull request in a new session: finding its worktree, the check-in and a change to the design |

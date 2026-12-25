@@ -1,6 +1,6 @@
 # The cut
 
-> This file is read by the main session of a run that a drive started, when its design session answers `Cut:`, and again after a context summary (`recover.md`). The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives. `<n>` is the run's issue.
+> This file is read by the main session of a run in mode `driven`, when its design session answers `Cut:`, and again after a context summary (`recover.md`). The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives. `<n>` is the run's issue.
 
 `Cut:` says that parts of issue `#<n>` can run in parallel. A planner cuts them into planned issues that block `#<n>`, and you file them. `#<n>` stays open: once they are merged, a run on it builds what is left, or closes it. You do not cut and you write no issue body: the planner does, because it read the code.
 

@@ -23,6 +23,7 @@ import {
   runAsync,
   setup,
   FROM_ISSUE,
+  fromIssueIn,
   tmp,
   twoFindings,
   write,
@@ -75,6 +76,8 @@ const stoppedAtCap = (): string => {
     "main",
     "--issue",
     "390",
+    "--mode",
+    "normal",
     "--decisions",
     "issue",
     ...LEVEL,
@@ -220,7 +223,19 @@ test("impossible: the exclude line reaches only the root, so a docs/IMPOSSIBLE.m
 
 test("impossible: a run from a pull request exits 1 and writes no IMPOSSIBLE.md", () => {
   setup();
-  begun("--entry", "pr", "--base", "main", "--pr", "7", "--head", "feat/x", ...LEVEL);
+  begun(
+    "--entry",
+    "pr",
+    "--base",
+    "main",
+    "--pr",
+    "7",
+    "--head",
+    "feat/x",
+    "--mode",
+    "normal",
+    ...LEVEL,
+  );
   const excludeBefore = read(EXCLUDE);
   const result = flow("impossible", wt, "--reason", "round-cap");
   assert.deepEqual([result.status, result.stdout], [1, ""]);
@@ -249,7 +264,7 @@ test("impossible: the request is the issue alone before a design and the issue w
 
 test("impossible records cut-failed with the message of the cut", () => {
   setup();
-  begun(...FROM_ISSUE, "--express", ...LEVEL);
+  begun(...fromIssueIn("driven"), ...LEVEL);
   const message = halfwayMessage(5, [12], null);
   const { status, entry } = flowJson(
     "impossible",

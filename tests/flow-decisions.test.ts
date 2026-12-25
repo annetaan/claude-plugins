@@ -23,7 +23,7 @@ import {
   roundFile,
   script,
   setup,
-  FROM_ISSUE,
+  fromIssueIn,
   swap,
   tmp,
   withOrigin,
@@ -195,9 +195,7 @@ esac
   );
   setup();
   return begun(
-    ...FROM_ISSUE.slice(0, -2),
-    "--decisions",
-    decisions,
+    ...(decisions === "ask" ? fromIssueIn("ask") : fromIssueIn("normal", decisions)),
     "--level",
     "standard",
     "--source",
@@ -395,7 +393,7 @@ test("decisions: no decisions.md stops no-decisions, a malformed one stops malfo
   );
 });
 
-test("decisions: a decisions ask run exits 1 and calls no gh", () => {
+test("decisions: a run in mode ask exits 1 and calls no gh", () => {
   const W = decided("ask");
   decisionsFile(join(W, "decisions.md"));
   const result = spawnSync("bash", [script, "decisions", wt, "7"], {

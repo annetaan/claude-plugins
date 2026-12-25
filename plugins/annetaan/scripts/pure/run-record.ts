@@ -8,6 +8,12 @@ const ENTRIES = ["issue", "pr"] as const;
 
 export type Entry = (typeof ENTRIES)[number];
 
+const RUN_MODES = ["ask", "normal", "express", "driven"] as const;
+
+export type RunMode = (typeof RUN_MODES)[number];
+
+export type Delivery = Exclude<Decisions, "ask">;
+
 export type DesignSession =
   | { readonly runner: Extract<Runner, "agy">; readonly conversationId: string }
   | { readonly runner: Extract<Runner, "claude">; readonly conversationId: null };
@@ -21,9 +27,8 @@ export type RunRecord = {
   readonly source: string;
   readonly issue: number | null;
   readonly pr: number | null;
-  readonly express: boolean;
-  readonly driven: boolean;
-  readonly decisions: Decisions | null;
+  readonly mode: RunMode;
+  readonly decisions: Delivery | null;
   readonly designSession: DesignSession | null;
   readonly phases: readonly PhaseEntry[];
 };
@@ -96,40 +101,37 @@ const VALUE_FLAGS = [
   "--head",
   "--issue",
   "--pr",
+  "--mode",
   "--decisions",
 ] as const;
 
 const NUMBER_FLAGS = ["--issue", "--pr"] as const;
 
 const ENTRY_FLAGS: Readonly<Record<Entry, readonly string[]>> = {
-  issue: ["--issue", "--decisions"],
-  pr: ["--pr", "--head"],
+  issue: ["--issue", "--mode"],
+  pr: ["--pr", "--head", "--mode"],
 };
 
-const EXPRESS = "--express";
-const DRIVEN = "--driven";
+const ENTRY_MODES: Readonly<Record<Entry, readonly RunMode[]>> = {
+  issue: RUN_MODES,
+  pr: ["normal", "express"],
+};
 
-const SWITCHES: readonly string[] = [EXPRESS, DRIVEN];
-
-const ENTRY_SWITCHES: Readonly<Record<Entry, readonly string[]>> = {
-  issue: [EXPRESS, DRIVEN],
-  pr: [],
+const TAKES: Readonly<Record<Entry, string>> = {
+  issue: "begin --entry issue takes --issue, --mode and, unless --mode is ask, --decisions",
+  pr: "begin --entry pr takes --pr, --head and --mode normal or express",
 };
 
 const COMMON: readonly string[] = ["--entry", "--base", "--level", "--source"];
 
-const listed = (words: readonly string[]): string =>
-  words.length < 2
-    ? words.join("")
-    : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1] ?? ""}`;
-
-const takes = (entry: Entry): string =>
-  [
-    `begin --entry ${entry} takes ${listed(ENTRY_FLAGS[entry])}`,
-    ...ENTRY_SWITCHES[entry].map((flag) => `[${flag}]`),
-  ].join(" ");
-
 const isEntry = (word: string): word is Entry => (ENTRIES as readonly string[]).includes(word);
+
+const isRunMode = (word: string): word is RunMode =>
+  (RUN_MODES as readonly string[]).includes(word);
+
+const isDelivery = (word: string): word is Delivery => isDecisions(word) && word !== "ask";
+
+const delivers = (entry: Entry, mode: RunMode): boolean => entry === "issue" && mode !== "ask";
 
 const isValueFlag = (word: string): boolean => (VALUE_FLAGS as readonly string[]).includes(word);
 
@@ -139,15 +141,11 @@ export const beginFlags = (
   const given = new Map<string, string>();
   for (let i = 0; i < args.length; i += 1) {
     const word = args[i] ?? "";
-    if (!SWITCHES.includes(word) && !isValueFlag(word)) {
+    if (!isValueFlag(word)) {
       return `begin: ${word} is not a flag`;
     }
     if (given.has(word)) {
       return `begin: ${word} given twice`;
-    }
-    if (SWITCHES.includes(word)) {
-      given.set(word, "");
-      continue;
     }
     const value = args[i + 1];
     if (value === undefined) {
@@ -178,17 +176,22 @@ export const beginFlags = (
       return `begin needs ${flag} a positive integer`;
     }
   }
+  const mode = given.get("--mode") ?? "";
+  if (!isRunMode(mode)) {
+    return "begin needs --mode ask, normal, express or driven";
+  }
   const decisions = given.get("--decisions");
-  if (decisions !== undefined && !isDecisions(decisions)) {
-    return "begin needs --decisions issue, pr or ask";
+  if (decisions !== undefined && !isDelivery(decisions)) {
+    return "begin needs --decisions issue or pr";
   }
-  const needs = ENTRY_FLAGS[entry];
-  const allowed = new Set([...COMMON, ...needs, ...ENTRY_SWITCHES[entry]]);
-  if (needs.some((flag) => !given.has(flag)) || [...given.keys()].some((f) => !allowed.has(f))) {
-    return takes(entry);
-  }
-  if (given.has(EXPRESS) && decisions === "ask") {
-    return "begin: --express does not go with --decisions ask";
+  const needs = [...ENTRY_FLAGS[entry], ...(delivers(entry, mode) ? ["--decisions"] : [])];
+  const allowed = new Set([...COMMON, ...needs]);
+  if (
+    !ENTRY_MODES[entry].includes(mode) ||
+    needs.some((flag) => !given.has(flag)) ||
+    [...given.keys()].some((flag) => !allowed.has(flag))
+  ) {
+    return TAKES[entry];
   }
   const text = (flag: string): string | null => given.get(flag) ?? null;
   const number = (flag: string): number | null => {
@@ -203,8 +206,7 @@ export const beginFlags = (
     source,
     issue: number("--issue"),
     pr: number("--pr"),
-    express: given.has(EXPRESS),
-    driven: given.has(DRIVEN),
+    mode,
     decisions: decisions ?? null,
     designSession: null,
   };
@@ -288,8 +290,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     source,
     issue,
     pr,
-    express,
-    driven,
+    mode,
     decisions,
     designSession,
     phases,
@@ -304,9 +305,11 @@ export const parseRecord = (text: string): RunRecord | null => {
     typeof source !== "string" ||
     !numberOrNull(issue) ||
     !numberOrNull(pr) ||
-    typeof express !== "boolean" ||
-    typeof driven !== "boolean" ||
-    !(decisions === null || (typeof decisions === "string" && isDecisions(decisions))) ||
+    typeof mode !== "string" ||
+    !isRunMode(mode) ||
+    !ENTRY_MODES[entry].includes(mode) ||
+    !(decisions === null || (typeof decisions === "string" && isDelivery(decisions))) ||
+    (decisions !== null) !== delivers(entry, mode) ||
     !designSessionOrNull(designSession) ||
     !phasesOf(phases)
   ) {
@@ -321,8 +324,7 @@ export const parseRecord = (text: string): RunRecord | null => {
     source,
     issue,
     pr,
-    express,
-    driven,
+    mode,
     decisions,
     designSession,
     phases,
@@ -412,7 +414,7 @@ const finishStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): Nex
   if (!pushed) {
     return "push";
   }
-  return record.decisions === "ask" ? "done" : "decisions";
+  return record.decisions === null ? "done" : "decisions";
 };
 
 export const nextStep = (record: Readonly<RunRecord>, state: Readonly<RunState>): Step => {
