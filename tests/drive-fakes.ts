@@ -97,6 +97,8 @@ export type FakePlugin = {
   readonly update: { readonly code: number; readonly stdout: string; readonly gives: string };
 };
 
+export type AppError = { readonly json: string } | { readonly stderr: string };
+
 export type FakeState = {
   plugin: FakePlugin | null;
   readonly skillPlugins: Readonly<Record<string, string>> | "unreadable";
@@ -126,7 +128,7 @@ export type FakeState = {
   releaseApplied: "assignee" | "driving" | "both" | null;
   readonly hcText: string | null;
   rmFailsOnce: boolean;
-  lsErrors: string | null | readonly (string | null)[];
+  lsErrors: AppError | null | readonly (AppError | null)[];
   relabels: readonly Relabel[];
   readonly pageSize: number;
 };
@@ -206,12 +208,15 @@ const herdrApp: Fake = (call) => {
   const [command, verb] = call.args;
   if (command === "ls") {
     const queued = state.lsErrors;
-    const [error = null, ...later] = Array.isArray(queued) ? queued : [queued as string | null];
+    const [error = null, ...later] = Array.isArray(queued) ? queued : [queued as AppError | null];
     if (Array.isArray(queued)) {
       state.lsErrors = later;
     }
     if (error !== null) {
-      say(`${JSON.stringify({ error }, null, 2)}\n`);
+      if ("stderr" in error) {
+        return done(2, `${error.stderr}\n`);
+      }
+      say(`${JSON.stringify({ error: error.json }, null, 2)}\n`);
       return done(1);
     }
     out({ spaces: state.spaces });

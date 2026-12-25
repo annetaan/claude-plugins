@@ -13,7 +13,7 @@ export type Kind = "run" | "deps";
 
 export const SKILL_LABEL = "drive-issues.skill";
 
-export const WINDOW_SILENT = "the window did not answer";
+const WINDOW_SILENCES = ["the window did not answer", "the window hung up"];
 
 export const DRIVE_TAB = "drive-issues";
 
@@ -169,8 +169,10 @@ export const waitStep = (
     : { status: "wait", seconds: left };
 };
 
-export const windowSilent = (text: string): boolean =>
-  field(parseJson(text), "error") === WINDOW_SILENT;
+export const windowSilence = (failed: string): string | null => {
+  const said = field(parseJson(failed), "error") ?? failed.replace(/^herdr-app: /u, "");
+  return WINDOW_SILENCES.find((silence) => silence === said) ?? null;
+};
 
 const twoDigits = (n: number): string => String(n).padStart(2, "0");
 
