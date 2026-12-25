@@ -1,21 +1,18 @@
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { formatReads, sessionReads, type SessionLog } from "./role-reads.ts";
 import {
   ROLES,
   checkRoles,
-  formatCeilings,
   formatFindings,
   formatTable,
   measureRoles,
-  type Ceilings,
 } from "./role-words-model.ts";
 
 const PLUGIN = "plugins/annetaan";
-const CEILINGS = join(import.meta.dirname, "role-ceilings.json");
 const USAGE =
-  "usage: bash tests/role-words.sh [--json|--check] [<root>] | --ceilings | --reads <session.jsonl>...";
-const MODES: ReadonlySet<string> = new Set(["--json", "--check", "--ceilings", "--reads"]);
+  "usage: bash tests/role-words.sh [--json|--check] [<root>] | --reads <session.jsonl>...";
+const MODES: ReadonlySet<string> = new Set(["--json", "--check", "--reads"]);
 
 const args = process.argv.slice(2);
 const flags = args.filter((arg) => arg.startsWith("-"));
@@ -24,7 +21,7 @@ const mode = flags[0];
 if (
   flags.length > 1 ||
   flags.some((flag) => !MODES.has(flag)) ||
-  (mode === "--reads" ? rest.length === 0 : rest.length > (mode === "--ceilings" ? 0 : 1))
+  (mode === "--reads" ? rest.length === 0 : rest.length > 1)
 ) {
   process.stderr.write(`${USAGE}\n`);
   process.exit(1);
@@ -62,19 +59,6 @@ const subagentsOf = (main: string): readonly SessionLog[] => {
     });
 };
 
-const ceilingsOf = (text: string): Ceilings => {
-  const data: unknown = JSON.parse(text);
-  if (
-    typeof data !== "object" ||
-    data === null ||
-    Array.isArray(data) ||
-    Object.values(data).some((value) => !Number.isInteger(value))
-  ) {
-    throw new Error("tests/role-ceilings.json is not an object of whole numbers");
-  }
-  return data as Ceilings;
-};
-
 const pluginFiles = (): ReadonlyMap<string, string> => {
   const plugin = join(rest[0] ?? join(import.meta.dirname, ".."), PLUGIN);
   return new Map(
@@ -94,10 +78,8 @@ try {
         rest.flatMap((path) => sessionReads({ path, lines: linesOf(path) }, subagentsOf(path))),
       ),
     );
-  } else if (mode === "--ceilings") {
-    writeFileSync(CEILINGS, formatCeilings(measureRoles(pluginFiles())));
   } else if (mode === "--check") {
-    const findings = checkRoles(pluginFiles(), ceilingsOf(readFileSync(CEILINGS, "utf8")));
+    const findings = checkRoles(pluginFiles());
     if (findings.length > 0) {
       process.stderr.write(formatFindings(findings));
       process.exit(1);

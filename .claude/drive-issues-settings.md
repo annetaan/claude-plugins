@@ -1,5 +1,5 @@
 ---
-merge-resolver-files: [plugins/*/.claude-plugin/plugin.json, tests/role-ceilings.json]
+merge-resolver-files: [plugins/*/.claude-plugin/plugin.json]
 skills:
   - label: ex-workflow
     skill: annetaan:ex-workflow

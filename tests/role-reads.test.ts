@@ -376,7 +376,7 @@ test("the script prints the reads and differences of a main session and its sub-
     assert.equal(usage.status, 1);
     assert.equal(
       usage.stderr,
-      "usage: bash tests/role-words.sh [--json|--check] [<root>] | --ceilings | --reads <session.jsonl>...\n",
+      "usage: bash tests/role-words.sh [--json|--check] [<root>] | --reads <session.jsonl>...\n",
     );
   }
 });
