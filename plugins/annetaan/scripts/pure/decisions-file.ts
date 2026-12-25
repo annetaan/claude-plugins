@@ -1,6 +1,7 @@
 import { DIGIT, splitLines } from "./text.ts";
 import { FENCE, ordered, type LintCode, type LintReason } from "./review-file.ts";
 import { fencedLines } from "./fences.ts";
+import { createdIssue } from "./github-issue.ts";
 import { HEAD_LINE } from "./run-record.ts";
 
 export const DECISIONS = "decisions.md";
@@ -15,11 +16,6 @@ const PARTS = [
   "Where it landed",
   "To overturn it",
 ] as const;
-export const DECISION_LABEL = {
-  name: "decision",
-  color: "FBCA04",
-  description: "A design decision a workflow run made on its own. Read it, then close it.",
-} as const;
 const LANDED = /^- `[^`]+`/u;
 const OVERTURN = /^\/annetaan:workflow \S/u;
 export const DECISIONS_SECTIONS_FIX =
@@ -247,11 +243,10 @@ export const withRunDecisions = (body: string, entries: readonly DecisionEntry[]
     : [...lines.slice(0, found.at), ...block, ...lines.slice(found.end)].join("\n");
 };
 
-export const filedIssue = (entry: DecisionEntry, out: string): FiledIssue => {
-  const url = splitLines(out.trim()).at(-1) ?? "";
-  const tail = url.replace(/\/+$/u, "");
-  return { title: entry.title, number: Number(tail.slice(tail.lastIndexOf("/") + 1)), url };
-};
+export const filedIssue = (entry: DecisionEntry, out: string): FiledIssue => ({
+  title: entry.title,
+  ...createdIssue(out),
+});
 
 export const filedNames = (filed: readonly FiledIssue[]): string =>
   filed.map((issue) => `#${issue.number} ${issue.title}`).join(", ") || "none";

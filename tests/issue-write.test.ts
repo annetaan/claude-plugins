@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { codesOf } from "./lint-codes.ts";
-import { LABELS } from "../plugins/annetaan/scripts/issue.ts";
+import { createdIssue, LABELS } from "../plugins/annetaan/scripts/pure/github-issue.ts";
 import { fingerprintOf } from "../plugins/annetaan/scripts/pure/file-list.ts";
 import { LABELS as DRIVE_LABELS } from "../plugins/drive-issues/scripts/pure/labels.ts";
 
@@ -36,6 +36,7 @@ case "$1 $2" in
       *) cat "$FAKE/view-$3" ;;
     esac ;;
   "label create")
+    if [ -e "$FAKE/label-fail" ]; then echo "HTTP 403: no access" >&2; exit 1; fi
     if grep -qxF -- "$3" "$FAKE/labels"; then
       echo "label with name \\"$3\\" already exists; use \\\`--force\\\` to update its color and description" >&2
       exit 1
@@ -482,6 +483,24 @@ test("open exits 1 with gh's message when the issue cannot be filed", () => {
     result.stderr,
     /^issue: gh issue create --title T --label doing --assignee @me --body-file \S+ failed: the repository has disabled issues$/m,
   );
+});
+
+test("open exits 1 with gh's message and files no issue when the label cannot be created", () => {
+  setup();
+  writeFileSync(join(fake, "label-fail"), "");
+  const result = issue("open", "--title", "T", "--body", bodyMd);
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /^issue: cannot create the label doing: HTTP 403: no access$/m);
+  assert.deepEqual(ghLog(), [
+    `label create doing --color 1D76DB --description ${doingDescription}`,
+  ]);
+});
+
+test("createdIssue reads the number and the URL from the last line, with or without a trailing slash", () => {
+  const url = "https://github.com/o/r/issues/7";
+  assert.deepEqual(createdIssue(`Creating issue in o/r\n${url}\n`), { number: 7, url });
+  assert.deepEqual(createdIssue(`${url}/\n`), { number: 7, url: `${url}/` });
 });
 
 test("planned files the issue with the Roadmap: line above the body in one write", () => {

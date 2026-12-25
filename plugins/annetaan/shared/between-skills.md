@@ -46,11 +46,13 @@ issue's label to on open issues that wait on nothing. Its `deps` keeps the block
 | `doing` | Work has started: a person's run took this issue. |
 | `driving` | A drive of the drive-issues plugin runs this issue. It adds and removes this label. |
 | `ask` | A decision only you can make. The issues it blocks wait until you close it. |
+| `decision` | A design decision a workflow run made on its own. Read it, then close it. |
 
 `deps-dashboard`, `drive-dashboard` and `queue-dashboard` issues are no work: skills reading open issues leave them out.
 
-**`issue.sh take`, `open`, `planned` and `cut` make sure a label exists before they first add it**, with the color
-and the description `issue.ts` holds. A label the repository already has is reused as it is and never overwritten.
+**`issue.sh take`, `open`, `planned` and `cut`, and `flow.sh decisions`, make sure a label exists before they first add
+it**, with the color and the description from the table both scripts share, `<plugin>/scripts/pure/github-issue.ts`. A
+label the repository already has is reused as it is and never overwritten.
 
 A `workflow` run from an issue adds `doing` to its one issue: with `issue.sh take` on the issue its request names, which also assigns that issue to the person running it and
 takes a planned issue as any other; or with `issue.sh open`, which files the request as a new issue labelled `doing`
@@ -163,6 +165,9 @@ single commands, which a rule can match.
 `<plugin>/scripts/issue.sh`, next to `planned-issue.sh`. A script that writes as part of its own work, such as
 `flow.sh decisions` or the script of `explain-decision`, writes by itself. Reads stay with `gh` and `planned-issue.sh`. `issue.sh --help` gives each
 subcommand, the output of each write, each stop with what it adds, and the order of the checks.
+
+**`planned-issue.sh` and `issue.sh` stay two scripts, one that only reads and one that writes.** Claude Code allows a
+command by the path it starts with, so a user can allow `planned-issue.sh` without allowing the writes of `issue.sh`.
 
 **What a stop asks of the model.** A stop prints `status` `stop` with a `reason`; exit 1 is handled as a command that
 failed.

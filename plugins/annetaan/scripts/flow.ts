@@ -14,6 +14,7 @@ import { environment, git, run, type RunOptions, type RunResult } from "./comman
 import { worktreeList } from "./clone.ts";
 import { excludePaths } from "./exclude.ts";
 import { withCloneLock } from "./fetch.ts";
+import { ensureLabel } from "./labels.ts";
 import { tryLock, unlock } from "./lock.ts";
 import { realPath } from "./worktree-paths.ts";
 import {
@@ -69,7 +70,6 @@ import {
   type Seat,
 } from "./pure/agent-table.ts";
 import {
-  DECISION_LABEL,
   DECISIONS,
   DECISIONS_RECORD,
   decisionBody,
@@ -1045,39 +1045,14 @@ const decisions = (wt: string, pr: number): StatusObject => {
   const done = new Set(filed.map((issue) => issue.title));
   const todo = entries.filter((one) => !done.has(one.title));
   if (todo.length > 0) {
-    const created = run(
-      [
-        "gh",
-        "label",
-        "create",
-        DECISION_LABEL.name,
-        "--color",
-        DECISION_LABEL.color,
-        "--description",
-        DECISION_LABEL.description,
-      ],
-      { cwd: wt },
-    );
-    if (created.code !== 0 && !created.stderr.includes("already exists")) {
-      stop(
-        "gh",
-        `cannot create the label ${DECISION_LABEL.name}: ${created.stderr.trim()}; filed before: ${filedNames(filed)}`,
-      );
+    const error = ensureLabel("decision", wt);
+    if (error !== null) {
+      stop("gh", `cannot create the label decision: ${error}; filed before: ${filedNames(filed)}`);
     }
   }
   for (const one of todo) {
     const result = run(
-      [
-        "gh",
-        "issue",
-        "create",
-        "--title",
-        one.title,
-        "--label",
-        DECISION_LABEL.name,
-        "--body-file",
-        "-",
-      ],
+      ["gh", "issue", "create", "--title", one.title, "--label", "decision", "--body-file", "-"],
       { cwd: wt, input: decisionBody(one, pr) },
     );
     if (result.code !== 0) {
