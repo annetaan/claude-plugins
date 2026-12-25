@@ -216,7 +216,7 @@ test("the selection words parse to all, one issue or a limit, and anything else 
     [["limit=10"], { kind: "limit", count: 10, from: "old" }],
   ];
   for (const [words, selection] of cases) {
-    assert.deepEqual(selectionOf(words), selection, words.join(" "));
+    assert.deepEqual(selectionOf(words), { value: selection }, words.join(" "));
   }
   for (const words of [
     ["limit=0"],
@@ -236,7 +236,7 @@ test("the selection words parse to all, one issue or a limit, and anything else 
     ["limit=2", "old", "x"],
     ["other=5"],
   ]) {
-    assert.equal(selectionOf(words), null, words.join(" "));
+    assert.deepEqual(selectionOf(words), { problem: `not a selection: ${words.join(" ")}` });
   }
 });
 

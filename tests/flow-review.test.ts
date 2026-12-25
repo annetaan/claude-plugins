@@ -53,9 +53,10 @@ const excerpt = (text: string, from: RegExp, to?: RegExp): string => {
 const noSuchScope = (...args: readonly string[]): void => {
   const result = flow(...args);
   assert.notEqual(result.status, 0, `flow.sh ${args.join(" ")} exited 0`);
+  assert.equal(result.stdout, "");
   assert.equal(
-    captured(result.stdout + result.stderr),
-    `flow: no such scope: ${args.at(-1) ?? ""}`,
+    lines(result.stderr).at(-1),
+    `flow: <scope>: not task-<k> or merge: ${args.at(-1) ?? ""}`,
   );
 };
 
@@ -133,8 +134,7 @@ test("status with an extra word exits 1 with the usage", () => {
   inWork(begun(...FROM_ISSUE, "--level", "high", "--source", "default"));
   const result = flow("status", wt, "x");
   assert.equal(result.status, 1, result.stdout);
-  assert.ok(result.stderr.startsWith("usage: flow.sh"), result.stderr);
-  assert.ok(result.stderr.includes("\nflow.sh status <WT>\n"), result.stderr);
+  assert.equal(result.stderr, "usage: flow.sh status <WT>\nflow: unexpected argument: x\n");
 });
 
 test("status reports seatFiles and evidence of the next round for a scope", () => {

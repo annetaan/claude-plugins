@@ -128,7 +128,7 @@ const create = (main: string, kind: "run" | "propose"): Created => {
   });
   assert.equal(result.status, 0, result.stderr);
   const d = JSON.parse(result.stdout) as Created & { readonly status: string };
-  assert.equal(d.status, "ready", result.stdout);
+  assert.equal(d.status, "ok", result.stdout);
   return d;
 };
 
@@ -162,7 +162,7 @@ test("run removes a fresh run worktree with nothing to lose", () => {
   const { main } = setup("fresh");
   const wt = create(main, "run");
   const out = printed(main, "run", wt.name);
-  assert.equal(out.status, "done", JSON.stringify(out));
+  assert.equal(out.status, "ok", JSON.stringify(out));
   assert.equal(out.worktree?.action, "removed");
   assert.deepEqual(out.errors, []);
   assert.equal(out.branch, null);
@@ -179,7 +179,7 @@ test("run after a merged pull request deletes the branch and fast-forwards the b
   git(other, "push", "-q", "origin", "main");
   pullRequest("feat/m", 1, "MERGED", tip);
   const out = printed(main, "run", wt.name);
-  assert.equal(out.status, "done", JSON.stringify(out));
+  assert.equal(out.status, "ok", JSON.stringify(out));
   assert.deepEqual(out.branch, { name: "feat/m", local: "deleted", why: null, remote: "deleted" });
   assert.equal(out.update.action, "updated");
   assert.deepEqual(out.errors, []);
@@ -210,7 +210,7 @@ test("run after a merged pull request keeps a branch on origin whose local tip t
     remote: "present",
   });
   const out = printed(main, "run", wt.name);
-  assert.equal(out.status, "done", JSON.stringify(out));
+  assert.equal(out.status, "ok", JSON.stringify(out));
   assert.deepEqual(out.branch, { name: "feat/m", local: "kept", why: "unpushed", remote: "kept" });
   assert.deepEqual(out.errors, []);
   assert.equal(
@@ -388,7 +388,7 @@ test("a merged run settles a change the base holds beside another changed line, 
   assert.equal(checked.worktree?.state, "settled");
   assert.deepEqual(checked.worktree.settled, ["list.txt"]);
   const out = printed(main, "run", wt.name);
-  assert.equal(out.status, "done", JSON.stringify(out));
+  assert.equal(out.status, "ok", JSON.stringify(out));
   assert.deepEqual(out.errors, []);
   assert.equal(existsSync(wt.worktree), false);
 });
@@ -453,7 +453,7 @@ for (const { state, submodule } of [
     const late = join(wt.worktree, "late.txt");
     writesAfterCheck(main, late);
     const out = printed(main, "run", wt.name);
-    assert.equal(out.status, "done", JSON.stringify(out));
+    assert.equal(out.status, "ok", JSON.stringify(out));
     assert.equal(out.worktree, null);
     assert.ok(out.errors.some((e) => (e as { readonly step: string }).step === "worktree"));
     assert.equal(readFileSync(late, "utf8"), "late\n");
@@ -567,10 +567,14 @@ test("check stops with unknown on a name that is no run or propose worktree", ()
 
 test("an issue number is no target of check or run, and an unknown subcommand exits 1 with the usage", () => {
   const { main } = setup("usage");
-  for (const args of [["check", "#1"], ["run", "#1"], ["nope"]]) {
+  for (const [args, usage] of [
+    [["check", "#1"], /^usage: cleanup\.sh check <name>\n/u],
+    [["run", "#1"], /^usage: cleanup\.sh run <name> \[--discard\]\n/u],
+    [["nope"], /^usage: cleanup\.sh list\n/u],
+  ] as const) {
     const result = spawnSync("bash", [cleanupSh, ...args], { cwd: main, env, encoding: "utf8" });
     assert.equal(result.status, 1, args.join(" "));
     assert.equal(result.stdout, "", args.join(" "));
-    assert.match(result.stderr, /^usage: cleanup\.sh list /u, args.join(" "));
+    assert.match(result.stderr, usage, args.join(" "));
   }
 });

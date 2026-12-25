@@ -367,7 +367,7 @@ test("a run's worktree made by create does not carry <MAIN>'s change", () => {
   const clone = setup("run-worktree");
   openOne(clone, 12, "/a.env\n/b.env\n");
   const run = printed(worktreeSh, clone.main, "create", "main", "--kind", "run");
-  assert.equal(run.status, "ready", JSON.stringify(run));
+  assert.equal(run.status, "ok", JSON.stringify(run));
   assert.equal(gitCode(run.worktree as string, "diff", "--quiet", "origin/main"), 0);
   assert.equal(git(run.worktree as string, "status", "--porcelain"), "");
 });
@@ -391,7 +391,7 @@ test("cleanup run on the share's propose worktree after a merge with the same co
     ]),
   );
   const out = printed(cleanupSh, clone.main, "run", first.name ?? "");
-  assert.equal(out.status, "done", JSON.stringify(out));
+  assert.equal(out.status, "ok", JSON.stringify(out));
   assert.equal(out.update?.action, "updated", JSON.stringify(out));
   assert.deepEqual(out.errors, []);
   assert.equal(git(clone.main, "status", "--porcelain"), "");

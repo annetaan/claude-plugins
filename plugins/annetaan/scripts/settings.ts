@@ -3,47 +3,19 @@ import { join } from "node:path";
 import { worktreeList } from "./clone.ts";
 import { run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
-import { isLevel, type Level } from "./pure/agent-table.ts";
+import { LEVELS, type Level } from "./pure/agent-table.ts";
 import { currentSignatures, IMPOSSIBLE_FILE, parseImpossibleFile } from "./pure/impossible.ts";
 import { squeeze } from "./pure/text.ts";
-import { entry, Failure, statusLine, stop, UsageError } from "./status.ts";
+import { start } from "./command-line.ts";
+import { command, matching, oneOf, optional, required, text, type Form } from "./pure/arguments.ts";
+import { Failure, statusLine, stop, type Output } from "./status.ts";
 import { historyGroups, runIssues, type MergedPr } from "./pure/run-history.ts";
 import { isDate, parseSettings, SETTINGS_PATH, type Settings } from "./pure/settings-file.ts";
 import { showFields, type SettingsFields, type SettingsRead } from "./pure/settings-show.ts";
 import { DESIGN_COMMENT } from "./pure/comment-markers.ts";
 import { detectPrSignals, parseUnifiedZeroDiff, type PrSignalInput } from "./pure/reverts.ts";
 
-const USAGE = `usage: settings.sh show <dir> [<level>]             the settings of the clone at <dir>, read from .claude/annetaan-settings.md on
-                                                    origin's default branch, the line to print, and the model, effort and
-                                                    fallback it gives each levelled agent and each review seat, and
-                                                    runners, agy or claude per role (workflow-design,
-                                                    workflow-design-reviewer, issue-planner), read from the
-                                                    runners: block of the same file: a role the block leaves out, or
-                                                    every role when the file is missing or ignored, gets its default,
-                                                    claude for workflow-design and agy for the others, and
-                                                    kept, the front matter lines of the keys /annetaan:settings does
-                                                    not set, such as merge-resolver, verbatim and in
-                                                    file order, [] when there is no file or no front matter. <level>,
-                                                    standard or high, overrides the level only
-       settings.sh history <dir> [--since <YYYY-MM-DD>]
-                                                    the pull requests merged after <YYYY-MM-DD>, or after the settings file's
-                                                    evaluated date without --since: their Level: lines grouped by level
-                                                    and source, and in designRunners by the runner of the design
-                                                    session (agy, claude, none) with the revert and 14-day fix rates
-                                                    and the design review counts; per run, the issue its Closes #<n>
-                                                    line names and designReview, the taken and rejected answers of
-                                                    that issue's design comment and the rejected ones a fix pull
-                                                    request changed a path of within 14 days (missed); the time per phase from their Phase: lines, the revert
-                                                    rate, and the rate of fix pull requests that change the same lines within
-                                                    14 days, each with a sample-size note at ten or fewer, and
-                                                    impossible: {path, entries, signatures}, the entries of
-                                                    IMPOSSIBLE.md in the main worktree, [] when it is missing,
-                                                    and the Model: each level gives under agy and claude
-Every subcommand prints one JSON object with "status" and exits 0.
-Exit 1 means a usage error, or <dir> is not inside a git clone.
-`;
-
-const oneLine = (text: string, fallback: string): string => squeeze(text) || fallback;
+const oneLine = (output: string, fallback: string): string => squeeze(output) || fallback;
 
 const DEFAULT_HEAD = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
 
@@ -219,28 +191,41 @@ const history = (dir: string, sinceArg: string | null): string => {
   });
 };
 
-const main = (args: readonly string[]): string => {
-  const [sub, dir, third, ...rest] = args;
-  if (sub === "show" && dir !== undefined && rest.length === 0) {
-    if (third === undefined || isLevel(third)) {
-      return show(dir, third ?? null);
-    }
-  }
-  if (sub === "history" && dir !== undefined && third === undefined) {
-    return history(dir, null);
-  }
-  const [date, ...extra] = rest;
-  if (
-    sub === "history" &&
-    dir !== undefined &&
-    third === "--since" &&
-    date !== undefined &&
-    isDate(date) &&
-    extra.length === 0
-  ) {
-    return history(dir, date);
-  }
-  throw new UsageError("");
+const FORM: Form<Output> = {
+  script: "settings",
+  lead: `Every subcommand prints one JSON object with "status" and exits 0.
+Exit 1 means a usage error, or <dir> is not inside a git clone.`,
+  commands: {
+    show: command({
+      about: `The settings of the clone at <dir>, read from .claude/annetaan-settings.md on origin's default branch, the line to
+print, and the model, effort and fallback it gives each levelled agent and each review seat, and runners, agy or
+claude per role (workflow-design, workflow-design-reviewer, issue-planner), read from the runners: block of the
+same file: a role the block leaves out, or every role when the file is missing or ignored, gets its default, claude
+for workflow-design and agy for the others, and kept, the front matter lines of the keys /annetaan:settings does
+not set, such as merge-resolver, verbatim and in file order, [] when there is no file or no front matter. A level given here overrides the level only.`,
+      takes: { dir: required(text("dir")), level: optional(oneOf(LEVELS)) },
+      flags: {},
+      run: ({ dir, level }) => show(dir, level),
+    }),
+    history: command({
+      about: `The pull requests merged after <YYYY-MM-DD>, or after the settings file's evaluated date without --since: their
+Level: lines grouped by level and source, and in designRunners by the runner of the design session (agy, claude,
+none) with the revert and 14-day fix rates and the design review counts; per run, the issue its Closes #<n> line
+names and designReview, the taken and rejected answers of that issue's design comment and the rejected ones a fix
+pull request changed a path of within 14 days (missed); the time per phase from their Phase: lines, the revert
+rate, and the rate of fix pull requests that change the same lines within 14 days, each with a sample-size note at
+ten or fewer, and impossible: {path, entries, signatures}, the entries of IMPOSSIBLE.md in the main worktree, []
+when it is missing, and the Model: each level gives under agy and claude.`,
+      takes: { dir: required(text("dir")) },
+      flags: {
+        "--since": optional(
+          matching("<YYYY-MM-DD>", (word) => (isDate(word) ? word : null), "a date"),
+        ),
+      },
+      run: (given) => history(given.dir, given["--since"]),
+    }),
+  },
+  tail: "",
 };
 
-entry(import.meta.url, "settings", USAGE, main);
+start(import.meta.url, FORM);

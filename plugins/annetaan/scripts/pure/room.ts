@@ -1,3 +1,5 @@
+import { matching, type Kind } from "./arguments.ts";
+
 export type Window = { readonly usedPercent: number; readonly resetsAtMs: number };
 export type Reading = { readonly fiveHour: Window | null; readonly sevenDay: Window };
 export type Room = { readonly kind: "room" } | { readonly kind: "wait"; readonly untilMs: number };
@@ -110,13 +112,7 @@ export const keepOf = (text: string): number | null => {
   return keep > 100 ? null : keep;
 };
 
-export const keepArgsOf = (args: readonly string[]): number | null => {
-  if (args.length === 0) {
-    return KEEP_DEFAULT;
-  }
-  const [flag, value] = args;
-  return args.length === 2 && flag === "--keep" ? keepOf(value ?? "") : null;
-};
+export const KEEP: Kind<number> = matching("<n>", keepOf, "a whole percent from 0 to 100");
 
 const opensAt = (window: Window, line: Line, nowMs: number): number => {
   const leftMs = window.resetsAtMs - nowMs;

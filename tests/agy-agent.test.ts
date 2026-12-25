@@ -16,7 +16,6 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import {
-  parseCommand,
   readOutcome,
   resumeArgs,
   startArgs,
@@ -93,37 +92,6 @@ test("withPreamble puts the preamble in front of the prompt", () => {
     "Work directory:",
   ]) {
     assert.ok(preamble.includes(word), word);
-  }
-});
-
-test("parseCommand reads start and resume and names each usage problem", () => {
-  const start = { kind: "start", cwd: "/r", promptFile: "/p.md" };
-  assert.deepEqual(parseCommand(["start", "--cwd", "/r", "--prompt-file", "/p.md"]), start);
-  assert.deepEqual(parseCommand(["start", "--prompt-file", "/p.md", "--cwd", "/r"]), start);
-  const resume = { kind: "resume", id: ID, cwd: "/r", promptFile: "/p.md" };
-  assert.deepEqual(
-    parseCommand(["resume", "--id", ID, "--cwd", "/r", "--prompt-file", "/p.md"]),
-    resume,
-  );
-  assert.deepEqual(
-    parseCommand(["resume", "--prompt-file", "/p.md", "--cwd", "/r", "--id", ID]),
-    resume,
-  );
-  const cases: readonly (readonly [readonly string[], string])[] = [
-    [[], ""],
-    [["check"], "unknown subcommand check"],
-    [["start", "--cwd", "/r", "--prompt-file", "/p.md", "--mode", "plan"], "unknown flag --mode"],
-    [["start", "--prompt-file", "/p.md", "--cwd"], "--cwd has no value"],
-    [["start", "--cwd", "/r", "--cwd", "/s", "--prompt-file", "/p.md"], "--cwd given twice"],
-    [["start", "--id", ID, "--cwd", "/r", "--prompt-file", "/p.md"], "unknown flag --id"],
-    [["start", "--prompt-file", "/p.md"], "missing --cwd"],
-    [["start", "--cwd", "/r"], "missing --prompt-file"],
-    [["resume", "--cwd", "/r", "--prompt-file", "/p.md"], "missing --id"],
-    [["resume", "--id", ID, "--prompt-file", "/p.md"], "missing --cwd"],
-    [["resume", "--id", ID, "--cwd", "/r"], "missing --prompt-file"],
-  ];
-  for (const [args, problem] of cases) {
-    assert.deepEqual(parseCommand(args), { kind: "usage", problem }, args.join(" "));
   }
 });
 
@@ -310,7 +278,12 @@ test("start prints unavailable when agy is not on PATH", () => {
 
 test("usage errors exit 1 with usage on stderr and run no agy", () => {
   const cases: readonly (readonly [readonly string[], string])[] = [
+    [[], "agy-agent: missing subcommand"],
+    [["check"], "agy-agent: unknown subcommand: check"],
     [["start", "--cwd", work], "agy-agent: missing --prompt-file"],
+    [["start", "--prompt-file", "p.md", "--cwd"], "agy-agent: --cwd needs <dir>"],
+    [["start", "--id", ID, "--cwd", work], "agy-agent: unknown flag: --id"],
+    [["resume"], "agy-agent: missing --id, --cwd, --prompt-file"],
     [
       ["start", "--cwd", work, "--prompt-file", join(tmp, "no-such.md")],
       `agy-agent: cannot read ${join(tmp, "no-such.md")}: ENOENT`,

@@ -1,3 +1,4 @@
+import type { Read } from "../../../../scripts/pure/arguments.ts";
 import { type GraphqlComment, recordedBy } from "./record.ts";
 
 export type Targets = {
@@ -34,45 +35,33 @@ export const parseNumber = (arg: string): number | null => {
   return match === null ? null : Number(match[1]);
 };
 
-export const parseTargets = (argv: readonly string[]): Targets | { readonly usage: string } => {
-  const numbers = new Set<number>();
-  let search: string | null = null;
-  let all = false;
-  let unrecorded = false;
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i] ?? "";
-    const range = RANGE.exec(arg);
-    const single = parseNumber(arg);
-    if (arg === "--search") {
-      i += 1;
-      const value = argv[i] ?? "";
-      if (value === "") {
-        return { usage: "--search needs a query" };
-      }
-      search = value;
-    } else if (arg === "--all") {
-      all = true;
-    } else if (arg === "--unrecorded") {
-      unrecorded = true;
-    } else if (single !== null) {
-      numbers.add(single);
-    } else if (range !== null) {
-      const a = Number(range[1]);
-      const b = Number(range[2]);
-      for (let n = Math.min(a, b); n <= Math.max(a, b); n += 1) {
-        numbers.add(n);
-      }
-    } else {
-      return { usage: `unknown argument: ${arg}` };
-    }
+export const parseNumbers = (word: string): readonly number[] | null => {
+  const single = parseNumber(word);
+  if (single !== null) {
+    return [single];
   }
-  if (numbers.size === 0 && search === null && !all) {
-    if (!unrecorded) {
-      return { usage: "name pull requests, --search, --all or --unrecorded" };
-    }
-    all = true;
+  const range = RANGE.exec(word);
+  if (range === null) {
+    return null;
   }
-  return { numbers: [...numbers].toSorted(byNumber), search, all, unrecorded };
+  const [from, to] = [Number(range[1]), Number(range[2])].toSorted(byNumber);
+  return from === undefined || to === undefined
+    ? null
+    : Array.from({ length: to - from + 1 }, (_, at) => from + at);
+};
+
+export const targetsOf = ({ numbers, search, all, unrecorded }: Targets): Read<Targets> => {
+  const none = numbers.length === 0 && search === null && !all;
+  return none && !unrecorded
+    ? { problem: "name pull requests, --search, --all or --unrecorded" }
+    : {
+        value: {
+          numbers: [...new Set(numbers)].toSorted(byNumber),
+          search,
+          all: all || none,
+          unrecorded,
+        },
+      };
 };
 
 export const recordRow = (node: PullRequestNode, me: string | null): PullRequestRow => {

@@ -54,7 +54,7 @@ const stepOf = (): readonly unknown[] => {
 const TAKES_ISSUE =
   "begin --entry issue takes --issue, --mode and, unless --mode is ask, --decisions";
 const TAKES_PR = "begin --entry pr takes --pr, --head and --mode normal or express";
-const NEEDS_MODE = "begin needs --mode ask, normal, express or driven";
+const notMode = (word: string): string => `--mode: not ask, normal, express, driven: ${word}`;
 
 const PR_FLAGS = [
   "--entry",
@@ -162,20 +162,23 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
   setup();
   const common = ["--level", "high", "--source", "default"] as const;
   const cases: readonly (readonly [readonly string[], string])[] = [
-    [["--base", "main", ...common], "begin needs --entry issue or pr"],
-    [["--entry", "other", "--base", "main", ...common], "begin needs --entry issue or pr"],
-    [["--entry", "issue", ...common], "begin needs --base a branch"],
+    [["--base", "main", ...common], "missing --entry, --mode"],
+    [
+      ["--entry", "other", "--base", "main", "--mode", "ask", ...common],
+      "--entry: not issue, pr: other",
+    ],
+    [["--entry", "issue", "--mode", "ask", ...common], "missing --base"],
     [
       [...FROM_ISSUE, "--level", "other", "--source", "default"],
-      "begin needs --level standard or high",
+      "--level: not standard, high: other",
     ],
     [
       [...FROM_ISSUE, "--level", "high", "--source", "other"],
-      "begin needs --source file, override or default",
+      "--source: not file, override, default: other",
     ],
     [
-      ["--entry", "issue", "--base", "main", ...common, "--issue", "0"],
-      "begin needs --issue a positive integer",
+      ["--entry", "issue", "--base", "main", "--mode", "ask", ...common, "--issue", "0"],
+      "--issue: not a positive integer: 0",
     ],
     [["--entry", "pr", "--base", "main", "--pr", "7", "--mode", "normal", ...common], TAKES_PR],
     [
@@ -183,9 +186,9 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
       TAKES_ISSUE,
     ],
     [[...FROM_ISSUE, ...common, "--pr", "3"], TAKES_ISSUE],
-    [[...FROM_ISSUE, "--base", "y", ...common], "begin: --base given twice"],
-    [[...FROM_ISSUE, ...common, "--bogus"], "begin: --bogus is not a flag"],
-    [["--entry", "issue", ...common, "--base"], "begin: --base needs a value"],
+    [[...FROM_ISSUE, "--base", "y", ...common], "--base given twice"],
+    [[...FROM_ISSUE, ...common, "--bogus"], "unknown flag: --bogus"],
+    [["--entry", "issue", ...common, "--base"], "--base needs <branch>"],
   ];
   for (const [flags, reason] of cases) {
     const result = flow("begin", wt, ...flags);
@@ -194,7 +197,7 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
   }
   const relative = flow("begin", "relative/wt", ...FROM_ISSUE, ...common);
   assert.equal(relative.status, 1);
-  assert.match(relative.stderr, /must be absolute paths: relative\/wt/u);
+  assert.match(relative.stderr, /^flow: <WT>: not an absolute path: relative\/wt$/mu);
   assert.ok(!existsSync(join(wt, "work-reports")), "a refused begin wrote under work-reports/");
 });
 
@@ -234,13 +237,13 @@ test("begin refuses a missing or unknown mode, a mode its entry does not take, a
   const issue = ["--entry", "issue", "--base", "main", "--issue", "5"] as const;
   const pr = ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "f"] as const;
   const cases: readonly (readonly [readonly string[], string])[] = [
-    [[...issue, "--decisions", "issue"], NEEDS_MODE],
-    [fromIssueIn("other"), NEEDS_MODE],
-    [pr, NEEDS_MODE],
-    [[...pr, "--mode", "other"], NEEDS_MODE],
-    [fromIssueIn("normal", "maybe"), "begin needs --decisions issue or pr"],
-    [fromIssueIn("normal", "ask"), "begin needs --decisions issue or pr"],
-    [[...fromIssueIn("ask"), "--decisions", "ask"], "begin needs --decisions issue or pr"],
+    [[...issue, "--decisions", "issue"], "missing --mode"],
+    [fromIssueIn("other"), notMode("other")],
+    [pr, "missing --mode"],
+    [[...pr, "--mode", "other"], notMode("other")],
+    [fromIssueIn("normal", "maybe"), "--decisions: not issue, pr: maybe"],
+    [fromIssueIn("normal", "ask"), "--decisions: not issue, pr: ask"],
+    [[...fromIssueIn("ask"), "--decisions", "ask"], "--decisions: not issue, pr: ask"],
     [[...fromIssueIn("ask"), "--decisions", "issue"], TAKES_ISSUE],
     ...["normal", "express", "driven"].map((mode): readonly [readonly string[], string] => [
       [...issue, "--mode", mode],
@@ -249,7 +252,7 @@ test("begin refuses a missing or unknown mode, a mode its entry does not take, a
     [[...pr, "--mode", "ask"], TAKES_PR],
     [[...pr, "--mode", "driven"], TAKES_PR],
     [[...pr, "--mode", "normal", "--decisions", "issue"], TAKES_PR],
-    [[...FROM_ISSUE, "--mode", "ask"], "begin: --mode given twice"],
+    [[...FROM_ISSUE, "--mode", "ask"], "--mode given twice"],
   ];
   for (const [flags, reason] of cases) {
     const result = flow("begin", wt, ...flags, ...common);
@@ -468,7 +471,7 @@ test("design-session stops with no-run without a run, and exits 1 on a bad runne
   const workdir = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const path = join(workdir, "run.json");
   const before = read(path);
-  for (const words of [["agy"], ["agy", "  "], ["claude", "x"], ["other"]]) {
+  for (const words of [["agy"], ["agy", "  "], ["claude", "x"]]) {
     const result = flow("design-session", wt, ...words);
     assert.equal(result.status, 1, `${words.join(" ")}: ${result.stdout}`);
     assert.equal(
@@ -477,13 +480,13 @@ test("design-session stops with no-run without a run, and exits 1 on a bad runne
       words.join(" "),
     );
   }
-  for (const words of [["agy", "a", "b"], []]) {
+  for (const words of [["agy", "a", "b"], ["other"], []]) {
     const result = flow("design-session", wt, ...words);
     assert.equal(result.status, 1, `${words.join(" ")}: ${result.stdout}`);
   }
   const relative = flow("design-session", "relative/wt", "claude");
   assert.equal(relative.status, 1);
-  assert.match(relative.stderr, /must be absolute paths: relative\/wt/u);
+  assert.match(relative.stderr, /^flow: <WT>: not an absolute path: relative\/wt$/mu);
   assert.equal(read(path), before);
 });
 

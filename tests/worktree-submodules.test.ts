@@ -161,7 +161,7 @@ test("cleanup.sh run removes the seats beside a run worktree with a submodule", 
   seatRun(c, "a");
   seatRun(c, "b");
   const out = printed(c.main, cleanupSh, "run", "run-test");
-  assert.equal(out.status, "done");
+  assert.equal(out.status, "ok");
   assert.deepEqual(out.errors, []);
   assert.ok(gone(c));
   assert.ok(seatsGone(c));
@@ -177,14 +177,14 @@ test("cleanup.sh check on a run worktree with an initialized clean submodule has
 test("cleanup.sh run removes a run worktree with an initialized clean submodule", () => {
   const c = setup(true);
   const out = printed(c.main, cleanupSh, "run", "run-test");
-  assert.equal(out.status, "done");
+  assert.equal(out.status, "ok");
   assert.ok(gone(c));
   assert.ok(exists(join(c.main, "work-reports", REPORT)));
 });
 
 test("cleanup.sh run removes a run worktree whose submodule is not initialized", () => {
   const c = setup(false);
-  assert.equal(printed(c.main, cleanupSh, "run", "run-test").status, "done");
+  assert.equal(printed(c.main, cleanupSh, "run", "run-test").status, "ok");
   assert.ok(gone(c));
 });
 
@@ -216,7 +216,7 @@ test("cleanup.sh run on a run worktree refuses with discard when a submodule has
 test("cleanup.sh run --discard removes a run worktree whose submodule holds work", () => {
   const c = setup(true);
   commitInSub(c.wt);
-  assert.equal(printed(c.main, cleanupSh, "run", "run-test", "--discard").status, "done");
+  assert.equal(printed(c.main, cleanupSh, "run", "run-test", "--discard").status, "ok");
   assert.ok(gone(c));
 });
 

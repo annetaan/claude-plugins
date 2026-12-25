@@ -159,7 +159,7 @@ test("cleanup deletes what check listed, an incoming report past the cut include
   const listed = printed(main, cleanupSh, "check", "run-test").oldReports.names;
   assert.deepEqual(listed, [OLD_IN, OLDEST, `${OLDEST}-2`, SECOND]);
   const out = printed(main, cleanupSh, "run", "run-test");
-  assert.equal(out.status, "done");
+  assert.equal(out.status, "ok");
   assert.deepEqual(out.oldReports.deleted, listed);
   assert.deepEqual(out.errors, []);
   assert.deepEqual(out.worktree?.moved, [
@@ -205,7 +205,7 @@ test("cleanup.sh run records a report it cannot delete in errors and deletes the
   writeFileSync(join(locked, "f"), "x\n");
   chmodSync(locked, 0o555);
   const out = printed(main, cleanupSh, "run", "run-test");
-  assert.equal(out.status, "done");
+  assert.equal(out.status, "ok");
   assert.deepEqual(
     out.errors.map((error) => error.step),
     ["old-reports"],

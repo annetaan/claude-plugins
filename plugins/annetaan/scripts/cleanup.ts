@@ -17,20 +17,12 @@ import {
 } from "./pure/cleanup-steps.ts";
 import { oldReports, REPORTS_KEPT } from "./pure/reports.ts";
 import { nulSplit } from "./pure/include-rules.ts";
-import { ended, entry, Failure, statusLine, stop, UsageError } from "./status.ts";
+import { called, start } from "./command-line.ts";
+import { command, matching, present, required, type Form } from "./pure/arguments.ts";
+import { Failure, statusLine, stop, type Output } from "./status.ts";
 import { deleteReports, incomingReports, reportsIn, stampedIn } from "./work-reports.ts";
 import { uncommittedIn } from "./uncommitted.ts";
 import { listedNames, located, removeWorktree, WORKTREES, type StepError } from "./worktrees.ts";
-
-const USAGE = `usage: cleanup.sh list                     the run-* and propose-* worktrees of this clone with the state of their pull request
-       cleanup.sh check <name>             what run would do for the worktree <name>
-       cleanup.sh run <name> [--discard]   move the work reports out, remove the worktree, delete the branch locally and on origin,
-                                           fast-forward the base. A branch kept as unpushed keeps its copy on origin.
-                                           --discard removes work that nothing else holds. It also deletes the work reports
-                                           in <MAIN>/work-reports/ beyond the 100 newest by their stamp
-Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message".
-Exit 1 means a usage error or an unexpected failure.
-`;
 
 type Pr = {
   readonly number: number;
@@ -587,7 +579,7 @@ const runCleanup = (name: string, discard: boolean): string => {
   const update = applyUpdate(main, out.update);
   const deleted = deleteReports(main, oldReports(stampedIn(join(main, "work-reports"))));
   return statusLine({
-    status: "done",
+    status: "ok",
     worktree: removal.worktree,
     branch: branch === null ? null : branch.branch,
     update: update.update,
@@ -601,25 +593,42 @@ const runCleanup = (name: string, discard: boolean): string => {
   });
 };
 
-const WORKTREE_NAME = /^[A-Za-z0-9._-]+$/u;
+const worktreeName = matching(
+  "<name>",
+  (word) => (/^[A-Za-z0-9._-]+$/u.test(word) ? word : null),
+  "a worktree name",
+);
 
-const main = (args: readonly string[]): string => {
-  const [sub, name, flag] = args;
-  if (sub === "list" && args.length === 1) {
-    return list();
-  }
-  if (name === undefined || !WORKTREE_NAME.test(name)) {
-    throw new UsageError("");
-  }
-  if (sub === "check" && args.length === 2) {
-    return check(name);
-  }
-  if (sub === "run" && (args.length === 2 || (args.length === 3 && flag === "--discard"))) {
-    return runCleanup(name, args.length === 3);
-  }
-  throw new UsageError("");
+const FORM: Form<Output> = {
+  script: "cleanup",
+  lead: `Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message".
+Exit 1 means a usage error or an unexpected failure.`,
+  commands: {
+    list: command({
+      about:
+        "The run-* and propose-* worktrees of this clone with the state of their pull request.",
+      takes: {},
+      flags: {},
+      run: () => list(),
+    }),
+    check: command({
+      about: "What run would do for the worktree <name>.",
+      takes: { name: required(worktreeName) },
+      flags: {},
+      run: ({ name }) => check(name),
+    }),
+    run: command({
+      about: `Move the work reports out, remove the worktree, delete the branch locally and on origin, fast-forward the
+base. A branch kept as unpushed keeps its copy on origin. --discard removes work that nothing else holds. It also
+deletes the work reports in <MAIN>/work-reports/ beyond the 100 newest by their stamp.`,
+      takes: { name: required(worktreeName) },
+      flags: { "--discard": present },
+      run: (given) => runCleanup(given.name, given["--discard"]),
+    }),
+  },
+  tail: "",
 };
 
-export const cleanup = (args: readonly string[]): RunResult => ended("cleanup", USAGE, main, args);
+export const cleanup = (args: readonly string[]): RunResult => called(FORM, args);
 
-entry(import.meta.url, "cleanup", USAGE, main);
+start(import.meta.url, FORM);

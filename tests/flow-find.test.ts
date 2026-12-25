@@ -23,6 +23,20 @@ test("find matches a phrase across spaces and line breaks in the md files of the
   });
 });
 
+test("find takes a phrase that starts with -- as it is", () => {
+  setup();
+  write(join(wt, "docs/a.md"), "Pass --decisions issue\nor --help.\n");
+  assert.deepEqual(
+    flowJson("find", wt, "--decisions", "--help").hits.map(
+      (hit: { readonly phrase: string; readonly line: number }) => [hit.phrase, hit.line],
+    ),
+    [
+      ["--decisions", 1],
+      ["--help", 2],
+    ],
+  );
+});
+
 test("find reads md files only", () => {
   setup();
   assert.deepEqual(flowJson("find", wt, "one").hits, []);

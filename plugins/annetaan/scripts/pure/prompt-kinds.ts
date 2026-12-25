@@ -1,6 +1,7 @@
 import type { AgentName, Seat } from "./agent-table.ts";
+import type { Read } from "./arguments.ts";
 import type { PhaseStep } from "./phases.ts";
-import { isScope, noSuchScope, taskNumber, type Scope, type TaskScope } from "./review-file.ts";
+import { taskNumber, type Scope, type TaskScope } from "./review-file.ts";
 
 type PlainCall = { readonly kind: "design" | "design-review" | "report" | "decisions" };
 
@@ -133,32 +134,29 @@ export const PROMPT_KINDS: PromptKinds = {
   },
 };
 
-const isPromptKind = (word: string): word is PromptKind => Object.hasOwn(PROMPT_KINDS, word);
+export type CalledKind = Exclude<PromptKind, "seat">;
 
-const takesNothing = (kind: PromptKind): kind is PlainCall["kind"] =>
+export const CALLED_KINDS: readonly CalledKind[] = Object.keys(PROMPT_KINDS).filter(
+  (word): word is CalledKind => word !== "seat",
+);
+
+const takesNothing = (kind: CalledKind): kind is PlainCall["kind"] =>
   PROMPT_KINDS[kind].takes === "nothing";
 
-const takesScope = (kind: PromptKind): kind is ScopeCall["kind"] =>
+const takesScope = (kind: CalledKind): kind is ScopeCall["kind"] =>
   PROMPT_KINDS[kind].takes === "scope";
 
-export const promptCall = (words: readonly string[]): PromptCall | string | null => {
-  const [kind = "", word] = words;
-  if (!isPromptKind(kind) || kind === "seat") {
-    return null;
-  }
+export const promptCall = (kind: CalledKind, scope: Scope | null): Read<PromptCall> => {
   if (takesNothing(kind)) {
-    return words.length === 1 ? { kind } : null;
+    return scope === null ? { value: { kind } } : { problem: `${kind} takes no scope: ${scope}` };
   }
-  if (word === undefined || words.length > 2) {
-    return null;
-  }
-  if (!isScope(word)) {
-    return noSuchScope(word);
+  if (scope === null) {
+    return { problem: `${kind} needs a scope` };
   }
   if (takesScope(kind)) {
-    return { kind, scope: word };
+    return { value: { kind, scope } };
   }
-  return word === "merge" || taskNumber(word) === 1
-    ? `detail needs task-<k> with k of 2 or more: ${word}`
-    : { kind, scope: word };
+  return scope === "merge" || taskNumber(scope) === 1
+    ? { problem: `detail needs task-<k> with k of 2 or more: ${scope}` }
+    : { value: { kind, scope } };
 };

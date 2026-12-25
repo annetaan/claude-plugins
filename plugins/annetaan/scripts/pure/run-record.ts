@@ -8,6 +8,7 @@ import {
   type Seat,
   type Source,
 } from "./agent-table.ts";
+import type { Read } from "./arguments.ts";
 import type { PhaseEntry } from "./phases.ts";
 import {
   scopesIn,
@@ -17,18 +18,20 @@ import {
   type ScopeState,
   type TaskScope,
 } from "./review-file.ts";
-import { isDecisions, type Decisions, type Runner } from "./settings-file.ts";
+import type { Decisions, Runner } from "./settings-file.ts";
 import { DIGIT } from "./text.ts";
 
-const ENTRIES = ["issue", "pr"] as const;
+export const ENTRIES = ["issue", "pr"] as const;
 
 export type Entry = (typeof ENTRIES)[number];
 
-const RUN_MODES = ["ask", "normal", "express", "driven"] as const;
+export const RUN_MODES = ["ask", "normal", "express", "driven"] as const;
 
 export type RunMode = (typeof RUN_MODES)[number];
 
-export type Delivery = Exclude<Decisions, "ask">;
+export const DELIVERIES = ["issue", "pr"] as const satisfies readonly Decisions[];
+
+export type Delivery = (typeof DELIVERIES)[number];
 
 export type DesignSession =
   | { readonly runner: Extract<Runner, "agy">; readonly conversationId: string }
@@ -119,22 +122,6 @@ export type RunState = {
   readonly review: ReviewDir;
 };
 
-const POSITIVE = /^[1-9][0-9]*$/u;
-
-const VALUE_FLAGS = [
-  "--entry",
-  "--base",
-  "--level",
-  "--source",
-  "--head",
-  "--issue",
-  "--pr",
-  "--mode",
-  "--decisions",
-] as const;
-
-const NUMBER_FLAGS = ["--issue", "--pr"] as const;
-
 const TAKES: Readonly<Record<Entry, string>> = {
   issue: "begin --entry issue takes --issue, --mode and, unless --mode is ask, --decisions",
   pr: "begin --entry pr takes --pr, --head and --mode normal or express",
@@ -145,7 +132,8 @@ const isEntry = (word: string): word is Entry => (ENTRIES as readonly string[]).
 const isRunMode = (word: string): word is RunMode =>
   (RUN_MODES as readonly string[]).includes(word);
 
-const isDelivery = (word: string): word is Delivery => isDecisions(word) && word !== "ask";
+const isDelivery = (word: string): word is Delivery =>
+  (DELIVERIES as readonly string[]).includes(word);
 
 const isPrMode = (word: unknown): word is PrMode => word === "normal" || word === "express";
 
@@ -156,83 +144,40 @@ const askedOf = (mode: RunMode, decisions: Delivery | null): Asked | null => {
   return decisions === null ? null : { mode, decisions };
 };
 
-const isValueFlag = (word: string): boolean => (VALUE_FLAGS as readonly string[]).includes(word);
-
-export const beginFlags = (args: readonly string[]): RunFields | string => {
-  const given = new Map<string, string>();
-  for (let i = 0; i < args.length; i += 1) {
-    const word = args[i] ?? "";
-    if (!isValueFlag(word)) {
-      return `begin: ${word} is not a flag`;
-    }
-    if (given.has(word)) {
-      return `begin: ${word} given twice`;
-    }
-    const value = args[i + 1];
-    if (value === undefined) {
-      return `begin: ${word} needs a value`;
-    }
-    given.set(word, value);
-    i += 1;
-  }
-  const entry = given.get("--entry") ?? "";
-  if (!isEntry(entry)) {
-    return "begin needs --entry issue or pr";
-  }
-  const base = given.get("--base");
-  if (base === undefined) {
-    return "begin needs --base a branch";
-  }
-  const level = given.get("--level") ?? "";
-  if (!isLevel(level)) {
-    return "begin needs --level standard or high";
-  }
-  const source = given.get("--source") ?? "";
-  if (!isSource(source)) {
-    return "begin needs --source file, override or default";
-  }
-  for (const flag of NUMBER_FLAGS) {
-    const value = given.get(flag);
-    if (value !== undefined && !POSITIVE.test(value)) {
-      return `begin needs ${flag} a positive integer`;
-    }
-  }
-  const mode = given.get("--mode") ?? "";
-  if (!isRunMode(mode)) {
-    return "begin needs --mode ask, normal, express or driven";
-  }
-  const decisions = given.get("--decisions");
-  if (decisions !== undefined && !isDelivery(decisions)) {
-    return "begin needs --decisions issue or pr";
-  }
-  const shared = { base, level, source };
-  const issue = given.get("--issue");
-  const pr = given.get("--pr");
-  const head = given.get("--head");
-  if (entry === "issue") {
-    const asked = askedOf(mode, decisions ?? null);
-    return asked === null || issue === undefined || pr !== undefined || head !== undefined
-      ? TAKES.issue
-      : { entry, ...shared, issue: Number(issue), ...asked, designSession: null };
-  }
-  return !isPrMode(mode) ||
-    pr === undefined ||
-    head === undefined ||
-    issue !== undefined ||
-    decisions !== undefined
-    ? TAKES.pr
-    : { entry, ...shared, pr: Number(pr), head, mode };
+export type BeginFlags = {
+  readonly "--entry": Entry;
+  readonly "--base": string;
+  readonly "--level": Level;
+  readonly "--source": Source;
+  readonly "--pr": number | null;
+  readonly "--head": string | null;
+  readonly "--issue": number | null;
+  readonly "--mode": RunMode;
+  readonly "--decisions": Delivery | null;
 };
 
-export const designSessionArgs = (args: readonly string[]): DesignSession | string => {
-  const [runner, id] = args;
-  if (args.length === 2 && runner === "agy" && id !== undefined && id.trim() !== "") {
-    return { runner, conversationId: id };
+export const beginFields = (given: BeginFlags): Read<RunFields> => {
+  const { "--entry": entry, "--issue": issue, "--pr": pr, "--head": head } = given;
+  const { "--mode": mode, "--decisions": decisions } = given;
+  const shared = { base: given["--base"], level: given["--level"], source: given["--source"] };
+  if (entry === "issue") {
+    const asked = askedOf(mode, decisions);
+    return asked === null || issue === null || pr !== null || head !== null
+      ? { problem: TAKES.issue }
+      : { value: { entry, ...shared, issue, ...asked, designSession: null } };
   }
-  if (args.length === 1 && runner === "claude") {
-    return { runner, conversationId: null };
+  return !isPrMode(mode) || pr === null || head === null || issue !== null || decisions !== null
+    ? { problem: TAKES.pr }
+    : { value: { entry, ...shared, pr, head, mode } };
+};
+
+export const designSessionOf = (runner: Runner, id: string | null): Read<DesignSession> => {
+  if (runner === "agy" && id !== null && id.trim() !== "") {
+    return { value: { runner, conversationId: id } };
   }
-  return "design-session needs agy <conversationId> or claude";
+  return runner === "claude" && id === null
+    ? { value: { runner, conversationId: null } }
+    : { problem: "design-session needs agy <conversationId> or claude" };
 };
 
 export const HEAD_LINE = new RegExp(`^Closes #${DIGIT}+\\s*$`, "u");

@@ -235,7 +235,7 @@ test("run refuses while the Mac sleeps on AC power and issues are left", () => {
 test("run explains the issues in order, reads no usage, and closes none", () => {
   setup({ issues: [decision(12, "risky move"), decision(4)] });
   assert.deepEqual(printed(["run"], executables), {
-    status: "done",
+    status: "ok",
     explained: [
       {
         number: 4,
@@ -550,7 +550,7 @@ test("a failed issue is reported and not tried again, and a second run skips wha
 test("0 issues are done with no reading and no explanation, whatever the Mac's sleep value", () => {
   setup({ ac: 1 });
   assert.deepEqual(printed(["run"]), {
-    status: "done",
+    status: "ok",
     explained: [],
     failed: [],
     deleted: 0,
@@ -730,7 +730,7 @@ test("a comment that cannot be deleted is tried once and named, and the next run
     power: "ac",
   });
   assert.deepEqual(printed(["run"]), {
-    status: "done",
+    status: "ok",
     explained: [],
     failed: [],
     deleted: 1,
@@ -797,7 +797,11 @@ test("an unknown argument or a refused selection is a usage error", () => {
   ]) {
     const result = ran(args);
     assert.equal(result.status, 1, args.join(" "));
-    assert.match(result.stderr, /^usage: explain\.sh check/u);
+    assert.match(
+      result.stderr,
+      args[0] === "run" ? /^usage: explain\.sh run / : /^usage: explain\.sh check /u,
+      args.join(" "),
+    );
   }
   assert.deepEqual(calls(), []);
 });

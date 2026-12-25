@@ -2,8 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { scopeState } from "../plugins/annetaan/scripts/pure/review-file.ts";
 import {
-  beginFlags,
+  beginFields,
   parseRecord,
+  designSessionOf,
+  type BeginFlags,
   type IssueRun,
   type PrRun,
   type RunRecord,
@@ -43,31 +45,83 @@ const parsed = (
   changed: Readonly<Record<string, unknown>> = {},
 ): RunRecord | null => parseRecord(JSON.stringify({ ...record, ...changed }));
 
-const COMMON = ["--base", "main", "--level", "high", "--source", "file"];
-const FROM_ISSUE = ["--entry", "issue", "--issue", "5", ...COMMON];
-const FROM_PR = ["--entry", "pr", "--pr", "7", "--head", "feat/x", ...COMMON];
+const COMMON = { "--base": "main", "--level": "high", "--source": "file" } as const;
+const FROM_ISSUE = {
+  ...COMMON,
+  "--entry": "issue",
+  "--issue": 5,
+  "--pr": null,
+  "--head": null,
+} as const;
+const FROM_PR = {
+  ...COMMON,
+  "--entry": "pr",
+  "--issue": null,
+  "--pr": 7,
+  "--head": "feat/x",
+  "--decisions": null,
+} as const;
 
-test("parseRecord reads back what beginFlags gives for each entry and mode, nothing added or dropped", () => {
-  const cases: readonly (readonly [readonly string[], RunRecord])[] = [
-    [[...FROM_ISSUE, "--mode", "ask"], { ...ISSUE, mode: "ask", decisions: null }],
+test("parseRecord reads back what beginFields gives for each entry and mode, nothing added or dropped", () => {
+  const cases: readonly (readonly [BeginFlags, RunRecord])[] = [
+    [
+      { ...FROM_ISSUE, "--mode": "ask", "--decisions": null },
+      { ...ISSUE, mode: "ask", decisions: null },
+    ],
     ...(["normal", "express", "driven"] as const).flatMap((mode) =>
-      (["issue", "pr"] as const).map((decisions): readonly [readonly string[], RunRecord] => [
-        [...FROM_ISSUE, "--mode", mode, "--decisions", decisions],
+      (["issue", "pr"] as const).map((decisions): readonly [BeginFlags, RunRecord] => [
+        { ...FROM_ISSUE, "--mode": mode, "--decisions": decisions },
         { ...ISSUE, mode, decisions },
       ]),
     ),
-    ...(["normal", "express"] as const).map((mode): readonly [readonly string[], RunRecord] => [
-      [...FROM_PR, "--mode", mode],
+    ...(["normal", "express"] as const).map((mode): readonly [BeginFlags, RunRecord] => [
+      { ...FROM_PR, "--mode": mode },
       { ...PR, mode },
     ]),
   ];
   for (const [flags, record] of cases) {
-    const fields = beginFlags(flags);
-    assert.ok(typeof fields !== "string", flags.join(" "));
-    const begun = { start: START, ...fields, phases: record.phases };
+    const fields = beginFields(flags);
+    assert.ok("value" in fields, JSON.stringify(flags));
+    const begun = { start: START, ...fields.value, phases: record.phases };
     assert.deepEqual(begun, record);
     const text = JSON.stringify(begun);
     assert.equal(JSON.stringify(parseRecord(text)), text);
+  }
+});
+
+test("beginFields names the flags of the entry when one is missing or belongs to the other entry", () => {
+  const issue = "begin --entry issue takes --issue, --mode and, unless --mode is ask, --decisions";
+  const pr = "begin --entry pr takes --pr, --head and --mode normal or express";
+  const cases: readonly (readonly [BeginFlags, string])[] = [
+    [{ ...FROM_ISSUE, "--mode": "normal", "--decisions": null }, issue],
+    [{ ...FROM_ISSUE, "--mode": "ask", "--decisions": "pr" }, issue],
+    [{ ...FROM_ISSUE, "--mode": "ask", "--decisions": null, "--issue": null }, issue],
+    [{ ...FROM_ISSUE, "--mode": "ask", "--decisions": null, "--pr": 7 }, issue],
+    [{ ...FROM_PR, "--mode": "driven" }, pr],
+    [{ ...FROM_PR, "--mode": "normal", "--head": null }, pr],
+    [{ ...FROM_PR, "--mode": "normal", "--issue": 5 }, pr],
+    [{ ...FROM_PR, "--mode": "normal", "--decisions": "issue" }, pr],
+  ];
+  for (const [flags, problem] of cases) {
+    assert.deepEqual(beginFields(flags), { problem }, JSON.stringify(flags));
+  }
+});
+
+test("designSessionOf takes agy with an id that is not blank, or claude alone", () => {
+  assert.deepEqual(designSessionOf("agy", "c-1"), {
+    value: { runner: "agy", conversationId: "c-1" },
+  });
+  assert.deepEqual(designSessionOf("claude", null), {
+    value: { runner: "claude", conversationId: null },
+  });
+  for (const [runner, id] of [
+    ["agy", null],
+    ["agy", "  "],
+    ["claude", "c-1"],
+  ] as const) {
+    assert.deepEqual(designSessionOf(runner, id), {
+      problem: "design-session needs agy <conversationId> or claude",
+    });
   }
 });
 

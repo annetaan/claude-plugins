@@ -32,6 +32,10 @@ import {
   previousBody,
   recordedBy,
 } from "../plugins/annetaan/skills/pr-humans/scripts/pure/record.ts";
+import {
+  parseNumbers,
+  targetsOf,
+} from "../plugins/annetaan/skills/pr-humans/scripts/pure/targets.ts";
 
 const script = join(
   import.meta.dirname,
@@ -838,6 +842,30 @@ test("post stops when only another account recorded the pull request", () => {
   assert.doesNotMatch(ghCalls(), /-X (?:PATCH|POST)/u);
 });
 
+test("parseNumbers reads a number or a range, with or without #, either way round", () => {
+  assert.deepEqual(parseNumbers("#7"), [7]);
+  assert.deepEqual(parseNumbers("3-5"), [3, 4, 5]);
+  assert.deepEqual(parseNumbers("#5-#3"), [3, 4, 5]);
+  for (const word of ["", "x", "3-", "-3", "3-5-7"]) {
+    assert.equal(parseNumbers(word), null, word);
+  }
+});
+
+test("targetsOf sorts the numbers once each, takes --unrecorded alone as every one, and refuses nothing named", () => {
+  const none = { numbers: [], search: null, all: false, unrecorded: false };
+  const numbers = Object.freeze([5, 3, 5]);
+  assert.deepEqual(targetsOf({ ...none, numbers }), { value: { ...none, numbers: [3, 5] } });
+  assert.deepEqual(targetsOf({ ...none, unrecorded: true }), {
+    value: { ...none, all: true, unrecorded: true },
+  });
+  assert.deepEqual(targetsOf({ ...none, search: "x", unrecorded: true }), {
+    value: { ...none, search: "x", unrecorded: true },
+  });
+  assert.deepEqual(targetsOf(none), {
+    problem: "name pull requests, --search, --all or --unrecorded",
+  });
+});
+
 test("a usage error exits 1 with the usage text", () => {
   for (const args of [
     [],
@@ -849,7 +877,7 @@ test("a usage error exits 1 with the usage text", () => {
   ]) {
     const ran = prHumans(args);
     assert.equal(ran.code, 1, `${args.join(" ")}: ${ran.stderr}`);
-    assert.ok(ran.stderr.startsWith("pr-humans.sh: gather what"), ran.stderr);
+    assert.match(ran.stderr, /^usage: pr-humans\.sh [^]*\npr-humans: .+\n$/u);
     assert.equal(ghCalls(), "");
   }
 });

@@ -4,8 +4,8 @@ import {
   addedLines,
   buildReport,
   changedPaths,
+  checkOf,
   judge,
-  parseArgs,
   type Entry,
   type Scanned,
 } from "../plugins/annetaan/skills/workflow/scripts/pure/comment-check.ts";
@@ -129,15 +129,17 @@ test("added lines from hunk headers", () => {
   assert.deepEqual(addedLines(diff), new Set([2, 5, 6]));
 });
 
-test("arguments", () => {
-  assert.deepEqual(parseArgs([]), { library: false, every: false, ref: "HEAD" });
-  assert.deepEqual(parseArgs(["--library"]), { library: true, every: false, ref: "HEAD" });
-  assert.deepEqual(parseArgs(["--all"]), { library: false, every: true, ref: "HEAD" });
-  assert.deepEqual(parseArgs(["main"]), { library: false, every: false, ref: "main" });
-  assert.deepEqual(parseArgs(["--library", "main"]), { library: true, every: false, ref: "main" });
-  for (const argv of [["--bogus"], ["a", "b"], ["--all", "HEAD"]]) {
-    assert.equal(parseArgs(argv), null, argv.join(" "));
-  }
+test("checkOf checks against HEAD without a ref, and takes no ref with every file", () => {
+  assert.deepEqual(checkOf(true, false, null), {
+    value: { library: true, every: false, ref: "HEAD" },
+  });
+  assert.deepEqual(checkOf(false, false, "main"), {
+    value: { library: false, every: false, ref: "main" },
+  });
+  assert.deepEqual(checkOf(false, true, null), {
+    value: { library: false, every: true, ref: "HEAD" },
+  });
+  assert.deepEqual(checkOf(false, true, "HEAD"), { problem: "--all takes no ref: HEAD" });
 });
 
 test("report buckets and status", () => {

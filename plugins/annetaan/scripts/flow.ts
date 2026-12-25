@@ -20,33 +20,46 @@ import {
   IMPOSSIBLE_FILE,
   IMPOSSIBLE_REASONS,
   expandMissing,
-  impossibleFlags,
   modelSignature,
   upsertImpossibleEntry,
   type ImpossibleEntry,
-  type ImpossibleFlags,
+  type ImpossibleReason,
 } from "./pure/impossible.ts";
 import { cutStanceOf, readCutMark, type CutStance } from "./pure/cut.ts";
 import { diffLines, headingsOf, type Mention, phraseHits, retiredNames } from "./pure/mentions.ts";
 import { firstFree, stampOf } from "./pure/reports.ts";
 import { DIGIT, splitLines, squeeze } from "./pure/text.ts";
 import {
-  ended,
-  entry,
   Failure,
   statusLine,
   stop,
   Stopped,
   UsageError,
+  type Output,
   type StatusObject,
 } from "./status.ts";
+import { called, settled, start } from "./command-line.ts";
+import {
+  command,
+  many,
+  matching,
+  oneOf,
+  optional,
+  required,
+  some,
+  text,
+  type Form,
+  type Kind,
+} from "./pure/arguments.ts";
+import { RUNNERS } from "./pure/settings-file.ts";
 import { stampedIn } from "./work-reports.ts";
 import { includeIgnored } from "./include-copy.ts";
 import {
   AGENTS,
+  LEVELS,
   LEVEL_SEATS,
   SEATS,
-  isSeat,
+  SOURCES,
   levelSeats,
   parseRecordLine,
   recordLine,
@@ -69,6 +82,7 @@ import {
   type FiledIssue,
 } from "./pure/decisions-file.ts";
 import {
+  CALLED_KINDS,
   PROMPT_KINDS,
   promptCall,
   type PromptCall,
@@ -87,7 +101,6 @@ import {
 } from "./pure/phases.ts";
 import { mergeAfterChecks, readMerge } from "./pr-merge.ts";
 import { field } from "./pure/json.ts";
-import { mergeFlags } from "./pure/pr-checks.ts";
 import {
   DISAGREE,
   draftText,
@@ -95,7 +108,6 @@ import {
   fields,
   isScope,
   lintReasons,
-  noSuchScope,
   nothingToJudge,
   MENTIONS_FILE,
   openSummary,
@@ -125,8 +137,11 @@ import {
   type JudgementFault,
 } from "./pure/round-file.ts";
 import {
-  beginFlags,
-  designSessionArgs,
+  beginFields,
+  DELIVERIES,
+  designSessionOf,
+  ENTRIES,
+  RUN_MODES,
   nextStep,
   parseRecord,
   HEAD_LINE,
@@ -139,229 +154,6 @@ import {
   type RunFiles,
   type RunRecord,
 } from "./pure/run-record.ts";
-
-const USAGE = `usage: flow.sh <subcommand> ...      <WT>, <file>, <probe dir> and <judgement file> are absolute paths;
-                                      <scope> is task-<k> or merge; <seat> is a or b
-Every subcommand prints one JSON object with "status" and exits 0. A "stop" carries "reason" and "message".
-Exit 1 means a usage error or an unexpected failure.
-
-flow.sh run <WT> <seat> <probe dir>
-  Snapshot the working tree of <WT>, put the seat's worktree at the snapshot, copy <probe dir>/tree over it and
-  run <probe dir>/run.sh there. The seat keeps its ignored files, such as installed dependencies, between runs.
-  ok    {"status":"ran","seat","snapshot","exit","lines","output"}, output the last 40 lines
-  stop  outside (<probe dir> is not under <WT>/work-reports/), no-script (no run.sh), busy (another run holds
-        the seat), unknown (<WT> is no worktree of a clone), snapshot
-flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <source>
-              [--pr <n> --head <branch>] [--issue <n>] --mode <mode> [--decisions <issue|pr>]
-  Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
-  name it <stamp>-<start>, with -2 and on when the work-reports/ of a worktree of the clone, the main one
-  included, already holds that name, under the clone lock. Write the start, the entry's fields and the phases (a
-  run from an issue opens design) to run.json. issue takes --issue, --mode ask, normal,
-  express or driven, and --decisions in every mode but ask; pr takes --pr, --head and --mode normal or express.
-  mode is who the run asks; driven is an express run whose issue.sh take printed driven true.
-  The entry's fields are "entry","base","level","source" and then
-  issue: "issue","mode","decisions" (null in mode ask),"designSession" (null until flow.sh design-session)
-  pr:    "pr","head","mode"
-  ok    {"status":"ok","start","workdir",<the entry's fields>,"phases"}
-  stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)
-flow.sh status <WT>
-  ok    {"status":"ok","start",<the entry's fields, as begin prints them>,"phases","workdir","branch",
-        "agents","seats","progress","dirty","merging","tasks","next","files","scope"}; progress is the commits since the start; dirty is true when
-        git status shows a change, merging when MERGE_HEAD exists; tasks is the names of the ### <k>. headings
-        under ## Tasks in plan.md, null when plan.md is missing or does not lint; next is the step to run, one of
-        design, design-file, plan-file, design-review, open-questions, detail, bring-base-in, merge-task,
-        implement, seats, verify, respond, round-cap, commit, push, decisions and done, never decisions
-        when decisions is null; a task is done once its scope is approved and committed, counted as the smaller of
-        the approved task scopes and the commits since the start; the steps of a task run in task-<k> for the
-        first task not done, detail first when k is 2 or more and detail/task-<k>.md is missing; once
-        not-approved.md exists the first task not done goes to commit while the tree is dirty, and then to the
-        finish steps, and no later task runs; files.notApproved is its path or null, files.plan the path of
-        plan.md or null, files.details the paths of detail/task-<k>.md in order; scope is task-<k> or merge
-        while the run is in one,
-        and then also "round" (the next round),"cap","verdict" (the last one),"open":[{"id","stood","reply"}],
-        "seatFiles" (the seats whose file of the next round exists) and "evidence" (whether the evidence
-        file the next round reads exists)
-  stop  no-run
-flow.sh design-session <WT> <runner> [<conversationId>]
-  Record which runner the design session is on, agy with its conversationId or claude; a later call replaces
-  an earlier one. It closes the design phase. A run from a pull request has no design session and exits 1.
-  ok    {"status":"ok","designSession"}
-  stop  no-run
-flow.sh lint <file>
-  Check a seat file, a reply, an evidence file, a decisions.md or a plan.md (see Files below). It reads the
-  file, the files beside it (design.md beside a decisions.md) and the work directory's mentions.json, nothing
-  else. Fix the file by each reason's fix until ok is true.
-  ok    {"status":"ok","ok","kind","reasons":[{"code","fix"}...]}; kind is seat, reply, evidence, decisions,
-        plan, or null with the code name for any other file name, a round file among them; a plan.md fails
-        with tasks (no ## Tasks, or no task under it), number (the tasks do not count 1, 2 and on) and reason
-        (a task heading not followed by a Reason: line)
-  stop  no-file
-flow.sh find <WT> <phrase>...
-  Search the Markdown files git tracks or does not ignore in <WT> for each phrase, any run of spaces and line
-  breaks matching any other. line is where the match starts, text the lines it spans.
-  ok    {"status":"ok","hits":[{"phrase","path","line","text"}...]}
-flow.sh mentions <WT>
-  Take the names git diff <start> removed from Markdown: a backticked name of a removed line that no added line
-  and no file other than Markdown holds, and a removed heading no Markdown file has any more. Find each as flow.sh find
-  does, and write the hits to mentions.json in the work directory. An evidence file linted beside it judges
-  each path and name of the hits under ## Mentions.
-  ok    {"status":"ok","names":[<name>...],"hits":[{"name","path","line","text"}...],"file"}
-  stop  no-run
-flow.sh seats <WT> <scope>
-  Check the handover, then write the seat prompt of round <r> of each seat the level runs that has no seat file
-  of round <r> yet, seat a's first. An empty prompts means every seat has reported: run verify.
-  ok    {"status":"ok","scope","round","prompts":[<prompt entry> with "seat"...]}
-  stop  no-run, committed (task-<k>: <k> or more commits since the start; merge: MERGE_HEAD is gone),
-        no-change (task-<k>: a clean tree), no-evidence with "file" (round 1 only: the evidence file is
-        missing); none writes a prompt
-flow.sh verify <WT> <scope> [--fallback <seat>]...
-  Run again the command of every finding the last round left open and of every finding in the seat files of
-  the next round of each seat the level runs, seat a's first, and write drafts/<scope>-round-<r>.md. Exit 0 is
-  resolved, non-zero stands, and stands again when the finding stood before. When the round holds nothing to
-  judge (no new finding, every earlier finding resolved, a seat file from every seat, each with ## Not run
-  None.), write drafts/<scope>-round-<r>-judgement.md with Seats: from the level and every section None., and
-  run round on it. --fallback names a seat of the level started on its fallback, once each.
-  ok    {"status":"ok","scope","round","draft","dropouts",
-        "earlier":[{"id","command","exit","output","state","reply"}],
-        "new":[{"id","seat","number","title","command","exit","output"}],
-        "dropped":[{"seat","number","title","command","why"}],"judged"}; judged is what round printed, ok or
-        stop, or null when the round holds something to judge
-  stop  no-run; an earlier finding whose command cannot be run again exits 1 and writes no draft
-flow.sh round <WT> <scope> <judgement file>
-  Write review/<scope>-round-<r>.md from drafts/<scope>-round-<r>.md and the judgement file (see Files below),
-  with its verdict: approve when nothing is kept, no earlier finding stands and the evidence of the latest code
-  change exists, otherwise changes-requested. Then write the prompt of the next turn: commit on approve,
-  respond on changes-requested below the cap, none at the cap.
-  ok    {"status":"ok","round","verdict","open","cap","prompt"}; prompt is a prompt entry or null
-  stop  no-run, no-draft (run verify first), judgement with "line","why","fix" (why is shape, unknown-id,
-        twice, not-disagree, no-reason or unjudged; fix that line and run round again), no-evidence with "file";
-        none writes a prompt
-flow.sh record <WT>
-  Write changes.diff, git diff origin/<base>...HEAD, to the work directory. Then write the pull request head,
-  Closes #<issue>, when the run has an issue, then one Phase: line per closed phase and the Level: line at the
-  end of log.md,
-  Level: <level> (<source>) · design <agy|claude|none> · tasks <n> · rounds <n> · findings <n>, where design is
-  the runner design-session recorded last, none without a design session, tasks the task scopes with a round
-  file, rounds their round files and findings the new findings of those rounds. It closes the finish phase.
-  ok    {"status":"ok","line","phases","diff"}; diff is the path of changes.diff
-  stop  no-run, no-log, no-review
-flow.sh prompt <WT> <kind> [<scope>]
-  Write the prompt of one sub-agent call from prompts/<kind>.md to prompts/ of the work directory, and make the
-  Scratch: directory it names, scratch/design or scratch/work. report, design, design-review and decisions take
-  no scope; work, again, respond, commit and detail take one. detail needs task-<k> with k of 2 or more,
-  design-review a run from an issue, decisions a run begun with --decisions issue or pr.
-  design reads the labels and the comments of the run's issue with gh, and exits 1 with no prompt when the read
-  fails; no other kind reads GitHub. Its prompt carries the line
-  Cut: allowed      in a run whose mode is driven, when the issue is not labelled planned and was
-                    never cut
-  Cut once:         in any run, when the issue carries the comment **[plan-issues]** Cut
-  It opens and closes the phases the kind starts and ends; detail opens and closes none.
-  ok    {"status":"ok","path","agent","model","effort","fallback"}; agent, model, effort and fallback are
-        null for again and respond, which only a live session takes; design and design-review add "tree",
-        the lines of git status --porcelain in <WT>
-  stop  no-run
-A prompt entry is {"kind","path","agent","model","effort","fallback"}, as prompt prints it, with its kind.
-flow.sh decisions <WT> <pr>
-  File one issue labelled decision per entry of decisions.md, each pointing at pull request #<pr>, write each
-  to decisions.json, and skip the entries decisions.json lists. None. files nothing. Every ok writes
-  decisions.json, [] when nothing was filed. Then put the section
-  ## Decision issues, one line - #<number> <title> per issue of decisions.json, into the body of #<pr> right
-  after its Closes #<issue> line, or in place of the section it already holds. A run begun
-  with --decisions pr files no issue and creates no label: it puts the section ## Run decisions, one
-  ### <title> per entry with its Area: line and its four parts as #### headings, into the body of #<pr> the
-  same way, in place of the section up to the next # or ## heading or Phase: or Level: line, then writes
-  decisions.json as []. None. calls no gh. A run in mode ask or from a pull request exits 1 before any gh call.
-  ok    {"status":"ok","filed":[{"title","number","url"}...],"reported":[<title>...],"body"}, filed with
-        earlier runs included, reported the titles a pr run put in the body, [] with --decisions issue; body is
-        written, unchanged, or none when nothing is filed or reported and gh is not called
-  stop  no-run, no-decisions, malformed with "reasons":[{"code","fix"}...] before any gh call, gh (with
-        "filed" when gh pr view or gh pr edit failed after the filing; a pr run writes no decisions.json)
-flow.sh merge <WT> <pr> [--wait <seconds>] [--ceiling <seconds>]
-  Merge pull request #<pr> of a run from an issue into its base once every check on it passes. --wait is how long to
-  wait for a first check to register, --ceiling how long to wait for every check to finish, by default the job
-  timeouts of the workflows that run on the pull request plus 30 minutes, both capped by
-  CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS. It leaves the issue, the worktree and the branches alone. In a run
-  whose mode is driven, it reads the issue once more after the checks settled and stops not-driven, with nothing
-  merged and the pull request left open, unless the issue is assigned to your login alone and carries driving
-  and no doing. A run from a pull request exits 1.
-  conflict is a pull request that conflicts with its base before the checks, or once GitHub refused the merge
-  because the base moved while the checks ran.
-  ok    {"status":"merged","pr","method"}
-  stop  no-run, not-the-pr (the head is not the branch of <WT> or the base is not the run's), draft, review,
-        conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, not-driven,
-        merge-failed
-flow.sh impossible <WT> --reason <reason> [--check <text>] [--missing <text>]
-  Under the clone lock, add /IMPOSSIBLE.md to the clone's info/exclude, then append the run's entry to
-  IMPOSSIBLE.md in the main worktree, or replace the entry whose Report: names the same work directory.
-  <reason> is ${IMPOSSIBLE_REASONS.join(", ")}. --check defaults to the findings
-  review/ leaves open, and --missing vague, check or model stands for its sentence. The heading of the entry names
-  #<issue> and the first # heading of design.md, or #<issue> alone before there is a design. Model: is the design
-  runner and the models the run's level gives the worker and the seats.
-  A run from a pull request exits 1.
-  ok    {"status":"ok","path","action","entry"}; action is appended or updated; entry has "date","request",
-        "level","source","runner","model","reason","check","missing","report"
-  stop  unknown, no-run
-
-Files. A section with nothing in it reads None. alone. Lines inside a code fence are no heading and no entry.
-seat file <scope>-round-<r>-<seat>.md
-  # <title>
-  ## Findings
-  ### 1. <title>
-  Command: \`<plugin>/scripts/flow.sh run <WT> <seat> <probe dir>\`
-  Printed: exit <n>, <the decisive lines>
-  Required: <what the design or its criteria require>
-  ## Not run
-  - <entry>: <why>
-evidence file <scope>-evidence.md or <scope>-round-<r>-evidence.md
-  # <title>
-  ## Acceptance criteria
-  - changes: <criterion>         or keeps:
-    - before: <output>           optional, the run before the change
-    - ran: <command>
-    - saw: <output>              or - not run: <why>, for a missing environment only
-  ## Flows                       optional, entries as above with no label
-  ## Reproduced first            optional
-  - ran: <command>
-    - saw: <output>
-  ## Mentions                    optional, one bullet per path and name of mentions.json
-  - \`<path>\` \`<name>\`: unchanged: <why it still holds>    or fixed: <what changed>
-reply <scope>-round-<r>-reply.md, beside its round file
-  # <title>
-  - R<r>.<n> fixed: <what changed>. ran: <command>; saw: <output>; siblings: <command>; saw: <output>
-  - R<r>.<n> disagree: <reason>
-  A stands again finding's line also carries assumed: <what both answers took for granted>.
-decisions.md
-  # Decisions
-  ## <title>
-  Area: technology, infrastructure, database, delivery or question, one question entry per line of
-  design.md that starts with Answered: and ends with (by model)
-  ### What was decided
-  ### Other options and why this one
-  ### Where it landed
-  - \`<path>\`
-  ### To overturn it
-  \`\`\`text
-  /annetaan:workflow <the full request>
-  \`\`\`
-plan.md, beside design.md
-  ## Tasks
-  ### 1. <name, the commit subject>
-  Reason: <what a reviewer can judge in this task without reading the others>, or whole for one task
-  <what the task delivers of design.md>
-  ### 2. <name>
-judgement file drafts/<scope>-round-<r>-judgement.md
-  Seats: <the model each seat ran on>
-  ## Keep
-  - R<r>.<n>, R<r>.<m>
-    Required: <text>
-    Breaks: <text>
-  ## Drop
-  - R<r>.<n>: <reason>
-  ## Earlier
-  - R<i>.<j> stands: <reason>    or resolved: <reason>, for a draft line marked ; reply: disagree
-  ## Not run
-  - <entry>
-`;
 
 const PLUGIN = dirname(import.meta.dirname);
 const SKILLS = join(PLUGIN, "skills");
@@ -504,7 +296,7 @@ const runProbe = (wt: string, seat: Seat, given: string): StatusObject => {
       const result = run(["bash", "-c", 'exec bash "$1" 2>&1', "probe", script], { cwd: path });
       const lines = splitLines(result.stdout);
       return {
-        status: "ran",
+        status: "ok",
         seat,
         snapshot: snap,
         exit: result.code,
@@ -732,20 +524,6 @@ const workdirReview = (workdir: string): ReviewDir =>
     ...mdFiles(join(workdir, "review"), "review"),
     ...mdFiles(join(workdir, "drafts"), "drafts"),
   ]);
-
-const requireScope = (word: string): Scope => {
-  if (!isScope(word)) {
-    throw new Failure(noSuchScope(word));
-  }
-  return word;
-};
-
-const requireSeat = (word: string): Seat => {
-  if (!isSeat(word)) {
-    throw new Failure(`no such seat: ${word}`);
-  }
-  return word;
-};
 
 const status = (wt: string): StatusObject => {
   const { workdir, record } = currentRun(wt);
@@ -1358,7 +1136,7 @@ const rewriteBody = (
   return "written";
 };
 
-const mergeRun = (wt: string, m: number, flags: Readonly<Record<string, string>>): StatusObject => {
+const mergeRun = (wt: string, m: number, wait: number, ceiling: number | null): StatusObject => {
   const start = performance.now();
   const record = requireIssueRun(currentRun(wt).record, "merge");
   const { main, branch } = gitFacts(wt, record.start);
@@ -1375,18 +1153,17 @@ const mergeRun = (wt: string, m: number, flags: Readonly<Record<string, string>>
   if (field(read.pr, "isDraft") === true) {
     stop("draft", `#${m} is a draft: review did not approve it, and it is not merged`, { pr: m });
   }
-  const given = flags["--ceiling"];
   const method = mergeAfterChecks({
     main,
     m,
     base: record.base,
     read,
-    wait: Number(flags["--wait"] ?? 300),
-    ceiling: given === undefined ? null : Number(given),
+    wait,
+    ceiling,
     start,
     drivenIssue: record.mode === "driven" ? record.issue : null,
   });
-  return { status: "merged", pr: m, method };
+  return { status: "ok", pr: m, method };
 };
 
 const firstHeading = (path: string | null): string | null => {
@@ -1397,7 +1174,13 @@ const firstHeading = (path: string | null): string | null => {
   return line === undefined ? null : squeeze(line.slice(2)) || null;
 };
 
-const impossible = (wt: string, flags: ImpossibleFlags): StatusObject => {
+type Impossible = {
+  readonly reason: ImpossibleReason;
+  readonly check: string | null;
+  readonly missing: string | null;
+};
+
+const impossible = (wt: string, given: Impossible): StatusObject => {
   requireLiveWt(wt);
   const { workdir, record: begunRecord } = currentRun(wt);
   const runRecord = requireIssueRun(begunRecord, "impossible");
@@ -1411,9 +1194,9 @@ const impossible = (wt: string, flags: ImpossibleFlags): StatusObject => {
     source: runRecord.source,
     runner,
     model: modelSignature(runRecord.level, runner),
-    reason: flags.reason,
-    check: squeeze(flags.check ?? "") || openSummary(workdirReview(workdir)),
-    missing: expandMissing(flags.missing),
+    reason: given.reason,
+    check: squeeze(given.check ?? "") || openSummary(workdirReview(workdir)),
+    missing: expandMissing(given.missing),
     report: `work-reports/${basename(workdir)}`,
   };
   return withCloneLock(main, (): StatusObject => {
@@ -1425,136 +1208,347 @@ const impossible = (wt: string, flags: ImpossibleFlags): StatusObject => {
   });
 };
 
-const PR_NUMBER = /^[1-9][0-9]*$/u;
+const absolute = (shown: string): Kind<string> =>
+  matching(shown, (path) => (path.startsWith("/") ? normPath(path) : null), "an absolute path");
 
-const SECONDS = /^[0-9]+$/u;
+const worktree = absolute("<WT>");
 
-const checked = (args: readonly string[]): void => {
-  const [sub, , third] = args;
-  const count = args.length;
-  const ok = ((): boolean => {
-    switch (sub) {
-      case "run":
-        return count === 4;
-      case "lint":
-      case "record":
-      case "mentions":
-        return count === 2;
-      case "begin":
-      case "impossible":
-        return count >= 2;
-      case "find":
-        return count >= 3;
-      case "status":
-        return count === 2;
-      case "design-session":
-        return count === 3 || count === 4;
-      case "verify":
-        return (
-          count >= 3 &&
-          count % 2 === 1 &&
-          args.slice(3).every((word, i) => (i % 2 === 0 ? word === "--fallback" : isSeat(word)))
-        );
-      case "seats":
-        return count === 3;
-      case "round":
-        return count === 4;
-      case "prompt":
-        return count === 3 || count === 4;
-      case "decisions":
-        return count === 3 && PR_NUMBER.test(third ?? "");
-      case "merge":
-        return PR_NUMBER.test(third ?? "");
-      default:
-        return false;
-    }
-  })();
-  if (!ok) {
-    throw new UsageError("");
-  }
-  const path = args[1] ?? "";
-  if (!path.startsWith("/")) {
-    throw new Failure(`<WT> and <file> must be absolute paths: ${path}`);
-  }
-  const judgement = args[3] ?? "";
-  if (sub === "round" && !judgement.startsWith("/")) {
-    throw new Failure(`<judgement file> must be an absolute path: ${judgement}`);
-  }
+const scope = matching("<scope>", (word) => (isScope(word) ? word : null), "task-<k> or merge");
+
+const positive = (shown: string): Kind<number> =>
+  matching(
+    shown,
+    (word) => (/^[1-9][0-9]*$/u.test(word) ? Number(word) : null),
+    "a positive integer",
+  );
+
+const seconds = matching(
+  "<seconds>",
+  (word) => (/^[0-9]+$/u.test(word) ? Number(word) : null),
+  "a whole number of seconds",
+);
+
+const FORM: Form<Output> = {
+  script: "flow",
+  lead: `<WT>, <file>, <probe dir> and <judgement file> are absolute paths; <scope> is task-<k> or merge;
+<seat> is a or b.
+Every subcommand prints one JSON object with "status" and exits 0. A "stop" carries "reason" and "message".
+Exit 1 means a usage error or an unexpected failure.
+A prompt entry is {"kind","path","agent","model","effort","fallback"}, as prompt prints it, with its kind.`,
+  commands: {
+    run: command({
+      about: `Snapshot the working tree of <WT>, put the seat's worktree at the snapshot, copy <probe dir>/tree over it and
+run <probe dir>/run.sh there. The seat keeps its ignored files, such as installed dependencies, between runs.
+ok    {"status":"ok","seat","snapshot","exit","lines","output"}, output the last 40 lines
+stop  outside (<probe dir> is not under <WT>/work-reports/), no-script (no run.sh), busy (another run holds
+      the seat), unknown (<WT> is no worktree of a clone), snapshot`,
+      takes: {
+        wt: required(worktree),
+        seat: required(oneOf(SEATS)),
+        probe: required(text("probe dir")),
+      },
+      flags: {},
+      run: ({ wt, seat, probe }) => statusLine(runProbe(wt, seat, probe)),
+    }),
+    begin: command({
+      about: `Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
+name it <stamp>-<start>, with -2 and on when the work-reports/ of a worktree of the clone, the main one
+included, already holds that name, under the clone lock. Write the start, the entry's fields and the phases (a
+run from an issue opens design) to run.json. issue takes --issue, --mode ask, normal,
+express or driven, and --decisions in every mode but ask; pr takes --pr, --head and --mode normal or express.
+mode is who the run asks; driven is an express run whose issue.sh take printed driven true.
+The entry's fields are "entry","base","level","source" and then
+issue: "issue","mode","decisions" (null in mode ask),"designSession" (null until flow.sh design-session)
+pr:    "pr","head","mode"
+ok    {"status":"ok","start","workdir",<the entry's fields>,"phases"}
+stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)`,
+      takes: { wt: required(worktree) },
+      flags: {
+        "--entry": required(oneOf(ENTRIES)),
+        "--base": required(text("branch")),
+        "--level": required(oneOf(LEVELS)),
+        "--source": required(oneOf(SOURCES)),
+        "--pr": optional(positive("<n>")),
+        "--head": optional(text("branch")),
+        "--issue": optional(positive("<n>")),
+        "--mode": required(oneOf(RUN_MODES)),
+        "--decisions": optional(oneOf(DELIVERIES)),
+      },
+      run: ({ wt, ...given }) => statusLine(begin(wt, settled(beginFields(given)))),
+    }),
+    status: command({
+      about: `ok    {"status":"ok","start",<the entry's fields, as begin prints them>,"phases","workdir","branch",
+      "agents","seats","progress","dirty","merging","tasks","next","files","scope"}; progress is the commits since the
+      start; dirty is true when git status shows a change, merging when MERGE_HEAD exists; tasks is the names of
+      the ### <k>. headings under ## Tasks in plan.md, null when plan.md is missing or does not lint; next is the
+      step to run, one of design, design-file, plan-file, design-review, open-questions, detail, bring-base-in,
+      merge-task, implement, seats, verify, respond, round-cap, commit, push, decisions and done, never decisions
+      when decisions is null; a task is done once its scope is approved and committed, counted as the smaller of
+      the approved task scopes and the commits since the start; the steps of a task run in task-<k> for the first
+      task not done, detail first when k is 2 or more and detail/task-<k>.md is missing; once not-approved.md
+      exists the first task not done goes to commit while the tree is dirty, and then to the finish steps, and no
+      later task runs; files.notApproved is its path or null, files.plan the path of plan.md or null,
+      files.details the paths of detail/task-<k>.md in order; scope is task-<k> or merge while the run is in one,
+      and then also "round" (the next round),"cap","verdict" (the last one),"open":[{"id","stood","reply"}],
+      "seatFiles" (the seats whose file of the next round exists) and "evidence" (whether the evidence file the
+      next round reads exists)
+stop  no-run`,
+      takes: { wt: required(worktree) },
+      flags: {},
+      run: ({ wt }) => statusLine(status(wt)),
+    }),
+    "design-session": command({
+      about: `Record which runner the design session is on, agy with its conversationId or claude; a later call replaces
+an earlier one. It closes the design phase. A run from a pull request has no design session and exits 1.
+ok    {"status":"ok","designSession"}
+stop  no-run`,
+      takes: {
+        wt: required(worktree),
+        runner: required(oneOf(RUNNERS)),
+        id: optional(text("conversationId")),
+      },
+      flags: {},
+      run: ({ wt, runner, id }) =>
+        statusLine(designSession(wt, settled(designSessionOf(runner, id)))),
+    }),
+    lint: command({
+      about: `Check a seat file, a reply, an evidence file, a decisions.md or a plan.md (see Files below). It reads the
+file, the files beside it (design.md beside a decisions.md) and the work directory's mentions.json, nothing
+else. Fix the file by each reason's fix until ok is true.
+ok    {"status":"ok","ok","kind","reasons":[{"code","fix"}...]}; kind is seat, reply, evidence, decisions,
+      plan, or null with the code name for any other file name, a round file among them; a plan.md fails
+      with tasks (no ## Tasks, or no task under it), number (the tasks do not count 1, 2 and on) and reason
+      (a task heading not followed by a Reason: line)
+stop  no-file`,
+      takes: { file: required(absolute("<file>")) },
+      flags: {},
+      run: ({ file }) => statusLine(lint(file)),
+    }),
+    find: command({
+      about: `Search the Markdown files git tracks or does not ignore in <WT> for each phrase, any run of spaces and line
+breaks matching any other. line is where the match starts, text the lines it spans.
+ok    {"status":"ok","hits":[{"phrase","path","line","text"}...]}`,
+      takes: { wt: required(worktree), phrases: some(text("phrase")) },
+      flags: {},
+      run: ({ wt, phrases }) => statusLine(find(wt, phrases)),
+    }),
+    mentions: command({
+      about: `Take the names git diff <start> removed from Markdown: a backticked name of a removed line that no added line
+and no file other than Markdown holds, and a removed heading no Markdown file has any more. Find each as flow.sh find
+does, and write the hits to mentions.json in the work directory. An evidence file linted beside it judges
+each path and name of the hits under ## Mentions.
+ok    {"status":"ok","names":[<name>...],"hits":[{"name","path","line","text"}...],"file"}
+stop  no-run`,
+      takes: { wt: required(worktree) },
+      flags: {},
+      run: ({ wt }) => statusLine(mentions(wt)),
+    }),
+    seats: command({
+      about: `Check the handover, then write the seat prompt of round <r> of each seat the level runs that has no seat file
+of round <r> yet, seat a's first. An empty prompts means every seat has reported: run verify.
+ok    {"status":"ok","scope","round","prompts":[<prompt entry> with "seat"...]}
+stop  no-run, committed (task-<k>: <k> or more commits since the start; merge: MERGE_HEAD is gone),
+      no-change (task-<k>: a clean tree), no-evidence with "file" (round 1 only: the evidence file is
+      missing); none writes a prompt`,
+      takes: { wt: required(worktree), scope: required(scope) },
+      flags: {},
+      run: (given) => statusLine(seatPrompts(given.wt, given.scope)),
+    }),
+    verify: command({
+      about: `Run again the command of every finding the last round left open and of every finding in the seat files of
+the next round of each seat the level runs, seat a's first, and write drafts/<scope>-round-<r>.md. Exit 0 is
+resolved, non-zero stands, and stands again when the finding stood before. When the round holds nothing to
+judge (no new finding, every earlier finding resolved, a seat file from every seat, each with ## Not run
+None.), write drafts/<scope>-round-<r>-judgement.md with Seats: from the level and every section None., and
+run round on it. --fallback names a seat of the level started on its fallback, once each.
+ok    {"status":"ok","scope","round","draft","dropouts",
+      "earlier":[{"id","command","exit","output","state","reply"}],
+      "new":[{"id","seat","number","title","command","exit","output"}],
+      "dropped":[{"seat","number","title","command","why"}],"judged"}; judged is what round printed, ok or
+      stop, or null when the round holds something to judge
+stop  no-run; an earlier finding whose command cannot be run again exits 1 and writes no draft`,
+      takes: { wt: required(worktree), scope: required(scope) },
+      flags: { "--fallback": many(oneOf(SEATS)) },
+      run: (given) => statusLine(verify(given.wt, given.scope, given["--fallback"])),
+    }),
+    round: command({
+      about: `Write review/<scope>-round-<r>.md from drafts/<scope>-round-<r>.md and the judgement file (see Files below),
+with its verdict: approve when nothing is kept, no earlier finding stands and the evidence of the latest code
+change exists, otherwise changes-requested. Then write the prompt of the next turn: commit on approve,
+respond on changes-requested below the cap, none at the cap.
+ok    {"status":"ok","round","verdict","open","cap","prompt"}; prompt is a prompt entry or null
+stop  no-run, no-draft (run verify first), judgement with "line","why","fix" (why is shape, unknown-id,
+      twice, not-disagree, no-reason or unjudged; fix that line and run round again), no-evidence with "file";
+      none writes a prompt`,
+      takes: {
+        wt: required(worktree),
+        scope: required(scope),
+        judgement: required(absolute("<judgement file>")),
+      },
+      flags: {},
+      run: (given) => statusLine(round(given.wt, given.scope, given.judgement)),
+    }),
+    record: command({
+      about: `Write changes.diff, git diff origin/<base>...HEAD, to the work directory. Then write the pull request head,
+Closes #<issue>, when the run has an issue, then one Phase: line per closed phase and the Level: line at the
+end of log.md,
+Level: <level> (<source>) · design <agy|claude|none> · tasks <n> · rounds <n> · findings <n>, where design is
+the runner design-session recorded last, none without a design session, tasks the task scopes with a round
+file, rounds their round files and findings the new findings of those rounds. It closes the finish phase.
+ok    {"status":"ok","line","phases","diff"}; diff is the path of changes.diff
+stop  no-run, no-log, no-review`,
+      takes: { wt: required(worktree) },
+      flags: {},
+      run: ({ wt }) => statusLine(record(wt)),
+    }),
+    prompt: command({
+      about: `Write the prompt of one sub-agent call from prompts/<kind>.md to prompts/ of the work directory, and make the
+Scratch: directory it names, scratch/design or scratch/work. report, design, design-review and decisions take
+no scope; work, again, respond, commit and detail take one. detail needs task-<k> with k of 2 or more,
+design-review a run from an issue, decisions a run begun with --decisions issue or pr.
+design reads the labels and the comments of the run's issue with gh, and exits 1 with no prompt when the read
+fails; no other kind reads GitHub. Its prompt carries the line
+Cut: allowed      in a run whose mode is driven, when the issue is not labelled planned and was
+                  never cut
+Cut once:         in any run, when the issue carries the comment **[plan-issues]** Cut
+It opens and closes the phases the kind starts and ends; detail opens and closes none.
+ok    {"status":"ok","path","agent","model","effort","fallback"}; agent, model, effort and fallback are
+      null for again and respond, which only a live session takes; design and design-review add "tree",
+      the lines of git status --porcelain in <WT>
+stop  no-run`,
+      takes: {
+        wt: required(worktree),
+        kind: required(oneOf(CALLED_KINDS)),
+        scope: optional(scope),
+      },
+      flags: {},
+      run: (given) => statusLine(prompt(given.wt, settled(promptCall(given.kind, given.scope)))),
+    }),
+    decisions: command({
+      about: `File one issue labelled decision per entry of decisions.md, each pointing at pull request #<pr>, write each
+to decisions.json, and skip the entries decisions.json lists. None. files nothing. Every ok writes
+decisions.json, [] when nothing was filed. Then put the section
+## Decision issues, one line - #<number> <title> per issue of decisions.json, into the body of #<pr> right
+after its Closes #<issue> line, or in place of the section it already holds. A run begun
+with --decisions pr files no issue and creates no label: it puts the section ## Run decisions, one
+### <title> per entry with its Area: line and its four parts as #### headings, into the body of #<pr> the
+same way, in place of the section up to the next # or ## heading or Phase: or Level: line, then writes
+decisions.json as []. None. calls no gh. A run in mode ask or from a pull request exits 1 before any gh call.
+ok    {"status":"ok","filed":[{"title","number","url"}...],"reported":[<title>...],"body"}, filed with
+      earlier runs included, reported the titles a pr run put in the body, [] with --decisions issue; body is
+      written, unchanged, or none when nothing is filed or reported and gh is not called
+stop  no-run, no-decisions, malformed with "reasons":[{"code","fix"}...] before any gh call, gh (with
+      "filed" when gh pr view or gh pr edit failed after the filing; a pr run writes no decisions.json)`,
+      takes: { wt: required(worktree), pr: required(positive("<pr>")) },
+      flags: {},
+      run: ({ wt, pr }) => statusLine(decisions(wt, pr)),
+    }),
+    merge: command({
+      about: `Merge pull request #<pr> of a run from an issue into its base once every check on it passes. --wait is how long to
+wait for a first check to register, --ceiling how long to wait for every check to finish, by default the job
+timeouts of the workflows that run on the pull request plus 30 minutes, both capped by
+CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS. It leaves the issue, the worktree and the branches alone. In a run
+whose mode is driven, it reads the issue once more after the checks settled and stops not-driven, with nothing
+merged and the pull request left open, unless the issue is assigned to your login alone and carries driving
+and no doing. A run from a pull request exits 1.
+conflict is a pull request that conflicts with its base before the checks, or once GitHub refused the merge
+because the base moved while the checks ran.
+ok    {"status":"ok","pr","method"}
+stop  no-run, not-the-pr (the head is not the branch of <WT> or the base is not the run's), draft, review,
+      conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, not-driven,
+      merge-failed`,
+      takes: { wt: required(worktree), pr: required(positive("<pr>")) },
+      flags: { "--wait": optional(seconds), "--ceiling": optional(seconds) },
+      run: (given) =>
+        statusLine(mergeRun(given.wt, given.pr, given["--wait"] ?? 300, given["--ceiling"])),
+    }),
+    impossible: command({
+      about: `Under the clone lock, add /IMPOSSIBLE.md to the clone's info/exclude, then append the run's entry to
+IMPOSSIBLE.md in the main worktree, or replace the entry whose Report: names the same work directory.
+--check defaults to the findings review/ leaves open, and --missing vague, check or model stands for its
+sentence. The heading of the entry names #<issue> and the first # heading of design.md, or #<issue> alone before
+there is a design. Model: is the design runner and the models the run's level gives the worker and the seats.
+A run from a pull request exits 1.
+ok    {"status":"ok","path","action","entry"}; action is appended or updated; entry has "date","request",
+      "level","source","runner","model","reason","check","missing","report"
+stop  unknown, no-run`,
+      takes: { wt: required(worktree) },
+      flags: {
+        "--reason": required(oneOf(IMPOSSIBLE_REASONS)),
+        "--check": optional(text("text")),
+        "--missing": optional(text("text")),
+      },
+      run: ({ wt, ...given }) =>
+        statusLine(
+          impossible(wt, {
+            reason: given["--reason"],
+            check: given["--check"],
+            missing: given["--missing"],
+          }),
+        ),
+    }),
+  },
+  tail: `Files. A section with nothing in it reads None. alone. Lines inside a code fence are no heading and no entry.
+seat file <scope>-round-<r>-<seat>.md
+  # <title>
+  ## Findings
+  ### 1. <title>
+  Command: \`<plugin>/scripts/flow.sh run <WT> <seat> <probe dir>\`
+  Printed: exit <n>, <the decisive lines>
+  Required: <what the design or its criteria require>
+  ## Not run
+  - <entry>: <why>
+evidence file <scope>-evidence.md or <scope>-round-<r>-evidence.md
+  # <title>
+  ## Acceptance criteria
+  - changes: <criterion>         or keeps:
+    - before: <output>           optional, the run before the change
+    - ran: <command>
+    - saw: <output>              or - not run: <why>, for a missing environment only
+  ## Flows                       optional, entries as above with no label
+  ## Reproduced first            optional
+  - ran: <command>
+    - saw: <output>
+  ## Mentions                    optional, one bullet per path and name of mentions.json
+  - \`<path>\` \`<name>\`: unchanged: <why it still holds>    or fixed: <what changed>
+reply <scope>-round-<r>-reply.md, beside its round file
+  # <title>
+  - R<r>.<n> fixed: <what changed>. ran: <command>; saw: <output>; siblings: <command>; saw: <output>
+  - R<r>.<n> disagree: <reason>
+  A stands again finding's line also carries assumed: <what both answers took for granted>.
+decisions.md
+  # Decisions
+  ## <title>
+  Area: technology, infrastructure, database, delivery or question, one question entry per line of
+  design.md that starts with Answered: and ends with (by model)
+  ### What was decided
+  ### Other options and why this one
+  ### Where it landed
+  - \`<path>\`
+  ### To overturn it
+  \`\`\`text
+  /annetaan:workflow <the full request>
+  \`\`\`
+plan.md, beside design.md
+  ## Tasks
+  ### 1. <name, the commit subject>
+  Reason: <what a reviewer can judge in this task without reading the others>, or whole for one task
+  <what the task delivers of design.md>
+  ### 2. <name>
+judgement file drafts/<scope>-round-<r>-judgement.md
+  Seats: <the model each seat ran on>
+  ## Keep
+  - R<r>.<n>, R<r>.<m>
+    Required: <text>
+    Breaks: <text>
+  ## Drop
+  - R<r>.<n>: <reason>
+  ## Earlier
+  - R<i>.<j> stands: <reason>    or resolved: <reason>, for a draft line marked ; reply: disagree
+  ## Not run
+  - <entry>`,
 };
 
-const dispatch = (args: readonly string[]): StatusObject => {
-  const [sub = "", given = "", third, fourth] = args;
-  const path = normPath(given);
-  switch (sub) {
-    case "run":
-      return runProbe(path, requireSeat(third ?? ""), fourth ?? "");
-    case "begin": {
-      const fields = beginFlags(args.slice(2));
-      if (typeof fields === "string") {
-        throw new UsageError(fields);
-      }
-      return begin(path, fields);
-    }
-    case "status":
-      return status(path);
-    case "design-session": {
-      const session = designSessionArgs(args.slice(2));
-      if (typeof session === "string") {
-        throw new UsageError(session);
-      }
-      return designSession(path, session);
-    }
-    case "lint":
-      return lint(path);
-    case "find":
-      return find(path, args.slice(2));
-    case "mentions":
-      return mentions(path);
-    case "verify":
-      return verify(path, requireScope(third ?? ""), args.slice(3).filter(isSeat));
-    case "seats":
-      return seatPrompts(path, requireScope(third ?? ""));
-    case "round":
-      return round(path, requireScope(third ?? ""), fourth ?? "");
-    case "record":
-      return record(path);
-    case "prompt": {
-      const call = promptCall(args.slice(2));
-      if (call === null) {
-        throw new UsageError("");
-      }
-      if (typeof call === "string") {
-        throw new Failure(call);
-      }
-      return prompt(path, call);
-    }
-    case "impossible": {
-      const flags = impossibleFlags(args.slice(2));
-      if (typeof flags === "string") {
-        throw new UsageError(flags);
-      }
-      return impossible(path, flags);
-    }
-    case "merge": {
-      const flags = mergeFlags(args.slice(3));
-      if (flags === null || !Object.values(flags).every((value) => SECONDS.test(value))) {
-        throw new UsageError("merge takes --wait <seconds> and --ceiling <seconds>, each once");
-      }
-      return mergeRun(path, Number(third), flags);
-    }
-    default:
-      return decisions(path, Number(third));
-  }
-};
+export const flow = (args: readonly string[]): RunResult => called(FORM, args);
 
-const main = (args: readonly string[]): string => {
-  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
-    return USAGE;
-  }
-  checked(args);
-  return statusLine(dispatch(args));
-};
-
-export const flow = (args: readonly string[]): RunResult => ended("flow", USAGE, main, args);
-
-entry(import.meta.url, "flow", USAGE, main);
+start(import.meta.url, FORM);

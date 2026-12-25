@@ -92,7 +92,7 @@ one line per issue.
 
 ## 4. Report
 
-When it returns `done`:
+When it returns `ok`:
 
 1. List the `explained` issues in two groups, those explained for the first time and those with `replaced` true. In
    each, put `verdict` `look` first, and give each issue its `title`, its `line` and its `url`. Then the `failed` ones

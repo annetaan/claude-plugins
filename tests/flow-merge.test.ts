@@ -178,7 +178,7 @@ const driven = [...fromIssueIn("driven"), ...leveled];
 
 test("merge: waits for the checks and merges with the first method the repository allows", () => {
   ready("later", ...fromIssue);
-  assert.deepEqual(merged(), { status: "merged", pr: 3, method: "merge" });
+  assert.deepEqual(merged(), { status: "ok", pr: 3, method: "merge" });
   const order = calls().filter(
     (line) => line.startsWith("pr checks") || line.startsWith("pr merge"),
   );
@@ -211,13 +211,13 @@ test("merge: a failing check the base branch does not require stops checks-faile
 
 test("merge: does not poll when the pull_request workflow names only other branches", () => {
   readyIn({ workflow: ON_DEVELOP, ruleset: "[]" }, "pass", ...fromIssue);
-  assert.equal(merged().status, "merged");
+  assert.equal(merged().status, "ok");
   assert.deepEqual([polls(), settles()], [0, 1], calls().join("\n"));
 });
 
 test("merge: merges with no workflow and no check, without polling", () => {
   readyIn({ workflow: null, ruleset: "[]" }, "none", ...fromIssue);
-  assert.equal(merged().status, "merged");
+  assert.equal(merged().status, "ok");
   assert.deepEqual([polls(), settles()], [0, 1], calls().join("\n"));
 });
 
@@ -242,7 +242,7 @@ test("merge: the driver's background wait caps the ceiling", () => {
 
 test("merge: merges once a pending check passes", () => {
   ready("slow", ...fromIssue);
-  assert.equal(merged("--ceiling", "30").status, "merged");
+  assert.equal(merged("--ceiling", "30").status, "ok");
   assert.equal(settles(), 2, calls().join("\n"));
 });
 
@@ -256,7 +256,7 @@ test("merge: a cancelled check stops checks-failed", () => {
 
 test("merge: goes on when a pull_request workflow registers nothing within --wait", () => {
   ready("none", ...fromIssue);
-  assert.equal(merged("--wait", "1").status, "merged");
+  assert.equal(merged("--wait", "1").status, "ok");
   assert.ok(polls() > 1, calls().join("\n"));
 });
 
@@ -376,11 +376,11 @@ test("merge: a run in mode driven whose issue moved stops not-driven before gh p
 test("merge: a run in mode driven whose drive still holds the issue merges", () => {
   ready("pass", ...driven);
   issueIs(["Me"], ["driving"]);
-  assert.deepEqual(merged(), { status: "merged", pr: 3, method: "merge" });
+  assert.deepEqual(merged(), { status: "ok", pr: 3, method: "merge" });
 });
 
 test("merge: a run a person started reads no issue and merges", () => {
-  const wanted = { status: "merged", pr: 3, method: "merge" };
+  const wanted = { status: "ok", pr: 3, method: "merge" };
   ready("pass", ...fromIssue);
   assert.deepEqual(merged(), wanted);
   assert.ok(!wrote("api user") && !wrote("api repos/o/r/issues"), calls().join("\n"));

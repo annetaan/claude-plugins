@@ -57,8 +57,8 @@ const FIELDS: Record<keyof PlannedIssue, true> = {
 test("planned-issue.sh --help explains every field planned-issue.sh show prints", () => {
   const help = printed(run(["--help"]));
   const [, after = ""] = help.split("prints one object:\n");
-  const [fields = ""] = after.split("\nlint ");
-  const explained = [...fields.matchAll(/^ {2}(\S+(?:, \S+)*) {2,}\S/gmu)].flatMap((m) =>
+  const [fields = ""] = after.split("\nplanned-issue.sh lint ");
+  const explained = [...fields.matchAll(/^ {4}(\S+(?:, \S+)*) {2,}\S/gmu)].flatMap((m) =>
     (m[1] ?? "").split(", "),
   );
   assert.deepEqual(explained.toSorted(), Object.keys(FIELDS).toSorted());
@@ -206,7 +206,7 @@ test("show refuses an issue that is no number", () => {
   const refused = run(["show", "abc"]);
   assert.equal(refused.status, 1);
   assert.equal(refused.stdout, "");
-  assert.match(refused.stderr, /the planned issue must be a number: abc/u);
+  assert.match(refused.stderr, /^planned-issue: <issue>: not a number: abc$/mu);
 });
 
 test("anything but show <issue>, lint <file|-> and roadmap [<ref>] exits 1 with the usage on stderr", () => {
@@ -223,6 +223,10 @@ test("anything but show <issue>, lint <file|-> and roadmap [<ref>] exits 1 with 
     const refused = run(args, body());
     assert.equal(refused.status, 1, args.join(" "));
     assert.equal(refused.stdout, "", args.join(" "));
-    assert.match(refused.stderr, /^usage: planned-issue\.sh show <issue>/u, args.join(" "));
+    assert.match(
+      refused.stderr,
+      /^usage: planned-issue\.sh [^]*\nplanned-issue: .+\n$/u,
+      args.join(" "),
+    );
   }
 });

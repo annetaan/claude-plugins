@@ -34,7 +34,7 @@ test("a create against a moved origin prints ready on origin's tip, adds both li
   const result = createIn(main, "main", "--kind", "run");
   assert.equal(result.code, 0, result.stderr);
   const d = JSON.parse(result.stdout) as Created;
-  assert.equal(d.status, "ready", result.stdout);
+  assert.equal(d.status, "ok", result.stdout);
   assert.equal(d.head, tip, `head is not origin's tip: ${result.stdout}`);
   assert.deepEqual(d.ignored, [".claude/worktrees/", "work-reports/"]);
   const exclude = lines(readFileSync(join(main, ".git/info/exclude"), "utf8"));
@@ -120,7 +120,7 @@ test("create --kind propose names the worktree propose-<stamp>", () => {
   const result = createIn(main, "main", "--kind", "propose");
   assert.equal(result.code, 0, result.stderr);
   const d = JSON.parse(result.stdout) as Created;
-  assert.equal(d.status, "ready", result.stdout);
+  assert.equal(d.status, "ok", result.stdout);
   assert.match(d.name, /^propose-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?$/);
   assert.equal(d.worktree, join(main, ".claude/worktrees", d.name));
 });
@@ -154,7 +154,7 @@ test("create takes the next free suffix when .claude/worktrees/<name> exists", (
   const result = createIn(freeMain, "main", "--kind", "run");
   assert.equal(result.code, 0, result.stderr);
   const d = JSON.parse(result.stdout) as Created;
-  assert.equal(d.status, "ready", result.stdout);
+  assert.equal(d.status, "ok", result.stdout);
   assert.ok(
     taken.map((name) => `${name}-2`).includes(d.name),
     `${d.name} is none of ${taken.join(", ")} with -2`,

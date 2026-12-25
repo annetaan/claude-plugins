@@ -1,3 +1,4 @@
+import type { Read } from "../../../../scripts/pure/arguments.ts";
 import { EXPLANATION } from "../../../../scripts/pure/comment-markers.ts";
 import { squeeze } from "../../../../scripts/pure/text.ts";
 
@@ -115,26 +116,27 @@ export type Selection =
 
 const WHOLE = "[1-9][0-9]*";
 
-export const selectionOf = (words: readonly string[]): Selection | null => {
+export const selectionOf = (words: readonly string[]): Read<Selection> => {
+  const refused = { problem: `not a selection: ${words.join(" ")}` };
   const [first, second, ...rest] = words;
   if (first === undefined) {
-    return { kind: "all" };
+    return { value: { kind: "all" } };
   }
   if (rest.length > 0) {
-    return null;
+    return refused;
   }
   const issue = new RegExp(`^#(${WHOLE})$`, "u").exec(first);
   const limit = new RegExp(`^limit=(${WHOLE})$`, "u").exec(first);
   if (second === undefined && first === "all") {
-    return { kind: "all" };
+    return { value: { kind: "all" } };
   }
   if (second === undefined && issue !== null) {
-    return { kind: "issue", number: Number(issue[1]) };
+    return { value: { kind: "issue", number: Number(issue[1]) } };
   }
   if (limit !== null && (second === undefined || second === "old" || second === "latest")) {
-    return { kind: "limit", count: Number(limit[1]), from: second ?? "old" };
+    return { value: { kind: "limit", count: Number(limit[1]), from: second ?? "old" } };
   }
-  return null;
+  return refused;
 };
 
 const waitingOf = (issues: readonly DecisionIssue[], version: number): readonly DecisionIssue[] =>

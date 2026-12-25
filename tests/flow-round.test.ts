@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   begun,
   captured,
+  lines,
   CMD,
   evidenceFile,
   finding,
@@ -323,5 +324,8 @@ test("round refuses a wrong argument count and a relative or missing judgement p
     [1, `flow: no such file: ${join(W, "drafts/none.md")}`],
   );
   const scope = flow("round", wt, "task-x", judgement);
-  assert.deepEqual([scope.status, captured(scope.stderr)], [1, "flow: no such scope: task-x"]);
+  assert.deepEqual(
+    [scope.status, lines(scope.stderr).at(-1)],
+    [1, "flow: <scope>: not task-<k> or merge: task-x"],
+  );
 });

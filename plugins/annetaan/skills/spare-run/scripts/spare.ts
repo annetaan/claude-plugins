@@ -1,19 +1,10 @@
 import { resolve } from "node:path";
 import { pause } from "../../../scripts/clock.ts";
 import { runOk } from "../../../scripts/command.ts";
-import { keepArgsOf, waitWhyOf, type RoomLine } from "../../../scripts/pure/room.ts";
-import { entry, UsageError } from "../../../scripts/status.ts";
-
-const USAGE = `usage: spare.sh wait [--keep <n>]    wait until the usage has room for a task
-
-wait    runs room.sh check --keep <n> until it says room, and prints that line, one JSON object, and exits 0:
-        {"status":"room","keep","fiveHour":{"usedPercent","resetsAt"},"sevenDay":{"usedPercent","resetsAt"}}
-        keep is the whole percent of the 7-day window left unused, 0 to 100, 10 without --keep. The 5-hour
-        window always leaves 20%. On a plan with no 5-hour limit fiveHour is null and the 7-day window alone
-        decides. While there is no room it prints one line per wait on stderr and looks again at the until
-        room.sh gives, or in an hour when that comes first.
-Exit 1 is a usage error or an unexpected failure, with "spare: <message>" on stderr.
-`;
+import { start } from "../../../scripts/command-line.ts";
+import { command, optional, type Form } from "../../../scripts/pure/arguments.ts";
+import { KEEP, KEEP_DEFAULT, waitWhyOf, type RoomLine } from "../../../scripts/pure/room.ts";
+import type { Output } from "../../../scripts/status.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -37,16 +28,24 @@ const waitForRoom = (keep: number): string => {
   }
 };
 
-const main = (argv: readonly string[]): string => {
-  const [command, ...rest] = argv;
-  if (command !== "wait") {
-    throw new UsageError(command === undefined ? "" : `unknown subcommand: ${command}`);
-  }
-  const keep = keepArgsOf(rest);
-  if (keep === null) {
-    throw new UsageError("wait takes only --keep <n>, a whole percent from 0 to 100");
-  }
-  return waitForRoom(keep);
+const FORM: Form<Output> = {
+  script: "spare",
+  lead: `Exit 1 is a usage error or an unexpected failure, with "spare: <message>" on stderr.`,
+  commands: {
+    wait: command({
+      about: `Wait until the usage has room for a task. Runs room.sh check --keep <n> until it says room, and prints that line,
+one JSON object, and exits 0:
+{"status":"room","keep","fiveHour":{"usedPercent","resetsAt"},"sevenDay":{"usedPercent","resetsAt"}}
+keep is the whole percent of the 7-day window left unused, 0 to 100, 10 without --keep. The 5-hour
+window always leaves 20%. On a plan with no 5-hour limit fiveHour is null and the 7-day window alone
+decides. While there is no room it prints one line per wait on stderr and looks again at the until
+room.sh gives, or in an hour when that comes first.`,
+      takes: {},
+      flags: { "--keep": optional(KEEP) },
+      run: (given) => waitForRoom(given["--keep"] ?? KEEP_DEFAULT),
+    }),
+  },
+  tail: "",
 };
 
-entry(import.meta.url, "spare", USAGE, main);
+start(import.meta.url, FORM);
