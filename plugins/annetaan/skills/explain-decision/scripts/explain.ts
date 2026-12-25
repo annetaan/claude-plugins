@@ -11,7 +11,7 @@ import { versionText, type PluginVersion } from "../../../scripts/pure/version.t
 import { settled, start } from "../../../scripts/command-line.ts";
 import { command, many, text, type Form } from "../../../scripts/pure/arguments.ts";
 import { Failure, statusLine, stop, type Output } from "../../../scripts/status.ts";
-import { drawPage, measurePage } from "./chrome.ts";
+import { drawPage, measurePage, type Page } from "./chrome.ts";
 import {
   altOf,
   ANSWER_SCHEMA,
@@ -23,6 +23,7 @@ import {
   IMAGE,
   leftoversOf,
   materialText,
+  MAX_HEIGHT,
   nextOf,
   PAGE,
   pullRequestOf,
@@ -43,6 +44,7 @@ import {
   promptFor,
   PULL_REQUEST_FILE,
   REPOSITORY,
+  shorteningPromptFor,
   sourceIssueFile,
   type Materials,
 } from "./pure/instructions.ts";
@@ -50,6 +52,7 @@ import {
 const MINUTE_MS = 60_000;
 const RETRY_MINUTES = 10;
 const EXPLAIN_MINUTES = 10;
+const MAX_SHORTENINGS = 2;
 
 const MATERIAL_FIELDS = "number,title,url,state,body";
 
@@ -224,7 +227,7 @@ const writeMaterials = (issue: DecisionIssue, nameWithOwner: string, dir: string
   return { pullRequest: true, sourceIssues: sources.map(({ number }) => number) };
 };
 
-const writePage = (materials: Materials, dir: string): Answer => {
+const writePage = (prompt: string, dir: string): Answer => {
   const asked = askClaude({
     flags: [
       "--model",
@@ -237,7 +240,7 @@ const writePage = (materials: Materials, dir: string): Answer => {
       "2",
     ],
     schema: ANSWER_SCHEMA,
-    prompt: promptFor(materials),
+    prompt,
     cwd: dir,
     timeoutMs: EXPLAIN_MINUTES * MINUTE_MS,
   });
@@ -250,13 +253,27 @@ const writePage = (materials: Materials, dir: string): Answer => {
   return answerOf(asked.answer as Answer);
 };
 
-const drawImage = (dir: string): void => {
-  const page = { program: CHROME, dir, html: readFileSync(join(dir, PAGE), "utf8") };
-  const height = measurePage(page);
-  if (height === null) {
-    throw new Failure("the page has no height an image can hold, from 1 to 8000 pixels");
+type FittingPage = { readonly answer: Answer; readonly page: Page; readonly height: number };
+
+const writeFittingPage = (materials: Materials, dir: string, profile: string): FittingPage => {
+  let prompt = promptFor(materials);
+  for (let shortenings = 0; ; shortenings += 1) {
+    const answer = writePage(prompt, dir);
+    const page = { program: CHROME, profile, html: readFileSync(join(dir, PAGE), "utf8") };
+    const measured = measurePage(page);
+    if (measured.kind === "not measurable") {
+      throw new Failure("the page has no measurable height");
+    }
+    if (measured.kind === "fits") {
+      return { answer, page, height: measured.height };
+    }
+    if (shortenings === MAX_SHORTENINGS) {
+      throw new Failure(
+        `the page is still ${measured.height} pixels tall after ${MAX_SHORTENINGS} shortenings, and an image holds at most ${MAX_HEIGHT}`,
+      );
+    }
+    prompt = shorteningPromptFor(measured.height);
   }
-  drawPage(page, height, join(dir, IMAGE));
 };
 
 const ownVersion = (): PluginVersion => {
@@ -268,8 +285,12 @@ const ownVersion = (): PluginVersion => {
 
 const explain = (issue: DecisionIssue, nameWithOwner: string): Answer =>
   inTemporary((dir) => {
-    const answer = writePage(writeMaterials(issue, nameWithOwner, dir), dir);
-    drawImage(dir);
+    const materials = writeMaterials(issue, nameWithOwner, dir);
+    const answer = inTemporary((profile) => {
+      const fitting = writeFittingPage(materials, dir, profile);
+      drawPage(fitting.page, fitting.height, join(dir, IMAGE));
+      return fitting.answer;
+    });
     const body = join(dir, "comment.md");
     writeFileSync(
       body,
@@ -430,7 +451,9 @@ replaced.
 selection takes no more. replaced: the issue held an explanation before. deleted: the number of comments
 deleted. undeleted: the comments that could not be deleted, url being the comment's. It prints one line
 per step on stderr. It explains one issue after another with no wait, and waits 10 minutes when the issues
-cannot be read. A failed issue is not tried again in the same run, and counts toward limit=<n>.
+cannot be read. A page too tall for its image is shortened, up to twice, each time in one more session, and
+fails the issue when it still does not fit. A failed issue is not tried again in the same run, and counts
+toward limit=<n>.
 Where GitHub shows a present explanation the user posted, it deletes the user's other explanations of
 that issue, those an earlier run left among them: of every open decision issue, or with #<n> of that one.
 It deletes no comment of anybody else, and tries each comment once.`,

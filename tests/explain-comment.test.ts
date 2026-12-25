@@ -8,11 +8,11 @@ import {
   commentIdOf,
   commentOf,
   framedPage,
-  heightOf,
   isWholeDom,
   isWholeImage,
   leftoversOf,
   materialText,
+  measurementOf,
   nextOf,
   pullRequestOf,
   selectionOf,
@@ -25,6 +25,7 @@ import {
 import {
   EXPLANATION_VERSION,
   promptFor,
+  shorteningPromptFor,
 } from "../plugins/annetaan/skills/explain-decision/scripts/pure/instructions.ts";
 
 const said = (id: number, body: string, viewerDidAuthor = true): IssueComment => ({
@@ -186,12 +187,13 @@ test("the leftovers are the user's other explanations beside their own last curr
   assert.deepEqual(ids({ kind: "issue", number: 3 }), []);
 });
 
-const PINNED = { version: 2, fingerprint: "c86b76fe43c73e0e" };
+const PINNED = { version: 2, fingerprint: "0c98b3c4eb2573ab" };
 
 test("the version of the explanations goes with the instructions they are written from", () => {
   const instructions = [
     promptFor({ pullRequest: true, sourceIssues: [5] }),
     promptFor({ pullRequest: false, sourceIssues: [] }),
+    shorteningPromptFor(9120),
   ];
   const now = {
     version: EXPLANATION_VERSION,
@@ -354,13 +356,39 @@ test("the prompt names each way of writing that breaks the picture as one not to
   }
 });
 
-test("heightOf reads the height in the printed title, from 1 to 8000", () => {
+test("measurementOf reads the height in the printed title, and tells whether it fits up to 8000", () => {
   const dom = (title: string): string => `<html><head><title>${title}</title></head></html>`;
-  assert.equal(heightOf(dom("1338")), 1338);
-  assert.equal(heightOf(dom("8000")), 8000);
-  for (const title of ["", "0", "8001", "480x900", "NaN"]) {
-    assert.equal(heightOf(dom(title)), null, title);
+  for (const height of [1, 1338, 8000]) {
+    assert.deepEqual(measurementOf(dom(String(height))), { kind: "fits", height });
   }
+  for (const height of [8001, 9120]) {
+    assert.deepEqual(measurementOf(dom(String(height))), { kind: "too tall", height });
+  }
+  for (const title of ["", "0", "480x900", "NaN"]) {
+    assert.deepEqual(measurementOf(dom(title)), { kind: "not measurable" }, title);
+  }
+});
+
+test("the shortening prompt says how much to cut and what to keep, and holds the rules of the first prompt", () => {
+  const first = promptFor({ pullRequest: true, sourceIssues: [5] });
+  const shortening = shorteningPromptFor(9120);
+  const own = shortening.slice(0, shortening.indexOf("Build the drawings"));
+  for (const said of [
+    "explanation.html",
+    "9120 pixels tall",
+    "holds 8000 at most",
+    "more than the 1120 pixels",
+    "Keep it in the language it is written in",
+    "Keep all seven parts, in their order, each with its heading and its drawings",
+    "16px or more",
+    "nothing is clipped",
+    "under material/ and repository/",
+  ]) {
+    assert.ok(own.includes(said), said);
+  }
+  const rules = first.slice(first.indexOf("Build the drawings so that"));
+  assert.match(rules, /Use none of them:\n- [\s\S]*\nThen answer with verdict and line\./u);
+  assert.ok(shortening.endsWith(`\n\n${rules}`));
 });
 
 test("framedPage frames the page as it was written, 480 wide and at the height asked", () => {
