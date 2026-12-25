@@ -63,7 +63,7 @@ A run from an issue works in a git worktree of its own, `.claude/worktrees/run-<
    brings `<WT>` back from that line: **The values** in `recover.md` for workflow, and for `settings` the
    rule its own file gives.
 5. **Every sub-agent stays in `<WT>`.** A sub-session does not start there by itself. From here on, `flow.sh prompt` ends every prompt it writes with `$FLOW/prompts/worktree-line.md`, which sends the session into `<WT>` and keeps it out of `<MAIN>`, and the one prompt written by hand, the turn that starts a fresh design session under **Sending to the design session** in `SKILL.md`, ends with that text too.
-6. `<WT>` has the ignored files `<MAIN>/.worktreeinclude` names, copied at step 3 and by the Copy answers of **Files `.worktreeinclude` does not name**, and none of the others, such as installed dependencies. The worker prepares what the tests still need and records the steps in its evidence file, so a new session finds them there. The submodules of `<WT>` are not initialized either. When the build or the tests need one, the worker runs `git submodule update --init` in `<WT>` and records that in its evidence file too.
+6. `<WT>` has the ignored files `<MAIN>/.worktreeinclude` names, copied at step 3 and by the Copy answers of **Files `.worktreeinclude` does not name**, and none of the others, such as installed dependencies. The implementation session prepares what the tests still need and records the steps in its evidence file, so a new session finds them there. The submodules of `<WT>` are not initialized either. When the build or the tests need one, the implementation session runs `git submodule update --init` in `<WT>` and records that in its evidence file too.
 
 ### Files `.worktreeinclude` does not name
 

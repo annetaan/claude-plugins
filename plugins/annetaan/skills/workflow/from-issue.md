@@ -82,18 +82,14 @@ Write the prompt:
 <plugin>/scripts/flow.sh prompt <WT> design
 ```
 
-The prompt, `<WORKDIR>/prompts/design.md`, names the issue the design session reads the request from, the work
-directory and the scratch directory, which the command makes. Keep its `tree`, the lines of `git status --porcelain`. The `Agent` call is the line of `flow.sh prompt`, `annetaan:workflow-design`
-with the `model` and `effort` its JSON prints (**The prompts** in `SKILL.md`). It is told never to change the
-repository, and to write only the run's files under its `Work directory:` and experiments under its `Scratch:`
-directory, by instruction. An exit 1 of `flow.sh prompt` means that the issue could not be read: quote it and take
-**Ending with nothing changed** in `worktree.md`. When it cannot start, spawn it again as `<plugin>/shared/settings.md` says, with the same
-prompt file and the `fallback` `flow.sh prompt` printed.
+Keep its `tree`, the lines of `git status --porcelain`. The `Agent` call is its line, for `annetaan:workflow-design`
+(**The prompts** in `SKILL.md`). An exit 1 of `flow.sh prompt` means that the issue could not be read: quote it and take
+**Ending with nothing changed** in `worktree.md`.
 
 `runners.workflow-design` of the kept `settings.sh show` JSON picks how the design session starts (**The settings** in
 `SKILL.md`):
 
-- **`claude`**: make the `Agent` call above, with its fallback, then run
+- **`claude`**: make the `Agent` call above, then run
   `<plugin>/scripts/flow.sh design-session <WT> claude`.
 - **`agy`**: start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <WT>` and the prompt file, then run
   `<plugin>/scripts/flow.sh design-session <WT> agy <conversationId>` on `ok`, or
@@ -144,8 +140,8 @@ finding the design session rejects stays a disagreement, which the start message
    ```
 
 2. `runners.workflow-design-reviewer` of the kept `settings.sh show` JSON picks how the reviewer starts:
-   - **`claude`**: the `Agent` call is the line of `flow.sh prompt`, `annetaan:workflow-design-reviewer` with the
-     `model`, `effort` and `fallback` its JSON prints (**The prompts** in `SKILL.md`).
+   - **`claude`**: the `Agent` call is the line of `flow.sh prompt`, for `annetaan:workflow-design-reviewer`
+     (**The prompts** in `SKILL.md`).
    - **`agy`**: start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <WT>` and the prompt file.
      A changed tree or a non-zero exit takes **Ending with nothing changed** in `worktree.md`.
 3. Write the review the reviewer returned, as it is, to `<WORKDIR>/design-review.md`.
@@ -190,7 +186,7 @@ go on to **The branch** in the same turn, without waiting for an answer. The sta
 - the tasks of `<WORKDIR>/plan.md`, one line each with its `Reason:` line, and that each task becomes one commit on the branch, reviewed on its own
 - the name of the new branch, and `base: <base>`
 - the worktree `<WT>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`. When **Sharing `.worktreeinclude`** in `worktree.md` opened or updated a pull request, its URL, and that it is the user's to merge
-- that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `worktree.sh create` copied and the ones the Copy answers copied, and that the worker prepares the rest the tests need, such as dependencies, and records the steps in its evidence file
+- that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `worktree.sh create` copied and the ones the Copy answers copied, and that the implementation session prepares the rest the tests need, such as dependencies, and records the steps in its evidence file
 - `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it. When `designSession.runner` is `agy`, also that the design session runs on the Antigravity CLI, and when the design reviewer ran on `agy`, that it did, and that the level's model and effort do not apply to either on `agy`
 - the issue's URL, that it carries `doing` (`driving` under a drive) and is assigned to you, and that `Closes #<n>`
   heads the pull request body, which closes it when the pull request merges into the default branch
@@ -228,7 +224,7 @@ It runs when `cap` of `<plugin>/scripts/flow.sh status <WT>` is true, or when no
 **In an express run, in a scope `task-<k>`**, ask nothing. The cap ends the plan at that task: the tasks after it do not run.
 
 1. Write `<WORKDIR>/not-approved.md`: one line `- <id>: <title>` per finding in `open` of `flow.sh status <WT>`, its title from the round file that raised it, or `- No seat reported in round <r>.` when no seat reported, then one line `- Not started: task <j>, <name>` per task of `<WORKDIR>/plan.md` after task `<k>`, and nothing else. Post it: `<plugin>/scripts/issue.sh stopped <issue> <WORKDIR>/not-approved.md`.
-2. Run `<plugin>/scripts/flow.sh prompt <WT> commit task-<k>` and go to **Commit** in `loop.md` with it, asking for no detail. The commit prompt now says that the task did not pass review. `next` of `flow.sh status <WT>` goes to the finish once that commit is in.
+2. Run `<plugin>/scripts/flow.sh prompt <WT> commit task-<k>` and go to **Commit** in `loop.md` with it, asking for no detail. `next` of `flow.sh status <WT>` goes to the finish once that commit is in.
 3. **Bringing the base in** below, **The work report**, **The pull request** and **The decisions** in `finish.md` run as for an approved change. `gh pr create` gets `--draft`, and the work report opens with `## Not approved`. `ex-workflow` merges no draft.
 
 ## Bringing the base in

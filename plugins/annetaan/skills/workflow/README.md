@@ -157,7 +157,7 @@ flowchart TD
     ask --> setup["branch in the worktree"]
     setup --> impl
 
-    subgraph change["each task of the plan"]
+    subgraph tasks["each task of the plan"]
         direction TB
         impl["implementation session<br/>alive for the run<br/>writes the task, evidence file,<br/>commits nothing"]
         review["review seats<br/>alive for the run<br/>read the tree in the run's worktree,<br/>prove each finding by a probe run,<br/>flow.sh reruns and writes the round from the main session's judgement"]
@@ -179,7 +179,7 @@ flowchart TD
     class req,clean human
 ```
 
-Nothing inside "the change" runs in parallel, because there is one worktree.
+The tasks run one at a time, because there is one worktree.
 
 ## Conflicts
 
@@ -263,9 +263,9 @@ repository whose settings file says `express: true` and `decisions: issue`, the 
 it makes a worktree. The design session answers each open question you could take back with its recommended option, marked
 `(by model)`, and only a question that cannot be taken back, such as one about data, money or a contract, is asked.
 Each answer it took is filed as a decision. The base is always the default branch, and ignored files
-`.worktreeinclude` does not name take the recommended answer without a question. At the round cap of the change, the
-run asks nothing: it commits the change as it stands and opens a draft pull request headed `## Not approved` with
-the findings still open. `ex-workflow` merges no draft. With a request to resolve the conflicts of a pull request, `mode=express`
+`.worktreeinclude` does not name take the recommended answer without a question. At the round cap of a task, the
+run asks nothing: it commits that task as it stands, starts none after it, and opens a draft pull request headed
+`## Not approved` with the findings still open and the tasks not started. `ex-workflow` merges no draft. With a request to resolve the conflicts of a pull request, `mode=express`
 answers the `.worktreeinclude` question the same way, and ends without a question when the push is refused.
 
 A run that a drive of the [drive-issues](../../../drive-issues/README.md) plugin started may also hand its issue over.
@@ -285,7 +285,7 @@ list as `/<path>` or `!/<path>`, so it is never asked again. You can edit the fi
 out of git. When your `.worktreeinclude` differs from the default
 branch's, the run opens a pull request that holds only that file, or pushes onto the one already open, and goes on. A
 pull request you closed without merging is not opened again for the same content, and a repository that ignores the
-file keeps it local. `/annetaan:cleanup` removes that pull request's worktree after the merge. The worker prepares what remains, such as
+file keeps it local. `/annetaan:cleanup` removes that pull request's worktree after the merge. The implementation session prepares what remains, such as
 dependencies. A run that ends before its branch exists removes its worktree. Every other run leaves it, whether it opened a pull request
 or stopped midway. `settings` makes its worktree the same way, with the same
 `.worktreeinclude` and `.git/info/exclude` lines.
@@ -475,14 +475,14 @@ Workflow runs these from the plugin's `scripts/`:
 
 And these from its own `scripts/`:
 
-- [comments.sh](scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
+- [comments.sh](scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation session and the review seats run it
 - [comments.ts](scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
 
 The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with one list per role of
 the sections that role applies, and what only a TypeScript change needs in
 [shared/typescript.md](../../shared/typescript.md). `plan-issues`'s planner reads them too.
 
-The design, implementation and review sessions run on agents that ship with the plugin (`../../agents/`). Design is
+The design session, the implementation session and the review seats run on agents that ship with the plugin (`../../agents/`). Design is
 `annetaan:workflow-design`. The design session runs on `agy` when its [runner](../../README.md#the-settings-file) is `agy` and
 `agy` can take its first turn, and on `annetaan:workflow-design` otherwise. A later turn that fails on `agy` stops
 the run. The design review of a run from an issue is `annetaan:workflow-design-reviewer`, run on `agy` when its runner is

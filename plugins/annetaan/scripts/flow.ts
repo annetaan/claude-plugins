@@ -284,8 +284,8 @@ stop  no-run, not-the-pr (the head is not the branch of <WT> or the base is not 
 IMPOSSIBLE.md in the main worktree, or replace the entry whose Report: names the same work directory.
 --check defaults to the findings review/ leaves open, and --missing vague, check or model stands for its
 sentence. The heading of the entry names #<issue> and the first # heading of design.md, or #<issue> alone before
-there is a design. Model: is the design runner and the models the run's level gives the worker and the seats.
-A run from a pull request exits 1.
+there is a design. Model: is the design runner and the models the run's level gives the implementation session
+and the review seats. A run from a pull request exits 1.
 ok    {"status":"ok","path","action","entry"}; action is appended or updated; entry has "date","request",
       "level","source","runner","model","reason","check","missing","report"
 stop  unknown, no-run`,

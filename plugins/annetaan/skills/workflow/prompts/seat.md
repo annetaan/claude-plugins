@@ -27,7 +27,7 @@ Run a probe with: <plugin>/scripts/flow.sh run <WT> <seat> <probe dir>
 <if task>
 Under review: task <k> of the plan in <WORKDIR>/plan.md. The earlier tasks are committed under HEAD, and the diff of this task sits between the working tree and HEAD (`git diff HEAD` plus untracked files).
 <if final>
-This is the last task of the plan, so its tree is the whole change: try every acceptance criterion and every flow of <WORKDIR>/design.md as well.
+This is the last task of the plan: try everything **The intent** in `<skills>/workflow/roles/review.md` measures the last task against.
 <end>
 <if first>
 The evidence is `task-<k>-evidence.md`.

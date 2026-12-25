@@ -31,7 +31,7 @@ The working tree of `<WT>` already holds uncommitted changes from an earlier ses
 <end>
 Implement task <k> of the plan in <WORKDIR>/plan.md. The progress above holds the commit of each earlier task. **Do not commit yet.** Write `task-<k>-evidence.md` under the review files. Report back once the tests pass.
 <if final>
-This is the last task of the plan, so its tree is the whole change: the evidence also holds every acceptance criterion and every flow of <WORKDIR>/design.md.
+This is the last task of the plan: its evidence holds what **An evidence file** in `<skills>/workflow/review-files.md` says of the last task.
 <end>
 <end>
 <if restart>

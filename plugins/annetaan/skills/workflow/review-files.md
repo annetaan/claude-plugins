@@ -1,10 +1,8 @@
 # Review files
 
 The review rounds run through Markdown files under `<WORKDIR>/review/`. The review seats, `flow.sh round` and the
-implementation session each write their own files. A round file is final once `flow.sh round` wrote it, every other
-review file is final once its writer has linted it (see **The lint**) and reported, and nobody edits either after that.
-The directory is the whole conversation of the review, in order, and it stays next to the work report. The seats'
-probes sit beside it, under `<WORKDIR>/seats/` (see **A probe**), and so do the drafts `flow.sh verify` writes and the
+implementation session each write their own files. The directory is the whole conversation of the review, in order, and
+it stays next to the work report. The seats' probes sit beside it, under `<WORKDIR>/seats/` (see **A probe**), and so do the drafts `flow.sh verify` writes and the
 judgement files, `<scope>-round-<r>-judgement.md`, under `<WORKDIR>/drafts/` (see **A draft**
 and **A review round**).
 
@@ -24,8 +22,9 @@ to write. This file holds what takes judgement.
 | `<scope>-evidence.md` | the implementation session, what it ran before the first review |
 | `<scope>-round-<r>-evidence.md` | the implementation session, a full pass after fixes to round `r` |
 
-Keep these names. Claude Code refuses a Write from a sub-agent when the name of the `.md` file starts with `report`,
-`summary`, `findings` or `analysis`.
+Keep these names, and `log.md` for the work report. Claude Code refuses a Write from a sub-agent when the name of the
+`.md` file starts with `report`, `summary`, `findings` or `analysis`, in upper or lower case, and no setting turns that
+off.
 
 ## An evidence file
 
@@ -33,7 +32,7 @@ Keep these names. Claude Code refuses a Write from a sub-agent when the name of 
 - `## Flows` holds every flow the design names and the flows of each reader in the design's `### Shared state`.
 - `## Reproduced first` is for a bug fix only. `saw:` holds three lines at most.
 - `## Mentions` judges each path and name in the `mentions.json` of `flow.sh mentions`, as the lint's fix says.
-- The newest evidence file of a scope is the one for the latest round. The seats read it first, and `log.md` reads only that one of each scope. The evidence of a task holds every criterion of its detail, and the evidence of the last task also every acceptance criterion and every flow of `<WORKDIR>/design.md`, because only its tree is the whole change.
+- The newest evidence file of a scope is the one for the latest round. The seats read it first, and `log.md` reads only that one of each scope. The evidence of a task holds every criterion of its detail, and the evidence of the last task of `<WORKDIR>/plan.md` also every acceptance criterion and every flow of `<WORKDIR>/design.md`, because only its tree is the whole change. The evidence of a merge holds every criterion of `<WORKDIR>/merge.md`.
 
 ## A probe
 
@@ -84,7 +83,7 @@ At the finish of a run with `decisions` `issue` or `pr`, seat a writes `<WORKDIR
 
 ## The lint
 
-Each writer lints its own file as the last step before it reports, and fixes the file until `ok` is true: the seat its seat file, seat a its `decisions.md`, the implementation session its evidence file and its reply. Each reason of `flow.sh lint <file>` carries its `code` and the `fix` to apply. The lint reads the file, its siblings and the work directory's `mentions.json`, and nothing else: no draft, no `run.json`, no git, no probe.
+Each writer lints its own file as the last step before it reports, and fixes the file until `ok` is true: the seat its seat file, seat a its `decisions.md`, the implementation session its evidence file and its reply. Each reason of `flow.sh lint <file>` carries its `code` and the `fix` to apply. A round file is final once `flow.sh round` wrote it, and every other review file once its writer has reported: nobody edits it after that, its writer included. The lint reads the file, its siblings and the work directory's `mentions.json`, and nothing else: no draft, no `run.json`, no git, no probe.
 
 A round leaves open the ids of its `## New findings` and the earlier entries it marks `stands` or `stands again`. `missing` and `assumed` of a reply read that one list, and so does `open` of `flow.sh status`.
 
