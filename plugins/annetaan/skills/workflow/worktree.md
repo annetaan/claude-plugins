@@ -10,7 +10,7 @@ Run one command and keep every answer. The steps after it need them.
 <plugin>/scripts/worktree.sh start [--issues]
 ```
 
-A standalone run passes `--issues`, as step 1 of `standalone.md` writes it. From a pull request and Resume leave it out.
+A run from an issue passes `--issues`, as step 1 of `from-issue.md` writes it. The other two entries leave it out.
 
 It prints `status: ok` with `main`, `mainBranch`, `defaultBranch` and `gh`, the version of `gh`.
 
@@ -18,13 +18,13 @@ It prints `status: ok` with `main`, `mainBranch`, `defaultBranch` and `gh`, the 
 - `mainBranch` is the branch `<MAIN>` has checked out, or null on a detached HEAD.
 - `defaultBranch` is the branch origin's HEAD names, or null.
 - **A `stop` ends the flow before design.** Its `reason` is `not-a-repo`, `no-origin`, `gh` (not installed, or older than 2.99.0, which `gh pr create --attach` needs), `gh-auth` or `repo`. Name the check and quote `message`. For `no-origin`, `gh` and `gh-auth`, add that this flow ends in a pull request and one cannot be opened here.
-- **`issues-off`** is a `stop` that only `--issues` gives: the repository has Issues turned off, and a standalone run files its request as an issue or takes one.
+- **`issues-off`** is a `stop` that only `--issues` gives: the repository has Issues turned off, and a run from an issue files its request as an issue or takes one.
 - **A null `defaultBranch` stops the flow too**, unless the request names the branch to start from. Say that the default branch cannot be read.
 - **A dirty `<MAIN>` does not stop the flow**, because the flow never works in it.
 
 ## The worktree
 
-The standalone flow works in a git worktree of its own, `.claude/worktrees/run-<stamp>` inside `<MAIN>`, detached at the tip of the base branch on origin. `<MAIN>` stays as the user left it, except for the lines the answers of **Files `.worktreeinclude` does not name** add to `<MAIN>/.worktreeinclude`. That file goes to the default branch through a pull request of its own (**Sharing `.worktreeinclude`**), for which `<MAIN>` is only read. Run these steps before **Design** in `standalone.md`, so that design reads the code in `<WT>`.
+A run from an issue works in a git worktree of its own, `.claude/worktrees/run-<stamp>` inside `<MAIN>`, detached at the tip of the base branch on origin. `<MAIN>` stays as the user left it, except for the lines the answers of **Files `.worktreeinclude` does not name** add to `<MAIN>/.worktreeinclude`. That file goes to the default branch through a pull request of its own (**Sharing `.worktreeinclude`**), for which `<MAIN>` is only read. Run these steps before **Design** in `from-issue.md`, so that design reads the code in `<WT>`.
 
 1. **The base.** The branch the request names, otherwise `defaultBranch`.
 2. **The base question.** Only when the repository's instructions in context (`CLAUDE.md`) ask for the base branch to be confirmed on every run. They are free-form, so you judge whether they do. Ask one `AskUserQuestion` with these options in this order, leaving out any that repeat an earlier one: the branch the request names `(Recommended)`; `defaultBranch` (`(Recommended)` when it comes first); `mainBranch` when it is set and differs from the default branch. The tool adds Other on its own. The answer is the base. **When fewer than two options remain**, ask a two-option confirm question instead: `Use <base> (Recommended)` and `Another branch - type its name under Other`, where `<base>` is the one candidate. An answer under Other is the base.
@@ -109,8 +109,8 @@ A non-zero exit is quoted and the run goes on too. Unlike `worktree.sh`, nothing
 
 ### Ending with nothing changed
 
-When the run ends before it creates its branch (**The branch** in `standalone.md`), leave the worktree and remove it.
-In a standalone run whose `flow.sh begin` printed `ok`, take **Recording a stop** in `standalone.md` first, while
+When the run ends before it creates its branch (**The branch** in `from-issue.md`), leave the worktree and remove it.
+In a run from an issue whose `flow.sh begin` printed `ok`, take **Recording a stop** in `from-issue.md` first, while
 `<WT>` and its `run.json` are still there, unless the run cut its issue or closed it with nothing left.
 
 1. When you have entered `<WT>` (**The worktree** step 4), `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available.
@@ -123,4 +123,4 @@ In a standalone run whose `flow.sh begin` printed `ok`, take **Recording a stop*
    - `done`: go on.
    - `stop`, `discard` among them: quote `message`, name `<WT>`, and point to `/annetaan:cleanup`.
 
-The reasons: a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, a design session on `agy` that failed (a non-zero exit of `agy-agent.sh`, a `resume` that did not answer) or changed the tree, the user saying stop, and the two ends that are no stop: the run cut its issue into planned issues, or closed it because nothing was left (`cut.md`, **Nothing left** in `standalone.md`). Design sessions never change code, so the session never passes `--discard` here. The session never decides on `--force` from git's message text or from `git status`: `run` decides, from the submodules of `<WT>`.
+The reasons: a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, a design session on `agy` that failed (a non-zero exit of `agy-agent.sh`, a `resume` that did not answer) or changed the tree, the user saying stop, and the two ends that are no stop: the run cut its issue into planned issues, or closed it because nothing was left (`cut.md`, **Nothing left** in `from-issue.md`). Design sessions never change code, so the session never passes `--discard` here. The session never decides on `--force` from git's message text or from `git status`: `run` decides, from the submodules of `<WT>`.

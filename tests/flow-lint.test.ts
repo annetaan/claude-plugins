@@ -21,7 +21,7 @@ import {
   roundFile,
   seatFile,
   setup,
-  STANDALONE,
+  FROM_ISSUE,
   tmp,
   twoFindings,
   write,
@@ -161,7 +161,7 @@ const REPLY = `# Task 2, round 2, reply
 
 test("round writes the round file from a draft and a judgement, and the files of the round pass lint", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   roundFile(
     join(R, "task-1-round-1.md"),

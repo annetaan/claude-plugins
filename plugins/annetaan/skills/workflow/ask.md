@@ -1,12 +1,12 @@
 # Decisions: ask
 
-> This file is read by the main session of a standalone run when `decisions` of `flow.sh status <WT>` is `ask`, and again after a context summary while it is. The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
+> This file is read by the main session of a run from an issue when `decisions` of `flow.sh status <WT>` is `ask`, and again after a context summary while it is. The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
 
 `decisions: ask` in `.claude/annetaan-settings.md` means that nothing files a run's decisions as issues: the user approves each one before the pull request. `flow.sh begin --decisions ask` writes it to `run.json`, and `flow.sh prompt` adds a `Decisions: ask` line to the prompts of the design session and the seats. Each section below adds to, or replaces, the step of the same name, and every other step runs as written.
 
 ## The open questions and the start message
 
-The design session asks every fork it leaves open, a fork in technology, infrastructure, database or delivery among them, and each one goes to the user as `standalone.md` says.
+The design session asks every fork it leaves open, a fork in technology, infrastructure, database or delivery among them, and each one goes to the user as `from-issue.md` says.
 
 The start message also says that each decision in technology, infrastructure, database or delivery that the design does not settle comes to the user during review, to approve or reject, and that no `decision` issue is filed.
 

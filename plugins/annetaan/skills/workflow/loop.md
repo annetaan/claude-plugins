@@ -78,7 +78,7 @@ The line of the `commit` prompt `flow.sh round` wrote goes to the implementation
 `SendMessage`, or by `Agent` with the `model`, `effort` and `fallback` it printed when no session is left. A task
 becomes one commit, and the empty `git status --porcelain` is checked.
 
-**When tasks are left, ask the design session for the next detail in the same message**: on a standalone run, run
+**When tasks are left, ask the design session for the next detail in the same message**: on a run from an issue, run
 `<plugin>/scripts/flow.sh prompt <WT> detail task-<k+1>` as well, and send its line to the design session through
 **Sending to the design session** in `SKILL.md`, beside the `commit` line in the same message, so the detail runs
 while the commit does. The approved change is what the commit takes, so the working tree already holds the code task
@@ -94,7 +94,7 @@ The implementation session and the seats stay alive for the next task, and the s
 
 ## When the plan breaks
 
-When the detail pass says a boundary no longer holds, or the implementation session reports that the design will not work for the task at hand, stop that task and have the design session **redraw the remaining tasks**: one line through **Sending to the design session** in `SKILL.md` that names `<WORKDIR>/plan.md` and what broke. The design session rewrites the tasks not yet committed in that file, with their details, and reports the new task names. On a standalone run, post a changed `<WORKDIR>/design.md` again with `issue.sh design`, as **The open questions and the start message** in `standalone.md` says. Tell the user the new plan in one message and go on without waiting: `flow.sh status <WT>` walks the rewritten plan. A change to the design itself ends the loop as the entry's file says.
+When the detail pass says a boundary no longer holds, or the implementation session reports that the design will not work for the task at hand, stop that task and have the design session **redraw the remaining tasks**: one line through **Sending to the design session** in `SKILL.md` that names `<WORKDIR>/plan.md` and what broke. The design session rewrites the tasks not yet committed in that file, with their details, and reports the new task names. On a run from an issue, post a changed `<WORKDIR>/design.md` again with `issue.sh design`, as **The open questions and the start message** in `from-issue.md` says. Tell the user the new plan in one message and go on without waiting: `flow.sh status <WT>` walks the rewritten plan. A change to the design itself ends the loop as the entry's file says.
 
 When the implementation session reports a before-run that does not match its label, a `changes` check that passes before the change or a `keeps` check that fails before it, no code of the task has been written yet. Send the criterion, the command and what it printed to the design session in one line through **Sending to the design session** in `SKILL.md`, naming `<WORKDIR>/detail/task-<k>.md`, or `<WORKDIR>/design.md` for a criterion of the design. The design session fixes the criterion, or redraws as above, and the task starts again from the new detail in the live implementation session. Post a changed design again as above. A merge takes no before-run (`roles/work.md`, **Implementing**).
 

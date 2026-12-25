@@ -23,7 +23,7 @@ import {
   roundFile,
   script,
   setup,
-  STANDALONE,
+  FROM_ISSUE,
   swap,
   tmp,
   withOrigin,
@@ -195,7 +195,7 @@ esac
   );
   setup();
   return begun(
-    ...STANDALONE.slice(0, -2),
+    ...FROM_ISSUE.slice(0, -2),
     "--decisions",
     decisions,
     "--level",

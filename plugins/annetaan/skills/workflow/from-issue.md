@@ -1,4 +1,4 @@
-# The standalone flow
+# From an issue
 
 > This file is read by the main session that loaded the workflow skill. The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
 
@@ -17,7 +17,7 @@ The run goes in this order:
    `<decisions>` from the `settings.sh show` JSON, and `<number>` from the `issue #<number> taken` line of **The issue**:
 
    ```bash
-   <plugin>/scripts/flow.sh begin <WT> --entry standalone --base <base> --level <level> --source <source> --issue <number> --decisions <decisions>
+   <plugin>/scripts/flow.sh begin <WT> --entry issue --base <base> --level <level> --source <source> --issue <number> --decisions <decisions>
    ```
 
    Add `--driven` when `take` printed `driven` true.
@@ -29,7 +29,7 @@ The run goes in this order:
 5. **Design** below.
 6. **The branch** below, right after the start message.
 7. **Implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md` and **Commit** in `loop.md`, for each
-   task of `<WORKDIR>/plan.md` in turn with the scope `task-<k>`, as **The shared steps in the standalone flow** below
+   task of `<WORKDIR>/plan.md` in turn with the scope `task-<k>`, as **The shared steps in a run from an issue** below
    settles them.
 8. **Bringing the base in** below.
 9. **The work report** in `finish.md`, **The pull request** in `finish.md` and, with `decisions` `issue` or `pr`, **The
@@ -38,7 +38,7 @@ The run goes in this order:
 
 ## The issue
 
-Every standalone run works from one issue, and the issue is the request from then on. Ask the user nothing here.
+The run works from one issue, and the issue is the request from then on. Ask the user nothing here.
 Run one of these once, from `<WT>`:
 
 - **The request names exactly one issue as what to implement**, by `#<n>`, by a number the request calls an issue, or
@@ -200,7 +200,7 @@ git checkout -b <branch name>
 
 The name is the one you put in the start message. When git refuses because the name exists, pick another and say so in one line.
 
-## The shared steps in the standalone flow
+## The shared steps in a run from an issue
 
 The shared steps run as written, with these settled here.
 
@@ -287,7 +287,7 @@ because nothing was left, records nothing either: neither is a stop.
 **First leave the worktree**: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available. A run
 that stopped with no pull request takes **Recording a stop** before it leaves.
 
-Every standalone run that got past the start message ends here, finished or stopped (round cap, user stop, a failed finish), and so does one whose cut (`cut.md`) or whose `Nothing left:` failed, which has no commit and no design to name. Close with: `START`, the commits stacked on it, the design summary, and what the review changed. Then:
+Every run from an issue that got past the start message ends here, finished or stopped (round cap, user stop, a failed finish), and so does one whose cut (`cut.md`) or whose `Nothing left:` failed, which has no commit and no design to name. Close with: `START`, the commits stacked on it, the design summary, and what the review changed. Then:
 
 - **that the implementation session's context ran out**, and in which round a new one took over, when `<WORKDIR>/restarts.md` exists
 

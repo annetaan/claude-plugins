@@ -23,13 +23,13 @@ with `level=<level>` among them when the user gives one.
 ## The steps
 
 1. **Run workflow in express mode.** Load `Skill(skill: "annetaan:workflow", args: "mode=express <the args as given>")`
-   and follow it to its **Report to the user** in `<plugin>/skills/workflow/standalone.md`. Keep the pull request URL, its number `<m>`, the
+   and follow it to its **Report to the user** in `<plugin>/skills/workflow/from-issue.md`. Keep the pull request URL, its number `<m>`, the
    worktree `<WT>` and its name `<name>`.
 2. **No pull request, or a draft one**: end with workflow's report, and say why nothing was merged: workflow stopped
    before a pull request, or the review did not approve a task and its draft waits for you. Every other stop of
    workflow ends here too. Two ends are no stop, and there is nothing to merge: the run cut its issue into planned
    issues, or closed an issue that was cut because nothing was left (**How it ends** in
-   `<plugin>/skills/workflow/cut.md`, **Nothing left** in `<plugin>/skills/workflow/standalone.md`).
+   `<plugin>/skills/workflow/cut.md`, **Nothing left** in `<plugin>/skills/workflow/from-issue.md`).
 3. **Merge it.** Keep the count of conflict tries, from 0, and the `level=<level>` of the args. Run this with
    `run_in_background`, because waiting on the checks can outlast a foreground command, and wait for it to exit:
 

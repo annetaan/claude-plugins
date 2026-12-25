@@ -454,9 +454,9 @@ share, shipping to production, destroying data, or writing to people outside the
 - In pstack: `principle-never-block-on-the-human`, `poteto-mode` (`Autonomy`), `skills/poteto-mode/worker.md`
 - Here: Partly. A fork becomes a question only when its answer turns on something only a person knows, and an approval
   before something irreversible is never dropped ([What a human is
-  asked](../plugins/annetaan/shared/judgement.md#what-a-human-is-asked)). After the open questions, a standalone run asks
+  asked](../plugins/annetaan/shared/judgement.md#what-a-human-is-asked)). After the open questions, a run from an issue asks
   for no approval
-  ([`standalone.md`](../plugins/annetaan/skills/workflow/standalone.md#the-open-questions-and-the-start-message)). The
+  ([`from-issue.md`](../plugins/annetaan/skills/workflow/from-issue.md#the-open-questions-and-the-start-message)). The
   questions are asked before the build. An express run asks only a question that
   cannot be taken back, and files its answer to any other as an issue labelled `decision` for a person to read.
 
@@ -480,9 +480,9 @@ with them. The guide advises the user to keep a suspected cause to themselves un
 
 - In pstack: `poteto-mode` (`Non-negotiables`), `in-your-own-words`, `sharpen`, `reframe`,
   `docs/guide/10-recipes-and-pitfalls.md`
-- Here: Partly. A standalone run presents the design summary and the model decisions in its start message and goes on
+- Here: Partly. A run from an issue presents the design summary and the model decisions in its start message and goes on
   without waiting
-  ([`standalone.md`](../plugins/annetaan/skills/workflow/standalone.md#the-open-questions-and-the-start-message)). No
+  ([`from-issue.md`](../plugins/annetaan/skills/workflow/from-issue.md#the-open-questions-and-the-start-message)). No
   skill rewrites a prompt or teaches vocabulary.
 
 ### A catch-up the user can act on alone
@@ -492,9 +492,9 @@ waiting on them with a pick, the evidence and the risk, so each can be decided f
 does the same as a short subtitled video. `bro` restates the last message without jargon.
 
 - In pstack: `ketchup`, `ketchup-video`, `bro`
-- Here: Not adopted. A standalone run ends with a report that lists its commits, the design summary, what
+- Here: Not adopted. A run from an issue ends with a report that lists its commits, the design summary, what
   the review changed and the links to the pull request and issues
-  ([`standalone.md`](../plugins/annetaan/skills/workflow/standalone.md#report-to-the-user)). No skill writes a
+  ([`from-issue.md`](../plugins/annetaan/skills/workflow/from-issue.md#report-to-the-user)). No skill writes a
   catch-up on request.
 
 ### Understand before changing
@@ -576,7 +576,7 @@ could enforce goes to a backlog rather than into prose.
   pull request leaves an entry in the clone's `IMPOSSIBLE.md`, kept out of git through `/IMPOSSIBLE.md` in
   `.git/info/exclude`, with what was missing and the models it ran on, and `/annetaan:settings` lists the entries again
   when it researches the level and the level, the runner or the models have changed
-  ([`standalone.md`](../plugins/annetaan/skills/workflow/standalone.md#recording-a-stop)). No skill edits another
+  ([`from-issue.md`](../plugins/annetaan/skills/workflow/from-issue.md#recording-a-stop)). No skill edits another
   skill from what a session learned.
 
 ### Leave a decision trail

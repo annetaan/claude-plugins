@@ -22,7 +22,7 @@ import {
   roundFile,
   runAsync,
   setup,
-  STANDALONE,
+  FROM_ISSUE,
   tmp,
   twoFindings,
   write,
@@ -70,7 +70,7 @@ const stoppedAtCap = (): string => {
   setup();
   const workdir = begun(
     "--entry",
-    "standalone",
+    "issue",
     "--base",
     "main",
     "--issue",
@@ -160,7 +160,7 @@ test("impossible: two worktrees of one clone stopping at once keep both entries"
   const workdir = stoppedAtCap();
   const other = join(main, ".claude/worktrees/run-two");
   git(main, "worktree", "add", "-q", "--detach", ".claude/worktrees/run-two", "HEAD");
-  const otherWorkdir = flowJson("begin", other, ...STANDALONE, ...LEVEL).workdir;
+  const otherWorkdir = flowJson("begin", other, ...FROM_ISSUE, ...LEVEL).workdir;
   assert.notEqual(basename(otherWorkdir), basename(workdir));
   const [one, two] = await Promise.all([
     runAsync("impossible", wt, "--reason", "round-cap"),
@@ -190,9 +190,9 @@ test("begin: a name another worktree's or the main worktree's work-reports/ hold
     mkdirSync(join(main, "work-reports", name), { recursive: true });
     mkdirSync(join(other, "work-reports", `${name}-2`), { recursive: true });
   }
-  const workdir = begun(...STANDALONE, ...LEVEL);
+  const workdir = begun(...FROM_ISSUE, ...LEVEL);
   assert.ok(names.map((name) => `${name}-3`).includes(basename(workdir)), workdir);
-  const otherWorkdir = flowJson("begin", other, ...STANDALONE, ...LEVEL).workdir;
+  const otherWorkdir = flowJson("begin", other, ...FROM_ISSUE, ...LEVEL).workdir;
   assert.notEqual(basename(otherWorkdir), basename(workdir));
   flowJson("impossible", wt, "--reason", "round-cap");
   flowJson("impossible", other, "--reason", "user-stop");
@@ -207,7 +207,7 @@ test("begin: a name another worktree's or the main worktree's work-reports/ hold
 
 test("impossible: the exclude line reaches only the root, so a docs/IMPOSSIBLE.md of the repository still shows", () => {
   setup();
-  begun(...STANDALONE, ...LEVEL);
+  begun(...FROM_ISSUE, ...LEVEL);
   flowJson("impossible", wt, "--reason", "round-cap");
   write(join(wt, "docs/IMPOSSIBLE.md"), "# A page\n");
   write(join(wt, "IMPOSSIBLE.md"), "# root\n");
@@ -218,20 +218,20 @@ test("impossible: the exclude line reaches only the root, so a docs/IMPOSSIBLE.m
   assert.equal(git(main, "status", "--porcelain"), "");
 });
 
-test("impossible: a run that is not standalone exits 1 and writes no IMPOSSIBLE.md", () => {
+test("impossible: a run from a pull request exits 1 and writes no IMPOSSIBLE.md", () => {
   setup();
   begun("--entry", "pr", "--base", "main", "--pr", "7", "--head", "feat/x", ...LEVEL);
   const excludeBefore = read(EXCLUDE);
   const result = flow("impossible", wt, "--reason", "round-cap");
   assert.deepEqual([result.status, result.stdout], [1, ""]);
-  assert.match(result.stderr, /impossible needs a run begun with --entry standalone/u);
+  assert.match(result.stderr, /impossible needs a run begun with --entry issue/u);
   assert.equal(existsSync(FILE), false);
   assert.equal(read(EXCLUDE), excludeBefore);
 });
 
 test("impossible: the request is the issue alone before a design and the issue with the design heading after, and the runner is none before a design session", () => {
   setup();
-  const workdir = begun(...STANDALONE, ...LEVEL);
+  const workdir = begun(...FROM_ISSUE, ...LEVEL);
   const bare = flowJson("impossible", wt, "--reason", "design-failed");
   assert.deepEqual(
     [bare.entry.request, bare.entry.runner, bare.entry.model, bare.entry.check, bare.entry.missing],
@@ -249,7 +249,7 @@ test("impossible: the request is the issue alone before a design and the issue w
 
 test("impossible records cut-failed with the message of the cut", () => {
   setup();
-  begun(...STANDALONE, "--express", ...LEVEL);
+  begun(...FROM_ISSUE, "--express", ...LEVEL);
   const message = halfwayMessage(5, [12], null);
   const { status, entry } = flowJson(
     "impossible",
@@ -277,7 +277,7 @@ test("impossible: a worktree with no run stops no-run and one outside a clone st
 
 test("impossible: bad flags, an unknown reason and a relative path exit 1", () => {
   setup();
-  begun(...STANDALONE, ...LEVEL);
+  begun(...FROM_ISSUE, ...LEVEL);
   refused("impossible", wt);
   refused("impossible", wt, "--reason", "tired");
   refused("impossible", wt, "--reason", "round-cap", "--why", "x");

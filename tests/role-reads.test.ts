@@ -159,17 +159,17 @@ const DESIGN = role({
   always: [{ path: `${SH}/judgement.md`, sections: ["One"] }],
 });
 const WORK = role({ name: "work", entry: `${S}/w/roles/work.md` });
-const STANDALONE = role({
-  name: "w standalone",
+const FROM_ISSUE = role({
+  name: "w from-issue",
   entry: `${S}/w/SKILL.md`,
-  always: [{ path: `${S}/w/standalone.md` }, { path: `${S}/w/loop.md` }],
+  always: [{ path: `${S}/w/from-issue.md` }, { path: `${S}/w/loop.md` }],
 });
 const FROM_PR = role({
   name: "w from-pr",
   entry: `${S}/w/SKILL.md`,
   always: [{ path: `${S}/w/from-pr.md` }],
 });
-const ROLES: readonly RoleSpec[] = [STANDALONE, FROM_PR, DESIGN, WORK];
+const ROLES: readonly RoleSpec[] = [FROM_ISSUE, FROM_PR, DESIGN, WORK];
 
 const agent = (path: string, lines: readonly unknown[]): SessionLog => ({
   path,
@@ -208,7 +208,7 @@ test("the main session splits at each annetaan skill start, by the Skill tool or
       lines: [
         read("shared/before.md"),
         skill("annetaan:w"),
-        read("skills/w/standalone.md"),
+        read("skills/w/from-issue.md"),
         skill("other:thing"),
         read("skills/w/loop.md"),
         typed("annetaan:cleanup"),
@@ -240,7 +240,7 @@ test("the main session splits at each annetaan skill start, by the Skill tool or
   assert.deepEqual(
     sessions.map(({ label, role: name, reads }) => [label, name, reads.map(({ path }) => path)]),
     [
-      ["main (annetaan:w)", "w standalone", [`${S}/w/standalone.md`, `${S}/w/loop.md`]],
+      ["main (annetaan:w)", "w from-issue", [`${S}/w/from-issue.md`, `${S}/w/loop.md`]],
       ["main (annetaan:cleanup)", null, [`${SH}/cleanup.md`]],
       ["main (annetaan:w)", null, []],
     ],
@@ -251,12 +251,12 @@ test("a workflow segment is the candidate whose first always file it read first"
   const roleOf = (...lines: readonly unknown[]): string | null | undefined =>
     sessionReads({ path: "main.jsonl", lines: [skill("annetaan:w"), ...lines] }, [], ROLES)[0]
       ?.role;
-  assert.equal(roleOf(read("skills/w/from-pr.md"), read("skills/w/standalone.md")), "w from-pr");
-  assert.equal(roleOf(read("skills/w/loop.md"), read("skills/w/standalone.md")), "w standalone");
+  assert.equal(roleOf(read("skills/w/from-pr.md"), read("skills/w/from-issue.md")), "w from-pr");
+  assert.equal(roleOf(read("skills/w/loop.md"), read("skills/w/from-issue.md")), "w from-issue");
   assert.equal(roleOf(read("skills/w/loop.md")), null);
   assert.equal(
     sessionReads(
-      { path: "m", lines: [skill("annetaan:x"), read("skills/w/standalone.md")] },
+      { path: "m", lines: [skill("annetaan:x"), read("skills/w/from-issue.md")] },
       [],
       ROLES,
     )[0]?.role,
@@ -334,7 +334,7 @@ test("the script prints the reads and differences of a main session and its sub-
     main,
     jsonl([
       skill("annetaan:workflow"),
-      read("skills/workflow/standalone.md"),
+      read("skills/workflow/from-issue.md"),
       read("shared/stray.md"),
     ]),
   );
@@ -352,7 +352,7 @@ test("the script prints the reads and differences of a main session and its sub-
   assert.match(
     result.stdout,
     new RegExp(
-      `^main \\(annetaan:workflow\\): workflow standalone \\(${main}\\)\\n  reads:\\n    ${S}/workflow/standalone\\.md\\n    ${SH}/stray\\.md\\n  differences:\\n    unclassified ${SH}/stray\\.md\\n`,
+      `^main \\(annetaan:workflow\\): workflow from-issue \\(${main}\\)\\n  reads:\\n    ${S}/workflow/from-issue\\.md\\n    ${SH}/stray\\.md\\n  differences:\\n    unclassified ${SH}/stray\\.md\\n`,
     ),
   );
   assert.match(

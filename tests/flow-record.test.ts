@@ -24,7 +24,7 @@ import {
   roundFile,
   seatFile,
   setup,
-  STANDALONE,
+  FROM_ISSUE,
   swap,
   tmp,
   twoFindings,
@@ -94,7 +94,7 @@ let logBefore = "";
 
 test("record: writes Closes #<n> from --issue as the head and the Level: line with the counts", () => {
   setup();
-  recordW = begun(...STANDALONE, "--level", "standard", "--source", "file");
+  recordW = begun(...FROM_ISSUE, "--level", "standard", "--source", "file");
   reviewed(join(recordW, "review"));
   write(join(recordW, "log.md"), "## What changed\n\nthe body\n\n\n");
   const d = recorded();
@@ -194,7 +194,7 @@ test("record: the Level: line names the runner design-session recorded last", ()
     [[["agy", "conv-1"], ["claude"]], "claude"],
   ] as const) {
     setup();
-    const W = begun(...STANDALONE, "--level", "standard", "--source", "file");
+    const W = begun(...FROM_ISSUE, "--level", "standard", "--source", "file");
     reviewed(join(W, "review"));
     for (const args of calls) {
       assert.equal(flowJson("design-session", wt, ...args).status, "ok", args.join(" "));
@@ -226,7 +226,7 @@ const NONE_JUDGED =
 
 const lifecycle = (): string => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const steps: readonly (readonly [readonly string[], readonly (readonly [string, boolean])[]])[] =
     [
       [["design-session", wt, "claude"], [["design", true]]],
@@ -335,7 +335,7 @@ test("record: run twice leaves one set of Phase: lines and keeps the finish end"
 
 test("record: an abandoned phase stays open and out of log.md", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   assert.equal(flowJson("prompt", wt, "work", "task-1").status, "ok");
   write(
     join(W, "log.md"),

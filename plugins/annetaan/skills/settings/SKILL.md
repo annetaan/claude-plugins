@@ -121,7 +121,7 @@ AskUserQuestion:
      - high
   2. Which agents should run on agy? Now on agy: <the roles on agy, or none>. Every agent left out runs on Claude. (multiSelect)
      - workflow-design - the design session of workflow
-     - workflow-design-reviewer - the design review of a standalone workflow run
+     - workflow-design-reviewer - the design review of a workflow run from an issue
      - issue-planner - the planner of plan-issues
   3. Run express mode in this repository?
      - On

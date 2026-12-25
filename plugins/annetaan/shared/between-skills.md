@@ -52,7 +52,7 @@ issue's label to on open issues that wait on nothing. Its `deps` keeps the block
 **`issue.sh take`, `open`, `planned` and `cut` make sure a label exists before they first add it**, with the color
 and the description `issue.ts` holds. A label the repository already has is reused as it is and never overwritten.
 
-A standalone `workflow` run adds `doing` to its one issue: with `issue.sh take` on the issue its request names, which also assigns that issue to the person running it and
+A `workflow` run from an issue adds `doing` to its one issue: with `issue.sh take` on the issue its request names, which also assigns that issue to the person running it and
 takes a planned issue as any other; or with `issue.sh open`, which files the request as a new issue labelled `doing`
 and assigned to that person. `take` assigns the issue first, reads it again, and only then adds `doing`. It stops
 `assigned` on an issue someone else is assigned to, stops `ask` on one labelled `ask` that is assigned to nobody, and
@@ -77,7 +77,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 
 | Marker | Posted by |
 | --- | --- |
-| `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place; and one starting with `**[workflow]** Nothing left` that `issue.sh nothing-left` posts before it closes an issue that was cut and has nothing left to build |
+| `**[workflow]**` | `workflow`, on the issue its run carries: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place; and one starting with `**[workflow]** Nothing left` that `issue.sh nothing-left` posts before it closes an issue that was cut and has nothing left to build |
 | `**[plan-issues]**` | `workflow`, on an issue that a run a drive started cut: one comment starting with `**[plan-issues]** Cut` that lists the planned issues, which `issue.sh cut` posts and rewrites in place |
 | `**[stopped]**` | any skill that carries an issue, `workflow` in an express run, through `issue.sh stopped`: why the run stops without a merge, or what it asks. The return comment of a drive links the latest one of the run |
 | `**[explain-decision]**` | `explain-decision`, one comment with a picture per open `decision` issue, whose last line `annetaan <plugin version> / explain-decision <version>` names the plugin version and the version of the explanations; one of a newer version replaces it, and the user who runs the skill then has their own older ones deleted |
@@ -127,7 +127,7 @@ The progress lines a run prints, such as `run <name>` or `conflict try 1 of 3 on
 
 ## A question to try
 
-`workflow`'s standalone flow and `plan-issues`'s phase 1 ask their open questions in the conversation. A question that
+A `workflow` run from an issue and `plan-issues`'s phase 1 ask their open questions in the conversation. A question that
 carries a `Try it: <what would be built for each option>` line is asked as any other, with one more option,
 `Try it before deciding`, whose description is the `Try it:` text.
 

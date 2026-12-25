@@ -185,9 +185,9 @@ export const probe = (seat: string, name: string, text: string): string => {
 
 export const begun = (...args: readonly string[]): string => flowJson("begin", wt, ...args).workdir;
 
-export const STANDALONE = [
+export const FROM_ISSUE = [
   "--entry",
-  "standalone",
+  "issue",
   "--base",
   "main",
   "--issue",

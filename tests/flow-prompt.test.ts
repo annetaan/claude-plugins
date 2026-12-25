@@ -27,7 +27,7 @@ import {
   scripts,
   seatFile,
   setup,
-  STANDALONE,
+  FROM_ISSUE,
   write,
   wt,
 } from "./flow-fixtures.ts";
@@ -79,7 +79,7 @@ const lacks = (text: string, part: string): void => {
 test("prompt writes each kind's file with the paths, the worktree line, the progress and the request's issue filled, and agent, model, effort and fallback from run.json's level", () => {
   setup();
   git(wt, "checkout", "-q", "-b", "feat");
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   write(join(wt, "a"), "more\n");
   evidenceFile(join(W, "review/task-1-evidence.md"));
   const shown = JSON.parse(
@@ -178,9 +178,9 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   holds(text, "The request is issue #5.");
 });
 
-test("prompt picks the merge lines for the merge scope, the work lines for work, and the request's issue for a standalone work seat alone", () => {
+test("prompt picks the merge lines for the merge scope, the work lines for work, and the request's issue for a work seat of a run from an issue alone", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   let { text } = prompted("work", "merge");
   holds(text, `Design: ${W}/merge.md`);
   holds(text, `Start point START: ${captured(git(wt, "rev-parse", "HEAD"))}`);
@@ -225,9 +225,9 @@ test("prompt picks the merge lines for the merge scope, the work lines for work,
   }
 });
 
-test("prompt design on a standalone run names the request's issue, the work directory and the scratch directory", () => {
+test("prompt design on a run from an issue names the request's issue, the work directory and the scratch directory", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   assert.deepEqual(prompted("design").json.tree, []);
   dirty();
   const { json, path, text } = prompted("design");
@@ -252,14 +252,14 @@ const EXPRESS_LINE = "Express: this run asks the user only a question that canno
 
 test("prompt: design of an express run carries the Express line", () => {
   setup();
-  const W = begun(...STANDALONE, "--express", "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--express", "--level", "high", "--source", "default");
   const { text } = prompted("design");
   holds(text, `${EXPRESS_LINE}\n\nWork directory: ${W}\n`);
 });
 
 test("prompt: design of an ordinary run carries no Express line", () => {
   setup();
-  begun(...STANDALONE, "--level", "high", "--source", "default");
+  begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   lacks(prompted("design").text, "Express:");
   lacks(prompted("decisions").text, "Express:");
   holds(
@@ -282,7 +282,7 @@ const DRIVEN = ["--express", "--driven"] as const;
 
 test("prompt: design carries Cut: allowed only in an express run a drive started on an issue neither planned nor cut", () => {
   setup();
-  const W = begun(...STANDALONE, ...DRIVEN, ...LEVELED);
+  const W = begun(...FROM_ISSUE, ...DRIVEN, ...LEVELED);
   const allowed = prompted("design").text;
   holds(allowed, `${EXPRESS_LINE}\n\n${CUT_LINE}\n\nWork directory: ${W}\n`);
   lacks(allowed, "Cut once:");
@@ -294,7 +294,7 @@ test("prompt: design carries Cut: allowed only in an express run a drive started
   }
   for (const flags of [[], ["--express"], ["--driven"]]) {
     setup();
-    begun(...STANDALONE, ...flags, ...LEVELED);
+    begun(...FROM_ISSUE, ...flags, ...LEVELED);
     lacks(prompted("design").text, "Cut");
   }
 });
@@ -302,7 +302,7 @@ test("prompt: design carries Cut: allowed only in an express run a drive started
 test("prompt: design of an issue that was cut carries the Cut once line, also in a run a person started", () => {
   for (const flags of [[], ["--express"], DRIVEN]) {
     setup();
-    const W = begun(...STANDALONE, ...flags, ...LEVELED);
+    const W = begun(...FROM_ISSUE, ...flags, ...LEVELED);
     for (const comment of [FILING, CUT_COMPLETE]) {
       issueReads({ comments: ["a person's words", comment] });
       const { text } = prompted("design");
@@ -314,7 +314,7 @@ test("prompt: design of an issue that was cut carries the Cut once line, also in
 
 test("prompt: design exits 1 and writes no prompt when the issue cannot be read", () => {
   setup();
-  const W = begun(...STANDALONE, ...LEVELED);
+  const W = begun(...FROM_ISSUE, ...LEVELED);
   issueReads(null);
   const unread = flow("prompt", wt, "design");
   assert.equal(unread.status, 1);
@@ -331,7 +331,7 @@ const ASK_SEAT =
 
 const ASK_REPORT = "Give the approved decisions a heading of their own, `## Approved decisions`";
 
-const askFlags = [...STANDALONE.slice(0, -2), "--decisions", "ask"] as const;
+const askFlags = [...FROM_ISSUE.slice(0, -2), "--decisions", "ask"] as const;
 
 test("prompt: design of a decisions ask run carries the Decisions: ask line", () => {
   setup();
@@ -372,7 +372,7 @@ test("prompt: no prompt of a decisions issue or pr run carries Decisions: ask, a
   for (const decisions of ["issue", "pr"]) {
     setup();
     const W = begun(
-      ...STANDALONE.slice(0, -2),
+      ...FROM_ISSUE.slice(0, -2),
       "--decisions",
       decisions,
       "--level",
@@ -394,7 +394,7 @@ test("prompt: no prompt of a decisions issue or pr run carries Decisions: ask, a
 
 test("prompt: commit and report carry the capped paragraphs when not-approved.md exists, also in round 1", () => {
   setup();
-  const W = begun(...STANDALONE, "--express", "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--express", "--level", "high", "--source", "default");
   const capped = `Task 1 of the plan in ${W}/plan.md did not pass review: the run left review without approve, and ${W}/not-approved.md lists what it left open and the tasks it did not start.`;
   const notApproved = `Open the work report with a heading \`## Not approved\` that copies ${W}/not-approved.md as it is`;
   holds(prompted("commit", "task-1").text, `Task 1 of the plan in ${W}/plan.md passed review.`);
@@ -412,9 +412,9 @@ test("prompt: commit and report carry the capped paragraphs when not-approved.md
   holds(merge, "The merge passed review.");
 });
 
-test("prompt design-review on a standalone run names its role, the request's issue to read before the design, the design and the work directory, for workflow-design-reviewer at the run's level", () => {
+test("prompt design-review on a run from an issue names its role, the request's issue to read before the design, the design and the work directory, for workflow-design-reviewer at the run's level", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const shown = JSON.parse(
     printed(
       spawnSync("bash", [settingsSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" }),
@@ -446,9 +446,9 @@ test("prompt design-review on a standalone run names its role, the request's iss
   lacks(text, "Scratch:");
 });
 
-test("a standalone run records design, then design-review from its prompt to the work prompt, in run.json", () => {
+test("a run from an issue records design, then design-review from its prompt to the work prompt, in run.json", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "standard", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "standard", "--source", "default");
   prompted("design");
   printed(flow("design-session", wt, "claude"));
   prompted("design-review");
@@ -470,24 +470,24 @@ test("a standalone run records design, then design-review from its prompt to the
   assert.equal(review.end, work.start);
 });
 
-test("prompt design-review exits 1 with nothing written on a run that is not standalone", () => {
+test("prompt design-review exits 1 with nothing written on a run from a pull request", () => {
   setup();
   begun(...PR_RUN, "--level", "standard", "--source", "default");
   const result = flow("prompt", wt, "design-review");
   assert.equal(result.status, 1);
   assert.equal(
     lines(result.stderr).at(-1),
-    "flow: design-review needs a run begun with --entry standalone",
+    "flow: design-review needs a run begun with --entry issue",
   );
   assert.ok(!existsSync(join(flowJson("status", wt).workdir, "prompts")));
   setup();
-  printed(flow("begin", wt, ...STANDALONE, "--level", "standard", "--source", "default"));
+  printed(flow("begin", wt, ...FROM_ISSUE, "--level", "standard", "--source", "default"));
   refused("prompt", wt, "design-review", "work");
 });
 
 test("seats gives a seat the round 1 wording in round 1 and the restart wording from round 2 on", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const seatA = (scope: string): string => {
     printed(flow("seats", wt, scope));
     return read(join(W, `prompts/seat-${scope}-a.md`));
@@ -527,7 +527,7 @@ test("seats gives a seat the round 1 wording in round 1 and the restart wording 
 
 test("prompt tells a fresh worker about uncommitted changes in round 1 of a task, and appends the respond lines to work from round 2 on in every scope", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const leftOver = "already holds uncommitted changes from an earlier session of this task";
   const gone = "If you did not take part in the earlier rounds, the session that did is gone";
   const implement = `Implement task 1 of the plan in ${W}/plan.md.`;
@@ -562,7 +562,7 @@ test("prompt tells a fresh worker about uncommitted changes in round 1 of a task
 
 test("detail prompt of task-2 names the design, the plan and the details, asks for detail/task-2.md for workflow-design, opens no phase, and detail task-1 exits 1", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   planned(W, "Add the reader", "Use the reader", "Drop the old path");
   const before = JSON.parse(read(join(W, "run.json"))).phases;
   const shown = JSON.parse(
@@ -594,7 +594,7 @@ test("detail prompt of task-2 names the design, the plan and the details, asks f
 
 test("prompt work of task-2 names the plan, detail/task-2.md and task-2-evidence.md, and only the last task asks for the whole design's criteria", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "standard", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "standard", "--source", "default");
   planned(W, "Add the reader", "Use the reader", "Drop the old path");
   write(join(W, "detail/task-2.md"), "## Acceptance criteria\n");
   let { text } = prompted("work", "task-2");
@@ -620,7 +620,7 @@ test("prompt work of task-2 names the plan, detail/task-2.md and task-2-evidence
 
 test("prompt keeps the text of a placeholder inside a commit subject as it is, and a second call overwrites the file", () => {
   setup();
-  begun(...STANDALONE, "--level", "standard", "--source", "default");
+  begun(...FROM_ISSUE, "--level", "standard", "--source", "default");
   write(join(wt, "a"), "more\n");
   git(wt, "commit", "-q", "-am", "fix <WT> and <k> in the prompt");
   const { path, text } = prompted("work", "task-1");
@@ -634,7 +634,7 @@ test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argume
   setup();
   const d = flowJson("prompt", wt, "work", "task-1");
   assert.deepEqual([d.status, d.reason], ["stop", "no-run"]);
-  printed(flow("begin", wt, ...STANDALONE, "--level", "standard", "--source", "default"));
+  printed(flow("begin", wt, ...FROM_ISSUE, "--level", "standard", "--source", "default"));
   refused("prompt", wt);
   refused("prompt", wt, "bogus", "task-1");
   refused("prompt", wt, "work");
@@ -660,10 +660,7 @@ test("prompt stops with no-run, and exits 1 on a bad kind, scope, seat or argume
   begun(...PR_RUN, "--level", "standard", "--source", "default");
   const result = flow("prompt", wt, "design");
   assert.equal(result.status, 1);
-  assert.equal(
-    lines(result.stderr).at(-1),
-    "flow: design needs a run begun with --entry standalone",
-  );
+  assert.equal(lines(result.stderr).at(-1), "flow: design needs a run begun with --entry issue");
   assert.ok(!existsSync(join(flowJson("status", wt).workdir, "prompts")));
 });
 
@@ -671,7 +668,7 @@ test("seats stops no-change on a clean tree, no-evidence with file in round 1, c
   setup();
   const none = flowJson("seats", wt, "task-1");
   assert.deepEqual([none.status, none.reason], ["stop", "no-run"]);
-  const W = begun(...STANDALONE, "--level", "standard", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "standard", "--source", "default");
   const stops = (scope: string, reason: string) => {
     const d = flowJson("seats", wt, scope);
     assert.deepEqual([d.status, d.reason], ["stop", reason], JSON.stringify(d));
@@ -715,7 +712,7 @@ test("seats stops no-change on a clean tree, no-evidence with file in round 1, c
   rmSync(join(W, "prompts"), { recursive: true });
   stops("task-1", "committed");
   setup();
-  const H = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const H = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   write(join(wt, "a"), "changed\n");
   evidenceFile(join(H, "review/task-1-evidence.md"));
   assert.deepEqual(

@@ -138,7 +138,7 @@ flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <sou
   Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
   name it <stamp>-<start>, with -2 and on when the work-reports/ of a worktree of the clone, the main one
   included, already holds that name, under the clone lock. Write the start, every flag and the phases (a
-  standalone run opens design) to run.json. standalone takes --issue and --decisions, and may take --express,
+  run from an issue opens design) to run.json. issue takes --issue and --decisions, and may take --express,
   which does not go with --decisions ask, and --driven, for a run whose issue.sh take printed driven true; pr
   takes --pr and --head. express is true with --express and false without, and so is driven with --driven.
   decisions is null for pr.
@@ -230,7 +230,7 @@ flow.sh prompt <WT> <kind> [<scope>]
   Write the prompt of one sub-agent call from prompts/<kind>.md to prompts/ of the work directory, and make the
   Scratch: directory it names, scratch/design or scratch/work. report, design, design-review and decisions take
   no scope; work, again, respond, commit and detail take one. detail needs task-<k> with k of 2 or more,
-  design-review a standalone run, decisions a run begun with --decisions issue or pr.
+  design-review a run from an issue, decisions a run begun with --decisions issue or pr.
   design reads the labels and the comments of the run's issue with gh, and exits 1 with no prompt when the read
   fails; no other kind reads GitHub. Its prompt carries the line
   Cut: allowed      in a run begun with --express and --driven, when the issue is not labelled planned and was
@@ -258,13 +258,13 @@ flow.sh decisions <WT> <pr>
   stop  no-run, no-decisions, malformed with "reasons":[{"code","fix"}...] before any gh call, gh (with
         "filed" when gh pr view or gh pr edit failed after the filing; a pr run writes no decisions.json)
 flow.sh merge <WT> <pr> [--wait <seconds>] [--ceiling <seconds>]
-  Merge pull request #<pr> of a standalone run into its base once every check on it passes. --wait is how long to
+  Merge pull request #<pr> of a run from an issue into its base once every check on it passes. --wait is how long to
   wait for a first check to register, --ceiling how long to wait for every check to finish, by default the job
   timeouts of the workflows that run on the pull request plus 30 minutes, both capped by
   CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS. It leaves the issue, the worktree and the branches alone. In a run
   begun with --driven, it reads the issue once more after the checks settled and stops not-driven, with nothing
   merged and the pull request left open, unless the issue is assigned to your login alone and carries driving
-  and no doing. A run that is not standalone exits 1.
+  and no doing. A run from a pull request exits 1.
   conflict is a pull request that conflicts with its base before the checks, or once GitHub refused the merge
   because the base moved while the checks ran.
   ok    {"status":"merged","pr","method"}
@@ -278,7 +278,7 @@ flow.sh impossible <WT> --reason <reason> [--check <text>] [--missing <text>]
   review/ leaves open, and --missing vague, check or model stands for its sentence. The heading of the entry names
   #<issue> and the first # heading of design.md, or #<issue> alone before there is a design. Model: is the design
   runner and the models the run's level gives the worker and the seats.
-  A run that is not standalone exits 1.
+  A run from a pull request exits 1.
   ok    {"status":"ok","path","action","entry"}; action is appended or updated; entry has "date","request",
         "level","source","runner","model","reason","check","missing","report"
   stop  unknown, no-run
@@ -1061,11 +1061,11 @@ const writePrompt = (
   if (kind === "detail" && (k === null || k < 2)) {
     throw new Failure(`detail needs task-<k> with k of 2 or more: ${scope ?? "none"}`);
   }
-  if (kind === "design" && record.entry !== "standalone") {
-    throw new Failure("design needs a run begun with --entry standalone");
+  if (kind === "design" && record.entry !== "issue") {
+    throw new Failure("design needs a run begun with --entry issue");
   }
-  if (kind === "design-review" && record.entry !== "standalone") {
-    throw new Failure("design-review needs a run begun with --entry standalone");
+  if (kind === "design-review" && record.entry !== "issue") {
+    throw new Failure("design-review needs a run begun with --entry issue");
   }
   if (kind === "decisions") {
     requireDecisionsStep(record);
@@ -1113,7 +1113,7 @@ const writePrompt = (
   if (seat !== undefined) {
     values.push(["seat", seat]);
   }
-  if (record.entry === "standalone") {
+  if (record.entry === "issue") {
     values.push(["n", String(record.issue)]);
   }
   if (record.express) {
@@ -1386,8 +1386,8 @@ const rewriteBody = (
 const mergeRun = (wt: string, m: number, flags: Readonly<Record<string, string>>): StatusObject => {
   const start = performance.now();
   const { record } = currentRun(wt);
-  if (record.entry !== "standalone") {
-    throw new Failure("merge needs a run begun with --entry standalone");
+  if (record.entry !== "issue") {
+    throw new Failure("merge needs a run begun with --entry issue");
   }
   const { main, branch } = gitFacts(wt, record.start);
   const read = readMerge(main, m, record.base);
@@ -1428,8 +1428,8 @@ const firstHeading = (path: string | null): string | null => {
 const impossible = (wt: string, flags: ImpossibleFlags): StatusObject => {
   requireLiveWt(wt);
   const { workdir, record: runRecord } = currentRun(wt);
-  if (runRecord.entry !== "standalone") {
-    throw new Failure("impossible needs a run begun with --entry standalone");
+  if (runRecord.entry !== "issue") {
+    throw new Failure("impossible needs a run begun with --entry issue");
   }
   const main = worktreeList(wt)[0]?.path ?? wt;
   const heading = firstHeading(runFiles(workdir).design);

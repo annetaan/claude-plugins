@@ -3,7 +3,7 @@
 This skill runs one implementation as **design and a plan of tasks, then each task implemented with review rounds and committed once the
 review approves, then a finish step**, with each role in a session of its own. The review rounds run through Markdown files
 in the run's work report directory, one per round and one reply to each, so the whole review stays readable after the
-run. A standalone run works in a worktree of its own under `.claude/worktrees/`, so your own working tree stays free
+run. A run from an issue works in a worktree of its own under `.claude/worktrees/`, so your own working tree stays free
 and may be dirty. It always ends in a pull request, and in an issue labelled `decision` for each design decision a
 person should read, or, with `decisions: pr` in the settings file, in a section of the pull request body for them, or,
 with `decisions: ask`, in your approval of each one before the pull request.
@@ -307,7 +307,7 @@ Every run writes a work report. It lives under the worktree's `work-reports/` un
 
 ```
 work-reports/2026-09-19-1346-a1b2c3d/
-  log.md         on a standalone run first `Closes #<n>`, then what changed, how it was verified, the checks wanted,
+  log.md         on a run from an issue first `Closes #<n>`, then what changed, how it was verified, the checks wanted,
                  what the review changed, the screenshots, then one `Phase:` line per phase with its start and end,
                  and last one `Level:` line with the level, its source, the design session's runner and the review
                  counts, the head and those lines written by flow.sh record
@@ -317,8 +317,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  designSession, the design session's runner and on agy its conversation, written by
                  flow.sh design-session, and phases, when each phase of the run started and ended, written by
                  flow.sh begin, design-session, prompt, seats, round and record
-  design.md      the design, written by the design session of a standalone run;
-                 issue.sh design posts it on a standalone run's issue, and refuses a design with no `## Files` line, a
+  design.md      the design, written by the design session of a run from an issue;
+                 issue.sh design posts it on the run's issue, and refuses a design with no `## Files` line, a
                  `## Files` line that names no part, and a `## Design review` line other than
                  `- DR<k> taken|rejected (<path>, ...): <title> — <reason>` or `None.`; the drive-issues plugin compares
                  the posted `## Files` with the other issues' files
@@ -329,7 +329,7 @@ work-reports/2026-09-19-1346-a1b2c3d/
   cut/           in a run that cuts its issue: PI<j>.md, the body of each planned issue, and cut.json, the plan
                  issue.sh cut reads, and on agy prompt.md and reply-<i>.md, the turns to the planner, written by the
                  main session
-  design-review.md the design reviewer's review of a standalone run's design, written by the main session
+  design-review.md the design reviewer's review of the design, written by the main session
   checks.md      the check wanted: lines of the commit reports, written by the main session
   restarts.md    one line each time the implementation session's context ran out, written by the main session
   merge.md       the design of a merge task, written by the main session
@@ -375,7 +375,7 @@ Otherwise it follows how recent merged pull requests are written. With nothing t
 picks a structure. Whatever it picks, the report has to answer what changed, how it was verified with the commands
 that were actually run, and what the review changed.
 
-`log.md` becomes the pull request body. On a standalone run it starts with `Closes #<n>`, so the merge closes the issue. Before its last line come the `Phase:` lines,
+`log.md` becomes the pull request body. On a run from an issue it starts with `Closes #<n>`, so the merge closes the issue. Before its last line come the `Phase:` lines,
 one per phase of the run that ended, as `Phase: task-1-round-1 2026-12-03T01:20:00Z..2026-12-03T01:31:00Z`. It ends with one `Level:` line: the level the run used, its source, the runner of the design session (`agy`, `claude`, or `none` for a run without one), the tasks of the plan, the review rounds and the findings, as
 `Level: standard (file) · design claude · tasks 2 · rounds 3 · findings 4`. `flow.sh record` writes all three, the
 head from the issue, the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json` and the runner `flow.sh design-session` stored there last.
@@ -383,7 +383,7 @@ head from the issue, the `Phase:` lines from the phases in `run.json`, and the l
 
 **A run that stops with no pull request also leaves one entry in `IMPOSSIBLE.md`** at the root of your clone, beside
 `work-reports/`: a stopped round cap, a design that did not hold, a merge or a finish that failed, or your stop. `flow.sh impossible` writes it, and adds `/IMPOSSIBLE.md` to `.git/info/exclude`, so it is
-never committed and no cleanup removes it. A standalone run first asks what was missing (the goal was vague, a check
+never committed and no cleanup removes it. A run from an issue first asks what was missing (the goal was vague, a check
 was missing, the model could not do it, or skip). A second stop of the same run replaces its entry.
 
 ```markdown
@@ -428,20 +428,20 @@ In the pull request the before and after sit side by side, and a portrait shot i
 | File | What it is |
 | --- | --- |
 | `SKILL.md` | the procedure for the orchestrator, which is the main session: which file each of the three entries reads, **Begin**, the run's files, the agents, the prompts and the rules every entry shares |
-| `standalone.md` | the standalone run: design, the open questions and the start message, the branch, bringing the base in, recording a stop in `IMPOSSIBLE.md` and the report |
+| `from-issue.md` | the run from an issue: design, the open questions and the start message, the branch, bringing the base in, recording a stop in `IMPOSSIBLE.md` and the report |
 | `express.md` | what an express run does in place of the base question, the `.worktreeinclude` questions, the open questions, the round cap and the question after a stop |
 | `cut.md` | how a run that a drive started has its issue cut into planned issues and files them, with no approval |
 | `ask.md` | what a run with `decisions: ask` does: the open questions, the `Decision:` findings asked in review, no decision issues, and the report |
 | `loop.md` | the loop every entry runs: implement, review, respond, commit, a broken design and the round cap |
 | `from-pr.md` | resolving the conflicts of a pull request that is already open |
-| `from-resume.md` | resuming a standalone run or a run from a pull request in a new session: finding its worktree, the check-in and a change to the design |
+| `from-run.md` | resuming a run from an issue or a run from a pull request in a new session: finding its worktree, the check-in and a change to the design |
 | `recover.md` | bringing a run back after a context summary or on a resume: the values `flow.sh status` gives, which sessions are alive, and the section each step `flow.sh status` names runs |
-| `merge-task.md` | the merge task, which resolves conflicts under review, for the standalone finish and from-pr |
-| `worktree.md` | the start check and the run's worktree, for the standalone run and from-pr |
+| `merge-task.md` | the merge task, which resolves conflicts under review, for the finish of a run from an issue and for from-pr |
+| `worktree.md` | the start check and the run's worktree, for a run from an issue and for from-pr |
 | `finish.md` | the work report, the pull request and the decision issues or the body's `## Run decisions` |
 | `prompts/` | the templates `flow.sh prompt` fills into the prompt of each sub-agent call, one per kind, and `worktree-line.md`, the line every prompt ends with |
 | `roles/design.md` | the role for the design session, which writes the design into the work directory |
-| `roles/design-review.md` | the role for the design reviewer of a standalone run, which returns its review and writes no file |
+| `roles/design-review.md` | the role for the design reviewer of a run from an issue, which returns its review and writes no file |
 | `roles/work.md` | the role for the implementation session |
 | `roles/review.md` | the role for a review seat |
 | `review-files.md` | the names of the review files and the evidence files and the rules that take judgement, each section read by the role that writes or judges that file; `flow.sh --help` gives their shape |
@@ -475,6 +475,6 @@ the sections that role applies, and what only a TypeScript change needs in
 The design, implementation and review sessions run on agents that ship with the plugin (`../../agents/`). Design is
 `annetaan:workflow-design`. The design session runs on `agy` when its [runner](../../README.md#the-settings-file) is `agy` and
 `agy` can take its first turn, and on `annetaan:workflow-design` otherwise. A later turn that fails on `agy` stops
-the run. The design review of a standalone run is `annetaan:workflow-design-reviewer`, run on `agy` when its runner is
+the run. The design review of a run from an issue is `annetaan:workflow-design-reviewer`, run on `agy` when its runner is
 `agy`, the default, and `agy` can take the turn. Implementation is `annetaan:workflow-worker`
 and review is `annetaan:workflow-reviewer`, one session per seat: seat a, joined at `high` by seat b on another model. The models and efforts are in the agent table of [the plugin README](../../README.md), and those of the design session, the implementation session and the review seats at each level of the repository in its table under **The settings file**.

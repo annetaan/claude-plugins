@@ -4,7 +4,7 @@ import { scopesIn, scopeState, type ReviewDir, type ScopeState } from "./review-
 import { isDecisions, type Decisions, type Runner } from "./settings-file.ts";
 import { DIGIT } from "./text.ts";
 
-const ENTRIES = ["standalone", "pr"] as const;
+const ENTRIES = ["issue", "pr"] as const;
 
 export type Entry = (typeof ENTRIES)[number];
 
@@ -102,7 +102,7 @@ const VALUE_FLAGS = [
 const NUMBER_FLAGS = ["--issue", "--pr"] as const;
 
 const ENTRY_FLAGS: Readonly<Record<Entry, readonly string[]>> = {
-  standalone: ["--issue", "--decisions"],
+  issue: ["--issue", "--decisions"],
   pr: ["--pr", "--head"],
 };
 
@@ -112,7 +112,7 @@ const DRIVEN = "--driven";
 const SWITCHES: readonly string[] = [EXPRESS, DRIVEN];
 
 const ENTRY_SWITCHES: Readonly<Record<Entry, readonly string[]>> = {
-  standalone: [EXPRESS, DRIVEN],
+  issue: [EXPRESS, DRIVEN],
   pr: [],
 };
 
@@ -158,7 +158,7 @@ export const beginFlags = (
   }
   const entry = given.get("--entry") ?? "";
   if (!isEntry(entry)) {
-    return "begin needs --entry standalone or pr";
+    return "begin needs --entry issue or pr";
   }
   const base = given.get("--base");
   if (base === undefined) {
@@ -224,7 +224,7 @@ export const designSessionArgs = (args: readonly string[]): DesignSession | stri
 export const HEAD_LINE = new RegExp(`^Closes #${DIGIT}+\\s*$`, "u");
 
 export const prHead = (record: Readonly<RunRecord>): readonly string[] =>
-  record.entry === "standalone" ? [`Closes #${record.issue}`] : [];
+  record.entry === "issue" ? [`Closes #${record.issue}`] : [];
 
 const textOrNull = (value: unknown): value is string | null =>
   value === null || typeof value === "string";

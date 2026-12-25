@@ -14,7 +14,7 @@ import {
   read,
   script,
   setup,
-  STANDALONE,
+  FROM_ISSUE,
   tmp,
   write,
   wt,
@@ -171,11 +171,11 @@ const PR_RUN = "--entry pr --base main --pr 7 --head feat/x --level standard --s
   " ",
 );
 
-const standalone = [...STANDALONE, "--express", "--level", "standard", "--source", "file"];
-const driven = [...standalone, "--driven"];
+const fromIssue = [...FROM_ISSUE, "--express", "--level", "standard", "--source", "file"];
+const driven = [...fromIssue, "--driven"];
 
 test("merge: waits for the checks and merges with the first method the repository allows", () => {
-  ready("later", ...standalone);
+  ready("later", ...fromIssue);
   assert.deepEqual(merged(), { status: "merged", pr: 3, method: "merge" });
   const order = calls().filter(
     (line) => line.startsWith("pr checks") || line.startsWith("pr merge"),
@@ -192,7 +192,7 @@ test("merge: waits for the checks and merges with the first method the repositor
 });
 
 test("merge: failed checks stop checks-failed and merge nothing", () => {
-  ready("fail", ...standalone);
+  ready("fail", ...fromIssue);
   const out = merged();
   assert.deepEqual([out.status, out.reason, out.pr], ["stop", "checks-failed", 3]);
   assert.match(out.message, /test https:\/\/example\.com\/test/u);
@@ -200,7 +200,7 @@ test("merge: failed checks stop checks-failed and merge nothing", () => {
 });
 
 test("merge: a failing check the base branch does not require stops checks-failed", () => {
-  ready("fail", ...standalone);
+  ready("fail", ...fromIssue);
   assert.equal(merged().reason, "checks-failed");
   assert.ok(wrote("api repos/o/r/rules/branches/main"), calls().join("\n"));
   assert.ok(!calls().some((line) => line.includes("--required")), calls().join("\n"));
@@ -208,19 +208,19 @@ test("merge: a failing check the base branch does not require stops checks-faile
 });
 
 test("merge: does not poll when the pull_request workflow names only other branches", () => {
-  readyIn({ workflow: ON_DEVELOP, ruleset: "[]" }, "pass", ...standalone);
+  readyIn({ workflow: ON_DEVELOP, ruleset: "[]" }, "pass", ...fromIssue);
   assert.equal(merged().status, "merged");
   assert.deepEqual([polls(), settles()], [0, 1], calls().join("\n"));
 });
 
 test("merge: merges with no workflow and no check, without polling", () => {
-  readyIn({ workflow: null, ruleset: "[]" }, "none", ...standalone);
+  readyIn({ workflow: null, ruleset: "[]" }, "none", ...fromIssue);
   assert.equal(merged().status, "merged");
   assert.deepEqual([polls(), settles()], [0, 1], calls().join("\n"));
 });
 
 test("merge: a check still pending past --ceiling stops checks-timeout", () => {
-  ready("pending", ...standalone);
+  ready("pending", ...fromIssue);
   const out = merged("--ceiling", "1");
   assert.deepEqual([out.status, out.reason], ["stop", "checks-timeout"]);
   assert.match(out.message, /test https:\/\/example\.com\/test/u);
@@ -228,7 +228,7 @@ test("merge: a check still pending past --ceiling stops checks-timeout", () => {
 });
 
 test("merge: the driver's background wait caps the ceiling", () => {
-  ready("pending", ...standalone);
+  ready("pending", ...fromIssue);
   const began = performance.now();
   const result = mergingWith({ [DRIVER_WAIT]: String(5 * 60 * 1000 + 1000) });
   assert.equal(result.status, 0, result.stderr);
@@ -239,13 +239,13 @@ test("merge: the driver's background wait caps the ceiling", () => {
 });
 
 test("merge: merges once a pending check passes", () => {
-  ready("slow", ...standalone);
+  ready("slow", ...fromIssue);
   assert.equal(merged("--ceiling", "30").status, "merged");
   assert.equal(settles(), 2, calls().join("\n"));
 });
 
 test("merge: a cancelled check stops checks-failed", () => {
-  ready("cancel", ...standalone);
+  ready("cancel", ...fromIssue);
   const out = merged();
   assert.deepEqual([out.status, out.reason], ["stop", "checks-failed"]);
   assert.match(out.message, /test https:\/\/example\.com\/test/u);
@@ -253,20 +253,20 @@ test("merge: a cancelled check stops checks-failed", () => {
 });
 
 test("merge: goes on when a pull_request workflow registers nothing within --wait", () => {
-  ready("none", ...standalone);
+  ready("none", ...fromIssue);
   assert.equal(merged("--wait", "1").status, "merged");
   assert.ok(polls() > 1, calls().join("\n"));
 });
 
 test("merge: a base that requires a check with none registered stops no-checks", () => {
-  readyIn({ workflow: null, ruleset: REQUIRED }, "none", ...standalone);
+  readyIn({ workflow: null, ruleset: REQUIRED }, "none", ...fromIssue);
   const out = merged("--wait", "1");
   assert.deepEqual([out.status, out.reason], ["stop", "no-checks"]);
   assert.ok(!wrote("pr merge"), calls().join("\n"));
 });
 
 test("merge: a merge refused because the base moved during the checks stops conflict", () => {
-  ready("pass", ...standalone);
+  ready("pass", ...fromIssue);
   mergeRefused('{"mergeStateStatus":"DIRTY"}\n');
   assert.deepEqual(merged(), {
     status: "stop",
@@ -284,7 +284,7 @@ test("merge: a merge refused for any other reason stops merge-failed with what g
     ['{"mergeStateStatus":"DIRTY"}\n', 1],
     ["not json\n", 0],
   ] as const) {
-    ready("pass", ...standalone);
+    ready("pass", ...fromIssue);
     mergeRefused(viewAgain, exit);
     assert.deepEqual(
       merged(),
@@ -300,7 +300,7 @@ test("merge: a merge refused for any other reason stops merge-failed with what g
 });
 
 test("merge: a draft stops draft", () => {
-  ready("pass", ...standalone);
+  ready("pass", ...fromIssue);
   prView({ isDraft: true });
   const out = merged();
   assert.deepEqual([out.status, out.reason], ["stop", "draft"]);
@@ -309,7 +309,7 @@ test("merge: a draft stops draft", () => {
 
 test("merge: a pull request whose head is not the run's branch stops not-the-pr", () => {
   for (const fields of [{ headRefName: "feat/other" }, { baseRefName: "develop" }]) {
-    ready("pass", ...standalone);
+    ready("pass", ...fromIssue);
     prView(fields);
     const out = merged();
     assert.deepEqual([out.status, out.reason], ["stop", "not-the-pr"], JSON.stringify(fields));
@@ -317,16 +317,16 @@ test("merge: a pull request whose head is not the run's branch stops not-the-pr"
   }
 });
 
-test("merge: a run that is not standalone exits 1", () => {
+test("merge: a run from a pull request exits 1", () => {
   ready("pass", ...PR_RUN);
   const result = merging();
   assert.equal(result.status, 1, result.stdout);
-  assert.match(result.stderr, /merge needs a run begun with --entry standalone/u);
+  assert.match(result.stderr, /merge needs a run begun with --entry issue/u);
   assert.deepEqual(calls(), []);
 });
 
 test("merge: no run stops no-run, and bad arguments exit 1 before any gh call", () => {
-  ready("pass", ...standalone);
+  ready("pass", ...fromIssue);
   for (const extra of [
     ["--wait"],
     ["--wait", "x"],
@@ -379,7 +379,7 @@ test("merge: a run begun with --driven whose drive still holds the issue merges"
 
 test("merge: a run a person started reads no issue and merges", () => {
   const wanted = { status: "merged", pr: 3, method: "merge" };
-  ready("pass", ...standalone);
+  ready("pass", ...fromIssue);
   assert.deepEqual(merged(), wanted);
   assert.ok(!wrote("api user") && !wrote("api repos/o/r/issues"), calls().join("\n"));
 });

@@ -97,10 +97,10 @@ const JUDGEMENT_DESIGN: ReadTarget = {
 
 export const ROLES: readonly RoleSpec[] = [
   {
-    name: "workflow standalone",
+    name: "workflow from-issue",
     entry: `${WF}/SKILL.md`,
     always: [
-      { path: `${WF}/standalone.md` },
+      { path: `${WF}/from-issue.md` },
       { path: `${WF}/worktree.md` },
       { path: `${WF}/loop.md` },
       { path: `${WF}/finish.md` },
@@ -119,14 +119,14 @@ export const ROLES: readonly RoleSpec[] = [
         sections: ["Commands", "Issues in a report", "Labels", "A question to try"],
       },
     ],
-    notRead: [`${WF}/from-pr.md`, `${WF}/from-resume.md`, `${WF}/roles/work.md`],
+    notRead: [`${WF}/from-pr.md`, `${WF}/from-run.md`, `${WF}/roles/work.md`],
   },
   {
     name: "ex-workflow main",
     entry: `${EX}/SKILL.md`,
     always: [
       { path: `${WF}/SKILL.md` },
-      { path: `${WF}/standalone.md` },
+      { path: `${WF}/from-issue.md` },
       { path: `${WF}/express.md` },
       { path: `${WF}/worktree.md` },
       { path: `${WF}/loop.md` },
@@ -146,7 +146,7 @@ export const ROLES: readonly RoleSpec[] = [
       },
       { path: `${SKILLS}/cleanup/SKILL.md`, sections: ["Report to the user"] },
     ],
-    notRead: [`${WF}/ask.md`, `${WF}/from-resume.md`, `${WF}/roles/work.md`],
+    notRead: [`${WF}/ask.md`, `${WF}/from-run.md`, `${WF}/roles/work.md`],
   },
   {
     name: "workflow from-pr",
@@ -165,25 +165,25 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${SH}/between-skills.md`, sections: ["Commands", "Issues in a report"] },
     ],
     notRead: [
-      `${WF}/standalone.md`,
+      `${WF}/from-issue.md`,
       `${WF}/cut.md`,
       `${WF}/express.md`,
       `${WF}/ask.md`,
-      `${WF}/from-resume.md`,
+      `${WF}/from-run.md`,
       `${WF}/finish.md`,
       `${WF}/roles/work.md`,
     ],
   },
   {
-    name: "workflow from-resume",
+    name: "workflow from-run",
     entry: `${WF}/SKILL.md`,
     always: [
-      { path: `${WF}/from-resume.md` },
+      { path: `${WF}/from-run.md` },
       { path: `${WF}/recover.md` },
       { path: `${WF}/worktree.md` },
     ],
     may: [
-      { path: `${WF}/standalone.md` },
+      { path: `${WF}/from-issue.md` },
       { path: `${WF}/express.md` },
       { path: `${WF}/cut.md` },
       { path: `${WF}/ask.md` },

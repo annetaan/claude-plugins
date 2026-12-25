@@ -1,20 +1,20 @@
 # Express mode
 
-> This file is read by the main session of a standalone run invoked with `mode=express` in its args, as `/annetaan:ex-workflow` invokes it, and again after a context summary while `express` of `flow.sh status <WT>` is true. The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
+> This file is read by the main session of a run from an issue invoked with `mode=express` in its args, as `/annetaan:ex-workflow` invokes it, and again after a context summary while `express` of `flow.sh status <WT>` is true. The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
 
-The `mode=express` token sets the mode of this run only, and it is not part of the request, as `level=<level>` is not: **The issue** in `standalone.md` leaves it out. An express run asks the user only a question that cannot be taken back, and takes the recommended answer of every other. **The opt-in** comes before every step, and each later section replaces the step of the same name in `standalone.md` or `worktree.md`. Every other step runs as written: a feasibility of "no" or "conditional", a change to the design itself, a redraw of the remaining tasks, the design review and the resume check-in question stay as they are.
+The `mode=express` token sets the mode of this run only, and it is not part of the request, as `level=<level>` is not: **The issue** in `from-issue.md` leaves it out. An express run asks the user only a question that cannot be taken back, and takes the recommended answer of every other. **The opt-in** comes before every step, and each later section replaces the step of the same name in `from-issue.md` or `worktree.md`. Every other step runs as written: a feasibility of "no" or "conditional", a change to the design itself, a redraw of the remaining tasks, the design review and the resume check-in question stay as they are.
 
 ## The opt-in
 
-Before **The start check** in `worktree.md`, run `<plugin>/scripts/settings.sh show <MAIN> [<level>]` once. When it exits non-zero, quote the message and stop. When `express` of its JSON is `false`, say `express mode is off in this repository: it needs express: true and decisions: issue or pr; /annetaan:settings sets both` and stop. No worktree, no `.worktreeinclude` line and no `run.json` exists yet, so nothing is removed and nothing goes to `IMPOSSIBLE.md`. Otherwise go on with step 1 of `standalone.md`, and **The settings** in `SKILL.md` runs as written.
+Before **The start check** in `worktree.md`, run `<plugin>/scripts/settings.sh show <MAIN> [<level>]` once. When it exits non-zero, quote the message and stop. When `express` of its JSON is `false`, say `express mode is off in this repository: it needs express: true and decisions: issue or pr; /annetaan:settings sets both` and stop. No worktree, no `.worktreeinclude` line and no `run.json` exists yet, so nothing is removed and nothing goes to `IMPOSSIBLE.md`. Otherwise go on with step 1 of `from-issue.md`, and **The settings** in `SKILL.md` runs as written.
 
 ## The issue
 
-Add `--express` to the `issue.sh take` command of **The issue** in `standalone.md`. It prints `driven` true when a drive started this run.
+Add `--express` to the `issue.sh take` command of **The issue** in `from-issue.md`. It prints `driven` true when a drive started this run.
 
 ## Begin
 
-Add `--express` to the `flow.sh begin` command of step 4 of `standalone.md`. `flow.sh status <WT>` prints `express: true` from then on.
+Add `--express` to the `flow.sh begin` command of step 4 of `from-issue.md`. `flow.sh status <WT>` prints `express: true` from then on.
 
 ## The base
 
@@ -26,7 +26,7 @@ Ask no question. Each path in `unlisted` takes the option the question would mar
 
 ## The open questions and the start message
 
-The design session writes `Answered: <option> (by model)` under each open question that can be taken back, and `Cannot be taken back: <what>` under each that cannot. Ask only the questions with no `Answered:` line, as `standalone.md` says, once they are posted (**A question to the user** in `SKILL.md`). A question with neither line goes back to the design session, as a question with no `Only you know:` line does.
+The design session writes `Answered: <option> (by model)` under each open question that can be taken back, and `Cannot be taken back: <what>` under each that cannot. Ask only the questions with no `Answered:` line, as `from-issue.md` says, once they are posted (**A question to the user** in `SKILL.md`). A question with neither line goes back to the design session, as a question with no `Only you know:` line does.
 
 The start message also lists each answer the run took, as `<question>: <option> (by model)`, and says that each one becomes a `decision` issue linked from the pull request, or with `decisions` `pr` an entry of the pull request body's `## Run decisions`.
 
@@ -38,7 +38,7 @@ At the cap of a scope `task-<k>`, or when no seat reports again in it, in any ro
 2. Run `<plugin>/scripts/flow.sh prompt <WT> commit task-<k>` and go to **Commit** in `loop.md` with it, asking for no detail. The commit prompt now says that the task did not pass review. `next` of `flow.sh status <WT>` goes to the finish once that commit is in.
 3. **Bringing the base in**, **The work report**, **The pull request** and **The decisions** run as for an approved change. `gh pr create` gets `--draft`, and the work report opens with `## Not approved`.
 
-`ex-workflow` merges no draft. At the cap of scope `merge` the run stops as `standalone.md` says: a half merge cannot be committed.
+`ex-workflow` merges no draft. At the cap of scope `merge` the run stops as `from-issue.md` says: a half merge cannot be committed.
 
 ## Recording a stop
 

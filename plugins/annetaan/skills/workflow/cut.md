@@ -6,7 +6,7 @@
 
 ## When it runs
 
-Only when `<WORKDIR>/prompts/design.md` holds a `Cut: allowed` line and no cut ended as `whole` in this run. Otherwise send the design session `The issue is not cut: design it whole` through **Sending to the design session** in `SKILL.md`, and go on at "When the design comes back" of **Design** in `standalone.md`.
+Only when `<WORKDIR>/prompts/design.md` holds a `Cut: allowed` line and no cut ended as `whole` in this run. Otherwise send the design session `The issue is not cut: design it whole` through **Sending to the design session** in `SKILL.md`, and go on at "When the design comes back" of **Design** in `from-issue.md`.
 
 It asks for no approval: starting a drive in a repository with `express: true` is the user's consent to file these issues. `issue.sh cut` stops with `not-driven` unless `#<n>` is assigned to your login alone and carries `driving` and no `doing`.
 
@@ -84,8 +84,8 @@ One call files all of them. Never file one with `issue.sh planned`, which blocks
 ## How it ends
 
 - **`cut`**: the planned issues are filed, and the run did what it was for. Take **Ending with nothing changed** in `worktree.md`, with no **Recording a stop**. Say which planned issues were filed, and that `#<n>` stays open and starts again once they are merged.
-- **`whole`**: nothing was filed, and the run builds the issue whole. When `git status --porcelain` in `<WT>` differs from the output kept before the planner started, put the paths it names back first, because the run commits that tree. Then send the design session `The issue is not cut: design it whole` through **Sending to the design session** in `SKILL.md`, and go on at "When the design comes back" of **Design** in `standalone.md`.
-- **`halfway`**: `issue.sh cut` failed after its first write to `#<n>`. Take **Recording a stop** in `standalone.md` with `cut-failed` and the `message` as `--check`, then **Report to the user** there. Remove nothing.
+- **`whole`**: nothing was filed, and the run builds the issue whole. When `git status --porcelain` in `<WT>` differs from the output kept before the planner started, put the paths it names back first, because the run commits that tree. Then send the design session `The issue is not cut: design it whole` through **Sending to the design session** in `SKILL.md`, and go on at "When the design comes back" of **Design** in `from-issue.md`.
+- **`halfway`**: `issue.sh cut` failed after its first write to `#<n>`. Take **Recording a stop** in `from-issue.md` with `cut-failed` and the `message` as `--check`, then **Report to the user** there. Remove nothing.
 
 ## Whether it was cut
 

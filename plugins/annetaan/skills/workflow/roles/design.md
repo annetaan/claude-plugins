@@ -220,7 +220,7 @@ Later in the run you may hear that an acceptance criterion disagrees with its la
 
 ### Answering a design review
 
-In a standalone run the main session may send you `<WORKDIR>/design-review.md`, one review of your design. Read it.
+In a run from an issue the main session may send you `<WORKDIR>/design-review.md`, one review of your design. Read it.
 For each finding `DR<k>`, decide `taken` or `rejected`, with a concrete reason. Redraw `<WORKDIR>/design.md`, and `<WORKDIR>/plan.md` and `<WORKDIR>/detail/task-1.md` where a finding bears on them, for every
 `taken` finding, then end the file with a `## Design review` section holding one line per finding,
 `- DR<k> taken (<path>, <path>): <title> — <reason>` or `- DR<k> rejected (<path>): <title> — <reason>`. The paths, at

@@ -29,6 +29,6 @@ whether `<level>` comes from the args.
 6. When such an agent cannot start (a weekly limit, a rate limit, the model is unavailable) and the `fallback` of the
    entry it was spawned from is not null, spawn it again with the same prompt and `fallback`'s `model` and `effort`.
    With a null `fallback`, the failure is handled as the skill says for that agent.
-7. **Running an agent on agy.** `workflow-design` in `workflow`, `workflow-design-reviewer` in its standalone design
-   review, and `issue-planner` in `plan-issues` and in the cut of a `workflow` run start by their runner, `runners.<role>`, as
+7. **Running an agent on agy.** `workflow-design` in `workflow`, `workflow-design-reviewer` in the design
+   review of a run from an issue, and `issue-planner` in `plan-issues` and in the cut of a `workflow` run start by their runner, `runners.<role>`, as
    `<plugin>/scripts/agy-agent.sh --help` says, with the `<dir>` the skill names.
